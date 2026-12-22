@@ -21926,6 +21926,8 @@ void Monitor_Test::aGroupMovesUpALevelOutOfItsGroup()
     props->createGroup(outer, QStringLiteral("Group 27"), props->group(gid).layerId, 0);
     props->setGroupParent(gid, outer);
     props->setGroupLocked(outer, true);             // locked, as the owner's was
+    QCOMPARE(props->groupContents(gid), QString("fountain"));      // one thing, not a base and walls
+    QCOMPARE(props->groupContents(outer), QString("fountain"));
     const QVector3D at = props->fixtureRigPosition(flame->id());
 
     MonitorLayersPanel panel(doc, gv);

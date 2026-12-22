@@ -99,8 +99,10 @@ namespace ItemIcons
      *  switching view needs no list rebuilt (App::setWorkspaceView()). */
     void setClassicView(bool classic);
     /** A Stage Group -- things on the plot placed together (Plot layers):
-     *  corners around two objects. Never a fixture group's icon. */
-    QIcon stageGroupIcon();
+     *  a teal folder with @p what it is made of on it
+     *  (MonitorProperties::groupContents()): a truss, tower, boom, scenery or
+     *  fountain; a riser for anything else. Never a fixture group's icon. */
+    QIcon stageGroupIcon(const QString &what = QString());
     /** A fountain, built as one object. */
     QIcon fountainIcon();
 
@@ -110,7 +112,7 @@ namespace ItemIcons
      *  type's stock icon. @p doc may be nullptr (no shutter/aim lookup). */
     QIcon paletteIcon(Doc *doc, const QLCPalette *palette);
     /** A curtain (Scenery::isCurtainFixture()): a drape on its track; with
-     *  @p group, a little smaller with the group badge. */
+     *  @p group, on the group folder. */
     QIcon curtainIcon(bool group = false);
     /** A fixture's icon -- THE one, wherever a fixture is listed: its own
      *  stage look's when it has one; else a curtain's when it is one; else
@@ -128,17 +130,17 @@ namespace ItemIcons
     QIcon autoLookIcon(const Fixture *fixture);
     /** @p base with the output-rules badge (an amber power dot) */
     QIcon outputRulesBadged(const QIcon &base);
-    /** A group's icon: all curtains, the curtain's with the group badge;
+    /** A group's icon: all curtains, the curtain's on the folder;
      *  when the show shows Auto fixtures as their closest look and its
-     *  fixtures all come out as one look, that look's, with the badge; else
+     *  fixtures all come out as one look, that look's; else
      *  its one kind's, else its one definition type's, else (mixed, empty)
-     *  a fixture's -- each with the group badge. In Classic, always the box. */
+     *  a fixture's -- each on a folder. In Classic, always the box. */
     QIcon groupIcon(Doc *doc, const FixtureGroup *group);
     /** The one look @p group's fixtures are all shown as (drawnStageLook()),
      *  while the show shows Auto fixtures as their closest look; AutoLook
      *  when it does not, the group is empty, or they differ. */
     Fixture::StageLook groupStageLook(Doc *doc, const FixtureGroup *group);
-    /** @p look's icon as a group's: a little smaller, with the badge. */
+    /** @p look's icon as a group's: on the folder. */
     QIcon lookGroupIcon(Fixture::StageLook look);
     /** The icon for fixtures/groups together (a Show Tree layer): one
      *  fixture, fixtureIcon(); one group, groupIcon(); more, as a group of

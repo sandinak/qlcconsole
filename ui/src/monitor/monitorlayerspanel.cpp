@@ -1254,8 +1254,8 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
     }
     else
     {
-        /* A Stage Group: its own icon whatever is in it, and how much of it
-           is locked. A fountain is one object, so it has its own. */
+        /* A Stage Group: a folder with what is in it, and how much of it is
+           locked. A fountain is one object, so it has its own. */
         const MonitorProperties::GroupLocks locks = m_view != nullptr ? m_view->groupLocks(groupId)
                                                                       : m_props->groupLocks(groupId);
         QString badge;
@@ -1266,7 +1266,9 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         if (!g.assembly)
             badge += tr("  \xc2\xb7 stage group");
         setNodeLabel(node, g.name, badge);
-        node->setIcon(0, g.assembly ? ItemIcons::fountainIcon() : ItemIcons::stageGroupIcon());
+        const QString what = m_props->groupContents(groupId);
+        node->setIcon(0, g.assembly && what == QLatin1String("fountain") ? ItemIcons::fountainIcon()
+                                                                         : ItemIcons::stageGroupIcon(what));
     }
     node->setToolTip(0, node->text(0));
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)

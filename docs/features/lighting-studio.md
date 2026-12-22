@@ -569,7 +569,7 @@ cues the lights it had.
 | A light is in | one at a time (they nest) | as many as you like |
 | In a cue | its lights, following the plot | its lights |
 | For | placing: select, move and lock together | lighting: looks and effects. Lights in it can also be mounted on one feature together |
-| In Plot layers | its own icon and *· stage group* | its lights' icon with a group badge (the box, in the Classic QLC+ view) and *· fixture group* |
+| In Plot layers | a teal folder with what is in it: a truss, tower, boom, riser, scenery or fountain (the riser when it is mixed), and *· stage group* | a yellow folder with its kind of light on it (the box, in the Classic QLC+ view), and *· fixture group* |
 
 ### People on the stage
 
@@ -1670,7 +1670,7 @@ as an ellipsoidal — exactly as if that symbol were set: its icon in the
 fixture lists (the Fixture Manager, Build's groups and fixtures, the Show
 Tree's Library and layers), and its shape, proportions and lens marks on
 the plot and in the studio. A group whose fixtures all come out as one symbol
-shows that symbol's icon with the group badge. A symbol you set still wins, and
+shows that symbol's icon on the group folder. A symbol you set still wins, and
 the output-rules badge still shows. Turning it off draws them as before. It belongs to the show and is
 saved with it (only when on), so the plot looks the same on every computer;
 a new show starts with it off. Turning it on or off is one ⌘Z.
