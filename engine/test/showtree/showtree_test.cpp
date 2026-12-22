@@ -5607,7 +5607,8 @@ void ShowTree_Test::namesNeedNoQuotes()
     r = cmd.run("sub + Slow sweep follow 0.5", r.context);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Slow sweep"));
-    QVERIFY(st->cue(r.context.cue)->hold != Function::infiniteSpeed() || r.message.contains("follow"));
+    QVERIFY(st->cue(r.context.cue)->follow);
+    QCOMPARE(st->cue(r.context.cue)->wait, 500u);
     r = cmd.run("sub Follow the leader subgo", r.context);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Follow the leader"));
@@ -6627,7 +6628,7 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     QTest::newRow("move after") << "move 1.25 af" << "move 1.25 after " << "after";
     QTest::newRow("move after number") << "move after 1.25" << "move after 1.25 " << "1.25";
     QTest::newRow("add group") << "add Tow" << "add Towers " << "Towers";
-    QTest::newRow("add to") << "add Towers t" << "add Towers to " << "to";
+    QTest::newRow("add to or a fixture") << "add Towers t" << "add Towers t" << "to";
     QTest::newRow("remove from") << "remove Towers from AT W F" << "remove Towers from AT W Floor " << "AT W Floor";
     QTest::newRow("fade number") << "fade 3 1.25" << "fade 3 1.25 " << "1.25";
     QTest::newRow("hold thru") << "hold 3 1.25 th" << "hold 3 1.25 thru " << "thru";

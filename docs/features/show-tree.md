@@ -2542,6 +2542,7 @@ command line reads, so it is always right. The table above is a summary.
 | `release` | groups and fixtures, and the functions of ▣ layers |
 | `record` | `selected`, `running`, `lit` |
 | `set "name"` | groups |
+| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
 | `aim` | stage targets and Aim palettes |
 | `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
 | groups, then `in` | the parent's groups |

@@ -3108,8 +3108,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         else
             error = ctx.cue == invalidId() ? tr("Select a cue first.") : modeWords();
     }
+    // section needs only a list: + Section starts an empty list's first song.
+    // hold, follow and fade may name their cues.
     else if (!buildMode && (ctx.cue == invalidId() || list->indexOf(ctx.cue) < 0)
-             && w0 != QLatin1String("hold") && w0 != QLatin1String("follow") && w0 != QLatin1String("fade"))
+             && w0 != QLatin1String("section") && w0 != QLatin1String("hold")
+             && w0 != QLatin1String("follow") && w0 != QLatin1String("fade"))
     {
         error = tr("Select a cue first (or: cue 1.0.0 \"name\").");
     }
@@ -3886,9 +3889,9 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
         }
         else if (op == QLatin1String("rename") || op == QLatin1String("name"))
         {
-            QString to = r.quoted();
+            const QString to = r.restName();
             if (to.isNull())
-                to = r.src.mid(r.i).trimmed();
+                return fail(tr("palette folder \"name\" rename \"new\" -- then nothing more"));
             if (!ops->renameFolder(folder, to))
                 return fail(tr("Couldn't rename “%1” to “%2”.").arg(folder, to));
             res.message = tr("folder “%1” is “%2”").arg(folder, to);
