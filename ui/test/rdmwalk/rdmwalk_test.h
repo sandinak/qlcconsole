@@ -40,6 +40,7 @@ private slots:
     void cleanupTestCase();
 
     void findAndSetUpOnAWiredLine();
+    void realProFindAndIdentify();
 
 private:
     App *m_app = nullptr;

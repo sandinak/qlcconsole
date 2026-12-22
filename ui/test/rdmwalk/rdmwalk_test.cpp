@@ -33,6 +33,8 @@
 #include <QTabBar>
 #include <QLabel>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QDateTime>
 #include <QMenu>
 #include <QFile>
 #include <QDir>
@@ -573,6 +575,8 @@ void RdmWalk_Test::cleanupTestCase()
 
 void RdmWalk_Test::findAndSetUpOnAWiredLine()
 {
+    if (!qEnvironmentVariableIsEmpty("RDMWALK_REAL_PLUGIN"))
+        QSKIP("RDMWALK_REAL_PLUGIN is set: the real interface is walked instead");
     Walk walk(m_app, "rdm");
     DialogWatch dialogs(&walk);
     m_app->clearDocument();
@@ -789,6 +793,155 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
     m_app->clearDocument();
 }
 
+/* Opt-in (RDMWALK_REAL_PLUGIN=<the built libdmxusb>): the same window on a
+   real Enttec USB Pro and whatever RDM fixtures are on its line. It only
+   reads them and turns Identify on for a few seconds, then off: nothing is
+   written to a fixture (no Send to Device). The show is this test's own. */
+void RdmWalk_Test::realProFindAndIdentify()
+{
+    if (qEnvironmentVariableIsEmpty("RDMWALK_REAL_PLUGIN"))
+        QSKIP("set RDMWALK_REAL_PLUGIN to walk a real USB Pro");
+    const int identifyMs = qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") > 0
+        ? qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") : 8000;
+    Walk walk(m_app, "rdmreal");
+    DialogWatch dialogs(&walk);
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    InputOutputMap *iom = doc->inputOutputMap();
+
+    QLCIOPlugin *usb = nullptr;
+    for (QLCIOPlugin *pl : doc->ioPluginCache()->plugins())
+        if (pl->name().contains(QLatin1String("DMX USB")))
+            usb = pl;
+    QVERIFY2(usb != nullptr, "the DMX USB plugin did not load");
+    const QStringList outs = usb->outputs();
+    int lineNo = -1;
+    for (int i = 0; i < outs.size(); i++)
+        if (lineNo < 0 && outs.at(i).contains(QLatin1String("Pro"), Qt::CaseInsensitive))
+            lineNo = i;
+    NOTE("setup", lineNo >= 0, "the interface: a USB Pro among the DMX USB outputs",
+         QString("outputs: %1; caps 0x%2").arg(outs.join(" | ")).arg(usb->capabilities(), 0, 16));
+    QVERIFY(lineNo >= 0);
+    QVERIFY(iom->setOutputPatch(0, usb->name(), QString(), lineNo));
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
+
+    QVERIFY(clickTabNamed(m_app->m_tab, QStringLiteral("Connections")));
+    QTest::qWait(500);
+    QTreeWidget *tree = m_app->findChild<QTreeWidget *>(QStringLiteral("connectionsTree"));
+    QVERIFY(tree != nullptr && tree->isVisible());
+    for (QObject *o = tree; o != nullptr; o = o->parent())
+        if (QByteArray(o->metaObject()->className()) == "ConnectionsTree")
+        {
+            QMetaObject::invokeMethod(o, "refresh");
+            break;
+        }
+    QTest::qWait(300);
+    tree->expandAll();
+    QCoreApplication::processEvents();
+    QTreeWidgetItem *u1 = nullptr;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if (u1 == nullptr && (*it)->text(0).contains(QLatin1String("Universe 1")))
+            u1 = *it;
+    QVERIFY(u1 != nullptr);
+    walk.shot("connections");
+    const QStringList offered = rightClick(walk, tree, u1, QStringLiteral("Find RDM Devices…"), "universe-1-menu");
+    SEE("1", offered.contains(QStringLiteral("Find RDM Devices…")),
+        "right-click Universe 1 (patched to the real Pro): Find RDM Devices… is on the menu", offered.join(", "));
+    RdmDevicesDialog *dlg = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((dlg = rdmWindow()) != nullptr, 3000);
+    QTest::qWait(200);
+    QTreeWidget *table = dlg->findChild<QTreeWidget *>(QStringLiteral("rdmTable"));
+    QTreeWidget *ports = dlg->findChild<QTreeWidget *>(QStringLiteral("rdmPortTree"));
+    QLabel *status = dlg->findChild<QLabel *>(QStringLiteral("rdmStatus"));
+    QLabel *note = dlg->findChild<QLabel *>(QStringLiteral("rdmNote"));
+    QPushButton *find = dlg->findChild<QPushButton *>(QStringLiteral("rdmFind"));
+    QVERIFY(table && ports && status && note && find);
+    NOTE("1", true, "the RDM Devices window",
+         QString("where: %1; note: %2").arg(ports->topLevelItem(0) ? ports->topLevelItem(0)->text(0) : QString("-"), note->text()));
+    walk.shot("window-opened", dlg);
+
+    QElapsedTimer t;
+    t.start();
+    QTest::mouseClick(find, Qt::LeftButton);
+    walk.shot("searching", dlg);
+    QTRY_VERIFY_WITH_TIMEOUT(dlg->session(0)->busy() == false && !status->text().startsWith("Finding"), 120000);
+    QTest::qWait(300);
+    SEE("2", table->topLevelItemCount() > 0, "click Find Devices: the fixtures on the line are listed",
+        QString("%1 ms; status \"%2\"; rows: %3").arg(t.elapsed()).arg(status->text(), tableRows(table).join("  //  ")));
+    walk.shot("found", dlg);
+    if (table->topLevelItemCount() == 0)
+    {
+        NOTE("0", dialogs.seen.isEmpty(), "(dialogs)", dialogs.seen.join(" | "));
+        walk.write();
+        iom->setOutputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+        return;
+    }
+
+    QTreeWidgetItem *first = table->topLevelItem(0);
+    clickRow(table, first);
+    QTest::qWait(300);
+    QPushButton *identify = dlg->findChild<QPushButton *>(QStringLiteral("rdmIdentify"));
+    QSpinBox *address = dlg->findChild<QSpinBox *>(QStringLiteral("rdmAddress"));
+    QVERIFY(identify && address);
+    NOTE("3", true, "click the first device: its details",
+         visibleTexts(dlg->findChild<QWidget *>(QStringLiteral("rdmDetail"))).join(" | "));
+    walk.shot("selected", dlg);
+    walk.say(QString("IDENTIFY ON at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+    QTest::mouseClick(identify, Qt::LeftButton);
+    QTest::qWait(identifyMs);
+    SEE("3", identify->isChecked(), "click Identify: it stays on, with no error",
+        QString("Identify %1; status \"%2\"").arg(identify->isChecked() ? "on" : "off", status->text()));
+    walk.shot("identify-on", dlg);
+    QTest::mouseClick(identify, Qt::LeftButton);
+    QTest::qWait(500);
+    QPushButton *allOff = dlg->findChild<QPushButton *>(QStringLiteral("rdmAllOff"));
+    if (allOff && allOff->isEnabled())
+        QTest::mouseClick(allOff, Qt::LeftButton);
+    QTest::qWait(500);
+    walk.say(QString("IDENTIFY OFF at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+    NOTE("3", !identify->isChecked(), "click Identify again: off", QString("status \"%1\"").arg(status->text()));
+
+    // 5 (the test's own show only): a fixture at the unit's address, remembered.
+    const QString uid = first->text(7);
+    const int at = address->value();
+    Fixture *fx = new Fixture(doc);
+    fx->setName(QStringLiteral("Bench Fixture"));
+    fx->setUniverse(0);
+    fx->setAddress(at > 0 ? at - 1 : 0);
+    fx->setChannels(8);
+    QVERIFY(doc->addFixture(fx));
+    QTest::mouseClick(find, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(dlg->session(0)->busy() == false && !status->text().startsWith("Finding"), 120000);
+    QTest::qWait(300);
+    QTreeWidgetItem *row = nullptr;
+    for (int i = 0; i < table->topLevelItemCount(); i++)
+        if (table->topLevelItem(i)->text(7) == uid)
+            row = table->topLevelItem(i);
+    QVERIFY(row != nullptr);
+    clickRow(table, row);
+    QPushButton *remember = dlg->findChild<QPushButton *>(QStringLiteral("rdmRemember"));
+    QVERIFY(remember != nullptr);
+    const bool could = remember->isEnabled();
+    if (could)
+        QTest::mouseClick(remember, Qt::LeftButton);
+    QTest::qWait(200);
+    for (int i = 0; i < table->topLevelItemCount(); i++)
+        if (table->topLevelItem(i)->text(7) == uid)
+            row = table->topLevelItem(i);
+    SEE("5", could && !fx->rdmUid().isEmpty(),
+        "a fixture at its address in this test's show; This Is the Fixture at This Address: the show keeps the unit",
+        QString("before: In the Show was set; after: In the Show \"%1\"; the fixture's unit \"%2\"")
+            .arg(row->text(kColShow), fx->rdmUid()));
+    walk.shot("remembered", dlg);
+
+    NOTE("0", dialogs.seen.isEmpty(), "(no dialog the steps do not mention)", dialogs.seen.join(" | "));
+    dlg->close();
+    walk.write();
+    iom->setOutputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    m_app->clearDocument();
+}
+
 int main(int argc, char **argv)
 {
     QTemporaryDir home;
@@ -798,7 +951,9 @@ int main(int argc, char **argv)
         qputenv("QTEST_FUNCTION_TIMEOUT", "240000");
     /* The only I/O plugin: the stub, as an RDM interface. Nothing is sent. */
     QTemporaryDir plugins;
-    QFile::link(QStringLiteral(RDMWALK_STUB), QDir(plugins.path()).filePath(QFileInfo(QStringLiteral(RDMWALK_STUB)).fileName()));
+    const QString plugin = qEnvironmentVariableIsEmpty("RDMWALK_REAL_PLUGIN")
+        ? QStringLiteral(RDMWALK_STUB) : qEnvironmentVariable("RDMWALK_REAL_PLUGIN");
+    QFile::link(plugin, QDir(plugins.path()).filePath(QFileInfo(plugin).fileName()));
     qputenv("QLC_IOPLUGIN_DIR", plugins.path().toLocal8Bit());
     QApplication app(argc, argv);
     app.setAttribute(Qt::AA_Use96Dpi, true);
