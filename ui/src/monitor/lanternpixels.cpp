@@ -33,6 +33,10 @@
 
 namespace
 {
+/** How long an effect has to stay set before its script is loaded, when the
+ *  fixture was showing another one, ms. */
+constexpr qint64 kSettleMs = 150;
+
 /** A WLED fixture's channel values by the WLED definitions' channel names --
  *  -1 for a channel its mode does not have. */
 int wledValue(Fixture *fx, const QByteArray &vals, const QString &name)
@@ -210,8 +214,9 @@ LanternPixels::Frame LanternPixels::frame(Fixture *fx, const QByteArray &vals, i
     }
 
     const QString effect = wledEffect(fx, vals);
+    bool passing = false;
     if (ours && !effect.isEmpty() && effect != QLatin1String("Solid") && level > 0.0
-        && runScript(fx, vals, effect, count, level, f))
+        && runScript(fx, vals, effect, count, level, f, passing))
         return f;
 
     QColor lit = flat;
@@ -219,13 +224,13 @@ LanternPixels::Frame LanternPixels::frame(Fixture *fx, const QByteArray &vals, i
                 float(flat.blueF() * level));
     f.leds.fill(lit, count);
 
-    if (!effect.isEmpty() && effect != QLatin1String("Solid") && level > 0.0)
+    if (!passing && !effect.isEmpty() && effect != QLatin1String("Solid") && level > 0.0)
         f.tag = tr("WLED: %1").arg(effect);
     return f;
 }
 
 bool LanternPixels::runScript(Fixture *fx, const QByteArray &vals, const QString &effect,
-                              int count, double level, Frame &f)
+                              int count, double level, Frame &f, bool &passing)
 {
     EffectScriptRunner *runner = m_doc->effectScriptRunner();
     if (runner == nullptr)
@@ -234,9 +239,25 @@ bool LanternPixels::runScript(Fixture *fx, const QByteArray &vals, const QString
     if (path.isEmpty())
         return false;
 
+    const quint32 fid = fx->id();
     QSharedPointer<EffectScript> script = m_scripts.value(path);
     if (!m_scripts.contains(path))
     {
+        /* A fade can sweep the Effect channel through every effect on the
+           way: each one passed would load a script engine and keep it. One
+           that was showing another effect loads a new one once it stays. */
+        const auto was = m_settling.constFind(fid);
+        if (was == m_settling.constEnd() || was.value().first != path)
+        {
+            const bool first = !m_stateScript.contains(fid) && was == m_settling.constEnd();
+            m_settling.insert(fid, qMakePair(path, m_clock.elapsed() - (first ? kSettleMs : 0)));
+        }
+        if (m_clock.elapsed() - m_settling.value(fid).second < kSettleMs)
+        {
+            passing = true;
+            keepAnimating();                    // look again, though nothing else changes
+            return false;
+        }
         script.reset(new EffectScript);
         if (!script->load(path))
             script.clear();
@@ -246,7 +267,7 @@ bool LanternPixels::runScript(Fixture *fx, const QByteArray &vals, const QString
         return false;
 
     QJSEngine *eng = script->engine();
-    const quint32 fid = fx->id();
+    m_settling.remove(fid);
     if (m_stateScript.value(fid) != path)
     {
         m_states.insert(fid, script->newState());   // a new effect starts fresh
@@ -346,8 +367,13 @@ bool LanternPixels::runScript(Fixture *fx, const QByteArray &vals, const QString
     m_frozen.insert(fid, f);
     if (frozen)
         return true;                    // nothing moves: no redraws for it
+    keepAnimating();
+    return true;
+}
+
+void LanternPixels::keepAnimating()
+{
     m_scriptRan = true;
     if (!m_animate->isActive())
         m_animate->start();
-    return true;
 }

@@ -25547,7 +25547,7 @@ void Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread()
     Fixture *first = doc->fixtures().first();
     LanternPixels lp(doc);
     LanternPixels::Frame f;
-    const QByteArray vals = first->channelValues();
+    const QByteArray vals = first->channelValues().left(15);
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("asked off its own thread"));
     QScopedPointer<QThread> other(QThread::create([&]() {
         f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
@@ -25557,6 +25557,29 @@ void Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread()
     QCOMPARE(f.source, LanternPixels::Flat);
     QCOMPARE(f.leds.count(QColor(255, 0, 0)), 16);
     QVERIFY(lp.m_scripts.isEmpty());
+
+    /* A fade sweeps the Effect channel past every effect on its way: none of
+       those passed loads a script, the one it stops on does. */
+    f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Script);
+    QCOMPARE(lp.m_scripts.size(), qsizetype(1));
+    QElapsedTimer sweep;
+    sweep.start();
+    for (int effect = 29; effect < 187; ++effect)
+    {
+        QByteArray passing = vals;
+        passing[1] = char(effect);
+        lp.frame(first, passing, 16, Qt::red, 1.0, true);
+    }
+    // One more only for each whole wait the machine stalled for.
+    QVERIFY2(lp.m_scripts.size() <= 1 + int(sweep.elapsed() / 150),
+             qPrintable(QString("%1 scripts loaded by a sweep").arg(lp.m_scripts.size())));
+    QByteArray stopped = vals;
+    stopped[1] = char(2);                                           // Breathe
+    f = lp.frame(first, stopped, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Flat);
+    QVERIFY(f.tag.isEmpty());
+    QTRY_COMPARE(lp.frame(first, stopped, 16, Qt::red, 1.0, true).source, LanternPixels::Script);
 }
 
 /* "put a sock on trusses that would diffuse for internal led bars .. a sock
