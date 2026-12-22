@@ -5551,6 +5551,67 @@ void ShowTree_Test::commandLine()
 }
 
 /* A command that fails part way leaves the tree as it was, and no undo. */
+/* G2 Step Between typed: `<groups> step <colour> <colour>…` puts a one-off
+   Palette Steps effect on the layer, the colours its own in the order
+   typed; fade / wave, time and spread set its settings. One undo step; it
+   wants two or more colours, and says so. */
+void ShowTree_Test::commandLineStepsBetweenColours()
+{
+    group("Towers", { m_fixtures[0] });
+    const quint32 red = colour("Red");
+    const quint32 blue = colour("Blue");
+    const quint32 amber = colour("Amber");
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    ctx.cue = st->addCueNumbered(ctx.list, "1.0.0", "Steps");
+    st->clearUndo();
+
+    ShowTreeCommand::Result r = cmd.run("Towers step Red Blue Amber fade time 2 spread 0", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->undoText(), QString("Towers step Red Blue Amber fade time 2 spread 0"));   // one step
+    const Cue *c = st->cue(ctx.cue);
+    QVERIFY(c != nullptr && c->layers.count() == 1);
+    const Look *fx = c->layers.first().look(effectKey("Color"));
+    QVERIFY(fx != nullptr && fx->palettes.count() == 1);
+    QCOMPARE(fx->own, QList<quint32>({ red, blue, amber }));
+    const QLCPalette *p = m_doc->palette(fx->palettes.first());
+    QVERIFY(p != nullptr && p->type() == QLCPalette::Effect);
+    QVERIFY(st->isInlinePalette(p->id()));
+    QVERIFY2(p->scriptPath().endsWith("palette-steps.js"), qPrintable(p->scriptPath()));
+    QVERIFY2(p->name().startsWith("Palette Steps"), qPrintable(p->name()));
+    QCOMPARE(p->effectParamValues().value("how"), 1.0);
+    QCOMPARE(p->effectParamValues().value("stepTime"), 2.0);
+    QCOMPARE(p->effectParamValues().value("spread"), 0.0);
+    st->undo();
+    QVERIFY(st->cue(ctx.cue)->layers.isEmpty());
+
+    // The defaults: nothing set on the effect, so it plays a second a step.
+    r = cmd.run("Towers step Blue Red", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    fx = st->cue(ctx.cue)->layers.first().look(effectKey("Color"));
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->own, QList<quint32>({ blue, red }));
+    QVERIFY(m_doc->palette(fx->palettes.first())->effectParamValues().isEmpty());
+
+    // Fewer than two colours, a bad time: refused, saying what it takes.
+    r = cmd.run("Towers step Red", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("two or more"), qPrintable(r.message));
+    r = cmd.run("Towers step Red Blue time 99", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("time 0.05"), qPrintable(r.message));
+
+    // Tab offers the colours, then (with two) its words.
+    QStringList next;
+    QVERIFY(cmd.candidates("Towers step ", ctx, &next));
+    QVERIFY(next.contains("Amber"));
+    QVERIFY(cmd.candidates("Towers step Red Blue ", ctx, &next));
+    QVERIFY(next.contains("fade") && next.contains("time") && next.contains("Amber"));
+}
+
 void ShowTree_Test::commandLineFailsAsAWhole()
 {
     group("Towers", { m_fixtures[0] });

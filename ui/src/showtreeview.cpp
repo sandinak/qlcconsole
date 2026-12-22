@@ -1979,6 +1979,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     headerRow->addSpacing(12);
     m_hint = new DropHintLabel(header);
     m_hint->setObjectName("stDropHint");
+    connect(m_hint, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (link == QLatin1String("step:offer"))
+            takeStepOffer();
+    });
     headerRow->addWidget(m_hint);
     main->addWidget(header);
     MainBar::registerTabTools(this, header);
@@ -7871,8 +7875,41 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
     const QLCPalette *fx = EffectRows::effectPalette(m_doc, v.look);
     const quint32 fxId = fx == nullptr ? QLCPalette::invalidId() : fx->id();
-    for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, v, originText(list, v), span))
+    /* The depth rule (UX-86): an effect's Tune it settings (a script's
+       `tune: true`) go last, under one More Effect Settings fold -- closed
+       at Student and Standard until opened (the session keeps it), the page
+       as built at Advanced. Closed, it counts the ones set away from their
+       default. */
+    QList<EffectRows::Row> all = EffectRows::rows(m_doc, rl, key, v, originText(list, v), span);
+    std::stable_partition(all.begin(), all.end(), [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
+    const ShowLevel *lv = ShowLevel::instance();
+    const bool foldTune = lv->applies() && lv->effectiveLevel() != ShowLevel::Advanced;
+    const bool tuneOpen = !foldTune || MoreFold::sessionOpen(QStringLiteral("effectTune"));
+    bool folded = false;
+    for (const EffectRows::Row &r : all)
     {
+        if (foldTune && r.editable && r.def.tune && !folded)
+        {
+            folded = true;
+            int set = 0;
+            for (const EffectRows::Row &t : all)
+                if (t.editable && t.def.tune && qAbs(t.value - double(t.def.defaultValue)) > 1e-6)
+                    ++set;
+            MoreFold *fold = new MoreFold(tr("Effect Settings"), QStringLiteral("effectTune"), m_rowsHost);
+            fold->setObjectName(QStringLiteral("stEffectMore:%1").arg(key));
+            fold->setToolTip(tr("The effect's finer settings. Open, they stay open for every effect "
+                                "until the show is closed."));
+            fold->setCount(set);
+            connect(fold, &QToolButton::toggled, this, [this]() {
+                // after the click: rebuilding the page deletes this button
+                QTimer::singleShot(0, this, &ShowTreeView::slotTreeChanged);
+            });
+            m_rows->addWidget(fold, row, 0, 1, 5, Qt::AlignLeft);
+            m_rowText << QStringLiteral("%1 | %2").arg(fold->text(), tuneOpen ? tr("open") : tr("closed"));
+            ++row;
+        }
+        if (!tuneOpen && r.editable && r.def.tune)
+            continue;
         QLabel *label = new QLabel(r.label, m_rowsHost);
         AttributeSections::makeChild(label);        // the effect's children, inset under it
         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
@@ -10555,7 +10592,30 @@ bool ShowTreeView::dropMime(quint32 cueId, quint32 layerId, const QMimeData *mim
         m_st->endBatch(done);
     }
     else if (!pals.isEmpty())
+    {
+        /* A second colour onto a layer that has one: offered, once, to step
+           between them (G2's one-action path; the drop itself is as ever). */
+        QList<quint32> had;
+        if (const Cue *c = layerId == invalidId() ? nullptr : m_st->cue(cueId))
+            if (const Layer *l = c->layer(layerId))
+                if (const Look *look = l->look(KeyColour))
+                    if (!look->none)
+                        had = look->palettes;
+        m_stepOffer = StepOffer();
         done = dropPalettes(cueId, layerId, pals, layerId == invalidId() ? target : Target());
+        const QLCPalette *now = pals.count() == 1 ? m_doc->palette(pals.first()) : nullptr;
+        const QLCPalette *was = had.count() == 1 ? m_doc->palette(had.first()) : nullptr;
+        if (done && now != nullptr && was != nullptr && now != was && now->type() == QLCPalette::Color
+            && was->type() == QLCPalette::Color && !m_st->isInlinePalette(was->id()))
+        {
+            m_stepOffer.cue = cueId;
+            m_stepOffer.layer = layerId;
+            m_stepOffer.colours = { was->id(), now->id() };
+            m_hint->setText(tr("%1 → %2. <a href=\"step:offer\">Step between %3 and %2?</a>")
+                                .arg(was->name().toHtmlEscaped(), now->name().toHtmlEscaped(),
+                                     was->name().toHtmlEscaped()));
+        }
+    }
     else if (targets && layerId != invalidId())
         done = dropTargetsOnLayer(cueId, layerId, groups, fixtures, sets);
     else if (targets && !target.isEmpty())
@@ -10568,6 +10628,48 @@ bool ShowTreeView::dropMime(quint32 cueId, quint32 layerId, const QMimeData *mim
     if (done && stayOnCue && !(currentKind() == CueNode && currentId() == cueId))
         selectNode(cueId);
     return done;
+}
+
+bool ShowTreeView::stepBetween(quint32 cueId, quint32 layerId, const Target &carried, const QList<quint32> &colours)
+{
+    if (m_st->cue(cueId) == nullptr)
+    {
+        m_hint->setText(tr("Select a cue or a layer in the tree first"));
+        return false;
+    }
+    QStringList names;
+    for (quint32 pid : colours)
+        if (const QLCPalette *p = m_doc->palette(pid))
+            names << p->name();
+    m_st->beginBatch(tr("Step Between %1").arg(names.join(QStringLiteral(", "))));
+    QString why;
+    const Look look = m_st->stepBetweenLook(colours, QMap<QString, double>(), &why);
+    bool ok = !look.key.isEmpty();
+    quint32 lid = layerId;
+    if (ok && lid == invalidId() && !carried.isEmpty())
+        lid = m_st->addLayer(cueId, carried);         // a carried-in layer: brought in
+    if (ok)
+        ok = lid == invalidId() ? m_st->setCueLook(cueId, look) : m_st->setLayerLook(cueId, lid, look);
+    m_st->endBatch(ok);
+    m_stepOffer = StepOffer();
+    if (!ok)
+    {
+        m_hint->setText(why.isEmpty() ? tr("Couldn't step between those.") : why);
+        return false;
+    }
+    m_hint->setText(tr("Stepping between %1, a second each: its settings are on the layer's effect rows")
+                        .arg(names.join(QStringLiteral(", "))));
+    if (lid != invalidId())
+        selectNode(lid, cueId);
+    return true;
+}
+
+bool ShowTreeView::takeStepOffer()
+{
+    const StepOffer offer = m_stepOffer;
+    if (offer.colours.count() < 2)
+        return false;
+    return stepBetween(offer.cue, offer.layer, Target(), offer.colours);
 }
 
 bool ShowTreeView::dropTargetsOnTracked(quint32 cueId, const Target &target, const QList<quint32> &groups,
@@ -13823,6 +13925,8 @@ void ShowTreeView::slotLibraryContextMenu(const QPoint &pos)
    docs/design/CONTEXT_MENUS.md): a fixture group or fixture gets the same
    menu here as in the Fixtures tab, Build and the Plot (ContextMenus::rig),
    with the Library's own Pin and Make Set… beside it. */
+static void libraryTarget(const ShowTreeView *view, QTreeWidget *tree, quint32 *cue, quint32 *layer, Target *carried);
+
 void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
 {
     if (item == nullptr || out == nullptr)
@@ -14020,6 +14124,24 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         };
         place.moveTo = [this](const QList<quint32> &ids, const QString &folder) { dropPalettesOnFolder(ids, folder); };
         place.remove = [this](const QList<quint32> &) { deleteLibrarySelection(); };
+        /* Step Between (G2): two or more colour palettes selected step on
+           the layer (or cue) selected in the tree, in the order selected. */
+        QList<quint32> colours;
+        for (quint32 pid : pids)
+            if (const QLCPalette *p = m_doc->palette(pid))
+                if (p->type() == QLCPalette::Color)
+                    colours << pid;
+        if (colours.count() >= 2 && colours.count() == pids.count() && m_libraryHost == nullptr)
+        {
+            QAction *step = menu.add(ContextMenu::Place, tr("Step Between"), [this, colours]() {
+                quint32 cue, layer;
+                Target carried;
+                libraryTarget(this, m_tree, &cue, &layer, &carried);
+                stepBetween(cue, layer, carried, colours);
+            }, QStringLiteral("stStepBetween"));
+            step->setToolTip(tr("The layer selected in the tree steps through these colours, a second each, each light "
+                                "a step on from the next (a Palette Steps effect)"));
+        }
         ContextMenus::palette(menu, m_doc, pids, place);
     }
     if (kind == LibFunction)

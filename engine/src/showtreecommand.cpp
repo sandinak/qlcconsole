@@ -229,6 +229,13 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "Steps effect Sinelon colour Red", "cue look effect Sinelon", "Steps effect none",
               "Steps effect Sinelon fade 2", "Steps effect Sinelon fade in 2 out 0.5", "Steps effect Sinelon fade atonce" },
             { "colour" }, { "fx" }, true);
+        add("step", "looks", "<groups> step <colour> <colour>… [fade | wave] [time <seconds>] [spread <n>]",
+            "Step Between: the layer steps through those colour palettes in order, one a second, each "
+            "light a step on from its neighbour (a Palette Steps effect, the colours its own). fade "
+            "crossfades, wave rolls them across the group; time is the seconds on each colour; spread 0 "
+            "steps them all together.",
+            { "Steps step Red Blue", "Steps step Red Blue fade time 2 spread 0" },
+            { "effect", "colour" }, {}, true);
         add("none", "looks", "<groups> <attribute> none | off | clear",
             "none (or off): the attribute is off here, whatever it would inherit. clear: takes this "
             "layer's value away, so it inherits again.",
@@ -556,7 +563,17 @@ QString ShowTreeCommand::attributeKey(const QString &word)
         return KeyShutter;
     if (w == QLatin1String("effect") || w == QLatin1String("fx"))
         return KeyEffectPrefix;
+    if (w == QLatin1String("step"))
+        return stepWordKey();
     return QString();
+}
+
+/* `step` (Step Between, G2): a word of the looks, not a look's key -- it
+   makes an effect look (Palette Steps) and the colours its own. */
+const QString &ShowTreeCommand::stepWordKey()
+{
+    static const QString key = QStringLiteral("Step Between");
+    return key;
 }
 
 QStringList ShowTreeCommand::groupNames() const
@@ -1474,6 +1491,63 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 return tr("Expected an attribute (colour, dimmer, position, aim, spread, group, cross, gobo, "
                           "zoom, beam, shutter, effect), got “%1”.%2").arg(kw)
                        .arg(closest.isEmpty() ? QString() : tr(" Did you mean “%1”? Type help %1.").arg(closest));
+            }
+            if (key == stepWordKey())
+            {
+                // step Red Blue Amber [fade | wave] [time 2] [spread 0]
+                if (buildMode)
+                    return tr("step is a Show Tree cue's: in Build, select two or more colour palettes in "
+                              "the Library and right-click Step Between.");
+                QList<quint32> colours;
+                QMap<QString, double> params;
+                for (;;)
+                {
+                    const QString name = r.name(paletteNames(KeyColour));
+                    if (name.isEmpty())
+                        break;
+                    for (const QLCPalette *have : m_doc->palettes())
+                        if (have->name().compare(name, Qt::CaseInsensitive) == 0
+                            && m_st->keyForPalette(have->id()) == KeyColour && !m_st->isInlinePalette(have->id()))
+                        {
+                            colours << have->id();
+                            break;
+                        }
+                }
+                for (;;)
+                {
+                    const QString w = r.peek().toLower();
+                    if (w == QLatin1String("fade") || w == QLatin1String("wave"))
+                    {
+                        r.word();
+                        params.insert(QStringLiteral("how"), w == QLatin1String("fade") ? 1 : 2);
+                    }
+                    else if (w == QLatin1String("time") || w == QLatin1String("spread"))
+                    {
+                        r.word();
+                        bool ok = false;
+                        const QString v = r.word();
+                        const double d = v.toDouble(&ok);
+                        if (!ok || d < 0.0 || (w == QLatin1String("time") && (d < 0.05 || d > 60.0))
+                            || (w == QLatin1String("spread") && d > 8.0))
+                            return w == QLatin1String("time") ? tr("time 0.05 … 60 (seconds on each colour), got “%1”.").arg(v)
+                                                              : tr("spread 0 … 8 (steps from one light to the next), got “%1”.").arg(v);
+                        params.insert(w == QLatin1String("time") ? QStringLiteral("stepTime") : QStringLiteral("spread"), d);
+                    }
+                    else
+                        break;
+                }
+                QString why;
+                if (colours.count() < 2)
+                    return r.atEnd() || colours.isEmpty()
+                           ? tr("step needs two or more colour palettes: Steps step Red Blue. Tab lists them.")
+                           : tr("No colour palette “%1”. Tab lists them.").arg(r.peek());
+                const Look look = m_st->stepBetweenLook(colours, params, &why);
+                if (look.key.isEmpty())
+                    return why;
+                setLook(look);
+                effect.clear();
+                ++n;
+                continue;
             }
             const QString next = r.peek().toLower();
 
@@ -3426,6 +3500,46 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
             const QString key = attributeKey(kw);
             if (key.isEmpty())
                 return false;
+            if (key == stepWordKey())
+            {
+                // step <colour> <colour>… [fade | wave] [time <s>] [spread <n>]
+                afterEffect = false;
+                int colours = 0;
+                while (!r.atEnd() && !r.name(paletteNames(KeyColour)).isEmpty())
+                    ++colours;
+                for (;;)
+                {
+                    if (r.atEnd())
+                    {
+                        *out = paletteNames(KeyColour);
+                        if (colours >= 2)
+                            *out += QStringList({ "fade", "wave", "time", "spread" }) + attributeWords();
+                        return true;
+                    }
+                    const QString w = r.peek().toLower();
+                    if (w == QLatin1String("fade") || w == QLatin1String("wave"))
+                        r.word();
+                    else if (w == QLatin1String("time") || w == QLatin1String("spread"))
+                    {
+                        r.word();
+                        if (r.atEnd())
+                        {
+                            *out = w == QLatin1String("time") ? QStringList({ "0.5", "1", "2" })
+                                                              : QStringList({ "0", "1", "2" });
+                            return true;
+                        }
+                        bool ok = false;
+                        r.word().toDouble(&ok);
+                        if (!ok)
+                            return false;
+                    }
+                    else
+                        break;
+                }
+                if (colours < 2)
+                    return false;
+                continue;
+            }
             afterEffect = key == KeyEffectPrefix || (afterEffect && (key == KeyColour || key == KeyDimmer));
             const bool aim = kw.compare(QLatin1String("aim"), Qt::CaseInsensitive) == 0;
             if (r.atEnd())

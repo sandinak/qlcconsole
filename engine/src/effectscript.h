@@ -239,6 +239,11 @@ public:
         };
         QList<Condition> activeWhen;
 
+        /** `tune: true`: a Tune it setting (the 0.7 depth plan, UX-86),
+         *  kept under the layer page's More Effect Settings fold until the
+         *  person opens it (open as built at Advanced). */
+        bool tune = false;
+
         /** What a person reads for this parameter: a name, never a sentence or
          *  an identifier. The script's own `label`; else the description up to a
          *  "(", " -- " or ":" when that is short; else the name, "panRate" ->
