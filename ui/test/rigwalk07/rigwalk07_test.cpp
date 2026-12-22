@@ -40,6 +40,7 @@
 #include <QVector3D>
 #include <QRegularExpression>
 #include <QtTest>
+#include <QWindow>
 #include <algorithm>
 #include <cmath>
 
@@ -174,6 +175,19 @@ struct DialogWatch
     }
 };
 
+/* The pointer, moved onto a point of a widget through the window system,
+   as a hand's mouse moves (the bench walk's pointTo). With no cursor place
+   ever set, QMenu on the Linux gate (gcc, x86_64) took the item click for
+   "not moved" and closed without running Effect Palette…, so no designer
+   opened; the Macs (clang, arm64) ran it. The walk moves the pointer
+   before each click on a menu's button and on its item. */
+void pointTo(QWidget *w, const QPoint &pos)
+{
+    QWindow *win = w->window()->windowHandle();
+    if (win != nullptr)
+        QTest::mouseMove(win, win->mapFromGlobal(w->mapToGlobal(pos)));
+}
+
 /* A menu opened by a click: pictured, its items said, and the item
    labelled @a want clicked where it is drawn. */
 struct MenuDriver
@@ -209,6 +223,7 @@ struct MenuDriver
                 menu->close();
                 return;
             }
+            pointTo(menu, menu->actionGeometry(hit).center());
             QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(hit).center());
         });
         timer.start();
@@ -760,6 +775,7 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     QVERIFY(addEffect != nullptr && addEffect->isVisible());
     {
         MenuDriver menu(&walk, QStringLiteral("Effect Palette…"), QStringLiteral("add-effect-menu"));
+        pointTo(addEffect, addEffect->rect().center());
         QTest::mouseClick(addEffect, Qt::LeftButton);
         QTRY_VERIFY(menu.clicked);
         NOTE("5", menu.offered.contains("Effect Palette…"), "click + Effect, then Effect Palette…",
