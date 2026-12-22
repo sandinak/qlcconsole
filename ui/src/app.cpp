@@ -167,6 +167,7 @@
 #include "fixture.h"
 #include "qlcchannel.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "controllerkeepalive.h"
 #include "padrun.h"
 #include "refinepanel.h"
@@ -14379,6 +14380,12 @@ void App::initTips()
                 Tips::instance()->trigger(Tips::gamepadAims());
         });
     }
+    // The same from a light's own V-Pot inside a layer (BoardTransport's, not the bank's).
+    if (m_doc->programmer() != nullptr && m_doc->programmer()->boardCueEdit() != nullptr)
+        connect(m_doc->programmer()->boardCueEdit(), &BoardCueEdit::aimedFromBoard, this, [this]() {
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
 
     /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
        Student level (its right-click menu, which Show Me opens). */

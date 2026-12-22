@@ -288,7 +288,9 @@ QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) 
             continue;
         quint32 from = kNone;
         const StripState state = fixtureState(universe, i, &from);
-        *levels << stripMarker(state, f != nullptr ? fixtureLevel(universe, fid) : -1, from);
+        // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
+        *levels << (vpotPartShown(universe, i) ? vpotPartText(universe, i)
+                                               : stripMarker(state, f != nullptr ? fixtureLevel(universe, fid) : -1, from));
     }
     return names;
 }
@@ -771,36 +773,44 @@ QList<int> BoardTransport::colourParts(quint32 universe, bool anyLevel) const
 
 int BoardTransport::colourValue(quint32 universe, int part, bool withPending) const
 {
+    // What the first light with that part has.
+    for (quint32 fid : colourFixtures(universe))
+    {
+        const int v = lightColourValue(universe, fid, part, withPending);
+        if (v >= 0)
+            return v;
+    }
+    return -1;
+}
+
+int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending) const
+{
     static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
                                   QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
     if (part < 0 || part > 5)
         return -1;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
-    for (quint32 fid : colourFixtures(universe))
+    int pending = 0;
+    if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
+        return pending;
+    const Fixture *f = m_doc->fixture(fid);
+    const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
+    if (ch == QLCChannel::invalid() || st == nullptr)
+        return -1;
+    /* A light with no dimmer: its colour as the look holds it, before
+       its virtual dimmer scales it (CO is the colour, LY its level;
+       bench 12-21: the faders showed the dimmed output, and a touch
+       mixed from the look's colour, jumping Red and Blue). */
+    if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
     {
-        int pending = 0;
-        if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
-            return pending;
-        const Fixture *f = m_doc->fixture(fid);
-        const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
-        if (ch == QLCChannel::invalid() || st == nullptr)
-            continue;
-        /* A light with no dimmer: its colour as the look holds it, before
-           its virtual dimmer scales it (CO is the colour, LY its level;
-           bench 12-21: the faders showed the dimmed output, and a touch
-           mixed from the look's colour, jumping Red and Blue). */
-        if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
-        {
-            const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
-            if (v.contains(fid))
-                return int(v.value(fid).full.value(ch, 0));
-        }
-        // What the cue gives the first light with that part (its exception too).
-        const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
-        return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+        const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
+        if (v.contains(fid))
+            return int(v.value(fid).full.value(ch, 0));
     }
-    return -1;
+    // What the cue gives the light (its exception too).
+    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
+    return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
 }
 
 BoardTransport::StripState BoardTransport::colourState(quint32 universe, int strip, quint32 *fromCue) const

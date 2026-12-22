@@ -1,0 +1,367 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  boardtransportvpots.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/*
+ * Each light's V-Pot (the X-Touch spare keys plan, step 3, approved
+ * 2026-12-18): inside a layer (the Layer level, a fader a light) the faders
+ * are the lights' levels and each strip's V-Pot that light's attributes.
+ *
+ *  - Position (the default): the V-Pot turns the light's pan; a push steps
+ *    it to tilt, and back.
+ *  - Colour (the board's colour key, the X-Touch's AUX): its colour, part
+ *    by part (red, green, blue, then white, amber, UV as it has them).
+ *  - Beam (the beam key, BUSES): zoom, focus and gobo, as it has them.
+ *
+ * The key again (or ▲ out of the layer) puts the V-Pots back on position.
+ * At the cue's layers the key goes into the open layer first, as ▼ does: the
+ * keys are shortcuts into the drill, not a second way to edit. A turn is
+ * pending as a fader's is (ENTER keeps it as the light's own, UNDO / CANCEL
+ * let it go), and the strip's lower line shows the part and its value
+ * ("P 42%", "G 100%"): always in Colour and Beam, for a moment after a turn
+ * or push in Position (the level is the line's job there).
+ */
+
+#include <QDateTime>
+#include <QTimer>
+
+#include "boardtransport.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "refinesession.h"
+#include "surfacelayout.h"
+#include "qlcfixturemode.h"
+#include "boardcueedit.h"
+#include "qlccapability.h"
+#include "encoderbank.h"
+#include "qlcchannel.h"
+#include "righeads.h"
+#include "fixture.h"
+#include "doc.h"
+
+namespace
+{
+const quint32 kNone = 0xFFFFFFFF;
+
+quint64 keyOf(quint32 universe, quint32 channel)
+{
+    return (quint64(universe) << 32) | channel;
+}
+
+using LP = BoardCueEdit::LightPart;
+
+/** The mode channel of light @p f that part @p part reads (invalid: none). */
+quint32 partChannel(const Fixture *f, int part)
+{
+    static const int kColours[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
+                                    QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
+    const QLCFixtureMode *mode = f != nullptr ? f->fixtureMode() : nullptr;
+    if (mode == nullptr)
+        return QLCChannel::invalid();
+    if (part == LP::Pan || part == LP::Tilt)
+        return f->channelNumber(part == LP::Pan ? QLCChannel::Pan : QLCChannel::Tilt, QLCChannel::MSB, 0);
+    if (part >= LP::Red && part <= LP::UV)
+        return f->channelNumber(kColours[part - LP::Red], QLCChannel::MSB, 0);
+    for (quint32 c = 0; c < quint32(mode->channels().size()); ++c)
+    {
+        const QLCChannel *ch = mode->channel(c);
+        if (ch == nullptr)
+            continue;
+        const QLCChannel::Preset p = ch->preset();
+        if (part == LP::Zoom && (p == QLCChannel::BeamZoomSmallBig || p == QLCChannel::BeamZoomBigSmall))
+            return c;
+        if (part == LP::Focus && (p == QLCChannel::BeamFocusNearFar || p == QLCChannel::BeamFocusFarNear))
+            return c;
+        if (part == LP::Gobo && ch->group() == QLCChannel::Gobo && ch->controlByte() == QLCChannel::MSB)
+            return c;
+    }
+    return QLCChannel::invalid();
+}
+}
+
+BoardTransport::VPots BoardTransport::vpotFamily(quint32 universe) const
+{
+    if (level(universe) == Level::Cue)
+        return VPots::Position;
+    return VPots(m_open.value(universe).vpots);
+}
+
+QString BoardTransport::vpotFamilyName(VPots family)
+{
+    switch (family)
+    {
+        case VPots::Colour: return tr("colour");
+        case VPots::Beam: return tr("beam");
+        case VPots::Position: break;
+    }
+    return tr("position");
+}
+
+QString BoardTransport::lightPartName(int part)
+{
+    static const char *kNames[] = { QT_TR_NOOP("Pan"), QT_TR_NOOP("Tilt"), QT_TR_NOOP("Red"), QT_TR_NOOP("Green"),
+                                    QT_TR_NOOP("Blue"), QT_TR_NOOP("White"), QT_TR_NOOP("Amber"), QT_TR_NOOP("UV"),
+                                    QT_TR_NOOP("Zoom"), QT_TR_NOOP("Focus"), QT_TR_NOOP("Gobo") };
+    return part >= 0 && part <= LP::Gobo ? tr(kNames[part]) : QString();
+}
+
+QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
+{
+    const Fixture *f = m_doc->fixture(fixtureId);
+    QList<int> out;
+    if (f == nullptr)
+        return out;
+    auto has = [f](int part) { return partChannel(f, part) != QLCChannel::invalid(); };
+    switch (family)
+    {
+        case VPots::Position:
+            for (int p : { int(LP::Pan), int(LP::Tilt) })
+                if (has(p))
+                    out << p;
+            break;
+        case VPots::Colour:
+            // Mixed with red, green and blue, or not at all (as the Colour level, colourParts()).
+            if (has(LP::Red) && has(LP::Green) && has(LP::Blue))
+                for (int p = LP::Red; p <= LP::UV; ++p)
+                    if (has(p))
+                        out << p;
+            break;
+        case VPots::Beam:
+        {
+            double lo = 0.0, hi = 0.0;
+            if (RigHeads::hasZoomChannel(f) && RigHeads::lensRange(f, lo, hi))
+                out << LP::Zoom;
+            if (has(LP::Focus))
+                out << LP::Focus;
+            if (has(LP::Gobo))
+                out << LP::Gobo;
+            break;
+        }
+    }
+    return out;
+}
+
+int BoardTransport::vpotPart(quint32 universe, int strip) const
+{
+    const quint32 fid = stripFixture(universe, strip);
+    const QList<int> parts = vpotParts(fid, vpotFamily(universe));
+    if (parts.isEmpty())
+        return -1;
+    const int at = m_layerOffset.value(universe, 0) + strip;
+    return parts.at(qMax(0, m_open.value(universe).vpart.value(at, 0)) % parts.size());
+}
+
+int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part) const
+{
+    if (part >= LP::Red && part <= LP::UV)
+        return lightColourValue(universe, fixtureId, part - LP::Red, true);
+    const Fixture *f = m_doc->fixture(fixtureId);
+    const quint32 ch = partChannel(f, part);
+    ShowTreeController *st = m_doc->showTree();
+    if (ch == QLCChannel::invalid() || st == nullptr)
+        return -1;
+    // Pending (what the edit sends now), else what the cue gives the light.
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == m_open.value(universe).cue)
+    {
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        const QPair<int, int> k(int(f->universe()), int(f->address() + ch));
+        if (w.contains(k))
+            return int(w.value(k));
+    }
+    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fixtureId);
+    return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+}
+
+QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int part) const
+{
+    const int v = vpotPartValue(universe, fixtureId, part);
+    if (v < 0)
+        return QString();
+    if (part == LP::Gobo)
+    {
+        // The wheel's slot by its name ("Star").
+        const Fixture *f = m_doc->fixture(fixtureId);
+        const QLCFixtureMode *mode = f != nullptr ? f->fixtureMode() : nullptr;
+        const QLCChannel *ch = mode != nullptr ? mode->channel(partChannel(f, part)) : nullptr;
+        const QLCCapability *cap = ch != nullptr ? ch->searchCapability(uchar(v)) : nullptr;
+        if (cap != nullptr && !cap->name().isEmpty())
+            return cap->name();
+    }
+    return tr("%1%").arg(qRound(v * 100.0 / 255.0));
+}
+
+QString BoardTransport::vpotPartText(quint32 universe, int strip) const
+{
+    const quint32 fid = stripFixture(universe, strip);
+    if (fid == kNone)
+        return QString();
+    const int part = vpotPart(universe, strip);
+    if (part < 0)
+        return QStringLiteral("--");
+    // Seven characters on a Mackie strip: a short name and the value.
+    static const char *kShort[] = { "P", "Ti", "R", "G", "B", "W", "A", "UV", "Z", "F", "Go" };
+    const QString value = vpotValueText(universe, fid, part);
+    const QString name = QString::fromLatin1(kShort[part]);
+    return value.isEmpty() ? name : name + QLatin1Char(' ') + value;
+}
+
+bool BoardTransport::vpotPartShown(quint32 universe, int strip) const
+{
+    if (level(universe) != Level::Layer || stripFixture(universe, strip) == kNone)
+        return false;
+    if (vpotFamily(universe) != VPots::Position)
+        return true;
+    const quint64 k = keyOf(universe, quint32(m_layerOffset.value(universe, 0) + strip));
+    if (!m_vpotShownAt.contains(k))
+        return false;
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    return now - m_vpotShownAt.value(k) < kVPotShowMs;
+}
+
+bool BoardTransport::ownsVPots(quint32 universe, const SurfaceLayout &l, quint32 channel) const
+{
+    // The keys in Show Tree and Build mode at every level (at the cue's they go in).
+    for (const char *k : { "attrColour", "attrBeam" })
+        if (l.transportKey(QLatin1String(k)) == channel)
+            return true;
+    // The V-Pots inside a layer (elsewhere they stay the Encoder bank's).
+    const SurfaceLayout::Strips &s = l.strips();
+    return level(universe) == Level::Layer && (s.vpots.contains(channel) || s.vpush.contains(channel));
+}
+
+void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family)
+{
+    const QString key = family == VPots::Colour ? QStringLiteral("attrColour") : QStringLiteral("attrBeam");
+    const quint32 ch = l.transportKey(key);
+    const QString face = l.indexOf(ch) >= 0 ? l.controls().at(l.indexOf(ch)).face : vpotFamilyName(family);
+    if (designOnly(universe, l, face))
+        return;
+    // A shortcut into the drill: at the cue's layers into the open one, from below back up to its lights.
+    if (level(universe) == Level::Cue)
+    {
+        enterLayer(universe, l);
+        if (level(universe) == Level::Cue)
+            return;     // refused, said
+    }
+    else if (level(universe) == Level::Effect)
+        leaveEffect(universe, l);
+    if (level(universe) == Level::Colour)
+        leaveColour(universe, l);
+    if (level(universe) != Level::Layer)
+        return;
+    Open &o = m_open[universe];
+    const VPots to = VPots(o.vpots) == family ? VPots::Position : family;
+    o.vpots = int(to);
+    o.vpart.clear();
+    for (const quint64 k : m_vpotShownAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_vpotShownAt.remove(k);
+    m_vpotNote.remove(universe);
+    note(universe, tr("%1: the V-Pots turn each light's %2").arg(face, vpotFamilyName(to)));
+    if (to == VPots::Position)
+        emit said(tr("%1: the V-Pots turn each light's position again (push: pan / tilt).").arg(l.shortName()));
+    else
+        emit said(tr("%1: the V-Pots turn each light's %2 (push: the next part). %3 again: position.")
+                      .arg(l.shortName(), vpotFamilyName(to), face));
+    refresh(universe);
+}
+
+bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value)
+{
+    if (!ownsVPots(universe, l, channel))
+        return false;
+    if (channel == l.transportKey(QStringLiteral("attrColour")) || channel == l.transportKey(QStringLiteral("attrBeam")))
+    {
+        if (value > 0)
+            pressFamilyKey(universe, l, channel == l.transportKey(QStringLiteral("attrColour")) ? VPots::Colour
+                                                                                               : VPots::Beam);
+        return true;
+    }
+    const SurfaceLayout::Strips &s = l.strips();
+    const int v = int(s.vpots.indexOf(channel));
+    const int strip = v >= 0 ? v : int(s.vpush.indexOf(channel));
+    if (v < 0 && value == 0)
+        return true;        // a push's release
+    int steps = 0;
+    if (v >= 0 && (steps = -EncoderBank::decode(EncoderBank::SignedBit, value)) == 0)
+        return true;
+    if (designOnly(universe, l, tr("V-Pot %1").arg(strip + 1)))
+        return true;
+    const quint32 fid = stripFixture(universe, strip);
+    const Fixture *f = m_doc->fixture(fid);
+    if (f == nullptr)
+    {
+        emit said(tr("%1: strip %2 has no light.").arg(l.shortName()).arg(strip + 1));
+        return true;
+    }
+    const VPots family = vpotFamily(universe);
+    const QList<int> parts = vpotParts(fid, family);
+    if (parts.isEmpty())
+    {
+        emit said(tr("%1: %2 has no %3 to turn.").arg(l.shortName(), f->name(), vpotFamilyName(family)));
+        return true;
+    }
+    const int at = m_layerOffset.value(universe, 0) + strip;
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    m_vpotShownAt.insert(keyOf(universe, quint32(at)), now);
+    if (family == VPots::Position)
+        QTimer::singleShot(kVPotShowMs + 50, this, [this, universe]() { refresh(universe); });
+    if (v < 0)
+    {
+        // A push: the next part.
+        Open &o = m_open[universe];
+        const int next = (qMax(0, o.vpart.value(at, 0)) + 1) % int(parts.size());
+        o.vpart.insert(at, next);
+        const int part = parts.at(next);
+        note(universe, tr("V-Pot %1: %2 %3").arg(strip + 1).arg(f->name(), lightPartName(part)));
+        emit said(tr("%1: V-Pot %2 turns %3's %4 (push: %5).")
+                      .arg(l.shortName()).arg(strip + 1)
+                      .arg(f->name(), lightPartName(part).toLower(),
+                           lightPartName(parts.at((next + 1) % int(parts.size()))).toLower()));
+        refresh(universe);
+        return true;
+    }
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    if (bce == nullptr)
+        return true;
+    const int part = vpotPart(universe, strip);
+    QList<int> shown;
+    if (part >= LP::Red && part <= LP::UV)
+        for (int i = 0; i < 6; ++i)
+            shown << qMax(0, lightColourValue(universe, fid, i, true));
+    QString why;
+    if (!bce->turnLight(fid, BoardCueEdit::LightPart(part), steps, shown, &why))
+    {
+        if (!why.isEmpty())
+            emit said(tr("%1: %2").arg(l.shortName(), why));
+        refresh(universe);
+        return true;
+    }
+    // The Board Log: once per light and part, not every detent.
+    const QString what = tr("V-Pot %1: %2 %3").arg(strip + 1).arg(f->name(), lightPartName(part));
+    if (m_vpotNote.value(universe) != what)
+    {
+        m_vpotNote.insert(universe, what);
+        note(universe, what);
+    }
+    emit said(tr("%1: %2 %3 %4.").arg(l.shortName(), f->name(), lightPartName(part).toLower(),
+                                      vpotValueText(universe, fid, part)));
+    refresh(universe);
+    return true;
+}

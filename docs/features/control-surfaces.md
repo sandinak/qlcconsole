@@ -1803,7 +1803,7 @@ A light with no dimmer (an RGB wash, a tube) has its level all the same:
 the fader dims its colour, and **ENTER** keeps that level as its own
 Dimmer, its colour untouched. A hand resting on a fader changes nothing;
 **ENTER** with nothing moved says *nothing to store* and its lamp blinks
-once. The V-Pots stay on the whole layer. **SEL** on a strip selects that light
+once. Each strip's V-Pot turns that light's position, colour or beam (below). **SEL** on a strip selects that light
 (on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
 again goes back up; so does **▲**, another cue or another mode. A layer
 only tracked in can't be gone into: ride it and **ENTER** to make it this
@@ -1833,13 +1833,38 @@ pad while they run, and a pad armed to run cues keeps **A** and **B** for
 that. The pad needs the **Focus** job (on unless you turned it off under
 **Test Controller and Jobs…**).
 
-No pad? The **V-Pots** aim too, in the **Position** bank (Pan on V-Pot 1,
-Tilt on V-Pot 2): inside a layer they move the light picked with **◀** /
-**▶** or its **SEL**, else the whole layer, a degree a click. Turned
-quickly they speed up (up to eight times), so a light crosses the stage in
-a few turns; pushed in while turned they go a tenth of a degree a click
-and never speed up. **ENTER** keeps it, **CANCEL** lets it go. The first
-time you aim from the board with no pad, a tip suggests one.
+No pad? The **V-Pots** aim too. At a layer's lights each light's own
+V-Pot moves it (below). Elsewhere (at the cue's layers, in its colour or
+effect) they are the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
+inside a layer they move the light picked with **◀** / **▶** or its
+**SEL**, else the whole layer, a degree a click. Turned quickly they speed
+up (up to eight times), so a light crosses the stage in a few turns;
+pushed in while turned they go a tenth of a degree a click and never speed
+up. **ENTER** keeps it, **CANCEL** lets it go. The first time you aim from
+the board with no pad, a tip suggests one.
+
+**Each light's V-Pot (0.7).** At a layer's lights (the display says
+**LY**) the faders are the lights' levels and each strip's **V-Pot** is
+that light's attributes:
+
+| Key | The V-Pot turns | A push on it steps to |
+|---|---|---|
+| (none: the default) | its **pan** | **tilt**, and back |
+| **AUX** (lit) | its **colour**: **Red** | Green, Blue, then White, Amber, UV where it has them |
+| **BUSES** (lit) | its **beam**: **Zoom** | Focus, Gobo (the gobo palettes in turn) where it has them |
+
+The key again puts the V-Pots back on pan and tilt, and so does **▲** out
+of the layer. At the cue's layers **AUX** or **BUSES** goes into the open
+layer first, as **▼** does; in its colour or effect they come back up to
+the lights. While AUX or BUSES is lit its lamp stays on and the strips'
+lower line shows each V-Pot's part and value (*R 40%*, *Z 25%*, *Go
+Star*); on pan and tilt it shows the part for a moment after a turn or a
+push, then the level again. A turn is pending like a fader's ride (the
+strip goes green): **ENTER** keeps it as that light's own value, **CANCEL**
+lets it go, **UNDO** puts it back. A light with nothing of that kind (no
+pan on a wash, no zoom on a par) says so on the footer. Pan and tilt speed
+up when turned quickly, as above; colour moves 2% a click, zoom a degree.
+For a whole colour at once, **▼** still puts the colour on the faders.
 
 **An effect's settings (0.7).** On a layer with an effect, **▼** past its
 lights (and its colour, where it has one) puts the **effect's settings** on

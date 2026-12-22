@@ -985,6 +985,9 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             moveLayerFader(universe, l, f, value);
             return;
         }
+        // Inside a layer: each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+        if (vpotInput(universe, l, channel, value))
+            return;
         // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
         if (value > 0 && pressNavKey(universe, l, channel))
             return;

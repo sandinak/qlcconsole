@@ -638,6 +638,9 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
 {
     const bool build = mode(universe) == Build;
     const SurfaceLayout::Strips &s = l.strips();
+    // Inside a layer each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+    if (ownsVPots(universe, l, channel))
+        return true;
     if (s.faders.contains(channel) || s.sel.contains(channel) || s.mute.contains(channel)
         || s.solo.contains(channel) || s.rec.contains(channel))
         return true;
@@ -708,6 +711,10 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return say(tr("+ Scene"), tr("SHIFT: a new scene layer in the Workbench"));
     if (in == Build && is("addEfx"))
         return say(tr("+ EFX"), tr("SHIFT: a new EFX layer in the Workbench"));
+    if (is("attrColour"))
+        return say(tr("Colour"), tr("Inside a layer: each light's V-Pot turns its colour, part by part (again: position)"));
+    if (is("attrBeam"))
+        return say(tr("Beam"), tr("Inside a layer: each light's V-Pot turns its zoom, focus and gobo (again: position)"));
     if (in == Build && is("jog"))
         return QString();
     if (is("jog"))
@@ -773,6 +780,10 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
             return navLamp(universe, l, channel);
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
+    // The colour / beam keys: engaged while the V-Pots turn that (boardtransportvpots.cpp).
+    if (is("attrColour") || is("attrBeam"))
+        return level(universe) == Level::Layer && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
+                   ? L::Engaged : L::Live;
     if (level(universe) != Level::Cue && !s.rec.contains(channel))
         return fixtureKeyLamp(universe, l, channel);
     for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })

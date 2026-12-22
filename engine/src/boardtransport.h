@@ -178,6 +178,22 @@ public:
     /** At the Colour level, the parts on the faders left to right (0-5: red,
      *  green, blue, white, amber, UV, as the lights have them). */
     QList<int> colourParts(quint32 universe, bool anyLevel = false) const;
+    /** What each light's V-Pot turns at the Layer level
+     *  (boardtransportvpots.cpp): its position (pan, push: tilt), or, after
+     *  the board's colour key (the X-Touch's AUX), its colour part by part,
+     *  or, after its beam key (BUSES), zoom, focus and gobo. The key again,
+     *  or leaving the layer: position. */
+    enum class VPots { Position = 0, Colour, Beam };
+    VPots vpotFamily(quint32 universe) const;
+    /** The part light @p fixtureId's V-Pot can turn in @p family, in turn
+     *  order (BoardCueEdit::LightPart values; none: it has no such part). */
+    QList<int> vpotParts(quint32 fixtureId, VPots family) const;
+    /** Strip @p strip's V-Pot part now (a BoardCueEdit::LightPart; -1: its
+     *  light has none in the family). */
+    int vpotPart(quint32 universe, int strip) const;
+    /** How long a strip's lower line shows its V-Pot's part after a turn
+     *  or push in the Position family (the other families show it always). */
+    static constexpr int kVPotShowMs = 1500;
 
     /** One row of the Workbench's stack (Build mode's strips). */
     struct BuildLayer
@@ -521,6 +537,24 @@ private:
     void speedMotors(quint32 universe);
     QString speedModeText(quint32 universe) const;
     QString speedJobWords(quint32 universe, const SurfaceLayout &l, quint32 channel, bool brief) const;
+    /** The Layer level's V-Pots and the colour / beam keys
+     *  (boardtransportvpots.cpp): true when it took the control. */
+    bool vpotInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
+    bool ownsVPots(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    void pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family);
+    /** The light's colour part @p part (0-5) as the cue gives it, or pending
+     *  (-1: the light has none). */
+    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending) const;
+    /** Part @p part of light @p fixtureId now (0-255, -1 unknown). */
+    int vpotPartValue(quint32 universe, quint32 fixtureId, int part) const;
+    /** "42%", "Star": part @p part's value as a person reads it. */
+    QString vpotValueText(quint32 universe, quint32 fixtureId, int part) const;
+    /** "P 42%", "R 100%", "Go Star": the strip's lower line for its part. */
+    QString vpotPartText(quint32 universe, int strip) const;
+    /** The strip's lower line shows its V-Pot's part now. */
+    bool vpotPartShown(quint32 universe, int strip) const;
+    static QString lightPartName(int part);
+    static QString vpotFamilyName(VPots family);
     /** Listen: the main clock follows the beat heard on the audio input. */
     bool isListening() const;
     /** A board that speaks Mackie Control (the X-Touch) */
@@ -572,6 +606,8 @@ private:
         bool colour = false;    ///< the Colour level (▼ inside the layer)
         bool effect = false;    ///< the Effect level (▼ past the lights / colour)
         int lightOffset = 0;    ///< the lights' first strip, back from the Effect level
+        int vpots = 0;          ///< what each light's V-Pot turns (VPots)
+        QHash<int, int> vpart;  ///< a light's place in the layer -> its V-Pot's part (an index in vpotParts())
     };
     QHash<quint32, Open> m_open;
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
@@ -580,6 +616,8 @@ private:
     QHash<quint32, qint64> m_noJobAt;   ///< Build mode's "this fader has no job", its last word per board
     QHash<quint32, qint64> m_enterFlashAt; ///< ENTER with nothing to store: when (flashEnter())
     QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
+    QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
+    QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of

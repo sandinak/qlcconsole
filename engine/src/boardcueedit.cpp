@@ -286,6 +286,97 @@ bool BoardCueEdit::aim(quint32 fixtureId, float dPan, float dTilt, QString *why)
     return ok;
 }
 
+float BoardCueEdit::accelFor(int key, bool fine)
+{
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    if (!fine && key == m_accelSlot && now - m_accelAt < kAccelMs)
+        m_accel = qMin(kMaxAccel, m_accel * 1.5f);
+    else
+        m_accel = 1.0f;
+    m_accelSlot = key;
+    m_accelAt = now;
+    return m_accel;
+}
+
+bool BoardCueEdit::pickQuietly(quint32 fixtureId, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (m_session->isTrackedLayer())
+        return refuse(tr("%1 is tracked in from cue %2: store it in this cue first, then set its lights one by one.")
+                          .arg(m_doc->showTree()->targetLabel(m_openTarget), cueText(m_session->trackedSource())));
+    m_quiet = true;
+    const bool picked = m_session->pickFixture(fixtureId);
+    m_quiet = false;
+    if (!picked)
+        return refuse(tr("That light is not in %1.").arg(m_doc->showTree()->targetLabel(m_openTarget)));
+    return true;
+}
+
+bool BoardCueEdit::turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour,
+                             QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (detents == 0)
+        return false;
+    if (part == Pan || part == Tilt)
+    {
+        // As a pad's stick: the light's own position, faster turned quickly.
+        const float step = float(detents) * degreeStep(false) * accelFor(1000 + int(part), false);
+        const bool ok = aim(fixtureId, part == Pan ? step : 0.0f, part == Tilt ? step : 0.0f, why);
+        if (ok)
+            emit aimedFromBoard();
+        return ok;
+    }
+    if (part >= Red && part <= UV)
+    {
+        const int index = int(part) - int(Red);
+        const int now = qMax(0, shownColour.value(index, 0));
+        const int to = qBound(0, now + detents * int(levelStep(false)), 255);
+        if (to == now)
+            return false;   // at the end already
+        QString no;
+        if (!begin(&no))
+            return refuse(no);
+        if (!pickQuietly(fixtureId, why))
+            return false;
+        const bool ok = m_session->setColourPart(index, to, shownColour);
+        m_quiet = true;
+        m_session->setScope(RefineSession::LayerScope);
+        m_quiet = false;
+        emit changed();
+        return ok;
+    }
+    QString no;
+    if (!begin(&no))
+        return refuse(no);
+    if (!pickQuietly(fixtureId, why))
+        return false;
+    bool ok = false;
+    if (part == Zoom)
+        ok = m_session->nudgeZoom(float(detents) * degreeStep(false));
+    else if (part == Focus)
+        ok = m_session->nudgeFocus(detents * focusStep(false));
+    else if (part == Gobo)
+    {
+        m_session->setPage(RefineSession::GoboPage);
+        for (int i = 0; i < qMin(qAbs(detents), 8); ++i)
+            ok = m_session->stepPalette(detents > 0 ? 1 : -1) || ok;
+    }
+    m_quiet = true;
+    m_session->setScope(RefineSession::LayerScope);
+    m_quiet = false;
+    emit changed();
+    return ok;
+}
+
 bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
 {
     if (detents == 0)
@@ -330,15 +421,7 @@ bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
             /* Without a game pad the V-Pots aim (spare-keys plan step 2b):
                turned quickly they speed up, up to kMaxAccel, so a light
                crosses the stage in a few turns and still lands to a degree. */
-            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
-            const int key = bank * 16 + slot;
-            if (!fine && key == m_accelSlot && now - m_accelAt < kAccelMs)
-                m_accel = qMin(kMaxAccel, m_accel * 1.5f);
-            else
-                m_accel = 1.0f;
-            m_accelSlot = key;
-            m_accelAt = now;
-            const float step = d * degreeStep(fine) * m_accel;
+            const float step = d * degreeStep(fine) * accelFor(bank * 16 + slot, fine);
             const float dPan = slot == 0 ? step : 0.0f, dTilt = slot == 1 ? step : 0.0f;
             // The light picked on a board inside the layer, as a pad aims it.
             quint32 picked = invalidId();

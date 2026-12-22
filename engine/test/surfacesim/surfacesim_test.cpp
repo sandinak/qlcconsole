@@ -10450,6 +10450,207 @@ void SurfaceSim_Test::theXTouchsVPotsAimThePickedLightWithoutAPad()
     QVERIFY(!bce->hasPending());
 }
 
+/* Spare-keys plan step 3 (owner OK 12-18): inside a layer each strip's
+   V-Pot is that light's attribute, position by default (push: pan / tilt);
+   AUX makes it the light's colour part by part, BUSES its beam (zoom,
+   focus), the key again position. At the cue's layers the key goes in
+   first, as ▼ does. A turn is pending as a fader's is; ENTER keeps it. */
+void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using Lv = BoardTransport::Level;
+    using VP = BoardTransport::VPots;
+
+    // Two spots in All beside the dimmer: pan, tilt, dimmer, red, green, blue, zoom, focus.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Attr Spot"));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("8ch"));
+    const QList<QLCChannel::Preset> presets = {
+        QLCChannel::PositionPan, QLCChannel::PositionTilt, QLCChannel::IntensityDimmer, QLCChannel::IntensityRed,
+        QLCChannel::IntensityGreen, QLCChannel::IntensityBlue, QLCChannel::BeamZoomSmallBig,
+        QLCChannel::BeamFocusNearFar };
+    QLCFixtureHead head;
+    for (int k = 0; k < presets.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setPreset(presets.at(k));
+        ch->setName(QStringLiteral("Ch %1").arg(k + 1));
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    ph.setLensDegreesMin(10);
+    ph.setLensDegreesMax(40);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    QList<Fixture *> spots;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *spot = new Fixture(m_doc);
+        spot->setName(QStringLiteral("Spot %1").arg(i + 1));
+        spot->setFixtureDefinition(def, mode);
+        spot->setUniverse(0);
+        spot->setAddress(20 + 8 * quint32(i));
+        m_doc->addFixture(spot);
+        all->assignFixture(spot->id());
+        spots << spot;
+    }
+    QVERIFY(!m_doc->programmer()->focusController().present);     // no game pad
+    auto pending = [bce](const Fixture *f, int ch) {
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        const QPair<int, int> k(int(f->universe()), int(f->address()) + ch);
+        return w.contains(k) ? int(w.value(k)) : -1;
+    };
+    // A V-Pot turned clockwise @p n detents (Mackie: 1 a step), and its push.
+    auto turn = [&xt](int strip, int n) {
+        for (int i = 0; i < n; ++i)
+            if (!xt.cc(1, 16 + strip, 1))
+                return false;
+        return true;
+    };
+    auto push = [&xt](int strip) { return xtKey(xt, 32 + strip); };
+    const int kAux = 66, kBuses = 67;
+
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    st->pickCue(list->cues.at(0).id);
+
+    // Show Tree mode, ▶ opens the layer, ▼ goes into it: a fader a light.
+    QVERIFY(xtKey(xt, kXtAudio));
+    settle();
+    QVERIFY(xtKey(xt, 99));
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    int s1 = -1, s2 = -1;
+    for (int i = 0; i < 8; ++i)
+    {
+        if (bt->stripFixture(u, i) == spots.at(0)->id())
+            s1 = i;
+        if (bt->stripFixture(u, i) == spots.at(1)->id())
+            s2 = i;
+    }
+    QVERIFY2(s1 >= 0 && s2 >= 0, "the spots have no strips of their own");
+    QCOMPARE(bt->vpotFamily(u), VP::Position);
+    QCOMPARE(xt.lamp(128 + kAux), 127);         // lit: it has a job here
+
+    // Position: Spot 2's V-Pot turns Spot 2's pan, Spot 1 stays where it is.
+    QVERIFY(turn(s2, 5));
+    settle();
+    QVERIFY2(pending(spots.at(1), 0) > 0, qPrintable(QString::number(pending(spots.at(1), 0))));
+    QCOMPARE(pending(spots.at(0), 0), -1);
+    QVERIFY2(xtStripLine(m_stub, 1).value(s2).startsWith(QStringLiteral("P ")),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // Its push: tilt.
+    QVERIFY(push(s2));
+    QCOMPARE(bt->vpotPart(u, s2), int(BoardCueEdit::Tilt));
+    QVERIFY(turn(s2, 3));
+    settle();
+    QVERIFY(pending(spots.at(1), 1) > 0);
+    QCOMPARE(pending(spots.at(0), 1), -1);
+
+    // AUX: the V-Pots are each light's colour, red first; its lamp engaged.
+    QVERIFY(xtKey(xt, kAux));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Colour);
+    QCOMPARE(bt->level(u), Lv::Layer);           // the faders stay the lights' levels
+    QCOMPARE(xt.lamp(128 + kAux), 1);
+    QCOMPARE(bt->vpotPart(u, s1), int(BoardCueEdit::Red));
+    QVERIFY2(xtStripLine(m_stub, 1).value(s1).startsWith(QStringLiteral("R ")),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    const QByteArray cueLevels = st->cueLevels(list->cues.at(0).id).value(spots.at(0)->id());
+    const int red = cueLevels.size() > 3 ? int(uchar(cueLevels.at(3))) : 0;
+    QVERIFY(turn(s1, 3));
+    settle();
+    int v = -1;
+    QVERIFY(bce->pendingColourPart(spots.at(0)->id(), 0, &v));
+    QCOMPARE(v, qMin(255, red + 15));
+    QVERIFY(!bce->pendingColourPart(spots.at(1)->id(), 0, nullptr));
+    QVERIFY2(xtStripLine(m_stub, 1).value(s1) == QStringLiteral("R %1%").arg(qRound(v * 100.0 / 255.0)),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // A push: green, and its turn moves green alone.
+    QVERIFY(push(s1));
+    QCOMPARE(bt->vpotPart(u, s1), int(BoardCueEdit::Green));
+    QVERIFY(turn(s1, 2));
+    settle();
+    int g = -1;
+    QVERIFY(bce->pendingColourPart(spots.at(0)->id(), 1, &g));
+    QVERIFY(bce->pendingColourPart(spots.at(0)->id(), 0, &v));
+    QCOMPARE(v, qMin(255, red + 15));
+
+    // BUSES: the beam, zoom first; a turn widens Spot 1's zoom alone.
+    QVERIFY(xtKey(xt, kBuses));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Beam);
+    QCOMPARE(xt.lamp(128 + kAux), 127);
+    QCOMPARE(xt.lamp(128 + kBuses), 1);
+    QCOMPARE(bt->vpotParts(spots.at(0)->id(), VP::Beam),
+             QList<int>({ int(BoardCueEdit::Zoom), int(BoardCueEdit::Focus) }));
+    QVERIFY2(xtStripLine(m_stub, 1).value(s1).startsWith(QStringLiteral("Z ")),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    QVERIFY(turn(s1, 4));
+    settle();
+    float deg = 0.0f;
+    QVERIFY(bce->session()->pendingZoom(spots.at(0)->id(), deg));
+    QVERIFY(!bce->session()->pendingZoom(spots.at(1)->id(), deg));
+    QVERIFY(push(s1));
+    QCOMPARE(bt->vpotPart(u, s1), int(BoardCueEdit::Focus));
+    QVERIFY(turn(s1, 2));
+    settle();
+    int focus = -1;
+    QVERIFY(bce->session()->pendingFocus(spots.at(0)->id(), focus));
+
+    // BUSES again: position; nothing lit engaged.
+    QVERIFY(xtKey(xt, kBuses));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Position);
+    QCOMPARE(xt.lamp(128 + kBuses), 127);
+    // ENTER keeps it all.
+    QVERIFY(bce->hasPending());
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bce->hasPending());
+
+    // ▲ out to the cue's layers; AUX there goes into the open layer, on colour.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY(xtKey(xt, kAux));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->vpotFamily(u), VP::Colour);
+    // ▲ and in again with ▼: position, as always.
+    QVERIFY(xtKey(xt, 96));
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Position);
+}
+
 void SurfaceSim_Test::aGamePadAimsTheLightPickedOnTheXTouch()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

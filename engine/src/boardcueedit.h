@@ -106,6 +106,18 @@ public:
      *  refusal once per push). */
     bool aim(quint32 fixtureId, float dPan, float dTilt, QString *why = nullptr);
 
+    /** What one light's V-Pot turns inside a layer (the X-Touch's AUX /
+     *  BUSES families, docs/features/control-surfaces.md "Each light's
+     *  V-Pot"): its pan, tilt, a colour part, zoom, focus or gobo. */
+    enum LightPart { Pan = 0, Tilt, Red, Green, Blue, White, Amber, UV, Zoom, Focus, Gobo };
+    /** Light @p fixtureId's @p part turned @p detents steps, pending as a
+     *  turn's is (its exception: Record keeps it as that light's own).
+     *  Pan and Tilt speed up turned quickly, as turn()'s do. A colour part
+     *  steps from @p shownColour (the six parts as the board shows them).
+     *  False, @p why: as setFixtureLevel(), or the light has no such part. */
+    bool turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour = QList<int>(),
+                   QString *why = nullptr);
+
     /** Record into Cue: keep the pending changes in their cue, its own
      *  values. One Show Tree step. False, @p why: nothing pending,
      *  Operate. */
@@ -159,11 +171,19 @@ signals:
     void changed();
     /** A line for the footer: a refusal, what a keep did. */
     void said(const QString &text);
+    /** A light was aimed from a board's V-Pot (the one-time game pad tip). */
+    void aimedFromBoard();
 
 private:
     bool begin(QString *why);
     bool keep(bool atSource, QString *why);
     void say(const QString &text);
+    /** How fast a Pan / Tilt detent steps now (1 to kMaxAccel): faster
+     *  while the same control (@p key) turns quickly, coarse only. */
+    float accelFor(int key, bool fine);
+    /** One light of the open layer picked for an edit, quietly; false,
+     *  @p why: tracked in, not in the layer. */
+    bool pickQuietly(quint32 fixtureId, QString *why);
 
 private:
     Doc *m_doc;
@@ -179,7 +199,7 @@ private:
     int m_accelSlot = -1;
     qint64 m_accelAt = 0;
     float m_accel = 1.0f;
-
+};
 
 /** @} */
 
