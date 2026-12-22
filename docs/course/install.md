@@ -9,12 +9,10 @@ qlcconsole is free and runs on **Mac**, **Windows** and **Linux**. You
 don't need any lighting hardware: the course stage is a 3D model on
 screen.
 
-**Download qlcconsole 0.5.2 (or later) from the
+**Download qlcconsole 0.6.0 (or later) from the
 [qlcconsole Releases page](https://github.com/sandinak/qlcconsole/releases).**
-The lessons are checked against 0.5.2. Take the newest release numbered
-0.5.2 or higher: a full release is named **qlcconsole 0.5.2**, a
-pre-release **Show Tree 0.5.2 (beta)** with a *Pre-release* badge; either
-works. Under its **Assets**, pick the file for your computer:
+The lessons are checked against 0.6.0. Take the newest one without a
+*Pre-release* badge. Under its **Assets**, pick the file for your computer:
 
 | Your computer | File to download | Ends in |
 |---|---|---|
@@ -34,8 +32,18 @@ works. Under its **Assets**, pick the file for your computer:
 
 1. Run the `…-win64-setup.exe` you downloaded.
 2. Windows may say **"Windows protected your PC"** (the installer isn't
-   signed yet). Click **More info → Run anyway**.
-3. Follow the installer, then open **qlcconsole** from the Start menu.
+   signed yet). Click **More info → Run anyway**. If the browser says the
+   file *isn't commonly downloaded*, choose **Keep**.
+3. Follow the installer (it needs no administrator), then open
+   **qlcconsole** from the Start menu.
+
+**No "Run anyway"?** On many Windows 11 PCs **Smart App Control** allows
+only signed apps, and it can't make an exception for one. It can be turned
+off in **Windows Security → App & browser control → Smart App Control
+settings**; that lowers the whole PC's protection, so the PC's owner
+decides ([Microsoft's page about
+it](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003)).
+Otherwise use another computer. A PC in **S mode** can't run it either.
 
 School-managed laptops often block installing programs; if yours does,
 ask your teacher.
@@ -56,9 +64,10 @@ A Chromebook can run it only if **both** are true:
   details). The Linux version doesn't run on ARM Chromebooks.
 
 If both are true, download the `.AppImage`, move it into **Linux files**
-and follow the Linux steps in the Linux terminal. If not, use the
-**paper version** of each at-home task (every lesson's *At home* page has
-one).
+and follow the Linux steps in the Linux terminal. If not, the browser does
+Lessons 0.1 to 1.1 on its own; from Lesson 1.2 on you need a Mac or PC with
+the app to see and play your work ([Editing on a
+Chromebook](class/chromebook/)).
 
 ## Get the course files
 

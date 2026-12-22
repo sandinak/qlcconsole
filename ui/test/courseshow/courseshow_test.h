@@ -44,6 +44,11 @@ private slots:
      *  done with the mouse, as the handout says). Skipped otherwise. */
     void buildTheShows();
 
+    /** Not a check: with COURSE_BUILD set, writes lesson-1-1-web-start.qlcc,
+     *  the start file with Lesson 1.1's steps 5 and 6 done (the web editor
+     *  can't make a first production or cue list). */
+    void buildTheWebStart();
+
     /** The teaching show: no universe goes anywhere (it can't send DMX),
      *  every fixture has its definition from the show itself, and the
      *  groups, palettes and targets the lessons name are there. */
@@ -53,6 +58,10 @@ private slots:
      *  step's result is what the handout's "you should see" says, and the
      *  end is the finish file. */
     void lessonOneWithTheMouse();
+
+    /** The Chromebook path's start: the song and its list, no cue yet, and
+     *  the first + Cue is 1.0.0, as the page and the lesson number it. */
+    void lessonOneFromTheWebStart();
 
     /** Lesson 1's extension 1: a grey (tracked) row set in this cue with
      *  ⋯ → Set in this cue, by the mouse. */

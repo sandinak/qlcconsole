@@ -8,6 +8,9 @@ permalink: /class/2-check/
 nav_exclude: true
 search_exclude: true
 today: "In a group of 2–3, design, program and run the lighting for one whole song, with tracking, a palette of its own, an effect and a hit."
+solo: "Do it by yourself with a song you choose: call out loud and press GO. Leave out *Teamwork* when you mark it."
+next: 3-1
+next_title: "Lesson 3.1: DMX, universes and patching"
 files: [lesson-1-1-start.qlcc]
 app: true
 ---

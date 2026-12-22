@@ -6,6 +6,8 @@ permalink: /class/2-6/
 nav_exclude: true
 search_exclude: true
 today: "Build three hits ready for a vamp, put them on a Virtual Console page, and fire one live over the running verse."
+next: 2-7
+next_title: "Lesson 2.7: Sub-cues: stomps inside a cue"
 files: [lesson-2-6-start.qlcc]
 app: true
 words:
@@ -53,7 +55,8 @@ When would you fire each one?
    ![The Hits section](../../images/lesson-2-6/hits.png)
 
 8. **File ▸ Save As** → `Lesson2-6-yourname.qlcc`.
-9. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7): **GO**, then **GO** for
+9. Click the mode button at the top right, which reads **Design**, to go to **Operate** (**Before the House Opens** comes up first: press **Go to Operate**).
+   In the **Run** tab (⇧⌘7): **GO**, then **GO** for
    the Verse.
 10. **Window ▸ Virtual Console** (⇧⌘6): click **Red Stab**. The truss
     boxes go red over the verse.
@@ -61,9 +64,10 @@ When would you fire each one?
     ![The hits on the Virtual Console](../../images/lesson-2-6/vc-hits.png)
 
 11. Click **Red Stab** again: the verse is back as it was.
-12. **Run** tab: **Stop**, then **Design**.
+12. **Run** tab: press **Stop** twice (the second time it reads **Press Again**),
+    then click **Operate** at the top right to go back to **Design**.
 
-**Stuck?** The button does nothing: click **Operate** first. Can't save:
+**Stuck?** The button does nothing: go to **Operate** first. Can't save:
 go back to **Design**. No **+ Hit**: right-click a row in the tree.
 
 ## Scripted or improvised

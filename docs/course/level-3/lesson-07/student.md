@@ -6,6 +6,8 @@ permalink: /class/3-7/
 nav_exclude: true
 search_exclude: true
 today: "Add the house lights, work lights and a power relay with the output rules they need, then type a preshow: house up, half, out."
+next: 3-8
+next_title: "Lesson 3.8: Running a real show"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:
@@ -115,7 +117,7 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
     lights and relay don't.
 13. **File → Save As** → `Lesson3-7-yourname.qlcc`.
 
-**Stuck?** **Add ▾** greyed out: click **Design**. "Can't find House":
+**Stuck?** **Add ▾** greyed out: you're in Operate. Click **Operate** at the top right to go back to Design. "Can't find House":
 quote names with spaces, `"House Lights"`. Cyc stays dark: Blackout is
 on, or the GM is down.
 

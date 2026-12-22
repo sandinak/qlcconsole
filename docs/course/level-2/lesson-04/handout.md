@@ -66,7 +66,7 @@ Switch roles after each part.
 ### The dance break, still
 
 3. Click **1.0.5 Bridge**, then **+ Cue**, type `Dance Break` and press
-   **Return**. Set its **Mode** to **Block**.
+   **Return**. On its **Tracking** tab set **Mode** to **Block**.
 4. Drag **Steps** onto the dashed box, then **Chorus Colour** and **Full**
    onto its row.
 5. Drag **StepTops** onto the dashed box, then **Blue** and **25%**.
