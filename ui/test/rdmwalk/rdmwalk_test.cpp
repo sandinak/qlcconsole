@@ -53,6 +53,8 @@
 #include "iopluginstub.h"
 #include "ioplugincache.h"
 #include "inputoutputmap.h"
+#include "outputpatch.h"
+#include "universe.h"
 #include "showlevel.h"
 #include "fixture.h"
 #include "doc.h"
@@ -581,7 +583,7 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
        on its DMX line. Nothing leaves this computer. */
     IOPluginStub *stub = static_cast<IOPluginStub *>(doc->ioPluginCache()->plugin(QStringLiteral("I/O Plugin Stub")));
     QVERIFY2(stub != nullptr, "no I/O plugin stub");
-    stub->m_linesAreHardware = true;
+    stub->m_networkDmx = false;     // a wired line, not a network node
     stub->m_lineNames = { QStringLiteral("USB Pro (simulated)") };
     SimLine line(true);
     line.devices << dev("7A7000000001", 1, "SL Spot") << dev("7A7000000002", 5)
@@ -597,7 +599,7 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
     struct Unhook
     {
         IOPluginStub *s;
-        ~Unhook() { s->m_onRdm = nullptr; s->m_lineNames.clear(); s->m_linesAreHardware = false; }
+        ~Unhook() { s->m_onRdm = nullptr; s->m_lineNames.clear(); s->m_networkDmx = true; }
     } unhook { stub };
 
     InputOutputMap *iom = doc->inputOutputMap();
@@ -622,8 +624,22 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
     QTest::qWait(500);
     QTreeWidget *tree = m_app->findChild<QTreeWidget *>(QStringLiteral("connectionsTree"));
     QVERIFY(tree != nullptr && tree->isVisible());
+    /* The list as it is now (the patch was made in code, as opening a
+       saved show would) */
+    for (QObject *o = tree; o != nullptr; o = o->parent())
+        if (QByteArray(o->metaObject()->className()) == "ConnectionsTree")
+        {
+            QMetaObject::invokeMethod(o, "refresh");
+            break;
+        }
+    QTest::qWait(300);
     tree->expandAll();
     QCoreApplication::processEvents();
+    {
+        OutputPatch *op = iom->universe(0)->outputPatch(0);
+        NOTE("setup", op != nullptr, "(Universe 1's output)",
+             op != nullptr ? QString("%1, %2").arg(op->pluginName(), op->outputName()) : QString("none"));
+    }
     QTreeWidgetItem *u1 = nullptr;
     QStringList rows;
     for (QTreeWidgetItemIterator it(tree); *it; ++it)
