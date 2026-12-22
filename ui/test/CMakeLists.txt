@@ -110,6 +110,8 @@ if(APPLE)
     # bench-1218.md's X-Touch steps walked on it, press by press.
     add_subdirectory(xbwalk)
 endif()
+# bench-1218.md's RDM steps (Connections ▸ Find RDM Devices…) walked in the whole app.
+add_subdirectory(rdmwalk)
 add_subdirectory(surfacemap)
 add_subdirectory(keylabels)
 add_subdirectory(onejob)
