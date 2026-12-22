@@ -10754,12 +10754,20 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
         if (holding.size() == 1)
         {
             const quint32 fgId = holding.first()->id();
-            menu->addAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()),
-                            this, [removeFrom, fgId]() { removeFrom(fgId); });
+            QAction *off = new QAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()), menu);
+            connect(off, &QAction::triggered, this, [removeFrom, fgId]() { removeFrom(fgId); });
+            if (selectionItems != nullptr)
+                *selectionItems << off;     // with Create Fixture Group…, below
+            else
+                menu->addAction(off);
         }
         else if (holding.size() > 1)
         {
-            QMenu *from = menu->addMenu(tr("Remove from Fixture Group"));
+            QMenu *from = new QMenu(tr("Remove from Fixture Group"), menu);
+            if (selectionItems != nullptr)
+                *selectionItems << from->menuAction();
+            else
+                menu->addMenu(from);
             for (FixtureGroup *fg : holding)
             {
                 const quint32 fgId = fg->id();
@@ -11126,19 +11134,19 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     /* Where this one lands, on its own -- no need to select it first, and it
        stays drawn while you look at something else. */
     /* What only the plot does with a fixture is one "Mounting && Masking" submenu, so
-       the menu stays short (UX-80): footprint, masking, mounting, height,
-       studio component. */
-    QMenu *plotSetup = nullptr;      // "Mounting & Masking", filed below the two rows kept at the top
+       the menu stays short (UX-80): footprint, masking, what it is mounted
+       on, height, studio component. Its lock stays on top. */
+    QMenu *plotSetup = nullptr;      // "Mounting & Masking"
     {
         const bool fpOn = fixtureFootprintShown(fid);
-        QAction *fp = menu->addAction(tr("Show Light Footprint"), this, [this, fid]() {
+        plotSetup = menu->addMenu(tr("Mounting && Masking"));
+        plotSetup->setObjectName(QStringLiteral("plotSetupMenu"));
+        QAction *fp = plotSetup->addAction(tr("Show Light Footprint"), this, [this, fid]() {
             setFixtureFootprintShown(fid, !fixtureFootprintShown(fid));
         });
         fp->setCheckable(true);
         fp->setChecked(fpOn);
         fp->setToolTip(tr("Draw where this head's beam lands, in Top view"));
-        plotSetup = menu->addMenu(tr("Mounting && Masking"));
-        plotSetup->setObjectName(QStringLiteral("plotSetupMenu"));
         /* Tape over the front of the light: opens its Fixture Properties,
            where the Masking row is. */
         QAction *mask = plotSetup->addAction(tr("Masking…"), this, [fid]() {
@@ -11190,7 +11198,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     if (!mountKind.isEmpty())
     {
         const QString label = mountName.isEmpty() ? itemNoun(mountKind) : mountName;
-        menu->addAction(tr("Edit %1 “%2”…").arg(itemNoun(mountKind), label),
+        plotSetup->addAction(tr("Edit %1 “%2”…").arg(itemNoun(mountKind), label),
                         this, [this, mountKind, mountId]() {
             requestEditItem(mountKind, mountId);
         });
@@ -11199,7 +11207,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         for (const auto &o : menuObjects(QStringLiteral("fixture"), fid))
             if (o.first == QLatin1String("fixture") && props->fixtureRigProps(o.second).isMounted())
                 ids << o.second;
-        QAction *off = menu->addAction(ids.size() > 1 ? tr("Unmount %1 Fixtures").arg(ids.size())
+        QAction *off = plotSetup->addAction(ids.size() > 1 ? tr("Unmount %1 Fixtures").arg(ids.size())
                                                       : tr("Unmount from “%1”").arg(featureName(fid)),
                                        this, [this, ids]() {
             const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();

@@ -928,7 +928,7 @@ the outer and inner wall is aimed at the inner wall instead — at the
 nearest point of its outside face, half way up — so it washes the wall and
 leaves the silk to the pars inside. Change either on Fixture Properties'
 Aim & Beam tab. Once in, it goes where the fountain goes: move it in the
-fountain's editor, or right-click ▸ **Unmount** to take it out.
+fountain's editor, or right-click ▸ **Mounting & Masking ▸ Unmount** to take it out.
 
 **A WLED set in the fountain.** A pixel fixture mounted in it (a WLED
 string, a pixel tape) gets a **Pixel path** in its properties: **Inner wall
@@ -1488,7 +1488,7 @@ where it landed along it, so their spacing is kept.
 - **A mounted fixture isn't dragged on the plot.** It goes where its feature
   goes. Drag one and it stays, and the status line says what it is on. Move it
   in that feature's editor (double-click the feature), or right-click ▸
-  **Unmount** to set it free where it is.
+  **Mounting & Masking ▸ Unmount** to set it free where it is.
 - **The Inventory panel is unchanged.** Dragging a fixture in from the
   Inventory and dropping it on a truss or deck still places it there —
   placing it is the point of that drag.
@@ -1687,7 +1687,7 @@ other:
   **locked**. Unlock it to move it, and everything mounted on it follows.
 - **A mounted light** has no lock of its own: what it is on holds it. On the
   plot it can't be dragged off by accident. Move it in its feature's editor,
-  which works even while the feature is locked, or **Unmount** it.
+  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Masking**).
 - **A free light** can be locked where it stands, like anything else.
 - **A Stage Group's** Lock is a shortcut: it locks everything in it, at every
   level, and Unlock unlocks everything in it, a thing you locked on its own

@@ -8449,7 +8449,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             panel.reload();
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Unmount from “Tower”"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Masking > Unmount from “Tower”"));
             QVERIFY2(a != nullptr, "the fixture's row cannot unmount it");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, Tower::invalidId());
@@ -15404,11 +15404,8 @@ void Monitor_Test::aLightFootprintSaysWhoseItIs()
         // The fixture's own entry, with nothing selected.
         QMenu fixMenu;
         view.buildItemMenu(&fixMenu, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
-        QAction *act = nullptr;
-        // Top level, as the first thing the plot adds (UX review).
-        foreach (QAction *a, fixMenu.actions())
-            if (a->text().contains(QStringLiteral("Light Footprint")))
-                act = a;
+        // First in Mounting & Masking: the top keeps the light's lock (UX-80).
+        QAction *act = menuAction(&fixMenu, QStringLiteral("Mounting && Masking > Show Light Footprint"));
         QVERIFY2(act != nullptr, "a fixture offers no way to show where its light lands");
         QVERIFY(act->isCheckable() && !act->isChecked());
         act->trigger();
@@ -26855,12 +26852,17 @@ void Monitor_Test::doubleClickingAFixtureOpensItWhereverItIs()
     QCOMPARE(fixtureSpy.first().first().toUInt(), fx->id());
     QCOMPARE(riserSpy.count(), 0);
 
-    // The riser is in the fixture's own menu.
+    // The riser is in the fixture's own menu, with what it is mounted on.
     QMenu menu;
     rig.gv->buildItemMenu(&menu, QStringLiteral("fixture"), fx->id(), MonitorGraphicsView::MenuPlace());
     QStringList texts;
     foreach (QAction *a, menu.actions())
+    {
         texts << a->text();
+        if (a->text() == QLatin1String("Mounting && Masking"))
+            for (QAction *in : a->menu()->actions())
+                texts << in->text();
+    }
     QVERIFY2(texts.contains("Fixture Properties…")
              && std::any_of(texts.begin(), texts.end(), [](const QString &t) { return t.startsWith("Edit Platform"); }),
              qPrintable(texts.join(" | ")));
