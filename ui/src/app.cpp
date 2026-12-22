@@ -8414,6 +8414,14 @@ bool App::startConversionTour()
     {
         m_conversionTour = new ConversionTour(m_tab, centralWidget());
         m_conversionTour->setStayCheck([this]() { return conversionTourMayShow(); });
+        /* Only a tab that is on the bar: no level notice, no window raised,
+           and a preview that runs keeps running. */
+        m_conversionTour->setOpener([this](const QString &label) {
+            PreviewKeep keep;
+            for (int t = 0; t < m_tab->count(); ++t)
+                if (m_tab->tabBar()->tabData(t).toString() == label)
+                    m_tab->setCurrentIndex(t);
+        });
     }
     const bool qlcc = fileName().endsWith(KExtWorkspaceConsole, Qt::CaseInsensitive);
     const bool qxw = qlcc && !m_convertedFrom.isEmpty() && QFileInfo::exists(m_convertedFrom);

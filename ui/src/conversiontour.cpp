@@ -216,6 +216,7 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
         }
         if (!qxwFile.isEmpty())
             s.text += QLatin1Char(' ') + tr("%1 is still there for QLC+ 4.").arg(name(qxwFile));
+        s.open = tr("Fixtures");
         out << s;
     }
     // 2. The tabs that have another name, and the two that are put away.
@@ -224,6 +225,7 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
         s.title = tr("Some tabs have new names");
         s.text = tr("<b>Inputs/Outputs</b> is <b>Connections</b>, and <b>Shows</b> is <b>Timeline</b>. "
                     "<b>Functions</b> and <b>Simple Desk</b> are in the <b>Window</b> menu.");
+        s.open = tr("Connections");
         s.tabs = QStringList { tr("Connections"), tr("Shows") };
         out << s;
     }
@@ -243,6 +245,7 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
         s.moreIcon = ItemIcons::stageGroupIcon();
         s.more = tr("<b>Stage Groups</b> are new: they place things together on the plot in the "
                     "<b>Lighting Studio</b>.");
+        s.open = tr("Fixtures");
         s.tabs = QStringList { tr("Fixtures"), tr("Lighting Studio") };
         out << s;
     }
@@ -266,6 +269,7 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
                              "<b>File ▸ Upgrade This Show…</b>"));
         if (s.text.isEmpty())
             s.text = tr("Start one with <b>+ Production</b>. Your scenes and chasers keep playing as they are.");
+        s.open = tr("Show Tree");
         s.tabs = QStringList { tr("Show Tree") };
         out << s;
     }
@@ -276,6 +280,8 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
         s.text = tr("<b>GO</b> is %1 from any tab. To go back to the QLC+ tabs, choose "
                     "<b>View ▸ Workspace ▸ Classic QLC+</b>.")
                      .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText));
+        s.open = tr("Run");
+        s.clear = QStringLiteral("crGo");   // it is about GO; and no second click may land there
         s.tabs = QStringList { tr("Run") };
         out << s;
     }
@@ -309,12 +315,26 @@ void ConversionTour::start(const QList<Step> &steps)
 {
     if (steps.isEmpty() || m_tabs.isNull())
         return;
+    // Asked for again halfway through: the first start's tab still holds.
+    if (!isRunning())
+        m_from = m_tabs->tabBar()->tabData(m_tabs->currentIndex()).toString();
     m_steps = steps;
     m_at = 0;
     showStep();
     show();
     raise();
     m_timer->start();
+}
+
+QString ConversionTour::openTab() const
+{
+    return m_at < m_steps.size() ? m_steps.at(m_at).open : QString();
+}
+
+void ConversionTour::open(const QString &tab)
+{
+    if (m_opener && !tab.isEmpty())
+        m_opener(tab);
 }
 
 QStringList ConversionTour::markedTabs() const
@@ -329,7 +349,11 @@ QString ConversionTour::text() const
 
 void ConversionTour::showStep()
 {
-    const Step &s = m_steps.at(m_at);
+    // By value: opening a tab may put the steps away.
+    const Step s = m_steps.at(m_at);
+    open(s.open);
+    if (!isRunning())
+        return;
     m_count->setText(tr("%1 of %2").arg(m_at + 1).arg(m_steps.size()));
     m_title->setText(s.title);
     m_text->setText(s.text);
@@ -347,6 +371,11 @@ void ConversionTour::showStep()
     m_back->setVisible(m_at > 0);
     m_next->setText(m_at + 1 < m_steps.size() ? tr("Next") : tr("Done"));
     place();
+    // Again once the tab just opened has laid itself out.
+    QTimer::singleShot(0, this, [this]() {
+        if (isRunning())
+            place();
+    });
 }
 
 void ConversionTour::place()
@@ -359,8 +388,21 @@ void ConversionTour::place()
     layout()->activate();
     const int h = qMax(layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(w) : 0,
                        layout()->totalMinimumSize().height());
-    const int bottom = bar->mapTo(parentWidget(), QPoint(0, 0)).y();
-    setGeometry(margin, qMax(margin, bottom - margin - h), w, h);
+    int bottom = bar->mapTo(parentWidget(), QPoint(0, 0)).y();
+    if (m_at < m_steps.size() && !m_steps.at(m_at).clear.isEmpty() && m_tabs->currentWidget() != nullptr)
+    {
+        const QWidget *w = m_tabs->currentWidget()->findChild<QWidget *>(m_steps.at(m_at).clear);
+        if (w != nullptr && w->isVisible())
+            bottom = qMin(bottom, w->mapTo(parentWidget(), QPoint(0, 0)).y());
+    }
+    // Over the tab the step is about, as far as the window allows.
+    int x = margin;
+    for (int i = 0; i < bar->count(); ++i)
+        if (!openTab().isEmpty() && bar->tabData(i).toString() == openTab())
+            x = bar->mapTo(parentWidget(), bar->tabRect(i).topLeft()).x();
+    x = qMax(margin, qMin(x, parentWidget()->width() - margin - w));
+    setGeometry(x, qMax(margin, bottom - margin - h), w, h);
+    raise();
     m_marks->setGeometry(bar->rect());
     m_marks->show();
     m_marks->raise();
@@ -369,11 +411,14 @@ void ConversionTour::place()
 
 void ConversionTour::next()
 {
+    check();        // Operate since the last look: no tab is changed there
     if (!isRunning())
         return;
     if (m_at + 1 >= m_steps.size())
     {
+        const QString from = m_from;
         finish();
+        open(from);
         return;
     }
     ++m_at;
@@ -382,6 +427,7 @@ void ConversionTour::next()
 
 void ConversionTour::back()
 {
+    check();
     if (!isRunning() || m_at == 0)
         return;
     --m_at;

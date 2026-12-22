@@ -127,8 +127,8 @@ Saving a .qxw as a .qlcc keeps you in the Classic QLC+ view. A line above
 the tabs says the .qxw stays as it was, and offers **Switch to the
 qlcconsole View** or **Stay in Classic QLC+**.
 
-The first time you switch, five short steps show what is different and mark
-the tab each one is about:
+The first time you switch, five short steps show what is different. Each
+one opens the tab it is about:
 
 1. **Your show is all here**: its fixtures, groups and functions, and the
    fixture definitions the .qlcc carries. Those are the ones that don't
@@ -141,8 +141,9 @@ the tab each one is about:
    become one.
 5. **Run** and GO, and the way back to Classic.
 
-They change nothing in the show. **Skip** puts them away, and they show
-once on a computer. **Show What Changed** at the top of this page, in the
+They change nothing in the show. **Done** takes you back to the tab you
+started from. **Skip** puts them away and leaves you on the tab you're on.
+They show once on a computer. **Show What Changed** at the top of this page, in the
 app's Help, shows them again. They only show in Design, with no cue list
 running, and not with **View ▸ Tips** off.
 

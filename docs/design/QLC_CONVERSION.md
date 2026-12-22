@@ -19,8 +19,12 @@ did my tabs go?" for everyone who comes from QLC+ 4.
    line, the Classic footer's, and View ▸ Workspace ▸ qlcconsole all go
    through `App::switchFromClassic()`. The Student level's own switch and a
    show opened in the qlcconsole view do not start the steps.
-3. **Five steps, once on a computer** (`ConversionTour`), each marking its
-   real tabs. A card, not a dialog; it never takes the keyboard. Done and
+3. **Five steps, once on a computer** (`ConversionTour`), each opening the
+   real tab it is about, with the card over that tab (the owner, 2026-12-22:
+   "these cards .. should prob goto the tabs being discussed"), and marking
+   any other it names. On Run the card stays above GO. Done goes back to the tab they started from; Skip
+   stays where they are. A tab that isn't on the bar is not opened, and no
+   tab changes in Operate. A card, not a dialog; it never takes the keyboard. Done and
    Skip count as seen (`qlcConversion/tourSeen`). Operate, a running list, a
    rehearsal, Classic or another show put it away unseen.
 4. **It says only what is so.** The counts are the show's. A .qlcc carries

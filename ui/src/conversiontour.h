@@ -45,12 +45,14 @@ class Doc;
 /**
  * What changed, for someone whose QLC+ show just moved to the qlcconsole
  * view (docs/design/QLC_CONVERSION.md): five short steps in a card above the
- * tabs, each marking the real tab it is about.
+ * tabs, each opening the real tab it is about and marking it.
  *
  *  - It reads the show and changes nothing in it.
  *  - Shown once on a computer, after the switch (App::switchFromClassic());
  *    Done and Skip both count as seen. Settings ▸ General ▸ Show Tips Again
  *    and the Help's "Coming from QLC+ 4" page bring it back.
+ *  - Done goes back to the tab it started from; Skip, and being put away,
+ *    stay on the tab in front.
  *  - Never a dialog, never takes the keyboard, and gone the moment the show
  *    leaves Design or a list runs (the stay check): then it is not counted
  *    as seen.
@@ -66,7 +68,9 @@ public:
         QString text;           //!< rich text
         QString more;           //!< rich text under the icons, when it has them
         QIcon moreIcon;         //!< beside @a more
-        QStringList tabs;       //!< the tabs it marks, by identity (tabData)
+        QString open;           //!< the tab it opens, by identity (tabData)
+        QStringList tabs;       //!< the tabs it marks, likewise
+        QString clear;          //!< a control on that tab the card stays above (objectName)
         QString group;          //!< the fixture group whose two icons it shows
         QIcon before, after;    //!< its icon in Classic QLC+, and here
     };
@@ -89,6 +93,12 @@ public:
     /** May it stay on screen? Asked twice a second while it shows. */
     void setStayCheck(const std::function<bool()> &check) { m_mayStay = check; }
 
+    /** How a step brings its tab to the front: given its identity. Without
+     *  one the steps only mark. */
+    void setOpener(const std::function<void(const QString &)> &opener) { m_opener = opener; }
+
+    /** The tab this step opens. */
+    QString openTab() const;
     /** The tabs marked now. */
     QStringList markedTabs() const;
     QString text() const;
@@ -111,6 +121,7 @@ protected:
 private:
     void showStep();
     void place();
+    void open(const QString &tab);
     void finish();
 
     QPointer<QTabWidget> m_tabs;
@@ -118,6 +129,8 @@ private:
     QList<Step> m_steps;
     int m_at = 0;
     std::function<bool()> m_mayStay;
+    std::function<void(const QString &)> m_opener;
+    QString m_from;                 ///< the tab in front when it started
 
     QLabel *m_count = nullptr;
     QLabel *m_title = nullptr;

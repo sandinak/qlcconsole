@@ -5970,6 +5970,8 @@ void AppViews_Test::theConversionTourShowsOnce()
     m_app->setWorkspaceView(App::ClassicView);
     doc->resetModified();
 
+    auto front = [this]() { return m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(); };
+    m_app->showContext("Virtual Console");
     m_app->switchFromClassic();
     ConversionTour *tour = m_app->conversionTour();
     QVERIFY(tour != nullptr);
@@ -5979,13 +5981,27 @@ void AppViews_Test::theConversionTourShowsOnce()
     QVERIFY(tour->text().contains("Haunted.qxw"));
     QVERIFY(!tour->backButton()->isVisible());
 
-    // Every step fits the window, and marks tabs that are on the bar.
+    doc->resetModified();                   // the switch itself is saved with the show
+
+    // Every step opens its tab, fits the window, and marks tabs that are on the bar.
+    const QStringList opens = { "Fixtures", "Connections", "Fixtures", "Show Tree", "Run" };
     const QStringList onBar = tabLabels(m_app->m_tab);
     QStringList marked;
     for (int i = 0; i < 5; ++i)
     {
         QCOMPARE(tour->step(), i);
         QCoreApplication::processEvents();
+        QCOMPARE(tour->openTab(), opens.at(i));
+        QCOMPARE(front(), opens.at(i));
+        QVERIFY(tour->isVisible());
+        if (i == 4)
+        {
+            // It talks about GO: never over it.
+            QWidget *go = m_app->m_tab->currentWidget()->findChild<QWidget *>("crGo");
+            QVERIFY(go != nullptr && go->isVisible());
+            const QRect at(go->mapTo(tour->parentWidget(), QPoint(0, 0)), go->size());
+            QVERIFY(!tour->geometry().intersects(at));
+        }
         QVERIFY(tour->parentWidget()->rect().contains(tour->geometry()));
         for (const QString &t : tour->markedTabs())
             QVERIFY2(onBar.contains(t), qPrintable(t));
@@ -5997,6 +6013,7 @@ void AppViews_Test::theConversionTourShowsOnce()
         {
             tour->backButton()->click();
             QCOMPARE(tour->step(), 1);
+            QCOMPARE(front(), QString("Connections"));
             tour->nextButton()->click();
         }
         tour->nextButton()->click();
@@ -6004,6 +6021,8 @@ void AppViews_Test::theConversionTourShowsOnce()
     QCOMPARE(marked, QStringList({ "Connections", "Shows", "Fixtures", "Lighting Studio", "Show Tree", "Run" }));
     QVERIFY(!tour->isRunning() && !tour->isVisible());
     QVERIFY(ConversionTour::seen());
+    QCOMPARE(front(), QString("Virtual Console"));      // Done: where it started
+    QVERIFY(!doc->isModified());                        // and nothing in the show changed
 
     // Once: the next switch has none.
     m_app->setWorkspaceView(App::ClassicView);
@@ -6022,8 +6041,10 @@ void AppViews_Test::theConversionTourShowsOnce()
     again->click();
     QVERIFY(tour->isRunning());
     QVERIFY(!help.isVisible());
+    tour->nextButton()->click();
     tour->skipButton()->click();
     QVERIFY(!tour->isRunning());
+    QCOMPARE(front(), QString("Connections"));          // Skip: stays here
 
     // Show Tips Again brings it back. Classic, or Operate: gone, not counted as seen.
     Tips::instance()->showAgain();
@@ -6036,9 +6057,12 @@ void AppViews_Test::theConversionTourShowsOnce()
     QVERIFY(!tour->isRunning());
     m_app->switchFromClassic();
     QVERIFY(tour->isRunning());
+    tour->nextButton()->click();
     doc->setMode(Doc::Operate);
-    tour->check();
+    const QString inOperate = front();
+    tour->nextButton()->click();                        // before the stay check: no tab changes
     QVERIFY(!tour->isRunning());
+    QCOMPARE(front(), inOperate);
     QVERIFY(!ConversionTour::seen());
     QVERIFY(!m_app->startConversionTour());
     doc->setMode(Doc::Design);
