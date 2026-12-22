@@ -524,6 +524,14 @@ locked one you select shows its outline dashed in red and a line under it
 saying what holds it and where to lift it (**Layer locked — unlock it in
 Plot layers**).
 
+### Finding something in Plot layers
+
+Type in **Search the tree…** above the list. A name that matches shows with
+the layer and folder it is in; a layer, folder or structure that matches
+opens on everything in it ("Fly" lists what is on the Fly layer). Pick what
+you were after and clear the search: the list stays on it, and what the
+search opened closes again.
+
 ### Grouping stage features
 
 ![Stage Group ▸ on the plot's right-click menu: a new group, the groups on the layer, and taking things out of one](../images/lighting-studio-group-menu.png)

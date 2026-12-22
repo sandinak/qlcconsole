@@ -92,6 +92,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include <QLineEdit>
 #include <QtMath>
 #include "stagetarget.h"
+#include "treekeepview.h"
 #include "truss.h"
 #include <algorithm>
 #include "fixture.h"
@@ -839,24 +840,51 @@ void MonitorLayersPanel::setSubtreeExpanded(QTreeWidgetItem *node, bool expanded
 
 /* A row shows when it matches the search and, with "Selected only" on, is
    selected -- or when something under it shows (its layer, its structure,
-   its folder). */
-static bool applyTreeFilter(QTreeWidgetItem *node, const QString &t, bool selectedOnly)
+   its folder). What is in a layer or folder that matches shows too: "Fly"
+   left the Fly layer alone, with no arrow to open it. @p hit is set when the
+   row or one under it matches by its own name. */
+static bool applyTreeFilter(QTreeWidgetItem *node, const QString &t, bool selectedOnly,
+                            bool parentMatched, bool *hit)
 {
+    const bool ownMatch = node->text(0).contains(t, Qt::CaseInsensitive);
+    const bool textMatch = ownMatch || parentMatched;
     bool childVisible = false;
+    bool childHit = false;
     for (int i = 0; i < node->childCount(); ++i)
-        childVisible = applyTreeFilter(node->child(i), t, selectedOnly) || childVisible;
-    const bool selfMatch = (t.isEmpty() || node->text(0).contains(t, Qt::CaseInsensitive))
-                           && (!selectedOnly || node->isSelected());
-    const bool visible = selfMatch || childVisible;
+        childVisible = applyTreeFilter(node->child(i), t, selectedOnly, textMatch, &childHit)
+                       || childVisible;
+    const bool visible = (textMatch && (!selectedOnly || node->isSelected())) || childVisible;
     node->setHidden(!visible);
-    if ((!t.isEmpty() || selectedOnly) && childVisible)
-        node->setExpanded(true);   // reveal matches inside collapsed branches
+    // Reveal matches inside collapsed branches, and what a match holds; a
+    // branch that is only inside a match opens no further by itself.
+    if (childVisible && (selectedOnly || (!t.isEmpty() && (ownMatch || childHit))))
+        node->setExpanded(true);
+    if (ownMatch || childHit)
+        *hit = true;
     return visible;
 }
 
-void MonitorLayersPanel::filterTree(const QString &)
+void MonitorLayersPanel::filterTree(const QString &text)
 {
+    if (m_tree == nullptr)
+        return;
+    const bool searching = !text.trimmed().isEmpty();
+    if (searching && !m_searching)
+    {
+        // The search opens what it finds: remember what was closed before it.
+        m_collapsedBeforeSearch.clear();
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedBeforeSearch);
+    }
+    else if (!searching && m_searching)
+    {
+        restoreCollapsedNodes(m_collapsedBeforeSearch);
+    }
+    m_searching = searching;
     applyFilters();
+
+    // Stay on what is selected, not back at the top.
+    TreeKeepView::reveal(m_tree);
 }
 
 void MonitorLayersPanel::applyFilters()
@@ -865,8 +893,9 @@ void MonitorLayersPanel::applyFilters()
         return;
     const QString t = m_search != nullptr ? m_search->text().trimmed() : QString();
     const bool selectedOnly = m_selectedOnlyBtn != nullptr && m_selectedOnlyBtn->isChecked();
+    bool hit = false;
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
-        applyTreeFilter(m_tree->topLevelItem(i), t, selectedOnly);
+        applyTreeFilter(m_tree->topLevelItem(i), t, selectedOnly, false, &hit);
 }
 
 int MonitorLayersPanel::featuresOf(const FixtureGroup *fg, QStringList *names) const
@@ -1190,6 +1219,23 @@ void MonitorLayersPanel::collectCollapsedNodes(QTreeWidgetItem *item, QSet<QStri
 
     for (int i = 0; i < item->childCount(); i++)
         collectCollapsedNodes(item->child(i), out);
+}
+
+void MonitorLayersPanel::restoreCollapsedNodes(const QSet<QString> &collapsed)
+{
+    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
+    {
+        QTreeWidgetItem *row = *it;
+        const int type = row->data(0, NodeTypeRole).toInt();
+        const quint32 id = row->data(0, NodeIdRole).toUInt();
+        if (type == NodeLayer || type == NodeGroup)
+            row->setExpanded(!collapsed.contains(QString("%1:%2").arg(type).arg(id)));
+        else if (type == NodeFixtureGroup)
+            row->setExpanded(collapsed.contains(QString("open:%1:%2").arg(type).arg(id)));
+        else if (type == NodeItem && row->childCount() > 0)
+            row->setExpanded(!collapsed.contains(QStringLiteral("item:%1:%2")
+                                                     .arg(row->data(0, NodeKindRole).toString()).arg(id)));
+    }
 }
 
 bool MonitorLayersPanel::wasNodeCollapsed(NodeType type, quint32 id) const
