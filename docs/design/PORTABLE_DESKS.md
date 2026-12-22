@@ -104,6 +104,10 @@ boards apart (vendor + product + computer) is for later.
   Never a line a universe has or another universe's kept input names, never
   a board's other port. Run after every name has had its own: at the end of
   a show's load and after each `retryOfflinePatches()`.
+- One board with several ports of one ID (X-Touch INT and EXT, a Launchkey's
+  MIDI and DAW ports; seen on dink 12-22): the port its profile takes, never
+  its other port, then the one whose name shares the most words with the
+  kept name.
 - Two identical boards (same ID): the first free one. A generic USB-MIDI chip
   shared by unrelated products (the MaizeDMX's 1a86:752d) only matches a
   record with that same ID, as its name would.

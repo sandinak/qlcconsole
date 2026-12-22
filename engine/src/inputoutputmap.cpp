@@ -29,6 +29,7 @@
 #include <QDateTime>
 #include <QSettings>
 #include <QDebug>
+#include <QRegularExpression>
 #include <qmath.h>
 
 #include "inputoutputmap.h"
@@ -2927,6 +2928,20 @@ int InputOutputMap::lineForSameBoard(QLCIOPlugin *plugin, const Universe::Offlin
     const QStringList lines = plugin->inputs();
     if (lines.contains(rec.uid))
         return -1;      // here by its own name: retryOfflinePatches() has it
+    const QLCInputProfile *recProfile = rec.profile.isEmpty() ? NULL
+            : const_cast<InputOutputMap *>(this)->profile(rec.profile);
+    /* One board can show several ports with one USB ID (the X-Touch's INT
+       and EXT, a Launchkey's MIDI and DAW ports): the port that was the
+       show's is the one its profile takes (never its other port), then the
+       one whose name shares most words with the kept name. */
+    auto words = [](const QString &n) {
+        QSet<QString> w;
+        for (const QString &t : n.toLower().split(QRegularExpression(QStringLiteral("[^a-z0-9]+")), Qt::SkipEmptyParts))
+            w.insert(t);
+        return w;
+    };
+    const QSet<QString> keptWords = words(rec.uid);
+    int best = -1, bestScore = -1;
     for (int l = 0; l < lines.size(); ++l)
     {
         const QString name = lines.at(l);
@@ -2945,20 +2960,25 @@ int InputOutputMap::lineForSameBoard(QLCIOPlugin *plugin, const Universe::Offlin
         }
         if (taken)
             continue;
+        if (recProfile != NULL && recProfile->isOtherPortOf(name))
+            continue;   // the board's other port: never the show's
+        const bool profileSays = board && profileForDevice(name) == rec.profile;
         const QString here = plugin->inputUsbId(quint32(l)).toLower();
         bool same = false;
         if (!rec.usbId.isEmpty() && !here.isEmpty())
             same = here == rec.usbId.toLower();
-        else if (board)
+        else
+            same = profileSays;     // no USB ID on one side: a drawn board by its model
+        if (same == false)
+            continue;
+        const int score = (profileSays ? 1000 : 0) + int((words(name) & keptWords).size());
+        if (score > bestScore)
         {
-            // No USB ID on one side (an older show, a system that can't say): by its model.
-            const QLCInputProfile *p = const_cast<InputOutputMap *>(this)->profile(rec.profile);
-            same = profileForDevice(name) == rec.profile && (p == NULL || !p->isOtherPortOf(name));
+            bestScore = score;
+            best = l;
         }
-        if (same)
-            return l;
     }
-    return -1;
+    return best;
 }
 
 int InputOutputMap::adoptSameBoards()

@@ -2668,15 +2668,51 @@ void SurfaceSim_Test::aBoardIsKnownByItsUsbIdUnderAnotherPortName()
     QTRY_VERIFY(iom->inputPatch(4) != nullptr && iom->inputPatch(4)->plugin() != nullptr);
     QCOMPARE(iom->inputPatch(4)->inputName(), QStringLiteral("APC40 mkII MIDI 1"));
 
+    iom->setInputPatch(4, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(4);
+
+    /* One board, two ports with one USB ID (dink 12-22: a Launchkey MK4's
+       MIDI Out and DAW Out, the X-Touch's INT and EXT, each pair one ID):
+       the show's port, by the profile (never its other port), then by name. */
+    Universe::OfflinePatch lk;
+    lk.tag = Universe::InputPatchTag;
+    lk.plugin = m_stub->name();
+    lk.uid = QStringLiteral("Launchkey MK4 49 DAW Out");
+    lk.line = 1;
+    lk.usbId = QStringLiteral("1235:0145");
+    m_stub->m_lineNames = QStringList() << QStringLiteral("Launchkey MK4 49 MIDI 1 Out")
+                                        << QStringLiteral("Launchkey MK4 49 DAW 2 Out");
+    m_stub->m_usbIds.clear();
+    m_stub->m_usbIds.insert(0, QStringLiteral("1235:0145"));
+    m_stub->m_usbIds.insert(1, QStringLiteral("1235:0145"));
+    QCOMPARE(iom->lineForSameBoard(m_stub, lk, 4), 1);
+    lk.uid = QStringLiteral("Launchkey MK4 49 MIDI Out");
+    QCOMPARE(iom->lineForSameBoard(m_stub, lk, 4), 0);
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    if (iom->profile(xt) != nullptr)
+    {
+        Universe::OfflinePatch x;
+        x.tag = Universe::InputPatchTag;
+        x.plugin = m_stub->name();
+        x.uid = QStringLiteral("X-Touch INT");
+        x.line = 0;
+        x.profile = xt;
+        x.usbId = QStringLiteral("1397:00b1");
+        // EXT listed first, both with the board's ID: INT is the show's.
+        m_stub->m_lineNames = QStringList() << QStringLiteral("X-TOUCH EXT") << QStringLiteral("X-TOUCH INT MIDI 1");
+        m_stub->m_usbIds.insert(0, QStringLiteral("1397:00b1"));
+        m_stub->m_usbIds.insert(1, QStringLiteral("1397:00b1"));
+        QCOMPARE(iom->lineForSameBoard(m_stub, x, 4), 1);
+    }
+    else
+        QFAIL("no X-Touch profile loaded");
+
     // A device with no drawn board and no USB ID: only ever by its name.
     Universe::OfflinePatch plain = rec;
     plain.uid = QStringLiteral("Some Box");
     plain.profile.clear();
-    QVERIFY(iom->lineForSameBoard(m_stub, plain, 6) < 0);
-
-    iom->setInputPatch(4, QString(), QString(), QLCIOPlugin::invalidLine());
-    iom->forgetOfflinePatches(4);
     m_stub->m_usbIds.clear();
+    QVERIFY(iom->lineForSameBoard(m_stub, plain, 6) < 0);
 }
 
 /* Any device live on a hardware line is one this computer has seen -- a game
