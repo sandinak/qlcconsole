@@ -289,6 +289,22 @@ void DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared()
         QVERIFY(!dead->isHidden());
         QVERIFY2(dead->text().contains(QStringLiteral("Hazard hold can't be pressed: USB2.0-MIDI Port 1 is not connected")),
                  qPrintable(dead->text()));
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QVERIFY(QDir().mkpath(shots));
+            run.resize(1000, 700);
+            run.show();
+            ControlSurfacesWindow win(m_doc);
+            win.resize(900, 560);
+            win.show();
+            win.showTab(ControlSurfacesWindow::HazardsTab);
+            QTest::qWait(300);
+            QVERIFY(run.grab().save(shots + QStringLiteral("/hazard-key-run-tab.png")));
+            QVERIFY(win.grab().save(shots + QStringLiteral("/hazard-key-clear.png")));
+            chip.adjustSize();
+            QVERIFY(chip.grab().save(shots + QStringLiteral("/hazard-key-footer.png")));
+        }
         QVERIFY(desk->clear(D::HazardHold));
         QVERIFY(dead->isHidden());
         QCOMPARE(chip.colour(), DeskChip::Hidden);
