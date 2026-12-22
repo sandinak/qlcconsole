@@ -6,6 +6,8 @@ permalink: /class/2-2/
 nav_exclude: true
 search_exclude: true
 today: "Give the song a colour of its own, use it on the chorus, then take the director's note \"less pink\" with one change."
+next: 2-3
+next_title: "Lesson 2.3: Parts of a group"
 files: [lesson-2-2-start.qlcc]
 app: true
 words:

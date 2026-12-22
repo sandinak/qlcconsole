@@ -92,6 +92,7 @@ release-line headings below say where each item stands now.
 | DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 

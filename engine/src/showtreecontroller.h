@@ -1565,6 +1565,15 @@ public:
     quint32 createInlinePalette(QLCPalette::PaletteType type, const QVariantList &values,
                                 const QString &label);
     bool isInlinePalette(quint32 paletteId) const { return m_inlinePalettes.contains(paletteId); }
+    /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a look that
+     *  steps through @a colours (Colour palettes, in order, two or more):
+     *  a new one-off Palette Steps effect with @a params set (the script's
+     *  defaults otherwise), the colours its own. Empty key (and @a why
+     *  says why) when they aren't two or more colour palettes. Makes the
+     *  effect palette only: the caller puts the look on a cue or layer. */
+    ShowTree::Look stepBetweenLook(const QList<quint32> &colours,
+                                   const QMap<QString, double> &params = QMap<QString, double>(),
+                                   QString *why = nullptr);
     /** A one-off is one place's (a cue's looks, a layer, a reusable with
      *  all its uses): an older show where a duplicate or a paste left one
      *  in several places gets a copy of it in each place after the first,

@@ -81,9 +81,10 @@ agree on one number, and it has to be true on every one of the rig's lights.
 
 | You see | Likely cause | Say |
 |---|---|---|
-| Add ▾ is greyed | They are in Operate | "Click **Design** at the top right." |
+| Add ▾ is greyed | They are in Operate | "Click **Operate** at the top right: it goes back to Design." |
 | "What is a WLED?" | The Lantern is a WLED light | "An LED light run by a WLED controller. Here its **Connection** stays DMX; on a real network it takes an IP." |
 | They can't find **Lantern** | They are looking under Generic | "It's under **WLED**." |
+| "Our light isn't in the list" | Not every fixture comes with the app | "Tick **Search online** and type its maker: the QLC+ and Open Fixture libraries may have it. If not, it's a job for the Fixture Editor, and a good one to share back." (On the lab computers only when the school's network allows it.) |
 | They look for "Universe 5" in the Patch dialog | Its list is by name | "Universes are named for what is on them: **Step fronts 1** is Universe 5." |
 | "I patched Lantern 7 and now there are seven" | Expected | "Delete it or leave it: it's your copy." |
 | The Patch dialog's **Apply** is greyed | A conflict | "Read the summary line: which fixture, and what it clashes with." |

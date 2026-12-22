@@ -105,7 +105,7 @@ Switch roles at each page of the wizard.
 
 | Problem | Try |
 |---|---|
-| **Import** is greyed out | You're in Operate. Click **Design** at the top right. |
+| **Import** is greyed out | You're in Operate. Click **Operate** at the top right to go back to Design. |
 | You finished the wizard with *Cyc Blue* still a backstage circuit | Right-click **Ch 5 Cyc Blue** in the Fixtures tab → **Output Rules…** and untick the rules. |
 | No cue list in the Show Tree | The tick on the **Fixture types** page was off. **File → New** and import again. |
 

@@ -14,7 +14,7 @@ Do **one** of these.
 1. Install qlcconsole: [Install](../../install.md).
 2. Open your `Lesson3-6-yourname.qlcc` (or do the lesson's Get ready
    steps again on
-   [`ShowChoir-Classroom.qlcc`](../../shows/ShowChoir-Classroom.qlcc),
+   [`lesson-3-6-start.qlcc`](../../shows/lesson-3-6-start.qlcc),
    saved under your own name first).
 3. **Lighting Studio → Focus ▾ → Practice (scramble)…** on **Medium:
    2–6° off**. Focus every light back and end the calls.

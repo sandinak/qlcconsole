@@ -641,6 +641,18 @@ public:
     bool dropMime(quint32 cueId, quint32 layerId, const QMimeData *mime, bool separate = false,
                   const ShowTree::Target &target = ShowTree::Target(), bool stayOnCue = false,
                   bool child = false);
+    /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a Palette
+     *  Steps effect over @a colours (two or more Colour palettes, in order)
+     *  on the layer @a layerId of @a cueId -- or on the carried-in layer
+     *  @a carried (brought in), or with neither on the cue's looks. One
+     *  undo step. False (and the hint says why) when it can't. */
+    bool stepBetween(quint32 cueId, quint32 layerId, const ShowTree::Target &carried,
+                     const QList<quint32> &colours);
+    /** The colours the last drop offers to step between ("Step between Red
+     *  and Blue?" in the hint, once): empty when there is no offer. */
+    QList<quint32> stepOffer() const { return m_stepOffer.colours; }
+    /** Takes the offer (the hint's link): stepBetween() on its layer. */
+    bool takeStepOffer();
     /** The cue page's layer rows, as text ("⤳ Towers  Blue · tracked from 1
      *  One"), and the list itself (it takes drops). */
     QStringList cueLayerItems() const;
@@ -1456,6 +1468,12 @@ private:
     QToolButton *m_merge;
     QLabel *m_hint;
     QString m_lastDropFailure;      //!< why the last refused drop did nothing
+    struct StepOffer
+    {
+        quint32 cue = ShowTree::invalidId();
+        quint32 layer = ShowTree::invalidId();
+        QList<quint32> colours;
+    } m_stepOffer;                  //!< Step Between offered after a second colour's drop
     QToolButton *m_previewPlay = nullptr;   //!< RC8: Play over a running show
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo

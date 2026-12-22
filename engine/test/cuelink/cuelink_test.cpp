@@ -697,6 +697,11 @@ void CueLink_Test::typedMistakes()
         QCOMPARE(st->cue(id)->link, invalidId());
     ctx.cue = invalidId();
     QVERIFY(!cmd.run("link 2", ctx).ok);
+    QVERIFY(!cmd.run("loop 3", ctx).ok);
+    // Its cues named: no cue needs to be selected.
+    QVERIFY(cmd.run("loop 1 thru 2 2", ctx).ok);
+    QCOMPARE(st->cue(m_cues[1])->loop, 2);
+    QVERIFY(st->undo());
     // Cues that wait for GO in a loop until GO: done, and it says so.
     ctx.cue = m_cues[2];
     const ShowTreeCommand::Result r = cmd.run("loop 1 thru 3", ctx);

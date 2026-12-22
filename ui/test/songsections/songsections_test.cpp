@@ -165,6 +165,41 @@ void ShowTreeSectionsUi_Test::sectionRowsFoldInTheTree()
     QCOMPARE(st->cueList(ids[0])->name, QString("Dance Hysteria"));     // not the list
 }
 
+/* A song's row clicked: `section rename`, `name` and `rename` in the command
+   line name that song, its row stays selected, one undo step each. A line
+   whose name needs quotes says so and stays as typed (no spell-check). */
+void ShowTreeSectionsUi_Test::theCommandLineRenamesTheSelectedSong()
+{
+    const QList<quint32> ids = twoSongs();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->mergeLists(m_production, { ids[0], ids[1] }));
+    ShowTreeView view(nullptr, m_doc);
+    view.reload();
+    view.tree()->setCurrentItem(sectionRows(view.tree()).at(1));
+    QCOMPARE(view.currentKind(), ShowTreeView::SectionNode);
+    QVERIFY2(view.runCommand("section rename Scream and Shout"), qPrintable(view.commandMessage()));
+    QCOMPARE(sectionRows(view.tree()).at(1)->text(0), QString("1 — Scream and Shout"));
+    QCOMPARE(view.currentKind(), ShowTreeView::SectionNode);
+    QCOMPARE(view.tree()->currentItem()->text(0), QString("1 — Scream and Shout"));
+    QVERIFY2(view.runCommand("rename Shout"), qPrintable(view.commandMessage()));
+    QCOMPARE(view.tree()->currentItem()->text(0), QString("1 — Shout"));
+    QVERIFY(st->undo());
+    QCOMPARE(sectionTitle(st->sections(ids[0]).at(1)), QString("1 — Scream and Shout"));
+
+    // The list's row: the list.
+    QVERIFY(view.selectNode(ids[0]));
+    QVERIFY2(view.runCommand("rename Whole Show"), qPrintable(view.commandMessage()));
+    QCOMPARE(st->cueList(ids[0])->name, QString("Whole Show"));
+
+    // Quotes needed: said, the cue as it was.
+    QVERIFY(view.selectNode(ids[4]));
+    const QString name = st->cue(ids[4])->name;
+    const QString line = QString("cue %1 blok").arg(st->cue(ids[4])->number);
+    QVERIFY(!view.runCommand(line));
+    QVERIFY2(view.commandMessage().contains("\"blok\""), qPrintable(view.commandMessage()));
+    QCOMPARE(st->cue(ids[4])->name, name);
+}
+
 void ShowTreeSectionsUi_Test::theSectionPageNamesAndBlocks()
 {
     const QList<quint32> ids = twoSongs();

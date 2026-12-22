@@ -4319,6 +4319,61 @@ quint32 ShowTreeController::createInlinePalette(QLCPalette::PaletteType type,
     return id;
 }
 
+Look ShowTreeController::stepBetweenLook(const QList<quint32> &colours, const QMap<QString, double> &params,
+                                         QString *why)
+{
+    QList<quint32> own;
+    QStringList names;
+    for (quint32 pid : colours)
+    {
+        const QLCPalette *c = m_doc->palette(pid);
+        if (c == nullptr || c->type() != QLCPalette::Color)
+        {
+            if (why != nullptr)
+                *why = tr("Step Between takes colour palettes only.");
+            return Look();
+        }
+        own << pid;
+        names << c->name();
+    }
+    if (own.count() < 2)
+    {
+        if (why != nullptr)
+            *why = tr("Step Between needs two or more colour palettes.");
+        return Look();
+    }
+
+    // The script by its portable name, found as a loaded show's is.
+    QString path = QStringLiteral("palette-steps.js");
+    if (m_doc->effectScriptRunner() != nullptr)
+    {
+        const EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+        QString found = cache->scriptPath(QStringLiteral("Palette Steps"));
+        if (found.isEmpty())
+            found = cache->scriptPath(QStringLiteral("palette-steps"));
+        if (!found.isEmpty())
+            path = found;
+    }
+    const quint32 fx = createInlinePalette(QLCPalette::Effect, QVariantList(),
+                                           tr("Palette Steps \u00b7 %1").arg(names.join(QStringLiteral(", "))));
+    QLCPalette *p = m_doc->palette(fx);
+    if (p == nullptr)
+    {
+        if (why != nullptr)
+            *why = tr("Couldn't make the effect.");
+        return Look();
+    }
+    p->setScriptPath(path);
+    for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+        p->setEffectParamValue(it.key(), it.value());
+
+    Look look;
+    look.key = effectKey(QStringLiteral("Color"));
+    look.palettes << fx;
+    look.own = own;
+    return look;
+}
+
 bool ShowTreeController::applyReusable(quint32 paletteId, const QString &name, const QString &path)
 {
     QLCPalette *p = m_doc->palette(paletteId);
@@ -6309,7 +6364,9 @@ int ShowTreeController::ownOneOffs(QList<Production> &work, const QList<Producti
             for (const QList<quint32> *ids : { &l.palettes, &l.own })
                 for (quint32 pid : *ids)
                 {
-                    if (!m_inlinePalettes.contains(pid))
+                    // A palette this command is making as a named one is
+                    // shared on purpose (a value typed on a layer each).
+                    if (!m_inlinePalettes.contains(pid) || m_batchNamed.contains(pid))
                         continue;
                     auto it = firstPlace.constFind(pid);
                     if (it == firstPlace.constEnd())
