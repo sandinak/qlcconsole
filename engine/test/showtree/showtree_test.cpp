@@ -6874,6 +6874,80 @@ void ShowTree_Test::groupSetsAreOneTargetAndKeepTracking()
     QVERIFY(st->groupSet(towers) != nullptr);
 }
 
+/* All at full, SL over it at half: a light added to SL plays at half, not
+   both, with no edit to the Show Tree in between. */
+void ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt()
+{
+    FixtureGroup *all = group("All", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    FixtureGroup *sl = group("SL", { m_fixtures[1] });
+    FixtureGroup *spare = group("Spare", { m_fixtures[4] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(all->id())), st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sl->id())), st->lookForPalette(half)));
+    auto leftOut = [&]() {
+        const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+        for (quint32 fid : coll->functions())
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                if (s->fixtureGroups().contains(all->id()))
+                {
+                    QList<quint32> out = s->excludedFixtures(full);
+                    std::sort(out.begin(), out.end());
+                    return out;
+                }
+        return QList<quint32>();
+    };
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    st->previewCue(c1);
+    QCOMPARE(int(settle()[2]), 255);
+
+    // The same lights, or a group no cue is on: nothing is baked.
+    QCoreApplication::processEvents();
+    const quint32 played = st->cue(c1)->collection;
+    QSignalSpy changed(st, &ShowTreeController::changed);
+    sl->setName("Stage Left");
+    QVERIFY(spare->assignFixture(m_fixtures[5]));
+    QCoreApplication::processEvents();
+    QCOMPARE(changed.count(), 0);
+
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(st->cue(c1)->collection, played);
+    QHash<quint32, uchar> v = settle();
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 127);
+    st->stopPreview();
+
+    // Taken out again: All lights it.
+    sl->resignFixture(m_fixtures[2]);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+
+    // A running show is left as it is; the cues follow back in Design.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTest::qWait(20);
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    m_doc->setMode(Doc::Design);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+
+    // The group deleted: nothing is left out for it.
+    QVERIFY(m_doc->deleteFixtureGroup(sl->id()));
+    QTRY_COMPARE(leftOut(), QList<quint32>());
+
+    // A venue put on or taken off is no edit: the show stays unmodified.
+    FixtureGroup *sr = group("SR", { m_fixtures[0] });
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sr->id())), st->lookForPalette(half)));
+    QCoreApplication::processEvents();
+    QVERIFY(sr->assignFixture(m_fixtures[1]));
+    m_doc->resetModified();
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[0], m_fixtures[1] }));
+    QVERIFY(!m_doc->isModified());
+}
+
 /* §3.5: "Steps: White, Base with a child US: Red. US gets Red and inherits
    Base." A child sets only what it sets; its parent lights the rest of it
    and doesn't light what it sets (no HTP show-through). */
