@@ -1,6 +1,7 @@
 #!/bin/bash
 # Double-click to run qlcconsole with the heat recorder beside it (README.md).
 # Optional argument: a show file to open. HEATREC_APP: another copy of the app.
+# HEATREC_ARGS: more options for the app.
 cd "$(dirname "$0")" || exit 1
 rec=$PWD/heatrec.py
 
@@ -62,6 +63,7 @@ fi
 args=()
 [ $recording = 1 ] && args+=(-d 0)
 [ -n "$1" ] && args+=(-o "$1")
+args+=($HEATREC_ARGS)
 if app_open; then
     echo "qlcconsole was opened meanwhile. Nothing else was started."
     kill "$(cat "$dir/recorder.pid")" 2>/dev/null

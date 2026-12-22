@@ -25,8 +25,9 @@ type `bash`, a space, drag the file into the window, and press Return.
 ## What the result says
 
 - **HEAT**: whether macOS reported the Mac too hot, and whether a fixed calculation, timed once
-  a minute, took over 10% longer than before the app opened. A busy Mac can cause that second
-  one too. A run under 10 minutes says little.
+  a minute, took over 10% longer than before the app opened. A run under 10 minutes says little.
+- **SPEED**: only shown when that calculation was slow while other programs kept the Mac busy.
+  That is not a sign of heat; quit what you don't need.
 - **LIGHTS**: how many DMX frames were late, and by how much. There are 50 a second.
 - **MEMORY**: the app's memory near the start, at the end, and at its highest.
 
@@ -50,8 +51,8 @@ In Terminal, from this folder:
 | `app.log` | The app's debug log, which the late frames are read from | kept under about 50 MB |
 
 Late frames only appear in the app's debug log, so the launcher turns that on for the run. With
-a large show playing nonstop and the Rig Overview open it wrote 114 MB an hour. The recorder
-empties the file as it reads it. If the recorder stops early nothing empties it: about 460 MB
-over four hours.
+a large show playing nonstop it wrote 114 to 130 MB an hour. The recorder empties the file as
+it reads it. If the recorder stops early nothing empties it: about half a gigabyte over four
+hours.
 
 The recorder takes about 1% of one core.

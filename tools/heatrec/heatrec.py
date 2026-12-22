@@ -41,7 +41,8 @@ goes down. calc_wall_ms also counts waiting for a free core.
 import argparse, csv, ctypes, ctypes.util, os, re, signal, statistics, subprocess, sys, threading, time
 
 HERE = os.path.abspath(__file__)
-LOG_MAX = 50_000_000
+LOG_MAX = float(os.environ.get("HEATREC_LOG_MB", 50)) * 1e6
+BUSY = 50  # whole-Mac CPU, %, over which a slow calculation says nothing about heat
 COLS = ["time", "epoch", "phase", "heat_level", "thermal_state", "thermal_state_fresh",
         "power", "charge_pct", "low_power_mode", "idle_s", "app_pid", "app_cpu_pct", "app_rss_mb",
         "app_footprint_mb", "cpu_total_pct", "load1", "swap_mb", "calc_cpu_ms", "calc_wall_ms",
@@ -388,7 +389,8 @@ def analyse(d, phase, lo=None, hi=None):
         k = max(1, min(5, len(c) // 3))
         m = (len(c) - k) // 2
         s["calc"] = (statistics.median(c[:k]), statistics.median(c[m:m + k]), statistics.median(c[-k:]), max(c))
-        s["calc_median"], s["calc_wall_worst"], s["calc_all"] = statistics.median(c), max(w), c
+        s["calc_median"], s["calc_wall_worst"] = statistics.median(c), max(w)
+        s["calc_all"] = [(float(r["calc_cpu_ms"]), float(r["cpu_total_pct"] or 0) >= BUSY) for r in rows if r["calc_cpu_ms"]]
     for k in ("app_cpu_pct", "cpu_total_pct", "app_rss_mb", "app_footprint_mb", "swap_mb"):
         v = num(rows, k)
         s[k] = (statistics.mean(v), max(v)) if v else None
@@ -444,16 +446,27 @@ def show(s, base=None):
         p("Someone used the Mac", "%d rows" % s["user_active"])
 
 
+def slower(s, base):
+    """Whether two checks in a row took over 10% longer than the baseline: "quiet" if the
+    Mac had room to spare in both, "busy" if only while other work filled it, else None."""
+    if not base or "calc" not in s:
+        return None
+    pairs = [(a, b) for a, b in zip(s["calc_all"], s["calc_all"][1:]) if a[0] > base * 1.1 and b[0] > base * 1.1]
+    if any(not a[1] and not b[1] for a, b in pairs):
+        return "quiet"
+    return "busy" if pairs else None
+
+
 def verdict(s, base):
     bad = []
     hot = sum(v for k, v in s["levels"].items() if k) / 60
     if hot:
         bad.append("macOS reported heat pressure for %.1f min" % hot)
-    if base and "calc" in s:
-        slow = [x > base * 1.10 for x in s["calc_all"]]
-        if any(x and y for x, y in zip(slow, slow[1:])):
-            bad.append("the core ran over 10% slower than the baseline for 2 checks or more in a row")
-    t = "HEAT SEEN: " + "; ".join(bad) if bad else "NO HEAT SLOWDOWN SEEN"
+    slow = slower(s, base)
+    if slow:
+        bad.append("the core ran over 10% slower than the baseline for 2 checks or more in a row" +
+                   (", while the whole Mac was busy" if slow == "busy" else ""))
+    t = ("HEAT SEEN: " if hot else "NO HEAT REPORTED, but ") + "; ".join(bad) if bad else "NO HEAT SLOWDOWN SEEN"
     if "ticks" in s:
         t += ". DMX: " + ("%d of %d frames late, %d never sent" % (s["late"], s["ticks"], s["not_sent"]) if s["late"] or s["not_sent"] > 25
                           else "no late frames in %d" % s["ticks"])
@@ -469,19 +482,21 @@ def plain(d):
     out.append("Recorded %s to %s, %s with the app open." %
                (s["first"][:16], s["last"][11:16], "%.0f minutes" % n if n >= 1.5 else "about a minute" if n >= 0.75 else "under a minute"))
     hot = sum(v for k, v in s["levels"].items() if k) / 60
-    slow = bool(base and "calc" in s and any(x > base * 1.1 and y > base * 1.1 for x, y in zip(s["calc_all"], s["calc_all"][1:])))
+    slow = slower(s, base)
     if hot:
         top = LEVELS.get(max(s["levels"]), "high")
         out.append("HEAT: this Mac got hot. macOS first said so %.0f minutes in, for %.1f minutes in all; the worst level was %s." %
                    (s["first_hot"][1], hot, top))
         out.append("It ran slower than before the app was open." if slow else "It did not run noticeably slower.")
-    elif slow:
-        out.append("HEAT: macOS reported none, but this Mac ran over 10% slower than before the app was open. "
-                   "Other programs being busy can do that too.")
+    elif slow == "quiet":
+        out.append("HEAT: macOS reported none, but this Mac ran over 10% slower than before the app was open, "
+                   "and it was not busy. That is worth looking into.")
     else:
-        out.append("HEAT: no slowdown. macOS reported normal heat the whole time.")
+        out.append("HEAT: no sign of it. macOS reported normal heat the whole time.")
         if n < 10:
             out.append("A run this short says little about heat: a Mac takes a while to warm up.")
+        if slow:
+            out.append("SPEED: this Mac ran over 10% slower at times, while other programs kept it busy.")
     if "ticks" not in s:
         out.append("LIGHTS: late frames could not be counted; there were too few timing reports from the app.")
     elif not s["late"]:
