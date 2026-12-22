@@ -69,6 +69,9 @@ QString ShowTreeCommand::grammar()
               "mib on|off|show list · nomib 0.0.3 · allowmib · textcolour red [list | 0.0.3] · "
               "timeline play from \"Song 1\" | stop | jump Finale · "
               "record [selected|running|lit] · list \"name\" · section \"name\" · section rename \"new\" · dup · reusable · use BackStage · unlink · "
+              "delete 0.0.3 thru 0.0.5 · delete layer Towers · renumber 0.0.3 to 0.0.5 · renumber song · "
+              "move 0.0.3 after 0.0.7 · fade 3 0.0.3 thru 0.0.5 · add USTs to Towers · remove USTs from Towers · "
+              "note Wait for the bow · needswork · timecode 00:01:23:10 · called at 1:02.5 · "
               "sub of 4 · inline · detach [list] · convert [apply] · undo — Tab completes every word "
               "(again: the next), ↑ recalls");
 }

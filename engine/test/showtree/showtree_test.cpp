@@ -6617,6 +6617,22 @@ void ShowTree_Test::commandLineCompletesEveryWord_data()
     QTest::newRow("record list") << "record " << "record " << "lit";
     // Release takes targets only.
     QTest::newRow("release") << "release Tow" << "release Towers " << "Towers";
+    // Delete, renumber, move, a layer's groups, cues named after a value.
+    QTest::newRow("delete") << "del" << "delete " << "delete";
+    QTest::newRow("delete number") << "delete 1.25" << "delete 1.25 " << "1.25";
+    QTest::newRow("delete layer") << "delete la" << "delete layer " << "layer";
+    QTest::newRow("delete layer group") << "delete layer Tow" << "delete layer Towers " << "Towers";
+    QTest::newRow("renumber song") << "renumber so" << "renumber song " << "song";
+    QTest::newRow("renumber to") << "renumber 1.25 t" << "renumber 1.25 to " << "to";
+    QTest::newRow("move after") << "move 1.25 af" << "move 1.25 after " << "after";
+    QTest::newRow("move after number") << "move after 1.25" << "move after 1.25 " << "1.25";
+    QTest::newRow("add group") << "add Tow" << "add Towers " << "Towers";
+    QTest::newRow("add to") << "add Towers t" << "add Towers to " << "to";
+    QTest::newRow("remove from") << "remove Towers from AT W F" << "remove Towers from AT W Floor " << "AT W Floor";
+    QTest::newRow("fade number") << "fade 3 1.25" << "fade 3 1.25 " << "1.25";
+    QTest::newRow("hold thru") << "hold 3 1.25 th" << "hold 3 1.25 thru " << "thru";
+    QTest::newRow("needswork") << "needswork o" << "needswork off " << "off";
+    QTest::newRow("called") << "called no" << "called none " << "none";
     // Nothing: a name that isn't, after a word that doesn't read.
     QTest::newRow("unknown") << "zzz" << "zzz" << "";
     QTest::newRow("after unknown") << "Nobody col" << "Nobody col" << "";
