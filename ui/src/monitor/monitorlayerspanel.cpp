@@ -1169,7 +1169,10 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     };
     connect(eye, &QToolButton::toggled, this, [this, piece, changed](bool on) {
         if (m_reloading) return;
-        m_props->setStagePieceVisible(piece, on);
+        if (m_view != nullptr)
+            m_view->showStagePiece(piece, on);
+        else
+            m_props->setStagePieceVisible(piece, on);
         changed();
     });
     connect(lock, &QToolButton::toggled, this, [this, piece, changed](bool on) {
