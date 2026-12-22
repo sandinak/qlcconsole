@@ -6,6 +6,8 @@ permalink: /class/3-4/
 nav_exclude: true
 search_exclude: true
 today: "Add a boom and a wall with a door to the plot, mount a par on the boom and point it, read Plot layers, and lock what is done."
+next: 3-5
+next_title: "Lesson 3.5: Show control and timecode"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:

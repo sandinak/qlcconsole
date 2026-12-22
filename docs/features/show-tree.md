@@ -660,6 +660,9 @@ cue + "Out" block
   keeping its Blue.
 - Every line is one undo step.
 
+To learn the command line step by step, the course has a short class on
+it: [Lesson 2.8, Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/).
+
 ## Adding layers
 
 Drag from the Library onto the **tree** or onto the **page** on the right;
@@ -2375,6 +2378,8 @@ its number: type to rename, click into the number to change that too.
 
 The line at the **bottom** of the tab is for typing what you would say. It
 is always there and calls the same operations as the mouse.
+New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
+(the course's Lesson 2.8) teaches it in seven short parts.
 
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.

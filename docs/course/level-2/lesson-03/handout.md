@@ -67,7 +67,9 @@ Switch roles after each part.
 ### The bridge
 
 3. Click **1.0.4 Solo**, then **+ Cue**, type `Bridge` and press
-   **Return**. Set its **Mode** to **Block**: a hard start (Lesson 2.1).
+   **Return**. On its **Tracking** tab set **Mode** to **Block**: a
+   hard start (Lesson 2.1). On its **Edit** tab set **Fade in** to **0**: a
+   new cue takes the fades of the one before it, and the Solo's is 3 s.
    - *You should see:* **1.0.5 Bridge**, **B** under **M**, a dark stage.
 
 ### Both sides as one: a group set

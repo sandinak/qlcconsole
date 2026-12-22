@@ -6,6 +6,9 @@ permalink: /class/0-6/
 nav_exclude: true
 search_exclude: true
 today: "Learn how light builds toward a big moment, then mark builds, hits and the button on your song map and hand it in."
+solo: "Use your song from Lesson 0.5. Keep the finished map with your notes instead of handing it in."
+next: 0-7
+next_title: "Lesson 0.7: Running a show: cues, calls and busking"
 words:
   - term: Build
     means: "Light that grows over several bars into a bigger moment."

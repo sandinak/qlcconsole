@@ -6,6 +6,9 @@ permalink: /class/0-5/
 nav_exclude: true
 search_exclude: true
 today: "Learn a song's sections and how a designer works before any equipment, then listen to a song and make its song map."
+solo: "Pick any song you know well, 2–4 minutes long. You'll use it again in Lessons 0.6 and 0.7."
+next: 0-6
+next_title: "Lesson 0.6: Anticipation and momentum"
 words:
   - term: Verse / chorus
     means: "Tells the story, new words each time / the hook, the same words each time, usually the biggest part."

@@ -8,6 +8,9 @@ permalink: /class/1-check/
 nav_exclude: true
 search_exclude: true
 today: "In a group of 2–3, design, program and run the lighting for 30 seconds of a song, live, while it plays."
+solo: "Do it by yourself: pick your own 30 seconds, call out loud and press GO. Record the one-minute talk on a phone, or write it down. Mark yourself on the first three rows and leave out *Teamwork*."
+next: 2-1
+next_title: "Lesson 2.1: Tracking and Block"
 files: [lesson-1-1-start.qlcc]
 app: true
 ---

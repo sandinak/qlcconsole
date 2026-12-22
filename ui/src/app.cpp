@@ -4950,8 +4950,8 @@ bool App::newFromTemplate(const QString &resource)
         return false;
     }
 
-    /* The classroom stage was saved at Student for the course. Someone who
-       starts from it for their own show gets Standard, with the Workbench
+    /* A stage saved at Student (as the classroom's was until 0.6.1): someone
+       who starts from it for their own show gets Standard, with the Workbench
        and the rest; a Teaching show keeps its saved level (Q249: Teaching
        forces Student, the PIN unlocks). */
     if (ShowLevel::instance()->level() == ShowLevel::Student
