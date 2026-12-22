@@ -6,6 +6,8 @@ permalink: /class/1-2/
 nav_exclude: true
 search_exclude: true
 today: "Make the verse cold and eerie by changing its look, and add a red **Scream** cue with a cue look."
+next: 1-3
+next_title: "Lesson 1.3: Direction: aim the light"
 files: [lesson-1-2-start.qlcc]
 app: true
 words:

@@ -37,6 +37,8 @@
 #                HEAD (make perf writes build-perf/guard-result.txt; a
 #                release needs perf=0 on its own commit -- docs/dev/RELEASE.md)
 #   PERF_RESULT= another guard result file than build-perf/guard-result.txt
+#                (a pass in build-perf/guard-result-<host>.txt, from
+#                `make perf-remote HOST=name`, counts as well)
 #   REPLACE=1    the tag (and its release) already exist: delete both and
 #                publish again -- only after the new DMG is built and verified
 #   TITLE=...    the release name (defaults above)
@@ -307,6 +309,10 @@ if [ -n "${PERF_WAIVE:-}" ]; then
   echo "  performance guard WAIVED: $PERF_WAIVE"
 elif grep -q "^perf=0 .*sha=$SHA " "$PERF_RESULT" 2>/dev/null; then
   echo "  performance guard: $(cut -d' ' -f1-3 "$PERF_RESULT") ($(sed -n 's/.*date=//p' "$PERF_RESULT"))"
+elif r=$(grep -l "^perf=0 .*sha=$SHA " build-perf/guard-result-*.txt 2>/dev/null | head -1) && [ -n "$r" ]; then
+  # Another pool Mac's pass on this commit, against its own baseline
+  # (make perf-remote HOST=name): a release need not wait on this Mac.
+  echo "  performance guard: $(cut -d' ' -f1-3 "$r") ($(sed -n 's/.*date=//p' "$r"), $r)"
 else
   problems+=("no passing performance guard on $REV: run 'make perf' (docs/dev/RELEASE.md step 0)$([ -f "$PERF_RESULT" ] && echo "; $PERF_RESULT says: $(cut -d' ' -f1-3 "$PERF_RESULT")" || true), or PERF_WAIVE='reason'")
 fi

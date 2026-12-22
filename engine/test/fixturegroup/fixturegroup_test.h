@@ -49,6 +49,8 @@ private slots:
     void load();
     void save();
     void subGroupTagsCoverGroupZero();
+    void rebuildCompositeReadsItsTags();
+    void rebuildCompositeReadsAnOlderShowsTags();
 
 private:
     Doc* m_doc;

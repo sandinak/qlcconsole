@@ -6,7 +6,10 @@ permalink: /class/3-6/
 nav_exclude: true
 search_exclude: true
 today: "Read target places from the stage marks, write and run the show's focus calls, focus a scrambled rig for a score, and change a cue with **Focus this cue**."
-files: [ShowChoir-Classroom.qlcc]
+solo: "Be both people: say the designer's words out loud, then make the move. The app's score does the checking."
+next: 3-7
+next_title: "Lesson 3.7: House lights, work lights and power"
+files: [lesson-3-6-start.qlcc]
 app: true
 words:
   - term: Focus (the rig)
@@ -72,7 +75,7 @@ softer.
 
 ## Steps
 
-1. **File → Open** → `ShowChoir-Classroom.qlcc`.
+1. **File → Open** → `lesson-3-6-start.qlcc`.
 2. **File → Save As** → `Lesson3-6-yourname.qlcc` **first**: the venue's
    file goes beside your show.
 3. Click the **Lighting Studio** tab (⇧⌘3); open **View → Rig Overview**

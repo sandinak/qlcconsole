@@ -94,9 +94,9 @@ means all six desks above.
 |---|---|---|---|
 | Palettes by kind, referenced from cues | All | Have | The Library |
 | Colour picker (HSV/RGB, emitters) | All | Have | Look Editor |
-| **Gel picker** (Rosco, Lee, GAM by number) | All | **Gap (G1)** | — |
-| **Colour temperature (Kelvin) for whites** | All | **Gap (G1)** (the Rig Overview draws CCT, the look can't set it by Kelvin) | — |
-| Colour matched across different LED engines (CIE xy, gamut) | Eos, MA3, Onyx | **Gap (G1)** | — |
+| **Gel picker** (Rosco, Lee, GAM by number) | All | **Built on next (G1, PR #62)** | — |
+| **Colour temperature (Kelvin) for whites** | All | **Built on next (G1, PR #62)**; a fixture's own CCT channel not yet | — |
+| Colour matched across different LED engines (CIE xy, gamut) | Eos, MA3, Onyx | **Built on next (G1, PR #62)** | — |
 | Colour rings and gobos by name | MA3, Onyx | Have | Show Tree |
 | Preset filters / recipes | MA3 | Out (scale) | — |
 

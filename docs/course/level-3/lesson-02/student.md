@@ -6,6 +6,8 @@ permalink: /class/3-2/
 nav_exclude: true
 search_exclude: true
 today: "Read the definitions behind the rig: channels, modes and heads. Compare a pixel box's three modes, find the colour and white heads, and open the Fixture Editor."
+next: 3-3
+next_title: "Lesson 3.3: Reading the plot: symbols"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:

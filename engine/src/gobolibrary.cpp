@@ -289,11 +289,29 @@ namespace
         return out;
     }
 
+    /* Keyed by the channel's address: a channel forgets its entry when it is
+       destroyed (forgetChannel), else a later one at the same address, its
+       capabilities at the old ones' addresses too, got the old answer (a
+       show's definitions freed and the next show's loaded: ShowReviewShows'
+       FIX-17 came and went with the build's allocator). */
+    // Never freed: a channel destroyed during the program's exit, after
+    // function statics have gone, still forgets itself safely.
+    QHash<const QLCChannel *, StandIns> &standInCache()
+    {
+        static QHash<const QLCChannel *, StandIns> *cache = new QHash<const QLCChannel *, StandIns>();
+        return *cache;
+    }
+    QMutex &standInLock()
+    {
+        static QMutex *lock = new QMutex();
+        return *lock;
+    }
+
     /** Worked out once per channel; redone if its capabilities change. */
     StandIns standInsOf(const QLCChannel *ch)
     {
-        static QHash<const QLCChannel *, StandIns> cache;
-        static QMutex lock;
+        QHash<const QLCChannel *, StandIns> &cache = standInCache();
+        QMutex &lock = standInLock();
         if (ch == nullptr)
             return StandIns();
         const QList<QLCCapability *> now = ch->capabilities();
@@ -311,6 +329,12 @@ namespace
         cache.insert(ch, made);
         return made;
     }
+}
+
+void GoboLibrary::forgetChannel(const QLCChannel *ch)
+{
+    QMutexLocker locker(&standInLock());
+    standInCache().remove(ch);
 }
 
 QList<QLCCapability *> GoboLibrary::standInCaps(const QLCChannel *ch)

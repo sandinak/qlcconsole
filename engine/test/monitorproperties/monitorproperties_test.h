@@ -113,6 +113,7 @@ private slots:
     /** The operator's gobo folder: import copies (never overwriting a
      *  different picture), resolve finds a name there or in the library. */
     void theGoboLibraryImportsAndResolves();
+    void aChannelAtAFreedOnesAddressGetsItsOwnStandIns();
 
     /** "Steps as a stage feature .. count, rise, run and width". */
     void stepsAreAFlightOfTreads();

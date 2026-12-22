@@ -5084,8 +5084,13 @@ void ShowTreeView::changeEvent(QEvent *ev)
     {
         styleCueDropZone();
         // The tree's greys (skipped cues, carried-in layers) are the
-        // theme's: taken again, once the change is through.
+        // theme's: taken again, once the change is through. One theme change
+        // sends several of these events: one rebuild for all of them.
+        if (m_restyleQueued)
+            return;
+        m_restyleQueued = true;
         QTimer::singleShot(0, this, [this]() {
+            m_restyleQueued = false;
             if (m_st != nullptr && m_tree != nullptr && !m_renaming && !m_reloading)
                 buildTree();
         });
@@ -6026,14 +6031,12 @@ void ShowTreeView::applyCueTabs()
     int shown = 0;
     int first = -1;
     bool present[CueTabCount] = {};
-    bool changed = false;
     for (int t = 0; t < CueTabCount; ++t)
     {
         bool any = false;
         for (auto it = m_cueRowTab.constBegin(); it != m_cueRowTab.constEnd() && !any; ++it)
             any = it.value() == t && m_cueRowWanted.value(it.key(), true);
         present[t] = any;
-        changed = changed || m_cueTabBar->isTabVisible(t) != any;
         m_cueTabBar->setTabVisible(t, any);
         shown += any ? 1 : 0;
         if (any && first < 0)
@@ -6044,9 +6047,11 @@ void ShowTreeView::applyCueTabs()
        stays as it was clears it again. On a bar not on screen at that moment
        a tab shown again kept an empty rect: Timing, back after a hit's page,
        was not there to click (CI's Linux job, 2026-12-06; the AppImage is
-       built on that Qt). setTabText() always marks the layout stale. */
-    if (changed)
-        m_cueTabBar->setTabText(CueEditTab, m_cueTabBar->tabText(CueEditTab));
+       built on that Qt). It clears the flag a new title just set too: a
+       count that changed off screen was cut off ("racking ·", 0.6.0). So
+       every time, not only when a tab came or went: setTabText() always
+       marks the layout stale. */
+    m_cueTabBar->setTabText(CueEditTab, m_cueTabBar->tabText(CueEditTab));
     // One tab or none: no bar, nothing filtered, everything shows.
     m_cueTabsFilter = shown > 1;
     if (m_cueTabsFilter && !present[s_cueTab])

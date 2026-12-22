@@ -84,7 +84,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
    - *You should see:* **Hush** marked **override** in the tree, and a
      button for it on the Virtual Console (⇧⌘6).
 9. **File ▸ Save As** → `Lesson3-8-yourname.qlcc`.
-10. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7), double-click **1.0.8 Button**: it
+10. Click the mode button at the top right, which reads **Design**, to go to **Operate** (**Before the House Opens** comes up first: press **Go to Operate**).
+    In the **Run** tab (⇧⌘7), double-click **1.0.8 Button**: it
     goes on **▷ STANDBY**. **GO** plays it; then **GO** again.
     - *You should see:* **2.0.1 Slow Dance**: blue cyc, amber lanterns,
       and none of the Button's red.
@@ -95,7 +96,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
     ![The Lanterns master beside the cue list](../../images/lesson-3-8/group-master.png)
 12. **Virtual Console**: click **Hush**. The lanterns drop to a quarter
     whatever the cue says. Click it again: back to full.
-13. **Run** tab: **Stop**, then **Design**.
+13. **Run** tab: press **Stop** twice (the second time it reads **Press Again**),
+    then click **Operate** at the top right to go back to **Design**.
 14. In the Show Tree, **More ▾ → Cue Sheet…**. The **Sheet** box has two
     sheets. Read the **Cue sheet** (the cues by song), then the **Tracking
     sheet**. Save one as a PDF with **Save PDF…**. The dialog's **Calling Script…** button (also on a cue list's page) opens the script with the cues on its lines; each cue list has its own, picked with **Cue List:** in that window. A script whose **SCENE:** and **LIGHTING:** lines say what the lights do can write its own cues: **Make Cues…** there lists one per line, numbered into its song, and makes the ones you leave ticked in one undo step.
@@ -105,7 +107,7 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
 **Stuck?** No **Numbering** box: click the production, not the list. **+
 Section** greyed: pick a **Numbering** first. No Group master on the Run
 tab: tick it on the group in the Fixtures tab. **Hush** does nothing:
-you are in Design. Click **Operate**.
+you are in Design. Go to **Operate** (step 10).
 
 ## The night's checklist
 
