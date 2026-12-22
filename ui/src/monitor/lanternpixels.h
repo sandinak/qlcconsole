@@ -49,6 +49,9 @@ class Doc;
  *  - Flat: every LED in the look's colour 1 at its dimmer -- right for a
  *    solid look; for an effect with no port, tag names the effect it is NOT
  *    showing.
+ *
+ * Used on its own thread (the GUI's) only: frame() asked from another gives
+ * the Flat picture and warns.
  */
 class LanternPixels final : public QObject
 {

@@ -10,6 +10,9 @@
 */
 
 #include <QJSValue>
+#include <QThread>
+#include <QDebug>
+#include <atomic>
 #include <cmath>
 #include <QTimer>
 
@@ -175,9 +178,18 @@ LanternPixels::Frame LanternPixels::frame(Fixture *fx, const QByteArray &vals, i
     if (fx == nullptr || count <= 0)
         return f;
 
+    /* The scripts, their state and the watches belong to one thread. Asked
+       from another, only the flat look: a script value dropped there is
+       queued for its engine's thread, and never freed when that thread (a
+       drawing pool's) runs no event loop. */
+    const bool ours = (QThread::currentThread() == thread());
+    static std::atomic<bool> said{false};
+    if (!ours && !said.exchange(true))                // once: this is asked every frame
+        qWarning() << Q_FUNC_INFO << "asked off its own thread for" << fx->name();
+
     /* The device's own picture, when it is showing this look: every LED as
        the device has it, whatever its effect, firmware or palette. */
-    if (output && m_active)
+    if (ours && output && m_active)
     {
         foreach (QLCIOPlugin *plugin, pluginsFor(fx))
         {
@@ -198,7 +210,7 @@ LanternPixels::Frame LanternPixels::frame(Fixture *fx, const QByteArray &vals, i
     }
 
     const QString effect = wledEffect(fx, vals);
-    if (!effect.isEmpty() && effect != QLatin1String("Solid") && level > 0.0
+    if (ours && !effect.isEmpty() && effect != QLatin1String("Solid") && level > 0.0
         && runScript(fx, vals, effect, count, level, f))
         return f;
 
