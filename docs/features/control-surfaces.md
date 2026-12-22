@@ -244,7 +244,8 @@ These come as surface types:
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
 | **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
-| **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
+| **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its Desk Roles…** gives these three and the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
+| **PMJ 9 Faders**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
 **The profile is the one place a type says what its fixed controls are**
 (board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
@@ -3961,6 +3962,26 @@ Unplug the board first if it is plugged in.
    its own port* with **Undo**; the PMJ's lamps light; the Board Log says
    *Repaired PMJ Black 1 … (it was Network RTP Session 1)*. Reopen the show
    with the same stale patch: *Expect:* the same notice.
+
+### KORG nanoKONTROL2
+
+The board must be in its factory CC mode (not a DAW mode). If its keys do
+nothing in step 2, put it back: unplug it, hold **Track ◀**, **Track ▶**
+and **Cycle**, plug it in, let go.
+
+1. Plug in the **nanoKONTROL2**. *Expect:* it is patched by itself to a
+   free universe with the **KORG nanoKONTROL2** profile, and listed in
+   **Control ▸ Control Surfaces… ▸ Boards** as *Connected (no drawing)*;
+   nothing of this computer's desk changes by itself.
+2. In Design, on its page, click **Use Its Desk Roles…**. *Expect:* GO on
+   **Play**, Back on **Rewind**, Grand Master on **Slider 8**, and a note
+   *STOP: learn it in Desk Roles*. Press **Play** with a cue list loaded.
+   *Expect:* GO. Press **Rewind**. *Expect:* Back. Move **Slider 8**.
+   *Expect:* the Grand Master follows.
+3. Press **Stop** (next to Play). *Expect:* nothing stops. Learn the STOP
+   in **Desk Roles** on a key you choose (twice, as every stop is learned).
+4. Unplug it and plug it into another USB port. *Expect:* set up again,
+   GO, Back and the Grand Master still on it.
 
 ### Other boards
 
