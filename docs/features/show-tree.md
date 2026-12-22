@@ -1022,6 +1022,11 @@ group.
   **Wheel / ring** list, or typed — `Ring colour Red/Yellow-Chase` makes (or
   reuses) a palette named after it. Where a wheel or ring has no slot of
   that name it plays the look's colour instead.
+- **A gel or a white by number**: `Specials colour L201`, `Front colour
+  3200K` (`Lee 201`, `R80`, `G480`, `E201`, `3200 K` too) makes a colour
+  palette named after it (*L201 Full C.T. Blue*, *3200 K*), or reuses the one
+  that is already that gel. Each light makes it with its own LEDs; see
+  [Gels and whites by temperature](build.md#gels-and-whites-by-temperature).
 - **Typing the group:** a group made per head type is named
   *fixtures · type* ("Mover · Ring"); the type alone (`Ring colour Blue`)
   names it as long as only one group ends that way and nothing else is

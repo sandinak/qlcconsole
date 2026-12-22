@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QLineEdit>
+#include <QCompleter>
 #include <QStackedWidget>
 #include <QColorDialog>
 #include "stagecolourpicker.h"
@@ -54,6 +55,8 @@
 #include <QSignalBlocker>
 #include <cmath>
 #include "lookeditor.h"
+#include "gelpicker.h"
+#include "colourmatch.h"
 #include "showlevel.h"
 #include "effectrows.h"
 #include "contextmenus.h"
@@ -613,6 +616,44 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     extras->setMaximumHeight(420);
     cl->addWidget(extras, 0, Qt::AlignTop);
     cl->addStretch(1);
+
+    /* Use it: a gel by its number or a white by its temperature, typed
+       ("L201", "R80", "3200K") or picked in the swatch book. Each light
+       makes it with its own LEDs (QLCPalette::colourSource()). */
+    m_gelRow = new QWidget(colorPage);
+    m_gelRow->setObjectName("lookColourGelRow");
+    QHBoxLayout *gelLayout = new QHBoxLayout(m_gelRow);
+    gelLayout->setContentsMargins(0, 0, 0, 0);
+    QLabel *gelLabel = new QLabel(tr("Gel or K:"), m_gelRow);
+    gelLayout->addWidget(gelLabel);
+    m_gelEdit = new QLineEdit(m_gelRow);
+    m_gelEdit->setObjectName("lookColourGel");
+    m_gelEdit->setPlaceholderText(tr("L201, R80, G480 or 3200K"));
+    m_gelEdit->setToolTip(tr("A gel by its number (Lee L201, Rosco R80, GAM G480, E-Colour+ E201) or "
+                             "a white by its temperature (3200K). Each light makes it with its own "
+                             "LEDs: an RGBW par uses its white, an RGBA its amber."));
+    m_gelEdit->setClearButtonEnabled(true);
+    m_gelEdit->setCompleter(GelPicker::makeCompleter(m_gelEdit));
+    gelLabel->setBuddy(m_gelEdit);
+    gelLayout->addWidget(m_gelEdit, 1);
+    m_gelBook = new QToolButton(m_gelRow);
+    m_gelBook->setObjectName("lookColourGelBook");
+    m_gelBook->setText(tr("Swatch Book…"));
+    m_gelBook->setToolTip(tr("Every gel and white as a swatch, by book."));
+    gelLayout->addWidget(m_gelBook);
+    cv->addWidget(m_gelRow, 0);
+    m_gelNote = new QLabel(colorPage);
+    m_gelNote->setObjectName("lookColourGelNote");
+    m_gelNote->setWordWrap(true);
+    m_gelNote->setVisible(false);
+    cv->addWidget(m_gelNote, 0);
+    connect(m_gelEdit, &QLineEdit::returnPressed, this, &LookEditor::slotGelEntered);
+    connect(m_gelEdit->completer(), QOverload<const QString &>::of(&QCompleter::activated),
+            this, [this](const QString &text) {
+                m_gelEdit->setText(text);
+                slotGelEntered();
+            });
+    connect(m_gelBook, &QToolButton::clicked, this, &LookEditor::slotGelBook);
 
     // A slot of the colour wheels / rings by name: a ring's chase is no
     // colour the picker can make.
@@ -1794,6 +1835,7 @@ void LookEditor::setPalette(quint32 paletteId)
         m_amberRow->setVisible(unknown || targetsHaveColour(QLCChannel::Amber));
         m_uvRow->setVisible(unknown || targetsHaveColour(QLCChannel::UV));
         fillColourMacros(p);
+        showColourSource(p);
 
         m_stack->setCurrentIndex(m_pageColor);
         setMaximumHeight(QWIDGETSIZE_MAX);
@@ -2337,6 +2379,13 @@ void LookEditor::maybeAutoName(QLCPalette *p)
     {
     case QLCPalette::Color:
     {
+        QString gel;
+        if (!p->colourSource().isEmpty()
+            && ColourMatch::parseSource(p->colourSource(), nullptr, &gel).isValid())
+        {
+            autoName = gel;                     // "L201 Full C.T. Blue", "3200 K"
+            break;
+        }
         if (!p->colourMacro().isEmpty())
         {
             autoName = p->colourMacro();        // the ring's slot it plays
@@ -2428,6 +2477,7 @@ LookEditor::ValueBefore LookEditor::valueBefore(const QLCPalette *p) const
         b.rgb = p->rgbValue();
         b.wauv = p->wauvValue();
         b.macro = p->colourMacro();
+        b.source = p->colourSource();
     }
     else if (p->type() == QLCPalette::Strobe)
         b.strobe = qRound(p->value().toFloat() * 100.0f);
@@ -2452,6 +2502,25 @@ void LookEditor::followName(QLCPalette *p, const ValueBefore &before, bool shown
     {
     case QLCPalette::Color:
     {
+        // A gel's name follows the gel ("L201 Full C.T. Blue" -> "L202 …").
+        QString was, gel;
+        if (!before.source.isEmpty())
+            ColourMatch::parseSource(before.source, nullptr, &was);
+        if (!p->colourSource().isEmpty())
+            ColourMatch::parseSource(p->colourSource(), nullptr, &gel);
+        if (!was.isEmpty() && p->name().contains(was))
+        {
+            const QString now = !gel.isEmpty() ? gel
+                              : !p->colourMacro().isEmpty() ? p->colourMacro()
+                              : PaletteNaming::colourName(p->rgbValue(), p->wauvValue());
+            name = QString(p->name()).replace(was, now);
+            break;
+        }
+        if (!gel.isEmpty())
+        {
+            name = PaletteNaming::followColour(p->name(), before.rgb, before.wauv, before.macro, gel);
+            break;
+        }
         const QString now = !p->colourMacro().isEmpty()
                             ? p->colourMacro()
                             : PaletteNaming::colourName(p->rgbValue(), p->wauvValue());
@@ -2646,9 +2715,15 @@ void LookEditor::commitColor()
     const QColor rgb(m_redSlider->value(), m_greenSlider->value(), m_blueSlider->value());
     // wauv encodes White=red, Amber=green, UV=blue (see QLCPalette::Color).
     const QColor wauv(m_whiteSlider->value(), m_amberSlider->value(), m_uvSlider->value());
+    const bool keepSource = m_applyingSource;
     editValue([&](QLCPalette *pal) {
         pal->setValue(QLCPalette::colorToString(rgb, wauv));
+        // A colour picked by hand is that colour, no longer the gel.
+        if (!keepSource)
+            pal->setColourSource(QString());
     });
+    if (!keepSource)
+        showColourSource(p);
     updateColorWarning();
     m_doc->setModified();
     emit paletteChanged(m_paletteId);
@@ -2814,6 +2889,109 @@ void LookEditor::slotColourMacroChanged(int index)
         return;
     m_doc->setModified();
     emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::slotGelEntered()
+{
+    if (m_loading || m_gelEdit == nullptr)
+        return;
+    const QString text = m_gelEdit->text().trimmed();
+    if (text.isEmpty())
+    {
+        applyColourSource(QString());
+        return;
+    }
+    const QString source = GelPicker::sourceFromText(text);
+    if (source.isEmpty())
+    {
+        m_gelNote->setText(tr("No gel or temperature “%1”. Try L201, R80, G480, E201 or 3200K, "
+                              "or open the Swatch Book.").arg(text));
+        m_gelNote->setVisible(true);
+        return;
+    }
+    applyColourSource(source);
+}
+
+void LookEditor::slotGelBook()
+{
+    const QLCPalette *p = m_doc->palette(m_paletteId);
+    GelPicker picker(this, p != nullptr ? p->colourSource() : QString());
+    if (picker.exec() != QDialog::Accepted || picker.source().isEmpty())
+        return;
+    applyColourSource(picker.source());
+}
+
+void LookEditor::applyColourSource(const QString &source)
+{
+    QLCPalette *p = m_doc->palette(m_paletteId);
+    if (p == nullptr || p->type() != QLCPalette::Color)
+        return;
+    if (source.isEmpty())
+    {
+        if (p->colourSource().isEmpty())
+        {
+            showColourSource(p);
+            return;
+        }
+        editValue([](QLCPalette *pal) { pal->setColourSource(QString()); });
+        showColourSource(p);
+        m_doc->setModified();
+        emit paletteChanged(m_paletteId);
+        return;
+    }
+    const QColor rgb = ColourMatch::xyToRgb(ColourMatch::parseSource(source));
+    if (!rgb.isValid())
+        return;
+    m_applyingSource = true;
+    // One step: the source and its on-screen colour together. Its emitters
+    // are the match's own (black wauv: no hand-set white, amber or UV).
+    editValue([&](QLCPalette *pal) {
+        pal->setValue(QLCPalette::colorToString(rgb, QColor(Qt::black)));
+        pal->setColourSource(source);
+    });
+    m_applyingSource = false;
+    // The picker and sliders show its colour, without a second step.
+    {
+        const QSignalBlocker bd(m_colorDialog), br(m_redSlider), bg(m_greenSlider), bb(m_blueSlider),
+                             bw(m_whiteSlider), ba(m_amberSlider), bu(m_uvSlider);
+        m_colorDialog->setCurrentColor(rgb);
+        m_redSlider->setValue(rgb.red());
+        m_greenSlider->setValue(rgb.green());
+        m_blueSlider->setValue(rgb.blue());
+        m_whiteSlider->setValue(0);
+        m_amberSlider->setValue(0);
+        m_uvSlider->setValue(0);
+    }
+    showColourSource(p);
+    updateColorWarning();
+    m_doc->setModified();
+    emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::showColourSource(const QLCPalette *p)
+{
+    if (m_gelEdit == nullptr)
+        return;
+    const QString source = p != nullptr ? p->colourSource() : QString();
+    QString label;
+    const ColourMatch::XY xy = source.isEmpty() ? ColourMatch::XY()
+                                                : ColourMatch::parseSource(source, nullptr, &label);
+    {
+        const QSignalBlocker b(m_gelEdit);
+        m_gelEdit->setText(xy.isValid() ? label : QString());
+    }
+    if (!xy.isValid())
+    {
+        m_gelNote->setVisible(false);
+        return;
+    }
+    const int k = ColourMatch::xyToKelvin(xy);
+    const QString whiteNote = (!ColourMatch::isKelvin(source) && k >= 1700 && k <= 12000
+                               && qAbs(xy.y - ColourMatch::kelvinToXy(k).y) < 0.02)
+                              ? tr(" (a white, about %1 K)").arg(k) : QString();
+    m_gelNote->setText(tr("%1%2: each light makes it with its own LEDs; a colour wheel takes its "
+                          "nearest slot. Picking a colour by hand leaves the gel.").arg(label, whiteNote));
+    m_gelNote->setVisible(true);
 }
 
 bool LookEditor::targetsHaveColour(int primaryColour) const

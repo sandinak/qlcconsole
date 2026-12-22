@@ -925,6 +925,12 @@ void OperationRegistry_Test::lookTimingByWords()
     QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).delay, 1000u);
     QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).fadeShape, int(FadeShape::EaseIn));
 
+    // A gel by number takes them like a palette.
+    r = cmd.run("Towers colour R26 fade 3 curve easeout", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(lookOf(ShowTree::KeyColour).fadeIn, 3000);
+    QCOMPARE(lookOf(ShowTree::KeyColour).fadeShape, int(FadeShape::EaseOut));
+
     // One line is one undo step.
     const ShowTree::Look blue = lookOf(ShowTree::KeyColour);
     QVERIFY(cmd.run("Towers colour Red delay 3 curve easeout", ctx).ok);

@@ -527,7 +527,8 @@ void QLCInputProfile_Test::shippedSurfaceTypesHoldTheirRules()
         // The Behringer X-Touch (MC mode): the same Mackie numbers.
         { "Behringer-X-Touch.qxi", (8 << 12) | 513, FaderFact::Motorised, 128 + 94, 128 + 91, 128 + 93 },
         { "PMJ-9-Faders-Controller.qxi", 5, FaderFact::Absolute, none, none, none },
-        { "KORG-nanoKONTROL2.qxi", 7, FaderFact::Absolute, none, none, none },
+        // The nanoKONTROL2: Slider 8; Play GO, Rewind Back; no stop (no drawing guards one).
+        { "KORG-nanoKONTROL2.qxi", 7, FaderFact::Absolute, 41, 43, none },
         { "Behringer-BCF2000.qxi", 88, FaderFact::Motorised, none, none, none },
     };
     for (const Type &t : types)
@@ -715,6 +716,23 @@ void QLCInputProfile_Test::deviceMatch()
     QVERIFY(!back.isNull());
     QCOMPARE(back->deviceMatches(), QStringList() << "APC40 mkII" << "APC64 DAW*");
     QVERIFY(back->matchesDevice("APC64 DAW (APC64)"));
+}
+
+/* A port's name is not a file path: a Match glob's '*' spans a '/'. macOS
+   names the nanoKONTROL2's port "nanoKONTROL2 SLIDER/KNOB"; read as a path
+   glob (Qt's default), nanoKONTROL2* stopped at the slash and the board was
+   never chosen by itself. */
+void QLCInputProfile_Test::deviceMatchSpansASlash()
+{
+    QLCInputProfile ip;
+    ip.setManufacturer("KORG");
+    ip.setModel("nanoKONTROL2");
+    ip.setDeviceMatches(QStringList() << "nanoKONTROL2*");
+    QVERIFY(ip.matchesDevice("nanoKONTROL2 SLIDER/KNOB"));      // macOS
+    QVERIFY(ip.matchesDevice("nanoKONTROL2 MIDI 1"));           // Linux
+    QVERIFY(ip.matchesDevice("nanoKONTROL2"));                  // Windows
+    QVERIFY(!ip.matchesDevice("nanoKONTROL SLIDER/KNOB"));      // the first nanoKONTROL
+    QVERIFY(!ip.isOtherPortOf("nanoKONTROL2 SLIDER/KNOB"));     // it is the board
 }
 
 void QLCInputProfile_Test::devicePorts()

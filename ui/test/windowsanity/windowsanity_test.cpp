@@ -102,6 +102,7 @@
 #include "fixturemanager.h"
 #include "fixturegroup.h"
 #include "tipsdialog.h"
+#include "gelpicker.h"
 
 #include "windowsanity_test.h"
 
@@ -315,6 +316,12 @@ QList<Row> windows()
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
+         // Look Editor ▸ Colour ▸ Swatch Book… (LookEditor::slotGelBook), on a gel.
+         << row("GelPicker", QStringLiteral("Swatch Book"), [](App *a) {
+                GelPicker *d = new GelPicker(a, QStringLiteral("L201"));
                 d->setAttribute(Qt::WA_DeleteOnClose);
                 d->show();
             })

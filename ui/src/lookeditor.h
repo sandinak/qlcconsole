@@ -171,6 +171,10 @@ private slots:
     void slotColorChanged(const QColor &c);
     /** "Wheel / ring" picked: the look names that slot (or none). */
     void slotColourMacroChanged(int index);
+    /** The "Gel or K" field's text, or the book's pick, made this look's
+     *  gel or white (QLCPalette::colourSource()). */
+    void slotGelEntered();
+    void slotGelBook();
     void slotRgbSliderChanged();  //!< numbered R/G/B sliders (1-3)
     void slotColorExtraChanged(); //!< White/Amber/UV sliders
     void slotDimmerChanged(int v);
@@ -250,6 +254,11 @@ private:
 
     /** Store the Color palette from the picker + White/Amber/UV sliders. */
     void commitColor();
+    /** This look is gel/temperature @p source ("" none): its colour the
+     *  source's on-screen colour, each light making it with its own LEDs. */
+    void applyColourSource(const QString &source);
+    /** The gel row's field and note, from the shown look. */
+    void showColourSource(const QLCPalette *p);
     /** Show or hide the "this colour is nearly dark" line for the current
      *  slider values (see darkColourWarning()). */
     void updateColorWarning();
@@ -404,6 +413,11 @@ private:
        name -- a ring's chases are no colour, so only a name picks them. */
     QWidget   *m_macroRow = nullptr;
     QComboBox *m_macroCombo = nullptr;   //!< data: the slot name ("" nearest)
+    QWidget   *m_gelRow = nullptr;      //!< Gel or K: a gel by number, a white by temperature
+    QLineEdit *m_gelEdit = nullptr;
+    QToolButton *m_gelBook = nullptr;   //!< the swatch book (GelPicker)
+    QLabel    *m_gelNote = nullptr;     //!< "L201 Full C.T. Blue: each light makes it…"
+    bool m_applyingSource = false;      //!< a source is being applied: keep it
     /** Fill the "Wheel / ring" chooser for @p p; hidden when no target has
      *  a colour wheel or ring. */
     void fillColourMacros(const QLCPalette *p);
@@ -609,6 +623,7 @@ public:
         QString name;
         QColor rgb, wauv;
         QString macro;
+        QString source;         //!< colour: its gel or temperature
         int value = 0;          //!< intValue1(): dimmer, gobo, shutter
         int strobe = 0;         //!< strobe rate, percent
         QString capability;     //!< gobo / shutter: the slot's name
