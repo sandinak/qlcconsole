@@ -1239,6 +1239,16 @@ void MonitorProperties_Test::aGroupsLockIsItsMembers()
     mp->setFixtureRigProps(lights.at(1)->id(), on);
     QVERIFY(mp->fixtureRigProps(lights.at(1)->id()).isMounted());
 
+    // Its icon says what is in it: one kind of thing, or mixed. Lights don't count.
+    QCOMPARE(mp->groupContents(inner), QString("platform"));
+    QCOMPARE(mp->groupContents(outer), QString());
+    deck->setGroupId(0);
+    QCOMPARE(mp->groupContents(outer), QString("truss"));
+    truss->setType(Truss::Vertical);
+    QCOMPARE(mp->groupContents(outer), QString("tower"));
+    truss->setType(Truss::Horizontal);
+    deck->setGroupId(inner);
+
     mp->setGroupLocked(outer, true);
     QVERIFY(deck->locked());
     QVERIFY(truss->locked());

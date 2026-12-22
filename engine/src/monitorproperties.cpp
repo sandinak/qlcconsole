@@ -2056,6 +2056,50 @@ void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
             setFixtureLocked(fid, locked);
 }
 
+QString MonitorProperties::groupContents(quint32 gid)
+{
+    if (!m_groups.contains(gid))
+        return QString();
+    QSet<quint32> fountains;            // each is one thing: not its base and walls
+    foreach (const StagePlatform *p, m_platforms)
+        if (groupIsIn(p->groupId(), gid))
+        {
+            const Fountain::Parts f = Fountain::ofBase(this, p->id());
+            if (f.isValid())
+                fountains.insert(f.groupId);
+        }
+    QSet<QString> kinds;
+    auto found = [&](quint32 itemGroup, const QString &kind) {
+        if (!groupIsIn(itemGroup, gid))
+            return;
+        for (quint32 g : fountains)
+            if (groupIsIn(itemGroup, g))
+            {
+                kinds.insert(QStringLiteral("fountain"));
+                return;
+            }
+        kinds.insert(kind);
+    };
+    const QString tower = QStringLiteral("tower"), boom = QStringLiteral("boom"),
+                  truss = QStringLiteral("truss"), other = QStringLiteral("other");
+    foreach (const Truss *t, m_trusses)
+        if (t->parentTrussId() == Truss::invalidId())
+            found(t->groupId(), t->type() == Truss::Vertical ? tower : truss);
+    foreach (const Tower *t, m_towers)             found(t->groupId(), tower);
+    foreach (const Stand *s, m_stands)             found(s->groupId(), boom);
+    foreach (const Pipe *p, m_pipes)
+        if (p->isVertical())
+            found(p->groupId(), boom);
+        else if (p->parentPipeId() == Pipe::invalidId() && p->parentTrussId() == Truss::invalidId())
+            found(p->groupId(), other);
+    foreach (const StagePlatform *p, m_platforms)  found(p->groupId(), QStringLiteral("platform"));
+    foreach (const Scenery *s, m_sceneries)        found(s->groupId(), QStringLiteral("scenery"));
+    foreach (const StageTarget *t, m_stageTargets) found(t->groupId(), other);
+    foreach (const MonitorImage &img, m_images)    found(img.groupId, other);
+    const QString only = kinds.size() == 1 ? *kinds.constBegin() : QString();
+    return only == other ? QString() : only;
+}
+
 MonitorProperties::GroupLocks MonitorProperties::groupLocks(quint32 gid) const
 {
     GroupLocks out;

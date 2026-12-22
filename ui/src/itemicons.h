@@ -99,8 +99,10 @@ namespace ItemIcons
      *  switching view needs no list rebuilt (App::setWorkspaceView()). */
     void setClassicView(bool classic);
     /** A Stage Group -- things on the plot placed together (Plot layers):
-     *  a folder with a riser on it. Never a fixture group's icon. */
-    QIcon stageGroupIcon();
+     *  a teal folder with @p what it is made of on it
+     *  (MonitorProperties::groupContents()): a truss, tower, boom, scenery or
+     *  fountain; a riser for anything else. Never a fixture group's icon. */
+    QIcon stageGroupIcon(const QString &what = QString());
     /** A fountain, built as one object. */
     QIcon fountainIcon();
 

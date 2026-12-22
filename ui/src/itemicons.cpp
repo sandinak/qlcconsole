@@ -328,13 +328,32 @@ void drawKind(QPainter &p, const QColor &ink, ItemIcons::FixtureKind kind)
     }
 }
 
-/* A group: the app's folder with @p thing in front, bottom right, in a
-   32x32 canvas of its own. A rim of the list's background sets it off from
-   the folder at 16 px. Kept per size and theme: lists paint these a lot. */
-void drawFolderWith(QPainter &p, const QString &key, const QColor &ink,
-                    const std::function<void(QPainter &)> &thing)
+/** The app's folder, or (a Stage Group's) the same in @p colour. */
+QImage folderImage(const QColor &colour)
 {
-    const QColor base = QGuiApplication::palette().color(QPalette::Base);
+    QImage im = QPixmap(QStringLiteral(":/folder.png")).toImage().convertToFormat(QImage::Format_ARGB32);
+    if (!colour.isValid())
+        return im;
+    for (int y = 0; y < im.height(); ++y)
+        for (int x = 0; x < im.width(); ++x)
+        {
+            const QColor c = im.pixelColor(x, y);
+            if (c.hsvSaturation() > 40)         // not its grey shadow
+                im.setPixelColor(x, y, QColor::fromHsv(colour.hsvHue(),
+                                                       c.hsvSaturation() * colour.hsvSaturation() / 255,
+                                                       c.value() * colour.value() / 255, c.alpha()));
+        }
+    return im;
+}
+
+/* A group: the app's folder with @p thing in front, bottom right, in a
+   32x32 canvas of its own. @p rim sets it off from the folder at 16 px (none:
+   the list's background). Kept per size and theme: lists paint these a lot. */
+void drawFolderWith(QPainter &p, const QString &key, const QColor &ink,
+                    const std::function<void(QPainter &)> &thing,
+                    const QColor &colour = QColor(), const QColor &rimColour = QColor())
+{
+    const QColor base = rimColour.isValid() ? rimColour : QGuiApplication::palette().color(QPalette::Base);
     const int side = qMax(1, qRound(32.0 * p.deviceTransform().m11()));
     static QHash<QString, QImage> kept;
     const QString id = QStringLiteral("%1:%2:%3:%4").arg(key).arg(side).arg(ink.rgba()).arg(base.rgba());
@@ -358,9 +377,9 @@ void drawFolderWith(QPainter &p, const QString &key, const QColor &ink,
             q.setCompositionMode(QPainter::CompositionMode_SourceIn);
             q.fillRect(rim.rect(), base);
         }
-        const QImage whole = canvas([&front, &rim](QPainter &q) {
-            const QPixmap folder(QStringLiteral(":/folder.png"));
-            q.drawPixmap(QRectF(0, -1, 30, 30), folder, QRectF(folder.rect()));
+        const QImage folder = folderImage(colour);
+        const QImage whole = canvas([&front, &rim, &folder](QPainter &q) {
+            q.drawImage(QRectF(0, -1, 30, 30), folder, QRectF(folder.rect()));
             for (int step = 0; step < 16; ++step)
             {
                 const qreal a = step * M_PI / 8;
@@ -374,6 +393,21 @@ void drawFolderWith(QPainter &p, const QString &key, const QColor &ink,
     }
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.drawImage(QRectF(0, 0, 32, 32), *it);
+}
+
+/** A fountain, whole. */
+void drawFountain(QPainter &p)
+{
+    QPainterPath flame(QPointF(16, 4));
+    flame.cubicTo(QPointF(21, 9), QPointF(21, 12), QPointF(16, 17));
+    flame.cubicTo(QPointF(11, 12), QPointF(11, 9), QPointF(16, 4));
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(245, 145, 45));
+    p.drawPath(flame);
+    p.setBrush(QColor(150, 157, 167));
+    p.drawRect(QRectF(5, 17, 22, 5));
+    p.setBrush(kBody);
+    p.drawRect(QRectF(2, 23, 28, 5));
 }
 
 /** Where a group's fixture sits on its folder. */
@@ -854,34 +888,85 @@ void setClassicView(bool classic)
     s_classicView = classic;
 }
 
-QIcon stageGroupIcon()
+/* What a Stage Group holds, drawn for its folder: whole units of 2 where it
+   can be, so its lines fall on pixels at 16 px. */
+static void drawStageThing(QPainter &q, const QString &what)
 {
-    return cached(QStringLiteral("stagegroup"), [](QPainter &p, const QColor &ink) {
-        drawFolderWith(p, QStringLiteral("stagegroup"), ink, [](QPainter &q) {
-            // A riser and its steps, from the side.
-            q.setPen(Qt::NoPen);
-            q.setBrush(QColor(35, 95, 150));
-            q.drawPolygon(QPolygonF() << QPointF(12, 31) << QPointF(12, 25) << QPointF(18, 25)
-                                      << QPointF(18, 19) << QPointF(24, 19) << QPointF(24, 13)
-                                      << QPointF(31, 13) << QPointF(31, 31));
-        });
+    const QColor colour(250, 250, 245);
+    q.setPen(Qt::NoPen);
+    q.setBrush(colour);
+    if (what == QLatin1String("fountain"))
+    {
+        QPainterPath flame(QPointF(21, 11));
+        flame.cubicTo(QPointF(25, 15), QPointF(25, 18), QPointF(21, 21));
+        flame.cubicTo(QPointF(17, 18), QPointF(17, 15), QPointF(21, 11));
+        q.fillPath(flame, QColor(255, 170, 60));
+        q.drawRect(QRectF(14, 21, 14, 4));
+        q.drawRect(QRectF(11, 26, 20, 4));
+    }
+    else if (what == QLatin1String("truss"))
+    {
+        // Two chords, the lacing kept between them.
+        q.drawRect(QRectF(6, 16, 24, 4));
+        q.drawRect(QRectF(6, 26, 24, 4));
+        q.save();
+        q.setClipRect(QRectF(6, 16, 24, 14));
+        q.setPen(QPen(colour, 2.4, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+        q.setBrush(Qt::NoBrush);
+        q.drawPolyline(QPolygonF() << QPointF(6, 28) << QPointF(12, 18) << QPointF(18, 28)
+                                   << QPointF(24, 18) << QPointF(30, 28));
+        q.restore();
+    }
+    else if (what == QLatin1String("tower"))
+    {
+        for (qreal x : { 16.0, 26.0 })
+            q.drawRect(QRectF(x, 10, 4, 21));
+        for (qreal y : { 10.0, 18.0, 26.0 })
+            q.drawRect(QRectF(16, y, 14, 3));
+    }
+    else if (what == QLatin1String("boom"))
+    {
+        // A pole on its foot, two lights out to one side.
+        q.drawRect(QRectF(18, 8, 4, 22));
+        q.drawRect(QRectF(12, 28, 16, 3));
+        for (qreal y : { 10.0, 18.0 })
+            q.drawRect(QRectF(22, y, 8, 5));
+    }
+    else if (what == QLatin1String("scenery"))
+    {
+        q.drawRect(QRectF(12, 13, 20, 18));
+        q.setBrush(QColor(150, 165, 170));
+        for (qreal y : { 14.0, 20.0, 26.0 })
+            for (qreal x : { 14.0, 23.0 })
+                q.drawRect(QRectF(x, y + 1, 7, 3));
+    }
+    else
+    {
+        // A riser and its steps, from the side.
+        q.drawPolygon(QPolygonF() << QPointF(12, 31) << QPointF(12, 25) << QPointF(18, 25)
+                                  << QPointF(18, 19) << QPointF(24, 19) << QPointF(24, 13)
+                                  << QPointF(31, 13) << QPointF(31, 31));
+    }
+}
+
+QIcon stageGroupIcon(const QString &what)
+{
+    static const QStringList drawn = { QStringLiteral("fountain"), QStringLiteral("truss"),
+                                       QStringLiteral("tower"), QStringLiteral("boom"),
+                                       QStringLiteral("scenery") };
+    const QString key = drawn.contains(what) ? QStringLiteral("stagegroup:") + what
+                                             : QStringLiteral("stagegroup");
+    return cached(key, [key, what](QPainter &p, const QColor &ink) {
+        /* Teal: green is "live" (StateColours), blue "tracked" on a board;
+           yellow is a fixture group. What is on it tells them apart too. */
+        drawFolderWith(p, key, ink, [&what](QPainter &q) { drawStageThing(q, what); },
+                       QColor::fromHsv(182, 217, 179), QColor(25, 40, 45));
     });
 }
 
 QIcon fountainIcon()
 {
-    return cached(QStringLiteral("fountain"), [](QPainter &p, const QColor &) {
-        QPainterPath flame(QPointF(16, 4));
-        flame.cubicTo(QPointF(21, 9), QPointF(21, 12), QPointF(16, 17));
-        flame.cubicTo(QPointF(11, 12), QPointF(11, 9), QPointF(16, 4));
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(245, 145, 45));
-        p.drawPath(flame);
-        p.setBrush(QColor(150, 157, 167));
-        p.drawRect(QRectF(5, 17, 22, 5));
-        p.setBrush(kBody);
-        p.drawRect(QRectF(2, 23, 28, 5));
-    });
+    return cached(QStringLiteral("fountain"), [](QPainter &p, const QColor &) { drawFountain(p); });
 }
 
 QIcon kindIcon(FixtureKind kind, bool group)
