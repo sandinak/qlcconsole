@@ -328,6 +328,92 @@ void ShowTreeSearch_Test::escPutsTheTreeBack()
     QVERIFY(field->text().isEmpty());
 }
 
+void ShowTreeSearch_Test::aMatchShowsWhatItHolds()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setNumbering(s.production, Numbering::ShowPartIteration));   // songs
+    const quint32 other = st->addCueList(s.production, "Act Two", ListMode::Tracking);
+    const quint32 reprise = st->addCueNumbered(other, "2.0.1", "Reprise");
+    st->addCueNumbered(other, "2.0.2", "Blackout");
+    st->addCueNumbered(other, "3.0.1", "Bows");
+    Section song;
+    QVERIFY(st->sectionOfCue(reprise, &song));
+    QVERIFY(st->setSectionName(other, song, "Firework"));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.tree();
+    tree->collapseAll();
+
+    // A list by its name: open on its cues, which are not matches themselves.
+    view.setTreeSearch("act one");
+    QCOMPARE(matches(view).size(), 1);
+    QTreeWidgetItem *list = view.treeSearchMatches().first();
+    QVERIFY(list->isExpanded());
+    QStringList rows = shown(tree);
+    QVERIFY2(anyStartsWith(rows, "1.0.1") && anyStartsWith(rows, "1.0.2"), qPrintable(rows.join("|")));
+    QVERIFY(!anyStartsWith(rows, "2.0.1"));
+    for (int i = 0; i < list->childCount(); ++i)
+        QCOMPARE(list->child(i)->data(0, ShowTreeView::SearchMarkRole).toInt(), 0);
+
+    // A song by its name: its cues, not the next song's.
+    view.setTreeSearch("firework");
+    QCOMPARE(matches(view).size(), 1);
+    QCOMPARE(view.treeSearchMatches().first()->data(0, ShowTreeView::KindRole).toInt(),
+             int(ShowTreeView::SectionNode));
+    QVERIFY(view.treeSearchMatches().first()->isExpanded());
+    rows = shown(tree);
+    QVERIFY2(anyStartsWith(rows, "2.0.1") && anyStartsWith(rows, "2.0.2"), qPrintable(rows.join("|")));
+    QVERIFY(!anyStartsWith(rows, "3.0.1"));
+    QVERIFY(!anyStartsWith(rows, "1.0.1"));
+
+    // A cue by its name: its layers are there to open, and it stays shut.
+    view.setTreeSearch("ahhs");
+    QCOMPARE(matches(view).size(), 1);
+    QTreeWidgetItem *cue = view.treeSearchMatches().first();
+    QVERIFY(cue->childCount() > 0);
+    QVERIFY(!cue->isExpanded());
+    for (int i = 0; i < cue->childCount(); ++i)
+        QVERIFY(!cue->child(i)->isHidden());
+
+    // The production holds everything: its name alone doesn't list it all.
+    view.setTreeSearch("main show");
+    QVERIFY(!anyStartsWith(shown(tree), "1.0.1"));
+}
+
+void ShowTreeSearch_Test::clearingStaysOnTheSelection()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    quint32 far = invalidId();
+    for (int i = 1; i <= 120; ++i)
+    {
+        const quint32 id = st->addCueNumbered(s.list, QString("5.0.%1").arg(i), QString("Bar %1").arg(i));
+        if (i == 100)
+            far = id;
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1440, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *tree = view.tree();
+
+    view.setTreeSearch("bar 100");
+    QCOMPARE(matches(view).size(), 1);
+    QVERIFY(view.treeSearchOpen());
+    QCOMPARE(view.currentCueId(), far);
+
+    view.treeSearchField()->clear();                  // the clear button
+    QVERIFY(!view.treeSearching());
+    QCOMPARE(view.currentCueId(), far);
+    QCoreApplication::processEvents();
+    QTreeWidgetItem *cur = tree->currentItem();
+    QVERIFY(cur != nullptr && cur->isSelected());
+    QVERIFY(tree->viewport()->rect().contains(tree->visualItemRect(cur).center()));
+}
+
 void ShowTreeSearch_Test::noMatchSays()
 {
     SHOW();
