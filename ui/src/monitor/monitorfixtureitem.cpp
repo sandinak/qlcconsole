@@ -2123,7 +2123,7 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     {
         Truss *t = props->truss(rp.trussId);
         QString trussName = t ? t->name() : tr("truss");
-        removeAct = menu.addAction(tr("Remove from Truss “%1”").arg(trussName));
+        removeAct = menu.addAction(tr("Unmount from “%1”").arg(trussName));
     }
 
     // Mounting height (Z) — used by the elevation views.

@@ -20306,6 +20306,21 @@ void Monitor_Test::aRoundedStageFrontIsDrawnAndLitRoundItsCurve()
         QVERIFY(deck != nullptr);
         QVERIFY(qAbs(deck->frontCurve() - 1.5f) < 0.01f);
 
+        // Locked: its editor opens, says so, and its size stays as it is.
+        deck->setLocked(true);
+        bool held = false;
+        driveDialog([&held](QWidget *dlg) {
+            QDoubleSpinBox *curve = dlg->findChild<QDoubleSpinBox *>("platformFrontCurve");
+            if (curve == nullptr) return false;
+            held = !curve->isEnabled() && dlg->findChild<QLabel *>("featureLockedNote") != nullptr;
+            return true;
+        });
+        mon.slotEditPlatform(deck->id());
+        QVERIFY(held);
+        deck = props->platform(deck->id());
+        QVERIFY(deck != nullptr && deck->locked());
+        deck->setLocked(false);
+
         StructureStudioView v(doc, StructureStudioView::StageKind, 0);
         v.resize(800, 600);
         v.reload();
