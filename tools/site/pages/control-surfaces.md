@@ -13,9 +13,8 @@ show is doing, and no single brushed key can stop the show.
 
 ## The boards
 
-Each drawing is the board's map as the app draws it, every control
-labelled with its job. Click one for the board's own page: what it is
-good for, its keys and how it rates.
+Click a board for its own page: its map with every control labelled,
+what it is good for and how it rates.
 
 {{BOARDTABLE}}
 

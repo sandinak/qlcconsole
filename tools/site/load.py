@@ -15,41 +15,35 @@ from html import escape
 # The top bar and the footer are ours (the design is tools/site/DESIGN.md):
 # the menus are written here, not the theme's page list, so the bar keeps
 # its order and a new page stays off it until it is added below.
-# An entry with a third field has pages of its own under it: they show
-# indented below it, open with the menu they are in (nothing more to hover).
+# Simple at the top, detail deeper (the owner's rule, 2026-12-22): a menu
+# lists areas, not single products or topics. A deeper page is linked from
+# its area's page instead (MORE in build.py, the hub pages); build.py stops
+# on a page no other page links to. An entry's third field is a short list
+# shown indented under it, open with its menu.
 NAV = [
-    ("Features", "/features/", [("All features", "/features/"),
-                                 ("Every feature, one line each", "/features/every-feature/"),
-                                 ("Cue lists and GO", "/features/cue-lists/"),
+    ("Features", "/features/", [("Cue lists and GO", "/features/cue-lists/"),
                                  ("The rig and focus", "/features/the-rig/"),
                                  ("Running the show", "/features/running-the-show/"),
                                  ("Patch and connect", "/features/patching/"),
                                  ("Everything QLC+ 4 does", "/features/qlc-plus/"),
-                                 ("Songs on the Timeline", "/features/songs-on-the-timeline/"),
-                                 ("Spotters and hazards", "/features/spotters-and-hazards/"),
-                                 ("Power management", "/features/power-management/"),
-                                 ("Performance", "/features/performance/"),
                                  ("Gallery", "/features/gallery/"),
-                                 ("Example shows", "/features/examples/")]),
-    ("Hardware", "/hardware/", [("All hardware", "/hardware/"),
-                                 ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
+                                 ("Every feature", "/features/every-feature/")]),
+    ("Hardware", "/hardware/", [("Art-Net and sACN nodes", "/features/art-net-nodes/"),
                                  ("USB DMX interfaces", "/features/usb-dmx/"),
                                  ("OLA bridges", "/features/ola/"),
                                  ("WLED", "/features/wled/"),
-                                 ("Control surfaces", "/features/control-surfaces/", [
-                                     ("Behringer X-Touch", "/features/control-surfaces/x-touch/")]),
-                                 ("Which board for which job", "/features/which-board/")]),
-    ("Guide", "/guide/", []),
-    ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
-                                     ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
-                                     ("Coming from Eos", "/getting-started/coming-from-eos/"),
-                                     ("For teachers", "/getting-started/teachers/"),
+                                 ("Control surfaces", "/features/control-surfaces/")]),
+    ("Learn", "/getting-started/", [("Getting started", "/getting-started/", [
+                                         ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
+                                         ("Coming from Eos", "/getting-started/coming-from-eos/")]),
                                      ("The course", "/course/", [
                                          ("Typing the show", "https://sandinak.github.io/qlcconsole/class/2-8/")]),
+                                     ("For teachers", "/getting-started/teachers/"),
                                      ("Web editor", "/edit/")]),
-    ("News", "/about/news/", []),
+    ("Guide", "/guide/", []),
     ("Support", "/support/", []),
-    ("About", "/about/", []),
+    ("About", "/about/", [("News", "/about/news/"),
+                           ("Privacy", "/about/privacy-policy/")]),
 ]
 
 
