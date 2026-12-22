@@ -325,6 +325,9 @@ private:
     /** Where in @a text an attribute and a value it takes stand (`colour
      *  Blue`, `spread 5`); -1: nowhere. */
     int lookAt(const QString &text) const;
+    /** Does @a name, typed without quotes, hold a look for lights (`colour
+     *  Blue`, `Towers blue`)? */
+    bool readsAsLook(const QString &name) const;
     /** Does @a name, typed without quotes after a cue's number, read as a
      *  command meant for that cue? */
     bool readsAsCommand(const QString &name) const;
