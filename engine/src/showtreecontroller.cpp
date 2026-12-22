@@ -630,6 +630,8 @@ static void normalizeLooks(QList<Production> &ps)
                 c.mode = CueMode::ListDefault;
                 c.includes.clear();
                 c.folder.clear();
+                c.link = invalidId();
+                c.loop = Cue::LoopNone;
             }
             Production &p = ps[owner.value(s.subOf).first];
             int at = int(p.lists.count());
@@ -650,6 +652,16 @@ static void normalizeLooks(QList<Production> &ps)
             {
                 c.follow = false;
                 c.wait = 0;
+            }
+            // Link and Loop: to another cue of its list, a loop to one before.
+            for (int i = 0; !l.looks && i < l.cues.count(); ++i)
+            {
+                Cue &c = l.cues[i];
+                const int to = c.link == invalidId() ? -1 : l.indexOf(c.link);
+                if (to < 0 || to == i || (c.loop != Cue::LoopNone && to > i))
+                    c.link = invalidId();
+                if (c.link == invalidId())
+                    c.loop = Cue::LoopNone;
             }
             if (!l.looks)
             {
@@ -672,6 +684,8 @@ static void normalizeLooks(QList<Production> &ps)
                 c.noMoveInBlack = false;        // ... nor looked ahead to
                 c.focusCall = false;            // ... nor a pre-show step
                 c.fast = false;                 // ... nor guarded
+                c.link = invalidId();           // ... nor gone on from
+                c.loop = Cue::LoopNone;
             }
             l.moveInBlack = MoveInBlack::Show;
         }
@@ -710,6 +724,58 @@ static void normalizeLooks(QList<Production> &ps)
     }
 }
 
+/* Links and loops, whatever an edit did to the cues they name: a cue linked
+   to that is gone (deleted, made a sub-cue, moved to another list) -- the
+   one after it; a loop whose first or last cue went, or was moved past the
+   other, closes up on the cues left. A pre-show loop never comes undone
+   because a cue in it was deleted: the list would run on into the show. */
+static void followLinks(const QList<Production> &before, QList<Production> &after)
+{
+    QHash<quint32, CueList *> now;
+    for (Production &p : after)
+        for (CueList &l : p.lists)
+            now.insert(l.id, &l);
+    for (const Production &p : before)
+        for (const CueList &was : p.lists)
+        {
+            CueList *l = now.value(was.id, nullptr);
+            if (l == nullptr || was.looks || was.isSubCues())
+                continue;
+            for (int i = 0; i < was.cues.count(); ++i)
+            {
+                const Cue &c = was.cues.at(i);
+                if (c.link == invalidId())
+                    continue;
+                const int first = was.indexOf(c.link);
+                // Its last cue gone: the loop ends at the one before it.
+                int last = l->indexOf(c.id);
+                if (last < 0 && c.isLoop())
+                    for (int k = i - 1; last < 0 && first >= 0 && k > first; --k)
+                    {
+                        const int at = l->indexOf(was.cues.at(k).id);
+                        if (at >= 0 && l->cues.at(at).link == invalidId())
+                            last = at;
+                    }
+                if (last < 0)
+                    continue;
+                Cue &end = l->cues[last];
+                // Changed or cleared by the edit itself: as it said.
+                if (end.id == c.id && (end.link != c.link || end.loop != c.loop))
+                    continue;
+                int to = l->indexOf(c.link);
+                auto fits = [&](int at) { return at >= 0 && at != last && (!c.isLoop() || at < last); };
+                for (int k = first + 1; first >= 0 && !fits(to) && k < was.cues.count(); ++k)
+                {
+                    if (c.isLoop() && k >= i)
+                        break;
+                    to = l->indexOf(was.cues.at(k).id);
+                }
+                end.link = fits(to) ? l->cues.at(to).id : invalidId();
+                end.loop = end.link == invalidId() ? Cue::LoopNone : c.loop;
+            }
+        }
+}
+
 bool ShowTreeController::edit(const QString &label,
                               const std::function<bool(QList<Production> &)> &change)
 {
@@ -721,6 +787,7 @@ bool ShowTreeController::edit(const QString &label,
         const QList<ReusableCue> cuesBefore = m_reusableCues;
         if (!change(work))
             return false;
+        followLinks(m_productions, work);
         normalizeLooks(work);
         m_clashKeys << rekeySections(m_productions, work);
         followSongHits(m_productions, work);
@@ -741,6 +808,7 @@ bool ShowTreeController::edit(const QString &label,
     const QList<ReusableCue> cuesBefore = m_reusableCues;
     if (!change(work))
         return false;
+    followLinks(m_productions, work);
     normalizeLooks(work);
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
     followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
@@ -1553,6 +1621,87 @@ bool ShowTreeController::isCueFast(quint32 cueId) const
     return c != nullptr && c->fast;
 }
 
+bool ShowTreeController::setCueLink(quint32 cueId, quint32 to, int loop, QString *why)
+{
+    auto no = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    const CueList *l = listOfCue(cueId);
+    if (l == nullptr || l->looks || l->isSubCues())
+        return no(tr("Only a cue of a cue list links or loops."));
+    if (to != invalidId())
+    {
+        const int at = l->indexOf(cueId), target = l->indexOf(to);
+        if (target < 0)
+            return no(tr("A cue links or loops to a cue of its own list."));
+        if (loop == Cue::LoopNone && target == at)
+            return no(tr("A cue can't link to itself."));
+        if (loop != Cue::LoopNone && target == at)
+            return no(tr("One cue has nothing to loop: a cue that waits for GO stays up until GO."));
+        if (loop != Cue::LoopNone && target > at)
+            return no(tr("A loop goes back: pick a cue before %1.").arg(cueNumber(*l, at)));
+        if (loop != Cue::LoopNone && loop != Cue::LoopUntilGo && (loop < 2 || loop > Cue::LoopMax))
+            return no(tr("A loop plays 2 to %1 times, or until GO.").arg(Cue::LoopMax));
+    }
+    else
+        loop = Cue::LoopNone;
+    const QString label = to == invalidId() ? tr("Go on to the next cue")
+                          : loop == Cue::LoopNone ? tr("Link cue") : tr("Loop cues");
+    return edit(label, [&](QList<Production> &ps) {
+        Cue *c = cueIn(ps, cueId);
+        if (c == nullptr || (c->link == to && c->loop == loop))
+            return false;
+        c->link = to;
+        c->loop = loop;
+        return true;
+    });
+}
+
+quint32 ShowTreeController::loopStartFor(quint32 cueId) const
+{
+    const CueList *l = listOfCue(cueId);
+    if (l == nullptr || l->looks || l->isSubCues())
+        return invalidId();
+    quint32 first = invalidId();
+    for (int i = l->indexOf(cueId) - 1; i >= 0; --i)
+    {
+        const Cue &c = l->cues.at(i);
+        if (c.skip)
+            continue;
+        if (c.hold == Function::infiniteSpeed() || c.link != invalidId())
+            break;
+        first = c.id;
+    }
+    return first;
+}
+
+QString ShowTreeController::cueLinkText(quint32 cueId) const
+{
+    const CueList *l = listOfCue(cueId);
+    const Cue *c = l == nullptr ? nullptr : l->cue(cueId);
+    if (c == nullptr || c->link == invalidId())
+        return QString();
+    const QString number = cueNumber(*l, l->indexOf(c->link));
+    return !c->isLoop() ? tr("\u2192 %1").arg(number)
+           : c->loop == Cue::LoopUntilGo ? tr("\u21ba from %1 until GO").arg(number)
+                                         : tr("\u21ba from %1 \u00d7%2").arg(number).arg(c->loop);
+}
+
+QList<quint32> ShowTreeController::loopCuesOnGo(quint32 cueId) const
+{
+    QList<quint32> out;
+    const CueList *l = listOfCue(cueId);
+    const Cue *c = l == nullptr ? nullptr : l->cue(cueId);
+    if (c == nullptr || c->loop != Cue::LoopUntilGo)
+        return out;
+    for (int i = qMax(0, l->indexOf(c->link)); i <= l->indexOf(cueId); ++i)
+        if (!l->cues.at(i).skip && l->cues.at(i).hold == Function::infiniteSpeed())
+            out << l->cues.at(i).id;
+    return out;
+}
+
 bool ShowTreeController::setCuesSpotterResume(const QList<quint32> &cueIds, bool on)
 {
     const QString label = on ? (cueIds.count() == 1 ? tr("Let the spotter resume in cue")
@@ -1904,6 +2053,8 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     if (songHit != nullptr)
         *songHit = wasSong;
     copy.collection = invalidId();
+    copy.link = invalidId();                // the original goes on from there; the copy to its next
+    copy.loop = Cue::LoopNone;
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
     QHash<quint32, quint32> ids;
     for (Layer &l : copy.layers)
@@ -1936,6 +2087,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
     const quint32 destId = dest->id;
     // Copies made up front (ids from the counter); numbered in the edit,
     // one after the other.
+    QHash<quint32, quint32> copiedAs;
     QList<Cue> copies;
     for (quint32 cid : cueIds)
     {
@@ -1948,6 +2100,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         copy.collection = invalidId();
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
+        copiedAs.insert(src->id, copy.id);
         // Songs off: a song's hit is pasted as a hit of its list.
         if (songHitToList(copy) && songHits != nullptr)
             ++*songHits;
@@ -1965,6 +2118,14 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
     }
     if (copies.isEmpty())
         return {};
+    // A loop copied whole loops its copies; a link out of what is copied
+    // stays with the cue it was made for.
+    for (Cue &copy : copies)
+    {
+        copy.link = copiedAs.value(copy.link, invalidId());
+        if (copy.link == invalidId())
+            copy.loop = Cue::LoopNone;
+    }
     QList<quint32> made;
     const bool ok = edit(dest->looks ? (copies.count() == 1 ? tr("Paste hit") : tr("Paste %1 hits").arg(copies.count()))
                            : copies.count() == 1 ? tr("Paste cue") : tr("Paste %1 cues").arg(copies.count()),
@@ -5330,7 +5491,8 @@ static bool sameSteps(const QList<ChaserStep> &a, const QList<ChaserStep> &b)
         const ChaserStep &x = a.at(i), &y = b.at(i);
         if (x.fid != y.fid || x.fadeIn != y.fadeIn || x.hold != y.hold || x.fadeOut != y.fadeOut
             || x.duration != y.duration || x.note != y.note || x.cueNumber != y.cueNumber
-            || x.subCues != y.subCues || x.skip != y.skip || x.fast != y.fast)
+            || x.subCues != y.subCues || x.skip != y.skip || x.fast != y.fast
+            || x.linkTo != y.linkTo || x.linkTimes != y.linkTimes)
             return false;
     }
     return true;
@@ -5910,6 +6072,9 @@ void ShowTreeController::bake()
                 step.skip = cue.skip;
                 // Fast (Q328): ShowControl's double-GO guard reads it.
                 step.fast = cue.fast;
+                // Link and Loop: the target's step, named below once every
+                // cue has one.
+                step.linkTimes = cue.isLoop() ? cue.loop : ChaserStep::LinkAlways;
                 // With sub-cues (P6): the step plays their chaser, held on
                 // Sub GO; GO plays the cue's own look, its step 0 (0.7; an
                 // older show's firstWithGo cue: the first sub-cue).
@@ -5939,6 +6104,12 @@ void ShowTreeController::bake()
 
             if (chaser == nullptr)
                 continue;
+            if (!list.isSubCues() && steps.count() == list.cues.count())
+                for (int i = 0; i < steps.count(); ++i)
+                {
+                    const int to = list.cues.at(i).link == invalidId() ? -1 : list.indexOf(list.cues.at(i).link);
+                    steps[i].linkTo = to < 0 ? Function::invalidId() : steps.at(to).fid;
+                }
             if (list.isSubCues() && parentList != nullptr)
             {
                 // A cue is a cue (0.7): GO plays the cue's own look by
@@ -6872,6 +7043,13 @@ bool ShowTreeController::buildImport(quint32 chaserId, CueList *listOut, ImportR
         cue.fadeOut = step.fadeOut;
         cue.hold = step.hold;
         cue.note = step.note;
+        // A link (an Eos import's): to the cue of the step it goes to.
+        int linkTo = -1, linkTimes = Cue::LoopNone;
+        if (Chaser::resolveLink(steps, i, &linkTo, &linkTimes))
+        {
+            cue.link = cueOfFunction.value(steps.at(linkTo).fid, invalidId());
+            cue.loop = linkTimes;
+        }
         const QString fname = f == nullptr ? QString() : f->name();
         QString number, name;
         if (!step.cueNumber.isEmpty())

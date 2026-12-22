@@ -232,7 +232,7 @@ static Chaser *playedList(Doc *doc, quint32 *listId, int *from)
         return nullptr;
     int step = sc->standbyStep(ch);
     if (step < 0)
-        step = ch->isRunning() ? ch->currentStepIndex() + 1 : 0;
+        step = !ch->isRunning() ? 0 : ch->hasLinks() ? ch->stepsCount() : ch->currentStepIndex() + 1;
     *listId = lid;
     *from = step;
     return ch;
@@ -248,8 +248,10 @@ QList<CrewCalls::Upcoming> CrewCalls::upcoming(quint32 id, int max) const
         return out;
     ShowTreeController *st = m_doc->showTree();
     const ShowTree::CueList *list = st->cueList(lid);
-    for (int step = qMax(0, from); step < ch->stepsCount() && out.size() < max; ++step)
+    for (int step : ch->stepsAhead(qMax(0, from)))      // links and loops followed
     {
+        if (out.size() >= max)
+            break;
         const ChaserStep *cs = ch->stepAt(step);
         if (cs != nullptr && cs->skip)
             continue;
@@ -309,7 +311,7 @@ quint32 CrewCalls::nextCue() const
     if (ch == nullptr)
         return 0xFFFFFFFF;
     ShowTreeController *st = m_doc->showTree();
-    for (int step = qMax(0, from); step < ch->stepsCount(); ++step)
+    for (int step : ch->stepsAhead(qMax(0, from)))
     {
         const ChaserStep *cs = ch->stepAt(step);
         if (cs != nullptr && cs->skip)

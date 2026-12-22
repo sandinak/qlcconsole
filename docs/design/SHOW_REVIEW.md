@@ -563,6 +563,14 @@ Fix (jump `sharefades`): `shareReusableFades()`, every use takes the first
 use's, one undo step. Says: *"Reusable layer Wash: its uses have effect
 fades of their own (L 1 One, L 2 Two)…"* [every use's cue]
 
+**CUE-19 A loop that never goes round.** · W · cheap · v1 ✓
+Detects: a loop until GO (`Cue::loop`) with a cue in it that waits for GO
+(`ShowTreeController::loopCuesOnGo()`): the list stops there and that GO
+leaves the loop (docs/design/CUE_LINK_LOOP.md). Quiet for a loop of N
+times, which GO steps through, and for skipped cues. Says: *"The loop until
+GO ending at 4 Walk-in never goes round: 2 Sunset waits for GO, and that GO
+leaves the loop."* [the loop's last cue]
+
 **CUE-17 A press that tracks or repeats.** · W · cheap · v1 ✓
 Detects: a cue whose own function layer sets a press
 (`QLCCapability::isPress()`, the IR candle remote's Dim and Brighten) and

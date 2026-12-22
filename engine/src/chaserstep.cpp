@@ -33,6 +33,8 @@
 #define KXMLQLCStepCue              QStringLiteral("Cue")
 #define KXMLQLCStepSkip             QStringLiteral("Skip")
 #define KXMLQLCStepFast             QStringLiteral("Fast")
+#define KXMLQLCStepLinkTo      QStringLiteral("LinkTo")
+#define KXMLQLCStepLinkTimes   QStringLiteral("LinkTimes")
 #define KXMLQLCStepSubCues          QStringLiteral("SubCues")
 
 QString ChaserStep::subCueModeToString(SubCueMode mode)
@@ -76,6 +78,8 @@ ChaserStep::ChaserStep(const ChaserStep& cs)
     , cueNumber(cs.cueNumber)
     , skip(cs.skip)
     , fast(cs.fast)
+    , linkTo(cs.linkTo)
+    , linkTimes(cs.linkTimes)
     , subCues(cs.subCues)
 {
 }
@@ -95,6 +99,8 @@ ChaserStep &ChaserStep::operator=(const ChaserStep &step)
         cueNumber = step.cueNumber;
         skip = step.skip;
         fast = step.fast;
+        linkTo = step.linkTo;
+        linkTimes = step.linkTimes;
         subCues = step.subCues;
     }
 
@@ -253,6 +259,13 @@ bool ChaserStep::loadXML(QXmlStreamReader &root, int& stepNumber, Doc *doc)
         skip = attrs.value(KXMLQLCStepSkip).toString() == QLatin1String("1");
     if (attrs.hasAttribute(KXMLQLCStepFast) == true)
         fast = attrs.value(KXMLQLCStepFast).toString() == QLatin1String("1");
+    if (attrs.hasAttribute(KXMLQLCStepLinkTo) == true)
+    {
+        bool ok = false;
+        const quint32 to = attrs.value(KXMLQLCStepLinkTo).toString().toUInt(&ok);
+        linkTo = ok ? to : Function::invalidId();
+        linkTimes = ok ? qMax(LinkUntilGo, attrs.value(KXMLQLCStepLinkTimes).toString().toInt()) : LinkAlways;
+    }
     if (attrs.hasAttribute(KXMLQLCStepSubCues) == true)
         subCues = stringToSubCueMode(attrs.value(KXMLQLCStepSubCues).toString());
 
@@ -348,6 +361,12 @@ bool ChaserStep::saveXML(QXmlStreamWriter *doc, int stepNumber, bool isSequence)
         doc->writeAttribute(KXMLQLCStepSkip, QStringLiteral("1"));
     if (fast)
         doc->writeAttribute(KXMLQLCStepFast, QStringLiteral("1"));
+    if (linkTo != Function::invalidId())
+    {
+        doc->writeAttribute(KXMLQLCStepLinkTo, QString::number(linkTo));
+        if (linkTimes != LinkAlways)
+            doc->writeAttribute(KXMLQLCStepLinkTimes, QString::number(linkTimes));
+    }
     if (subCues != Auto)
         doc->writeAttribute(KXMLQLCStepSubCues, subCueModeToString(subCues));
 

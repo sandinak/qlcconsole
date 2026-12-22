@@ -455,8 +455,31 @@ public:
      *  now in its place. currentStepIndex() is then the step before. */
     bool holdsRemovedStep() const;
 
-    /** Compute next step for manual fading */
-    int computeNextStep(int currentStepIndex) const;
+    /** The step after @a currentStepIndex, while running: what a GO plays
+     *  -- or, @a byItself, what the list goes on to when the step's hold runs
+     *  out. They differ only in a loop that runs until GO (LinkUntilGo). */
+    int computeNextStep(int currentStepIndex, bool byItself = false) const;
+
+    /*********************************************************************
+     * Link and Loop (docs/design/CUE_LINK_LOOP.md)
+     *********************************************************************/
+    /** Where step @a at of @a steps links or loops to (ChaserStep::linkTo),
+     *  past skipped steps. False: it doesn't -- no link, the step linked to
+     *  gone, the step skipped, a link to itself or a loop going forward. */
+    static bool resolveLink(const QList<ChaserStep> &steps, int at, int *to, int *times = nullptr);
+    typedef ChaserLoopState LoopState;
+    /** The innermost loop the step playing is in; false: none, or stopped. */
+    bool currentLoop(LoopState *out = nullptr) const;
+    /** Where Back goes when it isn't the step before: the step a link or a
+     *  loop brought this one from; -1: the step before, as ever. */
+    int cameFrom() const;
+    /** Any step links or loops. */
+    bool hasLinks() const;
+    /** The steps from @a from on, in the order the list goes on to play
+     *  them, each once: links followed, a counted loop's earlier steps when
+     *  it still has to go round. Skipped ones are in it (as the callers of a
+     *  plain walk expect) unless a link passes them. */
+    QList<int> stepsAhead(int from) const;
 
     /** Run this chaser under an external (show/timecode) clock: its cues advance
      *  only when a ShowRunner steps them from the show clock (or the operator

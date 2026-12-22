@@ -15523,6 +15523,109 @@ void ShowTreeView_Test::theFoldCountsWhatTheCueSets()
     QVERIFY(!view.resetCueRow(colour));
 }
 
+/* Link and Loop (docs/design/CUE_LINK_LOOP.md): the Then row makes a loop
+   until GO in one pick, a link and a loop N times with one more, names the
+   cue that would stop it, and is folded and counted at Standard. */
+void ShowTreeView_Test::cuePageThenRow()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    QList<quint32> cues;
+    for (const char *name : { "Dusk", "Sunset", "Night", "Opener", "Verse" })
+        cues << st->addCueNumbered(list, QString::number(cues.count() + 1), name);
+    for (int i : { 0, 1 })
+    {
+        Cue c = *st->cue(cues[i]);
+        c.hold = 20000;
+        QVERIFY(st->setCue(c));
+    }
+
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cues[2]));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QCoreApplication::processEvents();
+    QToolButton *more = view.findChild<QToolButton *>("stCueMore");
+    QWidget *row = view.findChild<QWidget *>("stCueThenRow");
+    QComboBox *then = view.findChild<QComboBox *>("stCueThen");
+    QComboBox *which = view.findChild<QComboBox *>("stCueThenCue");
+    QSpinBox *times = view.findChild<QSpinBox *>("stCueThenTimes");
+    QLabel *hint = view.findChild<QLabel *>("stCueThenHint");
+    QVERIFY(more && row && then && which && times && hint);
+    QVERIFY(!row->isVisibleTo(&view));                  // Standard: folded
+    view.setCueMoreOpen(true);
+    QVERIFY(row->isVisibleTo(&view));
+    QCOMPARE(then->currentText(), QString("Next cue"));
+    QVERIFY(!which->isVisibleTo(&view) && !times->isVisibleTo(&view) && !hint->isVisibleTo(&view));
+
+    auto pick = [](QComboBox *box, int index) {
+        box->setCurrentIndex(index);
+        emit box->activated(index);
+        QCoreApplication::processEvents();
+    };
+    // Loop: until GO, from the first of the cues that run on into this one.
+    pick(then, 2);
+    QCOMPARE(st->cue(cues[2])->link, cues[0]);
+    QCOMPARE(st->cue(cues[2])->loop, int(Cue::LoopUntilGo));
+    QVERIFY(which->isVisibleTo(&view) && times->isVisibleTo(&view));
+    QCOMPARE(which->count(), 2);                        // only cues before it
+    QCOMPARE(times->text(), QString("until GO"));
+    QVERIFY(view.cueRowSet(row));
+    view.setCueMoreOpen(false);
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings (1) ▸"));
+    view.setCueMoreOpen(true);
+    // This cue still waits for GO: said, until it follows on.
+    QVERIFY(hint->isVisibleTo(&view));
+    QVERIFY2(hint->text().contains("3"), qPrintable(hint->text()));
+    QTreeWidgetItem *item = rowOf(view.tree(), cues[2]);
+    QVERIFY(item != nullptr);
+    QVERIFY2(item->text(ShowTreeView::FlagsCol).contains(QStringLiteral("↺ from 1 until GO")),
+             qPrintable(item->text(ShowTreeView::FlagsCol)));
+    const QString shotDir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
+    if (!shotDir.isEmpty())
+        view.grab().save(shotDir + "/cue-then-loop.png");
+    Cue c = *st->cue(cues[2]);
+    c.hold = 20000;
+    QVERIFY(st->setCue(c));
+    QCoreApplication::processEvents();
+    QVERIFY(!hint->isVisibleTo(&view));
+
+    // From another cue, three times.
+    pick(which, 1);
+    QCOMPARE(st->cue(cues[2])->link, cues[1]);
+    times->setValue(3);
+    QCOMPARE(st->cue(cues[2])->loop, 3);
+    // A link: any other cue of the list.
+    pick(then, 1);
+    QVERIFY(st->cue(cues[2])->isLink());
+    QCOMPARE(which->count(), 4);
+    QVERIFY(!times->isVisibleTo(&view));
+    pick(which, which->findData(cues[4]));
+    QCOMPARE(st->cue(cues[2])->link, cues[4]);
+    QVERIFY(rowOf(view.tree(), cues[2])->text(ShowTreeView::FlagsCol).contains(QStringLiteral("→ 5")));
+
+    // Another cue's page shows its own; back, this one's.
+    QVERIFY(view.selectNode(cues[3]));
+    QCOMPARE(then->currentText(), QString("Next cue"));
+    QVERIFY(view.selectNode(cues[2]));
+    QCOMPARE(then->currentText(), QString("Go to cue"));
+    QVERIFY(view.resetCueRow(row));
+    QCOMPARE(st->cue(cues[2])->link, invalidId());
+    // The first cue has nothing before it to loop from.
+    QVERIFY(view.selectNode(cues[0]));
+    pick(then, 2);
+    QCOMPARE(st->cue(cues[0])->link, invalidId());
+    QCOMPARE(then->currentText(), QString("Next cue"));
+
+    ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    ShowLevel::instance()->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(row->isVisibleTo(&view));
+}
+
 /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
    Edit tab is the cue's number and name, its lights (the drop box in
    reach), its looks and its timing; everything else is behind one closed

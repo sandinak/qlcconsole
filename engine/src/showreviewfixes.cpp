@@ -109,6 +109,7 @@ const QHash<QString, Row> &rows()
     { "CUE-15", { F::GoThere, tr("Add a Sub GO to the board for this list, or take the Sub GO cue out.") } },
     { "CUE-17", { F::GoThere, tr("Make the press a plain hit: switch off tracking and repeat on it, so it lets go when released.") } },
     { "CUE-18", { F::GoThere, tr("Share the fade times with the reusable (Share Fades) so a change is made once.") } },
+    { "CUE-19", { F::GoThere, tr("Set the cue to Auto-follow (Next cue plays on), or loop a number of times instead.") } },
     { "VC-01", { F::GoThere, tr("Two hits drive the same place: give each its own place on the board, or let one win by order and mark it meant.") } },
     { "VC-02", { F::GoThere, tr("A narrow hit is overridden by a wider one: reorder them on the board, or remove the overridden one.") } },
     { "VC-13", { F::GoThere, tr("Open the cue it fights. Light different fixtures with the busk look, or park the cue list (footer, Overrides) while you busk; nothing is blocked.") } },

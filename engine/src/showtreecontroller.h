@@ -858,6 +858,23 @@ public:
      *  One undo step; false when nothing changed. */
     bool setCuesFast(const QList<quint32> &cueIds, bool on);
     bool isCueFast(quint32 cueId) const;
+    /** Link and Loop (Cue::link, Cue::loop): after cue @a cueId, cue @a to --
+     *  every time (@a loop Cue::LoopNone), or the cues from @a to to it
+     *  @a loop times in all, or until GO (Cue::LoopUntilGo). @a to invalid:
+     *  neither, the next cue. One undo step; false when nothing changed or
+     *  it can't be, @a why saying why (only a main cue, to another cue of
+     *  its list, a loop to one before it). */
+    bool setCueLink(quint32 cueId, quint32 to, int loop, QString *why = nullptr);
+    /** Where a loop ending at cue @a cueId would start: the first of the cues
+     *  that run on into it by themselves (Auto-follow), one after the other.
+     *  Invalid: the cue before it waits for GO, or there is none. */
+    quint32 loopStartFor(quint32 cueId) const;
+    /** What the row says: "\u2192 12", "\u21ba from 1 \u00d73", "\u21ba from 1
+     *  until GO"; empty: neither. */
+    QString cueLinkText(quint32 cueId) const;
+    /** The cues of the loop ending at @a cueId, when it runs until GO, that
+     *  wait for GO themselves: it stops there, and that GO leaves it. */
+    QList<quint32> loopCuesOnGo(quint32 cueId) const;
     /** Board Q402: "Spotter may resume" on cues @a cueIds (Cue::
      *  spotterResume): a Burst hazard they fire may fire again on a fresh
      *  press of Hazard hold after a let-go mid-cue. One undo step; false
