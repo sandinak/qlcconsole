@@ -417,10 +417,13 @@ private:
     void applyClassicChrome();
     /** Whether @p label is a tab of the current view. */
     bool tabInView(const QString &label) const;
-    /** The Design -> Operate switch lands on the Run tab (board Q441), when
-     *  the view has it, the level shows it, there is a cue list to run and
-     *  the Virtual Console isn't the tab in front. Returns whether it did. */
-    bool landOnRunTab();
+    /** Going to Operate or Rehearsal leaves the tab in front where it is.
+     *  After a crash, with another tab in front, a notice says which cue the
+     *  show was on and offers the Run tab, where it can be loaded. */
+    void pointToCueResume();
+    /** That notice goes once the offer has, or the Run tab is in front. */
+    void dropResumeNotice();
+    QString m_resumeNotice;                 //!< its words while it may show
 public:
     /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
     QStringList customTabs() const;
