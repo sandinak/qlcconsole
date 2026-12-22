@@ -3171,7 +3171,8 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
     {
         /* Space while typing a cue number is never a GO (the owner, 2026-12-22:
            a stray GO is worse than a missed one), and no cue number has a
-           space: the box swallows it. GO is the GO button, or Space on the list. */
+           space: the box swallows it. The window's Space GO (Operate) never
+           sees it either: the box, a text field, takes the key first. */
         if (key->key() == Qt::Key_Space)
             return true;
         if (key->key() == Qt::Key_Escape)
