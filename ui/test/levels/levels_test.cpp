@@ -1270,8 +1270,14 @@ const QMultiMap<QString, QString> &coursePhrases()
         { QStringLiteral("fixtures.inventory"), QStringLiteral("Add to Inventory") },
         { QStringLiteral("fixtures.inventory"), QStringLiteral("Add Fixture") },
         { QStringLiteral("fixtures.tools"), QStringLiteral("Print Labels") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Patch List") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Fixture Editor") },
+        { QStringLiteral("fixtures.tools"), QStringLiteral("Fixture Definitions") },
         { QStringLiteral("fixtures.rules"), QStringLiteral("Plot Symbol") },
+        { QStringLiteral("fixtures.rules"), QStringLiteral("Definition & Mode") },
         { QStringLiteral("studio.venues"), QStringLiteral("Edit Focus Calls") },
+        { QStringLiteral("studio.structures"), QStringLiteral("Add Here") },
+        { QStringLiteral("studio.structures"), QStringLiteral("Add Scenery") },
         { QStringLiteral("studio.structures"), QStringLiteral("Add Truss") },
         { QStringLiteral("studio.structures"), QStringLiteral("Add Platform") },
         { QStringLiteral("tab.build"), QStringLiteral("Build tab") },
@@ -1281,14 +1287,32 @@ const QMultiMap<QString, QString> &coursePhrases()
     return map;
 }
 
-/* The lesson's folder in docs/course for a start or finish file name. */
-QString lessonDir(const QString &fileName)
+/* What the lessons that open @a fileName say: a lesson-L-N-... file's own
+   lesson, and every lesson whose student page downloads it (files: in its
+   front matter; the classroom show serves several). Student page and
+   handout together, by lesson folder. */
+QMap<QString, QString> lessonTexts(const QString &fileName)
 {
-    static const QRegularExpression re(QStringLiteral("^lesson-(\\d)-(\\d)-"));
-    const QRegularExpressionMatch m = re.match(fileName);
-    if (!m.hasMatch())
-        return QString();
-    return QStringLiteral(COURSE_DIR "/level-%1/lesson-0%2").arg(m.captured(1), m.captured(2));
+    QMap<QString, QString> out;
+    static const QRegularExpression own(QStringLiteral("^lesson-(\\d)-(\\d)-"));
+    static const QRegularExpression files(QStringLiteral("^files: *\\[([^\\]]*)\\]"),
+                                          QRegularExpression::MultilineOption);
+    const QRegularExpressionMatch m = own.match(fileName);
+    const QDir course(QStringLiteral(COURSE_DIR));
+    for (const QString &level : course.entryList({ QStringLiteral("level-*") }, QDir::Dirs))
+        for (const QString &lesson : QDir(course.filePath(level)).entryList({ QStringLiteral("lesson-*") }, QDir::Dirs))
+        {
+            const QString dir = course.filePath(level + QLatin1Char('/') + lesson);
+            const QString page = readFile(dir + QStringLiteral("/student.md"));
+            QStringList named = files.match(page).captured(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            for (QString &n : named)
+                n = n.trimmed();
+            const bool mine = m.hasMatch() && level == QStringLiteral("level-") + m.captured(1)
+                              && lesson == QStringLiteral("lesson-0") + m.captured(2);
+            if (mine || named.contains(fileName))
+                out.insert(level + QLatin1Char('/') + lesson, page + readFile(dir + QStringLiteral("/handout.md")));
+        }
+    return out;
 }
 }
 
@@ -1302,7 +1326,8 @@ void Levels_Test::everyLessonOpensAtItsLevelAndItsStepsAreReachable()
     for (const QString &name : files)
     {
         const QString path = QStringLiteral(COURSE_DIR "/shows/") + name;
-        const bool standard = name.startsWith(QLatin1String("lesson-3-5-")) || name.startsWith(QLatin1String("lesson-3-6-"));
+        const bool standard = name.startsWith(QLatin1String("lesson-3-5-")) || name.startsWith(QLatin1String("lesson-3-6-"))
+                              || name == QLatin1String("ShowChoir-Classroom.qlcc");
         // Saved at its lesson's level: Student in the file, Standard writing nothing.
         bool present = false;
         const QString saved = workspaceAttr(path, QStringLiteral("Level"), &present);
@@ -1319,18 +1344,23 @@ void Levels_Test::everyLessonOpensAtItsLevelAndItsStepsAreReachable()
         QCOMPARE(ShowLevel::instance()->chosenLevel(), standard ? ShowLevel::Standard : ShowLevel::Student);
         ++opened;
 
-        // Its student page and handout name nothing the level hides.
-        const QString dir = lessonDir(name);
-        if (dir.isEmpty())
-            continue;
-        const QString text = readFile(dir + QStringLiteral("/student.md")) + readFile(dir + QStringLiteral("/handout.md"));
-        if (text.isEmpty())
-            continue;
-        for (auto it = coursePhrases().cbegin(); it != coursePhrases().cend(); ++it)
-            if (!ShowLevel::shown(it.key()))
-                QVERIFY2(!text.contains(it.value()),
-                         qPrintable(QStringLiteral("%1: the lesson names \"%2\", hidden at Student (%3)")
-                                    .arg(name, it.value(), it.key())));
+        // No lesson that opens it names anything the level hides, or the
+        // scramble practice, which only a Teaching show lists.
+        const QMap<QString, QString> lessons = lessonTexts(name);
+        if (name == QLatin1String("ShowChoir-Classroom.qlcc"))
+            QVERIFY2(lessons.size() >= 5, qPrintable(lessons.keys().join(QLatin1Char(' '))));
+        for (auto l = lessons.cbegin(); l != lessons.cend(); ++l)
+        {
+            for (auto it = coursePhrases().cbegin(); it != coursePhrases().cend(); ++it)
+                if (!ShowLevel::shown(it.key()))
+                    QVERIFY2(!l.value().contains(it.value()),
+                             qPrintable(QStringLiteral("%1 opens %2: it names \"%3\", hidden at Student (%4)")
+                                        .arg(l.key(), name, it.value(), it.key())));
+            if (l.value().contains(QStringLiteral("Practice (scramble)")))
+                QVERIFY2(m_app->doc()->teachingSettings()->enabled(),
+                         qPrintable(QStringLiteral("%1 opens %2: the scramble practice needs Teaching mode")
+                                    .arg(l.key(), name)));
+        }
     }
     QVERIFY(opened >= 25);
 

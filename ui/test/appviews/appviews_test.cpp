@@ -6427,9 +6427,9 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     const QString resource = App::showTemplates().first().resource;
     QFile f(resource);
     QVERIFY(f.open(QIODevice::ReadOnly));
-    const QByteArray xml = f.readAll();
+    QByteArray xml = f.readAll();
     f.close();
-    QVERIFY(xml.contains("Level=\"student\""));       // saved at Student for the course
+    QVERIFY(!xml.contains("Level=\"student\""));      // the course's patch and rig lessons open it at Standard
 
     // For a person's own show: Standard, so the Workbench is not greyed out.
     m_app->clearDocument();
@@ -6437,7 +6437,19 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
     QVERIFY(!m_app->doc()->isModified());
 
-    // A Teaching show keeps its saved level: Teaching forces Student (Q249).
+    // A stage saved at Student opens at Standard all the same...
+    xml.replace("CurrentWindow=", "Level=\"student\" CurrentWindow=");
+    QTemporaryDir studentDir;
+    const QString studentPath = studentDir.filePath(QStringLiteral("StudentStage.qlcc"));
+    QFile student(studentPath);
+    QVERIFY(student.open(QIODevice::WriteOnly));
+    student.write(xml);
+    student.close();
+    m_app->clearDocument();
+    QVERIFY(m_app->newFromTemplate(studentPath));
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+
+    // ...but a Teaching show keeps its saved level: Teaching forces Student (Q249).
     QByteArray teaching = xml;
     teaching.replace("<Engine>", "<Engine>\n  <Teaching Enabled=\"1\"/>");
     QTemporaryDir dir;

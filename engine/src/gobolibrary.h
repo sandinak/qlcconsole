@@ -108,6 +108,9 @@ namespace GoboLibrary
     /** Distinct pieces of glass in standInCaps(), by slotBaseName(), in order:
      *  a slot's place in this list seeds its stand-in. */
     QStringList standInGlass(const QLCChannel *ch);
+    /** Drop what standInCaps() cached for @p ch: it is going away (its
+     *  destructor), so a channel made later at its address never gets it. */
+    void forgetChannel(const QLCChannel *ch);
     //@}
 }
 

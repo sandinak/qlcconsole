@@ -179,6 +179,22 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::fixtureGroupChanged, this, rigChanged);
     connect(m_doc, &Doc::paletteAdded, this, rigChanged);
     connect(m_doc, &Doc::paletteRemoved, this, rigChanged);
+    /* A cue leaves out of one layer the lights a layer above it has, group
+       by group, as they were when it was baked: a light that joins or
+       leaves a group a cue is on bakes the cues again, so two layers never
+       both drive it. */
+    connect(m_doc, &Doc::fixtureGroupAdded, this, &ShowTreeController::followGroupLights);
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, &ShowTreeController::followGroupLights);
+    connect(m_doc, &Doc::fixtureGroupChanged, this, &ShowTreeController::followGroupLights);
+    connect(m_doc, &Doc::loaded, this, [this]() {
+        m_groupLights.clear();
+        for (const FixtureGroup *g : m_doc->fixtureGroups())
+            m_groupLights.insert(g->id(), groupLights(g));
+    });
+    m_groupBakeTimer = new QTimer(this);
+    m_groupBakeTimer->setSingleShot(true);
+    m_groupBakeTimer->setInterval(0);           // once for all a click changes
+    connect(m_groupBakeTimer, &QTimer::timeout, this, &ShowTreeController::bakeForGroups);
     m_sweepTimer = new QTimer(this);
     m_sweepTimer->setSingleShot(true);
     m_sweepTimer->setInterval(250);
@@ -212,6 +228,84 @@ ShowTreeController::ShowTreeController(Doc *doc)
             if (!m_productions.isEmpty())
                 bake();
         });
+}
+
+QByteArray ShowTreeController::groupLights(const FixtureGroup *group)
+{
+    QList<quint64> heads;
+    for (const GroupHead &h : group->headList())
+        heads << ((quint64(h.fxi) << 32) | quint32(h.head));
+    std::sort(heads.begin(), heads.end());
+    QByteArray sig;
+    for (quint64 h : heads)
+        sig += QByteArray::number(h, 16) + ' ';
+    return sig;
+}
+
+bool ShowTreeController::isGroupInCues(quint32 groupId) const
+{
+    QSet<quint32> sets;
+    for (const GroupSet &s : m_groupSets)
+        if (s.groups.contains(groupId))
+            sets.insert(s.id);
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                for (const Layer &layer : c.layers)
+                {
+                    if (layer.target.groups.contains(groupId))
+                        return true;
+                    for (quint32 sid : layer.target.sets)
+                        if (sets.contains(sid))
+                            return true;
+                }
+    return false;
+}
+
+void ShowTreeController::followGroupLights(quint32 groupId)
+{
+    // A show opened plays its functions as saved: what its groups held
+    // then is noted once it is read (Doc::loaded).
+    if (m_doc->loadStatus() == Doc::Loading)
+        return;
+    const FixtureGroup *group = m_doc->fixtureGroup(groupId);
+    if (group == nullptr)
+    {
+        m_groupLights.remove(groupId);
+    }
+    else
+    {
+        // A name, a master or a place in the grid: the same lights.
+        const QByteArray lights = groupLights(group);
+        const auto it = m_groupLights.constFind(groupId);
+        if (it != m_groupLights.constEnd() && it.value() == lights)
+            return;
+        m_groupLights.insert(groupId, lights);
+    }
+    if (!isGroupInCues(groupId))
+        return;
+    m_groupBakeDue = true;
+    if (m_doc->mode() == Doc::Design)
+        m_groupBakeTimer->start();
+}
+
+void ShowTreeController::bakeForGroups()
+{
+    if (!m_groupBakeDue || m_doc->mode() != Doc::Design || m_doc->loadStatus() == Doc::Loading)
+        return;     // back in Design: slotModeChanged()
+    if (m_batchDepth > 0)
+    {
+        // The command bakes when it ends, or else this does after it.
+        QTimer::singleShot(100, this, &ShowTreeController::bakeForGroups);
+        return;
+    }
+    // A venue put on or taken off changes groups and is no edit to the show.
+    const bool was = m_doc->isModified();
+    bake();
+    if (!was && m_doc->isModified())
+        m_doc->resetModified();
+    if (!m_lastChanged.isEmpty())
+        emit changed();
 }
 
 QByteArray ShowTreeController::formationSignature() const
@@ -5368,6 +5462,7 @@ void ShowTreeController::bake()
     if (m_baking)
         return;
     m_baking = true;
+    m_groupBakeDue = false;
     m_lastBakePlanned = 0;
     // Group sets live here, not in Doc: a change to them is a new world.
     {
@@ -6015,7 +6110,9 @@ int ShowTreeController::ownOneOffs(QList<Production> &work, const QList<Producti
             for (const QList<quint32> *ids : { &l.palettes, &l.own })
                 for (quint32 pid : *ids)
                 {
-                    if (!m_inlinePalettes.contains(pid))
+                    // A palette this command is making as a named one is
+                    // shared on purpose (a value typed on a layer each).
+                    if (!m_inlinePalettes.contains(pid) || m_batchNamed.contains(pid))
                         continue;
                     auto it = firstPlace.constFind(pid);
                     if (it == firstPlace.constEnd())
@@ -7466,6 +7563,9 @@ void ShowTreeController::reset()
     m_productions.clear();
     stopPreview();
     m_sweepTimer->stop();     // nothing of the old show is left to sweep
+    m_groupBakeTimer->stop();
+    m_groupBakeDue = false;
+    m_groupLights.clear();
     m_groupSets.clear();
     m_reusableLayers.clear();
     m_reusableCues.clear();
@@ -8059,6 +8159,9 @@ void ShowTreeController::slotModeChanged()
         // Into Design the app stopped every list too: nothing holds now.
         if (listsRunning().isEmpty())
             m_previewHeld = false;
+        // A group's lights changed in Operate: its cues now.
+        if (m_groupBakeDue)
+            m_groupBakeTimer->start();
     }
     syncPreview();
 }

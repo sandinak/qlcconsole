@@ -6,6 +6,8 @@ permalink: /class/2-3/
 nav_exclude: true
 search_exclude: true
 today: "Light the bridge's call and response: both truss sides as one set, one side apart with a child layer, and the top row picked out."
+next: 2-4
+next_title: "Lesson 2.4: Effects: sparkle and wave"
 files: [lesson-2-3-start.qlcc]
 app: true
 words:
@@ -39,8 +41,8 @@ Where will the audience look first?
 1. **File ▸ Open** → `lesson-2-3-start.qlcc`.
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
-3. Click **1.0.4 Solo**, **+ Cue**, type `Bridge`, **Return**. Set
-   **Mode** to **Block**.
+3. Click **1.0.4 Solo**, **+ Cue**, type `Bridge`, **Return**. On its **Tracking** tab set **Mode** to **Block**; on its **Edit** tab
+   set **Fade in** to **0** (a new cue takes the last one's fades).
 4. Library → **All → Groups → Trusses**: click **Trusses SR**, ⌘-click
    **Trusses SL**, right-click → **Make Set…**, type `Truss Sides`, **OK**.
 

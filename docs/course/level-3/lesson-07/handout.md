@@ -134,7 +134,7 @@ Switch roles after each fixture.
 
 | Problem | Try |
 |---|---|
-| **Add ▾** is greyed out | You're in Operate. Click **Design** at the top right. |
+| **Add ▾** is greyed out | You're in Operate. Click **Operate** at the top right to go back to Design. |
 | The command line says it can't find *House* | Put names with spaces in quotes: `"House Lights"`. |
 | The cyc stays dark | **Blackout** is still on (it's lit red), or the **GM** slider is down. |
 | Something went wrong | **Undo** (⌘Z) takes back the last step on the tab in front: the output rules on the Fixtures tab, the typed cues on the Show Tree. A fixture you added can't be undone yet: select it and delete it. |

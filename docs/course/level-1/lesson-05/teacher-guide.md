@@ -74,7 +74,7 @@ A cue that goes early or late is as wrong as the wrong colour.
 
 ## 2. Teacher demo (10 min)
 
-1. Open the start file. Click **Operate** at the top right. **Before the
+1. Open the start file. Click the mode button at the top right (it reads **Design**) to go to **Operate**. **Before the
    House Opens** comes up first: "the app's preshow list; a real show
    reads every line". **Go to Operate**: the Run tab's
    corner says **LIVE**. "In LIVE, clicking cues in the Show Tree doesn't
@@ -86,7 +86,8 @@ A cue that goes early or late is as wrong as the wrong colour.
 4. **Click** cue 1.0.4 Solo: "a click only picks it -- the next GO is
    unchanged." Press **Load**: it says **▷ STANDBY**: "that's LOAD: the
    next GO plays it, even though it isn't next." GO.
-5. **Stop**. Click **Design** (top right) to go back to building.
+5. **Stop** (two presses). Click the same button, which now reads **Operate**,
+   to go back to building.
 
 ## 3. Hands-on (20 min)
 
@@ -104,7 +105,7 @@ A cue that goes early or late is as wrong as the wrong colour.
 | GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, then GO starts again." |
 | "The wrong cue went" | A row was loaded (Load or Enter) by mistake | "Read NEXT / STANDBY before you GO." |
 | Clicked a cue, nothing on STANDBY | In Operate a click only picks | "Now press **Load** (or Enter)." |
-| File → Open is greyed | They're in Operate | "Click **Design** at the top right first (Stop first)." |
+| File → Open is greyed | They're in Operate | "Stop (two presses), then click **Operate** at the top right: it goes back to Design." |
 | A box says "The show is running…" | Going to Design while cues still run | "**Stop the Show and Edit** is fine in class; Stop first next time." |
 | Stop reads **Press Again** | The first press of Stop in Operate | "Press it again: two presses, so a stray click can't end the show." |
 
