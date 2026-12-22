@@ -499,6 +499,16 @@ void ItemIcons_Test::aGroupOfOneKindShowsIt()
     QVERIFY(apart(stage16, folder) > 40);
     QVERIFY(apart(spots16, folder) > 40);
     QVERIFY(apart(stage16, spots16) > 40);
+    // A Stage Group shows what is in it, each told from the next.
+    QList<QImage> things = { stage16 };
+    for (const char *what : { "truss", "tower", "boom", "scenery", "fountain" })
+    {
+        const QImage one = stageGroupIcon(QLatin1String(what)).pixmap(16, 16).toImage();
+        for (const QImage &other : things)
+            QVERIFY2(apart(one, other) > 15, what);
+        things << one;
+    }
+    QCOMPARE(stageGroupIcon(QStringLiteral("platform")).name(), stageGroupIcon().name());
 
     FixtureGroup *empty = new FixtureGroup(m_doc);
     m_doc->addFixtureGroup(empty);

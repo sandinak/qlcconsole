@@ -174,6 +174,7 @@ QStringList Tips::offerKeys()
         QStringLiteral("thisComputersDesk/neverOfferMove"), // Never for This Show (ConsoleJobsOffer)
         QStringLiteral("stockNoticeOff"),                  // Don't ask again for this show (Save as .qlcc)
         QStringLiteral("controlsurfaces/labelstrips"),     // the label strips' first-connect offer
+        QStringLiteral("qlcConversion/tourSeen"),          // what changed from QLC+, read or skipped (ConversionTour)
     };
 }
 

@@ -221,6 +221,16 @@ private slots:
     /** File ▸ Upgrade This Show… on a Classic show: offered (once) the
      *  qlcconsole view, as a quiet line with a button. */
     void upgradingAClassicShowOffersTheConsoleView();
+    /** Save As from a .qxw to a .qlcc in Classic QLC+ says so and offers
+     *  the qlcconsole view, once each save, never switching by itself; not
+     *  .qxw to .qxw, not in the qlcconsole view, not over a line already up. */
+    void savingAQlcShowAsQlccOffersTheConsoleView();
+    /** What changed, in five steps: after the switch, once on a computer,
+     *  marking tabs that are on the bar; gone in Operate, unseen; not with
+     *  Tips off; never changes the show. The Help page shows it again. */
+    void theConversionTourShowsOnce();
+    /** Pictures of both (CONVERSION_SHOTS=dir): the Sample show, dark. */
+    void conversionShots();
     /** P45: Classic QLC+ with Show Tree content on the Virtual Console (a
      *  Cue Runner, a button on a Show Tree list): a footer line and a button
      *  to the qlcconsole view; none without such content or in another

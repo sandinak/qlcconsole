@@ -843,6 +843,11 @@ public:
         bool some() const { return locked > 0; }
     };
     GroupLocks groupLocks(quint32 gid) const;
+    /** What a group is made of, for its icon: "truss", "tower", "boom",
+     *  "platform", "scenery" or "fountain" when that is all there is, at
+     *  every level; empty when mixed or anything else. The lights in it, and
+     *  bars hung on a truss or boom, don't count. */
+    QString groupContents(quint32 gid);
     /** True if @p gid is @p top or a group somewhere inside it. */
     bool groupIsIn(quint32 gid, quint32 top) const;
     /** Lock a free light where it stands, or let it go. No-op for a mounted

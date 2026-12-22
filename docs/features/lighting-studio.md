@@ -557,7 +557,7 @@ unlock it first**).
 | Made in | Plot layers, or the plot (Ctrl/⌘+G) | Fixtures tab |
 | Holds | anything on the plot: risers, scenery, lights, other Stage Groups | lights |
 | For | placing: select, move and lock together | lighting: looks and effects. Lights in it can also be mounted on one feature together |
-| In Plot layers | a folder with a riser on it, and *· stage group* | a folder with its kind of light on it (the box, in the Classic QLC+ view), and *· fixture group* |
+| In Plot layers | a teal folder with what is in it: a truss, tower, boom, riser, scenery or fountain (the riser when it is mixed), and *· stage group* | a yellow folder with its kind of light on it (the box, in the Classic QLC+ view), and *· fixture group* |
 
 ### People on the stage
 
