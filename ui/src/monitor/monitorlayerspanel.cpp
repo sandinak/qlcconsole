@@ -768,20 +768,17 @@ QList<MonitorLayersPanel::ItemDesc> MonitorLayersPanel::gatherItems() const
         d.groupId = img.groupId;
         out << d;
     }
-    /* The stage pieces (Q147), on their own Stage layer: always listed, so
-       a hidden one can be found and shown. */
-    if (m_props->hasStageLayer())
+    /* The apron, on the main deck's layer: always listed, so a hidden one
+       can be found and shown. The stage's lines are what any stage has, not
+       something added to a layer: Show > Stage Lines. */
     {
-        foreach (MonitorProperties::StagePiece piece, MonitorProperties::stagePieces())
-        {
-            ItemDesc d;
-            d.kind    = QStringLiteral("stage");
-            d.id      = quint32(piece);
-            d.name    = MonitorProperties::stagePieceName(piece);
-            d.layerId = m_props->stageLayerId();
-            d.groupId = 0;
-            out << d;
-        }
+        ItemDesc d;
+        d.kind    = QStringLiteral("stage");
+        d.id      = quint32(MonitorProperties::ApronPiece);
+        d.name    = MonitorProperties::stagePieceName(MonitorProperties::ApronPiece);
+        d.layerId = m_props->apronLayerId();
+        d.groupId = 0;
+        out << d;
     }
 
     /* A bar sits with what it hangs off, as a hanger does: a bar on T-1
@@ -1076,6 +1073,8 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
     // A fixture wears the icon it has in every other list.
     if (d.kind == QStringLiteral("fixture"))
         node->setIcon(0, ItemIcons::fixtureIcon(m_doc->fixture(d.id)));
+    else if (d.kind == QStringLiteral("image") && m_props->image(d.id).numberLine)
+        node->setIcon(0, glyphIcon(QStringLiteral("📏"), QColor(240, 210, 110)));
     else
         node->setIcon(0, kindIcon(d.kind, d.color));
     if (d.kind == QStringLiteral("stage"))
@@ -1094,9 +1093,9 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
         }
 }
 
-/* A stage piece's row: its own eye and lock, beside the name, as a layer
-   has -- the piece is shown and locked by itself as well as with the Stage
-   layer. Not renamed, nor dragged to another layer. */
+/* The apron's row: its own eye and lock, beside the name, as a layer has --
+   it is shown and locked by itself as well as with its deck's layer. Not
+   renamed, nor dragged to another layer: it goes with the deck. */
 void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProperties::StagePiece piece)
 {
     node->setFirstColumnSpanned(false);
@@ -1139,8 +1138,8 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     lock->setProperty("lockHold", locked ? QStringLiteral("own") : QString());
     lock->setProperty("ownLocked", locked);
     {
-        // Held from above by the Stage layer's lock or the plot's.
-        const MonitorProperties::MonitorLayer stage = m_props->layer(m_props->stageLayerId());
+        // Held from above by its layer's lock or the plot's.
+        const MonitorProperties::MonitorLayer stage = m_props->layer(m_props->apronLayerId());
         const bool plot = m_view != nullptr && m_view->layoutLocked();
         if (stage.locked || plot)
         {
@@ -1719,9 +1718,6 @@ void MonitorLayersPanel::reload()
     m_collapsedKeys.clear();
     for (int i = 0; i < m_tree->topLevelItemCount(); i++)
         collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedKeys);
-
-    // The stage pieces' layer, so they can be found here (made once).
-    m_props->ensureStageLayer();
 
     m_reloading = true;
     m_tree->clear();
@@ -2651,8 +2647,7 @@ void MonitorLayersPanel::slotItemClicked(QTreeWidgetItem *item, int)
 
     if (type == NodeLayer)
     {
-        // New things are never put on the stage pieces' layer.
-        if (m_props->activeLayerId() != id && id != m_props->stageLayerId())
+        if (m_props->activeLayerId() != id)
         {
             m_props->setActiveLayerId(id);
             m_doc->setModified();
@@ -2833,7 +2828,7 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
         // A folder to file things into, on this layer.
         QAction *folder = menu.addAction(tr("New Stage Group"), this, [this, id]() { addFolder(id, 0); });
         folder->setObjectName(QStringLiteral("layersNewFolder"));
-        if (id != MonitorProperties::defaultLayerId && id != m_props->stageLayerId())
+        if (id != MonitorProperties::defaultLayerId)
             menu.addAction(tr("Delete Layer"), this, &MonitorLayersPanel::slotRemoveLayer);
     }
 
@@ -3131,8 +3126,8 @@ void MonitorLayersPanel::slotRemoveLayer()
     if (!m_editable)
         return;
     const quint32 id = currentLayerId();
-    // Default and the stage pieces' layer stay.
-    if (id == MonitorProperties::defaultLayerId || id == m_props->stageLayerId())
+    // Default stays.
+    if (id == MonitorProperties::defaultLayerId)
         return;
     if (m_view)
         m_view->reassignLayerItems(id, MonitorProperties::defaultLayerId);

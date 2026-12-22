@@ -3326,9 +3326,8 @@ void CourseShow_Test::lessonFocusAndCalibration()
         m_app->resize(1280, 800);
     }
 
-    /* Part A: the stage marks, by the names the handout uses -- rows on
-       the Stage layer in Plot layers, each turned on with its eye -- and
-       Show ▸ Target positions, on already. */
+    /* Part A: the stage marks, by the names the handout uses -- ticks in
+       Show ▸ Stage Lines -- and Show ▸ Target positions, on already. */
     Monitor *studio = Monitor::instance();
     QVERIFY(studio != nullptr);
     QVERIFY(studio->m_layersPanel != nullptr);
@@ -3341,15 +3340,18 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CentrePiece), QStringLiteral("Centre line / DSC mark"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CurtainPiece), QStringLiteral("Curtain line"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::NumberPiece), QStringLiteral("Number line"));
-    for (int piece : { int(MonitorProperties::CentrePiece), int(MonitorProperties::CurtainPiece),
-                       int(MonitorProperties::NumberPiece) })
+    QMenu *lines = studio->findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    for (const char *name : { "Centre Line / DSC Mark", "Curtain Line", "Number Line" })
     {
-        QWidget *row = studio->findChild<QWidget *>(QStringLiteral("stagePieceToggles%1").arg(piece));
-        QVERIFY2(row != nullptr, qPrintable(QString::number(piece)));
-        QToolButton *eye = row->findChild<QToolButton *>(QStringLiteral("stagePieceEye"));
-        QVERIFY(eye != nullptr);
-        if (!eye->isChecked())
-            eye->click();
+        QAction *line = nullptr;
+        for (QAction *a : lines->actions())
+            if (a->text() == QLatin1String(name))
+                line = a;
+        QVERIFY2(line != nullptr, name);
+        if (!line->isChecked())
+            line->trigger();
         settle(50);
     }
     settle(50);
@@ -3365,11 +3367,11 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QVERIFY(target.contains("Center") && target.contains("Soloist DS"));
     // As the handout reads them off the plot, and as a call says them.
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position()),
-             QString::fromUtf8("SL 1' \302\267 DS 1' 1\""));
+             QString::fromUtf8("SL 1' \302\267 US 3' 3\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Center"])->position()),
-             QString::fromUtf8("SL 1' \302\267 US 6' \302\267 \342\206\221 1' 4\""));
+             QString::fromUtf8("SL 1' \302\267 US 10' 4\" \302\267 \342\206\221 1' 4\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position(),
-                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, DS 1"));
+                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, US 3"));
     qInfo().noquote() << "[3.6] apron" << props->apronDepth() << "m";
     if (!dir.isEmpty())
     {

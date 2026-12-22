@@ -214,6 +214,11 @@ public:
      *  step. Without a step of its own, undoing an earlier rig edit put the
      *  whole rig back as it was then and quietly hid the line again. */
     void showStagePiece(int piece, bool on);
+    /** A stage piece's name as menus write it: "Curtain Line". */
+    static QString stagePieceMenuName(int piece);
+    /** Fill @p menu with the lines any stage has, each ticked when shown:
+     *  Show > Stage Lines, on the plot and on the Rig Overview. */
+    void addStageLineActions(QMenu *menu);
     /** The stage piece the plot has selected (MonitorProperties::StagePiece),
      *  or -1. */
     int selectedStagePiece() const;

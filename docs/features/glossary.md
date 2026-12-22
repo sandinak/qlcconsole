@@ -13,9 +13,9 @@ app's.
 | **Upstage / downstage (US / DS)** | Toward the back / the front of the stage. |
 | **Stage left / stage right (SL / SR)** | The performers' left / right as they face the audience. |
 | **Centre line, DSC / CL** | The line down the middle of the stage; downstage centre is where it meets the front. [Stage marks](lighting-studio.md#stage-marks-centre-line-curtain-line-number-line) |
-| **Curtain line** | Where the main curtain hangs, across the stage (also the setting line; the plaster line is the proscenium's). A piece on the plot's Stage layer. |
-| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Units**, for spiking and focusing. A piece on the Stage layer. |
-| **Apron** | The stage downstage of the curtain line. A piece on the Stage layer, with its depth and front curve. |
+| **Curtain line** | Where the main curtain hangs, across the stage (also the setting line; the plaster line is the proscenium's). On the plot it is in **Show ▸ Stage Lines**. |
+| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Units**, for spiking and focusing. The plot's own is in **Show ▸ Stage Lines**; a real one laid on the floor is **Add ▸ Add Scenery ▸ Number Line…**. |
+| **Apron** | The stage downstage of the curtain line. On the main deck's plot layer, with its depth and front curve. |
 | **Stage pieces** | The centre line and DSC mark, curtain line, number line and apron: each shown, locked and moved on its own. |
 | **Cyc (cyclorama)** | The large cloth across the back of the stage, lit to fill the background with colour. |
 | **Truss / tower / boom / pipe** | What lights hang on: a metal frame, a standing frame, an upright pipe on a base, a plain bar. [Stage structures](lighting-studio.md#stage-structures) |

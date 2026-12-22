@@ -604,6 +604,8 @@ protected slots:
     void slotTowerRemoveRequested(quint32 tid);
     void slotSceneryRemoveRequested(quint32 sid);
     void slotAddImage();
+    /** Add Scenery > Number Line: one of the show's own, on a layer. */
+    void slotAddNumberLine();
     /** Add No-light Zone: a floor area that must stay dark (Show Review PWR-11). */
     void slotAddNoLightZone();
     void slotEditNoLightZone(quint32 zoneId);
@@ -624,6 +626,9 @@ protected:
     /** After a house area changes: the plot, the decks standing on it and
      *  the Rig Overview. */
     void houseAreasChanged();
+    /** A number line's dialog, following its fields on the plot; false when
+     *  refused (nothing changed). */
+    bool editNumberLine(quint32 imageId);
 
 protected slots:
 

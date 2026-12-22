@@ -250,9 +250,11 @@ public:
      * (DSC) and, optionally, the whole centre line; the curtain line; the
      * number line, ticked in the show's unit either side of centre; and the
      * apron, the deck downstage of the curtain line, built as its own piece.
-     * They are objects on the plot -- the stage pieces, on their own Stage
-     * layer in Plot layers -- each shown or hidden and locked on its own as
-     * well as with the layer. Per show, saved with it only when used: an
+     * They are objects on the plot -- the stage pieces -- each shown or
+     * hidden and locked on its own. What any stage already has is switched
+     * from Show > Stage Lines and sits on no layer; a layer is for what a
+     * person adds. The apron is real deck: it stays in Plot layers, on the
+     * main deck's layer. Per show, saved with it only when used: an
      * older show loads with all of them off. Positions are world metres
      * along Y (downstage +), like every other position on the plot.
      ********************************************************************/
@@ -270,7 +272,7 @@ public:
     void setStageMarks(int marks);
     inline bool stageMarkVisible(StageMark mark) const { return (m_stageMarks & mark) != 0; }
     void setStageMarkVisible(StageMark mark, bool on);
-    /** Drawn: turned on, and the Stage layer shown. */
+    /** Drawn: turned on (the apron: and its layer shown). */
     bool stageMarkShown(StageMark mark) const;
 
     /** The stage pieces as the plot and Plot layers list them. The centre
@@ -279,26 +281,27 @@ public:
     enum StagePiece { CentrePiece = 0, CurtainPiece = 1, NumberPiece = 2, ApronPiece = 3, UpstagePiece = 4 };
     static QList<StagePiece> stagePieces();
     static QString stagePieceName(StagePiece piece);
-    /** Shown or hidden on its own (the layer's eye aside). Showing the
-     *  centre piece brings back the parts it had when it was hidden (the DSC
-     *  mark, the first time). Showing any piece makes the Stage layer. */
+    /** The pieces that are lines (all but the apron): Show > Stage Lines. */
+    static QList<StagePiece> stageLines();
+    /** Shown or hidden on its own. Showing the centre piece brings back the
+     *  parts it had when it was hidden (the DSC mark, the first time). */
     bool stagePieceVisible(StagePiece piece) const;
     void setStagePieceVisible(StagePiece piece, bool on);
     /** Locked on its own: not dragged on the plot. */
     bool stagePieceLocked(StagePiece piece) const { return (m_stagePieceLocks & (1 << int(piece))) != 0; }
     void setStagePieceLocked(StagePiece piece, bool on);
-    /** Drawn: visible, and the Stage layer shown. */
+    /** Drawn: visible (the apron: and its layer shown). */
     bool stagePieceShown(StagePiece piece) const;
-    /** Can be dragged: shown, and neither it nor the Stage layer locked. */
+    /** Can be dragged: shown, and not locked (the apron: nor its layer). */
     bool stagePieceMovable(StagePiece piece) const;
 
-    /** The layer the stage pieces (and the apron's deck) are on: made the
-     *  first time one is shown or Plot layers lists them, and kept with the
-     *  show; it can be hidden and locked like any layer but not removed.
-     *  0 (the Default layer's id) until it is made. */
-    quint32 stageLayerId() const { return m_stageLayerId; }
-    bool hasStageLayer() const { return m_stageLayerId != defaultLayerId && m_layers.contains(m_stageLayerId); }
-    quint32 ensureStageLayer();
+    /** The layer the apron is on: the main deck's, as it is that deck
+     *  carried on (Default with no deck). */
+    quint32 apronLayerId() const;
+    /** Up to 0.6 the pieces had a layer of their own ("Stage" or "Stage
+     *  Lines"). loadXML() takes them off it; run once a workspace has
+     *  loaded, this removes the layer when nothing else is on it. */
+    void dropOldStageLayer(const class PowerDistribution *pd, const class NetworkTopology *nt);
 
     /** The one grid unit in metres: a foot or a metre. The number line is
      *  ticked in it. */
@@ -308,6 +311,14 @@ public:
      *  metres along Y: the front of the deck (deckFrontY()), or of the apron
      *  piece when that is shown and reaches further downstage. */
     float downstageEdgeY() const;
+    /** The front of the stage for its marks (the Auto number line, the centre
+     *  mark): the downstage edge, unless that is at or behind the curtain
+     *  line or a proscenium's face -- risers alone, set behind the drape --
+     *  when it is a foot in front of them. */
+    float stageFrontY() const;
+    /** The height the stage's lines are drawn at: the deck at its edge, or
+     *  the floor when all that is there is a riser behind the curtain. */
+    float stageFloorZ() const;
     /** The front of the deck at the centre line, the apron piece left out:
      *  the biggest square-on platform across the centre line, carried on
      *  downstage by any platform butted against its front across the centre,
@@ -418,7 +429,7 @@ public:
     bool setApronHeight(float metres);
     /** Back to the main deck's height. */
     void setApronHeightAuto();
-    /** The apron's deck: a platform on the Stage layer, made, kept to the
+    /** The apron's deck: a platform on the main deck's layer, made, kept to the
      *  curtain line and resized by syncApron(), and saved with the apron,
      *  not as a platform of its own. Made the first time the apron is
      *  shown; hiding it is only how it looks (board Q155-2): the deck stays,
@@ -506,11 +517,9 @@ private:
     int m_stageMarks = NoStageMarks;
     int m_centreParts = CentreMarkFlag;     ///< what the centre piece shows when shown again
     int m_stagePieceLocks = 0;              ///< 1 << StagePiece
-    quint32 m_stageLayerId = 0;             ///< 0: not made yet
-    /** "Stage", or "Stage Lines" in a show with a Stage layer of its own. */
-    QString newStageLayerName() const;
-    /** Take the stage pieces off a layer of the show's own (loadXML()). */
-    void repairStageLayer(bool renamed);
+    quint32 m_oldStageLayerId = 0;          ///< the app's own, from 0.6: dropOldStageLayer()
+    /** Take the stage pieces off the layer a show from 0.6 has them on. */
+    void takeStagePiecesOffLayer(quint32 layerId);
     bool m_apronAuto = true;
     float m_apronDepth = 0.0f;              ///< set depth, metres
     float m_apronFrontCurve = 0.0f;         ///< set front curve, metres
@@ -764,13 +773,16 @@ public:
     /** Where a NEW object lands: the active layer -- unless it is locked,
      *  where a new object could not be touched (not selected, not moved,
      *  not edited) the moment it was placed; then the first unlocked layer
-     *  in list order, never the stage pieces' own. All locked: the active. */
+     *  in list order. All locked: the active. */
     quint32 placementLayerId() const;
 
     /** Next unused layer id. */
     quint32 nextLayerId() const;
 
 private:
+    /** Anything at all on it: an object, a folder, a fixture. */
+    bool layerInUse(quint32 id, const class PowerDistribution *pd, const class NetworkTopology *nt) const;
+
     /** Ensure the Default layer (id 0) exists. Called by ctor/reset/load. */
     void ensureDefaultLayer();
 
@@ -1299,6 +1311,15 @@ public:
         quint32 layerId = 0;
         quint32 groupId = 0;
         bool    locked = false;
+        /** A number line added to the stage (a show choir's floor strip): no
+         *  picture but a strip on the floor, marked every @ref spacing metres
+         *  either side of its middle, @ref width long and @ref height deep.
+         *  Not the plot's own number line (NumberPiece), which any stage has.
+         *  Saved as a FloorNumberLine element. */
+        bool    numberLine = false;
+        float   spacing = 0.3048f;
+        /** A number line's marks either side of its middle. */
+        int     numberLineMarks() const;
     };
 
     /** All defined images. */
@@ -1308,6 +1329,9 @@ public:
     bool hasImage(quint32 id) const { return m_images.contains(id); }
     /** Create a new image object from @p source; returns its new id. */
     quint32 addImage(const QString &source);
+    /** Add a number line to the stage: centred on the centre line, as wide as
+     *  the stage, its middle at @p y metres. Returns its id. */
+    quint32 addNumberLine(float y);
     /** Insert or replace an image (keyed by img.id). */
     void setImage(const MonitorImage &img);
     /** Remove the image with the given id. */

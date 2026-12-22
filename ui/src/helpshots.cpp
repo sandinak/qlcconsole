@@ -1552,8 +1552,10 @@ QList<HelpShots::Shot> HelpShots::shots()
         if (mon == NULL || mon->m_layersPanel == NULL)
             return f;
         MonitorProperties *p = mon->m_props;
-        // The Stage layer locked on its own, the DS truss too; then the plot.
-        p->setLayerLocked(p->stageLayerId(), true);
+        // A layer locked on its own (for this picture only), the DS truss too; then the plot.
+        const quint32 fly = p->addLayer(QStringLiteral("Fly"));
+        mon->setProperty("helpShotLayer", fly);
+        p->setLayerLocked(fly, true);
         quint32 ds = Truss::invalidId();
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
@@ -1577,7 +1579,7 @@ QList<HelpShots::Shot> HelpShots::shots()
             QTreeWidgetItem *row = tree->topLevelItem(i);
             QWidget *w = tree->itemWidget(row, 1);
             QToolButton *b = w != NULL ? w->findChild<QToolButton *>(QStringLiteral("layerLock")) : NULL;
-            if (row->data(0, Qt::UserRole + 1).toUInt() == p->stageLayerId())
+            if (row->data(0, Qt::UserRole + 1).toUInt() == fly)
                 stageLock = b;
             else if (freeLock == NULL)
                 freeLock = b;
@@ -1603,7 +1605,9 @@ QList<HelpShots::Shot> HelpShots::shots()
             return;
         MonitorProperties *p = mon->m_props;
         mon->m_lockAction->setChecked(false);
-        p->setLayerLocked(p->stageLayerId(), false);
+        if (mon->property("helpShotLayer").isValid())
+            p->removeLayer(mon->property("helpShotLayer").toUInt());
+        mon->setProperty("helpShotLayer", QVariant());
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
                 mon->m_graphicsView->setItemLocked(QStringLiteral("truss"), t->id(), false);
