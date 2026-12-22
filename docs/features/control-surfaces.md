@@ -1219,9 +1219,17 @@ Operate, as a show's trigger does.
   The dialog says when they are printed, or what stopped them: the wrong tape
   in the printer, no tape, an open cover. The show goes on while it prints.
 
-  With another P-touch, or no USB cable, use **Save PNGs…** and Brother's
-  **P-touch Editor**, free on the Mac App Store: import the picture and keep
-  it at the size it comes in, which is the label's real size.
+  **Through P-touch Editor instead** (another P-touch, no USB cable, or
+  qlcconsole 0.6): Brother's **P-touch Editor** is free on the Mac App Store.
+
+  1. In **Print Key Labels**, set **Output** to your tape and press **Save
+     PNGs…**.
+  2. In P-touch Editor, start a label on the same tape and import a picture.
+     Leave the label's length on automatic, so the ends are not cut off.
+  3. From 0.7 the picture comes in at its real size: leave it as it is. One
+     saved by 0.6 comes in too large: with its proportions locked, set its
+     length to the one **Print Key Labels** gives.
+  4. Print.
 
   The key sizes follow **Settings ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
