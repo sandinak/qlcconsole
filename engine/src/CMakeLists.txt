@@ -251,6 +251,7 @@ add_library(${module_name} SHARED
     blindeffects.cpp blindeffects.h
     showembedding.cpp showembedding.h
     fixturedefupdates.cpp fixturedefupdates.h
+    fixtureindex.cpp fixtureindex.h
     programmercontroller.cpp programmercontroller.h
     selectionshape.cpp selectionshape.h
     scene.cpp scene.h

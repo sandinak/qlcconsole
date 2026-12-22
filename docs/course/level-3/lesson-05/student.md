@@ -6,6 +6,8 @@ permalink: /class/3-5/
 nav_exclude: true
 search_exclude: true
 today: "Set the song's cues to follow a timecode, and learn the other routes a GO takes to the stage: QLab, a pad and a phone."
+next: 3-6
+next_title: "Lesson 3.6: Focus and calibration"
 files: [lesson-3-5-start.qlcc]
 app: true
 words:
@@ -67,8 +69,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
      other times down the list. The Flash has none.
 
      ![The times on the Run tab](../../images/lesson-3-5/run-times.png)
-6. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**), then **GO** and **GO** again. A GO by hand still
-   plays, whatever the clock says. Click **Stop**, then **Design**.
+6. Click the mode button at the top right, which reads **Design**, to go to **Operate** (**Before the House Opens** comes up first: press **Go to Operate**), then **GO** and **GO** again. A GO by hand still
+   plays, whatever the clock says. Then press **Stop** twice (the second time it reads **Press Again**), then click **Operate** at the top right to go back to **Design**.
 7. **File ▸ Show Settings…**: find **Allow GO from the phone Run page**.
    Leave it off. Read its tooltip.
 8. **File ▸ Save As** → `Lesson3-5-yourname.qlcc`.
@@ -98,14 +100,14 @@ a cappella, where you call the cues by hand) or **Jump to marker**
 while the music runs, **Waiting for GO** when it is yours.
 
 To see the cues against the song, drag the cue list from the **Show Tree**
-group of the Shows tab's side list onto a track under the song. Each timed
+group of the **Timeline** tab's side list onto a track under the song. Each timed
 cue is a tick, each song section a band. Drag a tick to where the music
 wants the cue, or a section's edge to where the section really starts: the
 time changes in the Show Tree, because that is where it lives. Play the
 Show and the cues go at their ticks; no DAW needed.
 
 The same layout is calling practice. **Rehearse…** (the Play chip's ▾ on
-the Shows tab) plays the song and calls each cue the way a stage manager
+the **Timeline** tab) plays the song and calls each cue the way a stage manager
 would: *Standby*, then *GO*. You press GO on the call, and each press is
 marked early, on time, late or missed. Nothing reaches the rig while it
 runs. The report at the end is your score for the song: copy it or save it

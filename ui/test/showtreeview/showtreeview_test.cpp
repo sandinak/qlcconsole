@@ -133,6 +133,7 @@
 #include "statecolours.h"
 #include "showtreeview.h"
 #include "showlevel.h"
+#include "morefold.h"
 #include <QColorDialog>
 #include "stagecolourpicker.h"
 #include "callingscriptview.h"
@@ -15779,3 +15780,111 @@ void ShowTreeView_Test::aBoardOpensALayerCarriedIntoTheCue()
     QCOMPARE(view.boardOpenLayer(), ShowTree::invalidId());
 }
 
+
+/* G2 Step Between: two colour palettes selected in the Library, right-click
+   Step Between, and the layer selected in the tree steps between them (a
+   one-off Palette Steps effect, the colours its own, one undo step). A
+   second colour dropped on a layer with one offers the same. The effect's
+   Tune settings (Fade, Order, Direction) wait under More Effect Settings at
+   Standard, counted when set; Advanced shows them. */
+void ShowTreeView_Test::stepBetweenFromTheLibraryAndTheDropOffer()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    const quint32 red = colour(Qt::red, "Red");
+    const quint32 blue = colour(Qt::blue, "Blue");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    auto restore = qScopeGuard([]() {
+        MoreFold::setSessionOpen(QStringLiteral("effectTune"), false);
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    });
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    st->clearUndo();
+
+    // The Library: both selected, Step Between on the menu, chosen.
+    QMetaObject::invokeMethod(&view, "reloadLibrary");
+    QTreeWidgetItem *r1 = rowOf(view.library(), ShowTreeView::LibPalette, red);
+    QTreeWidgetItem *r2 = rowOf(view.library(), ShowTreeView::LibPalette, blue);
+    QVERIFY(r1 != nullptr && r2 != nullptr);
+    view.library()->setCurrentItem(r1);
+    r1->setSelected(true);
+    r2->setSelected(true);
+    QAction *step = nullptr;
+    QMenu menu;
+    view.fillLibraryMenu(&menu, r1);
+    for (QAction *a : menu.findChildren<QAction *>())
+        if (a->objectName() == QLatin1String("stStepBetween"))
+            step = a;
+    QVERIFY2(step != nullptr, "no Step Between for two colour palettes");
+    step->trigger();
+    const QString key = effectKey(QStringLiteral("Color"));
+    const Look *fx = st->cue(c1)->layer(l1)->look(key);
+    QVERIFY(fx != nullptr && fx->palettes.count() == 1);
+    QCOMPARE(fx->own, QList<quint32>({ red, blue }));
+    QVERIFY(m_doc->palette(fx->palettes.first())->scriptPath().endsWith("palette-steps.js"));
+    QCOMPARE(st->undoSteps().count(), 1);
+
+    // One colour selected: no Step Between.
+    r2->setSelected(false);
+    {
+        QMenu one;
+        view.fillLibraryMenu(&one, r1);
+        for (QAction *a : one.findChildren<QAction *>())
+            QVERIFY(a->objectName() != QLatin1String("stStepBetween"));
+    }
+
+    // The layer page: How, Step Time, Spread shown; the Tune ones folded.
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QToolButton *fold = view.findChild<QToolButton *>(QString("stEffectMore:%1").arg(key));
+    QVERIFY2(fold != nullptr, "no More Effect Settings fold at Standard");
+    QCOMPARE(fold->text(), QStringLiteral("More Effect Settings ▸"));
+    QVERIFY(view.findChild<QComboBox *>(QString("stLive:%1/how").arg(key)) != nullptr);
+    QVERIFY(view.findChild<QWidget *>(QString("stLive:%1/stepTime").arg(key)) != nullptr);
+    QVERIFY(view.findChild<QComboBox *>(QString("stLive:%1/order").arg(key)) == nullptr);
+    // A Tune setting set: counted on the closed fold.
+    QVERIFY(view.setEffectParam(c1, l1, key, "order", 1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    fold = view.findChild<QToolButton *>(QString("stEffectMore:%1").arg(key));
+    QVERIFY(fold != nullptr);
+    QCOMPARE(fold->text(), QStringLiteral("More Effect Settings (1) ▸"));
+    // Opened: the Tune rows are there, and stay open for the session.
+    fold->click();
+    QTRY_VERIFY(view.findChild<QComboBox *>(QString("stLive:%1/order").arg(key)) != nullptr);
+    QVERIFY(MoreFold::sessionOpen(QStringLiteral("effectTune")));
+    // Advanced: no fold, every row.
+    MoreFold::setSessionOpen(QStringLiteral("effectTune"), false);
+    ShowLevel::instance()->setLevel(ShowLevel::Advanced);
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(view.findChild<QToolButton *>(QString("stEffectMore:%1").arg(key)) == nullptr);
+    QVERIFY(view.findChild<QComboBox *>(QString("stLive:%1/order").arg(key)) != nullptr);
+
+    // The drop offer: Red on a layer, then Blue -- offered, and taken.
+    const quint32 c2 = st->addCue(list, -1, "Two");
+    const quint32 l2 = st->addLayer(c2, t);
+    QVERIFY(view.dropPalettes(c2, l2, { red }));
+    QVERIFY(view.stepOffer().isEmpty());
+    QScopedPointer<QMimeData> mime(idsMime(FunctionsTreeWidget::paletteDragMimeType(), { blue }));
+    QVERIFY(view.dropMime(c2, l2, mime.data()));
+    QCOMPARE(view.stepOffer(), QList<quint32>({ red, blue }));
+    QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr && hint->text().contains("step:offer"));
+    QVERIFY(view.takeStepOffer());
+    fx = st->cue(c2)->layer(l2)->look(key);
+    QVERIFY(fx != nullptr);
+    QCOMPARE(fx->own, QList<quint32>({ red, blue }));
+    QVERIFY(view.stepOffer().isEmpty());
+    QVERIFY(!view.takeStepOffer());                     // once
+}

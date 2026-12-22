@@ -891,10 +891,8 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QTest::mouseClick(goOperate, Qt::LeftButton);
     QTRY_COMPARE(doc->mode(), Doc::Operate);
     QCoreApplication::processEvents();
-    SEE(4, front() == "Run", "the app jumps to the Run tab", QString("%1 is in front").arg(front()));
-    walk.shot("operate-run-tab");
-    QVERIFY(clickTab(tabs, "Show Tree"));
-    SEE(4, view->currentCueId() == announcer, "(the Show Tree tab clicked again: Announcer still selected)",
+    SEE(4, front() == "Show Tree", "the Show Tree stays in front", QString("%1 is in front").arg(front()));
+    SEE(4, view->currentCueId() == announcer, "(Announcer still selected)",
              view->currentCueId() == announcer ? QString("0.0.3 Announcer still selected")
                                                : QString("selected: %1").arg(view->currentCueId()));
     walk.shot("operate-show-tree");
@@ -1215,7 +1213,7 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
         return;
     CueRunner *run = m_app->findChild<CueRunner *>("runTab");
     QVERIFY(run != nullptr);
-    NOTE(2, tabLabel(tabs, tabs->currentIndex()) == "Run", "Operate: the Run tab comes to the front", where(m_app));
+    NOTE(2, clickTab(tabs, "Run"), "(the Run tab clicked: Operate leaves the tab in front)", where(m_app));
     Chaser *ch = run->chaser();
     QVERIFY(ch != nullptr);
     NOTE(2, true, "(the guard against a double GO)", QString("%1 ms").arg(doc->showControl()->goGuardMs()));
@@ -1249,7 +1247,7 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     QTest::qWait(400);
     /* 0.6.0: after Operate the keyboard is on the tab bar, where Space is no
        GO (pinned on main). The next line GOes from there, as the page says. */
-    SEE(2, !said.isEmpty(), "Space pressed once, nothing clicked since Operate: GO",
+    SEE(2, !said.isEmpty(), "Space pressed once, nothing clicked in the Run tab: GO",
          QString("keyboard on %1; commands: %2; step %3").arg(focusSpace, said.isEmpty() ? QString("none") : said.join(" / "))
              .arg(ch->currentStepIndex()));
     walk.shot("space-before-a-click");
@@ -1271,6 +1269,97 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
         QString("step %1 before, %2 after").arg(stepBefore).arg(ch->currentStepIndex()));
     walk.shot("space-held");
     disconnect(c);
+    NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
+    walk.write();
+    walk.dir.clear();
+    tidy(m_app);
+}
+
+/* ---- Bench step 2b: Space in the Run tab's Cue # box is never a GO ----
+   The owner, 2026-12-22 ("space: yes"): a stray GO is worse than a missed
+   one. Until then the box sent Space to GO (ed9a6b929, 12-05). */
+void BenchWalk_Test::s2bSpaceInTheCueBoxIsNoGo()
+{
+    Walk walk(m_app, "s2b");
+    DialogWatch dialogs(&walk);
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->clearDocument();
+    BenchShow show;
+    buildBenchShow(m_app->doc(), &show);
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    saveAndOpen(m_app, &dialogs, tmp.filePath("CoupDeGras-cueno.qxw"), show.list);
+    Doc *doc = m_app->doc();
+    CueRunner *run = m_app->findChild<CueRunner *>("runTab");
+    QVERIFY(run != nullptr);
+    Chaser *ch = run->chaser();
+    QVERIFY(ch != nullptr);
+    QStringList said;
+    QObject sayCtx;     // as S2: gone with this step, early return or not
+    connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
+        [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
+    NOTE(2, activate(m_app), "Start: the show just opened", where(m_app));
+
+    // In the Cue # box (clicked): 3, then Space. No GO; the box reads "3".
+    auto typeThreeAndSpace = [&](const QString &mode) {
+        QLineEdit *cueNo = run->findChild<QLineEdit *>("crLoadCue");
+        QVERIFY(cueNo != nullptr && cueNo->isVisible());
+        cueNo->clear();
+        QTest::mouseClick(cueNo, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        const QString on = focusName();
+        key(m_app, true, Qt::Key_3, Qt::NoModifier, "3");
+        key(m_app, false, Qt::Key_3, Qt::NoModifier, "3");
+        QCoreApplication::processEvents();
+        said.clear();
+        key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+        key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+        QTest::qWait(400);
+        SEE(2, said.isEmpty() && !ch->isRunning() && cueNo->text() == QLatin1String("3"),
+            QString("%1, the Cue # box clicked: 3 then Space: no GO, the box reads \"3\"").arg(mode),
+            QString("keyboard on %1; commands: %2; list %3; the box reads \"%4\"; tooltip \"%5\"")
+                .arg(on, said.isEmpty() ? QString("none") : said.join(" / "),
+                     ch->isRunning() ? QString("playing") : QString("stopped"), cueNo->text(), cueNo->toolTip()));
+        walk.shot(mode.toLower() + "-cue-number-space", m_app);
+        if (ch->isRunning())
+        {
+            doc->masterTimer()->stopAllFunctions();
+            QTRY_VERIFY(!ch->isRunning());
+            QTest::qWait(1200);     // past the double-GO guard
+        }
+        cueNo->clear();
+    };
+
+    // Design, the Run tab.
+    QVERIFY(clickTab(tabs, "Run"));
+    QVERIFY(activate(m_app));
+    typeThreeAndSpace(QStringLiteral("Design"));
+    if (QTest::currentTestFailed())
+        return;
+
+    // Operate (the mode button, Before the House Opens, Go to Operate): the Run tab.
+    enterOperate(m_app, &walk, &dialogs, 2);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(tabLabel(tabs, tabs->currentIndex()) == "Run");
+    QVERIFY(activate(m_app));
+    typeThreeAndSpace(QStringLiteral("Operate"));
+    if (QTest::currentTestFailed())
+        return;
+
+    // The cue list clicked, Space: one GO (GO is still a key away).
+    QTreeWidget *list = run->cueTree();
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(12, list->viewport()->height() - 6));
+    QCoreApplication::processEvents();
+    said.clear();
+    key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+    key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+    QTest::qWait(400);
+    SEE(2, said.size() == 1 && ch->isRunning(), "Operate, the cue list clicked, Space: one GO",
+        QString("keyboard on %1; commands: %2").arg(focusName(), said.isEmpty() ? QString("none") : said.join(" / ")));
+    walk.shot("operate-list-space", m_app);
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
     walk.write();
     walk.dir.clear();
@@ -1339,7 +1428,7 @@ void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
         QTest::mouseClick(go, Qt::LeftButton);
     dialogs.paused = false;
     QTRY_COMPARE(doc->mode(), Doc::Operate);
-    QTRY_VERIFY(tabLabel(tabs, tabs->currentIndex()) == "Run");
+    QVERIFY(clickTab(tabs, "Run"));             // Operate leaves the tab in front
     QVERIFY(activate(m_app));
     walk.shot("operate");
 
@@ -1348,17 +1437,26 @@ void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
     QVERIFY(cueNo != nullptr && cueNo->isVisible());
     QTest::mouseClick(cueNo, Qt::LeftButton);
     QCoreApplication::processEvents();
+    if (QWindow *w = QGuiApplication::focusWindow())
+    {
+        QTest::simulateEvent(w, true, Qt::Key_3, Qt::NoModifier, "3", false, 1);
+        QTest::simulateEvent(w, false, Qt::Key_3, Qt::NoModifier, "3", false, 1);
+    }
+    QCoreApplication::processEvents();
     to = space();
-    /* Not a text field for this: the Run tab's own GO area. Space there is GO
-       by design (ed9a6b929, 12-05, 0.6 too: no cue number has a space), and
-       the box's tooltip says so. Pinned; then the list is stopped again. */
-    SEE(2, said.size() == 1 && ch->isRunning() && cueNo->toolTip().contains("Space is still GO"),
-        "Space in the Run tab's Cue # box: GO, as its tooltip says",
+    /* The owner, 2026-12-22 ("space: yes"): Space while typing a cue number
+       is no GO (it was, by design, since ed9a6b929): the box swallows it,
+       and the window's Space GO in Operate doesn't take it either. */
+    SEE(2, quiet() && cueNo->text() == QLatin1String("3"),
+        "Space in the Run tab's Cue # box, after typing 3: no GO, the box reads \"3\"",
         result(to) + QString("; the box reads \"%1\"; tooltip \"%2\"").arg(cueNo->text(), cueNo->toolTip()));
     walk.shot("space-in-cue-number", m_app);
     cueNo->clear();
-    doc->masterTimer()->stopAllFunctions();
-    QTRY_VERIFY(!ch->isRunning());
+    if (ch->isRunning())
+    {
+        doc->masterTimer()->stopAllFunctions();
+        QTRY_VERIFY(!ch->isRunning());
+    }
     QTest::qWait(1200);         // past the double-GO guard
 
     // 3. Operate, the Show Tree tab: Filter the Library, then the command line.
@@ -1977,6 +2075,69 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
     NOTE(7, true, "(3 s after ALL OFF)", fountainsSaid(out.at(kFountainAt, 4)) + "; " + where(m_app));
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
     walk.write();
+    walk.dir.clear();
+    tidy(m_app);
+}
+
+/* Operate leaves the tab in front (2026-12-22): Space on each of them. */
+void BenchWalk_Test::spaceInOperateIsGoOnTheRunTabOnly()
+{
+    Walk walk(m_app, "spacetabs");
+    DialogWatch dialogs(&walk);
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->clearDocument();
+    BenchShow show;
+    buildBenchShow(m_app->doc(), &show);
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    saveAndOpen(m_app, &dialogs, tmp.filePath("SpaceTabs.qxw"), show.list);
+    Doc *doc = m_app->doc();
+    CueRunner *run = m_app->findChild<CueRunner *>("runTab");
+    QVERIFY(run != nullptr);
+    Chaser *ch = run->chaser();
+    QVERIFY(ch != nullptr);
+    QStringList said;
+    QObject sayCtx;     // gone with this step, early return or not
+    connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
+        [&said](const QString &what, bool) { said << what; });
+    QVERIFY(clickTab(tabs, "Show Tree"));
+    enterOperate(m_app, &walk, &dialogs, 1);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(tabLabel(tabs, tabs->currentIndex()), QString("Show Tree"));
+    QVERIFY(activate(m_app));
+
+    auto space = [&]() {
+        said.clear();
+        key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+        key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+        QTest::qWait(400);
+    };
+    // Where Operate leaves you, the keyboard on the cues: no GO.
+    QTreeWidget *tree = m_app->findChild<QTreeWidget *>("stTree");
+    QVERIFY(tree != nullptr && tree->isVisible());
+    tree->setFocus();
+    space();
+    QVERIFY2(said.isEmpty() && !ch->isRunning(), qPrintable("the Show Tree: " + said.join(" / ")));
+    for (int i = 0; i < tabs->count(); ++i)
+    {
+        const QString label = tabLabel(tabs, i);
+        if (label == "Run")
+            continue;
+        QVERIFY(clickTab(tabs, label));
+        tabs->tabBar()->setFocus();
+        space();
+        QVERIFY2(said.isEmpty() && !ch->isRunning(), qPrintable(label + ": " + said.join(" / ")));
+        QCOMPARE(tabs->currentIndex(), i);
+    }
+    // The Run tab, the same key and the same place for the keyboard: one GO.
+    QVERIFY(clickTab(tabs, "Run"));
+    tabs->tabBar()->setFocus();
+    space();
+    QCOMPARE(said.size(), 1);
+    QVERIFY(ch->isRunning());
     walk.dir.clear();
     tidy(m_app);
 }

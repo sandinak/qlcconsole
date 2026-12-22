@@ -23,6 +23,7 @@
 #include <QMenuBar>
 #include <QtMath>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTextBrowser>
 #include <QToolTip>
 #include <QPainter>
@@ -160,6 +161,9 @@ const QString kShows = kCourse + QStringLiteral("/shows");
 const QString kClassroom = kShows + QStringLiteral("/ShowChoir-Classroom.qlcc");
 const QString kL1Start = kShows + QStringLiteral("/lesson-1-1-start.qlcc");
 const QString kL1Finish = kShows + QStringLiteral("/lesson-1-1-finish.qlcc");
+// The Chromebook path's: the start with steps 5 and 6 done (the web editor
+// can't make the first production or cue list).
+const QString kL1WebStart = kShows + QStringLiteral("/lesson-1-1-web-start.qlcc");
 const QString kL2Start = kShows + QStringLiteral("/lesson-1-2-start.qlcc");
 const QString kL2Finish = kShows + QStringLiteral("/lesson-1-2-finish.qlcc");
 const QString kL36Start = kShows + QStringLiteral("/lesson-3-6-start.qlcc");
@@ -192,7 +196,8 @@ QString levelThreeFile(int lesson, const char *kind)
 /* A course show file at its lesson's level (WORKSPACE_LEVELS.md §5): Level
    on <Workspace>, as App::saveXML() writes it -- "student", or nothing at
    Standard. Levels 0-2 and 3.8, 3.9 are Student's; 3.5 and 3.6 are Standard's
-   (Connections editing, Focus This Cue and the Venues). */
+   (Connections editing, Focus This Cue and the Venues), and so is the
+   classroom show, which 3.1-3.4 and 3.7 patch, rig and give output rules. */
 bool stampLevel(const QString &path, const QString &level)
 {
     QFile f(path);
@@ -847,6 +852,28 @@ ShowTreeView *CourseShow_Test::showTree() const
 /* Lesson 1, done with the mouse as the handout says: the buttons, the
    dialogs, the Name box, the drags from the Library onto the cue page. Each
    step checks what the handout's "you should see" line says. */
+static bool lessonOneSong(Doc *doc, ShowTreeView *view)
+{
+    ShowTreeController *st = doc->showTree();
+    // Step 5: + Production, "Spring Show".
+    answerNextInputDialog(QStringLiteral("Spring Show"));
+    stFind<QToolButton>(view, "stNewProduction")->click();
+    settle();
+    if (st->productions().count() != 1 || st->productions().first().name != "Spring Show"
+        || view->currentKind() != ShowTreeView::ProductionNode)
+        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+
+    // Step 6: + Cue List, "01-Everybody Scream" -- Tracking.
+    answerNextInputDialog(QStringLiteral("01-Everybody Scream"));
+    stFind<QToolButton>(view, "stNewList")->click();
+    settle();
+    if (view->currentKind() != ShowTreeView::ListNode
+        || st->productions().first().lists.count() != 1
+        || st->productions().first().lists.first().mode != ListMode::Tracking)
+        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+    return true;
+}
+
 static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
 {
     ShowTreeController *st = doc->showTree();
@@ -857,24 +884,10 @@ static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
     if (hint == nullptr || page == nullptr || zone == nullptr || name == nullptr)
         { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
 
-    // Step 1: + Production, "Spring Show".
-    answerNextInputDialog(QStringLiteral("Spring Show"));
-    stFind<QToolButton>(view, "stNewProduction")->click();
-    settle();
-    if (st->productions().count() != 1 || st->productions().first().name != "Spring Show"
-        || view->currentKind() != ShowTreeView::ProductionNode)
-        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+    if (!lessonOneSong(doc, view))
+        return false;
 
-    // Step 2: + Cue list, "01-Everybody Scream" -- Tracking.
-    answerNextInputDialog(QStringLiteral("01-Everybody Scream"));
-    stFind<QToolButton>(view, "stNewList")->click();
-    settle();
-    if (view->currentKind() != ShowTreeView::ListNode
-        || st->productions().first().lists.count() != 1
-        || st->productions().first().lists.first().mode != ListMode::Tracking)
-        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
-
-    // Steps 3-8: three cues, each a group dropped on the dashed area and a
+    // Steps 7-13: three cues, each a group dropped on the dashed area and a
     // colour and a level dropped on its row.
     struct Step { QString cue, number, group, colour, level; };
     const QList<Step> steps = {
@@ -983,7 +996,7 @@ void CourseShow_Test::buildTheShows()
     }
     QVERIFY2(view->runCommand(kFleshCommand), qPrintable(view->commandMessage()));
     QCOMPARE(m_app->saveXML(kClassroom), QFile::NoError);
-    QVERIFY(stampLevel(kClassroom, lessonLevel(QStringLiteral("0.8"))));
+    QVERIFY(stampLevel(kClassroom, QStringLiteral("standard")));
     // Lesson 3.6 is the one lesson that expects Teaching mode (decided, can
     // change): its start file is the classroom show with it on.
     doc->teachingSettings()->setLesson(QStringLiteral("3.6"), QString());
@@ -995,9 +1008,38 @@ void CourseShow_Test::buildTheShows()
     QCOMPARE(m_app->saveXML(kL1Start), QFile::NoError);
     QVERIFY(stampLevel(kL1Start, lessonLevel(QStringLiteral("1.1"))));
 
+    buildTheWebStart();
     QVERIFY(open(kL1Start));
     QVERIFY(lessonOneByMouse(m_app->doc(), showTree()));
     QCOMPARE(m_app->saveXML(kL1Finish), QFile::NoError);
+    m_app->doc()->resetModified();
+}
+
+void CourseShow_Test::buildTheWebStart()
+{
+    if (qEnvironmentVariable("COURSE_BUILD").isEmpty() && qEnvironmentVariable("COURSE_RIG").isEmpty())
+        QSKIP("set COURSE_BUILD to write lesson-1-1-web-start.qlcc");
+    QVERIFY(open(kL1Start));
+    QVERIFY(lessonOneSong(m_app->doc(), showTree()));
+    QCOMPARE(m_app->saveXML(kL1WebStart), QFile::NoError);
+    QVERIFY(stampLevel(kL1WebStart, lessonLevel(QStringLiteral("1.1"))));
+    m_app->doc()->resetModified();
+}
+
+void CourseShow_Test::lessonOneFromTheWebStart()
+{
+    // The file is the start file with steps 5 and 6 done and nothing else.
+    QVERIFY(open(kL1WebStart));
+    QCOMPARE(describe(m_app->doc()), kLessonOneResult.mid(0, 1));
+    // Its first cue is the page's and the lesson's 1.0.0.
+    ShowTreeView *view = showTree();
+    const quint32 list = m_app->doc()->showTree()->productions().first().lists.first().id;
+    QVERIFY(view->selectNode(list));
+    stFind<QToolButton>(view, "stNewCue")->click();
+    settle();
+    const Cue *cue = m_app->doc()->showTree()->cue(view->currentCueId());
+    QVERIFY(cue != nullptr);
+    QCOMPARE(cue->number, QStringLiteral("1.0.0"));
     m_app->doc()->resetModified();
 }
 
@@ -1012,7 +1054,7 @@ void CourseShow_Test::theTeachingShowIsSafeAndComplete()
     QVERIFY(open(kClassroom));
     QVERIFY(!m_app->doc()->teachingSettings()->enabled());
 
-    QStringList shows = { kClassroom, kL36Start, kL1Start, kL1Finish, kL2Start, kL2Finish, kL3Start, kL3Finish,
+    QStringList shows = { kClassroom, kL36Start, kL1Start, kL1WebStart, kL1Finish, kL2Start, kL2Finish, kL3Start, kL3Finish,
                           kL4Start, kL4Finish, kL5Start };
     // Level 2's, as many as are written.
     for (int n = 1; n <= kLevelTwoLessons; ++n)
@@ -3142,21 +3184,21 @@ QString calloutTrouble(const HelpShots::Callout &c, QWidget *grab)
     return QString();
 }
 
+/* Room for the cue names in the tree, as a student would drag it: the name,
+   then room for where a grey row comes from (1.0.0) beside the S T R M F
+   columns. */
+void layOutColumns(ShowTreeView *v)
+{
+    if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
+        split->setSizes(QList<int>() << 260 << 520 << split->width() - 780);
+    v->tree()->setColumnWidth(0, 260);
+    v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
+}
+
 bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
 {
-    // Room for the cue names in the tree, as a student would drag it.
     if (ShowTreeView *v = ShowTreeView::instance())
-    {
-        if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
-        {
-            const int w = split->width();
-            split->setSizes(QList<int>() << 260 << 520 << w - 780);
-        }
-        // The name, then room for where a grey row comes from (1.0.0)
-        // beside the S T R M F columns.
-        v->tree()->setColumnWidth(0, 260);
-        v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
-    }
+        layOutColumns(v);
     settle();
     // A widget outside the grab would be left out without a word: the
     // Show Tree's header, say, which the top bar holds while it's on show.
@@ -3229,7 +3271,17 @@ void fullPage(ShowTreeView *v)
 HelpShots::Frame showTreeFrame(App *app, ShowTreeView *v)
 {
     HelpShots::Frame f;
+    /* The widths first: a row of the page wraps by them, and shoot() laying
+       the columns out after the callouts were placed left them round the row
+       above (2.1's box took in the Steps row). */
+    layOutColumns(v);
+    settle(50);
     fullPage(v);
+    /* A tab title that changed while the bar was off screen keeps its old
+       width (1.1 read "racking"); a title set again lays the bar out. */
+    if (v->m_cueTabBar != nullptr)
+        v->m_cueTabBar->setTabText(0, v->m_cueTabBar->tabText(0));
+    settle(50);
     f.grab = app;
     QRect r(v->mapTo(app, QPoint(0, 0)), v->size());
     if (app->m_toolbar != nullptr && app->m_toolbar->isVisible())
@@ -3759,9 +3811,9 @@ void CourseShow_Test::lessonPictures()
         settle(100);
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), 1)
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1, HelpShots::Right)
                        << mark(moreButton(v, KeyColour), 2)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 3)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 3, HelpShots::Right)
                        << mark(moreButton(v, KeyDimmer), 4);
             /* 2 and 4 mark the ⋯ of two rows at the page's right edge, a
                ✎ to their left and each other's rows above and below:
@@ -3778,9 +3830,10 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             /* 1 and 2 round the values' words, not their whole rows: 3, the
                link at the end of the Dimmer row, has its own box, and its
-               number room above it (the Colour row is short). */
-            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1)
-                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2)
+               number room above it (the Colour row is short). Each number
+               on its own row: 1 to the right, 2 to the left. */
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1, HelpShots::Right)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2, HelpShots::Left)
                        << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3, HelpShots::Above)
                        << mark(hintOf(v), 4);
             QVERIFY2(shoot(f, d, "make-reusable"), qPrintable(s_shotWhy));
@@ -3885,8 +3938,8 @@ void CourseShow_Test::lessonPictures()
         settle(100);
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 1)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), 2);
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 1, HelpShots::Right)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), m_app, 2, HelpShots::Right);
             QVERIFY2(shoot(f, d, "spot-layer"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
@@ -4049,14 +4102,12 @@ bool setCueMode(ShowTreeView *view, const QString &mode)
     return true;
 }
 
-/* The Show Tree laid out as shoot() lays it out, so a callout's place
-   worked out before the shot is where it will be in it. */
+/* The Show Tree laid out and scrolled as showTreeFrame() has it, so a
+   callout's place worked out before the shot is where it will be in it. */
 void layOutForShot(ShowTreeView *v)
 {
-    if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
-        split->setSizes(QList<int>() << 260 << 520 << split->width() - 780);
-    v->tree()->setColumnWidth(0, 260);
-    v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
+    if (App *app = qobject_cast<App *>(v->window()))
+        showTreeFrame(app, v);
     settle();
 }
 
@@ -4342,6 +4393,19 @@ QLCPalette *newEffectPalette(Doc *doc, ShowTreeView *view, const QString &folder
         // Try on ▾ and Save in This Show….
         HelpShots::Frame fr;
         fr.grab = ed;
+        // The browser fills its list again after the click: the row by its
+        // name, not the item that was clicked.
+        hit = nullptr;
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->text() == effect)
+                hit = list->item(i);
+        if (hit == nullptr)
+        {
+            s_effectWhy = QStringLiteral("the browser lost \"%1\" after the click").arg(effect);
+            return nullptr;
+        }
+        list->scrollToItem(hit);
+        settle(50);
         fr.callouts << mark(browser->search(), 1)
                     << markRect(list->viewport(), list->visualItemRect(hit), ed, 2)
                     << mark(ed->findChild<QToolButton *>(QStringLiteral("edTryOn")), 3)
@@ -7063,7 +7127,9 @@ void CourseShow_Test::levelThreeMorePictures()
             lanterns << fixtureNamed(doc, QStringLiteral("Lantern %1").arg(n))->id();
         {
             PatchInventoryDialog dlg(doc, lanterns, m_app);
-            dlg.resize(1100, 520);
+            // A minimum, not resize(): the offscreen screen is 800 wide and
+            // a dialog opens no wider, its last columns cut off.
+            dlg.setMinimumSize(1100, 520);
             dlg.m_placeUni->setUniverse(4);
             dlg.m_placeAddr->setValue(385);
             dlg.slotPlace();
@@ -7075,7 +7141,7 @@ void CourseShow_Test::levelThreeMorePictures()
         {
             PatchListDialog dlg(doc, m_app);
             dlg.setGroupBy(PatchList::ByUniverse);
-            dlg.resize(1100, 560);
+            dlg.setMinimumSize(1240, 560);
             HelpShots::Callout g = mark(dlg.findChild<QComboBox *>("patchListGroupBy"), 1);
             g.place = HelpShots::Corner;
             HelpShots::Callout x = mark(dlg.findChild<QPushButton *>("patchListXlsx"), 3);
@@ -7649,6 +7715,189 @@ void CourseShow_Test::levelThreePictures()
         solo->click();
         doc->resetModified();
     }
+}
+
+/* Lesson 2.8 (optional), typing the show: the lines the student page has
+   the class type, part by part. The page shows these exact lines; a change
+   to one is a change to both. */
+const QList<QPair<QString, QStringList>> kTypingParts = {
+    { "2 Lesson 1.1, typed", {
+        "production \"Spring Show\"",
+        "list \"Spring Show\"",
+        "cue 1.0.1 \"Pose\"",
+        "TrussC-RGB colour Blue dimmer Full",
+        "cue + \"Verse\"",
+        "StepTops colour \"Warm White\" dimmer 75",
+        "cue + \"Chorus\"",
+        "Steps colour Magenta dimmer Full" } },
+    { "4 Tracking", {
+        "cue + \"Scream\"",
+        "TrussC-RGB colour Red",
+        "release Steps",
+        "cue + \"Bridge\" block",
+        "Lanterns colour Amber dimmer Half" } },
+    { "5 Timing", {
+        "cue 1.0.1",
+        "fade 3",
+        "cue 1.0.3",
+        "fade in 0 out 2",
+        "cue 1.0.4",
+        "hold 4" } },
+    { "6 Your own values", {
+        "cue 1.0.5",
+        "cue + \"Dance Break\" block",
+        "Steps, StepTops colour #ff6600 dimmer 30",
+        "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
+    { "7 Aim, and a hit", {
+        "cue + \"Solo\" block",
+        "AT-Spots colour White dimmer Full aim \"Soloist DS\"",
+        "TrussC-RGB colour Blue dimmer 25",
+        "hit \"Red Stab\"",
+        "Lanterns colour Red dimmer Full",
+        "vcpage" } },
+};
+
+/* What the class's lines make: Lesson 1.1's three cues, then the Scream,
+   Bridge, Dance Break and Solo. */
+const QStringList kTypingResult = {
+    "Spring Show (current) / Spring Show (Tracking)",
+    "1.0.1 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
+    "1.0.2 Verse: StepTops [Colour Warm White, Dimmer 75%]",
+    "1.0.3 Chorus: Steps [Colour Magenta, Dimmer Full]",
+    "1.0.4 Scream: TrussC-RGB [Colour Red]; Steps []",
+    "1.0.5 Bridge: Lanterns [Colour Amber, Dimmer Half]",
+    "1.0.6 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
+        "StepTops [Colour Orange Red #ff6600, Dimmer 30%]; TrussW-RGB + TrussC-RGB [Colour Cyan, Dimmer Full]",
+    "1.0.7 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
+};
+
+void CourseShow_Test::lessonTypingTheShow()
+{
+    const QString shots = qEnvironmentVariable("COURSE_SHOTS");
+    const QString dir = shots + QStringLiteral("/lesson-2-8");
+    if (!shots.isEmpty())
+    {
+        m_app->setTheme(App::ThemeBlue);
+        m_app->resize(1280, 800);
+    }
+    QVERIFY(open(kL1Start));
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ShowTreeView *view = showTree();
+    QLineEdit *line = view->commandLine();
+    QVERIFY(line != nullptr);
+    auto say = [view, line](const QString &what) {
+        qInfo().noquote() << "[2.8]" << what << "| line:" << line->text() << "| says:" << view->commandMessage();
+    };
+    auto picture = [&](const QString &name) {
+        if (shots.isEmpty())
+            return true;
+        HelpShots::Frame f = showTreeFrame(m_app, view);
+        f.callouts << mark(line, 1);
+        return shoot(f, dir, name);
+    };
+    auto type = [line](const QString &text, Qt::Key key) {
+        line->setText(text);
+        QTest::keyClick(line, key);
+        settle(30);
+    };
+    auto run = [&](const QString &cmd) {
+        const bool ok = view->runCommand(cmd);
+        settle(20);
+        say(QStringLiteral("%1 %2").arg(ok ? "ran" : "REFUSED", cmd));
+        return ok;
+    };
+
+    // --- Part 1: the line, help, help cue, Esc.
+    view->focusCommandLine();
+    QVERIFY(run(QStringLiteral("help")));
+    QVERIFY(view->isHelpShown());
+    const QString help = QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText();
+    for (const char *w : { "production", "list", "section", "cue", "colour", "dimmer", "fade", "hold",
+                           "release", "aim", "hit", "vcpage", "undo" })
+        QVERIFY2(help.contains(QLatin1String(w)), w);
+    QVERIFY2(picture(QStringLiteral("help")), qPrintable(s_shotWhy));
+    QVERIFY(run(QStringLiteral("help cue")));
+    QVERIFY(QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().contains("cue + \"Chorus\""));
+    QTest::keyClick(line, Qt::Key_Escape);
+    settle(20);
+    QVERIFY(!view->isHelpShown());
+
+    for (const auto &part : kTypingParts)
+    {
+        for (const QString &cmd : part.second)
+            QVERIFY2(run(cmd), qPrintable(part.first + ": " + cmd + " -> " + view->commandMessage()));
+        if (!part.first.startsWith(QLatin1Char('2')))
+            continue;
+
+        // --- After Part 2: Lesson 1.1's three cues.
+        QCOMPARE(describe(doc), kTypingResult.mid(0, 4));
+        QVERIFY2(picture(QStringLiteral("typed-cues")), qPrintable(s_shotWhy));
+
+        // --- Part 3: Tab, a typo put right, ↑, undo and redo.
+        view->focusCommandLine();
+        type(QStringLiteral("Tru"), Qt::Key_Tab);
+        say(QStringLiteral("Tru + Tab"));
+        QCOMPARE(line->text(), QStringLiteral("Truss"));
+        QVERIFY(view->commandMessage().contains(QLatin1String("TrussC-RGB")));
+        QVERIFY2(picture(QStringLiteral("tab")), qPrintable(s_shotWhy));
+        QTest::keyClick(line, Qt::Key_Tab);
+        settle(20);
+        QCOMPARE(line->text(), QStringLiteral("Truss-Spots"));
+        type(QStringLiteral("Steps colour Mag"), Qt::Key_Tab);
+        QCOMPARE(line->text(), QStringLiteral("Steps colour Magenta "));
+        type(QStringLiteral("stepz dimer haf"), Qt::Key_Return);
+        say(QStringLiteral("typo + Return"));
+        QCOMPARE(line->text(), QStringLiteral("Steps dimmer Half"));
+        QVERIFY(view->commandMessage().contains(QLatin1String("Did you mean")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));         // nothing ran
+        QVERIFY2(picture(QStringLiteral("typo")), qPrintable(s_shotWhy));
+        QTest::keyClick(line, Qt::Key_Return);
+        settle(50);
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        line->clear();
+        QTest::keyClick(line, Qt::Key_Up);
+        settle(20);
+        QCOMPARE(line->text(), QStringLiteral("Steps dimmer Half"));
+        line->clear();
+        QVERIFY(run(QStringLiteral("undo")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));
+        QVERIFY(run(QStringLiteral("redo")));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QVERIFY(run(QStringLiteral("undo")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));
+    }
+
+    // --- Parts 4 to 7: the cues, their modes and timing, the hit.
+    QCOMPARE(describe(doc), kTypingResult);
+    QVERIFY(picture(QStringLiteral("finished")));
+    auto cue = [doc, st](const char *number) { return st->cue(cueNumbered(doc, number)); };
+    QCOMPARE(cue("1.0.1")->fadeIn, 3000u);
+    QCOMPARE(cue("1.0.1")->fadeOut, 3000u);
+    QCOMPARE(cue("1.0.3")->fadeIn, 0u);
+    QCOMPARE(cue("1.0.3")->fadeOut, 2000u);
+    QCOMPARE(cue("1.0.4")->hold, 4000u);
+    for (const char *n : { "1.0.5", "1.0.6", "1.0.7" })
+        QVERIFY2(cue(n)->mode == ShowTree::CueMode::Block, n);
+    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.4 releases Steps")));
+    // One palette for each typed value, though two layers took it.
+    int orange = 0, thirty = 0;
+    for (QLCPalette *p : doc->palettes())
+    {
+        orange += p->name() == QLatin1String("Orange Red #ff6600");
+        thirty += p->name() == QLatin1String("30%");
+    }
+    QCOMPARE(orange, 1);
+    QCOMPARE(thirty, 1);
+    // The hit, with its Virtual Console button.
+    bool hit = false;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (l.looks)
+                for (const Cue &c : l.cues)
+                    hit = hit || c.name == QLatin1String("Red Stab");
+    QVERIFY(hit);
+    doc->resetModified();
 }
 
 /* Two programs from this one source, each a half of the course (it had

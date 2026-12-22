@@ -93,7 +93,8 @@ Switch roles after each part.
 
 ### Busk it
 
-10. Click **Operate** (top right) (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7), press **GO**
+10. Click the mode button at the top right, which reads **Design**, to go to **Operate** (**Before the House Opens** comes up first: press **Go to Operate**).
+    In the **Run** tab (⇧⌘7), press **GO**
     for the Pose and, when it has faded in, **GO** for the Verse.
 11. Click the **Virtual Console** tab (⇧⌘6) and click **Red Stab**.
     - *You should see:* the truss boxes flash red over the verse, and
@@ -104,21 +105,22 @@ Switch roles after each part.
 ![The verse with the stab](../../images/lesson-2-6/rig-verse-stab.png)
 
 12. Click **Red Stab** again: the stab goes, and the verse is as it was.
-13. Back in the **Run** tab, press **Stop**, then click **Design**.
+13. Back in the **Run** tab, press **Stop** twice (the second time it reads **Press Again**),
+    then click **Operate** at the top right to go back to **Design**.
 
 ## Stuck?
 
 | Problem | Try |
 |---|---|
 | No **+ Hit** in the menu | Right-click a row in the tree (the production is easiest), not the empty space below it. |
-| The button does nothing | Click **Operate** first: in Design, VC buttons don't fire. |
+| The button does nothing | Go to **Operate** first: in Design, VC buttons don't fire. |
 | The hit's colour is wrong | Click the hit in the tree and check its row, as you would a cue's. |
-| **Save** is greyed out | You're in Operate. Click **Design**, then save. |
+| **Save** is greyed out | You're in Operate. Go back to **Design** (step 13), then save. |
 | Something else went wrong | Undo (⌘Z) one step at a time. |
 
 ## Done early? (Extension)
 
-1. In Operate, load **1.0.4 Solo** in the Run tab (click it) and press
+1. In Operate, load **1.0.4 Solo** in the Run tab (double-click it) and press
    **GO**, then fire **Faces** from the Virtual Console. What does it do
    to the solo? When would you want that, and when not?
-2. Let it go, press **Stop**, and go back to **Design**.
+2. Let it go, press **Stop** twice, and go back to **Design**.

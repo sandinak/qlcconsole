@@ -940,6 +940,24 @@ void OperationRegistry_Test::lookTimingByWords()
     QCOMPARE(st->cue(ctx.cue)->fadeShape, int(FadeShape::SCurve));
     QVERIFY(cmd.run("curve straight", ctx).ok);
     QCOMPARE(st->cue(ctx.cue)->fadeShape, int(FadeShape::Linear));
+    // On the cues named, in one undo step.
+    const QList<ShowTree::Cue> &all = st->cueList(ctx.list)->cues;
+    QCOMPARE(all.count(), 2);
+    const quint32 first = all.at(0).id, second = all.at(1).id;
+    r = cmd.run("curve easein 1 thru 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(first)->fadeShape, int(FadeShape::EaseIn));
+    QCOMPARE(st->cue(second)->fadeShape, int(FadeShape::EaseIn));
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(first)->fadeShape, int(FadeShape::Linear));
+    QCOMPARE(st->cue(second)->fadeShape, int(FadeShape::Linear));
+
+    // A step between colours is an effect: its own delay and curve.
+    QVERIFY(cmd.run("Towers effect clear", ctx).ok);
+    r = cmd.run("Towers step Red Blue wave time 2 delay 1 curve smooth", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).delay, 1000u);
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).fadeShape, int(FadeShape::SCurve));
 
     // Words that don't fit.
     for (const char *bad : { "curve", "curve bouncy", "curve cue", "Towers delay 1", "Towers colour Red curve bouncy",
@@ -957,6 +975,10 @@ void OperationRegistry_Test::lookTimingByWords()
     QVERIFY(cands.contains("dimmer"));
     QVERIFY(cmd.candidates("curve ", ctx, &cands));
     QVERIFY(cands.contains("smooth") && !cands.contains("cue"));
+    QVERIFY(cmd.candidates("curve smooth ", ctx, &cands));
+    QVERIFY(cands.contains("1"));
+    QVERIFY(cmd.candidates("Towers step Red Blue ", ctx, &cands));
+    QVERIFY(cands.contains("wave") && cands.contains("delay") && cands.contains("curve"));
 }
 
 QTEST_MAIN(OperationRegistry_Test)

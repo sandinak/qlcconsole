@@ -10,6 +10,7 @@
   Licensed under the Apache License, Version 2.0 (the "License");
 */
 
+#include <QSet>
 #include <QtTest>
 #include <QScopeGuard>
 #include <QElapsedTimer>
@@ -7243,6 +7244,102 @@ void EffectInstance_Test::matrixEffectsTakeTheLooksColoursAndKeepTime()
             // Every 2 beats: a burst on beat 4, nothing on 3.
             QVERIFY2(whites(4.03) > whites(3.0), qPrintable(QString("%1 vs %2").arg(whites(4.03)).arg(whites(3.0))));
         }
+    }
+}
+
+/* G2 Palette Steps: the look's colours in order, any number of them (six
+   here, past Color Alternate's old four); Step snaps, Fade holds then
+   crossfades, Wave rolls them across the group; Spread puts each light that
+   many steps on; Back and Forth, Shuffle (never one colour twice running)
+   and Backwards. Its Tune settings say so (tune), the rest don't. */
+void EffectInstance_Test::paletteStepsStepThroughEveryColour()
+{
+    const QString dir = QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/";
+    EffectScript es;
+    QVERIFY2(es.load(dir + "palette-steps.js"), qPrintable(es.lastError()));
+    QStringList tune, shape;
+    for (const EffectScript::ParamDef &d : es.paramDefs())
+        (d.tune ? tune : shape) << d.name;
+    QCOMPARE(shape, QStringList({ "how", "stepTime", "spread" }));
+    QCOMPARE(tune, QStringList({ "fade", "order", "reverse" }));
+
+    const QList<QColor> cols = { QColor(255, 0, 0), QColor(0, 0, 255), QColor(255, 128, 0),
+                                 QColor(0, 255, 0), QColor(255, 255, 255), QColor(128, 0, 255) };
+    auto run = [&es, &cols](int n, double t, const QMap<QString, double> &params) {
+        QJSEngine *eng = es.engine();
+        QJSValue fixtures = eng->newArray(uint(n));
+        for (int i = 0; i < n; ++i)
+            fixtures.setProperty(uint(i), eng->newObject());
+        QJSValue inputs = eng->newObject();
+        inputs.setProperty("_time", t);
+        QJSValue colours = eng->newArray(uint(cols.size()));
+        for (int k = 0; k < cols.size(); ++k)
+        {
+            QJSValue c = eng->newObject();
+            c.setProperty("r", cols.at(k).red());
+            c.setProperty("g", cols.at(k).green());
+            c.setProperty("b", cols.at(k).blue());
+            colours.setProperty(uint(k), c);
+        }
+        QJSValue look = eng->newObject();
+        look.setProperty("colors", colours);
+        QJSValue palettes = eng->newObject();
+        palettes.setProperty("look", look);
+        QJSValue p = eng->newObject();
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+            p.setProperty(it.key(), it.value());
+        QJSValue state = es.newState();
+        const QJSValue r = es.callTick(fixtures, inputs, palettes, p, state, eng->newObject());
+        QList<QColor> out;
+        for (int i = 0; i < n; ++i)
+        {
+            const QJSValue o = r.property(uint(i));
+            out << QColor(o.property("r").toInt(), o.property("g").toInt(), o.property("b").toInt());
+        }
+        return out;
+    };
+
+    // Step, the defaults: a second each, each light a step on; all six, then round again.
+    for (int s = 0; s < 8; ++s)
+    {
+        const QList<QColor> f = run(4, s + 0.5, {});
+        for (int i = 0; i < 4; ++i)
+            QCOMPARE(f.at(i), cols.at((s + i) % 6));
+    }
+    // Step Time 2: the colour holds two seconds. Spread 0: all together.
+    QCOMPARE(run(3, 1.9, { { "stepTime", 2 }, { "spread", 0 } }), QList<QColor>(3, cols.at(0)));
+    QCOMPARE(run(3, 2.1, { { "stepTime", 2 }, { "spread", 0 } }), QList<QColor>(3, cols.at(1)));
+
+    // Fade 0.5: holds the first half, then halfway to the next at 3/4.
+    const QMap<QString, double> fade = { { "how", 1 }, { "fade", 0.5 }, { "spread", 0 } };
+    QCOMPARE(run(1, 0.4, fade).first(), cols.at(0));
+    const QColor mid = run(1, 0.75, fade).first();
+    QVERIFY2(qAbs(mid.red() - 128) <= 1 && mid.green() == 0 && qAbs(mid.blue() - 128) <= 1, qPrintable(mid.name()));
+
+    // Wave: the six colours across six lights at once, rolling on.
+    const QList<QColor> wave = run(6, 0.0, { { "how", 2 } });
+    QCOMPARE(wave, cols);
+    QCOMPARE(run(6, 1.0, { { "how", 2 } }).first(), cols.at(1));
+
+    // Backwards: red, then the last colour.
+    QCOMPARE(run(1, 1.5, { { "reverse", 1 } }).first(), cols.at(5));
+    // Back and Forth: 0 1 2 3 4 5 4 3 ...
+    const QList<int> bounce = { 0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 1 };
+    for (int s = 0; s < bounce.size(); ++s)
+        QCOMPARE(run(1, s + 0.5, { { "order", 1 } }).first(), cols.at(bounce.at(s)));
+    // Shuffle: every colour once a round, never the same twice running.
+    QColor last;
+    for (int round = 0; round < 20; ++round)
+    {
+        QSet<QRgb> seen;
+        for (int s = 0; s < 6; ++s)
+        {
+            const QColor c = run(1, round * 6 + s + 0.5, { { "order", 2 } }).first();
+            QVERIFY2(c != last, qPrintable(QString("round %1 step %2 repeats %3").arg(round).arg(s).arg(c.name())));
+            last = c;
+            seen.insert(c.rgb());
+        }
+        QCOMPARE(seen.size(), 6);
     }
 }
 

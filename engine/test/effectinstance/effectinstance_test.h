@@ -98,6 +98,7 @@ private slots:
      *  the far layer adds veins of its own, the haze fills behind them,
      *  and Pattern 0 is each effect's own (seeded by its palette). */
     void matrixVeinsRiseWithDepthAndHaze();
+    void paletteStepsStepThroughEveryColour();
     /** Matrix Image: a GIF kept in the show as a data URI, decoded once,
      *  played at its own pace or on the beat, fitted, filled or stretched,
      *  and through a look's save and load to DMX. */

@@ -31,6 +31,7 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QShortcut>
+#include <QWindow>
 #include <QTabWidget>
 #include <QBuffer>
 #include <QFile>
@@ -2034,23 +2035,37 @@ void CueRunner_Test::aHeldSpaceIsOneGo()
     QVERIFY(space != nullptr);
     QVERIFY(!space->autoRepeat());
 
-    // In the cue box, Space is GO; its repeats are not.
+    // In the cue box, Space is no GO (the owner, 2026-12-22), nor are its
+    // repeats, and no space is typed.
     QLineEdit *box = runner.loadCueEdit();
     QVERIFY(box != nullptr);
     box->setFocus();
     QTest::keyClick(box, Qt::Key_Space);
-    settle();
-    QCOMPARE(ch->currentStepIndex(), 0);
     for (int i = 0; i < 3; ++i)
     {
         QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true);
         QApplication::sendEvent(box, &repeat);
     }
     settle();
-    QCOMPARE(ch->currentStepIndex(), 0);
+    QCOMPARE(ch->currentStepIndex(), -1);
     QVERIFY(box->text().isEmpty());         // and no spaces typed into the box
+
+    // On the list, Space held down (a press, the system's repeats, a
+    // release, through the window as a keyboard sends them) is one GO.
+    QTreeWidget *tree = runner.cueTree();
+    QVERIFY(tree != nullptr);
+    tree->setFocus();
+    QWindow *win = runner.windowHandle();
+    QVERIFY(win != nullptr);
+    QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    for (int i = 0; i < 3; ++i)
+        QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true, 1);
+    QTest::simulateEvent(win, false, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
     // Let go and press again: the next cue.
-    QTest::keyClick(box, Qt::Key_Space);
+    QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    QTest::simulateEvent(win, false, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
     runner.stop();
@@ -2139,14 +2154,19 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     // Typing again: the hint is back.
     QTest::keyClicks(box, "3");
     QCOMPARE(box->placeholderText(), QString("Cue #"));
-    // Esc clears; Space in the box is still GO.
+    // Esc clears; Space in the box is no GO (the owner, 2026-12-22): the
+    // cue loaded stays on standby, nothing plays.
     QTest::keyClick(box, Qt::Key_Escape);
     QVERIFY(box->text().isEmpty());
     box->setFocus();
+    const int stepBefore = ch->currentStepIndex();
+    const int subBefore = ch->currentSubCueIndex();
     QTest::keyClick(box, Qt::Key_Space);
     settle();
-    QCOMPARE(ch->currentStepIndex(), 1);
-    QCOMPARE(ch->currentSubCueIndex(), 1);
+    QCOMPARE(ch->currentStepIndex(), stepBefore);
+    QCOMPARE(ch->currentSubCueIndex(), subBefore);
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    QVERIFY(box->text().isEmpty());
 
     // Back in Design a click loads at once, as before.
     m_doc->setMode(Doc::Design);

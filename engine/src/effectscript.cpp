@@ -389,6 +389,7 @@ bool EffectScript::parseMeta()
                         def.activeWhen << c;
                 }
             }
+            def.tune = item.property("tune").toBool();
             if (!def.name.isEmpty())
                 m_params.append(def);
         }

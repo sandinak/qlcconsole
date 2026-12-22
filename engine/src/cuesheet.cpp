@@ -108,15 +108,17 @@ QString csvOf(const QList<QStringList> &table)
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
+/* The headings and the song rows are light in every theme, so their text is
+   black: the dialog's own text colour is light in the dark theme. */
 const char *kStyle =
     "<style>"
     "body { font-family: sans-serif; font-size: 8pt; }"
     "h1 { font-size: 14pt; } h2 { font-size: 11pt; margin-top: 12px; }"
     "h3 { font-size: 9pt; margin-top: 8px; margin-bottom: 2px; }"
-    "th { background: #ddd; text-align: left; }"
+    "th { background: #ddd; color: #000; text-align: left; }"
     "table { border-collapse: collapse; }"
     "td, th { padding: 2px 4px; border: 1px solid #999; }"
-    "td.song { background: #eee; font-weight: bold; }"
+    "td.song { background: #eee; color: #000; font-weight: bold; }"
     "span.tracked { color: #888; }"
     "</style>";
 

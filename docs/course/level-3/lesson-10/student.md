@@ -63,7 +63,7 @@ page of the wizard.
 9. **Virtual Console** tab: the frame **Eos subs**, with **Sub 1 Work**.
 10. **File → Save As** → `Lesson3-10-yourname.qlcc`.
 
-**Stuck?** **Import** greyed out: click **Design**. Cyc Blue still a
+**Stuck?** **Import** greyed out: you're in Operate. Click **Operate** at the top right to go back to Design. Cyc Blue still a
 backstage circuit: Fixtures → right-click **Ch 5 Cyc Blue** → **Output
 Rules…** and untick them.
 
