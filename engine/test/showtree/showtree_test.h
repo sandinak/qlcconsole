@@ -193,6 +193,11 @@ private slots:
     void commandLine();
     void commandLineStepsBetweenColours();
     void commandLineFailsAsAWhole();
+    void commandLineDeletes();
+    void commandLineRenumbersAndMoves();
+    void commandLineSetsSeveralCues();
+    void commandLineCueNotesAndTimes();
+    void commandLineLayerGroups();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();

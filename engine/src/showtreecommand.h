@@ -92,6 +92,15 @@ class Doc;
  *   adopt "Old Scene"            Adopt as look: a scene becomes a look
  *   wb [<cue number>]           the selected cue (or layer), or that cue, in the
  *                                Workbench, docked in the tab (W3)
+ *   delete · delete 0.0.3 thru 0.0.5 · delete layer Towers   the selected layer
+ *                                (else cue), cues, or the cue's layers
+ *   renumber 0.0.3 to 0.0.5 · renumber song [from 1] [step 1]
+ *   move 0.0.3 after 0.0.7       as a drag: numbered to fit its new place
+ *   fade 3 0.0.3 thru 0.0.5      hold, track, block, cueonly, default too: the
+ *                                cues named, not the selected one
+ *   note Wait for the bow · needswork [off] [0.0.3 …]
+ *   timecode 00:01:23:10 [0.0.3] · called at 1:02.5 [0.0.3]
+ *   add USTs [to Towers] · remove USTs [from Towers]   a layer's groups
  *   dup · undo · redo
  *
  * Names are the Library's (groups, fixtures, palettes, functions), matched
