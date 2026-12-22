@@ -1798,6 +1798,13 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Skip"), QStringLiteral("1"));
             if (cue.fast && !list.looks && !list.isSubCues())
                 doc->writeAttribute(QStringLiteral("Fast"), QStringLiteral("1"));
+            if (cue.link != 0xFFFFFFFF && !list.looks && !list.isSubCues())
+            {
+                writeId(doc, QStringLiteral("Link"), cue.link);
+                if (cue.isLoop())
+                    doc->writeAttribute(QStringLiteral("Loop"), cue.loop == Cue::LoopUntilGo
+                                                                ? QStringLiteral("go") : QString::number(cue.loop));
+            }
             if (!cue.colour.isEmpty())
                 doc->writeAttribute(QStringLiteral("Colour"), cue.colour);
             if (cue.noMoveInBlack && !list.looks)
@@ -2097,6 +2104,13 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             cue.collection = readId(a, QStringLiteral("Collection"));
             cue.skip = !looks && a.value(QStringLiteral("Skip")).toString() == QLatin1String("1");
             cue.fast = !looks && !subs && a.value(QStringLiteral("Fast")).toString() == QLatin1String("1");
+            if (!looks && !subs && a.hasAttribute(QStringLiteral("Link")))
+            {
+                cue.link = readId(a, QStringLiteral("Link"));
+                const QString loop = a.value(QStringLiteral("Loop")).toString();
+                if (cue.link != 0xFFFFFFFF && !loop.isEmpty())
+                    cue.loop = loop == QLatin1String("go") ? Cue::LoopUntilGo : qBound(2, loop.toInt(), Cue::LoopMax);
+            }
             cue.colour = readColour(a);
             cue.noMoveInBlack = !looks && a.value(QStringLiteral("NoMoveInBlack")).toString() == QLatin1String("1");
             cue.spotterResume = !looks && a.value(QStringLiteral("SpotterResume")).toString() == QLatin1String("1");

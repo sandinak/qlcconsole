@@ -274,6 +274,8 @@ private slots:
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();
     void theFoldCountsWhatTheCueSets();
+    /** Link and Loop: the cue page's Then row (docs/design/CUE_LINK_LOOP.md). */
+    void cuePageThenRow();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();

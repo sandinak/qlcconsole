@@ -205,6 +205,8 @@ CueSheet CueSheet::build(Doc *doc, quint32 productionId)
             r.fadeOut = timeText(cue.fadeOut);
             r.follow = cue.hold == Function::infiniteSpeed() ? QObject::tr("GO")
                                                               : QObject::tr("auto after %1").arg(timeText(cue.hold));
+            if (cue.link != invalidId())
+                r.follow += QStringLiteral(", ") + st->cueLinkText(cue.id);
             r.note = cue.note;
             r.notes = noteLinesOf(st, cue.id);
             r.hits = joinNames(st, st->hitsAt(HitScope::Cue, cue.id));

@@ -567,6 +567,15 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
         parentWaits = !tail && !infiniteHold(parentHold);
         list->cues[p].hold = !tail ? Function::infiniteSpeed()
                              : first == 0 && firstWithGo ? 0u : advanceOf(0);
+        // Its link or loop goes on from the last of them, as its hold does.
+        const quint32 parentLink = list->cues.at(p).link;
+        const int parentLoop = list->cues.at(p).loop;
+        const bool linkMoves = tail && !taken.isEmpty();
+        if (linkMoves)
+        {
+            list->cues[p].link = invalidId();
+            list->cues[p].loop = Cue::LoopNone;
+        }
         int at = p + 1;
         quint32 before = parent;
         for (int k = 0; k < taken.count(); ++k)
@@ -575,6 +584,11 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
             c.hold = k + 1 < taken.count()
                      ? (picked.at(k + 1) == picked.at(k) + 1 ? advanceOf(k + 1) : Function::infiniteSpeed())
                      : parentHold;
+            if (linkMoves && k + 1 == taken.count())
+            {
+                c.link = parentLink;
+                c.loop = parentLoop;
+            }
             c.follow = false;
             c.wait = 0;
             c.includes.clear();
@@ -804,6 +818,11 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
                     sub.wait = parentCue.hold;
                 }
                 parentCue.hold = cue.hold;
+                if (cue.link != invalidId() && parentCue.link == invalidId() && cue.link != parentCue.id)
+                {
+                    parentCue.link = cue.link;
+                    parentCue.loop = cue.loop;
+                }
             }
             const QString pn = cueNumberAt(*L, pc);
             QString suffix = cNumber.startsWith(pn + QLatin1Char('.')) ? cNumber.mid(pn.length() + 1) : QString();

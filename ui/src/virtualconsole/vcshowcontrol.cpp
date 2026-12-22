@@ -444,7 +444,8 @@ void VCShowControl::updateSection(quint32 ms)
         {
             const bool armed = mc->isRunning();
             // Next GO = the step after the current one if armed, else cue 1.
-            const int nextIdx = armed ? mc->currentStepIndex() + 1 : 0;
+            const int nextIdx = !armed ? 0 : mc->hasLinks() ? mc->computeNextStep(mc->currentStepIndex())
+                                                          : mc->currentStepIndex() + 1;
             QString nxt = cueText(mc, nextIdx);
             QString txt = armed ? tr("▶ ARMED — %1").arg(mc->name())
                                 : tr("Manual: %1").arg(mc->name());

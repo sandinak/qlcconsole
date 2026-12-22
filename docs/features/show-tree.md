@@ -145,7 +145,7 @@ from the Library lands in the tree right beside it.
     are these cues' times, and dragging them there changes them here
     ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
-    name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, layers, cue looks), **Tracking** (mode, base,
+    name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, **Then**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
@@ -164,8 +164,8 @@ from the Library lands in the tree right beside it.
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
     session. **At the Standard level** the **Edit** tab is in the same order
-    and has the same **More Cue Settings (N) ▸** row for text colour, reuse,
-    blocking, controls here and the like; **Timing** stays its own tab.
+    and has the same **More Cue Settings (N) ▸** row for **Then**, text colour,
+    reuse, blocking, controls here and the like; **Timing** stays its own tab.
     **Advanced** keeps the page as above, every row open.
     Closed, the row's number is how many of those settings this cue has
     set (none set: no number); each one set has a **●** after its name,
@@ -1421,6 +1421,46 @@ The tree marks an auto-follow **↧ N s** in its flags column. A new cue
 takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 
+**Link: go on to another cue.** After a cue the list plays the next one,
+unless the cue's **Then** (under **Next cue plays on**; at the Student and
+Standard levels it is in **More Cue Settings**) says **Go to cue** and names
+another cue of the list. It goes there when you press GO, or by itself on
+Auto-follow. The cue it was in for (a verse cut tonight, a reprise that is
+an earlier cue) needs no copy. Typed: `link 12`, and `link off` for the next
+cue again.
+
+**Loop: play some cues again.** On the last cue of the ones to repeat, set
+**Then** to **Loop from cue**, pick the first one, and say how many times:
+
+- **until GO**: the cues go round by themselves for as long as you like,
+  and one GO, at any of them, plays the cue after the last. This is the
+  pre-show or the walk-in: set each of its cues to **Auto-follow**. A cue in
+  it that waits for GO stops it there; the row says which, and so does Show
+  Review (**CUE-19**).
+- **N times**: the cues play N times in all, then the list goes on. GO steps
+  through them as through any cues.
+
+Typed, on the last cue: `loop go`, `loop 3`; or name the cues from anywhere
+in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off` takes it away.
+The tree marks a link **→ 12** and a loop **↺ from 1 until GO** in its flags
+column, and the Run tab says which time round it is on.
+
+- **Back** goes to the cue you came from, over a link or round a loop, and
+  takes a count back with it.
+- **A jump** to a cue (a double-click, a cue number) starts a counted loop
+  from the beginning.
+- **Skipped cues.** A link to a skipped cue plays the next one after it. A
+  skipped cue's own link or loop isn't taken.
+- **Hazards.** A hazard cue inside a loop fires the first time through. When
+  the loop goes round by itself it does not fire again: nobody pressed.
+- **Deleting cues.** Delete the first or the last cue of a loop and the loop
+  closes up on the ones left. A link to a deleted cue goes to the one after
+  it. A duplicate of a cue has no link; a whole loop copied and pasted loops
+  its copies.
+- Links and loops are for a cue list's own cues, not sub-cues, and not a
+  list a timeline plays: there the clock says when.
+- An older qlcconsole opens the show and plays the list straight through.
+
 **However you get to a cue, it looks the same.** A cue shows what the list
 played from the top would show there, whether you got to it with GO, with
 **Back**, or by a jump (a double-click, show control, timecode). That goes
@@ -2414,6 +2454,8 @@ is always there and calls the same operations as the mouse.
 | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
+| `link 12` · `link off` | After the selected cue the list goes to cue 12 instead of the next one; `off`: the next one again |
+| `loop 3` · `loop go` · `loop 1 thru 5` · `loop 1 thru 5 3` · `loop off` | The cues from 1 to 5 play again: 3 times in all, or (`go`, or no number) until GO. With no cues named the loop ends at the selected cue and starts at the first of the cues that Auto-follow into it |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |

@@ -1471,6 +1471,52 @@ void CueRunner_Test::theGlanceSaysWhatIsOnStageAndOnStandby()
     settle(2);
 }
 
+/* Link and Loop (docs/design/CUE_LINK_LOOP.md): the Run tab says which time
+   round a loop is on, and what it names next is what GO plays. */
+void CueRunner_Test::aLoopSaysWhichTimeRound()
+{
+    const QList<quint32> ids = show();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setCueLink(ids[2], ids[1], 2));         // cues 1 and 2, twice
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.refresh();
+    auto go = [&]() {
+        runner.goButton()->click();
+        settle();
+        runner.refresh();
+    };
+    go();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE · loop 1 of 2"));
+    go();
+    QVERIFY2(runner.standbyName().contains("1 One"), qPrintable(runner.standbyName()));
+    go();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE · loop 2 of 2"));
+    QVERIFY2(runner.onStageName().contains("1 One"), qPrintable(runner.onStageName()));
+    QVERIFY2(runner.nowText().contains("loop 2 of 2"), qPrintable(runner.nowText()));
+    go();
+    QVERIFY2(runner.standbyName().contains("3 "), qPrintable(runner.standbyName()));
+    go();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE"));
+
+    // The row of the loop's last cue says so.
+    bool said = false;
+    QTreeWidget *tree = runner.findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        for (int c = 0; c < tree->columnCount(); ++c)
+            said = said || (*it)->text(c).contains(QStringLiteral("↺ from 1 ×2"));
+    QVERIFY(said);
+
+    QVERIFY(st->setCueLink(ids[2], ids[1], Cue::LoopUntilGo));
+    ShowControl::Request jump;
+    jump.cue = QStringLiteral("1");
+    QVERIFY(m_doc->showControl()->execute(jump));
+    settle();
+    runner.refresh();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE · loop until GO"));
+    QVERIFY2(runner.standbyName().contains("3 "), qPrintable(runner.standbyName()));
+}
+
 void CueRunner_Test::theButtonsGoInOrderOfRisk()
 {
     const QList<quint32> ids = show();

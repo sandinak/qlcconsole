@@ -3374,6 +3374,8 @@ void CueRunner::rebuildTree()
                 timing << tr("fade %1").arg(seconds(c.fadeIn));
             if (int(c.hold) >= 0)
                 timing << tr("follow %1").arg(seconds(c.hold));
+            if (c.link != invalidId())
+                timing << st->cueLinkText(c.id);
             if (list->followTimecode && c.timecode >= 0 && !c.skip)
                 timing << tr("at %1").arg(TimecodeCues::format(c.timecode, tcFps));
             if (c.timelineAction != TimelineAction::None && m_doc->timelineCues() != nullptr)
@@ -3424,6 +3426,16 @@ void CueRunner::rebuildTree()
         }
         item->setExpanded(ch->isSubGoStep(i));
     }
+}
+
+/* The loop the cue playing is in: "loop until GO", "loop 2 of 3". */
+static QString loopText(const Chaser *ch)
+{
+    Chaser::LoopState loop;
+    if (ch == nullptr || !ch->isRunning() || !ch->currentLoop(&loop))
+        return QString();
+    return loop.times == ChaserStep::LinkUntilGo ? CueRunner::tr("loop until GO")
+                                                 : CueRunner::tr("loop %1 of %2").arg(loop.pass).arg(loop.times);
 }
 
 /* A cue's label as the runner says it: "2.1 Hit", or the step's cue and
@@ -3678,6 +3690,9 @@ void CueRunner::updateStates()
         QString t = tr("▶ %1").arg(cueText(m_doc, ch, lid, cur, -1));
         if (curSub >= 0)
             t += QStringLiteral(" · ") + cueText(m_doc, ch, lid, cur, curSub);
+        const QString loop = loopText(ch);
+        if (!loop.isEmpty())
+            t += QStringLiteral(" · ") + loop;
         if (ch->isPaused())
             t += tr("  (paused)");
         else if (progress >= 0)
@@ -3744,9 +3759,11 @@ void CueRunner::updateStates()
     if (!m_upcoming.isEmpty())
     {
         QStringList up;
-        const int count = ch == nullptr ? 0 : ch->stepsCount();
-        for (int i = standby + 1; standby >= 0 && i < count && up.count() < m_upcomingCount; ++i)
+        // In the order they play: links and loops followed.
+        const QList<int> ahead = ch == nullptr || standby < 0 ? QList<int>() : ch->stepsAhead(standby);
+        for (int k = 1; k < ahead.count() && up.count() < m_upcomingCount; ++k)
         {
+            const int i = ahead.at(k);
             tint(m_upcoming.value(up.count()), st->cueOfStep(lid, i, -1), true);
             up << tr("then %1").arg(cueText(m_doc, ch, lid, i, -1));
         }
@@ -4285,6 +4302,8 @@ void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, i
             name += QStringLiteral(" · ") + cueText(m_doc, ch, listId, cur, curSub);
         if (ch->isPaused())
             caption = tr("ON STAGE · PAUSED");
+        else if (!loopText(ch).isEmpty())
+            caption = tr("ON STAGE · %1").arg(loopText(ch));
     }
     if (m_onStageName->text() != name)
     {

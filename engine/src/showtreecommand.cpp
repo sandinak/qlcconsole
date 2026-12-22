@@ -135,6 +135,17 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "The selected cue's hold: the next cue plays by itself <seconds> after this one has faded "
             "in (0 at once). hold go (or inf) waits for GO. The same as follow, for a main cue.",
             { "hold 4", "hold go" }, { "follow", "fade" });
+        add("link", "timing", "link <cue> | link off",
+            "After the selected cue the list goes on to that cue, not the next one: on the GO, or by itself when "
+            "the cue is on Auto-follow. link off goes on to the next cue again. Links and loops stay within one "
+            "cue list.",
+            { "link 12", "link off" }, { "loop", "follow" });
+        add("loop", "timing", "loop [<cue> thru <cue>] [<times> | go] | loop off",
+            "Cues that play again: from the first cue to the last, <times> times in all, then the list goes on. "
+            "go (or no number) loops until GO: the cues go round by themselves (set them to Auto-follow) and a GO "
+            "at any of them plays the cue after the last. With no cues named, the loop ends at the selected cue "
+            "and starts where it did, or at the first of the cues that Auto-follow into it.",
+            { "loop 3", "loop go", "loop 1 thru 5", "loop 1 thru 5 3", "loop off" }, { "link", "follow", "hold" });
         add("fade", "timing", "fade <seconds> | fade in <seconds> [out <seconds>] | fade out <seconds>",
             "The selected cue's fade in and fade out in seconds: fade 3 sets both, fade in 1 out 3 each.",
             { "fade 3", "fade in 1 out 3", "fade out 2" }, { "hold", "follow" });
@@ -490,7 +501,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     // `set`, the attribute words, `layer`, `undo`, `redo` and `help` are
     // not here: they mean something in Build.
     static const QStringList only {
-        "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
+        "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "link", "loop", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
@@ -2389,6 +2400,89 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                                    .arg(secs);
         }
     }
+    else if (w0 == QLatin1String("link") || w0 == QLatin1String("loop"))
+    {
+        // Link and Loop (docs/design/CUE_LINK_LOOP.md). One undo step.
+        r.word();
+        const bool loop = w0 == QLatin1String("loop");
+        const QString usage = loop ? tr("loop [<cue> thru <cue>] [<times> | go] | loop off") : tr("link <cue> | link off");
+        QStringList tokens = r.src.mid(r.i).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        r.i = int(r.src.length());
+        quint32 last = ctx.cue, first = invalidId();
+        int times = loop ? Cue::LoopUntilGo : Cue::LoopNone;
+        const bool off = tokens.count() == 1 && tokens.first().compare(QLatin1String("off"), Qt::CaseInsensitive) == 0;
+        const Cue *c = m_st->cue(ctx.cue);
+        if (list == nullptr)
+            error = tr("Select a cue first.");
+        else if (loop && tokens.count() >= 3 && tokens.at(1).compare(QLatin1String("thru"), Qt::CaseInsensitive) == 0)
+        {
+            QList<quint32> cues;
+            error = cueRange(w0, tokens.mid(0, 3).join(QLatin1Char(' ')), list, ctx, &cues);
+            if (error.isEmpty())
+            {
+                first = cues.first();
+                last = cues.last();
+            }
+            tokens = tokens.mid(3);
+        }
+        else if (c == nullptr)
+            error = tr("Select a cue first.");
+        else if (!loop && !off)
+        {
+            QList<quint32> cues;
+            if (tokens.count() != 1)
+                error = usage;
+            else
+                error = cueRange(w0, tokens.first(), list, ctx, &cues);
+            if (error.isEmpty())
+                first = cues.first();
+            tokens.clear();
+        }
+        else if (loop && !off)
+        {
+            // Where it started already, else the cues that run on into it.
+            first = c->link != invalidId() ? c->link : m_st->loopStartFor(ctx.cue);
+            if (first == invalidId())
+                error = tr("Say which cues loop (loop 1 thru 5 3): no cue runs on into this one by itself.");
+        }
+        if (error.isEmpty() && loop && !off && !tokens.isEmpty())
+        {
+            bool ok = false;
+            const int n = tokens.first().toInt(&ok);
+            if (tokens.count() > 1 || (!ok && tokens.first().compare(QLatin1String("go"), Qt::CaseInsensitive) != 0))
+                error = usage;
+            else if (ok && (n < 2 || n > Cue::LoopMax))
+                error = tr("A loop plays 2 to %1 times, or until GO.").arg(Cue::LoopMax);
+            else if (ok)
+                times = n;
+        }
+        if (error.isEmpty() && off && c != nullptr && c->link != invalidId() && c->isLoop() != loop)
+            error = loop ? tr("This cue has a link, not a loop: link off.") : tr("This cue loops: loop off.");
+        if (error.isEmpty())
+        {
+            QString why;
+            const CueList *in = m_st->listOfCue(last);
+            m_st->setCueLink(last, off ? invalidId() : first, off ? Cue::LoopNone : times, &why);
+            error = why;
+            if (error.isEmpty() && in != nullptr)
+            {
+                in = m_st->listOfCue(last);
+                const QString from = m_st->cueNumber(*in, in->indexOf(last));
+                const QString to = off ? QString() : m_st->cueNumber(*in, in->indexOf(first));
+                res.message = off ? tr("Cue %1 goes on to the next cue.").arg(from)
+                              : !loop ? tr("Cue %1 goes on to cue %2.").arg(from, to)
+                              : times == Cue::LoopUntilGo ? tr("Cues %1 to %2 loop until GO.").arg(to, from)
+                                                          : tr("Cues %1 to %2 play %3 times.").arg(to, from).arg(times);
+                QStringList waits;
+                for (quint32 id : m_st->loopCuesOnGo(last))
+                    waits << m_st->cueNumber(*in, in->indexOf(id));
+                if (!waits.isEmpty())
+                    res.message += QLatin1Char(' ') + tr("It stops at %1, which waits for GO: hold <seconds> there.")
+                                                          .arg(waits.join(QStringLiteral(", ")));
+            }
+        }
+        res.keepSelection = true;
+    }
     else if (w0 == QLatin1String("fade"))
     {
         // fade <s> | fade in <s> [out <s>] | fade out <s> [in <s>]
@@ -3552,6 +3646,22 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         if (!r.atEnd())
             return r.word(), r.atEnd();       // one word, then nothing
         *out = QStringList({ "stop", "loop" });
+        return true;
+    }
+    if (w0 == QLatin1String("link") || w0 == QLatin1String("loop"))
+    {
+        // link <cue> | off; loop [<cue> thru <cue>] [<times> | go] | off
+        r.word();
+        const bool loop = w0 == QLatin1String("loop");
+        const QStringList tokens = r.src.mid(r.i).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (tokens.isEmpty())
+            *out = (loop ? QStringList({ "go", "off" }) : QStringList({ "off" })) + cueNumbers(context);
+        else if (loop && tokens.count() == 1)
+            *out << QStringLiteral("thru");
+        else if (loop && tokens.count() == 2)
+            *out = cueNumbers(context);
+        else if (loop && tokens.count() == 3)
+            *out << QStringLiteral("go");
         return true;
     }
     if (w0 == QLatin1String("sub"))
