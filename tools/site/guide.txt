@@ -55,6 +55,7 @@ stage-targets/follow-spot | Follow spots | stage-targets.md#follow-spot-behavior
 power | Power distribution | other-improvements.md#power-distribution
 printing-the-plot | Printing the plot | plot-drawing.md
 definition-updates | Definition updates | definition-updates.md
+fixture-library | Finding fixtures online | fixture-library.md
 
 = Connect | Get the show out to the lights: universes, nodes, WLED, the web remote. | how-to/get-light-out-of-a-node
 how-to/get-light-out-of-a-node | Get light out of a node | how-to.md#get-light-out-of-a-node

@@ -101,13 +101,13 @@ static QList<Layer> renumbered(const QList<Layer> &layers, const QList<Layer> &k
    differ: each keeps its own, as saved, until they agree again (Show
    Review CUE-18 says so, and shareReusableFades() makes them one). */
 
-/** The effect fades of @a looks, by key. */
+/** The looks' own timing in @a looks (an effect's always), by key. */
 static QString fadeSig(const QList<Look> &looks)
 {
     QStringList parts;
     for (const Look &l : looks)
-        if (isEffectKey(l.key))
-            parts << QStringLiteral("%1=%2/%3").arg(l.key).arg(l.fadeIn).arg(l.fadeOut);
+        if (isEffectKey(l.key) || l.hasOwnTiming())
+            parts << QStringLiteral("%1=%2").arg(l.key, l.timingSignature());
     parts.sort();
     return parts.join(QLatin1Char(';'));
 }
@@ -120,18 +120,15 @@ static QString cueFadeSig(const Cue &c)
     return parts.join(QLatin1Char('#'));
 }
 
-/** @a to's effect looks take the fades @a from has for the same key. */
+/** @a to's looks take the timing @a from has for the same key. */
 static void keepFades(QList<Look> &to, const QList<Look> &from)
 {
     for (Look &l : to)
     {
-        if (!isEffectKey(l.key))
-            continue;
         for (const Look &f : from)
             if (f.key == l.key)
             {
-                l.fadeIn = f.fadeIn;
-                l.fadeOut = f.fadeOut;
+                l.takeTiming(f);
                 break;
             }
     }
@@ -530,6 +527,7 @@ quint32 ShowTreeController::makeCueReusable(quint32 cueId, const QString &name, 
         r.note = cc->note;
         r.fadeIn = cc->fadeIn;
         r.fadeOut = cc->fadeOut;
+        r.fadeShape = cc->fadeShape;
         r.hold = cc->hold;
         m_reusableCues << r;
         return true;
@@ -598,6 +596,7 @@ quint32 ShowTreeController::insertReusableCue(quint32 listId, int afterIndex, qu
         c.note = def.note;
         c.fadeIn = def.fadeIn;
         c.fadeOut = def.fadeOut;
+        c.fadeShape = def.fadeShape;
         c.hold = def.hold;
         c.mode = def.mode;
         c.mixOverlap = def.mixOverlap;

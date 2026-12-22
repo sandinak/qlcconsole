@@ -57,7 +57,7 @@ any of it.
 | **The footer** | Ready / Not ready, with each problem and its fix; the Grand Master, speed masters, what GO plays next | [Readiness footer](other-improvements.md#readiness-footer) |
 | **Files** | Autosave and recovery; **.qlcc** shows carry their own fixture definitions and scripts; safe saving in cloud folders; **Collect for Transfer** | [Show files](getting-started.md#show-files) |
 | **Sturdier** | Fuzzing (show files, fixture definitions, input profiles, Art-Net and RDM packets) and ASan, UBSan and ThreadSanitizer runs, with what they found fixed; malformed network packets dropped; a damaged show says so and is never saved over; a security review of web access and scripts | [Security](troubleshooting.md#security) |
-| **Measured speed** | How much one computer drives, measured: about 80 universes on a Raspberry Pi 5, 256 on a Linux i7, 768 on an Apple M4 | [Choosing a computer](getting-started.md#choosing-a-computer) |
+| **Measured speed** | How much one computer drives, measured: about 100 universes on a Raspberry Pi 5, 256 on a Linux i7, 768 on an Apple M4 (engine, test load) | [Choosing a computer](getting-started.md#choosing-a-computer) |
 | **Packaging** | Qt 6; a signed and notarized universal Mac app; Windows installer and Linux AppImage; updates that install at quit, never during a show | [Software updates](updates.md) |
 
 ## Moving over, step by step

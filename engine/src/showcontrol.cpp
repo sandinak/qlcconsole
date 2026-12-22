@@ -711,7 +711,7 @@ bool ShowControl::execute(const Request &request)
                 /* A deleted cue held until GO: the list stands on the cue
                    before it (the runner plays that one); none, it stays. */
                 const bool held = chaser->holdsRemovedStep();
-                int to = held ? from : playable(from + dir);
+                int to = held ? from : chaser->cameFrom() >= 0 ? chaser->cameFrom() : playable(from + dir);
                 if (held && to < 0)
                     return finish(true, tr("the deleted cue was the first: it stays until GO"));
                 if (to < 0 && from >= 0 && chaser->runOrder() == Function::SingleShot)

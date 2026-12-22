@@ -1000,6 +1000,10 @@ bool Function::loader(QXmlStreamReader &root, Doc* doc)
     function->setVisible(visible);
     function->setBlendMode(blendMode);
     function->setSpeedMaster(speedMaster);
+    /* Its ID before its content, so a function can see a reference to
+       itself in what it loads (a Show holding itself; ported from upstream
+       bb40718d). Doc::addFunction() sets the same ID again. */
+    function->setID(id);
     if (function->loadXML(root) == true)
     {
         if (doc->addFunction(function, id) == true)
@@ -1113,6 +1117,7 @@ void Function::postRun(MasterTimer *timer, QList<Universe *> universes)
         m_fadePriority = Universe::Auto;
         // ...and a borrowed speed master, likewise.
         m_inheritedSpeedMaster = SpeedMasters::Inherit;
+        m_inheritedFadeShape = 0;
 
         m_functionStopped.wakeAll();
     }

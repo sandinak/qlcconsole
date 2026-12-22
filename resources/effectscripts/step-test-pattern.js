@@ -24,6 +24,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Step Test Pattern";
     effect.description = "Diagnostic: each step's strips counted, numbered and named; a dot on the tops";
+    effect.tab         = "Tests";
     effect.author      = "qlcconsole";
     effect.fixtureTypes = ["rgb"];
     effect.notes = "For steps whose front strips are named \"<step> #<n>\" (DS1 #3) and top bars \"<step>t<n>\" (CS2t1). Strip n lights its first n LEDs white and every strip its last; from LED 10, one line per step number (DS blue, CS green, US red); the step name in the middle with a spinner beside it (once round a second: still means the output is frozen); a blue dot on the tops. If the name reads backwards, the strips count from the other end: use Mirror.";

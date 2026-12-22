@@ -60,6 +60,8 @@
 #include "controlmap.h"
 #include "groupmasters.h"
 #include "deskrecord.h"
+#include "venuecorrections.h"
+#include "programmercontroller.h"
 #include "surfacelayout.h"
 #include "surfacelamps.h"
 #include "blackoutkeyguard.h"
@@ -1343,7 +1345,8 @@ void SurfaceSim_Test::theApc64SeedsItsDefaults()
 void SurfaceSim_Test::aProfileIsChosenByTheDevice()
 {
     for (const char *f : { "Akai-APC40-mkII.qxi", "Akai-APC40.qxi", "Akai-APC64.qxi", "Akai-APCMini-mk2.qxi",
-                           "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi" })
+                           "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi",
+                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi" })
         QVERIFY(mapProfile(m_doc, profileDir() + QLatin1String(f)) != nullptr);
     struct Row { const char *device; const char *profile; };
     const Row rows[] = {
@@ -1356,6 +1359,12 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
         { "LPD8", "Akai LPD8" },
         { "LPD8 mk2", "Akai LPD8 mk2" },                   // not the original's
         { "LPD8 MIDI 1", "Akai LPD8" },                     // Linux's port name
+        { "nanoKONTROL2 SLIDER/KNOB", "KORG nanoKONTROL2" }, // macOS's port name
+        { "nanoKONTROL2 MIDI 1", "KORG nanoKONTROL2" },      // Linux's (older kernels)
+        { "nanoKONTROL2 nanoKONTROL2 _ CTRL", "KORG nanoKONTROL2" }, // Linux's (newer kernels)
+        { "nanoKONTROL2", "KORG nanoKONTROL2" },             // Windows'
+        { "nanoKONTROL SLIDER/KNOB", "" },                  // the first nanoKONTROL: not the 2's
+        { "nanoKONTROL Studio", "" },
         { "APC64 Notes (APC64)", "" },                      // another port of the APC64
         { "USB2.0-MIDI Port 1", "" },                       // a name many boxes share
     };
@@ -1513,6 +1522,59 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
     settle();
     QCOMPARE(refused.last().first().toString(), QStringLiteral("%1: Pad 1 + Pad 7 stops.").arg(layout.shortName()));
     // K1 moving the master is the virtual bench's (theLpd8Mk2PadsReachTheirJobs): past the plug's dump window.
+}
+
+/* The KORG nanoKONTROL2 (bench 2026-12-16): before this its profile had no
+   Match, so a plugged board was never patched by itself, and its transport
+   keys had no role. Now it is found by its port's name, is a board with no
+   drawing (nothing taken by itself on a connect), and its Set Up gives Play
+   GO, Rewind Back and Slider 8 the Grand Master -- never a STOP on the bare
+   Stop key beside Play. */
+void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
+{
+    const QString name = QStringLiteral("KORG nanoKONTROL2");
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("KORG-nanoKONTROL2.qxi")) != nullptr);
+    QVERIFY(!SurfaceLayout::forProfile(name).isValid());
+    // Patched by its port's name only (macOS's): its profile follows.
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0);
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    QCOMPARE(m_doc->inputOutputMap()->inputPatch(0)->profileName(), name);
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
+
+    QStringList keys;
+    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(0))
+        keys << r.role;
+    keys.sort();
+    QCOMPARE(keys, QStringList() << QStringLiteral("back") << QStringLiteral("gm") << QStringLiteral("go"));
+    QStringList notes;
+    const QList<DeskRecord::Role> got = desk->useTypeRoles(0, QSet<quint32>(), &notes);
+    QCOMPARE(int(got.size()), 3);
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(41));           // Play
+    QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
+    QVERIFY(!desk->isSet(DeskRecord::Stop));
+    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(notes.join('\n')));
+
+    runList(m_doc);
+    QList<int> commands;
+    m_doc->showControl()->setGoGuardMs(0);
+    m_doc->showControl()->setRunHandler([&commands](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return true;
+    });
+    QVERIFY(nano.tap(QStringLiteral("Transport Play")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    QVERIFY(nano.tap(QStringLiteral("Transport Rev")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
+    // The Stop key beside Play does nothing of the desk's.
+    QVERIFY(nano.tap(QStringLiteral("Transport Stop")));
+    settle();
+    QVERIFY(!commands.contains(int(ShowControl::AllOff)));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
 void SurfaceSim_Test::theLpd8Mk2PadsArePaintedBySysEx()
@@ -2406,6 +2468,7 @@ void forgetBoard(const QString &port)
 {
     QSettings s;
     s.remove(QStringLiteral("surfaces/seen/") + port);
+    s.remove(QStringLiteral("surfaces/seenAt/") + port);
     s.remove(QStringLiteral("surfaces/lastUniverse/") + port);
     SurfaceAutoPatch::setDeclined(port, false);
 }
@@ -2467,6 +2530,277 @@ void SurfaceSim_Test::aBoardNewToThisComputerAsksBeforeItIsSetUp()
     ap->setEnabled(false);
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+/* A show is portable between desks (owner 12-21: "files are portable between
+   desks that have different configs locally"). A board kept in the show
+   that this computer has never had is the desk the show was written at's:
+   not missing here, used or not, and nothing about it is red. One that has
+   been here and is gone is missing, as before. */
+void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));          // it was live here
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+
+    // The same show opened on a desk that never had it.
+    forgetBoard(port);
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    // Used by the show (a trigger a person gave it): still another desk's, never missing.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QVERIFY(ap->isUsed(u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
+    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardElsewhere), QList<quint32>({ u }));
+    // The show's record is untouched: kept for that desk.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    bool kept = false;
+    for (const Universe::OfflinePatch &op : iom->universe(u)->offlinePatches())
+        kept = kept || (op.tag == Universe::InputPatchTag && op.uid == port);
+    QVERIFY2(kept, "the other desk's board was dropped from the show");
+
+    // Plugged in here once: from then on it is this computer's, and missing when gone.
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));      // live
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* A touring rack (owner 12-21: "several computers in the same venue ..
+   or a single computer to multiple venues, like the touring rack"): a board
+   only ever live here while one venue was applied is that venue's own, not
+   missing at another venue or at home; one seen with no venue, or at two
+   venues, goes where the computer goes and is missing anywhere. */
+void SurfaceSim_Test::aVenuesOwnBoardIsNotMissingAtAnotherVenue()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    QVERIFY(v->setActiveVenue(v->addVenue(QStringLiteral("Lincoln HS"))));
+    const QString lincoln = v->activeVenue();
+    const QString other = v->addVenue(QStringLiteral("Roosevelt MS"));
+    QVERIFY(!other.isEmpty());
+
+    // Plugged in only at Lincoln HS: Lincoln's own board.
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    QVERIFY(!SurfaceAutoPatch::travelsHere(port));
+    QVERIFY(SurfaceAutoPatch::expectedHere(port, lincoln));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);   // missing at Lincoln
+    m_doc->controlMap()->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // At another venue, and at home with none: Lincoln's, not missing.
+    QVERIFY(v->setActiveVenue(other));
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+
+    // Back at Lincoln: missing again.
+    QVERIFY(v->setActiveVenue(lincoln));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // Seen at a second venue: the rack's own board, missing everywhere.
+    SurfaceAutoPatch::markSeenHere(port, other);
+    QVERIFY(SurfaceAutoPatch::travelsHere(port));
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // A venue renamed keeps its boards.
+    forgetBoard(port);
+    SurfaceAutoPatch::markSeenHere(port, lincoln);
+    QVERIFY(v->renameVenue(lincoln, QStringLiteral("Lincoln High")));
+    QVERIFY(SurfaceAutoPatch::expectedHere(port, QStringLiteral("Lincoln High")));
+    QVERIFY(!SurfaceAutoPatch::expectedHere(port, lincoln));
+
+    QVERIFY(m_doc->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* Phase 2 (owner 12-21: "can you correlate by USB id"): a board the show
+   keeps under one system's port name is taken on another computer whose
+   system names it otherwise, by its USB vendor:product ID, else (no ID on
+   one side) by its model; its universe, and so its triggers, come with it. */
+void SurfaceSim_Test::aBoardIsKnownByItsUsbIdUnderAnotherPortName()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 7)
+        QVERIFY(iom->addUniverse());
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    const QString apc = QStringLiteral("Akai APC40 mkII");
+    QVERIFY(iom->profile(apc) != nullptr);
+
+    // Patched on a Mac: its USB ID is kept with it, in the show too.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("APC40 mkII");
+    m_stub->m_usbIds.insert(0, QStringLiteral("09e8:0028"));
+    emit m_stub->configurationChanged();
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 0, apc));
+    QCOMPARE(iom->inputPatch(2)->usbId(), QStringLiteral("09e8:0028"));
+    {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        QVERIFY(iom->universe(2)->saveXML(&w));
+        QVERIFY2(buf.data().contains("UsbId=\"09e8:0028\""), buf.data().constData());
+    }
+    // Unplugged: the kept record has it.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    m_stub->m_usbIds.clear();
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(2) == nullptr || iom->inputPatch(2)->plugin() == nullptr);
+    QString keptId;
+    for (const Universe::OfflinePatch &op : iom->universe(2)->offlinePatches())
+        if (op.tag == Universe::InputPatchTag)
+            keptId = op.usbId;
+    QCOMPARE(keptId, QStringLiteral("09e8:0028"));
+
+    // Another board with another USB ID under a similar name: not it.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)") << QStringLiteral("APC40 mkII MIDI 1");
+    m_stub->m_usbIds.insert(1, QStringLiteral("09e8:0029"));
+    emit m_stub->configurationChanged();
+    settle(50);
+    QVERIFY(iom->inputPatch(2) == nullptr || iom->inputPatch(2)->plugin() == nullptr);
+
+    // On Linux the same board is "APC40 mkII MIDI 1": its USB ID says it is the show's.
+    m_stub->m_usbIds.insert(1, QStringLiteral("09E8:0028"));
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(2) != nullptr && iom->inputPatch(2)->plugin() != nullptr);
+    QCOMPARE(iom->inputPatch(2)->inputName(), QStringLiteral("APC40 mkII MIDI 1"));
+    QCOMPARE(iom->inputPatch(2)->profileName(), apc);
+    iom->setInputPatch(2, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(2);
+
+    // An older show (no USB ID): a drawn board is known by its model.
+    Universe::OfflinePatch rec;
+    rec.tag = Universe::InputPatchTag;
+    rec.plugin = m_stub->name();
+    rec.uid = QStringLiteral("2- APC40 mkII");          // as Windows named it
+    rec.line = 3;
+    rec.profile = apc;
+    m_stub->m_usbIds.clear();
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    iom->loadPatch(4, rec);
+    QVERIFY(iom->inputPatch(4) == nullptr || iom->inputPatch(4)->plugin() == nullptr);
+    // A universe that waits for that port by its own name keeps it.
+    Universe::OfflinePatch own = rec;
+    own.uid = QStringLiteral("APC40 mkII MIDI 1");
+    iom->loadPatch(5, own);
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)") << QStringLiteral("APC40 mkII MIDI 1");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(5) != nullptr && iom->inputPatch(5)->plugin() != nullptr);
+    settle(50);
+    QVERIFY2(iom->inputPatch(4) == nullptr || iom->inputPatch(4)->plugin() == nullptr,
+             "the board another universe waits for by name was taken");
+    iom->setInputPatch(5, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(5);
+    QVERIFY(iom->retryOfflinePatches() >= 1);
+    QTRY_VERIFY(iom->inputPatch(4) != nullptr && iom->inputPatch(4)->plugin() != nullptr);
+    QCOMPARE(iom->inputPatch(4)->inputName(), QStringLiteral("APC40 mkII MIDI 1"));
+
+    iom->setInputPatch(4, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(4);
+
+    /* One board, two ports with one USB ID (dink 12-22: a Launchkey MK4's
+       MIDI Out and DAW Out, the X-Touch's INT and EXT, each pair one ID):
+       the show's port, by the profile (never its other port), then by name. */
+    Universe::OfflinePatch lk;
+    lk.tag = Universe::InputPatchTag;
+    lk.plugin = m_stub->name();
+    lk.uid = QStringLiteral("Launchkey MK4 49 DAW Out");
+    lk.line = 1;
+    lk.usbId = QStringLiteral("1235:0145");
+    m_stub->m_lineNames = QStringList() << QStringLiteral("Launchkey MK4 49 MIDI 1 Out")
+                                        << QStringLiteral("Launchkey MK4 49 DAW 2 Out");
+    m_stub->m_usbIds.clear();
+    m_stub->m_usbIds.insert(0, QStringLiteral("1235:0145"));
+    m_stub->m_usbIds.insert(1, QStringLiteral("1235:0145"));
+    QCOMPARE(iom->lineForSameBoard(m_stub, lk, 4), 1);
+    lk.uid = QStringLiteral("Launchkey MK4 49 MIDI Out");
+    QCOMPARE(iom->lineForSameBoard(m_stub, lk, 4), 0);
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    if (iom->profile(xt) != nullptr)
+    {
+        Universe::OfflinePatch x;
+        x.tag = Universe::InputPatchTag;
+        x.plugin = m_stub->name();
+        x.uid = QStringLiteral("X-Touch INT");
+        x.line = 0;
+        x.profile = xt;
+        x.usbId = QStringLiteral("1397:00b1");
+        // EXT listed first, both with the board's ID: INT is the show's.
+        m_stub->m_lineNames = QStringList() << QStringLiteral("X-TOUCH EXT") << QStringLiteral("X-TOUCH INT MIDI 1");
+        m_stub->m_usbIds.insert(0, QStringLiteral("1397:00b1"));
+        m_stub->m_usbIds.insert(1, QStringLiteral("1397:00b1"));
+        QCOMPARE(iom->lineForSameBoard(m_stub, x, 4), 1);
+    }
+    else
+        QFAIL("no X-Touch profile loaded");
+
+    // A device with no drawn board and no USB ID: only ever by its name.
+    Universe::OfflinePatch plain = rec;
+    plain.uid = QStringLiteral("Some Box");
+    plain.profile.clear();
+    m_stub->m_usbIds.clear();
+    QVERIFY(iom->lineForSameBoard(m_stub, plain, 6) < 0);
+}
+
+/* Any device live on a hardware line is one this computer has seen -- a game
+   pad, a MIDI box with no drawn layout -- not only a known board. */
+void SurfaceSim_Test::anyDevicePatchedHereIsSeenHere()
+{
+    const QString name = QStringLiteral("Some MIDI Box 7");
+    forgetBoard(name);
+    QVERIFY(!SurfaceAutoPatch::seenHere(name));
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_lineNames = QStringList() << name;
+    emit m_stub->configurationChanged();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+    QVERIFY(iom->inputPatch(0) != nullptr && iom->inputPatch(0)->plugin() != nullptr);
+    QVERIFY(SurfaceAutoPatch::seenHere(name));
+    // A protocol's line (Art-Net, OSC) is no device of a desk: not recorded.
+    const QString net = QStringLiteral("192.168.9.9");
+    forgetBoard(net);
+    iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    m_stub->m_linesAreHardware = false;
+    m_stub->m_lineNames = QStringList() << net;
+    emit m_stub->configurationChanged();
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+    QVERIFY(!SurfaceAutoPatch::seenHere(net));
+    iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    forgetBoard(name);
 }
 
 void SurfaceSim_Test::notNowAsksAgainAndNeverNeverDoes()

@@ -6,6 +6,8 @@ permalink: /class/3-1/
 nav_exclude: true
 search_exclude: true
 today: "Work out where lights fit in a universe, read the classroom show's patch, add a light and move a block with the Patch dialog, and make the patch list and labels."
+next: 3-2
+next_title: "Lesson 3.2: Fixtures and definitions"
 files: [ShowChoir-Classroom.qlcc]
 app: true
 words:
@@ -70,7 +72,7 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 
 12. **File → Save As** → `Lesson3-1-yourname.qlcc`.
 
-**Stuck?** **Add ▾** greyed out: click **Design**. Red error stays: pick the
+**Stuck?** **Add ▾** greyed out: you're in Operate. Click **Operate** at the top right to go back to Design. Red error stays: pick the
 next free address. **Apply** greyed: read the summary line.
 
 ## Seeing the channels: the DMX map
@@ -103,7 +105,7 @@ running show. The values sit on top of the show and are never saved; the
 emergency stop turns Test off too. A light set to Show only (a house light,
 say) keeps its output rules while you test it.
 
-**Stuck?** **Test** won't stay on: you are in Operate; click **Design**.
+**Stuck?** **Test** won't stay on: you're in Operate. Click **Operate** at the top right to go back to Design.
 
 ## On a Chromebook
 

@@ -73,6 +73,7 @@ private slots:
     void aGreyedFooterChipSaysItsLevelOnItsFace();
     // S: the stage beside the work at Student.
     void theStageSitsBesideTheWorkAtStudent();
+    void aShowSavedAtStudentOpensWithItsStudentPages();
     /** Stop All, GO, Back, Blackout, Blind, the Grand Master and the
      *  readiness footer stay at every level; bind() refuses them. */
     void safetyControlsAreNeverHidden();

@@ -8,6 +8,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Color Chase";
     effect.description = "A color band chases through the fixture array";
+    effect.tab         = "Color";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["rgb", "moving"];
     effect.notes = "A coloured band chases through the fixture array. The band width and speed are adjustable. Uses additive RGB on wash fixtures; maps to the nearest colour-wheel slot on moving heads. Add a background colour palette to keep out-of-band fixtures lit.";

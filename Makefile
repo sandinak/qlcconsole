@@ -13,7 +13,7 @@ SHELL := /bin/bash
 DEV_APP ?= $(HOME)/Applications/qlcconsole-dev.app
 export DEV_APP
 
-.PHONY: help test run check quick strict pool pool-status rc install-test ux-walk perf perf-record perf-history-commit translations dmg release-check beta release attach publish
+.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations dmg release-check beta release attach publish
 
 help:
 	@v=$$(cat VERSION); \
@@ -39,6 +39,9 @@ help:
 	echo "  make pool       The full gate of a committed REV (default HEAD) on whichever Mac"; \
 	echo "                  of platforms/macos/gate-hosts.conf is idle (HOST=name to pick);"; \
 	echo "                  ends with gate=N host=... qt=... rev=...  make pool-status: who's free."; \
+	echo "  make presleep   Before leaving the pool overnight: a green/red list of its Macs, network,"; \
+	echo "                  logins and runs (tools/poolwatch; docs/dev/POOL_FAILURES.md)."; \
+	echo "  make poolwatch-install  The watchdog that checks the same every 15 min, on this Mac."; \
 	echo "  make ux-walk [SHOW=a.qlcc] [UNITS=feet|mm|feet,mm] [OUT=dir] [HOSTS=brm,dink|auto] [NOLOCAL=1] [FLOWS=1]"; \
 	echo "                  The UX walker (docs/dev/UX_WALKER.md): every tab, menu, dialog and"; \
 	echo "                  right-click of real shows, offscreen, recorded and checked against"; \
@@ -48,6 +51,9 @@ help:
 	echo "                  (build-perf/) under the stress harness at fixed loads + the hot-path"; \
 	echo "                  CPU costs, against this machine's baseline in docs/perf-data/;"; \
 	echo "                  ends with perf=0 (within tolerance) or perf=1 (a regression)."; \
+	echo "  make perf-remote HOST=newaudio [REV=sha]  The same guard on another pool Mac,"; \
+	echo "                  against ITS baseline; the result comes back as"; \
+	echo "                  build-perf/guard-result-HOST.txt, which a release accepts."; \
 	echo "  make perf-history-commit  Commit docs/perf-data/history.csv (the nightly's rows merged in); never pushes."; \
 	echo "  make perf-record  Record or rebase this machine's baseline (3 runs, ~27 min);"; \
 	echo "                  commit it with the reason. HOST_CLASS=name names the machine."; \
@@ -114,6 +120,12 @@ pool:
 pool-status:
 	@platforms/macos/gate-pool.sh --status
 
+presleep:
+	@/usr/bin/python3 tools/poolwatch/poolwatch.py --presleep
+
+poolwatch-install:
+	@tools/poolwatch/install.sh
+
 # The UX walker (docs/dev/UX_WALKER.md). Opt-in, never in the gate.
 UNITS ?= feet,mm
 OUT ?= uxwalk-out
@@ -136,6 +148,10 @@ perf:
 # that one file; it never pushes.
 perf-history-commit:
 	python3 tools/perf/history.py commit $(if $(PERF_HISTORY_FROM),--from $(PERF_HISTORY_FROM))
+
+perf-remote:
+	@[ -n "$(HOST)" ] || { echo 'usage: make perf-remote HOST=newaudio [REV=sha]'; exit 1; }
+	@PERF_ARGS="$(PERF_ARGS)" platforms/macos/perf-remote.sh $(HOST) $(if $(REV),$(REV),HEAD)
 
 perf-record:
 	python3 tools/perf/guard.py --record $(if $(HOST_CLASS),--host-class $(HOST_CLASS)) $(PERF_ARGS)

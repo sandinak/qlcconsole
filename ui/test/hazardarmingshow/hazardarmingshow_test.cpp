@@ -524,8 +524,14 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
     QVERIFY(call->isVisible());
     QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · STANDBY")), qPrintable(rows->text()));
-    // The footer in a few words; the full call is its tooltip.
+    /* The footer in a few words; the full call is its tooltip. At a desktop
+       width: at 1280 px next's footer (tips, Ready light) leaves the chip
+       its short form on Linux's wider font (train/next-n, 2026-12-20). */
+    m_app->resize(1440, 900);
+    settle(60);
     QVERIFY2(chip->text().contains(QStringLiteral("Call CO2 jet: STANDBY")), qPrintable(chip->text()));
+    m_app->resize(1280, 800);
+    settle(60);
     QVERIFY2(chip->toolTip().contains(standby), qPrintable(chip->toolTip()));
     stateShown(QStringLiteral("STANDBY"));
     shots(QStringLiteral("hazard-call-standby"));

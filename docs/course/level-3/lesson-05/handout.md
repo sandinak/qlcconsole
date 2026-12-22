@@ -73,8 +73,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
      other times down the list. The Flash has none.
 
      ![The times on the Run tab](../../images/lesson-3-5/run-times.png)
-6. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**), then **GO** and **GO** again. A GO by hand still
-   plays, whatever the clock says. Click **Stop**, then **Design**.
+6. Click the mode button at the top right, which reads **Design**, to go to **Operate** (**Before the House Opens** comes up first: press **Go to Operate**), then **GO** and **GO** again. A GO by hand still
+   plays, whatever the clock says. Then press **Stop** twice (the second time it reads **Press Again**), then click **Operate** at the top right to go back to **Design**.
 7. **File ▸ Show Settings…**: find **Allow GO from the phone Run page**.
    Leave it off. Read its tooltip.
 8. **File ▸ Save As** → `Lesson3-5-yourname.qlcc`.

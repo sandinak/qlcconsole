@@ -111,6 +111,10 @@ private slots:
     /** Bench 9.2: a board's unplugged chip is for boards the show uses. */
     void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
     void aBoardNewToThisComputerAsksBeforeItIsSetUp();
+    void anotherDesksBoardIsNotMissingHere();
+    void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
+    void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
+    void anyDevicePatchedHereIsSeenHere();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:
@@ -122,6 +126,7 @@ private slots:
      *  all 8 pads, each in its job's colour, coalesced; its init paints
      *  them as the app has them. The original LPD8 is sent notes only. */
     void theLpd8Mk2PadsArePaintedBySysEx();
+    void theNanoKontrol2IsFoundAndOffersItsRoles();
     /** A user's copy of a surface profile older than the built-in one (a
      *  legacy link) is not used, and the panel says so; a good copy is. */
     void anOlderCopyOfASurfaceProfileIsNotUsed();

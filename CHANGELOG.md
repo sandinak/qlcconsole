@@ -13,7 +13,22 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Added
+- **0.7: Link and Loop: a cue can go on to another cue, or play some cues again** (console parity G4, his OK 2026-12-21; docs/design/CUE_LINK_LOOP.md): under **Next cue plays on** a cue has **Then**: *Next cue*, **Go to cue** (a link, as an Eos cue's Link) or **Loop from cue**, the cues from there to this one **N times** or **until GO**. A pre-show loop goes round by itself on Auto-follow, and one GO at any of its cues starts the show. Typed: `link 12`, `loop 3`, `loop 1 thru 5`, `loop off`. Back returns to the cue a link came from; the tree marks **→ 12** and **↺ from 1 until GO**, and the Run tab says which time round it is. A hazard in a loop fires the first time through only. Show Review's **CUE-19** names a cue that stops a loop by waiting for GO. The Eos import brings a cue's Link. Folded in **More Cue Settings** at Student and Standard. An older build plays the list straight through
+- **0.7: fade curves, and a delay for one look** (console parity G3, his yes 2026-12-21; docs/design/PLAYBACK_TIMING_DESIGN.md P2): a cue's **Fade curve** (Straight, Smooth, Ease in, Ease out) shapes its fade in and out; it is under **More Cue Settings** at Standard. Any look's row, not only an effect's, has **⋯ ▸ Fade In / Out**: With the Cue's Fades, At Once, **Own Times…**, **Delay…** (how long it waits after GO: the light, then the colour) and **Fade Curve ▸**; the row says what is set, it stays when the palette is changed and tracks with the look. In Build, a look's **More Fade Settings** has the delay and the curve. Typed: `curve smooth`, `Towers colour Blue fade 4 delay 2 curve smooth`, `Towers colour delay 0`. Every existing show fades straight with no delay, as before, and saves the same file. Help: show-tree.md "Fade curves and delays", build.md. `FadeChannel_Test::aCurveShapesTheFadeAndLandsOnItsLevel`, `GenericFader_Test::aFadeOutFollowsItsCurve`, `Scene_Test::aLookWaitsThenFadesOnItsCurve`, `EffectInstance_Test::anEffectWaitsThenComesInOnItsCurve`, `ShowTree_Test::aLookHasItsOwnDelayAndCurve`, `OperationRegistry_Test::lookTimingByWords`, `ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu`, `LookEditor_Test::fadeSettingsAreBehindTheirFold`.
+- **0.7: Step Between, a chase through colour palettes** (console parity G2, the depth plan): select two or more colour palettes in the Library ▸ right-click **Step Between**, and the layer selected in the tree steps through them in order, a second each, each light a step on from the next (a new **Palette Steps** effect, any number of colours). Dropping a second colour on a layer that has one offers **Step between Red and Blue?** in the hint. Typed: `Towers step Red Blue Amber [fade | wave] [time 2] [spread 0]`. On the layer page the effect shows **How** (Step, Fade, Wave), **Step Time** and **Spread**; **Fade**, **Order** (As Placed, Back and Forth, Shuffle) and **Direction** wait under **More Effect Settings (N) ▸** at Student and Standard (open at Advanced), the first use of the fold for effects: an effect script marks such a setting `tune: true`. Help: effects.md "Step Between". `EffectInstance_Test::paletteStepsStepThroughEveryColour`, `ShowTree_Test::commandLineStepsBetweenColours`, `ShowTreeView_Test::stepBetweenFromTheLibraryAndTheDropOffer`.
+- **0.7: seven more things to type in the Show Tree** (his ask 2026-12-21, after song rename: "start an agent for any similar gaps"): `delete` (the selected layer or cue, `delete 3 thru 5`, `delete layer Towers`), `renumber 3 to 5` and `move 3 after 7`, `fade 3 2 thru 6` (and `hold`, `track`, `block`, `cueonly`, `default` with cues named after them), `note Wait for the bow` and `needswork`, `add USTs to Towers` and `remove USTs from Towers` for a layer's groups, `renumber song`, and `timecode 00:01:23:10` and `called at 1:02.5`. Each is one undo step and does what the mouse does; Tab completes them and `help` has examples. Help: show-tree.md "The command line".
+- **0.7: rename a song by typing, and names without quotes** (his asks 2026-12-21: "how does one rename a song?", "quotes should be optional unless needed"): in the Show Tree's command line `section rename New name` renames the song selected (its row, or a cue in it) and `section Old rename New` any song of the list; `list … rename …` does the same for a cue list, `cue 2 rename …` for a cue, and `rename …` (or `name …`) for whatever is selected. Names with spaces need no quotes in any command (`cue + Big chorus block`, `sub Slow sweep follow 0.5`, `hit Side slam in Stings`, `palette colour Amber 2 #ffb000`, `set Side towers SL SR`); where the words could be more than a name (`cue 2 dup`, `hit Cut in the dark`) nothing runs and the line says what to type in quotes. Lines typed with quotes do what they did.
+- **0.7: a show moves between desks without warnings** (his ask, 2026-12-21: "files are portable between desks that have different configs locally"): a board, game controller or MIDI device kept in the show that this computer has never had is the other desk's, not missing here: no *not connected* notice, no footer entry, no red surfaces chip, whatever the show gives it. **Control ▸ Control Surfaces… ▸ Boards** lists it as *Not plugged in here* and Connections ▸ Devices says *another desk's or venue's — not used here, kept for it*; the show keeps its patch unchanged for that desk. Once it has been connected here it is missing when it is gone, as before. A touring computer: a board it has only had while one venue was applied is that venue's own, missing there and not at another venue or with none; one it has had with no venue or at two venues goes everywhere with it. Which devices a computer has had, and at which venues, is kept in its settings. And a board is known by its USB vendor and product ID (saved with its patch), so on a computer whose system names its port otherwise (macOS *APC40 mkII*, Linux *APC40 mkII MIDI 1*, Windows *2- APC40 mkII*) it takes the universe the show kept for it, triggers and all; with no USB ID on one side, a drawn board by its model. Help: control-surfaces.md "Unplugged boards", connections.md "Controllers and MIDI devices coming and going". `SurfaceSim_Test::anotherDesksBoardIsNotMissingHere`, `::anyDevicePatchedHereIsSeenHere`, `::aVenuesOwnBoardIsNotMissingAtAnotherVenue`, `::aBoardIsKnownByItsUsbIdUnderAnotherPortName`, `Midi_Test::usbIdText`, `InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid`.
+- **0.7: gels and whites by temperature** (console parity G1, his yes 2026-12-21): the colour page's new **Gel or K** field takes a gel number or a white (`L201`, `Lee 201`, `R80`, `G480`, `E201`, `3200K`), and **Swatch Book…** shows Lee, Rosco, GAM and Rosco E-Colour+ (about 950 gels, from the MIT `lighting_filters` dataset) and whites from 2700 K to 6500 K. The look is named after the gel and remembers it; each light makes it with its own LEDs (an RGBA par's amber for 3200 K, an RGBW par's white for daylight, lime, cyan and indigo where a head has them), as bright as it can. On the Show Tree command line: `Specials colour L201`, `Front colour 3200K`. A look without a gel plays as before. Help: build.md "Gels and whites by temperature", show-tree.md. `ColourMatch_Test` (13), `ShowTree_Test::colourGelsAndWhitesTypedByNumber`.
+- **0.7: Test orientation aims level at centre stage** (his ask 2026-12-21: "we have 90 to audience .. we need also 90 to center stage so we can set rotation authoritatively"): Fixture Properties ▸ Aim & Beam ▸ Calibrate ▸ **Test orientation** has **Aim at centre stage (level)** beside **Aim at 0° (stage front)**: the head goes level, at its own height, toward the middle of the stage, through the same solver as an Aim look. A second bearing, so a facing or pan invert that only looks right downstage shows up. Help: lighting-studio.md "Testing which way it points". `Monitor_Test::testOrientationAimsLevelAtCentreStage`.
+- **0.7: Operate leaves you on the tab you are on** (his ask 2026-12-22: "not sure why we should change at all"): switching to Operate or Rehearsal went to the Run tab from every tab but the Virtual Console and the Timeline; now no tab changes. After a crash, where only the Run tab offers the cue the show was on, another tab in front gets a line above the tabs with **Go to Run**. `AppViews_Test::operateStaysOnTheTabInFront`, `Autosave_Test::afterACrashOperatePointsToTheRunTab`.
+- **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+- **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+- **0.7: Mirror Ball, a new effect** (his ask 2026-12-20): the set shows what a turning mirror ball would throw onto it. Spots sweep across the step faces and risers, the fences, the tower bars and the washes as one picture, each light (each pixel) lit by where it really stands in the plan and how high it is. The look's first colour is the spots, its second the background, its third a second spot colour; white on deep blue with none. Settings: Ball At (In Front, Overhead, Upstage), Direction (Stage Left, Stage Right, Up, Down), Speed (turns a minute), Spot Size, Spots, Softness, Twinkle, Background, Spot Colours (One, Two, Rainbow), Seed. Effect scripts with `effect.floorPlace` now also get each head's height (`floorZ`, and `z0`/`z1` in `_floorBox`). Help: effects.md "Mirror Ball". `SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns`, `::mirrorBallLightsTheRigWhereItStands`, and the step bars' tick cost.
+- **0.7: four concert effects, and the effect browser's tabs by what an effect does** (his ask 2026-12-20, from a survey of 2025 tours, picked for the rig he has): **Matrix Zips** (Pixels): strobe flashes zip along the pixels and die away in a tail, or the whole run hits and fades, with a white core over the look's colour like a hybrid strobe. **Beam Shapes** (Movement): a line of beams, each arm of a two-arm light its own, makes a curtain, fan, tent, cross, scissors or wave in the air, and snaps between two on the beat. **Laser Pattern Chase** (Lasers): steps lasers through their own patterns on the beat; only the pattern channel is written, the hazard hold still applies (new `pattern` answer key and `"laser"` fixture type for scripts). **Step Climb** (Pixels): light climbs the steps a row at a time and drops back. The browser's tabs are now Color, Intensity, Pixels, Movement, Beam, Spread, Nature, Sound & MIDI, Lasers, RGB Matrix (the library in a tab of its own, out of Dimmer), Other and Tests (the test patterns, last), then WLED; an effect script can name its own with `effect.tab`. Help: effects.md, build.md "The effect browser". `EffectInstance_Test::matrixZipsRunAlongAndFade`, `::beamShapesOpenCloseAndMorph`, `::laserPatternChaseStepsThePatterns`, `::stepClimbClimbsTheSteps`, `::browserFilesEffectsByWhatTheyDo`.
 - **0.7: hold updates for a show** (his ask, 2026-12-19: no updates during the lockout while the show is finalised and run): Settings → General → Software Update → **Hold updates for a show, from** *date* **to** *date*. Between the dates (both included) qlcconsole looks for no update at launch or at night, downloads none (**Install** and **Install updates automatically** included) and installs none, one downloaded before the hold included, at quit or by **Restart and Install**; the footer chip says *Update X held until …* and Software Update says until when. Help → Check for Updates… still shows what is out. Per computer. Help: updates.md "Hold updates for a show". `Updates_Test::showHoldStopsChecksDownloadsAndInstalls`.
+- **0.7: heights from the stage deck, and house floors below it** (his ask 2026-12-19: "we measure from stage to rig, I don't want index 0 below that"; docs/design/HOUSE_FLOORS.md): 0 is the stage deck, as trims are measured. **Add ▸ Add Scenery ▸ House Floor…** draws a floor of the house that is not at the deck's height: a **flat floor**, a **raked floor** (a height at the front and the back) or a **pit**, each at its height from the deck (negative below it). Risers, people and marks in the house stand on its floor; beams past the stage edge land on it or on the face of the stage, in the Studio, the Rig Overview, a laser's scan window and Show Review; Set Mounting Height, a target's Z and a truss's height go below 0 as far as the lowest house floor. Show Review's audience check (PWR-09, PWR-10) takes the house floors as where the audience is (eyes under 10 ft (3 m) above the floor there). A show without one is unchanged. Help: lighting-studio.md "The house: floors below the stage deck". `MonitorProperties_Test::houseAreaFloorsAndStacking`, `::houseAreasRoundTrip`, `::platformsAndTargetsStandOnTheHouseFloor`, `::groundRayHitFindsDeckHouseAndWalls`, `ShowReview_Test::pwr09UsesTheHouseFloors`, `Monitor_Test::houseFloorsAreOnThePlot`.
+- **0.7: Matrix Veins, a new matrix effect** (his ask 2026-12-19, from the crackling pink veins on a rock show's video walls): veins of lightning rise slowly up the pixels, a near layer of big bright veins with white-hot cores over a far layer of smaller, dimmer ones that rise more slowly, so the picture has depth; both sway as they climb, and the near veins come and go in stretches. The look's first colour is the near veins, its second the haze behind them, its third the far veins; hot pink on red with none. Settings: Speed (minus runs them the other way), Direction (up, down, left, right, up on a slant), Pattern (0, the default, gives each look's effect veins of its own, so no two uses look alike; 1–999 picks a pattern, the same number the same veins), Size, Width, Sway, Far veins, Haze, and the matrix effects' Scope and white settings. Effect scripts get `_seed`, their palette's id, for a pattern of their own. Help: effects.md "Matrix effects". `EffectInstance_Test::matrixVeinsRiseWithDepthAndHaze`, and the matrix effect checks (boxes and modes, repeatable, the look's colours, speed, stagger, time on eight boxes).
 - **0.7: Rehearsal mode, between Design and Operate** (docs/design/REHEARSAL_MODE.md B, his pick 2026-12-15): the show runs for real as in Operate (the cue lists own the stage, boards, pads and the phone are live, the patch and setup stay locked) with the show's content open: the Show Tree and the Workbench preview what you pick as Design does, Stop List takes one press, a double-click on the Run tab goes to that cue, leaving needs no PIN and Before the House Opens is not offered. The mode button's **▾** has Design, Rehearsal and Operate (**Ctrl+Alt+F12**); the Run tab's chip says **REHEARSAL** in its own colour. **N** on the Run tab writes a note on the live cue. Each list's run is kept, and **Keep Timing** makes it the list's calling times. Help: getting-started.md "Rehearsal mode". `Rehearse_Test::rehearsalModeIsOperateUnlocked`, `::rehearsalModeEndsAScoredRehearsal`, `::aRunInRehearsalModeBecomesTheTiming`.
 - **0.7: Rehearse a cue list from the Run tab or the Show Tree** (REHEARSAL_MODE.md A): **Rehearse…** on the Run tab (or a list's right-click in the Show Tree) calls the list's cues on its own clock, with a 3-second count-in, at the times kept from a Rehearsal-mode run, typed in the cue's new **Called at** (Timing tab), or else its timecode; skipped and auto-follow cues are not called. Scored, held and reported as on the Shows tab. Help: shows.md "Rehearse a cue list". `Rehearse_Test::aListIsCalledFromItsOwnTiming`, `::aListRunsOnItsOwnClock`, `::aListSaysWhyItCannotStart`, `ShowTree_Test::calledAtRoundTripsInXml`.
 - **0.7: Rehearse a list on the rig, and the notes from this rehearsal** (REHEARSAL_MODE.md): in Rehearsal mode the Rehearse start box has **Run on the rig** (ticked): each GO is scored and goes out for real, output and show control out not held, hazards still parked. After Rehearsal mode, **All Notes…** offers **This rehearsal**, the notes written while it ran, and the Run tab says how many. Help: shows.md "Rehearse a cue list", getting-started.md "Rehearsal mode". `Rehearse_Test::aListRunsOnTheRigInRehearsalMode`, `ShowNotes_Test::theNotesListFiltersToThisRehearsal`.
@@ -35,12 +50,14 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A board key can be the Design / Operate switch** (his bench XT25: "should there be a board switch for this?"): on a board's map pick a key ▸ **Design / Operate**. In Design a press goes to Operate (with the mode button's own checks); in Operate it takes Shift + the key, as the board's mode keys do, and the screen asks before it leaves. Lit while in Operate. Optional: no key has it until you give it one. `DeskJobs_Test::aDesignOperateKeyTakesShiftToLeaveOperate`.
 - **0.7: tips, once, in Design, with an off switch** (his ask, 2026-12-18; plan: docs/design/TIPS.md): a tip chip at the left of the footer says a faster way to do what you just did, once, with **Show Me**, **Got It** and **⋯** (Don't Show This Tip, Turn Off Tips). Never in Operate, while a cue list runs or in a rehearsal; a tip on screen goes the moment Operate starts. **View ▸ Tips** and **Settings ▸ General ▸ Tips** are the same switch; Settings adds **Show Tips Again** (also asks again about a declined board, Never for This Show and Don't ask again for this show) and **All Tips…**. Tips follow the level; a Teaching show's **Tips for students** (Show Settings, instructor) turns them on for its students. Six tips to start: a game pad aims faster, Build's intro (the "Building a look" dialog no longer opens by itself on a first run), undo after a delete, F1, a cue's right-click menu, Shift-click a tab. Help: getting-started.md "Tips", teaching.md; UX-85. `Tips_Test`.
 - **0.7: label strips for a board's printed key names, and an offer to print them on first connect**: Print Key Labels on tape makes a strip over a row of names printed beside the keys (the X-Touch's F1 to F8 and MIDI to USER rows), only where the jobs differ from the names, a cell a key at the board's spacing, 180 dpi for a Brother P-touch; the rows come from the board's file (`keys.json` *strips*). The first time such a board is set up on a computer a non-modal window offers to print them (Not Now, Don't Ask Again). Help: control-surfaces.md "Print Key Labels". `KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer`, `::noStripWhereTheNamesFit`, `::aMeasuredSpacingWins`, `::aStripPrintsAtTheTapesSize`, `SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce`.
+- **0.7: Search online for fixtures from the QLC+ fixture library and the Open Fixture Library** (his pick, 2026-12-16): Add Fixture's **Search online** box lists, under **Online**, fixtures this computer doesn't have; picking one downloads it, checks it (its checksum against the index, it loads, it is the fixture listed) and adds it to the Fixtures folder, and the show keeps a copy as for any definition. The index is built nightly from both libraries by `tools/fixture-index.py` (schema, every mode's channels defined, QLC+'s fixtures-tool, duplicates) and published to the `fixture-library` branch. Off by default; the list is kept a day for venues with no network. Help: fixture-library.md. `FixtureIndex_Test`, `AddFixture_Test::searchOnlineFindsInstallsAndSelectsAFixture`, `::searchOnlineRefusesAFileThatIsNotTheListedOne`.
 - **0.7: the Run tab reads at a glance, with one ready light and the way back after a Stop** (UX review, 2026-12-15): ON STAGE and STANDBY panes over the list with the cue in large type, its fade and note; the live row filled, the standby row outlined, an Operate pick dashed; buttons in order of risk (Back, Pause | GO with *Space* on it | Sub GO / Sub Back only with sub-cues | Stop List far right); the tab's own STOP ALL and Blackout; Space is GO anywhere in the window in Operate. One ready light, **◉ READY / ▲ CHECK n / ✕ STAGE AT RISK**, in the header and the footer chip, from Before the House Opens; a drop in Operate pulses and is said once. After a Stop, Stop All, Back or blackout in Operate one line says what happened and when, with **Load … as Standby** (never plays) or **Blackout Off**. Help: show-tree.md "The Run tab". `CueRunner_Test::theGlanceSaysWhatIsOnStageAndOnStandby`, `::theButtonsGoInOrderOfRisk`, `::theRunTabHasItsOwnStopAllAndBlackout`, `::aStopInOperateOffersTheCueBack`, `::aBackInOperateOffersTheCueItLeft`, `::aBlackoutSaysSoUntilItIsLetGo`, `::designHasNoRecoveryStrip`, `StateColours_Test::theVerdictIsTheWorstLine`, `::aDropInOperatePulsesAndSaysItOnce`, `AppViews_Test::theReadinessChipIsGreyWithNoOutputs`.
 - **0.7: the Show Tree shows what each cue looks like, which cue is live, and takes "a touch warmer"** (UX review, 2026-12-15): a **Looks** column (swatch and name, level, position; tracked rows grey), a green bar and ▶ on the live cue with auto-reveal, and a value strip from a Looks chip: Cooler / Warmer, Paler / Deeper, −5% / +5%, applied to **This cue only**, **From here on** or a shared palette **Everywhere** (never by default). Absolute one-offs, one undo step each: no relative layers. Help: show-tree.md "What each cue looks like". `ShowTreeView_Test::theLooksColumnShowsEachLayersLooks`, `::lookChipsFoldFromTheRight`, `::theLiveCueHasABar`, `::theValuePopoverNudgesThisCueOnly`, `::theValuePopoverChangesASharedPaletteEverywhere`, `StateColours_Test::warmerAndCoolerMoveAlongTheBlackBodyLine`, `::palerAndDeeperKeepTheHue`, `::levelsStayInRange`.
 - **0.7: one context bar on the cue page, and Screens only** (UX review, 2026-12-15): EDITING (green / blue / amber), the cue whole, what it is, Focus, ⓘ, PREVIEW On stage | Screens only, Play, Solo; a STAGE line only while the stage shows another cue. Screens only previews a picked cue in the rig views and leaves the stage alone. `ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage`, `::screensOnlyKeepsTheStage`.
 - **0.7: where Design previews is a setting, and can follow the run**: Settings → General → Show Tree → **Preview in Design**: On stage (default), Screens only, or **Screens only while a list runs** (Screens only while any cue list runs for real, On stage when none does; a click on the cue page's switch holds until the next start or stop). Help: show-tree.md (one context bar). `ShowTreeView_Test::previewInDesignIsASettingThatCanFollowTheRun`.
 - **0.7: the stage beside the work at Student** (UX review, 2026-12-15): the Rig Overview's live picture beside the Run tab's list and under the Show Tree's cue page, with View, Fit, Rig Overview ⇱, a LIVE chip and an amber strip when Blackout keeps the lights off it. Only at Student. Help: show-tree.md "The Run tab". `Levels_Test::theStageSitsBesideTheWorkAtStudent`.
 - **0.7: the Student cue page** (UX review Redesign B, 2026-12-15): at Student the cue page's Edit tab is the cue's name, its Layers (drop box in reach) and cue looks, then its fades and Next cue plays on; text colour, reuse, blocking and the Timing tab's rows sit behind one closed **More Cue Settings (N) ▸** row, and the tabs read Edit · Tracking · Notes. Standard keeps the page as it was. Help: show-tree.md (the cue page). `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`.
+- **Tests: the 12-20 X-Touch bench steps are walked press by press on a simulated board** (ui/test/xbwalk, macOS): a screenshot and the board's state after every press, and the places the app and the steps differ listed.
 
 ### Changed
 - **Show Tree picks and undo are faster on a long show** (overnight perf checks, CoupDeGras-0.2, 2026-12-18): a pick worked out every look of every earlier cue to hold the stage machinery, and did it twice (the pick, then its preview); it now works out only the machinery's own scenes, once. The cue page, Show Review and the hazard pages ask about the hazards the same way. An undo, redo or any edit rebuilt the tree resolving the whole list again for each cue row's tooltip, opened every row one at a time, and the cue page checked for focus calls by resolving every list of the show: each list is now resolved once per rebuild and page, only rows to be open are opened, and the focus check stops at the first aimed light. On a made-up 200-cue show an undo went from 2.2 s to about 0.15 s. The tree is now patched rather than cleared and filled again: rows that stay keep their place, open state and selection, and only rows on screen that changed are drawn again. `TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue`, `ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce`, `::aRebuildResolvesEachListOnce`, `ShowTreeView_Test::anEditPatchesTheRowsItChanged`, `FocusCalls_Test::callsComeFromTheShowsTargets`, `::withNothingToBuildFromItSaysWhy`.
@@ -60,6 +77,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The follow spot lights the floor under its subject** (his ask, 2026-12-13): put the step bars or the uplights in the follow spot's look and set the Followspot effect's **Floor Lights** to **Within Radius** (every floor light near the subject, a step bar cell by cell, full within the **Floor Radius**, 18 in by default, and out by twice it) or **Nearest** (only the nearest, handed on as they walk); **Floor Fade** eases each one up and down. It scales what the scene gives those lights, so their colour stays the look's; Off, the default, leaves every older show as it was. A floor light is one that cannot point, on a riser, a step, a deck or the floor ([stage-targets.md](docs/features/stage-targets.md#floor-lights-under-the-subject)).
 - **Pad Run, MIDI Show Control in and MIDI timecode in work on Windows** (board Q257, for the Windows classroom): the Windows MIDI input now receives SysEx, so QLab's MSC GO and MTC full frames arrive (before, none ever did); an Xbox pad is read through XInput, so LT and RT are two axes (winmm put both on one, so pulled together they cancelled and the emergency stop LB + RB + LT + RT could not be made on Windows) and the D-pad and Xbox button are read; a DualShock 4 or DualSense is read into the same layout as on a Mac; a pad plugged in or switched on while the app runs is found without the app's hotplug setting. The refusal *Running the show from a controller is macOS/Linux for now.* is gone; the one switch stays (*… turned off on this computer.*). Help: show-control.md. `GamepadLayout_Test::windowsXInputState`, `::windowsPlayStationJoystick`, `PadRunRules_Test::theRealPlatformArmsOrRefusesAndAlwaysStops`. Needs the Windows bench before a beta (docs/dev/WINDOWS_CLASSROOM.md).
 - **OLA nodes are checked against what the show sends them** (the owner's ask, 2026-12-15: "check config against needs"; read only, `next`/0.7): a universe sent by address (Art-Net to a node's IP, or sACN unicast) to a computer running OLA (olad) has the node's patch read from its web page (port 9090) and compared: an input there must listen for exactly that Art-Net net:subnet:universe or sACN universe, and its OLA universe must have an output. What doesn't match is in the footer (**N universe(s) not taken by their OLA node**, with **Open OLA Page**), on the universe's Output in Connections (red, ⚠) and under the connection's settings as an address or universe is typed ("Nothing on OLA at 172.18.2.218 listens for Art-Net 0:0:5 (it listens for Art-Net 0:0:2, 0:0:3)"), which also says where it goes when it's right and when another source merges into the same OLA universe. Nothing is written to the node; broadcast and multicast name no node and aren't checked. Help: connections.md "OLA nodes". `OlaNodeCheck_Test` (ui/test/olanodecheck, against a real olad 0.10.9's answers).
+- **Course Lesson 2.8 (optional): Typing the show** (his ask, 2026-12-18): a short class on the Show Tree's command line, on Lesson 1.1's start file: find the line and `help`, Lesson 1.1's three cues in nine typed lines, Tab and a typo put right, then tracking, fades and hold, your own colours on several groups, aiming and a hit. Every line is run by `CourseShow_Test::lessonTypingTheShow`; student page /class/2-8/.
 - **Record as a Cue, on a scene's right-click menu and in Build's Workbench** (his bench D8, build 6667): makes a new Show Tree cue that plays the scene itself, after the selected cue (or at the end of the main list), so a later change to the scene shows in the cue; in a tracking list the scene carries on into the cues after it until a Block cue, as any new cue's; one undo takes it out. It replaces the Workbench's link "Record it as a cue in the Show Tree ▸", which only opened the Show Tree: the Record there did not hold the scene.
 - **A warning when the rig view is slowing the DMX** (his ask, 2026-12-13, on kronk): while a rig view draws the live output on screen and 2% or more of the DMX frames leave late (or 3 are dropped) over about ten seconds, the footer says **The rig view is slowing the DMX output**, in any mode, with the late count, what a picture costs and what to do (lower its frame rate or supersample, turn off Live, or close it); it goes once the frames are on time again or the view closes. Help: system-tuning.md. `SystemTuning_Test::aSlowRigViewWarnsThatTheDmxIsLate`, `::theRigLoadVerdictHoldsUntilClean`.
 - **Choose which hits Sub GO takes on a cue** (his ask, 2026-12-11): the cue page's Sub GO row lists the cue's hits with a tick each; Sub GO fires only the ticked ones in turn and skips the rest, the line says what it fires ("Sub GO: fires Ooh, Aah in turn"), and with none ticked it says so and Sub GO refuses with the reason on the footer. Every hit starts ticked (older shows behave as before); a tick is an undo step, saved as SubGo="0" on an unticked hit.
@@ -77,6 +95,13 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Leaving Operate always asks** (his bench XT25, 2026-12-15: "pressing operate went back to design w/o warning"): with nothing running, the mode button, the menu, Ctrl+F12, the patch lock's button and a board's Design / Operate key ask *Go back to Design?* (**Stay in Operate** is the default for Return and Esc, **Go to Design** goes). A running show asks Keep Running / Stop the Show and Edit as before, a PIN-locked show its PIN: one question, never two. The phone's toggle skips it. Course lesson 1.5 says so. `MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards`.
 - **Connections ▸ By universe: Protocol and Target in place of Output** (his bench M10, 2026-12-15: "an output column that denotes protocol .. and a Target column that denotes what"): **P** is the protocol's letter (A Art-Net, S sACN, W WLED, **U** any USB DMX interface, was D, M MIDI, O OSC, **L** OLA, B Loopback), **Target** is only where it goes (an IP, broadcast or multicast; the lantern for WLED; the device for USB and MIDI) and **U** the far end's universe, all three always shown, P first. Double-click edits what the cell shows: P lists the protocols by letter and name, Target is the IP typed in the cell (nodes heard drop down; for a WLED its primary lantern's, no discovery needed, backups kept) or the USB/MIDI device list. **Mode** is spelled out (Standard, not a lone "S" that read as sACN) and off to begin with; the IP column is gone (Target is it). Column choices saved before keep their input side, with U added and Mode dropped. Help: connections.md. `ConnectionsTree_Test::targetSaysOnlyWhereItGoes`, `ConnectionsTree_Test::doubleClickEditsWhatTheCellShows`.
 - **A fixture in a group can be a Show Tree layer on its own** (his ask, 2026-12-17: "if I search for wand I can't find it to add"): the Library's group rows open to list their fixtures, in the group's order; the filter finds a fixture by name inside its group and opens the group to it (a group found by its own name stays shut), and dragging the fixture onto a cue makes a layer on just that fixture, as an ungrouped one already did. Help: show-tree.md. `ShowTreeView_Test::aGroupedFixtureIsUnderItsGroupAndMakesALayer`.
+- **Dev: the gate pool is watched, and a Mac low on memory is left out before it stalls** (his ask, 2026-12-19): a watchdog on the Mac that runs the pool checks every 15 minutes for what has stopped it before (sleep, network, sign-ins, memory, disk, dead or stuck gates) and puts what needs a person on the /you page; `make presleep` prints the same as a green / red list. The pool skips a Mac once macOS has lost 75% of its RAM to leaks (`GATE_POOL_LEAK_PCT`) and takes it back after a restart. The watchdog force-stops a Universal Control that leaked 8 GB on the Macs `UC_RESTART=` names. `kronk` joins as a Mac picked only by name. docs/dev/POOL_FAILURES.md; `poolwatch.py --self-test`, `gate-pool.sh --self-test`.
+- **The course matches 0.6.0 and can be worked through alone** (his ask, 2026-12-22: students run it from start to finish by themselves over the holidays, on Mac, Windows and Chromebook). Lesson 1.1 builds the list `01-Everybody Scream` again, so its cues are 1.0.0, 1.0.1 and 1.0.2 as in every later lesson and file (as written they came out 0.0.1); its Chromebook start file `lesson-1-1-web-start.qlcc` exists. The classroom show opens at Standard, so Lessons 3.1-3.4 and 3.7 can reach the patch, definitions, plot symbols and structures they teach, and Lesson 3.6 opens its own start file, the one that offers the scramble practice. The steps say what the Operate / Design button reads, that Stop takes two presses in Operate, and which tab of the cue page a box is on. Student pages have an **On your own?** note where they assumed a teacher or a partner, and a link to the next page. The install pages are for 0.6.0 and say what to do when Windows blocks the unsigned installer (SmartScreen, Smart App Control, S mode).
+- **Dev: bench step D10 is walked in the gate before anyone runs it again** (the step never said Operate lands on the Run tab): `ui/test/benchwalk` drives the whole App with the real menu action, tab bar, Operate button, Library filter and right-click menu, Play Live and Record as a Cue, checks each thing the step says on the screen and the wash on every DMX frame, and saves a picture of the window after every step when `QLC_SHOT_DIR` is set (`--shots`).
+- **Dev: the 0.6.0 rig-day bench steps are walked in the gate** (`ui/test/benchwalk`): Art-Net to node IPs on the Connections page, a held GO key, the Run tab's two-press Stop, a click that only picks in Operate, the Blackout key's hold and the Grand Master's pick-up, and Stop All on Light and Switch fixtures, each with a picture of every screen the step names.
+- **Dev: 0.7's Space-is-GO in Operate is walked for show safety** (`ui/test/benchwalk`): a Space in Filter the Library, the command line, or on Before the House Opens (from Design, and from the Run tab's ready light) types a space or does nothing, and never GOes; in the cue list and the Run tab's Cue # box (as its tooltip says) it does.
+- **Dev: the Mac that starts a pool gate stays awake until the gate ends** (his standing order, 2026-12-14): `gate-pool.sh` runs `caffeinate -ims` on it for the whole run, the wait for a free host included; before, only the Mac doing the building was kept awake.
+- **Dev: the check for names that break the Windows build works on the gate pool** (2026-12-19): it listed files with git, and the pool's copies have none, so it had passed every pool gate without reading a file. It now reads any copy, fails when it finds no code, and no longer trips on the words in comments.
 - **Script effects rest at 5 Hz away from the rig** (his question, 2026-12-17: "we're not on rig network .. how are we using so much CPU?"): in Design, with no output reaching a device (every output patch pending, held or none) and no rig view with Live on or plot on screen, script effects (pixel chases and the like) work out 5 frames a second instead of 50. Their time is the clock's, so nothing drifts; the full rate is back at once in Operate, and within a fifth of a second when an output connects, input arrives or a view opens.
 - **Dev: a gate that waits for one busy Mac no longer blocks the pool's queue** (2026-12-18): a Mac that frees up goes to the longest-waiting run that can use it; a run limited to newaudio had kept three others from a free evoms for over an hour. `gate-pool.sh --self-test`.
 - **Dev: the AWS Linux gate host runs only when a gate needs it** (his ask, 2026-12-18): the gate pool looks `qlc-gate-aws` up by its instance id, starts it when no other Linux host is free, and it powers itself off after 15 minutes without a gate; `make pool-status` shows its state. `graff` joins as a third Linux gate host. `platforms/macos/gate-ec2.sh --self-test`, `gate-linux.sh --self-test`.
@@ -97,6 +122,13 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **Fixed: Space typed in the Run tab's Cue # box no longer plays the next cue** (the owner, 2026-12-22: a stray GO is worse than a missed one): the box swallows Space, in Operate and Design, and keeps the number typed; the window's Space GO in Operate doesn't take it either. GO is the GO button, or Space anywhere else in Operate; Enter still loads the number typed. `BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck`.
+- **A flash plays a look's palettes** (from QLC+ upstream 260f516c, 2026-12-19): flashing a scene made of looks (a Virtual Console button in Flash, a board's flash key) put out only its baked values, so most of our looks flashed nothing; it now puts out what the scene plays, the looks over the baked values. `Scene_Test::aLookFlashesItsPalettes`.
+- **A show file whose Timeline show holds itself opens without it** (from QLC+ upstream bb40718d): a damaged or hand-edited file could put a show inside itself, which would start itself over and over when played; that item is dropped as the show loads and the rest stays. `Show_Test::aShowNeverHoldsItself`.
+- **A scene that names a look the file doesn't have forgets it on open** (from QLC+ upstream cfb5138d): a palette made later under the same number no longer joins that scene unasked. `Scene_Test::aMissingLookIsDroppedOnLoad`.
+- **A random chaser never names a step that doesn't exist** (from QLC+ upstream 317fe197): at the end of a round, going backward or with one step, the next step could be past the last one. `ChaserRunner_Test::randomSingleStep`, `::randomBackwardRound`.
+- **ENTTEC DMX USB Pro input keeps up** (from QLC+ upstream e9084034): input from a desk sending faster than our output rate lagged further behind, seconds within minutes; every waiting packet is read each frame.
+- **The web remote works behind https, and a held slider no longer jumps** (from QLC+ upstream 951b90a0, 250b728d): the pages connect with wss:// when served over https (a reverse proxy), and a slider being dragged ignores the app's echo until it is let go.
 - **0.7: a layer's Breathe works from each light's own level** (owner's call, 2026-12-18): a dimmer effect on a layer scaled every light from the layer's level, so a child layer at 20% under a layer at full breathed up to full and its 20% was lost while the effect ran (an RGB bar's colour the same). Now each light breathes from its own level, the one its child layer (or a lower layer over it) gives it; a light nothing gives a level still breathes from full. The Feb 3 show has no such light. Help: show-tree.md "Child layers". `ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel`, `::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect`.
 - Lighting Studio: the Plot layers' "Not on the plot" list keeps up with Add to Inventory, and with fixtures added or deleted elsewhere; it stayed at the first batch's count while the Inventory showed them all.
 - Follow spots: a look is one by its script's name, not its folder's: a show (or the app) kept in a folder called "followspot" made every effect look count as a follow spot, with a red "no stick" in the footer and its subject lit at head height.
@@ -107,9 +139,18 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Edit Target's Follows works for a plain mark, and a target on a light moves with the light** (bench NF1, 0.7.0 build 6627: "set to riser .. and then set follows .. but it didn't move"): Follows offered risers, trusses and towers to a target whose Subject was None, but only a "Bound to a structure" target took them, so a mark set to follow its riser stayed where it had been put; it now follows whatever Follows names. And a target set to Follows ▸ Light stayed where it was drawn when the light was dragged on the plot, until something else redrew it; it is now redrawn on the light whenever the light moves: dragged, typed in Fixture Properties, carried by the riser it stands on or hangs on the face of, or put back by Undo.
 - **The follow spot's Floor Lights take a change while it plays** (his bench, 0.7.0, NF4/NF5): set to **Nearest** the floor froze on the cell it first lit instead of handing on as the subject walked, and set to **Off** afterwards it stayed so until the pad was touched -- a frame of dark floor cells read as "nothing to draw", and the follow spot waited for pad input before drawing again. A follow spot with Floor Lights on now draws every frame, and any change to an effect's settings is drawn at once.
 - **The X-Touch's Build mode follows an undo and says what it can't do** (bench NX7-NX9, evoms, build 6627): **UNDO** (or ⌘Z) took a new scene out of the Workbench but its name stayed on the strip; now the strips follow every undo, redo and rename. With nothing in the Workbench the strips are blank, and **A.INST** again, a **SEL** or **SHIFT + F1** / **F2** said why on the footer only: the Board Log now has it too. A collection or scene open in the Show Tree's Workbench comes back with the tab when you leave it and return (only a cue did; the Workbench, and Build mode's strips, came back empty). The help's bench step opens the collection in the Show Tree (the qlcconsole view has no Build tab).
+- **Art-Net output no longer risks a crash while nodes are off or unplugged** (from QLC+ upstream 5bffa939, 2026-12-19): every Art-Net line sends through one shared network socket, from the DMX threads and the app at once; when the nodes don't answer (load-in, a node powered down) the failed sends could corrupt memory together and abort the app. The socket now takes one writer at a time, and each failed send logs its own error. `ArtNet_Test::theSharedSocketTakesOneWriterAtATime`, `::aFailedSendKeepsItsOwnErrorText`.
+- **Show Review's "gobo slots with no picture" note no longer comes and goes** (found by a gate run): the gobo slot list was cached by the channel's place in memory, so a channel loaded where a freed one had been could get the old channel's answer. A channel now drops its entry when it goes.
+- **A board whose Mac port name has a slash is found when plugged in** (found merging nanoKONTROL2 support for 0.7): a profile's Match glob read the port's name as a file path, so `*` stopped at `/` and a port such as *nanoKONTROL2 SLIDER/KNOB* never matched. `QLCInputProfile_Test::deviceMatchSpansASlash`.
+- **The cue sheet and tracking sheet read in the dark theme** (found retaking the course's pictures, 0.6.0): the column headings and the song rows were light text on light grey; they are black on it in every theme. `CueSheetDialog_Test::shadedCellsReadInTheDarkTheme`.
+- **The cue page's Tracking tab is no longer cut off when its count changes** (0.6.0: "racking ·"): choosing a cue from a list's or a song's page kept the tab at its old title's width. `ShowTreeWorkbench_Test::aCountThatChangesOffScreenFitsItsTab`.
+- **The command line's `section` works on a new, empty cue list** (as **+ Section** does): it said *Select a cue first*. A typed colour or level set on a layer each (`Steps, StepTops colour #ff6600 dimmer 30`) makes one palette, not one per layer, and the line says so once (without a blank "in"). `ShowTree_Test::cueTimingCommands`, `::commandLine`.
+- **Fixed: Space typed in the Run tab's Cue # box no longer plays the next cue** (the owner, 2026-12-22: a stray GO is worse than a missed one): the box swallows Space, in Operate and Design, and keeps the number typed. GO is the GO button, or Space with the cue list clicked; Enter still loads the number typed. `BenchWalk_Test::s2bSpaceInTheCueBoxIsNoGo`.
+- **The command line's `section` works on a new, empty cue list** (as **+ Section** does): it said *Select a cue first*. A typed colour or level set on a layer each (`Steps, StepTops colour #ff6600 dimmer 30`) makes one palette, not one per layer, and the line says so once (without a blank "in"). `ShowTree_Test::cueTimingCommands`, `::commandLine`.
 - **Rename… from a Show Tree menu left open no longer reads a deleted row** (show-safety read, 2026-12-19): the cue list's and production's Rename… kept the clicked row, which a rebuild while the menu was open (an edit, a fixture change, a venue switch) deleted; it keeps the name instead.
 - **A GO key held down is one GO** (show-safety read, 2026-12-19): Space in the Run tab, ⌘↩ (GO), ⌘⇧↩ (Back), the Sub GO / Sub Back keys and the Timeline's Rehearse keys no longer repeat while held. Since the double-GO guard learned to let a GO through once its cue has begun (Q328), a Space held past about a quarter of a second, or at once after a Fast cue, went on through the next cue. `CueRunner_Test::aHeldSpaceIsOneGo`.
 - **ALL OFF from OSC or MSC no longer races the Run tab's Sub GO** (show-safety read, 2026-12-19): the held Sub GO hits it forgets are cleared on the main thread, not the plugin's; the hits still stop at once. `ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread`.
+- **The footer's chips read on every theme** (his bench, build 6667: the venue chip and the cue in the middle of the footer "black text on grey .. hard to read"): on the Default theme with macOS in Dark, the venue chip, the next cue and every other tool button went black on dark grey while another window was in front; they keep their colour now. The footer's chips no longer sit on macOS's own button either (pale under a dark theme's pale words with macOS in Light), and every chip's words (Teaching, Student, Follow, Programmer, Pad, the desk warning and the rest) read at 4.5:1 or better on every theme, in Blind, and after a theme or macOS Light / Dark switch. Held and GO held are black words now, a speed master's level is drawn fainter behind its words, and a theme change builds the Show Tree again once, not several times
 - **Timeline: ⌘A selects every clip, and ⌫ deletes them all** (his bench, build 6661, 2026-12-17: ⌘A selected nothing after New audio gave the key up): Edit ▸ **Select All** (⌘A) selects every clip on the timeline from anywhere on the Timeline page, the Functions list beside it included; a text field keeps its own Select All. ⌫ / Delete then takes every selected clip off after one question with the count ("Delete 3 clips from the timeline?"), one ⌘Z brings them all back; Copy takes one clip, and with several selected copies none and says so instead of copying the first only. Help: shows.md, shortcuts.md. `ShowManager_Test::theSelectAllKeySelectsEveryClip`, `::deleteTakesEverySelectedClipInOneUndo`, `::copyWithSeveralClipsSelectedSaysItTakesOne`, `AppViews_Test::cmdASelectsEveryClipOnTheTimeline`.
 - **A disabled menu item is drawn grey again** (his bench, 0.6 main e4eae7799: the footer venue chip's "Rig and Universes… (apply a venue first)" looked like any other item): in every menu the app draws itself, a disabled item now reads dimmer than the others on every theme (Default on light and dark macOS, Tan, Blue, QLC Original, Red Shift, VS Code Dark) and still at least 3:1 against the menu.
 - **The X-Touch's Build mode follows an undo and says what it can't do** (bench NX7-NX9, evoms, build 6627): **UNDO** (or ⌘Z) took a new scene out of the Workbench but its name stayed on the strip; now the strips follow every undo, redo and rename. With nothing in the Workbench the strips are blank, and **AUDIO INST** again, a **SEL** or **SHIFT + F1** / **F2** said why on the footer only: the Board Log now has it too. A collection or scene open in the Show Tree's Workbench comes back with the tab when you leave it and return (only a cue did; the Workbench, and Build mode's strips, came back empty). The help's bench step opens the collection in the Show Tree (the qlcconsole view has no Build tab).
@@ -127,6 +168,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A framed follow spot ends on the aim for the beam it settles on** (TODO, follow spot size and framing): after a size change the heads re-aimed for three ticks only, so a zoom still moving after that (an effect's depth fade-in, a fixture's own zoom smoothing, a slow tick) left them aimed for an in-between beam, a little high or low on the person, until something else re-aimed. They now keep re-aiming while the heads' beams move, and once more after they stop; a running cue fade is kept as before. `EffectInstance_Test::followSpotReaimsUntilTheZoomSettles`.
 - **The Rig Overview draws the upstage line** (0.6.0 known issue "The 3D view does not draw the Upstage line"): with the Stage layer's Upstage line shown, the Rig Overview's floor has it, from above and Angled, as the plot does (pale green, dash-dot-dot, labelled **Upstage line** on its stage side). `Monitor_Test::theRigOverviewDrawsTheUpstageLine`.
 - **An effect over one big laid-out group no longer lays its cells out every tick** (TODO, effect host cost over many pixels): an effect on a single fixture group (the show's 6,144 step-bar pixels in one group) rebuilt every head's cell from the group's layout 50 times a second; the cells are now kept, as a multi-group look's already were, while the look covers the same groups and fixtures (a change to which is seen at once), and read again after a second, so a head moved in the group's layout shows within a second. `EffectInstance_Test::oneGroupsCellsAreKeptNotLaidOutEveryTick`.
+- **The KORG nanoKONTROL2 is found when it is plugged in, and offers GO and Back** (bench, 2026-12-16): its profile named no port, so the board was never patched by itself; it now matches *nanoKONTROL2 SLIDER/KNOB* (macOS), *nanoKONTROL2 MIDI 1* and *nanoKONTROL2 nanoKONTROL2 _ CTRL* (Linux) and *nanoKONTROL2* (Windows), never the first nanoKONTROL or the Studio. Its type names **Play** GO and **Rewind** Back beside Slider 8's Grand Master, so its **Use Its Desk Roles…** gives all three; the STOP is still learned (the Stop key sits next to Play). `SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles`, `::aProfileIsChosenByTheDevice`, `QLCInputProfile_Test::shippedSurfaceTypesHoldTheirRules`.
 - **The course and help pictures' numbered callouts no longer cover the words they point at** (review 2026-12-12, 15 pictures): each number now sits beside, inside the empty end of, or just outside the box it belongs to, never over a label, a button's words, a tab, a list row or another box; the outline round a label or button hugs its words, boxes side by side read as separate, and a picture that would still cover words fails the course test.
 - **The rig view's plan and stand views draw as fast as in 0.5.2 again** (make perf, 2026-12-13): the rulers read Settings ▸ Units once per frame instead of once per tick label, which had made a plan frame about half as expensive again (2.3 → 3.5 ms of CPU on 240 fixtures; 2.4 ms with the fix). Nothing on screen changes.
 - **The power readout no longer reads the app's settings twice a second** (stability pass, 2026-12-13): in Design mode the status bar's power estimate read its default voltage and power factor from the settings on every 500 ms tick, and re-estimated on every tick while cues ran. On macOS each read of a setting that was never saved leaves a small error object behind until the event loop clears it, and a 3.5 h offscreen playback of the Feb 3 show grew ~60 MB/h from them. The two defaults are now read at most every 30 s. `ProgrammingManager_Test::anIdleShowIsNotReEstimated`.
@@ -195,6 +237,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Dev: the Mac running the gate clients is not "busy" because of them** (2026-12-03): the pool counted any process whose command line mentioned check-all.sh, so agents' shells waiting on remote runs kept ender out of the queue with no gate on it; it now counts only real local runs.
 - **Dev: the test I/O plugin stub opens and closes inputs under its output lock** (2026-12-02): an input's open or close changes the plugin's universe map, which a send on another thread reads; ThreadSanitizer showed the stub's unlocked sends and map changes (the -O2 abort on val in `outputrules`) and no race in the engine's output path.
 ### Added
+## [0.6.0] - 2026-12-19
 
 0.6.0 is a spotters, boards and Shows-timeline release. If you only read
 one line: a spotter holds a hazard from their own phone, every control
@@ -225,8 +268,13 @@ own tempo, cue lists and video.
   output to a node never share a network). A duplicate output, or a
   broadcast beside an output to a node, is warned about with a one-click
   fix, never removed by itself.
-- Fixture library: 0 definitions from QLC+ upstream this release (1,792
-  checked, base 8f6de725d). Translation catalogues refreshed.
+- **Show safety in Operate:** a stray double-click, Stop press or held GO key
+  can no longer play, stop or run through the show.
+- **The Behringer X-Touch runs the show:** its keys light when they would do
+  something, its view keys pick Cues or the Timeline, and a replug brings it
+  back by itself.
+- Fixture library: 5 definitions from QLC+ upstream (1 new, 4 updated; 1,793
+  checked, base 1bd1e92c8). Translation catalogues refreshed.
 
 ### Known issues
 
@@ -253,8 +301,8 @@ own tempo, cue lists and video.
   and fly rail are stations named in Show Settings ▸ Crew; a cue carries a
   standby and a GO call for each.
 - **Control Surfaces in one window.** Control ▸ Control Surfaces… holds the
-  boards, the desk, the game pads and the hazard keys, with a What's
-  configured overview, per-board set-up and per-board hardware checks. A
+  boards, the desk, the game pads and the hazard keys, with a tree of every
+  board, per-board set-up and per-board hardware checks. A
   board's console keys belong to this computer in every show.
 - **One footer chip per board,** with a menu (Map, Send to Board Again,
   Profile, Feedback, Board Log, Lamp Test). The Board Log keeps the last 500
@@ -322,9 +370,51 @@ own tempo, cue lists and video.
 - **Levels:** Student, Standard and Advanced in View ▸ Workspace trim the
   app to the course path. Fixture Properties is in tabs (Fixture, Place,
   Aim & Beam), and the effect designer docks where you are.
+- **Record as a Cue:** right-click a scene, or use the button in Build's
+  Workbench, to make a Show Tree cue that plays the scene itself. A later
+  change to the scene shows in the cue.
+- **A warning when the rig view slows the DMX:** the footer says **The rig
+  view is slowing the DMX output**, how much is late and what to do about it,
+  and clears once the output is on time again. See [System
+  tuning](docs/features/system-tuning.md).
+- **Sub GO fires a cue's hits** when the cue has no sub-cues: one hit as its
+  own trigger would, several in turn. The cue page's Sub GO row has a tick for
+  each hit, so you choose which ones it fires; every hit starts ticked. A
+  hit's page has **Assign to Control…**.
+- **Board lights tell you what works:** on every drawn board, a key that would
+  do something is dim, a key whose job is on is bright, and a key with nothing
+  to do is dark. The lights follow Design and Operate, pages, Shift and what
+  is playing.
+- **Timeline markers:** double-click a marker to rename it, drag it to the
+  Snap division (Shift frees it), or choose **Follow cue ▸** so it moves with
+  a clip. ⌥← and ⌥→ jump to the previous and next marker, and **Go to Marker**
+  is in its right-click menu. **Stop Here** makes a marker a break: playback
+  stops on it and Play carries on from there.
+- **Timeline clicks and loops:** drag along the strip at the top of the ruler
+  to set the loop, and right-click the ruler or the marker lane for **Add
+  Marker Here…**. In Design, click the ruler or a track to seek while the show
+  plays. Dropping something a timeline can't hold says why.
+- **The timeline's click sounds from a board's CLICK key too,** and **Settings
+  ▸ Timeline Click** turns the sound on or off and sets its volume.
+- **The DMX map groups channels by fixture:** each fixture's channels are
+  outlined and named, two fixtures on one address are red, and pointing at a
+  channel lights the whole fixture.
+- **See where a fixture group is used:** the Fixtures tab has a **Used**
+  column. Point at the count for the list, or double-click it for all of it.
+- **Not on Stage:** take a performer or any other target off the stage for a
+  blocking, from its right-click menu in the Lighting Studio. The plot shows
+  the stage as the chosen cue's blocking has it, and Show Review warns when a
+  look aims at someone who is off stage. A cue's right-click menu has
+  **Blocking ▸**.
+- **The X-Touch runs cues or the Timeline:** **MIDI** picks Cues and
+  **INPUTS** the Timeline (hold Shift in Operate). In the Timeline its
+  transport keys, jog wheel and time display work as they do with a DAW.
 
 ### Changed
 
+- **Effects and matrices take less processor time:** about a quarter less
+  for pan/tilt effects on a big rig, and a tenth or more for other effects
+  and matrices, which leaves more headroom on an older laptop.
 - **Fixture Definitions… moved from File to Fixtures ▸ Fixture
   Definitions…,** and the window is named the same. File ▸ Control
   Surfaces… replaces Desk Set-Up and the Connections tab for boards.
@@ -342,13 +432,55 @@ own tempo, cue lists and video.
   the host less on a big rig.
 - **The update channel is called Beta.** House relays switch rather than
   dim, and the venue is asked about only when it isn't clear.
+- **Show safety in Operate:** a double-click on a cue in the Run tab only puts
+  it on **STANDBY**; GO plays it. **Stop** takes two presses, and the first
+  reads **Press Again** for 3 seconds. Going to Design while cues run asks
+  first, with **Keep Running** as the default. **Fade and Stop** is on **Stop
+  All**'s arrow.
+- **The top bar keeps the important keys in reach:** Stop All, Blackout and
+  Blind are icons, Design and Operate share one button that shows the mode you
+  are in, and on a narrow window the timeline's Play / Stop and clock never
+  fold away.
+- **The timeline's choices are menu buttons** that show what is set, such as
+  **Snap: Beat**, so more fits on a laptop.
+- **Timeline names stay readable:** a cue list names its cues as well as
+  numbering them, and the names of close markers never overlap. Point at a
+  marker for its name and times.
+- **The Rig Overview's footer is short menu buttons:** **View**, **Room**,
+  **Haze**, **Owner** and **Drawing**, with your saved views under View.
+- **Connections ▸ By universe is quicker to edit:** type a node's IP straight
+  into its row, pick the protocol by its letter in the new **P** column, and
+  edit each output of a universe on its own row. The Output column is shorter
+  ("ArtNet 192.168.1.62 U1", "sACN multicast U7") with the full sentence on
+  hover, and the universe's name stays put when you scroll right.
+- **A mixer board's faders are group masters only when you choose them:** the
+  iCON P1-M and X-Touch no longer fill their faders with the first eight
+  groups. An older show keeps the groups it had.
+- **The X-Touch shows what it is doing:** holding **MUTE** takes its fader,
+  and the one in the Run tab, to full until you let go. Fader 1 is the
+  leftmost master in the Run tab, and FF with no marker ahead goes to the end
+  of the show.
+- **An older show that used the X-Touch's EXT port as a board is put right
+  when it opens.** EXT is the X-Touch's MIDI DIN port; its jobs move to the
+  X-Touch itself.
+- **An effect from an older show with no fade setting opens With the Cue's
+  Fades** instead of At Once. An effect you set to **At Once** stays that way.
+- **Less work for the computer in Design:** with no output connected and no
+  live rig view on screen, script effects such as pixel chases update 5 times
+  a second instead of 50. Operate always runs them at full rate.
+- **The contributor and Linux pages name qlcconsole** and point to its own
+  site and issue tracker, with credit to QLC+ and its contributors.
 
 ### Fixed
 
+- **Art-Net:** output no longer risks a crash while nodes are off or
+  unplugged; the DMX threads and the app now take turns on the shared
+  network socket (from QLC+ upstream).
 - **Shows and cues:** a GO into a cue moved in black no longer flashes the
   old look, cue lists follow the cue on stage, a Once effect is not
-  restarted at every GO in a show just opened, and a Show-only head holds
-  still on every stop.
+  restarted at every GO in a show just opened, a Show-only head holds
+  still on every stop, and move in black never takes a lit fixture for a
+  dark one.
 - **Crashes:** opening a show over one that plays, an RGB script's
   properties, a rig view with many fixture types, unpatching an input while
   the show runs and closing the Show Tree with an effect designer open.
@@ -368,6 +500,90 @@ own tempo, cue lists and video.
 - **Phones:** a spotter's phone no longer loses its hold while the console
   is busy, and a failed Save As lets no phone go.
 - **Patch ▸ Apply:** a second output patch at the IP no longer hides a cut.
+- **A held GO key is one GO.** Holding Space or the keys for GO, Back, Sub GO,
+  Sub Back or Rehearse no longer runs on through the next cue.
+- **ALL OFF from OSC or MSC** no longer clashes with Sub GO's held hits.
+- **Rename… in the Show Tree** is safe when the tree changes while its menu is
+  open.
+- **Run tab messages no longer move GO or the cue list under your click.**
+  They have a row of their own that is always there; when they don't all fit,
+  the rest are under **+N More**.
+- **Text is readable on every theme,** in macOS Light and Dark: the footer's
+  chips, links, disabled and placeholder text, every other row of a list, and
+  tooltips, which also stay up while you point. Disabled menu items are grey
+  again.
+- **A later cue that removes an effect fades it** like any other change, with
+  no jump.
+- **A wave effect set to play Once with a Spread** now plays every head from
+  its lowest level and back.
+- **Follow spot:** a new show's follow spot starts on its own subject, not
+  where the last show left it, and a framed spot ends correctly aimed after
+  its size changes.
+- **Test in Fixture Properties moves only the head you are testing.** Every
+  other fixture goes dark and stays where it was.
+- **Playing a cue no longer marks the show as changed.**
+- **Operate keeps you on the Timeline** when you switch to it from there.
+- **In Operate, a click on the timeline no longer jumps a running show.** Hold
+  ⌥ and click to jump.
+- **Edits refused in Operate say why:** the footer and the Shows tab say the
+  show is locked and how to switch to Design.
+- **Shows tab keys do what they say:** ⌘D duplicates the selected clip or
+  track, ⌘A selects every clip, ⌫ deletes the selected clips after one
+  question, and ⌘E and ⌘N add a sequence and a track without opening a menu.
+- **The Timeline's viewer keeps up:** it no longer sticks on one picture while
+  the show plays, or jumps back to a clip's first picture at its end.
+- **Timeline editing:** New Show goes onto the timeline at once, a marker's
+  name box shows when you double-click it, markers that follow a cue move with
+  it in one undo step, and an empty Timeline names the right menu.
+- **A song's count-in** is no longer taken for its first bars, and the
+  timeline's own count-in starts from the next beat with the music playing
+  under it.
+- **The timeline's transport stays on one row** on a laptop screen, with its
+  words beside their icons.
+- **The X-Touch is one board:** on a Mac it gets its profile, its EXT port is
+  no longer listed as a second board, and after a replug its lights, faders
+  and displays come back by themselves.
+- **The X-Touch's keys do what they say:** **MUTE** flashes its group at full
+  whatever the master's level, **F1** says why when Sub GO has nothing to do,
+  a lone **STOP** only stops, and in Operate STOP pauses the Timeline, PLAY
+  resumes it, and **SHIFT + PLAY** starts a stopped one.
+- **The iCON P1-M's** Timeline switch and Shift are on keys it really has:
+  **FLIP** and **LATCH**.
+- **Every board press that does something says so in the footer,** and a hit
+  with no name reads "Hit 4" instead of a blank.
+- **Control Surfaces ▸ Boards** is one tree that lists each board once, with
+  its set-up beside it. A board the app doesn't know is listed too, so you can
+  pick its profile, and two universes sharing one port are shown as one row
+  with a way to unpatch either.
+- **The Controller Test draws a PlayStation pad as one,** and lists any button
+  it has no place for.
+- **A board no longer says "Logic Pro is running"** when Logic is closed.
+- **Connections names where an output goes,** not this computer's own address,
+  and says **Not connected** or **Not available** when a node can't be
+  reached. A universe sent two ways shows the right address on each.
+- **Duplicate outputs can be edited and removed,** two universes can swap
+  addresses on one node, and two sACN outputs on one interface are no longer
+  taken for copies. Removing an output says so, and Undo puts it back.
+- **A new node takes the first free universe** when you leave its universe
+  empty, and picking a protocol applies to the output you picked it on.
+- **Create Fixture Group from Selection…** is the same window everywhere and
+  takes fixtures and groups together.
+- **Show Review no longer closes the app** on a show with dozens of universes.
+- **The Rig Overview** no longer lags when you pan with lit steps in front of
+  a cyc, no longer blinks lights whose Strobe is at 0, and draws the Upstage
+  line.
+- **Big shows run lighter:** picking a cue is quicker, the plot rests while it
+  is hidden, one effect over thousands of pixels costs less, and the power
+  estimate no longer uses more memory over time.
+- **Fixture names on the plot** break only between words, and Free Spin's
+  Speed reads as a percentage.
+- **The Load chip's list** stays narrow and on screen, and a click on a chip's
+  icon works like a click on the chip.
+- **The Effect Designer** no longer makes the window taller when it opens.
+- **Settings ▸ Performance** no longer holds up the window or crashes when it
+  goes away.
+- **Help and course pictures:** the numbers sit beside the things they point
+  at, not over the words.
 
 ### Docs
 
@@ -380,10 +596,18 @@ own tempo, cue lists and video.
 
 ### Developer notes
 
-- Each test program gets its own HOME and Qt standard paths; the gate pool
-  reaches Linux and the Pi with `--remote`, a queued gate no longer waits on
-  its own Linux leg, and tests no longer swell the macOS WindowServer.
-
+- Each test program gets its own HOME and Qt standard paths, tests no longer
+  swell the macOS WindowServer, and several tests that failed only on a busy
+  Windows machine are steady.
+- The gate pool reaches Linux, a Raspberry Pi and an on-demand cloud host with
+  `--remote`, keeps the Macs it uses awake, and gives a free machine to the
+  longest-waiting run that can use it.
+- The check for names that break the Windows build now reads the gate pool's
+  copies too.
+- The Stream Deck (Companion) module's packages are past 25 security
+  advisories. The module is not shipped with the app.
+- `make attach` takes the Raspberry Pi .deb, and `make release` says why it
+  stops when the performance check has not been run.
 
 ## [0.5.2] - 2026-11-22
 

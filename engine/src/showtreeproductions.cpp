@@ -276,6 +276,8 @@ CueList copyOfList(const CueList &src, const CopyMap &map, const std::function<q
         c.collection = invalidId();
         for (quint32 &inc : c.includes)
             inc = mapped(map.cues, inc);
+        if (c.link != invalidId())
+            c.link = mapped(map.cues, c.link);
         if (c.scopeOf != invalidId())
             c.scopeOf = mapped(map.cues, mapped(map.lists, c.scopeOf));
         // A song under Manual numbering is named by its head cue (Q422): the copy's.

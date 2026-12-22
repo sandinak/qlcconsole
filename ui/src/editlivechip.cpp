@@ -28,8 +28,10 @@
 #include "surfacepages.h"
 #include "showoperate.h"
 #include "showlevel.h"
+#include "statecolours.h"
 #include "controlmap.h"
 #include "editlive.h"
+#include "footericons.h"
 #include "doc.h"
 
 namespace
@@ -42,7 +44,6 @@ const char *kOnStyle = "QToolButton { color: #ffffff; background: #c62828; font-
 /* Below its level: the face of a greyed control, but the button stays
    enabled so a click always lands (build 4910: greyed by setEnabled(false)
    the chip took no click at all) and is answered with the Switch. */
-const char *kLevelStyle = "QToolButton { color: palette(mid); font-weight: bold; padding: 0 6px; border: none; }";
 const char *kLeftStyle = "QToolButton { color: #000000; background: #f5a623; font-weight: bold; "
                          "padding: 0 6px; border: none; border-radius: 3px; }";
 }
@@ -173,7 +174,7 @@ void EditLiveChip::refresh()
         const int n = el->trims().size();
         m_chip->setText(n == 0 ? (el->isHolding() ? tr("EDIT LIVE · Held Until GO") : tr("EDIT LIVE"))
                                : n == 1 ? tr("EDIT LIVE · 1 Trim") : tr("EDIT LIVE · %1 Trims").arg(n));
-        m_chip->setStyleSheet(QLatin1String(kOnStyle));
+        FooterChips::setStyle(m_chip, QLatin1String(kOnStyle));
         m_chip->setToolTip(tr("Edit Live is on: the board's page controls trim the running cue. "
                               "Click to see the trims, Store or Drop them, or turn it off. Stored trims "
                               "stay on stage until GO; Drop lets go of them."));
@@ -185,14 +186,16 @@ void EditLiveChip::refresh()
            its tooltip saying it too. */
         if (ShowLevel::shown(levelKey()))
         {
-            m_chip->setStyleSheet(QLatin1String(kOffStyle));
+            FooterChips::setStyle(m_chip, QLatin1String(kOffStyle));
             m_chip->setText(tr("Edit Live"));
             m_chip->setToolTip(tr("Turn on Edit Live: the board's page controls trim the running cue, "
                                   "and Store keeps the trims in its looks."));
         }
         else
         {
-            m_chip->setStyleSheet(QLatin1String(kLevelStyle));
+            // Hidden by the show level: secondary text, the theme's own grey.
+            FooterChips::setStyle(m_chip, QStringLiteral("QToolButton { %1 padding: 0 6px; border: none; }")
+                                              .arg(StateColours::textStyle(StateColours::Muted, true)));
             m_chip->setText(tr("Edit Live · %1").arg(ShowLevel::name(ShowLevel::levelOf(levelKey()))));
             m_chip->setToolTip(ShowLevel::whyHidden(levelKey()));
         }

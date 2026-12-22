@@ -105,6 +105,8 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
     m_profile = profile;
     m_inputUID = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
                  ? m_plugin->inputs().value(int(m_pluginLine)) : QString();
+    m_usbId = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
+              ? m_plugin->inputUsbId(m_pluginLine) : QString();
     // The device it is patched to (0: the plugin can't tell): followed by it.
     m_deviceId = (m_plugin != NULL && m_pluginLine != QLCIOPlugin::invalidLine())
                  ? m_plugin->inputDeviceId(m_pluginLine) : 0;

@@ -1917,6 +1917,18 @@ uchar Universe::preGMValue(int address) const
     return static_cast<uchar>(m_preGMValues->at(address));
 }
 
+uchar Universe::settledPreGMValue(int address) const
+{
+    QMutexLocker frameLocker(&m_frameMutex);
+    return preGMValue(address);
+}
+
+uchar Universe::settledPostGMValue(int address) const
+{
+    QMutexLocker frameLocker(&m_frameMutex);
+    return postGMValue(address);
+}
+
 uchar Universe::applyGM(int channel, uchar value)
 {
     if ((m_grandMaster->channelMode() == GrandMaster::Intensity && m_channelsMask->at(channel) & Intensity) ||
@@ -3033,6 +3045,8 @@ bool Universe::loadXML(QXmlStreamReader &root, int index, InputOutputMap *ioMap)
             patch.profile = pAttrs.value(KXMLQLCUniverseProfileName).toString();
         if (pAttrs.hasAttribute(KXMLQLCUniverseHIDProfileName))
             patch.hidProfile = pAttrs.value(KXMLQLCUniverseHIDProfileName).toString();
+        if (pAttrs.hasAttribute(KXMLQLCUniverseUsbId))
+            patch.usbId = pAttrs.value(KXMLQLCUniverseUsbId).toString().toLower();
 
         /* The parameters are read BEFORE the patch is applied: a unicast
            target (outputIP) is what decides which local interface reaches
@@ -3214,7 +3228,7 @@ bool Universe::saveXML(QXmlStreamWriter *doc) const
             if (p.tag != tag)
                 continue;
             savePatchXML(doc, xmlTag, p.plugin, p.uid, p.line, p.profile,
-                         p.params, p.hidProfile, p.network);
+                         p.params, p.hidProfile, p.network, p.usbId);
         }
     };
 
@@ -3252,7 +3266,8 @@ bool Universe::saveXML(QXmlStreamWriter *doc) const
     {
         savePatchXML(doc, KXMLQLCUniverseInputPatch, inputPatch()->pluginName(), inputPatch()->inputName(),
             inputPatch()->input(), inputPatch()->profileName(), inputPatch()->getPluginParameters(),
-            inputPatch()->hidProfileName(), NetworkRoute::networkForLine(inputPatch()->inputName()));
+            inputPatch()->hidProfileName(), NetworkRoute::networkForLine(inputPatch()->inputName()),
+            inputPatch()->usbId());
     }
     else
     {
@@ -3315,7 +3330,8 @@ void Universe::savePatchXML(
     QString profileName,
     QMap<QString, QVariant> parameters,
     const QString &hidProfileName,
-    const QString &network) const
+    const QString &network,
+    const QString &usbId) const
 {
     // sanity check: don't save invalid data
     if (pluginName.isEmpty() || pluginName == KInputNone || line == QLCIOPlugin::invalidLine())
@@ -3334,6 +3350,10 @@ void Universe::savePatchXML(
        UID/Line stay for older builds, which ignore this attribute. */
     if (!network.isEmpty())
         doc->writeAttribute(KXMLQLCUniverseNetwork, network);
+    /* The device's USB vendor:product ID: another computer knows the board
+       by it when its system names the port otherwise (PORTABLE_DESKS.md). */
+    if (!usbId.isEmpty())
+        doc->writeAttribute(KXMLQLCUniverseUsbId, usbId);
 
     savePluginParametersXML(doc, parameters);
     doc->writeEndElement();

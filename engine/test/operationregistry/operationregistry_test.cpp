@@ -27,6 +27,7 @@
 #include <QSet>
 
 #include "operationregistry_test.h"
+#include "fadeshape.h"
 #include "operationregistry.h"
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
@@ -782,7 +783,6 @@ void OperationRegistry_Test::effectFadesByWords()
     // Words that don't fit: refused, nothing changed.
     QVERIFY(!cmd.run("Towers effect Sinelon fade", ctx).ok);
     QVERIFY(!cmd.run("Towers effect Sinelon fade in x", ctx).ok);
-    QVERIFY(!cmd.run("Towers colour Red fade 2", ctx).ok);
 
     // Design only.
     m_doc->setMode(Doc::Operate);
@@ -874,6 +874,117 @@ void OperationRegistry_Test::planRefusals()
     m_doc->setMode(Doc::Design);
     QCOMPARE(treeXml(), before);
     QVERIFY(reg.runPlan(plan, ctx, "t").ok);
+}
+
+/* fade, delay and curve typed right after any look (0.7), on layers and on
+   the cue, one undo step a line; curve on its own is the cue's. */
+void OperationRegistry_Test::lookTimingByWords()
+{
+    const ShowTreeCommand::Context ctx = smallShow();
+    for (const char *n : { "Red", "Blue" })
+    {
+        QLCPalette *c = new QLCPalette(QLCPalette::Color, m_doc);
+        c->setName(n);
+        c->setValue(QLCPalette::colorToString(QColor(n), QColor(Qt::black)));
+        m_doc->addPalette(c);
+    }
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
+    fx->setName("Sinelon");
+    m_doc->addPalette(fx);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    auto lookOf = [&](const QString &key) -> ShowTree::Look {
+        for (const ShowTree::Layer &l : st->cue(ctx.cue)->layers)
+            for (const ShowTree::Look &lk : l.looks)
+                if (lk.key == key || (key == ShowTree::KeyEffectPrefix && ShowTree::isEffectKey(lk.key)))
+                    return lk;
+        return ShowTree::Look();
+    };
+    ShowTreeCommand::Result r = cmd.run("Towers colour Red fade 4 delay 1.5 curve smooth dimmer 80 delay 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ShowTree::Look red = lookOf(ShowTree::KeyColour);
+    QCOMPARE(red.fadeIn, 4000);
+    QCOMPARE(red.fadeOut, 4000);
+    QCOMPARE(red.delay, 1500u);
+    QCOMPARE(red.fadeShape, int(FadeShape::SCurve));
+    ShowTree::Look level = lookOf(ShowTree::KeyDimmer);
+    QCOMPARE(level.delay, 2000u);
+    QCOMPARE(level.fadeIn, int(ShowTree::Look::FadeFollowCue));
+    QCOMPARE(level.fadeShape, int(FadeShape::Inherit));
+
+    // Another colour in its place: its timing stays.
+    QVERIFY(cmd.run("Towers colour Blue", ctx).ok);
+    QVERIFY(lookOf(ShowTree::KeyColour).palettes != red.palettes);
+    QVERIFY(lookOf(ShowTree::KeyColour).sameTiming(red));
+
+    // The look already there, without naming it.
+    r = cmd.run("Towers colour delay 0 curve cue fade cue", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(!lookOf(ShowTree::KeyColour).hasOwnTiming());
+    QVERIFY(cmd.run("Towers effect Sinelon delay 1 curve easein", ctx).ok);
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).delay, 1000u);
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).fadeShape, int(FadeShape::EaseIn));
+
+    // A gel by number takes them like a palette.
+    r = cmd.run("Towers colour R26 fade 3 curve easeout", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(lookOf(ShowTree::KeyColour).fadeIn, 3000);
+    QCOMPARE(lookOf(ShowTree::KeyColour).fadeShape, int(FadeShape::EaseOut));
+
+    // One line is one undo step.
+    const ShowTree::Look blue = lookOf(ShowTree::KeyColour);
+    QVERIFY(cmd.run("Towers colour Red delay 3 curve easeout", ctx).ok);
+    QVERIFY(lookOf(ShowTree::KeyColour).hasOwnTiming());
+    QVERIFY(st->undoShared());
+    QVERIFY(lookOf(ShowTree::KeyColour) == blue);
+
+    // The cue's look, and the cue's own curve.
+    QVERIFY(cmd.run("cue look colour Red delay 1", ctx).ok);
+    QCOMPARE(st->cue(ctx.cue)->look(ShowTree::KeyColour)->delay, 1000u);
+    r = cmd.run("curve smooth", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(ctx.cue)->fadeShape, int(FadeShape::SCurve));
+    QVERIFY(cmd.run("curve straight", ctx).ok);
+    QCOMPARE(st->cue(ctx.cue)->fadeShape, int(FadeShape::Linear));
+    // On the cues named, in one undo step.
+    const QList<ShowTree::Cue> &all = st->cueList(ctx.list)->cues;
+    QCOMPARE(all.count(), 2);
+    const quint32 first = all.at(0).id, second = all.at(1).id;
+    r = cmd.run("curve easein 1 thru 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(first)->fadeShape, int(FadeShape::EaseIn));
+    QCOMPARE(st->cue(second)->fadeShape, int(FadeShape::EaseIn));
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(first)->fadeShape, int(FadeShape::Linear));
+    QCOMPARE(st->cue(second)->fadeShape, int(FadeShape::Linear));
+
+    // A step between colours is an effect: its own delay and curve.
+    QVERIFY(cmd.run("Towers effect clear", ctx).ok);
+    r = cmd.run("Towers step Red Blue wave time 2 delay 1 curve smooth", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).delay, 1000u);
+    QCOMPARE(lookOf(ShowTree::KeyEffectPrefix).fadeShape, int(FadeShape::SCurve));
+
+    // Words that don't fit.
+    for (const char *bad : { "curve", "curve bouncy", "curve cue", "Towers delay 1", "Towers colour Red curve bouncy",
+                             "Towers colour Red delay soon", "Towers colour Red delay -1", "Towers colour Red delay",
+                             "Towers colour none delay 1", "Towers gobo delay 1", "Towers colour Red fade" })
+        QVERIFY2(!cmd.run(bad, ctx).ok, bad);
+
+    // Tab offers them after a look and reads them.
+    QStringList cands;
+    QVERIFY(cmd.candidates("Towers colour Red ", ctx, &cands));
+    QVERIFY(cands.contains("fade") && cands.contains("delay") && cands.contains("curve"));
+    QVERIFY(cmd.candidates("Towers colour Red delay 1 curve ", ctx, &cands));
+    QVERIFY(cands.contains("easeout"));
+    QVERIFY(cmd.candidates("Towers colour delay 1 curve smooth ", ctx, &cands));
+    QVERIFY(cands.contains("dimmer"));
+    QVERIFY(cmd.candidates("curve ", ctx, &cands));
+    QVERIFY(cands.contains("smooth") && !cands.contains("cue"));
+    QVERIFY(cmd.candidates("curve smooth ", ctx, &cands));
+    QVERIFY(cands.contains("1"));
+    QVERIFY(cmd.candidates("Towers step Red Blue ", ctx, &cands));
+    QVERIFY(cands.contains("wave") && cands.contains("delay") && cands.contains("curve"));
 }
 
 QTEST_MAIN(OperationRegistry_Test)

@@ -24,6 +24,8 @@ add_library(${module_name} SHARED
     efx.cpp efx.h
     efxfixture.cpp efxfixture.h
     fadechannel.cpp fadechannel.h
+    fadeshape.h
+    palettefade.h
     fixture.cpp fixture.h
     fixturepower.cpp fixturepower.h
     powerlimiter.cpp powerlimiter.h
@@ -66,6 +68,7 @@ add_library(${module_name} SHARED
     teachingglossary.cpp teachingglossary.h
     outputrulekeeper.cpp outputrulekeeper.h
     fixturegroup.cpp fixturegroup.h
+    gellibrary.cpp gellibrary.h
     function.cpp function.h
     genericdmxsource.cpp genericdmxsource.h
     genericfader.cpp genericfader.h
@@ -127,12 +130,14 @@ add_library(${module_name} SHARED
     aimsolver.cpp aimsolver.h
     panturn.cpp panturn.h
     freerotation.cpp freerotation.h
+    colourmatch.cpp colourmatch.h
     colourmix.cpp colourmix.h
     beamlanding.cpp beamlanding.h
     beamocclusion.cpp beamocclusion.h
     lightmap.cpp lightmap.h
     stageplatform.cpp stageplatform.h
     nolightzone.cpp nolightzone.h
+    housearea.cpp housearea.h
     pipe.cpp pipe.h
     scenery.cpp scenery.h
     stockqlccheck.cpp stockqlccheck.h
@@ -248,6 +253,7 @@ add_library(${module_name} SHARED
     blindeffects.cpp blindeffects.h
     showembedding.cpp showembedding.h
     fixturedefupdates.cpp fixturedefupdates.h
+    fixtureindex.cpp fixtureindex.h
     programmercontroller.cpp programmercontroller.h
     selectionshape.cpp selectionshape.h
     scene.cpp scene.h
@@ -275,6 +281,9 @@ add_library(${module_name} SHARED
 # The surface map's layouts (SurfaceLayout), built in.
 qt_add_resources(qlcplusengine_layout_files "surfacelayouts.qrc")
 target_sources(${module_name} PRIVATE ${qlcplusengine_layout_files})
+# The gel swatch books (GelLibrary), built in.
+qt_add_resources(qlcplusengine_gel_files "gels.qrc")
+target_sources(${module_name} PRIVATE ${qlcplusengine_gel_files})
 
 target_include_directories(${module_name} PUBLIC
     ../../plugins/interfaces

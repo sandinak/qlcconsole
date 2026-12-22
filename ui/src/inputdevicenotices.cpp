@@ -30,6 +30,9 @@
 #include "universe.h"
 #include "controlmap.h"
 #include "controlsurfaceswindow.h"
+#include "surfaceautopatch.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "doc.h"
 #include <QPointer>
 #include <QWidget>
@@ -54,6 +57,11 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
         connect(iom, &InputOutputMap::offlinePatchesChanged, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::inputSlotChanged, this, &InputDeviceNotices::schedule);
+    /* Another venue applied: its own boards are expected here now, the
+       last venue's are not (SurfaceAutoPatch::expectedHere()). */
+    if (m_doc != nullptr && m_doc->programmer() != nullptr && m_doc->programmer()->venueCorrections() != nullptr)
+        connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::activeVenueChanged,
+                this, &InputDeviceNotices::schedule);
     }
     /* The stop's first value after a replug taken for the device's state
        dump: said where the replug is said, never only in a debug log. */
@@ -128,6 +136,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.slotCount = slotNames.count();
             d.slotDevices = slotNames;
             d.sameNameHere = plugin->inputs().contains(rec.uid);
+            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(m_doc, rec.uid);
             // One that no universe has: only that one may take over (round-8 review).
             d.spareHere = d.sameNameHere && iom->hasFreeInputDevice(plugin, rec.uid);
             if (d.spareHere && uni->hasInputSlot() == false)
@@ -318,6 +327,11 @@ void InputDeviceNotices::settleNow()
         const QMap<quint32, Device>::const_iterator was = m_said.constFind(d.universe);
         const bool seen = was != m_said.constEnd();
         const bool known = seen && was->name == d.name;
+        /* Another desk's device, never here: the show carries it for that
+           desk, and nothing is missing here. (One that was live here this
+           session has been seen here, so it is never otherDesk.) */
+        if (d.connected == false && d.otherDesk)
+            continue;
         if (d.connected == false && d.slotCount > 1)
         {
             // A controller slot with none of its devices here.
@@ -412,7 +426,7 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
     QString first;
     foreach (const Device &d, now)
     {
-        if (d.connected)
+        if (d.connected || d.otherDesk)
             continue;
         universes << d.universe;
         // The footer's plain line: waiting for its own device, when one of that name is here.

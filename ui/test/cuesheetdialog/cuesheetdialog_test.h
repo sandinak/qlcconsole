@@ -15,6 +15,7 @@ private slots:
 
     void showsTheCueSheetAndTheTrackingSheet();
     void theNotesColumnHoldsEveryNotesPaneEntry();
+    void shadedCellsReadInTheDarkTheme();
     void savesWhatIsShown();
     void itOffersTheCallingScript();
     void theShowTreeMoreMenuOpensIt();

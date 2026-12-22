@@ -134,6 +134,7 @@
 #include <QTreeWidgetItemIterator>
 #include "lookstackcheck.h"
 #include "speedmasters.h"
+#include "fadeshape.h"
 
 
 namespace
@@ -3245,8 +3246,13 @@ void ProgrammingManager::slotStampBundle(const QString &bundleName)
 
         scene->addPalette(paletteId);
         // Restore the look's fade override carried by the bundle (if any).
-        if (entry.fadeIn >= 0 || entry.fadeOut >= 0)
-            scene->setPaletteFade(paletteId, entry.fadeIn, entry.fadeOut);
+        Scene::PaletteFade timing;
+        timing.fadeInMs = entry.fadeIn;
+        timing.fadeOutMs = entry.fadeOut;
+        timing.delayMs = uint(entry.delay);
+        timing.shape = FadeShape::fromString(entry.curve, FadeShape::Inherit);
+        if (!timing.isEmpty())
+            scene->setPaletteFade(paletteId, timing);
     }
 
     m_doc->setModified();

@@ -3598,6 +3598,67 @@ void ArtNet_Test::socketBound()
     QVERIFY(ctrl.socketBound());
 }
 
+/* Upstream 5bffa939 (ported): every line's controller writes through the
+   one UDP socket the plugin shares, from the universe threads (DMX) and the
+   GUI thread (polls, replies, discovery) at once, and each controller's
+   m_dataMutex covers only its own universes. With nodes switched off the
+   writes fail together and race on the socket's error string (heap
+   corruption, an abort in the qWarning() after it). Here two lines share
+   one sink, standing in for that socket, written from two universe threads
+   and this thread together: every packet must arrive, and none be lost to
+   two unsynchronised writes (without socketMutex() this loses packets or
+   crashes, under ASan/TSan every time). */
+void ArtNet_Test::theSharedSocketTakesOneWriterAtATime()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *a = testController(&owner, QHostAddress("172.18.2.20"), { 0 });
+    ArtNetController *b = testController(&owner, QHostAddress("172.18.2.21"), { 0 });
+    a->m_testSink = &sink;
+    b->m_testSink = &sink;
+    a->m_universeMap[0].outputTransmissionMode = ArtNetController::Full;
+    b->m_universeMap[0].outputTransmissionMode = ArtNetController::Full;
+
+    const int n = 4000;
+    auto universeThread = [n](ArtNetController *ctrl) {
+        return std::thread([ctrl, n]() {
+            for (int i = 0; i < n; i++)
+                ctrl->sendDmx(0, QByteArray(512, char(i & 0xFF)), true);
+        });
+    };
+    std::thread ta = universeThread(a);
+    std::thread tb = universeThread(b);
+    for (int i = 0; i < n; i++)
+        a->sendPollTo(QHostAddress("172.18.2.10"), true);   // the GUI thread's side
+    ta.join();
+    tb.join();
+
+    QCOMPARE(sink.count(), 3 * n);
+}
+
+/* The text a caller logs after a failed write is the one its own write got,
+   copied under the socket lock -- not m_udpSocket->errorString() read later,
+   which another thread's failing write may be assigning at that moment. */
+void ArtNet_Test::aFailedSendKeepsItsOwnErrorText()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = testController(&owner, QHostAddress("172.18.2.20"), { 0 });
+    ctrl->m_testSink = &sink;
+    ctrl->m_testSinkFails = true;
+
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("ArtIpProg \\(query\\)"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("ArtIpProg to .172\\.18\\.2\\.10. failed: .test sink: send failed"));
+    QVERIFY(!ctrl->sendIpProg(QHostAddress("172.18.2.10"), ArtNetIpProgRequest()));
+    QCOMPARE(ArtNetController::lastSendErrorString(), QString("test sink: send failed"));
+
+    // Per thread: a thread that has not failed a write has no error text
+    QString other("unset");
+    std::thread t([&other]() { other = ArtNetController::lastSendErrorString(); });
+    t.join();
+    QVERIFY(other.isEmpty());
+}
+
 /** A line of @p plugin on 172.18.<net>.219/24 whose controller sends into
  *  @p sink */
 static void addSinkLine(ArtNetPlugin &plugin, QList<QNetworkDatagram> *sink, int net)

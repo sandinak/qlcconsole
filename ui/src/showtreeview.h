@@ -53,6 +53,7 @@ class ShowNotesPane;
 class BoardCueEdit;
 class ShowNotesList;
 class QMimeData;
+class QSpinBox;
 class QDoubleSpinBox;
 class QTreeWidgetItem;
 class QFontMetrics;
@@ -640,6 +641,18 @@ public:
     bool dropMime(quint32 cueId, quint32 layerId, const QMimeData *mime, bool separate = false,
                   const ShowTree::Target &target = ShowTree::Target(), bool stayOnCue = false,
                   bool child = false);
+    /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a Palette
+     *  Steps effect over @a colours (two or more Colour palettes, in order)
+     *  on the layer @a layerId of @a cueId -- or on the carried-in layer
+     *  @a carried (brought in), or with neither on the cue's looks. One
+     *  undo step. False (and the hint says why) when it can't. */
+    bool stepBetween(quint32 cueId, quint32 layerId, const ShowTree::Target &carried,
+                     const QList<quint32> &colours);
+    /** The colours the last drop offers to step between ("Step between Red
+     *  and Blue?" in the hint, once): empty when there is no offer. */
+    QList<quint32> stepOffer() const { return m_stepOffer.colours; }
+    /** Takes the offer (the hint's link): stepBetween() on its layer. */
+    bool takeStepOffer();
     /** The cue page's layer rows, as text ("⤳ Towers  Blue · tracked from 1
      *  One"), and the list itself (it takes drops). */
     QStringList cueLayerItems() const;
@@ -892,15 +905,27 @@ public:
     bool setEffectOwn(quint32 cueId, quint32 layerId, const QString &effectKey,
                       const QList<quint32> &palettes,
                       const ShowTree::Target &target = ShowTree::Target());
-    /** An effect's fade in / fade out (ms, or Look::FadeFollowCue: the
-     *  cue's; Look::FadeSnap: at once), on its row's ⋯ menu. */
+    /** A look's timing (its fades, its delay and its curve: @a timing's,
+     *  ShowTree::Look::takeTiming()), on its row's ⋯ menu. False when
+     *  the layer has no such look, or it is timed so already. */
+    bool setLookTiming(quint32 cueId, quint32 layerId, const QString &key, const ShowTree::Look &timing,
+                       const ShowTree::Target &target = ShowTree::Target());
+    /** An effect's fade in / fade out alone (ms, or Look::FadeFollowCue:
+     *  the cue's; Look::FadeSnap: at once); its delay and curve stay. */
     bool setEffectFades(quint32 cueId, quint32 layerId, const QString &effectKey,
                         int fadeIn, int fadeOut,
                         const ShowTree::Target &target = ShowTree::Target());
-    /** The effect @a effectKey as it plays on @a layerId / @a target in
+    /** Fade In / Out ▸ of a look's ⋯ menu: with the cue, at once, its own
+     *  times, a delay and a curve. */
+    void addLookTiming(QMenu *menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const ShowTree::Target &target);
+    /** How @a look is timed, where the cue doesn't ("delay 2s, Smooth");
+     *  empty: as the cue. */
+    static QString timingText(const ShowTree::Look &look);
+    /** The look @a key as it plays on @a layerId / @a target in
      *  cue @a cueId (set there, or inherited): false when it has none. */
-    bool effectLookHere(quint32 cueId, quint32 layerId, const QString &effectKey,
-                        const ShowTree::Target &target, ShowTree::Look *look) const;
+    bool lookHere(quint32 cueId, quint32 layerId, const QString &key,
+                  const ShowTree::Target &target, ShowTree::Look *look) const;
     bool setAttributeNone(quint32 cueId, quint32 layerId, const QString &key);
 
     /** Set a line parameter look (@a key KeySpread / KeyGrouping /
@@ -1201,11 +1226,19 @@ public:
     enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
-    /** Forget the tab kept for the session: the next cue page opens on Edit
-     *  (a new show; a test starting clean). */
+    /** Forget the tab kept for the session: the next cue page opens on Edit,
+     *  More Cue Settings closed (a new show; a test starting clean). */
     static void forgetCueTab();
     /** Redesign B: the cue page is in its Student form (More Cue Settings). */
     bool studentCuePage() const { return m_cueStudent; }
+    /** Student or Standard: the cue page's Tune it rows sit behind More Cue
+     *  Settings (the 0.7 depth plan); Advanced and Classic show the page as
+     *  built. */
+    bool foldedCuePage() const { return m_cueFolded; }
+    /** D2: whether the cue page's @p row is set away from its default on
+     *  this cue, and putting it back (one undo step); false if it can't. */
+    bool cueRowSet(QWidget *row) const { return m_cueSet.contains(row); }
+    bool resetCueRow(QWidget *row);
     /** Opens or closes More Cue Settings (the session keeps it). */
     void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
@@ -1447,6 +1480,12 @@ private:
     QToolButton *m_merge;
     QLabel *m_hint;
     QString m_lastDropFailure;      //!< why the last refused drop did nothing
+    struct StepOffer
+    {
+        quint32 cue = ShowTree::invalidId();
+        quint32 layer = ShowTree::invalidId();
+        QList<quint32> colours;
+    } m_stepOffer;                  //!< Step Between offered after a second colour's drop
     QToolButton *m_previewPlay = nullptr;   //!< RC8: Play over a running show
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
@@ -1583,8 +1622,19 @@ private:
     QToolButton *m_includeDown;
     QDoubleSpinBox *m_cueFadeIn;
     QDoubleSpinBox *m_cueFadeOut;
+    QComboBox *m_cueCurve = nullptr;    //!< the fades' curve (FadeShape)
     QDoubleSpinBox *m_cueHold;
     QWidget *m_cueFollowRow = nullptr;
+    /* Then (showtreelink.cpp): the cue after this one -- the next, another
+       (Link), or back round to an earlier one (Loop). */
+    void buildCueThenRow(QWidget *inner, QFormLayout *f);
+    void showCueThen(const ShowTree::CueList &list, int index);
+    void commitCueThen();
+    QWidget *m_cueThenRow = nullptr;
+    QComboBox *m_cueThen = nullptr;
+    QComboBox *m_cueThenCue = nullptr;
+    QSpinBox *m_cueThenTimes = nullptr;
+    QLabel *m_cueThenHint = nullptr;
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
@@ -1815,6 +1865,8 @@ private:
     quint32 m_pageCue = 0xFFFFFFFF;      //!< the cue the cue page shows
     bool m_reloading = false;
     bool m_renaming = false;
+    bool m_restyleQueued = false;       //!< changeEvent(): a rebuild for the new theme is on its way
+    int m_buildCount = 0;               //!< buildTree() calls (a test counts them: rows are patched, not reset)
     QList<QPair<quint32, quint32>> m_multi;
     bool m_applyingMulti = false;
     void slotTreeItemRenamed(QTreeWidgetItem *item, int column);
@@ -1857,14 +1909,20 @@ private:
     /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
        is the cue's name, its lights and its timing; the rest is behind one
        closed "More Cue Settings" row, and Timing's rows are in it. */
-    class QToolButton *m_cueMore = nullptr;
+    class MoreFold *m_cueMore = nullptr;
     QLabel *m_cueMoreLevel = nullptr;
     QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
     QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
-    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student)
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
     bool m_cueStudent = false;
+    bool m_cueFolded = false;                   //!< Student or Standard: Tune it rows behind the fold
     static bool s_cueMoreOpen;                  //!< the fold, for the session
     void applyStudentCuePage();
+    bool foldsOnEdit(QWidget *w) const;
+    /** D2: @p row's value is not its default on this cue: marked, counted. */
+    void markCueRowSet(QWidget *row, bool set);
+    bool cueRowResettable(QWidget *row) const;
+    QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
     void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();

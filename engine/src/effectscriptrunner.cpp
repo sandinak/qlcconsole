@@ -60,6 +60,27 @@ static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *do
     return startedFade(sc, in, doc);
 }
 
+/* How the effect @p paletteId's depth comes up as scene @p sc starts: over
+   its fade in, on its curve, after its wait. False: it doesn't fade. */
+static bool effectFadeIn(EffectInstance *inst, const Scene *sc, quint32 paletteId, qint64 alreadyMs,
+                         bool fromZero, const Doc *doc)
+{
+    const Scene::PaletteFade set = sc->paletteFade(paletteId);
+    const int in = effectFade(sc, paletteId, true, doc);
+    // Design's preview shows it at once (as Scene::processValue()).
+    uint wait = sc->editOverride() ? 0 : set.delayMs;
+    if (wait > 0 && sc->overrideTempoType() == Function::Beats)
+    {
+        MasterTimer *timer = doc->masterTimer();
+        wait = timer != nullptr ? Function::beatsToTime(int(wait), timer->beatTimeDuration()) : 0;
+    }
+    inst->setDepthShape(set.shape >= 0 ? set.shape : sc->inheritedFadeShape());
+    if (in < 0 && wait == 0)
+        return false;
+    inst->fadeDepthIn(uint(qMax(0, in)), alreadyMs, fromZero, wait);
+    return true;
+}
+
 /* The scene that takes over from @p gone on @p inst's fixtures: a running
    one started after it that plays any of them -- the next cue's layer that
    removed or replaced the effect. A cue's layer scene comes before any
@@ -332,9 +353,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
                 // Back with its live controls: its Aim looks aim for them.
                 syncFollowSizesLive(existing);
                 // With a depth fade: back up from where it had got to.
-                const int in = effectFade(scene, pid, true, m_doc);
-                if (in >= 0)
-                    existing->fadeDepthIn(uint(in), 0, false);
+                effectFadeIn(existing, scene, pid, 0, false, m_doc);
                 emit effectStarted(pid);
             }
             else
@@ -393,9 +412,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
             emit failuresChanged();
 
         // Its fade in: its depth comes up from 0 with its scene's start.
-        const int fadeIn = effectFade(scene, pid, true, m_doc);
-        if (fadeIn >= 0)
-            inst->fadeDepthIn(uint(fadeIn), qint64(scene->elapsed()), true);
+        effectFadeIn(inst, scene, pid, qint64(scene->elapsed()), true, m_doc);
 
         {
             QMutexLocker locker(&m_instanceMutex);
@@ -509,6 +526,8 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
                 {
                     fadeOutMs = startedFade(next, false, m_doc);
                     upMs = startedFade(next, true, m_doc);
+                    // ... and its curve.
+                    inst->setDepthShape(next->inheritedFadeShape());
                     for (const EffectInstance::DmxWrite &w : writes)
                     {
                         if (w.snap)

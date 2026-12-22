@@ -203,7 +203,7 @@ Where the build differs from the proposal above, this wins.
   Not in the Control menu (menu count flat).
 - **App.** `slotModeRehearsal()`: from Design, `askBeforeLive()` (the
   programmer-edits and Teaching questions, factored out of
-  `slotModeOperate()`), no Before the House Opens, then the Run tab; from
+  `slotModeOperate()`), no Before the House Opens, the tab in front stays; from
   Operate, the show's PIN if it has one. `slotModeOperate()` from
   Rehearsal just locks. `slotModeDesign()` asks the PIN only when locked.
   Live Edit needs no PIN in Rehearsal.

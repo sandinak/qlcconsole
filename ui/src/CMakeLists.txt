@@ -212,6 +212,7 @@ add_library(${module_name}
     effectdesigner.cpp effectdesigner.h
     effectspage.cpp effectspage.h
     fadetimespin.cpp fadetimespin.h
+    gelpicker.cpp gelpicker.h
     lookeditor.cpp lookeditor.h lookeditorencoders.cpp
     undogesture.cpp undogesture.h
     blindstyle.h
@@ -278,11 +279,12 @@ add_library(${module_name}
     selectionmenu.cpp selectionmenu.h
     selectionhintchip.cpp selectionhintchip.h
     previewkeep.h
+    morefold.cpp morefold.h
     showtreeview.cpp showtreeview.h
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
@@ -300,6 +302,7 @@ add_library(${module_name}
     tipchip.cpp tipchip.h
     tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
+    onlinefixturelibrary.cpp onlinefixturelibrary.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h
     updateinstaller.cpp updateinstaller.h

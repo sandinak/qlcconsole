@@ -3072,13 +3072,16 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
         { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
-                                      "stCueFollowRow", "stCueBlocking" } },
+                                      "stCueCurve", "stCueFollowRow", "stCueBlocking" } },
         { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
         { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },
         { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
+    // Edit's Tune it rows (text colour, blocking) are behind More Cue
+    // Settings at Standard (the depth plan, D1): opened, as a person would.
+    view.setCueMoreOpen(true);
     for (auto it = byTab.cbegin(); it != byTab.cend(); ++it)
     {
         // One click on the tab, and everything it holds is there...
@@ -3126,6 +3129,46 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(view.selectNode(s.c1));
     QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);     // leave the next test its default
+}
+
+/* The Tracking tab's count changes while the tabs are off screen (the list's
+   page is up): the tab is as wide as its new title, not cut off ("racking ·",
+   0.6.0). */
+void ShowTreeWorkbench_Test::aCountThatChangesOffScreenFitsItsTab()
+{
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1024, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTabBar *tabs = view.findChild<QTabBar *>("stCueTabs");
+    QVERIFY(tabs != nullptr);
+
+    QVERIFY(view.selectNode(s.c1));                      // nothing carried in
+    QTest::qWait(50);
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->tabText(ShowTreeView::CueTrackingTab), QStringLiteral("Tracking"));
+    const int plain = tabs->tabRect(ShowTreeView::CueTrackingTab).width();
+
+    QVERIFY(view.selectNode(s.list));
+    QTest::qWait(50);
+    QVERIFY(!tabs->isVisible());
+
+    QVERIFY(view.selectNode(s.c2));                      // the USTs carry in
+    QTest::qWait(50);
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->tabText(ShowTreeView::CueTrackingTab), QStringLiteral("Tracking · 1"));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        QVERIFY(view.grab().save(QDir(shots).filePath(QStringLiteral("cue-tabs-count.png"))));
+    }
+    const QRect laidOut = tabs->tabRect(ShowTreeView::CueTrackingTab);
+    QVERIFY2(laidOut.width() > plain, qPrintable(QString("%1 <= %2").arg(laidOut.width()).arg(plain)));
+    // The same as a layout made from scratch.
+    tabs->setTabText(ShowTreeView::CueTrackingTab, tabs->tabText(ShowTreeView::CueTrackingTab));
+    QCOMPARE(laidOut, tabs->tabRect(ShowTreeView::CueTrackingTab));
 }
 
 /* The tracked list wraps under itself: at 1024x640 nothing in it is clipped. */

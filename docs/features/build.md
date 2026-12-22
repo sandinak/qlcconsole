@@ -643,7 +643,7 @@ per collection.
 | **▣** | The scene sets raw channel values directly (a fixed fixture row shows how many). On the Workbench, a layer that plays as it is. |
 | **⇄** | It has a [transition](#transitions). |
 | **⏱** | Its effects keep time with a speed master. |
-| **◷** | A look with a fade of its own. |
+| **◷** | A look with a fade, delay or curve of its own. |
 | **also in n** | On the Workbench: a layer used in n other collections or chaser steps. |
 
 **Drag and drop.** The line over the outline (and over the Workbench's
@@ -878,7 +878,7 @@ The editor shown depends on the selected look's palette type:
 
 | Type | What you get |
 |---|---|
-| **Color** | A color-wheel picker, a grid of **stage-colour swatches** (below), and six numbered sliders (1 R · 2 G · 3 B · 4 White · 5 Amber · 6 UV — matching a physical-fader numbering convention). Amber/UV only appear if your target fixtures actually have those emitters. Fixtures with a colour wheel or a colour ring add a **Wheel / ring** list: *Nearest to the colour* (each wheel and ring takes its slot nearest the colour), or a slot by name — a ring's chase, which no colour can pick. See [Colour rings](show-tree.md#colour-rings). |
+| **Color** | A color-wheel picker, a grid of **stage-colour swatches** (below), and six numbered sliders (1 R · 2 G · 3 B · 4 White · 5 Amber · 6 UV — matching a physical-fader numbering convention). Amber/UV only appear if your target fixtures actually have those emitters. Fixtures with a colour wheel or a colour ring add a **Wheel / ring** list: *Nearest to the colour* (each wheel and ring takes its slot nearest the colour), or a slot by name — a ring's chase, which no colour can pick. See [Colour rings](show-tree.md#colour-rings). **Gel or K** takes a gel number or a white's temperature; see [Gels and whites by temperature](#gels-and-whites-by-temperature). |
 | **Dimmer** | A gradient bar marked with the fixture's actual intensity capability regions (e.g. strobe bands), with a live capability-name readout. |
 | **Pan/Tilt** | An XY pad plus Home/Down/Front/Left/Right preset buttons — the same raw pan/tilt pair applied to every target, regardless of where it's physically rigged. |
 | **Aim** | A combo box listing your **Stage Targets** instead of raw angles — each fixture's actual pan/tilt is computed from its rig position, so fixtures in different spots converge on the same point. Needs fixtures placed in Lighting Studio first. On an **Area**, the page shows how the lights cover it (a plan and *Covers 82% of Chorus*) and a **Point at the centre** tick. See [Stage Targets](stage-targets.md) and [Area targets](stage-targets.md#area-targets). |
@@ -900,6 +900,37 @@ line under the picker always names the nearest colour to the one chosen.
 (on RGB-only fixtures it plays as a deep violet). The same grid opens from
 every colour button elsewhere (palette editor, swatch buttons).
 
+### Gels and whites by temperature
+
+**Use it:** type a gel's number or a white's temperature in **Gel or K** on
+the colour page: `L201`, `Lee 201`, `R80`, `G480`, `E201` or `3200K`. The
+list under the field finds a gel by its name as you type (*lavender*). The
+look takes the gel's colour, is named after it (*L201 Full C.T. Blue*,
+*3200 K*) and remembers it.
+
+**Shape it:** **Swatch Book…** opens the books (Lee, Rosco, GAM, Rosco
+E-Colour+, about 950 gels) and **Whites by temperature** (2700 K to
+6500 K), each gel as a swatch with its number and name; search by either.
+
+**What the lights do with it:** each light makes the gel with the LEDs it
+has. An RGB par mixes it from red, green and blue; an RGBW, RGBA, RGBAW,
+RGBAL or six-colour head uses its white, amber, lime, cyan and indigo too,
+as bright as that head can make the colour, so a 3200 K white on an RGBA par
+uses its amber and a daylight white on an RGBW par its white LED. A gel's
+colour is what it makes of a **tungsten** lamp, as a gel on a conventional
+does (Full C.T. Blue is a daylight white, not a blue). A colour the LEDs
+can't reach (a deep Congo Blue on most pars) keeps its hue, as near as they
+come. A white-only head, a colour wheel and CMY take the swatch, as for any
+colour. Under the field a note says when the gel is a white (*about 5600 K*).
+
+Picking a colour with the picker, a swatch or the sliders afterwards makes it
+a plain colour again. **Tune it:** on the Show Tree command line,
+`Specials colour L201`, `Front colour 3200K` (one palette per gel, found
+again however it is typed).
+
+The gel data is the MIT-licensed `lighting_filters` dataset (measured under
+illuminant A); see `resources/colorfilters/GELS-LICENSE.txt`.
+
 The colour page never overlaps itself: if the panel is too narrow to hold the
 picker and sliders side by side, the sliders move under the picker, and if it
 is still too small the page scrolls.
@@ -907,7 +938,11 @@ is still too small the page scrolls.
 Every type except Effect also shows a per-look **Fade in / Fade out**
 override (leave at "step" to inherit the scene or chaser's own timing). A
 scene [transition](#transitions), when set, takes the place of the scene's
-fade.
+fade. **More Fade Settings ▸** beside it has the look's **Delay** (how long
+it waits before it fades in) and its **Curve** (Straight, Smooth, Ease in,
+Ease out, or the one of the cue that plays the scene); the number on the row
+is how many of the two are set. What they do:
+[Fade curves and delays](show-tree.md#fade-curves-and-delays).
 
 ### Formation palettes
 
@@ -998,7 +1033,7 @@ palette onto the look to keep it. With no look open it says "Not in a look".
 ![The effect browser](../images/programming-tab-effect-browser.png)
 
 1. **Search effects…** — every category at once.
-2. **The tabs**: Recent, Color, Dimmer, Position, Beam, Other, WLED.
+2. **The tabs**, by what an effect does: Recent, Color, Intensity, Pixels, Movement, Beam, Spread, Nature, Sound & MIDI, Lasers, RGB Matrix, Other, Tests, WLED. A tab only shows when it has an effect for the fixtures you are working on.
 3. **The effects**, each with a live preview; the one picked is playing.
 4. **What the picked effect does**, what it works with and its settings.
 5. **Done** keeps it; **Cancel** puts back what the look had.
@@ -1032,8 +1067,7 @@ names the effect, with **Change Effect…** to open the browser again:
   With none on, everything is listed; turn some on to list only those,
   from every tab. A **mine** mark shows an effect you saved on this
   computer; the palette mark shows one of the show's effect palettes.
-- Tabs: **Recent**, **Color**, **Dimmer**, **Position**, **Beam**, **Other**
-  and **WLED**. Recent is remembered between sessions.
+- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last). Recent is remembered between sessions.
 - **The list fits the look's fixtures.** Once the look has fixtures or
   groups, the browser lists only the effects that run on them, in the tabs
   and in search: WLED's own effects, and the "WLED …" ports of them, only where a WLED device is among them,

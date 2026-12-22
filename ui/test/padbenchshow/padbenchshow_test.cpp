@@ -190,7 +190,8 @@ StageTarget *targetNamed(Doc *doc, const QString &name)
 }
 
 /* What the rig sends now, after the universe's own steps (auto-open among
-   them): fixture @a name's channel named @a channel; -1/-2 when missing. */
+   them), as the last finished frame has it (one being built has its dimmers
+   at 0): fixture @a name's channel named @a channel; -1/-2 when missing. */
 int out(Doc *doc, const QString &name, const QString &channel)
 {
     Fixture *fx = fixtureNamed(doc, name);
@@ -200,9 +201,7 @@ int out(Doc *doc, const QString &name, const QString &channel)
         if (fx->channel(c)->name() == channel)
         {
             QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
-            const QByteArray *post = us.at(int(fx->universe()))->postGMValues();
-            const int a = int(fx->address() + c);
-            const int v = a < post->size() ? uchar(post->at(a)) : 0;
+            const int v = us.at(int(fx->universe()))->settledPostGMValue(int(fx->address() + c));
             doc->inputOutputMap()->releaseUniverses(false);
             return v;
         }

@@ -3972,9 +3972,11 @@ QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, 
                 continue;
             int from = sc->standbyStep(c);
             if (from < 0)
-                from = c->isRunning() ? c->currentStepIndex() + 1 : 0;
-            for (int step = qMax(0, from); step < c->stepsCount() && out.size() < max; ++step)
+                from = !c->isRunning() ? 0 : c->hasLinks() ? c->stepsCount() : c->currentStepIndex() + 1;
+            for (int step : c->stepsAhead(qMax(0, from)))   // links and loops followed
             {
+                if (out.size() >= max)
+                    break;
                 const QByteArray v = hazardStepLevels(c->id(), step).value(fixtureId);
                 if (!std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
                     continue;

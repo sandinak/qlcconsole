@@ -63,6 +63,7 @@ private slots:
     void goSubGoBackAndWhatChanges();
     // R1: readable at a glance; R3: the way back after a Stop, Back or blackout.
     void theGlanceSaysWhatIsOnStageAndOnStandby();
+    void aLoopSaysWhichTimeRound();
     void theButtonsGoInOrderOfRisk();
     void theRunTabHasItsOwnStopAllAndBlackout();
     void aStopInOperateOffersTheCueBack();

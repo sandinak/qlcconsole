@@ -68,6 +68,7 @@
 #include "chaser.h"
 #include "scene.h"
 #include "doc.h"
+#include "fadeshape.h"
 
 #define SETTINGS_BADGE_COLUMN QStringLiteral("programming/outline/badgeColumn")
 #define SETTINGS_EXPANDED QStringLiteral("programming/outline/expanded")
@@ -614,13 +615,18 @@ void ProgrammingOutline::addSceneRows(QTreeWidgetItem *sceneItem, Scene *scene)
             badge << QStringLiteral("⚠");
             btips << stack.value(pid);
         }
-        const int fin = scene->paletteFadeIn(pid), fout = scene->paletteFadeOut(pid);
-        if ((fin >= 0 && !isEffect && !nested) || (fout >= 0 && !nested))
-        {
+        const Scene::PaletteFade timing = scene->paletteFade(pid);
+        const int fin = timing.fadeInMs, fout = timing.fadeOutMs;
+        const bool times = (fin >= 0 && !isEffect && !nested) || (fout >= 0 && !nested);
+        if (times || (!nested && (timing.delayMs > 0 || timing.shape != FadeShape::Inherit)))
             badge << QStringLiteral("◷");
+        if (times)
             btips << tr("Its own fade: in %1, out %2")
                          .arg(FadeTimeSpin::text(fin, tr("scene")), FadeTimeSpin::text(fout, tr("scene")));
-        }
+        if (!nested && timing.delayMs > 0)
+            btips << tr("Waits %1 before it starts.").arg(FadeTimeSpin::text(int(timing.delayMs), QString()));
+        if (!nested && timing.shape != FadeShape::Inherit)
+            btips << tr("Its own fade curve: %1.").arg(FadeShape::label(timing.shape));
         it->setText(BadgeCol, badge.join(QLatin1Char(' ')));
         it->setForeground(BadgeCol, stack.contains(pid) ? warn : grey);
         it->setToolTip(BadgeCol, btips.join(QLatin1Char('\n')));
@@ -1335,12 +1341,12 @@ bool ProgrammingOutline::moveRows(const QList<Row> &rows, quint32 toScene, quint
                 continue;
             for (quint32 pid : pids)
             {
-                const int fin = src->paletteFadeIn(pid), fout = src->paletteFadeOut(pid);
+                const Scene::PaletteFade timing = src->paletteFade(pid);
                 if (!dst->palettes().contains(pid))
                 {
                     dst->addPalette(pid);
-                    if (fin >= 0 || fout >= 0)
-                        dst->setPaletteFade(pid, fin, fout);
+                    if (!timing.isEmpty())
+                        dst->setPaletteFade(pid, timing);
                     moved << pid;
                     changed = true;
                 }

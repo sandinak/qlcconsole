@@ -66,6 +66,8 @@ ShowLevel::ShowLevel(QObject *parent)
             { QStringLiteral("nomib"), QStringLiteral("showtree.mib") },
             { QStringLiteral("allowmib"), QStringLiteral("showtree.mib") },
             { QStringLiteral("timeline"), QStringLiteral("showtree.timecode") },
+            { QStringLiteral("timecode"), QStringLiteral("showtree.timecode") },
+            { QStringLiteral("called"), QStringLiteral("showtree.timecode") },
             { QStringLiteral("textcolour"), QStringLiteral("showtree.cue.textcolour") },
             { QStringLiteral("textcolor"), QStringLiteral("showtree.cue.textcolour") },
             { QStringLiteral("detach"), QStringLiteral("showtree.reuse") },
@@ -186,6 +188,11 @@ void ShowLevel::setFromAttribute(const QString &attr)
     }
     if (was)
         emit changed();
+}
+
+void ShowLevel::announceLoaded()
+{
+    emit changed();
 }
 
 bool ShowLevel::shown(const QString &key)

@@ -113,6 +113,7 @@ private slots:
     /** The operator's gobo folder: import copies (never overwriting a
      *  different picture), resolve finds a name there or in the library. */
     void theGoboLibraryImportsAndResolves();
+    void aChannelAtAFreedOnesAddressGetsItsOwnStandIns();
 
     /** "Steps as a stage feature .. count, rise, run and width". */
     void stepsAreAFlightOfTreads();
@@ -245,6 +246,12 @@ private slots:
     void aFreeStringWithoutAnchorsStartsInFrontOfItsFixture();
     void aFreeStringsAnchorsRoundTrip();
     void aFreeStringsSpansBecomeSegmentsWithTheirOwnReverse();
+
+    /* The house below the stage deck: heights from the deck (0) */
+    void houseAreaFloorsAndStacking();
+    void houseAreasRoundTrip();
+    void platformsAndTargetsStandOnTheHouseFloor();
+    void groundRayHitFindsDeckHouseAndWalls();
 };
 
 #endif

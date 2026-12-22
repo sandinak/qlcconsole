@@ -43,8 +43,9 @@ app: true
 
 ![The Show Tree tab](../../images/lesson-1-1/showtree-tab.png)
 
-- **The tabs** are along the bottom (**7**): Connections, Fixtures, Lighting Studio, Show Tree,
-  Timeline, Virtual Console and Run. Click one, or use **Window** and its shortcut.
+- **The tabs** are along the bottom (**6**): Connections, Fixtures, Lighting Studio, Show Tree,
+  Virtual Console and Run. Click one, or use **Window** and its shortcut.
+  Some lessons in Level 3 add Build, Timeline and others.
   Simple Desk opens from **Window** when you need it; **View ▸ Workspace ▸ Tabs & Features…** changes the set.
 - **The footer**, under the tabs, says whether your work is saved (bottom
   right) and reads *No outputs: preview only* in class: the course shows
@@ -77,8 +78,10 @@ still in the **Window** menu.
 If it asks *"Do you wish to save the current workspace?"*, that's about
 the show already open: **Yes** saves it, **No** drops its changes.
 
-**File ▸ Open** greyed out: you're in Operate. Press **Stop**, then
-**Design** at the top right.
+**File ▸ Open** greyed out: you're in Operate. Press **Stop** twice (the
+second time it reads **Press Again**), then click **Operate** at the top
+right: that button reads the mode you're in, and a click goes back to
+**Design**.
 
 ## Saving
 
@@ -117,7 +120,8 @@ tips off. They never appear while the show is running (Operate).
 
 ## Quitting safely
 
-1. Press **Stop** and click **Design**: the app won't quit in Operate.
+1. In **Operate**, press **Stop** twice and click **Operate** at the top
+   right to go back to **Design**: the app won't quit in Operate.
 2. Save (⌘S / Ctrl+S).
 3. Quit: **⌘Q** on Mac; **Ctrl+Q** (or **File ▸ Quit qlcconsole**) on
    Windows.

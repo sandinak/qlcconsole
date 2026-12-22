@@ -417,10 +417,13 @@ private:
     void applyClassicChrome();
     /** Whether @p label is a tab of the current view. */
     bool tabInView(const QString &label) const;
-    /** The Design -> Operate switch lands on the Run tab (board Q441), when
-     *  the view has it, the level shows it, there is a cue list to run and
-     *  the Virtual Console isn't the tab in front. Returns whether it did. */
-    bool landOnRunTab();
+    /** Going to Operate or Rehearsal leaves the tab in front where it is.
+     *  After a crash, with another tab in front, a notice says which cue the
+     *  show was on and offers the Run tab, where it can be loaded. */
+    void pointToCueResume();
+    /** That notice goes once the offer has, or the Run tab is in front. */
+    void dropResumeNotice();
+    QString m_resumeNotice;                 //!< its words while it may show
 public:
     /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
     QStringList customTabs() const;
@@ -584,6 +587,8 @@ private:
     // exists by the time App is constructed — see main.cpp), so selecting
     // "Default" can restore the true native palette exactly.
     QPalette m_defaultPalette = qApp->palette();
+    /** macOS changed its appearance since: read it again for the Default theme. */
+    bool m_defaultPaletteStale = false;
 
 private:
     QTabWidget* m_tab;
@@ -1530,9 +1535,7 @@ private:
      *  shows the longest that fits (fitStatusBar()) rather than dropping the
      *  chip -- the last ones keep only what the pad just did. */
     QStringList m_followChipVariants;
-    QString m_followChipColour;
     QLabel *m_followChipMeasure = nullptr;      ///< measures a variant, never shown
-    QString followChipHtml(const QString &plain) const;
     int followChipWidth(const QString &plain);
     /** The hazards chip's lines, longest first (OutputRuleKeeper::
      *  hazardChipVariants()): the footer shows the longest that fits. */

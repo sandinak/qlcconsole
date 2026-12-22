@@ -1125,13 +1125,104 @@ bool Chaser::holdsRemovedStep() const
     return m_runner != NULL && m_runner->holdsRemovedStep();
 }
 
-int Chaser::computeNextStep(int currentStepIndex) const
+bool Chaser::resolveLink(const QList<ChaserStep> &steps, int at, int *to, int *times)
+{
+    if (at < 0 || at >= steps.count())
+        return false;
+    const ChaserStep &step = steps.at(at);
+    // A skipped step isn't in the list, nor is what it says comes after it.
+    if (step.linkTo == Function::invalidId() || step.skip)
+        return false;
+    int target = -1;
+    for (int i = 0; i < steps.count(); ++i)
+        if (steps.at(i).fid == step.linkTo && (target < 0 || qAbs(i - at) < qAbs(target - at)))
+            target = i;
+    if (target < 0)
+        return false;
+    const bool loop = step.linkTimes != ChaserStep::LinkAlways;
+    if (loop && target > at)
+        return false;
+    // To a skipped step: the first one after it that plays.
+    while (target < steps.count() && steps.at(target).skip)
+        ++target;
+    if (target >= steps.count() || (!loop && target == at))
+        return false;
+    if (to != nullptr)
+        *to = target;
+    if (times != nullptr)
+        *times = step.linkTimes;
+    return true;
+}
+
+bool Chaser::hasLinks() const
+{
+    QMutexLocker locker(&m_stepListMutex);
+    for (const ChaserStep &step : m_steps)
+        if (step.linkTo != Function::invalidId())
+            return true;
+    return false;
+}
+
+int Chaser::cameFrom() const
+{
+    QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+    return m_runner != NULL ? m_runner->cameFrom() : -1;
+}
+
+bool Chaser::currentLoop(LoopState *out) const
+{
+    QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+    return m_runner != NULL && m_runner->currentLoop(out);
+}
+
+QList<int> Chaser::stepsAhead(int from) const
+{
+    QHash<quint32, int> passes;
+    {
+        QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+        if (m_runner != NULL)
+            passes = m_runner->loopPasses();
+    }
+    const QList<ChaserStep> all = steps();
+    QList<int> out;
+    QSet<int> seen;
+    int resume = -1;                // the step after a loop gone round
+    int at = from;
+    while (at >= 0 && at < all.count())
+    {
+        if (seen.contains(at))
+        {
+            if (resume < 0)
+                break;
+            at = resume;
+            resume = -1;
+            continue;
+        }
+        seen.insert(at);
+        out << at;
+        int to = -1, times = 0;
+        if (!resolveLink(all, at, &to, &times))
+            ++at;
+        else if (times == ChaserStep::LinkAlways)
+            at = to;
+        else if (times > 0 && passes.value(all.at(at).fid) + 1 < times)
+        {
+            resume = at + 1;
+            at = to;
+        }
+        else
+            ++at;
+    }
+    return out;
+}
+
+int Chaser::computeNextStep(int currentStepIndex, bool byItself) const
 {
     int ret = m_startupAction.m_stepIndex;
     {
         QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
         if (m_runner != NULL)
-            ret = m_runner->computeNextStep(currentStepIndex);
+            ret = m_runner->computeNextStep(currentStepIndex, byItself);
     }
     return ret;
 }

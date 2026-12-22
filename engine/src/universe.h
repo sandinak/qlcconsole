@@ -76,6 +76,7 @@ class Doc;
 #define KXMLQLCUniverseHIDProfileName   QStringLiteral("HIDProfile")
 #define KXMLQLCUniversePluginParameters QStringLiteral("PluginParameters")
 #define KXMLQLCUniverseNetwork          QStringLiteral("Network")
+#define KXMLQLCUniverseUsbId            QStringLiteral("UsbId")
 #define KXMLQLCUniverseInputSlot        QStringLiteral("InputSlot")
 #define KXMLQLCUniverseInputSlotDevice  QStringLiteral("Device")
 #define KXMLQLCUniverseInputSlotAny     QStringLiteral("Any")
@@ -1091,6 +1092,15 @@ public:
      */
     uchar preGMValue(int address) const;
 
+    /** preGMValue() and postGMValue() as the last finished frame left them.
+     *  A frame starts with every intensity channel at 0 and builds it up
+     *  again (processFaders()): read from another thread meanwhile, a lit
+     *  dimmer reads 0. For whatever decides on a level (lit or dark), not
+     *  for a frame's own writers. Waits for the frame being built; never
+     *  call it holding m_fadersMutex. */
+    uchar settledPreGMValue(int address) const;
+    uchar settledPostGMValue(int address) const;
+
     /** Set all intensity channel values to zero */
     void zeroIntensityChannels();
 
@@ -1287,6 +1297,10 @@ public:
         QString profile;
         QString hidProfile;
         QString network;
+        /** An input's device's USB vendor:product ID ("09e8:0028"; empty:
+         *  not known). Saved; how another computer knows the board whatever
+         *  its port is called there (retryOfflinePatches()). */
+        QString usbId;
         QMap<QString, QVariant> params;
         /** An input that went with its device (InputOutputMap::
          *  followInputDevices()): the devices still here then
@@ -1418,7 +1432,8 @@ public:
         QString profileName,
         QMap<QString, QVariant>parameters,
         const QString &hidProfileName = QString(),
-        const QString &network = QString()) const;
+        const QString &network = QString(),
+        const QString &usbId = QString()) const;
 
     /**
      * Save a plugin custom parameters (if available) into a tag nested

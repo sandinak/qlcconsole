@@ -25,6 +25,7 @@
 #include <cmath>
 
 #include "speedmastersfooter.h"
+#include "footericons.h"
 #include "speedmasterspanel.h"
 #include "speedmasters.h"
 #include "doc.h"
@@ -38,6 +39,10 @@ SpeedMasterButton::SpeedMasterButton(QWidget *parent)
 {
     setAutoRaise(false);
     setFocusPolicy(Qt::NoFocus);
+    // A frame on the footer itself: the macOS style's own button face is pale
+    // under a dark theme's pale tempo.
+    FooterChips::setStyle(this, QStringLiteral("QToolButton { padding: 1px 4px; border: 1px solid palette(mid); "
+                                               "border-radius: 3px; }"));
 }
 
 void SpeedMasterButton::setState(BeatStyle style, double phase, double level, double levelAlpha)
@@ -81,7 +86,7 @@ void SpeedMasterButton::paintEvent(QPaintEvent *)
         p.fillRect(QRect(inner.left(), inner.bottom() - 3, m_barPx, 4), QColor(0xf5, 0xa6, 0x23));
     if (levelWidth() > 0)
         p.fillRect(QRect(inner.left(), inner.top(), levelWidth(), inner.height()),
-                   QColor(0x43, 0xa0, 0x47, m_levelAlpha * 3 / 4));   // the level, while moved
+                   QColor(0x43, 0xa0, 0x47, m_levelAlpha * 2 / 5));   // the level, while moved: the tempo reads on it
     p.setPen(m_fired ? QColor(Qt::black) : palette().color(QPalette::ButtonText));
     p.drawText(rect(), Qt::AlignCenter, text);
 }

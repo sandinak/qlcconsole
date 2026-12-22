@@ -43,6 +43,9 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
+#include "fadeshape.h"
+#include "fadetimespin.h"
+#include "morefold.h"
 #define private public
 #include "lookeditor.h"
 #include "effectrows.h"
@@ -60,6 +63,7 @@
 #include "effectpresetcache.h"
 #include "effectorigin.h"
 #include "effectrunsmenu.h"
+#include "gelpicker.h"
 #include "qlcpalette.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -2922,6 +2926,77 @@ void LookEditor_Test::aLineLooksGroupingIsSetOnTheAimPage()
     QCOMPARE(ed.m_lineOrderCombo->currentData().toInt(), int(LineSpread::LookOrder));
 }
 
+/* Gel or K (G1): typed by number, the look takes the gel's colour and is
+   named after it, in one undo step; a colour by hand afterwards leaves the
+   gel. The Swatch Book picks the same way. */
+void LookEditor_Test::aGelIsTypedOrPickedFromTheSwatchBook()
+{
+    Doc doc(this);
+    PaletteOps *ops = doc.paletteOps();
+    const quint32 id = ops->create(QLCPalette::Color, QString(), "New Color",
+                                   { QLCPalette::colorToString(QColor(255, 0, 0), QColor()) });
+    QLCPalette *p = doc.palette(id);
+    QVERIFY(p != nullptr);
+    ops->clearUndo();
+
+    LookEditor ed(&doc);
+    ed.setPalette(id);
+    QLineEdit *gel = ed.findChild<QLineEdit *>("lookColourGel");
+    QVERIFY(gel != nullptr);
+    QVERIFY(gel->text().isEmpty());
+
+    gel->setText("Lee 201");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("L201"));
+    QCOMPARE(p->name(), QString("L201 Full C.T. Blue"));
+    QCOMPARE(gel->text(), QString("L201 Full C.T. Blue"));
+    QVERIFY(qMin(p->rgbValue().red(), qMin(p->rgbValue().green(), p->rgbValue().blue())) > 200);   // a daylight white
+    QCOMPARE(ed.m_blueSlider->value(), p->rgbValue().blue());
+
+    // One undo: the gel, its colour and its name.
+    QVERIFY(ops->undo());
+    QVERIFY(p->colourSource().isEmpty());
+    QCOMPARE(p->rgbValue(), QColor(255, 0, 0));
+    QVERIFY(!ops->canUndo());
+    QVERIFY(ops->redo());
+    QCOMPARE(p->colourSource(), QString("L201"));
+
+    // Another gel: the name follows it.
+    gel->setText("3200k");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QCOMPARE(p->name(), QString("3200 K"));
+
+    // Not a gel: said so, the look unchanged.
+    gel->setText("X999");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QVERIFY(ed.findChild<QLabel *>("lookColourGelNote")->text().contains("X999"));
+
+    // A colour by hand: a plain colour again.
+    ed.m_redSlider->setValue(10);
+    QVERIFY(p->colourSource().isEmpty());
+
+    // The book: Lee's 201 by its number, and a white.
+    GelPicker book(nullptr, QString());
+    QLineEdit *search = book.findChild<QLineEdit *>("gelPickerSearch");
+    QListWidget *list = book.findChild<QListWidget *>("gelPickerList");
+    QComboBox *books = book.findChild<QComboBox *>("gelPickerBook");
+    QVERIFY(search && list && books);
+    search->setText("201");
+    QVERIFY(list->count() > 0);
+    bool sawCtb = false;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->text().startsWith("L201"))
+            sawCtb = true;
+    QVERIFY(sawCtb);
+    search->clear();
+    books->setCurrentIndex(books->findData("K"));
+    QCOMPARE(list->count(), GelPicker::whites().count());
+    QCOMPARE(GelPicker::sourceFromText("L201 Full C.T. Blue"), QString("L201"));
+    QCOMPARE(GelPicker::sourceFromText("5600 K"), QString("5600K"));
+}
+
 void LookEditor_Test::aLooksNameFollowsItsColour()
 {
     Doc doc(this);
@@ -3017,6 +3092,54 @@ void LookEditor_Test::aNewColourIsNamedLikeItsSiblings()
     ed.m_colorDialog->setCurrentColor(QColor(0, 255, 0));
     QCOMPARE(doc.palette(id)->name(), QString("Act2 Green"));
     QCOMPARE(PaletteOps::folderOf(doc.palette(id)), QString("Act2"));
+}
+
+/* A look's delay and curve in a scene (0.7): behind Fade Settings, counted
+   when set, kept when its fade times change; not there without a scene. */
+void LookEditor_Test::fadeSettingsAreBehindTheirFold()
+{
+    Doc doc(this);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, &doc);
+    red->setName("Red");
+    red->setValue("#ff0000000000");
+    QVERIFY(doc.addPalette(red));
+    Scene *scene = new Scene(&doc);
+    scene->addPalette(red->id());
+    QVERIFY(doc.addFunction(scene));
+
+    LookEditor ed(&doc);
+    ed.setPalette(red->id());
+    QVERIFY(ed.m_fadeRow->isHidden());
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+
+    ed.setContextScene(scene);
+    ed.setPalette(red->id());
+    QVERIFY(!ed.m_fadeRow->isHidden());
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+    ed.m_fadeMore->setChecked(true);
+    QVERIFY(!ed.m_fadeMoreRow->isHidden());
+    QVERIFY2(!ed.m_fadeMore->text().contains("("), qPrintable(ed.m_fadeMore->text()));
+
+    ed.m_fadeDelay->setValue(1.5);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    ed.m_fadeCurve->setCurrentIndex(ed.m_fadeCurve->findText("Ease in"));
+    emit ed.m_fadeCurve->activated(ed.m_fadeCurve->currentIndex());
+    QCOMPARE(scene->paletteFade(red->id()).shape, int(FadeShape::EaseIn));
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+
+    // Its times alone leave them.
+    ed.m_fadeInSpin->setMs(2000);
+    emit ed.m_fadeInSpin->msChanged(2000);
+    QCOMPARE(scene->paletteFade(red->id()).fadeInMs, 2000);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        ed.resize(420, 600);
+        ed.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fade-settings-look-editor.png");
+    }
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY2(ed.m_fadeMore->text().contains("(2)"), qPrintable(ed.m_fadeMore->text()));
 }
 
 QTEST_MAIN(LookEditor_Test)

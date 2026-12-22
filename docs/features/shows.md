@@ -183,6 +183,26 @@ playhead, so you can line cues up with the picture without playing it.
 - **Saved with the show:** whether it is on show, its height, and its own
   window and where that is.
 
+### The rig beside the viewer
+
+To see the picture and what the lights do at the same moment, press
+**Rig** on the viewer's bar. The rig's live picture (the same one the
+**Rig Overview** draws) appears to the right of the video, above the tracks,
+and follows the show as it plays or as you drag the playhead.
+
+- **Make one wider:** drag the bar between them. Drag the bar under them to
+  make both taller.
+- **Look from another side:** **View** under the rig picks **45°**, **Top**
+  or **Front**; **Fit** puts the whole rig back in the picture, and
+  **Rig Overview ⇱** opens the full window with all its views.
+- **A show with no video:** right-click a track's empty space and choose
+  **Show Rig Above the Tracks**. The rig has the strip to itself.
+- **Hide it** with the **×** under it, or press **Rig** again. Moving the
+  viewer to its own window leaves the rig in the Timeline.
+- **Saved with the show:** whether it is on show, and its width.
+
+It draws only while you can see it, so a hidden rig costs nothing.
+
 On a track in **Build** or **Train** the viewer is where the video plays:
 while the show plays, the clip plays in the viewer (with its sound) and no
 other window opens. A clip's **Test** in its editor plays in the viewer
@@ -237,7 +257,7 @@ narrowest window does it shorten to **TC 0…**.
 | **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). Inside a song with its own tempo it counts the song's bars from its first downbeat (the beats before it read **0.3**, **0.4**). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
 | **To Start** (⏮) | The playhead to the start, on a stopped (or paused) show. While the show plays it is greyed and **Return** does nothing: stop first, as in Logic. **Return** while the timeline has the focus. |
 | **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. **Rehearse…** in the same menu plays the show as a calling practice ([Rehearse](#rehearse)). A board's play/pause pauses the songs with the playhead. |
-| **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
+| **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (**Control ▸ Control Surfaces…**), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **drag along the cycle strip**, the thin band at the top of the ruler (or Shift-drag anywhere on it): that sets both, on the Snap division (Shift frees it), and turns Cycle on. Drag an edge of the band to move just that end. |
 | **Count-in** | A menu button reading what is set (**Count-in: Off**, **Count-in: 1 bar**): Off, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
 | **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. A board's **CLICK** key (X-Touch) sounds it too, as well as lighting its lamp. It plays a short tone through the computer's default sound output: **Settings ▸ Timeline Click** turns the sound off (the display still flashes) and sets its volume. It is a click, not an audio engine: no device choice or routing. |

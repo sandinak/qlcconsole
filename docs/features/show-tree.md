@@ -145,7 +145,7 @@ from the Library lands in the tree right beside it.
     are these cues' times, and dragging them there changes them here
     ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
-    name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, layers, cue looks), **Tracking** (mode, base,
+    name, **Text colour**, **Fade in**, **Fade out**, **Fade curve**, **Next cue plays on**, **Then**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
@@ -160,10 +160,16 @@ from the Library lands in the tree right beside it.
     without scrolling) and cue looks, then **Fade in**, **Fade out** and
     **Next cue plays on**. The rest (text colour, reuse, blocking, controls
     here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
-    is behind one closed row, **More Cue Settings (N) ▸**, and the tab bar
+    is behind one closed row, **More Cue Settings ▸**, and the tab bar
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
-    session. Standard and Advanced keep the page as above.
+    session. **At the Standard level** the **Edit** tab is in the same order
+    and has the same **More Cue Settings (N) ▸** row for **Fade curve**, **Then**, text colour,
+    reuse, blocking, controls here and the like; **Timing** stays its own tab.
+    **Advanced** keeps the page as above, every row open.
+    Closed, the row's number is how many of those settings this cue has
+    set (none set: no number); each one set has a **●** after its name,
+    and a right-click on that name offers **Reset to Default**.
     It shows its number, name, note, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that
@@ -654,6 +660,9 @@ cue + "Out" block
   keeping its Blue.
 - Every line is one undo step.
 
+To learn the command line step by step, the course has a short class on
+it: [Lesson 2.8, Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/).
+
 ## Adding layers
 
 Drag from the Library onto the **tree** or onto the **page** on the right;
@@ -887,8 +896,10 @@ Each row shows its value, where it comes from, and four controls:
     value instead of filing a new one; **Cancel** or Esc puts the row back
     as it was. See
     [Values you pick or type](#values-you-pick-or-type).
-  - **Its Own Colour / Dimmer** and **Fade In / Out** (on an effect
-    row): see [Effects](#effects).
+  - **Fade In / Out**: the look's own times, delay and curve
+    ([Fade curves and delays](#fade-curves-and-delays)).
+  - **Its Own Colour / Dimmer** (on an effect row): see
+    [Effects](#effects).
   - **None (off here)**: the attribute is off in this layer, whatever it
     would inherit.
   - **Clear (inherit)**: takes this layer's value away, so the row inherits
@@ -1011,6 +1022,11 @@ group.
   **Wheel / ring** list, or typed — `Ring colour Red/Yellow-Chase` makes (or
   reuses) a palette named after it. Where a wheel or ring has no slot of
   that name it plays the look's colour instead.
+- **A gel or a white by number**: `Specials colour L201`, `Front colour
+  3200K` (`Lee 201`, `R80`, `G480`, `E201`, `3200 K` too) makes a colour
+  palette named after it (*L201 Full C.T. Blue*, *3200 K*), or reuses the one
+  that is already that gel. Each light makes it with its own LEDs; see
+  [Gels and whites by temperature](build.md#gels-and-whites-by-temperature).
 - **Typing the group:** a group made per head type is named
   *fixtures · type* ("Mover · Ring"); the type alone (`Ring colour Blue`)
   names it as long as only one group ends that way and nothing else is
@@ -1150,6 +1166,9 @@ effect's row, **⋯ → Fade In / Out** chooses:
   fades are.
 - **Own Times…**: its own fade in and fade out, in seconds, in the strip
   at the bottom of the Show Tree.
+- **Delay…** and **Fade Curve**, as on any look
+  ([Fade curves and delays](#fade-curves-and-delays)). An effect with a
+  delay doesn't start until the delay is over.
 
 From the command line, `fade` goes right after the effect (or after its
 own colour or dimmer): `Steps effect Sinelon fade 2` (in and out),
@@ -1414,6 +1433,96 @@ N seconds after this one has faded in, as a chaser step does (0: at once).
 The tree marks an auto-follow **↧ N s** in its flags column. A new cue
 takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
 `fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
+
+**Link: go on to another cue.** After a cue the list plays the next one,
+unless the cue's **Then** (under **Next cue plays on**; at the Student and
+Standard levels it is in **More Cue Settings**) says **Go to cue** and names
+another cue of the list. It goes there when you press GO, or by itself on
+Auto-follow. The cue it was in for (a verse cut tonight, a reprise that is
+an earlier cue) needs no copy. Typed: `link 12`, and `link off` for the next
+cue again.
+
+**Loop: play some cues again.** On the last cue of the ones to repeat, set
+**Then** to **Loop from cue**, pick the first one, and say how many times:
+
+- **until GO**: the cues go round by themselves for as long as you like,
+  and one GO, at any of them, plays the cue after the last. This is the
+  pre-show or the walk-in: set each of its cues to **Auto-follow**. A cue in
+  it that waits for GO stops it there; the row says which, and so does Show
+  Review (**CUE-19**).
+- **N times**: the cues play N times in all, then the list goes on. GO steps
+  through them as through any cues.
+
+Typed, on the last cue: `loop go`, `loop 3`; or name the cues from anywhere
+in the list: `loop 1 thru 5`, `loop 1 thru 5 3`. `loop off` takes it away.
+The tree marks a link **→ 12** and a loop **↺ from 1 until GO** in its flags
+column, and the Run tab says which time round it is on.
+
+- **Back** goes to the cue you came from, over a link or round a loop, and
+  takes a count back with it.
+- **A jump** to a cue (a double-click, a cue number) starts a counted loop
+  from the beginning.
+- **Skipped cues.** A link to a skipped cue plays the next one after it. A
+  skipped cue's own link or loop isn't taken.
+- **Hazards.** A hazard cue inside a loop fires the first time through. When
+  the loop goes round by itself it does not fire again: nobody pressed.
+- **Deleting cues.** Delete the first or the last cue of a loop and the loop
+  closes up on the ones left. A link to a deleted cue goes to the one after
+  it. A duplicate of a cue has no link; a whole loop copied and pasted loops
+  its copies.
+- Links and loops are for a cue list's own cues, not sub-cues, and not a
+  list a timeline plays: there the clock says when.
+- An older qlcconsole opens the show and plays the list straight through.
+
+### Fade curves and delays
+
+Every fade runs **Straight** unless you say otherwise: the same speed all
+the way. Two things can change that, and a cue that uses neither fades as
+it always has.
+
+**The cue's Fade curve** is on its page under **More Cue Settings** (open
+at Advanced), and shapes its fade in and its fade out:
+
+| Curve | How it goes |
+|---|---|
+| **Straight** | The same speed all the way. |
+| **Smooth** | Starts and ends gently. Good for a slow crossfade, or lights that move while you can see them. |
+| **Ease in** | Starts slowly, then speeds up. |
+| **Ease out** | Starts quickly, then settles slowly. |
+
+The curve never changes how long a fade takes or where it lands.
+
+**One look in the cue** can go its own way: on its row, **⋯ → Fade In /
+Out**.
+
+- **With the Cue's Fades**, **At Once** or **Own Times…**: how long that
+  look takes to come in and go.
+- **Delay…**: how long after GO it waits before it starts to fade in. The
+  light comes up, then two seconds later the colour turns. The delay is
+  only on the way in; the look leaves with no wait.
+- **Fade Curve ▸**: a curve of its own, or **The Cue's**.
+
+The row says what is set (*delay 2s, Smooth*). Put another palette in its
+place and the timing stays. It tracks with the look: a cue it carries on
+into plays it on, with no second wait.
+
+Good to know:
+
+- While you edit in Design, the preview skips the delay, so you see the
+  look at once. Play the cue to see the wait.
+- With a wipe or any other [transition](build.md#transitions), the look's
+  delay is added in front of it and its curve shapes each light's fade.
+- A hit that overrides the show comes in as one, on the hit's fades and
+  curve, so a delay inside it is ignored.
+- An EFX or RGB Matrix played as a layer fades straight.
+- A show with curves or delays opens in 0.6, which plays them straight and
+  with no delay.
+
+From the command line: `curve smooth` is the selected cue's (`easein`,
+`easeout`, `straight`). Right after a look, `fade`, `delay` and `curve` are
+that look's own: `Towers colour Blue fade 4 delay 2 curve smooth`. For the
+colour already there, leave its name out: `Towers colour delay 0`.
+`curve cue` and `fade cue` go back to the cue's.
 
 **However you get to a cue, it looks the same.** A cue shows what the list
 played from the top would show there, whether you got to it with GO, with
@@ -2369,6 +2478,8 @@ its number: type to rename, click into the number to change that too.
 
 The line at the **bottom** of the tab is for typing what you would say. It
 is always there and calls the same operations as the mouse.
+New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
+(the course's Lesson 2.8) teaches it in seven short parts.
 
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
@@ -2392,6 +2503,14 @@ is always there and calls the same operations as the mouse.
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
   red beside it.
+- **Quotes only when needed.** A name needs no quotes where it can only be
+  the name: `cue + Big chorus block`, `section Everybody Scream`,
+  `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
+  (`block`, `follow 2`, a value, `in` and a folder) is read as that, so a
+  cue called just *block* is `cue + "block"`. Where the words could be more
+  than a name, nothing runs and the line says how to type it: `cue 2 dup`,
+  `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
+  work.
 - **Where it acts.** A command acts on the cue (and cue list) selected in
   the tree, and leaves the selection on what it made or touched.
 
@@ -2408,7 +2527,21 @@ is always there and calls the same operations as the mouse.
 | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
+| `link 12` · `link off` | After the selected cue the list goes to cue 12 instead of the next one; `off`: the next one again |
+| `loop 3` · `loop go` · `loop 1 thru 5` · `loop 1 thru 5 3` · `loop off` | The cues from 1 to 5 play again: 3 times in all, or (`go`, or no number) until GO. With no cues named the loop ends at the selected cue and starts at the first of the cues that Auto-follow into it |
+| `curve smooth` · `curve easein` · `easeout` · `straight` | The selected cue's [fade curve](#fade-curves-and-delays) |
+| `Towers colour Blue fade 4 delay 2 curve smooth` | That look's own fade, delay and curve |
+| `fade 3 0.0.3 thru 0.0.5` · `hold 4 0.0.3, 0.0.7` · `curve smooth 0.0.3 thru 0.0.5` · `block 0.0.3 thru 0.0.5` | The same (and `track`, `cueonly`, `default`) for the **cues named**, not the selected one, in one undo step |
+| `timecode 00:01:23:10` · `timecode 00:01:23:10 0.0.3` · `timecode none` | **At timecode** of the selected cue, or the cue named; it plays when the list follows timecode (the line says so if it doesn't) |
+| `called at 1:02.5` · `called at 1:02.5 0.0.3` · `called none` | **Called at**: when Rehearse calls that cue's GO |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
+| `section rename "New name"` · `section "Everybody Scream" rename "Scream"` | **Renames a song**: the one selected (its row, or a cue in it), or the one named |
+| `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
+| `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
+| `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
+| `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
+| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
+| `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
@@ -2428,6 +2561,12 @@ is always there and calls the same operations as the mouse.
 | `Steps dimmer 45` (or `45%`) | The same for a level, 0–100 |
 | `function Haze look, House lights` | Functions played as they are, a layer each |
 | `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
+| `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
+| `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layer (else the selected cue), always the selected cue, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
+| `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+| `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
@@ -2499,6 +2638,12 @@ command line reads, so it is always right. The table above is a summary.
 | `cue` | `look`, `+` and the list's cue numbers |
 | `cue` and a number | the cue modes and `base` |
 | `include` | the list's cue numbers |
+| `fade`, `hold` and a time · `track`, `block`, `cueonly`, `default` | the list's cue numbers, `thru` |
+| `timecode` · `called` | `none` (`at`); after the time, the cue numbers |
+| `delete` | `cue`, `layer`, the cue numbers; after `layer`, groups and functions |
+| `add` · `remove` | groups and fixtures, then `to` · `from` and the layer's |
+| `renumber` · `move` | `song`, `to` and the cue numbers · the cue numbers, `before`, `after` |
+| `needswork` | `off` and the cue numbers |
 | `list` | the cue lists (the selected production's first) |
 | `production` | `current`, `none` and the productions; after a name, `current` |
 | `sub` (and a name) | `follow`, `subgo`, `subend` |
@@ -2506,6 +2651,7 @@ command line reads, so it is always right. The table above is a summary.
 | `release` | groups and fixtures, and the functions of ▣ layers |
 | `record` | `selected`, `running`, `lit` |
 | `set "name"` | groups |
+| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
 | `aim` | stage targets and Aim palettes |
 | `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
 | groups, then `in` | the parent's groups |
@@ -3408,8 +3554,9 @@ In more detail:
   hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
   **Esc** clears it. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
-- **Operate opens the Run tab** when there is a list to run, from any tab
-  but the Virtual Console (a show run from VC stays there).
+- **Operate leaves you on the tab you are on**, and so does Rehearsal: run
+  the show from the Run tab, the Virtual Console, the Timeline or the Show
+  Tree. **GO** (⌘↩) works from every tab; **Space** is GO in the Run tab.
 - **After a crash** the Run tab (Operate) offers the cue each list was on:
   *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as
   Standby** LOADs it, nothing plays, and GO goes on

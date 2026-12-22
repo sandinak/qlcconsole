@@ -129,9 +129,24 @@ private slots:
     /** The Window menu has as many items as before (Q442: no new one) */
     void noNewMenuItem();
 
+    /** 0.7 ("can we show both the video and the rig view?"): the Rig on
+     *  the viewer's bar puts the Rig Overview's live picture right of the
+     *  viewer, both above the tracks, side by side; its × hides it and
+     *  the viewer stays; no new menu bar item */
+    void theRigSitsBesideTheViewer();
+    /** A show with no video: the track area's right-click Show Rig Above
+     *  the Tracks puts the rig there alone; with the viewer in its own
+     *  window the rig stays in the tab, and both share it when it is back */
+    void theRigWithoutTheViewer();
+    /** On show and its width are saved with the show and read back; a new
+     *  show has none; a show saved without it opens without it */
+    void theRigIsSavedWithTheShow();
+
     /** Shots: the Shows tab at 1024x640, 1280x800, 1470x956 with a video
      *  under the playhead, docked and in its own window (QLC_SHOT_DIR) */
     void viewerShots();
+    /** Shots: the viewer and the rig side by side, and the rig alone */
+    void rigShots();
 
 private:
     /** A show with a track "Picture" and the test clip on it at 1 s for 3 s,

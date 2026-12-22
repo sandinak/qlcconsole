@@ -11,9 +11,9 @@ unworkable for a real rig with dozens of spatial groupings.
 
 This fork turns the fixture tree into the single home for the whole patch —
 fixtures, spatial groups, power distribution, universes — and gives fixture
-groups two things stock QLC+ lacks: **folders**, so dozens of groups can be
-organized hierarchically instead of living in one flat list, and a much
-richer **head-layout grid editor** with drag-and-drop placement, multi-cell
+groups two additions on top of QLC+'s: **folders**, so dozens of groups can
+be organized hierarchically as well as in one list, and a fuller
+**head-layout grid editor** with drag-and-drop placement, multi-cell
 block moves, and reusable sub-group blocks.
 
 These groups aren't just filing cabinets — they're the same spatial data
@@ -280,6 +280,11 @@ leaves the address alone: pick another universe. An address you type is
 never moved, and a fixture being edited keeps its own. A fixture type you
 have just made in the Fixture Editor is in the list at once, without a
 restart.
+
+**Search online**, beside Add Fixture's search box, also lists fixtures from
+the QLC+ fixture library and the Open Fixture Library that aren't on this
+computer; picking one downloads and checks it, and the show keeps a copy. See
+[Finding fixtures online](fixture-library.md).
 
 A show has at most 1024 universes. Add Fixture refuses a fixture that would end
 past the last one, with a message saying so: pick a lower universe or address.

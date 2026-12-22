@@ -139,6 +139,7 @@ private slots:
      *  only update the color part .. the folder should stay consistent."
      *  The name field follows live; the value and the name are one Undo. */
     void aLooksNameFollowsItsColour();
+    void aGelIsTypedOrPickedFromTheSwatchBook();
     /** A name of the user's own is never rewritten. */
     void aCustomNameStays();
     /** "Intensity 45%" -> "Intensity 60%"; "Strobe 40%" -> "Strobe 70%". */
@@ -183,6 +184,7 @@ private slots:
      *  with no lights, with six, pointed at the centre, and the PanTilt
      *  page with the show's areas. */
     void areaCoverShots();
+    void fadeSettingsAreBehindTheirFold();
 };
 
 #endif

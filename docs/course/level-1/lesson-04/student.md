@@ -6,6 +6,8 @@ permalink: /class/1-4/
 nav_exclude: true
 search_exclude: true
 today: "Give each cue its timing from the music, then play the song with **GO** and watch the fades happen."
+next: 1-5
+next_title: "Lesson 1.5: Calling and running the show"
 files: [lesson-1-4-start.qlcc]
 app: true
 words:

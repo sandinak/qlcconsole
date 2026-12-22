@@ -368,9 +368,8 @@ computer that you didn't ask for. **Rescan** polls whenever you press it. A full
 (⌘Z, from either sub-tab) snapshots and restores the whole
 patch state, not just the last single edit.
 
-Compared to stock QLC+, this fork also fixed a number of real patching
-gaps: device discovery correctly attributing ArtNet nodes instead of
-defaulting unplaceable ones to loopback, universe renumbering under live
+qlcconsole also adds some patching fixes of its own: device discovery
+places an ArtNet node it can't match by name, rather than on loopback, universe renumbering under live
 controllers, rescan working on every plugin type, hardware lines no longer
 silently filtered from the "heard on" liveness view, and manual
 targets/ports/aliases that persist with the workspace.
@@ -510,6 +509,14 @@ show was opened without it:
   through Apple's GameController framework (Xbox, DualShock 4, DualSense)
   or through IOKit — and, should the system not announce it, within a few
   seconds anyway.
+- **Another desk's device is not news either.** A show written on another
+  computer keeps that computer's controllers and boards. One **this
+  computer has never had** is not missing here: no notice, nothing in the
+  footer, and **Connections ▸ Devices** says *another desk's or venue's —
+  not used here, kept for it*. Its patch is saved unchanged, so
+  the show works again where it came from. Once it has been connected here
+  it is this computer's too, and said when it goes, as above (see
+  [A board from another desk](control-surfaces.md#unplugged-boards)).
 - **A quick drop is not news.** A pad that drops out and is back within
   a couple of seconds (Bluetooth waking, reconnecting) is not mentioned.
 - **Two of the same pad** are told apart by their serial number, where the

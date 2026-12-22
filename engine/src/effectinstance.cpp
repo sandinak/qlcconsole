@@ -6,7 +6,9 @@
 */
 
 #include "effectinstance.h"
+#include "fadeshape.h"
 #include "freerotation.h"
+#include "fixturerest.h"
 #include "effectruns.h"
 #include "speedmasters.h"
 #include "spreadlayer.h"
@@ -49,6 +51,7 @@
 #include <QDebug>
 #include <QtMath>
 #include <cmath>
+#include <QRegularExpression>
 #include <cstring>
 #include <algorithm>
 
@@ -197,6 +200,7 @@ void EffectInstance::reloadParamsFromPalette()
 void EffectInstance::startFadeOut(uint ms)
 {
     m_splitRelease = false;
+    m_waitEndMs = -1;
     m_upKeys.clear();
     if (m_depthFade)
     {
@@ -242,7 +246,7 @@ bool EffectInstance::fadeOutDone() const
     return (nowMs() - m_fadeOutStartMs) >= qint64(m_fadeOutMs);
 }
 
-void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
+void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero, uint waitMs)
 {
     m_depthFrom = fromZero || !m_depthFade ? 0.0f : depth();
     m_splitRelease = false;
@@ -250,8 +254,16 @@ void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
     m_depthFade = true;
     m_depthTo = 1.0f;
     m_depthMs = ms;
-    m_depthStartMs = depthClockMs() - qMax<qint64>(0, alreadyMs);
-    if (ms == 0)
+    m_depthStartMs = depthClockMs() - qMax<qint64>(0, alreadyMs) + waitMs;
+    m_waitEndMs = -1;
+    if (waitMs > 0)
+    {
+        // At once, when the wait is over.
+        m_depthMs = qMax(1u, ms);
+        if (depthClockMs() < m_depthStartMs)
+            m_waitEndMs = m_depthStartMs;
+    }
+    else if (ms == 0)
         m_depthFrom = 1.0f;
 }
 
@@ -267,7 +279,7 @@ float EffectInstance::rampDepth(uint ms) const
         return m_depthFrom;
     if (el >= qint64(ms))
         return m_depthTo;
-    return m_depthFrom + (m_depthTo - m_depthFrom) * float(el) / float(ms);
+    return m_depthFrom + (m_depthTo - m_depthFrom) * float(FadeShape::at(m_depthShape, qreal(el) / qreal(ms)));
 }
 
 float EffectInstance::depth() const
@@ -413,6 +425,14 @@ void EffectInstance::runTick()
 
     // What this tick plays, for the runner to tell a starting scene.
     m_tickedScenes = sceneIds();
+
+    // Its look's wait is over: a run that ends begins now, not while it was
+    // out of sight.
+    if (m_waitEndMs >= 0 && depthClockMs() >= m_waitEndMs)
+    {
+        m_waitEndMs = -1;
+        sceneStarted();
+    }
 
     // A finished one-shot is frozen: "hold" keeps the last frame already in
     // m_lastResults, "release" left it cleared. Either way, skip the whole tick.
@@ -1346,6 +1366,8 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
             if (tl == QLatin1String("colorwheel") && hasColorWheel){ matches = true; break; }
             if ((tl == QLatin1String("uv")       ||
                  tl == QLatin1String("uvonly"))  && hasUV)         { matches = true; break; }
+            // A laser with a pattern channel: Laser Pattern Chase.
+            if (tl == QLatin1String("laser")     && FixtureRest::hasLaserPatterns(fxi)) { matches = true; break; }
         }
         m_typeMatch.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()), matches));
         if (matches || floorLight(fid, fxi))
@@ -1962,7 +1984,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
        orders heads by, but the distance itself, so a head twice as far is
        twice as far. And where each head stands on the floor, with the
        heads' extent, for one that sweeps in from a side of the stage
-       (effect.floorPlace: Spell Spread's From). A pixel fixture's heads
+       (effect.floorPlace: Spell Spread's From), and how high it hangs
+       (floorZ: Mirror Ball's spots). A pixel fixture's heads
        each by their own place (RigHeads, where the rig view draws them).
        Worked out again only when the cells, where things stand or the
        target change. */
@@ -1979,7 +2002,7 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
             ++m_placesWorkedOut;
             QHash<quint32, QVector<QVector3D>> headsAt;
             double farthest = 0.0;
-            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0, z0 = 0.0, z1 = 0.0;
             bool any = false;
             for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
             {
@@ -2008,6 +2031,9 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 {
                     m_cellObjects[i].setProperty("floorX", double(p.x()));
                     m_cellObjects[i].setProperty("floorY", double(p.y()));
+                    m_cellObjects[i].setProperty("floorZ", double(p.z()));
+                    z0 = any ? qMin(z0, double(p.z())) : double(p.z());
+                    z1 = any ? qMax(z1, double(p.z())) : double(p.z());
                     x0 = any ? qMin(x0, double(p.x())) : double(p.x());
                     x1 = any ? qMax(x1, double(p.x())) : double(p.x());
                     y0 = any ? qMin(y0, double(p.y())) : double(p.y());
@@ -2022,6 +2048,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 m_floorBox.setProperty("y0", y0);
                 m_floorBox.setProperty("x1", x1);
                 m_floorBox.setProperty("y1", y1);
+                m_floorBox.setProperty("z0", z0);
+                m_floorBox.setProperty("z1", z1);
             }
             m_distFar = farthest;
             m_distCentre = centre;
@@ -2700,6 +2728,10 @@ QJSValue EffectInstance::buildInputsObject() const
     obj.setProperty("_beat",      pos - std::floor(pos));
     obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
     obj.setProperty("_beatPos",   pos);
+    // Which effect this is (its palette): an effect whose pattern is its
+    // own (Matrix Veins' Pattern 0) seeds it from this, so two looks'
+    // effects differ while each one's preview and stage agree.
+    obj.setProperty("_seed",      double(m_effectPaletteId));
 
     // How far in it is (its fade in / out): an effect whose output means
     // nothing part way (a spin speed) eases itself by it.
@@ -3141,7 +3173,7 @@ namespace IntentKey
    index and not a walk of the names the answer did have: it asks thirty
    times a head, and a step rig has 6,144 heads a tick. */
 enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
-           AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo,
+           AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo, Pattern,
            ShutterOpen, StrobeRate, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
@@ -3184,7 +3216,9 @@ static int of(QStringView n)
     case 6:
         return is(u"dimmer") ? Dimmer : -1;
     case 7:
-        return is(u"panSpin") ? PanSpin : -1;
+        if (is(u"panSpin")) return PanSpin;
+        if (is(u"pattern")) return Pattern;
+        return -1;
     case 8:
         return is(u"tiltSpin") ? TiltSpin : -1;
     case 10:
@@ -3250,6 +3284,39 @@ int EffectInstance::intentKeyPlace(QStringView name)
 int EffectInstance::intentKeyCount()
 {
     return IntentKey::Count;
+}
+
+QList<uchar> EffectInstance::patternSlots(const QLCFixtureMode *mode, quint32 &channel)
+{
+    QList<uchar> out;
+    if (mode == nullptr)
+        return out;
+    /* The pattern channel: one named for its patterns, else a gobo wheel
+       (some laser definitions file their patterns as gobos). */
+    static const QRegularExpression named(QStringLiteral("pattern|graphic|figure|shape"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression notOne(QStringLiteral("\\b(off|blackout|blank|no pattern|sound|music|audio|auto|random)\\b"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    const QList<QLCChannel *> chans = mode->channels();
+    int pick = -1;
+    for (int c = 0; c < chans.size() && pick < 0; ++c)
+        if (chans.at(c) != nullptr && named.match(chans.at(c)->name()).hasMatch())
+            pick = c;
+    for (int c = 0; c < chans.size() && pick < 0; ++c)
+        if (chans.at(c) != nullptr && chans.at(c)->group() == QLCChannel::Gobo
+            && chans.at(c)->preset() == QLCChannel::GoboWheel)
+            pick = c;
+    if (pick < 0)
+        return out;
+    for (QLCCapability *cap : chans.at(pick)->capabilities())
+    {
+        if (cap->preset() == QLCCapability::GoboShakeMacro || cap->preset() == QLCCapability::GoboMacro
+            || notOne.match(cap->name()).hasMatch())
+            continue;
+        out << cap->middle();
+    }
+    channel = quint32(pick);
+    return out;
 }
 
 QList<EffectInstance::DmxWrite>
@@ -3963,6 +4030,22 @@ EffectInstance::parseIntents(const QJSValue &intents,
                         ++gIdx;
                     }
                 }
+            }
+        }
+
+        /* pattern  int  -- a laser's pattern: the index-th selectable pattern
+           on its pattern channel (patternSlots()). Only the pattern: what
+           turns the laser on stays with the scene and the hazard hold. */
+        const IntentValue &patternV = iv(IntentKey::Pattern);
+        if (!patternV.isUndefined() && mode != nullptr)
+        {
+            quint32 pc = 0;
+            const QList<uchar> values = patternSlots(mode, pc);
+            if (!values.isEmpty())
+            {
+                const int n = values.size();
+                const int want = ((int(std::floor(patternV.toNumber())) % n) + n) % n;
+                writes.append({uniIdx, addrBase + (int)pc, values.at(want), fxid, pc});
             }
         }
     }

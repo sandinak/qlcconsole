@@ -6,6 +6,8 @@ permalink: /class/2-4/
 nav_exclude: true
 search_exclude: true
 today: "Light the dance break with two effects of the song's own: a sparkle on the steps in its own colour, and a wave on the truss boxes."
+next: 2-5
+next_title: "Lesson 2.5: Moving lights and lines"
 files: [lesson-2-4-start.qlcc]
 app: true
 words:
@@ -44,7 +46,7 @@ Which lights move, and which stay still?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.5 Bridge**, **+ Cue**, type `Dance Break`, **Return**.
-   **Mode**: **Block**.
+   **Tracking** tab, **Mode**: **Block**.
 4. Drop **Steps** (Chorus Colour, Full), **StepTops** (Blue, 25%) and
    **TrussW-RGB** (Blue, Full) as layers.
 5. In the Library click **Palettes → Colour → 01-Everybody Scream**, then
@@ -79,7 +81,7 @@ Which lights move, and which stay still?
 12. **↩ Show Tree** until the cue's page is back. **File ▸ Save As** →
     `Lesson2-4-yourname.qlcc`.
 
-An effect comes in with its cue, so a sudden sparkle never jumps out of a slow build: over the cue's fade in it grows from nothing to its full movement, and over the fade out of the cue that ends it, it dies away. To change that, use **⋯ → Fade In / Out** on the effect's row.
+An effect comes in with its cue, so a sudden sparkle never jumps out of a slow build: over the cue's fade in it grows from nothing to its full movement, and over the fade out of the cue that ends it, it dies away. To change that, use **⋯ → Fade In / Out** on the effect's row. The same menu is on every look: **Delay…** makes the sparkle wait a moment after GO, and **Fade Curve → Smooth** lets a colour turn gently instead of at one steady speed.
 
 The sparkle runs as long as the cue plays (**Runs: Loop**, on the **Timing** tab in the Look Editor). Once and N times stop it after that many runs. A wave such as Breathe runs whole breaths: on **Once** it rises, falls and stops on its floor, and its **Length** is that one breath.
 

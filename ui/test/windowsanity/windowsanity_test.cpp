@@ -102,6 +102,7 @@
 #include "fixturemanager.h"
 #include "fixturegroup.h"
 #include "tipsdialog.h"
+#include "gelpicker.h"
 
 #include "windowsanity_test.h"
 
@@ -297,7 +298,7 @@ QWidget *heldPlot(App *)
 }
 
 /* The structures the Lighting Studio editors open on, and a venue. */
-quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0;
+quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
 /* One row per window. A new dialog: one row here, opened the way the app
@@ -315,6 +316,12 @@ QList<Row> windows()
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
+         // Look Editor ▸ Colour ▸ Swatch Book… (LookEditor::slotGelBook), on a gel.
+         << row("GelPicker", QStringLiteral("Swatch Book"), [](App *a) {
+                GelPicker *d = new GelPicker(a, QStringLiteral("L201"));
                 d->setAttribute(Qt::WA_DeleteOnClose);
                 d->show();
             })
@@ -375,6 +382,8 @@ QList<Row> windows()
                 [](App *a) { studio(a)->slotEditPlatform(g_deck); })
          << row("monitor/monitor.cpp#Pipe", QStringLiteral("Pipe"),
                 [](App *a) { studio(a)->slotEditPipe(g_pipe); })
+         << row("monitor/monitor.cpp#House Floor", QStringLiteral("House Floor"),
+                [](App *a) { studio(a)->slotEditHouseArea(g_house); })
          << row("monitor/monitor.cpp#Manage Trusses", QStringLiteral("Manage Trusses"),
                 [](App *a) { studio(a)->slotManageTrusses(); })
          << row("NetworkReportDialog", QStringLiteral("Network Report"),
@@ -1042,6 +1051,7 @@ void WindowSanity_Test::initTestCase()
     pipe->setName(QStringLiteral("Boom"));
     pipe->setHeight(3.0f);
     g_pipe = pipe->id();
+    g_house = props->addHouseArea(HouseArea::Rake, 0.0f, 8.0f);   // the dialog at its tallest
     g_venue = m_app->doc()->programmer()->venueCorrections()->addVenue(QStringLiteral("Window Hall"));
 
     m_app->doc()->resetModified();

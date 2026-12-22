@@ -118,12 +118,38 @@ namespace ShowTree
          *  cue's fade in / out, and an effect saved with no FadeIn /
          *  FadeOut in the file. FadeSnap: at once -- chosen on its row
          *  (saved as "atonce") or converted from a scene, so it plays as
-         *  the scene did. Only an effect's (isEffectKey()); other looks
-         *  ignore them. */
+         *  the scene did.
+         *  Any other look's (0.7): how its channels fade in when the cue
+         *  sets them and out when it lets them go. FadeFollowCue (theirs
+         *  unless set, and nothing in the file): on the cue's time, as
+         *  before; FadeSnap: at once. */
         static constexpr int FadeSnap = -1;
         static constexpr int FadeFollowCue = -2;
         int fadeIn = FadeFollowCue;
         int fadeOut = FadeFollowCue;
+        /** How long it waits, from GO, before it fades in (ms). */
+        uint delay = 0;
+        /** Its fades' curve (FadeShape::Shape); FadeShape::Inherit (-1):
+         *  the cue's (Cue::fadeShape). */
+        int fadeShape = -1;
+
+        /** Anything but the cue's own times and curve. */
+        bool hasOwnTiming() const
+        { return fadeIn != FadeFollowCue || fadeOut != FadeFollowCue || delay != 0 || fadeShape != -1; }
+        bool sameTiming(const Look &other) const
+        {
+            return fadeIn == other.fadeIn && fadeOut == other.fadeOut && delay == other.delay
+                   && fadeShape == other.fadeShape;
+        }
+        void takeTiming(const Look &from)
+        {
+            fadeIn = from.fadeIn;
+            fadeOut = from.fadeOut;
+            delay = from.delay;
+            fadeShape = from.fadeShape;
+        }
+        /** The four as one string, for comparing content. */
+        QString timingSignature() const;
 
         bool operator==(const Look &other) const;
         bool operator!=(const Look &other) const { return !(*this == other); }
@@ -341,6 +367,10 @@ namespace ShowTree
         CueMode mode = CueMode::ListDefault;
         uint fadeIn = 0;
         uint fadeOut = 0;
+        /** The curve both fades follow (FadeShape::Shape): straight unless
+         *  set. This use's, like its fades. Saved as Curve="Smooth" only
+         *  when set, which an older build ignores. */
+        int fadeShape = 0;
         uint hold = 0xFFFFFFFE;         //!< Function::infiniteSpeed(): waits for GO
         QList<Look> looks;              //!< cue looks: reach this cue's own layers (D6)
         QList<Layer> layers;
@@ -396,6 +426,23 @@ namespace ShowTree
          *  step is Fast (ChaserStep::fast). This use's, like its number.
          *  Saved as Fast="1", which an older build ignores. */
         bool fast = false;
+        /** Link and Loop (docs/design/CUE_LINK_LOOP.md): the cue of the same
+         *  list played after this one, in place of the next (invalid: the
+         *  next). What it is, @a loop says -- LoopNone: a link, taken every
+         *  time; 2 or more: a loop, the cues from @a link to this one that
+         *  many times in all, then on; LoopUntilGo: those cues round by
+         *  themselves until a GO, which leaves for the cue after this one.
+         *  Main cues only; this use's, like its number. Its chaser step has
+         *  them (ChaserStep::linkTo). Saved as Link= and Loop= ("go" for
+         *  until GO), which an older build ignores: there the list plays
+         *  straight through. */
+        static constexpr int LoopNone = 0;
+        static constexpr int LoopUntilGo = -1;
+        static constexpr int LoopMax = 999;
+        quint32 link = 0xFFFFFFFF;
+        int loop = LoopNone;
+        bool isLink() const { return link != 0xFFFFFFFF && loop == LoopNone; }
+        bool isLoop() const { return link != 0xFFFFFFFF && loop != LoopNone; }
         /** The colour its text is shown in -- the tree, the Run tab, the VC
          *  Cue Runner and Cue List ("#rrggbb"; empty: its list's, else the
          *  theme's). Only how it reads: nothing plays differently. This
@@ -716,6 +763,7 @@ namespace ShowTree
         QString note;
         uint fadeIn = 0;
         uint fadeOut = 0;
+        int fadeShape = 0;
         uint hold = 0xFFFFFFFE;
         /** A standard house cue (docs/design/VENUE_ROLES_DATUM.md section
          *  3.3): its stable key ("house-half"), found by it whatever it is

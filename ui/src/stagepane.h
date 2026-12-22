@@ -22,6 +22,7 @@
 
 #include <QPointer>
 #include <QWidget>
+#include <functional>
 
 #include "qlcui_export.h"
 
@@ -65,6 +66,15 @@ public:
     QString liveText() const;
     QString blockedText() const;
 
+    /** What is live, said by the host first (the Timeline: its show
+     *  playing). @a source sets @a playing and returns the chip's text,
+     *  or an empty string for the pane's own (the Show Tree's cues). */
+    void setLiveSource(const std::function<QString(bool *playing)> &source);
+
+    /** A × on its bar (closeRequested()): for a host where it is shown on
+     *  request, as the Timeline's. Off by default. */
+    void setCloseable(bool closeable);
+
 public slots:
     /** The chip and the strip again (also on a timer while shown). */
     void refresh();
@@ -72,6 +82,8 @@ public slots:
 signals:
     /** ⇱ pressed: the Rig Overview's own window. */
     void popOutRequested();
+    /** × pressed (setCloseable()): the host hides it. */
+    void closeRequested();
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -89,6 +101,8 @@ private:
     QToolButton *m_plane = nullptr;
     QToolButton *m_fit = nullptr;
     QToolButton *m_popOut = nullptr;
+    QToolButton *m_close = nullptr;
+    std::function<QString(bool *)> m_liveSource;
     QTimer *m_timer = nullptr;
 };
 

@@ -187,8 +187,17 @@ private slots:
     void previewShowsTheTrackedState();
     void convertAnImportToTracking();
     void cueTimingCommands();
+    void songsAndListsRenamedByCommand();
+    void namesNeedNoQuotes();
+    void namesThatCouldBeMoreSayQuotes();
     void commandLine();
+    void commandLineStepsBetweenColours();
     void commandLineFailsAsAWhole();
+    void commandLineDeletes();
+    void commandLineRenumbersAndMoves();
+    void commandLineSetsSeveralCues();
+    void commandLineCueNotesAndTimes();
+    void commandLineLayerGroups();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();
@@ -316,6 +325,7 @@ private slots:
     void textColoursAnOlderReaderIgnores();
     void textColourTyped();
     void colourFleshTypedByName();
+    void colourGelsAndWhitesTypedByNumber();
     void textColoursAreMadeReadable();
     // Mutation gaps (2026-10-28)
     /** Between two tracked values on a fixture, the later cue's wins. */
@@ -341,6 +351,7 @@ private slots:
     /** A reusable cue's use keeps each layer's own fades when another use
      *  gets a layer inserted at the top, its layers reordered or deleted. */
     void reusableCueLayersKeepTheirOwnFadesWhenUseOneIsRearranged();
+    void aLookHasItsOwnDelayAndCurve();
 
 private:
     /** A reusable layer "Wash" in cues One (l1) and Two (l2), an effect

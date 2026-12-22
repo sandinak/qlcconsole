@@ -101,6 +101,7 @@ private slots:
     void vc01();
     void teach01();
     void pwr09();
+    void pwr09UsesTheHouseFloors();
     void zonesSaveAndLoad();
     void zoneGeometry();
     void laserWindowAndPwr09();
@@ -153,6 +154,7 @@ private slots:
     /** CUE-17: a press (the candles' Dim) that tracks; quiet released */
     void cue17();
     void cue18();
+    void cue19();
     void ven01();
     void ven02();
     void ven05();

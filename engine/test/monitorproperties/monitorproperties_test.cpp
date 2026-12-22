@@ -41,6 +41,7 @@
 #include "hanger.h"
 #include "qlcphysical.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "qlcfixturehead.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
@@ -1457,6 +1458,41 @@ void MonitorProperties_Test::loadedGlassNamesAreKeptAndSaved()
     QVERIFY(mp->goboNames(aId).isEmpty());
     bp->reset();
     QVERIFY(bp->goboNames(aId).isEmpty());
+}
+
+/* GoboLibrary caches a channel's stand-in slots by its address. A channel
+   destroyed and another made at the same address (the allocator hands it
+   back: one show's definitions freed, the next show's loaded) must get its
+   own answer, not the old one's (ShowReviewShows' FIX-17 came and went with
+   the build). Each round frees a gobo channel and makes a rotation channel,
+   then the reverse; the pointers often repeat, and whether they do or not
+   each must read right. */
+void MonitorProperties_Test::aChannelAtAFreedOnesAddressGetsItsOwnStandIns()
+{
+    auto make = [](bool rotation) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(rotation ? QStringLiteral("Gobo Rotation") : QStringLiteral("Gobo"));
+        ch->setGroup(QLCChannel::Gobo);
+        ch->addCapability(new QLCCapability(0, 9, QStringLiteral("Open")));
+        ch->addCapability(new QLCCapability(10, 19, QStringLiteral("Flower")));
+        ch->addCapability(new QLCCapability(20, 29, QStringLiteral("Spots")));
+        return ch;
+    };
+    int same = 0;
+    for (int round = 0; round < 8; ++round)
+    {
+        const bool firstIsRotation = (round % 2) == 1;
+        QLCChannel *a = make(firstIsRotation);
+        QCOMPARE(GoboLibrary::standInCaps(a).size(), firstIsRotation ? 0 : 2);
+        const void *was = a;
+        delete a;
+        QLCChannel *b = make(!firstIsRotation);
+        same += (static_cast<const void *>(b) == was) ? 1 : 0;
+        QCOMPARE(GoboLibrary::standInCaps(b).size(), firstIsRotation ? 2 : 0);
+        QCOMPARE(GoboLibrary::standInGlass(b).size(), firstIsRotation ? 2 : 0);
+        delete b;
+    }
+    qDebug() << "a channel came back at a freed one's address in" << same << "of 8 rounds";
 }
 
 void MonitorProperties_Test::theGoboLibraryImportsAndResolves()
@@ -4941,4 +4977,209 @@ void MonitorProperties_Test::sprinkleSpansFromWledSegments()
     error.clear();
     QVERIFY(!PixelPath::sprinkleSpansFromWled(R"({"seg":[]})", 2, spans, points, &error));
     QVERIFY(!error.isEmpty());
+}
+
+/****************************************************************************
+ * The house below the stage deck
+ ****************************************************************************/
+
+void MonitorProperties_Test::houseAreaFloorsAndStacking()
+{
+    MonitorProperties mp;
+    // No house: the ground is the deck everywhere, as every show was.
+    QCOMPARE(mp.groundHeightAt(3.0f, 12.0f), 0.0f);
+    QCOMPARE(mp.lowestGround(), 0.0f);
+
+    // A flat house floor 3' 6" (1.067 m) below the deck, downstage of it.
+    const quint32 flat = mp.addHouseArea(HouseArea::Flat, 0.0f, 8.0f);
+    HouseArea a = mp.houseArea(flat);
+    QCOMPARE(a.name, QString("House floor"));
+    a.width = 12.0f;
+    a.depth = 10.0f;
+    a.height = -1.067f;
+    mp.setHouseArea(a);
+    QCOMPARE(mp.groundHeightAt(6.0f, 4.0f), 0.0f);          // on stage: the deck
+    QCOMPARE(mp.groundHeightAt(6.0f, 12.0f), -1.067f);      // in the house
+    QCOMPARE(mp.lowestGround(), -1.067f);
+
+    // A pit cut into it, added later: on top where they overlap.
+    const quint32 pit = mp.addHouseArea(HouseArea::Pit, 2.0f, 8.0f);
+    HouseArea p = mp.houseArea(pit);
+    QCOMPARE(p.name, QString("Orchestra pit"));
+    p.width = 8.0f;
+    p.depth = 3.0f;
+    p.height = -2.5f;
+    mp.setHouseArea(p);
+    QCOMPARE(mp.groundHeightAt(6.0f, 9.0f), -2.5f);         // in the pit
+    QCOMPARE(mp.groundHeightAt(6.0f, 12.0f), -1.067f);      // behind it
+    QCOMPARE(mp.groundHeightAt(1.0f, 9.0f), -1.067f);       // beside it
+    QCOMPARE(mp.lowestGround(), -2.5f);
+
+    // A rake: from its front edge (nearest the stage) to its back.
+    HouseArea r;
+    r.id = mp.nextHouseAreaId();
+    r.kind = HouseArea::Rake;
+    r.x = 20.0f; r.y = 0.0f; r.width = 4.0f; r.depth = 10.0f;
+    r.height = -1.0f;
+    r.backHeight = 1.0f;
+    mp.setHouseArea(r);
+    QCOMPARE(mp.groundHeightAt(22.0f, 0.0f), -1.0f);
+    QVERIFY(qAbs(mp.groundHeightAt(22.0f, 5.0f)) < 1e-6f);
+    QCOMPARE(mp.groundHeightAt(22.0f, 10.0f), 1.0f);
+    // Its floor leans back toward the stage (-Y).
+    QVERIFY(mp.houseArea(r.id).normal().y() < 0.0f);
+
+    // Removed, the deck is back.
+    mp.removeHouseArea(pit);
+    QCOMPARE(mp.groundHeightAt(6.0f, 9.0f), -1.067f);
+    QVERIFY(!mp.hasHouseArea(pit));
+    // In id order whatever order they are set in.
+    QCOMPARE(mp.houseAreas().first().id, flat);
+}
+
+void MonitorProperties_Test::houseAreasRoundTrip()
+{
+    auto roundTrip = [](const MonitorProperties &mp, QByteArray *xml = nullptr) {
+        QByteArray buf;
+        QXmlStreamWriter writer(&buf);
+        writer.writeStartDocument();
+        const_cast<MonitorProperties &>(mp).saveXML(&writer, nullptr);
+        writer.writeEndDocument();
+        if (xml != nullptr)
+            *xml = buf;
+        MonitorProperties *mp2 = new MonitorProperties;
+        QXmlStreamReader reader(buf);
+        while (reader.readNextStartElement())
+            if (reader.name() == QStringLiteral("Monitor"))
+                mp2->loadXML(reader, nullptr);
+        return mp2;
+    };
+
+    // A show without a house writes none: the file is as it was.
+    MonitorProperties none;
+    QByteArray xml;
+    delete roundTrip(none, &xml);
+    QVERIFY(!xml.contains("HouseArea"));
+
+    MonitorProperties mp;
+    const quint32 flat = mp.addHouseArea(HouseArea::Flat, -1.0f, 9.0f);
+    const quint32 rake = mp.addHouseArea(HouseArea::Rake, 0.5f, 12.0f);
+    HouseArea r = mp.houseArea(rake);
+    r.name = QStringLiteral("Balcony rake");
+    r.height = -0.75f;
+    r.backHeight = 2.25f;
+    mp.setHouseArea(r);
+    MonitorProperties *mp2 = roundTrip(mp, &xml);
+    QVERIFY(xml.contains("<HouseArea"));
+    QCOMPARE(mp2->houseAreas().count(), 2);
+    QVERIFY(mp2->houseArea(flat) == mp.houseArea(flat));
+    QVERIFY(mp2->houseArea(rake) == mp.houseArea(rake));
+    QCOMPARE(mp2->houseArea(rake).name, QString("Balcony rake"));
+    QCOMPARE(mp2->houseArea(rake).backHeight, 2.25f);
+    // A reset clears them.
+    mp2->reset();
+    QVERIFY(mp2->houseAreas().isEmpty());
+    delete mp2;
+}
+
+void MonitorProperties_Test::platformsAndTargetsStandOnTheHouseFloor()
+{
+    MonitorProperties mp;
+    // A riser on the stage deck: from 0, as ever.
+    StagePlatform *onStage = mp.addPlatform();
+    onStage->setOriginX(1.0f); onStage->setOriginY(1.0f);
+    onStage->setWidth(2.0f); onStage->setDepth(1.0f); onStage->setHeight(0.4f);
+    // A riser on the house floor, downstage.
+    StagePlatform *inHouse = mp.addPlatform();
+    inHouse->setOriginX(1.0f); inHouse->setOriginY(11.0f);
+    inHouse->setWidth(2.0f); inHouse->setDepth(1.0f); inHouse->setHeight(0.4f);
+    QCOMPARE(mp.platformBaseZ(inHouse->id()), 0.0f);     // no house yet
+    QCOMPARE(mp.platformHeightAt(2.0f, 11.5f), 0.4f);
+
+    const quint32 id = mp.addHouseArea(HouseArea::Flat, 0.0f, 8.0f);
+    HouseArea a = mp.houseArea(id);
+    a.width = 10.0f; a.depth = 10.0f; a.height = -1.0f;
+    mp.setHouseArea(a);
+
+    QCOMPARE(mp.platformBaseZ(onStage->id()), 0.0f);
+    QCOMPARE(mp.platformHeightAt(2.0f, 1.5f), 0.4f);
+    QCOMPARE(mp.platformBaseZ(inHouse->id()), -1.0f);
+    QVERIFY(qAbs(mp.platformHeightAt(2.0f, 11.5f) - (-0.6f)) < 1e-6f);
+    // Bare house floor, and bare deck.
+    QCOMPARE(mp.platformHeightAt(5.0f, 15.0f), -1.0f);
+    QCOMPARE(mp.platformHeightAt(5.0f, 5.0f), 0.0f);
+
+    // A box on the house riser rides that riser's top.
+    StagePlatform *box = mp.addPlatform();
+    box->setOriginX(1.2f); box->setOriginY(11.2f);
+    box->setWidth(0.5f); box->setDepth(0.5f); box->setHeight(0.2f);
+    QVERIFY(qAbs(mp.platformBaseZ(box->id()) - (-0.6f)) < 1e-6f);
+
+    // A person standing in the house stands on its floor.
+    StageTarget *t = mp.addStageTarget();
+    t->setName(QStringLiteral("Usher"));
+    t->setPosition(QVector3D(6.0f, 14.0f, 0.0f));
+    t->setKind(StageTarget::Kind::Person);
+    const QVector3D inHouseAim = mp.targetAimPoint(t, true);
+    t->setPosition(QVector3D(6.0f, 4.0f, 0.0f));          // the same person on the deck
+    const QVector3D onDeckAim = mp.targetAimPoint(t, true);
+    QVERIFY(onDeckAim.z() > 0.5f);                        // a chest, above the deck
+    QVERIFY(qAbs((inHouseAim.z() - onDeckAim.z()) - (-1.0f)) < 1e-5f);   // a metre lower
+}
+
+void MonitorProperties_Test::groundRayHitFindsDeckHouseAndWalls()
+{
+    MonitorProperties mp;
+    double t = 0.0;
+    QVector3D n;
+    // No house: the deck plane, exactly what the views always used.
+    QVERIFY(mp.groundRayHit(QVector3D(0, 0, 6), QVector3D(0, 0.6f, -0.8f), 1e-6, 100.0, t, &n));
+    QVERIFY(qAbs(t - 7.5) < 1e-5);
+    QCOMPARE(n, QVector3D(0, 0, 1));
+    QVERIFY(!mp.groundRayHit(QVector3D(0, 0, 6), QVector3D(0, 0, 1), 1e-6, 100.0, t));
+
+    // A house floor 1 m down from y = 8 on.
+    const quint32 id = mp.addHouseArea(HouseArea::Flat, -10.0f, 8.0f);
+    HouseArea a = mp.houseArea(id);
+    a.width = 20.0f; a.depth = 20.0f; a.height = -1.0f;
+    mp.setHouseArea(a);
+
+    // Straight down on the stage: the deck.
+    QVERIFY(mp.groundRayHit(QVector3D(0, 2, 6), QVector3D(0, 0, -1), 1e-6, 100.0, t));
+    QVERIFY(qAbs(t - 6.0) < 1e-5);
+    // Straight down in the house: its floor, a metre further.
+    QVERIFY(mp.groundRayHit(QVector3D(0, 12, 6), QVector3D(0, 0, -1), 1e-6, 100.0, t, &n));
+    QVERIFY(qAbs(t - 7.0) < 1e-5);
+    QCOMPARE(n, QVector3D(0, 0, 1));
+
+    // A front light in the house, level, toward the stage at chest height
+    // below the deck: it meets the face of the stage at y = 8.
+    QVERIFY(mp.groundRayHit(QVector3D(0, 15, -0.5f), QVector3D(0, -1, 0), 1e-6, 100.0, t, &n));
+    QVERIFY(qAbs(t - 7.0) < 1e-4);
+    QCOMPARE(n, QVector3D(0, 1, 0));                      // facing the house
+
+    // A beam from the rig over the stage edge that would have stopped in
+    // mid-air at deck height over the seats now lands on the house floor.
+    const QVector3D apex(0, 4, 6);
+    const QVector3D dir = QVector3D(0, 5, -6).normalized();   // reaches z = 0 at y = 9
+    QVERIFY(mp.groundRayHit(apex, dir, 1e-6, 100.0, t));
+    const QVector3D land = apex + dir * float(t);
+    QVERIFY(qAbs(land.z() - (-1.0f)) < 1e-4f);
+    QVERIFY(land.y() > 9.0f);
+
+    // A pit: a beam down into it stops on its floor, or on its far wall.
+    HouseArea pit;
+    pit.id = mp.nextHouseAreaId();
+    pit.kind = HouseArea::Pit;
+    pit.x = -4.0f; pit.y = 8.0f; pit.width = 8.0f; pit.depth = 2.0f; pit.height = -3.0f;
+    mp.setHouseArea(pit);
+    QVERIFY(mp.groundRayHit(QVector3D(0, 9, 6), QVector3D(0, 0, -1), 1e-6, 100.0, t));
+    QVERIFY(qAbs(t - 9.0) < 1e-5);
+    // At 45 degrees, downstage: in at the top of the pit, on to its far wall.
+    const QVector3D steep = QVector3D(0, 1, -1).normalized();
+    QVERIFY(mp.groundRayHit(QVector3D(0, 4.5f, 4), steep, 1e-6, 100.0, t, &n));
+    const QVector3D wall = QVector3D(0, 4.5f, 4) + steep * float(t);
+    QVERIFY(qAbs(wall.y() - 10.0f) < 1e-3f);              // the pit's back wall
+    QVERIFY(wall.z() < -1.0f && wall.z() > -3.0f);        // between the pit floor and the house floor
+    QCOMPARE(n, QVector3D(0, -1, 0));
 }

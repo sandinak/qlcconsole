@@ -127,6 +127,14 @@ StagePane::StagePane(Doc *doc, QWidget *parent)
     m_popOut->setToolTip(tr("The Rig Overview in a window of its own, with all its views (⇧⌘R)"));
     connect(m_popOut, &QToolButton::clicked, this, &StagePane::popOutRequested);
     bar->addWidget(m_popOut);
+    m_close = new QToolButton(this);
+    m_close->setObjectName(QStringLiteral("stagePaneClose"));
+    m_close->setAutoRaise(true);
+    m_close->setText(QStringLiteral("×"));      // ×
+    m_close->setToolTip(tr("Hide the rig"));
+    m_close->hide();
+    connect(m_close, &QToolButton::clicked, this, &StagePane::closeRequested);
+    bar->addWidget(m_close);
     v->addLayout(bar);
 
     m_timer = new QTimer(this);
@@ -145,6 +153,17 @@ bool StagePane::wantedAtThisLevel()
 {
     ShowLevel *lv = ShowLevel::instance();
     return lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
+}
+
+void StagePane::setLiveSource(const std::function<QString(bool *)> &source)
+{
+    m_liveSource = source;
+    refresh();
+}
+
+void StagePane::setCloseable(bool closeable)
+{
+    m_close->setVisible(closeable);
 }
 
 void StagePane::setPlaneFromMenu(int plane)
@@ -181,10 +200,15 @@ QString StagePane::blockedText() const
 
 void StagePane::refresh()
 {
-    const QString live = liveText();
+    bool playing = false;
+    QString live = m_liveSource ? m_liveSource(&playing) : QString();
+    if (live.isEmpty())
+    {
+        live = liveText();
+        playing = live.startsWith(tr("LIVE")) || live.startsWith(tr("PREVIEW"));
+    }
     if (m_live->text() != live)
         m_live->setText(live);
-    const bool playing = live.startsWith(tr("LIVE")) || live.startsWith(tr("PREVIEW"));
     const QString chip = QStringLiteral("QLabel { %1 border-radius: 3px; padding: 1px 6px; }")
                              .arg(playing ? StateColours::chipStyle(StateColours::Live)
                                           : StateColours::outlineStyle(StateColours::Muted)

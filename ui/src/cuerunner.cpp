@@ -1303,6 +1303,7 @@ void CueRunner::buildFullLayout()
     connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshRehearse);
     connect(m_doc, &Doc::rehearsalModeChanged, this, &CueRunner::refreshRehearse);
     connect(this, &CueRunner::followChanged, this, &CueRunner::refreshRehearse);
+    connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshRehearse);
     head->addWidget(m_rehearseBtn);
     refreshRehearse();
     /* Rehearsal mode keeps each list's run (when each GO was pressed);
@@ -2953,11 +2954,14 @@ void CueRunner::refreshRehearse()
     const bool on = m_listRehearse != nullptr && m_listRehearse->active();
     m_rehearseBtn->setText(on ? tr("End Rehearse") : tr("Rehearse\342\200\246"));
     const QString why = on ? QString() : Rehearsal::listBlockedReason(m_doc, listId());
-    // Greyed by look, still clickable: a click says why (as Edit Live does).
-    QPalette pal = palette();
-    if (!why.isEmpty())
-        pal.setColor(QPalette::ButtonText, pal.color(QPalette::Disabled, QPalette::ButtonText));
-    m_rehearseBtn->setPalette(pal);
+    /* Greyed by look, still clickable: a click says why (as Edit Live does).
+       The theme's muted text by a sheet, never a copied palette: a palette
+       taken here kept the old theme's colours after a theme change, and set
+       every group alike, so the button read the same disabled or behind
+       another window (footercontrast, train/next-m 2026-12-20). */
+    m_rehearseBtn->setStyleSheet(why.isEmpty() ? QString()
+                                               : QStringLiteral("QToolButton { %1 }")
+                                                     .arg(StateColours::textStyle(StateColours::Muted)));
     m_rehearseBtn->setToolTip(on ? tr("Stop calling, let output through again and show the report")
                                  : !why.isEmpty() ? why
                                  : tr("Call this list's cues at their times: press GO on each, scored early, "
@@ -3042,8 +3046,8 @@ QWidget *CueRunner::makeLoadBox(const QFont &font)
     m_loadCue = new QLineEdit(box);
     m_loadCue->setObjectName(QStringLiteral("crLoadCue"));
     m_loadCue->setClearButtonEnabled(false);
-    m_loadCue->setToolTip(tr("Type a cue number and Enter: it goes on STANDBY (what GO plays). Space is "
-                             "still GO; Esc clears."));
+    m_loadCue->setToolTip(tr("Type a cue number and Enter: it goes on STANDBY (what GO plays). Space does "
+                             "nothing here (no GO while you type); Esc clears."));
     m_loadCue->installEventFilter(this);
     sayLoad(QString());
     lv->addWidget(m_loadCue);
@@ -3165,13 +3169,12 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
     }
     else if (watched == m_loadCue)
     {
-        // Space is GO in the Run tab, even in the cue box (no cue number has a space).
-        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier)
-        {
-            if (!key->isAutoRepeat())   // held down: one GO, as the shortcut
-                go();
+        /* Space while typing a cue number is never a GO (the owner, 2026-12-22:
+           a stray GO is worse than a missed one), and no cue number has a
+           space: the box swallows it. The window's Space GO (Operate) never
+           sees it either: the box, a text field, takes the key first. */
+        if (key->key() == Qt::Key_Space)
             return true;
-        }
         if (key->key() == Qt::Key_Escape)
         {
             m_loadCue->clear();
@@ -3370,6 +3373,8 @@ void CueRunner::rebuildTree()
                 timing << tr("fade %1").arg(seconds(c.fadeIn));
             if (int(c.hold) >= 0)
                 timing << tr("follow %1").arg(seconds(c.hold));
+            if (c.link != invalidId())
+                timing << st->cueLinkText(c.id);
             if (list->followTimecode && c.timecode >= 0 && !c.skip)
                 timing << tr("at %1").arg(TimecodeCues::format(c.timecode, tcFps));
             if (c.timelineAction != TimelineAction::None && m_doc->timelineCues() != nullptr)
@@ -3420,6 +3425,16 @@ void CueRunner::rebuildTree()
         }
         item->setExpanded(ch->isSubGoStep(i));
     }
+}
+
+/* The loop the cue playing is in: "loop until GO", "loop 2 of 3". */
+static QString loopText(const Chaser *ch)
+{
+    Chaser::LoopState loop;
+    if (ch == nullptr || !ch->isRunning() || !ch->currentLoop(&loop))
+        return QString();
+    return loop.times == ChaserStep::LinkUntilGo ? CueRunner::tr("loop until GO")
+                                                 : CueRunner::tr("loop %1 of %2").arg(loop.pass).arg(loop.times);
 }
 
 /* A cue's label as the runner says it: "2.1 Hit", or the step's cue and
@@ -3674,6 +3689,9 @@ void CueRunner::updateStates()
         QString t = tr("▶ %1").arg(cueText(m_doc, ch, lid, cur, -1));
         if (curSub >= 0)
             t += QStringLiteral(" · ") + cueText(m_doc, ch, lid, cur, curSub);
+        const QString loop = loopText(ch);
+        if (!loop.isEmpty())
+            t += QStringLiteral(" · ") + loop;
         if (ch->isPaused())
             t += tr("  (paused)");
         else if (progress >= 0)
@@ -3740,9 +3758,11 @@ void CueRunner::updateStates()
     if (!m_upcoming.isEmpty())
     {
         QStringList up;
-        const int count = ch == nullptr ? 0 : ch->stepsCount();
-        for (int i = standby + 1; standby >= 0 && i < count && up.count() < m_upcomingCount; ++i)
+        // In the order they play: links and loops followed.
+        const QList<int> ahead = ch == nullptr || standby < 0 ? QList<int>() : ch->stepsAhead(standby);
+        for (int k = 1; k < ahead.count() && up.count() < m_upcomingCount; ++k)
         {
+            const int i = ahead.at(k);
             tint(m_upcoming.value(up.count()), st->cueOfStep(lid, i, -1), true);
             up << tr("then %1").arg(cueText(m_doc, ch, lid, i, -1));
         }
@@ -4281,6 +4301,8 @@ void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, i
             name += QStringLiteral(" · ") + cueText(m_doc, ch, listId, cur, curSub);
         if (ch->isPaused())
             caption = tr("ON STAGE · PAUSED");
+        else if (!loopText(ch).isEmpty())
+            caption = tr("ON STAGE · %1").arg(loopText(ch));
     }
     if (m_onStageName->text() != name)
     {

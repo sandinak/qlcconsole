@@ -134,6 +134,20 @@ by section and track from one to the next.
    ([Cue sheets, the calling script and notes](show-tree.md#the-calling-script)).
 6. Play the list from the **Run** tab and fix what you see.
 
+## Loop the pre-show until I press GO
+
+Why: the walk-in looks go round by themselves while the house fills, and the
+show starts on one GO.
+
+1. Make the pre-show cues first in the show's list, and set **Next cue plays
+   on ▸ Auto-follow after** on each (say 20 s)
+   ([Tracking](show-tree.md#tracking), *Fades and what plays next*).
+2. On the last of them set **Then** (in **More Cue Settings** at the
+   Standard level) to **Loop from cue**, and pick the first. It says
+   **until GO**. Typed: `loop 1 thru 4`.
+3. GO starts them; the next GO, whichever cue is up, plays the cue after
+   the loop.
+
 ## Busk with hits and a board
 
 Why: some moments (a stab, a blackout, a crowd wash) happen when they

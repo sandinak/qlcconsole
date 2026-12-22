@@ -33,6 +33,7 @@
 #include "showtreemodel.h"
 #include "showtreenotes.h"
 #include "qlcpalette.h"
+#include "palettefade.h"
 #include "scenevalue.h"
 
 class QXmlStreamReader;
@@ -853,11 +854,31 @@ public:
      *  false when nothing changed. */
     bool setCuesNeedsWork(const QList<quint32> &cueIds, bool on);
     bool isCueNeedsWork(quint32 cueId) const;
+    /** The curve cues @a cueIds' fades follow, in and out (FadeShape::Shape;
+     *  Linear: straight, the default). One undo step. */
+    bool setCuesFadeShape(const QList<quint32> &cueIds, int shape);
     /** Fast (Q328): no double-GO guard after the cue, so the next GO is
      *  never held (ShowControl::run(), rule 1). A main list's cues only.
      *  One undo step; false when nothing changed. */
     bool setCuesFast(const QList<quint32> &cueIds, bool on);
     bool isCueFast(quint32 cueId) const;
+    /** Link and Loop (Cue::link, Cue::loop): after cue @a cueId, cue @a to --
+     *  every time (@a loop Cue::LoopNone), or the cues from @a to to it
+     *  @a loop times in all, or until GO (Cue::LoopUntilGo). @a to invalid:
+     *  neither, the next cue. One undo step; false when nothing changed or
+     *  it can't be, @a why saying why (only a main cue, to another cue of
+     *  its list, a loop to one before it). */
+    bool setCueLink(quint32 cueId, quint32 to, int loop, QString *why = nullptr);
+    /** Where a loop ending at cue @a cueId would start: the first of the cues
+     *  that run on into it by themselves (Auto-follow), one after the other.
+     *  Invalid: the cue before it waits for GO, or there is none. */
+    quint32 loopStartFor(quint32 cueId) const;
+    /** What the row says: "\u2192 12", "\u21ba from 1 \u00d73", "\u21ba from 1
+     *  until GO"; empty: neither. */
+    QString cueLinkText(quint32 cueId) const;
+    /** The cues of the loop ending at @a cueId, when it runs until GO, that
+     *  wait for GO themselves: it stops there, and that GO leaves it. */
+    QList<quint32> loopCuesOnGo(quint32 cueId) const;
     /** Board Q402: "Spotter may resume" on cues @a cueIds (Cue::
      *  spotterResume): a Burst hazard they fire may fire again on a fresh
      *  press of Hazard hold after a let-go mid-cue. One undo step; false
@@ -1548,6 +1569,15 @@ public:
     quint32 createInlinePalette(QLCPalette::PaletteType type, const QVariantList &values,
                                 const QString &label);
     bool isInlinePalette(quint32 paletteId) const { return m_inlinePalettes.contains(paletteId); }
+    /** Step Between (G2, docs/design/G2_PALETTE_STEPS.md): a look that
+     *  steps through @a colours (Colour palettes, in order, two or more):
+     *  a new one-off Palette Steps effect with @a params set (the script's
+     *  defaults otherwise), the colours its own. Empty key (and @a why
+     *  says why) when they aren't two or more colour palettes. Makes the
+     *  effect palette only: the caller puts the look on a cue or layer. */
+    ShowTree::Look stepBetweenLook(const QList<quint32> &colours,
+                                   const QMap<QString, double> &params = QMap<QString, double>(),
+                                   QString *why = nullptr);
     /** A one-off is one place's (a cue's looks, a layer, a reusable with
      *  all its uses): an older show where a duplicate or a paste left one
      *  in several places gets a copy of it in each place after the first,
@@ -1848,10 +1878,10 @@ private:
         QHash<quint32, QList<quint32> > spanFixtures;
         /** Per attribute key: the layers (indexes) it is one with. */
         QHash<QString, QList<int> > spanMembers;
-        /** An effect palette's fade in / out (Scene::setPaletteFade;
-         *  Scene::FadeFollow: the cue's). None: it snaps, as before
-         *  effect fades. */
-        QHash<quint32, QPair<int, int> > fades;
+        /** A look's own timing (Scene::setPaletteFade; an effect's
+         *  Scene::FadeFollow: the cue's). None: an effect snaps, any
+         *  other look fades with its cue. */
+        QHash<quint32, PaletteFade> fades;
         QString signature() const;
     };
     /** The scenes cue @a index of @a list plays, from @a resolved. A line
