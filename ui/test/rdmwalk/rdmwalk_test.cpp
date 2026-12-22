@@ -878,12 +878,15 @@ void RdmWalk_Test::realProFindAndIdentify()
         return;
     }
 
-    QTreeWidgetItem *first = table->topLevelItem(0);
-    clickRow(table, first);
+    /* Rows are rebuilt as replies come in (Identify included): keep the
+       unit's UID and its address, never the row */
+    clickRow(table, table->topLevelItem(0));
     QTest::qWait(300);
+    const QString uid = table->topLevelItem(0)->text(7);
     QPushButton *identify = dlg->findChild<QPushButton *>(QStringLiteral("rdmIdentify"));
     QSpinBox *address = dlg->findChild<QSpinBox *>(QStringLiteral("rdmAddress"));
     QVERIFY(identify && address);
+    const int at = address->value();
     NOTE("3", true, "click the first device: its details",
          visibleTexts(dlg->findChild<QWidget *>(QStringLiteral("rdmDetail"))).join(" | "));
     walk.shot("selected", dlg);
@@ -903,8 +906,6 @@ void RdmWalk_Test::realProFindAndIdentify()
     NOTE("3", !identify->isChecked(), "click Identify again: off", QString("status \"%1\"").arg(status->text()));
 
     // 5 (the test's own show only): a fixture at the unit's address, remembered.
-    const QString uid = first->text(7);
-    const int at = address->value();
     Fixture *fx = new Fixture(doc);
     fx->setName(QStringLiteral("Bench Fixture"));
     fx->setUniverse(0);
