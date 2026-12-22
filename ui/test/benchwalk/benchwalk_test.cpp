@@ -1276,6 +1276,97 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     tidy(m_app);
 }
 
+/* ---- Bench step 2b: Space in the Run tab's Cue # box is never a GO ----
+   The owner, 2026-12-22 ("space: yes"): a stray GO is worse than a missed
+   one. Until then the box sent Space to GO (ed9a6b929, 12-05). */
+void BenchWalk_Test::s2bSpaceInTheCueBoxIsNoGo()
+{
+    Walk walk(m_app, "s2b");
+    DialogWatch dialogs(&walk);
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->clearDocument();
+    BenchShow show;
+    buildBenchShow(m_app->doc(), &show);
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    saveAndOpen(m_app, &dialogs, tmp.filePath("CoupDeGras-cueno.qxw"), show.list);
+    Doc *doc = m_app->doc();
+    CueRunner *run = m_app->findChild<CueRunner *>("runTab");
+    QVERIFY(run != nullptr);
+    Chaser *ch = run->chaser();
+    QVERIFY(ch != nullptr);
+    QStringList said;
+    QObject sayCtx;     // as S2: gone with this step, early return or not
+    connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
+        [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
+    NOTE(2, activate(m_app), "Start: the show just opened", where(m_app));
+
+    // In the Cue # box (clicked): 3, then Space. No GO; the box reads "3".
+    auto typeThreeAndSpace = [&](const QString &mode) {
+        QLineEdit *cueNo = run->findChild<QLineEdit *>("crLoadCue");
+        QVERIFY(cueNo != nullptr && cueNo->isVisible());
+        cueNo->clear();
+        QTest::mouseClick(cueNo, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        const QString on = focusName();
+        key(m_app, true, Qt::Key_3, Qt::NoModifier, "3");
+        key(m_app, false, Qt::Key_3, Qt::NoModifier, "3");
+        QCoreApplication::processEvents();
+        said.clear();
+        key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+        key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+        QTest::qWait(400);
+        SEE(2, said.isEmpty() && !ch->isRunning() && cueNo->text() == QLatin1String("3"),
+            QString("%1, the Cue # box clicked: 3 then Space: no GO, the box reads \"3\"").arg(mode),
+            QString("keyboard on %1; commands: %2; list %3; the box reads \"%4\"; tooltip \"%5\"")
+                .arg(on, said.isEmpty() ? QString("none") : said.join(" / "),
+                     ch->isRunning() ? QString("playing") : QString("stopped"), cueNo->text(), cueNo->toolTip()));
+        walk.shot(mode.toLower() + "-cue-number-space", m_app);
+        if (ch->isRunning())
+        {
+            doc->masterTimer()->stopAllFunctions();
+            QTRY_VERIFY(!ch->isRunning());
+            QTest::qWait(1200);     // past the double-GO guard
+        }
+        cueNo->clear();
+    };
+
+    // Design, the Run tab.
+    QVERIFY(clickTab(tabs, "Run"));
+    QVERIFY(activate(m_app));
+    typeThreeAndSpace(QStringLiteral("Design"));
+    if (QTest::currentTestFailed())
+        return;
+
+    // Operate (the mode button, Before the House Opens, Go to Operate): the Run tab.
+    enterOperate(m_app, &walk, &dialogs, 2);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(tabLabel(tabs, tabs->currentIndex()) == "Run");
+    QVERIFY(activate(m_app));
+    typeThreeAndSpace(QStringLiteral("Operate"));
+    if (QTest::currentTestFailed())
+        return;
+
+    // The cue list clicked, Space: one GO (GO is still a key away).
+    QTreeWidget *list = run->cueTree();
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(12, list->viewport()->height() - 6));
+    QCoreApplication::processEvents();
+    said.clear();
+    key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+    key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+    QTest::qWait(400);
+    SEE(2, said.size() == 1 && ch->isRunning(), "Operate, the cue list clicked, Space: one GO",
+        QString("keyboard on %1; commands: %2").arg(focusName(), said.isEmpty() ? QString("none") : said.join(" / ")));
+    walk.shot("operate-list-space", m_app);
+    NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
+    walk.write();
+    walk.dir.clear();
+    tidy(m_app);
+}
+
 /* ---- Bench step 3: the Run tab's Stop needs two presses in Operate ---- */
 void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
 {

@@ -2514,8 +2514,8 @@ QWidget *CueRunner::makeLoadBox(const QFont &font)
     m_loadCue = new QLineEdit(box);
     m_loadCue->setObjectName(QStringLiteral("crLoadCue"));
     m_loadCue->setClearButtonEnabled(false);
-    m_loadCue->setToolTip(tr("Type a cue number and Enter: it goes on STANDBY (what GO plays). Space is "
-                             "still GO; Esc clears."));
+    m_loadCue->setToolTip(tr("Type a cue number and Enter: it goes on STANDBY (what GO plays). Space does "
+                             "nothing here (no GO while you type); Esc clears."));
     m_loadCue->installEventFilter(this);
     sayLoad(QString());
     lv->addWidget(m_loadCue);
@@ -2626,13 +2626,11 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
     }
     else if (watched == m_loadCue)
     {
-        // Space is GO in the Run tab, even in the cue box (no cue number has a space).
-        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier)
-        {
-            if (!key->isAutoRepeat())   // held down: one GO, as the shortcut
-                go();
+        /* Space while typing a cue number is never a GO (the owner, 2026-12-22:
+           a stray GO is worse than a missed one), and no cue number has a
+           space: the box swallows it. GO is the GO button, or Space on the list. */
+        if (key->key() == Qt::Key_Space)
             return true;
-        }
         if (key->key() == Qt::Key_Escape)
         {
             m_loadCue->clear();
