@@ -76,6 +76,7 @@
 #include "patchinventorydialog.h"
 #include "structureduplicatedialog.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "headtypesdialog.h"
 #include "ledlayouteditor.h"
 #include "monitorfixtureitem.h"
@@ -152,6 +153,21 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     m_scene = new QGraphicsScene();
     m_scene->setSceneRect(this->rect());
     setScene(m_scene);
+
+    /* The show's patch is locked now: a step made before it may carry a patch
+       change, so undoing it asks (undoLastMove). */
+    if (m_doc != nullptr)
+        connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
+            const bool on = m_doc->operateSettings()->lockPatch();
+            if (on && !m_patchWasLocked)
+            {
+                for (UndoEntry &e : m_moveUndo)
+                    e.beforeLock = true;
+                for (UndoEntry &e : m_moveRedo)
+                    e.beforeLock = true;
+            }
+            m_patchWasLocked = on;
+        });
 
     // The hazards' state and effect, polled only while the plot is shown.
     m_hazardViz = new HazardViz(m_doc, this);
@@ -13234,6 +13250,10 @@ void MonitorGraphicsView::undoLastMove()
     // stays where it is, not used up doing nothing.
     if (m_moveUndo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
+    // One from before the show was locked can carry a patch change.
+    if (m_moveUndo.last().beforeLock
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Undo a change from before the lock")))
+        return;
     // Whatever moved back, its count bubble goes with it.
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     // The whole drag: every entry it recorded, newest first.
@@ -13254,6 +13274,9 @@ void MonitorGraphicsView::redoLast()
     if (m_moveRedo.isEmpty())
         return;
     if (m_moveRedo.last().designOnly && m_doc->mode() != Doc::Design)
+        return;
+    if (m_moveRedo.last().beforeLock
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Redo a change from before the lock")))
         return;
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     const UndoEntry next = m_moveRedo.takeLast();
@@ -13598,6 +13621,10 @@ bool MonitorGraphicsView::duplicateStructureSetup(const QString &key, const QStr
     foreach (const StructureDuplicate::Row &r, pv.rows)
         changesPatch = changesPatch || r.patched;
     if (pv.rows.isEmpty() && pv.replacedFixtures == 0)
+        return false;
+    // New or replaced fixtures, patched or not: a locked show asks.
+    if (!changesPatch && !pv.rows.isEmpty()
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Duplicate fixtures")))
         return false;
     // The patch is part of a Teaching show's lesson: ask first, as the Fixture Manager does.
     if (changesPatch

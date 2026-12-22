@@ -114,6 +114,24 @@ any of its targets are unpatched.
   it") with a **Design** button (it asks for the show's PIN when one is
   set), and every editing control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
+- **Lock** (0.7) keeps a finished patch from being changed by mistake, in
+  Design too. Press **Lock** in the Fixtures toolbar, or at the top right of
+  the Connections tab: both tabs wear a lock and a bar, "This show's
+  connections and fixtures are locked. Unlock to change them". **Unlock** in
+  the bar opens both again, and they stay open until you press **Lock**
+  again. It asks for the show's PIN when one is set (File ▸ Show Settings…).
+  - Held: adding, removing, patching, renaming and grouping on the two tabs,
+    every connection setting, imports that bring fixtures or connections, and
+    the web page's connection settings. A change that starts on another tab
+    (patching from the Lighting Studio, a fix in Show Review) asks
+    **Unlock and Change** or **Cancel** first.
+  - Not held: cues, looks and palettes, positions in the Lighting Studio,
+    playback and live output, and a board that reconnects. On the two tabs,
+    looking and checking still work: Fixture Properties, Test, Reset, Export,
+    Locate, Rescan.
+  - The lock is saved in the show file, so it goes with the show to another
+    computer, and student handouts of a locked show are locked too. An older
+    build opens the show without the lock.
 - Adding is Design mode only, like Add Fixture.
 
 ### Patching: the Patch dialog

@@ -345,6 +345,7 @@ private slots:
     void aHandoutResetsToItself();
     /** A Teaching show asks before its patch changes; others do not */
     void teachingAsksBeforePatchChanges();
+    void aLockedShowAsksBeforePatchChanges();
     /** Save As ⇧⌘S and Quit ⌘Q on every platform, owned by nothing else;
      *  Undo/Redo show the tabs' keys without binding them (so they never
      *  fire twice); Settings… is called that everywhere. */

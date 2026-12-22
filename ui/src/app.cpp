@@ -1869,6 +1869,7 @@ void App::initDoc()
     connect(m_doc, SIGNAL(needAutosave()), this, SLOT(slotDocAutosave()));
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged(Doc::Mode)));
     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::updateLiveEditActions);
+    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::applyTabLabelMode);
     connect(m_doc, SIGNAL(loadProgress(QString,int)), this, SLOT(slotLoadProgress(QString,int)));
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
@@ -2113,7 +2114,9 @@ void App::initDoc()
         });
     /* A WLED found at another IP than the show has: sent there (one undo). */
     ShowStatus::instance()->setAction("wled.moved", tr("Follow It"),
-        [](QWidget *parent, const QVariantList &items) {
+        [this](QWidget *parent, const QVariantList &items) {
+            if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, parent, tr("Send to the WLED's new IP")))
+                return;
             if (WledDiscovery *found = WledDiscovery::instance())
             {
                 foreach (const QVariant &v, items)
@@ -5362,6 +5365,12 @@ void App::importWorkspaceFile(const QString &fn)
         delete scratchDoc;
         return;
     }
+    if (!fixtures.isEmpty()
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+    {
+        delete scratchDoc;
+        return;
+    }
 
     QxwImportResult result = QxwImporter::import(scratchDoc, m_doc, fixtures, groups, functions, palettes);
     delete scratchDoc;
@@ -5370,6 +5379,8 @@ void App::importWorkspaceFile(const QString &fn)
 
 void App::importConfigFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import a configuration")))
+        return;
     ConfigImportDialog dialog(this, m_doc, path);
     if (dialog.exec() != QDialog::Accepted)
         return;
@@ -5403,6 +5414,8 @@ void App::importConfigFile(const QString &path)
 
 void App::importFixtureListFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+        return;
     const int added = FixtureManager::importFixtureList(m_doc, path);
     if (added < 0)
     {
@@ -5483,7 +5496,9 @@ void App::importEosShow(const QString &asciiPath)
     ImportSelectionDialog picker(this, scratchDoc);
     picker.setWindowTitle(tr("Import from the Eos show"));
     picker.selectAll();
-    if (picker.exec() != QDialog::Accepted)
+    if (picker.exec() != QDialog::Accepted
+        || (!picker.selectedFixtures().isEmpty()
+            && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch"))))
     {
         delete scratchDoc;
         return;
@@ -10008,8 +10023,9 @@ void App::applyTabLabelMode()
                 o = k;
         if (o < 0)
             continue;
-        /* Operate locks the patch: those two tabs wear a lock (PatchLock). */
-        const bool patchTab = m_doc != NULL && m_doc->mode() == Doc::Operate
+        /* Operate, or the show's own lock, holds the patch: those two tabs
+           wear a lock (PatchLock). */
+        const bool patchTab = PatchLock::isPatchLocked(m_doc)
                               && (m_tabOriginals.at(o).first == tr("Connections")
                                   || m_tabOriginals.at(o).first == tr("Fixtures"));
         const QString origText = (patchTab ? QString::fromUtf8("\xF0\x9F\x94\x92 ") : QString())

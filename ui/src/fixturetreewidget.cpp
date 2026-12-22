@@ -34,6 +34,7 @@
 #include <QFont>
 #include "showfeatures.h"
 #include "patchlist.h"
+#include "patchlock.h"
 #include "treekeepview.h"
 #include "fixturetreewidget.h"
 #include "fixturerest.h"
@@ -190,7 +191,7 @@ void FixtureTreeWidget::keyPressEvent(QKeyEvent* event)
 {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
          || event->key() == Qt::Key_F2)
-        && state() != QAbstractItemView::EditingState)
+        && state() != QAbstractItemView::EditingState && !PatchLock::lockedAt(this))
     {
         QTreeWidgetItem *it = currentItem();
         if (it && it->data(KColumnName, PROP_FOLDER).isValid())
