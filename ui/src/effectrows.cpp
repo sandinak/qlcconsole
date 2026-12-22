@@ -1050,7 +1050,9 @@ QList<BoardChoice> boardChoices(Doc *doc, const QLCPalette *p, int *current)
     {
         const EffectScriptCache::ScriptMeta m = scache->scriptMeta(n);
         const QString k = EffectScriptCache::categoryForTypes(m.fixtureTypes);
-        if (!m.hidden && (k.isEmpty() ? QStringLiteral("Other") : k) == kind)
+        // Never the test patterns (Grid Probe...): a jog must not land a show on one.
+        if (!m.hidden && EffectScriptCache::browserTab(m) != QLatin1String("Tests")
+            && (k.isEmpty() ? QStringLiteral("Other") : k) == kind)
             scripts << n;
     }
     std::sort(scripts.begin(), scripts.end(), [](const QString &a, const QString &b) {

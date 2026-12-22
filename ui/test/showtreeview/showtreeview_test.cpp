@@ -14777,8 +14777,29 @@ void ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind()
         if (path.isEmpty())
             continue;   // a preset: its script is listed above it
         QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(n).fixtureTypes), QString("Position"));
+        // Never a test pattern (bench walk 12-22: the jog kept Grid Probe in a cue).
+        QVERIFY2(EffectScriptCache::browserTab(scache->scriptMeta(n)) != QString("Tests"), qPrintable(n));
     }
     QVERIFY(EffectRowsBoard::choices(m_doc, c1, invalidId()).isEmpty());
+    /* A dimmer effect's list never has the test patterns, though they are
+       dimmer effects too (bench walk 12-22: the jog kept Grid Probe in a cue). */
+    {
+        QLCPalette *chase = scriptEffect(m_doc, "Dimmer Phaser", "dimmer-phaser.js");
+        const quint32 l2 = st->addLayer(c2, t);
+        QVERIFY(view.dropPalettes(c2, l2, { chase->id() }));
+        QString probe;
+        for (const QString &n : scache->scriptNames())
+            if (scache->scriptPath(n).endsWith("grid-probe.js"))
+                probe = n;
+        QVERIFY(!probe.isEmpty());
+        QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(probe).fixtureTypes),
+                 st->effectKind(chase));
+        const QStringList dimmers = EffectRowsBoard::choices(m_doc, c2, l2);
+        QVERIFY(dimmers.size() > 1);
+        QVERIFY2(!dimmers.contains(probe), qPrintable(dimmers.join(", ")));
+        QVERIFY(st->undo());
+        QVERIFY(st->undo());
+    }
     QVERIFY(!EffectRowsBoard::choose(m_doc, c1, l1, current));     // the one it plays: nothing to do
 
     // The next: a copy for cue 1 runs it, the shared Phaser untouched; one step.
