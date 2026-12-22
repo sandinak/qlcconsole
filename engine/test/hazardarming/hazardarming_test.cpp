@@ -753,6 +753,36 @@ void HazardArming_Test::showReviewSaysWhatIsMissing()
     QCOMPARE(got.filter(QStringLiteral("FIX-22:1:")).size() + got.filter(QStringLiteral("FIX-22:2:")).size(), 0);
     QCOMPARE(got.filter(QStringLiteral("FIX-22:0:qlcconsole 0.5.2 and older open this show")).size(), 1);
     QCOMPARE(got.filter(QStringLiteral("FIX-23")).size(), 2);
+    /* Set, but nobody can press them (the board unplugged): it passed as set
+       up before 2026-12-22. Turned off on this computer: the same. */
+    QVERIFY(m_doc->deskRecord()->deadHazardRoles().isEmpty());
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->setOn(D::HazardKill, false));
+    got = findings();
+    QCOMPARE(desk->deadHazardRoles(), QList<D::Role>() << D::HazardKill);
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:2:")).size(), 1);
+    QVERIFY2(got.filter(QStringLiteral("FIX-22:2:Hazard kill can't be pressed")).size() == 1, qPrintable(got.join('\n')));
+    QVERIFY(desk->setOn(D::HazardKill, true));
+    const D::Binding hold = desk->binding(D::HazardHold), arm = desk->binding(D::HazardArm);
+    for (D::Role r : { D::HazardHold, D::HazardArm })
+    {
+        D::Binding gone = desk->binding(r);
+        gone.identity = QStringLiteral("midi:USB2.0-MIDI Port 1");
+        gone.device = QStringLiteral("USB2.0-MIDI Port 1");
+        QVERIFY(desk->setBinding(r, gone));
+        QCOMPARE(desk->state(r), D::NotConnected);
+    }
+    got = findings();
+    QCOMPARE(desk->deadHazardRoles(), QList<D::Role>() << D::HazardHold << D::HazardArm);
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:2:")).size(), 2);
+    QVERIFY2(got.filter(QStringLiteral("FIX-22:2:Hazard hold can't be pressed (USB2.0-MIDI Port 1 is not connected), "
+                                       "and cues fire CO2 jet, which then never fires")).size() == 1,
+             qPrintable(got.join('\n')));
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:2:Hazard arm can't be pressed")).size(), 1);
+    QVERIFY(desk->setBinding(D::HazardHold, hold));
+    QVERIFY(desk->setBinding(D::HazardArm, arm));
+    got = findings();
+    QCOMPARE(got.filter(QStringLiteral("FIX-22:2:")).size(), 0);
     // This computer's lines name the spotter's controls.
     QVERIFY(m_doc->deskRecord()->reviewLines().filter(QStringLiteral("Hazard hold: PMJ Black 1")).size() == 1);
 }

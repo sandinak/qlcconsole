@@ -989,6 +989,29 @@ QString DeskRecord::hazardDeviceNote() const
         .arg(shared.join(QStringLiteral(", ")), m_bindings[Go].device);
 }
 
+QList<DeskRecord::Role> DeskRecord::deadHazardRoles() const
+{
+    QList<Role> out;
+    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
+    if (k == nullptr)
+        return out;
+    auto dead = [this](Role r) { return m_bindings[r].isSet() && !isLive(r); };
+    if (!dead(HazardHold) && !dead(HazardArm) && !dead(HazardKill))
+        return out;
+    const QList<quint32> hazards = k->hazards();
+    bool burst = false, running = false;
+    for (quint32 id : hazards)
+        if (k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
+            (k->isBurstHazard(id) ? burst : running) = true;
+    if (burst && dead(HazardHold))
+        out << HazardHold;
+    if (running && dead(HazardArm))
+        out << HazardArm;
+    if (!hazards.isEmpty() && dead(HazardKill))
+        out << HazardKill;
+    return out;
+}
+
 void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 channel, uchar value)
 {
     OutputRuleKeeper *keeper = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
