@@ -185,6 +185,7 @@
 #include "doc.h"
 #include "teachingsettings.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include <QFileInfo>
@@ -1188,6 +1189,33 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     // The Stage layer can't be removed.
     props->removeLayer(props->stageLayerId());
     QVERIFY(props->hasStageLayer());
+}
+
+/* Showing a line had no undo step, so undoing an edit made before it put the
+   whole rig back as it was then and hid the line again without a word. */
+void Monitor_Test::showingAStageLineIsAnUndoStep()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    QWidget parent;
+    Monitor mon(&parent, doc);
+    MonitorGraphicsView *gv = mon.m_graphicsView;
+
+    const QByteArray before = mon.rigSnapshot();
+    props->setNumberLineY(3.0f);
+    mon.pushRigUndo(before);                            // an edit, before the line is shown
+
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);
+    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);      // as it is: no step
+    mon.undo();                                         // the line's own step
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    QCOMPARE(props->numberLineY(), 3.0f);
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QVERIFY(props->numberLineIsAuto());
+    QVERIFY(!mon.canUndo());
 }
 
 /* Q147: the stage pieces' positions are entered and read in the show's
@@ -24024,6 +24052,41 @@ void Monitor_Test::teachingAsksBeforeTheInspectorMovesAnAddress()
         QCOMPARE(spot->address(), quint32(100));
     }
     ShowSettingsDialog::testAnswers().clear();
+    delete doc;
+}
+
+/* A step from before the show was locked may hold a patch change: undoing or
+   redoing it asks; one made since (a light moved) does not. */
+void Monitor_Test::undoingPastTheShowsLockAsks()
+{
+    Doc *doc = new Doc(this);
+    {
+        MonitorGraphicsView view(doc);
+        int undone = 0;
+        view.pushUndoCallback([&undone]() { undone++; }, []() {});
+        doc->operateSettings()->setLockPatch(true);
+        view.pushUndoCallback([&undone]() { undone += 10; }, []() {});
+
+        ShowSettingsDialog::setTestMode(true);
+        auto back = qScopeGuard([]() {
+            ShowSettingsDialog::testAnswers().clear();
+            ShowSettingsDialog::setTestMode(false);
+        });
+        int &asked = ShowSettingsDialog::patchQuestions();
+        asked = 0;
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 0);
+        ShowSettingsDialog::testAnswers() = { "no" };
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 1);
+        QVERIFY(view.canUndo());                // still there, not used up
+        ShowSettingsDialog::testAnswers() = { "yes" };
+        view.undoLastMove();
+        QCOMPARE(undone, 11);
+        QVERIFY(!doc->operateSettings()->lockPatch());
+    }
     delete doc;
 }
 

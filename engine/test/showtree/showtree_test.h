@@ -238,6 +238,7 @@ private slots:
     void aStageGroupIsSavedAsASetAnOlderBuildPlays();
     void aStageGroupTypedByName();
     void aSetIsTurnedIntoAFixtureGroup();
+    void aLightAddedToAGroupLeavesTheLayerUnderIt();
     /** A target's fixtures are named as the fixture groups they make up,
      *  and a long remainder as a count ("this is a bit messy"). */
     void aTargetIsNamedByItsWholeGroups();

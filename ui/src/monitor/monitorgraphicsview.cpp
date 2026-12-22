@@ -78,6 +78,7 @@
 #include "patchinventorydialog.h"
 #include "structureduplicatedialog.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "headtypesdialog.h"
 #include "ledlayouteditor.h"
 #include "monitorfixtureitem.h"
@@ -154,6 +155,21 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     m_scene = new QGraphicsScene();
     m_scene->setSceneRect(this->rect());
     setScene(m_scene);
+
+    /* The show's patch is locked now: a step made before it may carry a patch
+       change, so undoing it asks (undoLastMove). */
+    if (m_doc != nullptr)
+        connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
+            const bool on = m_doc->operateSettings()->lockPatch();
+            if (on && !m_patchWasLocked)
+            {
+                for (UndoEntry &e : m_moveUndo)
+                    e.beforeLock = true;
+                for (UndoEntry &e : m_moveRedo)
+                    e.beforeLock = true;
+            }
+            m_patchWasLocked = on;
+        });
 
     // The hazards' state and effect, polled only while the plot is shown.
     m_hazardViz = new HazardViz(m_doc, this);
@@ -8997,6 +9013,23 @@ void MonitorGraphicsView::updateStageMarks()
     }
 }
 
+void MonitorGraphicsView::showStagePiece(int piece, bool on)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    const MonitorProperties::StagePiece sp = MonitorProperties::StagePiece(piece);
+    if (props == nullptr || props->stagePieceVisible(sp) == on)
+        return;
+    auto put = [this, sp](bool shown) {
+        m_doc->monitorProperties()->setStagePieceVisible(sp, shown);
+        m_doc->setModified();
+        updateStageMarks();
+        emit stagePiecesChanged();
+        emit mapStructureChanged();      // the Layers list's eye
+    };
+    put(on);
+    pushUndoCallback([put, on]() { put(!on); });
+}
+
 /* The stage pieces as objects: each a band along its line (the apron, its
    own outline) that a click selects and a drag moves up or down stage --
    the curtain line and the number line by themselves, the apron by its
@@ -10197,10 +10230,7 @@ void MonitorGraphicsView::buildStagePieceMenu(QMenu *menu, int piece, bool inLis
     shown->setObjectName(QStringLiteral("stagePieceShown"));
     shown->setCheckable(true);
     shown->setChecked(props->stagePieceVisible(sp));
-    connect(shown, &QAction::toggled, this, [props, sp, changed](bool on) {
-        props->setStagePieceVisible(sp, on);
-        changed();
-    });
+    connect(shown, &QAction::toggled, this, [this, sp](bool on) { showStagePiece(sp, on); });
     QAction *lock = menu->addAction(tr("Locked"));
     lock->setObjectName(QStringLiteral("stagePieceLocked"));
     lock->setCheckable(true);
@@ -13657,6 +13687,10 @@ void MonitorGraphicsView::undoLastMove()
     // stays where it is, not used up doing nothing.
     if (m_moveUndo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
+    // One from before the show was locked can carry a patch change.
+    if (m_moveUndo.last().beforeLock
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Undo a change from before the lock")))
+        return;
     m_lastEdit.invalidate();        // going back asks nothing (askStageChange())
     // Whatever moved back, its count bubble goes with it.
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
@@ -13678,6 +13712,9 @@ void MonitorGraphicsView::redoLast()
     if (m_moveRedo.isEmpty())
         return;
     if (m_moveRedo.last().designOnly && m_doc->mode() != Doc::Design)
+        return;
+    if (m_moveRedo.last().beforeLock
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Redo a change from before the lock")))
         return;
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     const UndoEntry next = m_moveRedo.takeLast();
@@ -14024,6 +14061,10 @@ bool MonitorGraphicsView::duplicateStructureSetup(const QString &key, const QStr
     foreach (const StructureDuplicate::Row &r, pv.rows)
         changesPatch = changesPatch || r.patched;
     if (pv.rows.isEmpty() && pv.replacedFixtures == 0)
+        return false;
+    // New or replaced fixtures, patched or not: a locked show asks.
+    if (!changesPatch && !pv.rows.isEmpty()
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Duplicate fixtures")))
         return false;
     // The patch is part of a Teaching show's lesson: ask first, as the Fixture Manager does.
     if (changesPatch

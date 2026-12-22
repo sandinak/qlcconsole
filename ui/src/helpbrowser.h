@@ -20,6 +20,8 @@
 #ifndef HELPBROWSER_H
 #define HELPBROWSER_H
 
+#include <functional>
+
 #include <QWidget>
 #include <QUrl>
 
@@ -80,6 +82,10 @@ public:
      *  help). */
     static HelpBrowser *open(const QString &topic);
 
+    /** What Show What Changed does, on the Coming from QLC+ 4 page (false:
+     *  it can't now). Unset, the page has no such button. */
+    static void setConversionTour(const std::function<bool()> &start);
+
 private:
     void load(const QString &file, const QString &fragment, bool record);
     void scrollToHeading(const QString &fragment);
@@ -95,6 +101,7 @@ private:
     QLineEdit *m_search;
     QToolButton *m_back, *m_forward;
     QLabel *m_found;
+    class QPushButton *m_tour = nullptr;
     QString m_file, m_heading;
     QStringList m_history;
     int m_at = -1;

@@ -493,6 +493,115 @@ void CueListClip_Test::aCueReadsItsNumberAndName()
     QCOMPARE(CueListItem::tickLabel(fm, num, QString(), 200), num);
 }
 
+void CueListClip_Test::goCuesStandBetweenTheirNeighbours()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = makeList("Act 1", 5, { 1000, -1, -1, 41000, 45000 });
+    m_manager->slotFunctionDropped(chaserOf(list), 0, m_cuesTrack);
+    CueListItem *item = clipItem();
+    QVERIFY(item != nullptr);
+    QCOMPARE(item->clipLayout().ticks.count(), 3);
+    QCOMPARE(item->clipLayout().goCues.count(), 2);
+    QCOMPARE(item->clipLayout().untimed, 2);
+
+    // Room for both: a pill each, in cue order, between the timed cues.
+    QList<CueListItem::GoMarker> gos = item->goMarkers();
+    QCOMPARE(gos.count(), 2);
+    for (int i = 0; i < 2; ++i)
+    {
+        const CueListClip::GoCue &g = item->clipLayout().goCues.at(i);
+        QCOMPARE(g.cue, m_cues.at(i + 1));
+        QCOMPARE(gos.at(i).cues, QList<int>{ i });
+        QVERIFY2(gos.at(i).text.startsWith(QStringLiteral("GO ") + g.number), qPrintable(gos.at(i).text));
+    }
+    QVERIFY(gos.at(0).rect.left() > item->tickX(m_cues.at(0)));
+    QVERIFY(gos.at(0).rect.right() < gos.at(1).rect.left());
+    QVERIFY(gos.at(1).rect.right() < item->tickX(m_cues.at(3)));
+
+    // The tooltip says what it is.
+    QGraphicsSceneHoverEvent hover(QEvent::GraphicsSceneHoverMove);
+    hover.setPos(gos.at(0).rect.center());
+    item->scene()->sendEvent(item, &hover);
+    QVERIFY2(item->toolTip().contains(QStringLiteral("C2")) && item->toolTip().contains(QStringLiteral("waits for GO")),
+             qPrintable(item->toolTip()));
+
+    // A press on it grabs no tick, and gives it no time.
+    QCOMPARE(item->tickAt(gos.at(0).rect.center()), -1);
+    press(item, gos.at(0).rect.center().x(), gos.at(0).rect.center().y());
+    QCOMPARE(st->cue(m_cues.at(1))->timecode, -1);
+    QCOMPARE(st->cue(m_cues.at(2))->timecode, -1);
+
+    // Closer: one pill for the two, then a dot; never nothing, never past a neighbour.
+    item = clipItem();
+    QFont small = qApp->font();
+    small.setPixelSize(10);
+    const QFontMetrics fm(small);
+    const qreal pxPerMs = (item->xOf(11000) - item->xOf(1000)) / 10000.0;
+    const QString both = QStringLiteral("GO \u00d72");
+    QVERIFY(st->setCueTimecode(m_cues.at(3), 1000 + qCeil((fm.horizontalAdvance(both) + 22) / pxPerMs)));
+    gos = item->goMarkers();
+    QCOMPARE(gos.count(), 1);
+    QCOMPARE(gos.at(0).text, both);
+    QCOMPARE(gos.at(0).cues, QList<int>({ 0, 1 }));
+    QVERIFY(gos.at(0).rect.left() > item->tickX(m_cues.at(0)));
+    QVERIFY(gos.at(0).rect.right() < item->tickX(m_cues.at(3)));
+    QVERIFY(st->setCueTimecode(m_cues.at(3), 1000 + qCeil(10 / pxPerMs)));
+    QCOMPARE(item->goMarkers().count(), 1);
+    QCOMPARE(item->goMarkers().at(0).text, QString());
+    QVERIFY(!item->goMarkers().at(0).rect.isEmpty());
+
+    // Given a time it is a tick, and the pill goes.
+    QVERIFY(st->setCueTimecode(m_cues.at(3), 41000));
+    QVERIFY(st->setCueTimecode(m_cues.at(1), 10000));
+    QCOMPARE(item->goMarkers().count(), 1);
+    QCOMPARE(item->clipLayout().goCues.at(0).cue, m_cues.at(2));
+    QCOMPARE(item->clipLayout().goCues.at(0).from, 10000);
+    QCOMPARE(item->clipLayout().goCues.at(0).to, 41000);
+
+    // In a section with a start of its own it stays inside that section.
+    st->setNumbering(m_prod, Numbering::ShowPartIteration);
+    const QStringList numbers = { "1.0.1", "1.0.2", "2.0.1", "2.0.2", "2.0.3" };
+    for (int i = 0; i < numbers.count(); ++i)
+    {
+        Cue c = *st->cue(m_cues.at(i));
+        c.number = numbers.at(i);
+        QVERIFY(st->setCue(c));
+    }
+    const QList<Section> secs = st->sections(list);
+    QCOMPARE(secs.count(), 2);
+    QVERIFY(st->setSectionStart(list, secs.at(1), 30000));
+    const int timed = st->cue(m_cues.at(3))->timecode;
+    QCOMPARE(item->clipLayout().goCues.at(0).from, 30000);
+    QCOMPARE(item->clipLayout().goCues.at(0).to, timed);
+    QVERIFY(item->goMarkers().at(0).rect.left() >= item->bandX(1));
+}
+
+void CueListClip_Test::goCuesBeforeTheFirstTimeAreHeldAtTheEdge()
+{
+    const quint32 list = makeList("Act 1", 5, { -1, -1, 5000, 45000, -1 });
+    m_manager->slotFunctionDropped(chaserOf(list), 0, m_cuesTrack);
+    CueListItem *item = clipItem();
+    QVERIFY(item != nullptr);
+    QCOMPARE(CueListClip::clipOf(m_show, chaserOf(list))->startTime(), quint32(5000));   // the clip starts at a time
+    const QList<CueListItem::GoMarker> gos = item->goMarkers();
+    QVERIFY(gos.count() >= 2);
+    QVERIFY2(gos.first().text.startsWith(QChar(0x25C2)), qPrintable(gos.first().text));
+    QVERIFY(gos.first().cues.contains(0));
+    for (const CueListItem::GoMarker &m : gos)
+        if (!m.cues.contains(2))
+            QVERIFY(m.rect.right() <= item->tickX(m_cues.at(3)) / 2);
+    // After the last timed cue: in the tail.
+    QCOMPARE(gos.last().cues, QList<int>{ 2 });
+    QVERIFY(gos.last().rect.left() > item->tickX(m_cues.at(3)));
+    QVERIFY(gos.last().rect.right() <= item->boundingRect().right());
+
+    // No cue timed: the clip says so, with no pills at made-up places.
+    for (int i = 2; i < 4; ++i)
+        QVERIFY(m_doc->showTree()->setCueTimecode(m_cues.at(i), -1));
+    QCOMPARE(item->clipLayout().untimed, 5);
+    QVERIFY(item->goMarkers().isEmpty());
+}
+
 /****************************************************************************
  * P2: the timeline's playhead is the list's clock
  ****************************************************************************/
@@ -643,6 +752,14 @@ void CueListClip_Test::shots()
             QString("cuelist-clip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
     QVERIFY(m_manager->m_funcTree->grab().save(QDir(dir).filePath("cuelist-sidepanel.png")));
+
+    // Some cues left for GO: pills between the timed ones.
+    for (int i : { 0, 3, 6 })
+        st->setCueTimecode(cues.at(i), -1);
+    m_manager->resize(1470, 956);
+    QCoreApplication::processEvents();
+    QTest::qWait(20);
+    QVERIFY(m_manager->grab().save(QDir(dir).filePath("cuelist-clip-go-cues.png")));
 }
 
 QTEST_MAIN(CueListClip_Test)

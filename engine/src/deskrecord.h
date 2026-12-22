@@ -158,6 +158,11 @@ public:
     /** "Hazard hold shares APC MINI with GO: …" when a set hazard role is
      *  on the same device as the desk's GO; empty otherwise. */
     QString hazardDeviceNote() const;
+    /** The hazard roles set here that nobody can press now (device away, not
+     *  patched, turned off), while the show has a hazard they are for: Hold a
+     *  Burst and Arm a Running one with the Board operator among its spotters,
+     *  Kill any. Empty for a show with no hazards. */
+    QList<Role> deadHazardRoles() const;
     /** The Grand Master takes a fader; the others a button. */
     static bool takesFader(Role role) { return role == GrandMaster; }
     /** The QSettings group the record is kept in. */

@@ -2131,6 +2131,13 @@ bool Monitor::numberInPlotOrder(const QList<quint32> &fids, QWidget *parent)
     NumberInPlotOrderDialog dlg(m_doc, fids, parent != nullptr ? parent : this);
     if (dlg.exec() != QDialog::Accepted)
         return false;
+    // Unit numbers alone are not the patch; new addresses are.
+    const QList<PlotNumbering::Row> rows = dlg.rows();
+    const bool patches = std::any_of(rows.constBegin(), rows.constEnd(),
+                                     [](const PlotNumbering::Row &r) { return r.patch; });
+    if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, parent != nullptr ? parent : this,
+                                                           tr("Patch fixtures in plot order")))
+        return false;
     const QByteArray before = rigSnapshot();
     QString why;
     if (!PlotNumbering::apply(m_doc, dlg.rows(), &why))
@@ -4234,7 +4241,10 @@ void Monitor::showStageOverview()
                 pa->setCheckable(true);
                 pa->setChecked(props->stagePieceVisible(piece));
                 connect(pa, &QAction::toggled, layersMenu, [this, props, piece](bool on) {
-                    props->setStagePieceVisible(piece, on);
+                    if (m_graphicsView != NULL)
+                        m_graphicsView->showStagePiece(piece, on);
+                    else
+                        props->setStagePieceVisible(piece, on);
                     stageMarksChanged();
                 });
             }
@@ -5345,6 +5355,10 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
                                                            : PasteCancelled;
         }
         if (withFixtures == PasteCancelled)
+            return false;
+        // The copies are new fixtures, patched or not: a locked show asks.
+        if (withFixtures == PasteUnpatched
+            && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Paste fixtures")))
             return false;
         // Patching the copies changes the patch: a Teaching show asks first.
         if (withFixtures == PastePatched

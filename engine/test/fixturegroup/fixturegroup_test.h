@@ -52,6 +52,7 @@ private slots:
     void aGroupFollowsTheGroupsItIsMadeOf();
     void followingIsSavedAndNeverGoesRound();
     void rebuildCompositeReadsItsTags();
+    void rebuildCompositeReadsAnOlderShowsTags();
 
 private:
     Doc* m_doc;

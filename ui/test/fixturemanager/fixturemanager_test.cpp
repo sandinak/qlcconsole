@@ -16,6 +16,7 @@
 */
 
 #include <QtTest>
+#include <QToolButton>
 #include "../common/fixtureeditor.h"
 #include <QDir>
 #include <QTreeWidgetItemIterator>
@@ -72,6 +73,8 @@
 #include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
 #include "doc.h"
+#include "showoperate.h"
+#include "showsettingsdialog.h"
 #undef private
 #undef protected
 
@@ -2815,4 +2818,126 @@ void FixtureManager_Test::operateLocksTheFixturesTab()
     QVERIFY(mgr.m_addAction->toolTip() != tip);
     QVERIFY(mgr.m_fixtures_tree->editTriggers() != QAbstractItemView::NoEditTriggers
             || mgr.m_fixtures_tree->dragDropMode() != QAbstractItemView::NoDragDrop);
+}
+
+/* The show's connections and fixtures locked (his ask 2026-12-22): in Design
+   too, until Unlock; looking and checking stay, and no key, menu or
+   selection gets round it. */
+void FixtureManager_Test::theShowsLockHoldsInDesign()
+{
+    addDimmers(m_doc, 3, 1, "Par");
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 600);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    PatchLock *lock = PatchLock::of(&mgr);
+    QVERIFY(lock != nullptr);
+    ShowOperate *op = m_doc->operateSettings();
+    const QString tip = PatchLock::showSentence();
+    const quint32 first = m_doc->fixtures().first()->id();
+    auto shots = [](QWidget *w, const QString &prefix) {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        const QSize was = w->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900) })
+        {
+            w->resize(sz);
+            QTest::qWait(50);
+            w->grab().save(QString("%1/%2-%3x%4.png").arg(dir, prefix).arg(sz.width()).arg(sz.height()));
+        }
+        w->resize(was);
+        QTest::qWait(20);
+    };
+
+    // Unlocked: Lock is on the toolbar, no bar.
+    QVERIFY(lock->lockAction()->isVisible());
+    QToolButton *button = mgr.findChild<QToolButton *>("fixturesLock");
+    QVERIFY(button != nullptr && button->isVisibleTo(&mgr));
+    QVERIFY(!lock->bar()->isVisibleTo(&mgr));
+    mgr.m_fixtures_tree->setCurrentItem(mgr.m_fixtures_tree->fixtureItem(first));
+    QVERIFY(mgr.m_removeAction->isEnabled());
+    shots(&mgr, "fixtures-unlocked");
+
+    // Operate and back, not locked: what only Operate greys is back too.
+    QVERIFY(mgr.m_propertiesAction->isEnabled());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!mgr.m_propertiesAction->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(mgr.m_propertiesAction->isEnabled());
+    QVERIFY(mgr.m_propertiesAction->toolTip() != PatchLock::sentence());
+
+    button->click();
+    QVERIFY(op->lockPatch());
+    QTRY_VERIFY(!button->isVisibleTo(&mgr));
+    QVERIFY(m_doc->isModified());
+    shots(&mgr, "fixtures-show-locked");
+    QCOMPARE(m_doc->mode(), Doc::Design);
+    QVERIFY(lock->bar()->isVisibleTo(&mgr));
+    QVERIFY(lock->bar()->findChild<QLabel *>("patchLockText")->text().contains(tip));
+    QVERIFY(lock->unlockButton()->isVisibleTo(&mgr));
+    QVERIFY(!lock->designButton()->isVisibleTo(&mgr));
+    QVERIFY(!lock->lockAction()->isVisible());
+    QVERIFY(!mgr.m_addAction->isEnabled());
+    QCOMPARE(mgr.m_addAction->toolTip(), tip);
+    QVERIFY(!mgr.m_removeAction->isEnabled());
+    QCOMPARE(mgr.m_fixtures_tree->editTriggers(), QAbstractItemView::NoEditTriggers);
+
+    // Picking another fixture turns its page's actions on again: not the edits.
+    mgr.m_fixtures_tree->setCurrentItem(nullptr);
+    mgr.m_fixtures_tree->clearSelection();
+    mgr.m_fixtures_tree->setCurrentItem(mgr.m_fixtures_tree->fixtureItem(m_doc->fixtures().last()->id()));
+    QVERIFY(!mgr.m_removeAction->isEnabled());
+    QVERIFY(!mgr.m_addAction->isEnabled());
+    // Looking stays: Fixture Properties and the search box.
+    QVERIFY(mgr.m_propertiesAction->isEnabled());
+    QVERIFY(mgr.m_fixturesSearch->isEnabled());
+
+    // Return and F2 rename nothing.
+    for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it != nullptr; ++it)
+    {
+        mgr.m_fixtures_tree->setCurrentItem(*it);
+        QTest::keyClick(mgr.m_fixtures_tree, Qt::Key_F2);
+        QVERIFY(mgr.m_fixtures_tree->findChild<QLineEdit *>() == nullptr);
+    }
+
+    // The paths past the greyed controls ask, and "no" changes nothing.
+    ShowSettingsDialog::setTestMode(true);
+    auto back = qScopeGuard([]() {
+        ShowSettingsDialog::testAnswers().clear();
+        ShowSettingsDialog::setTestMode(false);
+    });
+    int &asked = ShowSettingsDialog::patchQuestions();
+    asked = 0;
+    ShowSettingsDialog::testAnswers() = { "no" };
+    QVERIFY(mgr.duplicate({ first }, {}).isEmpty());
+    QCOMPARE(asked, 1);
+    QCOMPARE(m_doc->fixtures().count(), 3);
+    QVERIFY(op->lockPatch());
+
+    // Unlock: everything is back, and stays until locked again.
+    QTest::mouseClick(lock->unlockButton(), Qt::LeftButton);
+    QVERIFY(!op->lockPatch());
+    QVERIFY(!lock->bar()->isVisibleTo(&mgr));
+    QVERIFY(lock->lockAction()->isVisible());
+    QVERIFY(mgr.m_addAction->isEnabled());
+    QVERIFY(mgr.m_addAction->toolTip() != tip);
+    QVERIFY(mgr.m_fixtures_tree->editTriggers() != QAbstractItemView::NoEditTriggers
+            || mgr.m_fixtures_tree->dragDropMode() != QAbstractItemView::NoDragDrop);
+    mgr.m_fixtures_tree->setCurrentItem(nullptr);
+    mgr.m_fixtures_tree->setCurrentItem(mgr.m_fixtures_tree->fixtureItem(first));
+    QVERIFY(mgr.m_removeAction->isEnabled());
+
+    // Operate while the show is locked: Operate's bar; back in Design the show's.
+    op->setLockPatch(true);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(lock->designButton()->isVisibleTo(&mgr));
+    QVERIFY(!lock->unlockButton()->isVisibleTo(&mgr));
+    QCOMPARE(mgr.m_addAction->toolTip(), PatchLock::sentence());
+    QVERIFY(!mgr.m_propertiesAction->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(lock->unlockButton()->isVisibleTo(&mgr));
+    QVERIFY(!mgr.m_addAction->isEnabled());
+    QCOMPARE(mgr.m_addAction->toolTip(), tip);
 }

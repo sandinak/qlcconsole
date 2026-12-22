@@ -243,7 +243,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   or gone) — Go There opens **Show Settings ▸ Hazards**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
   **Hazard arm** (a Running one) is set on this computer — Go There opens
-  **Control ▸ Control Surfaces… ▸ Hazards**. Warnings: no **Hazard kill** on this
+  **Control ▸ Control Surfaces… ▸ Hazards**. An error too: a Hazard hold,
+  arm or kill that is set but **can't be pressed** now (its device is not
+  plugged in or not patched in this show, or the key is turned off on this
+  computer). Warnings: no **Hazard kill** on this
   computer, and a hazard held from a spotter's phone while the show has
   no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard

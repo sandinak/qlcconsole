@@ -361,7 +361,23 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
     // Operate: the patch is locked (bar, greyed controls); gone in Design.
     if (m_locateAction != NULL)
         m_locateAction->setProperty("patchLockKeep", true);   // flashes a light; edits nothing
-    PatchLock::attach(this, m_doc);
+    // Looking and checking stay while the show's own lock is on (not in Operate).
+    for (QAction *a : { m_propertiesAction, m_testAction, m_resetAction, m_exportAction })
+        if (a != NULL)
+            a->setProperty("patchLockKeepDesign", true);
+    PatchLock *lock = PatchLock::attach(this, m_doc);
+    if (m_toolbar != NULL)
+    {
+        QToolButton *lockButton = new QToolButton(m_toolbar);
+        lockButton->setObjectName(QStringLiteral("fixturesLock"));
+        lockButton->setDefaultAction(lock->lockAction());
+        lockButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);   // as Add beside it
+        QAction *w = m_toolbar->addWidget(lockButton);
+        auto follow = [lock, w]() { w->setVisible(lock->lockAction()->isVisible()); };
+        connect(lock->lockAction(), &QAction::changed, w, follow);
+        follow();
+    }
+    connect(lock, &PatchLock::showLockChanged, this, [this]() { slotModeChanged(m_doc->mode()); });
 }
 
 FixtureManager::~FixtureManager()
@@ -1491,6 +1507,8 @@ QList<quint32> FixtureManager::duplicate(const QList<quint32> &fixtures, const Q
     InputOutputMap::ShowOnlyMarks showOnlyMarks(m_doc->inputOutputMap());
     if (m_doc->mode() != Doc::Design)
         return QList<quint32>();
+    if (!fixtures.isEmpty() && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Duplicate fixtures")))
+        return QList<quint32>();
     QList<quint32> made;
     QList<quint32> madeGroups;
     /* A fixture: a new one like it -- definition, mode, power, rules --
@@ -2349,7 +2367,8 @@ void FixtureManager::addFixtureImpl(bool inventory, quint32 likeFixture, const Q
         }
     }
 
-    if (!inventory && !ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Add fixtures to the patch")))
+    if (inventory ? !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Add fixtures to the Inventory"))
+                  : !ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Add fixtures to the patch")))
         return;
     const QList<quint32> created =
         FixtureCreator::addFromDialog(this, m_doc, inventory, m_ctxUniverse, addToGroup,
@@ -2848,6 +2867,8 @@ bool FixtureManager::editDefinitionAndMode(QWidget *parent, Doc *doc, quint32 fi
 {
     Fixture* fxi = (doc != NULL) ? doc->fixture(fid) : NULL;
     if (fxi == NULL)
+        return false;
+    if (!ShowSettingsDialog::confirmPatchUnlock(doc, parent, tr("Change %1").arg(fxi->name())))
         return false;
 
     QString manuf;

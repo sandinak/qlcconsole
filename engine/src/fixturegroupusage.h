@@ -25,6 +25,7 @@
 #include <QString>
 #include <QList>
 #include <QHash>
+#include <QSet>
 #include <functional>
 
 #include "qlcengine_export.h"
@@ -94,6 +95,10 @@ public:
      *  layers. */
     QList<Use> cues(const QList<quint32> &groupIds) const;
 
+    /** Whether anything names group @a groupId, there or deleted: a use as
+     *  above, a hidden scene or a reusable layer. Its number is not free. */
+    bool isNamed(quint32 groupId) const;
+
     /** The kind in words: "Scenes", "Show Tree cues"... */
     static QString kindName(Kind kind);
 
@@ -120,6 +125,7 @@ private:
     mutable bool m_dirty = true;
     mutable int m_builds = 0;
     mutable QHash<quint32, QList<Use>> m_uses;
+    mutable QSet<quint32> m_named;
     struct SourceEntry { QPointer<QObject> owner; Source fn; };
     QList<SourceEntry> m_sources;
 };

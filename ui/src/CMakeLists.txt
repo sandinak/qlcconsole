@@ -301,6 +301,7 @@ add_library(${module_name}
     teachingtips.cpp teachingtips.h
     tips.cpp tips.h
     tipchip.cpp tipchip.h
+    conversiontour.cpp conversiontour.h
     tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
     onlinefixturelibrary.cpp onlinefixturelibrary.h

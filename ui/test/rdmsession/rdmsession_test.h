@@ -41,12 +41,15 @@ private slots:
     void aPortThatWillNotSendSaysSo();
     void otherPortsRepliesAreIgnored();
     void aNodeThatNeverAnswersEndsTheSearch();
+    void aLineThatCannotDoRdmSaysWhyAndSendsNothing();
+    void aLineWithNothingAgainstItSearches();
 
     /* The RDM Devices window (Connections ▸ Find RDM Devices…) */
     void windowFillsTheTableAndSaysWhatIsInTheShow();
     void windowRemembersAUnitAndSendsTheShowsAddress();
     void windowIsReadOnlyInOperate();
     void closingTheWindowTurnsIdentifyOff();
+    void windowSaysTheProsFirmwareIsDmxOnly();
 };
 
 #endif

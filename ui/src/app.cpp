@@ -48,6 +48,7 @@
 #include "blackoutkeyguard.h"
 #include "footerbar.h"
 #include "tipchip.h"
+#include "conversiontour.h"
 #include "tips.h"
 #include "encoderbank.h"
 #include "controllearndialog.h"
@@ -1831,6 +1832,9 @@ void App::clearDocument()
     // loaded one sets its own, loadXML()).
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
+    m_convertedFrom.clear();
+    if (m_conversionTour != nullptr)
+        m_conversionTour->withdraw();       // it counted the last show
     m_showTreeNoticeDismissed = false;
     m_webNoticePending.clear();         // of the show that is going
     hideViewNotice();
@@ -1879,6 +1883,7 @@ void App::initDoc()
     connect(m_doc, SIGNAL(needAutosave()), this, SLOT(slotDocAutosave()));
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged(Doc::Mode)));
     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::updateLiveEditActions);
+    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::applyTabLabelMode);
     connect(m_doc, SIGNAL(loadProgress(QString,int)), this, SLOT(slotLoadProgress(QString,int)));
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
@@ -2123,7 +2128,9 @@ void App::initDoc()
         });
     /* A WLED found at another IP than the show has: sent there (one undo). */
     ShowStatus::instance()->setAction("wled.moved", tr("Follow It"),
-        [](QWidget *parent, const QVariantList &items) {
+        [this](QWidget *parent, const QVariantList &items) {
+            if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, parent, tr("Send to the WLED's new IP")))
+                return;
             if (WledDiscovery *found = WledDiscovery::instance())
             {
                 foreach (const QVariant &v, items)
@@ -5372,6 +5379,12 @@ void App::importWorkspaceFile(const QString &fn)
         delete scratchDoc;
         return;
     }
+    if (!fixtures.isEmpty()
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+    {
+        delete scratchDoc;
+        return;
+    }
 
     QxwImportResult result = QxwImporter::import(scratchDoc, m_doc, fixtures, groups, functions, palettes);
     delete scratchDoc;
@@ -5380,6 +5393,8 @@ void App::importWorkspaceFile(const QString &fn)
 
 void App::importConfigFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import a configuration")))
+        return;
     ConfigImportDialog dialog(this, m_doc, path);
     if (dialog.exec() != QDialog::Accepted)
         return;
@@ -5413,6 +5428,8 @@ void App::importConfigFile(const QString &path)
 
 void App::importFixtureListFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+        return;
     const int added = FixtureManager::importFixtureList(m_doc, path);
     if (added < 0)
     {
@@ -5493,7 +5510,9 @@ void App::importEosShow(const QString &asciiPath)
     ImportSelectionDialog picker(this, scratchDoc);
     picker.setWindowTitle(tr("Import from the Eos show"));
     picker.selectAll();
-    if (picker.exec() != QDialog::Accepted)
+    if (picker.exec() != QDialog::Accepted
+        || (!picker.selectedFixtures().isEmpty()
+            && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch"))))
     {
         delete scratchDoc;
         return;
@@ -5692,6 +5711,7 @@ QFile::FileError App::slotFileSaveAs()
     /* Save the document and set workspace name */
     if (renewKeeper != nullptr)
         renewKeeper->beginCopySave();
+    const QString savedFrom = fileName();
     QFile::FileError error = saveXML(fn);
     if (renewKeeper != nullptr)
     {
@@ -5724,6 +5744,10 @@ QFile::FileError App::slotFileSaveAs()
         if (asFile.exists() && autosaveHeld(asfName) == false)
             asFile.remove();
     }
+
+    // A QLC+ show became a .qlcc: say so, and offer the view that goes with it.
+    if (error == QFile::NoError)
+        noticeSavedAsQlcc(savedFrom, fn);
 
     updateFileOpenMenu(fn);
     return error;
@@ -7615,6 +7639,8 @@ void App::setWorkspaceView(WorkspaceView view, bool markModified)
                                   ? m_customTabs : workspaceViewTabs(view)).contains(tr("Functions"));
     if (changed)
         hideViewNotice();
+    if (m_conversionTour != nullptr && view == ClassicView)
+        m_conversionTour->withdraw();       // its tabs are gone
     {
         // Levels don't apply in Classic QLC+ (Q344): applyShowLevel() below.
         const QSignalBlocker quiet(ShowLevel::instance());
@@ -7862,6 +7888,11 @@ void App::chooseWorkspaceView(WorkspaceView view)
             sl->setUnlocked(true);
         }
         m_classicAllowed = true;
+    }
+    if (view == ConsoleView && m_workspaceView == ClassicView)
+    {
+        switchFromClassic();
+        return;
     }
     setWorkspaceView(view);
 }
@@ -8358,7 +8389,69 @@ bool App::offerConsoleViewAfterUpgrade()
     showViewNotice(tr("This show now has a Show Tree. The qlcconsole view shows it, with the "
                       "Lighting Studio and Run, beside the QLC+ tabs you know."),
                    tr("Switch to the qlcconsole View"),
-                   [this]() { setWorkspaceView(ConsoleView); });
+                   [this]() { switchFromClassic(); });
+    return true;
+}
+
+/*****************************************************************************
+ * A QLC+ show moves over (docs/design/QLC_CONVERSION.md)
+ *****************************************************************************/
+
+bool App::noticeSavedAsQlcc(const QString &from, const QString &to)
+{
+    if (!from.endsWith(KExtWorkspace, Qt::CaseInsensitive)
+        || !to.endsWith(KExtWorkspaceConsole, Qt::CaseInsensitive))
+        return false;
+    m_convertedFrom = from;
+    // A line that is up already (a warning about the save) is not covered.
+    if (m_workspaceView != ClassicView || m_doc->mode() != Doc::Design || !m_doc->showTree()->listsRunning().isEmpty()
+        || (m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()))
+        return false;
+    showViewNotice(tr("Saved as %1. %2 stays as it was. The qlcconsole view adds the Show Tree, the "
+                      "Lighting Studio and Run.")
+                       .arg(QFileInfo(to).fileName(), QFileInfo(from).fileName()),
+                   tr("Switch to the qlcconsole View"), [this]() { switchFromClassic(); },
+                   tr("Stay in Classic QLC+"), []() {});
+    return true;
+}
+
+void App::switchFromClassic()
+{
+    setWorkspaceView(ConsoleView);
+    // Tips off is no walkthrough either; the Help page still has it.
+    if (!ConversionTour::seen() && Tips::enabled() && !m_doc->fixtures().isEmpty())
+        startConversionTour();
+}
+
+bool App::conversionTourMayShow() const
+{
+    if (m_doc == nullptr || m_tab == nullptr || m_workspaceView == ClassicView
+        || m_doc->mode() != Doc::Design || m_doc->inputOutputMap()->rehearsalHold())
+        return false;
+    return m_doc->showTree() == nullptr || m_doc->showTree()->listsRunning().isEmpty();
+}
+
+bool App::startConversionTour()
+{
+    if (!conversionTourMayShow())
+        return false;
+    if (m_conversionTour == nullptr)
+    {
+        m_conversionTour = new ConversionTour(m_tab, centralWidget());
+        m_conversionTour->setStayCheck([this]() { return conversionTourMayShow(); });
+        /* Only a tab that is on the bar: no level notice, no window raised,
+           and a preview that runs keeps running. */
+        m_conversionTour->setOpener([this](const QString &label) {
+            PreviewKeep keep;
+            for (int t = 0; t < m_tab->count(); ++t)
+                if (m_tab->tabBar()->tabData(t).toString() == label)
+                    m_tab->setCurrentIndex(t);
+        });
+    }
+    const bool qlcc = fileName().endsWith(KExtWorkspaceConsole, Qt::CaseInsensitive);
+    const bool qxw = qlcc && !m_convertedFrom.isEmpty() && QFileInfo::exists(m_convertedFrom);
+    m_conversionTour->start(ConversionTour::stepsFor(m_doc, qlcc ? fileName() : QString(),
+                                                     qxw ? m_convertedFrom : QString()));
     return true;
 }
 
@@ -9288,6 +9381,9 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     m_classicAllowed = false;
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
+    m_convertedFrom.clear();
+    if (m_conversionTour != nullptr)
+        m_conversionTour->withdraw();       // it counted the last show
     m_showTreeNoticeDismissed = false;      // P45: back each time the show opens
 
     /* N2 (outputpatch.h): a legacy <Fixture> outside <Engine> marks one at
@@ -10019,8 +10115,9 @@ void App::applyTabLabelMode()
                 o = k;
         if (o < 0)
             continue;
-        /* Operate locks the patch: those two tabs wear a lock (PatchLock). */
-        const bool patchTab = m_doc != NULL && m_doc->mode() == Doc::Operate
+        /* Operate, or the show's own lock, holds the patch: those two tabs
+           wear a lock (PatchLock). */
+        const bool patchTab = PatchLock::isPatchLocked(m_doc)
                               && (m_tabOriginals.at(o).first == tr("Connections")
                                   || m_tabOriginals.at(o).first == tr("Fixtures"));
         const QString origText = (patchTab ? QString::fromUtf8("\xF0\x9F\x94\x92 ") : QString())
@@ -11559,7 +11656,7 @@ void App::initStatusBar()
         close->setToolTip(tr("Dismiss (it comes back when the show is next opened)"));
         row->addWidget(close);
         connect(m_statusShowTreeButton, &QPushButton::clicked, this, [this]() {
-            setWorkspaceView(ConsoleView);
+            switchFromClassic();
         });
         connect(close, &QToolButton::clicked, this, [this]() {
             m_showTreeNoticeDismissed = true;
@@ -11911,13 +12008,15 @@ void App::initStatusBar()
 
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
-       nothing is learned. A click opens Control ▸ Control Surfaces… ▸ Desk Roles. */
+       nothing is learned. A click opens Control ▸ Control Surfaces… on the tab
+       of the role it names (Desk Roles or Hazards). */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);
     });
-    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this]() {
-        ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::DeskRolesTab);
+    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this](bool hazards) {
+        ControlSurfacesWindow::open(m_doc, this, hazards ? ControlSurfacesWindow::HazardsTab
+                                                         : ControlSurfacesWindow::DeskRolesTab);
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
@@ -14363,6 +14462,8 @@ void App::initTips()
     Tips *tips = Tips::instance();
     tips->setDoc(m_doc);
     tips->setBusyCheck([this]() { return tipsBusy(); });
+    QPointer<App> self(this);
+    HelpBrowser::setConversionTour([self]() { return !self.isNull() && self->startConversionTour(); });
 
     /* View ▸ Tips follows the switch, wherever it was turned. */
     connect(tips, &Tips::activeChanged, this, [this](bool) {

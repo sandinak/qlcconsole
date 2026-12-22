@@ -136,6 +136,7 @@ private slots:
     /** Operate: the patch is locked on Fixtures (bar, greyed controls, the
      *  sentence as their tooltip, the Design button); none of it in Design. */
     void operateLocksTheFixturesTab();
+    void theShowsLockHoldsInDesign();
     void rigHistoryWaitsForDesignAndEndsWithTheShow();
     void outputRulesForFixturesAndGroups();
     void editDefinitionForFixturesSharingOne();

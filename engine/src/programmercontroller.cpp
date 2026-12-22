@@ -5486,23 +5486,33 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
     // plus each source's current left-to-right position (the fallback order).
     const QMap<QLCPoint, quint32> tags = dest->headSubGroupMap();
     /* A tag is the source's ID + 1 (FixtureGroup::subGroupTagFor()); a show
-       from before that has the bare ID. The group that holds one of the
-       heads so tagged is the one meant. */
+       from before that, or one rebuilt before this read it so, has the bare
+       ID. Of the two groups, the one holding more of the block's heads is
+       meant; as many in both, the tag as it is written now. */
     const QMap<QLCPoint, GroupHead> destHeads = dest->headsMap();
-    QHash<quint32, quint32> sourceOf;
+    QHash<quint32, QList<GroupHead>> blockHeads;
     for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
+        if (it.value() != 0 && destHeads.contains(it.key()))
+            blockHeads[it.value()] << destHeads.value(it.key());
+    QHash<quint32, quint32> sourceOf;
+    for (auto it = blockHeads.constBegin(); it != blockHeads.constEnd(); ++it)
     {
-        const quint32 tag = it.value();
-        if (tag == 0 || sourceOf.contains(tag) || !destHeads.contains(it.key()))
-            continue;
-        const GroupHead gh = destHeads.value(it.key());
-        for (quint32 gid : { tag - 1, tag })
-            if (const FixtureGroup *src = m_doc->fixtureGroup(gid))
-                if (gid != destGid && src->headList().contains(gh))
-                {
-                    sourceOf.insert(tag, gid);
-                    break;
-                }
+        int best = 0;
+        for (quint32 gid : { it.key() - 1, it.key() })
+        {
+            const FixtureGroup *src = gid == destGid ? nullptr : m_doc->fixtureGroup(gid);
+            if (src == nullptr)
+                continue;
+            const QList<GroupHead> have = src->headList();
+            int held = 0;
+            for (const GroupHead &gh : it.value())
+                held += have.contains(gh) ? 1 : 0;
+            if (held > best)
+            {
+                best = held;
+                sourceOf.insert(it.key(), gid);
+            }
+        }
     }
     QMap<quint32, int> srcMinX;
     for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)

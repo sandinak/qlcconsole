@@ -70,6 +70,7 @@ class ShowEmbedding;
 #define KXMLQLCEngine QStringLiteral("Engine")
 #define KXMLQLCStagedFixtures QStringLiteral("StagedFixtures")
 #define KXMLQLCStartupFunction QStringLiteral("Autostart")
+#define KXMLQLCNextFixtureGroup QStringLiteral("NextFixtureGroup")
 
 class QLC_ENGINE_EXPORT Doc final : public QObject
 {
@@ -1013,6 +1014,11 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** Whether a new group may have ID @p id: no group has it, no deleted
+     *  group had it, and nothing in the show names it (a show saved before
+     *  the deleted ones were kept track of). */
+    bool isFixtureGroupIdFree(quint32 id) const;
+
 signals:
     void fixtureGroupAdded(quint32 id);
     void fixtureGroupRemoved(quint32 id);
@@ -1035,6 +1041,11 @@ private:
 
     /** Latest assigned fixture group ID */
     quint32 m_latestFixtureGroupId;
+
+    /** One past the highest ID a deleted fixture group had: a new group's ID
+     *  is this or more, so what still names the deleted one never lights the
+     *  new one. Saved with the show once a group has been deleted. */
+    quint32 m_fixtureGroupIdMark = 0;
 
     /*********************************************************************
      * Channel groups

@@ -171,6 +171,7 @@ private slots:
      *  and Undo Patch Change (Ctrl+Z there) puts either back */
     /** Operate: the patch is locked on Connections too. */
     void operateLocksTheConnectionsTab();
+    void theShowsLockHoldsInDesign();
     void ctrlNAddsAndCtrlDDeletesAUniverseAndUndoPutsItBack();
 
     /* One connection window (ConnectionEditor): a double-click on a
