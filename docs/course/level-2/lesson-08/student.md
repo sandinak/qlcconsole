@@ -6,6 +6,9 @@ permalink: /class/2-8/
 nav_exclude: true
 search_exclude: true
 today: "Build the start of \"Everybody Scream\" again, this time by typing it on the Show Tree's command line, one short line at a time."
+solo: "This lesson is optional: skip to the Level 2 check if you are short of time. Otherwise be all three roles, and say each line out loud before you type it."
+next: 2-check
+next_title: "Level 2 check: Design and program one full song"
 files: [lesson-1-1-start.qlcc]
 app: true
 words:
@@ -80,7 +83,8 @@ Steps colour Magenta dimmer Full
 
 ![The three cues, typed](../../images/lesson-2-8/typed-cues.png)
 
-Check: three cues, as in Lesson 1.1. Click each cue and watch the Rig
+Check: the three cues of Lesson 1.1, numbered from 1.0.1 here because
+that is the number you typed (Lesson 1.1's start at 1.0.0). Click each cue and watch the Rig
 Overview.
 
 ## Part 3: let it type for you
@@ -147,7 +151,8 @@ TrussW-RGB TrussC-RGB colour Cyan dimmer Full
 - `#ff6600` is a colour by its code. There is no palette for it, so one
   is made (*Orange Red #ff6600*), and the line says *new palette*.
   `dimmer 30` makes a *30%* level the same way. Next time you type them,
-  the line says *reused*.
+  the line says *reused*. In 0.6.0 each of the two groups gets a palette
+  of its own, so you will see both in the Library twice; that is fine.
 - With a **comma**, each group gets a layer of its own.
 - **Without** a comma, both groups share one layer.
 

@@ -6,8 +6,8 @@ permalink: /class/2-7/
 nav_exclude: true
 search_exclude: true
 today: "Put a stomp inside the chorus: sub-cues taken with Sub GO and one that follows by itself, then play them in the Run tab."
-next: 2-check
-next_title: "Level 2 check: Design and program one full song"
+next: 2-8
+next_title: "Lesson 2.8: Typing the show"
 files: [lesson-2-7-start.qlcc]
 app: true
 words:

@@ -14,8 +14,7 @@ virtual copy of a show choir stage.
 > uses the app (0.8 to 3.10) are checked on 0.6.0, and each student page can
 > be worked through alone, in order, from [Lesson
 > 0.1](https://sandinak.github.io/qlcconsole/class/0-1/) to the
-> end. Many pictures are still from 0.5.2, so the top bar and the cue page
-> look a little different: go by the words. The parts of 3.1, 3.2 and 3.4
+> end, with pictures from that build. The parts of 3.1, 3.2 and 3.4
 > done on the real rig wait for it.
 
 ## Start here
