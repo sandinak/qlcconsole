@@ -64,13 +64,34 @@ CueListClip::Layout CueListClip::layout(const Doc *doc, quint32 listId, qint32 b
     out.list = listId;
     out.name = l->name;
 
+    const QList<Section> secs = st->sections(listId);
     qint32 tail = kTailMs;
+    qint32 lastTimed = -1;
+    int open = 0;                   // the first GO cue with no timed cue after it yet
     for (int i = 0; i < l->cues.count(); ++i)
     {
         const Cue &c = l->cues.at(i);
         if (c.timecode < 0)
         {
             out.untimed++;
+            GoCue g;
+            g.cue = c.id;
+            g.number = st->cueNumber(*l, i);
+            g.name = c.name;
+            g.skip = c.skip;
+            g.from = lastTimed;
+            // Never outside its own section, where that has a start.
+            for (const Section &sec : secs)
+            {
+                if (sec.start < 0)
+                    continue;
+                const qint32 start = qMax(0, sec.start - baseMs);
+                if (sec.first <= i)
+                    g.from = qMax(g.from, start);
+                else if (g.to < 0 || start < g.to)
+                    g.to = start;
+            }
+            out.goCues << g;
             continue;
         }
         Tick t;
@@ -82,6 +103,12 @@ CueListClip::Layout CueListClip::layout(const Doc *doc, quint32 listId, qint32 b
         t.fromBase = c.tcFromSection;
         t.skip = c.skip;
         out.ticks << t;
+        lastTimed = qMax(0, t.ms);
+        for (; open < out.goCues.count(); ++open)
+        {
+            GoCue &g = out.goCues[open];
+            g.to = g.to < 0 ? lastTimed : qMin(g.to, lastTimed);
+        }
         if (out.first < 0 || t.ms < out.first)
             out.first = t.ms;
         if (t.ms >= out.last)
@@ -91,7 +118,6 @@ CueListClip::Layout CueListClip::layout(const Doc *doc, quint32 listId, qint32 b
         }
     }
 
-    const QList<Section> secs = st->sections(listId);
     for (int s = 0; s < secs.count(); ++s)
     {
         const Section &sec = secs.at(s);
