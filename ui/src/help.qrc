@@ -65,6 +65,9 @@
     <file alias="images/focus-mode-keyboard-map.png">../../docs/images/focus-mode-keyboard-map.png</file>
     <file alias="images/focus-mode-save-status.png">../../docs/images/focus-mode-save-status.png</file>
     <file alias="images/footer.png">../../docs/images/footer.png</file>
+    <file alias="images/power-circuits.png">../../docs/images/power-circuits.png</file>
+    <file alias="images/power-footer.png">../../docs/images/power-footer.png</file>
+    <file alias="images/power-lens.png">../../docs/images/power-lens.png</file>
     <file alias="images/getting-started-main-window.png">../../docs/images/getting-started-main-window.png</file>
     <file alias="images/views-classic.png">../../docs/images/views-classic.png</file>
     <file alias="images/lighting-studio-fixture-mount-properties.png">../../docs/images/lighting-studio-fixture-mount-properties.png</file>
