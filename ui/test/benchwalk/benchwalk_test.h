@@ -50,6 +50,9 @@ private slots:
     void s1ArtNetOnTheConnectionsPage();
     /** 2: ⌘↩ and the Run tab's Space held down 2 s: one GO each. */
     void s2GoHeldDownFiresOnce();
+    /** 2b: Space typed in the Run tab's Cue # box is no GO (Design and
+     *  Operate) and types nothing; Space on the cue list is one GO. */
+    void s2bSpaceInTheCueBoxIsNoGo();
     /** 3: Operate, the Run tab's Stop: Press Again, then it stops. */
     void s3RunTabStopNeedsTwoPresses();
     /** 4: Operate, a click on a Run tab row picks it; Enter or Load: standby. */
