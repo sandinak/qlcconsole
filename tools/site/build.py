@@ -66,6 +66,43 @@ G_ANCHORS, G_FILES = guide.anchor_map(G_PAGES)
 G_DOCS = set(G_FILES) | {"docs/features/README.md"}
 
 STYLE = """<style>
+.qc-conn{max-width:var(--wp--style--global--content-size,760px)!important;margin-left:auto!important;margin-right:auto!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1em;margin-top:1.2em;margin-bottom:1.2em}
+.qc-conn section{border:1px solid #dcdcd8;border-top:4px solid #ff9f2e;border-radius:8px;padding:1em 1.1em;background:#fff}
+.qc-conn h4{font-size:1.1em;margin:0 0 .3em}
+.qc-conn p{margin:.45em 0;font-size:.95em;line-height:1.5}
+.qc-conn p:nth-of-type(1){color:#4f545c;font-size:.88em}
+.qc-hw{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.qc-hw p:nth-of-type(1){color:inherit;font-size:.95em}
+.qc-hw h4 a{text-decoration:none}
+table:not(.qc-roles){border-collapse:collapse;width:100%;max-width:var(--wp--style--global--content-size,760px)!important;margin:1em auto!important;font-size:.95em}
+table:not(.qc-roles) th,table:not(.qc-roles) td{border:1px solid #dcdcd8;padding:.55em .7em;text-align:left;vertical-align:top}
+table:not(.qc-roles) thead th{background:#f4f4f2}
+.qc-roles-wrap{overflow-x:auto;margin:1.2em 0;background:#fff;color:#16181c}
+.qc-roles,.qc-jobs table{border-collapse:collapse;width:100%;font-size:.95em;background:#fff;color:#16181c}
+.qc-roles-key{font-size:.95em;color:#16181c;margin:1em 0 .4em}
+.qc-roles th,.qc-roles td,.qc-jobs th,.qc-jobs td{border:1px solid #c9c9c4;padding:.55em .6em;vertical-align:top}
+.qc-roles thead th{text-align:left;font-weight:800;background:#16181c;color:#fff;min-width:7.5em}
+.qc-roles thead th span{display:block;font-weight:400;font-size:.82em;color:#d6d8dc;margin-top:.2em}
+.qc-roles tbody th{text-align:left;position:sticky;left:0;background:#fff;color:#16181c;z-index:1;min-width:8em}
+.qc-roles thead th:first-child{position:sticky;left:0;z-index:2}
+.qc-roles td{text-align:center;background:#fff;color:#16181c}
+.qc-roles td b{display:block;font-size:1.25em;line-height:1.2}
+.qc-roles td i{display:block;font-style:normal;font-size:.8em;font-weight:600;color:#3d4148}
+.qc-roles td.qc-best{background:#ff9f2e;color:#1b1206;box-shadow:inset 0 0 0 3px #1b1206}
+.qc-roles td.qc-best i{color:#1b1206;font-weight:800}
+.qc-roles td.qc-s5,.qc-roles td.qc-s4{background:#ffe2bd}
+.qc-roles td.qc-s3{background:#fff4e6}
+.qc-roles td.qc-s2,.qc-roles td.qc-s1,.qc-roles td.qc-s0{background:#fff}
+.qc-roles td.qc-na{background:#f4f4f2}
+.qc-roles td.qc-na b{font-size:.9em}
+.qc-roles td.qc-na i{font-weight:400}
+.qc-best-key{background:#ff9f2e;color:#1b1206;padding:0 .35em;border-radius:3px;font-weight:700}
+.qc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:700px){.qc-roles{font-size:.85em}.qc-roles th,.qc-roles td{padding:.45em .45em}.qc-roles thead th{min-width:6.5em}.qc-roles tbody th{min-width:6.5em;max-width:8em}}
+.qc-roles-how{font-size:.9em;color:#3d4148}
+.qc-jobs{margin:1.5em 0}
+.qc-jobs summary{cursor:pointer;font-weight:700}
+.qc-jobs td{font-size:.85em;min-width:11em}
 .qc-tag{font-size:1.25em;font-style:italic;opacity:.85}
 .qc-cta{display:flex;flex-wrap:wrap;gap:.6em;margin:1.2em 0}
 .qc-btn{display:inline-block;padding:.55em 1.1em;border:1px solid currentColor;border-radius:6px;text-decoration:none}
@@ -82,6 +119,24 @@ STYLE = """<style>
 .qc-pagetoc ul{columns:2;margin:.3em 0 .8em}
 .qc-toc a{font-weight:600}
 .qc-toc span{display:block;font-size:.9em;opacity:.8;margin-top:.25em}
+.qc-lead{font-size:1.15em;opacity:.9}
+.qc-areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:1.4em;margin:1.5em 0 2em}
+.qc-area{border:1px solid rgba(127,127,127,.3);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.qc-area img{width:100%;height:190px;object-fit:cover;object-position:top left;display:block;background:#16181c}
+.qc-area div{padding:1em 1.2em 1.2em}
+.qc-area h2{font-size:1.25em;margin:0 0 .4em;line-height:1.2}
+.qc-area h2 a{text-decoration:none}
+.qc-area p{margin:0 0 .6em;font-size:.95em;opacity:.85}
+.qc-area ul{margin:0;padding-left:1.1em;font-size:.95em}
+.qc-area li{margin:.2em 0}
+.qc-more{font-size:.95em}
+.qc-jump{border:1px solid rgba(127,127,127,.3);border-radius:10px;padding:.6em 1em;margin:1em 0 2em}
+.qc-jump ul{display:flex;flex-wrap:wrap;gap:.3em 1.4em;list-style:none;margin:0;padding:0}
+.qc-jump a{font-weight:600}
+.qc-prevnext{display:flex;justify-content:space-between;gap:1em;margin:3em 0 1em;padding-top:1em;border-top:1px solid rgba(127,127,127,.3)}
+.qc-prevnext a{text-decoration:none;font-weight:600}
+.qc-prevnext span{display:block;font-size:.8em;opacity:.7;font-weight:400}
+.qc-prevnext .qc-next{text-align:right;margin-left:auto}
 .qc-feature{scroll-margin-top:2em;margin-top:3em;padding-top:1.5em;border-top:1px solid rgba(127,127,127,.25)}
 .qc-top{font-size:.85em}
 .qc-example img{max-height:420px;width:auto}
@@ -93,6 +148,35 @@ STYLE = """<style>
 .wp-block-post-content td,.wp-block-post-content th{border:1px solid rgba(127,127,127,.35);padding:.35em .6em;vertical-align:top}
 .wp-block-post-content table{display:block;max-width:100%;overflow-x:auto}
 .qc-best li{margin:.3em 0}
+.qc-every{width:100%}
+.qc-every td:first-child{white-space:nowrap;font-weight:600}
+.qc-new{display:inline-block;font-size:.72em;font-weight:700;padding:.05em .5em;border-radius:999px;background:#ff9f2e;color:#1b1206;vertical-align:.1em;margin-left:.3em}
+.qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
+.qc-boards .qc-thumb{margin:0;max-width:100%}
+.wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
+.qc-bcard{display:flex;flex-direction:column;gap:.4em;text-decoration:none;color:inherit}
+.qc-bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:1em;margin:1.2em 0}
+.qc-bcard{border:1px solid #dcdcd8;border-top:4px solid #ff9f2e;border-radius:8px;overflow:hidden;background:#fff;color:#16181c}
+.wp-block-post-content .qc-bcard img{width:100%;height:150px;object-fit:contain;background:#16181c;display:block}
+.qc-bcard span{padding:.2em 1em .9em;font-size:.92em;line-height:1.45;color:#4f545c}
+.qc-bcard b{display:block;font-size:1.12em;color:#16181c;margin-bottom:.2em}
+.qc-bcard i{display:block;width:fit-content;font-style:normal;font-weight:800;font-size:.78em;background:#ff9f2e;color:#1b1206;border-radius:3px;padding:0 .4em;margin-bottom:.35em}
+.qc-feat{grid-column:1/-1}
+@media (min-width:700px){.qc-feat{flex-direction:row}.wp-block-post-content .qc-feat img{width:58%;height:auto;min-height:240px}.qc-feat span{padding:1.1em 1.2em;font-size:1em}}
+.qc-goodfor p{margin:.6em 0 .4em;font-size:.92em;color:#4f545c}
+.qc-goodfor ul{display:flex;flex-wrap:wrap;gap:.45em;list-style:none;padding:0;margin:0 0 1.2em}
+.qc-goodfor li{border:1px solid #c9c9c4;border-radius:8px;padding:.35em .7em;background:#fff;color:#16181c;font-size:.9em}
+.qc-goodfor li span{display:block;font-size:.85em;font-weight:600;color:#3d4148}
+.qc-goodfor li.qc-gb{background:#ff9f2e;border-color:#1b1206;color:#1b1206}
+.qc-goodfor li.qc-gb span{color:#1b1206;font-weight:800}
+.qc-goodfor li.qc-g5,.qc-goodfor li.qc-g4{background:#ffe2bd}
+.qc-goodfor li.qc-gu{background:#f1f1ee;color:#5b5f66;border-style:dashed}
+.qc-benchnote{font-size:.92em;margin:.4em 0 .8em;color:#3d4148}
+.qc-untested-note{border:1px dashed #9a9a94;border-radius:8px;padding:.6em .9em;background:#f4f4f2}
+.qc-roles th span.qc-bench,.qc-roles th span.qc-untested{display:block;font-size:.72em;font-weight:700;margin-top:.2em}
+.qc-roles th span.qc-bench{color:#1f7a3a}.qc-roles th span.qc-untested{color:#6b6f76;font-weight:600}
+.qc-roles td.qc-ut{background:#f4f4f2;color:#7a7e85}.qc-roles td.qc-ut i{color:#7a7e85;font-weight:400}
+.qc-untested-key{background:#f4f4f2;border:1px dashed #9a9a94;padding:0 .35em;border-radius:3px}
 </style>"""
 
 
@@ -234,44 +318,148 @@ for m in re.finditer(r"^### (.+)$", features_md, re.M):
     features.append({"title": title, "id": slug(title), "img": im.groups() if im else None,
                      "summary": first_sentences(body, 1), "blurb": first_sentences(body, 2), "body": body})
 
-# --- Features page: the list at the top, the details below
-toc = ['<ul class="qc-toc" id="top">']
-for f in features:
-    toc.append(f'<li><a href="#{f["id"]}">{f["title"]}</a><span>{inline(f["summary"])}</span></li>')
-toc.append("</ul>")
-details = []
-for f in features:
-    details.append(f'<section class="qc-feature" id="{f["id"]}"><h2>{f["title"]}</h2>'
-                   + md(f["body"], "README.md")
-                   + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
-features_page = (STYLE + "<p>Everything QLC+ 4 does, plus a console-style way to work. Pick a feature "
-                 "for the details, or see it all in the <a href=\"/features/gallery/\">gallery</a>.</p>"
-                 + rewrite("".join(toc), "README.md") + "".join(details))
+# --- Features page: grouped by value, most first: first the theatre-console
+# workflows qlcconsole adds to QLC+ 4 (docs/features/coming-from-qlc4.md,
+# "What qlcconsole adds"), then the rest. The site always celebrates QLC+
+# (the owner's rule): it says what qlcconsole adds, never "better" or
+# what QLC+ lacks. The README keeps its
+# own order; every README feature must be in one group here.
+FEATURE_GROUPS = [
+    # (page slug, title, one line, README feature ids)
+    ("cue-lists", "A theatre console's way of working",
+     "What qlcconsole adds on top of QLC+ 4: the show as cue lists that track, "
+     "a full-screen Standby and GO, and looks built from palettes on groups.",
+     ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
+    ("the-rig", "See the rig before you hang it",
+     "Design the rig in the Lighting Studio and view it in 3D in the Rig Overview, aim at marks on the stage, "
+     "focus from the stage itself, "
+     "and take the show to the next room with its focus.",
+     ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
+    ("running-the-show", "Run it safely, from anywhere",
+     "Hazards that fire only in the show, one stop that always works, and GO from a board, "
+     "a game controller or a follow spot op's hands.",
+     ["safe-to-run", "control-boards-plug-in-and-run", "run-the-show-from-a-game-controller", "the-follow-spot"]),
+    ("patching", "Patch and connect",
+     "The rig's wiring as one tree, new Art-Net nodes addressed from the app, a patch list a crew can read, "
+     "and WLED devices and candles on the same show.",
+     ["connections-devices-and-show-control", "the-patch-list-and-labels", "wled-and-hand-held-candles"]),
+    ("qlc-plus", "And everything QLC+ 4 does",
+     "Everything QLC+ built is still here: its engine, plugins, fixture library, Virtual Console "
+     "and its own tabs, one click away, with the rest of what qlcconsole adds.",
+     ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
+]
+# The deeper pages of each area: on its card on the hub and at the foot of
+# its page (in the menus they are in its submenu).
+MORE = {
+    "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
+    "the-rig": [],
+    "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
+    "patching": [("Power management", "/features/power-management/")],
+    "qlc-plus": [],
+}
+_by_id = {f["id"]: f for f in features}
+_placed = [i for *_, ids in FEATURE_GROUPS for i in ids]
+_unknown = [i for i in _placed if i not in _by_id]
+_unplaced = [i for i in _by_id if i not in _placed]
+if _unknown or _unplaced or len(_placed) != len(set(_placed)):
+    raise SystemExit("FEATURE_GROUPS in build.py and README's features differ: "
+                     f"unknown {_unknown}, not placed {_unplaced}")
+# Where each feature now lives: /features/<area>/#<feature>. Every link to
+# /features/#<feature> on the site is pointed there at the end of the build,
+# and the hub forwards an old bookmark (/features/#<feature>) the same way.
+FEATURE_URL = {i: f"/features/{g}/#{i}" for g, _, _, ids in FEATURE_GROUPS for i in ids}
 
-# --- Home page
-intro = readme.split("**qlcconsole** is a lighting console", 1)[1]
-intro = "**qlcconsole** is a lighting console" + intro.split("**Contents:**", 1)[0]
-cards = ['<div class="qc-grid">']
-for f in features:
-    if f["img"]:
-        cards.append(f'<div class="qc-card"><a href="/features/#{f["id"]}"><img src="{f["img"][0]}" alt="{f["img"][1]}" /></a>'
-                     f'<div><h3><a href="/features/#{f["id"]}">{f["title"]}</a></h3><p>{inline(f["blurb"])}</p></div></div>')
+# The hub: a card per area (its first picture, its line, what's in it).
+cards = ['<div class="qc-areas">']
+for g, gtitle, gintro, ids in FEATURE_GROUPS:
+    pic = next((_by_id[i]["img"] for i in ids if _by_id[i]["img"]), None)
+    items = "".join(f'<li><a href="/features/{g}/#{i}">{_by_id[i]["title"]}</a></li>' for i in ids)
+    items += "".join(f'<li><a href="{u}">{t}</a></li>' for t, u in MORE[g])
+    cards.append('<section class="qc-area">'
+                 + (f'<a href="/features/{g}/" tabindex="-1" aria-hidden="true"><img src="{pic[0]}" alt="" loading="lazy" /></a>' if pic else "")
+                 + f'<div><h2><a href="/features/{g}/">{gtitle}</a></h2><p>{gintro}</p><ul>{items}</ul></div></section>')
 cards.append("</div>")
-# The buttons go right under what qlcconsole is (the first two paragraphs),
-# so a visitor on a phone meets Download before the long read.
-lead, _, rest = intro.partition("It is built for:")
-cta = ('<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
-       '<a class="qc-btn" href="/getting-started/">Get started</a> '
-       '<a class="qc-btn" href="/course/">The course</a> '
-       '<a class="qc-btn" href="/features/examples/">Try an example show</a> '
-       '<a class="qc-btn" href="/features/gallery/">See it running</a></p>')
-home = (STYLE + '<p class="qc-tag">Design the rig, write the show as cues, focus it in every room, and run it live.</p>'
-        + rewrite('<p><img src="docs/course/images/lesson-1-1/rig-chorus.png" alt="The Rig Overview: a show choir stage '
-                  'lit by the show, with risers, trusses, towers and the cyc" /></p>', "README.md")
-        + md(lead, "README.md") + cta
-        + md("It is built for:" + rest, "README.md")
-        + "<h2>Major features</h2>" + rewrite("".join(cards), "README.md")
-        + '<p><a href="/features/">All features →</a></p>')
+features_page = (STYLE + '<p class="qc-lead">qlcconsole keeps everything QLC+ 4 does, and adds a theatre console\'s '
+                 "way of working on top. Pick an area; each has its own page. Or see "
+                 '<a href="/features/every-feature/">every feature, one line each</a>.</p>'
+                 + rewrite("".join(cards), "README.md")
+                 + '<p class="qc-more"><strong>See it:</strong> <a href="/features/gallery/">Gallery</a> · '
+                   '<a href="/features/examples/">Example shows</a> · '
+                   '<a href="/features/made-for/">Made for your kind of show</a> · '
+                   '<a href="/features/performance/">Performance</a></p>'
+                 + "<script>(function(){var m=" + json.dumps({i: u for i, u in FEATURE_URL.items()})
+                 + ";var h=location.hash.slice(1);if(m[h])location.replace(m[h]);})();</script>")
+
+# A page per area: a jump list, the features, then the next area.
+group_pages = []
+for n, (g, gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
+    jump = "".join(f'<li><a href="#{i}">{_by_id[i]["title"]}</a></li>' for i in ids)
+    body = [f'<p class="qc-lead">{gintro}</p><nav class="qc-jump" aria-label="On this page"><ul>{jump}</ul></nav>']
+    for i in ids:
+        f = _by_id[i]
+        body.append(f'<section class="qc-feature" id="{i}"><h2>{f["title"]}</h2>' + md(f["body"], "README.md") + "</section>")
+    if MORE[g]:
+        body.append('<p class="qc-more"><strong>More:</strong> '
+                    + " · ".join(f'<a href="{u}">{t}</a>' for t, u in MORE[g]) + "</p>")
+    prev = FEATURE_GROUPS[n - 1] if n else None
+    nxt = FEATURE_GROUPS[n + 1] if n + 1 < len(FEATURE_GROUPS) else None
+    body.append('<nav class="qc-prevnext" aria-label="Areas">'
+                + (f'<a href="/features/{prev[0]}/"><span>Previous</span>{prev[1]}</a>' if prev else '<a href="/features/"><span>Back to</span>All features</a>')
+                + (f'<a class="qc-next" href="/features/{nxt[0]}/"><span>Next</span>{nxt[1]}</a>' if nxt else "")
+                + "</nav>")
+    group_pages.append({"slug": g, "title": gtitle, "menu_order": 10 + n, "parent": "features",
+                        "content": wrap(STYLE + "".join(body))})
+
+# --- Every feature (/features/every-feature/): one line per feature, by area,
+# from tools/site/features.txt. Each links to its section of the guide; a
+# heading or help file that doesn't exist stops the build (link_errors), so
+# the list can't point at a section that moved.
+EVERY_SRC = "tools/site/features.txt"
+every_groups, _eg = [], None
+for ln, line in enumerate(read(EVERY_SRC).splitlines(), 1):
+    if not line.strip() or line.startswith("# "):
+        continue
+    if line.startswith("## "):
+        _eg = (line[3:].strip(), [])
+        every_groups.append(_eg)
+        continue
+    parts = [p.strip() for p in line.split("|")]
+    if _eg is None or len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] != "0.6"):
+        raise SystemExit(f"{EVERY_SRC}:{ln}: want 'Name | file.md#heading | one line [| 0.6]' under a '## Group'")
+    target = parts[1]
+    if not target.startswith("/"):
+        if not os.path.exists(os.path.join(REPO, "docs/features", target.partition("#")[0])):
+            raise SystemExit(f"{EVERY_SRC}:{ln}: no help file docs/features/{target.partition('#')[0]}")
+        target = "../../docs/features/" + target
+    _eg[1].append((parts[0], target, parts[2], len(parts) == 4))
+_every_n = sum(len(f) for _, f in every_groups)
+_every = [f'<p class="qc-lead">Every feature qlcconsole adds to QLC+ 4, {_every_n} of them, one line each. '
+          'Each name opens its page in the <a href="/guide/">user guide</a>. '
+          'For the tour, start at <a href="/features/">Features</a>.</p>',
+          '<nav class="qc-jump" aria-label="On this page"><ul>'
+          + "".join(f'<li><a href="#{slug(g)}">{htmlmod.escape(g)}</a></li>' for g, _ in every_groups) + "</ul></nav>"]
+for g, feats in every_groups:
+    rows = "".join(f'<tr><td><a href="{htmlmod.escape(t)}">{htmlmod.escape(n)}</a>'
+                   + (' <span class="qc-new">New in 0.6</span>' if new else "") + f"</td><td>{htmlmod.escape(d)}</td></tr>"
+                   for n, t, d, new in feats)
+    _every.append(f'<h2 id="{slug(g)}">{htmlmod.escape(g)}</h2>'
+                  f'<table class="qc-every"><thead><tr><th>Feature</th><th>What it does</th></tr></thead><tbody>{rows}</tbody></table>')
+every_page = {"slug": "every-feature", "title": "Every feature", "menu_order": 9, "parent": "features",
+              "content": wrap(STYLE + rewrite("".join(_every), EVERY_SRC))}
+
+
+# --- Home page: tools/site/home.html (its own design, DESIGN.md), with the
+# newest release post as a line ({{NEWS}}, filled in once the posts are read).
+home = read("tools/site/home.html")
+home = re.sub(r"\A<!--.*?-->\s*", "", home, flags=re.S).replace("{{COURSE}}", COURSE)
+for rp in re.findall(r"\{\{IMG:([^}]+)\}\}", home):
+    if rp not in images:
+        images.append(rp)
+_fids = {f["id"] for f in features}
+for fid in re.findall(r'href="/features/#([^"]+)"', home):
+    if fid not in _fids:
+        link_errors.append(f"tools/site/home.html: /features/#{fid}: no such feature in README.md")
+
 
 # --- Download page, with the latest release's files from GitHub
 def gh_json(*args):
@@ -331,7 +519,22 @@ RATING_JOBS = [("go", "GO / Back"), ("stop", "E-stop"), ("gm", "GM"), ("groups",
                ("cues", "Cue list"), ("timeline", "Timeline"), ("build", "Programming")]
 
 
-def ratings_md():
+# The page is read by role, not by key: each role is the jobs it leans on,
+# the first one (the role's main job) counted twice, so it follows the
+# boards' own ratings. The best pick is the highest exact score; the cell
+# shows it rounded half up. A role with "only" counts just those boards (you can't carry a
+# desk board onto the stage); the rest show a dash with the reason.
+RATING_ROLES = [
+    ("Show caller", "Calls GO from the book in a theatre show", ("go", "stop", "cues"), None, ""),
+    ("Busking operator", "Rides levels live: concerts, bands, dance", ("groups", "gm", "stop"), None, ""),
+    ("Programmer", "Writes the looks and cues before the show", ("build", "groups", "cues"), None, ""),
+    ("Playback to music", "Runs a show laid out on the timeline", ("timeline", "go", "stop"), None, ""),
+    ("On the stage", "Focus calls, rehearsals, a tech working alone", ("go", "stop"),
+     ("DualSense / DS4",), "a desk board: it stays at the desk"),
+]
+
+
+def _board_ratings():
     d = os.path.join(REPO, "resources", "inputprofiles", "layouts")
     boards = []
     for fn in sorted(os.listdir(d)):
@@ -342,22 +545,119 @@ def ratings_md():
                 boards.append((j["ratings"].get("order", 0), j["name"], j["ratings"]["cells"]))
     if not boards:
         raise SystemExit("no board ratings in resources/inputprofiles/layouts")
-    boards.sort(key=lambda b: b[0])
-    out = ["**The best boards for each job** (rated 4 or 5):", ""]
-    for key, label in RATING_JOBS:
-        groups = []
-        for score in (5, 4):
-            names = [n for _, n, c in boards if c.get(key, [-1])[0] == score]
-            if names:
-                groups.append(", ".join(names) + f" ({score})")
-        out.append(f"- **{label}:** " + ("; ".join(groups) if groups else "no board rates 4 or more"))
-    out += ["", "**Every board, every job**, with the reason for each number:", "",
-            "| Board | " + " | ".join(l for _, l in RATING_JOBS) + " |",
-            "|---|" + "---|" * len(RATING_JOBS)]
+    boards.sort(key=lambda b: (not benched(b[1]), -sum(b[1] in p for p in OUR_PICKS.values()), b[0]))
+    names = {n for _, n, _ in boards}
+    for role, _, jobs, only, _ in RATING_ROLES:
+        if only and not set(only) <= names:
+            raise SystemExit("RATING_ROLES: no board named " + ", ".join(set(only) - names))
+        for k in jobs:
+            if k not in dict(RATING_JOBS):
+                raise SystemExit("RATING_ROLES: unknown job " + k)
+    return boards
+
+
+RATING_WORDS = ["Can't", "Poor", "Weak", "OK", "Good", "Great"]
+
+
+def role_score(cells, jobs):
+    vals = [cells.get(k, [0, ""])[0] for k in jobs]
+    return (2 * vals[0] + sum(vals[1:])) / (len(vals) + 1)
+
+
+# Which boards have been used on a real unit (the owner's bench or a show),
+# and how. A rating says what the board's controls can do on paper (its
+# profile, played through the simulator in the tests); only a board listed
+# here has been held to it in use. The others are shown as "Not yet
+# benched": their numbers greyed, never a best pick. Add a board here only
+# when it has been used, with when and how.
+BENCHED = {n: "Tried on our own unit, December 2026" for n in (
+    "Behringer X-Touch", "APC40 mkII", "APC64", "APC mini mk2", "Akai LPD8 mk2", "MaizeDMX Playback Controller",
+    "PMJ Black 1", "PreSonus FaderPort 2", "DualSense / DS4")}
+# Not yet: the iCON P1-M (the owner, 2026-12-18: "p1m we need to test").
+
+# The board we recommend for each role, from using them (the owner,
+# 2026-12-18: the X-Touch for programming and playback to music; the MaizeDMX
+# or a pad for running the show; the APC40 for busking). A role with none names no pick: the
+# ratings above only say what a board's controls can do, not how it holds
+# up in use, so they never pick a board by themselves.
+OUR_PICKS = {
+    "Programmer": ("Behringer X-Touch",),
+    "Playback to music": ("Behringer X-Touch",),
+    "Show caller": ("MaizeDMX Playback Controller",),
+    "Busking operator": ("APC40 mkII",),
+    "On the stage": ("DualSense / DS4",),
+}
+
+
+def our_pick(role, name):
+    return name in OUR_PICKS.get(role, ())
+
+
+def benched(name):
+    return BENCHED.get(name, "")
+
+
+def role_scores():
+    """Each board's score for each role, and the best score per role (99
+    when no board is good enough to be called the best pick)."""
+    boards = _board_ratings()
+    scores = {}
+    for role, _, jobs, only, _ in RATING_ROLES:
+        for _, name, cells in boards:
+            scores[role, name] = None if only and name not in only else role_score(cells, jobs)
+    best = {}
+    for role, *_ in RATING_ROLES:
+        used = [v for (r, n), v in scores.items() if r == role and v is not None and benched(n)]
+        # A best pick needs at least two benched boards to be better than.
+        best[role] = max(used) if len(used) >= 2 and max(used) >= 3.5 else 99
+    return boards, scores, best
+
+
+def ratings_html():
+    E = htmlmod.escape
+    boards, scores, best = role_scores()
+    out = ['<p class="qc-roles-key">Each board for each role: 5 Great, 4 Good, 3 OK, 2 Weak, 1 Poor, 0 Can\'t. '
+           '<span class="qc-best-key">Our pick</span> = the board we recommend for that role, from using them ourselves. '
+           'The numbers say what a board\'s controls can do, not how it holds up in use.'
+           + (' <span class="qc-untested-key">Grey</span> = not yet benched: tested in the simulator only.'
+              if any(not benched(n) for _, n, _ in boards) else '') + '</p>',
+           '<div class="qc-roles-wrap"><table class="qc-roles">',
+           '<thead><tr><th scope="col">Board</th>']
+    for role, what, *_ in RATING_ROLES:
+        out.append(f'<th scope="col">{E(role)}<span>{E(what)}</span></th>')
+    out.append('</tr></thead><tbody>')
     for _, name, cells in boards:
-        out.append(f"| **{name}** | " + " | ".join(
-            f"**{cells.get(k, [0, ''])[0]}**: {cells.get(k, [0, ''])[1]}" for k, _ in RATING_JOBS) + " |")
-    return "\n".join(out) + "\n"
+        used = benched(name)
+        tag = '' if used else '<span class="qc-untested">Not yet benched</span>'
+        out.append(f'<tr><th scope="row">{E(name)}{tag}</th>')
+        for role, _, jobs, only, why in RATING_ROLES:
+            exact = scores[role, name]
+            if exact is None:
+                out.append(f'<td class="qc-na" title="{E(why)}"><b>Desk only</b><span class="qc-sr">: {E(why)}</span></td>')
+                continue
+            detail = "; ".join(f"{dict(RATING_JOBS)[k]} {cells.get(k, [0])[0]}" for k in jobs)
+            v = int(exact + 0.5)
+            cls = "qc-best" if our_pick(role, name) else (f"qc-s{v}" if used else "qc-ut")
+            star = cls == "qc-best"
+            word = "Our pick" if star else (RATING_WORDS[v] if used else "On paper")
+            out.append(f'<td class="{cls}" title="{E(detail)}"><b>{v}'
+                       + (' <span aria-hidden="true">&#9733;</span>' if star else '')
+                       + f'</b><i>{word}</i></td>')
+        out.append('</tr>')
+    out.append('</tbody></table></div>')
+    out.append('<p class="qc-roles-how">A role\'s number is the average of the jobs it leans on, '
+               'its main job (the first) counted twice; hover a number to see them: '
+               + "; ".join(f"<b>{E(r)}</b>: " + ", ".join(dict(RATING_JOBS)[k] for k in j)
+                           for r, _, j, _, _ in RATING_ROLES) + '.</p>')
+    # The per-job detail, with each reason, folded away under the matrix.
+    out.append('<details class="qc-jobs"><summary>Every board, every job, with the reason for each number</summary>'
+               '<div class="qc-roles-wrap"><table><thead><tr><th scope="col">Board</th>'
+               + "".join(f'<th scope="col">{E(l)}</th>' for _, l in RATING_JOBS) + '</tr></thead><tbody>')
+    for _, name, cells in boards:
+        out.append(f'<tr><th scope="row">{E(name)}</th>' + "".join(
+            f'<td><b>{cells.get(k, [0, ""])[0]}</b> {E(cells.get(k, [0, ""])[1])}</td>' for k, _ in RATING_JOBS) + '</tr>')
+    out.append('</tbody></table></div></details>')
+    return "".join(out)
 
 
 # A picture as a thumbnail: small, captioned with its alt text, and a click
@@ -365,6 +665,8 @@ def ratings_md():
 def thumbify(html):
     def thumb(m):
         tag = m.group(1)
+        if "data-nothumb" in tag:
+            return m.group(0)
         src = re.search(r'src="(\{\{IMG:[^}]+\}\})"', tag)
         if src is None:
             return m.group(0)
@@ -377,14 +679,163 @@ def thumbify(html):
     return html
 
 
-# --- pages from tools/site/pages/*.md
+# --- A page per board (tools/site/pages/boards/*.md). Its front matter names
+# the board's layout (resources/inputprofiles/layouts/NAME.layout.json) and
+# its four show keys; the rest of the page's facts are read from the repo at
+# build time: the drawing the app makes of it (docs/images/), the controls
+# in its profile (each one played in the tests), its size, and its scores by
+# role from the same ratings as Which board for which job. Its own words are
+# only what it is for. {{BOARD}} in the page puts those facts there;
+# {{BOARDTABLE}} (Control surfaces) lists them all; {{BOARDCARDS}} (Hardware) shows the featured one.
+BOARD_DIR = "tools/site/pages/boards/"
+BOARD_KEYS = [("go", "GO"), ("back", "Back"), ("stop", "STOP"), ("gm", "Grand Master")]
+
+
+def _rel(src_file, repo_path):
+    if not os.path.exists(os.path.join(REPO, repo_path)):
+        raise SystemExit(f"{src_file}: no such file: {repo_path}")
+    return posixpath.relpath(repo_path, posixpath.dirname(src_file))
+
+
+def _load_boards():
+    out = []
+    d = os.path.join(REPO, BOARD_DIR)
+    for fn in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not fn.endswith(".md"):
+            continue
+        meta, body = front_matter(read(BOARD_DIR + fn))
+        meta["file"] = BOARD_DIR + fn
+        meta["body"] = body
+        for k in ("slug", "title", "layout", "drawing", "card") + tuple(k for k, _ in BOARD_KEYS):
+            if not meta.get(k):
+                raise SystemExit(f"{BOARD_DIR}{fn}: front matter needs {k}:")
+        lay = f"resources/inputprofiles/layouts/{meta['layout']}.layout.json"
+        with open(os.path.join(REPO, lay), encoding="utf-8") as f:
+            j = json.load(f)
+        qxi = f"resources/inputprofiles/{meta['layout']}.qxi"
+        meta["controls"] = len(re.findall(r"<Channel\s", read(qxi)))
+        meta["name"] = j["name"]
+        meta["cells"] = j.get("ratings", {}).get("cells", {})
+        meta["size"] = (j.get("published", {}).get("widthMm"), j.get("published", {}).get("heightMm"))
+        meta["url"] = f"/features/control-surfaces/{meta['slug']}/"
+        _rel(meta["file"], meta["drawing"])
+        if meta.get("photo"):
+            _rel(meta["file"], meta["photo"])
+        out.append(meta)
+    out.sort(key=lambda b: (int(b.get("menu_order", 50)), b["title"]))
+    return out
+
+
+BOARDS = _load_boards()
+
+
+def _inches(mm):
+    return f"{mm / 25.4:.1f}".rstrip("0").rstrip(".")
+
+
+def board_facts(b):
+    """The facts block of a board's page, as Markdown (with HTML)."""
+    E = htmlmod.escape
+    src = b["file"]
+    _, scores, best = role_scores()
+    out = []
+    if b.get("photo"):
+        out += [f"![{b.get('photo_alt') or b['title']}]({_rel(src, b['photo'])})", ""]
+    out += [f"![{b.get('drawing_alt') or b['title'] + ' as the app draws it, each control labelled with its job'}]"
+            f"({_rel(src, b['drawing'])})", ""]
+    # Good for: every role, best first, its word and number as on Which board.
+    used = benched(b["name"])
+    if not used:
+        out += ['<p class="qc-benchnote qc-untested-note"><b>Not yet benched.</b> These ratings say what its '
+                'controls can do on paper. Every control is played in the simulator, but we have not yet run a '
+                'show on a real one. <a href="https://github.com/sandinak/qlcconsole/issues/new">Tell us</a> '
+                'how yours does.</p>', ""]
+    roles = []
+    for role, what, *_ in RATING_ROLES:
+        v = scores.get((role, b["name"]))
+        if v is not None:
+            roles.append((v, role, what, our_pick(role, b["name"])))
+    roles.sort(key=lambda r: (not r[3], -r[0]))
+    chips = []
+    for v, role, what, star in roles:
+        n = int(v + 0.5)
+        word = "Our pick" if star else (RATING_WORDS[n] if used else "On paper")
+        chips.append(f'<li class="qc-g{"b" if star else (n if used else "u")}" title="{E(what)}"><b>{E(role)}</b>'
+                     f'<span>{n}{" &#9733;" if star else ""} {word}</span></li>')
+    out += ['<div class="qc-goodfor" markdown="0"><p>' + ("Good for" if used else "On paper, good for") + ', by role '
+            '(<a href="/features/which-board/">how these are scored</a>):</p>'
+            f'<ul>{"".join(chips)}</ul></div>', ""]
+    rows = ["| Job | On this board |", "|---|---|"]
+    rows += [f"| {label} | {b[k]} |" for k, label in BOARD_KEYS]
+    rows.append(f"| Controls tested | {b['controls']}, every key, fader and knob in its profile |")
+    w, h = b["size"]
+    if w and h:
+        rows.append(f"| Size | {_inches(w)} × {_inches(h)} in ({w:g} × {h:g} mm) |")
+    rows.append("| Set-up | " + (b.get("setup") or "Sets itself up when you plug it in, with **Undo**") + " |")
+    out += rows + [""]
+    return "\n".join(out)
+
+
+def board_footer(b):
+    cells = b["cells"]
+    out = ["## How it rates", "",
+           "Each job from **5** (the best way to do it on any board) to **0** (it can't).", "",
+           "| Job | Rating | Why |", "|---|---|---|"]
+    out += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
+    out += ["", "## Every key, in full", "",
+            f"The guide's page for the {b['title']} has every key, lamp and setting, and the checklist "
+            f"to run on your own unit: [{b['title']} in the guide]({_rel(b['file'], 'docs/features/control-surfaces.md')}#{b['guide']}).",
+            "", "Other boards: [Control surfaces](/features/control-surfaces/) · "
+            "[Which board for which job](/features/which-board/)", ""]
+    return "\n".join(out)
+
+
+def boards_table(src_file):
+    """Control surfaces: a card per board, linked to its page, then each one's four keys."""
+    rows = ["| Board | GO | Back | STOP | Grand Master | Controls tested |", "|---|---|---|---|---|---|"]
+    rows += [f"| [{b['title']}]({b['url']}) | {b['go']} | {b['back']} | {b['stop']} | {b['gm']} | {b['controls']} |"
+             for b in BOARDS]
+    return _cards(src_file, BOARDS) + "\n" + "\n".join(rows) + "\n"
+
+
+def board_cards(src_file):
+    """Hardware: the featured board only; the rest are on Control surfaces."""
+    return _cards(src_file, [b for b in BOARDS if b.get("featured") == "yes"])
+
+
+def _cards(src_file, boards):
+    """A card per board, a featured one large."""
+    E = htmlmod.escape
+    out = ['<div class="qc-bcards">']
+    for b in boards:
+        pic = b.get("photo") or b["drawing"]
+        feat = " qc-feat" if b.get("featured") == "yes" else ""
+        out.append(f'<a class="qc-bcard{feat}" href="{b["url"]}"><img data-nothumb="1" src="{_rel(src_file, pic)}" '
+                   f'alt="{E(b["title"])}"><span><b>{E(b["title"])}</b>'
+                   + ('<i>Featured</i>' if feat else '') + f'{E(b["card"])}</span></a>')
+    out.append("</div>")
+    return "\n".join(out) + "\n"
+
+
+def page_html(meta, body, src):
+    board = meta.get("layout") and next((b for b in BOARDS if b["file"] == src), None)
+    if board:
+        body = body.replace("{{BOARD}}", board_facts(board)) + "\n" + board_footer(board)
+    body = body.replace("{{BOARDTABLE}}", boards_table(src) if "{{BOARDTABLE}}" in body else "")
+    body = body.replace("{{BOARDCARDS}}", board_cards(src) if "{{BOARDCARDS}}" in body else "")
+    return md(body, src)
+
+
+# --- pages from tools/site/pages/*.md (and the board pages)
 extra_pages = []
-for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
+for fn in sorted(os.listdir(os.path.join(HERE, "pages"))) + [b["file"][len("tools/site/pages/"):] for b in BOARDS]:
     if fn.endswith(".md"):
         meta, body = front_matter(read("tools/site/pages/" + fn))
-        if "{{RATINGS}}" in body:
-            body = body.replace("{{RATINGS}}", ratings_md())
-        html = md(body, "tools/site/pages/" + fn)
+        if meta.get("layout"):
+            meta.setdefault("parent", "control-surfaces")
+        html = page_html(meta, body, "tools/site/pages/" + fn)
+        if "{{RATINGS}}" in html:
+            html = re.sub(r"(<p>)?\{\{RATINGS\}\}(</p>)?", lambda _: ratings_html(), html)
         if meta.get("toc") == "yes":
             # A contents list from the page's ## headings, then the ### items
             # under the first section that has them (the boards).
@@ -403,7 +854,13 @@ for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
         html = thumbify(html) if meta.get("thumbs") == "yes" else html.replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),
-                            "content": wrap(STYLE + html)})
+                            "content": wrap(STYLE + html),
+                            # A board page shares its name with the guide's page for that
+                            # board (guide/boards/x-touch): it is found under its own parent.
+                            **({"key": "board/" + meta["slug"], "match_parent": True} if meta.get("layout") else
+                               # match_parent: yes = a page whose slug a guide page also has (coming-from-eos)
+                               {"key": meta.get("parent", "") + "/" + meta["slug"], "match_parent": True}
+                               if meta.get("match_parent") == "yes" else {})})
 
 # --- The user guide (/guide/): the in-app help, page by page (guide.txt)
 GUIDE_STYLE = """<style>
@@ -508,6 +965,8 @@ def board_ratings(fn):
     rows = ["## How it rates", "",
             f"Each job from **5** (the best way to do it on any board) to **0** (it can't). "
             f"Every board side by side: [Which board for which job](/features/which-board/).", "",
+            *([] if benched(j.get("name", "")) or "Gamepads" in fn else
+              ["*Not yet benched: these say what its controls can do on paper, tested in the simulator only.*", ""]),
             "| Job | Rating | Why |", "|---|---|---|"]
     rows += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
     return "\n".join(rows) + "\n"
@@ -700,13 +1159,12 @@ guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
                  + "".join(cards_html) + "".join(all_html) + FIND_JS + "</div>")
 
 
-# The top bar is the theme's page list: a page with a "parent" (a slug that
-# comes before it below) is a dropdown under that page, which keeps the bar
-# to eight tabs (Home, Features, Download, Guide, Getting started, Course,
-# Support, About).
+# The top bar is NAV in load.py. A "parent" (a slug that comes before the
+# page below) sets a page's address only.
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
+] + group_pages + [every_page,
     {"slug": "gallery", "title": "Gallery", "menu_order": 2, "parent": "features", "gallery": gallery,
      "content": wrap(STYLE + "<p>qlcconsole running, every picture taken from the app itself. "
                      "Click a picture to see it full size.</p>")},
@@ -714,14 +1172,19 @@ pages = [
     # The guide's tab sits after Download (the owner's call, Q385); its
     # pages hang under it and stay off the top bar (load.py's header).
     {"slug": "guide", "title": "Guide", "menu_order": 5, "content": wrap(guide_landing)},
-    {"slug": "getting-started", "title": "Getting started", "menu_order": 6,
+    # match_parent: the guide has a page getting-started too (guide/getting-started);
+    # this one is found among the top-level pages only.
+    {"slug": "getting-started", "title": "Getting started", "menu_order": 6, "match_parent": True,
      "content": wrap(STYLE + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
                      '<a class="qc-btn" href="/guide/">Read the user guide</a> '
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
                      + md(section(readme, "Getting started"), "README.md")
-                     + '<h2 id="documentation">Documentation</h2>' + md(section(readme, "Documentation"), "README.md"))},
-    {"slug": "coming-from-qlc-4", "title": "Coming from QLC+ 4", "menu_order": 6, "parent": "getting-started",
-     "content": wrap(STYLE + md_help(strip_title(read("docs/features/coming-from-qlc4.md")), "docs/features/coming-from-qlc4.md"))},
+                     + '<h2 id="documentation">Where to go next</h2><ul>'
+                       '<li><a href="/guide/">User guide</a>: every feature, the same pages as the in-app help.</li>'
+                       f'<li><a href="{COURSE}">The course</a>: lessons from the first cue to a real show.</li>'
+                       '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li></ul>')},
+    # Coming from QLC+ 4 is tools/site/pages/coming-from-qlc-4.md: the site's
+    # short version (tables, one picture); the help's full one is on GitHub.
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
      "content": wrap(STYLE + f'<p class="qc-cta"><a class="qc-btn qc-primary" href="{COURSE}">Open the course site</a></p>'
                      + md(section(readme, "For teachers"), "README.md"))},
@@ -736,11 +1199,23 @@ pages = [
                      '<p>Teaching it? <a href="/getting-started/teachers/">For teachers</a> says where to start.</p>')},
     {"slug": "support", "title": "Support", "menu_order": 8, "content": wrap(STYLE + md(strip_title(read("SUPPORT.md")), "SUPPORT.md"))},
     {"slug": "about", "title": "About", "menu_order": 9,
-     "content": wrap(STYLE + md(section(readme, "Built on QLC+"), "README.md")
-                     + '<h2 id="for-developers">For developers</h2>' + md(section(readme, "For developers"), "README.md")
+     # The credits' list is Markdown inside <details>: rendered, still folded.
+     "content": wrap(STYLE + md(section(readme, "Built on QLC+").replace("<details>", '<details markdown="1">'), "README.md")
+                     + '<h2 id="for-developers">For developers</h2>'
+                       "<details><summary>Building it, the tests, and the project's own documents</summary>"
+                     + md(section(readme, "For developers"), "README.md")
+                     + md(section(readme, "Documentation"), "README.md") + "</details>"
                      + "<h2>Licence</h2>" + md(section(readme, "License"), "README.md"))},
     {"slug": "news", "title": "News", "menu_order": 10, "parent": "about", "content": ""},
 ] + extra_pages + guide_pages
+# load.py finds a page with no match_parent by its slug alone, anywhere on the
+# site: one that shares a slug with another page would overwrite it.
+_slugs = {}
+for _p in pages:
+    _slugs.setdefault(_p["slug"], []).append(_p)
+_clash = sorted(sl for sl, ps in _slugs.items() if len(ps) > 1 and any(not q.get("match_parent") for q in ps))
+if _clash:
+    raise SystemExit("pages that share a slug (give the site page another, or match_parent: yes): " + ", ".join(_clash))
 
 # --- News: one short post per release in tools/site/news/
 releases = {r["tagName"]: r for r in gh_json("release", "list", "-L", "100", "--json", "tagName,publishedAt,isPrerelease,isDraft")}
@@ -766,6 +1241,18 @@ missing = sorted(set(releases) - {m for m in (front_matter(read("tools/site/news
                  - {t for t, r in releases.items() if r["isDraft"]})
 if missing:
     print("note: releases with no post in tools/site/news/:", ", ".join(missing))
+
+# The front page's news line: the newest post, its title and first sentence.
+news_line = ""
+if posts:
+    newest = max(posts, key=lambda p: p["date_gmt"])
+    meta, body = front_matter(read("tools/site/news/" + newest["slug"].replace("release-", "").replace("-", ".") + ".md"))
+    lead = inline(first_sentences(body, 1))
+    news_line = (f'<p class="news"><b>New: {htmlmod.escape(newest["title"])}</b> {re.sub(r"<[^>]+>", "", lead)} '
+                 f'<a href="/{newest["slug"]}/">What\'s new</a></p>')
+for p in pages:
+    if p["slug"] == "home":
+        p["content"] = p["content"].replace("{{NEWS}}", news_line)
 
 # The logo: the header's site logo and the browser-tab icon (site icon).
 # Rendered from resources/icons/svg/qlcconsole.svg at 512 px (WordPress
@@ -801,6 +1288,28 @@ for rp in images:
         im = im.resize((WEB_W, round(im.height * WEB_W / im.width)), Image.LANCZOS)
     im = im.convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE)
     im.save(dst, optimize=True)
+
+# Links to a feature go to its area's page (see FEATURE_URL).
+def _feature_links(html):
+    return re.sub(r'href="/features/#([^"]+)"', lambda m: 'href="%s"' % FEATURE_URL.get(m.group(1), "/features/#" + m.group(1)), html)
+for _p in pages + posts:
+    if _p["slug"] != "features":
+        _p["content"] = _feature_links(_p["content"])
+
+# A page kept off the menus must still be found from another page: stop on
+# one that nothing links to (the menus don't count, nor does the page itself).
+_parent = {}
+for _p in pages:
+    _parent[_p.get("key", _p["slug"])] = _p
+def _address(p):
+    return (_address(_parent[p["parent"]]) if p.get("parent") else "/") + p["slug"] + "/"
+_linked = {_p.get("key", _p["slug"]): set(re.findall(r'href="(/[^"#?]*)', _p["content"])) for _p in pages}
+_OFF_ON_PURPOSE = {"home", "course-feedback",      # the front page; reached from a lesson's link
+                   "course", "news", "about", "privacy-policy"}   # the menus and the footer
+_lost = [_address(p) for k, p in _parent.items() if p["slug"] not in _OFF_ON_PURPOSE
+         and not any(_address(p) in urls for k2, urls in _linked.items() if k2 != k)]
+if _lost:
+    raise SystemExit("pages no other page links to: " + ", ".join(_lost))
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:

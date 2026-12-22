@@ -7725,8 +7725,8 @@ void CourseShow_Test::levelThreePictures()
 const QList<QPair<QString, QStringList>> kTypingParts = {
     { "2 Lesson 1.1, typed", {
         "production \"Spring Show\"",
-        "list \"Spring Show\"",
-        "cue 1.0.1 \"Pose\"",
+        "list \"01-Everybody Scream\"",
+        "cue + \"Pose\"",
         "TrussC-RGB colour Blue dimmer Full",
         "cue + \"Verse\"",
         "StepTops colour \"Warm White\" dimmer 75",
@@ -7739,14 +7739,14 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Bridge\" block",
         "Lanterns colour Amber dimmer Half" } },
     { "5 Timing", {
-        "cue 1.0.1",
+        "cue 1.0.0",
         "fade 3",
-        "cue 1.0.3",
+        "cue 1.0.2",
         "fade in 0 out 2",
-        "cue 1.0.4",
+        "cue 1.0.3",
         "hold 4" } },
     { "6 Your own values", {
-        "cue 1.0.5",
+        "cue 1.0.4",
         "cue + \"Dance Break\" block",
         "Steps, StepTops colour #ff6600 dimmer 30",
         "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
@@ -7762,15 +7762,15 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
 /* What the class's lines make: Lesson 1.1's three cues, then the Scream,
    Bridge, Dance Break and Solo. */
 const QStringList kTypingResult = {
-    "Spring Show (current) / Spring Show (Tracking)",
-    "1.0.1 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
-    "1.0.2 Verse: StepTops [Colour Warm White, Dimmer 75%]",
-    "1.0.3 Chorus: Steps [Colour Magenta, Dimmer Full]",
-    "1.0.4 Scream: TrussC-RGB [Colour Red]; Steps []",
-    "1.0.5 Bridge: Lanterns [Colour Amber, Dimmer Half]",
-    "1.0.6 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
+    "Spring Show (current) / 01-Everybody Scream (Tracking)",
+    "1.0.0 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
+    "1.0.1 Verse: StepTops [Colour Warm White, Dimmer 75%]",
+    "1.0.2 Chorus: Steps [Colour Magenta, Dimmer Full]",
+    "1.0.3 Scream: TrussC-RGB [Colour Red]; Steps []",
+    "1.0.4 Bridge: Lanterns [Colour Amber, Dimmer Half]",
+    "1.0.5 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
         "StepTops [Colour Orange Red #ff6600, Dimmer 30%]; TrussW-RGB + TrussC-RGB [Colour Cyan, Dimmer Full]",
-    "1.0.7 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
+    "1.0.6 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
 };
 
 void CourseShow_Test::lessonTypingTheShow()
@@ -7856,7 +7856,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY2(picture(QStringLiteral("typo")), qPrintable(s_shotWhy));
         QTest::keyClick(line, Qt::Key_Return);
         settle(50);
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         line->clear();
         QTest::keyClick(line, Qt::Key_Up);
         settle(20);
@@ -7865,7 +7865,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
         QVERIFY(run(QStringLiteral("redo")));
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
     }
@@ -7874,14 +7874,14 @@ void CourseShow_Test::lessonTypingTheShow()
     QCOMPARE(describe(doc), kTypingResult);
     QVERIFY(picture(QStringLiteral("finished")));
     auto cue = [doc, st](const char *number) { return st->cue(cueNumbered(doc, number)); };
-    QCOMPARE(cue("1.0.1")->fadeIn, 3000u);
-    QCOMPARE(cue("1.0.1")->fadeOut, 3000u);
-    QCOMPARE(cue("1.0.3")->fadeIn, 0u);
-    QCOMPARE(cue("1.0.3")->fadeOut, 2000u);
-    QCOMPARE(cue("1.0.4")->hold, 4000u);
-    for (const char *n : { "1.0.5", "1.0.6", "1.0.7" })
+    QCOMPARE(cue("1.0.0")->fadeIn, 3000u);
+    QCOMPARE(cue("1.0.0")->fadeOut, 3000u);
+    QCOMPARE(cue("1.0.2")->fadeIn, 0u);
+    QCOMPARE(cue("1.0.2")->fadeOut, 2000u);
+    QCOMPARE(cue("1.0.3")->hold, 4000u);
+    for (const char *n : { "1.0.4", "1.0.5", "1.0.6" })
         QVERIFY2(cue(n)->mode == ShowTree::CueMode::Block, n);
-    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.4 releases Steps")));
+    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.3 releases Steps")));
     // One palette for each typed value, though two layers took it.
     int orange = 0, thirty = 0;
     for (QLCPalette *p : doc->palettes())
