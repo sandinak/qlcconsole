@@ -3179,21 +3179,21 @@ QString calloutTrouble(const HelpShots::Callout &c, QWidget *grab)
     return QString();
 }
 
+/* Room for the cue names in the tree, as a student would drag it: the name,
+   then room for where a grey row comes from (1.0.0) beside the S T R M F
+   columns. */
+void layOutColumns(ShowTreeView *v)
+{
+    if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
+        split->setSizes(QList<int>() << 260 << 520 << split->width() - 780);
+    v->tree()->setColumnWidth(0, 260);
+    v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
+}
+
 bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
 {
-    // Room for the cue names in the tree, as a student would drag it.
     if (ShowTreeView *v = ShowTreeView::instance())
-    {
-        if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
-        {
-            const int w = split->width();
-            split->setSizes(QList<int>() << 260 << 520 << w - 780);
-        }
-        // The name, then room for where a grey row comes from (1.0.0)
-        // beside the S T R M F columns.
-        v->tree()->setColumnWidth(0, 260);
-        v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
-    }
+        layOutColumns(v);
     settle();
     // A widget outside the grab would be left out without a word: the
     // Show Tree's header, say, which the top bar holds while it's on show.
@@ -3266,7 +3266,17 @@ void fullPage(ShowTreeView *v)
 HelpShots::Frame showTreeFrame(App *app, ShowTreeView *v)
 {
     HelpShots::Frame f;
+    /* The widths first: a row of the page wraps by them, and shoot() laying
+       the columns out after the callouts were placed left them round the row
+       above (2.1's box took in the Steps row). */
+    layOutColumns(v);
+    settle(50);
     fullPage(v);
+    /* A tab title that changed while the bar was off screen keeps its old
+       width (1.1 read "racking"); a title set again lays the bar out. */
+    if (v->m_cueTabBar != nullptr)
+        v->m_cueTabBar->setTabText(0, v->m_cueTabBar->tabText(0));
+    settle(50);
     f.grab = app;
     QRect r(v->mapTo(app, QPoint(0, 0)), v->size());
     if (app->m_toolbar != nullptr && app->m_toolbar->isVisible())
@@ -3796,9 +3806,9 @@ void CourseShow_Test::lessonPictures()
         settle(100);
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), 1)
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1, HelpShots::Right)
                        << mark(moreButton(v, KeyColour), 2)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 3)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 3, HelpShots::Right)
                        << mark(moreButton(v, KeyDimmer), 4);
             /* 2 and 4 mark the ⋯ of two rows at the page's right edge, a
                ✎ to their left and each other's rows above and below:
@@ -3815,9 +3825,10 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             /* 1 and 2 round the values' words, not their whole rows: 3, the
                link at the end of the Dimmer row, has its own box, and its
-               number room above it (the Colour row is short). */
-            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1)
-                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2)
+               number room above it (the Colour row is short). Each number
+               on its own row: 1 to the right, 2 to the left. */
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1, HelpShots::Right)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2, HelpShots::Left)
                        << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3, HelpShots::Above)
                        << mark(hintOf(v), 4);
             QVERIFY2(shoot(f, d, "make-reusable"), qPrintable(s_shotWhy));
@@ -3922,8 +3933,8 @@ void CourseShow_Test::lessonPictures()
         settle(100);
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 1)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), 2);
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 1, HelpShots::Right)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), m_app, 2, HelpShots::Right);
             QVERIFY2(shoot(f, d, "spot-layer"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
@@ -4085,14 +4096,12 @@ bool setCueMode(ShowTreeView *view, const QString &mode)
     return true;
 }
 
-/* The Show Tree laid out as shoot() lays it out, so a callout's place
-   worked out before the shot is where it will be in it. */
+/* The Show Tree laid out and scrolled as showTreeFrame() has it, so a
+   callout's place worked out before the shot is where it will be in it. */
 void layOutForShot(ShowTreeView *v)
 {
-    if (QSplitter *split = stFind<QSplitter>(v, "stSplitter"))
-        split->setSizes(QList<int>() << 260 << 520 << split->width() - 780);
-    v->tree()->setColumnWidth(0, 260);
-    v->tree()->setColumnWidth(ShowTreeView::InfoCol, 90);
+    if (App *app = qobject_cast<App *>(v->window()))
+        showTreeFrame(app, v);
     settle();
 }
 
@@ -4378,6 +4387,19 @@ QLCPalette *newEffectPalette(Doc *doc, ShowTreeView *view, const QString &folder
         // Try on ▾ and Save in This Show….
         HelpShots::Frame fr;
         fr.grab = ed;
+        // The browser fills its list again after the click: the row by its
+        // name, not the item that was clicked.
+        hit = nullptr;
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->text() == effect)
+                hit = list->item(i);
+        if (hit == nullptr)
+        {
+            s_effectWhy = QStringLiteral("the browser lost \"%1\" after the click").arg(effect);
+            return nullptr;
+        }
+        list->scrollToItem(hit);
+        settle(50);
         fr.callouts << mark(browser->search(), 1)
                     << markRect(list->viewport(), list->visualItemRect(hit), ed, 2)
                     << mark(ed->findChild<QToolButton *>(QStringLiteral("edTryOn")), 3)
@@ -7084,7 +7106,9 @@ void CourseShow_Test::levelThreeMorePictures()
             lanterns << fixtureNamed(doc, QStringLiteral("Lantern %1").arg(n))->id();
         {
             PatchInventoryDialog dlg(doc, lanterns, m_app);
-            dlg.resize(1100, 520);
+            // A minimum, not resize(): the offscreen screen is 800 wide and
+            // a dialog opens no wider, its last columns cut off.
+            dlg.setMinimumSize(1100, 520);
             dlg.m_placeUni->setUniverse(4);
             dlg.m_placeAddr->setValue(385);
             dlg.slotPlace();
@@ -7096,7 +7120,7 @@ void CourseShow_Test::levelThreeMorePictures()
         {
             PatchListDialog dlg(doc, m_app);
             dlg.setGroupBy(PatchList::ByUniverse);
-            dlg.resize(1100, 560);
+            dlg.setMinimumSize(1240, 560);
             HelpShots::Callout g = mark(dlg.findChild<QComboBox *>("patchListGroupBy"), 1);
             g.place = HelpShots::Corner;
             HelpShots::Callout x = mark(dlg.findChild<QPushButton *>("patchListXlsx"), 3);
