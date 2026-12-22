@@ -44,6 +44,7 @@
 #include "surfacekeylabels.h"
 #include "surfacelayout.h"
 #include "patchlabelsdialog.h"
+#include "ptouchprinter.h"
 #include "measurementunits.h"
 #include "surfacepages.h"
 #include "surfacemap.h"
@@ -63,6 +64,14 @@ void drawFitted(QPainter &p, const QRectF &rect, const QString &text, QFont f, i
     f.setPixelSize(qMax(1, int(used * mm)));
     p.setFont(f);
     p.drawText(rect, flags, lines.join(QLatin1Char('\n')));
+}
+
+/** The picture says how large it is, so a program that imports it (P-touch Editor) places it at the label's size. */
+void atRealSize(QImage &img)
+{
+    const int dotsAMetre = qRound(SurfaceKeyLabels::kTapeDpi / 0.0254);
+    img.setDotsPerMeterX(dotsAMetre);
+    img.setDotsPerMeterY(dotsAMetre);
 }
 
 QString safeName(const QString &s)
@@ -860,6 +869,7 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
     img.fill(1);
     img.setColor(0, qRgb(0, 0, 0));
     img.setColor(1, qRgb(255, 255, 255));
+    atRealSize(img);
     QPainter p(&img);
     p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setPen(QColor(Qt::black));
@@ -931,6 +941,7 @@ QImage SurfaceKeyLabels::tapeLabel(const Key &key, int tapeMm)
     img.fill(1);
     img.setColor(0, qRgb(0, 0, 0));
     img.setColor(1, qRgb(255, 255, 255));
+    atRealSize(img);
     QPainter p(&img);
     p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setPen(QColor(Qt::black));
@@ -1124,6 +1135,7 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     , m_stockLine(new QLabel(this))
     , m_sizes(new QLabel(this))
     , m_preview(new QLabel(this))
+    , m_printStatus(new QLabel(this))
 {
     setObjectName(QStringLiteral("surfaceKeyLabelsDialog"));
     setWindowTitle(tr("Print Key Labels"));
@@ -1193,6 +1205,10 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     m_preview->setAlignment(Qt::AlignCenter);
     m_preview->setMinimumHeight(60);
     v->addWidget(m_preview);
+    m_printStatus->setObjectName(QStringLiteral("keyLabelPrintStatus"));
+    m_printStatus->setWordWrap(true);
+    m_printStatus->hide();
+    v->addWidget(m_printStatus);
     QDialogButtonBox *buttons = new QDialogButtonBox(this);
     QPushButton *pdf = buttons->addButton(tr("Save PDF…"), QDialogButtonBox::ActionRole);
     QPushButton *png = buttons->addButton(tr("Save PNGs…"), QDialogButtonBox::ActionRole);
@@ -1489,8 +1505,32 @@ void SurfaceKeyLabelsDialog::slotSavePngs()
         QMessageBox::warning(this, tr("Save Key Labels"), tr("Could not save the pictures:\n%1").arg(error));
 }
 
+QList<QImage> SurfaceKeyLabelsDialog::tapePictures() const
+{
+    QList<QImage> out;
+    if (rowStrips())
+    {
+        for (const SurfaceKeyLabels::Strip &st : strips())
+            out << SurfaceKeyLabels::stripLabel(st, tapeMm());
+    }
+    else if (tapeMm() > 0)
+    {
+        for (const SurfaceKeyLabels::Key &k : keys())
+            out << SurfaceKeyLabels::tapeLabel(k, tapeMm());
+    }
+    return out;
+}
+
 void SurfaceKeyLabelsDialog::slotPrint()
 {
+    if (tapeMm() > 0 && PatchLabelsDialog::printsOverUsb())
+    {
+        const PTouchUi::Answer a = PTouchUi::print(this, tapePictures(), tapeMm(), tr("Save PNGs…"), m_printStatus);
+        if (a == PTouchUi::SaveInstead)
+            slotSavePngs();
+        if (a != PTouchUi::SystemDialog)
+            return;
+    }
     QPrinter printer(QPrinter::HighResolution);
     if (rowStrips())
         SurfaceKeyLabels::setUpStripPrinter(&printer, strips(), tapeMm());

@@ -257,6 +257,7 @@ add_library(${module_name}
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h
     surfacekeylabels.cpp surfacekeylabels.h
+    ptouchprinter.cpp ptouchprinter.h
     qrencoder.cpp qrencoder.h
     controlcollisionbox.cpp controlcollisionbox.h
     controllearndialog.cpp controllearndialog.h
@@ -425,7 +426,11 @@ if(APPLE)
     # WindowSpace's macOS side: a dialog stays on its main window's Space.
     target_sources(${module_name} PRIVATE windowspace_mac.mm)
     set_source_files_properties(windowspace_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(${module_name} PRIVATE "-framework AppKit")
+    # The Brother P-touch over USB (ptouchprinter.cpp): Brother has no Mac printer driver.
+    target_sources(${module_name} PRIVATE ptouchusb_mac.mm)
+    set_source_files_properties(ptouchusb_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(${module_name} PRIVATE "-framework AppKit" "-framework Foundation"
+        "-framework IOKit" "-framework IOUSBHost")
 endif()
 
 target_link_libraries(${module_name} PUBLIC

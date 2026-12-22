@@ -547,15 +547,15 @@ and the labels too, and they follow the grouping.
 #### Labels
 
 **Print Labels…** (or **Print Label…** on a right-click) makes a label to
-stick on each fixture (or its case) and prints it through the system's
-print dialog, or saves it as a PDF.
+stick on each fixture (or its case) and prints it, or saves it as a PDF.
 
 ![Fixture labels on 24 mm (1 in) tape: the stock, tape width, template and cut gap, and a preview of the first label](../images/patch-labels.png)
 
 1. **Stock** — remembered for next time (table below). When a Brother
-   PT-P710BT is set up on the Mac and you haven't chosen a stock before,
-   the dialog opens on its preset, says **Brother PT-P710BT found**, and
-   **Print…** goes to it. A stock you have chosen wins.
+   PT-P710BT is on the Mac's USB, or installed as a printer, and you haven't
+   chosen a stock before, the dialog opens on its preset, says **Brother
+   PT-P710BT found**, and **Print…** goes to it. A stock you have chosen
+   wins.
 2. **Tape** — 12 mm (½ in) or 24 mm (1 in), for a tape stock.
 3. **Label says** — the template, remembered: **`{name} D{address}`**
    unless you change it ("Spot 3 D101"); **Default** puts it back. The
@@ -565,7 +565,8 @@ print dialog, or saves it as a PDF.
 4. **Cut gap** — blank tape between one label's text and the next, half at
    each end of a label, where it is cut (5/32 in unless changed).
 5. The first label, as it prints.
-6. **Print…** — the system's print dialog, set to the label's size;
+6. **Print…** — the system's print dialog, set to the label's size, or on
+   a Mac with the Brother stock straight to the P-touch;
    **Save PDF…** saves the same pages.
 
 **The address:** `{address}` is the DMX start address, one-based —
@@ -589,7 +590,7 @@ the edge.
 | Stock | What it is |
 |---|---|
 | **Continuous tape** (the default) | Label-printer tape, 12 mm (½ in) or 24 mm (1 in): one label a page, the printer's driver cuts between them. |
-| **Brother PT-P710BT** | The same tape (24 mm (1 in) unless changed) through Brother's own macOS driver (P-touch), which takes the page size as the label; **Print…** picks the PT-P710BT when it is set up on the Mac (by its name or model, PT-P710BT or PT-P710), and the dialog starts on this stock when nothing else was chosen before. Set the driver's cut option (cut each label, or chain print) in its print dialog. |
+| **Brother PT-P710BT** | The same tape (24 mm (1 in) unless changed). On a Mac **Print…** goes straight to the printer over its USB cable, and cuts after each label: Brother has no Mac driver for it, and it needs none ([Printing to a P-touch on a Mac](control-surfaces.md#printing-to-a-p-touch-on-a-mac)). On Windows and Linux **Print…** picks the PT-P710BT when it is installed (by its name or model, PT-P710BT or PT-P710). The dialog starts on this stock when the printer is there and nothing else was chosen before. |
 | **Avery 5160** | US Letter sheets, 30 labels (3 across, 10 down), each 2⅝ × 1 in. Avery's 5260, 5960, 8160 and other "30 per sheet" labels are the same layout. |
 | **62 mm roll** | A continuous 62 mm (2.4 in) roll (Brother DK-22205 and the like), one 62 × 29 mm (2.4 × 1.1 in) label a page; the printer cuts between them. |
 

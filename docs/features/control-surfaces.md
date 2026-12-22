@@ -1177,10 +1177,12 @@ Operate, as a show's trigger does.
     printer's margin, and the legend card is scaled to fit inside it.
   - **Tape.** One label a key on TZe tape, 12 mm (½ in), 18 mm (¾ in) or
     24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180 dpi, saved as a
-    PDF or as pictures, or printed through the system's print dialog (the
-    Brother is picked when it is installed; there is no Bluetooth setup in
-    qlcconsole: pair it with the computer first). Use clear TZe on backlit
-    pads.
+    PDF or as pictures, or printed. Use clear TZe on backlit pads.
+    **On a Mac**, **Print…** goes straight to a **P-touch CUBE Plus
+    (PT-P710BT)** on its **USB cable**: see
+    [Printing to a P-touch on a Mac](#printing-to-a-p-touch-on-a-mac). On
+    Windows and Linux it opens the system's print dialog, with the Brother
+    picked when it is installed.
   - **Label strips** (0.7). With tape chosen, **Labels** picks *A strip over
     each row of printed names that differ* or *One label a key*. Some boards
     print their keys' names on the panel beside them; on the **X-Touch** the
@@ -1199,6 +1201,27 @@ Operate, as a show's trigger does.
     Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next
     time the board is set up; **Don't Ask Again** remembers. It never takes
     the keyboard, so a board plugged in mid-show doesn't get in the way.
+
+  #### Printing to a P-touch on a Mac
+
+  Brother has no Mac printer driver for the P-touch CUBE Plus (PT-P710BT), so
+  it is never in the Mac's list of printers. qlcconsole prints to it by
+  itself (0.7):
+
+  1. Connect the printer to the Mac with its USB cable, not Bluetooth, and
+     turn it on.
+  2. In **Print Key Labels**, set **Output** to the tape that is in it and
+     press **Print…**.
+  3. It says how many labels and how much tape: press **Print**. Each label
+     is cut as it comes out, after about an inch (25 mm) of blank tape at the
+     start.
+
+  The dialog says when they are printed, or what stopped them: the wrong tape
+  in the printer, no tape, an open cover. The show goes on while it prints.
+
+  With another P-touch, or no USB cable, use **Save PNGs…** and Brother's
+  **P-touch Editor**, free on the Mac App Store: import the picture and keep
+  it at the size it comes in, which is the label's real size.
 
   The key sizes follow **Settings ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
@@ -4106,6 +4129,14 @@ and **Cycle**, plug it in, let go.
    Hold the F1 to F8 strip under the F-keys. *Expect:* each word sits under
    its key and the ticks fall between keys; if not, measure F1's centre to F8's
    and put a seventh of it in `keys.json` as the row's *pitchMm*.
+8. On a Mac, a P-touch CUBE Plus (PT-P710BT) on its USB cable, turned on,
+   with ½ in (12 mm) tape in it: the same **Print…**, then **Print** in the
+   box that asks. *Expect:* both strips come out cut, the words the right way
+   round and not mirrored, each strip as long as the dialog says and centred
+   across the tape; the dialog says *Printed.*
+9. The same with *24 mm TZe tape* chosen and the ½ in tape still in the
+   printer. *Expect:* nothing comes out, and the dialog says which tape is in
+   it.
 
 ## See also
 

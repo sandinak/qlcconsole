@@ -630,10 +630,8 @@ their house lights, relays and subs.
 - **One Mode column.** The channel count is in the Mode when its name
   doesn't say it ("Open + Fly (2 ch)").
 - **Labels on tape.** Right-click a row → **Print Label…**: "Spot 3 D101"
-  (a template you can change) on 12 mm (½ in) or 24 mm (1 in) tape, printed through the
-  system's print dialog — with a preset for the **Brother PT-P710BT** —
-  or saved as a PDF. A PT-P710BT set up on the Mac is found and picked
-  when you haven't chosen a stock. See [The patch list](fixture-manager.md#the-patch-list).
+  (a template you can change) on 12 mm (½ in) or 24 mm (1 in) tape, printed
+  or saved as a PDF, with a preset for the **Brother PT-P710BT**. See [The patch list](fixture-manager.md#the-patch-list).
 - **What's missing stands out.** A fixture not patched yet is highlighted
   amber in the list: **— not patched**.
 

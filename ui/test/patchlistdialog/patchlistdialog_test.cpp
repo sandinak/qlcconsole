@@ -36,6 +36,7 @@
 #include <memory>
 
 #include "patchlabelsdialog.h"
+#include "ptouchprinter.h"
 #include "patchlistdialog.h"
 #include "inputoutputmap.h"
 #include "monitorproperties.h"
@@ -95,6 +96,7 @@ void PatchListDialog_Test::initTestCase()
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
     QSettings().remove(SETTINGS_PATCH_LABEL_SHEET);
     PatchLabelsDialog::setInstalledPrintersForTest(&kNoPrinters);
+    PTouch::setLinkForTest(nullptr, false);      // never the real one
 }
 
 /* The fixture rows of the tree, top to bottom, by name. */
@@ -740,6 +742,52 @@ void PatchListDialog_Test::anInstalledBrotherPicksItsStockAndPrinter()
         QCOMPARE(ld.printerName(), QString("Label_Printer"));
     }
     PatchLabelsDialog::setInstalledPrintersForTest(&kNoPrinters);
+}
+
+/* A Mac, with a P-touch on USB and no queue (Brother has no Mac driver): the
+   preset is picked, Print goes straight to it, each label the whole tape
+   high at 180 dpi. A queue someone installed is used when it isn't on USB;
+   other stocks go through the system's dialog. */
+void PatchListDialog_Test::aPTouchOnUsbNeedsNoQueue()
+{
+    QSettings().remove(SETTINGS_PATCH_LABEL_SHEET);
+    QSettings().remove(SETTINGS_PATCH_LABEL_TAPE);
+    const QList<PatchList::Row> all = PatchList::build(m_doc).rows();
+    const auto make = []() -> PTouch::Link * { return nullptr; };
+    PTouch::setLinkForTest(make, true);
+    {
+        PatchLabelsDialog ld(all, QList<PatchList::Row>(), "Labels", "labels.pdf");
+        QCOMPARE(ld.sheetKey(), QString("ptp710bt"));
+        QVERIFY(!ld.findChild<QLabel *>("labelPrinterFound")->isHidden());
+        QCOMPARE(ld.findChild<QLabel *>("labelPrinterFound")->text(), QString("Brother PT-P710BT found on USB"));
+        QVERIFY(PatchLabelsDialog::printsOverUsb());
+        const QList<QImage> pics = ld.tapePictures();
+        QCOMPARE(pics.size(), all.size());
+        QCOMPARE(pics.first().height(), qRound(24 * 180 / 25.4));
+        QCOMPARE(pics.first().width(), qRound(ld.sheet().page.width() * 180 / 25.4));
+        // Its ink is inside what the tape prints.
+        int ink = 0;
+        for (int y = 0; y < pics.first().height(); ++y)
+            for (int x = 0; x < pics.first().width(); ++x)
+                if (qGray(pics.first().pixel(x, y)) < 128)
+                {
+                    ++ink;
+                    QVERIFY(y >= 21 && y < 21 + PTouch::printDots(24));
+                }
+        QVERIFY(ink > 50);
+        ld.setSheetKey("avery5160");
+        QVERIFY(ld.tapePictures().isEmpty());
+    }
+    PTouch::setLinkForTest(make, false);
+    QVERIFY(PatchLabelsDialog::printsOverUsb());        // says how to connect it
+    const QList<PatchLabelsDialog::InstalledPrinter> brother = {
+        { "Brother_PT_P710BT", "Brother PT-P710BT", "Brother PT-P710BT" } };
+    PatchLabelsDialog::setInstalledPrintersForTest(&brother);
+    QVERIFY(!PatchLabelsDialog::printsOverUsb());
+    PatchLabelsDialog::setInstalledPrintersForTest(&kNoPrinters);
+    PTouch::setLinkForTest(nullptr, false);
+    QVERIFY(!PatchLabelsDialog::printsOverUsb());       // no Mac
+    QSettings().remove(SETTINGS_PATCH_LABEL_SHEET);
 }
 
 /* A stock chosen before is what is in the printer: it wins, the Brother is

@@ -148,6 +148,11 @@ public:
     static QImage preview(const PatchList::Row &row, const Sheet &sheet, const Options &options,
                           qreal pxPerMm = 8.0);
 
+    /** @p row's label as a tape printer takes it: the whole width of the
+     *  tape at @p dpi, black on white, no outline. */
+    static QImage tapePicture(const PatchList::Row &row, const Sheet &sheet, const Options &options,
+                              int dpi);
+
     /** Write a label per row of @p rows to the PDF at @p path. False, with
      *  @p error, if the file can't be written. */
     static bool writePdf(const QString &path, const QList<PatchList::Row> &rows,

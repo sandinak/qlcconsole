@@ -56,6 +56,20 @@ private slots:
     /** On tape: 180 dpi, the tape's printable height, cut lines at the ends, a PDF page a strip
      *  the strip's length by the tape's width, a PNG a strip. */
     void aStripPrintsAtTheTapesSize();
+    /** A saved tape picture says how long it is (P-touch Editor places it at that size). */
+    void aSavedPictureCarriesItsRealSize();
+    /** The PT-P710BT's bytes: the settings, a line of 128 dots a column with the picture centred on
+     *  what the tape prints, and the end of a page and of the job. */
+    void aPTouchPageIsWhatThePrinterTakes();
+    /** A page at a time, the next one only once the printer has said it is done. */
+    void thePTouchPrintsAPageAtATime();
+    /** Wrong tape, no tape, an open cover: said before any tape is used. */
+    void thePTouchSaysWhyItCantPrint();
+    /** Unplugged mid-print, silent, in use elsewhere, answering rubbish: it ends, and says so. */
+    void aPTouchThatMisbehavesEndsThePrint();
+    /** Print asks first, prints off the GUI thread and says how it went; with none on USB it says how
+     *  to connect it, or saves the pictures. */
+    void printAsksThenPrintsOrSaysHowToConnect();
     /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
     void samples();
 };
