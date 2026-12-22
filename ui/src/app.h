@@ -291,6 +291,18 @@ public:
     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
      *  offer (once per show) the qlcconsole view. True: offered. */
     bool offerConsoleViewAfterUpgrade();
+    /** Save As took the .qxw @p from to the .qlcc @p to: in Classic QLC+,
+     *  say so and offer the qlcconsole view. Never switched for them, and
+     *  never over a line already up. True: offered. */
+    bool noticeSavedAsQlcc(const QString &from, const QString &to);
+    /** Classic QLC+ to the qlcconsole view, asked for by the person: the
+     *  switch, then once on a computer what changed (ConversionTour). */
+    void switchFromClassic();
+    /** Show what changed from QLC+ (the Help page's button too). False when
+     *  it can't: Classic QLC+, not Design, a list running, a rehearsal. */
+    bool startConversionTour();
+    bool conversionTourMayShow() const;
+    class ConversionTour *conversionTour() const { return m_conversionTour; }
     /** File ▸ Upgrade This Show… (and the Run tab's offer) only while the
      *  show has something to upgrade (ShowConverter::hasUpgradeWork()):
      *  checked again a moment after the show changes, and as File opens. */
@@ -1613,6 +1625,8 @@ private:
     QSet<QString> m_footerHidden;
     class QMenu *m_footerMenu = nullptr;
     class TipChip *m_tipChip = nullptr;
+    class ConversionTour *m_conversionTour = nullptr;   ///< made when first shown
+    QString m_convertedFrom;        ///< the .qxw this show was saved as a .qlcc from
     QAction *m_viewTipsAction = nullptr;
     int m_helpGuideOpens = 0;                   ///< Help guides opened from the menu (the F1 tip)
     QList<QPair<QWidget *, qint64>> m_tabSwitches; ///< recent tab switches (the tab-window tip)

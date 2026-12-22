@@ -61,6 +61,8 @@
 #include <QFileDialog>
 
 #include "cuerunner.h"
+#include "tips.h"
+#include "conversiontour.h"
 #include "showtreemodel.h"
 #include "showtreeview.h"
 #include "contextmenus.h"
@@ -5858,6 +5860,195 @@ void AppViews_Test::aShowWithoutAViewOpensInItsDefault()
     QCOMPARE(m_app->workspaceView(), App::ClassicView);
     QVERIFY(m_app->slotFileNew());
     QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+}
+
+void AppViews_Test::savingAQlcShowAsQlccOffersTheConsoleView()
+{
+    ConversionTour::setSeen(true);          // the steps have their own test
+    QTemporaryDir dir;
+    const QString qxw = dir.filePath("Haunted.qxw"), qlcc = dir.filePath("Haunted.qlcc");
+    writeStockShow(qxw, "Q Light Controller Plus", false);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);
+    m_app->resize(1400, 860);
+    m_app->show();
+
+    // Save As itself, through its dialog, Qt's own here so a test can answer it.
+    const bool native = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    auto saveAs = [this](const QString &to) {
+        bool answered = false;
+        QTimer::singleShot(0, m_app, [&answered, to]() {
+            QFileDialog *d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (d == nullptr)
+                return;
+            answered = true;
+            d->selectFile(to);
+            d->done(QDialog::Accepted);
+        });
+        const QFile::FileError error = m_app->slotFileSaveAs();
+        return answered && error == QFile::NoError && QFileInfo::exists(to);
+    };
+
+    QVERIFY(saveAs(qlcc));
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);     // offered, not done
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY(m_app->m_viewNoticeText->text().contains("Haunted.qlcc"));
+    QVERIFY(m_app->m_viewNoticeText->text().contains("Haunted.qxw stays as it was"));
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Switch to the qlcconsole View"));
+    QCOMPARE(m_app->m_viewNoticeButton2->text(), QString("Stay in Classic QLC+"));
+    viewShot(m_app, "conversion-0-saved.png");
+    m_app->m_viewNoticeButton2->click();
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // .qlcc to .qlcc, .qlcc to .qxw: nothing was converted.
+    QVERIFY(!m_app->noticeSavedAsQlcc(qlcc, dir.filePath("Two.qlcc")));
+    QVERIFY(!m_app->noticeSavedAsQlcc(qlcc, qxw));
+    QVERIFY(!m_app->noticeSavedAsQlcc(QString(), qlcc));
+    // A line that is up is not covered.
+    m_app->showViewNotice("Read me first");
+    QVERIFY(!m_app->noticeSavedAsQlcc(qxw, qlcc));
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("Read me first"));
+    m_app->hideViewNotice();
+
+    // Taken.
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());   // seen
+    // In that view already: nothing to offer.
+    QVERIFY(!m_app->noticeSavedAsQlcc(qxw, qlcc));
+
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+    m_app->clearDocument();
+}
+
+void AppViews_Test::theConversionTourShowsOnce()
+{
+    ConversionTour::setSeen(false);
+    const bool tips = Tips::enabled();
+    Tips::instance()->setEnabled(true);
+    QTemporaryDir dir;
+    const QString qxw = dir.filePath("Haunted.qxw"), qlcc = dir.filePath("Haunted.qlcc");
+    writeStockShow(qxw, "Q Light Controller Plus", false);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    Doc *doc = m_app->doc();
+    m_app->resize(1400, 860);
+    m_app->show();
+
+    // An empty show has nothing to walk through.
+    m_app->switchFromClassic();
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());
+    m_app->setWorkspaceView(App::ClassicView);
+
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setName("Front Wash");
+    group->setSize(QSize(4, 1));
+    QVERIFY(doc->addFixtureGroup(group));
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QString("Par %1").arg(i + 1));
+        fxi->setUniverse(0);
+        fxi->setAddress(quint32(i * 4));
+        fxi->setChannels(4);
+        QVERIFY(doc->addFixture(fxi));
+        group->assignFixture(fxi->id(), QLCPoint(i, 0));
+    }
+    QCOMPARE(m_app->saveXML(qlcc), QFile::NoError);
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+
+    // Tips off: the view, and no steps.
+    Tips::instance()->setEnabled(false);
+    m_app->switchFromClassic();
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());
+    Tips::instance()->setEnabled(true);
+    m_app->setWorkspaceView(App::ClassicView);
+    doc->resetModified();
+
+    m_app->switchFromClassic();
+    ConversionTour *tour = m_app->conversionTour();
+    QVERIFY(tour != nullptr);
+    QVERIFY(tour->isRunning() && tour->isVisible());
+    QVERIFY(tour->text().contains("4 fixture"));
+    QVERIFY(tour->text().contains("Haunted.qlcc"));
+    QVERIFY(tour->text().contains("Haunted.qxw"));
+    QVERIFY(!tour->backButton()->isVisible());
+
+    // Every step fits the window, and marks tabs that are on the bar.
+    const QStringList onBar = tabLabels(m_app->m_tab);
+    QStringList marked;
+    for (int i = 0; i < 5; ++i)
+    {
+        QCOMPARE(tour->step(), i);
+        QCoreApplication::processEvents();
+        QVERIFY(tour->parentWidget()->rect().contains(tour->geometry()));
+        for (const QString &t : tour->markedTabs())
+            QVERIFY2(onBar.contains(t), qPrintable(t));
+        marked << tour->markedTabs();
+        viewShot(m_app, QString("conversion-%1.png").arg(i + 1));
+        QCOMPARE(tour->nextButton()->text(), QString(i < 4 ? "Next" : "Done"));
+        QVERIFY(!ConversionTour::seen());
+        if (i == 2)
+        {
+            tour->backButton()->click();
+            QCOMPARE(tour->step(), 1);
+            tour->nextButton()->click();
+        }
+        tour->nextButton()->click();
+    }
+    QCOMPARE(marked, QStringList({ "Connections", "Shows", "Fixtures", "Lighting Studio", "Show Tree", "Run" }));
+    QVERIFY(!tour->isRunning() && !tour->isVisible());
+    QVERIFY(ConversionTour::seen());
+
+    // Once: the next switch has none.
+    m_app->setWorkspaceView(App::ClassicView);
+    m_app->switchFromClassic();
+    QVERIFY(!tour->isRunning());
+
+    // The Help page shows it again; Skip puts it away.
+    HelpBrowser help;
+    help.showTopic("coming-from-qlc4.md");
+    help.show();
+    QPushButton *again = help.findChild<QPushButton *>("helpConversionTour");
+    QVERIFY(again != nullptr && again->isVisible());
+    help.showTopic("show-tree.md");
+    QVERIFY(!again->isVisible());
+    help.showTopic("coming-from-qlc4.md");
+    again->click();
+    QVERIFY(tour->isRunning());
+    QVERIFY(!help.isVisible());
+    tour->skipButton()->click();
+    QVERIFY(!tour->isRunning());
+
+    // Show Tips Again brings it back. Classic, or Operate: gone, not counted as seen.
+    Tips::instance()->showAgain();
+    QVERIFY(!ConversionTour::seen());
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!m_app->startConversionTour());
+    m_app->switchFromClassic();
+    QVERIFY(tour->isRunning());
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!tour->isRunning());
+    m_app->switchFromClassic();
+    QVERIFY(tour->isRunning());
+    doc->setMode(Doc::Operate);
+    tour->check();
+    QVERIFY(!tour->isRunning());
+    QVERIFY(!ConversionTour::seen());
+    QVERIFY(!m_app->startConversionTour());
+    doc->setMode(Doc::Design);
+
+    // Another show: the steps counted the last one.
+    QVERIFY(m_app->startConversionTour());
+    m_app->clearDocument();
+    QVERIFY(!tour->isRunning());
+    ConversionTour::setSeen(true);
+    Tips::instance()->setEnabled(tips);
 }
 
 void AppViews_Test::upgradingAClassicShowOffersTheConsoleView()

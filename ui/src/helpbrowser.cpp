@@ -33,6 +33,7 @@
 #include <QDialog>
 #include <QListWidget>
 #include <QToolButton>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -101,6 +102,7 @@ QString titleOf(const QString &file)
 }
 
 QPointer<HelpBrowser> s_main;
+std::function<bool()> s_tour;
 }
 
 HelpBrowser::HelpBrowser(QWidget *parent)
@@ -146,6 +148,18 @@ HelpBrowser::HelpBrowser(QWidget *parent)
     split->setStretchFactor(1, 1);
     split->setSizes({ 240, 860 });
     root->addWidget(split, 1);
+
+    // Coming from QLC+ 4: the walkthrough shown after the switch, again.
+    m_tour = new QPushButton(tr("Show What Changed"), this);
+    m_tour->setObjectName(QStringLiteral("helpConversionTour"));
+    m_tour->hide();
+    bar->addWidget(m_tour);
+    connect(m_tour, &QPushButton::clicked, this, [this]() {
+        if (s_tour && s_tour())
+            close();                // it is in the main window
+        else
+            m_tour->setText(tr("Needs Design and the qlcconsole View"));
+    });
 
     search(QString());
 
@@ -277,6 +291,8 @@ void HelpBrowser::load(const QString &file, const QString &wanted, bool record)
                 m_topics->blockSignals(false);
             }
     }
+    m_tour->setText(tr("Show What Changed"));
+    m_tour->setVisible(s_tour && file == QLatin1String("coming-from-qlc4.md"));
     m_heading.clear();
     if (fragment.isEmpty())
         m_browser->verticalScrollBar()->setValue(0);
@@ -442,6 +458,11 @@ void HelpBrowser::followLink(const QUrl &url)
                                     url.fragment());
     if (QFile::exists(resourcePath(file)))
         load(file, url.fragment(), true);
+}
+
+void HelpBrowser::setConversionTour(const std::function<bool()> &start)
+{
+    s_tour = start;
 }
 
 HelpBrowser *HelpBrowser::open(const QString &topic)
