@@ -801,6 +801,8 @@ void RdmWalk_Test::realProFindAndIdentify()
 {
     if (qEnvironmentVariableIsEmpty("RDMWALK_REAL_PLUGIN"))
         QSKIP("set RDMWALK_REAL_PLUGIN to walk a real USB Pro");
+    if (!qEnvironmentVariableIsEmpty("RDMWALK_ARTNET_NODE"))
+        QSKIP("RDMWALK_ARTNET_NODE is set: the Art-Net node is walked instead");
     const int identifyMs = qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") > 0
         ? qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") : 8000;
     Walk walk(m_app, "rdmreal");
@@ -1020,6 +1022,158 @@ void RdmWalk_Test::realProFindAndIdentify()
     dlg->close();
     walk.write();
     iom->setOutputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    m_app->clearDocument();
+}
+
+/* Opt-in (RDMWALK_ARTNET_NODE=<the node's IPv4>, RDMWALK_REAL_PLUGIN=<the
+   built libartnet>): the window on a real Art-Net node's port that passes
+   RDM (an OLA node with a USB Pro). Everything goes to that node alone, by
+   unicast: one ArtPoll to find it (probeTarget()), then RDM to its port
+   (RDMWALK_ARTNET_PORT, the Port-Address, default 2). No universe is
+   patched, so no DMX is sent and nothing is broadcast. It reads, and turns
+   Identify on for a few seconds (unless RDMWALK_NO_IDENTIFY), then off.
+   Nothing is written to a fixture. */
+void RdmWalk_Test::realArtNetNodeFindAndIdentify()
+{
+    const QString node = qEnvironmentVariable("RDMWALK_ARTNET_NODE");
+    if (node.isEmpty())
+        QSKIP("set RDMWALK_ARTNET_NODE (and RDMWALK_REAL_PLUGIN to the Art-Net plugin) to walk a real node");
+    const quint32 portAddr = qEnvironmentVariableIsEmpty("RDMWALK_ARTNET_PORT")
+        ? 2 : quint32(qEnvironmentVariableIntValue("RDMWALK_ARTNET_PORT"));
+    const int identifyMs = qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") > 0
+        ? qEnvironmentVariableIntValue("RDMWALK_IDENTIFY_MS") : 8000;
+    Walk walk(m_app, "rdmartnet");
+    DialogWatch dialogs(&walk);
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+
+    QLCIOPlugin *art = nullptr;
+    for (QLCIOPlugin *pl : doc->ioPluginCache()->plugins())
+        if (pl->name().contains(QLatin1String("ArtNet"), Qt::CaseInsensitive)
+                || pl->name().contains(QLatin1String("Art-Net"), Qt::CaseInsensitive))
+            art = pl;
+    QVERIFY2(art != nullptr, "the Art-Net plugin did not load");
+    NOTE("setup", true, "the Art-Net lines", art->outputs().join(" | "));
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
+
+    /* Listen on the line that reaches the node: an input patch (inert: it
+       neither polls nor sends DMX), so the unicast ArtPoll below has a
+       controller to hear its reply */
+    const QStringList ins = art->inputs();
+    int lineNo = -1;
+    const QString subnet = node.section('.', 0, 2) + '.';
+    for (int i = 0; i < ins.size(); i++)
+        if (lineNo < 0 && ins.at(i).contains(subnet))
+            lineNo = i;
+    NOTE("setup", lineNo >= 0, QString("an Art-Net line on %1x").arg(subnet), ins.join(" | "));
+    QVERIFY(lineNo >= 0);
+    InputOutputMap *iom = doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(3, art->name(), QString(), quint32(lineNo)));
+    struct Unlisten { InputOutputMap *m; ~Unlisten() { m->setInputPatch(3, QString(), QString(), QLCIOPlugin::invalidLine()); } } unlisten { iom };
+
+    // The node, asked by address (one unicast ArtPoll)
+    QElapsedTimer t;
+    t.start();
+    bool seen = false;
+    QString ports;
+    while (!seen && t.elapsed() < 20000)
+    {
+        art->probeTarget(node);
+        for (int w = 0; w < 30 && !seen; w++)
+        {
+            QTest::qWait(100);
+            for (const QLCIOPlugin::Device &d : art->discoveredDevices())
+                if (d.address == node)
+                {
+                    seen = true;
+                    QStringList pl;
+                    for (int i = 0; i < d.portUniverses.count(); i++)
+                        pl << QString("%1 (Port-Address %2)").arg(d.portLabels.value(i)).arg(d.portUniverses.at(i));
+                    ports = QString("\"%1\", RDM %2; ports: %3").arg(d.name, d.rdmCapable ? "yes" : "no", pl.join(", "));
+                }
+        }
+    }
+    SEE("setup", seen, "the node answers its ArtPoll", seen ? ports : QString("no reply from %1 in 20 s").arg(node));
+    QVERIFY(seen);
+
+    QVERIFY(clickTabNamed(m_app->m_tab, QStringLiteral("Connections")));
+    QTest::qWait(500);
+    QTreeWidget *tree = m_app->findChild<QTreeWidget *>(QStringLiteral("connectionsTree"));
+    QVERIFY(tree != nullptr && tree->isVisible());
+    for (QObject *o = tree; o != nullptr; o = o->parent())
+        if (QByteArray(o->metaObject()->className()) == "ConnectionsTree")
+        {
+            QMetaObject::invokeMethod(o, "refresh");
+            break;
+        }
+    QTest::qWait(500);
+    tree->expandAll();
+    QCoreApplication::processEvents();
+    QTreeWidgetItem *nodeRow = nullptr;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if (nodeRow == nullptr && (*it)->data(0, Qt::UserRole + 6).toString() == node
+                && (*it)->parent() != nullptr && (*it)->parent()->data(0, Qt::UserRole + 6).toString() != node)
+            nodeRow = *it;
+    NOTE("1", nodeRow != nullptr, "the Connections tab: the node's row",
+         nodeRow ? QString("%1 | %2").arg(nodeRow->text(0), nodeRow->text(1)) : QString("none"));
+    QVERIFY(nodeRow != nullptr);
+    walk.shot("connections");
+    const QStringList offered = rightClick(walk, tree, nodeRow, QStringLiteral("Find RDM Devices…"), "node-menu");
+    SEE("1", offered.contains(QStringLiteral("Find RDM Devices…")),
+        "right-click the node: Find RDM Devices… is on the menu", offered.join(", "));
+    RdmDevicesDialog *dlg = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((dlg = rdmWindow()) != nullptr, 3000);
+    QTest::qWait(200);
+    int pick = -1;
+    QStringList seenPorts;
+    for (int i = 0; i < dlg->portCount(); i++)
+    {
+        seenPorts << QString("%1 Port-Address %2").arg(i).arg(dlg->session(i)->port().port);
+        if (pick < 0 && dlg->session(i)->port().port == portAddr)
+            pick = i;
+    }
+    NOTE("1", pick >= 0, QString("the window: the node's ports (Port-Address %1 wanted)").arg(portAddr), seenPorts.join(", "));
+    QVERIFY(pick >= 0);
+    dlg->selectPort(pick);
+    QTest::qWait(200);
+    QTreeWidget *table = dlg->findChild<QTreeWidget *>(QStringLiteral("rdmTable"));
+    QLabel *status = dlg->findChild<QLabel *>(QStringLiteral("rdmStatus"));
+    QPushButton *find = dlg->findChild<QPushButton *>(QStringLiteral("rdmFind"));
+    QVERIFY(table && status && find);
+    walk.shot("window-opened", dlg);
+
+    t.restart();
+    QTest::mouseClick(find, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(dlg->session(pick)->busy() == false && !status->text().startsWith("Finding"), 120000);
+    QTest::qWait(300);
+    SEE("2", table->topLevelItemCount() > 0, "click Find Devices: the fixtures on the node's line are listed",
+        QString("%1 ms; status \"%2\"; rows: %3").arg(t.elapsed()).arg(status->text(), tableRows(table).join("  //  ")));
+    walk.shot("found", dlg);
+    if (table->topLevelItemCount() > 0 && qEnvironmentVariableIsEmpty("RDMWALK_NO_IDENTIFY"))
+    {
+        clickRow(table, table->topLevelItem(0));
+        QTest::qWait(300);
+        QPushButton *identify = dlg->findChild<QPushButton *>(QStringLiteral("rdmIdentify"));
+        QVERIFY(identify);
+        walk.say(QString("IDENTIFY ON at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+        QTest::mouseClick(identify, Qt::LeftButton);
+        QTest::qWait(identifyMs);
+        SEE("3", identify->isChecked(), "click Identify: it stays on, with no error",
+            QString("Identify %1; status \"%2\"").arg(identify->isChecked() ? "on" : "off", status->text()));
+        walk.shot("identify-on", dlg);
+        QTest::mouseClick(identify, Qt::LeftButton);
+        QTest::qWait(500);
+        QPushButton *allOff = dlg->findChild<QPushButton *>(QStringLiteral("rdmAllOff"));
+        if (allOff && allOff->isEnabled())
+            QTest::mouseClick(allOff, Qt::LeftButton);
+        QTest::qWait(800);
+        walk.say(QString("IDENTIFY OFF at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+    }
+    NOTE("0", dialogs.seen.isEmpty(), "(no dialog the steps do not mention)", dialogs.seen.join(" | "));
+    dlg->close();
+    QTest::qWait(500);
+    walk.write();
     m_app->clearDocument();
 }
 
