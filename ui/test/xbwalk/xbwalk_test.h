@@ -117,6 +117,7 @@ private:
     void vpot(int strip, int clicks);
     QString layerEffect(quint32 cueId, quint32 layerId) const;
     QString lowers() const;
+    QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;
     QTemporaryDir *m_pluginDir = nullptr;

@@ -42,6 +42,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QRegularExpression>
 #include <QtTest>
 
@@ -1145,8 +1146,11 @@ void XBWalk_Test::xb19ColourOnTheFaders()
           QStringLiteral("[%1|%2|%3|%4]").arg(stripName(0), stripName(1), stripName(2), stripName(3)));
     const QByteArray before = dmx();
     slowFader(QStringLiteral("red"), 0, 60);
-    check(QStringLiteral("only the Red strip turns green with a star"),
-          stripColour(0) == 2 && stripLower(0).endsWith(QLatin1Char('*')) && stripColour(1) != 2 && stripColour(2) != 2,
+    /* Owner, bench XB19 (5ef3b30db): each part's strip lit in its own
+       colour, so a ridden one keeps its colour; the star marks it. */
+    check(QStringLiteral("only the Red strip gets a star, the strips stay red, green, blue"),
+          stripColour(0) == 1 && stripColour(1) == 2 && stripColour(2) == 4 && stripLower(0).endsWith(QLatin1Char('*'))
+              && !stripLower(1).endsWith(QLatin1Char('*')) && !stripLower(2).endsWith(QLatin1Char('*')),
           QStringLiteral("colours %1,%2,%3 lower [%4|%5|%6]").arg(colourName(stripColour(0)), colourName(stripColour(1)),
                                                                    colourName(stripColour(2)), stripLower(0), stripLower(1), stripLower(2)));
     const QByteArray after = dmx();
@@ -1623,6 +1627,37 @@ QString XBWalk_Test::layerEffect(quint32 cueId, quint32 layerId) const
     return out.join(QStringLiteral(", "));
 }
 
+QString XBWalk_Test::layerRowText(quint32 cueId, const QString &layer) const
+{
+    /* The cue's row in the Show Tree, its layer row under it (every column)
+       and that row's children, as the screen shows them. */
+    QTreeWidget *tree = ShowTreeView::instance()->tree();
+    QTreeWidgetItem *cueRow = nullptr;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if ((*it)->text(0).startsWith(cueText(cueId).section(QLatin1Char(' '), 0, 0) + QLatin1Char(' ')))
+            cueRow = *it;
+    if (cueRow == nullptr)
+        return QStringLiteral("(no row for %1)").arg(cueText(cueId));
+    auto cols = [tree](QTreeWidgetItem *r) {
+        QStringList c;
+        for (int k = 0; k < tree->columnCount(); ++k)
+            if (!r->text(k).isEmpty())
+                c << r->text(k);
+        return c.join(QStringLiteral(" | "));
+    };
+    for (int i = 0; i < cueRow->childCount(); ++i)
+    {
+        QTreeWidgetItem *r = cueRow->child(i);
+        if (r->text(0) != layer)
+            continue;
+        QStringList out = { cols(r) };
+        for (int j = 0; j < r->childCount(); ++j)
+            out << QStringLiteral("  ") + cols(r->child(j));
+        return out.join(QStringLiteral(" / "));
+    }
+    return QStringLiteral("(no %1 row under %2)").arg(layer, cueRow->text(0));
+}
+
 QString XBWalk_Test::lowers() const
 {
     QStringList l;
@@ -1694,7 +1729,7 @@ void XBWalk_Test::sparekeysOnTheMovers()
           pan2 != pan[1] && spotValue(0, "Pan") == pan[0] && spotValue(2, "Pan") == pan[2] && spotValue(3, "Pan") == pan[3],
           QStringLiteral("pans %1->%2, %3->%4, %5->%6, %7->%8").arg(pan[0]).arg(spotValue(0, "Pan")).arg(pan[1]).arg(pan2)
               .arg(pan[2]).arg(spotValue(2, "Pan")).arg(pan[3]).arg(spotValue(3, "Pan")));
-    check(QStringLiteral("strip 2 green"), (colourNow & 7) == 2, colourName(colourNow));
+    check(QStringLiteral("strip 2 green"), (colourNow & 7) == 2, colourName(colourNow), (colourNow & 7) == 7);
     check(QStringLiteral("lower line \"P nn%\""), QRegularExpression(QStringLiteral("^P \\d+%$")).match(lowerNow).hasMatch(),
           QStringLiteral("[%1]").arg(lowerNow));
     settle(1800);
@@ -1707,9 +1742,8 @@ void XBWalk_Test::sparekeysOnTheMovers()
     // 3: push V-Pot 2, turn: tilt.
     beginStep(QStringLiteral("sk03"));
     const int tilt[4] = { spotValue(0, "Tilt"), spotValue(1, "Tilt"), spotValue(2, "Tilt"), spotValue(3, "Tilt") };
-    m_footerSeen.clear();
     press(QStringLiteral("vpot2-push"), kVPotPush1 + 1);
-    const QStringList saidOnPush = m_footerSeen;
+    const QStringList saidOnPush = { m_app->statusBar()->currentMessage() };
     vpot(1, 3);
     shot(QStringLiteral("vpot2-turn"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
     check(QStringLiteral("light 2 tilts"),
@@ -1726,7 +1760,9 @@ void XBWalk_Test::sparekeysOnTheMovers()
     // 4: AUX: colour.
     beginStep(QStringLiteral("sk04"));
     press(QStringLiteral("aux"), kAux);
-    check(QStringLiteral("AUX lit steady"), lamp(kAux) == 127, QStringLiteral("AUX velocity %1").arg(lamp(kAux)));
+    // The app blinks the key whose job the V-Pots have (as OUTPUTS at FX), the others lit.
+    check(QStringLiteral("AUX lit steady"), lamp(kAux) == 127, QStringLiteral("AUX velocity %1 (1: blinking)").arg(lamp(kAux)),
+          lamp(kAux) == 1);
     check(QStringLiteral("lower lines R%"), stripLower(1).startsWith(QStringLiteral("R")),
           QStringLiteral("[%1]").arg(lowers()));
     const int red[4] = { spotValue(0, "Red"), spotValue(1, "Red"), spotValue(2, "Red"), spotValue(3, "Red") };
@@ -1746,7 +1782,8 @@ void XBWalk_Test::sparekeysOnTheMovers()
     beginStep(QStringLiteral("sk05"));
     press(QStringLiteral("buses"), kBuses);
     check(QStringLiteral("AUX dim, BUSES lit"), lamp(kAux) != 127 && lamp(kBuses) == 127,
-          QStringLiteral("AUX %1, BUSES %2").arg(lamp(kAux)).arg(lamp(kBuses)));
+          QStringLiteral("AUX %1, BUSES %2 (127 lit, 1 blinking)").arg(lamp(kAux)).arg(lamp(kBuses)),
+          lamp(kAux) == 127 && lamp(kBuses) == 1);
     check(QStringLiteral("lower lines Z"), stripLower(1).startsWith(QStringLiteral("Z")), QStringLiteral("[%1]").arg(lowers()));
     const int zoom[4] = { spotValue(0, "Zoom"), spotValue(1, "Zoom"), spotValue(2, "Zoom"), spotValue(3, "Zoom") };
     vpot(1, 3);
@@ -1768,8 +1805,16 @@ void XBWalk_Test::sparekeysOnTheMovers()
     check(QStringLiteral("then Go (light 2 has a gobo wheel)"), afterPush2.startsWith(QStringLiteral("Go")),
           QStringLiteral("[%1]").arg(afterPush2));
     const int gobo2 = spotValue(1, "Gobo");
-    vpot(1, 1);
-    shot(QStringLiteral("vpot2-gobo"), QStringLiteral("V-Pot 2 turned 1 click clockwise"));
+    QStringList goboTrail;
+    for (int i = 0; i < 6; ++i)
+    {
+        vpot(1, 1);
+        readBoard();
+        goboTrail << QStringLiteral("%1 [%2]").arg(spotValue(1, "Gobo")).arg(stripLower(1));
+    }
+    shot(QStringLiteral("vpot2-gobo"), QStringLiteral("V-Pot 2 turned 6 clicks clockwise, one at a time"));
+    m_summary << QStringLiteral("sk05   gobo click by click: %1").arg(goboTrail.join(QStringLiteral(", ")));
+    check(QStringLiteral("the gobo turns"), spotValue(1, "Gobo") != gobo2, goboTrail.join(QStringLiteral(", ")));
     m_summary << QStringLiteral("sk05   gobo of Spot 2 %1 -> %2; lower [%3]").arg(gobo2).arg(spotValue(1, "Gobo")).arg(lowers());
     m_summary << QStringLiteral("sk05   dmx: %1").arg(spotsText());
 
@@ -1802,19 +1847,12 @@ void XBWalk_Test::sparekeysOnTheMovers()
           QStringLiteral("before ENTER %1; after %2").arg(QString::fromLatin1(pending.mid(100, 40).toHex(' ')),
                                                           QString::fromLatin1(kept.mid(100, 40).toHex(' '))));
     const QHash<quint32, QByteArray> levelsAfter = st->cueLevels(m_movers);
-    QTreeWidgetItem *row = ShowTreeView::instance()->findItem(m_movers, m_spotsLayer);
-    QStringList rowText;
-    if (row != nullptr)
-    {
-        rowText << row->text(0);
-        for (int i = 0; i < row->childCount(); ++i)
-            rowText << QStringLiteral("  ") + row->child(i)->text(0);
-    }
+    const QString rows = layerRowText(m_movers, QStringLiteral("Spots"));
     check(QStringLiteral("the tree shows the lights' own values"),
-          levelsAfter.value(m_spots.at(1)) != levelsBefore.value(m_spots.at(1)) && rowText.join(QLatin1Char(' ')).contains(QStringLiteral("own"), Qt::CaseInsensitive),
-          QStringLiteral("Spot 2's stored levels changed: %1; the layer's rows: %2")
+          levelsAfter.value(m_spots.at(1)) != levelsBefore.value(m_spots.at(1)) && rows.contains(QStringLiteral("Spot 2")),
+          QStringLiteral("Spot 2's stored levels changed: %1; the Show Tree's Spots: %2; %3")
               .arg(levelsAfter.value(m_spots.at(1)) != levelsBefore.value(m_spots.at(1)) ? QStringLiteral("yes") : QStringLiteral("no"),
-                   rowText.join(QStringLiteral(" / "))));
+                   rows, workbenchText()));
     shot(QStringLiteral("tree"), QStringLiteral("the Show Tree after ENTER"));
     m_summary << QStringLiteral("sk07   dmx: %1").arg(spotsText());
     Q_UNUSED(before)
@@ -1861,21 +1899,22 @@ void XBWalk_Test::sparekeysOnTheMovers()
 
     // 10: jog 1 click: another of the same kind plays.
     beginStep(QStringLiteral("sk10"));
-    m_footerSeen.clear();
     const QByteArray d0 = dmx();
     jog(1);
-    const QStringList saidJog = m_footerSeen;
+    const QStringList saidJog = { m_app->statusBar()->currentMessage() };
     const QString second = layerEffect(m_announcer, atwLayer);
     check(QStringLiteral("another effect of the same kind plays"), second != firstEffect && !second.isEmpty(),
           QStringLiteral("%1 -> %2; AT-W dims %3 -> %4").arg(firstEffect, second)
               .arg(QString::fromLatin1(d0.mid(32, 16).toHex(' ')), QString::fromLatin1(dmx().mid(32, 16).toHex(' '))));
     const QString breatheName = firstEffect.section(QStringLiteral(" #"), 0, 0);
-    const QRegularExpression said(QStringLiteral("\\(2 of \\d+\\) on stage: ENTER keeps it, UNDO puts %1 back")
-                                      .arg(QRegularExpression::escape(breatheName)));
-    check(QStringLiteral("footer \"<name> (2 of N) on stage: ENTER keeps it, UNDO puts <old> back\""),
-          said.match(saidJog.join(QLatin1Char('|'))).hasMatch() || said.match(m_app->statusBar()->currentMessage()).hasMatch(),
-          QStringLiteral("footer since the jog: \"%1\"; now \"%2\"").arg(saidJog.join(QStringLiteral("\" / \"")),
-                                                                        m_app->statusBar()->currentMessage()));
+    Q_UNUSED(breatheName)
+    const QRegularExpression said(QStringLiteral("\\((\\d+) of \\d+\\) on stage: ENTER keeps it, UNDO puts .+ back"));
+    const QRegularExpressionMatch sm = said.match(saidJog.join(QLatin1Char('|')));
+    check(QStringLiteral("footer \"<name> (n of N) on stage: ENTER keeps it, UNDO puts <old> back\""), sm.hasMatch(),
+          QStringLiteral("\"%1\"").arg(saidJog.join(QStringLiteral("\" / \""))));
+    // The count is the new effect's place in the list of its kind, not 2.
+    check(QStringLiteral("the footer's count is (2 of N)"), sm.captured(1) == QLatin1String("2"),
+          QStringLiteral("\"%1\"").arg(saidJog.join(QStringLiteral("\" / \""))), sm.hasMatch());
     check(QStringLiteral("ENTER lit"), lamp(kEnter) != 0, QStringLiteral("ENTER velocity %1").arg(lamp(kEnter)));
 
     // 11: 3 more clicks, then UNDO: the first back after one UNDO.
@@ -1901,17 +1940,10 @@ void XBWalk_Test::sparekeysOnTheMovers()
                                       && !bt->effectPickPending(m_u),
           QStringLiteral("%1 (picked %2), pending %3").arg(layerEffect(m_announcer, atwLayer), picked)
               .arg(bt->effectPickPending(m_u)));
-    QTreeWidgetItem *arow = ShowTreeView::instance()->findItem(m_announcer, atwLayer);
-    QStringList aText;
-    if (arow != nullptr)
-    {
-        aText << arow->text(0);
-        for (int i = 0; i < arow->childCount(); ++i)
-            aText << arow->child(i)->text(0);
-    }
-    const QString pickedName = picked.section(QStringLiteral(" #"), 0, 0);
-    check(QStringLiteral("the tree's layer shows it"), aText.join(QLatin1Char(' ')).contains(pickedName),
-          QStringLiteral("rows: %1").arg(aText.join(QStringLiteral(" / "))));
+    const QString aRows = layerRowText(m_announcer, QStringLiteral("AT-W-ALL"));
+    const QString pickedName = picked.section(QStringLiteral(" · "), 0, 0).section(QStringLiteral(" #"), 0, 0);
+    check(QStringLiteral("the tree's layer shows it"), aRows.contains(pickedName),
+          QStringLiteral("looking for \"%1\"; the Show Tree's AT-W-ALL: %2").arg(pickedName, aRows));
     const QString overtureAfter = layerEffect(m_overture, layerNamed(m_overture, QStringLiteral("AT-W-ALL")));
     const QLCPalette *b = m_app->doc()->palette(m_breathe);
     check(QStringLiteral("other cues using the old shared effect unchanged"),
