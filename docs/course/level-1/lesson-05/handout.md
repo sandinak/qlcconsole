@@ -126,9 +126,10 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 11. Play the song and run the whole list from start to finish, called by
     the SM: Pose, Verse, Chorus and Scream, with the Solo following on its
     own. Then press **Stop**, switch roles and run it again.
-12. When you've finished, press **Stop** and click **Design** at the top
-    right. A box asks *Go back to Design?*: click **Go to Design** (Return
-    or Esc stays in Operate, so a stray click never ends the show).
+12. When you've finished, press **Stop** twice and click the top right
+    button, which now reads **Operate**. A box asks *Go back to Design?*:
+    click **Go to Design** (Return or Esc stays in Operate, so a stray click
+    never ends the show).
     - *You should see:* **DESIGN** in the corner again.
 
 ## Stuck?
@@ -137,10 +138,10 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 |---|---|
 | GO does nothing | Check that the **Run** tab is showing and you aren't at the end of the list. **Stop**, and the next GO starts again from 1.0.0. |
 | The wrong cue played | Someone pressed **Load** (or Enter) on a row. Read the **NEXT / STANDBY** line before every GO. |
-| **File → Open** is greyed out | You're in Operate. Press **Stop**, then click **Design**. |
+| **File → Open** is greyed out | You're in Operate. Press **Stop** (twice), then click **Operate** at the top right to go back to Design. |
 | A box says "The show is running. Going to Design stops every cue and the stage goes dark." | Cues are still running. Click **Stop the Show and Edit** (or **Keep Running**, and press **Stop** first). |
 | **Stop** turned red and reads **Press Again** | That is the first press in Operate. Press it again within 3 seconds to stop. |
-| Clicking cues in the Show Tree doesn't change the stage | That's LIVE working as intended: only GO changes the stage. Click **Design** to build again. |
+| Clicking cues in the Show Tree doesn't change the stage | That's LIVE working as intended: only GO changes the stage. Click **Operate** at the top right to go back to Design and build again. |
 
 ## Done early? (Extension)
 
@@ -151,7 +152,7 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 3. **A late cue.** At rehearsal the director asks for one more moment: a
    cue called **Fill** on the drum fill right after the chorus. The SM has
    already written 1.0.3 and 1.0.4 into the script, so those numbers must
-   not change. Press **Stop**, click **Design**, then the **Show Tree** tab
+   not change. Press **Stop**, click **Operate** at the top right to go back to Design, then the **Show Tree** tab
    (⇧⌘4).
    1. Click **1.0.2 Chorus**, click **+ Cue**, type `Fill` and press
       **Return**.
