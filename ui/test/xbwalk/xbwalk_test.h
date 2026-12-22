@@ -29,6 +29,7 @@
 class App;
 class QTemporaryDir;
 class QTimer;
+class QLCChannel;
 class QTreeWidgetItem;
 class VirtualMidiBench;
 class VirtualMidiPort;
@@ -68,6 +69,8 @@ private slots:
     void xb26ShiftDesignOperate();
     /** Spare keys steps 3 and 4 (draft): each light's V-Pot, AUX, BUSES, OUTPUTS, the jog. */
     void sparekeysOnTheMovers();
+    /** SK1-SK12 as the bench page has them, on a copy of CoupDeGras-0.4. */
+    void sparekeysOnTheBenchShow();
 
 private:
     // The show (CoupDeGras-0.2's names, a small one).
@@ -117,6 +120,9 @@ private:
     void vpot(int strip, int clicks);
     QString layerEffect(quint32 cueId, quint32 layerId) const;
     QString lowers() const;
+    int lightValue(quint32 fid, int type) const;
+    int lightChannel(quint32 fid, const std::function<bool(const QLCChannel *)> &is) const;
+    QString layerLooks(quint32 cueId, quint32 layerId) const;
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;
