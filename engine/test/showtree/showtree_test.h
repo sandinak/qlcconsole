@@ -187,6 +187,9 @@ private slots:
     void previewShowsTheTrackedState();
     void convertAnImportToTracking();
     void cueTimingCommands();
+    void songsAndListsRenamedByCommand();
+    void namesNeedNoQuotes();
+    void namesThatCouldBeMoreSayQuotes();
     void commandLine();
     void commandLineFailsAsAWhole();
     void commandLineDeletes();
