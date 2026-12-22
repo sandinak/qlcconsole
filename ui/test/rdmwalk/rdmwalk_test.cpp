@@ -908,6 +908,71 @@ void RdmWalk_Test::realProFindAndIdentify()
         NOTE("3", !identify->isChecked(), "click Identify again: off", QString("status \"%1\"").arg(status->text()));
     }
 
+    /* What the unit says about itself, from a fresh read (Read Again) */
+    auto rowFor = [table, &uid]() -> QTreeWidgetItem * {
+        for (int i = 0; i < table->topLevelItemCount(); i++)
+            if (table->topLevelItem(i)->text(7) == uid)
+                return table->topLevelItem(i);
+        return nullptr;
+    };
+    QPushButton *refresh = dlg->findChild<QPushButton *>(QStringLiteral("rdmRefresh"));
+    QPushButton *apply = dlg->findChild<QPushButton *>(QStringLiteral("rdmApply"));
+    QLineEdit *labelEdit = dlg->findChild<QLineEdit *>(QStringLiteral("rdmLabel"));
+    QComboBox *mode = dlg->findChild<QComboBox *>(QStringLiteral("rdmMode"));
+    QVERIFY(refresh && apply && labelEdit && mode);
+    auto readBack = [&](const QString &what) -> QString {
+        QTreeWidgetItem *r = rowFor();
+        if (r == nullptr)
+            return QString("no row");
+        clickRow(table, r);
+        QTest::qWait(200);
+        QTest::mouseClick(refresh, Qt::LeftButton);
+        QTest::qWait(300);
+        for (int w = 0; w < 300 && dlg->session(0)->busy(); w++)
+            QTest::qWait(100);
+        QTest::qWait(300);
+        r = rowFor();
+        const QString line = r == nullptr ? QString("no row")
+            : QString("Address \"%1\", Slots \"%2\", Mode \"%3\", Label \"%4\"; detail: address %5, mode \"%6\", label \"%7\"")
+                  .arg(r->text(kColAddress), r->text(4), r->text(5), r->text(2))
+                  .arg(address->value()).arg(mode->currentText(), labelEdit->text());
+        walk.say(QString("READ %1 at %2: %3").arg(what, QDateTime::currentDateTimeUtc().toString(Qt::ISODate), line));
+        return line;
+    };
+    const QString before = readBack("before");
+    const QString beforeLabel = labelEdit->text();
+    const int beforeMode = mode->currentIndex();
+    NOTE("4", true, "before any write, the unit's settings", before);
+
+    if (!qEnvironmentVariableIsEmpty("RDMWALK_WRITE_ADDRESS"))
+    {
+        auto sendAddress = [&](int to) {
+            clickRow(table, rowFor());
+            QTest::qWait(200);
+            address->setFocus();
+            address->selectAll();
+            QTest::keyClicks(address, QString::number(to));
+            QTest::keyClick(address, Qt::Key_Tab);
+            QCOMPARE(address->value(), to);
+            QCOMPARE(labelEdit->text(), beforeLabel);
+            QCOMPARE(mode->currentIndex(), beforeMode);
+            walk.say(QString("SEND address %1 at %2").arg(to).arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+            QTest::mouseClick(apply, Qt::LeftButton);
+            QTest::qWait(300);
+            QTRY_VERIFY_WITH_TIMEOUT(dlg->session(0)->busy() == false, 30000);
+            QTest::qWait(300);
+        };
+        sendAddress(201);
+        const QString moved = readBack("after 201");
+        SEE("4", rowFor() && rowFor()->text(kColAddress).startsWith("201"),
+            "type 201 in Address, Send to Device: the unit reads back 201 (201-208)", moved);
+        walk.shot("sent-201", dlg);
+        sendAddress(at > 0 ? at : 1);
+        const QString back = readBack("after back");
+        SEE("4", rowFor() && rowFor()->text(kColAddress).startsWith(QString::number(at > 0 ? at : 1) + "-"),
+            "and back: the unit reads back its first address", back);
+    }
+
     // 5 (the test's own show only): a fixture at the unit's address, remembered.
     Fixture *fx = new Fixture(doc);
     fx->setName(QStringLiteral("Bench Fixture"));
@@ -939,6 +1004,18 @@ void RdmWalk_Test::realProFindAndIdentify()
             .arg(row->text(kColShow), fx->rdmUid()));
     walk.shot("remembered", dlg);
 
+    const QString after = readBack("at the end");
+    SEE("end", after == before, "at the end, the unit reads as it did before", QString("before: %1 // after: %2").arg(before, after));
+    {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("rdmreal.qxw");
+        QCOMPARE(m_app->saveXML(path), QFile::NoError);
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QRegularExpressionMatch m = QRegularExpression("<RdmUid>([^<]*)</RdmUid>").match(QString::fromUtf8(f.readAll()));
+        SEE("5", m.hasMatch() && Fixture::normalizedRdmUid(m.captured(1)) == Fixture::normalizedRdmUid(uid),
+            "the test's saved show keeps the unit (RdmUid)", m.hasMatch() ? m.captured(1) : QString("none"));
+    }
     NOTE("0", dialogs.seen.isEmpty(), "(no dialog the steps do not mention)", dialogs.seen.join(" | "));
     dlg->close();
     walk.write();
