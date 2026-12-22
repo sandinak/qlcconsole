@@ -451,6 +451,15 @@ cues sit close, the name is cut short with **…** first, then only the
 number shows. Hover a tick or its label for the cue's whole number and
 name, its time, and what it counts from.
 
+**Cues you fire yourself.** A cue with no time is a rounded **GO** pill,
+such as **GO 1.0.3 Bows**, not a tick: the timeline never fires it, it
+waits for your GO. It stands between its neighbours in cue order, so where
+it sits is not a time. Where several have no room, one pill counts them
+(**GO ×3**; a dot when closer still), and cues before the first timed one
+are held at the clip's left edge (**◂ GO**). Hover a pill for its cues. To
+have the timeline fire one, give it a time in the Show Tree (**At
+timecode**).
+
 **Changing times on the clip** (Design only; each one ⌘Z on the Shows
 tab, which takes back clip changes and timeline changes in the order you
 made them):
