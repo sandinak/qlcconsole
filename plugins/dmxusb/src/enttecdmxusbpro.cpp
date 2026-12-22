@@ -28,6 +28,7 @@
 #define ENTTEC_PRO_RECV_DMX_PKT  char(0x05)
 #define ENTTEC_PRO_SEND_DMX_RQ   char(0x06)
 #define ENTTEC_PRO_READ_SERIAL   char(0x0A)
+#define ENTTEC_PRO_GET_PARAMS    char(0x03)
 #define ENTTEC_PRO_ENABLE_API2   char(0x0D)
 #define ENTTEC_PRO_SEND_DMX_RQ2  char(0xA9)
 #define ENTTEC_PRO_PORT_ASS_REQ  char(0xCB)
@@ -87,6 +88,9 @@ EnttecDMXUSBPro::EnttecDMXUSBPro(DMXInterface *iface, quint32 outputLine, quint3
     // then attempt to extract
     // the vendor serial number
     extractSerial();
+
+    // and the firmware: Enttec's DMX-only build never answers RDM
+    extractFirmware();
 }
 
 EnttecDMXUSBPro::~EnttecDMXUSBPro()
@@ -683,6 +687,58 @@ bool EnttecDMXUSBPro::extractSerial()
 
     iface()->close();
     return result;
+}
+
+bool EnttecDMXUSBPro::extractFirmware()
+{
+    /* Get Widget Parameters: two bytes of user configuration wanted (none).
+       Reply: firmware LSB, firmware MSB, break time, MAB time, rate. */
+    QByteArray request;
+    request.append(ENTTEC_PRO_START_OF_MSG);
+    request.append(ENTTEC_PRO_GET_PARAMS);
+    request.append(char(2));
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_DMX_ZERO);
+    request.append(ENTTEC_PRO_END_OF_MSG);
+
+    bool result = false;
+    iface()->open();
+    if (iface()->write(request) == true)
+    {
+        msleep(50);
+        QByteArray payload;
+        if (readResponse(iface(), ENTTEC_PRO_GET_PARAMS, payload) && payload.size() >= 2)
+        {
+            m_firmware = quint16((uchar(payload[1]) << 8) | uchar(payload[0]));
+            qDebug() << Q_FUNC_INFO << name() << "firmware" << firmwareText(m_firmware);
+            result = true;
+        }
+    }
+    iface()->close();
+    return result;
+}
+
+QString EnttecDMXUSBPro::firmwareText(quint16 version)
+{
+    return QString("%1.%2").arg(version >> 8).arg(version & 0xFF, 2, 10, QChar('0'));
+}
+
+bool EnttecDMXUSBPro::dmxOnlyFirmware() const
+{
+    if (m_firmware == 0 || m_dmxKingMode || type() != ProRXTX)
+        return false;
+    if (vendor().contains("ENTTEC", Qt::CaseInsensitive) == false)
+        return false;
+    return (m_firmware >> 8) < 2;
+}
+
+QString EnttecDMXUSBPro::rdmProblem() const
+{
+    if (dmxOnlyFirmware() == false)
+        return QString();
+    return QObject::tr("This USB Pro has DMX-only firmware (%1). RDM needs Enttec's DMX/RDM firmware: "
+                       "install it with Enttec's EMU app.").arg(firmwareText(m_firmware));
 }
 
 /************************************************************************
