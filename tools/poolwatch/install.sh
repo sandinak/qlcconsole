@@ -11,6 +11,11 @@
 #   LINK=       where you answer; put in front of each ask on the /you page
 #   UC_RESTART= Macs (names, commas) where a Universal Control that leaked 8 GB is
 #               force-stopped, at most hourly; macOS starts it again (empty = off)
+#   OWN=        Macs that must never sleep (default ender,newaudio,evoms)
+#   TRAVEL=     laptops that leave the house; presleep warns, doesn't fail
+#   PEERS=      Macs that check a route for this one (default dink,val)
+#               These three let another Mac lead the pool; ender and brm2
+#               away: put them in ~/qlcconsole-tools/maint.txt as well.
 #   WATCHER=    ssh name of the Linux host that runs quiet-watch.sh (empty = none)
 set -eu
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; SRC="$(cd "$HERE/../.." && pwd)"

@@ -59,6 +59,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOLS = os.path.expanduser("~/qlcconsole-tools")
+# Defaults; OWN=, TRAVEL= and PEERS= in poolwatch.conf replace them, so another Mac can lead.
 OWN = "ender,newaudio,evoms"      # the owner's Macs that stay awake for good
 SWAP_PART = 0.5                   # of RAM, the line gate-pool.sh draws too
 AWS_IDLE_S = 30 * 60              # its own idle stop is 15 min
@@ -79,6 +80,7 @@ def room(m):
 LOST_KEEP_S = 2 * 3600            # how long a lost run stays on the list
 LOST_MANY = 3                     # fewer at once: likely stopped on purpose
 TRAVEL = "newaudio,evoms"         # laptops that go to the school
+PEERS = "dink,val"                # who checks a route for this Mac, first one up
 UC_MB = 2048                      # Universal Control: under 0.4 GB when it is well
 UC_STOP_MB = 8192                 # force-stopped from here, where UC_RESTART= allows it
 UC_GAP_S = 3600                   # at most once in this time on one Mac
@@ -778,6 +780,9 @@ def self_test():
     ok("aws-idle" in check_aws("aws", "running 1.2.3.4", 0, s, 1000 + AWS_IDLE_S), "after 30 min")
     ok(check_aws("aws", "running 1.2.3.4", 1, s, 9999) == {} and "aws_idle" not in s, "a gate resets it")
     ok(check_aws("aws", "stopped", None, {}, 0) == {}, "stopped is fine")
+    up, d = {"dink": {"ram": 1}, "val": {"ram": 1}}, {"dink": "local", "val": "val"}
+    ok(pick_helper(up, d, ["dink", "val"]) == "val" and pick_helper(up, {}, ["dink", "val"]) == "dink",
+       "a route is checked from another Mac, never this one")
 
     ok(check_queue([60, 3000]) == {} and "1.5 h" in check_queue([60, 5400])["queue"][2], "a run over an hour without a host")
     s = {}
@@ -853,6 +858,11 @@ def self_test():
     return 1 if bad else 0
 
 
+def pick_helper(hosts, dest, peers):
+    """The first peer that answered and is not this Mac."""
+    return next((n for n in peers if hosts.get(n) and dest.get(n) != "local"), None)
+
+
 def maintenance():
     try:
         return {l.split("#")[0].strip() for l in open(TOOLS + "/maint.txt", encoding="utf-8")} - {""}
@@ -888,7 +898,7 @@ def gather(a, now, seen):
         ips = {n: p.result() for n, p in ips.items()}
         via = dict(zip(ips, pool.map(lambda ip: interface(ip) if ip else "", ips.values())))
         down = {n: ips[n] for n in ips if n in needed and not f["hosts"][n] and ips[n]}
-        helper = next((n for n in ("dink", "val") if f["hosts"].get(n)), None)
+        helper = pick_helper(f["hosts"], dest, a.peers.split(","))
         seen_by = set()
         if down and helper:
             cmd = "for i in " + " ".join(shlex.quote(i) for i in down.values()) + \
@@ -917,8 +927,9 @@ def main():
     ap.add_argument("--hosts", default=LIB + "gate-hosts.conf")
     ap.add_argument("--linux-hosts", default=LIB + "gate-linux-hosts.conf")
     ap.add_argument("--main-repo", default="", help="a clone whose origin/main has the newest host lists")
-    ap.add_argument("--own", default=OWN)
-    ap.add_argument("--travel", default=TRAVEL)
+    ap.add_argument("--own", default="")
+    ap.add_argument("--travel", default="")
+    ap.add_argument("--peers", default="")
     ap.add_argument("--link", default="", help="where the owner answers, put in each bullet")
     ap.add_argument("--watcher", default="", help="ssh destination that runs quiet-watch.sh")
     ap.add_argument("--waiting", default=TOOLS + "/waiting.md")
@@ -933,6 +944,9 @@ def main():
     auto = set(re.split(r"[,\s]+", setting(a.settings, "UC_RESTART"))) - {""}
     a.link = a.link or setting(a.settings, "LINK")
     a.watcher = a.watcher or setting(a.settings, "WATCHER")
+    a.own = a.own or setting(a.settings, "OWN") or OWN
+    a.travel = a.travel or setting(a.settings, "TRAVEL") or TRAVEL
+    a.peers = a.peers or setting(a.settings, "PEERS") or PEERS
 
     os.makedirs(os.path.dirname(a.heartbeat), exist_ok=True)
     lock = open(a.heartbeat + ".lock", "w")

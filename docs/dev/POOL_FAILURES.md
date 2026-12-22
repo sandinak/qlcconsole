@@ -70,6 +70,16 @@ is measured again for each run, so a restarted Mac is back by itself. When no ho
 be used and this Mac is over the limit too, a waiting run waits up to
 `GATE_POOL_PATIENCE` and then fails with that reason.
 
+## Moving the watchdog to another Mac
+
+On the new lead Mac: give it `local` in `gate-hosts.conf` (and the old one its ssh
+address, or take it out), run `make poolwatch-install`, and set `OWN=`, `TRAVEL=`,
+`PEERS=`, `WATCHER=` and `UC_RESTART=` in its `poolwatch.conf`. A Mac that travels goes
+in `~/qlcconsole-tools/maint.txt` there: out of the pool and never an ask. On the old
+Mac run `tools/poolwatch/install.sh --remove`, so only one watchdog writes the build
+host's beat. The /you page and the older monitors (hostwatch, poolaudit) live on the
+lead Mac too; without them it asks about the monitors.
+
 ## What it doesn't cover
 
 - The watchdog can't speak while its own Mac sleeps. `quiet-watch.sh` on buildhost
