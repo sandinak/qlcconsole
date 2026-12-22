@@ -15,6 +15,8 @@ from html import escape
 # The top bar and the footer are ours (the design is tools/site/DESIGN.md):
 # the menus are written here, not the theme's page list, so the bar keeps
 # its order and a new page stays off it until it is added below.
+# An entry with a third field has pages of its own under it: they show
+# indented below it, open with the menu they are in (nothing more to hover).
 NAV = [
     ("Features", "/features/", [("All features", "/features/"),
                                  ("Every feature, one line each", "/features/every-feature/"),
@@ -34,16 +36,16 @@ NAV = [
                                  ("USB DMX interfaces", "/features/usb-dmx/"),
                                  ("OLA bridges", "/features/ola/"),
                                  ("WLED", "/features/wled/"),
-                                 ("Control surfaces", "/features/control-surfaces/"),
-                                 ("Behringer X-Touch", "/features/control-surfaces/x-touch/"),
+                                 ("Control surfaces", "/features/control-surfaces/", [
+                                     ("Behringer X-Touch", "/features/control-surfaces/x-touch/")]),
                                  ("Which board for which job", "/features/which-board/")]),
     ("Guide", "/guide/", []),
     ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
                                      ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
                                      ("Coming from Eos", "/getting-started/coming-from-eos/"),
                                      ("For teachers", "/getting-started/teachers/"),
-                                     ("The course", "/course/"),
-                                     ("Typing the show (a class)", "https://sandinak.github.io/qlcconsole/class/2-8/"),
+                                     ("The course", "/course/", [
+                                         ("Typing the show", "https://sandinak.github.io/qlcconsole/class/2-8/")]),
                                      ("Web editor", "/edit/")]),
     ("News", "/about/news/", []),
     ("Support", "/support/", []),
@@ -51,12 +53,18 @@ NAV = [
 ]
 
 
+def _items(entries):
+    out = ""
+    for label, href, *sub in entries:
+        out += f'<li><a href="{href}">{label}</a>' + (f"<ul>{_items(sub[0])}</ul>" if sub else "") + "</li>"
+    return out
+
+
 def _nav():
     out = []
     for label, href, sub in NAV:
         if sub:
-            items = "".join(f'<li><a href="{h}">{t}</a></li>' for t, h in sub)
-            out.append(f'<li class="qh-sub"><a href="{href}">{label}<span aria-hidden="true"> ▾</span></a><ul>{items}</ul></li>')
+            out.append(f'<li class="qh-sub"><a href="{href}">{label}<span aria-hidden="true"> ▾</span></a><ul>{_items(sub)}</ul></li>')
         else:
             out.append(f'<li><a href="{href}">{label}</a></li>')
     return "".join(out)
@@ -77,6 +85,8 @@ HEADER = ("""<style>
 .qh nav a:hover{background:#2a2d33}
 .qh .qh-sub>ul{display:none;position:absolute;left:0;top:100%;min-width:230px;list-style:none;margin:0;padding:6px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
 .qh .qh-sub:hover>ul,.qh .qh-sub:focus-within>ul{display:block}
+.qh .qh-sub ul ul{list-style:none;margin:0 0 4px 12px;padding:0 0 0 6px;border-left:1px solid #33373e}
+.qh .qh-sub ul ul a{padding:6px 10px;font-size:15px}
 .qh .dl{background:#ff9f2e;color:#1b1206!important;font-weight:800!important;margin-left:8px}
 .qh .dl:hover{background:#ffb257!important}
 .qh .menu{display:none;background:none;border:1px solid #3a3e45;color:#f1efe9;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}

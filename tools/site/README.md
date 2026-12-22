@@ -21,7 +21,9 @@ step with the README and the docs:
 
 The top bar is ours, not the theme's page list: `NAV` in load.py
 (Features ▾, Guide, Learn ▾, News, Support, About, and a Download
-button), so a new page stays off it until it is added there. A page's
+button), so a new page stays off it until it is added there. An entry's third
+field lists pages that belong under it (X-Touch under Control surfaces, a
+class under The course), shown indented below it. A page's
 `parent` (in build.py, or `parent:` in a page's front matter) still sets
 its address. The course feedback form, `/course-feedback/`, is on no menu
 (students reach it from a lesson's link).
