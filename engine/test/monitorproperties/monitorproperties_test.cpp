@@ -832,6 +832,46 @@ void MonitorProperties_Test::studioFrameDerivation()
     QCOMPARE(mp.fixtureFrameGroup(7), quint32(0));
 }
 
+/* A Stage Group arranged in the Studio has a frame of its own that places its
+   lights. A light that joins one, leaves it, or whose group is filed
+   elsewhere or dissolved stays where it stands: only the filing changed. */
+void MonitorProperties_Test::aLightStaysPutWhenItsFrameGroupChanges()
+{
+    MonitorProperties mp;
+    mp.createGroup(1, "Pod", MonitorProperties::defaultLayerId, 0);
+    mp.setGroupFrame(1, QVector3D(5, 5, 0), 30.0f);
+    mp.setGroupHasFrame(1, true);
+    mp.createGroup(2, "Other", MonitorProperties::defaultLayerId, 0);
+    mp.setGroupFrame(2, QVector3D(1, 9, 1), -45.0f);
+    mp.setGroupHasFrame(2, true);
+    mp.createGroup(3, "Plain", MonitorProperties::defaultLayerId, 0);
+
+    mp.setFixturePosition(7, 0, 0, QVector3D(3000, 4000, 2.5f));
+    const QVector3D at = mp.fixtureRigPosition(7);
+    auto stays = [&mp, &at](const char *what) {
+        const QVector3D now = mp.fixtureRigPosition(7);
+        QVERIFY2((now - at).length() < 1e-3f, qPrintable(QString("%1: %2 %3 %4, was %5 %6 %7").arg(what)
+                 .arg(now.x()).arg(now.y()).arg(now.z()).arg(at.x()).arg(at.y()).arg(at.z())));
+    };
+    mp.setFixtureGroup(7, 1);
+    QCOMPARE(mp.fixtureFrameGroup(7), quint32(1));
+    stays("joined");
+    mp.setFixtureGroup(7, 2);
+    stays("moved to another");
+    mp.setFixtureGroup(7, 0);
+    QCOMPARE(mp.fixtureFrameGroup(7), quint32(0));
+    stays("left");
+    mp.setFixtureGroup(7, 3);
+    mp.setGroupParent(3, 1);
+    QCOMPARE(mp.fixtureFrameGroup(7), quint32(1));
+    stays("its group filed in one");
+    mp.setGroupParent(3, 0);
+    stays("its group taken out");
+    mp.setFixtureGroup(7, 2);
+    mp.removeGroup(2);
+    stays("its group dissolved");
+}
+
 void MonitorProperties_Test::studioFrameXmlRoundTrip()
 {
     MonitorProperties mp;

@@ -29,6 +29,7 @@
 #include <QSet>
 
 #include "contextmenus.h"
+#include "groupedits.h"
 #include "showlevel.h"
 #include "creategroupsdialog.h"
 #include "programmercontroller.h"
@@ -421,10 +422,12 @@ bool ContextMenus::deleteGroups(Doc *doc, const QList<quint32> &groupIds, QWidge
     }
     else
         what = ContextMenu::tr("Delete %1 fixture groups?").arg(groupIds.size());
+    const QString cues = GroupEdits::cuesText(doc, groupIds);
     if (QMessageBox::question(parent, ContextMenu::tr("Delete Fixture Group"),
             what + QStringLiteral("\n\n")
             + ContextMenu::tr("Their fixtures are not deleted -- only the groups and their head "
-                              "layouts. Anything set up to use them will no longer find them."),
+                              "layouts. Anything set up to use them will no longer find them.")
+            + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return false;
     for (quint32 id : groupIds)
@@ -1285,6 +1288,7 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
         for (quint32 gid : from)
             names << doc->fixtureGroup(gid)->name();
         const QString theirs = names.join(QStringLiteral(", "));
+        const QString cues = GroupEdits::cuesText(doc, from);   // this one's too: it keeps up with them
         QMessageBox box(QMessageBox::Question, ContextMenu::tr("Remove from Fixture Group"),
                         lights.count() == 1
                             ? ContextMenu::tr("“%1” is in “%2” because “%2” keeps up with “%3”.")
@@ -1294,7 +1298,8 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
                         QMessageBox::NoButton, parent);
         box.setObjectName(QStringLiteral("removeFollowed"));
         box.setInformativeText(ContextMenu::tr("Take them out of “%1” too, or have “%2” stop keeping up with "
-                                               "it and keep the rest of its lights?").arg(theirs, group->name()));
+                                               "it and keep the rest of its lights?").arg(theirs, group->name())
+                               + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues));
         QPushButton *there = box.addButton(ContextMenu::tr("Remove from %1").arg(theirs), QMessageBox::AcceptRole);
         there->setObjectName(QStringLiteral("removeThere"));
         QPushButton *stop = box.addButton(ContextMenu::tr("Stop Keeping Up"), QMessageBox::ActionRole);
@@ -1314,6 +1319,13 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
                 group->stopFollowing(gid);
         }
         else
+            return false;
+    }
+    else
+    {
+        const QList<quint32> in = group->fixtureList();
+        if (std::any_of(fixtures.begin(), fixtures.end(), [&in](quint32 f) { return in.contains(f); })
+            && !GroupEdits::confirmTakingOut(doc, group->id(), parent))
             return false;
     }
     for (quint32 fid : fixtures)

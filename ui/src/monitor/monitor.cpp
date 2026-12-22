@@ -7149,7 +7149,7 @@ void Monitor::studioAddFixture(int kind, quint32 id, StructureStudioView *view)
     if (kind == 5)   // studio group
     {
         QMessageBox::information(this, tr("Add Fixtures"),
-            tr("Add fixtures to a studio group with 'Group settings… → Add fixtures'."));
+            tr("Add fixtures to a Stage Group with 'Group settings… → Add fixtures'."));
         return;
     }
     // A stand needs a boom/bar to hang fixtures on; a pipe IS the boom.

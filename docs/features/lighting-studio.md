@@ -548,6 +548,9 @@ Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
   selected to it. One they are all in already is ticked.
 - **Remove from “Band”** (the group's name) takes them out of the group they
   are in, one level out; they stay where they are, on the same layer.
+- **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
+  Side views and turns them as one ([Edit a Stage Group in the
+  Studio](other-improvements.md#edit-a-stage-group-in-the-studio)).
 - **Ungroup** (Ctrl/⌘+Shift+G, on the plot's menu) dissolves a whole group.
   What was in it stays, one level out.
 

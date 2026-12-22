@@ -23,6 +23,7 @@
 #include <QList>
 
 #include "headtypegroups.h"
+#include "fixturegroup.h"
 
 class GroupPreviewWidget;
 class QTreeWidgetItem;
@@ -88,6 +89,10 @@ public:
      *  type. @p note: what will look different, said on top. */
     void setOneOnly(const QString &title, const QString &note = QString());
 
+    /** Offer "The stage, as they ran before", and start on it: for a group
+     *  made of what a cue's layer was on. */
+    void keepEffectsAsTheyRan();
+
     /** The folder the groups go in, until one is typed: the folder the
      *  selection was made in. A group per fixture goes in a folder of its
      *  own inside it. */
@@ -103,6 +108,8 @@ private slots:
 
 private:
     HeadTypeGroups::Options options() const;
+    /** What "Effects run across" is set to. */
+    FixtureGroup::PlotView plotView() const;
     /** Made unless unticked: all but one that already exists -- except the
      *  one group, asked for by name. */
     bool tickedByDefault(const HeadTypeGroups::Planned &p) const;

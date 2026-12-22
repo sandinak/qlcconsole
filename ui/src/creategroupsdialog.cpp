@@ -34,7 +34,9 @@
 
 #include "createfixturegroup.h"
 #include "creategroupsdialog.h"
+#include "monitorproperties.h"
 #include "stagegroupdialog.h"
+#include "groupedits.h"
 #include "fixturegroup.h"
 #include "headlayout.h"
 #include "doc.h"
@@ -205,9 +207,12 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
     form->addRow(tr("Grid:"), m_gridRow);
 
     m_viewCombo = new QComboBox(this);
-    m_viewCombo->addItem(tr("From the front — as the audience sees it"), int(CreateFixtureGroup::ViewFront));
-    m_viewCombo->addItem(tr("From above — the plan"), int(CreateFixtureGroup::ViewTop));
-    m_viewCombo->addItem(tr("Automatic"), int(CreateFixtureGroup::ViewAuto));
+    m_viewCombo->setObjectName(QStringLiteral("effectsAcross"));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::PlotFront), int(CreateFixtureGroup::ViewFront));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::PlotAbove), int(CreateFixtureGroup::ViewTop));
+    m_viewCombo->addItem(GroupEdits::viewName(FixtureGroup::NoPlotView), int(CreateFixtureGroup::ViewAuto));
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+        m_viewCombo->setCurrentIndex(mp->seenFromFront(m_ids) ? 0 : 1);
     m_closeGaps = new QCheckBox(tr("Close up the gaps"), this);
     m_closeGaps->setChecked(true);
     m_closeGaps->setToolTip(tr("Keep where each fixture is relative to the others, but drop "
@@ -215,9 +220,8 @@ CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureId
                                "rig to scale."));
     if (StageGroupDialog::anyOnStage(m_doc, m_ids))
     {
-        m_viewCombo->setToolTip(tr("The heads are laid out where their fixtures stand in the "
-                                   "Lighting Studio, seen this way."));
-        form->addRow(tr("Laid out:"), m_viewCombo);
+        m_viewCombo->setToolTip(GroupEdits::viewTip());
+        form->addRow(tr("Effects run across:"), m_viewCombo);
         form->addRow(QString(), m_closeGaps);
     }
     else
@@ -295,6 +299,30 @@ void CreateGroupsDialog::setOneOnly(const QString &title, const QString &note)
     slotReplan();
 }
 
+/** The combo's data for "as they ran before": no view of CreateFixtureGroup's. */
+static const int kAsTheyRan = 99;
+
+void CreateGroupsDialog::keepEffectsAsTheyRan()
+{
+    if (m_viewCombo->findData(kAsTheyRan) < 0)
+        m_viewCombo->insertItem(0, GroupEdits::viewName(FixtureGroup::PlotAuto), kAsTheyRan);
+    m_viewCombo->setCurrentIndex(0);
+}
+
+FixtureGroup::PlotView CreateGroupsDialog::plotView() const
+{
+    // Nothing of it on the stage: there is only its grid.
+    if (!StageGroupDialog::anyOnStage(m_doc, m_ids))
+        return FixtureGroup::NoPlotView;
+    switch (m_viewCombo->currentData().toInt())
+    {
+        case CreateFixtureGroup::ViewFront: return FixtureGroup::PlotFront;
+        case CreateFixtureGroup::ViewTop: return FixtureGroup::PlotAbove;
+        case kAsTheyRan: return FixtureGroup::PlotAuto;
+        default: return FixtureGroup::NoPlotView;
+    }
+}
+
 void CreateGroupsDialog::setSplit(HeadTypeGroups::Split split)
 {
     (split == HeadTypeGroups::OneGroup ? m_oneRadio
@@ -318,7 +346,10 @@ HeadTypeGroups::Options CreateGroupsDialog::options() const
     o.groupsAsBlocks = m_keepBlocks == nullptr || m_keepBlocks->isChecked();
     o.follow = m_follow != nullptr && m_follow->isEnabled() && m_follow->isChecked();
     o.grid = QSize(m_gridWidth->value(), m_gridHeight->value());
-    o.view = m_viewCombo->currentData().toInt();
+    const FixtureGroup::PlotView view = plotView();
+    o.view = view == FixtureGroup::PlotFront ? CreateFixtureGroup::ViewFront
+           : view == FixtureGroup::PlotAbove ? CreateFixtureGroup::ViewTop
+                                             : CreateFixtureGroup::ViewAuto;
     o.closeGaps = m_closeGaps->isChecked();
     o.baseName = m_baseEdit->text().trimmed() == m_suggestedBase ? QString() : m_baseEdit->text();
     o.folder = m_folderEdit->text();
@@ -471,5 +502,7 @@ void CreateGroupsDialog::accept()
     if (groups.isEmpty())
         return;
     m_created = HeadTypeGroups::create(m_doc, groups);
+    foreach (FixtureGroup *g, m_created)
+        g->setPlotView(plotView());
     QDialog::accept();
 }

@@ -590,6 +590,100 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     QCOMPARE(props->platform(a->id())->groupId(), 0u);
 }
 
+/* The plot offers one kind of group for where things are. The Studio Group of
+   before is a Stage Group that has been opened with Edit in Studio…: opening
+   it moves nothing, and one already in a show reads as any other. */
+void StudioEdit_Test::aStageGroupIsEditedInTheStudio()
+{
+    Rig rig;
+    QVERIFY(rig.build());
+    MonitorProperties *props = rig.props();
+    QList<quint32> fx;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = new Fixture(rig.doc);
+        f->setName(QString("Pod %1").arg(i + 1));
+        f->setAddress(quint32(30 + i));
+        f->setChannels(1);
+        QVERIFY(rig.doc->addFixture(f));
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(2000 + 1500 * i, 3000 + 500 * i, 1.0f + i));
+        fx << f->id();
+    }
+    rig.mon->updateView();
+    typedef QPair<QString, quint32> Obj;
+    const quint32 pod = rig.gv->newGroupFrom({ Obj("fixture", fx[0]), Obj("fixture", fx[1]) }, QStringLiteral("Pod"));
+    QVERIFY(pod != 0);
+    QMap<quint32, QVector3D> at;
+    for (quint32 f : fx)
+        at.insert(f, props->fixtureRigPosition(f));
+    auto nothingMoved = [&]() {
+        for (quint32 f : fx)
+            if ((props->fixtureRigPosition(f) - at.value(f)).length() > 1e-3f)
+                return false;
+        return true;
+    };
+
+    // Offered on a light in it, by the group's name; not on one in no group.
+    quint32 opened = 0;
+    QObject::disconnect(rig.gv, &MonitorGraphicsView::studioGroupEditRequested, nullptr, nullptr);
+    connect(rig.gv, &MonitorGraphicsView::studioGroupEditRequested, this, [&opened](quint32 g) { opened = g; });
+    {
+        QMenu m;
+        rig.gv->fillGroupMenu(&m, { Obj("fixture", fx[2]) });
+        QVERIFY(actionNamed(&m, QStringLiteral("plotEditInStudio")) == nullptr);
+    }
+    {
+        QMenu m;
+        rig.gv->fillGroupMenu(&m, { Obj("fixture", fx[0]) });
+        QAction *edit = actionNamed(&m, QStringLiteral("plotEditInStudio"));
+        QVERIFY(edit != nullptr && edit->isEnabled());
+        QCOMPARE(edit->text(), QString("Edit “Pod” in Studio…"));
+        QVERIFY(!props->group(pod).hasFrame);
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            m.resize(m.sizeHint());
+            m.grab().save(shots + "/group-menu-edit-in-studio.png");
+        }
+        edit->trigger();
+    }
+    QCOMPARE(opened, pod);
+    QVERIFY(props->group(pod).hasFrame);
+    QVERIFY(nothingMoved());
+
+    // Lights come and go without moving, as in any Stage Group.
+    QCOMPARE(rig.gv->addToGroup({ Obj("fixture", fx[2]) }, pod), 1);
+    QCOMPARE(props->fixtureFrameGroup(fx[2]), pod);
+    QVERIFY(nothingMoved());
+    {
+        QMenu m;
+        rig.gv->fillGroupMenu(&m, { Obj("fixture", fx[2]) });
+        QAction *rem = actionNamed(&m, QStringLiteral("plotRemoveFromGroup"));
+        QVERIFY(rem != nullptr);
+        rem->trigger();
+    }
+    QCOMPARE(props->fixtureFrameGroup(fx[2]), 0u);
+    QVERIFY(nothingMoved());
+
+    // Plot layers: a Stage Group like the rest, with the same item.
+    MonitorLayersPanel panel(rig.doc, rig.gv);
+    panel.reload();
+    QTreeWidgetItem *node = nullptr;
+    for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+        if ((*it)->text(0).startsWith("Pod") && node == nullptr && (*it)->childCount() > 0)
+            node = *it;
+    QVERIFY(node != nullptr);
+    QVERIFY2(!node->text(0).contains("frame"), qPrintable(node->text(0)));
+    QMenu m;
+    panel.buildContextMenu(&m, node);
+    QStringList items;
+    for (QAction *a : m.actions())
+        items << a->text().remove('&');
+    QVERIFY2(items.contains("Rename Stage Group…") && items.contains("Dissolve Stage Group")
+             && !items.join('|').contains("Studio Group"), qPrintable(items.join('|')));
+    QVERIFY(actionNamed(&m, QStringLiteral("layersEditInStudio")) != nullptr);
+}
+
 /* A locked group, layer or plot: what it stops is greyed, and says why. */
 void StudioEdit_Test::groupMenuIsGreyedWithTheReasonWhenALockStopsIt()
 {

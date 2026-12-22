@@ -1680,11 +1680,47 @@ quint32 MonitorProperties::fixtureLayer(quint32 fid) const
     return m_fixtureItems[fid].m_baseItem.m_layerId;
 }
 
+QList<quint32> MonitorProperties::fixturesUnder(quint32 gid) const
+{
+    QList<quint32> out;
+    for (auto it = m_fixtureItems.constBegin(); it != m_fixtureItems.constEnd(); ++it)
+        if (groupHolds(gid, it.value().m_baseItem.m_groupId))
+            out << it.key();
+    return out;
+}
+
+MonitorProperties::Placed MonitorProperties::placedIn(const QList<quint32> &fids) const
+{
+    Placed out;
+    for (quint32 fid : fids)
+        out.insert(fid, qMakePair(fixtureFrameGroup(fid), fixtureRigPosition(fid)));
+    return out;
+}
+
+void MonitorProperties::keepPlaces(const Placed &before)
+{
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+    {
+        const quint32 fid = it.key();
+        const quint32 frame = fixtureFrameGroup(fid);
+        // What it is mounted on places it, whatever group it is in.
+        if (frame == it.value().first || fixtureRigProps(fid).isMounted())
+            continue;
+        const QVector3D at = it.value().second;     // metres
+        if (frame != 0)
+            m_rigProps[fid].groupLocal = worldToGroupLocal(frame, at);
+        else
+            m_fixtureItems[fid].m_baseItem.m_position = QVector3D(at.x() * 1000.0f, at.y() * 1000.0f, at.z());
+    }
+}
+
 void MonitorProperties::setFixtureGroup(quint32 fid, quint32 groupId)
 {
     if (fixtureGroup(fid) == groupId && m_fixtureItems.contains(fid))
         return;
+    const Placed before = m_fixtureItems.contains(fid) ? placedIn({ fid }) : Placed();
     m_fixtureItems[fid].m_baseItem.m_groupId = groupId;
+    keepPlaces(before);
     emit stageGroupsChanged();
 }
 
@@ -2036,8 +2072,12 @@ void MonitorProperties::ensureGroup(quint32 id, quint32 layerId)
 
 void MonitorProperties::removeGroup(quint32 id)
 {
-    if (m_groups.remove(id) > 0)
-        emit stageGroupsChanged();
+    if (!m_groups.contains(id))
+        return;
+    const Placed before = m_groups.value(id).hasFrame ? placedIn(fixturesUnder(id)) : Placed();
+    m_groups.remove(id);
+    keepPlaces(before);
+    emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupName(quint32 id, const QString &name)
@@ -2058,7 +2098,9 @@ void MonitorProperties::setGroupParent(quint32 id, quint32 parentGroupId)
 {
     if (!m_groups.contains(id) || m_groups.value(id).parentGroupId == parentGroupId)
         return;
+    const Placed before = placedIn(fixturesUnder(id));
     m_groups[id].parentGroupId = parentGroupId;
+    keepPlaces(before);
     emit stageGroupsChanged();
 }
 
@@ -3910,8 +3952,8 @@ QString MonitorProperties::mountDescription(const FixtureRigProps &rp, quint32 f
         StagePlatform *pl = platform(rp.deckPlatformId);
         return tr("On deck %1").arg(pl ? pl->name() : QString());
     }
-    if (fixtureFrameGroup(fid) != 0)
-        return tr("Studio group");
+    if (const quint32 g = fixtureFrameGroup(fid))
+        return tr("Stage Group %1").arg(group(g).name);
     return tr("free / on the floor");
 }
 

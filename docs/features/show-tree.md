@@ -785,8 +785,11 @@ production. It is a **fixture group** made of the two.
   A light a Stage Group brought in is copied as it is now: to follow the
   plot, use the Stage Group itself (below).
 - **Its heads lie as the lights stand on the stage**, each group's own
-  layout kept whole. **View** in the window picks which way the stage is
-  seen: from the front, from above, or whichever spreads the lights wider.
+  layout kept whole. **Effects run across** in the window says which way
+  chases and waves go over them: the stage from the front, from above, or
+  [the group's own grid](fixture-manager.md#effects-run-across).
+- **Take lights out of a group cues use** and you are asked first, with the
+  cues named; add some and a line says which cues change, with **Undo**.
 - **Groups that are alike:** right-click a group → **Select All Similar**
   selects every group in the same folder made of the same fixtures (as
   many of each kind) and as many heads: all the truss tops, say, but not

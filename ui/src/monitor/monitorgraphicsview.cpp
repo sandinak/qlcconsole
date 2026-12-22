@@ -2503,54 +2503,6 @@ int MonitorGraphicsView::groupSelectedItems()
     return sel.size();
 }
 
-quint32 MonitorGraphicsView::createStudioGroupFromSelection()
-{
-    MonitorProperties *props = m_doc->monitorProperties();
-
-    // Gather the selected fixtures.
-    QList<quint32> fids;
-    foreach (MonitorFixtureItem *mfi, selectedFixtureItems())
-    {
-        const quint32 fid = mfi->fixtureID();
-        if (fid != Fixture::invalidId())
-            fids << fid;
-    }
-    if (fids.size() < 2)
-        return 0;
-
-    // A studio group is a MonitorGroup carrying a local frame. Create a fresh
-    // one on the active layer; origin = centroid of the members' CURRENT world
-    // positions so nothing visually jumps when the frame is enabled.
-    const quint32 gid = props->nextGroupId();
-    props->createGroup(gid, tr("Studio %1").arg(gid), props->activeLayerId(), 0);
-
-    QVector3D sum;
-    foreach (quint32 fid, fids)
-        sum += props->fixtureRigPosition(fid);   // metres, pre-frame
-    const QVector3D origin = sum / float(fids.size());
-    props->setGroupFrame(gid, origin, 0.0f);
-    props->setGroupHasFrame(gid, true);
-
-    // Membership + per-member local offset (rotation 0 → local = world - origin).
-    // Capture world BEFORE joining the frame group, else fixtureRigPosition would
-    // already return the (as-yet-unset) derived position.
-    foreach (quint32 fid, fids)
-    {
-        const QVector3D world = props->fixtureRigPosition(fid);
-        props->setFixtureGroup(fid, gid);
-        FixtureRigProps rp = props->fixtureRigProps(fid);
-        rp.groupLocal = props->worldToGroupLocal(gid, world);
-        props->setFixtureRigProps(fid, rp);
-    }
-
-    setGroupSubtreeLayer(gid, props->activeLayerId());
-    foreach (quint32 fid, fids)
-        updateFixture(fid);
-    m_doc->setModified();
-    emit mapStructureChanged();
-    return gid;
-}
-
 void MonitorGraphicsView::stampStudioTemplate()
 {
     QList<quint32> fids;
@@ -2626,8 +2578,8 @@ void MonitorGraphicsView::openStudioGroupForGroup(quint32 groupId)
     if (groupId == 0 || !props->hasGroup(groupId))
         return;
 
-    // Turn an existing plain group (e.g. "US-1") into a studio group in place.
-    // A group that is already a studio group is opened as-is.
+    // Give a group arranged here for the first time (e.g. "US-1") a local
+    // frame. One that has it is opened as it is.
     if (!props->group(groupId).hasFrame)
     {
         const MonitorProperties::MonitorGroup g0 = props->group(groupId);
@@ -2671,6 +2623,9 @@ void MonitorGraphicsView::openStudioGroupForGroup(quint32 groupId)
 
         foreach (quint32 fid, members)
         {
+            // In a group inside this one that has its own frame: placed there.
+            if (props->fixtureFrameGroup(fid) != groupId)
+                continue;
             FixtureRigProps rp = props->fixtureRigProps(fid);
             // Migrate a platform mount into the frame: the world position was
             // captured pre-frame, so convert it to a local offset and retire the
@@ -11281,19 +11236,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     });
     heightAct->setObjectName(QStringLiteral("plotSetMountingHeight"));
 
-    // Grouping.
     menu->addSeparator();
-    const quint32 frameGid = props->fixtureFrameGroup(fid);
-    if (frameGid != 0)
-        menu->addAction(tr("Edit Studio Group…"), this, [this, frameGid]() {
-            openStudioGroupEditor(frameGid);
-        });
-    if (selectedFixtureCount() >= 2)
-        menu->addAction(tr("Create Studio Group from Selection"), this, [this]() {
-            const quint32 ng = createStudioGroupFromSelection();
-            if (ng != 0)
-                openStudioGroupEditor(ng);
-        });
     plotSetup->addAction(tr("Stamp Studio Component…"), this, [this, fid]() {
         if (selectedFixtureCount() == 0)
             selectMapItem(QStringLiteral("fixture"), fid);

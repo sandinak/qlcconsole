@@ -616,6 +616,10 @@ public:
     quint32 fixtureLayer(quint32 fid) const;
 
     /** Get/Set the 2D-map group of a whole Fixture (base item; 0 = ungrouped). */
+    /** File @a fid in Stage Group @a groupId (0: none). It stays where it
+     *  is on the stage, whether or not either group has been arranged in the
+     *  Studio (MonitorGroup::hasFrame). The same for setGroupParent() and
+     *  removeGroup(). */
     void setFixtureGroup(quint32 fid, quint32 groupId);
     quint32 fixtureGroup(quint32 fid) const;
 
@@ -1537,6 +1541,14 @@ public:
 
 private:
     QMap<quint32, FixtureRigProps> m_rigProps;
+
+    /** Fixture -> the arranged group placing it, and where it is (metres). */
+    typedef QMap<quint32, QPair<quint32, QVector3D> > Placed;
+    /** Every fixture filed in @a gid, at any level. */
+    QList<quint32> fixturesUnder(quint32 gid) const;
+    Placed placedIn(const QList<quint32> &fids) const;
+    /** Those placed by another group now stay where @a before says. */
+    void keepPlaces(const Placed &before);
     QHash<quint32, RigCalibration> m_calibrationBase;
     QHash<quint32, int> m_showTurn;
 

@@ -3275,7 +3275,7 @@ void Monitor_Test::mountOnABoomOrATowerTakesTheWholeSelection()
 
 /* "when I select several fixtures and edit fixture properties .. should
    apply to all of them": a real double-click on one of two selected fixtures
-   in a studio group (the case that opened just the one) edits both. */
+   in a Stage Group (the case that opened just the one) edits both. */
 void Monitor_Test::aDoubleClickEditsTheWholeSelection()
 {
     DropRig rig;
@@ -3300,7 +3300,12 @@ void Monitor_Test::aDoubleClickEditsTheWholeSelection()
     rig.gv->scene()->clearSelection();
     rig.item->setSelected(true);
     second->setSelected(true);
-    QVERIFY(rig.gv->createStudioGroupFromSelection() != 0);
+    const quint32 band = rig.gv->newGroupFrom({ { QStringLiteral("fixture"), rig.fxi->id() },
+                                                { QStringLiteral("fixture"), other->id() } }, QStringLiteral("Band"));
+    QVERIFY(band != 0);
+    // Arranged in the Studio, without its window.
+    QObject::disconnect(rig.gv, &MonitorGraphicsView::studioGroupEditRequested, nullptr, nullptr);
+    rig.gv->openStudioGroupForGroup(band);
     rig.item->setSelected(true);
     second->setSelected(true);
 

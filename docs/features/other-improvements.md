@@ -238,26 +238,27 @@ visually-similar folder kinds.
   other); on a fixture, every fixture of the same model and mode. Selecting
   plot items also selects their rows here.
 
-## Studio groups (Fixture Studio)
+## Edit a Stage Group in the Studio
 
-A richer relative of the plain spatial group described in
-[Lighting Studio](lighting-studio.md): a group can additionally carry an
-origin and rotation, promoting it to an editable rigid body whose members
-are positioned in **group-local** coordinates rather than raw world
-coordinates. Built for cases like a run of steps, each with a front face and
-a top, composed into "all step fronts" / "all step tops" sub-groupings.
+A [Stage Group](lighting-studio.md#grouping-stage-features) of lights can be
+arranged and turned as one piece: right-click it in Plot layers ▸ **Edit in
+Studio…**, or a light in it on the plot ▸ **Group ▸ Edit “Pod” in Studio…**.
+Built for cases like a run of steps, each with lights on its front and its
+top. The first time, the group is given a middle and an angle of its own;
+nothing moves.
 
-- A dedicated **3-plane editor** (Top/Front/Side) draws a frame's members as
-  draggable bars, with per-face distribute/put-on-face actions and reference
-  geometry (a platform's footprint, or a truss line) drawn in.
-- A group can bind to a plain [Fixture Manager](fixture-manager.md) group
-  two ways: **Seed** (lay members out from the group's cell layout) or
-  **Adopt** (read their current studio position back into cells).
-- **Save an arrangement as a template**, browsable in a component library,
-  and "stamp" it onto a new selection elsewhere.
+- **Top, Front and Side** views draw its lights as bars to drag, with
+  distribute and put-on-face buttons and what they stand on (a platform's
+  outline, or a truss's line) drawn in. Turn the group and its lights turn
+  with it.
+- **Lights joining or leaving stay where they are.** So do they all when the
+  group is dissolved or filed in another.
+- It can take its places from a [fixture group](fixture-manager.md)'s grid
+  (**Seed**), or fill that grid from where its lights are (**Adopt**).
+- **Save an arrangement as a component** and stamp it onto other lights.
 
-Reachable from the Plot layers tree (double-click a group node) or the plot
-(right-click a set of fixtures → "Create Studio Group").
+Shows from before 0.7 called these *Studio Groups*. They open as Stage
+Groups, with every light where it was, and an older version still opens them.
 
 ## DMX &amp; power overlay lenses
 

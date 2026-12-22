@@ -717,15 +717,41 @@ cells. It offers:
   in one of the groups isn't added twice). It's what **Add to Group** does
   into an empty group. Untick it to lay every fixture out afresh instead.
 - **Fixtures placed in the Lighting Studio**: laid out from where they
-  really stand — **From the front** (as the audience sees it — step fronts
-  become one picture), **From above** (the plan) or **Automatic**, with
-  **"Close up the gaps"** (on by default: each keeps its place relative to
-  the others, empty rows and columns dropped; off is the rig to scale).
+  really stand, the way **Effects run across** says ([below](#effects-run-across)),
+  with **"Close up the gaps"** (on by default: each keeps its place relative
+  to the others, empty rows and columns dropped; off is the rig to scale).
 - **Otherwise**: the heads fill a **Grid** row by row, the fixtures in
   their order on the 2D plot (top row first, left to right; ones not on
   the plot after, as picked). The grid is suggested from the plot (a row
   of fixtures per band of the plot), else a near-square of the head
   count; change it there, or resize the group later.
+
+#### Effects run across
+
+One setting on a fixture group says which way a chase, a wave or a matrix
+goes over its lights. It is under the group's grid in the Fixture Manager,
+and in this window:
+
+| Effects run across | What an effect follows |
+|---|---|
+| **The stage, from the front** | where the lights are, as the audience sees them: left to right, and up |
+| **The stage, from above** | where they are on the plan: left to right, and upstage |
+| **This group's own grid** | the rows and columns you lay out here, wherever the lights are |
+
+With either stage choice, effects keep up when a light moves on the plot. A
+new group starts with the front or the plan, whichever its lights spread
+over; a group from an earlier show keeps its own grid. A group made from an
+older set, or from a cue layer of several groups, also shows **The stage, as
+they ran before**: its effects look as they did. Pick another and that one
+goes away.
+
+#### Changing a group that cues use
+
+**Taking lights out asks first** and names the cues: *This changes the lights
+in 2 cues: Main · 1 Opener, Main · 2 Blues.* **Adding lights goes ahead and says so** at
+the bottom of the window: *“Par 9” added to “SL”. It is in 12 cues, they
+change too*, with **Undo**. Cues that use a group which keeps up with this
+one are counted too. A group no cue uses changes without a word.
 
 **What a head type is.** Fixture definitions don't name their heads'
 types, so it is read from each head's channels: its colours ("RGB",
@@ -881,7 +907,7 @@ A place is counted once, however many times it names the group:
   control on it.
 - **Focus calls**: each call that names it.
 - **In groups**: each group that holds it as a sub-group.
-- **Studio groups**: a studio group bound to it (Lay Out from the Stage).
+- **Stage Groups**: a Stage Group bound to it in the Studio (Seed or Adopt).
 
 Hover the count for the list, by kind, with the first ten places and "and N
 more"; **double-click the count** for the whole list in a small window. The

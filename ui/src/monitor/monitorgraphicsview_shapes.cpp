@@ -570,10 +570,9 @@ QList<quint32> MonitorGraphicsView::groupsToAddTo(const QList<QPair<QString, qui
     QList<MonitorProperties::MonitorGroup> found;
     foreach (const MonitorProperties::MonitorGroup &g, props->groups())
     {
-        /* A plain group the user made: not a structure's own (it stands for
-           the truss), not a studio frame (its members are placed in it), not
-           a built assembly or anything inside one. */
-        if (g.layerId != layer || !g.anchorKind.isEmpty() || g.hasFrame || g.assembly
+        /* A group the user made: not a structure's own (it stands for the
+           truss), not a built assembly or anything inside one. */
+        if (g.layerId != layer || !g.anchorKind.isEmpty() || g.assembly
             || props->assemblyOf(g.id) != 0)
             continue;
         found << g;
@@ -1009,6 +1008,15 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
         QSet<quint32> from;
         for (const auto &o : inGroup)
             from << filedGroupOf(o.first, o.second);
+        if (from.size() == 1)
+        {
+            const quint32 gid = *from.constBegin();
+            QAction *edit = menu->addAction(tr("Edit “%1” in Studio…").arg(props->group(gid).name), this,
+                                            [this, gid]() { openStudioGroupForGroup(gid); });
+            edit->setObjectName(QStringLiteral("plotEditInStudio"));
+            FocusMenu::setAvailable(edit, groupTargetBlocked(gid),
+                                    tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
+        }
         QAction *rem = menu->addAction(from.size() > 1 ? tr("Remove %1 from Their Stage Groups").arg(inGroup.size())
                                                        : tr("Remove from “%1”").arg(props->group(*from.constBegin()).name),
                                        this, [this, inGroup]() { removeFromGroup(inGroup); });

@@ -69,6 +69,7 @@
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
+#include "groupedits.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -3474,12 +3475,14 @@ void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,
     if (target == NULL)
         return;
 
+    const GroupEdits::Adding adding(m_doc, target->id());
     // Silence the per-head changed() storm; one refresh happens at the end.
     target->blockSignals(true);
     CreateFixtureGroup::appendSelection(m_doc, target, fixtureIds, groupIds);
     target->blockSignals(false);
     target->notifyChanged(); // single refresh
     m_doc->setModified();
+    adding.said();
 }
 
 void FixtureManager::foundContextMenu(QTreeWidgetItem *clicked)
@@ -4276,8 +4279,9 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             if (FixtureGroup *g = m_doc->fixtureGroup(gid))
                 gnames << g->name();
         if (QMessageBox::question(this, tr("Remove Group"),
-                tr("Remove %n group(s) — %1 — keeping every fixture in them?",
-                   "", selGroups.size()).arg(gnames.join(", ")),
+                (tr("Remove %n group(s) — %1 — keeping every fixture in them?",
+                    "", selGroups.size()).arg(gnames.join(", "))
+                 + QStringLiteral("\n\n") + GroupEdits::cuesText(m_doc, selGroups)).trimmed(),
                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
             return;
 

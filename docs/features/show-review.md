@@ -274,7 +274,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   mount, so it follows the deck when the deck moves or grows); a light that
   overhangs an edge with its middle off the deck is told to move clear
   instead. Not flagged: a light clamped to a truss, pipe, tower or hanger,
-  or in a studio group (the structure places it); a light standing on or
+  or in a Stage Group arranged in the Studio (that places it); a light standing on or
   bolted to that deck; a deck with a Clear or Open top (lights go inside
   those on purpose); and a body that only touches or sinks less than 1 in.
   It re-reads a moment after any edit.

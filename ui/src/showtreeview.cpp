@@ -9972,12 +9972,11 @@ bool ShowTreeView::collapseLayer(quint32 cueId, quint32 layerId)
                             "%1 changes in the Lighting Studio.").arg(gs->name);
         CreateGroupsDialog dlg(m_doc, ex.fixtures, ex.groups, name, this);
         dlg.setOneOnly(tr("Make This Layer One Fixture Group"), notes.join(QLatin1Char('\n')));
+        if (ex.groups.count() > 1)
+            dlg.keepEffectsAsTheyRan();
         if (dlg.exec() != QDialog::Accepted || dlg.createdGroups().isEmpty())
             return false;
-        FixtureGroup *grp = dlg.createdGroups().first();
-        if (ex.groups.count() > 1)
-            grp->setPlotView(FixtureGroup::PlotAuto);       // as its effects ran
-        gid = grp->id();
+        gid = dlg.createdGroups().first()->id();
         made = true;
     }
     Target to;

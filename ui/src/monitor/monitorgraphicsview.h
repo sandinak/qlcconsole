@@ -262,20 +262,13 @@ public:
     /** Return all selected MonitorFixtureItems (may be empty). */
     QList<MonitorFixtureItem *> selectedFixtureItems() const;
 
-    /** Fixture Studio (docs/design/FIXTURESTUDIO_DESIGN.md): promote the current fixture
-     *  multi-selection into a studio group — a MonitorGroup carrying a local
-     *  frame whose members' world positions are derived. Returns the new group
-     *  id, or 0 if fewer than two fixtures are selected. */
-    quint32 createStudioGroupFromSelection();
-
     /** Open the modal studio-group editor (frame origin/rotation + member
      *  local offsets) for @p groupId, refreshing the map live. */
     void openStudioGroupEditor(quint32 groupId);
 
-    /** Open @p groupId in the studio editor, first promoting a plain group into
-     *  a studio group (enable its frame, adopting current fixture positions) if
-     *  it is not one yet. This is the Layers-panel entry point — edit an
-     *  existing group (US-1, …) as a studio object directly. */
+    /** Edit Stage Group @p groupId in the Studio: Top, Front and Side
+     *  (docs/design/FIXTURESTUDIO_DESIGN.md). The first time, it is given a
+     *  frame and its lights their places in it, where they stand. */
     void openStudioGroupForGroup(quint32 groupId);
 
     /** Stamp a saved studio template (component) onto the current fixture

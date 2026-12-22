@@ -38,6 +38,11 @@ private slots:
     void cleanup();
 
     void removingAFollowedLightAsksWhere();
+    /** A Fixture Group cues use: taking lights out asks first and names the
+     *  cues, adding goes ahead and says so, with Undo */
+    void editingAGroupSaysWhichCuesChange();
+    /** "Effects run across", set on the group itself */
+    void effectsRunAcrossTheStageOrItsGrid();
     void sectionsLayOutInOrderWithOneSeparatorBetween();
     void theCanonCatchesDrift();
     void titleCase();
