@@ -17,7 +17,7 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 | ⇧⌘N | **New here**: the next thing for where you are. In the Show Tree a production, a cue list, the next cue, a layer or a hit; in Build a scene in the folder, a step or a scene layer in the Workbench, an effect; in Fixtures a group in the folder. **Edit** names it first ([Show Tree](show-tree.md#new-here), [Build](build.md#new-here)). The Virtual Console keeps ⇧⌘N for an animation widget |
 | ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead |
 | ⌥⌘↩ / ⌥⌘⇧↩ | **Sub GO** / **Sub Back**: the next / previous [sub-cue](show-control.md#sub-cues) of the cue playing |
-| ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Shows (labelled Timeline), Virtual Console, **Run** (Simple Desk is not in this view; open it from Window) ([the Run tab](show-tree.md#the-run-tab)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Shows, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
+| ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Shows (labelled Timeline), Virtual Console, **Run** (Simple Desk is not in this view; open it from Window) ([the Run tab](show-tree.md#the-run-tab)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Timeline, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
 | Space (in the Run tab) | **GO** for the list the Run tab plays |
 | A key learned as a trigger | Fires its hit, cue, cue list or scene: in Operate, and in Design while armed (the Run tab's list, or selected in the Show Tree); never while you type or edit ([Keys on the computer keyboard](other-improvements.md#keys-on-the-computer-keyboard)) |
 | ⇧⌘M | Lighting Studio |
@@ -193,7 +193,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |
 | **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue |
-| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now (in Operate a double-click only LOADs it; GO plays it) |
 
 ## Connections
 
@@ -247,8 +247,10 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Shift-drag on the time ruler | Set the cycle's A and B, and turn it on |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
-| ⌘E / ⌘A / ⌘D | New sequence / audio / video |
-| ⌘C / ⌘V / Delete | Copy / paste / delete |
+| ⌘E | New sequence (**Edit ▸ New audio** and **New video** have no key: ⌘A is Select all, ⌘D Duplicate) |
+| ⌘D | Duplicate (**Edit ▸ Duplicate**, anywhere on the page): the selected clip again right after itself, else the selected track again as a new track; nothing selected, nothing. One ⌘Z takes it back |
+| ⌘A | Select all: every clip on the timeline (**Edit ▸ Select All**, anywhere on the page; a text field keeps its own) |
+| ⌘C / ⌘V / Delete | Copy (one clip) / paste / delete (every selected clip, one ⌘Z back) |
 | ⌘G | Snap to grid |
 | ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |
 | ⌥-scroll | Zoom in / out about the pointer (Alt-scroll on Windows and Linux); a trackpad pinch does the same |

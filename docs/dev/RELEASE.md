@@ -12,8 +12,9 @@ qlcconsole releases are published to
   (`build-v4`).
 - **Raspberry Pi (arm64)** — a `.deb` built on the Pi 5 by
   `platforms/linux/make-pi-deb.sh --remote rpi5` (recipe and install check in
-  [RASPI.md](RASPI.md)). Built by hand, **not** attached by `make attach` or
-  CI; decided (can change): a .deb, since the Pi's apt carries Qt 6.8.2.
+  [RASPI.md](RASPI.md)). Built by hand (not by CI) and attached with
+  `make attach` beside CI's files, as 0.5.2's was (owner, 2026-12-15);
+  decided (can change): a .deb, since the Pi's apt carries Qt 6.8.2.
 
 The Windows and Linux files are downloaded from the CI run of the release
 commit and attached afterwards with `make attach` (step 5 below).
@@ -69,7 +70,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make check` — `./check-all.sh`, the unit-test gate. `make quick` / `make strict`
   are its partial runs (one leg with the -Werror set; `strict` adds the
   Release leg); on ender, run them through the pool (`--remote`).
-- `make rc HOSTS="dink kronk local"` — a **test build**, not a release:
+- `make rc HOSTS="dink evoms local"` — a **test build**, not a release:
   `platforms/macos/make-rc.sh` checks the tree is committed and holds
   origin/main as GitHub has it now (`tools/gitsync.sh fetch`; `ALLOW_BEHIND=1`
   overrides), builds the app (`package-local.sh` with `NO_DMG=1`; `ARCH=native`
@@ -143,7 +144,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make release` — **public**: a full GitHub release (Stable channel: every
   user is offered it), titled "qlcconsole <VERSION>".
 - `make attach FILES="…"` — **public**: add files (CI's Windows installer
-  and AppImage) to the v<VERSION> release, and their lines to its
+  and AppImage, the Pi .deb) to the v<VERSION> release, and their lines to its
   `SHA256SUMS` (re-uploaded). Asks you to type `attach`.
 
 `make beta` and `make release` run `platforms/macos/publish.sh`:
@@ -223,6 +224,15 @@ Steps:
    idle machine. `make beta` / `make release` refuse to publish without
    `perf=0` for HEAD in `build-perf/guard-result.txt` (`PERF_WAIVE="reason"`
    publishes anyway; say why in the notes). A regression is a release bug.
+   Any quiet pool Mac with its own baseline can answer instead: `make
+   perf-remote HOST=newaudio` runs the same guard there on HEAD and brings
+   back `build-perf/guard-result-newaudio.txt`, which the release accepts
+   (decided 2026-12-20: ender kept the light real-time loads on its
+   efficiency cores at any priority and failed 0.6.0, which was faster
+   than the baseline's commit side by side). Baselines today: ender
+   (`macos-apple-m4-max-10p4e`) and newaudio (`macos-apple-m4-pro-8p4e`),
+   both from 166783e67. A Mac with none: `make perf-record` on the commit
+   in ender's baseline's `# rev:` line, then commit the file with the reason.
    Then `make perf-history-commit` (merges the nightly's rows into
    `docs/perf-data/history.csv` and commits that file; it never pushes) and
    `python3 -I tools/perf/plot.py trends` for the charts
@@ -260,7 +270,7 @@ Steps:
    `release/0.1.0`) to `main`; release from `main`. Push it, so CI builds
    the Windows installer and the AppImage from that commit.
    Test the release commit on our own Macs while the rest goes on: `make rc
-   HOSTS="dink kronk"` (signed, not notarized; the hardware bench runs on it).
+   HOSTS="dink evoms"` (signed, not notarized; the hardware bench runs on it; evoms replaced kronk as the show Mac, 2026-12-15).
    Only the DMG that gets published waits on Apple.
 4. `DRYRUN=1 make beta` (or `make release`) to read the plan and notes,
    then `make beta` / `make release` (above). It runs the gate, builds,
@@ -268,7 +278,8 @@ Steps:
    (`qlcconsole-<VERSION>-universal-<date>-<rev>.dmg`), tags `vX.Y.Z`,
    and publishes the release with the DMG and `SHA256SUMS`, verified by
    downloading them back.
-5. Attach the Windows installer and the Linux AppImage from CI. Wait for
+5. Attach the Windows installer and the Linux AppImage from CI, and the
+   Pi .deb built from the release commit (RASPI.md). Wait for
    the CI run of the release commit to finish (`build-windows` and the
    `build-v4` Linux job green), then:
 
@@ -279,7 +290,8 @@ Steps:
       -p 'qlcconsole-*-win64-setup.exe' -p 'build-v4-AppImage'
    cp dist/ci/qlcconsole-*-win64-setup.exe/*.exe dist/qlcconsole-X.Y.Z-win64-setup.exe
    cp dist/ci/build-v4-AppImage/*.AppImage dist/qlcconsole-X.Y.Z-x86_64.AppImage
-   make attach FILES="dist/qlcconsole-X.Y.Z-win64-setup.exe dist/qlcconsole-X.Y.Z-x86_64.AppImage"
+   cp dist/qlcconsole_X.Y.Z+git*_arm64.deb dist/qlcconsole-X.Y.Z-arm64.deb   # make-pi-deb.sh's output
+   make attach FILES="dist/qlcconsole-X.Y.Z-win64-setup.exe dist/qlcconsole-X.Y.Z-x86_64.AppImage dist/qlcconsole-X.Y.Z-arm64.deb"
    ```
 
    `attach` uploads the files (replacing any of the same name), adds their
@@ -585,6 +597,18 @@ every Mac is busy or down; the Pi never. The conf columns `use`
 are in the file's header. `make pool-status` lists the Macs, the Linux host
 and the Pi with load, free disk and lock. Hosts are always probed by the
 address in the conf, never a `.local` name.
+
+`qlc-gate-aws` is an EC2 instance and costs money while it runs, so it is up
+only when needed (`platforms/macos/gate-ec2.sh`). The conf names its instance
+id; its address is looked up each time, and ssh goes through a house host (ender may
+be out on a VPN; the instance lets in only the house). While it runs it is picked first; when
+it is stopped, a gate starts it only if no other Linux host is free, and takes
+whichever is ready first. Starting needs a valid `aws login` on the Mac; when
+that has expired the gate says so and uses the other hosts. It stops itself
+after 15 minutes without a gate: a systemd timer on the instance, put there
+by `gate-ec2.sh install SPEC`, so no login or awake Mac is needed for that.
+`make pool-status` shows its state and idle minutes; starts are logged in
+`~/gates/aws.log` here, stops in the same file there.
 
 The Pi (`pi`, explicit only): 4 cores, no ccache, and a 29 GB card that runs
 nearly full; a run refuses to start with under 2.5 GB free

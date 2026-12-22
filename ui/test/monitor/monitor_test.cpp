@@ -310,6 +310,26 @@ void Monitor_Test::init()
     QTest::failOnWarning(QRegularExpression(QStringLiteral("No such (slot|signal)")));
 }
 
+/* A Doc a test makes goes with that test. One left alive (parented to this
+   object, so freed only at the very end) made a later test's dialog close as
+   it opened on Windows CI -- doubleClickingANetworkNodeOpensIt "no modal
+   dialog opened" after theRigOverviewDrawsTheUpstageLine, 2026-12-16. So a
+   leak fails the test that left it, and is freed before the next one runs. */
+void Monitor_Test::cleanup()
+{
+    QStringList leaked;
+    foreach (Doc *d, findChildren<Doc *>(Qt::FindDirectChildrenOnly))
+    {
+        if (d == m_doc)
+            continue;
+        leaked << QString::number(quintptr(d), 16);
+        delete d;
+    }
+    // A test that already failed may have returned before its own delete.
+    if (!QTest::currentTestFailed())
+        QVERIFY2(leaked.isEmpty(), qPrintable(QString("the test left %1 Doc(s) alive").arg(leaked.size())));
+}
+
 void Monitor_Test::initTestCase()
 {
     m_doc = new Doc(this);
@@ -2217,6 +2237,64 @@ void Monitor_Test::stageMarksAreDrawnOnThePlotAndTheOverview()
         props->removeTruss(fohOver->id());
     }
     delete doc;
+}
+
+/* The Rig Overview draws the show's upstage line on its floor as the plot
+   does (it was the 0.6.0 known issue "The 3D view does not draw the Upstage
+   line"): from above and at 45 degrees, its words and its pale-green line. */
+void Monitor_Test::theRigOverviewDrawsTheUpstageLine()
+{
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(10, 6, 8));
+    // A deck for the overview to frame (an empty stage frames nothing), the
+    // line across it.
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(1.0f);
+    deck->setOriginY(0.5f);
+    deck->setWidth(8.0f);
+    deck->setDepth(5.0f);
+    deck->setHeight(0.5f);
+    props->setUpstageLineY(2.0f);
+    foreach (StructureStudioView::Plane plane,
+             QList<StructureStudioView::Plane>() << StructureStudioView::Top
+                                                 << StructureStudioView::Angled)
+    {
+        StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+        view.resize(640, 480);
+        view.setPlane(plane);
+        auto shot = [&view]() {
+            QImage img(view.size(), QImage::Format_ARGB32);
+            img.fill(Qt::black);
+            view.render(&img);
+            return img;
+        };
+        const QString where = QString("plane %1").arg(int(plane));
+        props->setStageMarks(MonitorProperties::NoStageMarks);
+        const QImage off = shot();
+        props->setStageMarks(MonitorProperties::UpstageLineFlag);
+        QVERIFY(props->stageMarkShown(MonitorProperties::UpstageLineFlag));
+        const QImage on = shot();
+        QVERIFY2(view.m_stageMarkLabels.contains("Upstage line"),
+                 qPrintable(where + ": " + view.m_stageMarkLabels.join("|")));
+        const int at = int(view.m_stageMarkLabels.indexOf("Upstage line"));
+        QVERIFY2(QRectF(QPointF(0, 0), QSizeF(view.size())).intersects(view.m_stageMarkRects.at(at)),
+                 qPrintable(where + ": its words are off the picture"));
+        int green = 0, changed = 0;
+        for (int y = 0; y < on.height(); ++y)
+            for (int x = 0; x < on.width(); ++x)
+            {
+                const QRgb a = on.pixel(x, y);
+                if (a == off.pixel(x, y))
+                    continue;
+                ++changed;
+                if (qGreen(a) > qRed(a) + 12 && qGreen(a) > qBlue(a) + 12)
+                    ++green;        // the line's pale green
+            }
+        QVERIFY2(green > 30, qPrintable(QString("%1: %2 green pixels of %3 changed").arg(where).arg(green).arg(changed)));
+    }
 }
 
 /*****************************************************************************
@@ -11339,6 +11417,7 @@ void Monitor_Test::theReachOverlayShadesWhereASpotCannotAim()
 void Monitor_Test::onlyTheTargetsTheCueUsesAreDrawn()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     StageTarget *a = props->addStageTarget();
     a->setName("A");
@@ -11426,6 +11505,7 @@ void Monitor_Test::onlyTheTargetsTheCueUsesAreDrawn()
 void Monitor_Test::theFollowSpotIsDrawnOnThePlot()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Fixture *a = makeMover(doc, 14.0, 0, "AT1", QVector3D(1.0f, 1.0f, 4.0f));
     Fixture *b = makeMover(doc, 14.0, 8, "AT2", QVector3D(6.0f, 1.0f, 4.0f));
@@ -25076,6 +25156,90 @@ void Monitor_Test::stepBarsTippedUpstageWashTheTopOfTheCyc()
     QCOMPARE(wash(zmin, zmax).first, 0);
 }
 
+/* "if I try to pan it around it delays by seconds" (evoms, 2026-12-17): lit
+   bars inside clear-topped steps in front of a cyc. Where their light lands
+   on the cloth (washOnScenery(), hundreds of rays per lit stretch against
+   every piece of scenery) was worked out again on every frame of a pan, on
+   the GUI thread. It is in the world, not on the screen: panning and
+   turning the view keep it, and the picture is the one worked out afresh. */
+void Monitor_Test::panningKeepsTheWashOnTheCyc()
+{
+    QScopedPointer<QLCFixtureDef> defOwner(makeWallWasher());
+    QLCFixtureDef *def = defOwner.data();
+    // The Doc outlives the view below and goes before the definition.
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    const QList<Fixture *> bars = washersOnSteps(doc, def);      // tipped 20 upstage
+    MonitorProperties *props = doc->monitorProperties();
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(6.0f);
+    cyc->setOriginY(1.2f);
+    cyc->setWidth(11.0f);
+    cyc->setHeight(6.0f);
+    Scene *scene = new Scene(doc);
+    scene->setName("Steps");
+    QVERIFY(doc->addFunction(scene));
+    for (Fixture *bar : bars)
+        for (int h = 0; h < 16; ++h)
+            scene->setValue(bar->id(), quint32(h * 3 + 2), 255);   // every head blue
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(800, 600);
+    view.m_gpuWanted = false;              // the CPU's picture: exact everywhere
+    view.m_supersample = 1;
+    view.setBeams(true);
+    view.setLiveValues(true);
+    view.setActiveScene(scene->id());
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    QCoreApplication::processEvents();
+    auto frame = [&]() {
+        QImage img(view.size(), QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        view.m_liveDirty = true;
+        view.render(&img);
+        return img;
+    };
+    frame();
+    const int first = view.washesWorkedOut();
+    QVERIFY2(first > 0, "the steps' light never reached the cyc: nothing to keep");
+    QVERIFY(!view.m_washes.isEmpty());
+
+    // A pan, a zoom and a turn: none of them works a wash out again.
+    view.m_originPx += QPointF(60, 35);
+    view.m_zoomed = true;
+    frame();
+    view.zoomAt(QPointF(400, 300), view.m_scale * 1.3);
+    frame();
+    view.setAngledView(view.m_azimuthDeg + 12.0, view.m_elevationDeg + 4.0);
+    const QImage kept = frame();
+    QCOMPARE(view.washesWorkedOut(), first);
+
+    // The same picture as one with everything thrown afresh.
+    StructureStudioView::s_referenceThrows = true;
+    const QImage exact = frame();
+    StructureStudioView::s_referenceThrows = false;
+    int differ = 0;
+    for (int y = 0; y < kept.height(); ++y)
+        for (int x = 0; x < kept.width(); ++x)
+            if (kept.pixel(x, y) != exact.pixel(x, y))
+                ++differ;
+    QVERIFY2(differ == 0, qPrintable(QString("%1 pixels differ from the picture worked out afresh").arg(differ)));
+
+    // The cyc moved: what it catches is worked out again, once.
+    cyc->setOriginY(1.0f);
+    frame();
+    const int moved = view.washesWorkedOut();
+    QVERIFY2(moved > first, "the cyc moved and the kept wash stayed where it was");
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
+
+    // Dark: nothing is kept for bars that are not lit.
+    view.setActiveScene(Function::invalidId());
+    frame();
+    QVERIFY(view.m_washes.isEmpty());
+}
+
 /* "the source appears centred on the matrix, not using the individual LEDs":
    a bar of pixels throws its light from the lit ones -- lit only at one end,
    from that end; lit in two sections, from both, nothing from the dark middle.
@@ -25212,6 +25376,7 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
     QCOMPARE(mode->physical().leds(), 16);
 
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
     Fixture *lantern = new Fixture(doc);
     lantern->setFixtureDefinition(def, mode);
@@ -25318,6 +25483,7 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
 void Monitor_Test::aSockedTrussGlowsWithTheBarsInsideIt()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Truss *t = props->addTruss();
     t->setType(Truss::Horizontal);
@@ -25380,6 +25546,7 @@ void Monitor_Test::aSockedTrussGlowsWithTheBarsInsideIt()
 void Monitor_Test::aTowerWearsItsFacesPlainOrPrinted()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     Tower *tw = props->addTower();
     tw->setOriginX(-0.5f); tw->setOriginY(0.0f);
@@ -25494,6 +25661,7 @@ void Monitor_Test::aTowerWearsItsFacesPlainOrPrinted()
 void Monitor_Test::ledsGlowInTheHaze()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
 
     // A step with a clear top and a strip inside it, firing up.
@@ -26351,6 +26519,7 @@ void Monitor_Test::aLanternHangsOffATowerAndGlowsAllRound()
 void Monitor_Test::hangersAreRiggingCopiedToEveryTower()
 {
     Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     QList<Truss *> towers;
     for (int i = 0; i < 3; ++i)
@@ -30140,6 +30309,72 @@ void Monitor_Test::theStudioDrawsAStageLook()
     rig.fxi->setStageLook(Fixture::AutoLook);
 }
 
+/* The plot on another tab (the Show Tree in front, a pixel cue playing) used
+   to work out every head's colour, level and shutter at each value change,
+   50 times a second: an eighth of the GUI thread on CoupDeGras for a plot
+   nobody saw (2026-12-17). Hidden, it leaves them; shown, each head is
+   what the fixture says now, before the first frame. */
+void Monitor_Test::aHiddenPlotLeavesItsFixturesAlone()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QVERIFY(rig.gv->isVisible());
+    QVERIFY(!rig.item->m_heads.isEmpty());
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+
+    rig.fxi->setChannelValues(QByteArray(1, char(255)));
+    QCOMPARE(level(), 255);                 // shown: it follows
+    rig.fxi->setChannelValues(QByteArray(1, char(100)));
+    QTRY_COMPARE(level(), 100);
+
+    rig.parent.hide();                      // another tab in front
+    QVERIFY(!rig.gv->isVisible());
+    for (int v : { 0, 40, 200, 0 })
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    QCOMPARE(level(), 100);                 // nothing worked out for nobody
+
+    rig.parent.show();                      // back: as it is now
+    QCOMPARE(level(), 0);
+    rig.fxi->setChannelValues(QByteArray(1, char(180)));
+    QTRY_COMPARE(level(), 180);
+}
+
+/* A cue playing sends the plot a fixture's values at every output frame (50
+   a second); painting the plot that often took 73% of the GUI thread on
+   CoupDeGras with a pixel cue up (2026-12-17). The plot takes them at its
+   live pace: the first change after a quiet spell at once, the rest of a
+   burst on the next live frame -- the last of them, not each. */
+void Monitor_Test::aPlayingCueIsDrawnAtThePlotsPace()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+    QTest::qWait(MonitorGraphicsView::kLivePaceMs * 3);   // a quiet spell
+
+    rig.fxi->setChannelValues(QByteArray(1, char(30)));
+    QCOMPARE(level(), 30);                  // the first: at once
+    QElapsedTimer burst;
+    burst.start();
+    for (int v = 31; v <= 60; ++v)          // a burst, as frames come
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    if (burst.elapsed() < MonitorGraphicsView::kLivePaceMs)
+        QCOMPARE(level(), 30);              // the rest wait for the live frame
+    QTRY_COMPARE(level(), 60);              // ...and it shows the last
+    QVERIFY(rig.gv->livePaceMs() >= MonitorGraphicsView::kLivePaceMs);
+}
+
 void Monitor_Test::aLanternIsAPracticalThatGlowsAllRound()
 {
     // Seen from the side: hook, cap, glass, base -- the glass in its middle.
@@ -30733,6 +30968,7 @@ void Monitor_Test::pastingATrussAsksWhatItsFixturesGet()
     {
         // 0: room after the originals; 1: universe 1 full after them; 2: cancel.
         Doc *doc = new Doc(this);
+        auto dropDoc = qScopeGuard([doc]() { delete doc; });
         MonitorProperties *props = doc->monitorProperties();
         Truss *bar = pasteRig(doc, round == 1 ? 510 : 1);
         QVERIFY(bar != nullptr);
@@ -30816,7 +31052,6 @@ void Monitor_Test::pastingATrussAsksWhatItsFixturesGet()
             QCOMPARE(doc->fixtures().size(), fixturesBefore);
             QVERIFY(copies(doc, dupId).isEmpty());
         }
-        delete doc;
     }
 }
 

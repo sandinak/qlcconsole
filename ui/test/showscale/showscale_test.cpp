@@ -676,6 +676,15 @@ void ShowScale_Test::theStudioAndOverviewKeepUp()
 
     QVERIFY(overviewFrames > 0);
     QVERIFY(!plotPaints.ms.empty());
+    /* The plot draws a playing cue at its live pace (MonitorGraphicsView::
+       paceValues()), not at every output frame: painted 50 times a second it
+       took 73% of the GUI thread on CoupDeGras with a pixel cue up
+       (2026-12-17). A count, asserted in every build: 25 frames a second at
+       most, and a frame either side of the window. */
+    const double plotFps = double(plotPaints.ms.size()) / secs;
+    REPORT("  plot %.1f paints a second (live pace %d ms)", plotFps, plot->livePaceMs());
+    QVERIFY2(plotFps <= 1000.0 / MonitorGraphicsView::kLivePaceMs + 2.0,
+             qPrintable(QString("the plot painted %1 times a second while the show played").arg(plotFps)));
     // Operate's cap holds (a frame either side of the window's edges).
     QVERIFY2(fps <= StructureStudioView::operateFrameRate() + 1.0,
              qPrintable(QString("the overview drew %1 fps in Operate").arg(fps)));

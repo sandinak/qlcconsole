@@ -206,14 +206,15 @@ candidate with a load heavier than a real show (170 RGB fixtures per
 universe, a look on each, and chasers, RGB matrices, EFX and cue lists all
 running at once):
 
-| Computer | Runs smoothly | Art-Net out at the full 50 fps |
-|---|---|---|
-| Raspberry Pi 5 | up to about 80 universes | 32 universes |
-| Intel Core i7 laptop (6 cores), Linux | up to about 256 universes | 64 universes |
-| Apple M4 Mac | up to about 768 universes | 128 universes |
+| Computer | Runs smoothly |
+|---|---|
+| Raspberry Pi 5 | up to about 100 universes |
+| Intel Core i7 laptop (6 cores), Linux | up to about 256 universes |
+| Apple M4 Mac | up to about 768 universes |
 
-Size a rig by the smaller of the two columns: the Art-Net column is every
-channel of every universe changing every frame. A typical school or
+Sending the DMX is not what runs out first: an M4 Mac sent 1,024
+universes of Art-Net, every channel changing, at 50 fps (2026-12-18). On
+a heavy show the engine's effects run out of time long before that. A typical school or
 small-venue show, a few hundred fixtures on a handful of universes, uses
 well under one core on any of these; on a Raspberry Pi 5, keep the show
 near that size (a 240-fixture show ran for five hours at about half a
@@ -233,7 +234,7 @@ The measurements, charts and method are on the
 1. **The top bar** — one row. On the left, the open tab's own tools (in Build, the
    programmer strip's Highlight, Flash, Park…); in a narrow window, what
    doesn't fit is under **»**. On the right, the show controls:
-   **Stop All** (the panic button; hold it for **Fade and stop**),
+   **Stop All** (the panic button; its arrow offers **Fade and stop**),
    **Blackout** and **Blind** (icons only, so they fit at 1024 wide: hover
    one for its name and shortcut), and one **mode button** that reads the
    mode you are in, **Design** or **Operate** (green), and switches to the

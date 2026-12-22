@@ -60,9 +60,10 @@
 # --remote auto never parks on one busy host: with nothing free it waits and,
 # every GATE_POOL_POLL seconds, looks at all hosts again and takes the first
 # that frees up ("moved from X to Y (Y freed up)"). Waiting runs queue in
-# ~/gates-queue/ (a ticket per run, <start epoch>-<pid>): only the oldest
-# live ticket may take a freed host, so the run that waited longest wins; a
-# dead run's ticket is ignored. --remote NAME still waits for that host.
+# ~/gates-queue/ (a ticket per run, <start epoch>-<pid>): a freed host goes
+# to the oldest live ticket whose run can use that host, so the run that
+# waited longest wins, and one that waits for a busy host never keeps the
+# others from a free one; a dead run's ticket is ignored. --remote NAME still waits for that host.
 # A host with the conf flag "nice" (someone's own Mac) runs the gate at
 # nice 20, the whole tree.
 #
@@ -97,6 +98,13 @@ if [ -z "${GATE_POOL_SNAP:-}" ] && [ "${GATE_POOL_NOSNAP:-0}" != 1 ]; then
     mkdir -p "$SNAP/platforms/macos" && cp "$SRC"/gate-*.sh "$SRC"/gate-*.conf "$SNAP/platforms/macos/" \
         || { echo >&2 "gate-pool.sh: cannot copy the scripts to $SNAP"; rm -rf "$SNAP"; exit 2; }
     export GATE_POOL_SNAP="$SNAP" GATE_POOL_REPO="$(cd "$SRC/../.." && pwd)"
+    # This Mac stays awake for the whole run, its wait for a host included: the
+    # host's gate keeps only the host awake, and a Mac that sleeps while it
+    # waits starts nothing (ender, 2026-12-18: asleep from 22:42 to 08:30 with
+    # runs queued). -w: it ends with this script, however that ends.
+    if command -v caffeinate >/dev/null 2>&1; then
+        caffeinate -ims -w $$ </dev/null >/dev/null 2>&1 &
+    fi
     # The child handles Ctrl-C itself; this shell only waits and cleans up.
     trap : INT TERM
     bash "$SNAP/platforms/macos/gate-pool.sh" "$@"; rc=$?
@@ -252,13 +260,16 @@ gp_selftest() {
     # Editing the clone mid-run must not break a run: it runs on its copy.
     mkdir -p "$tmp/clone/platforms/macos"
     cp "$HERE"/gate-*.sh "$HERE"/gate-*.conf "$tmp/clone/platforms/macos/"
-    ( unset GATE_POOL_SNAP GATE_POOL_REPO; TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
+    mkdir -p "$tmp/awake"
+    printf '#!/bin/sh\necho "$@" > "%s/awake/args"\n' "$tmp" > "$tmp/awake/caffeinate"; chmod +x "$tmp/awake/caffeinate"
+    ( unset GATE_POOL_SNAP GATE_POOL_REPO; PATH="$tmp/awake:$PATH" TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
     local pp=$! k
     for k in $(seq 50); do grep -q started "$tmp/probe.out" 2>/dev/null && break; sleep 0.2; done
     printf 'echo broken (\n' > "$tmp/clone/platforms/macos/gate-pool.sh"; touch "$tmp/go"
     wait "$pp"
     grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
     grep -q "snap-probe: started from .*/gate-pool-snap.*repo .*/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    grep -qE '^-ims -w [0-9]+$' "$tmp/awake/args" 2>/dev/null && ok "this Mac is kept awake while the run lasts" || no "this Mac is kept awake while the run lasts"
     ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""
@@ -277,7 +288,28 @@ gp_selftest() {
     q_enter "$pb" 3000
     q_my_turn && ok "a dead ticket is skipped" || no "a dead ticket is skipped"
     [ ! -e "$tdead" ] && ok "and removed" || no "and removed"
-    q_leave; kill "$pb" 2>/dev/null; wait "$pb" 2>/dev/null
+    q_leave
+    # runs that can't use the same hosts: oldest "a" (only h1), then b (h1 h2),
+    # then c (h1 h2). h2 goes to b, not c; h1 still to a.
+    sleep 60 & pa=$!; sleep 60 & local pc=$!
+    q_enter "$pa" 1000; ta=$QTICKET; q_accept h1
+    q_enter "$pb" 2000; tb=$QTICKET; q_accept h1 h2
+    q_enter "$pc" 3000; local tc=$QTICKET; q_accept h1 h2
+    turn() { QTICKET=$1; q_my_turn "$2"; }
+    turn "$tb" h2 && ok "a host the oldest run can't use goes to the next that can" || no "a host the oldest run can't use goes to the next that can"
+    turn "$tc" h2 && no "...and not to a newer one" || ok "...and not to a newer one"
+    turn "$ta" h1 && ! turn "$tb" h1 && ok "a host they all can use goes to the oldest" || no "a host they all can use goes to the oldest"
+    turn "$ta" h2 && no "the oldest has no turn for a host it can't use" || ok "the oldest has no turn for a host it can't use"
+    QTICKET=$ta; q_accept h1 h2
+    turn "$ta" h2 && ok "once it can use it, it is first again" || no "once it can use it, it is first again"
+    rm -f "$(q_hosts "$ta")"
+    turn "$tb" h2 && no "an older pool's ticket (no hosts) counts for every host" || ok "an older pool's ticket (no hosts) counts for every host"
+    [ "$(cat "$ta")" = "$pa" ] && ok "a ticket is still a bare pid" || no "a ticket is still a bare pid"
+    QTICKET=$ta; q_accept h1; kill "$pa" 2>/dev/null; wait "$pa" 2>/dev/null
+    turn "$tb" h1 && [ ! -e "$(q_hosts "$ta")" ] && ok "a dead run's hosts go with its ticket" || no "a dead run's hosts go with its ticket"
+    QTICKET=$tc; q_leave; QTICKET=$tb; q_leave; kill "$pc" 2>/dev/null; wait "$pc" 2>/dev/null
+    [ -z "$(ls "$tmp/queue.hosts")" ] && ok "host lists are gone on leave" || no "host lists are gone on leave"
+    kill "$pb" 2>/dev/null; wait "$pb" 2>/dev/null
     [ -z "$(ls "$tmp/queue")" ] && ok "tickets are gone on leave" || no "tickets are gone on leave"
     # the nice flag: nice -n 20 for flagged hosts only
     N=(a b); FLAGS=("bench,nice" "tmux")
@@ -415,9 +447,14 @@ survey() { # <quiet>
 }
 
 # The auto queue: every waiting auto run has a ticket in ~/gates-queue (this
-# Mac), named <start epoch>-<pid>; only the OLDEST live ticket may take a
-# host that freed up, so a run that has waited longer wins over a newer one.
-# A ticket whose pid is dead is stale and ignored (and removed).
+# Mac), named <start epoch>-<pid>. A host that freed up goes to the OLDEST live
+# ticket among the runs that can use it, so a run that has waited longer wins
+# over a newer one for the same host. The hosts a run can use are in
+# ~/gates-queue.hosts/<ticket> (2026-12-18: a run limited to newaudio headed the
+# queue for 88 min while evoms stood free and three runs waited behind it); a
+# ticket without that file -- an older clone's pool -- counts for every host.
+# They are beside the tickets, not in them: an older pool reads a ticket as a
+# bare pid. A ticket whose pid is dead is stale and ignored (and removed).
 QDIR="${GATE_QUEUE:-$HOME/gates-queue}"
 QTICKET=""
 q_enter() { # <pid> [<epoch>]: makes the ticket, sets QTICKET
@@ -425,17 +462,28 @@ q_enter() { # <pid> [<epoch>]: makes the ticket, sets QTICKET
     QTICKET="$QDIR/$(printf '%012d' "${2:-$(date +%s)}")-$1"
     echo "$1" > "$QTICKET"
 }
-q_leave() { [ -z "$QTICKET" ] || rm -f "$QTICKET"; QTICKET=""; return 0; }
-q_oldest() { # the oldest live ticket's path (stale ones removed)
-    local t pid
+q_hosts() { echo "$QDIR.hosts/${1##*/}"; } # <ticket>: the file with its hosts
+q_accept() { # <host>...: the hosts this run can use now
+    local f
+    [ -n "$QTICKET" ] || return 0
+    mkdir -p "$QDIR.hosts" && f=$(q_hosts "$QTICKET") || return 0
+    printf '%s\n' "$@" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+q_leave() { [ -z "$QTICKET" ] || rm -f "$QTICKET" "$(q_hosts "$QTICKET")"; QTICKET=""; return 0; }
+q_oldest() { # [<host>]: the oldest live ticket's path, of the runs that can use that host (stale ones removed)
+    local t pid f
     for t in $(ls "$QDIR" 2>/dev/null | sort); do
         pid=$(cat "$QDIR/$t" 2>/dev/null)
-        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "$QDIR/$t"; return 0; fi
-        rm -f "$QDIR/$t"
+        f=$(q_hosts "$t")
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            [ -z "${1:-}" ] || [ ! -e "$f" ] || grep -qxF -- "$1" "$f" 2>/dev/null || continue
+            echo "$QDIR/$t"; return 0
+        fi
+        rm -f "$QDIR/$t" "$f"
     done
     return 1
 }
-q_my_turn() { [ -n "$QTICKET" ] && [ "$(q_oldest)" = "$QTICKET" ]; }
+q_my_turn() { [ -n "$QTICKET" ] && [ "$(q_oldest "${1:-}")" = "$QTICKET" ]; } # [<host>]
 
 if [ "$SELFTEST" = 1 ]; then gp_selftest; exit $?; fi
 
@@ -560,18 +608,20 @@ if [ "${AUTOWAIT:-0}" = 1 ] && [ -z "$LXT" ]; then
             ALL_LIST=("$LOCAL"); FREE_LIST=("$LOCAL")
         fi
         [ "$FIRST" -ge 0 ] || FIRST=${ALL_LIST[0]}
-        if q_my_turn; then
-            for i in ${FREE_LIST[@]+"${FREE_LIST[@]}"}; do
-                out=$(onlock "$i" <<<"gl_try '$ID' '$SHA' '$(hostname -s)'" 2>/dev/null)
-                if [ "$(printf '%s\n' "$out" | tail -n 1)" = "@@ok" ]; then
-                    printf '%s\n' "$out" | sed -n "s/^note: /gate pool: ${N[i]}: /p"
-                    q_leave; sethost "$i"; break 2
-                fi
-            done
-        fi
+        CAN=(); for i in "${ALL_LIST[@]}"; do CAN+=("${N[i]}"); done
+        q_accept "${CAN[@]}"
+        for i in ${FREE_LIST[@]+"${FREE_LIST[@]}"}; do
+            q_my_turn "${N[i]}" || continue
+            out=$(onlock "$i" <<<"gl_try '$ID' '$SHA' '$(hostname -s)'" 2>/dev/null)
+            if [ "$(printf '%s\n' "$out" | tail -n 1)" = "@@ok" ]; then
+                printf '%s\n' "$out" | sed -n "s/^note: /gate pool: ${N[i]}: /p"
+                q_leave; sethost "$i"; break 2
+            fi
+        done
         if [ "$WAITED" -eq 0 ] || [ $((WAITED % 300)) -lt "$POLL" ]; then
-            mine="my turn"; q_my_turn || mine="queued behind an older run"
-            echo "waiting for the first free host of: $(for i in "${ALL_LIST[@]}"; do printf '%s ' "${N[i]}"; done)(${WAITED}s so far, $mine)"
+            mine=""; for i in "${CAN[@]}"; do q_my_turn "$i" && mine="$mine $i"; done
+            if [ -n "$mine" ]; then mine="my turn for:$mine"; else mine="queued behind an older run"; fi
+            echo "waiting for the first free host of: ${CAN[*]} (${WAITED}s so far, $mine)"
         fi
         sleep "$POLL"
         WAITED=$((WAITED + POLL))

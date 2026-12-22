@@ -90,3 +90,15 @@ QMenu::item:selected {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
+
+/* A disabled item ("Rig and Universes… (apply a venue first)") reads grey:
+   QMenu's color above holds for every state, so without this it looked like
+   any other item. No palette() role is right on both light and dark themes
+   (mid and dark are lighter than a dark theme's text, not dimmer), so
+   AppUtil::getStyleSheet() puts the colour in for @menu-disabled-text@:
+   the palette's disabled text when it reads, else the menu's text moved
+   toward its background until it is 4.5:1 -- dimmer than the enabled text,
+   never under 3:1 (AppUtil::menuDisabledTextColor()). */
+QMenu::item:disabled {
+    color: @menu-disabled-text@;
+}

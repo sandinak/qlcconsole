@@ -9,44 +9,102 @@
 # pictures by file name. WP_CLI (default ~branson/bin/wp-cli.phar) is copied
 # to a temporary file the web user can read, for the run only.
 
-import json, os, re, shutil, subprocess, sys, tempfile
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from html import escape
 
 # The top bar and the footer are ours (the design is tools/site/DESIGN.md):
 # the menus are written here, not the theme's page list, so the bar keeps
 # its order and a new page stays off it until it is added below.
+# Simple at the top, detail deeper (the owner's rule, 2026-12-22): a menu
+# lists a few groups, and a group's third field is its submenu, which flies
+# out beside it (on a phone it unfolds under it). A product or topic goes in
+# a submenu, never straight in a menu. Features follows the order a show
+# gets made: rig, patch, cues, GO.
+_COURSE = "https://sandinak.github.io/qlcconsole/"
+_BOARD = "/features/control-surfaces/"
 NAV = [
-    ("Features", "/features/", [("All features", "/features/"),
-                                 ("Cue lists and GO", "/features/cue-lists/"),
-                                 ("The rig and focus", "/features/the-rig/"),
-                                 ("Running the show", "/features/running-the-show/"),
-                                 ("Patch and connect", "/features/patching/"),
-                                 ("Everything QLC+ 4 does", "/features/qlc-plus/"),
-                                 ("Performance", "/features/performance/"),
-                                 ("Gallery", "/features/gallery/"),
-                                 ("Example shows", "/features/examples/")]),
-    ("Hardware", "/hardware/", [("All hardware", "/hardware/"),
-                                 ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
-                                 ("WLED", "/features/wled/"),
-                                 ("Control surfaces", "/features/control-surfaces/"),
-                                 ("Which board for which job", "/features/which-board/")]),
+    ("Features", "/features/", [
+        ("Plan the rig", "/features/the-rig/", [
+            ("Lighting Studio and Rig Overview", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
+            ("Focus from the stage", "/features/the-rig/#focus-from-the-stage"),
+            ("Venues and touring", "/features/the-rig/#venues-house-rig-and-tour-package")]),
+        ("Patch and connect", "/features/patching/", [
+            ("Connections and show control", "/features/patching/#connections-devices-and-show-control"),
+            ("Patch list and labels", "/features/patching/#the-patch-list-and-labels"),
+            ("WLED and candles", "/features/patching/#wled-and-hand-held-candles"),
+            ("Power management", "/features/power-management/")]),
+        ("Build the show", "/features/cue-lists/", [
+            ("The Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
+            ("Build and the Workbench", "/features/cue-lists/#build-and-the-workbench"),
+            ("Songs on the Timeline", "/features/songs-on-the-timeline/")]),
+        ("Run the show", "/features/running-the-show/", [
+            ("Run and the Cue Runner", "/features/cue-lists/#run-and-the-cue-runner"),
+            ("Safe to run", "/features/running-the-show/#safe-to-run"),
+            ("Spotters and hazards", "/features/spotters-and-hazards/"),
+            ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
+            ("The follow spot", "/features/running-the-show/#the-follow-spot"),
+            ("Performance", "/features/performance/")]),
+        ("From QLC+ 4", "/features/qlc-plus/", [
+            ("Everything QLC+ 4 does", "/features/qlc-plus/"),
+            ("The three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
+        ("See it", "/features/gallery/", [
+            ("Gallery", "/features/gallery/"),
+            ("Example shows", "/features/examples/"),
+            ("Made for your kind of show", "/features/made-for/")]),
+        ("Every feature", "/features/every-feature/")]),
+    ("Hardware", "/hardware/", [
+        ("DMX out", "/hardware/#dmx-out", [
+            ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
+            ("USB DMX interfaces", "/features/usb-dmx/"),
+            ("OLA bridges", "/features/ola/"),
+            ("WLED", "/features/wled/")]),
+        ("Control surfaces", _BOARD, [
+            ("Which board for which job", "/features/which-board/"),
+            ("Behringer X-Touch", _BOARD + "x-touch/"),
+            ("Akai APC40 mkII", _BOARD + "apc40-mkii/"),
+            ("Akai APC64", _BOARD + "apc64/"),
+            ("Akai APC mini mk2", _BOARD + "apc-mini-mk2/"),
+            ("Akai LPD8", _BOARD + "lpd8/"),
+            ("iCON P1-M", _BOARD + "icon-p1-m/"),
+            ("MaizeDMX", _BOARD + "maizedmx/"),
+            ("PMJ Black 1", _BOARD + "pmj-black-1/"),
+            ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
+    ("Learn", "/getting-started/", [
+        ("Getting started", "/getting-started/", [
+            ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
+            ("Coming from Eos", "/getting-started/coming-from-eos/")]),
+        ("The course", "/course/", [
+            ("Level 0: Lighting concepts", _COURSE + "level-0/"),
+            ("Level 1: Basics", _COURSE + "level-1/"),
+            ("Level 2: Intermediate", _COURSE + "level-2/"),
+            ("Level 3: Advanced", _COURSE + "level-3/"),
+            ("Typing the show", _COURSE + "class/2-8/")]),
+        ("For teachers", "/getting-started/teachers/"),
+        ("Web editor", "/edit/")]),
     ("Guide", "/guide/", []),
-    ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
-                                     ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
-                                     ("For teachers", "/getting-started/teachers/"),
-                                     ("The course", "/course/"), ("Web editor", "/edit/")]),
-    ("News", "/about/news/", []),
     ("Support", "/support/", []),
-    ("About", "/about/", []),
+    ("About", "/about/", [("News", "/about/news/"),
+                           ("Privacy", "/about/privacy-policy/")]),
 ]
+
+
+def _items(entries):
+    out = ""
+    for label, href, *sub in entries:
+        # The arrow is a button of its own, so a tap or the keyboard opens
+        # the submenu and the group's name still goes to its page.
+        out += (f'<li class="qh-fly"><a href="{href}">{label}</a>'
+                f'<button type="button" class="qh-more" aria-expanded="false" aria-label="More in {label}">'
+                f'<span aria-hidden="true">▸</span></button><ul>{_items(sub[0])}</ul></li>'
+                if sub else f'<li><a href="{href}">{label}</a></li>')
+    return out
 
 
 def _nav():
     out = []
     for label, href, sub in NAV:
         if sub:
-            items = "".join(f'<li><a href="{h}">{t}</a></li>' for t, h in sub)
-            out.append(f'<li class="qh-sub"><a href="{href}">{label}<span aria-hidden="true"> ▾</span></a><ul>{items}</ul></li>')
+            out.append(f'<li class="qh-sub"><a href="{href}">{label}<span aria-hidden="true"> ▾</span></a><ul>{_items(sub)}</ul></li>')
         else:
             out.append(f'<li><a href="{href}">{label}</a></li>')
     return "".join(out)
@@ -67,6 +125,18 @@ HEADER = ("""<style>
 .qh nav a:hover{background:#2a2d33}
 .qh .qh-sub>ul{display:none;position:absolute;left:0;top:100%;min-width:230px;list-style:none;margin:0;padding:6px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
 .qh .qh-sub:hover>ul,.qh .qh-sub:focus-within>ul{display:block}
+.qh .qh-fly{display:flex;align-items:stretch}
+.qh .qh-fly>a{flex:1}
+.qh .qh-more{background:none;border:0;color:#b4b7bd;font:inherit;padding:0 12px;border-radius:8px;cursor:pointer}
+.qh .qh-more:hover{background:#2a2d33;color:#f1efe9}
+.qh .qh-fly>ul{display:none;list-style:none;margin:0;padding:6px}
+.qh .qh-fly.on>ul{display:block}
+@media(min-width:901px){
+ .qh .qh-fly>ul{position:absolute;left:100%;top:-7px;width:max-content;max-width:290px;min-width:190px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
+ .qh .qh-fly.flip>ul{left:auto;right:100%}
+ .qh .qh-fly.flip>.qh-more span{display:inline-block;transform:rotate(180deg)}
+ .qh .qh-fly.on>a{background:#2a2d33}
+}
 .qh .dl{background:#ff9f2e;color:#1b1206!important;font-weight:800!important;margin-left:8px}
 .qh .dl:hover{background:#ffb257!important}
 .qh .menu{display:none;background:none;border:1px solid #3a3e45;color:#f1efe9;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
@@ -77,6 +147,10 @@ HEADER = ("""<style>
  .qh nav>ul{flex-direction:column;align-items:stretch}
  .qh .qh-sub>ul{display:block;position:static;border:0;box-shadow:none;background:none;padding:0 0 0 14px}
  .qh .qh-sub>a span{display:none}
+ .qh .qh-fly{flex-wrap:wrap}
+ .qh .qh-more{min-width:48px;min-height:44px}
+ .qh .qh-fly.on>.qh-more span{display:inline-block;transform:rotate(90deg)}
+ .qh .qh-fly>ul{flex-basis:100%;margin:0 0 4px 12px;padding:0 0 0 6px;border-left:1px solid #33373e}
  .qh .dl{margin:8px 0 0;text-align:center}
 }
 </style>
@@ -86,7 +160,22 @@ HEADER = ("""<style>
 <nav id="qh-nav" aria-label="Main"><ul>""" + _nav() + """<li><a class="dl" href="/download/">Download</a></li></ul></nav>
 </div></header>
 <script>(function(){var h=document.getElementById("qh");h.classList.add("js");var b=h.querySelector(".menu");
-b.addEventListener("click",function(){var o=h.classList.toggle("open");b.setAttribute("aria-expanded",o)});})();</script>""")
+b.addEventListener("click",function(){var o=h.classList.toggle("open");b.setAttribute("aria-expanded",o)});
+/* The submenus: a mouse opens one by resting on its group; a tap, or Enter
+   on the arrow, opens and closes it; Escape closes it. One open at a time. */
+var F=[].slice.call(h.querySelectorAll(".qh-fly")),wide=matchMedia("(min-width:901px)");
+function set(f,on){f.classList.toggle("on",on);f.querySelector(".qh-more").setAttribute("aria-expanded",on);
+if(on)f.classList.toggle("flip",wide.matches&&f.getBoundingClientRect().right+f.lastElementChild.offsetWidth>document.documentElement.clientWidth);}
+function only(f){F.forEach(function(x){set(x,x===f)});}
+F.forEach(function(f){
+f.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse"&&wide.matches)only(f);});
+f.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse"&&wide.matches)set(f,false);});
+f.querySelector(".qh-more").addEventListener("click",function(e){
+if(e.detail&&e.pointerType==="mouse"&&wide.matches)return;
+if(f.classList.contains("on"))set(f,false);else only(f);});
+f.addEventListener("keydown",function(e){if(e.key==="Escape"&&f.classList.contains("on")){set(f,false);f.querySelector(".qh-more").focus();}});});
+h.addEventListener("focusout",function(e){if(wide.matches&&!h.contains(e.relatedTarget))only(null);});
+})();</script>""")
 
 FOOTER = """<style>
 .qf{background:#16181c;color:#b4b7bd;font-size:15px;line-height:1.5;margin-top:0}
@@ -102,8 +191,8 @@ FOOTER = """<style>
 @media(max-width:700px){.qf .in{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>
 <footer class="qf"><div class="in">
-<div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
-<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li></ul></div>
+<div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/every-feature/">Every feature</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
+<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li><li><a href="/getting-started/coming-from-eos/">Coming from Eos</a></li></ul></div>
 <div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
 <div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">GitHub</a></li></ul></div>
 <p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>
@@ -227,18 +316,38 @@ try:
 
     # --- pictures
     att = {}
+    # A picture is found by its name, and used only if the file the site
+    # holds is the same as ours (sha1): a picture changed under the same
+    # name (a redrawn board) goes up as NAME-<sha1 prefix>, so an old copy
+    # is never shown in its place. The old one stays in the media library.
     for rp in site["images"]:
         name = os.path.splitext(os.path.basename(rp))[0]
-        found = wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
-        if found:
-            aid = found[0]
-        else:
-            tmp = os.path.join(tempfile.mkdtemp(), os.path.basename(rp))
-            shutil.copyfile(os.path.join(D, "img", rp), tmp)
+        local = os.path.join(D, "img", rp)
+        with open(local, "rb") as f:
+            sha = hashlib.sha1(f.read()).hexdigest()
+        aid = None
+        for cand in (name, f"{name}-{sha[:8]}"):
+            # By title too: WordPress gives an attachment a slug of its own when
+            # the name is taken by another kind of post (the footer template part).
+            ids = (wp("post", "list", "--post_type=attachment", f"--name={cand}", "--field=ID").split()
+                   + wp("post", "list", "--post_type=attachment", f"--title={cand}", "--field=ID").split())
+            for i in dict.fromkeys(ids):
+                if wp("eval", f"echo sha1_file(wp_get_original_image_path({int(i)}) ?: get_attached_file({int(i)}));") == sha:
+                    aid = i
+                    break
+            if aid:
+                break
+        if aid is None:
+            taken = (wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
+                     + wp("post", "list", "--post_type=attachment", f"--title={name}", "--field=ID").split())
+            title = f"{name}-{sha[:8]}" if taken else name
+            tmp = os.path.join(tempfile.mkdtemp(), title + os.path.splitext(rp)[1])
+            shutil.copyfile(local, tmp)
             os.chmod(os.path.dirname(tmp), 0o755)
             os.chmod(tmp, 0o644)
-            aid = wp("media", "import", tmp, "--porcelain", f"--title={name}")
+            aid = wp("media", "import", tmp, "--porcelain", f"--title={title}")
             shutil.rmtree(os.path.dirname(tmp))
+            print("picture", title, "(new)" if not taken else "(changed: uploaded under a new name)")
         urls = json.loads(wp("eval", f"echo json_encode([wp_get_attachment_url({int(aid)}), "
                                      f"wp_get_attachment_image_url({int(aid)}, 'large')]);"))
         att[rp] = {"id": int(aid), "url": urls[0], "large": urls[1] or urls[0]}

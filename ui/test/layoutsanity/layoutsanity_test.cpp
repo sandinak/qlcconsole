@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QSignalSpy>
+#include <QEnterEvent>
 #include <QScopeGuard>
 #include <QSettings>
 #include "../common/fixtureeditor.h"
@@ -1918,7 +1920,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
     QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
 }
 
-void LayoutSanity_Test::theRecordPointerReadsAsALink()
+void LayoutSanity_Test::theRecordPointerReadsAsAButton()
 {
     QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
     // A scene of its own with a value in it: something to record.
@@ -1942,24 +1944,24 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
         settle();
     });
     settle();
-    QLabel *pointer = nullptr;
-    for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
+    QToolButton *pointer = nullptr;
+    for (QToolButton *l : m_app->findChildren<QToolButton *>(QStringLiteral("workbenchRecordPointer")))
         if (l->isVisible())
             pointer = l;
-    QVERIFY2(pointer != nullptr, "no Record it as a cue pointer in Build with a scene open");
-    auto underlined = [pointer]() {
-        QTextDocument doc;
-        doc.setHtml(pointer->text());
-        for (QTextBlock::iterator it = doc.begin().begin(); !it.atEnd(); ++it)
-            if (it.fragment().charFormat().isAnchor())
-                return it.fragment().charFormat().fontUnderline();
-        return false;
-    };
-    QVERIFY2(!underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QStringLiteral("record"));
-    QVERIFY2(underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QString());
-    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+    QVERIFY2(pointer != nullptr, "no Record as a Cue button in Build with a scene open");
+    // A button as the one above it (Play / Stop): the same style, the same
+    // height, its words whole.
+    QToolButton *play = pointer->parentWidget()->findChild<QToolButton *>(QStringLiteral("workbenchPlay"));
+    QVERIFY(play != nullptr && play->isVisible());
+    QCOMPARE(pointer->toolButtonStyle(), play->toolButtonStyle());
+    QCOMPARE(pointer->autoRaise(), play->autoRaise());
+    QCOMPARE(pointer->styleSheet(), play->styleSheet());
+    QCOMPARE(pointer->font(), play->font());
+    QCOMPARE(pointer->height(), play->height());
+    QVERIFY(!pointer->text().contains(QLatin1Char('<')));
+    QVERIFY(!pointer->toolTip().isEmpty());
+    QVERIFY(pointer->width() >= pointer->sizeHint().width());
+    QVERIFY(pointer->isEnabled());
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (shots.isEmpty())
@@ -1975,13 +1977,105 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
             QVERIFY(pointer->isVisible());
             const QString size = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
             QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-%3.png").arg(shots, theme, size)));
-            emit pointer->linkHovered(QStringLiteral("record"));
-            settle();
-            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-hover-%3.png").arg(shots, theme, size)));
-            emit pointer->linkHovered(QString());
-            settle();
         }
     }
+}
+
+/* Bench 12-15 M11 and D8: Record as a Cue was a link whose underline stayed
+   on in some themes; it is a button now. What is drawn, in every theme, at
+   rest, with the pointer on it and after it left: words that read on the
+   button (4.5:1), and no row of pixels under them as an underline. */
+namespace
+{
+// The best contrast of any pixel with the commonest colour (the button's own
+// face), and whether a row inside the frame is nearly all in the text colour.
+double drawnText(const QImage &img, bool *underlined)
+{
+    const QRect in = img.rect().adjusted(4, 4, -4, -4);
+    QHash<QRgb, int> seen;
+    for (int y = in.top(); y <= in.bottom(); ++y)
+        for (int x = in.left(); x <= in.right(); ++x)
+            ++seen[img.pixel(x, y)];
+    QRgb face = 0;
+    int most = 0;
+    for (auto it = seen.constBegin(); it != seen.constEnd(); ++it)
+        if (it.value() > most)
+        {
+            most = it.value();
+            face = it.key();
+        }
+    double best = 1.0;
+    for (auto it = seen.constBegin(); it != seen.constEnd(); ++it)
+        best = qMax(best, contrast(it.key(), face));
+    *underlined = false;
+    for (int y = in.top(); y <= in.bottom(); ++y)
+    {
+        int run = 0, longest = 0;
+        for (int x = in.left(); x <= in.right(); ++x)
+        {
+            run = contrast(img.pixel(x, y), face) > best * 0.6 ? run + 1 : 0;
+            longest = qMax(longest, run);
+        }
+        *underlined = *underlined || longest > in.width() / 2;
+    }
+    return best;
+}
+}
+
+void LayoutSanity_Test::theRecordPointerReadsInEveryTheme()
+{
+    QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
+    Doc *doc = m_app->doc();
+    const QList<quint32> fixtures = someFixtures(doc, 1);
+    QVERIFY(!fixtures.isEmpty());
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Layout Record Pointer Themes"));
+    QVERIFY(doc->addFunction(scene));
+    scene->setValue(fixtures.first(), 0, 200);
+    const quint32 sceneId = scene->id();
+    ProgrammingManager::openFunction(sceneId);
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        if (ProgrammingManager *pm = ProgrammingManager::instance())
+            pm->workbench()->clear();
+        doc->deleteFunction(sceneId);
+        doc->resetModified();
+        m_app->setTheme(oldTheme);
+        settle();
+    });
+    QStringList failures, seen;
+    for (const auto &t : App::themeChoices())
+    {
+        m_app->setTheme(t.first);
+        settle();
+        QToolButton *pointer = nullptr;
+        for (QToolButton *b : m_app->findChildren<QToolButton *>(QStringLiteral("workbenchRecordPointer")))
+            if (b->isVisible())
+                pointer = b;
+        if (pointer == nullptr)
+        {
+            failures << t.second + QStringLiteral(": no button shown");
+            continue;
+        }
+        QWidget *away = m_app->statusBar();
+        auto look = [&](const QString &when) {
+            settle();
+            bool underlined = false;
+            const double ratio = drawnText(pointer->grab().toImage(), &underlined);
+            seen << QStringLiteral("%1 %2: %3:1").arg(t.second, when).arg(ratio, 0, 'f', 1);
+            if (ratio < 4.5)
+                failures << seen.last();
+            if (underlined)
+                failures << QStringLiteral("%1 %2: underlined").arg(t.second, when);
+        };
+        QTest::mouseMove(away, away->rect().center());
+        look(QStringLiteral("at rest"));
+        QTest::mouseMove(pointer, pointer->rect().center());
+        look(QStringLiteral("under the pointer"));
+        QTest::mouseMove(away, away->rect().center());
+        look(QStringLiteral("after it left"));
+    }
+    QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QStringLiteral("; ")) + QStringLiteral(" || ") + seen.join(QStringLiteral(" || "))));
 }
 
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
@@ -2352,14 +2446,16 @@ void LayoutSanity_Test::menuButtonsKeepTheirArrowOffTheText()
     // The app's own, in the main bar (an icon at its left: not centred).
     QToolButton *stopAll = m_app->findChild<QToolButton *>(QStringLiteral("showStopAll"));
     QVERIFY(stopAll != nullptr);
-    QVERIFY(stopAll->property("menuArrowRoom").toBool());
+    // A split button (UX review M4): the arrow is a part of its own.
+    QCOMPARE(stopAll->popupMode(), QToolButton::MenuButtonPopup);
     m_app->resize(kSmallestWindow);
     settle();
     QVERIFY2(stopAll->isVisible() && stopAll->width() >= menuArrowNeeds(stopAll) - kTol,
              qPrintable(QStringLiteral("Stop All is %1 wide, needs %2").arg(stopAll->width()).arg(menuArrowNeeds(stopAll))));
     // Icon only (the word is in the tooltip): the arrow sits on the icon's
     // corner, as on any icon button, so there is no text to clear it.
-    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly)
+    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly
+        && stopAll->popupMode() != QToolButton::MenuButtonPopup)
     {
         const QString bad = clearOfArrow(stopAll, false);
         QVERIFY2(bad.isEmpty(), qPrintable(bad));

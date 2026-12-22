@@ -271,12 +271,17 @@ public:
     /** Solo: only the selected layer plays (a cue loaded); else in context. */
     void setSolo(bool solo);
     bool isSolo() const;
-    /** The pointer line to the Show Tree's Record (null label: not built).
+    /** Record as a Cue (null: not built).
      *  Shown only while @a loadedFunction is a look worth recording: a
      *  Scene with levels in it, or any other function, played from
      *  Build -- never a Show Tree cue (the Record is already beside it). */
     bool recordPointerWanted() const;
-    QLabel *recordPointer() const { return m_recordPointer; }
+    QToolButton *recordPointer() const { return m_recordPointer; }
+    /** @a f has something in it to record: a Scene with levels or looks, or
+     *  any other function (the button above, and a scene's right-click). */
+    static bool worthRecording(const Function *f);
+    /** Why no cue can be made that plays @a f (empty: one can). */
+    static QString whyNoCue(const Doc *doc, const Function *f);
     /** The editor pane follows the rows' selection again (after rows were
      *  selected from outside). */
     void refreshEditor() { slotRowsSelectionChanged(); }
@@ -297,7 +302,7 @@ signals:
     void guideRequested();
     /** Send to Show Tree… on a loaded chaser (its header button). */
     void sendToShowTreeRequested(quint32 chaserId);
-    /** The quiet line under Play: "Record it as a cue in the Show Tree ▸". */
+    /** The button under Play: "Record as a Cue". */
     void recordPointerClicked();
     /** Operate: Play Live went on or off (the footer says it). */
     void playLiveChanged(bool live);
@@ -424,7 +429,7 @@ private:
     };
     QList<Back> m_back;
     QString m_returnLabel;
-    QLabel *m_recordPointer = nullptr;   //!< the grey line pointing to the Show Tree's Record
+    QToolButton *m_recordPointer = nullptr;   //!< Record as a Cue
     void updateRecordPointer();
     std::function<void()> m_returnTo;
 

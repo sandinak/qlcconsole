@@ -22,6 +22,7 @@
 
 #include <QGraphicsItem>
 #include <QStaticText>
+#include <QStringList>
 #include <QAbstractGraphicsShapeItem>
 #include <QFont>
 #include <QElapsedTimer>
@@ -34,6 +35,7 @@
 class Doc;
 class MonitorProperties;
 class QWidget;
+class QFontMetrics;
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -266,6 +268,11 @@ public:
     void refreshLabel();
     QString labelAbove() const { return m_labelTextAbove; }
     QString labelBelow() const { return m_labelTextBelow; }
+    /** The words below the icon as drawn: whole words to a line. */
+    QStringList labelLinesBelow() const { return m_labelLinesBelow; }
+    /** @p text (one field to a line) laid out @p width wide: broken only
+     *  between words, a word too long for the width elided. */
+    static QStringList labelLines(const QString &text, const QFontMetrics &fm, int width);
     /** The label's boxes in scene coordinates, for the overlap test. */
     QList<QRectF> labelSceneRects() const;
 
@@ -398,10 +405,30 @@ public:
      *  silhouette (Par/Bar/Generic look the same from every POV). */
     void setElevationView(bool on) { if (m_elevationView != on) { m_elevationView = on; update(); } }
 
+    /** Whether the plot this item is on is on screen. Hidden (another tab,
+     *  the window minimised), a change of the fixture's values only marks
+     *  the item stale: working out each head's colour, level and shutter 50
+     *  times a second for nobody was an eighth of the GUI thread while a
+     *  pixel cue played (CoupDeGras, 2026-12-17). Shown again, a stale item
+     *  catches up at once. MonitorGraphicsView sets it on hide and show. */
+    void setValuesLive(bool live)
+    {
+        m_valuesLive = live;
+        if (live && m_valuesStale)
+            slotUpdateValues();
+    }
+    bool valuesLive() const { return m_valuesLive; }
+    /** A change came while the plot was hidden: not drawn yet */
+    bool valuesStale() const { return m_valuesStale; }
+
 public slots:
     /** Update the fixture values for rendering, passing the
      *  universe array of values */
     void slotUpdateValues();
+    /** The fixture's values changed (Fixture::valuesChanged(), every
+     *  output frame while a cue plays): at the plot's pace
+     *  (MonitorGraphicsView::paceValues()), or not at all while hidden. */
+    void slotValuesChanged();
     void slotStrobeTimer();
 
 protected:
@@ -497,6 +524,7 @@ private:
     QRect m_labelRect;
     QRect m_labelRectAbove;
     QString m_labelTextAbove, m_labelTextBelow;
+    QStringList m_labelLinesBelow;      ///< m_labelTextBelow as drawn
     QStaticText m_labelStaticAbove, m_labelStaticBelow;   ///< laid out once, drawn each frame
 
     /** setViewHint(): the view's scale and turn. */
@@ -523,6 +551,8 @@ private:
     bool m_offRow        = false;
     bool m_showOnlyHeld  = false;
     bool m_editHeld = false;
+    bool m_valuesLive = true;       ///< setValuesLive()
+    bool m_valuesStale = false;
     bool m_parked = false;
 
     /** True if any head has a Pan channel (i.e. a moving head): only these

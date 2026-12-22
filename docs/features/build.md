@@ -238,11 +238,37 @@ holds, **Used in** (the collections, chaser steps and shows that play it),
 **Stop** / **Play**. Something the Show Tree made for its cues is marked so,
 with **Show in Show Tree**; it is changed there, not here.
 
-Under Play, while a look with something in it is loaded, a grey line says
-**Record it as a cue in the Show Tree ▸**. Click it and the Show Tree comes
-up with a cue selected and **Record** ready, so what is on stage becomes a new
-cue after it. It is not shown for an empty scene, and not for a cue (Record
-is beside it in the Show Tree).
+**Record as a Cue** (the button under Play, or right-click a scene in **Build
+▸ Scenes**, the **Functions** tab or the Library) makes a new cue in the Show
+Tree that plays the scene. The Show Tree opens with the new cue selected.
+
+- It goes after the cue selected in the Show Tree, or at the end of the cue list
+  or song section selected there. With none of these selected, it goes at the end
+  of the current production's main cue list. A show with no cue list gets its
+  first one.
+- The cue plays the scene itself, not a copy: change the scene later and the cue
+  follows. It is named after the scene and numbered as **+ Cue** would, and one
+  ⌘Z takes it out.
+- In a tracking list it behaves as any new cue: what tracks in from earlier cues
+  plays with the scene (on the same lights, the two mix), and the scene carries on
+  into the cues after it until a Block cue.
+- Making it doesn't change a running show. In Design the Workbench's preview
+  stops and the Show Tree previews the new cue, unless a cue list is running:
+  that keeps the stage, and **Play** previews the cue. In Operate, what you are
+  playing live goes on.
+- With the Workbench open in the Show Tree, it stays on what it has while you play
+  live or a cue list runs, in Design and in Operate:
+  - On a scene, the new cue is selected beside it. Double-click the cue to open it
+    in the Workbench. That ends Play Live, as clicking any other cue does.
+  - On a cue, that cue stays selected. Click the new one to open it. Recording
+    several in a row puts each straight after the selected cue, so the last one
+    made comes first.
+- In a view with no Show Tree (Classic QLC+) it is greyed.
+
+The button also takes a loaded collection, chaser or effect. It is not shown for
+an empty scene (the menu item is greyed) or for a cue. To freeze what is on
+stage instead, use the Show Tree's
+[Record](show-tree.md#record-and-duplicate).
 
 **Click a row** and the editor pane edits it, at full height:
 
@@ -650,7 +676,8 @@ Build ▸ Palettes, Chaser from Selection, a new scene in that folder, open or
 close everything under it. Under them, the row's own menu, the same as
 everywhere ([right-click menus](fixture-manager.md#right-click-menus)): a
 scene's **Open in Workbench**, **Assign to Control…** (in the Classic QLC+
-view only: elsewhere a control fires a cue, a cue list or a hit), **Used By ▸** (the
+view only: elsewhere a control fires a cue, a cue list or a hit), **Record
+as a Cue**, **Used By ▸** (the
 chasers and collections it is in), **Move to Folder ▸**, **Duplicate**,
 **Rename** and **Delete…**; a palette's **Edit Palette** to **Delete
 Palette…**.

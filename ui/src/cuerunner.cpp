@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QHeaderView>
 #include <QToolButton>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -899,7 +900,18 @@ void CueRunner::makeButtons()
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
     connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);
-    connect(m_stop, &QToolButton::clicked, this, &CueRunner::stop);
+    connect(m_stop, &QToolButton::clicked, this, &CueRunner::stopPressed);
+    // Not a widget: it outlives a rebuild (setSize), so made once.
+    if (m_stopArm == nullptr)
+    {
+        m_stopArm = new QTimer(this);
+        m_stopArm->setSingleShot(true);
+        m_stopArm->setInterval(kStopArmMs);
+        connect(m_stopArm, &QTimer::timeout, this, &CueRunner::disarmStop);
+        connect(m_doc, &Doc::modeChanged, this, &CueRunner::disarmStop);
+    }
+    else
+        m_stopArm->stop();
 }
 
 void CueRunner::makeFollowBox()
@@ -937,11 +949,11 @@ void CueRunner::makeTree()
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->header()->setSectionResizeMode(ColName, QHeaderView::Stretch);
     m_tree->setToolTip(m_size == Full
-        ? tr("Operate: click a cue to pick it; Enter or Load puts it on STANDBY (what GO plays), and so does "
-             "a cue number typed and Enter. Design: a click loads it and shows it. Double-click: jump to it "
-             "now (a sub-cue: its cue first).")
-        : tr("Click a cue: LOAD it (it becomes STANDBY, what GO plays). Double-click: jump to "
-             "it now (a sub-cue: its cue first)."));
+        ? tr("Operate: click a cue to pick it; Enter, Load or a double-click puts it on STANDBY (what GO "
+             "plays), and so does a cue number typed and Enter. Design: a click loads it and shows it, and a "
+             "double-click jumps to it now (a sub-cue: its cue first).")
+        : tr("Click a cue: LOAD it (it becomes STANDBY, what GO plays). Double-click: in Design, jump to "
+             "it now (a sub-cue: its cue first); in Operate, LOAD it too."));
     {
         // Teaching show: the column heads define their words on hover.
         auto heads = [this]() {
@@ -970,6 +982,14 @@ void CueRunner::makeTree()
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
     }
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
+        /* UX review M1: in Operate a double-click (a double-tap, a nervous
+           second click) only puts the cue on STANDBY, as Enter does -- the
+           stage changes on GO, never on a click. Design keeps the jump. */
+        if (m_doc->mode() == Doc::Operate)
+        {
+            loadRow(rowCue(item));
+            return;
+        }
         jump(rowCue(item));
     });
 }
@@ -1685,6 +1705,9 @@ void CueRunner::buildFullLayout()
     // Keyboard GO in the Run tab, as QLab's: Space.
     QShortcut *space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr,
                                      Qt::WidgetWithChildrenShortcut);
+    // One press, one GO: a key held down never repeats it (a held Space
+    // went through the next cue once the double-GO guard let it).
+    space->setAutoRepeat(false);
     connect(space, &QShortcut::activated, this, &CueRunner::go);
 }
 
@@ -2380,6 +2403,40 @@ void CueRunner::stop()
     execute(ShowControl::Stop);
 }
 
+void CueRunner::stopPressed()
+{
+    // Design: one press, as ever (a class practises with it).
+    if (m_doc->mode() != Doc::Operate || m_stop == nullptr)
+    {
+        stop();
+        return;
+    }
+    if (m_stopArm->isActive())
+    {
+        disarmStop();
+        stop();
+        return;
+    }
+    m_stop->setText(tr("Press Again"));
+    m_stop->setToolTip(tr("Press again to stop this list (it waits %1 s)").arg(kStopArmMs / 1000));
+    m_stop->setStyleSheet(QStringLiteral("QToolButton { background: #c62828; color: white; border-radius: 4px; }"));
+    m_stop->setAccessibleName(tr("Press again to stop the list"));
+    m_stopArm->start();
+}
+
+void CueRunner::disarmStop()
+{
+    if (m_stopArm != nullptr)
+        m_stopArm->stop();
+    if (m_stop == nullptr)
+        return;
+    m_stop->setText(tr("Stop"));
+    m_stop->setToolTip(tr("Stop this list (%1 stops everything)")
+                       .arg(App::stopAllShortcut().toString(QKeySequence::NativeText)));
+    m_stop->setStyleSheet(QString());
+    m_stop->setAccessibleName(QString());
+}
+
 void CueRunner::load(const QString &cue)
 {
     if (!cue.isEmpty())
@@ -2572,7 +2629,8 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         // Space is GO in the Run tab, even in the cue box (no cue number has a space).
         if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier)
         {
-            go();
+            if (!key->isAutoRepeat())   // held down: one GO, as the shortcut
+                go();
             return true;
         }
         if (key->key() == Qt::Key_Escape)
@@ -3168,6 +3226,8 @@ void CueRunner::updateStates()
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
     m_stop->setEnabled(running);
+    if (!running && m_stopArm != nullptr && m_stopArm->isActive())
+        disarmStop();       // stopped by another route: nothing left to confirm
 
     int flags = 0;
     if (m_go->isEnabled())
@@ -3294,9 +3354,22 @@ void CueRunner::refreshHitStrip()
                 m_hitHome = new QWidget();
                 m_hitHome->setObjectName(QStringLiteral("crHitHome"));
             }
-            proxy = new VCButton(m_hitHome, m_doc);
-            proxy->hide();
-            proxy->setHit(h);
+            /* A proxy is the strip's, not the show's: a VCButton sets
+               itself up through its setters, each marking the show
+               modified. A GO that armed a new hit left the show unsaved,
+               restarted autosave and, in Design, re-ran the footer's Show
+               Review 2 s later -- 0.6 s of the GUI thread on CoupDeGras as
+               Fire Spread began (2026-12-17). Made quietly, the show stays
+               as it was. */
+            const bool wasModified = m_doc->isModified();
+            {
+                const QSignalBlocker quiet(m_doc);
+                proxy = new VCButton(m_hitHome, m_doc);
+                proxy->hide();
+                proxy->setHit(h);
+                if (!wasModified)
+                    m_doc->resetModified();
+            }
             m_hitProxies.insert(h, proxy);
         }
 
@@ -3309,11 +3382,23 @@ void CueRunner::refreshHitStrip()
         b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
         const QColor col = st->hitColour(h);
         if (col.isValid())
+        {
+            /* UX review M6: off (Design), the hit recedes -- its fill 40% of
+               the way from the page to its colour -- and its name stays black
+               or white on that, never grey on the full colour ("Red Stab"
+               was gray on red, 1:1). */
+            const QColor page = palette().color(QPalette::Window);
+            const qreal k = 0.4;
+            const QColor dim = QColor::fromRgbF(page.redF() + (col.redF() - page.redF()) * k,
+                                                page.greenF() + (col.greenF() - page.greenF()) * k,
+                                                page.blueF() + (col.blueF() - page.blueF()) * k);
+            auto ink = [](const QColor &c) { return qGray(c.rgb()) > 140 ? QStringLiteral("black") : QStringLiteral("white"); };
             b->setStyleSheet(QStringLiteral("QToolButton { background: %1; color: %2; border: 3px solid transparent; "
                                             "border-radius: 4px; padding: 2px 10px; }"
                                             "QToolButton[hitOn=\"true\"] { border-color: palette(highlight); font-weight: bold; }"
-                                            "QToolButton:disabled { color: gray; }")
-                                 .arg(col.name(), qGray(col.rgb()) > 140 ? QStringLiteral("black") : QStringLiteral("white")));
+                                            "QToolButton:disabled { background: %3; color: %4; }")
+                                 .arg(col.name(), ink(col), dim.name(), ink(dim)));
+        }
         else
             b->setStyleSheet(QStringLiteral("QToolButton { background: palette(button); border: 3px solid palette(midlight); "
                                             "border-radius: 4px; padding: 2px 10px; }"

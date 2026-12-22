@@ -247,6 +247,28 @@ private slots:
      *  entries and every item's, Delete Clip last, which takes it off the
      *  timeline; ⌫ on a selected clip does the same; Undo puts it back. */
     void aClipIsDeletedFromItsMenuOrWithTheDeleteKey();
+    /** No Shows action shows a key another action has, nor an edit key
+     *  (⌘D Duplicate, ⌘A Select all, ⌘C, ⌘V, ⌘X, ⌘Z, ⌘F) that isn't its
+     *  verb: New video said ⌘D, New audio ⌘A. */
+    void noShowsActionAdvertisesAnotherActionsKey();
+    /** A real ⌘D with a clip selected duplicates it, on the focused
+     *  timeline and from the Functions list beside it (that opened New
+     *  video's file window): no video, no window; Edit ▸ Duplicate has ⌘D. */
+    void theDuplicateKeyDuplicatesOnTheFocusedTimeline();
+    /** No clip selected and no current track: Edit ▸ Duplicate is greyed
+     *  and a real ⌘D changes nothing and opens nothing. */
+    void duplicateIsDisabledWithNothingSelected();
+    /** A real ⌘A selects every clip on the timeline, on the focused
+     *  timeline and from the Functions list beside it; a text field on the
+     *  page keeps its own Select All; Edit ▸ Select All has ⌘A. */
+    void theSelectAllKeySelectsEveryClip();
+    /** ⌘A then ⌫ on the timeline: one question with the count ("Delete 3
+     *  clips"), every clip off, the tracks kept; one real ⌘Z brings all
+     *  three back. */
+    void deleteTakesEverySelectedClipInOneUndo();
+    /** ⌘A then ⌘C copies nothing and the page says Copy takes one clip
+     *  (3 are selected); with one clip selected ⌘C copies it. */
+    void copyWithSeveralClipsSelectedSaysItTakesOne();
     void droppedVideoLandsOnTheTrack();
     /** Scrolled sideways and down: a drop on the pinned track-header column
      *  is refused, one beside it lands at the time shown, on the row under
@@ -256,7 +278,7 @@ private slots:
     /** The sidebar's right-click menus offer what can act on the row. */
     void sidebarMenusOfferWhatCanAct();
     void everyRightClickOffersTheEditMenusAddActions();
-    void benchNewVideoIsOnAnEmptyTracksMenuAndItsKey();
+    void benchNewVideoIsOnAnEmptyTracksMenu();
     /** The Timeline embedded in Build takes the same drops. */
     void theEmbeddedTimelineTakesTheSameDrops();
     /** UX shots (QLC_SHOT_DIR): the drop ghost, the dropped items and the

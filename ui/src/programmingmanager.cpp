@@ -319,7 +319,8 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
     connect(m_workbench, &Workbench::guideRequested, this, &ProgrammingManager::showProgrammingGuide);
     connect(m_workbench, &Workbench::revealPaletteRequested, this, &ProgrammingManager::revealPalette);
     connect(m_workbench, &Workbench::sendToShowTreeRequested, this, &ProgrammingManager::sendToShowTree);
-    connect(m_workbench, &Workbench::recordPointerClicked, this, &ProgrammingManager::recordInShowTree);
+    connect(m_workbench, &Workbench::recordPointerClicked, this,
+            [this]() { recordAsCue(m_workbench->loadedFunction()); });
     connect(m_workbench, &Workbench::paletteEdited, this, [this](quint32 id) {
         // A name or a value: the lists that show it. An auto-rename re-sorts
         // the tree; the palette is found again after it settles.
@@ -1657,12 +1658,10 @@ bool ProgrammingManager::sendToShowTree(quint32 chaserId)
     return sent;
 }
 
-bool ProgrammingManager::recordInShowTree()
+bool ProgrammingManager::recordAsCue(quint32 functionId)
 {
     ShowTreeView *tree = ShowTreeView::instance();
-    if (tree == nullptr)
-        return false;
-    return tree->readyToRecord();
+    return tree != nullptr && tree->recordAsCue(functionId) != ShowTree::invalidId();
 }
 
 void ProgrammingManager::makeChaserFrom(const QList<quint32> &functionIds, const QString &folder)

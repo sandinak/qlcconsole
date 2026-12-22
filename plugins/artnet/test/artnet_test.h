@@ -163,6 +163,8 @@ private slots:
     void legacyPartialOutputIPs();
     void failedWritesAreReported();
     void socketBound();
+    void theSharedSocketTakesOneWriterAtATime();
+    void aFailedSendKeepsItsOwnErrorText();
 
     /* What the plugin keeps for the show file: only what differs from the
        default, per universe and line; closing a universe drops its own */

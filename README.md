@@ -51,7 +51,7 @@ project**. If you want a general-purpose, cross-platform controller with a
 large community and forum, use [QLC+](https://www.qlcplus.org/) itself.
 QLC+ shows (.qxw) open in qlcconsole, and the **Classic QLC+** view keeps
 QLC+'s own tabs. **Coming from QLC+ 4?** [This page](docs/features/coming-from-qlc4.md)
-says what stays the same, what qlcconsole adds, how to move a show over (and
+says what stays the same, what's new, how to move a show over (and
 back), and where each old workflow lives now.
 
 If you use QLC+ 5 and it works for you, keep using it. QLC+ 4.x is in
@@ -218,8 +218,8 @@ clashing or unrouted.
 <img src="docs/images/views-classic.png" alt="The Classic QLC+ view: QLC+'s toolbars and its tabs Fixtures, Functions, Shows, Virtual Console, Simple Desk and Inputs/Outputs" width="900" />
 
 **View ▸ Workspace** picks the tabs: **qlcconsole** (Connections,
-Fixtures, Lighting Studio, Show Tree, Virtual Console, Simple Desk,
-Run), **Classic QLC+** (QLC+'s tabs, names, order and toolbars, for
+Fixtures, Lighting Studio, Show Tree, Timeline, Virtual Console, Run;
+Simple Desk opens from **Window**), **Classic QLC+** (QLC+'s tabs, names, order and toolbars, for
 someone coming from QLC+), or **Everything**. A view only shows and hides
 tabs; the show is the same. An old QLC+ show opens in Classic QLC+, and
 **File ▸ Upgrade This Show…** gives it a Show Tree.
@@ -230,7 +230,7 @@ tabs; the show is the same. An old QLC+ show opens in Classic QLC+, and
 <img src="docs/images/focus-mode-controller-map.png" alt="The controller map: what each button and stick of an Xbox controller does in the focus tools" width="700" />
 
 An Xbox One or Series, DualShock 4 or DualSense pad (Bluetooth or USB)
-can run the cue list from anywhere in the room. The pad's **Run** role
+can run the cue list from anywhere in the room (macOS and Linux for now). The pad's **Run** role
 follows a few fixed rules, so a pad knocked off a stool moves nothing:
 
 - **Arm** by holding **LB + RB**; hold them again to disarm. No other
@@ -256,13 +256,13 @@ same rules.
 
 ### Control boards: plug in and run
 
-<img src="tools/site/news/images/v0.5.3-board-icon-p1m.png" alt="The iCON P1-M as Connections ▸ Control surfaces draws it: eight faders named for their groups, the touchscreen keys and the transport, each key labelled with its job" width="900" />
+<img src="tools/site/news/images/v0.5.3-board-icon-p1m.png" alt="The iCON P1-M as Control Surfaces draws it: eight faders named for their groups, the touchscreen keys and the transport, each key labelled with its job" width="900" />
 
 Plug in a board the app knows and it **sets itself up**: its profile, its
 lamps, and GO, Back, STOP and the Grand Master on its own keys, with
 **Undo** if you didn't want it. It knows the Akai APC40 mkII, APC64, APC
 mini mk2 and LPD8, the iCON P1-M, the Behringer X-Touch, the PreSonus
-FaderPort 2 and the PMJ Black 1 (the MaizeDMX asks first). **Connections ▸ Control surfaces** draws
+FaderPort 2 and the PMJ Black 1 (the MaizeDMX asks first). **Control ▸ Control Surfaces…** draws
 each board as it looks on the desk, every key labelled with its job: click
 a key to give it another, and **Print Key Labels…** makes labels to cut out
 and stick on. **No stop sits on a key a hand can brush**: a board without a
@@ -337,9 +337,8 @@ release's **Assets**:
 **Platform status.** macOS is the primary platform and the one the show
 is run on. The Windows installer and the Linux AppImage are built by CI
 on every release, and are tested less: Windows is checked on a Windows 10
-machine only. A Raspberry Pi 5 (64-bit Debian) runs it from a `.deb` built
-on the Pi, not yet published as a download; see
-[RASPI.md](docs/dev/RASPI.md).
+machine only. A Raspberry Pi 5 (64-bit Debian) runs it from the `.deb`
+attached to most releases; see [RASPI.md](docs/dev/RASPI.md).
 
 Each release has a `SHA256SUMS` file to check the download against. The
 app checks GitHub for updates and installs them at quit, never during a
@@ -348,8 +347,9 @@ show; schools can turn that off
 course's [install page](docs/course/install.md), which says which release
 the lessons use.
 
-How big a show a computer can run (about 80 universes on a Raspberry Pi 5,
-256 on a Linux i7, 768 on an Apple M4, at a load heavier than a real show)
+How big a show a computer can run (about 100 universes on a Raspberry Pi 5,
+256 on a Linux i7, 768 on an Apple M4, computed by the engine at a test load
+heavier than a real show, before output)
 is measured on the [Performance](docs/performance.md) page.
 
 ## Getting started

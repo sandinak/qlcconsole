@@ -22,6 +22,7 @@
 
 #include <QFrame>
 #include <QList>
+#include <QPointer>
 
 #include "mastertimer.h"
 #include "qlcui_export.h"
@@ -51,6 +52,15 @@ public:
     /** Read the engine's window and redraw (the timer does it; a test too) */
     void refresh();
 
+    /** Stand over @a chip, right edges together, on its screen: kept there
+     *  as the list grows and shrinks (it used to grow from where it was
+     *  first put, with "Measuring…" in it, down and right off the screen) */
+    void setAnchor(QWidget *chip);
+
+    /** The widest a function's name is shown, in pixels: longer ones end
+     *  in "…", whole in the row's tooltip */
+    int nameWidth() const;
+
 signals:
     /** A row was clicked: show this function */
     void jumpTo(quint32 functionId);
@@ -62,7 +72,12 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    /** Over the anchor again, after a change of size */
+    void place();
+    QString rowText(quint32 id, double msPerTick, double share) const;
+
     Doc *m_doc;
+    QPointer<QWidget> m_anchor;
     QTimer *m_timer = nullptr;
     QLabel *m_head = nullptr;
     QVBoxLayout *m_rows = nullptr;

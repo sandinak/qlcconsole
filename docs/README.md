@@ -25,7 +25,9 @@ drift tests, help pictures) are in [`tools/`](../tools/).
 
 [**Strategy**](project/STRATEGY.md) (adopted 2026-10-28) — what qlcconsole
 is and isn't, a home for QLC+ 4 users, the ROI of every candidate, the
-roadmap to 0.5, and the guardrails each change follows.
+roadmap as adopted (0.3.1 to 0.5), and the guardrails each change follows.
+The current roadmap, by release line, is at the top of
+[TODO.md](project/TODO.md).
 
 ## User guide
 
@@ -38,7 +40,7 @@ lists them all.
 |---|---|
 | [Getting started](features/getting-started.md) | Starting the app, show files, the tabs and the three views, importing, the ways a show comes together |
 | [What's new](features/whats-new.md) | The latest changes, release by release |
-| [Coming from QLC+ 4](features/coming-from-qlc4.md) | For QLC+ 4.x users: what stays, what qlcconsole adds, moving shows over and back, old workflows mapped to new |
+| [Coming from QLC+ 4](features/coming-from-qlc4.md) | For QLC+ 4.x users: what stays, what's new, moving shows over and back, old workflows mapped to new |
 | [Show Tree](features/show-tree.md) | Cue lists, cues and layers, tracking, hits, productions, the Run tab and the Cue Runner |
 | [Build](features/build.md) | Palettes, effects, scenes and collections in the Workbench |
 | [Lighting Studio](features/lighting-studio.md) | The plot, structures, mounting, plot layers and locks, stage marks and the apron, Quick focus, the Rig Overview |

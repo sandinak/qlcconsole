@@ -47,12 +47,22 @@ retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HERE"/mu-plugins/*.php "$
 "${SSH[@]}" "chmod -R a+rX /tmp/qlcsite && WP_CLI=\${WP_CLI:-\$HOME/bin/wp-cli.phar} \
     nohup sudo --preserve-env=WP_CLI python3 -u /tmp/qlcsite/load.py /tmp/qlcsite \
     > /tmp/qlcsite/load.log 2>&1 < /dev/null &"
-for _ in $(seq 1 120); do
+# Up to 45 minutes (a publish that uploads many changed pictures took over
+# 10 on 2026-12-18), and never past a loader that is still running: its
+# folder is removed only once it has stopped.
+running() { "${SSH[@]}" 'pgrep -f "load[.]py /tmp/qlcsite" >/dev/null'; }
+for _ in $(seq 1 540); do
     sleep 5
     log="$("${SSH[@]}" 'cat /tmp/qlcsite/load.log')"
     if grep -qE '^DONE$|failed:|Traceback' <<<"$log"; then break; fi
+    running || break
 done
 echo "$log"
+if running; then
+    echo "publish.sh: the loader is still running after 45 minutes; /tmp/qlcsite/load.log on $HOST has the rest" >&2
+    rm -rf "$OUT"
+    exit 1
+fi
 "${SSH[@]}" 'sudo rm -rf /tmp/qlcsite'
 rm -rf "$OUT"
 grep -q '^DONE$' <<<"$log"

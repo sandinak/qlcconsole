@@ -1180,6 +1180,37 @@ private:
         quint32 frame = 0;
     };
     mutable QHash<BeamMeshKey, BeamMesh> m_beamMeshes;
+    /** Where the light out of a box's top lands on the scenery
+     *  (washOnScenery()), kept while the bar, the box and the scene stay
+     *  put: it is in the world, not on the screen, so panning, zooming or
+     *  turning the view only projects it. Worked out afresh it is a few
+     *  hundred rays per lit stretch against every piece of scenery -- a
+     *  second and more a frame on a show with lit steps in front of a cyc
+     *  (evoms, 2026-12-17: "if I try to pan it around it delays by
+     *  seconds"). Let go with the kept landings (throwScene(), m_drapeKey)
+     *  and when not asked for in a frame. */
+    struct WashKey
+    {
+        float v[15];            ///< both ends, the facing, half angle, the opening
+        bool operator==(const WashKey &o) const
+        { return keysEqual(v, o.v); }
+    };
+    friend size_t qHash(const WashKey &k, size_t seed = 0)
+    { return keysHash(k.v, seed); }
+    struct Wash
+    {
+        QVector<QVector<QVector3D> > patches;
+        quint32 frame = 0;
+    };
+    mutable QHash<WashKey, Wash> m_washes;
+    mutable quint64 m_washDrapeKey = 0;   ///< the poses the kept washes landed on
+    mutable quint64 m_washScene = 0;      ///< the scene they landed on
+    mutable int m_washesWorked = 0;       ///< worked out afresh, for the tests
+public:
+    /** How many scenery washes were worked out afresh since the view was
+     *  made (tests: a pan works none out). */
+    int washesWorkedOut() const { return m_washesWorked; }
+private:
     /** A fingerprint of everything a beam can land on as it is shown now:
      *  the decks (where, how big, how high, their blocks), the scenery,
      *  what's hidden. A change, and the kept landings are thrown away. */
@@ -1430,6 +1461,10 @@ private:
     QVector<QVector<QVector3D> > washOnScenery(const QVector3D &a, const QVector3D &b,
                                                const QVector3D &dir, double half,
                                                const FrameBeam &aperture) const;
+    /** washOnScenery() kept from frame to frame (m_washes) */
+    QVector<QVector<QVector3D> > keptWashOnScenery(const QVector3D &a, const QVector3D &b,
+                                                   const QVector3D &dir, double half,
+                                                   const FrameBeam &aperture) const;
     /** @p heads holds one look per physical head; a shorter list reuses its
      *  last entry, so a single look drives every head alike. */
     void drawMoverSolid(QPainter &p, quint32 fid,

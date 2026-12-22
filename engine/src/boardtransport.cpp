@@ -21,6 +21,7 @@
 #include <cmath>
 #include <tuple>
 #include <QDateTime>
+#include <QPointer>
 #include <QTimer>
 
 #include "boardtransport.h"
@@ -71,6 +72,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                that is ready needs no wait). */
             // A Mackie Control board is asked whether it is there (bench R1.10).
             mcuHello(u);
+            /* One held until it speaks (InputOutputMap::isFeedbackHeld(): the
+               X-Touch) is sent everything once it has: no second round. */
+            if (m_doc->inputOutputMap()->isFeedbackHeld(u))
+                return;
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
                 if (isBoard(u))
                 {
@@ -1601,19 +1606,31 @@ bool BoardTransport::speaksMackie(quint32 universe) const
     return isBoard(universe) && layoutOf(universe).mcuTimecode();
 }
 
-void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why)
+void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
-    OutputPatch *fb = iom != nullptr ? iom->feedbackPatch(universe) : nullptr;
-    const bool can = fb != nullptr && fb->plugin() != nullptr && fb->output() != QLCIOPlugin::invalidLine();
-    const bool ok = can && fb->plugin()->sendShowControl(fb->output(), msg, QString(), 0);
-    if (SurfaceSetup *ss = m_doc->surfaceSetup())
-        ss->boardLog()->logSysExOut(universe, msg, ok, can ? why : tr("%1 (no feedback line)").arg(why));
+    if (iom == nullptr)
+        return;
+    QPointer<BoardTransport> self(this);
+    iom->holdOrSend(universe, [self, universe, msg, why]() {
+        if (self.isNull())
+            return;
+        InputOutputMap *map = self->m_doc->inputOutputMap();
+        OutputPatch *fb = map->feedbackPatch(universe);
+        const bool can = fb != nullptr && fb->plugin() != nullptr && fb->output() != QLCIOPlugin::invalidLine();
+        const bool ok = can && fb->plugin()->sendShowControl(fb->output(), msg, QString(), 0);
+        if (SurfaceSetup *ss = self->m_doc->surfaceSetup())
+            ss->boardLog()->logSysExOut(universe, msg, ok, can ? why : tr("%1 (no feedback line)").arg(why));
+    }, urgent);
 }
 
 void BoardTransport::mcuHello(quint32 universe)
 {
     if (!speaksMackie(universe))
+        return;
+    // Its feedback line let go (the port going away): nothing to ask on.
+    OutputPatch *fb = m_doc->inputOutputMap()->feedbackPatch(universe);
+    if (fb == nullptr || fb->plugin() == nullptr || fb->output() == QLCIOPlugin::invalidLine())
         return;
     mcuSysEx(universe, QByteArray::fromHex("F000006614" "00" "F7"),
              tr("Mackie Control device query: is the board there?"));
@@ -1627,7 +1644,10 @@ QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
     const int l2 = uchar(challenge.at(2)), l3 = uchar(challenge.at(3));
     QByteArray r;
     r.append(char(0x7F & (l0 + (l1 ^ 0x0A) - l3)));
-    r.append(char(0x7F & ((l3 < 31 ? (l2 >> l3) : 0) ^ (l0 + l3))));
+    /* The second byte is (l3 >> 4) ^ (l1 + l4) in the Logic Control
+       manual's 1-based names: the third challenge byte shifted by four,
+       not by the fourth byte (bench XT-27: the X-Touch never confirmed). */
+    r.append(char(0x7F & ((l2 >> 4) ^ (l0 + l3))));
     r.append(char(0x7F & ((l3 - (l2 << 2)) ^ (l0 | l1))));
     r.append(char(0x7F & (l1 - l2 + (0xF0 ^ (l3 << 4)))));
     return r;
@@ -1648,7 +1668,7 @@ void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
         const QByteArray challenge = sysEx.mid(kHead.size() + 8, 4);
         note(universe, tr("Mackie Control: the board asks the host to connect: answered"));
         mcuSysEx(universe, kHead + QByteArray(1, char(0x02)) + serial + mcuChallengeResponse(challenge) + QByteArray(1, char(0xF7)),
-                 tr("Mackie Control host connection reply"));
+                 tr("Mackie Control host connection reply"), true);
     }
     else if (what == 0x03)
     {
@@ -1723,13 +1743,7 @@ void BoardTransport::stripNames(quint32 universe)
     OutputPatch *fb = iom != nullptr ? iom->feedbackPatch(universe) : nullptr;
     if (fb == nullptr || fb->plugin() == nullptr || fb->output() == QLCIOPlugin::invalidLine())
         return;
-    const QByteArray top = mcuStripText(names);
-    const bool ok = fb->plugin()->sendShowControl(fb->output(), top, QString(), 0);
-    if (SurfaceSetup *ss = m_doc->surfaceSetup())
-        ss->boardLog()->logSysExOut(universe, top, ok, tr("scribble strip: %1").arg(names.join(QStringLiteral(" | "))));
-    const QByteArray bottom = mcuStripText(lower, 1);
-    const bool ok2 = fb->plugin()->sendShowControl(fb->output(), bottom, QString(), 0);
-    if (SurfaceSetup *ss = m_doc->surfaceSetup())
-        ss->boardLog()->logSysExOut(universe, bottom, ok2, tr("scribble strip, lower line: %1")
-                                                              .arg(lower.join(QStringLiteral(" | "))));
+    mcuSysEx(universe, mcuStripText(names), tr("scribble strip: %1").arg(names.join(QStringLiteral(" | "))));
+    mcuSysEx(universe, mcuStripText(lower, 1),
+             tr("scribble strip, lower line: %1").arg(lower.join(QStringLiteral(" | "))));
 }

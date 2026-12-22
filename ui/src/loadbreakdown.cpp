@@ -20,6 +20,7 @@
 #include <QFontMetrics>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -43,7 +44,15 @@ LoadBreakdown::LoadBreakdown(Doc *doc, QWidget *parent)
     m_rows = new QVBoxLayout;
     m_rows->setSpacing(0);
     lay->addLayout(m_rows);
-    setMinimumWidth(QFontMetrics(font()).horizontalAdvance(QString(46, QLatin1Char('x'))));
+    /* As wide as its head line, not as the longest name (a show's names run
+       long: "08-02.04-Step bars chase, up the stairs (pixels)"). */
+    m_head->setWordWrap(true);
+    /* A row's width: the longest name shown, its numbers at their widest,
+       the button's padding (3px 4px) and the frame's margins (8 a side). */
+    const QFontMetrics fm(font());
+    setFixedWidth(nameWidth() + fm.horizontalAdvance(tr("%1    %2 ms   %3%").arg(QString())
+                                                         .arg(100.0, 0, 'f', 3).arg(100))
+                  + 2 * 4 + 2 * 8 + 2 * frameWidth() + 8);
 
     m_timer = new QTimer(this);
     m_timer->setInterval(500);
@@ -90,6 +99,7 @@ void LoadBreakdown::refresh()
         m_head->setText(tr("No function is running: the engine's load is the outputs and the DMX sources."));
         layout()->activate();
         adjustSize();
+        place();
         return;
     }
     m_head->setText(tr("Heaviest running functions, ms per %1 ms tick (click to open):").arg(int(budget)));
@@ -101,17 +111,14 @@ void LoadBreakdown::refresh()
         QWidget *w = m_rows->itemAt(i)->widget();
         same = w != nullptr && w->property("functionId").toUInt() == costs.at(i).id;
     }
-    auto rowText = [this](const MasterTimer::FunctionCost &c) {
-        const Function *f = m_doc->function(c.id);
-        const QString name = f != nullptr ? f->name() : tr("(function %1)").arg(c.id);
-        return tr("%1    %2 ms   %3%").arg(name).arg(c.msPerTick, 0, 'f', 3).arg(int(c.share * 100.0 + 0.5));
-    };
     if (same)
     {
         for (int i = 0; i < costs.size(); i++)
         {
             QPushButton *row = static_cast<QPushButton *>(m_rows->itemAt(i)->widget());
-            row->setText(rowText(costs.at(i)));
+            row->setText(rowText(costs.at(i).id, costs.at(i).msPerTick, costs.at(i).share));
+            const Function *f = m_doc->function(costs.at(i).id);
+            row->setToolTip(f != nullptr ? f->name() : QString());
             row->setProperty("msPerTick", costs.at(i).msPerTick);
         }
         return;
@@ -120,9 +127,8 @@ void LoadBreakdown::refresh()
     for (const MasterTimer::FunctionCost &c : costs)
     {
         const Function *f = m_doc->function(c.id);
-        const QString name = f != nullptr ? f->name() : tr("(function %1)").arg(c.id);
-        QPushButton *row = new QPushButton(
-            tr("%1    %2 ms   %3%").arg(name).arg(c.msPerTick, 0, 'f', 3).arg(int(c.share * 100.0 + 0.5)), this);
+        QPushButton *row = new QPushButton(rowText(c.id, c.msPerTick, c.share), this);
+        row->setToolTip(f != nullptr ? f->name() : QString());
         row->setObjectName(QStringLiteral("loadRow"));
         row->setProperty("functionId", c.id);
         row->setProperty("msPerTick", c.msPerTick);
@@ -140,4 +146,40 @@ void LoadBreakdown::refresh()
     }
     layout()->activate();
     adjustSize();
+    place();
+}
+
+int LoadBreakdown::nameWidth() const
+{
+    return QFontMetrics(font()).horizontalAdvance(QString(24, QLatin1Char('x')));
+}
+
+QString LoadBreakdown::rowText(quint32 id, double msPerTick, double share) const
+{
+    const Function *f = m_doc->function(id);
+    const QString name = f != nullptr ? f->name() : tr("(function %1)").arg(id);
+    const QString shown = QFontMetrics(font()).elidedText(name, Qt::ElideRight, nameWidth());
+    return tr("%1    %2 ms   %3%").arg(shown).arg(msPerTick, 0, 'f', 3).arg(int(share * 100.0 + 0.5));
+}
+
+void LoadBreakdown::setAnchor(QWidget *chip)
+{
+    m_anchor = chip;
+    place();
+}
+
+void LoadBreakdown::place()
+{
+    if (m_anchor.isNull())
+        return;
+    // Above the chip, right edges together, kept on screen.
+    QPoint at = m_anchor->mapToGlobal(QPoint(m_anchor->width() - width(), -height() - 4));
+    if (const QScreen *sc = m_anchor->screen())
+    {
+        const QRect r = sc->availableGeometry();
+        at.setX(qBound(r.left(), at.x(), qMax(r.left(), r.right() + 1 - width())));
+        at.setY(qBound(r.top(), at.y(), qMax(r.top(), r.bottom() + 1 - height())));
+    }
+    if (pos() != at)
+        move(at);
 }

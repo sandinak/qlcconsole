@@ -331,12 +331,11 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->setContextMenuHook([this](QMenu *m, Track *t, ShowItem *i)
                                    { fillContextMenu(m, t, i); });
     // The edit keys every list has (EditKeys): Cmd+D duplicates the selected
-    // item, else the current track, while the timeline has the focus (Cmd+D
-    // is Add Video anywhere else); F2 renames; Esc clears the selection.
+    // item, else the current track (Edit ▸ Duplicate's key on the rest of the
+    // page); F2 renames; Esc clears the selection.
     {
         EditKeys::Verbs keys;
-        keys.hasSelection = [this]() {
-            return m_showview->selectedItems().isEmpty() == false || m_currentTrack != NULL; };
+        keys.hasSelection = [this]() { return canDuplicate(); };
         keys.duplicate = [this]() { slotDuplicate(); };
         keys.rename = [this]() {
             ShowItem *it = m_showview->getSelectedItem();
@@ -535,17 +534,39 @@ void ShowManager::initActions()
 
     m_addAudioAction = new QAction(QIcon(":/audio.png"),
                                     tr("New &audio"), this);
-    m_addAudioAction->setShortcut(QKeySequence("CTRL+A"));
+    // No key: Cmd/Ctrl+A is Select All.
     connect(m_addAudioAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddAudio()));
 
     m_addVideoAction = new QAction(QIcon(":/video.png"),
                                     tr("New vi&deo"), this);
-    m_addVideoAction->setShortcut(QKeySequence("CTRL+D"));
+    // No key: Cmd/Ctrl+D is Duplicate (below), as in every list.
     connect(m_addVideoAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddVideo()));
 
     /* Edit actions */
+    // Cmd/Ctrl+D: the selected clip again, else the current track
+    // (slotDuplicate(), as the timeline's own EditKeys do).
+    m_duplicateAction = new QAction(QIcon(":/editcopy.png"), tr("D&uplicate"), this);
+    m_duplicateAction->setObjectName(QStringLiteral("editDuplicate"));
+    m_duplicateAction->setShortcut(QKeySequence("CTRL+D"));
+    m_duplicateAction->setToolTip(tr("The selected clip again right after itself, "
+                                     "else the selected track again as a new track"));
+    m_duplicateAction->setEnabled(false);
+    connect(m_duplicateAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotDuplicate()));
+
+    // Cmd/Ctrl+A: every clip on the timeline. Not one of event()'s page
+    // keys: the key goes to the action only when the focused widget leaves
+    // it (a text field keeps its own Select All), and the Functions list
+    // beside the timeline, which selects one row at a time, has none.
+    m_selectAllAction = new QAction(tr("Select &All"), this);
+    m_selectAllAction->setObjectName(QStringLiteral("editSelectAll"));
+    m_selectAllAction->setShortcut(QKeySequence("CTRL+A"));
+    m_selectAllAction->setToolTip(tr("Every clip on the timeline"));
+    connect(m_selectAllAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotSelectAll()));
+
     m_copyAction = new QAction(QIcon(":/editcopy.png"),
                                 tr("&Copy"), this);
     m_copyAction->setShortcut(QKeySequence("CTRL+C"));
@@ -616,7 +637,8 @@ void ShowManager::initActions()
        only in menus, so ⌘D did nothing while no menu was open). Only with
        the focus on the page, so the Show Tree's and the Studio's ⌘D stay
        theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
+                        m_duplicateAction, m_selectAllAction })
     {
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         addAction(a);
@@ -646,6 +668,7 @@ void ShowManager::initActions()
     {
         QShortcut *sc = new QShortcut(key, this);
         sc->setEnabled(false);
+        sc->setAutoRepeat(false);       // a held key is one GO, as the Run tab's
         connect(sc, &QShortcut::activated, this, &ShowManager::rehearseGo);
         m_rehearseGoKeys << sc;
     }
@@ -736,11 +759,14 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_undoAction);
     editButtonMenu->addAction(m_copyAction);
     editButtonMenu->addAction(m_pasteAction);
+    editButtonMenu->addAction(m_duplicateAction);
+    editButtonMenu->addAction(m_selectAllAction);
     editButtonMenu->addAction(m_deleteAction);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_colorAction);
     editButtonMenu->addAction(m_lockAction);
     editButtonMenu->addAction(m_timingsAction);
+    connect(editButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateDuplicateAction);
     m_editButton->setMenu(editButtonMenu);
     m_editAction = m_toolbar->addWidget(m_editButton);
 
@@ -2481,6 +2507,20 @@ void ShowManager::openFunctionEditor(quint32 fid)
         showRightEditor(f);
 }
 
+bool ShowManager::canDuplicate() const
+{
+    if (m_show == NULL)
+        return false;
+    return m_showview->selectedItems().isEmpty() == false
+           || (m_currentTrack != NULL && m_show->tracks().contains(m_currentTrack));
+}
+
+void ShowManager::updateDuplicateAction()
+{
+    if (m_duplicateAction != nullptr)
+        m_duplicateAction->setEnabled(canDuplicate());
+}
+
 void ShowManager::slotDuplicate()
 {
     if (m_show == NULL || refuseWhileLocked())
@@ -2609,8 +2649,32 @@ void ShowManager::moveItemToTrack(ShowItem *item, Track *dest)
     updateMultiTrackView();
 }
 
+void ShowManager::slotSelectAll()
+{
+    if (m_show == NULL)
+        return;
+    const QList<ShowItem *> items = m_showview->getItems();
+    for (ShowItem *item : items)
+        item->setSelected(true);
+    if (items.isEmpty() == false)
+    {
+        m_copyAction->setEnabled(true);
+        m_deleteAction->setEnabled(true);
+    }
+}
+
 void ShowManager::slotCopy()
 {
+    /* The clipboard holds one function, and Paste makes one clip of it:
+       with several clips selected Copy copies none and says so, rather
+       than the first one only. */
+    const int selected = m_showview->selectedItems().count();
+    if (selected > 1)
+    {
+        setStatus(tr("Copy takes one clip: %1 clips are selected. Select one to copy it.")
+                      .arg(selected));
+        return;
+    }
     ShowItem *item = m_showview->getSelectedItem();
     if (item != NULL)
     {
@@ -2800,12 +2864,12 @@ void ShowManager::slotDelete()
     // Gut-check when deleting more than one item.
     if (items.count() > 1)
     {
-        QString msg = tr("Delete %1 items from the timeline?").arg(items.count())
+        QString msg = tr("Delete %1 clips from the timeline?").arg(items.count())
                       + QString("\n");
         foreach (ShowItem *it, items)
             msg += QString("\n • ") + it->functionName();
         msg += QString("\n\n") + tr("(The functions themselves are kept.)");
-        if (QMessageBox::question(this, tr("Delete items"), msg,
+        if (QMessageBox::question(this, tr("Delete clips"), msg,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
     }
@@ -3669,7 +3733,8 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
 QAction *ShowManager::pageKeyAction(const QKeyEvent *ke) const
 {
     const QKeySequence key(QKeyCombination(ke->modifiers() & ~Qt::KeypadModifier, Qt::Key(ke->key())));
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
+                        m_duplicateAction })
         if (a != nullptr && a->isEnabled() && a->shortcut() == key)
             return a;
     return nullptr;
@@ -3686,6 +3751,7 @@ bool ShowManager::event(QEvent *ev)
     if (ev->type() == QEvent::ShortcutOverride || ev->type() == QEvent::KeyPress)
     {
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        updateDuplicateAction();    // the selection now, not at the last menu
         if (QAction *a = pageKeyAction(ke))
         {
             ke->accept();

@@ -144,9 +144,9 @@ private slots:
      *  list in the Show Tree and the sub as a Virtual Console fader. */
     void lessonFromEos();
 
-    /** Lesson 1.5's "Stuck?": Design while cues run asks "Really stop
-     *  them...?" -- No stays LIVE with the stage lit; Yes stops everything
-     *  and goes to Design with the stage dark. */
+    /** Lesson 1.5's "Stuck?": Design while cues run says the stage goes
+     *  dark -- Keep Running stays LIVE with the stage lit; Stop the Show and
+     *  Edit stops everything and goes to Design with the stage dark. */
     void lessonFiveDesignWhileRunningAsksFirst();
 
     /** COURSE_BUILD=1: makes Lessons 1.2-1.5's start and finish files, each

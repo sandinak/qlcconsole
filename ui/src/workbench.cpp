@@ -29,12 +29,14 @@
 #include <QKeyEvent>
 #include <QSplitter>
 #include <QLabel>
+#include <functional>
 #include <QTimer>
 #include <QMenu>
 #include <QMessageBox>
 #include <QDebug>
 
 #include "functioneditorguard.h"
+#include "app.h"
 #include "workbench.h"
 #include "previewkeep.h"
 #include "whyonpanel.h"
@@ -86,6 +88,7 @@
 #include "show.h"
 #include "efx.h"
 #include "doc.h"
+#include "contextmenus.h"
 
 /* A sequence's editor, as the Functions window had it: its steps (the
    chaser editor) over its bound scene's channels (the scene editor); a click
@@ -537,27 +540,20 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
-    // UX-61: a look built here is recorded as a cue in the Show Tree. One
-    // quiet line says so, only while there is something to record: in the
-    // theme's link colour, which reads on its page (a palette(mid) grey did
-    // not, on the dark themes), with no underline until the pointer is on it
-    // -- then underlined, as a link is, with the pointing hand.
-    m_recordPointer = new QLabel(head);
+    // UX-61: a look built here becomes a cue in the Show Tree: a button as
+    // the others in this column (it was a link, until bench D8), with the
+    // same words and the same doing as a scene's right-click menu.
+    m_recordPointer = new QToolButton(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    auto pointerText = [](bool hovered) {
-        return QStringLiteral("<a href=\"record\" style=\"text-decoration: %1;\">%2</a>")
-            .arg(hovered ? QStringLiteral("underline") : QStringLiteral("none"),
-                 tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped());
-    };
-    m_recordPointer->setText(pointerText(false));
-    m_recordPointer->setTextFormat(Qt::RichText);
-    m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
+    m_recordPointer->setText(ContextMenus::recordAsCueText());
+    m_recordPointer->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_recordPointer->hide();
-    connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
-    connect(m_recordPointer, &QLabel::linkHovered, this, [this, pointerText](const QString &link) {
-        m_recordPointer->setText(pointerText(!link.isEmpty()));
+    connect(m_recordPointer, &QToolButton::clicked, this, [this]() {
+        updateRecordPointer();      // the view may have lost its Show Tree since
+        if (m_recordPointer->isEnabled())
+            emit recordPointerClicked();
     });
-    m_headerLayout->addWidget(m_recordPointer);
+    m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
     col->addWidget(head);
 }
@@ -1181,18 +1177,45 @@ bool Workbench::recordPointerWanted() const
 {
     if (m_stack == nullptr || m_stack->playsItself())
         return false;
-    Function *f = m_doc->function(m_stack->rootFunction());
+    return worthRecording(m_doc->function(m_stack->rootFunction()));
+}
+
+QString Workbench::whyNoCue(const Doc *doc, const Function *f)
+{
+    if (!worthRecording(f))
+        return tr("It is empty: there is nothing for a cue to play");
+    if (doc->showTree() != nullptr && doc->showTree()->isGenerated(f->id()))
+        return tr("The Show Tree made this for a cue: it is in one already");
+    // A cue made where nobody can see it, nor undo it, is worse than none.
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (const App *app = qobject_cast<const App *>(w))
+            if (!app->showTreeInView())
+                return tr("The cue would go in the Show Tree, which this view doesn't have: "
+                          "pick one that does in View ▸ Workspace");
+    return QString();
+}
+
+bool Workbench::worthRecording(const Function *f)
+{
     if (f == nullptr)
         return false;
-    if (Scene *scene = qobject_cast<Scene *>(f))
+    if (const Scene *scene = qobject_cast<const Scene *>(f))
         return !scene->values().isEmpty() || !scene->palettes().isEmpty();
     return true;
 }
 
 void Workbench::updateRecordPointer()
 {
-    if (m_recordPointer != nullptr)
-        m_recordPointer->setVisible(recordPointerWanted());
+    if (m_recordPointer == nullptr)
+        return;
+    const bool wanted = recordPointerWanted();
+    if (wanted)
+    {
+        const QString why = whyNoCue(m_doc, m_doc->function(m_stack->rootFunction()));
+        m_recordPointer->setEnabled(why.isEmpty());
+        m_recordPointer->setToolTip(why.isEmpty() ? ContextMenus::recordAsCueTip() : why);
+    }
+    m_recordPointer->setVisible(wanted);
 }
 
 namespace

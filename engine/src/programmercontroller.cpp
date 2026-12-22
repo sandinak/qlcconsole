@@ -112,8 +112,22 @@ ProgrammerController::ProgrammerController(Doc *doc)
         if (m_followMover->sceneId() == id)
             m_followMover->follow(UINT_MAX, UINT_MAX);
     });
+    /* A new show: where the last one's beam was left, and which of its
+       subjects a follow was holding or gliding back, are that show's. Kept,
+       the new show's first follow-spot cue (Hold Last Position) put its
+       subject where the old show's beam had been, and a glide or restore
+       moved whichever new target took the old one's id. */
     connect(m_doc, &Doc::clearing, this, [this]() {
         m_followMover->follow(UINT_MAX, UINT_MAX);
+        m_beamHeldValid = false;
+        m_aimRestoreValid = false;
+        m_glide.active = false;
+        m_liveFollowSceneId = Function::invalidId();
+        m_liveFollowPalette = UINT_MAX;
+        m_liveFollowTarget = UINT_MAX;
+        m_liveFollowScanResult = Function::invalidId();
+        m_liveFollowScanTicks = 0;
+        m_stageAimValid = false;
     });
     // The mark set auto-releases fixtures on reveal; surface that to the monitor.
     connect(m_markEffect, &MarkEffect::fixtureRevealed,
