@@ -17,6 +17,10 @@ endif()
 # The release for Finder's "Version", the commit count as the build number.
 # BSD sed: -i takes a (here empty) suffix, or it leaves an Info.plist-e behind.
 install(CODE "execute_process(COMMAND sed -i \"\" -e \"s/__QLC_VERSION__/${QLCCONSOLE_VERSION}/g\" -e \"s/__QLC_BUILD__/${QLCCONSOLE_REV}/g\" ${INSTALLROOT}/Info.plist)")
+# A bench build (-DQLC_BENCH_SUFFIX: docs/dev/BENCH_APP.md): its own bundle id and name.
+if(QLC_BENCH_SUFFIX)
+    install(CODE "execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/bench-plist.sh \"${INSTALLROOT}/Info.plist\" \"${QLC_BUNDLE_ID}\" \"${QLC_BUNDLE_NAME}\" COMMAND_ERROR_IS_FATAL ANY)")
+endif()
 
 set(APPLE_CODESIGN_ENTITLEMENTS "qlcconsole.entitlements")
 

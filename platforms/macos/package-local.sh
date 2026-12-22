@@ -37,12 +37,27 @@
 # and the plugins' libraries built universal by universal-deps.sh
 # (UNIDEPS, default ~/unideps). UNIVERSAL=0 is the old Homebrew build: this
 # Mac's arch only.
+#
+# BENCH_SUFFIX=xtbench BENCH_NAME="X-Touch bench" builds a bench app instead
+# (docs/dev/BENCH_APP.md): ~/qlcconsole X-Touch bench.app, with its own
+# settings, user folder, bundle id and name, in its own build dir; it never
+# touches ~/qlcconsole.app. install-bench-app.sh puts it beside the real app.
 set -euo pipefail
 
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The checkout this script is in (a worktree builds itself, not the main tree).
 REPO="${REPO:-$(cd "$SCRIPTDIR/../.." && pwd)}"
 APP="$HOME/qlcconsole.app"
+BENCH_SUFFIX="${BENCH_SUFFIX:-}"
+# Said every time: a build dir keeps its cache, and a normal app is never built as a bench one.
+BENCH_ARGS=(-DQLC_BENCH_SUFFIX= -DQLC_BENCH_NAME=)
+if [ -n "$BENCH_SUFFIX" ]; then
+  case "$BENCH_SUFFIX" in *[!a-z0-9]*) echo "ERROR: BENCH_SUFFIX: lower-case letters and digits only"; exit 1 ;; esac
+  BENCH_NAME="${BENCH_NAME:-$BENCH_SUFFIX bench}"
+  APP="$HOME/qlcconsole $BENCH_NAME.app"
+  BENCH_ARGS=(-DQLC_BENCH_SUFFIX="$BENCH_SUFFIX" -DQLC_BENCH_NAME="$BENCH_NAME")
+  NO_DMG=1
+fi
 UNIVERSAL="${UNIVERSAL:-1}"
 UNIDEPS="${UNIDEPS:-$HOME/unideps}"
 QLC_ARCH="${QLC_ARCH:-}"
@@ -91,6 +106,26 @@ if [ -n "${BUILD_DIR:-}" ]; then BUILD="$BUILD_DIR"
 elif [ -d /Volumes/Ext ] && [ -w /Volumes/Ext ] && mkdir -p /Volumes/Ext/build 2>/dev/null; then
   BUILD="/Volumes/Ext/build/$(basename "$REPO")-${BUILD_NAME#build-}"
 else BUILD="$REPO/$BUILD_NAME"; fi
+# A bench build has a build dir of its own, and a source tree of its own:
+# CMake writes engine/src/qlcconfig.h into the SOURCE tree, so a bench
+# configure in this checkout would leave its names there for the next normal
+# build of it (which recompiles against the changed header without
+# reconfiguring). The bench builds a detached worktree of HEAD beside the
+# build dir instead; this checkout is never configured by it.
+if [ -n "$BENCH_SUFFIX" ]; then
+  [ -z "${BUILD_DIR:-}" ] && BUILD="$BUILD-$BENCH_SUFFIX"
+  git -C "$REPO" diff --quiet HEAD -- || { echo "ERROR: a bench build is of HEAD: commit or stash first"; exit 1; }
+  HEADREV=$(git -C "$REPO" rev-parse HEAD)
+  SRC="$BUILD-src"
+  if [ -d "$SRC/.git" ] || [ -f "$SRC/.git" ]; then
+    git -C "$SRC" checkout -q --detach "$HEADREV"
+  else
+    git -C "$REPO" worktree add -q --detach "$SRC" "$HEADREV"
+  fi
+  REPO="$SRC"
+  cd "$REPO"
+  echo "  bench build of $(git rev-parse --short HEAD) in $SRC: $APP"
+fi
 
 # ccache for every slice (the compiler sees both -arch flags in one call).
 . "$SCRIPTDIR/ccache-env.sh"
@@ -114,7 +149,7 @@ fi
 step "1/7 Configure (Release, $FLAVOUR, no tests, build dir: $BUILD)"
 cmake -S . -B "$BUILD" "${ARCHFLAGS[@]}" "${LAUNCHER[@]}" \
   -DCMAKE_BUILD_TYPE=Release -DQLC_NO_TESTS=ON \
-  -DQLC_MACOS_BUNDLE="$APP" \
+  -DQLC_MACOS_BUNDLE="$APP" "${BENCH_ARGS[@]}" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0   # what Qt 6.9 itself needs
 
 step "2/7 Build (parallel)"

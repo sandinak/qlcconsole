@@ -10,6 +10,41 @@ add_definitions(-DUNICODE)
 add_definitions(-DQT_DISABLE_DEPRECATED_UP_TO=0x060800)
 
 set(APPNAME "qlcconsole")
+
+# A bench build (docs/dev/BENCH_APP.md): -DQLC_BENCH_SUFFIX=xtbench builds an
+# app that lives beside the real one and shares nothing with it -- its own
+# settings ("qlcconsole-xtbench"), its own user folder (".../qlcconsole-
+# xtbench"), its own bundle id and name ("qlcconsole X-Touch bench.app" with
+# -DQLC_BENCH_NAME="X-Touch bench"), and its name in the title bar. Unset
+# (every normal build), nothing changes.
+set(QLC_BENCH_SUFFIX "" CACHE STRING "A bench build's suffix (empty: a normal build)")
+set(QLC_BENCH_NAME "" CACHE STRING "A bench build's name, shown in its title and app name")
+# The names for a build with SUFFIX and NAME (both empty: a normal build),
+# set in the caller as <PREFIX>_SETTINGS_NAME (QSettings' application name),
+# <PREFIX>_BENCH_NAME, <PREFIX>_BUNDLE_ID, <PREFIX>_BUNDLE_NAME and
+# <PREFIX>_USERDATADIR (USERDIR with the suffix). engine/test/benchnames
+# runs it with a suffix, as this file does without one.
+function(qlc_bench_names PREFIX SUFFIX NAME USERDIR)
+    if(SUFFIX)
+        if(NOT SUFFIX MATCHES "^[a-z0-9]+$")
+            message(FATAL_ERROR "QLC_BENCH_SUFFIX: lower-case letters and digits only (got '${SUFFIX}')")
+        endif()
+        if(NOT NAME)
+            set(NAME "${SUFFIX} bench")
+        endif()
+        set(${PREFIX}_SETTINGS_NAME "${APPNAME}-${SUFFIX}" PARENT_SCOPE)
+        set(${PREFIX}_BENCH_NAME "${NAME}" PARENT_SCOPE)
+        set(${PREFIX}_BUNDLE_ID "com.bransonmatheson.qlcconsole.${SUFFIX}" PARENT_SCOPE)
+        set(${PREFIX}_BUNDLE_NAME "${APPNAME} ${NAME}" PARENT_SCOPE)
+        set(${PREFIX}_USERDATADIR "${USERDIR}-${SUFFIX}" PARENT_SCOPE)
+    else()
+        set(${PREFIX}_SETTINGS_NAME "${APPNAME}" PARENT_SCOPE)
+        set(${PREFIX}_BENCH_NAME "" PARENT_SCOPE)
+        set(${PREFIX}_BUNDLE_ID "com.bransonmatheson.qlcconsole" PARENT_SCOPE)
+        set(${PREFIX}_BUNDLE_NAME "${APPNAME}" PARENT_SCOPE)
+        set(${PREFIX}_USERDATADIR "${USERDIR}" PARENT_SCOPE)
+    endif()
+endfunction()
 set(FXEDNAME "Fixture Definition Editor")
 
 if(ANDROID OR IOS)
@@ -184,6 +219,15 @@ if (ANDROID)
 elseif (IOS)
     set(USERDATADIR ".qlcconsole")
 endif ()
+# A bench build's names, and its own user folder (qlcconsole-xtbench):
+# every user folder below is under it.
+set(QLC_NORMAL_USERDATADIR "${USERDATADIR}")
+qlc_bench_names(QLCB "${QLC_BENCH_SUFFIX}" "${QLC_BENCH_NAME}" "${USERDATADIR}")
+set(QLC_SETTINGS_NAME "${QLCB_SETTINGS_NAME}")
+set(QLC_BENCH_DISPLAY "${QLCB_BENCH_NAME}")
+set(QLC_BUNDLE_ID "${QLCB_BUNDLE_ID}")
+set(QLC_BUNDLE_NAME "${QLCB_BUNDLE_NAME}")
+set(USERDATADIR "${QLCB_USERDATADIR}")
 
 # Documentation
 if (WIN32)
