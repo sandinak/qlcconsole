@@ -28,6 +28,8 @@
 #include <QHash>
 #include <QSet>
 #include <functional>
+#include <QtMath>
+#include <cmath>
 
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
@@ -326,17 +328,59 @@ void drawKind(QPainter &p, const QColor &ink, ItemIcons::FixtureKind kind)
     }
 }
 
-/* A group's marker: a small badge of three heads, bottom right. */
-void drawGroupBadge(QPainter &p, const QColor &ink)
+/* A group: the app's folder with @p thing in front, bottom right, in a
+   32x32 canvas of its own. A rim of the list's background sets it off from
+   the folder at 16 px. Kept per size and theme: lists paint these a lot. */
+void drawFolderWith(QPainter &p, const QString &key, const QColor &ink,
+                    const std::function<void(QPainter &)> &thing)
 {
-    const QRectF badge(17, 19, 15, 13);
-    p.setPen(QPen(alpha(ink, 230), 1.5));
-    p.setBrush(QGuiApplication::palette().color(QPalette::Base));
-    p.drawRoundedRect(badge, 3, 3);
-    p.setPen(Qt::NoPen);
-    p.setBrush(alpha(ink, 230));
-    for (const QPointF &c : { QPointF(21, 25.5), QPointF(24.5, 25.5), QPointF(28, 25.5) })
-        p.drawEllipse(c, 1.6, 1.6);
+    const QColor base = QGuiApplication::palette().color(QPalette::Base);
+    const int side = qMax(1, qRound(32.0 * p.deviceTransform().m11()));
+    static QHash<QString, QImage> kept;
+    const QString id = QStringLiteral("%1:%2:%3:%4").arg(key).arg(side).arg(ink.rgba()).arg(base.rgba());
+    auto it = kept.constFind(id);
+    if (it == kept.constEnd())
+    {
+        const int over = side * 4;
+        auto canvas = [over](const std::function<void(QPainter &)> &draw) {
+            QImage im(over, over, QImage::Format_ARGB32_Premultiplied);
+            im.fill(Qt::transparent);
+            QPainter q(&im);
+            q.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+            q.scale(over / 32.0, over / 32.0);
+            draw(q);
+            return im;
+        };
+        const QImage front = canvas(thing);
+        QImage rim = front;
+        {
+            QPainter q(&rim);
+            q.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            q.fillRect(rim.rect(), base);
+        }
+        const QImage whole = canvas([&front, &rim](QPainter &q) {
+            const QPixmap folder(QStringLiteral(":/folder.png"));
+            q.drawPixmap(QRectF(0, -1, 30, 30), folder, QRectF(folder.rect()));
+            for (int step = 0; step < 16; ++step)
+            {
+                const qreal a = step * M_PI / 8;
+                q.drawImage(QRectF(1.4 * std::cos(a), 1.4 * std::sin(a), 32, 32), rim);
+            }
+            q.drawImage(QRectF(0, 0, 32, 32), front);
+        });
+        if (kept.size() > 500)
+            kept.clear();       // many sizes and themes later
+        it = kept.insert(id, whole.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    }
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRectF(0, 0, 32, 32), *it);
+}
+
+/** Where a group's fixture sits on its folder. */
+void toFolderFront(QPainter &q)
+{
+    q.translate(12, 11.5);
+    q.scale(20 / 32.0, 20 / 32.0);
 }
 
 QColor shutterRing(const QColor &ink) { return alpha(ink, 210); }
@@ -367,16 +411,17 @@ bool drawClassicGroup(QPainter &p)
     return true;
 }
 
-/** A resource icon as a group's: a little smaller, with the badge -- as a
- *  kind's group. */
+/** A resource icon as a group's: on the folder, as a kind's group. */
 QIcon resourceGroupIcon(const QString &key, const QString &res)
 {
-    return cached(key, [res](QPainter &p, const QColor &ink) {
+    return cached(key, [key, res](QPainter &p, const QColor &ink) {
         if (drawClassicGroup(p))
             return;
-        const QPixmap pm = QIcon(res).pixmap(64, 64);
-        p.drawPixmap(QRectF(0, 0, 27, 27), pm, QRectF(pm.rect()));
-        drawGroupBadge(p, ink);
+        drawFolderWith(p, key, ink, [&res](QPainter &q) {
+            toFolderFront(q);
+            const QPixmap pm = QIcon(res).pixmap(64, 64);
+            q.drawPixmap(QRectF(0, 0, 32, 32), pm, QRectF(pm.rect()));
+        });
     });
 }
 
@@ -812,18 +857,14 @@ void setClassicView(bool classic)
 QIcon stageGroupIcon()
 {
     return cached(QStringLiteral("stagegroup"), [](QPainter &p, const QColor &ink) {
-        const QColor frame(70, 160, 215);          // reads on light and dark
-        p.setPen(QPen(frame, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(Qt::NoBrush);
-        p.drawPolyline(QPolygonF() << QPointF(3, 10) << QPointF(3, 3) << QPointF(10, 3));
-        p.drawPolyline(QPolygonF() << QPointF(22, 3) << QPointF(29, 3) << QPointF(29, 10));
-        p.drawPolyline(QPolygonF() << QPointF(29, 22) << QPointF(29, 29) << QPointF(22, 29));
-        p.drawPolyline(QPolygonF() << QPointF(10, 29) << QPointF(3, 29) << QPointF(3, 22));
-        p.setPen(Qt::NoPen);
-        p.setBrush(alpha(ink, 230));
-        p.drawRoundedRect(QRectF(8.5, 8.5, 8, 8), 1.5, 1.5);
-        p.setBrush(frame);
-        p.drawRoundedRect(QRectF(15.5, 15.5, 8, 8), 1.5, 1.5);
+        drawFolderWith(p, QStringLiteral("stagegroup"), ink, [](QPainter &q) {
+            // A riser and its steps, from the side.
+            q.setPen(Qt::NoPen);
+            q.setBrush(QColor(35, 95, 150));
+            q.drawPolygon(QPolygonF() << QPointF(12, 31) << QPointF(12, 25) << QPointF(18, 25)
+                                      << QPointF(18, 19) << QPointF(24, 19) << QPointF(24, 13)
+                                      << QPointF(31, 13) << QPointF(31, 31));
+        });
     });
 }
 
@@ -849,20 +890,19 @@ QIcon kindIcon(FixtureKind kind, bool group)
         return group ? resourceGroupIcon(QStringLiteral("fixturegroup"), QStringLiteral(":/fixture.png"))
                      : QIcon(QStringLiteral(":/fixture.png"));
     const QString key = QStringLiteral("kind:%1:%2").arg(int(kind)).arg(group ? 1 : 0);
-    return cached(key, [kind, group](QPainter &p, const QColor &ink) {
+    return cached(key, [key, kind, group](QPainter &p, const QColor &ink) {
         if (!group)
         {
             drawKind(p, ink, kind);
             return;
         }
-        // A group of them: the kind, a little smaller, with the badge.
+        // A group of them: the kind, on the folder.
         if (drawClassicGroup(p))
             return;
-        p.save();
-        p.scale(0.85, 0.85);
-        drawKind(p, ink, kind);
-        p.restore();
-        drawGroupBadge(p, ink);
+        drawFolderWith(p, key, ink, [&ink, kind](QPainter &q) {
+            toFolderFront(q);
+            drawKind(q, ink, kind);
+        });
     });
 }
 
