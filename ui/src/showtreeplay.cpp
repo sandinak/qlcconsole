@@ -65,6 +65,7 @@
 #include "showtreecontroller.h"
 #include "statecolours.h"
 #include "doc.h"
+#include "fadeshape.h"
 
 using namespace ShowTree;
 
@@ -361,6 +362,8 @@ QString ShowTreeView::contextKindText() const
         case CueMode::ListDefault: bits << tr("List default"); break;
     }
     bits << tr("↑%1 ↓%2").arg(secs(cue->fadeIn), secs(cue->fadeOut));
+    if (cue->fadeShape != FadeShape::Linear)
+        bits.last() += QLatin1Char(' ') + FadeShape::label(cue->fadeShape);
     if (cue->hold >= 0xFFFFFFFE)
         bits << tr("hold GO");
     else

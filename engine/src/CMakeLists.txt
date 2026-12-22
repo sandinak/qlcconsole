@@ -24,6 +24,7 @@ add_library(${module_name} SHARED
     efx.cpp efx.h
     efxfixture.cpp efxfixture.h
     fadechannel.cpp fadechannel.h
+    fadeshape.h
     fixture.cpp fixture.h
     fixturepower.cpp fixturepower.h
     powerlimiter.cpp powerlimiter.h

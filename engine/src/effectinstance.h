@@ -162,8 +162,13 @@ public:
     /** Depth from 0 (@p fromZero: a fresh start) or from where it is now
      *  (the look came back while it was going) up to 1 over @p ms, @p
      *  alreadyMs of which have passed (its scene started that long ago).
-     *  From then on its release fade lowers the depth, not the envelope. */
-    void fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero);
+     *  From then on its release fade lowers the depth, not the envelope.
+     *  @p waitMs: it stays where it is that long first (its look's delay,
+     *  Scene::PaletteFade); a run that ends starts when the wait is over. */
+    void fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero, uint waitMs = 0);
+    /** The curve its depth follows, in and out (FadeShape::Shape). */
+    void setDepthShape(int shape) { m_depthShape = shape; }
+    int depthShape() const { return m_depthShape; }
     /** Its depth now, 0..1: 1 without a depth fade. */
     float depth() const;
     /** On a depth fade (fadeDepthIn() was called). */
@@ -698,6 +703,8 @@ private:
     float            m_depthTo = 1.0f;
     qint64           m_depthStartMs = 0;
     uint             m_depthMs = 0;
+    int              m_depthShape = 0;      //!< setDepthShape()
+    qint64           m_waitEndMs = -1;      //!< on m_depthClock: the wait before a run that ends; -1: none
     QElapsedTimer    m_depthClock;
     qint64           m_depthTestMs = -1;    //!< setDepthClock()
     /* A release that goes both ways (startFadeOut(down, up, keys)): the

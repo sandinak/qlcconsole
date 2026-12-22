@@ -24,6 +24,7 @@
 
 #include <QBuffer>
 #include "../common/stdprelude.h"
+#include "fadeshape.h"
 #define protected public
 #define private public
 #include "mastertimer_stub.h"
@@ -1687,6 +1688,97 @@ void Scene_Test::aTransitionIsIgnoredWhenTheTempoIsBeats()
     beats->stop(FunctionParent::master());
     tick(2);
     QCOMPARE(levels(), QList<int>({ 0, 0, 0 }));
+}
+
+/* Per-look delay and curve (0.7), as DMX: the look holds for its delay, then
+   comes in over its fade on its curve; one with no curve of its own takes the
+   cue's (inheritedFadeShape()), and with neither it is straight, as before. */
+void Scene_Test::aLookWaitsThenFadesOnItsCurve()
+{
+    Doc *doc = new Doc(this);
+    MasterTimer timer(doc);
+    Fixture *fxi = new Fixture(doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(1);
+    QVERIFY(doc->addFixture(fxi));
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setValue(200);
+    QVERIFY(doc->addPalette(dim));
+
+    // The level at each 20 ms tick from GO.
+    auto play = [&](const Scene::PaletteFade &fade, int inherited) {
+        Scene *look = new Scene(doc);
+        look->addFixture(fxi->id());
+        look->addPalette(dim->id());
+        look->setPaletteFade(dim->id(), fade);
+        doc->addFunction(look);
+        look->setInheritedFadeShape(inherited);
+        look->start(&timer, FunctionParent::master());
+        QList<int> levels;
+        for (int i = 0; i < 20; ++i)
+        {
+            timer.timerTick();
+            QList<Universe*> ua = doc->inputOutputMap()->claimUniverses();
+            ua[0]->processFaders();
+            levels << int(uchar(ua[0]->preGMValues()[0]));
+            doc->inputOutputMap()->releaseUniverses(false);
+        }
+        look->stop(FunctionParent::master());
+        for (int i = 0; i < 3; ++i)
+        {
+            timer.timerTick();
+            QList<Universe*> ua = doc->inputOutputMap()->claimUniverses();
+            ua[0]->processFaders();
+            doc->inputOutputMap()->releaseUniverses(false);
+        }
+        return levels;
+    };
+    auto check = [](const QList<int> &levels, int delayMs, int fadeMs, int shape, const char *what) {
+        for (int i = 0; i < levels.count(); ++i)
+        {
+            const qreal p = qBound(0.0, ((i + 1) * 20.0 - delayMs) / fadeMs, 1.0);
+            const int want = int(200 * FadeShape::at(shape, p));
+            if (qAbs(levels.at(i) - want) > 1)
+                return QString("%1: tick %2 is %3, wanted %4").arg(what).arg(i).arg(levels.at(i)).arg(want);
+        }
+        return QString();
+    };
+    Scene::PaletteFade fade;
+    fade.fadeInMs = 200;
+    fade.fadeOutMs = 0;
+    QCOMPARE(check(play(fade, FadeShape::Linear), 0, 200, FadeShape::Linear, "plain"), QString());
+    QCOMPARE(check(play(fade, FadeShape::EaseIn), 0, 200, FadeShape::EaseIn, "the cue's"), QString());
+    fade.shape = FadeShape::SCurve;
+    QCOMPARE(check(play(fade, FadeShape::EaseIn), 0, 200, FadeShape::SCurve, "its own"), QString());
+    fade.delayMs = 100;
+    QCOMPARE(check(play(fade, FadeShape::Linear), 100, 200, FadeShape::SCurve, "waits"), QString());
+
+    // Saved with the scene; an untouched look writes nothing new.
+    Scene s(doc);
+    s.addPalette(dim->id());
+    auto xml = [](Scene &from) {
+        QByteArray out;
+        QBuffer buffer(&out);
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        from.saveXML(&w);
+        return out;
+    };
+    QVERIFY(!xml(s).contains("Delay") && !xml(s).contains("Curve"));
+    s.setPaletteFade(dim->id(), fade);
+    const QByteArray saved = xml(s);
+    QVERIFY2(saved.contains("Delay=\"100\"") && saved.contains("Curve=\"Smooth\""), saved.constData());
+    Scene back(doc);
+    QXmlStreamReader r(saved);
+    r.readNextStartElement();
+    QVERIFY(back.loadXML(r));
+    QVERIFY(back.paletteFade(dim->id()) == fade);
+    // The times alone leave the delay and the curve.
+    back.setPaletteFade(dim->id(), 500, 600);
+    QCOMPARE(back.paletteFade(dim->id()).delayMs, 100u);
+    QCOMPARE(back.paletteFade(dim->id()).shape, int(FadeShape::SCurve));
+    delete doc;
 }
 
 QTEST_APPLESS_MAIN(Scene_Test)

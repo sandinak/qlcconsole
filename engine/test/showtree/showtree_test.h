@@ -341,6 +341,7 @@ private slots:
     /** A reusable cue's use keeps each layer's own fades when another use
      *  gets a layer inserted at the top, its layers reordered or deleted. */
     void reusableCueLayersKeepTheirOwnFadesWhenUseOneIsRearranged();
+    void aLookHasItsOwnDelayAndCurve();
 
 private:
     /** A reusable layer "Wash" in cues One (l1) and Two (l2), an effect

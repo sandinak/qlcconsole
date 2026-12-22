@@ -32,6 +32,7 @@
 #include <algorithm>
 
 #include "showtreecontroller.h"
+#include "fadeshape.h"
 #include "genericfader.h"
 #include "presses.h"
 #include "blocking.h"
@@ -923,6 +924,7 @@ quint32 ShowTreeController::addCue(quint32 listId, int afterIndex, const QString
         {
             c.fadeIn = l->cues.at(afterIndex).fadeIn;
             c.fadeOut = l->cues.at(afterIndex).fadeOut;
+            c.fadeShape = l->cues.at(afterIndex).fadeShape;
         }
         const int at = qBound(0, afterIndex + 1, int(l->cues.count()));
         l->cues.insert(at, c);
@@ -991,6 +993,29 @@ bool ShowTreeController::removeLayer(quint32 cueId, quint32 layerId)
     });
 }
 
+/* What setting @a look over @a was makes: another palette on a look with
+   timing of its own (its colour waits 2 s) keeps that timing -- changing the
+   blue is no reason to lose it. An effect's own timing goes with the effect,
+   as before; its wait and its curve stay. Setting only the timing (the same
+   value) sets just what it says. */
+static Look overLook(const Look *was, Look look)
+{
+    if (was == nullptr || was->none || look.none
+        || (was->palettes == look.palettes && was->value == look.value))
+        return look;
+    if (!isEffectKey(look.key))
+    {
+        if (!look.hasOwnTiming())
+            look.takeTiming(*was);
+    }
+    else if (look.delay == 0 && look.fadeShape == -1)
+    {
+        look.delay = was->delay;
+        look.fadeShape = was->fadeShape;
+    }
+    return look;
+}
+
 bool ShowTreeController::setLayerLook(quint32 cueId, quint32 layerId, const Look &look)
 {
     return edit(tr("Set %1").arg(keyLabel(look.key)), [&](QList<Production> &ps) {
@@ -999,9 +1024,10 @@ bool ShowTreeController::setLayerLook(quint32 cueId, quint32 layerId, const Look
         if (l == nullptr || l->target.isOpaque())
             return false;
         const Look *was = l->look(look.key);
-        if (was != nullptr && *was == look)
+        const Look now = overLook(was, look);
+        if (was != nullptr && *was == now)
             return false;
-        l->setLook(look);
+        l->setLook(now);
         return true;
     });
 }
@@ -1013,9 +1039,10 @@ bool ShowTreeController::setCueLook(quint32 cueId, const Look &look)
         if (c == nullptr)
             return false;
         const Look *was = c->look(look.key);
-        if (was != nullptr && *was == look)
+        const Look now = overLook(was, look);
+        if (was != nullptr && *was == now)
             return false;
-        c->setLook(look);
+        c->setLook(now);
         return true;
     });
 }
@@ -1042,9 +1069,10 @@ bool ShowTreeController::setTargetLook(quint32 cueId, const Target &target, cons
             l = &c->layers.last();
         }
         const Look *was = l->look(look.key);
-        if (was != nullptr && *was == look)
+        const Look now = overLook(was, look);
+        if (was != nullptr && *was == now)
             return false;
-        l->setLook(look);
+        l->setLook(now);
         return true;
     });
 }
@@ -1521,6 +1549,23 @@ bool ShowTreeController::setCuesNeedsWork(const QList<quint32> &cueIds, bool on)
                     if (n.kind == NoteKind::Cue && n.target == cueId)
                         n.done = true;
         }
+        return changed;
+    });
+}
+
+bool ShowTreeController::setCuesFadeShape(const QList<quint32> &cueIds, int shape)
+{
+    if (shape < FadeShape::Linear || shape > FadeShape::EaseOut)
+        return false;
+    return edit(tr("Set fade curve %1").arg(FadeShape::label(shape)), [&](QList<Production> &ps) {
+        bool changed = false;
+        for (quint32 cueId : cueIds)
+            if (Cue *c = cueIn(ps, cueId, nullptr))
+                if (c->fadeShape != shape)
+                {
+                    c->fadeShape = shape;
+                    changed = true;
+                }
         return changed;
     });
 }
@@ -2479,6 +2524,7 @@ quint32 ShowTreeController::recordCue(quint32 cueId, RecordSource source)
     rec.mixOverlap = src.mixOverlap;
     rec.fadeIn = src.fadeIn;
     rec.fadeOut = src.fadeOut;
+    rec.fadeShape = src.fadeShape;
     rec.hold = src.hold;
     for (Layer &l : layers)
         l.id = newId();
@@ -2964,9 +3010,10 @@ bool ShowTreeController::updateSource(quint32 cueId, const Target &target, const
         // A cue look there: the cue's look changes (it reaches that cue's
         // own layers that don't set it themselves).
         const Look *was = c->look(look.key);
-        if (was != nullptr && *was == look)
+        const Look now = overLook(was, look);
+        if (was != nullptr && *was == now)
             return false;
-        c->setLook(look);
+        c->setLook(now);
         return true;
     });
 }
@@ -3719,7 +3766,12 @@ QString ShowTreeController::ScenePlan::signature() const
     keys = fades.keys();
     std::sort(keys.begin(), keys.end());
     for (quint32 pid : keys)
-        sig += QStringLiteral("|f%1:%2/%3").arg(pid).arg(fades.value(pid).first).arg(fades.value(pid).second);
+    {
+        const Scene::PaletteFade f = fades.value(pid);
+        sig += QStringLiteral("|f%1:%2/%3").arg(pid).arg(f.fadeInMs).arg(f.fadeOutMs);
+        if (f.delayMs != 0 || f.shape != -1)
+            sig += QStringLiteral("/%1/%2").arg(f.delayMs).arg(f.shape);
+    }
     return sig;
 }
 
@@ -3728,6 +3780,33 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
                                                                  int index) const
 {
     return const_cast<ShowTreeController *>(this)->planCue(list, resolved, index, false);
+}
+
+/* What a look's timing is on its scene's palettes: its fades (ms, or the
+   cue's), its wait and its curve. Empty: none of its own. */
+static Scene::PaletteFade sceneFade(const Look &look)
+{
+    Scene::PaletteFade out;
+    out.delayMs = look.delay;
+    out.shape = look.fadeShape;
+    if (!isEffectKey(look.key))
+    {
+        // -1: the scene's, which is the cue's.
+        auto fade = [](int ms) { return ms == Look::FadeFollowCue ? -1 : qMax(0, ms); };
+        out.fadeInMs = fade(look.fadeIn);
+        out.fadeOutMs = fade(look.fadeOut);
+        return out;
+    }
+    // FadeSnap both ways: none, as before effect fades. One way snapping,
+    // the other not: 0 (at once), so the scene carries a fade in and the
+    // effect a depth fade.
+    if (look.fadeIn != Look::FadeSnap || look.fadeOut != Look::FadeSnap)
+    {
+        auto fade = [](int ms) { return ms == Look::FadeFollowCue ? Scene::FadeFollow : qMax(0, ms); };
+        out.fadeInMs = fade(look.fadeIn);
+        out.fadeOutMs = fade(look.fadeOut);
+    }
+    return out;
 }
 
 QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &list,
@@ -3928,19 +4007,13 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
             for (quint32 f : fixtures.at(i))
                 if (!excluded.contains(f))
                     writes = true;
-            // An effect's fades (ms, or the cue's): its depth comes up
-            // and goes on them. FadeSnap both ways: none, as before.
-            if (isEffectKey(look.key) && (look.fadeIn != Look::FadeSnap || look.fadeOut != Look::FadeSnap))
-            {
-                // One way snapping, the other not: 0 (at once), so the
-                // scene carries a fade in and the effect a depth fade.
-                auto fade = [](int ms) {
-                    return ms == Look::FadeFollowCue ? Scene::FadeFollow : qMax(0, ms);
-                };
-                for (quint32 pid : look.palettes)
-                    if (pals.contains(pid))
-                        plan.fades.insert(pid, qMakePair(fade(look.fadeIn), fade(look.fadeOut)));
-            }
+            // Its own timing (an effect's depth comes up and goes on it).
+            // Not on an effect's own colours: they fade with it.
+            const Scene::PaletteFade timing = sceneFade(look);
+            if (!timing.isEmpty())
+                for (quint32 pid : pals)
+                    if (!isEffectKey(look.key) || look.palettes.contains(pid))
+                        plan.fades.insert(pid, timing);
             for (quint32 pid : pals)
             {
                 plan.palettes << pid;
@@ -4020,10 +4093,14 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
                     if (dimW.value(f).layer != it.key())
                         ex << f;
                 std::sort(ex.begin(), ex.end());
-                for (quint32 pid : rc.layers.at(it.key()).values.value(KeyDimmer).look.palettes)
+                const Look dimmer = rc.layers.at(it.key()).values.value(KeyDimmer).look;
+                const Scene::PaletteFade timing = sceneFade(dimmer);
+                for (quint32 pid : dimmer.palettes)
                     if (m_doc->palette(pid) != nullptr)
                     {
                         p.palettes << pid;
+                        if (!timing.isEmpty())
+                            p.fades.insert(pid, timing);
                         if (!ex.isEmpty())
                             p.excluded.insert(pid, ex);
                     }
@@ -4035,8 +4112,9 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
                 if (fillAt.contains(p.layer))
                 {
                     const QList<quint32> fill = fillAt.value(p.layer);
-                    const QList<quint32> cols = rc.layers.at(fillFrom.value(p.layer))
-                                                .values.value(KeyColour).look.palettes;
+                    const Look colour = rc.layers.at(fillFrom.value(p.layer)).values.value(KeyColour).look;
+                    const Scene::PaletteFade timing = sceneFade(colour);
+                    const QList<quint32> cols = colour.palettes;
                     QList<quint32> ex;
                     for (quint32 f : fixtures.at(p.layer))
                         if (!fill.contains(f))
@@ -4047,6 +4125,8 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
                         if (m_doc->palette(pid) != nullptr && !p.palettes.contains(pid))
                         {
                             front << pid;
+                            if (!timing.isEmpty())
+                                p.fades.insert(pid, timing);
                             if (!ex.isEmpty())
                                 p.excluded.insert(pid, ex);
                         }
@@ -5249,9 +5329,7 @@ QString ShowTreeController::sceneSignature(const Scene *scene) const
         plan.spanGroups.insert(it.key(), it.value().groups);
         plan.spanFixtures.insert(it.key(), it.value().fixtures);
     }
-    const QHash<quint32, Scene::PaletteFade> fades = scene->paletteFades();
-    for (auto it = fades.constBegin(); it != fades.constEnd(); ++it)
-        plan.fades.insert(it.key(), qMakePair(it.value().fadeInMs, it.value().fadeOutMs));
+    plan.fades = scene->paletteFades();
     return plan.signature();
 }
 
@@ -5275,7 +5353,7 @@ static bool sameSteps(const QList<ChaserStep> &a, const QList<ChaserStep> &b)
         const ChaserStep &x = a.at(i), &y = b.at(i);
         if (x.fid != y.fid || x.fadeIn != y.fadeIn || x.hold != y.hold || x.fadeOut != y.fadeOut
             || x.duration != y.duration || x.note != y.note || x.cueNumber != y.cueNumber
-            || x.subCues != y.subCues || x.skip != y.skip || x.fast != y.fast)
+            || x.subCues != y.subCues || x.skip != y.skip || x.fast != y.fast || x.fadeShape != y.fadeShape)
             return false;
     }
     return true;
@@ -5668,7 +5746,7 @@ void ShowTreeController::bake()
                                 scene->setLayoutSpan(p, span);
                             }
                         for (auto it = plan.fades.constBegin(); it != plan.fades.constEnd(); ++it)
-                            scene->setPaletteFade(it.key(), it.value().first, it.value().second);
+                            scene->setPaletteFade(it.key(), it.value());
                         scene->setVisible(false);
                         if (!m_doc->addFunction(scene))
                         {
@@ -5812,6 +5890,7 @@ void ShowTreeController::bake()
                     coll->setHitFades(cue.fadeIn, cue.fadeOut);
                 else
                     coll->setHitFades(0, 0);
+                coll->setHitFadeShape(list.looks ? cue.fadeShape : 0);
                 coll->setHitOverride(list.looks && cue.override);
                 // Where the targets stand when this cue goes (BLOCKING.md).
                 coll->setBlocking(list.looks ? invalidId() : blockings.value(i, 0));
@@ -5839,6 +5918,7 @@ void ShowTreeController::bake()
                     step.duration = nextFollows ? cue.fadeIn + hold : hold;
                     step.note = cue.note;
                     step.cueNumber = number;
+                    step.fadeShape = cue.fadeShape;
                     step.skip = cue.skip;
                     steps << step;
                     continue;
@@ -5850,6 +5930,7 @@ void ShowTreeController::bake()
                 step.duration = int(cue.hold) < 0 ? cue.hold : cue.fadeIn + cue.hold;
                 step.note = cue.note;
                 step.cueNumber = cue.number;
+                step.fadeShape = cue.fadeShape;
                 // Skipped: GO, auto-follow and Back pass over it (the
                 // runner), a jump still plays it.
                 step.skip = cue.skip;
@@ -5899,6 +5980,7 @@ void ShowTreeController::bake()
                     // below puts the one it bakes now in (a first bake).
                     ChaserStep head(pc.collection, pc.fadeIn, hold, pc.fadeOut);
                     head.duration = firstFollows ? pc.fadeIn + hold : hold;
+                    head.fadeShape = pc.fadeShape;
                     steps.prepend(head);
                 }
                 chaser->setSubCueHead(!list.firstWithGo);
@@ -6471,7 +6553,7 @@ quint32 ShowTreeController::detachLayer(quint32 cueId, quint32 layerId)
         for (auto it = plan.excluded.constBegin(); it != plan.excluded.constEnd(); ++it)
             scene->setExcludedFixtures(it.key(), it.value());
         for (auto it = plan.fades.constBegin(); it != plan.fades.constEnd(); ++it)
-            scene->setPaletteFade(it.key(), it.value().first, it.value().second);
+            scene->setPaletteFade(it.key(), it.value());
         planned = true;
         break;
     }
@@ -6813,6 +6895,7 @@ bool ShowTreeController::buildImport(quint32 chaserId, CueList *listOut, ImportR
         cue.mode = CueMode::ListDefault;
         cue.fadeIn = step.fadeIn;
         cue.fadeOut = step.fadeOut;
+        cue.fadeShape = step.fadeShape;
         cue.hold = step.hold;
         cue.note = step.note;
         const QString fname = f == nullptr ? QString() : f->name();
@@ -7492,6 +7575,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                     {
                         coll->setFlashPlays(true);
                         coll->setHitFades(c.fadeIn, c.fadeOut);
+                        coll->setHitFadeShape(c.fadeShape);
                         coll->setHitOverride(c.override);
                     }
                 // A cue's Collection, as the file left it: its blocking.

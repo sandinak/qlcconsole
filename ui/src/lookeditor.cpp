@@ -188,6 +188,8 @@ protected:
 #include "wledconfigcheck.h"
 #include "spreadpreview.h"
 #include "formationeditor.h"
+#include "fadeshape.h"
+#include "morefold.h"
 
 namespace
 {
@@ -471,6 +473,42 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     fadeLay->addStretch(1);
     root->addWidget(m_fadeRow);
     m_fadeRow->hide();
+
+    // More Fade Settings (UX-86): what most looks never need -- a delay
+    // before the fade in, and a curve of its own.
+    m_fadeMore = new MoreFold(tr("Fade Settings"), QStringLiteral("lookFade"), m_fadeRow);
+    m_fadeMore->setObjectName("lookFadeMore");
+    m_fadeMore->setToolTip(tr("This look's delay before it starts, and the curve its fades follow."));
+    fadeLay->addWidget(m_fadeMore);
+    m_fadeMoreRow = new QWidget(this);
+    QHBoxLayout *moreLay = new QHBoxLayout(m_fadeMoreRow);
+    moreLay->setContentsMargins(0, 0, 0, 0);
+    QLabel *delayLabel = new QLabel(tr("Delay"), m_fadeMoreRow);
+    moreLay->addWidget(delayLabel);
+    m_fadeDelay = new FadeTimeSpin(m_fadeMoreRow);
+    m_fadeDelay->setObjectName("lookFadeDelay");
+    m_fadeDelay->setToolTip(tr("How long this look waits before it starts to fade in."));
+    delayLabel->setToolTip(m_fadeDelay->toolTip());
+    connect(m_fadeDelay, &FadeTimeSpin::msChanged, this, &LookEditor::slotFadeShapeChanged);
+    moreLay->addWidget(m_fadeDelay);
+    moreLay->addSpacing(8);
+    moreLay->addWidget(new QLabel(tr("Curve"), m_fadeMoreRow));
+    m_fadeCurve = new QComboBox(m_fadeMoreRow);
+    m_fadeCurve->setObjectName("lookFadeCurve");
+    m_fadeCurve->addItem(tr("the cue's"), int(FadeShape::Inherit));
+    m_fadeCurve->setItemData(0, tr("The curve of the cue that plays the scene; straight anywhere else."),
+                             Qt::ToolTipRole);
+    for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+    {
+        m_fadeCurve->addItem(FadeShape::label(shape), shape);
+        m_fadeCurve->setItemData(m_fadeCurve->count() - 1, FadeShape::hint(shape), Qt::ToolTipRole);
+    }
+    connect(m_fadeCurve, QOverload<int>::of(&QComboBox::activated), this, &LookEditor::slotFadeShapeChanged);
+    moreLay->addWidget(m_fadeCurve);
+    moreLay->addStretch(1);
+    root->addWidget(m_fadeMoreRow);
+    m_fadeMoreRow->hide();
+    connect(m_fadeMore, &QToolButton::toggled, this, &LookEditor::showFadeMore);
 
     m_stack = new QStackedWidget(this);
     m_stack->setObjectName("lookPages");
@@ -1918,6 +1956,7 @@ void LookEditor::setPalette(quint32 paletteId)
     {
         m_fadeRow->hide();
     }
+    showFadeMore();
 
     // Warn if this look's type can't be realised on any target fixture.
     m_warning->hide();
@@ -2502,6 +2541,33 @@ void LookEditor::slotNameEdited()
         return;
     p->setName(newName);
     m_doc->setModified();
+    emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::showFadeMore()
+{
+    const bool row = m_contextScene != NULL && !m_fadeRow->isHidden();
+    m_fadeMoreRow->setVisible(row && m_fadeMore->isOpen());
+    if (!row)
+        return;
+    const Scene::PaletteFade timing = m_contextScene->paletteFade(m_paletteId);
+    m_fadeDelay->setMs(int(timing.delayMs));
+    m_fadeCurve->setCurrentIndex(qMax(0, m_fadeCurve->findData(timing.shape)));
+    m_fadeMore->setCount((timing.delayMs > 0 ? 1 : 0) + (timing.shape != FadeShape::Inherit ? 1 : 0));
+}
+
+void LookEditor::slotFadeShapeChanged()
+{
+    if (m_loading || m_contextScene == NULL || m_paletteId == QLCPalette::invalidId())
+        return;
+    Scene::PaletteFade timing = m_contextScene->paletteFade(m_paletteId);
+    timing.delayMs = uint(m_fadeDelay->ms());
+    timing.shape = m_fadeCurve->currentData().toInt();
+    if (timing == m_contextScene->paletteFade(m_paletteId))
+        return;
+    m_contextScene->setPaletteFade(m_paletteId, timing);
+    m_doc->setModified();
+    showFadeMore();
     emit paletteChanged(m_paletteId);
 }
 

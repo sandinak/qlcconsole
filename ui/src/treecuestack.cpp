@@ -39,6 +39,7 @@
 #include "scene.h"
 #include "efx.h"
 #include "doc.h"
+#include "fadeshape.h"
 
 using namespace ShowTree;
 
@@ -240,6 +241,8 @@ QStringList TreeCueStack::infoLines() const
         head << (c->mode == CueMode::ListDefault ? tr("%1 (the list's)").arg(m) : m);
     }
     head << tr("fade in %1").arg(seconds(c->fadeIn)) << tr("out %1").arg(seconds(c->fadeOut));
+    if (c->fadeShape != FadeShape::Linear)
+        head << tr("curve %1").arg(FadeShape::label(c->fadeShape));
     if (!l->looks)
         head << (c->hold == Function::infiniteSpeed() ? tr("hold ∞ (waits for GO)")
                                                       : tr("hold %1").arg(seconds(c->hold)));

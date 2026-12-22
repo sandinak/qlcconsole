@@ -1148,6 +1148,12 @@ public:
      *  chase's, a collection's). Like the fade priority, a parent sets it
      *  before starting the child and postRun() drops it. */
     void setInheritedSpeedMaster(int assignment) { m_inheritedSpeedMaster = assignment; }
+    /** The fade curve (FadeShape::Shape) a parent handed down with its fade
+     *  times: a chase step's (a Show Tree cue's), a hit's. Straight unless
+     *  set. A Scene's fades follow it. Set before the start and dropped by
+     *  postRun(), like the speed master. */
+    void setInheritedFadeShape(int shape) { m_inheritedFadeShape = shape; }
+    int inheritedFadeShape() const { return m_inheritedFadeShape; }
     /** What it actually runs on: its own setting, else the inherited one --
      *  the innermost explicit choice wins (docs/design/SPEED_SPREAD_DESIGN.md, S2). */
     int effectiveSpeedMaster() const;
@@ -1163,6 +1169,7 @@ private:
     int m_fadePriority;
     int m_speedMaster;
     int m_inheritedSpeedMaster;
+    std::atomic<int> m_inheritedFadeShape { 0 };
 };
 
 /** @} */

@@ -43,6 +43,9 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
+#include "fadeshape.h"
+#include "fadetimespin.h"
+#include "morefold.h"
 #define private public
 #include "lookeditor.h"
 #include "effectrows.h"
@@ -3017,6 +3020,49 @@ void LookEditor_Test::aNewColourIsNamedLikeItsSiblings()
     ed.m_colorDialog->setCurrentColor(QColor(0, 255, 0));
     QCOMPARE(doc.palette(id)->name(), QString("Act2 Green"));
     QCOMPARE(PaletteOps::folderOf(doc.palette(id)), QString("Act2"));
+}
+
+/* A look's delay and curve in a scene (0.7): behind Fade Settings, counted
+   when set, kept when its fade times change; not there without a scene. */
+void LookEditor_Test::fadeSettingsAreBehindTheirFold()
+{
+    Doc doc(this);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, &doc);
+    red->setName("Red");
+    red->setValue("#ff0000000000");
+    QVERIFY(doc.addPalette(red));
+    Scene *scene = new Scene(&doc);
+    scene->addPalette(red->id());
+    QVERIFY(doc.addFunction(scene));
+
+    LookEditor ed(&doc);
+    ed.setPalette(red->id());
+    QVERIFY(ed.m_fadeRow->isHidden());
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+
+    ed.setContextScene(scene);
+    ed.setPalette(red->id());
+    QVERIFY(!ed.m_fadeRow->isHidden());
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY(ed.m_fadeMoreRow->isHidden());
+    ed.m_fadeMore->setChecked(true);
+    QVERIFY(!ed.m_fadeMoreRow->isHidden());
+    QVERIFY2(!ed.m_fadeMore->text().contains("("), qPrintable(ed.m_fadeMore->text()));
+
+    ed.m_fadeDelay->setValue(1.5);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    ed.m_fadeCurve->setCurrentIndex(ed.m_fadeCurve->findText("Ease in"));
+    emit ed.m_fadeCurve->activated(ed.m_fadeCurve->currentIndex());
+    QCOMPARE(scene->paletteFade(red->id()).shape, int(FadeShape::EaseIn));
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+
+    // Its times alone leave them.
+    ed.m_fadeInSpin->setMs(2000);
+    emit ed.m_fadeInSpin->msChanged(2000);
+    QCOMPARE(scene->paletteFade(red->id()).fadeInMs, 2000);
+    QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    ed.m_fadeMore->setChecked(false);
+    QVERIFY2(ed.m_fadeMore->text().contains("(2)"), qPrintable(ed.m_fadeMore->text()));
 }
 
 QTEST_MAIN(LookEditor_Test)

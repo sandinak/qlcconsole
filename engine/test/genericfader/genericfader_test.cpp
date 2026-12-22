@@ -29,6 +29,7 @@
 #include "universe.h"
 #undef protected
 #include "genericfader_test.h"
+#include "fadeshape.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "fadechannel.h"
@@ -579,6 +580,37 @@ void GenericFader_Test::aFaderLeavesNothingBehind()
     QVERIFY2(after < before + 100,
              qPrintable(QString("handles %1 -> %2 over 5000 faders").arg(before).arg(after)));
 #endif
+}
+
+/* A cue's fade out takes its curve too (0.7); without one it is straight. */
+void GenericFader_Test::aFadeOutFollowsItsCurve()
+{
+    QList<Universe*> ua = m_doc->inputOutputMap()->universes();
+    auto half = [&](int shape) {
+        QSharedPointer<GenericFader> fader = ua[0]->requestFader();
+        FadeChannel fc(m_doc, 0, 5);
+        fc.setStart(0);
+        fc.setTarget(200);
+        fc.setFadeTime(0);
+        fader->add(fc);
+        fader->write(ua[0]);
+        fader->setFadeOut(true, MasterTimer::tick() * 4, shape);
+        ua[0]->zeroIntensityChannels();
+        fader->write(ua[0]);
+        const int quarter = int(uchar(ua[0]->preGMValues()[15]));
+        for (int i = 0; i < 3; ++i)
+        {
+            ua[0]->zeroIntensityChannels();
+            fader->write(ua[0]);
+        }
+        const int end = int(uchar(ua[0]->preGMValues()[15]));
+        ua[0]->dismissFader(fader);
+        return end == 0 ? quarter : -1;
+    };
+    QCOMPARE(half(FadeShape::Linear), 150);
+    QVERIFY(qAbs(half(FadeShape::SCurve) - 169) <= 1);
+    QVERIFY(qAbs(half(FadeShape::EaseIn) - 187) <= 1);
+    QVERIFY(qAbs(half(FadeShape::EaseOut) - 112) <= 1);
 }
 
 QTEST_APPLESS_MAIN(GenericFader_Test)

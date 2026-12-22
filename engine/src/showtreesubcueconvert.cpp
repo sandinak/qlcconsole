@@ -310,7 +310,8 @@ bool isStandIn(const Cue &c, const Cue &parent, const Production &p)
 {
     if (!c.layers.isEmpty() || !c.looks.isEmpty() || !c.name.isEmpty() || !c.note.isEmpty() || c.skip
         || !c.colour.isEmpty() || c.needsWork || c.noMoveInBlack || c.reusable != invalidId()
-        || c.fadeIn != parent.fadeIn || c.fadeOut != parent.fadeOut || p.onScript(c.id))
+        || c.fadeIn != parent.fadeIn || c.fadeOut != parent.fadeOut || c.fadeShape != parent.fadeShape
+        || p.onScript(c.id))
         return false;
     for (const CueList &l : p.lists)
         if (l.looks)
@@ -991,6 +992,7 @@ bool ShowTreeController::foldFirstSubCue(QList<Production> &work, int pi, quint3
     // GO played the sub-cue's fades (the cue's own were never used).
     P->fadeIn = X.fadeIn;
     P->fadeOut = X.fadeOut;
+    P->fadeShape = X.fadeShape;
     L->cues.removeAt(f);
     L->firstWithGo = false;
     L->fromOlderShow = false;

@@ -61,6 +61,7 @@
 #include <QJsonArray>
 
 #include "../../../engine/test/common/stdprelude.h"
+#include "fadeshape.h"
 #define private public
 #define protected public
 #include "mastertimer.h"
@@ -1721,7 +1722,8 @@ void ShowTreeView_Test::benchTheEffectRowsMoreMenuOffersFadeInOut()
     QVERIFY2(s.runs.startsWith("Runs: "), qPrintable(s.runs));
     QCOMPARE(s.fades, QString("Fade In / Out"));
     QCOMPARE(s.items, QStringList() << QString("With the Cue's Fades") << QString("At Once")
-                                    << QString::fromUtf8("Own Times\u2026"));
+                                    << QString::fromUtf8("Own Times\u2026") << QString()
+                                    << QString::fromUtf8("Delay\u2026") << QString("Fade Curve"));
     QCOMPARE(s.ticked, QStringList() << QString("With the Cue's Fades"));
     openMore("At Once");
     s = openMore(QString());
@@ -12497,6 +12499,88 @@ void ShowTreeView_Test::theLayerPageSaysWhatTheBoardsEncodersTurn()
     emit enc->adjusted(EncoderBank::IntensityBank, 0, 4, false);
     QVERIFY(!edit->hasPending());
     m_doc->setMode(Doc::Design);
+}
+
+/* Per-look delay and fade curve (0.7): any look's row has Fade In / Out ▸
+   with them, the row says what it has, and the cue's own Fade curve is on
+   its page behind the fold at Standard, counted when set. */
+void ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "Verse");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName("Red");
+    red->setValue(QLCPalette::colorToString(QColor(Qt::red), QColor(Qt::black)));
+    QVERIFY(m_doc->addPalette(red));
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.dropPalettes(c1, l1, { red->id() }));
+    auto look = [&]() { return *st->cue(c1)->layer(l1)->look(KeyColour); };
+
+    // The menu, as its row's button opens it.
+    auto curve = [&](const QString &pick) {
+        QMenu menu;
+        view.addLookTiming(&menu, c1, l1, KeyColour, Target());
+        QMenu *fades = menu.findChild<QMenu *>("stLookFades");
+        QMenu *curves = menu.findChild<QMenu *>("stLookCurve");
+        QString ticked;
+        QAction *chosen = nullptr;
+        if (fades == nullptr || curves == nullptr)
+            return QString("no menu");
+        for (QAction *a : curves->actions())
+        {
+            if (a->isChecked())
+                ticked += a->text();
+            if (a->text() == pick)
+                chosen = a;
+        }
+        if (chosen != nullptr)
+            chosen->trigger();
+        return ticked;
+    };
+    QCOMPARE(curve("Smooth"), QString("The Cue's"));
+    QCOMPARE(look().fadeShape, int(FadeShape::SCurve));
+    QCOMPARE(curve(QString()), QString("Smooth"));
+
+    // Its times and its delay leave the rest alone; one undo step each.
+    Look timed = look();
+    timed.delay = 1500;
+    QVERIFY(view.setLookTiming(c1, l1, KeyColour, timed));
+    QVERIFY(!view.setLookTiming(c1, l1, KeyColour, timed));                 // no change: no edit
+    QCOMPARE(look().fadeShape, int(FadeShape::SCurve));
+    QCOMPARE(view.timingText(look()), QString("delay 1.5s, Smooth"));
+    QVERIFY(st->undo());
+    QCOMPARE(look().delay, 0u);
+    QCOMPARE(look().fadeShape, int(FadeShape::SCurve));
+
+    // The cue's own, on its page.
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QComboBox *box = view.findChild<QComboBox *>("stCueCurve");
+    QToolButton *more = view.findChild<QToolButton *>("stCueMore");
+    QVERIFY(box && more);
+    QVERIFY(!box->isVisibleTo(&view));                                      // Tune it: folded at Standard
+    QCOMPARE(box->currentText(), QString("Straight"));
+    view.setCueMoreOpen(true);
+    QVERIFY(box->isVisibleTo(&view));
+    box->setCurrentIndex(box->findText("Ease out"));
+    emit box->activated(box->currentIndex());
+    QCOMPARE(st->cue(c1)->fadeShape, int(FadeShape::EaseOut));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(view.cueRowSet(box));
+    view.setCueMoreOpen(false);
+    QVERIFY2(more->text().contains("(1)"), qPrintable(more->text()));
+    QVERIFY(view.resetCueRow(box));
+    QCOMPARE(st->cue(c1)->fadeShape, int(FadeShape::Linear));
 }
 
 QTEST_MAIN(ShowTreeView_Test)

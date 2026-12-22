@@ -25,6 +25,7 @@
 
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
+#include "fadeshape.h"
 #include "fixturegroup.h"
 #include "function.h"
 #include "fixture.h"
@@ -137,7 +138,19 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "hold 4", "hold go" }, { "follow", "fade" });
         add("fade", "timing", "fade <seconds> | fade in <seconds> [out <seconds>] | fade out <seconds>",
             "The selected cue's fade in and fade out in seconds: fade 3 sets both, fade in 1 out 3 each.",
-            { "fade 3", "fade in 1 out 3", "fade out 2" }, { "hold", "follow" });
+            { "fade 3", "fade in 1 out 3", "fade out 2" }, { "hold", "follow", "curve", "delay" });
+        add("curve", "timing", "curve smooth|easein|easeout|straight | <groups> <attribute> <value> curve …|cue",
+            "How the selected cue's fades run: straight (the same speed all the way, as every cue starts), "
+            "smooth (gentle at both ends), easein (starts slowly) or easeout (settles slowly). Right after a "
+            "look it is that look's own; cue goes back to the cue's.",
+            { "curve smooth", "Towers colour Blue curve easein", "Towers colour Blue curve cue" },
+            { "fade", "delay" });
+        add("delay", "timing", "<groups> <attribute> <value> delay <seconds>",
+            "How long that look waits after GO before it fades in; 0 is no wait. A look also takes its own "
+            "fade the same way: fade 4, fade in 2 out 1, fade cue, fade atonce. Without a value the look "
+            "already there is timed: Towers colour delay 2.",
+            { "Towers colour Blue delay 2", "Towers dimmer 80 fade 4 delay 1 curve smooth", "Towers colour delay 0" },
+            { "fade", "curve" });
         add("section", "navigate", "section \"name\"",
             "A new song section at the end of the selected cue's list, its first cue numbered to the "
             "show's scheme (the same as + Section). With no scheme yet it sets Show.Part.Iteration.",
@@ -220,7 +233,7 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "Towers beam clear" }, { "gobo", "zoom" }, { "focus", "frost", "iris" }, true);
         add("shutter", "looks", "<groups> shutter <palette> | none | clear", "The Shutter (and strobe) look.",
             { "Towers shutter none" }, { "dimmer" }, { "strobe" }, true);
-        add("effect", "looks", "<groups> effect <palette> [colour <palette>] [dimmer <palette>] [fade <seconds> | in <s> out <s> | cue | atonce] | none | clear",
+        add("effect", "looks", "<groups> effect <palette> [colour <palette>] [dimmer <palette>] [fade <seconds> | in <s> out <s> | cue | atonce] [delay <s>] [curve <name>] | none | clear",
             "An effect; a colour or dimmer right after it is the effect's own. On the cue: one effect "
             "across its layers (those setting that effect themselves are left out). fade is how the "
             "effect comes in and goes (cue: with the cue's fades, the default for a new one; atonce: "
@@ -490,7 +503,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     // `set`, the attribute words, `layer`, `undo`, `redo` and `help` are
     // not here: they mean something in Build.
     static const QStringList only {
-        "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
+        "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "fade", "curve", "delay", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
@@ -506,7 +519,8 @@ QStringList ShowTreeCommand::keywords()
     QStringList out;
     for (const Word &w : words())
     {
-        if (w.attribute || w.word == QLatin1String("in") || w.word == QLatin1String("none"))
+        if (w.attribute || w.word == QLatin1String("in") || w.word == QLatin1String("delay")
+            || w.word == QLatin1String("none"))
             continue;
         out << w.word;
         for (const QString &a : w.aliases)
@@ -526,6 +540,40 @@ QStringList ShowTreeCommand::attributeWords()
         if (w.attribute)
             out << w.word;
     return out;
+}
+
+/** A look's own timing, typed right after it. */
+static bool isTimingWord(const QString &word)
+{
+    const QString w = word.toLower();
+    return w == QLatin1String("fade") || w == QLatin1String("delay") || w == QLatin1String("curve");
+}
+
+static QString buildTimingText(const QString &word)
+{
+    if (word.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
+        return QCoreApplication::translate("ShowTreeCommand", "A fade is a Show Tree cue's setting (an effect fades with "
+                                                              "its cue); in Build the effect designer has the effect's own.");
+    return QCoreApplication::translate("ShowTreeCommand", "Delays and curves are typed on a Show Tree cue; in Build they "
+                                                          "are under Fade Settings in the look's editor.");
+}
+
+static constexpr int NoCurve = -2;
+
+/** smooth, easein, easeout, straight; with @p look also cue. */
+static int curveShape(const QString &word, bool look)
+{
+    const QString w = word.toLower();
+    if (look && w == QLatin1String("cue"))
+        return FadeShape::Inherit;
+    if (w == QLatin1String("linear"))
+        return FadeShape::Linear;
+    if (w == QLatin1String("scurve") || w == QLatin1String("s-curve"))
+        return FadeShape::SCurve;
+    for (int s = FadeShape::Linear; s <= FadeShape::EaseOut; ++s)
+        if (w == FadeShape::toString(s).toLower())
+            return s;
+    return NoCurve;
 }
 
 QString ShowTreeCommand::attributeKey(const QString &word)
@@ -1373,9 +1421,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     // attribute value, attribute value… on @a layers (none: the cue's looks)
     auto assigns = [&](const QList<quint32> &layers) -> QString {
         QString effect;         // the effect just set: a colour/dimmer after it is its own
+        QString timed;          // the look just set: a fade / delay / curve after it is its own
         static const int KeepFade = -3;     // a fade the line doesn't name: as it is
         int n = 0;
         auto setLook = [&](const Look &look) {
+            timed = look.none || look.palettes.isEmpty() || look.key == KeyFormation ? QString() : look.key;
             if (buildMode)
             {
                 // Build holds palettes: a scene's looks. A value that is
@@ -1397,15 +1447,69 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             if (!buildError.isEmpty())
                 return buildError;
             const QString kw = r.word();
-            if (kw.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0 && buildMode)
-                return tr("A fade is a Show Tree cue's setting (an effect fades with its cue); in Build the "
-                          "effect designer has the effect's own.");
+            if (isTimingWord(kw) && buildMode)
+                return buildTimingText(kw);
+            // What the timing words change: the look just set, on each layer
+            // (or the cue) that has it. False: none does.
+            auto retime = [&](const std::function<void(Look &)> &change) -> bool {
+                bool found = false;
+                const Cue *c = m_st->cue(ctx.cue);
+                const Look *have = layers.isEmpty() && c != nullptr ? c->look(timed) : nullptr;
+                if (have != nullptr && !have->none)
+                {
+                    Look l = *have;
+                    change(l);
+                    m_st->setCueLook(ctx.cue, l);
+                    found = true;
+                }
+                for (quint32 lid : layers)
+                {
+                    c = m_st->cue(ctx.cue);
+                    const Layer *layer = c == nullptr ? nullptr : c->layer(lid);
+                    have = layer == nullptr ? nullptr : layer->look(timed);
+                    if (have == nullptr || have->none)
+                        continue;
+                    Look l = *have;
+                    change(l);
+                    m_st->setLayerLook(ctx.cue, lid, l);
+                    found = true;
+                }
+                return found;
+            };
+            if (isTimingWord(kw) && timed.isEmpty())
+                return kw.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0
+                           ? tr("fade goes right after a look: Towers colour Blue fade 2, Steps effect Sinelon fade 2")
+                       : kw.compare(QLatin1String("delay"), Qt::CaseInsensitive) == 0
+                           ? tr("delay goes right after a look: Towers colour Blue delay 1")
+                           : tr("curve goes right after a look: Towers colour Blue curve smooth. "
+                                "curve smooth on its own is the cue's.");
+            if (kw.compare(QLatin1String("delay"), Qt::CaseInsensitive) == 0)
+            {
+                // delay 1.5: from GO until the look starts to fade in.
+                bool ok = false;
+                const double s = r.word().toDouble(&ok);
+                if (!ok || s < 0.0 || s > 600.0)
+                    return tr("delay takes seconds, 0 to 600.");
+                if (!retime([s](Look &l) { l.delay = uint(qRound(s * 1000.0)); }))
+                    return tr("No %1 is set there.").arg(keyLabel(timed).toLower());
+                ++n;
+                continue;
+            }
+            if (kw.compare(QLatin1String("curve"), Qt::CaseInsensitive) == 0)
+            {
+                const QString w = r.word();
+                const int shape = curveShape(w, true);
+                if (shape == NoCurve)
+                    return tr("curve smooth | easein | easeout | straight | cue, got “%1”.").arg(w);
+                if (!retime([shape](Look &l) { l.fadeShape = shape; }))
+                    return tr("No %1 is set there.").arg(keyLabel(timed).toLower());
+                ++n;
+                continue;
+            }
             if (kw.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
             {
-                // An effect's fades (right after it, or after its own looks):
-                // fade 2 | fade in 2 out 1 | fade cue | fade atonce.
-                if (effect.isEmpty())
-                    return tr("fade goes right after an effect: Steps effect Sinelon fade 2");
+                // The look's own fades (right after it, or after an effect's
+                // own looks): fade 2 | fade in 2 out 1 | fade cue | fade atonce.
                 int fadeIn = KeepFade;
                 int fadeOut = KeepFade;
                 int words = 0;
@@ -1445,25 +1549,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 }
                 if (words == 0)
                     return tr("fade <seconds> | in <seconds> out <seconds> | cue | atonce");
-                auto fade = [&](const Look *have) -> Look {
-                    Look l = *have;
-                    if (fadeIn != KeepFade)
-                        l.fadeIn = fadeIn;
-                    if (fadeOut != KeepFade)
-                        l.fadeOut = fadeOut;
-                    return l;
-                };
-                const Cue *c = m_st->cue(ctx.cue);
-                if (layers.isEmpty() && c != nullptr && c->look(effect) != nullptr)
-                    m_st->setCueLook(ctx.cue, fade(c->look(effect)));
-                for (quint32 lid : layers)
-                {
-                    c = m_st->cue(ctx.cue);
-                    const Layer *layer = c == nullptr ? nullptr : c->layer(lid);
-                    const Look *have = layer == nullptr ? nullptr : layer->look(effect);
-                    if (have != nullptr && !have->none)
-                        m_st->setLayerLook(ctx.cue, lid, fade(have));
-                }
+                if (!retime([&](Look &l) {
+                        if (fadeIn != KeepFade)
+                            l.fadeIn = fadeIn;
+                        if (fadeOut != KeepFade)
+                            l.fadeOut = fadeOut;
+                    }))
+                    return tr("No %1 is set there.").arg(keyLabel(timed).toLower());
                 ++n;
                 continue;
             }
@@ -1533,6 +1625,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     == QLCPalette::invalidId())
                     return why;
                 effect.clear();
+                timed.clear();
                 ++n;
                 continue;
             }
@@ -1598,12 +1691,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         && isEffectKey(m_st->keyForPalette(have->id())) && !m_st->isInlinePalette(have->id()))
                         p = have;
                 const Look look = m_st->lookForPalette(p->id());
-                if (buildMode && r.peek().compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
-                    return tr("A fade is a Show Tree cue's setting (an effect fades with its cue); in Build the "
-                              "effect designer has the effect's own.");
-                if (r.peek().compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
+                if (buildMode && isTimingWord(r.peek()))
+                    return buildTimingText(r.peek());
+                if (isTimingWord(r.peek()))
                 {
-                    // Only its fades: an effect already playing there keeps
+                    // Only its timing: an effect already playing there keeps
                     // its own looks; one only inherited is brought in as it
                     // plays; else it is new.
                     if (layers.isEmpty())
@@ -1639,7 +1731,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 {
                     setLook(look);
                 }
-                effect = look.key;
+                effect = timed = look.key;
                 ++n;
                 continue;
             }
@@ -1647,6 +1739,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             // A value: a palette by name, a level (45, 45%) or a colour (#33aa55).
             quint32 pid = QLCPalette::invalidId();
             const QString name = r.name(paletteNames(key));
+            if (name.isEmpty() && isTimingWord(next) && key != KeyFormation)
+            {
+                // Towers colour delay 1: the timing of the colour already there.
+                timed = key;
+                effect.clear();
+                continue;
+            }
             if (!name.isEmpty())
             {
                 for (const QLCPalette *have : m_doc->palettes())
@@ -2431,6 +2530,23 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             if (cue.fadeIn != c->fadeIn || cue.fadeOut != c->fadeOut)
                 m_st->setCue(cue);
             res.message = tr("Fade in %1 s, out %2 s.").arg(cue.fadeIn / 1000.0).arg(cue.fadeOut / 1000.0);
+        }
+    }
+    else if (w0 == QLatin1String("curve"))
+    {
+        // curve smooth | easein | easeout | straight: the cue's fades' curve
+        r.word();
+        const Cue *c = m_st->cue(ctx.cue);
+        const int shape = curveShape(r.word(), false);
+        if (c == nullptr)
+            error = tr("Select a cue first.");
+        else if (shape == NoCurve || !r.atEnd())
+            error = tr("curve smooth | easein | easeout | straight");
+        else
+        {
+            if (shape != c->fadeShape)
+                m_st->setCuesFadeShape({ ctx.cue }, shape);
+            res.message = tr("Fade curve: %1.").arg(FadeShape::label(shape));
         }
     }
     else if (w0 == QLatin1String("section"))
@@ -3368,18 +3484,42 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
 
     // attribute value, attribute value… to the end.
     auto assigns = [&]() -> bool {
-        bool afterEffect = false;      // an effect (and maybe its own looks) came just before
+        bool afterLook = false;        // a look that can have its own timing came just before
         for (;;)
         {
             if (r.atEnd())
             {
                 *out = attributeWords();
-                if (afterEffect)
-                    *out << QStringLiteral("fade");
+                if (afterLook)
+                    *out << QStringLiteral("fade") << QStringLiteral("delay") << QStringLiteral("curve");
                 return true;
             }
             const QString kw = r.word();
-            if (afterEffect && kw.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
+            if (afterLook && kw.compare(QLatin1String("delay"), Qt::CaseInsensitive) == 0)
+            {
+                if (r.atEnd())
+                {
+                    *out = QStringList({ "0", "0.5", "1", "2" });
+                    return true;
+                }
+                bool ok = false;
+                r.word().toDouble(&ok);
+                if (!ok)
+                    return false;
+                continue;
+            }
+            if (afterLook && kw.compare(QLatin1String("curve"), Qt::CaseInsensitive) == 0)
+            {
+                if (r.atEnd())
+                {
+                    *out = QStringList({ "smooth", "easein", "easeout", "straight", "cue" });
+                    return true;
+                }
+                if (curveShape(r.word(), true) == NoCurve)
+                    return false;
+                continue;
+            }
+            if (afterLook && kw.compare(QLatin1String("fade"), Qt::CaseInsensitive) == 0)
             {
                 // fade 2 | in 2 out 1 | cue | atonce
                 if (r.atEnd())
@@ -3426,7 +3566,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
             const QString key = attributeKey(kw);
             if (key.isEmpty())
                 return false;
-            afterEffect = key == KeyEffectPrefix || (afterEffect && (key == KeyColour || key == KeyDimmer));
+            afterLook = key != KeyFormation && !isLineParamKey(key);
             const bool aim = kw.compare(QLatin1String("aim"), Qt::CaseInsensitive) == 0;
             if (r.atEnd())
             {
@@ -3455,6 +3595,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
             if (none.contains(next))
             {
                 r.word();
+                afterLook = false;
                 continue;
             }
             if (key == KeyFormation && next == QLatin1String("save"))
@@ -3475,6 +3616,8 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
                 continue;
             if (key == KeyColour && !r.name(colourMacroNames()).isEmpty())
                 continue;
+            if (afterLook && key != KeyEffectPrefix && isTimingWord(next))
+                continue;       // the look already there
             static const QRegularExpression value(QStringLiteral("^(\\d{1,3}%?|#[0-9a-fA-F]{6})$"));
             if (key == KeyEffectPrefix || !value.match(next).hasMatch())
                 return false;
@@ -3546,6 +3689,14 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         || w0 == QLatin1String("follow") || w0 == QLatin1String("inline") || w0 == QLatin1String("hold")
         || w0 == QLatin1String("fade") || w0 == QLatin1String("section"))
         return true;
+    if (w0 == QLatin1String("curve"))
+    {
+        r.word();
+        if (!r.atEnd())
+            return r.word(), r.atEnd();       // one word, then nothing
+        *out = QStringList({ "smooth", "easein", "easeout", "straight" });
+        return true;
+    }
     if (w0 == QLatin1String("subend"))
     {
         r.word();

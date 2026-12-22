@@ -24,6 +24,7 @@
 
 #include "speedmasters.h"
 #include "chaserstep.h"
+#include "fadeshape.h"
 #include "function.h"
 #include "doc.h"
 
@@ -34,6 +35,7 @@
 #define KXMLQLCStepSkip             QStringLiteral("Skip")
 #define KXMLQLCStepFast             QStringLiteral("Fast")
 #define KXMLQLCStepSubCues          QStringLiteral("SubCues")
+#define KXMLQLCStepCurve            QStringLiteral("Curve")
 
 QString ChaserStep::subCueModeToString(SubCueMode mode)
 {
@@ -77,6 +79,7 @@ ChaserStep::ChaserStep(const ChaserStep& cs)
     , skip(cs.skip)
     , fast(cs.fast)
     , subCues(cs.subCues)
+    , fadeShape(cs.fadeShape)
 {
 }
 
@@ -96,6 +99,7 @@ ChaserStep &ChaserStep::operator=(const ChaserStep &step)
         skip = step.skip;
         fast = step.fast;
         subCues = step.subCues;
+        fadeShape = step.fadeShape;
     }
 
     return *this;
@@ -188,6 +192,7 @@ QVariant ChaserStep::toVariant() const
     list << skip;
     list << int(subCues);
     list << fast;
+    list << fadeShape;
     return list;
 }
 
@@ -195,7 +200,7 @@ ChaserStep ChaserStep::fromVariant(const QVariant& var)
 {
     ChaserStep cs;
     QList <QVariant> list(var.toList());
-    if (list.size() >= 6 && list.size() <= 11)
+    if (list.size() >= 6 && list.size() <= 12)
     {
         cs.fid = list.takeFirst().toUInt();
         cs.fadeIn = list.takeFirst().toUInt();
@@ -216,6 +221,8 @@ ChaserStep ChaserStep::fromVariant(const QVariant& var)
         }
         if (!list.isEmpty())
             cs.fast = list.takeFirst().toBool();
+        if (!list.isEmpty())
+            cs.fadeShape = qBound(int(FadeShape::Linear), list.takeFirst().toInt(), int(FadeShape::EaseOut));
     }
     return cs;
 }
@@ -255,6 +262,7 @@ bool ChaserStep::loadXML(QXmlStreamReader &root, int& stepNumber, Doc *doc)
         fast = attrs.value(KXMLQLCStepFast).toString() == QLatin1String("1");
     if (attrs.hasAttribute(KXMLQLCStepSubCues) == true)
         subCues = stringToSubCueMode(attrs.value(KXMLQLCStepSubCues).toString());
+    fadeShape = FadeShape::fromString(attrs.value(KXMLQLCStepCurve).toString());
 
     if (attrs.hasAttribute(KXMLQLCSequenceSceneValues) == true)
     {
@@ -350,6 +358,8 @@ bool ChaserStep::saveXML(QXmlStreamWriter *doc, int stepNumber, bool isSequence)
         doc->writeAttribute(KXMLQLCStepFast, QStringLiteral("1"));
     if (subCues != Auto)
         doc->writeAttribute(KXMLQLCStepSubCues, subCueModeToString(subCues));
+    if (fadeShape != FadeShape::Linear)
+        doc->writeAttribute(KXMLQLCStepCurve, FadeShape::toString(fadeShape));
 
     if (isSequence)
     {

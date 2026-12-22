@@ -408,10 +408,24 @@ public:
     {
         int fadeInMs = -1;
         int fadeOutMs = -1;
-        bool isEmpty() const { return fadeInMs == -1 && fadeOutMs == -1; }
+        /** How long the look waits before it starts to fade in, ms (the
+         *  colour waits 2 s, then goes). Its fade out has no wait. */
+        uint delayMs = 0;
+        /** Its own curve (FadeShape::Shape); FadeShape::Inherit: the
+         *  one of the cue that started the scene
+         *  (Function::inheritedFadeShape()), else straight. */
+        int shape = -1;
+        bool isEmpty() const { return fadeInMs == -1 && fadeOutMs == -1 && delayMs == 0 && shape == -1; }
+        bool operator==(const PaletteFade &o) const
+        { return fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs && delayMs == o.delayMs && shape == o.shape; }
+        bool operator!=(const PaletteFade &o) const { return !(*this == o); }
     };
 
+    /** The fade in / out times alone: its wait and its curve stay. */
     void setPaletteFade(quint32 paletteId, int fadeInMs, int fadeOutMs);
+    /** All of a look's timing: times, wait and curve. */
+    void setPaletteFade(quint32 paletteId, const PaletteFade &fade);
+    PaletteFade paletteFade(quint32 paletteId) const;
 
     /** The per-look fade-in / fade-out override for @a paletteId in ms, or -1
      *  if none is set for that direction. */
@@ -604,7 +618,10 @@ private:
 
 private:
     /** Internal helper method to abtract Scene value processing */
-    void processValue(MasterTimer *timer, QList<Universe*> ua, uint fadeIn, SceneValue &scv);
+    void processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteFade &fade, SceneValue &scv);
+    /** Look @p paletteId's fade in as it plays now: its own time, wait and
+     *  curve where set in @p set, else @p fadeIn and @p shape. */
+    static PaletteFade playedFadeIn(const PaletteFade &set, uint fadeIn, int shape);
 
     /** Check whether a fade out is needed and cleanup faders */
     void handleFadersEnd(MasterTimer* timer);

@@ -217,6 +217,7 @@ public:
         uint delayLeft = 0;
         uint fadeLeft = 0;
         bool crossFade = false;
+        int shape = 0;          //!< its curve (FadeShape::Shape)
     };
     bool runningFade(quint32 fixtureID, quint32 channel, RunningFade &out) const;
 
@@ -364,7 +365,7 @@ public:
     /** Set this fader to fade out. If $fadeTime is non-zero,
       * all the intensity channels will be updated.
       * Enabling fade out also resumes a paused fader */
-    void setFadeOut(bool enable, uint fadeTime);
+    void setFadeOut(bool enable, uint fadeTime, int shape = 0);
     /** Let go over @p fadeTime: every channel, intensity too, travels from
      *  where it is to what the faders under this one write, frame by frame
      *  (releaseOverrideMix()), then the fader goes. Stage machinery a layer held
@@ -379,6 +380,11 @@ public:
      *  own fade-out is 0 but some looks carry a non-zero fade-out override
      *  (a "pulse": fast in, slow out). */
     void setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes);
+
+    /** The curve of every channel's fade (FadeShape::Shape), after its
+     *  time: @a shape, or a channel's own in @a channelShapes (by
+     *  channelHash()). */
+    void setFadeShapes(int shape, const QHash<quint32, int> &channelShapes);
 
     /** Re-time channels already fading, each by @p timing (given the channel,
      *  set its fade and its delay; return false to leave it as it is) -- a
@@ -409,11 +415,11 @@ public:
      *  it holds is written over what the faders below wrote this frame,
      *  intensity too (Universe::writeMix), mixed in from that over
      *  @a fadeInMs (0: at once). Its channels themselves don't fade. */
-    void startOverrideMix(uint fadeInMs);
+    void startOverrideMix(uint fadeInMs, int shape = 0);
     /** Let go of an override hit: from where its mix is, back to what the
      *  faders below write -- each frame's, not a snapshot -- over
      *  @a fadeOutMs; then the fader goes. */
-    void releaseOverrideMix(uint fadeOutMs);
+    void releaseOverrideMix(uint fadeOutMs, int shape = 0);
 
     /*********************************************************************
      * Show only (Fixture::ShowOnly)
@@ -600,6 +606,7 @@ private:
     qreal m_mixFrom = 1.0;
     uint m_mixTime = 0;
     uint m_mixElapsed = 0;
+    int m_mixShape = 0;         //!< its curve (FadeShape::Shape)
 
     /** Show only: its function's stamp (Function::showStamp()), set once,
      *  when made (CreationScope). Last: read once a frame, never in the
