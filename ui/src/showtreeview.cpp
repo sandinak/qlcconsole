@@ -16001,6 +16001,8 @@ ShowTreeCommand::Context ShowTreeView::commandContext()
     ctx.list = currentListId();
     ctx.cue = currentCueId();
     ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
+    if (currentKind() == SectionNode)
+        ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
     ctx.layers = selectedLayerRefs();
     ctx.recentPalettes = recentPalettes();
     return ctx;
@@ -16031,7 +16033,7 @@ bool ShowTreeView::runCommand(const QString &line)
         ShowLevel::instance()->offer(r.levelKey, r.message);
         return false;
     }
-    if (!r.ok && r.help.isEmpty())
+    if (!r.ok && r.help.isEmpty() && !r.needsQuotes)
     {
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))

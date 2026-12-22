@@ -2403,6 +2403,14 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
   red beside it.
+- **Quotes only when needed.** A name needs no quotes where it can only be
+  the name: `cue + Big chorus block`, `section Everybody Scream`,
+  `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
+  (`block`, `follow 2`, a value, `in` and a folder) is read as that, so a
+  cue called just *block* is `cue + "block"`. Where the words could be more
+  than a name, nothing runs and the line says how to type it: `cue 2 dup`,
+  `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
+  work.
 - **Where it acts.** A command acts on the cue (and cue list) selected in
   the tree, and leaves the selection on what it made or touched.
 
@@ -2420,6 +2428,10 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
+| `section rename "New name"` · `section "Everybody Scream" rename "Scream"` | **Renames a song**: the one selected (its row, or a cue in it), or the one named |
+| `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
+| `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
+| `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
@@ -2517,6 +2529,7 @@ command line reads, so it is always right. The table above is a summary.
 | `release` | groups and fixtures, and the functions of ▣ layers |
 | `record` | `selected`, `running`, `lit` |
 | `set "name"` | groups |
+| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
 | `aim` | stage targets and Aim palettes |
 | `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
 | groups, then `in` | the parent's groups |

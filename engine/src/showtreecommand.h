@@ -81,6 +81,12 @@ class Doc;
  *   palette colour "Amber 2" #ffb000 [in "01-Song"]   a new palette (R2)
  *   palette "Amber 2" rename "Amber" · move "01-Song" · dup · delete · edit
  *   palette folder "01-Song" [rename "02-Song" | delete]
+ *   section ["Old"] rename "New" · list ["Old"] rename "New" · rename "New"
+ *
+ * Names need no quotes where what is typed can only be the name (`cue + Big
+ * chorus block`); where it could be more, the line is refused and says how
+ * to quote it. A new word reads a name with Reader::freeName() (something
+ * may follow it) or Reader::restName() (nothing may).
  *   look "Hit 1" [in "Hits"]     select that busking look, or make it (R3)
  *   vcpage                       Make VC page: a button per look
  *   adopt "Old Scene"            Adopt as look: a scene becomes a look
@@ -120,6 +126,10 @@ public:
         quint32 cue = 0xFFFFFFFF;
         /** The layer selected in the cue (invalid: none): what `name` names. */
         quint32 layer = 0xFFFFFFFF;
+        /** The song section whose row is selected (ShowTree::sectionId();
+         *  empty: none): what `section rename` and `name` name. With a cue
+         *  selected `section rename` names the song that cue is in. */
+        QString section;
         /** The layers selected in the tree, (cue, layer):
          *  a command starting with an attribute (`colour Blue`, `dimmer 45`)
          *  or `release on|off` acts on all of them. */
@@ -153,6 +163,9 @@ public:
          *  or a cue it names isn't there. The one command line's fallback
          *  (suggest(), then AI Assist) starts from these. */
         bool unparsed = false;
+        /** Nothing ran: a name typed without quotes could be more than a
+         *  name. The message has the line to type; no spell-check, no AI. */
+        bool needsQuotes = false;
         /** The line's word is hidden at the show's level (the UI's gate):
          *  the registry key. The message says so; nothing ran. */
         QString levelKey;
@@ -307,6 +320,17 @@ public:
     QStringList colourMacroNames() const;
 
 private:
+    /** "“x” could be more than a name…": @a before and the name in quotes. */
+    static QString quoteHint(const QString &before, const QString &name);
+    /** Where in @a text an attribute and a value it takes stand (`colour
+     *  Blue`, `spread 5`); -1: nowhere. */
+    int lookAt(const QString &text) const;
+    /** Does @a name, typed without quotes, hold a look for lights (`colour
+     *  Blue`, `Towers blue`)? */
+    bool readsAsLook(const QString &name) const;
+    /** Does @a name, typed without quotes after a cue's number, read as a
+     *  command meant for that cue? */
+    bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
     /** What Tab would do with @a line: the text before the word, the
      *  matches (sorted), and whether the word was begun with a quote. */

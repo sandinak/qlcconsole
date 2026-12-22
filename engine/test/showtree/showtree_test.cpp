@@ -5450,6 +5450,300 @@ void ShowTree_Test::cueTimingCommands()
     QCOMPARE(st->cue(fresh.cue)->name, QString("Pose"));
 }
 
+/* His ask 2026-12-21, "in the text .. how does one rename a song?": section
+   and list take rename, a cue by number does, and name / rename names what
+   is selected. One undo step each. */
+void ShowTree_Test::songsAndListsRenamedByCommand()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P", Numbering::ShowPartIteration);
+    ShowTreeCommand::Result r = cmd.run("list Show", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    const quint32 listId = ctx.list;
+    // Two songs in it; the last one's cue selected.
+    r = cmd.run("section Opener", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    r = cmd.run("section Everybody Scream", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    auto songs = [&]() {
+        QStringList out;
+        for (const Section &s : st->sections(listId))
+            out << s.name;
+        return out;
+    };
+    QCOMPARE(songs(), QStringList({ "Opener", "Everybody Scream" }));
+    const int cues = st->cueList(listId)->cues.count();
+
+    // The song the selected cue is in, with and without quotes.
+    r = cmd.run("section rename \"Scream\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(r.keepSelection);
+    QCOMPARE(songs(), QStringList({ "Opener", "Scream" }));
+    QVERIFY(st->undo());
+    QCOMPARE(songs(), QStringList({ "Opener", "Everybody Scream" }));
+    r = cmd.run("section rename Scream and Shout", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(songs(), QStringList({ "Opener", "Scream and Shout" }));
+    // Another one by its name, from anywhere in the list.
+    r = cmd.run("section \"Opener\" rename \"Pose\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY2(r.message.contains("Opener") && r.message.contains("Pose"), qPrintable(r.message));
+    r = cmd.run("section scream and shout rename Solo", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(songs(), QStringList({ "Pose", "Solo" }));
+    // The song whose row is selected, no cue: section rename, name, rename.
+    ShowTreeCommand::Context row = ctx;
+    row.cue = row.layer = invalidId();
+    row.section = ShowTree::sectionId(st->sections(listId).first());
+    QVERIFY(cmd.run("section rename One", row).ok);
+    QCOMPARE(songs().first(), QString("One"));
+    QVERIFY(cmd.run("name Two", row).ok);
+    QCOMPARE(songs().first(), QString("Two"));
+    QVERIFY(cmd.run("rename \"Three\"", row).ok);
+    QCOMPARE(songs(), QStringList({ "Three", "Solo" }));
+    // No cue was made by any of it, and the errors say what is wrong.
+    QCOMPARE(st->cueList(listId)->cues.count(), cues);
+    r = cmd.run("section Nope rename X", ctx);
+    QVERIFY(!r.ok && r.message.contains("Nope"));
+    QVERIFY(!cmd.run("section rename", ctx).ok);
+    QVERIFY(!cmd.run("section rename Solo", ctx).ok);       // called that already
+    row.section.clear();
+    QVERIFY(!cmd.run("section rename X", row).ok);          // no song selected
+    QCOMPARE(songs(), QStringList({ "Three", "Solo" }));
+    // Two of one name: which is asked, unless one is the selected.
+    QVERIFY(cmd.run("section Three rename Solo", ctx).ok);
+    r = cmd.run("section Solo rename Last", row);
+    QVERIFY(!r.ok && r.message.contains("2"));
+    QVERIFY(cmd.run("section Solo rename Last", ctx).ok);
+    QCOMPARE(songs(), QStringList({ "Solo", "Last" }));
+    // Quoted, "rename" is a name.
+    r = cmd.run("section \"rename\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(songs(), QStringList({ "Solo", "Last", "rename" }));
+
+    // A song that is a cue list of its own.
+    r = cmd.run("list rename \"01-Pose\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cueList(listId)->name, QString("01-Pose"));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cueList(listId)->name, QString("Show"));
+    r = cmd.run("list Show rename 01-Pose Again", ShowTreeCommand::Context());
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cueList(listId)->name, QString("01-Pose Again"));
+    QCOMPARE(st->production(ctx.production)->lists.count(), 1);
+    r = cmd.run("list Nope rename X", ctx);
+    QVERIFY(!r.ok && r.message.contains("Nope"));
+    QVERIFY(!cmd.run("list rename", ctx).ok);
+    QVERIFY(!cmd.run("list rename \"\"", ctx).ok);
+    row.section.clear();
+    QVERIFY(cmd.run("name Whole Show", row).ok);            // its row selected
+    QCOMPARE(st->cueList(listId)->name, QString("Whole Show"));
+    QCOMPARE(st->production(ctx.production)->lists.count(), 1);
+
+    // From a sub-cue: its cue's song and list.
+    r = cmd.run("sub Hit", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const ShowTreeCommand::Context sub = r.context;
+    QVERIFY(st->isSubCue(sub.cue));
+    r = cmd.run("section rename From A Sub", sub);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(songs().contains("From A Sub"));
+    r = cmd.run("list rename Main", sub);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cueList(listId)->name, QString("Main"));
+
+    // A cue by its number.
+    const QString number = st->cue(ctx.cue)->number;
+    r = cmd.run(QString("cue %1 rename Dup the chorus").arg(number), ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(ctx.cue)->name, QString("Dup the chorus"));
+    QVERIFY(!cmd.run("cue 99.9.9 rename X", ctx).ok);
+
+    // Tab offers it, and the songs there are.
+    QStringList options;
+    cmd.complete("section ", ctx, &options);
+    QVERIFY(options.contains("rename") && options.contains("From A Sub"));
+    QCOMPARE(cmd.complete("section From A Sub ren", ctx), QString("section From A Sub rename "));
+    QCOMPARE(cmd.complete("list Main ren", ctx), QString("list Main rename "));
+}
+
+/* His ask 2026-12-21: "quotes should be optional unless needed". A name with
+   spaces reads without them in every command that takes a new one, and what
+   may follow the name still does. The quoted line gives the same. */
+void ShowTree_Test::namesNeedNoQuotes()
+{
+    group("SL", { m_fixtures[0] });
+    group("SR", { m_fixtures[1] });
+    colour("Blue");
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    ctx.cue = st->addCueNumbered(ctx.list, "1", "One");
+
+    // Cues.
+    ShowTreeCommand::Result r = cmd.run("cue + Big chorus", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Big chorus"));
+    r = cmd.run("cue + Fade to black block", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Fade to black"));
+    QCOMPARE(st->cue(r.context.cue)->mode, CueMode::Block);
+    r = cmd.run("cue + The block party", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("The block party"));
+    r = cmd.run("cue + block", ctx);                        // as it always was: the mode
+    QVERIFY(r.ok);
+    QCOMPARE(st->cue(r.context.cue)->name, QString());
+    QCOMPARE(st->cue(r.context.cue)->mode, CueMode::Block);
+    r = cmd.run("cue + \"block\"", ctx);
+    QVERIFY(r.ok);
+    QCOMPARE(st->cue(r.context.cue)->name, QString("block"));
+    r = cmd.run("cue 20 Fade out cueonly base", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const quint32 c20 = r.context.cue;
+    QCOMPARE(st->cue(c20)->name, QString("Fade out"));
+    QCOMPARE(st->cue(c20)->mode, CueMode::CueOnly);
+    QCOMPARE(st->cueList(ctx.list)->baseCue, c20);
+    // One that is there gets the name; the answer says what it was.
+    r = cmd.run("cue 20 Last look", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.context.cue, c20);
+    QCOMPARE(st->cue(c20)->name, QString("Last look"));
+    QVERIFY2(r.message.contains("Fade out") && r.message.contains("Last look"), qPrintable(r.message));
+
+    // Sub-cues.
+    r = cmd.run("sub Big hit", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Big hit"));
+    r = cmd.run("sub + Slow sweep follow 0.5", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Slow sweep"));
+    QVERIFY(st->cue(r.context.cue)->follow);
+    QCOMPARE(st->cue(r.context.cue)->wait, 500u);
+    r = cmd.run("sub Follow the leader subgo", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Follow the leader"));
+
+    // Hits, in a folder there is, in a new one of one word, for a cue.
+    r = cmd.run("hit Blackout hit in \"Big stings\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Blackout hit"));
+    QCOMPARE(st->cue(r.context.cue)->folder, QString("Big stings"));
+    const quint32 hit = r.context.cue;
+    QCOMPARE(cmd.run("hit blackout hit", ctx).context.cue, hit);
+    r = cmd.run("hit Blackout hit two in Big stings", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Blackout hit two"));
+    QCOMPARE(st->cue(r.context.cue)->folder, QString("Big stings"));
+    r = cmd.run("hit \"Cut in the dark\"", ctx);
+    QVERIFY(r.ok);
+    const quint32 dark = r.context.cue;
+    QCOMPARE(cmd.run("hit Cut in the dark", ctx).context.cue, dark);    // it is there: that one
+    r = cmd.run("hit Side slam for cue 1", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("Side slam"));
+
+    // Palettes and their folders.
+    auto called = [this](const QString &name) -> QLCPalette * {
+        for (QLCPalette *p : m_doc->palettes())
+            if (p->name() == name)
+                return p;
+        return nullptr;
+    };
+    r = cmd.run("palette colour Amber 2 #ffb000 in 01-Song", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(called("Amber 2") != nullptr);
+    QCOMPARE(PaletteOps::folderOf(called("Amber 2")), QString("01-Song"));
+    r = cmd.run("palette dimmer Half way 50", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(called("Half way") != nullptr);
+    QVERIFY2(r.message.contains("50"), qPrintable(r.message));
+    r = cmd.run("palette formation Tight pairs spread 0 group pairs", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(called("Tight pairs") != nullptr);
+    r = cmd.run("palette folder Act Two", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(m_doc->paletteOps()->folders().contains("Act Two"));
+    r = cmd.run("palette folder Act Two rename Act Three", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(m_doc->paletteOps()->folders().contains("Act Three"));
+    r = cmd.run("palette Amber 2 move Side light", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(PaletteOps::folderOf(called("Amber 2")), QString("Side light"));
+    r = cmd.run("palette Amber 2 rename Warm amber", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(called("Warm amber") != nullptr);
+
+    // Group sets: the name is what stands before the groups.
+    r = cmd.run("set Side towers SL SR", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->groupSets().count(), 1);
+    QCOMPARE(st->groupSets().first().name, QString("Side towers"));
+    QCOMPARE(st->groupSets().first().groups.count(), 2);
+    r = cmd.run("set side towers SL", ctx);                 // there: its members again
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->groupSets().count(), 1);
+    QCOMPARE(st->groupSets().first().groups.count(), 1);
+
+    // Tab still offers what can follow the name.
+    QCOMPARE(cmd.complete("cue + Big chorus blo", ctx), QString("cue + Big chorus block "));
+    QCOMPARE(cmd.complete("sub Big hit subg", ctx), QString("sub Big hit subgo "));
+}
+
+/* Where a name without quotes could be more, nothing runs and the answer
+   has the line to type; the same line in quotes runs. */
+void ShowTree_Test::namesThatCouldBeMoreSayQuotes()
+{
+    group("Cyc", { m_fixtures[0] });
+    colour("Blue");
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    ctx.cue = st->addCueNumbered(ctx.list, "1", "One");
+    static const char *lines[][2] = {
+        { "cue 1 blok", "cue 1 \"blok\"" },                     // a slip of block
+        { "cue 1 dup", "cue 1 \"dup\"" },
+        { "cue 1 colour Blue", "cue 1 \"colour Blue\"" },       // cue look colour Blue
+        { "cue 1 Cyc blue", "cue 1 \"Cyc blue\"" },
+        { "cue + Cyc 45", "cue + \"Cyc 45\"" },
+        { "cue 1 fade 3", "cue 1 \"fade 3\"" },
+        { "cue 1 lyer Cyc", "cue 1 \"lyer Cyc\"" },
+        { "cue + Cyc colour Blue", "cue + \"Cyc colour Blue\"" },
+        { "sub Hit follow two", "sub \"Hit follow two\"" },
+        { "hit Cut in the dark", "hit \"Cut in the dark\"" },
+        { "hit Slam colour Blue", "hit \"Slam colour Blue\"" },
+        { "palette colour Cut in the dark", "palette colour \"Cut in the dark\"" },
+        { "palette colour Amber #ffb00", "palette colour \"Amber #ffb00\"" },
+        { "palette dimmer 50 percent", "palette dimmer \"50 percent\"" },
+        { "palette dimmer Half 150", "palette dimmer \"Half 150\"" },
+        { "palette formation Bad spread 9", "palette formation \"Bad spread 9\"" },
+    };
+    for (const auto &line : lines)
+    {
+        const int cues = st->cueList(ctx.list)->cues.count();
+        const int palettes = m_doc->palettes().count();
+        const QString undo = st->undoText();
+        ShowTreeCommand::Result r = cmd.run(line[0], ctx);
+        QVERIFY2(!r.ok && r.needsQuotes, qPrintable(QString("%1: %2").arg(line[0], r.message)));
+        QVERIFY2(r.message.contains(line[1]), qPrintable(r.message));
+        QCOMPARE(st->cueList(ctx.list)->cues.count(), cues);
+        QCOMPARE(m_doc->palettes().count(), palettes);
+        QCOMPARE(st->undoText(), undo);
+        QCOMPARE(st->cue(ctx.cue)->name, QString("One"));
+        r = cmd.run(line[1], ctx);
+        QVERIFY2(r.ok, qPrintable(QString("%1: %2").arg(line[1], r.message)));
+        QVERIFY(st->undoShared());
+    }
+}
+
 void ShowTree_Test::commandLine()
 {
     FixtureGroup *tw = group("Towers", { m_fixtures[0] });
@@ -8454,7 +8748,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
 
     // The words run() dispatches on, and the ones after a group.
     const QStringList parsed = { "cue", "list", "track", "block", "cueonly", "default", "base", "release",
-                                 "include", "function", "fn", "record", "dup", "undo", "redo", "set", "name",
+                                 "include", "function", "fn", "record", "dup", "undo", "redo", "set", "name", "rename",
                                  "layer", "copy", "paste", "help", "?", "in", "none", "off", "clear",
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",
                                  "group", "grouping", "cross", "gobo", "zoom", "beam", "focus", "frost", "iris",
