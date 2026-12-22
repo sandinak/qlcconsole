@@ -38,11 +38,16 @@ private slots:
     void cleanupTestCase();
 
     /** Bench D10: a show saved in the Everything view, View ▸ Workspace ▸
-     *  qlcconsole, cue 0.0.3 Announcer clicked, Operate (it lands on Run:
-     *  the Show Tree tab clicked again), Wash-Red found with the Library's
+     *  qlcconsole, cue 0.0.3 Announcer clicked, Operate (the Show Tree
+     *  stays in front), Wash-Red found with the Library's
      *  filter and opened from its right-click menu, Play Live, Record as a
      *  Cue: the wash never dips, the new cue lands after Announcer. */
     void d10RecordAsACueFromTheLibraryInOperate();
+
+    /** Operate leaves the tab in front, so Space is tried on every one of
+     *  them with the keyboard on the tab bar and on the Show Tree's cues:
+     *  only the Run tab's Space is GO. */
+    void spaceInOperateIsGoOnTheRunTabOnly();
 
     /** Bench steps for the 0.6.0 rig day, each walked in the qlcconsole
      *  view from a show just opened with File ▸ Open Recent. */

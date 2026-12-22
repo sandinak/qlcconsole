@@ -1870,6 +1870,9 @@ void App::initDoc()
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
     m_cueResume = new CueResume(m_doc, QString(), m_doc);
+    // Loaded, dismissed, or a GO took it away: its notice goes with it.
+    connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
+    connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
     // Computer keys bound in the Control Map (watching only while one is).
     new KeyTriggers(m_doc, this);
 #ifdef QLC_AI_ASSIST
@@ -2850,6 +2853,7 @@ void App::slotTabChanged(int index)
         m_mainBar->hostTabTools(m_tab->currentWidget());
     updateWindowTitle();
     noteTabSwitch(m_tab->currentWidget());
+    dropResumeNotice();
 }
 
 void App::slotDocAutosave()
@@ -2982,11 +2986,9 @@ void App::slotModeOperate()
         return;
     m_doc->setMode(Doc::Operate);
 
-    /* Operate is for running the show: land on the Run tab (Q441, the
-       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
-       a start nobody is there for (-p, kiosk). */
-    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
-        landOnRunTab();
+    // The tab in front stays in front, whichever it is (his ask 2026-12-22;
+    // Q441 used to go to Run).
+    pointToCueResume();
 }
 
 bool App::askBeforeLive()
@@ -3069,8 +3071,7 @@ void App::slotModeRehearsal()
     if (!askBeforeLive())
         return;
     m_doc->setRehearsalMode(true);
-    if (m_doc->isRehearsalMode() && !m_unattendedOperate && !m_doc->isKiosk())
-        landOnRunTab();
+    pointToCueResume();
 }
 
 void App::syncModeMenu()
@@ -3082,28 +3083,39 @@ void App::syncModeMenu()
     m_modeOperateAction->setChecked(m_doc->isLocked());
 }
 
-bool App::landOnRunTab()
+void App::pointToCueResume()
 {
+    /* After a crash only the Run tab offers the cue the show was on
+       (CueRunner::refreshResume()): with another tab in front, say so and
+       offer the way there. Never a jump. */
     const QString run = tr("Run");
-    if (m_tab == nullptr || !tabInView(run) || levelHiddenTabs().contains(run)
-        || CueRunner::runTabChaser(m_doc) == nullptr)
-        return false;
-    // A show run from the Virtual Console stays there (a VC show, Classic's
-    // way), and so does one run from the Timeline (a timeline show: its
-    // transport and Operate rules are there; bench 12-15 M8): in front here,
-    // or in its own window.
-    const QStringList stay = { tr("Virtual Console"), tr("Shows") };
+    if (m_doc->mode() != Doc::Operate || m_doc->isKiosk() || m_cueResume == nullptr
+        || !m_cueResume->offerShown() || m_tab == nullptr
+        || !tabInView(run) || levelHiddenTabs().contains(run))
+        return;
     const int at = m_tab->currentIndex();
-    if (at >= 0 && stay.contains(m_tab->tabBar()->tabData(at).toString()))
-        return false;
-    foreach (DetachedContext *dw, findChildren<DetachedContext *>())
-    {
-        QWidget *w = dw->centralWidget();
-        if (w != NULL && stay.contains(w->property("tabLabel").toString()) && dw->isVisible())
-            return false;
-    }
-    showContext(run);
-    return true;
+    if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == run)
+        return;
+    m_resumeNotice = m_cueResume->offerText();
+    showViewNotice(m_resumeNotice, tr("Go to Run"), [this, run]() {
+        hideViewNotice();
+        showContext(run);
+    });
+}
+
+void App::dropResumeNotice()
+{
+    if (m_resumeNotice.isEmpty() || m_viewNotice == nullptr)
+        return;
+    // The Run tab's own offer says it, with the buttons that load it.
+    const int at = m_tab->currentIndex();
+    const bool onRun = at >= 0 && m_tab->tabBar()->tabData(at).toString() == tr("Run");
+    if (m_cueResume->offerShown() && !onRun)
+        return;
+    const bool still = m_viewNotice->property("wanted").toBool() && m_viewNoticeText->text() == m_resumeNotice;
+    m_resumeNotice.clear();
+    if (still)
+        hideViewNotice();
 }
 
 void App::openShowSettings(int page)

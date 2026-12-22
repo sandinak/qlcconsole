@@ -3419,8 +3419,9 @@ In more detail:
   hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
   **Esc** clears it. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
-- **Operate opens the Run tab** when there is a list to run, from any tab
-  but the Virtual Console (a show run from VC stays there).
+- **Operate leaves you on the tab you are on**, and so does Rehearsal: run
+  the show from the Run tab, the Virtual Console, the Timeline or the Show
+  Tree. **GO** (⌘↩) works from every tab; **Space** is GO in the Run tab.
 - **After a crash** the Run tab (Operate) offers the cue each list was on:
   *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as
   Standby** LOADs it, nothing plays, and GO goes on
