@@ -35,6 +35,7 @@
 #include <QTimer>
 
 #include "monitorgraphicsview.h"
+#include "itemicons.h"
 #include "monitorfixtureitem.h"
 #include "monitorproperties.h"
 #include "measurementunits.h"
@@ -138,7 +139,8 @@ StageShape MonitorGraphicsView::shapeTarget(QString *why, StageShape *held) cons
     {
         if (o.first == QLatin1String("stage"))
             return refuse(QString());           // the stage marks have their own drags
-        const int holds = itemHolds(o.first, o.second);
+        // A mounted light goes with what it is on, which is what is changed.
+        const int holds = itemHolds(o.first, o.second) & ~ItemLock::HeldMount;
         if (holds != ItemLock::NotHeld)
         {
             // Picked on its own: what it would have, to draw it held.
@@ -148,7 +150,6 @@ StageShape MonitorGraphicsView::shapeTarget(QString *why, StageShape *held) cons
             {
                 case ItemLock::HeldPlot:   return refuse(tr("Plot locked — Edit Plot to change it"));
                 case ItemLock::HeldLayer:  return refuse(tr("Layer locked — unlock it in Plot layers"));
-                case ItemLock::HeldFolder: return refuse(tr("Group locked — unlock it in Plot layers"));
                 default:                   return refuse(tr("Locked — unlock it to change it"));
             }
         }
@@ -504,12 +505,13 @@ quint32 MonitorGraphicsView::objectsLayer(const QList<QPair<QString, quint32> > 
     return layer;
 }
 
-/* The locked one in @p gid's chain, itself or a folder above it; 0 if none. */
+/* The Stage Group in @p gid's chain, itself or one above it, with everything
+   in it locked; 0 if none. */
 static quint32 lockedInChain(MonitorProperties *props, quint32 gid)
 {
     for (int guard = 0; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
     {
-        if (props->group(gid).locked)
+        if (props->groupLocks(gid).all())
             return gid;
         gid = props->group(gid).parentGroupId;
     }
@@ -528,7 +530,7 @@ QString MonitorGraphicsView::groupingBlocked(const QList<QPair<QString, quint32>
         if (found && props->layer(lid).locked)
             return tr("Layer “%1” is locked: unlock it in Plot layers").arg(props->layer(lid).name);
         if (const quint32 g = lockedInChain(props, filedGroupOf(o.first, o.second)))
-            return tr("Group “%1” is locked: unlock it in Plot layers").arg(props->group(g).name);
+            return tr("Stage Group “%1” is locked: unlock it first").arg(props->group(g).name);
     }
     return QString();
 }
@@ -544,7 +546,7 @@ QString MonitorGraphicsView::groupTargetBlocked(quint32 gid) const
     if (props->layer(lid).locked)
         return tr("Layer “%1” is locked: unlock it in Plot layers").arg(props->layer(lid).name);
     if (const quint32 g = lockedInChain(props, gid))
-        return tr("Group “%1” is locked: unlock it in Plot layers").arg(props->group(g).name);
+        return tr("Stage Group “%1” is locked: unlock it first").arg(props->group(g).name);
     return QString();
 }
 
@@ -703,7 +705,7 @@ quint32 MonitorGraphicsView::newGroupNow(const QList<QPair<QString, quint32> > &
     /* No dialog: the group is made at once as "Group N", and the Plot layers
        list (when it is open) puts the name in place to type over. */
     MonitorProperties *props = m_doc->monitorProperties();
-    const quint32 gid = newGroupFrom(objects, tr("Group %1").arg(props->nextGroupId()));
+    const quint32 gid = newGroupFrom(objects, tr("Stage Group %1").arg(props->nextGroupId()));
     if (gid != 0)
         emit groupCreated(gid);
     return gid;
@@ -784,19 +786,19 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
     const QString blocked = objects.isEmpty() ? tr("Select what to group first")
                                               : groupingBlocked(objects);
 
-    QAction *made = menu->addAction(QIcon(":/group.png"), tr("New Group"), this, [this, objects]() {
+    QAction *made = menu->addAction(ItemIcons::stageGroupIcon(), tr("New Stage Group"), this, [this, objects]() {
         newGroupNow(objects);
     });
     made->setObjectName(QStringLiteral("plotNewGroup"));
     made->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
     FocusMenu::setAvailable(made, blocked,
-                            tr("Put these in a group of their own: they select and move together"));
+                            tr("Put these in a Stage Group of their own: they select, move and lock together"));
 
     const QList<quint32> groups = objects.isEmpty() ? QList<quint32>() : groupsToAddTo(objects);
     menu->addSeparator();
     if (groups.isEmpty())
     {
-        QAction *none = menu->addAction(tr("No Groups on This Layer Yet"));
+        QAction *none = menu->addAction(tr("No Stage Groups on This Layer Yet"));
         none->setObjectName(QStringLiteral("plotNoGroups"));
         none->setEnabled(false);
     }
@@ -832,8 +834,12 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
     if (!inGroup.isEmpty())
     {
         menu->addSeparator();
-        QAction *rem = menu->addAction(inGroup.size() > 1 ? tr("Remove %1 from Their Groups").arg(inGroup.size())
-                                                          : tr("Remove from Group"),
+        // Named when it is one: "Group 27" itself, a level up from a fountain.
+        QSet<quint32> from;
+        for (const auto &o : inGroup)
+            from << filedGroupOf(o.first, o.second);
+        QAction *rem = menu->addAction(from.size() > 1 ? tr("Remove %1 from Their Stage Groups").arg(inGroup.size())
+                                                       : tr("Remove from “%1”").arg(props->group(*from.constBegin()).name),
                                        this, [this, inGroup]() { removeFromGroup(inGroup); });
         rem->setObjectName(QStringLiteral("plotRemoveFromGroup"));
         FocusMenu::setAvailable(rem, groupingBlocked(inGroup),

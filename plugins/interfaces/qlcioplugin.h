@@ -950,6 +950,15 @@ public:
     virtual bool sendRDMToPort(quint32 line, const QString &target, quint32 port,
                                uchar command, QVariantList params, bool flush = false);
 
+    /**
+     * Why RDM can't work on output @a line, in words for the person at the
+     * desk, before anything is sent: e.g. an Enttec USB Pro whose firmware
+     * is the DMX-only build, which never answers RDM (a search would only
+     * pause the line's DMX and find nothing). Empty: nothing known against.
+     */
+    virtual QString rdmProblem(quint32 universe, quint32 line) const
+    { Q_UNUSED(universe) Q_UNUSED(line) return QString(); }
+
 signals:
     /**
      * Notify the listeners that some RDM information has been processed

@@ -72,7 +72,7 @@ QString FixtureGroupUsage::kindName(Kind kind)
         case VirtualConsoleUse: return tr("Virtual Console");
         case FocusUse: return tr("Focus calls");
         case ParentUse: return tr("In groups");
-        case StageUse: return tr("Stage groups");
+        case StageUse: return tr("Studio groups");
         case KindCount: break;
     }
     return QString();
@@ -106,9 +106,17 @@ QList<FixtureGroupUsage::Use> FixtureGroupUsage::uses(quint32 groupId) const
     return m_uses.value(groupId);
 }
 
+bool FixtureGroupUsage::isNamed(quint32 groupId) const
+{
+    if (m_dirty)
+        rebuild();
+    return m_named.contains(groupId);
+}
+
 void FixtureGroupUsage::rebuild() const
 {
     m_uses.clear();
+    m_named.clear();
     ++m_builds;
     QList<QPair<quint32, Use>> all;
     auto add = [&all](quint32 group, Kind kind, quint32 id, const QString &name, quint32 list = 0xFFFFFFFF) {
@@ -125,8 +133,17 @@ void FixtureGroupUsage::rebuild() const
     // Show Tree's layer scenes) left to their layer.
     for (Function *f : m_doc->functions())
     {
-        if (f == nullptr || !f->isVisible())
+        if (f == nullptr)
             continue;
+        if (!f->isVisible())
+        {
+            if (const Scene *s = qobject_cast<Scene *>(f))
+                for (quint32 g : s->fixtureGroups())
+                    m_named.insert(g);
+            else if (const RGBMatrix *m = qobject_cast<RGBMatrix *>(f))
+                m_named.insert(m->fixtureGroup());
+            continue;
+        }
         if (const Scene *s = qobject_cast<Scene *>(f))
         {
             QSet<quint32> seen;
@@ -154,6 +171,15 @@ void FixtureGroupUsage::rebuild() const
             for (quint32 g : set.groups)
                 add(g, SetUse, set.id, set.name);
         }
+        auto nameTarget = [this](const ShowTree::Target &t) {
+            for (quint32 g : t.groups)
+                m_named.insert(g);
+        };
+        for (const ShowTree::ReusableLayer &r : st->reusableLayers())
+            nameTarget(r.target);
+        for (const ShowTree::ReusableCue &r : st->reusableCues())
+            for (const ShowTree::Layer &layer : r.layers)
+                nameTarget(layer.target);
         for (const ShowTree::Production &p : st->productions())
             for (const ShowTree::CueList &list : p.lists)
                 for (int ci = 0; ci < list.cues.size(); ++ci)
@@ -222,7 +248,7 @@ void FixtureGroupUsage::rebuild() const
                 add(tag - 1, ParentUse, parent->id(), parent->name());
     }
 
-    // Stage groups bound to a group.
+    // Studio groups bound to a group.
     if (MonitorProperties *mp = m_doc->monitorProperties())
         for (const MonitorProperties::MonitorGroup &mg : mp->groups())
             if (mg.boundFxGroup != 0)
@@ -233,6 +259,8 @@ void FixtureGroupUsage::rebuild() const
             src.fn(all);
 
     // Only groups that exist; by kind, then name.
+    for (const auto &pr : all)
+        m_named.insert(pr.first);
     for (const auto &pr : all)
         if (m_doc->fixtureGroup(pr.first) != nullptr)
             m_uses[pr.first].append(pr.second);

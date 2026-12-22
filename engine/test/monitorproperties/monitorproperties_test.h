@@ -100,6 +100,7 @@ private slots:
     /** Locks are per object AND per layer: an object's own lock is its own,
      *  saved as such, and survives its layer being locked and unlocked. */
     void anObjectsLockIsItsOwn();
+    void aGroupsLockIsItsMembers();
     /** A show from when an object's lock only mirrored its layer: the
      *  mirrored locks are cleared and the "Locked" layer the old load made
      *  is taken apart -- its objects stay locked, go back to the layer their
@@ -203,6 +204,7 @@ private slots:
     /** Q147: each piece is shown and locked on its own and with the Stage
      *  layer, which is made when one is shown and can't be removed. */
     void stagePiecesAreShownAndLockedOnTheirOwnAndByLayer();
+    void stagePiecesNeverTakeALayerOfTheShows();
     /** The upstage line (docs/design/VENUE_ROLES_DATUM.md section 2.2): Auto
      *  is the most upstage cyc, traveler or scrim across the centre line,
      *  else a back wall's downstage face, else the deck's upstage edge, else

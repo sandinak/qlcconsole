@@ -67,13 +67,13 @@ a universe is not duplicated.
 | Click / ⌘-click / ⇧-click | Select / add to or take from the selection |
 | Drag | Move what's selected — **only moves** |
 | **⇧ held as you drop** a fixture | Hang it on the truss or pipe, or stand it on the deck, it's over (outline turns green while it would) |
-| Drag a mounted fixture well off | Takes it off its truss / deck |
+| Drag a mounted fixture | Nothing moves; the status line says what it is on. Move it in that feature's editor, or right-click ▸ **Unmount** |
 | Double-click | Edit (a structure opens its editor; a fixture its properties) |
-| Right-click | Everything else: Mount on (Truss / Boom / Hanger / Tower / **Deck**), Patch, Patch Others Like This, Rotate, groups, layers, Delete (asks first)… |
+| Right-click | Everything else: Mount on (Truss / Boom / Hanger / Tower / Deck / Fountain), Unmount, Patch, Patch Others Like This, Rotate, groups, layers, Delete (asks first)… |
 | ⇧-drag on empty canvas | Pan |
 | ⇧-scroll | Zoom, centred on the pointer |
 | ⌘A | Select all |
-| ⌘C / ⌘V | Copy / paste trusses, decks, targets, scenery, towers, booms and stands; a truss brings its fixtures as new copies, and the paste asks: **Patch at next free addresses** (after the originals), **Leave unpatched** (**Patch Others Like This** addresses them later), **Truss only** or **Cancel**. The status line says what happened |
+| ⌘C / ⌘V | Copy / paste trusses, decks, targets, scenery, towers, booms, stands and fountains; each brings the fixtures on it as new copies, and the paste asks: **Patch at next free addresses** (after the originals), **Leave unpatched** (**Patch Others Like This** addresses them later), **Without fixtures** or **Cancel**. The status line says what happened |
 | ⌘D (on the plot, something selected) | Duplicate the selection 20 in on (a target keeps its kind, size and heights, numbered on: "Soloist 2") |
 | ⌫ / Delete | Take the selection off the plot: fixtures back to the Inventory (still in the show), a structure or target asks first; one ⌘Z undoes it |
 | F2 | Rename the selected item (its row in Plot layers) |

@@ -1209,6 +1209,86 @@ void MonitorProperties_Test::anObjectsLockIsItsOwn()
     QVERIFY(rp->truss(pinned->id())->locked());
 }
 
+/* A Stage Group has no lock of its own: it locks what is in it, at every
+   level, and a 0.6 show's group lock becomes that. A mounted light has none. */
+void MonitorProperties_Test::aGroupsLockIsItsMembers()
+{
+    Doc doc(this);
+    MonitorProperties *mp = doc.monitorProperties();
+    const quint32 outer = mp->nextGroupId();
+    mp->createGroup(outer, "Group 27", MonitorProperties::defaultLayerId, 0);
+    const quint32 inner = mp->nextGroupId();
+    mp->createGroup(inner, "Risers", MonitorProperties::defaultLayerId, outer);
+    StagePlatform *deck = mp->addPlatform();
+    deck->setGroupId(inner);
+    Truss *truss = mp->addTruss();
+    truss->setGroupId(outer);
+    QList<Fixture *> lights;
+    for (int i = 0; i < 2; ++i)         // a free one, and one on the truss
+    {
+        Fixture *f = new Fixture(&doc);
+        f->setChannels(1);
+        f->setAddress(quint32(i));
+        QVERIFY(doc.addFixture(f));
+        mp->setFixturePosition(f->id(), 0, 0, QVector3D(1000, 1000, 0));
+        mp->setFixtureGroup(f->id(), outer);
+        lights << f;
+    }
+    FixtureRigProps on;
+    on.trussId = truss->id();
+    mp->setFixtureRigProps(lights.at(1)->id(), on);
+    QVERIFY(mp->fixtureRigProps(lights.at(1)->id()).isMounted());
+
+    // Its icon says what is in it: one kind of thing, or mixed. Lights don't count.
+    QCOMPARE(mp->groupContents(inner), QString("platform"));
+    QCOMPARE(mp->groupContents(outer), QString());
+    deck->setGroupId(0);
+    QCOMPARE(mp->groupContents(outer), QString("truss"));
+    truss->setType(Truss::Vertical);
+    QCOMPARE(mp->groupContents(outer), QString("tower"));
+    truss->setType(Truss::Horizontal);
+    deck->setGroupId(inner);
+
+    mp->setGroupLocked(outer, true);
+    QVERIFY(deck->locked());
+    QVERIFY(truss->locked());
+    QVERIFY(mp->fixtureLocked(lights.at(0)->id()));
+    QVERIFY(!mp->fixtureLocked(lights.at(1)->id()));
+    mp->setFixtureLocked(lights.at(1)->id(), true);
+    QVERIFY(!mp->fixtureLocked(lights.at(1)->id()));
+    QVERIFY(mp->groupLocks(outer).all());
+    QCOMPARE(mp->groupLocks(outer).total, 3);       // the mounted one isn't counted
+
+    // Saved and loaded; then one let go: some, not all.
+    Doc reloaded(this);
+    QVERIFY(roundTrip(doc, reloaded));
+    MonitorProperties *rp = reloaded.monitorProperties();
+    QVERIFY(rp->groupLocks(outer).all());
+    QVERIFY(rp->fixtureLocked(lights.at(0)->id()));
+    rp->platform(deck->id())->setLocked(false);
+    QVERIFY(!rp->groupLocks(outer).all());
+    QVERIFY(rp->groupLocks(outer).some());
+    QVERIFY(!rp->groupLocks(inner).some());
+
+    // A thing locked on its own goes with its group's Unlock.
+    rp->setGroupLocked(outer, false);
+    QVERIFY(!rp->groupLocks(outer).some());
+    QVERIFY(!rp->truss(truss->id())->locked());
+
+    // A 0.6 show: the lock is on the group alone. Opened, it is its members'.
+    mp->setGroupLocked(outer, false);
+    Doc old(this);
+    QVERIFY(roundTrip(doc, old, [](QByteArray &xml) {
+        const int at = xml.indexOf("Group 27");
+        const int open = xml.lastIndexOf('<', at);
+        const int space = xml.indexOf(' ', open);
+        xml.insert(space, " Locked=\"1\"");
+    }));
+    old.monitorProperties()->migrateLegacyLocks(nullptr, nullptr);
+    QVERIFY(old.monitorProperties()->groupLocks(outer).all());
+    QVERIFY(old.monitorProperties()->platform(deck->id())->locked());
+}
+
 void MonitorProperties_Test::legacyLockedLayerIsTakenApart()
 {
     Doc doc(this);
@@ -4320,6 +4400,74 @@ void MonitorProperties_Test::stagePiecesAreShownAndLockedOnTheirOwnAndByLayer()
     back.setStagePieceVisible(MP::CentrePiece, true);
     QVERIFY(back.stageMarkVisible(MP::CentreLineFlag));
     QCOMPARE(back.stageLayerId(), stage);
+}
+
+/* His show, 2026-12-22: the curtain and number lines were listed under his
+   "Fly" layer. Plot layers makes the pieces' layer as soon as the last show
+   closes; the next show's own layer 1 then took its id. */
+void MonitorProperties_Test::stagePiecesNeverTakeALayerOfTheShows()
+{
+    typedef MonitorProperties MP;
+    auto idOf = [](const MP &mp, const QString &name) {
+        foreach (const MP::MonitorLayer &l, mp.layers())
+            if (l.name == name)
+                return l.id;
+        return quint32(0xFFFFFFFF);
+    };
+
+    // A show with its own layer 1 and no stage pieces, opened after another closed.
+    MP old;
+    old.setLayerName(MP::defaultLayerId, QStringLiteral("Stage"));     // his risers' layer
+    QCOMPARE(old.addLayer(QStringLiteral("Fly")), quint32(1));
+    const QByteArray plain = stageMarksXml(old);
+    QVERIFY(!plain.contains("StagePieces"));
+    MP mp;
+    QCOMPARE(mp.ensureStageLayer(), quint32(1));
+    loadStageMarksXml(mp, plain);
+    QVERIFY(!mp.hasStageLayer());
+    QCOMPARE(mp.layers().size(), 2);                    // nothing left over either
+    const quint32 stage = mp.ensureStageLayer();
+    QVERIFY(stage != idOf(mp, QStringLiteral("Fly")));
+    QCOMPARE(mp.layer(stage).name, QStringLiteral("Stage Lines"));     // "Stage" is his
+    mp.setStagePieceVisible(MP::NumberPiece, true);
+
+    // The empty show's layer does not stay behind in a show without a layer 1.
+    MP bare;
+    MP fresh;
+    fresh.ensureStageLayer();
+    loadStageMarksXml(fresh, stageMarksXml(bare));
+    QCOMPARE(fresh.layers().size(), 1);
+
+    // A show saved with the lines on Fly: a layer of their own, as they were.
+    QByteArray saved = stageMarksXml(mp);
+    const QByteArray good = "<StagePieces Layer=\"" + QByteArray::number(stage) + "\"";
+    QCOMPARE(saved.count(good), 1);
+    saved.replace(good, "<StagePieces Layer=\"1\"");
+    MP bad;
+    loadStageMarksXml(bad, saved);
+    const quint32 fly = idOf(bad, QStringLiteral("Fly"));
+    QCOMPARE(fly, quint32(1));
+    QVERIFY(bad.hasStageLayer() && bad.stageLayerId() != fly);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));
+    QVERIFY(!bad.stagePieceVisible(MP::CurtainPiece));
+    bad.setLayerVisible(fly, false);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));      // Fly's eye is Fly's alone
+    bad.removeLayer(fly);
+    QVERIFY(!bad.hasLayer(fly));                        // and it can be deleted again
+
+    // Put right once: saved and opened again, nothing more changes.
+    MP again;
+    loadStageMarksXml(again, stageMarksXml(bad));
+    QCOMPARE(again.stageLayerId(), bad.stageLayerId());
+    QCOMPARE(again.layers().size(), bad.layers().size());
+
+    // The pieces' layer renamed by hand stays theirs.
+    again.setLayerName(again.stageLayerId(), QStringLiteral("Marks"));
+    MP renamed;
+    loadStageMarksXml(renamed, stageMarksXml(again));
+    QCOMPARE(renamed.stageLayerId(), again.stageLayerId());
+    QCOMPARE(renamed.layer(renamed.stageLayerId()).name, QStringLiteral("Marks"));
+    QCOMPARE(renamed.layers().size(), again.layers().size());
 }
 
 void MonitorProperties_Test::aPlatformKeepsItsFinish()

@@ -75,6 +75,7 @@
 #include "inputdevicenotices.h"
 #include "inputoutputmap.h"
 #include "patchundo.h"
+#include "patchlock.h"
 #include "inputoutputmanager.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
@@ -702,6 +703,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
        interface and redraws immediately. */
     m_rescan = new QPushButton(tr("Rescan"), this);
     m_rescan->setObjectName(QStringLiteral("connRescan"));
+    m_rescan->setProperty("patchLockKeepDesign", true);
     m_rescan->setToolTip(tr("Ask every interface for devices now. Discovery is "
                             "continuous anyway; this just skips the wait."));
     connect(m_rescan, SIGNAL(clicked()), this, SLOT(slotRescan()));
@@ -3959,7 +3961,8 @@ bool ConnectionsTree::isUniverseRow(const QTreeWidgetItem *item)
 
 void ConnectionsTree::slotItemDoubleClicked(QTreeWidgetItem *item, int column)
 {
-    if (isUniverseRow(item) == false)
+    // editItem() below goes past the edit triggers the lock takes away.
+    if (isUniverseRow(item) == false || PatchLock::lockedAt(this))
         return;
     if (!ShowLevel::shown(QStringLiteral("connections.edit")))
     {

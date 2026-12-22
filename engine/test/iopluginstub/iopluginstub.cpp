@@ -63,7 +63,8 @@ QString IOPluginStub::name() const
 
 int IOPluginStub::capabilities() const
 {
-    return QLCIOPlugin::Output | QLCIOPlugin::Input | (m_hasFeedback ? QLCIOPlugin::Feedback : 0);
+    return QLCIOPlugin::Output | QLCIOPlugin::Input | (m_hasFeedback ? QLCIOPlugin::Feedback : 0)
+           | (m_onRdm ? QLCIOPlugin::RDM : 0);
 }
 
 /*****************************************************************************

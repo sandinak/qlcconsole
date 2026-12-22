@@ -39,6 +39,7 @@
 #include "qlcfixturedef.h"
 #include "fixturegroup.h"
 #include "showreview.h"
+#include "showoperate.h"
 #include "collection.h"
 #include "qlcpalette.h"
 #include "cuesheet.h"
@@ -1137,6 +1138,9 @@ void appendConfigOperations(QList<OperationRegistry::Operation> &ops, bool readO
             return R::tr("The show has no Show Tree");
         if (a.contains(QLatin1String("apply")) && !a.value(QLatin1String("apply")).toBool(true))
             return QString();       // a preview: nothing is refused for its choices
+        if (doc->operateSettings()->lockPatch())
+            return R::tr("This show's connections and fixtures are locked. Unlock them on the "
+                         "Fixtures or Connections tab first.");
         return configValidate(doc, a);
     };
     op.parse = parseConfigWords;

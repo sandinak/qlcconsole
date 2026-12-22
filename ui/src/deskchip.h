@@ -39,15 +39,18 @@ class Doc;
  *  - red (NotPatched): a role's device is here but this show's patch lacks
  *    it, "Desk not patched: Patch It" -- and a click is Patch It
  *    (named; the chip then offers Undo for a while).
+ *  - red (HazardDead), before all of these: the show has hazards and a hazard
+ *    key set here can't be pressed (DeskRecord::deadHazardRoles()).
  * Its tooltip says each role and what GO plays now (the Run tab's list,
- * named). A click on green or amber opens Control ▸ Control Surfaces… ▸ Desk Roles.
+ * named). A click on green or amber opens Control ▸ Control Surfaces… on the
+ * tab with the role it names: Desk Roles, or Hazards for a hazard role.
  */
 class QLC_UI_EXPORT DeskChip final : public QToolButton
 {
     Q_OBJECT
 
 public:
-    enum Colour { Hidden, Green, Amber, NotPatched };
+    enum Colour { Hidden, Green, Amber, NotPatched, HazardDead };
     Q_ENUM(Colour)
 
     explicit DeskChip(Doc *doc, QWidget *parent = nullptr);
@@ -60,8 +63,8 @@ public slots:
     void refresh();
 
 signals:
-    /** Open Control ▸ Control Surfaces… ▸ Desk Roles. */
-    void setUpRequested();
+    /** Open Control ▸ Control Surfaces… ▸ Desk Roles, or its Hazards tab (@p hazards). */
+    void setUpRequested(bool hazards);
     /** What Patch It (or its Undo) did, for the status line. */
     void said(const QString &text);
 
@@ -73,6 +76,7 @@ private:
     Colour m_colour = Hidden;
     QTimer *m_undoTimer;
     QString m_patched;
+    bool m_hazards = false;     //!< the warning is about a hazard role: its tab opens
 };
 
 /** @} */

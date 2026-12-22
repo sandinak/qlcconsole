@@ -52,6 +52,7 @@
 #include "iopluginstub.h"
 #include "virtualconsole.h"
 #include "showoperate.h"
+#include "cuerunner.h"
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "deskchip.h"
@@ -246,6 +247,122 @@ void DeskSetup_Test::theOnTickTurnsOneRoleOff()
     QVERIFY(desk->isLive(D::Go));
 }
 
+/* The owner, 2026-12-22: the footer said "USB2.0-MIDI Port 1 not connected" and
+   nothing said which key was on it, nor let it be taken off. */
+void DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared()
+{
+    D *desk = m_doc->deskRecord();
+    DeskChip chip(m_doc);
+    QSignalSpy setUp(&chip, &DeskChip::setUpRequested);
+    D::Binding hold;
+    hold.identity = QStringLiteral("midi:USB2.0-MIDI Port 1");
+    hold.device = QStringLiteral("USB2.0-MIDI Port 1");
+    hold.plugin = QStringLiteral("MIDI");
+    hold.channel = 60;
+    hold.control = QStringLiteral("Note 60");
+    QVERIFY(desk->setBinding(D::HazardHold, hold));
+    QCOMPARE(desk->state(D::HazardHold), D::NotConnected);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(chip.text(), QStringLiteral("Desk: Hazard hold on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("▸ Hazards.")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 1);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The show has a hazard it is for: red, before any other warning.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QVERIFY(m_doc->addFixture(jet));
+    QTRY_COMPARE(chip.colour(), DeskChip::HazardDead);
+    QCOMPARE(chip.text(), QStringLiteral("Hazard hold can't be pressed"));
+    QVERIFY(!chip.isHidden());
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("USB2.0-MIDI Port 1 is not connected")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 2);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The Run tab's Hazards box says it too.
+    {
+        CueRunner run(m_doc, CueRunner::Full);
+        QLabel *dead = run.findChild<QLabel *>(QStringLiteral("crHazardDead"));
+        QVERIFY(dead != nullptr);
+        QVERIFY(!dead->isHidden());
+        QVERIFY2(dead->text().contains(QStringLiteral("Hazard hold can't be pressed: USB2.0-MIDI Port 1 is not connected")),
+                 qPrintable(dead->text()));
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QVERIFY(QDir().mkpath(shots));
+            run.resize(1000, 700);
+            run.show();
+            ControlSurfacesWindow win(m_doc);
+            win.resize(900, 560);
+            win.show();
+            win.showTab(ControlSurfacesWindow::HazardsTab);
+            QTest::qWait(300);
+            QVERIFY(run.grab().save(shots + QStringLiteral("/hazard-key-run-tab.png")));
+            QVERIFY(win.grab().save(shots + QStringLiteral("/hazard-key-clear.png")));
+            chip.adjustSize();
+            QVERIFY(chip.grab().save(shots + QStringLiteral("/hazard-key-footer.png")));
+        }
+        QVERIFY(desk->clear(D::HazardHold));
+        QVERIFY(dead->isHidden());
+        QCOMPARE(chip.colour(), DeskChip::Hidden);
+        QVERIFY(desk->setBinding(D::HazardHold, hold));
+    }
+    QVERIFY(m_doc->deleteFixture(jet->id()));
+    QTRY_COMPARE(chip.colour(), DeskChip::Amber);
+    // Two keys on it: one warning, counted.
+    D::Binding kill = hold;
+    kill.channel = 61;
+    QVERIFY(desk->setBinding(D::HazardKill, kill));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: 2 keys on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY(desk->clear(D::HazardKill));
+
+    // Clear, on the Hazards page: the warning goes at once, kept so in the settings.
+    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    panel.show();
+    QPushButton *clear = panel.clearButton(D::HazardHold);
+    QVERIFY(!clear->isHidden());
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    QVERIFY2(panel.clearButton(D::HazardArm)->isHidden(), "Clear offered on a key that is not set");
+    clear->click();
+    QVERIFY(!desk->isSet(D::HazardHold));
+    QCOMPARE(chip.colour(), DeskChip::Hidden);
+    QVERIFY(!D(m_doc).isSet(D::HazardHold));
+    // Undo, in its place.
+    QCOMPARE(clear->text(), QStringLiteral("Undo"));
+    clear->click();
+    QCOMPARE(desk->binding(D::HazardHold), hold);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    // Another key given that control since: no Undo that would share it.
+    clear->click();
+    QVERIFY(desk->setBinding(D::HazardKill, hold));
+    QVERIFY(clear->isHidden());
+    QVERIFY(desk->clear(D::HazardKill));
+    // Nor once the page is left.
+    QVERIFY(!clear->isHidden());
+    panel.hide();
+    panel.show();
+    QVERIFY(clear->isHidden());
+
+    // GO's warning opens Desk Roles; the show's PIN guards Clear.
+    learnGo();
+    QVERIFY(desk->setOn(D::Go, false));
+    chip.click();
+    QCOMPARE(setUp.last().first().toBool(), false);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    bool answer = false;
+    DeskSetupPanel::setPinAsker([&answer](QWidget *, const QString &) { return answer; });
+    panel.clearButton(D::Go)->click();
+    QVERIFY(desk->isSet(D::Go));
+    answer = true;
+    panel.clearButton(D::Go)->click();
+    QVERIFY(!desk->isSet(D::Go));
+    QVERIFY2(desk->isLocked(), "the PIN stayed open after Clear");
+}
+
 void DeskSetup_Test::thePinGuardsThePanel()
 {
     learnGo();
@@ -380,7 +497,7 @@ void DeskSetup_Test::theChipIsGreenAmberOrRed()
     m_stub->m_lineNames = QStringList() << QStringLiteral("nanoKONTROL2");
     desk->rebind();
     QCOMPARE(chip.colour(), DeskChip::Amber);
-    QVERIFY(chip.text().contains("not connected"));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: GO on APC MINI not connected"));
     // Plugged in again: grey with Patch It, with nothing else to refresh it.
     m_stub->m_lineNames = QStringList() << QStringLiteral("APC MINI") << QStringLiteral("nanoKONTROL2");
     desk->rebind();

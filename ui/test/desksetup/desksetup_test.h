@@ -42,6 +42,8 @@ private slots:
     void thePanelLearnsEachRole();
     void anOpenLearnEndsWithThePanel();
     void theOnTickTurnsOneRoleOff();
+    /** The footer names the key on a device that is gone; Clear forgets it, with Undo. */
+    void aKeyOnADeviceGoneIsNamedAndCleared();
     void thePinGuardsThePanel();
     void exportAndImportFromThePanel();
     void theChipIsGreenAmberOrRed();
