@@ -41,6 +41,7 @@ private slots:
 
     void findAndSetUpOnAWiredLine();
     void realProFindAndIdentify();
+    void realArtNetNodeFindAndIdentify();
 
 private:
     App *m_app = nullptr;
