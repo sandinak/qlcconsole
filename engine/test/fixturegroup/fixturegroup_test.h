@@ -49,6 +49,9 @@ private slots:
     void load();
     void save();
     void subGroupTagsCoverGroupZero();
+    void aGroupFollowsTheGroupsItIsMadeOf();
+    void followingIsSavedAndNeverGoesRound();
+    void rebuildCompositeReadsItsTags();
 
 private:
     Doc* m_doc;

@@ -5485,12 +5485,31 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
     // Distinct source FixtureGroup ids from the composite's provenance tags,
     // plus each source's current left-to-right position (the fallback order).
     const QMap<QLCPoint, quint32> tags = dest->headSubGroupMap();
+    /* A tag is the source's ID + 1 (FixtureGroup::subGroupTagFor()); a show
+       from before that has the bare ID. The group that holds one of the
+       heads so tagged is the one meant. */
+    const QMap<QLCPoint, GroupHead> destHeads = dest->headsMap();
+    QHash<quint32, quint32> sourceOf;
+    for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
+    {
+        const quint32 tag = it.value();
+        if (tag == 0 || sourceOf.contains(tag) || !destHeads.contains(it.key()))
+            continue;
+        const GroupHead gh = destHeads.value(it.key());
+        for (quint32 gid : { tag - 1, tag })
+            if (const FixtureGroup *src = m_doc->fixtureGroup(gid))
+                if (gid != destGid && src->headList().contains(gh))
+                {
+                    sourceOf.insert(tag, gid);
+                    break;
+                }
+    }
     QMap<quint32, int> srcMinX;
     for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
     {
-        const quint32 sid = it.value();
-        if (sid == 0 || sid == destGid)
+        if (!sourceOf.contains(it.value()))
             continue;
+        const quint32 sid = sourceOf.value(it.value());
         if (!srcMinX.contains(sid) || it.key().x() < srcMinX.value(sid))
             srcMinX[sid] = it.key().x();
     }
@@ -5551,7 +5570,7 @@ int ProgrammerController::rebuildCompositeGroup(quint32 destGid)
             const int x = curX + (it.key().x() - minX);
             const int y = it.key().y() - minY;
             heads.insert(QLCPoint(x, y), it.value());
-            subGroups.insert(QLCPoint(x, y), sid);   // re-tag provenance
+            subGroups.insert(QLCPoint(x, y), FixtureGroup::subGroupTagFor(sid));   // re-tag provenance
             blockMaxX = qMax(blockMaxX, x);
             maxY = qMax(maxY, y);
         }

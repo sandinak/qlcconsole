@@ -21,7 +21,9 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QDebug>
+#include <QHash>
 #include <QSet>
+#include <climits>
 
 #include "fixturegroup.h"
 #include "qlcpoint.h"
@@ -36,6 +38,10 @@
 #define KXMLQLCFixtureGroupRole QStringLiteral("Role")
 #define KXMLQLCFixtureGroupMaster QStringLiteral("Master")
 #define KXMLQLCFixtureGroupMasterLevel QStringLiteral("Level")
+#define KXMLQLCFixtureGroupFollow QStringLiteral("Follow")
+#define KXMLQLCFixtureGroupFollowGroup QStringLiteral("Group")
+#define KXMLQLCFixtureGroupGridFollowsPlot QStringLiteral("GridFollowsPlot")
+#define KXMLQLCFixtureGroupPlotView QStringLiteral("View")
 
 /****************************************************************************
  * Initialization
@@ -63,6 +69,9 @@ void FixtureGroup::copyFrom(const FixtureGroup* grp)
     m_owner = grp->owner();
     m_size = grp->size();
     m_heads = grp->headsMap();
+    m_headSubGroup = grp->headSubGroupMap();
+    m_follows = grp->follows();
+    m_plotView = grp->plotView();
     m_master = grp->hasMaster();
     m_masterLevel = grp->masterLevel();
 }
@@ -361,6 +370,195 @@ void FixtureGroup::slotFixtureRemoved(quint32 id)
 }
 
 /****************************************************************************
+ * Following other groups, and the plot
+ ****************************************************************************/
+
+/** True if @p from is @p target, or follows it at any remove. */
+static bool followsAtAll(const Doc *doc, quint32 from, quint32 target, QSet<quint32> &seen)
+{
+    if (from == target)
+        return true;
+    if (seen.contains(from))
+        return false;
+    seen.insert(from);
+    if (const FixtureGroup *grp = doc->fixtureGroup(from))
+        for (quint32 next : grp->follows())
+            if (followsAtAll(doc, next, target, seen))
+                return true;
+    return false;
+}
+
+void FixtureGroup::setFollows(const QList<quint32> &groupIds)
+{
+    const Doc *d = doc();
+    QList<quint32> ids;
+    for (quint32 gid : groupIds)
+    {
+        QSet<quint32> seen;
+        if (d == nullptr || d->fixtureGroup(gid) == nullptr || ids.contains(gid)
+            || (m_id != invalidId() && followsAtAll(d, gid, m_id, seen)))
+            continue;
+        ids << gid;
+    }
+    if (ids == m_follows)
+        return;
+    const QList<quint32> before = m_follows;
+    m_follows = ids;
+
+    // What is already here from a group newly followed is that group's now.
+    for (quint32 gid : ids)
+    {
+        if (before.contains(gid))
+            continue;
+        const QList<GroupHead> theirs = d->fixtureGroup(gid)->headList();
+        QSet<quint64> keys;
+        for (const GroupHead &gh : theirs)
+            keys.insert((quint64(gh.fxi) << 32) | quint32(gh.head));
+        for (auto it = m_heads.constBegin(); it != m_heads.constEnd(); ++it)
+            if (keys.contains((quint64(it.value().fxi) << 32) | quint32(it.value().head))
+                && !m_headSubGroup.contains(it.key()))
+                m_headSubGroup.insert(it.key(), subGroupTagFor(gid));
+    }
+    if (!syncFollowed())
+        emit changed(this->id());
+}
+
+bool FixtureGroup::syncFollowed()
+{
+    const Doc *d = doc();
+    if (d == nullptr || m_follows.isEmpty())
+        return false;
+
+    auto keyOf = [](const GroupHead &gh) { return (quint64(gh.fxi) << 32) | quint32(gh.head); };
+
+    // Every head the followed groups hold now, and the first that holds it.
+    QHash<quint64, quint32> wanted;
+    QSet<quint32> tags;
+    for (quint32 gid : std::as_const(m_follows))
+    {
+        const FixtureGroup *src = d->fixtureGroup(gid);
+        if (src == nullptr)
+            continue;
+        tags.insert(subGroupTagFor(gid));
+        const QMap<QLCPoint, GroupHead> heads = src->headsMap();
+        for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+            if (d->fixture(it.value().fxi) != nullptr && !wanted.contains(keyOf(it.value())))
+                wanted.insert(keyOf(it.value()), gid);
+    }
+
+    // Gone from the group it came from: gone here, or another's it is also in.
+    bool differs = false;
+    QHash<quint64, QLCPoint> here;
+    for (auto it = m_heads.begin(); it != m_heads.end();)
+    {
+        const quint64 key = keyOf(it.value());
+        const quint32 tag = m_headSubGroup.value(it.key(), 0);
+        if (tag != 0 && tags.contains(tag))
+        {
+            const FixtureGroup *src = d->fixtureGroup(tag - 1);
+            if (!wanted.contains(key))
+            {
+                m_headSubGroup.remove(it.key());
+                it = m_heads.erase(it);
+                differs = true;
+                continue;
+            }
+            if (wanted.value(key) != tag - 1 && !src->headList().contains(it.value()))
+            {
+                m_headSubGroup[it.key()] = subGroupTagFor(wanted.value(key));
+                differs = true;
+            }
+        }
+        here.insert(key, it.key());
+        ++it;
+    }
+
+    // Joined one of them: beside that group's block, as it is laid out there.
+    for (quint32 gid : std::as_const(m_follows))
+    {
+        const FixtureGroup *src = d->fixtureGroup(gid);
+        if (src == nullptr)
+            continue;
+        const QMap<QLCPoint, GroupHead> heads = src->headsMap();
+        QList<QPair<QLCPoint, GroupHead> > joined;
+        bool anchored = false;
+        int dx = 0, dy = 0, minX = INT_MAX, minY = INT_MAX;
+        for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+        {
+            const quint64 key = keyOf(it.value());
+            minX = qMin(minX, it.key().x());
+            minY = qMin(minY, it.key().y());
+            if (here.contains(key))
+            {
+                const QLCPoint at = here.value(key);
+                if (!anchored && m_headSubGroup.value(at, 0) == subGroupTagFor(gid))
+                {
+                    dx = at.x() - it.key().x();
+                    dy = at.y() - it.key().y();
+                    anchored = true;
+                }
+            }
+            else if (wanted.value(key, invalidId()) == gid
+                     // A house role holds the venue's lights only, as in assignHead().
+                     && (m_role == HouseRole::None
+                         || RigOwner::effective(d, it.value().fxi) == RigOwner::House))
+                joined << qMakePair(it.key(), it.value());
+        }
+        if (joined.isEmpty())
+            continue;
+        // The first free row, for a new block and what has no room beside its own.
+        int rows = qMax(0, m_size.height()), cols = qMax(1, m_size.width());
+        for (auto it = m_heads.constBegin(); it != m_heads.constEnd(); ++it)
+            rows = qMax(rows, it.key().y() + 1);
+        if (m_heads.isEmpty())
+            rows = 0;
+        if (!anchored)
+        {
+            dx = -minX;
+            dy = rows - minY;
+        }
+        int spareX = 0;
+        const int spareY = rows;
+        for (const auto &j : std::as_const(joined))
+        {
+            QLCPoint at(j.first.x() + dx, j.first.y() + dy);
+            if (at.x() < 0 || at.y() < 0 || m_heads.contains(at))
+            {
+                while (m_heads.contains(QLCPoint(spareX, spareY)))
+                    ++spareX;
+                at = QLCPoint(spareX, spareY);
+            }
+            m_heads.insert(at, j.second);
+            m_headSubGroup.insert(at, subGroupTagFor(gid));
+            here.insert(keyOf(j.second), at);
+            cols = qMax(cols, at.x() + 1);
+            rows = qMax(rows, at.y() + 1);
+        }
+        m_size = QSize(cols, qMax(rows, m_size.height()));
+        differs = true;
+    }
+
+    if (differs)
+        emit changed(this->id());
+    return differs;
+}
+
+void FixtureGroup::stopFollowing(quint32 groupId)
+{
+    if (m_follows.removeAll(groupId) == 0)
+        return;
+    emit changed(this->id());
+}
+
+void FixtureGroup::setPlotView(PlotView view)
+{
+    if (m_plotView == view)
+        return;
+    m_plotView = view;
+    emit changed(this->id());
+}
+
+/****************************************************************************
  * Size
  ****************************************************************************/
 
@@ -498,6 +696,21 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
             m_masterLevel = ok ? uchar(qBound(0, level, 255)) : uchar(UCHAR_MAX);
             xmlDoc.skipCurrentElement();
         }
+        else if (xmlDoc.name() == KXMLQLCFixtureGroupFollow)
+        {
+            bool gok = false;
+            const quint32 gid = attrs.value(KXMLQLCFixtureGroupFollowGroup).toUInt(&gok);
+            if (gok && gid != m_id && !m_follows.contains(gid))
+                m_follows << gid;
+            xmlDoc.skipCurrentElement();
+        }
+        else if (xmlDoc.name() == KXMLQLCFixtureGroupGridFollowsPlot)
+        {
+            const auto view = attrs.value(KXMLQLCFixtureGroupPlotView);
+            m_plotView = view == QLatin1String("Front") ? PlotFront
+                       : view == QLatin1String("Above") ? PlotAbove : PlotAuto;
+            xmlDoc.skipCurrentElement();
+        }
         else
         {
             qWarning() << Q_FUNC_INFO << "Unknown fixture group tag:" << xmlDoc.name();
@@ -535,6 +748,22 @@ bool FixtureGroup::saveXML(QXmlStreamWriter *doc)
     {
         doc->writeStartElement(KXMLQLCFixtureGroupMaster);
         doc->writeAttribute(KXMLQLCFixtureGroupMasterLevel, QString::number(m_masterLevel));
+        doc->writeEndElement();
+    }
+
+    /* What it follows: only when it does (0.6 and QLC+ 4 skip the tags) */
+    for (quint32 gid : std::as_const(m_follows))
+    {
+        doc->writeStartElement(KXMLQLCFixtureGroupFollow);
+        doc->writeAttribute(KXMLQLCFixtureGroupFollowGroup, QString::number(gid));
+        doc->writeEndElement();
+    }
+    if (m_plotView != NoPlotView)
+    {
+        doc->writeStartElement(KXMLQLCFixtureGroupGridFollowsPlot);
+        if (m_plotView != PlotAuto)
+            doc->writeAttribute(KXMLQLCFixtureGroupPlotView,
+                                m_plotView == PlotFront ? QStringLiteral("Front") : QStringLiteral("Above"));
         doc->writeEndElement();
     }
 
