@@ -41,6 +41,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QtTest>
+#include <QWindow>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -155,6 +156,21 @@ struct DialogWatch
     }
 };
 
+/* The pointer, moved onto a point of a widget through the window system,
+   as a hand's mouse moves (the bench walk's pointTo). A widget click alone
+   never tells Qt where the cursor is, and QMenu reads that place when it
+   opens to ignore a click that comes before the pointer has moved: with no
+   place ever set, the Linux gate (gcc, x86_64) took the item click for
+   "not moved" and closed the menu without running Find RDM Devices…; the
+   Macs (clang, arm64) ran it. So the walk moves the pointer before the
+   right-click and before the menu item's click. */
+void pointTo(QWidget *w, const QPoint &pos)
+{
+    QWindow *win = w->window()->windowHandle();
+    if (win != nullptr)
+        QTest::mouseMove(win, win->mapFromGlobal(w->mapToGlobal(pos)));
+}
+
 /* A menu opened by a click: pictured, its items said, and the item
    labelled @a want clicked where it is drawn. */
 struct MenuDriver
@@ -190,6 +206,7 @@ struct MenuDriver
                 menu->close();
                 return;
             }
+            pointTo(menu, menu->actionGeometry(hit).center());
             QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(hit).center());
         });
         timer.start();
@@ -539,6 +556,7 @@ QStringList rightClick(Walk &walk, QTreeWidget *tree, QTreeWidgetItem *row, cons
     QRect r = tree->visualItemRect(row);
     r.setLeft(tree->header()->sectionViewportPosition(1) + 4);
     r.setWidth(4);
+    pointTo(tree->viewport(), r.center());
     MenuDriver menu(&walk, item, picture);
     QContextMenuEvent ev(QContextMenuEvent::Mouse, r.center(), tree->viewport()->mapToGlobal(r.center()));
     QApplication::sendEvent(tree->viewport(), &ev);
