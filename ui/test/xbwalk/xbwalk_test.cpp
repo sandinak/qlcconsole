@@ -24,6 +24,8 @@
    board would read it. */
 
 #include <QAbstractButton>
+#include <pwd.h>
+#include <unistd.h>
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
@@ -2080,7 +2082,12 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     beginStep(QStringLiteral("bs"));
     const QString copy = QDir(g_realHome).filePath(QStringLiteral("qlc-walk-shows/CoupDeGras-0.4-walkcopy.qlcc"));
     if (!QFileInfo::exists(copy))
+    {
+        // QLC_WALK_NEEDS_SHOW=1 (the bench walk's run): not there is a failure.
+        if (qEnvironmentVariableIsSet("QLC_WALK_NEEDS_SHOW"))
+            QFAIL(qPrintable(QStringLiteral("no show copy at %1").arg(copy)));
         QSKIP("no copy of CoupDeGras-0.4 on this computer (~/qlc-walk-shows)");
+    }
     Doc *doc = m_app->doc();
     if (doc->mode() != Doc::Design)
     {
@@ -2445,7 +2452,12 @@ int main(int argc, char **argv)
     if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
         qputenv("QTEST_FUNCTION_TIMEOUT", "300000");
     // A home of its own: nothing touches yours.
-    g_realHome = QDir::homePath();
+    // The account's own home, not HOME: the gate's runner gives every test
+    // a HOME of its own too (unittest.sh), where the show copy is not.
+    if (const struct passwd *pw = getpwuid(getuid()))
+        g_realHome = QString::fromLocal8Bit(pw->pw_dir);
+    else
+        g_realHome = QDir::homePath();
     QTemporaryDir home;
     qputenv("HOME", home.path().toUtf8());
     qputenv("QLC_NO_RECOVERY_PROMPT", "1");
