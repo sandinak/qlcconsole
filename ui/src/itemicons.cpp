@@ -354,11 +354,26 @@ bool isShownAsCurtain(const Fixture *fx)
     return isAutoCurtain(fx) || (fx != nullptr && fx->stageLook() == Fixture::CurtainLook);
 }
 
+/** The Classic QLC+ view shows QLC+'s own fixture group icon (the box),
+ *  whatever is in the group. True: drawn, nothing more to draw. */
+bool s_classicView = false;
+bool drawClassicGroup(QPainter &p)
+{
+    if (!s_classicView)
+        return false;
+    const QPixmap box = QIcon(QStringLiteral(":/group.png")).pixmap(64, 64);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawPixmap(QRectF(0, 0, 32, 32), box, QRectF(box.rect()));
+    return true;
+}
+
 /** A resource icon as a group's: a little smaller, with the badge -- as a
  *  kind's group. */
 QIcon resourceGroupIcon(const QString &key, const QString &res)
 {
     return cached(key, [res](QPainter &p, const QColor &ink) {
+        if (drawClassicGroup(p))
+            return;
         const QPixmap pm = QIcon(res).pixmap(64, 64);
         p.drawPixmap(QRectF(0, 0, 27, 27), pm, QRectF(pm.rect()));
         drawGroupBadge(p, ink);
@@ -398,8 +413,8 @@ Fixture::StageLook sharedStageLook(Doc *doc, const QList<quint32> &fids)
 }
 
 /** @p fids as a group: all curtains, the curtain group; all one look (the
- *  show says so), that look's; all one kind, that kind's; else the group
- *  icon. */
+ *  show says so), that look's; all one kind, that kind's; all one definition
+ *  type, that type's; else a fixture's. */
 QIcon fixturesIcon(Doc *doc, const QList<quint32> &fids)
 {
     bool curtains = !fids.isEmpty();
@@ -423,6 +438,20 @@ QIcon fixturesIcon(Doc *doc, const QList<quint32> &fids)
             return kindIcon(OtherKind, true);
         kind = k;
         first = false;
+    }
+    if (kind == OtherKind && !fids.isEmpty())
+    {
+        // LED bars, dimmers, hazers...: their definition type's own icon.
+        QString res;
+        for (quint32 fid : fids)
+        {
+            const Fixture *fx = doc->fixture(fid);
+            const QString one = fx != nullptr ? fx->typeIconResource() : QString();
+            if (one.isEmpty() || (!res.isEmpty() && one != res))
+                return kindIcon(OtherKind, true);
+            res = one;
+        }
+        return resourceGroupIcon(QStringLiteral("typegroup:") + res, res);
     }
     return kindIcon(kind, true);
 }
@@ -775,10 +804,50 @@ QIcon swatchIcon(const QColor &color)
     });
 }
 
+void setClassicView(bool classic)
+{
+    s_classicView = classic;
+}
+
+QIcon stageGroupIcon()
+{
+    return cached(QStringLiteral("stagegroup"), [](QPainter &p, const QColor &ink) {
+        const QColor frame(70, 160, 215);          // reads on light and dark
+        p.setPen(QPen(frame, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawPolyline(QPolygonF() << QPointF(3, 10) << QPointF(3, 3) << QPointF(10, 3));
+        p.drawPolyline(QPolygonF() << QPointF(22, 3) << QPointF(29, 3) << QPointF(29, 10));
+        p.drawPolyline(QPolygonF() << QPointF(29, 22) << QPointF(29, 29) << QPointF(22, 29));
+        p.drawPolyline(QPolygonF() << QPointF(10, 29) << QPointF(3, 29) << QPointF(3, 22));
+        p.setPen(Qt::NoPen);
+        p.setBrush(alpha(ink, 230));
+        p.drawRoundedRect(QRectF(8.5, 8.5, 8, 8), 1.5, 1.5);
+        p.setBrush(frame);
+        p.drawRoundedRect(QRectF(15.5, 15.5, 8, 8), 1.5, 1.5);
+    });
+}
+
+QIcon fountainIcon()
+{
+    return cached(QStringLiteral("fountain"), [](QPainter &p, const QColor &) {
+        QPainterPath flame(QPointF(16, 4));
+        flame.cubicTo(QPointF(21, 9), QPointF(21, 12), QPointF(16, 17));
+        flame.cubicTo(QPointF(11, 12), QPointF(11, 9), QPointF(16, 4));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(245, 145, 45));
+        p.drawPath(flame);
+        p.setBrush(QColor(150, 157, 167));
+        p.drawRect(QRectF(5, 17, 22, 5));
+        p.setBrush(kBody);
+        p.drawRect(QRectF(2, 23, 28, 5));
+    });
+}
+
 QIcon kindIcon(FixtureKind kind, bool group)
 {
     if (kind == OtherKind)
-        return QIcon(QStringLiteral(":/group.png"));
+        return group ? resourceGroupIcon(QStringLiteral("fixturegroup"), QStringLiteral(":/fixture.png"))
+                     : QIcon(QStringLiteral(":/fixture.png"));
     const QString key = QStringLiteral("kind:%1:%2").arg(int(kind)).arg(group ? 1 : 0);
     return cached(key, [kind, group](QPainter &p, const QColor &ink) {
         if (!group)
@@ -787,6 +856,8 @@ QIcon kindIcon(FixtureKind kind, bool group)
             return;
         }
         // A group of them: the kind, a little smaller, with the badge.
+        if (drawClassicGroup(p))
+            return;
         p.save();
         p.scale(0.85, 0.85);
         drawKind(p, ink, kind);
@@ -932,7 +1003,7 @@ QIcon lookGroupIcon(Fixture::StageLook look)
 QIcon targetsIcon(Doc *doc, const QList<quint32> &groups, const QList<quint32> &fixtures)
 {
     if (doc == nullptr)
-        return QIcon(QStringLiteral(":/group.png"));
+        return kindIcon(OtherKind, true);
     if (groups.isEmpty() && fixtures.size() == 1)
         return fixtureIcon(doc->fixture(fixtures.first()));
     QList<quint32> all;
@@ -958,7 +1029,7 @@ QIcon targetsIcon(Doc *doc, const QList<quint32> &groups, const QList<quint32> &
 QIcon signatureIcon(Doc *doc, const QString &signature)
 {
     if (doc == nullptr)
-        return QIcon(QStringLiteral(":/group.png"));
+        return kindIcon(OtherKind, true);
     QList<quint32> groups, fixtures;
     for (const QString &part : signature.split(QLatin1Char('|')))
     {

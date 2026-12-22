@@ -650,8 +650,8 @@ bool StructureStudioView::dragFixtureTo(quint32 fid, const QPointF &px)
     if (m_plane == Angled)
         return false;
 
-    /* A saved lock -- the truss/pipe/tower/platform this fixture rides, its
-       layer, its group, or the whole layout -- has to win here and not just
+    /* A saved lock -- its layer's, the whole layout's, a free light's own --
+       has to win here and not just
        at the mouse handler, or any other caller (and any other test) gets to
        ignore it too. See fixtureMovementLocked(). */
     if (fixtureMovementLocked(fid))
@@ -3504,11 +3504,11 @@ bool StructureStudioView::boomResizeLocked(const Pipe *pipe) const
         return false;
     if (props->layoutLocked() || pipe->locked())
         return true;
-    if (props->layer(pipe->layerId()).locked || props->groupChainLocked(pipe->groupId()))
+    if (props->layer(pipe->layerId()).locked)
         return true;
     if (const Stand *st = props->stand(pipe->standId()))
     {
-        if (st->locked() || props->layer(st->layerId()).locked || props->groupChainLocked(st->groupId()))
+        if (st->locked() || props->layer(st->layerId()).locked)
             return true;
     }
     return false;
@@ -3523,39 +3523,9 @@ bool StructureStudioView::fixtureMovementLocked(quint32 fid) const
         return true;
     if (props->layer(props->fixtureLayer(fid)).locked)
         return true;
-    if (props->groupChainLocked(props->fixtureGroup(fid)))
-        return true;
-
-    // The thing it's actually bolted to -- a truss lock has to reach the
-    // fixture riding it, the same way it already reaches the truss itself
-    // on the main plot.
-    const FixtureRigProps rp = props->fixtureRigProps(fid);
-    if (rp.trussId != Truss::invalidId())
-    {
-        if (Truss *t = props->truss(rp.trussId))
-            return t->locked();
-    }
-    if (rp.onPipe())
-    {
-        if (Pipe *p = props->pipe(rp.pipeId))
-            return p->locked();
-    }
-    if (rp.onTower())
-    {
-        if (Tower *t = props->tower(rp.towerId))
-            return t->locked();
-    }
-    if (rp.onRiser())
-    {
-        if (StagePlatform *pl = props->platform(rp.riserPlatformId))
-            return pl->locked();
-    }
-    if (rp.onDeck())
-    {
-        if (StagePlatform *pl = props->platform(rp.deckPlatformId))
-            return pl->locked();
-    }
-    return false;
+    /* A feature's lock holds IT on the stage, not the lights on it: its
+       editor is where those are moved. A light on nothing has its own. */
+    return props->fixtureLocked(fid);
 }
 
 void StructureStudioView::drawSolidBox(QPainter &p, const QVector3D corner[8],

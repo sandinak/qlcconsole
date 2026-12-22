@@ -729,7 +729,8 @@ public:
      *  own, each goes back to the layer its folder, mount or fixtures are on
      *  where that says, and the layer goes when nothing is left on it (else
      *  it stays, as an ordinary unlocked layer). Returns how many objects
-     *  went back to another layer. */
+     *  went back to another layer. Any show: a group's own lock (0.6) becomes
+     *  a lock on each thing in it (setGroupLocked()). */
     int migrateLegacyLocks(class PowerDistribution *pd, class NetworkTopology *nt);
     /** False for a show loaded from before own locks came back, until
      *  migrateLegacyLocks() has run. */
@@ -792,8 +793,9 @@ public:
          *  a plain folder (e.g. a manually-created group). */
         QString anchorKind;         ///< "" / "truss" / "platform"
         quint32 anchorId = 0;
-        /** Per-group position lock: freezes every member's position (like a
-         *  per-item lock — still selectable, just not draggable). */
+        /** Read from a show saved while a group had a lock of its own (0.6):
+         *  migrateLegacyLocks() hands it to what is in the group, and it is
+         *  never saved. Whether a group is locked is groupLocks(). */
         bool    locked = false;
         /** Studio frame. When hasFrame is true the group is a first-class
          *  studio object: a rigid body with its own local coordinate frame.
@@ -826,12 +828,30 @@ public:
     bool groupIsAssembly(quint32 gid) const
     { return m_groups.contains(gid) && m_groups.value(gid).assembly; }
 
-    /** Set a group's position-lock flag (no-op if the group is unknown). */
+    /** A group's lock is a shortcut for everything in it, at every level:
+     *  each feature and each free light gets (or loses) its own lock. A
+     *  mounted light has none; it is held by what it is on. */
     void setGroupLocked(quint32 gid, bool locked);
+    /** How many of the things in a group are locked. A built assembly (a
+     *  fountain) counts as one, locked when all its parts are; mounted
+     *  lights are not counted. */
+    struct GroupLocks
+    {
+        int locked = 0;
+        int total = 0;
+        bool all() const { return total > 0 && locked == total; }
+        bool some() const { return locked > 0; }
+    };
+    GroupLocks groupLocks(quint32 gid) const;
+    /** True if @p gid is @p top or a group somewhere inside it. */
+    bool groupIsIn(quint32 gid, quint32 top) const;
+    /** Lock a free light where it stands, or let it go. No-op for a mounted
+     *  light. */
+    void setFixtureLocked(quint32 fid, bool locked);
+    /** A free light's own lock; always false for a mounted one. */
+    bool fixtureLocked(quint32 fid) const;
     /** The nearest group at or above @p gid that is a built assembly; 0 if none. */
     quint32 assemblyOf(quint32 gid) const;
-    /** True if @p gid or any of its ancestor groups is position-locked. */
-    bool groupChainLocked(quint32 gid) const;
 
     /** All groups (unordered). */
     QList<MonitorGroup> groups() const { return m_groups.values(); }

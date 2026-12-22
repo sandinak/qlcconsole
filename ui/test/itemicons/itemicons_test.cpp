@@ -423,7 +423,7 @@ void ItemIcons_Test::anAutoFixtureWearsItsClosestLookWhenTheShowSaysSo()
     QVERIFY(!iconImage(groupIcon(m_doc, pars)).isNull());
     QVERIFY(pars->assignFixture(spot->id()));
     QCOMPARE(groupStageLook(m_doc, pars), Fixture::AutoLook);
-    QVERIFY(groupIcon(m_doc, pars).name().isEmpty());          // mixed: the stock group icon
+    QCOMPARE(groupIcon(m_doc, pars).name(), QString("fixturegroup"));      // mixed: a fixture's, badged
 
     // Off again: exactly today's, fixtures and groups.
     props->setAutoStageLooks(false);
@@ -465,8 +465,22 @@ void ItemIcons_Test::aGroupOfOneKindShowsIt()
 
     QVERIFY(g->assignFixture(par->id()));
     QCOMPARE(groupKind(m_doc, g), OtherKind);
-    QVERIFY(groupIcon(m_doc, g).name().isEmpty());     // the stock group icon
-    QVERIFY(!groupIcon(m_doc, g).isNull());
+    QCOMPARE(groupIcon(m_doc, g).name(), QString("fixturegroup"));     // mixed: a fixture's, badged
+    // In Classic QLC+ every fixture group is QLC+'s own box, drawn as the
+    // view changes: the same icon object, no list rebuilt.
+    const QIcon mixed = groupIcon(m_doc, g);
+    const QImage ours = iconImage(mixed);
+    setClassicView(true);
+    const QImage classicMixed = iconImage(mixed);
+    const QImage classicSpots = iconImage(kindIcon(MovingSpot, true));
+    const QImage lone = iconImage(kindIcon(MovingSpot));
+    setClassicView(false);
+    QCOMPARE(classicMixed, classicSpots);
+    QVERIFY(classicMixed != ours);
+    QCOMPARE(iconImage(mixed), ours);
+    QCOMPARE(lone, iconImage(kindIcon(MovingSpot)));                   // a fixture is never a box
+    QVERIFY(iconImage(stageGroupIcon()) != ours);
+    QVERIFY(stageGroupIcon().name() != fountainIcon().name());
 
     FixtureGroup *empty = new FixtureGroup(m_doc);
     m_doc->addFixtureGroup(empty);
@@ -532,7 +546,7 @@ void ItemIcons_Test::aCurtainShowsAsACurtain()
     Fixture *par = makeFixture(QLCFixtureDef::ColorChanger, QStringLiteral("Par"),
                                { { QLCChannel::Intensity, QLCChannel::IntensityRed } });
     QVERIFY(tabs->assignFixture(par->id()));
-    QVERIFY(groupIcon(m_doc, tabs).name().isEmpty());       // mixed: the stock group icon
+    QCOMPARE(groupIcon(m_doc, tabs).name(), QString("fixturegroup"));   // mixed: a fixture's, badged
 
     // A hazer is no curtain: its own hazer icon, setting on or off -- with
     // the H of a hazard on it (053p review); as a Light, the plain icon.

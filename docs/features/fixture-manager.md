@@ -881,7 +881,7 @@ A place is counted once, however many times it names the group:
   control on it.
 - **Focus calls**: each call that names it.
 - **In groups**: each group that holds it as a sub-group.
-- **Stage groups**: a stage group bound to it (Lay Out from the Stage).
+- **Studio groups**: a studio group bound to it (Lay Out from the Stage).
 
 Hover the count for the list, by kind, with the first ten places and "and N
 more"; **double-click the count** for the whole list in a small window. The

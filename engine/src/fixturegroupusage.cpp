@@ -72,7 +72,7 @@ QString FixtureGroupUsage::kindName(Kind kind)
         case VirtualConsoleUse: return tr("Virtual Console");
         case FocusUse: return tr("Focus calls");
         case ParentUse: return tr("In groups");
-        case StageUse: return tr("Stage groups");
+        case StageUse: return tr("Studio groups");
         case KindCount: break;
     }
     return QString();
@@ -222,7 +222,7 @@ void FixtureGroupUsage::rebuild() const
                 add(tag - 1, ParentUse, parent->id(), parent->name());
     }
 
-    // Stage groups bound to a group.
+    // Studio groups bound to a group.
     if (MonitorProperties *mp = m_doc->monitorProperties())
         for (const MonitorProperties::MonitorGroup &mg : mp->groups())
             if (mg.boundFxGroup != 0)

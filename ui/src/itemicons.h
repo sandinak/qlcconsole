@@ -94,6 +94,16 @@ namespace ItemIcons
     QIcon swatchIcon(const QColor &color);
     QIcon kindIcon(FixtureKind kind, bool group = false);
 
+    /** The Classic QLC+ view shows every fixture group as QLC+ does: the box.
+     *  The other views show what is in it. Decided as the icon is painted, so
+     *  switching view needs no list rebuilt (App::setWorkspaceView()). */
+    void setClassicView(bool classic);
+    /** A Stage Group -- things on the plot placed together (Plot layers):
+     *  corners around two objects. Never a fixture group's icon. */
+    QIcon stageGroupIcon();
+    /** A fountain, built as one object. */
+    QIcon fountainIcon();
+
     /** The icon for a target of @p target's kind (nullptr: a point). */
     QIcon targetIcon(const StageTarget *target);
     /** A palette's icon: a swatch, a pie, a shutter, a target, or the
@@ -121,7 +131,8 @@ namespace ItemIcons
     /** A group's icon: all curtains, the curtain's with the group badge;
      *  when the show shows Auto fixtures as their closest look and its
      *  fixtures all come out as one look, that look's, with the badge; else
-     *  its one kind's (stacked), else the group icon. */
+     *  its one kind's, else its one definition type's, else (mixed, empty)
+     *  a fixture's -- each with the group badge. In Classic, always the box. */
     QIcon groupIcon(Doc *doc, const FixtureGroup *group);
     /** The one look @p group's fixtures are all shown as (drawnStageLook()),
      *  while the show shows Auto fixtures as their closest look; AutoLook

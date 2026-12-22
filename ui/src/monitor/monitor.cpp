@@ -2933,8 +2933,8 @@ void Monitor::initGraphicsToolbar()
 
     // Group / ungroup the selection (also Cmd/Ctrl+G, Cmd/Ctrl+Shift+G, and the
     // right-click menu). Enabled state is driven by the current selection.
-    m_groupAction = new QAction(QIcon(":/group.png"), tr("New Group"), this);
-    m_groupAction->setToolTip(tr("Put the selected items in a new group so they select and move together (Ctrl+G)"));
+    m_groupAction = new QAction(ItemIcons::stageGroupIcon(), tr("New Stage Group"), this);
+    m_groupAction->setToolTip(tr("Put the selected items in a new Stage Group so they select, move and lock together (Ctrl+G)"));
     m_groupAction->setEnabled(false);
     connect(m_groupAction, SIGNAL(triggered()), this, SLOT(slotGroupItems()));
     moreMenu->addAction(m_groupAction);
@@ -5048,13 +5048,17 @@ bool Monitor::duplicateSelected()
     const QList<PlatformClip> platforms = m_platformClipboard;
     const QList<TargetClip> targets = m_targetClipboard;
     const QList<StructureClip> structures = m_structureClipboard;
+    const QStringList assemblies = m_assemblyClipboard;
+    const QList<QByteArray> groups = m_groupClipboard;
     const int pasted = m_pasteCount;
     m_trussClipboard.clear(); m_fixtureClipboard.clear(); m_platformClipboard.clear();
     m_targetClipboard.clear(); m_structureClipboard.clear();
+    m_assemblyClipboard.clear(); m_groupClipboard.clear();
     slotCopySelected();
     const bool done = clipboardHasFeatures() && pasteClipboard(0.5f, 0.5f);
     m_trussClipboard = trusses; m_fixtureClipboard = fixtures; m_platformClipboard = platforms;
     m_targetClipboard = targets; m_structureClipboard = structures;
+    m_assemblyClipboard = assemblies; m_groupClipboard = groups;
     m_pasteCount = pasted;
     if (m_pasteAction)
         m_pasteAction->setEnabled(clipboardHasFeatures());
@@ -5096,7 +5100,22 @@ bool Monitor::clipboardHasFeatures() const
 void Monitor::slotCopySelected()
 {
     QList<TrussClip>    trusses;
-    QList<quint32>      trussIds;   // parallel to trusses
+    QList<CopiedFeature> hosts;     // what lights can come along on
+    /* A fountain is copied as the one object it is: its parts go into an
+       assembly of their own. */
+    QList<quint32>      assemblyIds;
+    QStringList         assemblies;
+    auto assemblyIndex = [&](quint32 groupId) -> int {
+        const quint32 gid = m_props->assemblyOf(groupId);
+        if (gid == 0)
+            return -1;
+        if (!assemblyIds.contains(gid))
+        {
+            assemblyIds << gid;
+            assemblies << m_props->group(gid).name;
+        }
+        return int(assemblyIds.indexOf(gid));
+    };
     QList<PlatformClip> platforms;
     QList<TargetClip>   targets;
     QList<StructureClip> structures;
@@ -5120,31 +5139,49 @@ void Monitor::slotCopySelected()
         if (SceneryItem *si = dynamic_cast<SceneryItem *>(gi))
         {
             if (Scenery *sc = m_props->scenery(si->sceneryId()))
+            {
                 structures << clipOf(StructureClip::SceneryKind, [sc](QXmlStreamWriter *w) { sc->saveXML(w); });
+                structures.last().assembly = assemblyIndex(sc->groupId());
+                structures.last().origin = QPointF(sc->originX(), sc->originY());
+            }
             continue;
         }
         if (TowerItem *twi = dynamic_cast<TowerItem *>(gi))
         {
             if (Tower *tw = m_props->tower(twi->towerId()))
+            {
                 structures << clipOf(StructureClip::TowerKind, [tw](QXmlStreamWriter *w) { tw->saveXML(w); });
+                structures.last().assembly = assemblyIndex(tw->groupId());
+                structures.last().origin = QPointF(tw->originX(), tw->originY());
+                hosts << CopiedFeature{ QStringLiteral("tower"), tw->id(), int(structures.size()) - 1 };
+            }
             continue;
         }
         if (PipeItem *pii = dynamic_cast<PipeItem *>(gi))
         {
             if (Pipe *pp = m_props->pipe(pii->pipeId()))
+            {
                 structures << clipOf(StructureClip::PipeKind, [pp](QXmlStreamWriter *w) { pp->saveXML(w); });
+                structures.last().assembly = assemblyIndex(pp->groupId());
+                structures.last().origin = QPointF(pp->originX(), pp->originY());
+                hosts << CopiedFeature{ QStringLiteral("pipe"), pp->id(), int(structures.size()) - 1 };
+            }
             continue;
         }
         if (StandItem *sti = dynamic_cast<StandItem *>(gi))
         {
             if (Stand *st = m_props->stand(sti->standId()))
+            {
                 structures << clipOf(StructureClip::StandKind, [st](QXmlStreamWriter *w) { st->saveXML(w); });
+                structures.last().assembly = assemblyIndex(st->groupId());
+                structures.last().origin = QPointF(st->originX(), st->originY());
+            }
             continue;
         }
         if (TrussItem *ti = dynamic_cast<TrussItem *>(gi))
         {
             Truss *t = ti->truss();
-            trussIds.append(t->id());
+            hosts << CopiedFeature{ QStringLiteral("truss"), t->id(), int(trusses.size()) };
             TrussClip c;
             c.name = t->name();   c.type = int(t->type());
             c.origin = t->origin(); c.direction = t->direction();
@@ -5156,6 +5193,8 @@ void Monitor::slotCopySelected()
         {
             StagePlatform *p = pi->platform();
             PlatformClip c;
+            hosts << CopiedFeature{ QStringLiteral("platform"), p->id(), int(platforms.size()) };
+            c.assembly = assemblyIndex(p->groupId());
             c.name = p->name();
             c.originX = p->originX(); c.originY = p->originY();
             c.width = p->width(); c.depth = p->depth(); c.height = p->height();
@@ -5190,18 +5229,27 @@ void Monitor::slotCopySelected()
     if (trusses.isEmpty() && platforms.isEmpty() && targets.isEmpty() && structures.isEmpty())
         return;   // nothing copyable selected: keep any previous clipboard
 
-    /* A truss comes with what hangs on it (shortcuts.md: structures copy
-       "with their fixtures"), each kept by value: the original may be
-       edited or deleted before the paste. */
+    /* A feature comes with the lights on it, each kept by value: the
+       original may be edited or deleted before the paste. */
     QList<FixtureClip> fixtures;
-    for (int i = 0; i < trussIds.size(); ++i)
+    QList<quint32> copied;
+    foreach (const CopiedFeature &host, hosts)
         foreach (Fixture *fx, m_doc->fixtures())
         {
             const FixtureRigProps rp = m_props->fixtureRigProps(fx->id());
-            if (rp.trussId != trussIds.at(i) || !m_props->containsFixture(fx->id()))
+            const bool on = host.kind == QLatin1String("truss") ? rp.trussId == host.id
+                          : host.kind == QLatin1String("pipe") ? rp.onPipe() && rp.pipeId == host.id
+                          : host.kind == QLatin1String("tower") ? rp.onTower() && rp.towerId == host.id
+                          : (rp.onRiser() && rp.riserPlatformId == host.id)
+                            || (rp.onDeck() && rp.deckPlatformId == host.id);
+            if (!on || rp.onHanger() || !m_props->containsFixture(fx->id()) || copied.contains(fx->id()))
                 continue;
+            copied << fx->id();
             FixtureClip c;
-            c.truss = i;
+            c.source = fx->id();
+            c.kind = host.kind;
+            c.feature = host.index;
+            c.assembly = assemblyIndex(m_props->fixtureGroup(fx->id()));
             QXmlStreamWriter w(&c.xml);
             w.writeStartDocument();
             fx->saveXML(&w);
@@ -5214,12 +5262,31 @@ void Monitor::slotCopySelected()
             c.channels = fx->channels();
             fixtures.append(c);
         }
+    /* A fixture group that is all on what was copied is copied too: the
+       copies are lit as a group of their own, never as part of the
+       original's. One that spans other features stays as it is. */
+    QList<QByteArray> groups;
+    foreach (FixtureGroup *fg, m_doc->fixtureGroups())
+    {
+        const QList<quint32> in = fg->fixtureList();
+        bool whole = !in.isEmpty();
+        foreach (quint32 fid, in)
+            whole = whole && copied.contains(fid);
+        if (!whole)
+            continue;
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        fg->saveXML(&w);
+        groups << xml;
+    }
 
     m_trussClipboard    = trusses;
     m_fixtureClipboard  = fixtures;
     m_platformClipboard = platforms;
     m_targetClipboard   = targets;
     m_structureClipboard = structures;
+    m_assemblyClipboard = assemblies;
+    m_groupClipboard    = groups;
     m_pasteCount        = 0;
 
     if (m_pasteAction)
@@ -5231,22 +5298,24 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
     if (!clipboardHasFeatures())
         return false;
 
-    /* A truss that brings fixtures: ask what their copies get before
+    /* Features that bring lights: ask what their copies get before
        anything is made -- Cancel pastes nothing. */
     PasteFixtures withFixtures = PasteUnpatched;
-    int bringing = 0;
+    const int bringing = int(m_fixtureClipboard.size());
+    bool trussesOnly = true;
     foreach (const FixtureClip &c, m_fixtureClipboard)
-        if (c.truss >= 0 && c.truss < m_trussClipboard.size())
-            ++bringing;
+        trussesOnly = trussesOnly && c.kind == QLatin1String("truss");
     if (bringing > 0)
     {
         if (m_pasteFixturesAsk)
             withFixtures = m_pasteFixturesAsk(bringing);
         else
         {
-            QMessageBox box(QMessageBox::Question, tr("Paste truss"),
-                            bringing == 1 ? tr("Paste 1 fixture with the truss")
-                                          : tr("Paste %1 fixtures with the truss").arg(bringing),
+            QMessageBox box(QMessageBox::Question, trussesOnly ? tr("Paste truss") : tr("Paste"),
+                            trussesOnly ? (bringing == 1 ? tr("Paste 1 fixture with the truss")
+                                                         : tr("Paste %1 fixtures with the truss").arg(bringing))
+                                        : bringing == 1 ? tr("The copy brings 1 fixture with it")
+                                                        : tr("The copy brings %1 fixtures with it").arg(bringing),
                             QMessageBox::NoButton, this);
             box.setInformativeText(tr("Patch the copies at the next free addresses after the "
                                       "originals, or leave them unpatched to address later "
@@ -5254,8 +5323,9 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
             QPushButton *patchBtn = box.addButton(tr("Patch at next free addresses"),
                                                   QMessageBox::AcceptRole);
             QPushButton *leaveBtn = box.addButton(tr("Leave unpatched"), QMessageBox::AcceptRole);
-            QPushButton *bareBtn = box.addButton(tr("Truss only"), QMessageBox::AcceptRole);
-            bareBtn->setToolTip(tr("The truss without its fixtures"));
+            QPushButton *bareBtn = box.addButton(trussesOnly ? tr("Truss only") : tr("Without fixtures"),
+                                                 QMessageBox::AcceptRole);
+            bareBtn->setToolTip(tr("The copy without its fixtures"));
             box.addButton(QMessageBox::Cancel);
             box.setDefaultButton(patchBtn);
             box.exec();
@@ -5277,7 +5347,21 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         return false;
     }
 
-    QList<quint32> newTrussIds, newPlatformIds, newTargetIds, newPaletteIds, newFixtureIds;
+    QList<quint32> newTrussIds, newPlatformIds, newTargetIds, newPaletteIds, newFixtureIds, newGroupIds;
+    QList<quint32> newStructureIds;             // parallel to m_structureClipboard
+
+    // The rig before anything is made: what the structures' undo puts back.
+    const QByteArray structuresBefore = m_structureClipboard.isEmpty() && m_assemblyClipboard.isEmpty()
+        ? QByteArray() : rigSnapshot();
+
+    QList<quint32> newAssemblyIds;
+    foreach (const QString &name, m_assemblyClipboard)
+    {
+        const quint32 gid = m_props->nextGroupId();
+        m_props->createGroup(gid, name + tr(" copy"), layer, 0);
+        m_props->setGroupAssembly(gid, true);
+        newAssemblyIds << gid;
+    }
 
     foreach (const TrussClip &c, m_trussClipboard)
     {
@@ -5292,49 +5376,6 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         t->setLocked(false);   // a duplicate must be movable, even if the source was locked
         t->setLayerId(layer);
         newTrussIds.append(t->id());
-    }
-
-    /* The fixtures on the copied trusses: new fixtures, same definition, mode
-       and settings, a name of their own, hung at the same place on the copy.
-       Made unpatched; the LD's answer above decides whether they are then
-       patched after their originals (patchPastedFixtures()) or left for
-       Patch Others Like This / the Patch dialog. */
-    QList<int> newFixtureClips;                 // parallel to newFixtureIds
-    for (int ci = 0; ci < m_fixtureClipboard.size(); ++ci)
-    {
-        const FixtureClip &c = m_fixtureClipboard.at(ci);
-        if (c.truss < 0 || c.truss >= newTrussIds.size() || withFixtures == PasteTrussOnly)
-            continue;
-        QXmlStreamReader r(c.xml);
-        while (!r.atEnd() && !r.isStartElement())
-            r.readNext();
-        Fixture *fx = new Fixture(m_doc);
-        if (!r.isStartElement() || !fx->loadXML(r, m_doc, m_doc->fixtureDefCache()))
-        {
-            delete fx;
-            continue;
-        }
-        fx->setPatched(false);
-        fx->setAddressClash(false);
-        fx->setName(m_doc->uniqueFixtureName(fx->name()));
-        if (!m_doc->addFixture(fx))
-        {
-            delete fx;
-            continue;
-        }
-        const quint32 fid = fx->id();
-        FixtureRigProps rp = c.rig;
-        rp.trussId = newTrussIds.at(c.truss);
-        m_props->setFixtureRigProps(fid, rp);
-        FixturePreviewItem item = c.item;
-        item.m_baseItem.m_position += QVector3D(dxM * 1000.0f, dyM * 1000.0f, 0.0f);
-        item.m_baseItem.m_layerId = layer;
-        item.m_baseItem.m_groupId = 0;      // the original's map group isn't the copy's
-        m_props->setFixtureProperties(fid, item);
-        const QVector3D at = item.m_baseItem.m_position;
-        m_graphicsView->addFixture(fid, QPointF(at.x(), at.y()));
-        newFixtureIds.append(fid);
-        newFixtureClips.append(ci);
     }
 
     foreach (const PlatformClip &c, m_platformClipboard)
@@ -5358,6 +5399,7 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
                         StagePlatform::Climb(c.climb));
         p->setPropBox(c.propBox);
         p->setLayerId(layer);
+        p->setGroupId(newAssemblyIds.value(c.assembly, 0));
         newPlatformIds.append(p->id());
     }
 
@@ -5402,20 +5444,24 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
 
     m_graphicsView->updateTrusses();
     /* Scenery, towers, booms and stands: each a new object loaded from the
-       copy, offset and named like the rest, on the active layer. One undo
-       step of its own (the rig as it was before them). */
-    const QByteArray structuresBefore = m_structureClipboard.isEmpty() ? QByteArray() : rigSnapshot();
+       copy, offset and named like the rest, on the active layer. */
     foreach (const StructureClip &c, m_structureClipboard)
     {
         QXmlStreamReader r(c.xml);
         if (!r.readNextStartElement())
+        {
+            newStructureIds << UINT_MAX;
             continue;
+        }
         auto place = [&](auto *obj) {
             obj->loadXML(r);
             obj->setName(obj->name() + tr(" copy"));
             obj->setOriginX(obj->originX() + dxM);
             obj->setOriginY(obj->originY() + dyM);
             obj->setLayerId(layer);
+            obj->setLocked(false);
+            obj->setGroupId(newAssemblyIds.value(c.assembly, 0));
+            newStructureIds << obj->id();
         };
         switch (c.kind)
         {
@@ -5426,13 +5472,95 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         }
     }
 
+    /* The lights on the copied features: new fixtures, same definition, mode
+       and settings, a name of their own, hung at the same place on the copy.
+       Made unpatched; the LD's answer above decides whether they are then
+       patched after their originals (patchPastedFixtures()) or left for
+       Patch Others Like This / the Patch dialog. */
+    QHash<quint32, quint32> copyOf;             // original -> copy
+    QList<int> newFixtureClips;                 // parallel to newFixtureIds
+    for (int ci = 0; ci < m_fixtureClipboard.size(); ++ci)
+    {
+        const FixtureClip &c = m_fixtureClipboard.at(ci);
+        const QList<quint32> &made = c.kind == QLatin1String("truss") ? newTrussIds
+                                   : c.kind == QLatin1String("platform") ? newPlatformIds : newStructureIds;
+        if (c.feature < 0 || c.feature >= made.size() || withFixtures == PasteTrussOnly)
+            continue;
+        const quint32 host = made.at(c.feature);
+        QXmlStreamReader r(c.xml);
+        while (!r.atEnd() && !r.isStartElement())
+            r.readNext();
+        Fixture *fx = new Fixture(m_doc);
+        if (!r.isStartElement() || !fx->loadXML(r, m_doc, m_doc->fixtureDefCache()))
+        {
+            delete fx;
+            continue;
+        }
+        fx->setPatched(false);
+        fx->setAddressClash(false);
+        fx->setName(m_doc->uniqueFixtureName(fx->name()));
+        if (!m_doc->addFixture(fx))
+        {
+            delete fx;
+            continue;
+        }
+        const quint32 fid = fx->id();
+        FixtureRigProps rp = c.rig;
+        rp.locked = false;
+        if (c.kind == QLatin1String("truss"))
+            rp.trussId = host;
+        else if (c.kind == QLatin1String("pipe"))
+            rp.pipeId = host;
+        else if (c.kind == QLatin1String("tower"))
+            rp.towerId = host;
+        else if (rp.onRiser())
+            rp.riserPlatformId = host;
+        else
+            rp.deckPlatformId = host;
+        m_props->setFixtureRigProps(fid, rp);
+        FixturePreviewItem item = c.item;
+        item.m_baseItem.m_position += QVector3D(dxM * 1000.0f, dyM * 1000.0f, 0.0f);
+        item.m_baseItem.m_layerId = layer;
+        // Never the original's Stage Group: the copy's own fountain, or none.
+        item.m_baseItem.m_groupId = newAssemblyIds.value(c.assembly, 0);
+        m_props->setFixtureProperties(fid, item);
+        const QVector3D at = item.m_baseItem.m_position;
+        m_graphicsView->addFixture(fid, QPointF(at.x(), at.y()));
+        newFixtureIds.append(fid);
+        newFixtureClips.append(ci);
+        copyOf.insert(c.source, fid);
+    }
+
+    // Their fixture groups: the same grid, holding the copies.
+    foreach (const QByteArray &xml, m_groupClipboard)
+    {
+        if (copyOf.isEmpty())
+            break;
+        QXmlStreamReader r(xml);
+        FixtureGroup *fg = new FixtureGroup(m_doc);
+        if (!r.readNextStartElement() || !fg->loadXML(r))
+        {
+            delete fg;
+            continue;
+        }
+        fg->setName(fg->name() + tr(" copy"));
+        const QMap<QLCPoint, GroupHead> heads = fg->headsMap();
+        fg->reset();
+        for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+            if (copyOf.contains(it.value().fxi))
+                fg->assignHead(it.key(), GroupHead(copyOf.value(it.value().fxi), it.value().head));
+        if (fg->fixtureList().isEmpty() || !m_doc->addFixtureGroup(fg))
+        {
+            delete fg;
+            continue;
+        }
+        newGroupIds << fg->id();
+    }
+
     m_graphicsView->updatePlatforms();
     m_graphicsView->updateTargets();
     if (m_layersPanel) m_layersPanel->reload();   // show the copies in the tree
     m_doc->setModified();
-    if (!structuresBefore.isEmpty())
-        pushRigUndo(structuresBefore);
-
     /* Patched before the undo entry is made: the entry deletes the pasted
        fixtures, patch and all, so one Ctrl+Z still takes the whole paste. */
     QString patchedNotice;
@@ -5440,8 +5568,9 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         patchedNotice = patchPastedFixtures(newFixtureIds, newFixtureClips);
 
     // Register the paste on the canvas undo stack so Ctrl+Z removes the copies.
-    m_graphicsView->recordFeaturePaste(newTrussIds, newPlatformIds,
-                                       newTargetIds, newPaletteIds, newFixtureIds);
+    m_graphicsView->recordFeaturePaste(newTrussIds, newPlatformIds, newTargetIds,
+                                       newPaletteIds, newFixtureIds, newGroupIds, structuresBefore);
+    m_graphicsView->refreshItemLayerState();
     if (!newFixtureIds.isEmpty())
     {
         m_graphicsView->refreshFixtureLabels();
@@ -6544,6 +6673,8 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
                 tr("Add a bar to this stand first, then drop fixtures on it."));
             return;
         }
+        if (!confirmMountOnStructure(fids, kind, id, boomId))
+            return;
         pushUndo();
         foreach (quint32 fid, fids)
         {
@@ -6682,7 +6813,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         if (onPlot && m_doc->mode() == Doc::Design)
         {
             m.addSeparator();
-            QMenu *groupMenu = m.addMenu(QIcon(":/group.png"), tr("Group"));
+            QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Stage Group"));
             groupMenu->setObjectName(QStringLiteral("studioGroupMenu"));
             groupMenu->menuAction()->setObjectName(QStringLiteral("studioGroup"));
             m_graphicsView->fillGroupMenu(groupMenu, { qMakePair(studioKind, id) });
@@ -6715,6 +6846,19 @@ quint32 Monitor::structureBoomId(int kind, quint32 id) const
             if (p->standId() == id) return p->id();
     }
     return Pipe::invalidId();
+}
+
+bool Monitor::confirmMountOnStructure(const QList<quint32> &fids, int kind, quint32 id, quint32 boomId)
+{
+    switch (kind)
+    {
+        case 0:
+        case 4: return m_graphicsView->confirmMountMove(fids, QStringLiteral("pipe"), boomId);
+        case 1: return m_graphicsView->confirmMountMove(fids, QStringLiteral("tower"), id);
+        case 2: return m_graphicsView->confirmMountMove(fids, QStringLiteral("truss"), id);
+        case 3: return m_graphicsView->confirmMountMove(fids, QStringLiteral("platform"), id);
+        default: return true;
+    }
 }
 
 void Monitor::mountFixtureOnStructure(quint32 fid, int kind, quint32 id, quint32 boomId)
@@ -6981,6 +7125,8 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     if (!ok) return;
     FixtureGroup *g = m_doc->fixtureGroup(ids.value(names.indexOf(pick)));
     if (g == nullptr) return;
+    if (!confirmMountOnStructure(g->fixtureList(), kind, id, boomId))
+        return;
     foreach (quint32 fid, g->fixtureList())
         mountFixtureOnStructure(fid, kind, id, boomId);
     if (view) view->reload();
@@ -7038,14 +7184,8 @@ void Monitor::studioAddFixture(int kind, quint32 id, StructureStudioView *view)
     foreach (QListWidgetItem *it, list->selectedItems())
         chosen << it->data(Qt::UserRole).toUInt();
 
-    // Some may already be on ANOTHER feature — moving them detaches them there.
-    int mountedElsewhere = 0;
-    foreach (quint32 fid, chosen) if (fixtureIsMounted(fid)) ++mountedElsewhere;
-    if (mountedElsewhere > 0 &&
-        QMessageBox::question(this, tr("Move Fixtures"),
-            tr("%1 of the chosen fixtures are already on another feature. "
-               "Move them here (detach them from where they are)?").arg(mountedElsewhere),
-            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+    // Some may already be on ANOTHER feature: said first.
+    if (!confirmMountOnStructure(chosen, kind, id, boomId))
         return;
 
     foreach (quint32 fid, chosen)
@@ -9150,6 +9290,28 @@ void Monitor::slotAddStand()
     slotEditStand(s->id());
 }
 
+/* A locked feature opens in its editor, and its lights move there; its own
+   place, turn and size stay as they are until it is unlocked. Called last,
+   after everything else that greys these fields. */
+static void holdWhileLocked(QFormLayout *form, bool locked, const QList<QWidget *> &fields)
+{
+    if (!locked)
+        return;
+    const QString why = Monitor::tr("Locked: unlock it on the plot to change its position, turn or size. "
+                                    "Lights on it can still be moved here.");
+    for (QWidget *w : fields)
+    {
+        if (w == nullptr)
+            continue;
+        w->setEnabled(false);
+        w->setToolTip(why);
+    }
+    QLabel *note = new QLabel(QString::fromUtf8("\xF0\x9F\x94\x92 ") + why);
+    note->setObjectName(QStringLiteral("featureLockedNote"));
+    note->setWordWrap(true);
+    form->insertRow(0, note);
+}
+
 void Monitor::slotEditStand(quint32 sid)
 {
     Stand *s = m_props->stand(sid);
@@ -9219,6 +9381,7 @@ void Monitor::slotEditStand(quint32 sid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
+    holdWhileLocked(form, s->locked(), { oxSpin, oySpin, rotSpin, hSpin, brSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10126,6 +10289,7 @@ void Monitor::slotEditTower(quint32 tid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
+    holdWhileLocked(form, t->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, facingSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10451,6 +10615,7 @@ void Monitor::slotEditPipe(quint32 bid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
+    holdWhileLocked(form, b->locked(), { oxSpin, oySpin, hSpin, bzSpin, runSpin, upBoomSpin, crossbarStandoffSpin, standChk, brSpin, trussCombo, trussOffSpin, standCombo, standHtChk, standHtSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10819,6 +10984,7 @@ void Monitor::slotEditPlatform(quint32 pid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
+    holdWhileLocked(form, p->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, curveSpin, facingSpin, shapeCombo, countSpin, riseSpin, runSpin, stepWSpin, climbCombo });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10903,10 +11069,10 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
     if (m_graphicsView != NULL)
     {
         const QList<QPair<QString, quint32> > picked = m_graphicsView->selectedMapObjects();
-        QMenu *groupMenu = cm.addMenu(ContextMenu::Organise, tr("Group"), QStringLiteral("plotGroup"));
+        QMenu *groupMenu = cm.addMenu(ContextMenu::Organise, tr("Stage Group"), QStringLiteral("plotGroup"));
         groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
         groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
-        groupMenu->setIcon(QIcon(":/group.png"));
+        groupMenu->setIcon(ItemIcons::stageGroupIcon());
         m_graphicsView->fillGroupMenu(groupMenu, picked);
         groupMenu->menuAction()->setEnabled(!picked.isEmpty());
     }
@@ -10970,9 +11136,11 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
             else if (!m_platformClipboard.isEmpty())
                 refM = QPointF(m_platformClipboard.first().originX,
                                m_platformClipboard.first().originY);
-            else
+            else if (!m_targetClipboard.isEmpty())
                 refM = QPointF(m_targetClipboard.first().x,
                                m_targetClipboard.first().y);
+            else if (!m_structureClipboard.isEmpty())
+                refM = m_structureClipboard.first().origin;
 
             QPointF curMm = m_graphicsView->pixelsToRealPosition(scenePos.x(), scenePos.y());
             pasteClipboard(float(curMm.x() / 1000.0) - refM.x(),
@@ -12605,6 +12773,7 @@ void Monitor::slotEditTruss(quint32 tid)
     connect(btns, &QDialogButtonBox::accepted, &editDlg, &QDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, &editDlg, &QDialog::reject);
 
+    holdWhileLocked(form, t->locked(), { typeCb, originX, originY, originZ, dirAngle, lenSpin, widthSpin, standCb, endStandCb, parentCb, alongSpin, faceCb, standoffSpin, runCb });
     if (editDlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
