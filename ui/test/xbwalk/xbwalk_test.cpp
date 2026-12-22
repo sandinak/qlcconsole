@@ -87,6 +87,7 @@
 #include "showtreemodel.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "boardcueedit.h"
 #include "programmercontroller.h"
 #include "fixture.h"
 #include "doc.h"
@@ -1729,7 +1730,7 @@ void XBWalk_Test::sparekeysOnTheMovers()
           pan2 != pan[1] && spotValue(0, "Pan") == pan[0] && spotValue(2, "Pan") == pan[2] && spotValue(3, "Pan") == pan[3],
           QStringLiteral("pans %1->%2, %3->%4, %5->%6, %7->%8").arg(pan[0]).arg(spotValue(0, "Pan")).arg(pan[1]).arg(pan2)
               .arg(pan[2]).arg(spotValue(2, "Pan")).arg(pan[3]).arg(spotValue(3, "Pan")));
-    check(QStringLiteral("strip 2 green"), (colourNow & 7) == 2, colourName(colourNow), (colourNow & 7) == 7);
+    check(QStringLiteral("strip 2 green"), (colourNow & 7) == 2, colourName(colourNow));
     check(QStringLiteral("lower line \"P nn%\""), QRegularExpression(QStringLiteral("^P \\d+%$")).match(lowerNow).hasMatch(),
           QStringLiteral("[%1]").arg(lowerNow));
     settle(1800);
@@ -1761,8 +1762,8 @@ void XBWalk_Test::sparekeysOnTheMovers()
     beginStep(QStringLiteral("sk04"));
     press(QStringLiteral("aux"), kAux);
     // The app blinks the key whose job the V-Pots have (as OUTPUTS at FX), the others lit.
-    check(QStringLiteral("AUX lit steady"), lamp(kAux) == 127, QStringLiteral("AUX velocity %1 (1: blinking)").arg(lamp(kAux)),
-          lamp(kAux) == 1);
+    check(QStringLiteral("AUX blinks (it has the V-Pots); BUSES stays lit"), lamp(kAux) == 1 && lamp(kBuses) == 127,
+          QStringLiteral("AUX %1, BUSES %2 (127 lit, 1 blinking)").arg(lamp(kAux)).arg(lamp(kBuses)));
     check(QStringLiteral("lower lines R%"), stripLower(1).startsWith(QStringLiteral("R")),
           QStringLiteral("[%1]").arg(lowers()));
     const int red[4] = { spotValue(0, "Red"), spotValue(1, "Red"), spotValue(2, "Red"), spotValue(3, "Red") };
@@ -1781,9 +1782,8 @@ void XBWalk_Test::sparekeysOnTheMovers()
     // 5: BUSES: beam.
     beginStep(QStringLiteral("sk05"));
     press(QStringLiteral("buses"), kBuses);
-    check(QStringLiteral("AUX dim, BUSES lit"), lamp(kAux) != 127 && lamp(kBuses) == 127,
-          QStringLiteral("AUX %1, BUSES %2 (127 lit, 1 blinking)").arg(lamp(kAux)).arg(lamp(kBuses)),
-          lamp(kAux) == 127 && lamp(kBuses) == 1);
+    check(QStringLiteral("BUSES blinks, AUX lit"), lamp(kAux) == 127 && lamp(kBuses) == 1,
+          QStringLiteral("AUX %1, BUSES %2 (127 lit, 1 blinking)").arg(lamp(kAux)).arg(lamp(kBuses)));
     check(QStringLiteral("lower lines Z"), stripLower(1).startsWith(QStringLiteral("Z")), QStringLiteral("[%1]").arg(lowers()));
     const int zoom[4] = { spotValue(0, "Zoom"), spotValue(1, "Zoom"), spotValue(2, "Zoom"), spotValue(3, "Zoom") };
     vpot(1, 3);
@@ -1802,24 +1802,11 @@ void XBWalk_Test::sparekeysOnTheMovers()
     m_summary << QStringLiteral("sk05   focus of Spot 2 %1 -> %2").arg(focus2).arg(spotValue(1, "Focus"));
     press(QStringLiteral("vpot2-push2"), kVPotPush1 + 1);
     const QString afterPush2 = stripLower(1);
-    check(QStringLiteral("then Go (light 2 has a gobo wheel)"), afterPush2.startsWith(QStringLiteral("Go")),
+    // No gobo palettes in the show: no Go in the cycle, F goes back to Z.
+    check(QStringLiteral("no gobo palettes: after F a push goes back to Z (no Go)"), afterPush2.startsWith(QStringLiteral("Z")),
           QStringLiteral("[%1]").arg(afterPush2));
     const int gobo2 = spotValue(1, "Gobo");
-    QStringList goboTrail;
-    for (int i = 0; i < 6; ++i)
-    {
-        vpot(1, 1);
-        readBoard();
-        goboTrail << QStringLiteral("%1 [%2]").arg(spotValue(1, "Gobo")).arg(stripLower(1));
-    }
-    shot(QStringLiteral("vpot2-gobo"), QStringLiteral("V-Pot 2 turned 6 clicks clockwise, one at a time"));
-    m_summary << QStringLiteral("sk05   gobo click by click: %1").arg(goboTrail.join(QStringLiteral(", ")));
-    /* The gobo V-Pot steps the show's gobo palettes (RefineSession::
-       stepPalette), not the wheel's slots: with none in the show it does
-       nothing; the strip still names the wheel's slot. */
-    check(QStringLiteral("the gobo turns (the show has no gobo palettes)"), spotValue(1, "Gobo") != gobo2,
-          goboTrail.join(QStringLiteral(", ")), spotValue(1, "Gobo") == gobo2);
-    // Two gobo palettes named as the wheel's slots: now it should step them, on light 2 only.
+    // Two gobo palettes named as the wheel's slots.
     for (const char *n : { "Gobo 1", "Gobo 2" })
     {
         QLCPalette *g = new QLCPalette(QLCPalette::Gobo);
@@ -1828,14 +1815,34 @@ void XBWalk_Test::sparekeysOnTheMovers()
         QVERIFY(m_app->doc()->addPalette(g));
     }
     settle(200);
+    m_summary << QStringLiteral("sk05   gobo palettes Gobo 1 and Gobo 2 added to the show");
+    press(QStringLiteral("vpot2-push3"), kVPotPush1 + 1);
+    check(QStringLiteral("with gobo palettes: a push to F"), stripLower(1).startsWith(QStringLiteral("F")),
+          QStringLiteral("[%1]").arg(stripLower(1)));
+    press(QStringLiteral("vpot2-push4"), kVPotPush1 + 1);
+    const QString goNow = stripLower(1);
+    const Fixture *spot2 = m_app->doc()->fixture(m_spots.at(1));
+    auto slotName = [this, spot2]() {
+        for (quint32 c = 0; c < spot2->channels(); ++c)
+            if (spot2->channel(c)->name() == QLatin1String("Gobo"))
+                if (const QLCCapability *cap = spot2->channel(c)->searchCapability(uchar(spotValue(1, "Gobo"))))
+                    return cap->name();
+        return QString();
+    };
+    check(QStringLiteral("then Go: the lower line is the slot's own name alone"),
+          bt->vpotPart(m_u, 1) == int(BoardCueEdit::Gobo) && goNow == slotName().left(7),
+          QStringLiteral("part %1, lower [%2], the slot \"%3\"").arg(bt->vpotPart(m_u, 1)).arg(goNow, slotName()));
+    settle(200);
     const int gobos[4] = { spotValue(0, "Gobo"), spotValue(1, "Gobo"), spotValue(2, "Gobo"), spotValue(3, "Gobo") };
-    goboTrail.clear();
+    QStringList goboTrail;
+    bool namesRight = true;
     for (int i = 0; i < 3; ++i)
     {
         vpot(1, 1);
         readBoard();
         goboTrail << QStringLiteral("%1 [%2] \"%3\"").arg(spotValue(1, "Gobo")).arg(stripLower(1))
                          .arg(m_app->statusBar()->currentMessage());
+        namesRight = namesRight && stripLower(1) == slotName().left(7);
     }
     shot(QStringLiteral("vpot2-gobo-palettes"), QStringLiteral("gobo palettes Gobo 1, Gobo 2 added; V-Pot 2 turned 3 clicks"));
     m_summary << QStringLiteral("sk05   with gobo palettes, click by click: %1").arg(goboTrail.join(QStringLiteral(", ")));
@@ -1844,6 +1851,8 @@ void XBWalk_Test::sparekeysOnTheMovers()
               && spotValue(3, "Gobo") == gobos[3],
           QStringLiteral("gobos %1->%2, %3->%4, %5->%6, %7->%8").arg(gobos[0]).arg(spotValue(0, "Gobo")).arg(gobos[1])
               .arg(spotValue(1, "Gobo")).arg(gobos[2]).arg(spotValue(2, "Gobo")).arg(gobos[3]).arg(spotValue(3, "Gobo")));
+    check(QStringLiteral("each click: the lower line names the slot, not cut off"), namesRight,
+          goboTrail.join(QStringLiteral(", ")));
     m_summary << QStringLiteral("sk05   gobo of Spot 2 %1 -> %2; lower [%3]").arg(gobo2).arg(spotValue(1, "Gobo")).arg(lowers());
     m_summary << QStringLiteral("sk05   dmx: %1").arg(spotsText());
 
@@ -1935,15 +1944,13 @@ void XBWalk_Test::sparekeysOnTheMovers()
     check(QStringLiteral("another effect of the same kind plays"), second != firstEffect && !second.isEmpty(),
           QStringLiteral("%1 -> %2; AT-W dims %3 -> %4").arg(firstEffect, second)
               .arg(QString::fromLatin1(d0.mid(32, 16).toHex(' ')), QString::fromLatin1(dmx().mid(32, 16).toHex(' '))));
-    const QString breatheName = firstEffect.section(QStringLiteral(" #"), 0, 0);
-    Q_UNUSED(breatheName)
-    const QRegularExpression said(QStringLiteral("\\((\\d+) of \\d+\\) on stage: ENTER keeps it, UNDO puts .+ back"));
+    const QString breatheName = firstEffect.section(QStringLiteral(" · "), 0, 0).section(QStringLiteral(" #"), 0, 0);
+    const QRegularExpression said(QStringLiteral("\\((\\d+) of (\\d+)\\) on stage: ENTER keeps it, UNDO puts %1 back")
+                                      .arg(QRegularExpression::escape(breatheName)));
     const QRegularExpressionMatch sm = said.match(saidJog.join(QLatin1Char('|')));
-    check(QStringLiteral("footer \"<name> (n of N) on stage: ENTER keeps it, UNDO puts <old> back\""), sm.hasMatch(),
+    check(QStringLiteral("footer \"<name> (n of N) on stage: ENTER keeps it, UNDO puts Breathe back\""),
+          sm.hasMatch() && sm.captured(1).toInt() >= 1 && sm.captured(1).toInt() <= sm.captured(2).toInt(),
           QStringLiteral("\"%1\"").arg(saidJog.join(QStringLiteral("\" / \""))));
-    // The count is the new effect's place in the list of its kind, not 2.
-    check(QStringLiteral("the footer's count is (2 of N)"), sm.captured(1) == QLatin1String("2"),
-          QStringLiteral("\"%1\"").arg(saidJog.join(QStringLiteral("\" / \""))), sm.hasMatch());
     check(QStringLiteral("ENTER lit"), lamp(kEnter) != 0, QStringLiteral("ENTER velocity %1").arg(lamp(kEnter)));
 
     // 11: 3 more clicks, then UNDO: the first back after one UNDO.
