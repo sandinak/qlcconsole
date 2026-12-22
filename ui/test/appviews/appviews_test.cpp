@@ -5885,7 +5885,7 @@ void AppViews_Test::savingAQlcShowAsQlccOffersTheConsoleView()
                 return;
             answered = true;
             d->selectFile(to);
-            d->done(QDialog::Accepted);
+            static_cast<QDialog *>(d)->done(QDialog::Accepted);
         });
         const QFile::FileError error = m_app->slotFileSaveAs();
         return answered && error == QFile::NoError && QFileInfo::exists(to);
