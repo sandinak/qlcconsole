@@ -423,7 +423,7 @@ void ItemIcons_Test::anAutoFixtureWearsItsClosestLookWhenTheShowSaysSo()
     QVERIFY(!iconImage(groupIcon(m_doc, pars)).isNull());
     QVERIFY(pars->assignFixture(spot->id()));
     QCOMPARE(groupStageLook(m_doc, pars), Fixture::AutoLook);
-    QCOMPARE(groupIcon(m_doc, pars).name(), QString("fixturegroup"));      // mixed: a fixture's, badged
+    QCOMPARE(groupIcon(m_doc, pars).name(), QString("fixturegroup"));      // mixed: a fixture's, on the folder
 
     // Off again: exactly today's, fixtures and groups.
     props->setAutoStageLooks(false);
@@ -465,7 +465,7 @@ void ItemIcons_Test::aGroupOfOneKindShowsIt()
 
     QVERIFY(g->assignFixture(par->id()));
     QCOMPARE(groupKind(m_doc, g), OtherKind);
-    QCOMPARE(groupIcon(m_doc, g).name(), QString("fixturegroup"));     // mixed: a fixture's, badged
+    QCOMPARE(groupIcon(m_doc, g).name(), QString("fixturegroup"));     // mixed: a fixture's, on the folder
     // In Classic QLC+ every fixture group is QLC+'s own box, drawn as the
     // view changes: the same icon object, no list rebuilt.
     const QIcon mixed = groupIcon(m_doc, g);
@@ -481,6 +481,34 @@ void ItemIcons_Test::aGroupOfOneKindShowsIt()
     QCOMPARE(lone, iconImage(kindIcon(MovingSpot)));                   // a fixture is never a box
     QVERIFY(iconImage(stageGroupIcon()) != ours);
     QVERIFY(stageGroupIcon().name() != fountainIcon().name());
+    // On the app's folder, and told from a bare one at list size.
+    const QImage folder = QIcon(QStringLiteral(":/folder.png")).pixmap(16, 16).toImage();
+    const QImage stage16 = stageGroupIcon().pixmap(16, 16).toImage();
+    const QImage spots16 = kindIcon(MovingSpot, true).pixmap(16, 16).toImage();
+    QVERIFY(!folder.isNull());
+    auto apart = [](const QImage &a, const QImage &b) {
+        int n = 0;
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x)
+            {
+                const QColor p = a.pixelColor(x, y), q = b.pixelColor(x, y);
+                n += qAbs(p.red() - q.red()) + qAbs(p.green() - q.green()) + qAbs(p.blue() - q.blue()) > 120;
+            }
+        return n;
+    };
+    QVERIFY(apart(stage16, folder) > 40);
+    QVERIFY(apart(spots16, folder) > 40);
+    QVERIFY(apart(stage16, spots16) > 40);
+    // A Stage Group shows what is in it, each told from the next.
+    QList<QImage> things = { stage16 };
+    for (const char *what : { "truss", "tower", "boom", "scenery", "fountain" })
+    {
+        const QImage one = stageGroupIcon(QLatin1String(what)).pixmap(16, 16).toImage();
+        for (const QImage &other : things)
+            QVERIFY2(apart(one, other) > 15, what);
+        things << one;
+    }
+    QCOMPARE(stageGroupIcon(QStringLiteral("platform")).name(), stageGroupIcon().name());
 
     FixtureGroup *empty = new FixtureGroup(m_doc);
     m_doc->addFixtureGroup(empty);
@@ -546,7 +574,7 @@ void ItemIcons_Test::aCurtainShowsAsACurtain()
     Fixture *par = makeFixture(QLCFixtureDef::ColorChanger, QStringLiteral("Par"),
                                { { QLCChannel::Intensity, QLCChannel::IntensityRed } });
     QVERIFY(tabs->assignFixture(par->id()));
-    QCOMPARE(groupIcon(m_doc, tabs).name(), QString("fixturegroup"));   // mixed: a fixture's, badged
+    QCOMPARE(groupIcon(m_doc, tabs).name(), QString("fixturegroup"));   // mixed: a fixture's, on the folder
 
     // A hazer is no curtain: its own hazer icon, setting on or off -- with
     // the H of a hazard on it (053p review); as a Light, the plain icon.
