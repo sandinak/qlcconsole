@@ -125,6 +125,17 @@ public:
     QList<QPair<quint32, QByteArray>> m_showControlSent;
     std::function<bool(quint32, const QByteArray &)> m_onShowControl;
     bool m_acceptShowControl = false;
+    /** Opt-in RDM, a simulated wired line (a USB Pro's): with m_onRdm set,
+     *  capabilities() says RDM and sendRDMCommand() hands it each command;
+     *  it answers with emitRdm(), as the plugin's rdmValueChanged would.
+     *  Unset for every other test. */
+    std::function<bool(quint32 universe, quint32 line, uchar command, const QVariantList &params)> m_onRdm;
+    /** @reimp */
+    bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params) override
+    { return m_onRdm ? m_onRdm(universe, line, command, params) : false; }
+    void emitRdm(quint32 universe, quint32 line, const QVariantMap &data)
+    { emit rdmValueChanged(universe, line, data); }
+
     /** A SysEx in from input line @p input, as the MIDI plugin hands it over. */
     void emitSysEx(quint32 input, const QByteArray &sysEx)
     { emit sysExReceived(UINT_MAX, input, sysEx); }
