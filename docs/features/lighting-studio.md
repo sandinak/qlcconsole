@@ -1538,6 +1538,12 @@ Calibrate ▸ Test orientation**:
 the first pose centres pan and tilt, and is named for how the fixture is
 mounted — **Straight down** hung, **Straight up** upright, **Straight out**
 on a side arm — following Orientation as you change it.
+**Aim at 0° (stage front)** puts it level, pointing downstage at the
+audience; **Aim at centre stage (level)** puts it level, at its own height,
+pointing at the middle of the stage. Use the two together to set Facing and
+the invert switches for certain: a head can point the right way downstage
+with pan inverted, but not at centre stage from off to one side as well.
+A head right over centre stage has no bearing to it and points downstage.
 While **Test** is on, the tested head is the only thing that moves: every
 other fixture goes dark and holds where it was when you pressed it, so a cue
 that was live underneath (or a highlight, or a scene restarted as you adjust
