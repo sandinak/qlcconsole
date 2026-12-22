@@ -51,6 +51,7 @@
 #include "programmercontroller.h"
 #include "boardcueedit.h"
 #include "refinesession.h"
+#include "qlcchannel.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "surfacescenarios.h"
@@ -5676,6 +5677,97 @@ void SurfaceSim_Test::theXTouchMixesALayersColourOnItsFaders()
     QCOMPARE(bt->level(u), Lv::Cue);
 }
 
+/* The owner, 12-22: a curtain layer's strip was dark, its name unreadable, as
+   if the board were broken. A layer with nothing to ride is lit magenta with
+   its name, and its lower line says why; a strip with no layer stays dark. */
+void SurfaceSim_Test::aLayerWithNothingToRideIsLitAndSaysWhy()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    // A curtain machine: one channel, neither a dimmer nor a colour.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Curtain Track"));
+    QLCChannel *travel = new QLCChannel();
+    travel->setName(QStringLiteral("Travel"));
+    travel->setGroup(QLCChannel::Effect);
+    def->addChannel(travel);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1 Channel"));
+    mode->insertChannel(travel, 0);
+    def->addMode(mode);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setName(QStringLiteral("Curtain"));
+    curtain->setFixtureDefinition(def, mode);
+    curtain->setUniverse(0);
+    curtain->setAddress(20);
+    m_doc->addFixture(curtain);
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Curtain"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(curtain->id());
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 layer = st->addLayer(c1, t, QStringLiteral("Curtain"));
+    QVERIFY(layer != ShowTree::invalidId());
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    int c = -1;
+    for (int i = 0; i < 8; ++i)
+        if (bt->stripLayer(u, i) == layer)
+            c = i;
+    QVERIFY(c >= 0);
+    QCOMPARE(bt->stripState(u, c), S::Nothing);
+    QCOMPARE(xtStripLine(m_stub, 0).value(c), QStringLiteral("Curtai"));
+    QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral("NoDim"));
+    QCOMPARE(xtStripColours(m_stub).value(c), 5);
+    // A strip with no layer: dark and blank.
+    QCOMPARE(bt->stripState(u, 7), S::Spare);
+    QCOMPARE(xtStripColours(m_stub).value(7), 0);
+    QVERIFY(xtStripLine(m_stub, 1).value(7).isEmpty());
+
+    // Its fader rides nothing, and the footer says why.
+    said.clear();
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * c), 64));
+    QVERIFY(!m_doc->controlMap()->layerRides()->hasRides());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("no dimmer")), qPrintable(lastSaid(said)));
+
+    // Selected: ">" before the whole word, still lit.
+    QVERIFY(xtKey(xt, kXtSel1 + c));
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral(">NoDim"));
+    QCOMPARE(xtStripColours(m_stub).value(c), 5);
+
+    // Released in cue 1: the strip says that instead.
+    QVERIFY(st->setLayerRelease(c1, layer, true));
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, c), S::Nothing);
+    QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral(">LetGo"));
+}
+
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
 {
     QString error;
@@ -5693,9 +5785,9 @@ void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
     QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, false)), 4);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Changed, false)), 2);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Assigning, false)), 3);
-    // Bench 12-17: "nothing to ride" off (red read as an error); red is a muted group's, cyan a free strip's.
-    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 0);
-    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 0);     // selected: the ">", not a bit
+    // "Nothing to ride" magenta: red read as an error (bench 12-17), off as broken (12-22); red is a muted group's, cyan a free strip's.
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 5);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 5);     // selected: the ">", not a bit
     QCOMPARE(int(BoardTransport::xtouchColour(S::Free, false)), 6);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Muted, false)), 1);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Spare, true)), 0);
