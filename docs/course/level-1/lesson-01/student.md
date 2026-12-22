@@ -6,6 +6,7 @@ permalink: /class/1-1/
 nav_exclude: true
 search_exclude: true
 today: "Program the first three cues of \"Everybody Scream\" in the Show Tree and play them with **GO**."
+solo: "Be all three roles: read a step out loud, do it, then look at the stage before the next one."
 next: 1-2
 next_title: "Lesson 1.2: Colour and intensity tell the mood"
 files: [lesson-1-1-start.qlcc, lesson-1-1-web-start.qlcc]

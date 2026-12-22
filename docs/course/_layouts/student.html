@@ -95,7 +95,7 @@ kbd { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 <section class="box">
 <h2>Open</h2>
 <ul>
-{% for f in page.files %}<li>Download <a href="{{ '/shows/' | append: f | relative_url }}" download><code>{{ f }}</code></a> into <strong>Documents → qlcconsole</strong></li>
+{% for f in page.files %}<li>Download <a href="{{ '/shows/' | append: f | relative_url }}" download><code>{{ f }}</code></a> {% if f contains 'web-start' %}only on a Chromebook, for the web editor{% else %}into <strong>Documents → qlcconsole</strong>{% endif %}</li>
 {% endfor %}{% if page.app %}<li>qlcconsole not on this computer? <a href="{{ '/class/install/' | relative_url }}">Install qlcconsole</a></li>
 {% endif %}{% if page.web %}<li>On a Chromebook or without the app: <a href="{{ '/web/' | relative_url }}">the practice version</a>, in the browser</li>
 {% endif %}</ul>
