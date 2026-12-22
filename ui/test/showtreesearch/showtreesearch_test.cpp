@@ -387,12 +387,12 @@ void ShowTreeSearch_Test::clearingStaysOnTheSelection()
 {
     const Show s = SHOW();
     ShowTreeController *st = m_doc->showTree();
-    quint32 far = invalidId();
+    quint32 wanted = invalidId();
     for (int i = 1; i <= 120; ++i)
     {
         const quint32 id = st->addCueNumbered(s.list, QString("5.0.%1").arg(i), QString("Bar %1").arg(i));
         if (i == 100)
-            far = id;
+            wanted = id;
     }
     ShowTreeView view(nullptr, m_doc);
     view.resize(1440, 900);
@@ -403,11 +403,11 @@ void ShowTreeSearch_Test::clearingStaysOnTheSelection()
     view.setTreeSearch("bar 100");
     QCOMPARE(matches(view).size(), 1);
     QVERIFY(view.treeSearchOpen());
-    QCOMPARE(view.currentCueId(), far);
+    QCOMPARE(view.currentCueId(), wanted);
 
     view.treeSearchField()->clear();                  // the clear button
     QVERIFY(!view.treeSearching());
-    QCOMPARE(view.currentCueId(), far);
+    QCOMPARE(view.currentCueId(), wanted);
     QCoreApplication::processEvents();
     QTreeWidgetItem *cur = tree->currentItem();
     QVERIFY(cur != nullptr && cur->isSelected());
