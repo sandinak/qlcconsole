@@ -159,6 +159,11 @@ QStringList EffectScriptCache::browserTabOrder()
              QStringLiteral("RGB Matrix"), QStringLiteral("Other"), QStringLiteral("Tests") };
 }
 
+bool EffectScriptCache::isTestEffect(const ScriptMeta &meta)
+{
+    return browserTab(meta) == QLatin1String("Tests");
+}
+
 QDir EffectScriptCache::systemScriptsDirectory()
 {
     if (!s_systemOverride.isEmpty())
