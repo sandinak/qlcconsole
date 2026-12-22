@@ -6,6 +6,9 @@ permalink: /class/0-1/
 nav_exclude: true
 search_exclude: true
 today: "Compare work light with show light, learn the six jobs of stage light, and name the job each change in a clip is doing."
+solo: "No clip from a teacher? Search a video site for *show choir competition* and pick 2–3 minutes with clear light changes. Keep the link: Lesson 0.2 uses the same clip."
+next: 0-2
+next_title: "Lesson 0.2: What light does"
 words:
   - term: Work light
     means: "Plain, even light for working on stage. Everything is visible; nothing is chosen."

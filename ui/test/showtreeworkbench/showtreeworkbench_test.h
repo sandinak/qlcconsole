@@ -110,6 +110,7 @@ private slots:
     void aBusyCourseCueAtThreeSizes();
     void theCuePageIsTabbedInTheWorkbench();
     void openingSeveralSelectedLayersEditsThemAll();
+    void aCountThatChangesOffScreenFitsItsTab();
     void theTrackedListWrapsAtASmallSize();
     void aRealMouseDragMovesALookRowAndAltCopiesIt();
     void aFunctionLayerCanBeReleasedFromTheDockedWorkbench();

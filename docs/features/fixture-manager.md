@@ -281,6 +281,11 @@ never moved, and a fixture being edited keeps its own. A fixture type you
 have just made in the Fixture Editor is in the list at once, without a
 restart.
 
+**Search online**, beside Add Fixture's search box, also lists fixtures from
+the QLC+ fixture library and the Open Fixture Library that aren't on this
+computer; picking one downloads and checks it, and the show keeps a copy. See
+[Finding fixtures online](fixture-library.md).
+
 A show has at most 1024 universes. Add Fixture refuses a fixture that would end
 past the last one, with a message saying so: pick a lower universe or address.
 

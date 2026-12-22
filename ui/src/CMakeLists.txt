@@ -301,6 +301,7 @@ add_library(${module_name}
     tipchip.cpp tipchip.h
     tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
+    onlinefixturelibrary.cpp onlinefixturelibrary.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h
     updateinstaller.cpp updateinstaller.h

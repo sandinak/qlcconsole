@@ -92,6 +92,7 @@ private slots:
      *  clean close (another show, New) leaves nothing to offer. */
     void aCrashLeavesTheLiveCueACleanCloseDoesNot();
     /** Last: quitting (~App) is a clean close too. Deletes the App. */
+    void afterACrashOperatePointsToTheRunTab();
     void quittingLeavesNothingToResume();
 
 private:

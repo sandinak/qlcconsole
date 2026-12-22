@@ -660,6 +660,9 @@ cue + "Out" block
   keeping its Blue.
 - Every line is one undo step.
 
+To learn the command line step by step, the course has a short class on
+it: [Lesson 2.8, Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/).
+
 ## Adding layers
 
 Drag from the Library onto the **tree** or onto the **page** on the right;
@@ -2375,6 +2378,8 @@ its number: type to rename, click into the number to change that too.
 
 The line at the **bottom** of the tab is for typing what you would say. It
 is always there and calls the same operations as the mouse.
+New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
+(the course's Lesson 2.8) teaches it in seven short parts.
 
 - **Getting to it.** It never takes the keyboard by itself: click it, or
   press **:** in the tree. **Esc** goes back to the tree.
@@ -2398,6 +2403,14 @@ is always there and calls the same operations as the mouse.
 - **One undo step each.** Every command is one undo step. A command that
   fails part way changes nothing: the line stays, and the reason shows in
   red beside it.
+- **Quotes only when needed.** A name needs no quotes where it can only be
+  the name: `cue + Big chorus block`, `section Everybody Scream`,
+  `palette colour Amber 2 #ffb000 in 01-Song`. What may follow the name
+  (`block`, `follow 2`, a value, `in` and a folder) is read as that, so a
+  cue called just *block* is `cue + "block"`. Where the words could be more
+  than a name, nothing runs and the line says how to type it: `cue 2 dup`,
+  `hit Cut in the dark` and `cue 2 colour Blue` ask for quotes. Quotes always
+  work.
 - **Where it acts.** A command acts on the cue (and cue list) selected in
   the tree, and leaves the selection on what it made or touched.
 
@@ -2414,7 +2427,17 @@ is always there and calls the same operations as the mouse.
 | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
+| `fade 3 0.0.3 thru 0.0.5` · `hold 4 0.0.3, 0.0.7` · `block 0.0.3 thru 0.0.5` | The same (and `track`, `cueonly`, `default`) for the **cues named**, not the selected one, in one undo step |
+| `timecode 00:01:23:10` · `timecode 00:01:23:10 0.0.3` · `timecode none` | **At timecode** of the selected cue, or the cue named; it plays when the list follows timecode (the line says so if it doesn't) |
+| `called at 1:02.5` · `called at 1:02.5 0.0.3` · `called none` | **Called at**: when Rehearse calls that cue's GO |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
+| `section rename "New name"` · `section "Everybody Scream" rename "Scream"` | **Renames a song**: the one selected (its row, or a cue in it), or the one named |
+| `list rename "New name"` · `list "01-Opener" rename "01-Finale"` | Renames the selected cue list, or the one named (when each song is a list of its own) |
+| `rename "New name"` (or `name`) | Renames what is selected: the layer, else the cue, else the song or cue list whose row it is |
+| `cue 1.0.1 rename "Verse"` | Renames cue 1.0.1 (it has to be there) |
+| `renumber 0.0.3 to 0.0.5` · `renumber to 0.0.5` | Gives a cue (none named: the selected one) another number, and its place in the list. A number another cue has is refused |
+| `move 0.0.3 after 0.0.7` · `move 0.0.3 thru 0.0.5 before 1.0.1` · `move after 0.0.7` | Moves cues as a drag does: numbered to fit where they land |
+| `renumber song` · `renumber song from 10 step 5` | **Renumber Song**: the selected song (its row, or a cue in it) from 1 by 1, or as you say |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
@@ -2434,6 +2457,12 @@ is always there and calls the same operations as the mouse.
 | `Steps dimmer 45` (or `45%`) | The same for a level, 0–100 |
 | `function Haze look, House lights` | Functions played as they are, a layer each |
 | `release Towers` · `release Haze look` | Turns Release on, or off again, on the layer of those groups, or on the ▣ layer playing that function |
+| `add USTs` · `add USTs to Towers` | Puts a group, set or fixture **into a layer** the cue has: the selected one, or the one on the groups after `to`. Its looks stay |
+| `remove USTs` · `remove USTs from Towers USTs` | Takes it out again; the layer's last group stays (`delete layer` takes the layer) |
+| `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layer (else the selected cue), always the selected cue, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
+| `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
+| `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+| `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
@@ -2505,6 +2534,12 @@ command line reads, so it is always right. The table above is a summary.
 | `cue` | `look`, `+` and the list's cue numbers |
 | `cue` and a number | the cue modes and `base` |
 | `include` | the list's cue numbers |
+| `fade`, `hold` and a time · `track`, `block`, `cueonly`, `default` | the list's cue numbers, `thru` |
+| `timecode` · `called` | `none` (`at`); after the time, the cue numbers |
+| `delete` | `cue`, `layer`, the cue numbers; after `layer`, groups and functions |
+| `add` · `remove` | groups and fixtures, then `to` · `from` and the layer's |
+| `renumber` · `move` | `song`, `to` and the cue numbers · the cue numbers, `before`, `after` |
+| `needswork` | `off` and the cue numbers |
 | `list` | the cue lists (the selected production's first) |
 | `production` | `current`, `none` and the productions; after a name, `current` |
 | `sub` (and a name) | `follow`, `subgo`, `subend` |
@@ -2512,6 +2547,7 @@ command line reads, so it is always right. The table above is a summary.
 | `release` | groups and fixtures, and the functions of ▣ layers |
 | `record` | `selected`, `running`, `lit` |
 | `set "name"` | groups |
+| `section` · `list` | `rename` and the songs or cue lists there are; after one, `rename` |
 | `aim` | stage targets and Aim palettes |
 | `spread` · `group` · `cross` | their values (−5…+5; each, pairs…; swap, mirror) |
 | groups, then `in` | the parent's groups |
@@ -3414,8 +3450,9 @@ In more detail:
   hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
   **Esc** clears it. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
-- **Operate opens the Run tab** when there is a list to run, from any tab
-  but the Virtual Console (a show run from VC stays there).
+- **Operate leaves you on the tab you are on**, and so does Rehearsal: run
+  the show from the Run tab, the Virtual Console, the Timeline or the Show
+  Tree. **GO** (⌘↩) works from every tab; **Space** is GO in the Run tab.
 - **After a crash** the Run tab (Operate) offers the cue each list was on:
   *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as
   Standby** LOADs it, nothing plays, and GO goes on

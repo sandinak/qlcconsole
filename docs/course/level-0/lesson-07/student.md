@@ -6,6 +6,9 @@ permalink: /class/0-7/
 nav_exclude: true
 search_exclude: true
 today: "Learn how a show is called and who does what, then run a song from cue cards on the calls and busk a vamp."
+solo: "Play your song from Lesson 0.5 and say both parts out loud: the standby a line early, the GO on the moment, and hold up a card on the GO. For step 2, repeat one section of the song and play the hit cards on its accents. A friend on a call can be the other half."
+next: 0-8
+next_title: "Lesson 0.8: The virtual stage"
 words:
   - term: Cue list
     means: "The show's cues, numbered, in order, run the same way every performance. GO plays one list, so each song is a section of it."

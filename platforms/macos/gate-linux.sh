@@ -26,7 +26,7 @@
 # failure, what failed. The exit status is N.
 #
 # Hosts: gate-linux-hosts.conf beside this script (name, ssh destination, use,
-# jobs, quicktype -- see that file;
+# jobs, quicktype, timed -- see that file;
 # GATE_LINUX_HOSTS names another file). The leg takes the FIRST host in the
 # file that is reachable, has the toolchain (cmake ninja ccache g++
 # qtpaths6|qmake6) and a free lock; if every one is busy it waits, and the
@@ -78,30 +78,31 @@ need_for() { if [ "$MODE" = full ]; then echo "$NEED"; else echo "${GATE_LINUX_N
 # (a comma list is tried in turn: the first that answers is used), HU[] use
 # (gate = the full gate's Linux leg and auto may take it; explicit = only when
 # named), HJ[] build jobs (- = the build tool's own), HQ[] the Build type of a
-# quick run (- = Debug).
+# quick run (- = Debug), HT[] "no" when the tests that run alone (timing,
+# unittest-serial.txt) are not run there: the result line says so.
 # Hosts in maintenance (one name a line in ${GATE_MAINT:-~/qlcconsole-tools/maint.txt}
 # when that file exists) are out of rotation: never picked unless named.
 in_maint() { # <name>
     local f="${GATE_MAINT:-$HOME/qlcconsole-tools/maint.txt}"
     [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
 }
-HN=(); HA=(); HU=(); HJ=(); HQ=()
+HN=(); HA=(); HU=(); HJ=(); HQ=(); HT=()
 lx_hosts() {
-    HN=(); HA=(); HU=(); HJ=(); HQ=()
+    HN=(); HA=(); HU=(); HJ=(); HQ=(); HT=()
     if [ -n "${GATE_LINUX_HOST:-}" ]; then
-        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST"); HU=(gate); HJ=(-); HQ=(-)
+        HN=("${GATE_LINUX_HOST#*@}"); HA=("$GATE_LINUX_HOST"); HU=(gate); HJ=(-); HQ=(-); HT=(-)
         return 0
     fi
     [ -r "$CONF" ] || { echo >&2 "gate-linux.sh: no host list $CONF (or set GATE_LINUX_HOST)"; return 1; }
-    local n a u j q
-    while read -r n a u j q _; do
+    local n a u j q t
+    while read -r n a u j q t _; do
         case "$n" in ''|'#'*) continue ;; esac
         [ -n "$a" ] || continue
         u=${u:-gate}
         if [ -n "$PICK" ]; then [ "$n" = "$PICK" ] || continue
         elif [ "$u" = explicit ]; then continue
         elif in_maint "$n"; then continue; fi
-        HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}")
+        HN+=("$n"); HA+=("$a"); HU+=("$u"); HJ+=("${j:--}"); HQ+=("${q:--}"); HT+=("${t:--}")
     done < "$CONF"
     [ ${#HN[@]} -gt 0 ] || { echo >&2 "gate-linux.sh: $CONF lists no host${PICK:+ named $PICK}"; return 1; }
 }
@@ -283,7 +284,7 @@ FAKE
     CONF="$T/hosts2.conf"; PICK=""; lx_hosts
     check "an explicit host is not in the default list" [ "${HN[*]}" = alpha ]
     PICK=pi; lx_hosts
-    check "--name picks an explicit host with its jobs and type" [ "${HN[*]}/${HJ[*]}/${HQ[*]}" = "pi/3/Release" ]
+    check "--name picks an explicit host with its jobs and type" [ "${HN[*]}/${HJ[*]}/${HQ[*]}/${HT[*]}" = "pi/3/Release/-" ]
     check "a comma list resolves to the first address that answers" [ "$(lx_resolve "${HA[0]}")" = fb ]
     out=$(lx_try_all x y dry; echo "$NAME@$HOST")
     check "the named host is used, at the resolved address" [ "$out" = "pi@fb" ]
@@ -313,8 +314,10 @@ FAKE
     PICK=""; unset GATE_MAINT; GATE_MAINT=/nonexistent
     # Per target: the Pi idle, the Linux host busy with two legs queued ahead:
     # a run that names the Pi starts at once; an any-host run waits its turn.
-    printf 'alpha fa gate\npi fb explicit 3 Release\n' > "$T/hosts3.conf"
-    CONF="$T/hosts3.conf"; PICK=""; lock "$T/ha" gbusy
+    printf 'alpha fa gate\npi fb explicit 3 Release\nslow fc explicit 6 - no\n' > "$T/hosts3.conf"
+    CONF="$T/hosts3.conf"; PICK=slow; lx_hosts
+    check "a host without the timing tests" [ "${HJ[*]}/${HT[*]}" = "6/no" ]
+    PICK=""; lock "$T/ha" gbusy
     echo $p2 > "$QDIR/1000-2"; echo $p3 > "$QDIR/1005-3"; sleep 120 & local p4=$!; echo $p4 > "$QDIR/2000-4"
     PICK=pi; lx_hosts
     check "named pi: no queue wait (may try at once)" lq_may_try 2000-4
@@ -517,7 +520,7 @@ fi
 # The run script, on the host: configure, build, test, summary, clean up.
 RUN="$(mktemp "${TMPDIR:-/tmp}/gate-linux.XXXXXX")"
 {
-    printf 'ID=%q NAME=%q MODE=%q ONLY=%q JOBS=%q QTYPE=%q\n' "$ID" "$NAME" "$MODE" "$TESTS" "${HJ[HIDX]:--}" "$([ "${HQ[HIDX]:--}" = - ] || echo "${HQ[HIDX]}")"
+    printf 'ID=%q NAME=%q MODE=%q ONLY=%q JOBS=%q QTYPE=%q TIMED=%q\n' "$ID" "$NAME" "$MODE" "$TESTS" "${HJ[HIDX]:--}" "$([ "${HQ[HIDX]:--}" = - ] || echo "${HQ[HIDX]}")" "${HT[HIDX]:--}"
     printf 'BUILDARGS=%q WRAP=%q KEEPLOGS=%q\n' "$BUILDARGS" "$WRAP" "$KEEPLOGS"
     printf '%s\n' "$ONLYEXPORT"
     cat <<'BODYEOF'
@@ -548,7 +551,12 @@ TESTWANT=1
 [ "$MODE" != full ] && [ -z "$ONLY" ] && TESTWANT=0
 [ "$ONLY" = ALL ] && { ONLY=""; TESTWANT=1; }
 [ "$MODE" != full ] && [ -n "$ONLY" ] && export QLC_TEST_ONLY="$ONLY"
-res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?; legline=""
+res=PASS; rc=0; tc=0; tb=0; tt=0; ta=0; ran=0; exp=?; legline=""; untimed=0; note=""
+# A host too slow for the tests that measure time: they are not run, and said.
+if [ "$TIMED" = no ]; then
+    for t in $(sed -e 's/#.*//' platforms/linux/unittest-serial.txt); do [ -e "$t/test.sh" ] && untimed=$((untimed + 1)); done
+    note=" (the $untimed timing tests are not run on $NAME)"
+fi
 # Disk: a Pi's card is small. Refuse rather than fill it.
 free=$(df -Pm . | awk 'NR==2 { print $4 }')
 need=$(( ${GL_MINFREE_MB:-2500} ))
@@ -572,9 +580,11 @@ for leg in $LEGS; do
         t0=$(now)
         QLC_TEST_PHASE=parallel $WRAP ./unittest.sh ui "$PWD/$bd" > $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
         tt=$((tt + $(nt $t0))); t0=$(now)
-        echo "==================== tests (serial) ====================" >> $L/tests-$bd.log
-        QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "$PWD/$bd" >> $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
-        ta=$((ta + $(nt $t0)))
+        if [ "$TIMED" != no ]; then
+            echo "==================== tests (serial) ====================" >> $L/tests-$bd.log
+            QLC_TEST_PHASE=serial $WRAP ./unittest.sh ui "$PWD/$bd" >> $L/tests-$bd.log 2>&1 || { res="FAIL(check)"; rc=1; }
+            ta=$((ta + $(nt $t0)))
+        fi
         grep -q "QLC_TEST_ONLY: no test dir" $L/tests-$bd.log && { res="FAIL(selection)"; rc=1; }
         if [ "$MODE" = full ]; then
             ran=$(grep -E "^Test programs run:" $L/tests-$bd.log | awk '{ n += $4 + $6 + $10 } END { print n + 0 }')
@@ -582,6 +592,7 @@ for leg in $LEGS; do
             # web pages' scripts (webaccess/test/pagescript, no test.sh of its own).
             exp=$({ ls engine/test/*/test.sh ui/test/*/test.sh ai/test/*/test.sh plugins/*/test/test.sh
                 ls webaccess/test/test.sh; ls -d webaccess/test/pagescript; } 2>/dev/null | wc -l)
+            exp=$((exp - untimed))
             if [ -n "${QLC_TEST_ONLY:-}" ]; then exp=$ran; fi
             if [ "$ran" -lt "$exp" ]; then
                 res="FAIL(count)"; rc=1
@@ -594,9 +605,9 @@ done
 {
     echo "linux=$rc linux_qt=$QTV linux_host=$NAME"
     if [ "$MODE" = full ]; then
-        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), ${BUILDARGS:-Release}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests ${ran}/${exp}   $res"
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), ${BUILDARGS:-Release}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests ${ran}/${exp}   $res$note"
     else
-        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), $MODE ($(echo $legline))${BUILDARGS:+ $BUILDARGS}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests: ${ONLY:-$([ $TESTWANT = 1 ] && echo ALL || echo none)}   $res"
+        echo "  Linux        gcc $(gcc -dumpfullversion 2>/dev/null), $MODE ($(echo $legline))${BUILDARGS:+ $BUILDARGS}, Ninja: configure ${tc}s   build ${tb}s   test ${tt}s   alone ${ta}s   tests: ${ONLY:-$([ $TESTWANT = 1 ] && echo ALL || echo none)}   $res$note"
     fi
     if [ $rc -ne 0 ]; then
         echo "FAILED: Linux $res"

@@ -892,6 +892,8 @@ and switch to **Operate**. The **Run** tab says where the show was:
   got: GO plays the cue as GO from the cue before would (its first
   sub-cue), then **Sub GO** on to where you were.
 
+On another tab, a line above the tabs says the same, with **Go to Run**.
+
 Nothing is ever played by itself: the offer only LOADs, and only from the
 Run tab. The pad and the phone's Run page don't show it or accept it — once
 it is loaded they show the cue on standby like any other.

@@ -266,6 +266,7 @@ previews.
 | Effect | What it does |
 |---|---|
 | **Color Alternate** | Cycles up to four colours across the group |
+| **Palette Steps** | Steps through the colour palettes under it, in their order, any number of them: **Step** snaps, **Fade** crossfades, **Wave** rolls them across the group. **Step Time** is the seconds on each colour, **Spread** how many steps each light is on from the next (0: all together). Under **More Effect Settings**: **Fade** (how much of a step is the crossfade), **Order** (As Placed, Back and Forth, Shuffle) and **Direction**. Made by **Step Between** (below) |
 | **Color Chase** | A band of colour chases through the fixtures; a second colour fills behind it. Its speed is in fixtures a second along the line they stand in: pixel boxes and bars go box by box (one pixel fixture on its own, pixel by pixel) |
 | **Color Gradient** | A smooth gradient between two colours, optionally moving |
 | **Color Phaser** | A waveform crossfade between two colours, phase-spread across the fixtures |
@@ -276,6 +277,29 @@ previews.
 | **Spell Spread** | The look's colour reaches each light in turn, out from the look's Aim target or in from a side of the stage; lights not yet reached keep what the cue under them gives |
 | **Warm Cool** | Alternates warm (white) and cool (blue) across the fixtures |
 | **Amber Pulse** / **UV Pulse** | A phase-shifted pulse or chase on the amber / UV emitters; Amber Pulse's **Variation** wanders each head on its own, like a candle |
+
+### Step Between: a chase through palettes
+
+Select two or more colour palettes in the Show Tree's **Library**
+(⌘-click), select a layer in the tree, then right-click one of the
+palettes ▸ **Step Between**. The layer steps through the colours in that
+order, one second on each, each light a step on from its neighbour. That
+is a **Palette Steps** effect, and the colours belong to it. One undo
+step. If a cue is selected and no layer, the whole cue steps.
+
+When you drop a second colour palette on a layer that already has one,
+the hint at the top offers **Step between Red and Blue?** Click it to
+step between the two. Ignore it and the layer simply takes the new
+colour, as before.
+
+On the command line: `Towers step Red Blue Amber`, and add `fade` or
+`wave`, `time 2` (seconds on each colour) or `spread 0` (all together).
+
+The effect's rows on the layer page are **How**, **Step Time** and
+**Spread**. Its finer settings are under **More Effect Settings ▸**,
+which says how many of them are set (**More Effect Settings (1) ▸**).
+Once opened, it stays open for every effect until the show is closed. At
+the **Advanced** level these settings are always shown.
 
 ### On CMY and colour-wheel fixtures
 
