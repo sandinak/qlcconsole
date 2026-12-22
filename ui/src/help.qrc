@@ -6,6 +6,7 @@
     <file alias="help/definition-updates.md">../../docs/features/definition-updates.md</file>
     <file alias="help/effects.md">../../docs/features/effects.md</file>
     <file alias="help/fixture-manager.md">../../docs/features/fixture-manager.md</file>
+    <file alias="help/fixture-library.md">../../docs/features/fixture-library.md</file>
     <file alias="help/focus-calls.md">../../docs/features/focus-calls.md</file>
     <file alias="help/gamepad-remote.md">../../docs/features/gamepad-remote.md</file>
     <file alias="help/refine.md">../../docs/features/refine.md</file>
