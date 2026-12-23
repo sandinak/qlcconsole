@@ -101,6 +101,9 @@ void MarkEffect::rebuild(quint32 renewFixture)
         // What says it is lit (for auto-handoff), at absolute addresses.
         for (CueOutput::LightChannel l : CueOutput::lightChannels(fxi))
         {
+            // A ring this mark holds itself (marked by hand): no cue's doing.
+            if (l.ring && it.value().contains(l.channel))
+                continue;
             l.channel += fxi->address();
             if (l.channel < UNIVERSE_SIZE)
                 entry.light.append(l);

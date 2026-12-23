@@ -141,6 +141,9 @@ private slots:
      *  moved with the next cue's ring colour left for the GO. */
     void aColourRingIsLight_data();
     void aColourRingIsLight();
+    /** Marked by hand with its ring on: the mark holds the ring, so it is
+     *  not taken for a cue lighting the head; the dimmer still is. */
+    void aMarkByHandKeepsItsRing();
     /** Several heads: dark only when every one is, one that mixes its light
      *  from colours with no dimmer included; any of them lights it. */
     void severalHeadsAreDarkOnlyTogether();
