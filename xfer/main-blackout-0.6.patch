@@ -1,0 +1,758 @@
+diff --git a/engine/src/inputoutputmap.cpp b/engine/src/inputoutputmap.cpp
+index 5bf77c37..466bf8d1 100644
+--- a/engine/src/inputoutputmap.cpp
++++ b/engine/src/inputoutputmap.cpp
+@@ -181,6 +181,13 @@ bool InputOutputMap::applyBlackout(bool blackout)
+ 
+     m_blackout = blackout;
+ 
++    // Before any frame goes out without it: letting go never fires a laser.
++    if (blackout == false)
++    {
++        foreach (Universe *universe, m_universeArray)
++            universe->cutAfterBlackout();
++    }
++
+     foreach (Universe *universe, m_universeArray)
+     {
+         for (int i = 0; i < universe->outputPatchesCount(); i++)
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 03c28114..5c9d7c7f 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -245,6 +245,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+             pushPolicy();
+         }
+     });
++    /* Blackout takes back what a run let a hazard do, on and off: only a
++       step reached after it fires one again. (The outputs are cut in the
++       same frame, Universe::cutAfterBlackout().) The arming stays. */
++    connect(doc->inputOutputMap(), &InputOutputMap::blackoutChanged, this, [this](bool) { revokeHazards(); });
+     connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool) {
+         pushShowOnlyLive();     // Blind holds them: the chip says so
+     });
+@@ -919,6 +923,54 @@ QByteArray OutputRuleKeeper::safeValuesFor(quint32 universe) const
+     return safe;
+ }
+ 
++QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe,
++                                              QVector<quint32> *units) const
++{
++    /* Blackout is about light. It hides every light (a dimmer to 0), turns
++       every laser and hazard off whatever kind of channel fires it -- most
++       lasers have no dimmer -- and never moves a machine. On an address two
++       fixtures share, off wins. */
++    QByteArray rules(UNIVERSE_SIZE, char(Universe::BlackoutAsLight));
++    *safe = QByteArray(UNIVERSE_SIZE, char(0));
++    *units = QVector<quint32>(UNIVERSE_SIZE, Fixture::invalidId());
++    foreach (Fixture *fx, m_doc->fixtures())
++    {
++        if (fx->isPatched() == false)
++            continue;
++        const bool off = FixtureRest::isLaser(fx) || FixtureRest::isHazard(fx);
++        if (!off && !FixtureRest::freezesOnStop(fx))
++            continue;
++        /* Ignore Blackout stands for a hazer left running, but never for a
++           laser or a burst. */
++        const bool ignores = (fx->outputRules() & Fixture::ExemptBlackout)
++                             && FixtureRest::isLaser(fx) == false
++                             && FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour;
++        if (ignores)
++            continue;
++        for (quint32 i = 0; i < fx->channels(); i++)
++        {
++            const quint32 abs = fx->universeAddress() + i;
++            if ((abs >> 9) != universe)
++                continue;
++            const int c = int(abs & 0x1ff);
++            if (off)
++            {
++                // Its aim stays: a head must not swing as it goes dark.
++                if (FixtureRest::holdsPosition(fx->channel(i)))
++                    continue;
++                rules[c] = char(Universe::BlackoutToSafe);
++                (*safe)[c] = char(safeValue(fx, i));
++                (*units)[c] = fx->id();
++            }
++            else if (rules.at(c) != char(Universe::BlackoutToSafe))
++            {
++                rules[c] = char(Universe::BlackoutLeaves);
++            }
++        }
++    }
++    return rules;
++}
++
+ QByteArray OutputRuleKeeper::positionsFor(quint32 universe) const
+ {
+     // Q326: the one rule the Simple Desk and the VC sliders keep too. A
+@@ -1005,6 +1057,17 @@ bool OutputRuleKeeper::emergencyStopped() const
+     return stop != 0 && stop == GenericFader::liveEpoch();
+ }
+ 
++void OutputRuleKeeper::endBlackoutCut()
++{
++    // Not with a GO under it: letting Blackout go never fires a laser.
++    InputOutputMap *io = m_doc->inputOutputMap();
++    if (io->blackout())
++        return;
++    for (Universe *u : io->universesSnapshot())
++        if (u != nullptr)
++            u->noteGoAfterBlackout();
++}
++
+ void OutputRuleKeeper::noteGo()
+ {
+     /* What the footer says only: the first GO after the stop ends "held:
+@@ -1013,6 +1076,7 @@ void OutputRuleKeeper::noteGo()
+        list: a StampScope) is no GO at all. */
+     if (GenericFader::stampOverridden())
+         return;
++    endBlackoutCut();
+     /* The curtains a stop held carry on with what this GO plays. A few
+        frames later, so the cue it starts writes first: let go before it,
+        a curtain on a relay (intensity) would drop for a frame. A stop in
+@@ -5899,6 +5963,10 @@ void OutputRuleKeeper::rebuild()
+         u->setShowOnlySafeValues(i < safe.size() ? safe.at(i) : QByteArray());
+         u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
+         u->setOutputRules(i < bits.size() ? bits.at(i) : QByteArray());
++        QByteArray off;
++        QVector<quint32> units;
++        const QByteArray blackout = blackoutRulesFor(quint32(i), &off, &units);
++        u->setBlackoutRules(blackout, off, units);
+         u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
+     }
+     const HeldBy by = showOnlyHeldBy();
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index 80fe507f..4400fb8f 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -1020,6 +1020,13 @@ public:
+     /** The safe values of one universe's Show-only channels (UNIVERSE_SIZE
+      *  bytes, 0 elsewhere) -- what rebuild() hands it */
+     QByteArray safeValuesFor(quint32 universe) const;
++    /** What Blackout cut may come back: a GO, or a cue picked in Design.
++     *  Nothing while Blackout is on. */
++    void endBlackoutCut();
++    /** One universe's Universe::BlackoutRule per channel: lasers and
++     *  hazards off (@p safe: at what value), machinery left alone, and the
++     *  fixture each belongs to (@p units) */
++    QByteArray blackoutRulesFor(quint32 universe, QByteArray *safe, QVector<quint32> *units) const;
+     /** Q326: one universe's Show-only pan and tilt channels
+      *  (FixtureRest::holdsPosition(); one byte each, 1 where it is) --
+      *  what the emergency stop holds where they are */
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index a0c1734d..4b482fde 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -7663,6 +7663,9 @@ void ShowTreeController::pickCue(quint32 cueId)
+     // the run, which keeps going underneath) until the next GO.
+     if (cue(cueId) != nullptr)
+         m_previewHeld = false;
++    // In Design a cue picked is what a GO is in the show.
++    if (m_doc->mode() == Doc::Design && cue(cueId) != nullptr && m_doc->outputRuleKeeper() != nullptr)
++        m_doc->outputRuleKeeper()->endBlackoutCut();
+     previewCue(cueId);
+ }
+ 
+diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
+index 1a0c61f5..dfcf2080 100644
+--- a/engine/src/universe.cpp
++++ b/engine/src/universe.cpp
+@@ -278,6 +278,12 @@ void Universe::slotGMValueChanged()
+             updatePostGMValue(channel);
+         }
+     }
++    // The master moved over what Blackout cut: it stays off.
++    if (m_anyBlackoutCut.load(std::memory_order_relaxed))
++    {
++        QMutexLocker locker(&m_outputRulesMutex);
++        coverBlackoutCut();
++    }
+ }
+ 
+ void Universe::setGroupMasters(const QByteArray &scales)
+@@ -764,6 +770,8 @@ void Universe::processFaders()
+     // never GM-scaled (as a held frame sends it).
+     if (keepShowOnly)
+         finishShowOnlyFrame();
++    // Last: what Blackout cut stays off, whatever wrote it.
++    holdBlackoutCut();
+     // Writes from here on (the DMX sources, before the next frame) belong
+     // to the next frame.
+     m_frame.fetch_add(1, std::memory_order_relaxed);
+@@ -1321,7 +1329,7 @@ QByteArray Universe::heldBaseFrame() const
+     return QByteArray(m_postGMValues->constData(), m_usedChannels);
+ }
+ 
+-QByteArray Universe::heldBlackoutFrame(const QByteArray &frame) const
++QByteArray Universe::heldBlackoutFrame(const QByteArray &frame)
+ {
+     if (m_inhibitOutput.load(std::memory_order_relaxed) == false)
+         return blackoutFrame(frame);
+@@ -1334,6 +1342,7 @@ QByteArray Universe::heldBlackoutFrame(const QByteArray &frame) const
+     for (int c = 0; c < count; c++)
+         if ((mask[c] & HTP) && (mask[c] & BlackoutExempt) == 0)
+             out[c] = char(0);
++    applyBlackoutRules(out, frame);
+     return out;
+ }
+ 
+@@ -1451,20 +1460,163 @@ bool Universe::hasBlackoutExempt(int count) const
+     return false;
+ }
+ 
+-QByteArray Universe::blackoutFrame(const QByteArray &live) const
++QByteArray Universe::blackoutFrame(const QByteArray &live)
+ {
+-    if (hasBlackoutExempt(live.size()) == false)
+-        return *m_blackoutValues;
+-
+     QByteArray out = *m_blackoutValues;
+-    const char *mask = m_channelsMask->constData();
+-    const int count = qMin(live.size(), out.size());
+-    for (int c = 0; c < count; c++)
+-        if (mask[c] & BlackoutExempt)
+-            out[c] = live.at(c);
++    if (hasBlackoutExempt(live.size()))
++    {
++        const char *mask = m_channelsMask->constData();
++        const int count = qMin(live.size(), out.size());
++        for (int c = 0; c < count; c++)
++            if (mask[c] & BlackoutExempt)
++                out[c] = live.at(c);
++    }
++    applyBlackoutRules(out, live);
+     return out;
+ }
+ 
++void Universe::setBlackoutRules(const QByteArray &rules, const QByteArray &safe, const QVector<quint32> &units)
++{
++    QVector<BlackoutChannel> channels;
++    const int count = qMin(int(rules.size()), int(UNIVERSE_SIZE));
++    for (int c = 0; c < count; c++)
++        if (rules.at(c) != char(BlackoutAsLight))
++            channels << BlackoutChannel { c, BlackoutRule(rules.at(c)),
++                                          uchar(c < safe.size() ? safe.at(c) : char(0)), units.value(c) };
++    QMutexLocker locker(&m_outputRulesMutex);
++    m_blackoutChannels = channels;
++    // What is cut stays cut, while it is still a laser or a hazard here.
++    QHash<quint32, int> cut;
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++        if (b.rule == BlackoutToSafe && m_blackoutCut.contains(b.unit))
++            cut.insert(b.unit, m_blackoutCut.value(b.unit));
++    m_blackoutCut = cut;
++    m_anyBlackoutCut.store(!cut.isEmpty(), std::memory_order_relaxed);
++}
++
++void Universe::cutAfterBlackout()
++{
++    QMutexLocker frameLocker(&m_frameMutex);
++    const bool blind = m_inhibitOutput.load(std::memory_order_relaxed);
++    {
++        QMutexLocker locker(&m_outputRulesMutex);
++        for (BlackoutChannel &b : m_blackoutChannels)
++        {
++            if (b.rule != BlackoutToSafe)
++                continue;
++            b.last = preGMValue(b.channel);
++            // In Blind the rig goes back to the frozen frame, not the preview's.
++            const bool frozen = blind && b.channel < m_blindFrozen.size()
++                                && uchar(m_blindFrozen.at(b.channel)) != applyModifiers(b.channel, b.safe);
++            if (b.last != b.safe || frozen)
++                m_blackoutCut.insert(b.unit, -1);
++        }
++        m_anyBlackoutCut.store(!m_blackoutCut.isEmpty(), std::memory_order_relaxed);
++        if (blind)
++            for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++                if (b.channel < m_blindFrozen.size() && m_blackoutCut.contains(b.unit) && b.rule == BlackoutToSafe)
++                    m_blindFrozen[b.channel] = char(applyModifiers(b.channel, b.safe));
++    }
++    holdBlackoutCut();
++}
++
++void Universe::noteGoAfterBlackout()
++{
++    if (m_anyBlackoutCut.load(std::memory_order_relaxed) == false)
++        return;
++    QMutexLocker locker(&m_outputRulesMutex);
++    for (auto it = m_blackoutCut.begin(); it != m_blackoutCut.end(); ++it)
++        it.value() = 0;
++}
++
++bool Universe::cutByBlackout(int address)
++{
++    if (m_anyBlackoutCut.load(std::memory_order_relaxed) == false)
++        return false;
++    QMutexLocker locker(&m_outputRulesMutex);
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++        if (b.channel == address)
++            return b.rule == BlackoutToSafe && m_blackoutCut.contains(b.unit);
++    return false;
++}
++
++Universe::BlackoutRule Universe::blackoutRule(int address)
++{
++    QMutexLocker locker(&m_outputRulesMutex);
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++        if (b.channel == address)
++            return b.rule;
++    return BlackoutAsLight;
++}
++
++void Universe::coverBlackoutCut()
++{
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++        if (b.rule == BlackoutToSafe && m_blackoutCut.contains(b.unit))
++        {
++            m_post[b.channel] = char(applyModifiers(b.channel, b.safe));
++            // What a send between two frames has on a Show-only channel.
++            m_showOnlyOut[b.channel] = m_post[b.channel];
++        }
++}
++
++void Universe::holdBlackoutCut()
++{
++    if (m_anyBlackoutCut.load(std::memory_order_relaxed) == false)
++        return;
++    QMutexLocker locker(&m_outputRulesMutex);
++    // How each cut fixture is asked for now, against the frame before.
++    struct Asked { bool on = false, up = false, down = false; };
++    QHash<quint32, Asked> asked;
++    for (BlackoutChannel &b : m_blackoutChannels)
++    {
++        if (b.rule != BlackoutToSafe || !m_blackoutCut.contains(b.unit))
++            continue;
++        const uchar now = preGMValue(b.channel);
++        Asked &a = asked[b.unit];
++        a.on = a.on || now != b.safe;
++        a.up = a.up || now > b.last;
++        a.down = a.down || now < b.last;
++        b.last = now;
++    }
++    QSet<quint32> back;
++    for (auto it = m_blackoutCut.begin(); it != m_blackoutCut.end();)
++    {
++        const Asked a = asked.value(it.key());
++        const bool go = it.value() >= 0;
++        if (go)
++            it.value() = a.down ? 0 : it.value() + 1;
++        if (!a.on || (go && ((a.up && !a.down) || it.value() >= kCutSteadyFrames)))
++        {
++            back.insert(it.key());
++            it = m_blackoutCut.erase(it);
++        }
++        else
++            ++it;
++    }
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++        if (b.rule == BlackoutToSafe && back.contains(b.unit))
++            updatePostGMValue(b.channel);
++    coverBlackoutCut();
++    m_anyBlackoutCut.store(!m_blackoutCut.isEmpty(), std::memory_order_relaxed);
++}
++
++void Universe::applyBlackoutRules(QByteArray &out, const QByteArray &live)
++{
++    const bool blind = m_inhibitOutput.load(std::memory_order_relaxed);
++    const QByteArray &sent = blind ? m_blindFrozen : live;
++    QMutexLocker locker(&m_outputRulesMutex);
++    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
++    {
++        if (b.channel >= out.size())
++            break;              // in order: the rest are past the frame too
++        if (b.rule == BlackoutLeaves)
++            out[b.channel] = b.channel < sent.size() ? sent.at(b.channel) : char(0);
++        else    // through its modifier: on an inverted channel a raw 0 is full on
++            out[b.channel] = char(applyModifiers(b.channel, b.safe));
++    }
++}
++
+ /************************************************************************
+  * Auto-open shutters
+  ************************************************************************/
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index 023e902f..31030442 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -668,6 +668,35 @@ public:
+     void setBlindHoldsExempt(bool hold);
+     bool blindHoldsExempt() const { return m_blindHoldsExempt.load(std::memory_order_relaxed); }
+ 
++    /** What Blackout does to a channel whose fixture is not a light */
++    enum BlackoutRule
++    {
++        BlackoutAsLight = 0,    //!< as every channel: a dimmer to 0, the rest live
++        BlackoutToSafe,         //!< a laser, a hazard: off, on any kind of channel
++        BlackoutLeaves          //!< a curtain, a drop, a relay: it stays put
++    };
++    /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
++     *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
++     *  @p units names the fixture each belongs to: one is cut, and comes
++     *  back, whole. Set by OutputRuleKeeper. Safe from any thread. */
++    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe, const QVector<quint32> &units);
++
++    /** Blackout is about to be let go: every laser and hazard something
++     *  still asks for stays at its safe value, in every frame, so letting
++     *  Blackout go never fires one. Each comes back with the next GO
++     *  (noteGoAfterBlackout()) or once nothing asks for it any more, ready
++     *  for a fresh start. */
++    void cutAfterBlackout();
++    /** A GO: what is still cut comes back as soon as its new cue brings it
++     *  up, or has held it steady for kCutSteadyFrames. One the cue is
++     *  fading out never shows again. */
++    void noteGoAfterBlackout();
++    /** Whether channel @p address is held off by cutAfterBlackout() */
++    bool cutByBlackout(int address);
++    /** What Blackout does to channel @p address */
++    BlackoutRule blackoutRule(int address);
++    static constexpr int kCutSteadyFrames = 25;
++
+     /** Show only (Fixture::ShowOnly): @p safe holds each ShowOnlyOutput
+      *  channel's safe value (UNIVERSE_SIZE bytes; off, closed -- what
+      *  OutputRuleKeeper::safeValue() says). Set with the rule bits. */
+@@ -736,7 +765,7 @@ public:
+     QByteArray heldBaseFrame() const;
+     /** Blackout on @p frame for a held send: in Blind, intensity (HTP) at
+      *  0 on the frozen values, never m_blackoutValues (the preview) */
+-    QByteArray heldBlackoutFrame(const QByteArray &frame) const;
++    QByteArray heldBlackoutFrame(const QByteArray &frame);
+     /** Where a fade starting on @p address starts from: for a Show-only
+      *  channel, what the last S0 frame built there (never a value stored
+      *  mid-frame) */
+@@ -796,7 +825,7 @@ private:
+     bool hasBlackoutExempt(int count) const;
+     /** What Blackout sends: m_blackoutValues (intensity zero, the rest
+      *  kept) with the Blackout-exempt channels' live values from @p live */
+-    QByteArray blackoutFrame(const QByteArray &live) const;
++    QByteArray blackoutFrame(const QByteArray &live);
+     /** After the faders: the OnAtOpen channels nothing sets go to full;
+      *  the ones that no longer should, back to what is stored. */
+     void applyOnAtOpen();
+@@ -814,6 +843,29 @@ private:
+      *  rules change, never per frame */
+     QVector<int> m_showOnlyChannels;
+     QByteArray m_showOnlySafe;
++    /** setBlackoutRules(), under m_outputRulesMutex: the channels with a
++     *  rule, in order, so a rig with none pays nothing a frame */
++    struct BlackoutChannel
++    {
++        int channel;
++        BlackoutRule rule;
++        uchar safe;
++        quint32 unit;
++        uchar last = 0;         //!< what was asked for in the frame before
++    };
++    /** cutAfterBlackout(): the fixtures still cut -> frames held steady
++     *  since a GO, or -1 before one. Under m_outputRulesMutex; the flag is
++     *  read first, so nothing cut costs one load a frame. */
++    QHash<quint32, int> m_blackoutCut;
++    std::atomic<bool> m_anyBlackoutCut { false };
++    /** The frame's end: let go of what may come back, hold the rest */
++    void holdBlackoutCut();
++    /** What is cut at its safe value again (under m_outputRulesMutex) */
++    void coverBlackoutCut();
++    QVector<BlackoutChannel> m_blackoutChannels;
++    /** Put them on @p out, a Blackout frame. A machine keeps what @p live
++     *  sends; in Blind that is the preview, so it keeps the frozen frame's. */
++    void applyBlackoutRules(QByteArray &out, const QByteArray &live);
+     /** What the last frame sent had on them (under m_outputRulesMutex) */
+     QVector<uchar> m_showOnlyLastSent;
+     bool m_showOnlySentDirty = true;
+diff --git a/engine/src/whyon.cpp b/engine/src/whyon.cpp
+index 884fbabf..7aacd614 100644
+--- a/engine/src/whyon.cpp
++++ b/engine/src/whyon.cpp
+@@ -1158,13 +1158,23 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording
+         Line l;
+         l.kind = Kind::Blackout;
+         l.verdict = Verdict::Blocks;
+-        l.text = (snap.mask & Universe::BlackoutExempt)
+-                 ? tr("Blackout is on, but this light is exempt (output rules)")
+-                 : tr("Blackout is on: the rig gets 0");
+-        if (!(snap.mask & Universe::BlackoutExempt))
++        const Universe::BlackoutRule rule = uni->blackoutRule(a.address);
++        const bool exempt = (snap.mask & Universe::BlackoutExempt) && rule != Universe::BlackoutToSafe;
++        l.text = rule == Universe::BlackoutLeaves ? tr("Blackout is on, but it never moves this")
++                 : exempt ? tr("Blackout is on, but this light is exempt (output rules)")
++                          : tr("Blackout is on: the rig gets 0");
++        if (!exempt && rule != Universe::BlackoutLeaves)
+             a.sent = false;
+         a.lines << l;
+     }
++    else if (uni->cutByBlackout(a.address))
++    {
++        Line l;
++        l.kind = Kind::Blackout;
++        l.verdict = Verdict::Blocks;
++        l.text = tr("Blackout cut it: it stays off until the next GO");
++        a.lines << l;
++    }
+ 
+     if (whyNot && fxi != nullptr)
+         addWhyNot(doc, a);
+@@ -1262,6 +1272,8 @@ void WhyOn::addWhyNot(Doc *doc, Answer &a)
+         add(Kind::Blind, tr("Teaching mode holds network output until the teacher lets it through")).hold = true;
+     if (io->blackout() && !exempt)
+         add(Kind::Blackout, tr("Blackout is on"));
++    if (!io->blackout() && uni->cutByBlackout(a.address))
++        add(Kind::Blackout, tr("Blackout cut it: it stays off until the next GO"));
+ 
+     // The masters, the limiter.
+     const bool ruled = snap.mask & (Universe::GMExempt | Universe::SwitchOutput);
+@@ -1718,7 +1730,9 @@ WhyOn::GroupAnswer WhyOn::explainFixtures(Doc *doc, const QString &name, const Q
+             if (l.verdict == Verdict::Blocks)
+             {
+                 if (l.kind == Kind::Blackout)
+-                    g.sentences << tr("Blackout is on, so the rig gets 0.");
++                    g.sentences << (doc->inputOutputMap()->blackout()
++                                        ? tr("Blackout is on, so the rig gets 0.")
++                                        : tr("Blackout cut %1, so it stays off until the next GO.").arg(it));
+                 else if (l.hold)
+                     g.sentences << tr("Teaching is holding network output, so a networked rig doesn't get %1 yet.").arg(it);
+                 else
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 36ecf986..1f6e0d79 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -1463,6 +1463,83 @@ void HazardArming_Test::aGoStillFiresInDesignAndOperate()
+     m_doc->setMode(Doc::Design);
+ }
+ 
++void HazardArming_Test::blackoutCutsABurstOnAnyChannel_data()
++{
++    QTest::addColumn<bool>("dimmer");
++    QTest::newRow("a dimmer channel") << true;
++    QTest::newRow("any other channel") << false;
++}
++
++void HazardArming_Test::blackoutCutsABurstOnAnyChannel()
++{
++    QFETCH(bool, dimmer);
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
++    const int address = int(named("CO2 jet")->address());
++    if (!dimmer)
++    {
++        // Latest value wins, as a jet's "Fire" channel is patched.
++        QList<Universe *> ua = iom->claimUniverses();
++        ua.at(0)->setChannelCapability(ushort(address), QLCChannel::Effect);
++        iom->releaseUniverses(false);
++    }
++    auto sent = [&]() { return int(uchar(m_stub->m_universe.at(address))); };
++    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
++    m_doc->setMode(Doc::Operate);
++    go();
++    waitForCheck();
++    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
++    go();                                   // the blast, held
++    waitForCheck();
++    QCOMPARE(sent(), 255);
++    iom->setBlackout(true);
++    QCOMPARE(sent(), 0);
++    tick(3);
++    QCOMPARE(sent(), 0);
++    // Let go with the hold still down: it does not fire again, now or later.
++    iom->setBlackout(false);
++    QCOMPARE(sent(), 0);
++    tick(2 * Universe::kCutSteadyFrames);
++    QCOMPARE(sent(), 0);
++    iom->setBlackout(true);
++    // STOP ALL under it: nothing comes back when Blackout goes off.
++    m_doc->showControl()->allOff(ShowControl::RouteKey);
++    tick(3);
++    QCOMPARE(sent(), 0);
++    iom->setBlackout(false);
++    tick(3);
++    QCOMPARE(sent(), 0);
++    m_pmj->release(QStringLiteral("1-Down"));
++    m_doc->setMode(Doc::Design);
++}
++
++void HazardArming_Test::blackoutCutsARunningHazardUntilTheNextGo()
++{
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
++    const int address = int(named("Hazer")->address());
++    auto sent = [&]() { return int(uchar(m_stub->m_universe.at(address))); };
++    m_doc->setMode(Doc::Operate);
++    m_doc->outputRuleKeeper()->armHazards();
++    go();
++    waitForCheck();
++    go();                                   // the blast: the hazer on
++    waitForCheck();
++    QCOMPARE(sent(), 255);
++    iom->setBlackout(true);
++    QCOMPARE(sent(), 0);
++    iom->setBlackout(false);
++    QCOMPARE(sent(), 0);
++    tick(2 * Universe::kCutSteadyFrames);
++    QCOMPARE(sent(), 0);
++    QVERIFY(m_doc->outputRuleKeeper()->hazardsArmed());
++    go();                                   // "After" tracks it on
++    waitForCheck();
++    tick(2 * Universe::kCutSteadyFrames);
++    QCOMPARE(sent(), 255);
++    m_doc->setMode(Doc::Design);
++}
++
+ void HazardArming_Test::anAutoFollowAfterAHeldGoStillFires()
+ {
+     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index 59beffcc..b3818d6d 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -489,6 +489,10 @@ private slots:
+      *  list going on by itself after a held GO. */
+     void aGoStillFiresInDesignAndOperate();
+     void anAutoFollowAfterAHeldGoStillFires();
++    /** Blackout cuts one that fires, on a dimmer channel or any other */
++    void blackoutCutsABurstOnAnyChannel_data();
++    void blackoutCutsABurstOnAnyChannel();
++    void blackoutCutsARunningHazardUntilTheNextGo();
+     /** R4: an effect chase never closes the fire layers. */
+     void anEffectChaseNeverClosesTheFireLayers();
+ 
+diff --git a/engine/test/outputrules/outputrules_test.cpp b/engine/test/outputrules/outputrules_test.cpp
+index 8925e64f..62af2b6e 100644
+--- a/engine/test/outputrules/outputrules_test.cpp
++++ b/engine/test/outputrules/outputrules_test.cpp
+@@ -1853,6 +1853,122 @@ void OutputRules_Test::blackoutWinsOverShowOnlyIgnoringBlackout()
+     m_doc->inputOutputMap()->setBlackout(false);
+ }
+ 
++void OutputRules_Test::blackoutByKindOfThing_data()
++{
++    QTest::addColumn<int>("type");
++    QTest::addColumn<int>("behaviour");     // -1: the definition's own
++    QTest::addColumn<int>("group");
++    QTest::addColumn<int>("rules");
++    QTest::addColumn<int>("inBlackout");    // of a level of 200
++    const int laser = QLCFixtureDef::Laser, other = QLCFixtureDef::Other;
++    const int dimmer = QLCChannel::Intensity, effect = QLCChannel::Effect;
++    QTest::newRow("laser, dimmer") << laser << -1 << dimmer << 0 << 0;
++    QTest::newRow("laser, no dimmer") << laser << -1 << effect << 0 << 0;
++    QTest::newRow("laser, Ignore Blackout") << laser << -1 << effect << int(Fixture::ExemptBlackout) << 0;
++    QTest::newRow("laser's aim") << laser << -1 << int(QLCChannel::Pan) << 0 << 200;
++    QTest::newRow("curtain, dimmer") << other << int(Fixture::MachineryBehaviour) << dimmer << 0 << 200;
++    QTest::newRow("curtain, no dimmer") << other << int(Fixture::MachineryBehaviour) << effect << 0 << 200;
++    QTest::newRow("kabuki, dimmer") << other << int(Fixture::OneShotBehaviour) << dimmer << 0 << 200;
++    QTest::newRow("relay, dimmer") << other << int(Fixture::SwitchBehaviour) << dimmer << 0 << 200;
++    QTest::newRow("light, dimmer") << other << int(Fixture::LightBehaviour) << dimmer << 0 << 0;
++    QTest::newRow("light, colour") << other << int(Fixture::LightBehaviour) << int(QLCChannel::Colour) << 0 << 200;
++}
++
++void OutputRules_Test::blackoutByKindOfThing()
++{
++    QFETCH(int, type);
++    QFETCH(int, behaviour);
++    QFETCH(int, group);
++    QFETCH(int, rules);
++    QFETCH(int, inBlackout);
++    InputOutputMap *iom = m_doc->inputOutputMap();
++
++    QLCFixtureDef *def = new QLCFixtureDef();
++    def->setManufacturer(QStringLiteral("Test"));
++    def->setModel(QStringLiteral("Blackout %1").arg(QLatin1String(QTest::currentDataTag())));
++    def->setType(QLCFixtureDef::FixtureType(type));
++    QLCChannel *ch = new QLCChannel();
++    ch->setName(QStringLiteral("Out"));
++    ch->setGroup(QLCChannel::Group(group));
++    def->addChannel(ch);
++    QLCFixtureMode *mode = new QLCFixtureMode(def);
++    mode->setName(QStringLiteral("1ch"));
++    mode->insertChannel(ch, 0);
++    def->addMode(mode);
++    QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
++    Fixture *f = new Fixture(m_doc);
++    f->setName(QStringLiteral("Unit"));
++    f->setFixtureDefinition(def, mode);
++    f->setUniverse(0);
++    f->setAddress(20);
++    if (behaviour >= 0)
++        f->setBehaviourSetting(behaviour);
++    f->setOutputRules(Fixture::OutputRules(rules));
++    QVERIFY(m_doc->addFixture(f));
++    m_doc->outputRuleKeeper()->rebuild();
++    m_doc->setMode(Doc::Operate);
++
++    put(20, 200);
++    frame(20);
++    QCOMPARE(sent(20), 200);
++    iom->setBlackout(true);
++    QCOMPARE(sent(20), inBlackout);         // the frame it sends at once
++    frame(20);
++    QCOMPARE(sent(20), inBlackout);         // and every one after
++    iom->setBlackout(false);
++    const bool cut = type == QLCFixtureDef::Laser && inBlackout == 0;
++    QCOMPARE(sent(20), cut ? 0 : 200);      // let go: the light is back, a laser never
++    frame(20);
++    QCOMPARE(sent(20), cut ? 0 : 200);
++    if (cut)
++    {
++        // The Grand Master moved over it brings nothing back.
++        iom->setGrandMasterValue(200);
++        frame(20);
++        QCOMPARE(sent(20), 0);
++        iom->setGrandMasterValue(255);
++        // A GO under a second Blackout doesn't either.
++        iom->setBlackout(true);
++        m_doc->outputRuleKeeper()->noteGo();
++        iom->setBlackout(false);
++        for (int i = 0; i < 2 * Universe::kCutSteadyFrames; i++)
++            frame(20);
++        QCOMPARE(sent(20), 0);
++        // The next GO's cue fades it out: never seen again on its way.
++        m_doc->outputRuleKeeper()->noteGo();
++        for (int v = 190; v > 0; v -= 10)
++        {
++            put(20, uchar(v));
++            frame(20);
++            QCOMPARE(sent(20), 0);
++        }
++        // Let go of, then asked for afresh: on, with no GO.
++        put(20, 0);
++        frame(20);
++        put(20, 200);
++        frame(20);
++        QCOMPARE(sent(20), 200);
++        // Cut again; a GO whose cue keeps it on brings it back.
++        iom->setBlackout(true);
++        iom->setBlackout(false);
++        frame(20);
++        QCOMPARE(sent(20), 0);
++        m_doc->outputRuleKeeper()->noteGo();
++        for (int i = 0; i <= Universe::kCutSteadyFrames; i++)
++            frame(20);
++        QCOMPARE(sent(20), 200);
++    }
++    // Blackout in Blind: from the frozen frame, never the preview.
++    iom->setOutputInhibited(true);
++    put(20, 90);
++    frame(20);
++    iom->setBlackout(true);
++    QCOMPARE(sent(20), inBlackout);
++    iom->setBlackout(false);
++    QCOMPARE(sent(20), cut ? 0 : 200);
++    iom->setOutputInhibited(false);
++}
++
+ void OutputRules_Test::emergencyStopTakesItOutAtOnce()
+ {
+     // A GO drives the laser; its scene has a fade out. The pad's
+diff --git a/engine/test/outputrules/outputrules_test.h b/engine/test/outputrules/outputrules_test.h
+index cb9a39a9..4bce0e8b 100644
+--- a/engine/test/outputrules/outputrules_test.h
++++ b/engine/test/outputrules/outputrules_test.h
+@@ -172,6 +172,10 @@ private slots:
+        Monitor_Test::maintenanceIsRefusedForAShowOnlyFixture */
+     /** R3-5: Blackout wins over a Show-only fixture marked Ignore Blackout */
+     void blackoutWinsOverShowOnlyIgnoringBlackout();
++    /** Blackout: a laser goes off and a machine stays, whatever kind of
++     *  channel drives it; STOP ALL under it leaves no laser on */
++    void blackoutByKindOfThing_data();
++    void blackoutByKindOfThing();
+     /** R3-6: the emergency stop (All Off) takes it out at once, not over a fade */
+     void emergencyStopTakesItOutAtOnce();
+     /** R3-7: a VC "next step" button on a list left running from Design takes */
