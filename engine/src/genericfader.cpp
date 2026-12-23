@@ -603,6 +603,14 @@ void GenericFader::write(Universe *universe)
                 else
                     universe->write(address + i, b, true);
             }
+            /* An edit preview stopped while it still wins on stage (Fade and
+               stop, STOP ALL in Design): gone once it is out. Kept, its zero
+               stayed over everything and the next GO was dark. */
+            if (edit && m_fadeOut && fc.isReady())
+            {
+                universe->noteLetGo(int(address), channelCount, m_token);
+                it.remove();
+            }
             continue;
         }
         else if (flags & FadeChannel::Relative)
