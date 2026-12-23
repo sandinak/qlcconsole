@@ -275,6 +275,9 @@ Library's filter as before, and **/** in the tree still goes there too.
 - **You can see where it lives.** The rows above each match stay, open, and
   the match is **bold and underlined** (the one **Return** would open also
   has a fill).
+- **What is in a match is there too.** A song or a cue list found by its
+  name opens on its cues; a cue found by its name keeps its layers, closed,
+  with the arrow to open it.
 - **↑ and ↓** move that mark through the matches (the first, top to bottom,
   to start with); the tree scrolls to it.
 - **Return** selects the marked match, exactly as a click on it would: the
