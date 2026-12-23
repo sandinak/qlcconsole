@@ -55,6 +55,18 @@ private slots:
     void closingPutsThisComputersBack();
     void aFileThatIsNotAShowLeavesTheOpenOneAlone();
     void aCollectedFolderOpensCompleteAsQxw();
+    /* Channel modifiers */
+    /** No file here and no copy in the show: the name stays on the channel,
+     *  its values go out unchanged, and the next save writes it back. */
+    void aMissingModifierKeepsItsName();
+    /** A .qlcc carries the curve: it works on a computer without the file,
+     *  whose own folder is not written to until Install. */
+    void theShowCarriesItsModifiers();
+    /** Both have one of the name: the show's is what is sent, until Use This
+     *  Computer's; Undo, Keep and the same curve saved again. */
+    void aDifferentModifierUsesTheShows();
+    void aModifierEditedHereIsWhatTheShowCarries();
+    void closingPutsThisComputersModifiersBack();
     /** transferPictures(): one in the show's folder keeps its place, one
      *  from elsewhere goes into images/, a different picture of the same
      *  name gets "-2", the same picture shares its copy, a missing file is
@@ -66,6 +78,7 @@ private:
     QString newComputer();
     Doc *startDoc();
     /** Computer A's show, saved as a .qlcc in m_shows. */
+    QString buildModifierShow(bool embed);
     QString buildShow();
     void save(Doc *doc, const QString &path, bool embed);
     void open(Doc *doc, const QString &path);

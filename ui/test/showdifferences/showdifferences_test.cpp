@@ -20,7 +20,11 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include "channelmodifiereditor.h"
 #include "showdifferencesdialog.h"
+#include "channelsselection.h"
+#include "qlcmodifierscache.h"
+#include "channelmodifier.h"
 #include "qlcfixturedefcache.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
@@ -35,6 +39,9 @@
 #include "monitorfixtureitem.h"
 #include <QLabel>
 #include <QPushButton>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QLineEdit>
 #define private public
 #define protected public
 #include "app.h"
@@ -354,6 +361,63 @@ void ShowDifferences_Test::anOlderEmbeddedDefinitionIsSaidOnThePlot()
 
     app->clearDocument();
     delete app;
+    restoreHome(m_realHome, m_realProfile);
+}
+
+void ShowDifferences_Test::aMissingModifierSurvivesChannelBehaviour()
+{
+    QTemporaryDir root;
+    const QString path = buildShow(this, root.path());
+    QByteArray show;
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        show = f.readAll();
+    }
+    // Bar 1's dimmer, saved on a computer that had the modifier.
+    const int at = int(show.indexOf("</Fixture>"));
+    QVERIFY(at > 0);
+    show.insert(at, "<Modifier Channel=\"0\" Name=\"LED-No Strobe\"/>");
+    write(path, show);
+
+    Doc *doc = computer(this, root.filePath("B"), QByteArray(), QByteArray());
+    open(doc, path);
+    Fixture *fx = nullptr;
+    foreach (Fixture *f, doc->fixtures())
+        if (!f->missingModifierChannels().isEmpty())
+            fx = f;
+    QVERIFY(fx != nullptr);
+    AppUtil::updateFixtureReadiness(doc);
+    ShowStatus::Entry e = entry("fixtures.nomodifier");
+    QCOMPARE(int(e.severity), int(ShowStatus::Error));
+    QCOMPARE(e.items, QStringList() << fx->name() + ", channel 1 Dimmer");
+    QCOMPARE(e.itemData, QVariantList() << fx->id());
+
+    {
+        ChannelsSelection sel(doc, nullptr, ChannelsSelection::ConfigurationMode);
+        sel.accept();
+    }
+    QVERIFY(fx->channelModifier(0) != nullptr);
+    QCOMPARE(fx->channelModifier(0)->name(), QString("LED-No Strobe"));
+
+    {
+        // Its own window: listed and picked for this channel, and said.
+        ChannelModifierEditor ed(doc, "LED-No Strobe");
+        QVERIFY(!ed.findChild<QLabel *>("missingModifierNote")->isHidden());
+        QCOMPARE(ed.selectedModifier(), fx->channelModifier(0));
+        // Not offered to a channel that never had it.
+        ChannelModifierEditor other(doc, QString());
+        QCOMPARE(other.findChild<QTreeWidget *>("m_templatesTree")
+                     ->findItems("LED-No Strobe", Qt::MatchExactly).size(), 0);
+        ed.findChild<QToolButton *>("m_saveButton")->click();
+        QVERIFY(ed.findChild<QLabel *>("missingModifierNote")->isHidden());
+    }
+    QVERIFY(fx->missingModifierChannels().isEmpty());
+    AppUtil::updateFixtureReadiness(doc);
+    QVERIFY(entry("fixtures.nomodifier").key.isEmpty());
+    save(doc, path);
+    QVERIFY(doc->showEmbedding()->hasItem("modifier:LED-No Strobe"));
+    delete doc;
     restoreHome(m_realHome, m_realProfile);
 }
 
