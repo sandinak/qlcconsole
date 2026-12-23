@@ -1685,11 +1685,11 @@ later at the laptop. It is only a mark. Nothing plays differently.
 - **Saved with the show.** An older build opens the show as it was,
   with the tag and without the notes.
 
-**To go back to them:** click **Needs work** beside **Search this tree…**. The
+**To go back to them:** click **Needs Work** beside **Search this tree…**. The
 number on it is how many cues are tagged.
 
-- **Only those cues are listed**, each under its song or cue list. An orange
-  bar over the tree says so for as long as it is on, and how many are left.
+- **Only those cues are listed**, each under its song or cue list. A bar
+  with an orange edge over the tree says so for as long as it is on, and how many are left.
 - **▲ ▼** on the bar select the previous or next one, as a click on it would.
 - **Clear the tag and the cue stays where it is**, so you don't lose your
   place; the count goes down. It leaves the list the next time you turn the
@@ -1697,7 +1697,7 @@ number on it is how many cues are tagged.
 - **Search at the same time:** the search looks in the tagged cues only. **Esc**
   clears the search and leaves the filter on.
 - **A cue you add** while the filter is on is listed too.
-- **Show All** on the bar, or **Needs work** again, lists every cue.
+- **Show All** on the bar, or **Needs Work** again, lists every cue.
 
 It only hides rows: nothing is changed or played, and it works in Operate. It
 is off when a show opens.

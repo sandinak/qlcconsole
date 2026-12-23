@@ -38,6 +38,7 @@
 #include <functional>
 
 #include "showtreecontroller.h"
+#include "statecolours.h"
 #include "showtreeview.h"
 
 namespace
@@ -120,9 +121,13 @@ void ShowTreeView::setupNeedsWorkBar(QVBoxLayout *column)
 {
     m_needsWorkBar = new QFrame(m_treePane);
     m_needsWorkBar->setObjectName("stNeedsWorkBar");
-    // A wash of the warning colour under the theme's own text, light or dark.
-    m_needsWorkBar->setStyleSheet(QStringLiteral("QFrame#stNeedsWorkBar { background: rgba(208, 138, 28, 70); "
-                                                 "border: 1px solid #d08a1c; border-radius: 3px; }"));
+    // Outlined in the theme's warning colour, the words in its own text colour.
+    auto style = [this]() {
+        m_needsWorkBar->setStyleSheet(QStringLiteral("QFrame#stNeedsWorkBar { %1 border-radius: 3px; }")
+                                      .arg(StateColours::outlineStyle(StateColours::Warn)));
+    };
+    style();
+    connect(StateColours::instance(), &StateColours::changed, m_needsWorkBar, style);
     QHBoxLayout *h = new QHBoxLayout(m_needsWorkBar);
     h->setContentsMargins(6, 2, 2, 2);
     h->setSpacing(2);
@@ -170,7 +175,7 @@ void ShowTreeView::updateNeedsWorkBar()
 {
     const QList<QTreeWidgetItem *> rows = needsWorkRows();
     const int left = int(rows.size());
-    m_needsWorkButton->setText(left > 0 ? tr("Needs work %1").arg(left) : tr("Needs work"));
+    m_needsWorkButton->setText(left > 0 ? tr("Needs Work %1").arg(left) : tr("Needs Work"));
     m_needsWorkButton->setEnabled(left > 0 || m_needsWorkOnly);
     m_needsWorkButton->setToolTip(
         m_needsWorkOnly ? tr("Only the cues that need work are listed. Click to list every cue again.")
