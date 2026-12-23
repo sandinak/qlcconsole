@@ -379,6 +379,7 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
         for (int i = 0; i < 6; ++i)
             shown << qMax(0, lightColourValue(universe, fid, i, true));
     QString why;
+    const int before = vpotPartValue(universe, fid, part);
     if (!bce->turnLight(fid, BoardCueEdit::LightPart(part), steps, shown, &why))
     {
         if (!why.isEmpty())
@@ -393,8 +394,13 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
         m_vpotNote.insert(universe, what);
         note(universe, what);
     }
-    emit said(tr("%1: %2 %3 %4.").arg(l.shortName(), f->name(), lightPartName(part).toLower(),
-                                      vpotValueText(universe, fid, part)));
+    const QString after = vpotValueText(universe, fid, part);
+    // At the end of its travel (a zoom already at its widest): said, not a silent turn.
+    if ((part == LP::Zoom || part == LP::Focus) && vpotPartValue(universe, fid, part) == before)
+        emit said(tr("%1: %2 %3 %4: as far as it goes that way.").arg(l.shortName(), f->name(),
+                                                                       lightPartName(part).toLower(), after));
+    else
+        emit said(tr("%1: %2 %3 %4.").arg(l.shortName(), f->name(), lightPartName(part).toLower(), after));
     refresh(universe);
     return true;
 }

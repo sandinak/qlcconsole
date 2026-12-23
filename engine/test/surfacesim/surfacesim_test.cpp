@@ -10515,7 +10515,8 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
         Fixture *spot = new Fixture(m_doc);
         spot->setName(QStringLiteral("Spot %1").arg(i + 1));
         spot->setFixtureDefinition(def, mode);
-        spot->setUniverse(0);
+        // Universe 3, as the show's movers (show copy walk 12-23: a turn there never reached the stage).
+        spot->setUniverse(2);
         spot->setAddress(20 + 9 * quint32(i));
         m_doc->addFixture(spot);
         all->assignFixture(spot->id());
@@ -10577,6 +10578,15 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QVERIFY(turn(s2, 5));
     settle();
     QVERIFY2(pending(spots.at(1), 0) > 0, qPrintable(QString::number(pending(spots.at(1), 0))));
+    // ...and on the stage, in its own universe (show copy walk 12-23: on U3 it never got there).
+    auto stage = [this](const Fixture *f, int ch) {
+        QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
+        us.at(int(f->universe()))->processFaders();
+        const int v = uchar(us.at(int(f->universe()))->preGMValues().at(int(f->address()) + ch));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+    QCOMPARE(stage(spots.at(1), 0), pending(spots.at(1), 0));
     QCOMPARE(pending(spots.at(0), 0), -1);
     QVERIFY2(xtStripLine(m_stub, 1).value(s2).startsWith(QStringLiteral("P ")),
              qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
@@ -10640,10 +10650,20 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     }
     QVERIFY2(xtStripLine(m_stub, 1).value(s1).startsWith(QStringLiteral("Z ")),
              qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // With no zoom look it starts at its widest: clockwise goes no further, and says so
+    // (show copy walk 12-23: a silent turn on a spot at 18 of 12..18).
+    QSignalSpy said(bt, &BoardTransport::said);
     QVERIFY(turn(s1, 4));
     settle();
     float deg = 0.0f;
     QVERIFY(bce->session()->pendingZoom(spots.at(0)->id(), deg));
+    QCOMPARE(deg, 40.0f);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("as far as it goes")), qPrintable(lastSaid(said)));
+    QVERIFY(xt.cc(1, 16 + s1, 65));     // one detent back: narrower
+    settle();
+    QVERIFY(bce->session()->pendingZoom(spots.at(0)->id(), deg));
+    QVERIFY2(deg < 40.0f, qPrintable(QString::number(deg)));
+    QVERIFY2(!lastSaid(said).contains(QStringLiteral("as far as it goes")), qPrintable(lastSaid(said)));
     QVERIFY(!bce->session()->pendingZoom(spots.at(1)->id(), deg));
     QVERIFY(push(s1));
     QCOMPARE(bt->vpotPart(u, s1), int(BoardCueEdit::Focus));

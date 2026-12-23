@@ -1864,7 +1864,9 @@ value (*R 40%*, *Z 25%*, or a gobo's own name); on pan and tilt it shows the par
 push, then the level again. A turn is pending like a fader's ride (the
 strip goes green): **ENTER** keeps it as that light's own value, **CANCEL**
 lets it go, **UNDO** puts it back. A light with nothing of that kind (no
-pan on a wash, no zoom on a par) says so on the footer. Pan and tilt speed
+pan on a wash, no zoom on a par) says so on the footer, and so does a zoom
+or focus already as far as it goes that way (*zoom 100%: as far as it goes
+that way*: turn it back). Pan and tilt speed
 up when turned quickly, as above; colour moves 2% a click, zoom a degree.
 For a whole colour at once, **▼** still puts the colour on the faders.
 
