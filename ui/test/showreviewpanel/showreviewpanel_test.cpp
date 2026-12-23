@@ -1174,7 +1174,7 @@ void ShowReviewPanel_Test::aKindIsOneWarningWithItsLightsInside()
     m_doc->programmer()->setAutoMoveInBlack(true);
 
     ShowReviewPanel panel(m_doc);
-    panel.resize(1000, 520);
+    panel.resize(1000, 330);
     panel.setSearch("MOV-15");
     panel.recheck();
     auto shot = [&](QWidget *w, const QString &name) {
@@ -1196,8 +1196,34 @@ void ShowReviewPanel_Test::aKindIsOneWarningWithItsLightsInside()
     panel.recheck();
     row = rowOf(panel.tree(), "MOV-15");
     QVERIFY(row != nullptr && row->isExpanded());                   // still open to read
+    // Every line of it is there to read, How to fix included, at any width.
+    panel.show();
+    for (int width : { 1000, 560 })
+    {
+        panel.resize(width, 520);
+        QApplication::processEvents();
+        const int column = panel.tree()->columnWidth(1);
+        const int need = panel.tree()->fontMetrics().boundingRect(QRect(0, 0, column - 8, 10000),
+                             Qt::TextWordWrap, row->text(1)).height();
+        const int has = panel.tree()->visualItemRect(row).height();
+        QVERIFY2(has >= need, qPrintable(QStringLiteral("%1 px wide: %2 of %3 px").arg(width).arg(has).arg(need)));
+    }
+    panel.resize(1000, 330);
     shot(&panel, "accept-1-open");
 
+    if (!dir.isEmpty())
+    {
+        // The dialog Not a Problem… opens, as it asks.
+        QTimer::singleShot(300, &panel, [&]() {
+            if (QWidget *ask = QApplication::activeModalWidget())
+            {
+                ask->grab().save(QStringLiteral("%1/accept-1b-note.png").arg(dir));
+                ask->close();
+            }
+        });
+        panel.findChild<QPushButton *>("showReviewAccept")->click();
+        QVERIFY(panel.selectCheck("MOV-15"));
+    }
     // Accepting asks for a note; the show keeps it.
     QVERIFY(panel.acceptSelected("These rings go out with the dimmer", "sandinak"));
     QVERIFY(rowOf(panel.tree(), "MOV-15") == nullptr);
