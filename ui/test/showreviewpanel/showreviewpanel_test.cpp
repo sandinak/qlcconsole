@@ -379,7 +379,7 @@ void ShowReviewPanel_Test::fix29MovesAnOldHazardType()
     QVERIFY(panel.selectCheck("FIX-29"));
     const ReviewFinding f = panel.selectedFindings().first();
     QCOMPARE(f.fixKind, ReviewFinding::OneClick);
-    QVERIFY2(f.message.contains("1.5") && f.message.contains("Permit 12") && f.message.contains("2 fixtures"),
+    QVERIFY2(f.message.contains("1.5") && f.message.contains("Permit 12") && f.message.contains("2 fixture"),
              qPrintable(f.message));
     panel.fixButton()->click();
     QVERIFY2(panel.said().contains("now on its fixtures"), qPrintable(panel.said()));

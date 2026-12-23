@@ -3,6 +3,10 @@
 Status: **decided** (2026-12-03, board Q406-Q412; see [Decisions](#decisions-2026-12-03),
 which override the proposal below where they differ). **H1 built** on
 `feat/053-hazard-h1`.
+**H3's hazard type rows are retired in 0.7** (his ask 2026-12-23: "It should be
+fixture definition predicated in all cases"): no new row can be made; an older
+show's rows still count, and Show Review's FIX-29 moves each onto its fixtures
+([HAZARD_MARKS.md](HAZARD_MARKS.md)).
 Builds on [HAZARD_SPOTTERS.md](HAZARD_SPOTTERS.md) (Q403), board Q350-Q353,
 Q402, Q404, and [SURFACE_PAGES.md](SURFACE_PAGES.md).
 

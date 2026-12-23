@@ -125,4 +125,13 @@ unit. Their definition and show are not changed by any of this.
 1. Simple Desk and the disarmed hold by channel and value (after PR 132).
 2. Bundled definitions from makers' manuals: lasers, flame, CO2, sparks first.
    A class or a mark only where the manual gives one.
-3. The Hazards page takes over from the hazard types (the spotters' work).
+3. Once no show carries a `<HazardType>` row any more, the code that reads and
+   applies one (`OutputRuleKeeper::hazardTypes()`) can go.
+
+## The old hazard types
+
+Show Settings ▸ Hazards no longer has the list (0.7). Rows in an older show are
+read, saved and followed as before, so opening one changes nothing. FIX-29 moves
+a row onto its fixtures on request, one at a time: the kind (when the unit would
+otherwise come out looser), the shorter Burst limit, the LSO, the farther
+clearance and the notes, in every venue's copy too (`moveTypeToFixtures()`).
