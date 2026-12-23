@@ -136,6 +136,8 @@ add_library(${module_name}
     monitor/monitorfixturepropertieseditor.cpp monitor/monitorfixturepropertieseditor.h monitor/monitorfixturepropertieseditor.ui
     monitor/monitorgraphicsview.cpp monitor/monitorgraphicsview.h
     monitor/monitorlayerspanel.cpp monitor/monitorlayerspanel.h
+    monitor/plotstack.cpp monitor/plotstack.h
+    monitor/monitorgraphicsview_draworder.cpp
     monitor/monitorruler.cpp monitor/monitorruler.h
     monitor/monitorimageitem.cpp monitor/monitorimageitem.h
     monitor/monitorinventorypanel.cpp monitor/monitorinventorypanel.h

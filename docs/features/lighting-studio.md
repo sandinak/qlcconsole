@@ -2070,6 +2070,33 @@ all of them, not just the last one clicked. Click a group's row (a group,
 a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
 
+### What draws on top
+
+Seen from above, the plot draws in the order of this list: **the top of the
+list is on top**. First the layers, then the groups and things inside each
+one. A click takes whatever is drawn on top, too.
+
+- **Drag a row to the line between two others** to put it there, or a layer's
+  row above or below another layer's (or use the two arrows above the list).
+  One undo step. It works in a locked layer, as nothing moves on stage.
+- **What hangs on something** is listed under it and draws over it: a truss's
+  lights are always over the truss.
+- **Things you haven't ordered** go by what they are: targets, lights, power,
+  trusses, stands, towers, scenery, decks (the higher deck over the lower)
+  and pictures. A new light goes over the decks beside it, and a new layer
+  goes at the top.
+- **A light under a deck** isn't drawn over it any more. Pick it in the list
+  and it comes to the front while it is selected, to drag it or edit it.
+- **Front and Side** draw lights over trusses over decks whatever the order,
+  and the **Rig Overview** is true 3D: what is closer covers what is behind.
+
+**A show made before 0.7** opens looking as it did, with **Draw the Plot in
+This Order** above the list. Click it, or drag any row, and the order counts.
+Your layers stay in the order you left them, so if they were listed from the
+floor up (House, Stage, Lights, People), drag the ones that belong on top to
+the top. One undo puts it back. 0.6 still opens the show, draws it the old way, and forgets the
+order when it saves.
+
 Right-click a layer for **New Stage Group** (named in place) or **New Layer**;
 right-click a Stage Group for **Lock**, **New Stage Group Inside** or
 **Dissolve Stage Group**. **To move a group up a level**, drag its row to the

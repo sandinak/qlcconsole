@@ -284,7 +284,8 @@ out of reach, that wait used to hang the whole startup.
 
 A docked, tree-based organizer for everything on the 2D map — fixtures,
 trusses, platforms, targets, power sources, images — each layer with its own
-visibility, lock, and stacking order, plus a separate nested **group** tree
+visibility, lock, and place in the order
+([the top of the list draws on top](lighting-studio.md#what-draws-on-top)), plus a separate nested **group** tree
 for spatial select-together groupings underneath it. New items land on
 whichever layer is currently active.
 

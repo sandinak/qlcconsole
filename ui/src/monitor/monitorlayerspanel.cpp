@@ -24,6 +24,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QHeaderView>
 #include <QToolButton>
+#include <QPushButton>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QToolBar>
@@ -78,6 +79,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "contextmenus.h"
 #include "groupedits.h"
 #include "monitorgraphicsview.h"
+#include "plotstack.h"
 #include "hanger.h"
 #include "monitorproperties.h"
 #include "truss.h"
@@ -99,6 +101,8 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "treekeepview.h"
 #include "truss.h"
 #include <algorithm>
+#include <climits>
+#include <functional>
 #include "fixture.h"
 #include "scenery.h"
 #include "doc.h"
@@ -268,6 +272,8 @@ static const int NodeIdRole   = Qt::UserRole + 1;   // layer / group / item id
 static const int NodeKindRole = Qt::UserRole + 2;   // item kind (QString)
 static const int NodeSectionRole = Qt::UserRole + 5;    // a section that is not a layer: its key in m_collapsedKeys
 static const int NodeBadgeRole = Qt::UserRole + 3;  // trailing "what kind of grouping" badge
+static const int NodeAwayRole  = Qt::UserRole + 7;  // a fixture group's light that is filed elsewhere
+static const int NodeOrderRole = Qt::UserRole + 6;  // place in MonitorGraphicsView::plotOrder()
 static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: what holds the object
 
 /* What holds a row still, shown apart from the row's own switch (a0).
@@ -386,6 +392,243 @@ public:
     }
 };
 
+namespace
+{
+    /** A row under a layer, sorted by what it draws over (sortByDrawOrder()). */
+    class LayersRow final : public QTreeWidgetItem
+    {
+    public:
+        explicit LayersRow(QTreeWidgetItem *parent) : QTreeWidgetItem(parent) {}
+        bool operator<(const QTreeWidgetItem &other) const override
+        {
+            return data(0, NodeOrderRole).toInt() < other.data(0, NodeOrderRole).toInt();
+        }
+    };
+
+    /** A row as MonitorProperties::drawOrder() names it; empty for a layer
+     *  or a fixture group, which stands where its lights are. */
+    QString orderKey(const QTreeWidgetItem *row)
+    {
+        const int type = row->data(0, NodeTypeRole).toInt();
+        const quint32 id = row->data(0, NodeIdRole).toUInt();
+        if (type == MonitorLayersPanel::NodeGroup)
+            return PlotStack::key(QStringLiteral("group"), id);
+        if (type == MonitorLayersPanel::NodeItem)
+            return PlotStack::key(row->data(0, NodeKindRole).toString(), id);
+        return QString();
+    }
+
+    /** The keys of @p row, or of the lights under it for a fixture group. */
+    QStringList orderKeys(const QTreeWidgetItem *row)
+    {
+        QStringList out;
+        const QString own = orderKey(row);
+        if (!own.isEmpty())
+            return { own };
+        for (int i = 0; i < row->childCount(); i++)
+            if (!row->child(i)->data(0, NodeAwayRole).toBool())     // its place is where it is filed
+                out << orderKeys(row->child(i));
+        return out;
+    }
+
+    int placeInOrder(QTreeWidgetItem *row, const QHash<QString, int> &place)
+    {
+        /* A fixture group goes by its last light: after the trusses its
+           lights hang on, when they are listed there too. */
+        const bool lights = orderKey(row).isEmpty() && row->parent() != nullptr && row->childCount() > 0;
+        int at = lights ? -1 : place.value(orderKey(row), INT_MAX);
+        for (int i = 0; i < row->childCount(); i++)
+        {
+            const int child = placeInOrder(row->child(i), place);
+            if (row->child(i)->data(0, NodeAwayRole).toBool())
+                continue;
+            at = lights ? qMax(at, child) : qMin(at, child);
+        }
+        row->setData(0, NodeOrderRole, at);
+        return at;
+    }
+}
+
+void MonitorLayersPanel::sortByDrawOrder()
+{
+    // Each level as the plot draws it, top first. The rows keep their state.
+    if (m_view == nullptr || !m_props->listOrderDraws())
+        return;
+    QHash<QString, int> place;
+    const QStringList order = m_view->plotOrder();
+    for (int i = 0; i < order.size(); i++)
+        place.insert(order.at(i), i);
+    std::function<void(QTreeWidgetItem *)> sort = [&sort](QTreeWidgetItem *row) {
+        if (row->childCount() == 0)
+            return;
+        row->sortChildren(0, Qt::AscendingOrder);
+        for (int i = 0; i < row->childCount(); i++)
+            sort(row->child(i));
+    };
+    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+    {
+        QTreeWidgetItem *top = m_tree->topLevelItem(i);
+        if (top->data(0, NodeTypeRole).toInt() != NodeLayer)
+            continue;
+        placeInOrder(top, place);
+        sort(top);
+    }
+}
+
+QString MonitorLayersPanel::hintText() const
+{
+    const QString keys = tr("Enter/F2 renames a layer or group. Multi-select "
+                            "items, then right-click to make a group or move.");
+    return m_props != nullptr && m_props->listOrderDraws()
+        ? tr("The top of the list draws on top. Drag a row to reorder.") + QLatin1Char(' ') + keys : keys;
+}
+
+void MonitorLayersPanel::beginListOrder()
+{
+    /* The first time an older show's list is ordered: from here on it draws
+       that way (MonitorGraphicsView::orderPlotByList()). */
+    if (m_view == nullptr || m_props->listOrderDraws())
+        return;
+    m_view->orderPlotByList();
+}
+
+void MonitorLayersPanel::placeRows(const QStringList &moved, const QStringList &beside, bool below)
+{
+    if (moved.isEmpty())
+        return;
+    if (beside.isEmpty())
+    {
+        // Dropped on something, not between: it goes by kind in there.
+        QStringList kept = m_props->drawOrder();
+        foreach (const QString &k, moved)
+            kept.removeAll(k);
+        m_props->setDrawOrder(kept);
+        return;
+    }
+    QStringList next = beside;
+    QStringList order = m_view->plotOrder();
+    foreach (const QString &k, moved)
+    {
+        next.removeAll(k);
+        order.removeAll(k);
+    }
+    int at = -1;
+    foreach (const QString &k, next)
+    {
+        const int i = int(order.indexOf(k));
+        if (i >= 0 && (at < 0 || (below ? i > at : i < at)))
+            at = i;
+    }
+    if (at < 0)
+        return;                         // beside itself
+    if (below)
+        ++at;
+    for (int i = 0; i < moved.size(); i++)
+        order.insert(at + i, moved.at(i));
+    m_props->setDrawOrder(order);
+}
+
+void MonitorLayersPanel::slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target)
+{
+    if (!m_editable || dragged.isEmpty() || m_view == nullptr)
+        return;
+    const LayersTreeWidget::Beside line = m_tree->takeDropLine();
+    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
+    {
+        dropLayer(dragged.first()->data(0, NodeIdRole).toUInt(), line.row != nullptr ? line.row : target, line);
+        return;
+    }
+    QStringList moved;
+    foreach (QTreeWidgetItem *row, dragged)
+        foreach (const QString &k, orderKeys(row))
+            if (!moved.contains(k))
+                moved << k;
+
+    /* Within one place: only the order changes, and nothing moves on stage,
+       so a locked layer allows it. */
+    const QStringList beside = line.row != nullptr ? orderKeys(line.row) : QStringList();   // none: a layer's own row
+    bool sameplace = !beside.isEmpty();
+    foreach (QTreeWidgetItem *row, dragged)
+        sameplace = sameplace && row->parent() == line.row->parent();
+    m_view->withRigUndo([&]() {
+        bool in = sameplace;
+        if (!sameplace)
+            in = handleTreeDrop(dragged, target);
+        if (!in)
+            return;
+        if (!beside.isEmpty())
+            beginListOrder();
+        placeRows(moved, beside, line.below);
+        m_doc->setModified();
+    });
+    m_view->scheduleDrawOrder();
+}
+
+void MonitorLayersPanel::dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line)
+{
+    QTreeWidgetItem *up = on;
+    while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
+        up = up->parent();
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+    // Past the last layer: at the end.
+    const quint32 besideId = up != nullptr ? up->data(0, NodeIdRole).toUInt() : ls.last().id;
+    int from = -1, to = -1;
+    for (int i = 0; i < ls.size(); i++)
+    {
+        if (ls.at(i).id == movedId) from = i;
+        if (ls.at(i).id == besideId) to = i;
+    }
+    if (from < 0 || to < 0 || from == to)
+        return;
+    /* On a line beside the layer's own row, or under the last row in it:
+       there. On the row, or among what is in the layer: past it, the way the
+       layer came. */
+    bool below = up == nullptr || from < to;
+    if (up != nullptr && line.row == up)
+        below = line.below;
+    else if (line.row != nullptr && line.below)
+    {
+        const QTreeWidgetItem *next = m_tree->itemBelow(line.row);
+        below = below || next == nullptr || next->parent() == nullptr;
+    }
+    moveLayer(movedId, besideId, below);
+}
+
+int MonitorLayersPanel::rowOfLayer(quint32 id) const
+{
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+    for (int i = 0; i < ls.size(); i++)
+        if (ls.at(i).id == id)
+            return i;
+    return -1;
+}
+
+void MonitorLayersPanel::moveLayer(quint32 movedId, quint32 besideId, bool below)
+{
+    auto change = [&]() {
+        beginListOrder();
+        QList<quint32> ids;
+        foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+            if (l.id != movedId)
+                ids << l.id;
+        const int at = int(ids.indexOf(besideId));
+        if (at < 0)
+            return;
+        ids.insert(below ? at + 1 : at, movedId);
+        m_props->setLayersOrder(ids);
+        m_doc->setModified();
+    };
+    if (m_view != nullptr)
+    {
+        m_view->withRigUndo(change);
+        m_view->scheduleDrawOrder();
+    }
+    else
+        change();
+    reload();
+    selectLayerNode(movedId);
+}
+
 MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent)
     : QWidget(parent)
     , m_doc(doc)
@@ -460,12 +703,12 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
 
     m_upBtn = new QToolButton(this);
     m_upBtn->setArrowType(Qt::UpArrow);
-    m_upBtn->setToolTip(tr("Move layer up"));
+    m_upBtn->setToolTip(tr("Move layer up: it draws over the ones below it"));
     tb->addWidget(m_upBtn);
 
     m_downBtn = new QToolButton(this);
     m_downBtn->setArrowType(Qt::DownArrow);
-    m_downBtn->setToolTip(tr("Move layer down"));
+    m_downBtn->setToolTip(tr("Move layer down: the ones above it draw over it"));
     tb->addWidget(m_downBtn);
 
     tb->addSeparator();
@@ -560,17 +803,28 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
         QTimer::singleShot(0, this, &MonitorLayersPanel::reload);
     });
     connect(m_tree, &LayersTreeWidget::itemsDropped,
-            this, &MonitorLayersPanel::handleTreeDrop);
+            this, &MonitorLayersPanel::slotDropped);
     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
     connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
         m_suppressReload = false;
         reload();
     });
+    /* A show from before the order counted: said, with the way to have it. */
+    m_orderBtn = new QPushButton(tr("Draw the Plot in This Order"), this);
+    m_orderBtn->setObjectName(QStringLiteral("layersDrawInOrder"));
+    m_orderBtn->setToolTip(tr("This show was made before the order here counted: its plot draws lights over "
+                              "trusses over decks.\nClick, or drag a row, and the top of this list draws on top."));
+    connect(m_orderBtn, &QPushButton::clicked, this, [this]() {
+        if (m_view == nullptr || !m_editable)
+            return;
+        m_view->withRigUndo([this]() { beginListOrder(); });
+        reload();
+    });
+    vbox->addWidget(m_orderBtn);
     vbox->addWidget(m_tree, 1);
 
-    m_hintIdle = tr("Enter/F2 renames a layer or group. Multi-select "
-                    "items, then right-click to make a group or move.");
+    m_hintIdle = hintText();
     QLabel *hint = new QLabel(m_hintIdle, this);
     m_hint = hint;
     hint->setObjectName(QStringLiteral("layersHint"));
@@ -1018,7 +1272,7 @@ int MonitorLayersPanel::featuresOf(const FixtureGroup *fg, QStringList *names) c
 
 QTreeWidgetItem *MonitorLayersPanel::addFixtureGroupNode(QTreeWidgetItem *host, FixtureGroup *fg)
 {
-    QTreeWidgetItem *fgNode = new QTreeWidgetItem(host);
+    QTreeWidgetItem *fgNode = new LayersRow(host);
     QStringList on;
     const int mounted = featuresOf(fg, &on);
     QString what = tr("  \xc2\xb7 fixture group");
@@ -1087,6 +1341,7 @@ void MonitorLayersPanel::addLocalFixtureGroups(QTreeWidgetItem *host,
             d.groupId = g;
             addItemLeaf(fgNode, d);
             QTreeWidgetItem *leaf = fgNode->child(fgNode->childCount() - 1);
+            leaf->setData(0, NodeAwayRole, true);
             setNodeLabel(leaf, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 in %1")
                          .arg(m_props->hasGroup(g) ? m_props->group(g).name : m_props->layer(d.layerId).name));
         }
@@ -1173,7 +1428,7 @@ void MonitorLayersPanel::annotateHolds()
 
 void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
 {
-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
+    QTreeWidgetItem *node = new LayersRow(parent);
     setNodeLabel(node, d.name, lockBadge(d.kind, d.id));
     node->setToolTip(0, d.name);
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
@@ -1389,7 +1644,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
     // Anchor only applies if the anchor item is actually present in the group.
     const bool anchored = !anchorKind.isEmpty() && !anchorName.isEmpty();
 
-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
+    QTreeWidgetItem *node = new LayersRow(parent);
     if (anchored && anchorKind == QStringLiteral("truss"))
     {
         setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on truss"));
@@ -1471,7 +1726,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         Truss *bt = m_props->truss(d.id);
         if (bt == nullptr || bt->isChildBar() == false)
             continue;
-        QTreeWidgetItem *bn = new QTreeWidgetItem(node);
+        QTreeWidgetItem *bn = new LayersRow(node);
         setNodeLabel(bn, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 bar"));
         bn->setIcon(0, kindIcon(QStringLiteral("truss"), QColor()));
         bn->setToolTip(0, bn->text(0));
@@ -1519,7 +1774,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         if ((d.kind != QStringLiteral("tower") && d.kind != QStringLiteral("pipe"))
             || fixtureHost.key(key, UINT_MAX) == UINT_MAX)
             continue;
-        QTreeWidgetItem *tn = new QTreeWidgetItem(node);
+        QTreeWidgetItem *tn = new LayersRow(node);
         setNodeLabel(tn, d.name, lockBadge(d.kind, d.id));
         tn->setIcon(0, kindIcon(d.kind, d.color));
         tn->setToolTip(0, tn->text(0));
@@ -1584,50 +1839,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
 
 QString MonitorLayersPanel::mountParentKey(const QString &kind, quint32 id) const
 {
-    auto key = [](const char *k, quint32 i) { return QString::fromLatin1(k) + QLatin1Char(':') + QString::number(i); };
-    if (kind == QLatin1String("fixture"))
-    {
-        const FixtureRigProps rp = m_props->fixtureRigProps(id);
-        if (rp.onHanger())
-            return key("hanger", rp.hangerId);
-        if (rp.trussId != Truss::invalidId())
-            return key("truss", rp.trussId);
-        if (rp.onTower())
-            return key("tower", rp.towerId);
-        if (rp.onPipe())
-            return key("pipe", rp.pipeId);
-        if (rp.onRiser())
-            return key("platform", rp.riserPlatformId);
-        return QString();
-    }
-    if (kind == QLatin1String("hanger"))
-    {
-        const Hanger *h = m_props->hanger(id);
-        if (h == nullptr)
-            return QString();
-        return key(h->parentKind() == Hanger::OnTower ? "tower" : "truss", h->parentId());
-    }
-    if (kind == QLatin1String("truss"))
-    {
-        const Truss *t = m_props->truss(id);
-        if (t != nullptr && t->isChildBar())
-            return key("truss", t->parentTrussId());
-        if (t != nullptr && t->isStandMounted())
-            return key("stand", t->standId());
-        return QString();
-    }
-    if (kind == QLatin1String("pipe"))
-    {
-        const Pipe *p = m_props->pipe(id);
-        if (p != nullptr && p->isBarOnPipe())
-            return key("pipe", p->parentPipeId());
-        if (p != nullptr && p->isTrussHung())
-            return key("truss", p->parentTrussId());
-        if (p != nullptr && p->isStandMounted())
-            return key("stand", p->standId());
-        return QString();
-    }
-    return QString();
+    return PlotStack::mountOf(m_props, kind, id);
 }
 
 quint32 MonitorLayersPanel::handFolderOf(QTreeWidgetItem *row, const QString &kind, quint32 id) const
@@ -1823,6 +2035,12 @@ void MonitorLayersPanel::reload()
         m_reloadAfterEdit = true;
         return;
     }
+
+    m_orderBtn->setVisible(!m_props->listOrderDraws());
+    m_orderBtn->setEnabled(m_editable);
+    if (m_hint->text() == m_hintIdle)
+        m_hint->setText(hintText());
+    m_hintIdle = hintText();
 
     // Preserve the scroll position: without this, setCurrentItem(active) below
     // scrolls the tree back to the active layer after every reload — so moving
@@ -2142,6 +2360,8 @@ void MonitorLayersPanel::reload()
             (*it)->setExpanded(true);
     }
 
+    sortByDrawOrder();
+
     /* What is selected on the plot is selected here again after the rebuild.
        It opens nothing: with a light selected, a click on a layer's padlock
        or a drop opened everything just closed ("as soon as I unlock stage ..
@@ -2199,38 +2419,46 @@ bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
 
 QTreeWidgetItem *LayersTreeWidget::betweenRows(QTreeWidgetItem *at, bool above, bool below) const
 {
-    if (at == nullptr || at->parent() == nullptr || at->data(0, NodeTypeRole).toInt() != MonitorLayersPanel::NodeGroup)
+    if (at == nullptr || at->parent() == nullptr)
+        return at;
+    /* A thing's row: what it is listed in, or a light dropped beside a truss
+       would be hung on it. */
+    if (at->data(0, NodeTypeRole).toInt() == MonitorLayersPanel::NodeItem
+        && at->parent()->data(0, NodeTypeRole).toInt() >= 0
+        && (above || (below && (!at->isExpanded() || at->childCount() == 0))))
+        return at->parent();
+    /* A line beside a closed fixture group is between the two rows, not the
+       group: it took the light in ("goes into the group even when the line is
+       between the group and tw1"). */
+    const int type = at->data(0, NodeTypeRole).toInt();
+    if (type != MonitorLayersPanel::NodeGroup && type != MonitorLayersPanel::NodeFixtureGroup)
         return at;
     // Below an open group is above its first row: inside it.
     const bool beside = above || (below && (!at->isExpanded() || at->childCount() == 0));
     return beside ? at->parent() : at;
 }
 
-void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+void LayersTreeWidget::rememberDropLine(QTreeWidgetItem *at, bool above, bool below)
+{
+    m_dropLine = Beside();
+    if (at == nullptr || !(above || below))
+        return;
+    // Below an open row is above the first one in it.
+    if (below && at->isExpanded() && at->childCount() > 0)
+    {
+        m_dropLine.row = at->child(0);
+        m_dropLine.below = false;
+        return;
+    }
+    m_dropLine.row = at;
+    m_dropLine.below = below;
+}
+
+bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                                         QTreeWidgetItem *target)
 {
     if (!m_editable || dragged.isEmpty() || m_view == nullptr)
-        return;
-
-    // Dragging a LAYER reorders it: drop it at the target's layer position.
-    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
-    {
-        const quint32 movedId = dragged.first()->data(0, NodeIdRole).toUInt();
-        // Which layer did we drop onto (walk an item/group up to its layer)?
-        QTreeWidgetItem *up = target;
-        while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
-            up = up->parent();
-        const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
-        int from = -1, to = -1;
-        for (int i = 0; i < ls.size(); i++)
-        {
-            if (ls.at(i).id == movedId) from = i;
-            if (up != nullptr && ls.at(i).id == up->data(0, NodeIdRole).toUInt()) to = i;
-        }
-        if (from >= 0 && to >= 0 && from != to)
-            reorderLayer(from, to - from);
-        return;
-    }
+        return false;
 
     // Dropping fixtures ONTO a Fixture Group node adds them to that lighting group
     // (the direct way to put US #1/#2 back into "US1").
@@ -2267,7 +2495,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 reload();
                 adding.said();
             });
-            return;
+            return true;
         }
     }
 
@@ -2345,7 +2573,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     {
         sayAtDrop(tr("That group is gone, so nothing moved. The list is being redrawn: "
                           "drop on the layer or group again."));
-        return;
+        return false;
     }
     /* Locked is "can't move". Filing what is already on the layer into one of
        its groups moves nothing ("if I drag F1-Leds on to F1 .. it doesn't do
@@ -2375,7 +2603,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     {
         sayAtDrop(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
                            .arg(m_props->layer(containerLayer).name));
-        return;
+        return false;
     }
 
     // Split the drag into item leaves and group nodes.
@@ -2403,7 +2631,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
             continue;
         sayAtDrop(tr("“%1” is inside “%2”, so nothing moved.")
                            .arg(m_props->group(containerId).name, m_props->group(g).name));
-        return;
+        return false;
     }
 
     // Dropping fixture(s) directly onto a truss/pipe/tower ITEM, or onto a
@@ -2432,7 +2660,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
             if (lf.first == QStringLiteral("fixture"))
                 lights << lf.second;
         if (!lights.isEmpty() && !m_view->confirmMountMove(lights, attachKind, attachId))
-            return;
+            return false;
     }
 
     /* A light dragged out of a fixture group's row comes out of that group:
@@ -2455,7 +2683,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
             continue;
         // Asks first when cues use the group, naming them.
         if (!ContextMenus::removeFromFixtureGroup(m_doc, fg, it.value(), this))
-            return;
+            return false;
         m_doc->setModified();
         const Fixture *one = m_doc->fixture(it.value().first());
         out << (it.value().size() == 1 && one != nullptr
@@ -2514,6 +2742,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // drag machinery is still using (use-after-free / crash). The reparent calls
     // emit mapStructureChanged, which is wired as a QUEUED reload that runs once
     // this drop event has fully unwound.
+    return true;
 }
 
 void MonitorLayersPanel::sayAtDrop(const QString &text)
@@ -3353,21 +3582,11 @@ void MonitorLayersPanel::selectLayerNode(quint32 layerId)
 
 void MonitorLayersPanel::reorderLayer(int row, int delta)
 {
-    QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
     const int dst = row + delta;
-    if (row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
+    if (delta == 0 || row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
         return;
-
-    const quint32 movedId = ls.at(row).id;
-    const MonitorProperties::MonitorLayer tmp = ls[row];
-    ls[row] = ls[dst];
-    ls[dst] = tmp;
-    // Renumber every layer 0..n-1 in the new visual order — no ties possible.
-    for (int i = 0; i < ls.size(); i++)
-        m_props->setLayerOrder(ls.at(i).id, i);
-    m_doc->setModified();
-    reload();
-    selectLayerNode(movedId);
+    moveLayer(ls.at(row).id, ls.at(dst).id, delta > 0);
 }
 
 void MonitorLayersPanel::slotMoveUp()

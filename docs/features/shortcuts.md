@@ -96,7 +96,8 @@ F2 renames a layer or group in its list. **⌘W closes it as Cancel**, putting b
 everything it did.
 
 **In Plot layers:** Return or F2 renames a row, Esc cancels; ⌥-click a
-row's arrow opens or closes everything in it; drag a
+row's arrow opens or closes everything in it; drag a row to the line between
+two others to change what draws on top; drag a
 fixture's row onto a hanger, bar, tower or boom to hang it there. ⌫ takes
 the selected items off the plot (a layer row: the layer goes, its items to
 Default), ⌘D duplicates them, ⌘F goes to the search, Esc lets go of the

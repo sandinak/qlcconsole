@@ -323,6 +323,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
        warnings exist for -- so a rig change re-checks, coalesced the same way. */
     connect(m_scene, &QGraphicsScene::selectionChanged,
             this, &MonitorGraphicsView::scheduleReachOverlay);
+    // A light let go of goes back to its place in Plot Layers' order.
+    connect(m_scene, &QGraphicsScene::selectionChanged,
+            this, &MonitorGraphicsView::scheduleDrawOrder);
     /* A reveal lasts until you select something else: the fixtures a bubble
        stands for go back under it, and their tags and footprints with them. */
     /* Readouts are stacked on screen, so again when the view moves or a line
@@ -655,6 +658,8 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
     m_dragRefusedNoted = false;
     m_pressOnLockedLayer = false;
     m_pressMountedOn.clear();
+    if (m_drawOrderQueued && !m_itemsRebuilding)
+        applyDrawOrder();       // the click goes to what is seen on top
 
     // Laying a free string, or one of its anchors grabbed: the string's.
     if (stringPress(event))
@@ -4795,6 +4800,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
     // A free string's anchors, when it is the one selected.
     if (m_stringHandles != nullptr || frp.pixelPath == PixelPath::FreeString)
         refreshStringHandles();
+    scheduleDrawOrder();
 
     /* The grid layout unions this too, but it runs before any item exists (and
        again on resize), so a fixture placed OUTSIDE the grid afterwards would
@@ -9063,7 +9069,7 @@ void MonitorGraphicsView::updateStageMarks()
             m_scene->addItem(m_apronDeckItem);
         }
     }
-    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); });
+    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); scheduleDrawOrder(); });
 
     if (props == nullptr || m_cellPixels <= 0 || !m_gridEnabled || m_pov != PovTop
         || props->stageMarks() == MonitorProperties::NoStageMarks)
@@ -9706,6 +9712,7 @@ void MonitorGraphicsView::scrollContentsBy(int dx, int dy)
 
 void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 {
+    scheduleDrawOrder();        // what was dragged may lie over something else now
     if (m_shapeDragHandle != StageShape::NoHandle && e->button() == Qt::LeftButton)
     {
         shapeDragEnd(e->modifiers());
@@ -11532,8 +11539,16 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
 
 void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
 {
+    if (m_rigUndoDepth > 0)
+    {
+        change();           // part of the step around it
+        return;
+    }
     const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-    change();
+    {
+        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
+        change();
+    }
     if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
         pushRigUndo(before);
 }
