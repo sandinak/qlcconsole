@@ -48,6 +48,7 @@
 #include "surfacepages.h"
 #include "surfacemap.h"
 #include "controlmap.h"
+#include "boardtransport.h"
 #include "pageset.h"
 #include "doc.h"
 
@@ -206,6 +207,7 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
             st.measured = ls.pitchMm > 0;
             st.pitchMm = st.measured ? ls.pitchMm : drawn * unit;
             st.bandMm = ls.bandMm;
+            st.tapeMm = ls.tapeMm;
             const double mmPerUnit = st.pitchMm / drawn;
             const double x0 = row.at(first).at.x();
             for (int i = first; i <= last; ++i)
@@ -853,6 +855,7 @@ QList<SurfaceKeyLabels::Strip> SurfaceKeyLabels::stripsOf(const QList<Page> &pag
 
 QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
 {
+    tapeMm = tapeFor(strip, tapeMm);
     const double pxMm = kTapeDpi / 25.4;
     const int w = qMax(8, int(qRound(strip.lengthMm * pxMm)));
     const int h = qMax(8, int(printableMm(tapeMm) * pxMm));
@@ -909,12 +912,78 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
 
 QList<int> SurfaceKeyLabels::tapeWidths()
 {
-    return { 12, 18, 24 };
+    return { 9, 12, 18, 24 };
 }
 
 double SurfaceKeyLabels::printableMm(int tapeMm)
 {
-    return tapeMm >= 24 ? 18.0 : tapeMm >= 18 ? 12.0 : 9.0;
+    // The P-touch's print head on each tape: 9 mm 50 dots (7 mm), 12 mm 70 (a little under 10).
+    return tapeMm >= 24 ? 18.0 : tapeMm >= 18 ? 12.0 : tapeMm >= 12 ? 9.0 : 7.0;
+}
+
+int SurfaceKeyLabels::tapeFor(const Strip &strip, int chosenMm)
+{
+    return strip.tapeMm > 0 ? strip.tapeMm : chosenMm;
+}
+
+QList<QPair<int, QList<SurfaceKeyLabels::Strip>>> SurfaceKeyLabels::byTape(const QList<Strip> &strips, int chosenMm)
+{
+    QList<QPair<int, QList<Strip>>> out;
+    for (const Strip &st : strips)
+    {
+        const int mm = tapeFor(st, chosenMm);
+        int at = -1;
+        for (int i = 0; i < out.size(); ++i)
+            if (out.at(i).first == mm)
+                at = i;
+        if (at < 0)
+        {
+            // The chosen tape first (most rows, no swap to start), the others after it widest first.
+            int pos = int(out.size());
+            if (mm == chosenMm)
+                pos = 0;
+            else
+                for (int i = 0; i < out.size(); ++i)
+                    if (out.at(i).first != chosenMm && out.at(i).first < mm)
+                    {
+                        pos = i;
+                        break;
+                    }
+            out.insert(pos, qMakePair(mm, QList<Strip>()));
+            at = pos;
+        }
+        out[at].second << st;
+    }
+    return out;
+}
+
+QString SurfaceKeyLabels::loadLine(const QList<Strip> &strips, int chosenMm)
+{
+    const QList<QPair<int, QList<Strip>>> groups = byTape(strips, chosenMm);
+    QStringList parts;
+    for (int i = 0; i < groups.size(); ++i)
+    {
+        QStringList rows;
+        for (const Strip &st : groups.at(i).second)
+            rows << st.name;
+        // units-ok: the tape's product size, as sold
+        parts << (i == 0 ? QObject::tr("Load %1 mm tape: %2.") : QObject::tr("Then %1 mm: %2."))
+                     .arg(groups.at(i).first).arg(rows.join(QStringLiteral(", ")));
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
+QHash<QString, QStringList> SurfaceKeyLabels::stripWords(const QList<Strip> &strips)
+{
+    QHash<QString, QStringList> out;
+    for (const Strip &st : strips)
+    {
+        QStringList words;
+        for (const Key &k : st.keys)
+            words << k.face + QLatin1Char('=') + stripText(k);
+        out.insert(st.name, words);
+    }
+    return out;
 }
 
 double SurfaceKeyLabels::tapeLengthMm(const Key &key)
@@ -992,7 +1061,8 @@ static QPageLayout stripLayout(const QList<SurfaceKeyLabels::Strip> &strips, int
     double longest = 8;
     for (const SurfaceKeyLabels::Strip &st : strips)
         longest = qMax(longest, st.lengthMm);
-    return tapePage(longest, tapeMm);
+    // The first strip's tape (byTape() puts the strips of one tape together).
+    return tapePage(longest, strips.isEmpty() ? tapeMm : SurfaceKeyLabels::tapeFor(strips.first(), tapeMm));
 }
 
 bool SurfaceKeyLabels::paintStrips(QPagedPaintDevice *device, const QList<Strip> &strips, int tapeMm, QString *error)
@@ -1012,14 +1082,27 @@ bool SurfaceKeyLabels::paintStrips(QPagedPaintDevice *device, const QList<Strip>
     }
     const double dpmm = device->logicalDpiX() / 25.4;
     bool first = true;
+    int pageTape = strips.isEmpty() ? tapeMm : tapeFor(strips.first(), tapeMm);
+    double longest = 8;
+    for (const Strip &st : strips)
+        longest = qMax(longest, st.lengthMm);
     for (const Strip &st : strips)
     {
+        const int mm = tapeFor(st, tapeMm);
         if (!first)
+        {
+            // A row of another tape (9 mm for a narrow gap): its own page height.
+            if (mm != pageTape)
+            {
+                device->setPageLayout(tapePage(longest, mm));
+                pageTape = mm;
+            }
             device->newPage();
+        }
         first = false;
-        const QImage img = stripLabel(st, tapeMm);
-        p.drawImage(QRectF(0, (tapeMm - printableMm(tapeMm)) / 2 * dpmm, st.lengthMm * dpmm,
-                           printableMm(tapeMm) * dpmm), img);
+        const QImage img = stripLabel(st, mm);
+        p.drawImage(QRectF(0, (mm - printableMm(mm)) / 2 * dpmm, st.lengthMm * dpmm,
+                           printableMm(mm) * dpmm), img);
     }
     p.end();
     return true;
@@ -1041,7 +1124,7 @@ QStringList SurfaceKeyLabels::writeStripPngs(const QString &dir, const QList<Str
     for (const Strip &st : strips)
     {
         const QString page = st.page.isEmpty() || st.page == QObject::tr("Now") ? QString() : safeName(st.page) + QLatin1Char('-');
-        const QString path = QStringLiteral("%1/%2%3-tape%4.png").arg(dir, page, safeName(st.name)).arg(tapeMm);
+        const QString path = QStringLiteral("%1/%2%3-tape%4.png").arg(dir, page, safeName(st.name)).arg(tapeFor(st, tapeMm));
         if (!stripLabel(st, tapeMm).save(path))
         {
             if (error != nullptr)
@@ -1110,6 +1193,8 @@ SurfaceKeyLabelsDialog::SurfaceKeyLabelsDialog(const SurfaceMapView *view, QWidg
     : QDialog(parent)
     , m_pages(SurfaceKeyLabels::pages(view))
     , m_title(view != nullptr ? view->layout().name() : QString())
+    , m_profile(view != nullptr ? view->layout().profileName() : QString())
+    , m_mode(view != nullptr ? LabelStripOffer::modeOf(view->doc(), view->universe()) : QString())
     , m_stock(new QComboBox(this))
     , m_tapeKind(new QComboBox(this))
     , m_tapeKindLabel(new QLabel(tr("Labels:"), this))
@@ -1245,7 +1330,32 @@ QList<SurfaceKeyLabels::Strip> SurfaceKeyLabelsDialog::strips() const
     for (int i = 0; i < m_pages.size(); ++i)
         if (page < 0 || page == i)
             chosen << m_pages.at(i);
-    return SurfaceKeyLabels::stripsOf(chosen);
+    QList<SurfaceKeyLabels::Strip> out;
+    for (const SurfaceKeyLabels::Strip &st : SurfaceKeyLabels::stripsOf(chosen))
+        if (m_onlyRows.isEmpty() || m_onlyRows.contains(st.name))
+            out << st;
+    // The rows of one tape together: one swap a width.
+    QList<SurfaceKeyLabels::Strip> sorted;
+    for (const auto &g : SurfaceKeyLabels::byTape(out, tapeMm() > 0 ? tapeMm() : 12))
+        sorted << g.second;
+    return sorted;
+}
+
+void SurfaceKeyLabelsDialog::setOnlyRows(const QStringList &rows)
+{
+    m_onlyRows = rows;
+    update();
+}
+
+QString SurfaceKeyLabelsDialog::loadLine() const
+{
+    return SurfaceKeyLabels::loadLine(strips(), tapeMm() > 0 ? tapeMm() : 12);
+}
+
+void SurfaceKeyLabelsDialog::notePrinted() const
+{
+    if (rowStrips())
+        LabelStripOffer::notePrinted(m_profile, m_mode, strips());
 }
 
 SurfaceKeyLabels::Options SurfaceKeyLabelsDialog::options() const
@@ -1293,8 +1403,8 @@ QString SurfaceKeyLabelsDialog::stockLine() const
         if (names.isEmpty())
             return tr("No row of this board's printed names needs a strip: each key there does what its name says, or nothing.");
         return tr("A strip to stick over the names printed beside the keys, where the keys do other jobs here: %1. "
-                  "Cut at the lines at each end; the ticks mark where one key ends.")
-            .arg(names.join(QStringLiteral(", ")));
+                  "Cut at the lines at each end; the ticks mark where one key ends. %2")
+            .arg(names.join(QStringLiteral(", ")), loadLine());
     }
     if (tapeMm() > 0)
         return tr("One label a key on TZe tape. Use clear TZe tape on a pad or key that lights, so the light shows through.");
@@ -1425,7 +1535,13 @@ void SurfaceKeyLabelsDialog::update()
 bool SurfaceKeyLabelsDialog::savePdf(const QString &path, QString *error) const
 {
     if (rowStrips())
-        return SurfaceKeyLabels::writeStripPdf(path, strips(), tapeMm(), error);
+    {
+        // Each row on its own tape's page (a narrow gap's 9 mm after the 12 mm rows).
+        const bool ok = SurfaceKeyLabels::writeStripPdf(path, strips(), tapeMm(), error);
+        if (ok)
+            notePrinted();
+        return ok;
+    }
     if (tapeMm() > 0)
         return SurfaceKeyLabels::writeTapePdf(path, keys(), tapeMm(), error);
     QList<SurfaceKeyLabels::Page> chosen;
@@ -1452,6 +1568,7 @@ bool SurfaceKeyLabelsDialog::savePngs(const QString &dir, QStringList *made, QSt
                 *error = st.isEmpty() ? tr("No row of this board's keys needs a strip.") : err;
             return false;
         }
+        notePrinted();
         return true;
     }
     const QStringList files = SurfaceKeyLabels::writeTapePngs(dir, keys(), mm, &err);
@@ -1489,11 +1606,52 @@ void SurfaceKeyLabelsDialog::slotSavePngs()
         QMessageBox::warning(this, tr("Save Key Labels"), tr("Could not save the pictures:\n%1").arg(error));
 }
 
+bool SurfaceKeyLabelsDialog::printStrips(QPrinter *printer, const QList<SurfaceKeyLabels::Strip> &strips, int mm,
+                                         QString *error)
+{
+    return SurfaceKeyLabels::paintStrips(printer, strips, mm, error);
+}
+
 void SurfaceKeyLabelsDialog::slotPrint()
 {
     QPrinter printer(QPrinter::HighResolution);
     if (rowStrips())
-        SurfaceKeyLabels::setUpStripPrinter(&printer, strips(), tapeMm());
+    {
+        /* A print job a tape: the printer's tape is loaded by hand, so each
+           width is asked for before its rows (12 mm, then 9 mm for a narrow gap). */
+        const QList<QPair<int, QList<SurfaceKeyLabels::Strip>>> groups = SurfaceKeyLabels::byTape(strips(), tapeMm());
+        for (int i = 0; i < groups.size(); ++i)
+        {
+            QStringList rows;
+            for (const SurfaceKeyLabels::Strip &st : groups.at(i).second)
+                rows << st.name;
+            if (groups.size() > 1)
+            {
+                // units-ok: the tape's product size, as sold
+                const QString ask = tr("Load %1 mm TZe tape in the printer for %2.").arg(groups.at(i).first)
+                                        .arg(rows.join(QStringLiteral(", ")));
+                if (QMessageBox::question(this, tr("Print Label Strips"), ask,
+                                          QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+                    break;
+            }
+            SurfaceKeyLabels::setUpStripPrinter(&printer, groups.at(i).second, groups.at(i).first);
+            if (i == 0)
+            {
+                QPrintDialog dlg(&printer, this);
+                dlg.setWindowTitle(tr("Print Key Labels"));
+                if (dlg.exec() != QDialog::Accepted)
+                    return;
+            }
+            QString error;
+            if (!printStrips(&printer, groups.at(i).second, groups.at(i).first, &error))
+            {
+                QMessageBox::warning(this, tr("Print Key Labels"), tr("Could not print the labels:\n%1").arg(error));
+                break;
+            }
+            LabelStripOffer::notePrinted(m_profile, m_mode, groups.at(i).second);
+        }
+        return;
+    }
     else if (tapeMm() > 0)
         SurfaceKeyLabels::setUpPrinter(&printer, keys(), tapeMm());
     else
@@ -1509,11 +1667,7 @@ void SurfaceKeyLabelsDialog::slotPrint()
         return;
     QString error;
     bool ok = false;
-    if (rowStrips())
-    {
-        ok = SurfaceKeyLabels::paintStrips(&printer, strips(), tapeMm(), &error);
-    }
-    else if (tapeMm() > 0)
+    if (tapeMm() > 0)
     {
         ok = SurfaceKeyLabels::paintTape(&printer, keys(), tapeMm(), &error);
     }
@@ -1544,9 +1698,105 @@ bool LabelStripOffer::due(const QString &profile)
     return QSettings().value(settingKey(profile)).toString().isEmpty();
 }
 
+QString LabelStripOffer::wordsKey(const QString &profile)
+{
+    return QStringLiteral("controlsurfaces/labelstripwords/%1").arg(profile);
+}
+
+QString LabelStripOffer::modeOf(Doc *doc, quint32 universe)
+{
+    ControlMap *cm = doc != nullptr ? doc->controlMap() : nullptr;
+    BoardTransport *bt = cm != nullptr ? cm->transport() : nullptr;
+    if (bt == nullptr || !bt->isBoard(universe))
+        return QString();
+    return QString::number(int(bt->mode(universe)));
+}
+
+void LabelStripOffer::notePrinted(const QString &profile, const QString &mode, const QList<SurfaceKeyLabels::Strip> &strips)
+{
+    if (profile.isEmpty() || strips.isEmpty())
+        return;
+    QSettings settings;
+    QVariantMap kept = settings.value(wordsKey(profile)).toMap();
+    const QHash<QString, QStringList> words = SurfaceKeyLabels::stripWords(strips);
+    for (auto it = words.constBegin(); it != words.constEnd(); ++it)
+    {
+        QVariantMap row;
+        row.insert(QStringLiteral("mode"), mode);
+        row.insert(QStringLiteral("words"), it.value());
+        kept.insert(it.key(), row);
+    }
+    settings.setValue(wordsKey(profile), kept);
+    // Printed: the first-connect offer is answered.
+    if (settings.value(settingKey(profile)).toString().isEmpty())
+        settings.setValue(settingKey(profile), QStringLiteral("printed"));
+}
+
+QStringList LabelStripOffer::changes(const QString &profile, const QString &mode,
+                                     const QList<SurfaceKeyLabels::Strip> &now, QStringList *rows)
+{
+    QStringList out;
+    const QVariantMap kept = QSettings().value(wordsKey(profile)).toMap();
+    if (kept.isEmpty())
+        return out;     // printed before the words were kept: nothing to tell a change by
+    auto split = [](const QString &w, QString *face) {
+        const int eq = int(w.indexOf(QLatin1Char('=')));
+        if (face != nullptr)
+            *face = eq < 0 ? w : w.left(eq);
+        return eq < 0 ? QString() : w.mid(eq + 1);
+    };
+    for (const SurfaceKeyLabels::Strip &st : now)
+    {
+        if (!kept.contains(st.name))
+        {
+            // A row that needs a strip now and had none printed (a key given a job since).
+            out << tr("%1: needs a strip now").arg(st.name);
+            if (rows != nullptr)
+                *rows << st.name;
+            continue;
+        }
+        const QVariantMap row = kept.value(st.name).toMap();
+        if (row.value(QStringLiteral("mode")).toString() != mode)
+            continue;       // read in another of the board's modes: its keys say other things there
+        const QStringList was = row.value(QStringLiteral("words")).toStringList();
+        QHash<QString, QString> wasByFace;
+        for (const QString &w : was)
+        {
+            QString face;
+            const QString text = split(w, &face);
+            wasByFace.insert(face, text);
+        }
+        bool changed = false;
+        for (const SurfaceKeyLabels::Key &k : st.keys)
+        {
+            const QString text = SurfaceKeyLabels::stripText(k);
+            const QString before = wasByFace.value(k.face);
+            if (text == before)
+                continue;
+            changed = true;
+            if (before.isEmpty())
+                out << tr("%1: %2, had nothing").arg(k.face, text);
+            else if (text.isEmpty())
+                out << tr("%1: no job now, was %2").arg(k.face, before);
+            else
+                out << tr("%1: %2, was %3").arg(k.face, text, before);
+        }
+        // The strip's ends moved (a key at an end given or losing a job).
+        if (!changed && was.size() != st.keys.size())
+            changed = true;
+        if (changed && rows != nullptr)
+            *rows << st.name;
+    }
+    return out;
+}
+
 LabelStripOffer *LabelStripOffer::offer(Doc *doc, quint32 universe, const QString &profile, QWidget *parent)
 {
-    if (doc == nullptr || profile.isEmpty() || !due(profile))
+    if (doc == nullptr || profile.isEmpty())
+        return nullptr;
+    // Don't Ask Again: never, a reprint included. Printed: only when a key's job changed since.
+    const QString answered = QSettings().value(settingKey(profile)).toString();
+    if (answered == QLatin1String("never"))
         return nullptr;
     const SurfaceLayout layout = SurfaceLayout::forProfile(profile);
     if (!layout.isValid() || layout.labelStrips().isEmpty())
@@ -1560,7 +1810,7 @@ LabelStripOffer *LabelStripOffer::offer(Doc *doc, quint32 universe, const QStrin
                 return o;
             }
     LabelStripOffer *o = new LabelStripOffer(doc, universe, layout, parent);
-    if (o->strips().isEmpty())
+    if (o->strips().isEmpty() || (!answered.isEmpty() && o->m_changedRows.isEmpty()))
     {
         delete o;
         return nullptr;
@@ -1584,10 +1834,18 @@ LabelStripOffer::LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout
     QStringList rows;
     for (const SurfaceKeyLabels::Strip &st : strips())
         rows << st.name;
+    const bool printed = !due(m_profile);
+    if (printed)
+        m_changed = changes(m_profile, modeOf(doc, universe), strips(), &m_changedRows);
     QVBoxLayout *v = new QVBoxLayout(this);
-    QLabel *text = new QLabel(tr("Some of the %1's keys do other jobs here than the names printed beside them (%2). "
-                                 "Print label strips on TZe tape to stick over those names?")
-                                  .arg(board, rows.join(QStringLiteral(", "))), this);
+    QLabel *text = new QLabel(printed
+                                  ? tr("Since the %1's label strips were printed, these keys do other jobs: %2. "
+                                       "Print new strips for %3?")
+                                        .arg(board, m_changed.join(QStringLiteral("; ")),
+                                             m_changedRows.join(QStringLiteral(", ")))
+                                  : tr("Some of the %1's keys do other jobs here than the names printed beside them (%2). "
+                                       "Print label strips on TZe tape to stick over those names?")
+                                        .arg(board, rows.join(QStringLiteral(", "))), this);
     text->setObjectName(QStringLiteral("labelStripOfferText"));
     text->setWordWrap(true);
     v->addWidget(text);
@@ -1619,6 +1877,8 @@ void LabelStripOffer::print()
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setTapeMm(12);
     dlg->setRowStrips(true);
+    // A reprint: only the rows whose keys changed.
+    dlg->setOnlyRows(m_changedRows);
     // The dialog reads the board's map: it lives as long as the dialog does.
     m_view->setParent(dlg);
     dlg->open();

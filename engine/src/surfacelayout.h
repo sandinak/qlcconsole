@@ -269,6 +269,7 @@ public:
         QList<quint32> channels;
         double pitchMm = 0;
         double bandMm = 0;
+        int tapeMm = 0;     ///< the tape the row takes (a narrow gap: 9); 0: the one chosen
     };
     const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */

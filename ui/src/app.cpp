@@ -1363,6 +1363,22 @@ void App::init()
                         LabelStripOffer::offer(m_doc, universe, ip->profileName(), this);
                 });
         });
+        /* A show opened: a board whose printed label strips no longer say
+           what its keys do here (the show gave a key another job) is offered
+           new ones, the changed rows only (LabelStripOffer::changes()). */
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+                return;
+            QTimer::singleShot(3000, this, [this]() {
+                InputOutputMap *iom = m_doc->inputOutputMap();
+                for (quint32 u = 0; u < iom->universesCount(); ++u)
+                {
+                    InputPatch *ip = iom->inputPatch(u);
+                    if (ip != nullptr && ip->isPatched() && !LabelStripOffer::due(ip->profileName()))
+                        LabelStripOffer::offer(m_doc, u, ip->profileName(), this);
+                }
+            });
+        });
         // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
         connect(ap, &SurfaceAutoPatch::boardRemoved, this,
                 [this, ap](quint32 universe, const QString &name) {

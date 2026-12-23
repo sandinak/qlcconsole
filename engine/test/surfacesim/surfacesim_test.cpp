@@ -4745,6 +4745,58 @@ void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
     QCOMPARE(xt.lamp(inputsKey), 0)    /* no Timeline: a press does nothing */;
 }
 
+/* The owner, 2026-12-23 (build 7080): MARKER, NUDGE and CYCLE lit outside
+   the Timeline, the map saying they were free: the board keeps a light as
+   the last program set it (Logic drove it that day), and the app only
+   darkened lights it had lit itself. Now every lamp nobody here lights is
+   sent dark when the board comes and on a change of its mode; a key with
+   the show's job keeps its light. And a hazard's key is never the board's,
+   even where a mode would have it (CYCLE in the Timeline). */
+void SurfaceSim_Test::lightsNobodyHereUsesAreSentDark()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    DeskRecord *desk = m_doc->deskRecord();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 3);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    const quint32 marker = 128 + kXtMarker, nudge = 128 + kXtNudge, cycle = 128 + kXtCycle;
+    const quint32 drop = 215, replace = 216, latch = 206;
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    bt->resend(u);
+    settle();
+    // Cues: none of them is anybody's here; each sent dark (another program's light goes).
+    for (quint32 ch : { marker, nudge, cycle, drop, replace, latch })
+        QVERIFY2(xt.lamp(ch) == 0, qPrintable(QStringLiteral("channel %1 sent %2").arg(ch).arg(xt.lamp(ch))));
+    // Timeline lights its own; back in Cues they are dark again.
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    settle();
+    QVERIFY(xt.lamp(nudge) > 0);
+    QVERIFY(xtKey(xt, kXtMidi));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QTest::qWait(300);      // the mode key's own pass after its release
+    settle();
+    for (quint32 ch : { marker, nudge, cycle })
+        QCOMPARE(xt.lamp(ch), 0);
+
+    // A hazard learned on CYCLE: never the Timeline's, a press arms.
+    QVERIFY(desk->learn(DeskRecord::HazardArm));
+    QVERIFY(xtKey(xt, kXtCycle));
+    QVERIFY(desk->isLive(DeskRecord::HazardArm));
+    QCOMPARE(desk->binding(DeskRecord::HazardArm).channel, cycle);
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QVERIFY(!bt->owns(u, cycle));
+    const bool cycleWas = bt->timelineCycleOn();
+    QVERIFY(xtKey(xt, kXtCycle));
+    QCOMPARE(bt->timelineCycleOn(), cycleWas);
+    QVERIFY(xtKey(xt, kXtMidi));
+}
+
 /* The owner, 2026-12-22: "identify good keys for hazard management on the
    board". READ, TRIM and GROUP (the automation row) have no job in any of the
    board's modes, and each is learned as a hazard key and works in all of them. */

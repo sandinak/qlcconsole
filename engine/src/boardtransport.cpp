@@ -229,6 +229,7 @@ void BoardTransport::reset()
     m_speedWasFollowing.clear();
     m_flashing.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -251,6 +252,7 @@ void BoardTransport::resend(quint32 universe)
             m_sent.remove(k);
     m_names.remove(universe);
     m_lamps.forget(universe);       // a board that came back: every lamp again
+    m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
 }
 
@@ -259,6 +261,7 @@ void BoardTransport::resendAll()
     m_sent.clear();
     m_names.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     refreshAll();
 }
 
@@ -710,6 +713,17 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
 {
     if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
         return false;
+    /* A hazard's key on this computer (Hazard hold, arm, kill) is never the
+       board's, in any mode: a board default added later (a layout's new
+       key) must not quietly take the deadman from under it. The map and the
+       printed strips then say the hazard, as the press does. */
+    if (const DeskRecord *desk = m_doc->deskRecord())
+    {
+        DeskRecord::Role r;
+        if (desk->isDeskControl(universe, channel, &r)
+            && (r == DeskRecord::HazardHold || r == DeskRecord::HazardArm || r == DeskRecord::HazardKill))
+            return false;
+    }
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     for (const char *k : { "mode", "bankLeft", "bankRight", "channelLeft", "channelRight" })
@@ -797,6 +811,7 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
         if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
             rides->drop(tr("board mode"));
     m_mode.insert(universe, to);
+    m_lampsSwept.remove(universe);     // a new mode: the keys it doesn't use dark
     m_layerOffset.remove(universe);
     m_open.remove(universe);
     if (to == Timeline)

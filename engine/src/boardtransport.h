@@ -621,6 +621,9 @@ private:
     Doc *m_doc;
     /** The keys' lamps as sent (the lamp rule: only a change goes out). */
     SurfaceLampWriter m_lamps { m_doc };
+    /** Boards whose idle lamps (keys nobody here lights) were sent dark since
+     *  they came (lampKeys(): another program's lights, Logic's, never linger). */
+    QSet<quint32> m_lampsSwept;
     TimelineHandler m_timeline;
     EditHandler m_edit;
     BuildHandler m_build;

@@ -384,6 +384,7 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
                 st.channels << quint32(c.toInt());
             st.pitchMm = o.value(QStringLiteral("pitchMm")).toDouble();
             st.bandMm = o.value(QStringLiteral("bandMm")).toDouble();
+            st.tapeMm = o.value(QStringLiteral("tapeMm")).toInt();
             if (st.channels.size() >= 2)
                 l.m_labelStrips << st;
         }

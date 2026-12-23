@@ -234,6 +234,7 @@ private slots:
     void theXTouchsModeKeysPickTheRunModeAndLightIt();
     /** READ, TRIM and GROUP: free in every mode, learned as the hazard keys. */
     void theXTouchsAutomationRowTakesTheHazardKeys();
+    void lightsNobodyHereUsesAreSentDark();
     void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
     void theXTouchIsAskedAndAnsweredInMackieControl();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never

@@ -1216,11 +1216,30 @@ Operate, as a show's trigger does.
     measured on a real board (F1 to F8, 4 ⅓ in (110 mm) centre to centre; the
     names under the keys about ¼ in (5 mm) high): hold the first strip to the
     keys before you print the rest.
+  - **Narrow rows, narrower tape.** A row can name its own tape: the
+    X-Touch's SAVE to ENTER row, where the gap is small, prints on 9 mm TZe
+    tape (its words fit the 7 mm the printer prints there), the others on
+    the tape you pick. The dialog says which tape to load for which rows,
+    the rows of one tape together, and **Print…** asks for each tape in
+    turn, so it's one swap. (SAVE to ENTER's spacing is taken off the
+    drawing until it is measured.)
   - **On first connect.** The first time such a board is set up on a
     computer, a small window asks *Print label strips?* **Print Label
     Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next
     time the board is set up; **Don't Ask Again** remembers. It never takes
     the keyboard, so a board plugged in mid-show doesn't get in the way.
+  - **When a key's job changes.** What each printed (or saved) strip said is
+    kept on this computer. When the board is set up again or a show is
+    opened, and a key in a printed row now does something else (the show
+    gave it a job, a hazard key was learned on it), or a row needs a strip it
+    never had, the same window names the keys (*LATCH: Hazard arm, had
+    nothing*) and **Print Label Strips…** prints only those rows. **Don't
+    Ask Again** stops these too. A key's words are compared only in the
+    board mode they were printed in.
+  - **A hazard key is never the board's.** A key you learned as Hazard hold,
+    arm or kill does that in every board mode, even where a mode would use
+    it (CYCLE in the Timeline), so a key the board takes over later can't
+    take the deadman away.
 
   The key sizes follow **Settings ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
@@ -1729,7 +1748,13 @@ rings stay dark). What differs:
   follow): a tenth of a second a click, further the faster you turn it;
   with **SCRUB** blinking, one frame a click. Playing, it moves the playhead and
   the Timeline plays on from there (in Design; in Operate pause first).
-  **SHIFT +** jog zooms. The jog has no light of its own, so **SCRUB** beside
+  **SHIFT +** jog zooms. A key no mode, show or job uses here is kept dark:
+  when the board is set up and on every change of mode the app turns off
+  every light it doesn't use, since the board keeps a light as the last
+  program left it (Logic lights **MARKER**, **NUDGE** and **CYCLE**). Hover
+  any key on the board's map in **Control ▸ Control Surfaces…** and its last
+  line says why its light is on or off now; *kept off here* on a key lit on
+  the board means another program lit it. The jog has no light of its own, so **SCRUB** beside
   it says whether turning it does something now, in every mode: lit when
   it does (the Timeline's playhead; in Show Tree mode cue to cue; in an
   open effect, a swap for another of its kind), dark when it doesn't (in

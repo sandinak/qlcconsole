@@ -38,6 +38,8 @@
 #include "groupmasters.h"
 #include "encoderbank.h"
 #include "controlmap.h"
+#include "deskrecord.h"
+#include "surfacepages.h"
 #include "track.h"
 #include "show.h"
 #include "doc.h"
@@ -304,13 +306,40 @@ void BoardTransport::lampKeys(quint32 universe, bool force)
     const SurfaceLayout l = layoutOf(universe);
     const quint32 click = l.transportKey(QStringLiteral("click"));
     const ControlMap *cm = m_doc->controlMap();
-    for (quint32 ch : lampKeysOf(l))
+    /* Once a board comes (and on each forced pass: a mode key let go), every
+       lamp nobody here lights is sent dark: the board keeps a light as the
+       last program set it, and one Logic lit (MARKER, NUDGE, CYCLE) read as
+       ours (owner 12-23, build 7080). */
+    const bool sweep = force || !m_lampsSwept.contains(universe);
+    const QList<quint32> ours = lampKeysOf(l);
+    if (sweep)
+    {
+        const DeskRecord *desk = m_doc->deskRecord();
+        const SurfacePages *pages = cm != nullptr ? cm->surfacePages() : nullptr;
+        for (const SurfaceLayout::Control &c : l.controls())
+        {
+            if (c.lamp == SurfaceLayout::NoLamp || ours.contains(c.channel) || c.channel == l.shiftChannel())
+                continue;
+            const bool lit = (cm != nullptr && !cm->bindingsOn(universe, c.channel).isEmpty())
+                             || (desk != nullptr && (desk->isDeskControl(universe, c.channel)
+                                                     || desk->hasJobOn(universe, c.channel)))
+                             || (pages != nullptr && pages->owns(universe, c.channel));
+            if (!lit)
+            {
+                m_lamps.set(universe, c.channel, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
+                m_lamps.forget(universe, c.channel);
+            }
+        }
+        m_lampsSwept.insert(universe);
+    }
+    for (quint32 ch : ours)
     {
         if (!owns(universe, ch))
         {
-            /* Ours before and not now (back to Cues): dark, unless the show
-               or the desk lights it there (the Control Map has sent it). */
-            if (m_lamps.hasSent(universe, ch))
+            /* Not ours now (back to Cues): dark, unless the show or the desk
+               lights it there (the Control Map has sent it). Ours before, or
+               never sent by us (another program's light): sent dark. */
+            if (m_lamps.hasSent(universe, ch) || sweep)
             {
                 if (cm == nullptr || cm->controlLamp(universe, ch) == ControlMap::LampOff)
                     m_lamps.set(universe, ch, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
