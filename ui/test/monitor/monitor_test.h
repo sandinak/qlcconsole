@@ -1030,6 +1030,7 @@ private slots:
     void aHeldObjectIsNeverMovedByADrag();
     void theLayersTreeSelectsEveryRowOnThePlot();
     void targetReadoutsStackAndALineShowsItsWhenSelected();
+    void namesOfTargetsAtOneSpotDoNotOverlap();
     void alignAndDistributeUseCentresAndKeepHeight();
     /** A folder's position lock refuses moving a member, and a folder
      *  inside it is held by it too */

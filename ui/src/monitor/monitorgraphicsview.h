@@ -572,6 +572,8 @@ public:
     void blockingChanged();
     /** Stack target readouts that would print over each other (screen px). */
     void stackTargetReadouts();
+    /** The names of targets at one spot, one over the other. */
+    void stackTargetNames();
 
     /** Delete every target item and aim line, without rebuilding: for when
      *  the StageTargets they point at are about to be deleted. */
