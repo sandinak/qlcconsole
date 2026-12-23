@@ -104,7 +104,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
 | Fade curves and a delay per look (console parity G3; ROI: a mover's visible move and a slow colour turn look natural, "light, then colour" without a follow cue; on the existing cue and look models, no new menu bar item) | `claude/project-thread-vm76gn` | built; pool `--strict` left |
 | Mirror Ball effect: a turning mirror ball's spots across the steps, fences, tower bars and washes, by where each light stands (his ask 2026-12-20; ROI: a look the show asked for, one effect script, no new model) | `claude/project-thread-rzn9k9` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
-| DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
+| DDP: the Patch dialog patches a DDP WLED on its own universes out as DDP | `claude/project-thread-k758a2` | built 12-23; pool `--strict` left |
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
@@ -722,11 +722,12 @@ universes, Fix on Device for Multi RGB, the route finding, both-ways said.
 - [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
   "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
   DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
-  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
-    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
-    Fix on Device, a chase).
-  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
-    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [x] Checked on the real WLED 16.0.1 (OfficeStaff, 172.18.2.100) by DDP
+    2026-12-18: raw DDP and the app's Add Fixture / DDP output / Fix on
+    Device, colours read back exact (headless harness on dink).
+  - [x] The Patch dialog's planner gives a DDP pixel WLED its own run of
+    universes from channel 1 and Apply aims them out as DDP (2026-12-23,
+    PatchPlanner::ddpUniverses()).
   - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
     WLED model is offered; a generic pixel definition would need its own
     mode list.

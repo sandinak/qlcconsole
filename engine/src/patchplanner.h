@@ -229,6 +229,13 @@ public:
     };
     static DdpPart ddpPart(const Fixture *fx, int k);
 
+    /** How many universes a WLED patched as its LEDs by DDP takes (as it
+     *  would lie from channel 1 when not patched yet), 0 for any other
+     *  fixture. plan() gives such a WLED that run of universes of its own,
+     *  from channel 1; apply() then aims them through the DDP output
+     *  (routeWledPixels()). */
+    static int ddpUniverses(const Fixture *fx);
+
     /** Put each of @p fixtureIds that is a WLED by its own API and not
      *  routed (wledRoute()) where it is heard: a universe of its own for its
      *  IP -- or the one already sent to that IP -- patched to the WLED output
