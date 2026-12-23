@@ -19,6 +19,7 @@
 
 #include <QScrollArea>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QToolButton>
 #include <QTabWidget>
 #include <QTabBar>
@@ -318,18 +319,18 @@ void ControlSearch_Test::typingPressesAndChangesNothing()
     m_doc->resetModified();
     m_doc->setMode(Doc::Operate);
     settle();
-    int fired = 0;
-    const QMetaObject::Connection heard =
-        connect(vc, &VirtualConsole::keyPressed, this, [&fired](const QKeySequence &) { ++fired; });
+    // By name: the console's class is not exported from its DLL (dllsignals_test).
+    QSignalSpy fired(vc, SIGNAL(keyPressed(QKeySequence)));
+    QVERIFY(fired.isValid());
 
     // The control: with the console focused, W is the button's.
     vc->contents()->setFocus();
     QTest::keyClick(vc->contents(), Qt::Key_W);
-    QCOMPARE(fired, 1);
+    QCOMPARE(fired.count(), 1);
     QTRY_VERIFY(m_doc->function(m_warm->function())->isRunning());
     QTest::keyClick(vc->contents(), Qt::Key_W);
     QTRY_VERIFY(!m_doc->function(m_warm->function())->isRunning());
-    fired = 0;
+    fired.clear();
 
     box->setFocus();
     QVERIFY(box->hasFocus());
@@ -341,19 +342,18 @@ void ControlSearch_Test::typingPressesAndChangesNothing()
     QTest::keyClick(box, Qt::Key_Escape);
     settle();
     QVERIFY(box->text().isEmpty());
-    QCOMPARE(fired, 0);
+    QCOMPARE(fired.count(), 0);
     for (Function *f : m_doc->functions())
         QVERIFY2(!f->isRunning(), qPrintable(f->name()));
 
     // A key held on the console before the box took the focus: its release still gets there.
-    int released = 0;
-    connect(vc, &VirtualConsole::keyReleased, box, [&released](const QKeySequence &) { ++released; });
+    QSignalSpy released(vc, SIGNAL(keyReleased(QKeySequence)));
+    QVERIFY(released.isValid());
     vc->contents()->setFocus();
     QTest::keyPress(vc->contents(), Qt::Key_W);
     box->setFocus();
     QTest::keyRelease(box, Qt::Key_W);
-    QCOMPARE(released, 1);
-    disconnect(heard);
+    QCOMPARE(released.count(), 1);
     m_doc->setMode(Doc::Design);
 }
 
