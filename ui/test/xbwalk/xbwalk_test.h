@@ -103,6 +103,7 @@ private:
     QString cueText(quint32 cueId) const;
     // What the board shows now (decoded from every byte it was sent).
     void readBoard();
+    void sk2Diag(const QString &tag, int vpotIndex, int stripRead, int sentBefore, qint64 msSinceFirstClick);
     QString display() const;
     int lamp(int note) const { return m_notes.value(note, 0); }
     QString stripName(int strip) const;

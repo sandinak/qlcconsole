@@ -582,6 +582,73 @@ QString XBWalk_Test::stripName(int strip) const
     return QString::fromLatin1(m_lcd.mid(strip * 7, 7)).trimmed();
 }
 
+/* For the X-Touch thread (SK2/SK3, 12-23): what the board thinks at the
+   moment the walk reads a strip's lower line after a V-Pot turn. */
+void XBWalk_Test::sk2Diag(const QString &tag, int vpotIndex, int stripRead, int sentBefore, qint64 msSinceFirstClick)
+{
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    static const char *levels[] = { "Cue", "Layer", "Colour", "Effect" };
+    const qint64 now = bt->m_clock ? bt->m_clock() : QDateTime::currentMSecsSinceEpoch();
+    QStringList t;
+    t << QStringLiteral("level %1 (%2), vpotFamily %3, clock %4, kVPotShowMs %5")
+             .arg(QString::fromLatin1(levels[qBound(0, int(bt->level(m_u)), 3)])).arg(int(bt->level(m_u)))
+             .arg(int(bt->vpotFamily(m_u))).arg(bt->m_clock ? QStringLiteral("the test's") : QStringLiteral("real"))
+             .arg(BoardTransport::kVPotShowMs);
+    t << QStringLiteral("the walk turned V-Pot %1 (CC %2, index %3); it reads strip %4 (index %5, LCD offset %6)")
+             .arg(vpotIndex + 1).arg(16 + vpotIndex).arg(vpotIndex).arg(stripRead + 1).arg(stripRead).arg(56 + stripRead * 7);
+    t << QStringLiteral("stripFixture: strip read %1 -> %2; V-Pot's strip %3 -> %4")
+             .arg(stripRead).arg(bt->stripFixture(m_u, stripRead)).arg(vpotIndex).arg(bt->stripFixture(m_u, vpotIndex));
+    t << QStringLiteral("m_layerOffset.value(u) %1 (contains %2); u %3")
+             .arg(bt->m_layerOffset.value(m_u, 0)).arg(bt->m_layerOffset.contains(m_u)).arg(m_u);
+    QStringList keys;
+    for (auto it = bt->m_vpotShownAt.constBegin(); it != bt->m_vpotShownAt.constEnd(); ++it)
+        keys << QStringLiteral("key %1 (u %2, at %3): age %4 ms").arg(it.key()).arg(quint32(it.key() >> 32))
+                    .arg(quint32(it.key() & 0xFFFFFFFF)).arg(now - it.value());
+    t << QStringLiteral("m_vpotShownAt (%1): %2").arg(keys.size()).arg(keys.isEmpty() ? QStringLiteral("empty") : keys.join(QStringLiteral("; ")));
+    for (int s : { stripRead, vpotIndex })
+        t << QStringLiteral("strip index %1: vpotPartShown %2, vpotPartText \"%3\", vpotPart %4")
+                 .arg(s).arg(bt->vpotPartShown(m_u, s)).arg(bt->vpotPartText(m_u, s)).arg(bt->vpotPart(m_u, s));
+    QStringList levelsNow;
+    bt->fixtureNames(m_u, &levelsNow);
+    t << QStringLiteral("fixtureNames' lower lines now: [%1]").arg(levelsNow.join(QLatin1Char('|')));
+    // The LCD SysEx the board was sent that covers that strip's lower line.
+    const QList<QByteArray> all = m_xt->received();
+    const int lo = 56 + stripRead * 7, hi = lo + 7;
+    int last = -1, sinceTurn = 0;
+    for (int i = 0; i < all.size(); ++i)
+    {
+        const QByteArray &m = all.at(i);
+        if (m.size() > 8 && m.startsWith(QByteArray::fromHex("F000006614")) && uchar(m.at(5)) == 0x12)
+        {
+            const int off = uchar(m.at(6)), end = off + int(m.size()) - 8;
+            if (off < hi && end > lo)
+            {
+                last = i;
+                if (sentBefore >= 0 && i >= sentBefore)
+                    ++sinceTurn;
+            }
+        }
+    }
+    if (last >= 0)
+    {
+        const QByteArray &m = all.at(last);
+        const int off = uchar(m.at(6));
+        const QByteArray txt = m.mid(7, m.size() - 8);
+        t << QStringLiteral("last LCD SysEx over offsets %1-%2: message %3 of %4 the board got (%5 since the first click; %6 such over this strip since it), offset %7, %8 chars, this strip's part \"%9\"")
+                 .arg(lo).arg(hi - 1).arg(last + 1).arg(all.size())
+                 .arg(sentBefore >= 0 ? QString::number(int(all.size()) - sentBefore) : QStringLiteral("?"))
+                 .arg(sentBefore >= 0 ? QString::number(sinceTurn) : QStringLiteral("?"))
+                 .arg(off).arg(txt.size())
+                 .arg(QString::fromLatin1(txt.mid(qMax(0, lo - off), 7)));
+    }
+    else
+        t << QStringLiteral("no LCD SysEx over offsets %1-%2 yet").arg(lo).arg(hi - 1);
+    t << QStringLiteral("the read was %1 ms after the first click (no timestamps on the board's messages)")
+             .arg(msSinceFirstClick >= 0 ? QString::number(msSinceFirstClick) : QStringLiteral("?"));
+    for (const QString &line : t)
+        m_summary << QStringLiteral("%1 DIAGSK %2").arg(tag, line);
+}
+
 QString XBWalk_Test::stripLower(int strip) const
 {
     return QString::fromLatin1(m_lcd.mid(56 + strip * 7, 7)).trimmed();
@@ -2458,11 +2525,15 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     faderDump(QStringLiteral("SK1 AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
     faderDump(QStringLiteral("SK1 U3 320-340"), 2, 320, 340);
     QElapsedTimer sinceTurn;
+    const int sentBefore = int(m_xt->received().size());
+    QElapsedTimer sinceFirstClick;
+    sinceFirstClick.start();
     vpot(1, 3);
     sinceTurn.start();
     readBoard();
     const QString low2 = stripLower(1);
     const qint64 low2Ms = sinceTurn.elapsed();
+    sk2Diag(QStringLiteral("SK2 at the read"), 1, 1, sentBefore, sinceFirstClick.elapsed());
     const int col2 = stripColour(1);
     const QString f2 = footer();
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
@@ -2498,6 +2569,7 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     readBoard();
     const QString low3 = stripLower(1);
     const qint64 low3Ms = sinceTurn.elapsed();
+    sk2Diag(QStringLiteral("SK3 at the read"), 1, 1, -1, -1);
     shot(QStringLiteral("vpot2-turn"), QStringLiteral("V-Pot 2 turned 3 clicks"));
     check(QStringLiteral("for a moment the lower line shows Ti and a percentage"),
           QRegularExpression(QStringLiteral("^Ti \\d+%$")).match(low3).hasMatch() && low3Ms < BoardTransport::kVPotShowMs,
