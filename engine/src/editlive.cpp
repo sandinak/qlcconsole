@@ -975,7 +975,11 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             if (f->channelNumber(QLCChannel::Red, QLCChannel::MSB, 0) == QLCChannel::invalid())
                 return out;
             auto c = [&](int type, int head) {
-                return qMax(0, lookNow(fid, f->channelNumber(type, QLCChannel::MSB, head)));
+                const quint32 ch = f->channelNumber(type, QLCChannel::MSB, head);
+                const int now = qMax(0, lookNow(fid, ch));
+                const QLCChannel *qch = f->channel(ch);
+                return qch != nullptr && qch->group() == QLCChannel::Intensity
+                    ? int(qch->valueToLevel(uchar(qMin(now, 255)))) : now;
             };
             auto colourOf = [&](int head) {
                 return QLCPalette::colorToString(QColor(c(QLCChannel::Red, head), c(QLCChannel::Green, head),

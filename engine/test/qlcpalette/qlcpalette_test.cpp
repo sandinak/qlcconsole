@@ -193,6 +193,60 @@ void QLCPalette_Test::colorHelpers()
     QVERIFY(wauv.blue() == 0x22);
 }
 
+/* A dimmer and an emitter with a strobe over them, named only: a Dimmer or a
+   Colour look stays in the steady range at every level. */
+void QLCPalette_Test::aLevelNeverLandsInASharedStrobe()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Shared strobe");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("4ch");
+    const QLCChannel::PrimaryColour colours[] = { QLCChannel::NoColour, QLCChannel::Red,
+                                                  QLCChannel::Green, QLCChannel::Blue };
+    QLCFixtureHead head;
+    for (quint32 c = 0; c < 4; c++)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setGroup(QLCChannel::Intensity);
+        ch->setColour(colours[c]);
+        ch->addCapability(new QLCCapability(0, 4, "Blackout"));
+        ch->addCapability(new QLCCapability(5, 54, "On"));
+        ch->addCapability(new QLCCapability(55, 255, "Strobe slow-fast"));
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+        head.addChannel(c);
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    QLCPalette dimmer(QLCPalette::Dimmer);
+    for (int level = 0; level < 256; level++)
+    {
+        dimmer.setValue(level);
+        const QList<SceneValue> values = dimmer.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        QVERIFY(values.isEmpty() == false);
+        foreach (const SceneValue &sv, values)
+            QVERIFY2(sv.value <= 54 && (level > 0 || sv.value == 0),
+                     qPrintable(QString("level %1 gave %2").arg(level).arg(sv.value)));
+    }
+
+    QLCPalette red(QLCPalette::Color);
+    red.setValue(QString("#ff0000000000"));
+    bool lit = false;
+    foreach (const SceneValue &sv, red.valuesFromFixtures(&doc, QList<quint32>() << fx->id()))
+    {
+        QCOMPARE(int(sv.value), sv.channel == 1 ? 54 : 0);
+        lit = lit || sv.channel == 1;
+    }
+    QVERIFY(lit);
+}
+
 void QLCPalette_Test::load()
 {
     QBuffer buffer;
