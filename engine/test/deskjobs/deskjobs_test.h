@@ -89,6 +89,7 @@ private slots:
     void undoingAMoveKeepsLaterConsoleKeys();
     void neverForThisShowIsKeptByThisComputer();
     void reviewSaysEachBoardsJobs();
+    void reviewIssuesLeadToTheBoard();
 
 private:
     /** The iCON P1-M (its shipped profile) on universe 0, the X-Touch on 1 when @p both. */

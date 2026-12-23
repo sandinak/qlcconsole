@@ -87,6 +87,10 @@ public:
     static ControlSurfacesWindow *openControlMap(Doc *doc, QWidget *parent, const QString &key);
     /** As open(), with the board of @p universe picked on the Boards tab. */
     static ControlSurfacesWindow *openBoard(Doc *doc, QWidget *parent, quint32 universe);
+    /** As openBoard(), with the board this computer's desk knows as
+     *  @p identity, here or not (its console keys are on its page). False:
+     *  no such board is listed (the window opens all the same). */
+    static bool openBoardOf(Doc *doc, QWidget *parent, const QString &identity);
     /** As open(), with the game controller @p device of @p plugin (the
      *  first connected when empty) picked on the Boards tab and its test
      *  started. The window either way; its test is controllerTest(), null

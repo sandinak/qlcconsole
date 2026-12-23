@@ -86,7 +86,7 @@ public:
     explicit ControlSurfaceBoards(Doc *doc, QWidget *parent = nullptr);
 
     /** The tree's sections, in their order. */
-    enum Section { PluggedIn, NotSetUp, NotHere, Controllers, Sections };
+    enum Section { PluggedIn, NotSetUp, NotHere, KeptHere, Controllers, Sections };
     /** A section's title: "Plugged in", "Not set up"... */
     static QString sectionTitle(Section section);
 
@@ -107,7 +107,9 @@ public:
         bool declined = false;         ///< Never for This Board
         bool unknown = false;          ///< plugged in, no profile claims its name: Set Up asks which one it is
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
-        QString identity;              ///< a game controller's (ControllerJobs)
+        QString identity;              ///< a game controller's (ControllerJobs); a board's, as this computer's desk knows it
+        bool kept = false;             ///< not here nor in this show: listed for this computer's console keys on it
+        QStringList consoleKeys;       ///< this computer's console keys on it, one line each: "F1: Blackout"
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
         bool inShowOnly = false;       ///< listed for what the show has on it (no layout drawn for it)
         QString patch;                 ///< how it is patched, in words: "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
@@ -129,6 +131,20 @@ public:
     static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile);
     /** What this computer gives @p universe's board (its desk roles). */
     static QString computerJobsOf(Doc *doc, quint32 universe);
+    /** This computer's console keys on the board @p identity, one line each. */
+    static QStringList consoleKeysOf(Doc *doc, const QString &identity);
+    /** Pick the board this computer's desk knows as @p identity
+     *  (DeskRecord::jobBoards()); false when no row is it. */
+    bool selectIdentity(const QString &identity);
+    /** Take every console key of the board @p identity off this computer
+     *  (Forget This Board). The PIN where the desk is locked; false: not done. */
+    bool forgetBoard(const QString &identity);
+    /** Forget This Board… on @p row's page; null on a board that is here, or
+     *  that has no console keys on this computer. */
+    QPushButton *forgetButton(int row) const { return m_rows.at(row).forget; }
+    /** "Its console keys on this computer" on @p row's page; null where the
+     *  board's map shows them. */
+    QLabel *consoleKeysLabel(int row) const { return m_rows.at(row).consoleKeys; }
     /** The show's Control Map entries on @p universe: "Clip 1,1: Warm wash (Toggle)". */
     static QStringList mappedOf(Doc *doc, quint32 universe);
 
@@ -248,6 +264,8 @@ private:
         QLabel *mapped = nullptr;
         QLabel *patchLine = nullptr;
         QLabel *jobsLine = nullptr;
+        QLabel *consoleKeys = nullptr;
+        QPushButton *forget = nullptr;
         QLabel *shared = nullptr;
         QList<QPushButton *> unpatch;
         QPushButton *undoUnpatch = nullptr;
@@ -299,6 +317,7 @@ private:
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
+    QStringList m_keptIds;                  ///< the boards with console keys here when last read
 };
 
 /** @} */

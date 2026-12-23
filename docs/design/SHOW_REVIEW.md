@@ -460,6 +460,12 @@ reusable "Blackout" cue, or — new — an explicit *Song starts here* flag
 in song 5. Data: `ResolvedValue::fromCue`, `Origin`. Says: *"Spot 4's
 gobo from cue 12 (Ballad) is still in cue 31 (Finale) — 19 cues later,
 across 2 songs."* [cue 12, layer]
+*As built since 0.7 (2026-12-23):* one finding a cue and layer (it was one an
+attribute), and it depends on the show's **Songs** choice (`<ShowReview
+Songs="flow|clean">`, absent: worked out). *Each starts clean*: anything
+carried over a song's top. *Flow*: only a dimmer that isn't at 0 or an effect
+that played right through a whole song no cue touched it in. Worked out: 3
+song tops or more, fewer than half of them clean, is flow.
 
 **CUE-02 No block at the top of a song.** · W · cheap · v1 ✓
 Detects: the first cue of a song (as CUE-01) that tracks
@@ -467,6 +473,7 @@ Detects: the first cue of a song (as CUE-01) that tracks
 editing the end of song 2 changes the start of song 3. Says: *"Cue 20
 (top of Ballad) tracks 6 layers in from song 2. Make it a Block cue?"*
 [cue 20]
+Silent where the songs flow (CUE-01).
 
 **CUE-03 A cue that changes nothing.** · N · cheap · v1 ✓
 Detects: a played cue whose stage (`stageOf()`) is the same as the cue

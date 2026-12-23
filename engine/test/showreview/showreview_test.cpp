@@ -1579,6 +1579,144 @@ void ShowReview_Test::cue02()
     QVERIFY(quiet("CUE-02"));
 }
 
+namespace
+{
+/* Five songs of two cues, the wash and the special set in the first and never touched again. */
+struct FiveSongs { quint32 list = 0, layer = 0; QList<quint32> tops; };
+}
+
+/* His flowing show, 2026-12-23: looks track over the songs on purpose. The
+   show itself says so (most songs start with something carried over); there
+   only light left on through a whole song is listed, and CUE-02 not at all. */
+void ShowReview_Test::songsFlowOrStartClean()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    FiveSongs show;
+    show.list = st->addCueList(pid, "Main");
+    QList<quint32> seconds;
+    for (int song = 1; song <= 5; ++song)
+    {
+        show.tops << st->addCueNumbered(show.list, QString("%1.0.1").arg(song), QString("Song %1").arg(song));
+        seconds << st->addCueNumbered(show.list, QString("%1.0.2").arg(song), "Verse");
+    }
+    auto layerWith = [&](quint32 cue, FixtureGroup *g, const QStringList &keys) {
+        Target t;
+        t.groups = { g->id() };
+        const quint32 layer = st->addLayer(cue, t);
+        for (const QString &key : keys)
+        {
+            Look look;
+            look.key = key;
+            if (key == KeyColour)
+                look.palettes = { colour(Qt::red)->id() };
+            else
+                look.value = QStringLiteral("255");
+            if (!st->setLayerLook(cue, layer, look))
+                return quint32(0);
+        }
+        return layer;
+    };
+    // The wash is set again in every song's second cue: it carries over each top, and never for a whole song.
+    FixtureGroup *wash = group("Wash", { par("Par 1", 0) });
+    for (quint32 cue : seconds)
+        QVERIFY(layerWith(cue, wash, { KeyDimmer, KeyColour }) != 0);
+    sr->run();
+    QCOMPARE(sr->lastResult().songs.tops, 4);
+    QCOMPARE(sr->lastResult().songs.clean, 0);
+    QVERIFY(sr->lastResult().songs.flow);
+    QVERIFY(quiet("CUE-01"));
+    QVERIFY(quiet("CUE-02"));
+
+    // A special nobody touches again plays through song 2 and on: one line, whatever it holds.
+    FixtureGroup *special = group("Special", { par("Par 2", 10) });
+    QVERIFY(layerWith(show.tops.first(), special, { KeyDimmer, KeyColour }) != 0);
+    QVERIFY(fires("CUE-01"));
+    QCOMPARE(findings("CUE-01").count(), 1);
+    const ReviewFinding f = findings("CUE-01").first();
+    QVERIFY2(f.message.contains("Special") && f.message.contains("4 song"), qPrintable(f.message));
+    QVERIFY2(f.howToFix.contains("a whole song"), qPrintable(f.howToFix));
+    QVERIFY(quiet("CUE-02"));
+
+    // Told that each song starts clean: every carry-over, and every top that has one.
+    QSignalSpy modified(m_doc, &Doc::modified);
+    sr->setSongFlow(ShowReview::SongsStartClean);
+    QVERIFY(m_doc->isModified());
+    QVERIFY(fires("CUE-02"));
+    QCOMPARE(findings("CUE-02").count(), 4);
+    QCOMPARE(findings("CUE-01").count(), 5);        // the special, and the wash of songs 1 to 4
+
+    // Saved with the show; worked out again when nothing is said.
+    QBuffer buffer;
+    QVERIFY(buffer.open(QIODevice::ReadWrite));
+    QXmlStreamWriter writer(&buffer);
+    writer.writeStartElement("Root");
+    sr->saveXML(&writer);
+    writer.writeEndElement();
+    writer.writeEndDocument();
+    QVERIFY2(buffer.data().contains("Songs=\"clean\""), buffer.data().constData());
+    sr->setSongFlow(ShowReview::SongsFlow);
+    buffer.seek(0);
+    QXmlStreamReader reader(&buffer);
+    QVERIFY(reader.readNextStartElement() && reader.readNextStartElement());
+    sr->loadXML(reader);
+    QCOMPARE(sr->songFlow(), ShowReview::SongsStartClean);
+    sr->setSongFlow(ShowReview::WorkItOut);
+    QVERIFY(quiet("CUE-02"));
+
+    // Blocked tops: nothing carries over, so each song starts clean by itself.
+    for (int i = 1; i < show.tops.count(); ++i)
+        QVERIFY(st->setCueMode(show.tops.at(i), CueMode::Block));
+    sr->run();
+    QCOMPARE(sr->lastResult().songs.clean, 4);
+    QVERIFY(!sr->lastResult().songs.flow);
+}
+
+/* CUE-01 was one line an attribute until 2026-12-23: a show whose lines were
+   all marked Not a Problem stays quiet, one answered in part asks again. */
+void ShowReview_Test::anOldAcceptancePerAttributeStillCounts()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    const quint32 lid = st->addCueList(pid, "Main");
+    const quint32 c1 = st->addCueNumbered(lid, "1.0.1", "Ballad");
+    st->addCueNumbered(lid, "2.0.1", "Finale");
+    Target t;
+    t.groups = { group("Special", { par("Par 1", 0) })->id() };
+    const quint32 layer = st->addLayer(c1, t);
+    for (const QString &key : { QString(KeyDimmer), QString(KeyColour) })
+    {
+        Look look;
+        look.key = key;
+        if (key == KeyColour)
+            look.palettes = { colour(Qt::red)->id() };
+        else
+            look.value = QStringLiteral("255");
+        QVERIFY(st->setLayerLook(c1, layer, look));
+    }
+    QCOMPARE(findings("CUE-01").count(), 1);
+    const ReviewFinding now = findings("CUE-01").first();
+    QCOMPARE(now.formerly.count(), 2);
+    auto acceptOld = [&](int which) {
+        ReviewFinding old = now;
+        old.targets = now.formerly.at(which).first.split(',');
+        old.fingerprint = QByteArray::number(st->cueList(lid)->cues.last().id);
+        QCOMPARE(old.hash(), now.formerly.at(which).second);
+        QVERIFY(sr->accept(old, "The special stays", "Ava"));
+    };
+    acceptOld(0);
+    QVERIFY(findings("CUE-01").first().isOpen());
+    acceptOld(1);
+    QVERIFY(!findings("CUE-01").first().isOpen());
+    // Reopened: both old answers go.
+    QVERIFY(sr->reopen(findings("CUE-01").first()));
+    QVERIFY(sr->acceptances().isEmpty());
+}
+
 void ShowReview_Test::cue04()
 {
     Fixture *a = par("Par 1", 0);

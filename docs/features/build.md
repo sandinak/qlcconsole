@@ -40,7 +40,7 @@ The app guides, it never fences. While a busk look lights what the running
 cue lights, the footer's Overrides chip says **Busking over cue 2.5**, and
 clicking it offers **Park Cue List** (stop the list, keep the
 look). Show Review's **VC-13** warns before the show: which busk look, which
-cue, which fixtures; **Go There** opens the cue. Light different fixtures
+cue, which fixtures; a double-click opens the cue. Light different fixtures
 with the busk look, or park the list when you busk, and the warning is
 gone. Nothing is blocked either way.
 

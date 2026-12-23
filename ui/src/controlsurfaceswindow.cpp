@@ -112,7 +112,12 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
         m_panel->mapPage()->setVisible(drawn);
         if (!drawn)
         {
-            unmapped->setText(universe == UINT_MAX
+            const int row = m_boards->currentRow();
+            const bool kept = row >= 0 && row < m_boards->rowCount() && m_boards->board(row).kept;
+            unmapped->setText(kept
+                ? tr("Plug it in to see its map. If you no longer have it, Forget This Board takes its keys "
+                     "off this computer.")
+                : universe == UINT_MAX
                 ? tr("Not set up yet. Set Up gives this board the layout picked: its map, jobs and "
                      "options show here.")
                 : plugged ? tr("There is no drawing of this board yet. What its controls do is in Triggers and Jobs.")
@@ -252,6 +257,11 @@ ControlSurfacesWindow *ControlSurfacesWindow::openBoard(Doc *doc, QWidget *paren
     if (universe != UINT_MAX)
         w->boards()->selectUniverse(universe);
     return w;
+}
+
+bool ControlSurfacesWindow::openBoardOf(Doc *doc, QWidget *parent, const QString &identity)
+{
+    return open(doc, parent, BoardsTab)->boards()->selectIdentity(identity);
 }
 
 ControlSurfacesWindow *ControlSurfacesWindow::openController(Doc *doc, QWidget *parent,

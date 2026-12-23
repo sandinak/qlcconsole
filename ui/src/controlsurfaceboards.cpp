@@ -128,6 +128,7 @@ QString ControlSurfaceBoards::sectionTitle(Section section)
         case PluggedIn: return tr("Plugged in");
         case NotSetUp: return tr("Not set up");
         case NotHere: return tr("This show's boards, not plugged in here");
+        case KeptHere: return tr("This computer's boards, not plugged in");
         case Controllers: return tr("Game controllers");
         default: return QString();
     }
@@ -347,6 +348,44 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         b.state = (b.declined || d.network) ? tr("Not set up (by hand only)") : tr("Not set up");
         out << b;
     }
+    /* What this computer's desk calls each board, and its console keys on it;
+       then the boards it keeps keys for that are neither here nor in this
+       show (his P1-M, 2026-12-23: Show Review said "8 console jobs" and no
+       page had them). A spare port's are nobody's (X-Touch EXT). */
+    if (const DeskRecord *desk = doc->deskRecord())
+    {
+        QStringList listed;
+        for (Board &b : out)
+        {
+            if (b.universe != UINT_MAX && b.plugged)
+                b.identity = desk->identityOfUniverse(b.universe);
+            else
+                for (const QString &id : desk->jobBoards())
+                    if (desk->jobsOf(id).first().device == b.device && !listed.contains(id))
+                        b.identity = id;
+            if (b.identity.isEmpty())
+                continue;
+            listed << b.identity;
+            b.consoleKeys = consoleKeysOf(doc, b.identity);
+        }
+        for (const QString &id : desk->jobBoards())
+        {
+            if (listed.contains(id) || desk->isSparePort(id))
+                continue;
+            const DeskRecord::Job first = desk->jobsOf(id).first();
+            Board b;
+            b.kept = true;
+            b.plugged = false;
+            b.identity = id;
+            b.device = first.device.isEmpty() ? id : first.device;
+            b.plugin = first.plugin;
+            b.name = shortNameOf(iom->profileForDevice(b.device), b.device);
+            b.status = tr("Not plugged in, and not in this show");
+            b.state = tr("Not plugged in");
+            b.consoleKeys = consoleKeysOf(doc, id);
+            out << b;
+        }
+    }
     /* Game controllers (board Q417 A): each one connected, as the
        controller test finds them, then each one this computer keeps jobs
        for that is not here. */
@@ -459,7 +498,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
     }
     // Each in its section, in the sections' order (the tree's).
     for (Board &b : out)
-        b.section = b.pad ? Controllers : b.universe == UINT_MAX ? NotSetUp : !b.plugged ? NotHere : PluggedIn;
+        b.section = b.pad ? Controllers : b.kept ? KeptHere : b.universe == UINT_MAX ? NotSetUp : !b.plugged ? NotHere : PluggedIn;
     std::stable_sort(out.begin(), out.end(), [](const Board &a, const Board &b) { return a.section < b.section; });
 
     // What each board is patched as, what the show and this computer give it.
@@ -479,7 +518,8 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         }
         const QString plugin = b.plugin.isEmpty() ? tr("no plugin") : b.plugin;
         // One line: the profile is the Layout menu's.
-        b.patch = b.universe == UINT_MAX ? tr("%1 · %2 · no universe yet").arg(plugin, b.device)
+        b.patch = b.kept ? tr("not in this show")
+                : b.universe == UINT_MAX ? tr("%1 · %2 · no universe yet").arg(plugin, b.device)
                                          : tr("%1 · %2 · universe %3").arg(plugin, b.device).arg(b.universe + 1);
         if (b.profileMissing)
             b.status = tr("%1. Its profile, %2, is not on this computer: Patch It… gives it one that is.")
@@ -520,6 +560,51 @@ QString ControlSurfaceBoards::computerJobsOf(Doc *doc, quint32 universe)
         for (DeskRecord::Role r : desk->rolesOn(universe))
             out << DeskRecord::roleName(r);
     return out.join(QStringLiteral(", "));
+}
+
+QStringList ControlSurfaceBoards::consoleKeysOf(Doc *doc, const QString &identity)
+{
+    QStringList out;
+    if (const DeskRecord *desk = doc->deskRecord())
+        for (const DeskRecord::Job &j : desk->jobsOf(identity))
+            out << tr("%1: %2").arg(j.control, desk->jobName(j.job));
+    return out;
+}
+
+bool ControlSurfaceBoards::selectIdentity(const QString &identity)
+{
+    for (int i = 0; i < m_rows.size() && !identity.isEmpty(); ++i)
+        if (!m_rows.at(i).board.pad && m_rows.at(i).board.identity == identity)
+        {
+            setCurrentRow(i);
+            return true;
+        }
+    return false;
+}
+
+bool ControlSurfaceBoards::forgetBoard(const QString &identity)
+{
+    DeskRecord *desk = m_doc->deskRecord();
+    if (desk == nullptr || desk->jobsOf(identity).isEmpty())
+        return false;
+    // Q436: this computer's console keys ask for the show's PIN, as every desk change.
+    const bool wasLocked = desk->isLocked();
+    if (wasLocked)
+    {
+        if (!ShowSettingsDialog::askForPin(this, m_doc->operateSettings()->pinHash(),
+                                           tr("Enter the show's PIN to change this computer's console keys.")))
+            return false;
+        desk->setUnlocked(true);
+    }
+    QList<DeskRecord::Job> rest;
+    for (const DeskRecord::Job &j : desk->jobs())
+        if (j.identity != identity)
+            rest << j;
+    const bool done = desk->setJobs(rest);
+    if (wasLocked)
+        desk->relock();
+    refresh();
+    return done;
 }
 
 QStringList ControlSurfaceBoards::mappedOf(Doc *doc, quint32 universe)
@@ -638,6 +723,14 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
         connect(m_doc->ioPluginCache(), &IOPluginCache::pluginConfigurationChanged, this, queue);
     if (ControllerJobs *jobs = jobsOf(m_doc))
         connect(jobs, &ControllerJobs::jobsChanged, this, &ControlSurfaceBoards::refreshJobs);
+    /* A board kept only for its console keys comes and goes with them. Any
+       other change of the desk is the picked board's map's to show: reading
+       the rows again would set the map up anew under a click. */
+    if (DeskRecord *desk = m_doc->deskRecord())
+        connect(desk, &DeskRecord::changed, this, [this, queue]() {
+            if (m_doc->deskRecord()->jobBoards() != m_keptIds)
+                queue();
+        });
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
     {
         connect(ss, &SurfaceSetup::dawWarningChanged, this, queue);
@@ -920,6 +1013,7 @@ void ControlSurfaceBoards::refresh()
     }
     m_rows.clear();
     const QList<Board> boards = boardsOf(m_doc);
+    m_keptIds = m_doc->deskRecord() != nullptr ? m_doc->deskRecord()->jobBoards() : QStringList();
     m_empty->setVisible(boards.isEmpty());
     m_body->setVisible(!boards.isEmpty());
     int pick = 0;
@@ -997,6 +1091,33 @@ void ControlSurfaceBoards::refresh()
         buttons->addWidget(r.setUp);
         buttons->addWidget(r.remove);
         buttons->addWidget(r.never);
+        if (b.kept)
+        {
+            // Nothing of it is here: only its keys, to keep or to forget.
+            for (QWidget *w : { static_cast<QWidget *>(layoutWord), static_cast<QWidget *>(r.layout),
+                                static_cast<QWidget *>(r.setUp), static_cast<QWidget *>(r.remove),
+                                static_cast<QWidget *>(r.never) })
+                w->hide();
+        }
+        if (!b.plugged && !b.consoleKeys.isEmpty())
+        {
+            r.forget = new QPushButton(tr("Forget This Board…"), r.page);
+            r.forget->setObjectName(QStringLiteral("controlSurfaceBoardForget"));
+            r.forget->setToolTip(tr("Take its console keys off this computer. Set up again, it gets its usual ones."));
+            buttons->addWidget(r.forget);
+            const QString id = b.identity, name = b.name;
+            const int keys = int(b.consoleKeys.size());
+            connect(r.forget, &QPushButton::clicked, this, [this, id, name, keys]() {
+                QMessageBox *box = new QMessageBox(QMessageBox::Question, tr("Forget This Board"),
+                    tr("Take %1's %2 console keys off this computer? The show is not changed.").arg(name).arg(keys),
+                    QMessageBox::Cancel, this);
+                box->setObjectName(QStringLiteral("controlSurfaceForgetBoard"));
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                QPushButton *yes = box->addButton(tr("Forget It"), QMessageBox::DestructiveRole);
+                connect(yes, &QPushButton::clicked, this, [this, id]() { forgetBoard(id); });
+                box->open();
+            });
+        }
         // Not here, or its profile not on this computer: where its patch is fixed. The only Patch It….
         if (b.universe != UINT_MAX && (!b.plugged || b.profileMissing))
         {
@@ -1112,6 +1233,20 @@ void ControlSurfaceBoards::refresh()
             undoRow->addWidget(r.undoUnpatch);
             grid->addLayout(undoRow, 6, 0, 1, 2);
         }
+        // Not here, so no map of it shows them: this computer's console keys, in words.
+        if (!b.plugged && !b.consoleKeys.isEmpty())
+        {
+            QStringList lines { tr("<b>Its console keys on this computer:</b>") };
+            for (const QString &key : b.consoleKeys)
+                lines << QStringLiteral("&nbsp;&nbsp;") + key.toHtmlEscaped();
+            lines << tr("They work again, in every show, when it is plugged in.");
+            r.consoleKeys = new QLabel(lines.join(QStringLiteral("<br>")), r.page);
+            r.consoleKeys->setObjectName(QStringLiteral("controlSurfaceBoardConsoleKeys"));
+            r.consoleKeys->setTextFormat(Qt::RichText);
+            r.consoleKeys->setWordWrap(true);
+            r.consoleKeys->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            grid->addWidget(r.consoleKeys, 8, 0, 1, 2);
+        }
         /* No map drawn of it (not connected, or no layout for it): what
            the show maps on it, in words. */
         if (b.universe != UINT_MAX && (!b.plugged || b.inShowOnly) && !b.mapped.isEmpty())
@@ -1130,7 +1265,7 @@ void ControlSurfaceBoards::refresh()
             r.mapped->setTextInteractionFlags(Qt::TextSelectableByMouse);
             grid->addWidget(r.mapped, 7, 0, 1, 2);
         }
-        grid->setRowStretch(8, 1);      // its lines at the top, never spread down the page
+        grid->setRowStretch(9, 1);      // its lines at the top, never spread down the page
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
         connect(r.never, &QPushButton::clicked, this, [this, i]() { neverRow(i); });

@@ -20,6 +20,7 @@
 #include <QtTest>
 #include <QScopeGuard>
 #include <functional>
+#include <QComboBox>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QLabel>
@@ -211,18 +212,16 @@ void ShowReviewPanel_Test::aZeroLensDefinitionIsOneNote()
     QTreeWidgetItemIterator it(panel.tree());
     while (*it)
     {
-        if ((*it)->text(0) == "FIX-18" && (*it)->text(1).startsWith("Cheapo"))
+        if ((*it)->text(1).startsWith("Cheapo Mini Spot 10W: no beam"))
+        {
             ++rows;
+            row = *it;
+        }
         ++it;
     }
     QCOMPARE(rows, 1);
-    row = rowOf(panel.tree(), "FIX-18");
-    QVERIFY(row != nullptr);
-    QTreeWidgetItemIterator it2(panel.tree());
-    while (*it2 && !((*it2)->text(0) == "FIX-18" && (*it2)->text(1).startsWith("Cheapo")))
-        ++it2;
-    row = *it2;
-    QVERIFY(row != nullptr);
+    QVERIFY(row->parent() != nullptr);
+    QVERIFY2(row->parent()->text(0).startsWith("FIX-18"), qPrintable(row->parent()->text(0)));
     QVERIFY2(row->text(1).contains("Cheapo Mini Spot 10W: no beam angle and no pan/tilt range"),
              qPrintable(row->text(1)));
 
@@ -293,15 +292,13 @@ void ShowReviewPanel_Test::howToFixShownUnderTheFinding()
     QVERIFY(row != nullptr);
     QVERIFY2(row->text(1).contains("How to fix:"), qPrintable(row->text(1)));
     QVERIFY(row->text(1).contains("free address"));
-    // The fix is on the row: a button labelled by its kind.
-    QPushButton *b = panel.rowButton(panel.selectedFindings().isEmpty()
-                                         ? m_doc->showReview()->lastResult().findings.first().key() : QString());
-    Q_UNUSED(b);
+    // A button only where one click fixes it: anywhere else a double-click on the row goes there.
     QWidget *w = panel.tree()->itemWidget(row, 2);
     QVERIFY(w != nullptr);
     QCOMPARE(qobject_cast<QPushButton *>(w)->text(), QStringLiteral("Fix"));
     QTreeWidgetItem *dup = rowOf(panel.tree(), "FIX-14");
-    QCOMPARE(qobject_cast<QPushButton *>(panel.tree()->itemWidget(dup, 2))->text(), QStringLiteral("Go There"));
+    QVERIFY(dup != nullptr);
+    QVERIFY(panel.tree()->itemWidget(dup, 2) == nullptr);
 }
 
 /* PAT-01: the later fixture moves to the first free fit; one undo step. */
@@ -455,11 +452,18 @@ void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()
     panel.recheck();
     QTreeWidgetItem *row = rowOf(panel.tree(), "PAT-03");
     QVERIFY(row != nullptr);
-    QPushButton *b = qobject_cast<QPushButton *>(panel.tree()->itemWidget(row, 2));
-    QVERIFY(b != nullptr);
-    QCOMPARE(b->text(), QStringLiteral("Go There"));
-    b->click();
-    QTRY_VERIFY(!jumped.isEmpty());                 // the row was selected, then its jump ran
+    QVERIFY(panel.tree()->itemWidget(row, 2) == nullptr);       // no Go There button: the row is one
+    QVERIFY(panel.selectCheck("PAT-03"));
+    emit panel.tree()->itemDoubleClicked(row, 1);
+    QVERIFY(!jumped.isEmpty());
+    // The keyboard's way: Return on the row.
+    jumped.clear();
+    panel.show();
+    panel.activateWindow();
+    panel.tree()->setFocus();
+    QVERIFY(QTest::qWaitForWindowActive(&panel));
+    QTest::keyClick(panel.tree(), Qt::Key_Return);
+    QTRY_VERIFY(!jumped.isEmpty());
     QCOMPARE(panel.selectedFindings().count(), 1);
     QCOMPARE(panel.selectedFindings().first().check, QStringLiteral("PAT-03"));
     // The right-click menu: the fix, How to Fix, Copy, and the answers.
@@ -855,31 +859,131 @@ void ShowReviewPanel_Test::thisComputerSection()
     };
     ShowReviewPanel panel(m_doc);
     m_doc->showReview()->run();
-    QTreeWidgetItem *s = section(panel.tree());
-    QVERIFY(s != nullptr);
-    QCOMPARE(s->text(0), QString("This computer"));
-    QCOMPARE(s->childCount(), 1);
-    QVERIFY(s->child(0)->text(1).startsWith("No desk learned on this computer"));
-    QVERIFY(!(s->flags() & Qt::ItemIsSelectable));
+    // Nothing to do about this computer: no section at all (his ask 2026-12-23).
+    QVERIFY(section(panel.tree()) == nullptr);
 
-    // A desk whose device is not plugged in here: each role, and what to look at.
+    // A STOP whose board is not in the show, and a board's console key: a row each, with what to do.
+    DeskRecord *desk = m_doc->deskRecord();
     DeskRecord::Binding b;
     b.identity = "midi:APC MINI";
     b.device = "APC MINI";
     b.plugin = "MIDI";
     b.channel = 200;
     b.control = "Note 72";
-    QVERIFY(m_doc->deskRecord()->setBinding(DeskRecord::Stop, b));
-    s = section(panel.tree());
+    QVERIFY(desk->setBinding(DeskRecord::Stop, b));
+    DeskRecord::Job j;
+    j.identity = "midi:iCON P1-M V1.08";
+    j.device = "iCON P1-M V1.08";
+    j.plugin = "MIDI";
+    j.channel = 300;
+    j.control = "F1";
+    j.job = "blackout";
+    QVERIFY(desk->setJobs({ j }));
+    m_doc->showReview()->run();
+    QTreeWidgetItem *s = section(panel.tree());
     QVERIFY(s != nullptr);
-    QCOMPARE(s->text(0), QString("This computer (look at it)"));
-    QCOMPARE(s->childCount(), 4);
-    QCOMPARE(s->child(0)->text(1), QString("STOP: APC MINI is not connected"));
-    QVERIFY(s->child(1)->text(1).startsWith("Grand Master: not set"));
-    QVERIFY(!(s->child(0)->flags() & Qt::ItemIsSelectable));
-    // The show's own findings are still there beside it.
-    QVERIFY(topCount(panel.tree(), "Blocker") >= 1 || topCount(panel.tree(), "Must fix") >= 1
-            || panel.tree()->topLevelItemCount() >= 2);
+    QCOMPARE(s->text(0), QString("This computer (2)"));
+    QCOMPARE(s->childCount(), 2);
+    QVERIFY(!(s->flags() & Qt::ItemIsSelectable));
+    QVERIFY2(s->child(0)->text(1).startsWith("STOP does nothing: APC MINI is not connected"),
+             qPrintable(s->child(0)->text(1)));
+    QVERIFY(s->child(0)->text(1).contains("How to fix:"));
+    QVERIFY2(s->child(1)->text(1).startsWith("iCON P1-M V1.08 is not plugged in: its 1 console key"),
+             qPrintable(s->child(1)->text(1)));
+    // Each goes to its place: the desk's roles, and that board's own page.
+    QList<QPair<QString, QVariantList>> went;
+    ShowReviewPanel::setJumper([&went](QWidget *, const QString &jump, const QVariantList &data) {
+        went << qMakePair(jump, data);
+        return true;
+    });
+    auto unjump = qScopeGuard([]() { ShowReviewPanel::setJumper(ShowReviewPanel::Jumper()); });
+    for (int i = 0; i < 2; ++i)
+    {
+        panel.tree()->clearSelection();
+        panel.tree()->setCurrentItem(s->child(i));
+        QVERIFY(panel.fixButton()->isEnabled());
+        QVERIFY(!panel.acceptButton()->isEnabled());        // this computer's, never the show's to answer
+        emit panel.tree()->itemDoubleClicked(s->child(i), 1);
+    }
+    QCOMPARE(went.count(), 2);
+    QCOMPARE(went.at(0).first, QString("deskroles"));
+    QCOMPARE(went.at(1).first, QString("board"));
+    QCOMPARE(went.at(1).second, QVariantList() << QString("midi:iCON P1-M V1.08"));
+}
+
+/* "We might want to collect similar issues under the same heading by cue"
+   (2026-12-23): a check with several rows is named once, with how to fix it
+   once; a cue with several of them is named once too. And the Songs choice. */
+void ShowReviewPanel_Test::alikeRowsShareAHeadingByCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, ShowTree::Numbering::ShowPartIteration));
+    const quint32 list = st->addCueList(pid, "Main");
+    const quint32 first = st->addCueNumbered(list, "1.0.1", "Opening");
+    for (int song = 2; song <= 5; ++song)
+        st->addCueNumbered(list, QString("%1.0.1").arg(song), QString("Song %1").arg(song));
+    for (const char *name : { "Special SL", "Special SR" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        QVERIFY(m_doc->addFixtureGroup(g));
+        QVERIFY(g->assignFixture(dimmer(m_doc, name, 50 + 10 * g->id())->id()));
+        ShowTree::Target t;
+        t.groups = { g->id() };
+        const quint32 layer = st->addLayer(first, t);
+        ShowTree::Look look;
+        look.key = ShowTree::KeyDimmer;
+        look.value = "255";
+        QVERIFY(st->setLayerLook(first, layer, look));
+    }
+    ShowReviewPanel panel(m_doc);
+    panel.setSearch("CUE-0");
+    panel.recheck();
+
+    // Two lights left on from one cue: the check, the cue, then a row each that doesn't name them again.
+    QVERIFY(panel.selectCheck("CUE-01"));
+    QTreeWidgetItem *row = panel.tree()->currentItem();
+    QTreeWidgetItem *cue = row->parent();
+    QVERIFY(cue != nullptr && cue->parent() != nullptr);
+    QTreeWidgetItem *check = cue->parent();
+    QVERIFY2(check->text(0).startsWith(QString::fromUtf8("CUE-01 · ")) && check->text(0).contains("(2)"),
+             qPrintable(check->text(0)));
+    QCOMPARE(check->text(0).count("How to fix:"), 1);
+    QVERIFY2(cue->text(0).contains("1.0.1") && cue->text(0).contains("Opening"), qPrintable(cue->text(0)));
+    QCOMPARE(cue->childCount(), 2);
+    for (int i = 0; i < 2; ++i)
+    {
+        const QString text = cue->child(i)->text(1);
+        QVERIFY2(text.startsWith("Special S") && !text.contains("1.0.1") && !text.contains("How to fix"), qPrintable(text));
+    }
+    // The heading picks all of its rows: one note answers for them.
+    panel.tree()->setCurrentItem(check);
+    QCOMPARE(panel.selectedFindings().count(), 2);
+    QVERIFY(panel.acceptButton()->isEnabled());
+    // A double-click on the cue goes to it, one on the check folds it, and it stays folded.
+    QList<QVariantList> went;
+    ShowReviewPanel::setJumper([&went](QWidget *, const QString &jump, const QVariantList &data) {
+        if (jump == QLatin1String("cue"))
+            went << data;
+        return true;
+    });
+    panel.tree()->setCurrentItem(cue);
+    emit panel.tree()->itemDoubleClicked(cue, 0);
+    ShowReviewPanel::setJumper(ShowReviewPanel::Jumper());
+    QCOMPARE(went, QList<QVariantList>() << (QVariantList() << first));
+
+    // Every song carries them on, so the show reads as one that flows, and says so.
+    QVERIFY(panel.songsBox() != nullptr);
+    QCOMPARE(panel.songsBox()->currentData().toInt(), int(ShowReview::WorkItOut));
+    QVERIFY2(panel.songsBox()->currentText().startsWith("Flow into each other"), qPrintable(panel.songsBox()->currentText()));
+    QVERIFY(!panel.selectCheck("CUE-02"));
+    // Told that each song starts clean: the tops are asked for, at once.
+    const int clean = panel.songsBox()->findData(int(ShowReview::SongsStartClean));
+    panel.songsBox()->setCurrentIndex(clean);
+    emit panel.songsBox()->activated(clean);
+    QCOMPARE(m_doc->showReview()->songFlow(), ShowReview::SongsStartClean);
+    QVERIFY(panel.selectCheck("CUE-02"));
 }
 
 QTEST_MAIN(ShowReviewPanel_Test)
@@ -1246,7 +1350,7 @@ void ShowReviewPanel_Test::aKindIsOneWarningWithItsLightsInside()
 }
 
 /* The panel with a show that has findings of every kind (QLC_SHOT_DIR, set
-   by check-all --shots): the how-to line, the Fix / Go There buttons and the
+   by check-all --shots): the how-to line, the Fix buttons and the
    right-click menu, at three sizes. */
 void ShowReviewPanel_Test::fixShots()
 {

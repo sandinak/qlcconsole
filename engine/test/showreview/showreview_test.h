@@ -92,6 +92,8 @@ private slots:
     void pal05();
     void cue01();
     void cue02();
+    void songsFlowOrStartClean();
+    void anOldAcceptancePerAttributeStillCounts();
     void cue04();
     void cue05();
     void cue06();

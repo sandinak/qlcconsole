@@ -44,6 +44,7 @@
 
 #define KXMLAccepted    QStringLiteral("Accepted")
 #define KXMLOff         QStringLiteral("Off")
+#define KXMLSongs       QStringLiteral("Songs")
 #define KXMLCheck       QStringLiteral("Check")
 #define KXMLTarget      QStringLiteral("Target")
 #define KXMLHash        QStringLiteral("Hash")
@@ -51,6 +52,10 @@
 #define KXMLWhen        QStringLiteral("When")
 
 static const char *kNameKey = "showreview/name";
+/* <ShowReview Songs="...">: ShowReview::songFlow(); not written for "work it
+   out". An earlier build keeps the attribute as it found it. */
+static const QString kSongsFlow = QStringLiteral("flow");
+static const QString kSongsClean = QStringLiteral("clean");
 
 /****************************************************************************
  * ReviewFinding
@@ -194,6 +199,7 @@ ShowReview::Result ShowReview::run(const Options &options)
        Lighting Studio shows now. BLK-01 reads each blocking itself. */
     BlockingScope blocking(MonitorProperties::defaultBlocking());
     ReviewContext ctx(m_doc, options);
+    r.songs = ctx.songs();
     for (const Check &c : catalog())
     {
         if (!wanted(options.checks, c.id))
@@ -260,6 +266,25 @@ void ShowReview::applyAcceptance(ReviewFinding &finding) const
         finding.acceptedNote = a.note;
         return;
     }
+    // Accepted piece by piece by an earlier build: every piece, unchanged.
+    const Acceptance *first = nullptr;
+    for (const QPair<QString, QString> &was : finding.formerly)
+    {
+        const Acceptance *found = nullptr;
+        for (const Acceptance &a : m_accepted)
+            if (a.check == finding.check && a.targets == was.first && a.hash == was.second)
+                found = &a;
+        if (found == nullptr)
+            return;
+        if (first == nullptr)
+            first = found;
+    }
+    if (first == nullptr)
+        return;
+    finding.state = ReviewFinding::Accepted;
+    finding.acceptedBy = first->by;
+    finding.acceptedWhen = first->when;
+    finding.acceptedNote = first->note;
 }
 
 void ShowReview::changed()
@@ -325,17 +350,24 @@ bool ShowReview::reopen(const ReviewFinding &finding)
 {
     QStringList t = finding.targets;
     std::sort(t.begin(), t.end());
-    const QString targets = t.join(QLatin1Char(','));
-    for (int i = 0; i < m_accepted.count(); ++i)
-    {
-        if (m_accepted.at(i).check == finding.check && m_accepted.at(i).targets == targets)
-        {
-            m_accepted.removeAt(i);
-            changed();
-            return true;
-        }
-    }
-    return false;
+    QStringList keys { t.join(QLatin1Char(',')) };
+    for (const QPair<QString, QString> &was : finding.formerly)
+        keys << was.first;
+    const qsizetype gone = m_accepted.removeIf([&](const Acceptance &a) {
+        return a.check == finding.check && keys.contains(a.targets);
+    });
+    if (gone > 0)
+        changed();
+    return gone > 0;
+}
+
+void ShowReview::setSongFlow(SongFlow flow)
+{
+    if (flow == m_songFlow)
+        return;
+    m_songFlow = flow;
+    if (m_doc != nullptr)
+        m_doc->setModified();
 }
 
 bool ShowReview::turnOff(const QString &checkId, const QString &note, const QString &by)
@@ -404,6 +436,7 @@ void ShowReview::reset()
     m_accepted.clear();
     m_off.clear();
     m_unknown.clear();
+    m_songFlow = WorkItOut;
     m_last = Result();
     emit reviewed();
 }
@@ -490,10 +523,12 @@ void ShowReview::saveXML(QXmlStreamWriter *doc) const
             keep << &a;
     }
     // Nothing accepted: nothing written, so the file is what it was.
-    if (keep.isEmpty() && m_off.isEmpty() && m_unknown.isEmpty())
+    if (keep.isEmpty() && m_off.isEmpty() && m_unknown.isEmpty() && m_songFlow == WorkItOut)
         return;
 
     doc->writeStartElement(KXMLQLCShowReview);
+    if (m_songFlow != WorkItOut)
+        doc->writeAttribute(KXMLSongs, m_songFlow == SongsFlow ? kSongsFlow : kSongsClean);
     for (const QXmlStreamAttribute &u : m_unknown)
         doc->writeAttribute(u.qualifiedName().toString(), u.value().toString());
     for (const Acceptance *a : keep)
@@ -525,7 +560,17 @@ void ShowReview::loadXML(QXmlStreamReader &root)
 {
     m_accepted.clear();
     m_off.clear();
-    m_unknown = root.attributes();
+    m_unknown.clear();
+    m_songFlow = WorkItOut;
+    for (const QXmlStreamAttribute &at : root.attributes())
+    {
+        if (at.name() == KXMLSongs && at.value() == kSongsFlow)
+            m_songFlow = SongsFlow;
+        else if (at.name() == KXMLSongs && at.value() == kSongsClean)
+            m_songFlow = SongsStartClean;
+        else
+            m_unknown.append(at);
+    }
     while (root.readNextStartElement())
     {
         const QXmlStreamAttributes attrs = root.attributes();

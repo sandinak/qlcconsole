@@ -4214,6 +4214,10 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     QVERIFY(boards.removeButton(1)->isEnabled());
     boards.removeButton(1)->click();
     QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
+    // Out of the show; the console keys it got here are still this computer's, so it is listed for them.
+    QTRY_COMPARE(boards.board(1).section, ControlSurfaceBoards::KeptHere);
+    QCOMPARE(boards.rowCount(), 2);
+    QVERIFY(boards.forgetBoard(boards.board(1).identity));
     QTRY_COMPARE(boards.rowCount(), 1);
     m_stub->m_hasFeedback = false;
 }
@@ -4523,6 +4527,69 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
             QVERIFY(w->grab().save(QStringLiteral("%1/boards-configured-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
         }
     }
+}
+
+/* His iCON, 2026-12-23: Show Review said it had console keys and no page
+   showed it, because it was neither plugged in nor in the show. Its row is
+   there with its keys in words, Show Review's double-click opens it, and
+   Forget This Board takes the keys off. */
+void SurfaceMap_Test::aBoardKeptForItsConsoleKeysHasItsPage()
+{
+    m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
+    DeskRecord *desk = m_doc->deskRecord();
+    const QString icon = QStringLiteral("midi:iCON P1-M V1.08"), ext = QStringLiteral("midi:X-Touch EXT");
+    QList<DeskRecord::Job> jobs;
+    auto keep = [&jobs](const QString &id, const QString &device, quint32 channel, const QString &key, const QString &job) {
+        DeskRecord::Job j;
+        j.identity = id;
+        j.device = device;
+        j.plugin = QStringLiteral("MIDI");
+        j.channel = channel;
+        j.control = key;
+        j.job = job;
+        jobs << j;
+    };
+    keep(icon, QStringLiteral("iCON P1-M V1.08"), 300, QStringLiteral("F1"), QStringLiteral("blackout"));
+    keep(icon, QStringLiteral("iCON P1-M V1.08"), 301, QStringLiteral("F2"), QStringLiteral("blind"));
+    keep(ext, QStringLiteral("X-Touch EXT"), 300, QStringLiteral("F1"), QStringLiteral("blackout"));
+    QVERIFY(desk->setJobs(jobs));
+
+    QVERIFY(ControlSurfacesWindow::openBoardOf(m_doc, nullptr, icon));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    const int row = boards->currentRow();
+    QVERIFY(row >= 0);
+    QCOMPARE(boards->board(row).identity, icon);
+    QCOMPARE(boards->board(row).section, ControlSurfaceBoards::KeptHere);
+    QCOMPARE(boards->statusLabel(row)->text(), QStringLiteral("Not plugged in, and not in this show"));
+    QVERIFY(boards->consoleKeysLabel(row) != nullptr);
+    QVERIFY2(boards->consoleKeysLabel(row)->text().contains(QStringLiteral("F1: Blackout")),
+             qPrintable(boards->consoleKeysLabel(row)->text()));
+    QVERIFY(boards->consoleKeysLabel(row)->text().contains(QStringLiteral("F2: ")));
+    // The X-Touch's MIDI sockets are no board: not listed, whatever is kept on them.
+    for (int i = 0; i < boards->rowCount(); ++i)
+        QVERIFY(boards->board(i).identity != ext);
+    QVERIFY(!ControlSurfacesWindow::openBoardOf(m_doc, nullptr, ext));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        w->resize(980, 520);
+        QTest::qWait(100);
+        QVERIFY(w->grab().save(QStringLiteral("%1/boards-kept.png").arg(dir)));
+    }
+    // Forgotten: its keys leave this computer, its row goes; nobody else's keys do.
+    QVERIFY(boards->selectIdentity(icon));
+    QVERIFY(boards->forgetButton(boards->currentRow()) != nullptr);
+    QVERIFY(boards->forgetBoard(icon));
+    QVERIFY(desk->jobsOf(icon).isEmpty());
+    QCOMPARE(desk->jobsOf(ext).size(), 1);
+    QVERIFY(!boards->selectIdentity(icon));
 }
 
 namespace

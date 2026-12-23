@@ -105,7 +105,7 @@ static void ven01(ReviewContext &ctx, QList<ReviewFinding> &out)
         out << ReviewContext::make(QStringLiteral("VEN-01"), ReviewFinding::Warning,
             tr("Focus call '%1' %2: Venue focus has nothing to do for it.")
                 .arg(FocusCalls::displayName(doc, call), problems.join(tr(" and "))),
-            { callKey(i) }, problems.join(QLatin1Char('|')).toUtf8(), QStringLiteral("fixtures"));
+            { callKey(i) }, problems.join(QLatin1Char('|')).toUtf8(), QStringLiteral("focuscalls"));
     }
 }
 
@@ -198,7 +198,7 @@ static void ven09(ReviewContext &ctx, QList<ReviewFinding> &out)
         out << ReviewContext::make(QStringLiteral("VEN-09"), ReviewFinding::Warning,
             tr("The venue file '%1' beside the show can't be read (%2): the venues' corrections aren't applied.")
                 .arg(file, why),
-            { QStringLiteral("file:") + file }, "unreadable", QStringLiteral("fixtures"));
+            { QStringLiteral("file:") + file }, "unreadable", QStringLiteral("venue"));
         return;
     }
     // Missing: matters when the show has venues in memory, or lays its
@@ -220,7 +220,7 @@ static void ven09(ReviewContext &ctx, QList<ReviewFinding> &out)
         tr("The show uses %1, but its venue file '%2' isn't beside it.")
             .arg(applied.isEmpty() ? uses.join(tr(" and ")) : tr("venue '%1'").arg(applied), file),
         { QStringLiteral("file:") + file }, "missing:" + uses.join(QLatin1Char(',')).toUtf8(),
-        QStringLiteral("fixtures"));
+        QStringLiteral("venue"));
 }
 
 static void ven10(ReviewContext &ctx, QList<ReviewFinding> &out)
@@ -243,14 +243,14 @@ static void ven10(ReviewContext &ctx, QList<ReviewFinding> &out)
         out << ReviewContext::make(QStringLiteral("VEN-10"), ReviewFinding::Warning,
             tr("The practice venue '%1' is still applied: the lights are scrambled on purpose. "
                "End the practice before the show.").arg(active),
-            { venueKey(active) }, "applied:" + active.toUtf8(), QStringLiteral("fixtures"));
+            { venueKey(active) }, "applied:" + active.toUtf8(), QStringLiteral("venue"));
         return;
     }
     if (!practices.isEmpty() && !real)
         out << ReviewContext::make(QStringLiteral("VEN-10"), ReviewFinding::Note,
             trn("The show has %n practice venue(s) and no real venue.", practices.count()),
             { venueKey(practices.first()) }, practices.join(QLatin1Char('|')).toUtf8(),
-            QStringLiteral("fixtures"));
+            QStringLiteral("venue"));
 }
 
 /****************************************************************************
@@ -305,7 +305,8 @@ static void ven11(ReviewContext &ctx, QList<ReviewFinding> &out)
                      "the venue page, or add lights to them by hand.")
                       .arg(cue->name, empty.join(QStringLiteral(", ")), venue)),
             { venue.isEmpty() ? QStringLiteral("roles") : venueKey(venue) },
-            (venue + QLatin1Char('|') + cue->name).toUtf8(), QStringLiteral("fixtures"));
+            (venue + QLatin1Char('|') + cue->name).toUtf8(),
+            venue.isEmpty() ? QStringLiteral("fixtures") : QStringLiteral("venue"));
     }
 }
 

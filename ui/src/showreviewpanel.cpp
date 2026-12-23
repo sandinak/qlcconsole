@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QHeaderView>
+#include <QShortcut>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QLabel>
@@ -67,7 +68,11 @@ namespace
         IndexRole = Qt::UserRole,   ///< the finding's index in m_findings (-1: none)
         FooterKeyRole,              ///< a footer row: its ShowStatus key
         FooterDataRole,             ///< and its items' data
-        ThisComputerRole            ///< the "This computer" section (this computer's desk)
+        CheckRole,                  ///< a row's check id (a row under a heading doesn't repeat it)
+        ThisComputerRole,           ///< the "This computer" section, and its rows (this computer's desk)
+        JumpRole,                   ///< a "This computer" row: where it goes (its ids in FooterDataRole)
+        HeadingRole,                ///< a heading over rows alike: which, to keep it folded
+        CueRole                     ///< a cue's heading: the cue, where a double-click goes
     };
 }
 
@@ -88,8 +93,19 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
         QStyleOptionViewItem o(option);
+        // No height: Qt takes it as no width.
         if (index.column() == 1)
-            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);     // no height: Qt takes it as no width
+        {
+            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);
+        }
+        else if (index.column() == 0 && m_tree->isFirstColumnSpanned(index.row(), index.parent()))
+        {
+            // A heading has the whole width, less where it is indented to.
+            int depth = 1;
+            for (QModelIndex p = index.parent(); p.isValid(); p = p.parent())
+                ++depth;
+            o.rect = QRect(0, 0, m_tree->viewport()->width() - depth * m_tree->indentation(), 10000);
+        }
         return QStyledItemDelegate::sizeHint(o, index);
     }
 
@@ -139,6 +155,38 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     m_search->setClearButtonEnabled(true);
     filters->addWidget(m_search, 1);
     lay->addLayout(filters);
+    /* How the songs run (his ask 2026-12-23): what a look carried from one
+       song into the next means. Only for a show with songs to ask it of. */
+    m_songsRow = new QWidget(this);
+    m_songsRow->setObjectName(QStringLiteral("showReviewSongsRow"));
+    QHBoxLayout *songs = new QHBoxLayout(m_songsRow);
+    songs->setContentsMargins(0, 0, 0, 0);
+    QLabel *songsWord = new QLabel(tr("Songs:"), m_songsRow);
+    m_songs = new QComboBox(m_songsRow);
+    m_songs->setObjectName(QStringLiteral("showReviewSongs"));
+    m_songs->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_songs->addItem(QString(), int(ShowReview::WorkItOut));        // named in rebuild(): what it worked out
+    m_songs->addItem(tr("Flow into each other"), int(ShowReview::SongsFlow));
+    m_songs->addItem(tr("Each starts clean"), int(ShowReview::SongsStartClean));
+    m_songs->setToolTip(tr("Saved with the show.\n"
+                           "Flow into each other: looks carry on from song to song, as in a show that never "
+                           "stops. Only a light or an effect that played right through a whole song nobody "
+                           "changed it in is listed.\n"
+                           "Each starts clean: hard cuts, as in a band's set. Every look carried into the next "
+                           "song is listed."));
+    songsWord->setBuddy(m_songs);
+    m_songsWhy = new QLabel(m_songsRow);
+    m_songsWhy->setObjectName(QStringLiteral("showReviewSongsWhy"));
+    songs->addWidget(songsWord);
+    songs->addWidget(m_songs);
+    songs->addWidget(m_songsWhy, 1);
+    lay->addWidget(m_songsRow);
+    connect(m_songs, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+        if (m_doc == nullptr)
+            return;
+        m_doc->showReview()->setSongFlow(ShowReview::SongFlow(m_songs->currentData().toInt()));
+        recheck();
+    });
     connect(m_filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ShowReviewPanel::rebuild);
     connect(m_search, &QLineEdit::textChanged, this, &ShowReviewPanel::rebuild);
 
@@ -161,7 +209,21 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     });
     lay->addWidget(m_tree, 1);
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
-    connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *, int) { fixOrSay(); });
+    // A heading folds; a cue's heading and a row go where they are fixed.
+    m_tree->setExpandsOnDoubleClick(false);
+    connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item, int) {
+        if (isRow(item) || item->data(0, CueRole).isValid())
+            fixOrSay();
+        else if (item->childCount() > 0)
+            item->setExpanded(!item->isExpanded());
+    });
+    // The keyboard's double-click (the dialog's own Return would press a button).
+    for (int key : { Qt::Key_Return, Qt::Key_Enter })
+    {
+        QShortcut *go = new QShortcut(QKeySequence(key), m_tree);
+        go->setContext(Qt::WidgetShortcut);
+        connect(go, &QShortcut::activated, this, [this]() { fixOrSay(); });
+    }
     // Right-click a row: the same answers as a warning's mark (ShowReviewMarker).
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &ShowReviewPanel::slotContextMenu);
@@ -169,7 +231,7 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
     QHBoxLayout *actions = new QHBoxLayout;
     m_fix = new QPushButton(tr("Fix ▸"), this);
     m_fix->setObjectName(QStringLiteral("showReviewFix"));
-    m_fix->setToolTip(tr("Go to the place to fix it (or double-click the row)"));
+    m_fix->setToolTip(tr("Go to the place to fix it (or double-click the row, or press Return on it)"));
     connect(m_fix, &QPushButton::clicked, this, [this]() { fixOrSay(); });
     m_accept = new QPushButton(tr("Not a Problem…"), this);
     m_accept->setObjectName(QStringLiteral("showReviewAccept"));
@@ -305,6 +367,11 @@ void ShowReviewPanel::rebuild()
         const int idx = (*open)->data(0, IndexRole).toInt();
         if ((*open)->isExpanded() && idx >= 0 && idx < m_findings.count())
             wasOpen.insert(m_findings.at(idx).key());
+        const QString heading = (*open)->data(0, HeadingRole).toString();
+        if (!heading.isEmpty() && (*open)->isExpanded())
+            m_folded.remove(heading);
+        else if (!heading.isEmpty())
+            m_folded.insert(heading);
     }
 
     const ShowReview::Result &r = m_doc->showReview()->lastResult();
@@ -336,7 +403,7 @@ void ShowReviewPanel::rebuild()
     QTreeWidgetItem *groups[3] = { nullptr, nullptr, nullptr };
     QTreeWidgetItem *accepted = nullptr, *meantGroup = nullptr;
     QList<QPair<QTreeWidgetItem *, QString>> footerButtons;
-    QList<QPair<QTreeWidgetItem *, int>> rowItems;      // rows that get a Fix / Go There button
+    QList<QPair<QTreeWidgetItem *, int>> rowItems;      // rows that get a Fix button
     int counts[3] = { 0, 0, 0 }, acceptedCount = 0, meantCount = 0;
     auto groupFor = [&](ReviewFinding::Severity s) {
         if (groups[s] == nullptr)
@@ -354,13 +421,52 @@ void ShowReviewPanel::rebuild()
         return search.isEmpty() || a.contains(search, Qt::CaseInsensitive) || b.contains(search, Qt::CaseInsensitive);
     };
 
+    /* Rows alike under one heading (his ask 2026-12-23: "collect similar
+       issues under the same heading by cue"): a check with several rows is
+       named once, with how to fix it once where it is the same for all, and
+       under it each cue that has several is named once too. */
+    struct Alike { int rows = 0; QString how; bool sameHow = true; QHash<quint32, int> perCue; bool byCue = false; };
+    QHash<QString, Alike> alike;
+    auto groupKey = [](const ReviewFinding &f) {
+        const QString part = f.intended ? QStringLiteral("meant")
+                             : f.state == ReviewFinding::Accepted ? QStringLiteral("accepted")
+                                                                  : QString::number(int(f.severity));
+        return part + QLatin1Char('|') + f.check;
+    };
+    auto listed = [&](const ReviewFinding &f) {
+        const bool isAccepted = f.state == ReviewFinding::Accepted;
+        return !(filter == OpenOnly && isAccepted) && !(filter == AcceptedOnly && !isAccepted)
+               && matches(f.check, f.message);
+    };
+    for (const ReviewFinding &f : std::as_const(m_findings))
+    {
+        if (!listed(f))
+            continue;
+        Alike &a = alike[groupKey(f)];
+        if (a.rows++ == 0)
+            a.how = f.howToFix;
+        a.sameHow = a.sameHow && a.how == f.howToFix;
+        if (const quint32 cue = cueOf(f); cue != ShowTree::invalidId())
+            a.byCue = ++a.perCue[cue] > 1 || a.byCue;
+    }
+    QHash<QString, QTreeWidgetItem *> headings;
+    auto headingUnder = [&](QTreeWidgetItem *under, const QString &key, const QString &text) {
+        QTreeWidgetItem *&h = headings[key];
+        if (h == nullptr)
+        {
+            h = new QTreeWidgetItem(under);
+            h->setData(0, IndexRole, -1);
+            h->setData(0, HeadingRole, key);
+            h->setText(0, text);
+        }
+        return h;
+    };
+
     for (int i = 0; i < m_findings.count(); ++i)
     {
         const ReviewFinding &f = m_findings.at(i);
         const bool isAccepted = f.state == ReviewFinding::Accepted;
-        if ((filter == OpenOnly && isAccepted) || (filter == AcceptedOnly && !isAccepted))
-            continue;
-        if (!matches(f.check, f.message))
+        if (!listed(f))
             continue;
         QTreeWidgetItem *parentItem;
         if (f.intended)
@@ -397,9 +503,31 @@ void ShowReviewPanel::rebuild()
             parentItem = groupFor(f.severity);
             counts[f.severity]++;
         }
-        QTreeWidgetItem *item = new QTreeWidgetItem(parentItem);
-        item->setText(0, f.check);
+        const Alike &a = alike[groupKey(f)];
+        const ShowReview::Check *c = ShowReview::check(f.check);
+        const bool under = a.rows > 1;
         QString text = f.message;
+        if (under)
+        {
+            const QString key = groupKey(f);
+            QString title = QStringLiteral("%1 · %2 (%3)").arg(f.check, c != nullptr ? c->title : f.check).arg(a.rows);
+            if (a.sameHow && !a.how.isEmpty())
+                title += QStringLiteral("\n") + tr("How to fix: %1").arg(a.how);
+            parentItem = headingUnder(parentItem, key, title);
+            parentItem->setToolTip(0, c != nullptr ? c->why : QString());
+            const quint32 cue = a.byCue ? cueOf(f) : ShowTree::invalidId();
+            if (cue != ShowTree::invalidId())
+            {
+                parentItem = headingUnder(parentItem, key + QLatin1Char('|') + QString::number(cue), cueHeading(cue));
+                parentItem->setData(0, CueRole, cue);
+                parentItem->setToolTip(0, tr("Double-click to go to the cue"));
+                text = f.brief.isEmpty() ? withoutCue(f.message, cue) : f.brief;
+            }
+        }
+        QTreeWidgetItem *item = new QTreeWidgetItem(parentItem);
+        item->setData(0, CheckRole, f.check);
+        if (!under)
+            item->setText(0, f.check);
         if (f.state == ReviewFinding::Changed)
             text = tr("↺ Changed since marked Not a Problem: %1").arg(text);
         if (f.intended)
@@ -413,7 +541,7 @@ void ShowReviewPanel::rebuild()
         }
         else if (f.state != ReviewFinding::Open)
             text += QStringLiteral("\n— “%1” · %2 · %3").arg(f.acceptedNote, f.acceptedBy, f.acceptedWhen.left(10));
-        if (!f.howToFix.isEmpty())
+        if (!f.howToFix.isEmpty() && !(under && a.sameHow))
             text += QStringLiteral("\n") + tr("How to fix: %1").arg(f.howToFix);
         item->setText(1, text);
         item->setData(0, IndexRole, i);
@@ -425,9 +553,8 @@ void ShowReviewPanel::rebuild()
             inside->setData(0, IndexRole, -1);
             inside->setFlags(inside->flags() & ~Qt::ItemIsSelectable);
         }
-        if (f.fixKind != ReviewFinding::Manual)
+        if (f.fixKind == ReviewFinding::OneClick)
             rowItems << qMakePair(item, i);
-        const ShowReview::Check *c = ShowReview::check(f.check);
         // The check's id is the compact badge: its detail, as on every mark.
         item->setToolTip(0, ShowReviewMarker::tooltip(m_doc, { f }));
         if (c != nullptr)
@@ -445,6 +572,7 @@ void ShowReviewPanel::rebuild()
             QTreeWidgetItem *item = new QTreeWidgetItem(groupFor(row.severity));
             counts[row.severity]++;
             item->setText(0, row.id);
+            item->setData(0, CheckRole, row.id);
             item->setText(1, row.text);
             if (!ShowStatus::instance()->actionLabel(row.key).isEmpty())
                 footerButtons << qMakePair(item, row.key);
@@ -480,36 +608,62 @@ void ShowReviewPanel::rebuild()
         accepted->setExpanded(true);
     }
 
-    /* This computer (the eval's risk 20): the desk's roles exist only at run
-       time and never in the show, so the file's checks can't see them; each
-       role here, and whether it reaches the program now. */
-    if (DeskRecord *desk = m_doc->deskRecord())
+    /* A heading's text has the whole width, and is open unless it was
+       folded here (once it is in the tree: neither holds before). */
+    for (auto it = headings.constBegin(); it != headings.constEnd(); ++it)
     {
-        QTreeWidgetItem *computer = new QTreeWidgetItem();
-        computer->setData(0, IndexRole, -1);
-        computer->setData(0, ThisComputerRole, true);
-        computer->setFlags(computer->flags() & ~Qt::ItemIsSelectable);
-        QFont font = computer->font(0);
-        font.setBold(true);
-        computer->setFont(0, font);
-        computer->setText(0, desk->reviewNeedsAttention() ? tr("This computer (look at it)") : tr("This computer"));
-        const QStringList lines = desk->anySet()
-            ? desk->reviewLines()
-            : QStringList{ tr("No desk learned on this computer: the show's own stop and the keyboard's "
-                              "Stop All are the stops (Control ▸ Control Surfaces…).") };
-        for (const QString &line : lines)
+        it.value()->setFirstColumnSpanned(true);
+        it.value()->setExpanded(!m_folded.contains(it.key()));
+        if (it.value()->data(0, CueRole).isValid())
         {
-            QTreeWidgetItem *item = new QTreeWidgetItem(computer);
-            item->setData(0, IndexRole, -1);
-            item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
-            item->setText(1, line);
+            QFont font = it.value()->font(0);
+            font.setBold(true);
+            it.value()->setFont(0, font);
         }
-        m_tree->addTopLevelItem(computer);
+    }
+
+    /* This computer: its desk is never in the show, so the file's checks
+       can't see it. Only what somebody can do something about, and each row
+       goes there; nothing to do, no section (his ask 2026-12-23). */
+    const DeskRecord *desk = m_doc->deskRecord();
+    const QList<DeskRecord::ReviewIssue> issues = desk != nullptr && filter != AcceptedOnly
+                                                  ? desk->reviewIssues() : QList<DeskRecord::ReviewIssue>();
+    QTreeWidgetItem *computer = nullptr;
+    int computerCount = 0;
+    for (const DeskRecord::ReviewIssue &issue : issues)
+    {
+        if (!matches(issue.text, issue.howToFix))
+            continue;
+        if (computer == nullptr)
+        {
+            computer = new QTreeWidgetItem(m_tree);
+            computer->setData(0, IndexRole, -1);
+            computer->setData(0, ThisComputerRole, true);
+            computer->setFlags(computer->flags() & ~Qt::ItemIsSelectable);
+            computer->setToolTip(0, tr("About this computer and its boards, not the show: nothing here is saved with it."));
+            QFont font = computer->font(0);
+            font.setBold(true);
+            computer->setFont(0, font);
+        }
+        QTreeWidgetItem *item = new QTreeWidgetItem(computer);
+        item->setData(0, IndexRole, -1);
+        item->setData(0, ThisComputerRole, true);
+        item->setData(0, JumpRole, issue.jump);
+        item->setData(0, FooterDataRole, issue.data);
+        item->setText(0, issue.warns ? tr("⚠ Board") : tr("Board"));
+        item->setText(1, issue.howToFix.isEmpty()
+                             ? issue.text : issue.text + QLatin1Char('\n') + tr("How to fix: %1").arg(issue.howToFix));
+        ++computerCount;
+    }
+    if (computer != nullptr)
+    {
+        computer->setText(0, tr("This computer (%1)").arg(computerCount));
         computer->setFirstColumnSpanned(true);
         computer->setExpanded(true);
     }
 
-    // The fix on the row itself: a button labelled by its kind. A click
+    // The fix on the row itself, only where a click does the fixing: a row
+    // that has a place to go is a double-click away from it. A click
     // selects the row and fixes it (deferred: the fix redraws this tree).
     m_rowButtons.clear();
     auto rowButton = [this](QTreeWidgetItem *item, const QString &label, const QString &tip) {
@@ -539,18 +693,16 @@ void ShowReviewPanel::rebuild()
     };
     for (const QPair<QTreeWidgetItem *, int> &ri : rowItems)
     {
-        const ReviewFinding &f = m_findings.at(ri.second);
-        const bool one = f.fixKind == ReviewFinding::OneClick;
-        QPushButton *b = rowButton(ri.first, one ? tr("Fix") : tr("Go There"),
-            one ? tr("Fix it now: one undo step, and this line says what it did")
-                : tr("Open the place to fix it, with the item selected"));
-        if (!one)
-            atLevel(b, levelKeyOfJump(f.jump));
-        m_rowButtons.insert(f.key(), b);
+        m_rowButtons.insert(m_findings.at(ri.second).key(),
+                            rowButton(ri.first, tr("Fix"),
+                                      tr("Fix it now: one undo step, and this line says what it did")));
     }
     for (const QPair<QTreeWidgetItem *, QString> &fb : footerButtons)
         atLevel(rowButton(fb.first, tr("Fix"), ShowStatus::instance()->actionLabel(fb.second)),
                 ShowStatus::instance()->actionLevel(fb.second));
+
+    // No button, no column for them.
+    m_tree->setColumnHidden(2, rowItems.isEmpty() && footerButtons.isEmpty());
 
     QTreeWidgetItemIterator it(m_tree);
     while (*it)
@@ -563,6 +715,14 @@ void ShowReviewPanel::rebuild()
         ++it;
     }
     m_tree->blockSignals(false);
+
+    const ShowReview::SongGuess &guess = r.songs;
+    m_songsRow->setVisible(r.ran && guess.tops > 0);
+    m_songs->setItemText(0, m_doc->showReview()->songFlow() != ShowReview::WorkItOut ? tr("Work it out from the show")
+                            : guess.flow ? tr("Flow into each other (worked out)") : tr("Each starts clean (worked out)"));
+    m_songs->setCurrentIndex(m_songs->findData(int(m_doc->showReview()->songFlow())));
+    m_songsWhy->setText(guess.enough() ? tr("%1 of %2 songs start with nothing carried over.").arg(guess.clean).arg(guess.tops)
+                                       : tr("Too few songs to tell by."));
 
     if (!r.ran)
         m_summary->setText(tr("Not checked yet."));
@@ -585,10 +745,81 @@ void ShowReviewPanel::rebuild()
     updateButtons();
 }
 
+quint32 ShowReviewPanel::cueOf(const ReviewFinding &f)
+{
+    quint32 cue = ShowTree::invalidId();
+    for (const QString &t : f.targets)
+    {
+        const qsizetype at = t.indexOf(QLatin1String("/cue:"));
+        if (at < 0)
+            continue;
+        if (cue != ShowTree::invalidId())
+            return ShowTree::invalidId();       // about several cues: no one cue's
+        cue = t.mid(at + 5).toUInt();
+    }
+    return cue;
+}
+
+QString ShowReviewPanel::cueHeading(quint32 cueId) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->listOfCue(cueId);
+    if (list == nullptr)
+        return tr("A cue that is gone");
+    int lists = 0;
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+            lists += !l.looks && !l.isSubCues() ? 1 : 0;
+    const QString cue = st->cueLabel(*list, list->indexOf(cueId));
+    return lists > 1 ? tr("%1 (%2)").arg(cue, list->name) : cue;
+}
+
+/* A row under its cue's heading doesn't name the cue again: "cue 3.0.2 Witch
+   (Main) puts Red on Wash" reads "Puts Red on Wash" there. */
+QString ShowReviewPanel::withoutCue(const QString &message, quint32 cueId) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->listOfCue(cueId);
+    if (list == nullptr)
+        return message;
+    const QString named = tr("cue %1 (%2)").arg(st->cueLabel(*list, list->indexOf(cueId)), list->name) + QLatin1Char(' ');
+    if (!message.startsWith(named, Qt::CaseInsensitive) || message.size() == named.size())
+        return message;
+    const QString rest = message.mid(named.size());
+    return rest.left(1).toUpper() + rest.mid(1);
+}
+
+bool ShowReviewPanel::isRow(const QTreeWidgetItem *item)
+{
+    return item->data(0, IndexRole).toInt() >= 0 || !item->data(0, FooterKeyRole).toString().isEmpty()
+           || !item->data(0, JumpRole).toString().isEmpty();
+}
+
+QList<QTreeWidgetItem *> ShowReviewPanel::selectedRows() const
+{
+    QList<QTreeWidgetItem *> out, todo = m_tree->selectedItems();
+    QSet<QTreeWidgetItem *> seen;
+    while (!todo.isEmpty())
+    {
+        QTreeWidgetItem *item = todo.takeFirst();
+        if (seen.contains(item))
+            continue;
+        seen.insert(item);
+        if (isRow(item))
+        {
+            out << item;
+            continue;
+        }
+        for (int i = item->childCount() - 1; i >= 0; --i)
+            todo.prepend(item->child(i));
+    }
+    return out;
+}
+
 QList<ReviewFinding> ShowReviewPanel::selectedFindings() const
 {
     QList<ReviewFinding> out;
-    for (QTreeWidgetItem *item : m_tree->selectedItems())
+    for (QTreeWidgetItem *item : selectedRows())
     {
         const int idx = item->data(0, IndexRole).toInt();
         if (idx >= 0 && idx < m_findings.count())
@@ -602,7 +833,7 @@ bool ShowReviewPanel::selectCheck(const QString &checkId)
     QTreeWidgetItemIterator it(m_tree);
     while (*it)
     {
-        if ((*it)->text(0) == checkId)
+        if ((*it)->data(0, CheckRole).toString() == checkId)
         {
             m_tree->clearSelection();
             (*it)->setSelected(true);
@@ -626,18 +857,18 @@ void ShowReviewPanel::updateButtons()
             anyOpen = true;     // open, or meant (not a problem is still an answer)
     }
     bool footerRow = false;
-    for (QTreeWidgetItem *item : m_tree->selectedItems())
-        footerRow = footerRow || !item->data(0, FooterKeyRole).toString().isEmpty();
+    for (QTreeWidgetItem *item : selectedRows())
+        footerRow = footerRow || item->data(0, IndexRole).toInt() < 0;     // the footer's, or this computer's
     // Several MOV-14 rows are one fix (one undo step for all their heads).
     bool allPanSeam = !sel.isEmpty();
     for (const ReviewFinding &f : sel)
         allPanSeam = allPanSeam && f.check == QLatin1String("MOV-14");
     // Several rows: Fix does every one that fixes in place (a pan turn, a
     // suggested cut, the footer's own fix); the rest want a visit each.
-    const int rows = int(m_tree->selectedItems().count());
+    const int rows = int(selectedRows().count());
     const int direct = directFixCount();
     m_fix->setEnabled((rows == 1 && ((sel.count() == 1 && !sel.first().jump.isEmpty()) || footerRow))
-                      || allPanSeam || (rows > 1 && direct > 0));
+                      || allPanSeam || (rows > 1 && direct > 0) || cueHeadingAlone());
     m_accept->setEnabled(anyOpen);
     /* PWR-12 (light on the cyc): Accept is "I meant it", kept on the layer
        that lights it rather than as a note; Reopen takes that back; Fix
@@ -650,7 +881,7 @@ void ShowReviewPanel::updateButtons()
     bool panSeam = !sel.isEmpty();
     for (const ReviewFinding &f : sel)
         panSeam = panSeam && f.check == QLatin1String("MOV-14");
-    const bool several = rows > 1 && !panSeam;
+    const bool several = rows > 1 && !panSeam && !(direct == 0 && cueHeadingAlone());
     m_fix->setText(backwash && !several ? tr("Show Me ▸")
                    : panSeam ? (sel.count() > 1 ? tr("Centre Their Pans on Stage…") : tr("Centre the Pan on Stage…"))
                    : several ? tr("Fix Selected (%1)").arg(direct)
@@ -660,7 +891,7 @@ void ShowReviewPanel::updateButtons()
                       : several ? tr("Fixes every selected row that can be fixed here (pan turns, suggested "
                                      "cuts, the footer's own fixes); rows that need you to go to the place "
                                      "stay selected, one visit each")
-                              : tr("Go to the place to fix it (or double-click the row)"));
+                              : tr("Go to the place to fix it (or double-click the row, or press Return on it)"));
     m_accept->setText(meantRows ? tr("I Meant It") : tr("Not a Problem…"));
     m_accept->setToolTip(meantRows ? tr("This light on the cyc is on purpose: kept on the layer that lights "
                                         "it (one undo step), so the warning goes away and stays away")
@@ -804,7 +1035,7 @@ ShowReviewPanel::DirectFix ShowReviewPanel::directFixOf(QTreeWidgetItem *item) c
 int ShowReviewPanel::directFixCount() const
 {
     int n = 0;
-    for (QTreeWidgetItem *item : m_tree->selectedItems())
+    for (QTreeWidgetItem *item : selectedRows())
         n += directFixOf(item).kind != DirectFix::None ? 1 : 0;
     return n;
 }
@@ -861,7 +1092,7 @@ QHash<quint32, QByteArray> headRigStates(Doc *doc, const QVariantList &heads)
 
 bool ShowReviewPanel::fixSelected()
 {
-    const QList<QTreeWidgetItem *> items = m_tree->selectedItems();
+    const QList<QTreeWidgetItem *> items = selectedRows();
     /* Several rows: every one that fixes in place, in one go -- the pan
        turns of all their heads together (one step, said first), the
        suggested cuts, the footer's own fixes. A row that only goes to its
@@ -941,7 +1172,12 @@ bool ShowReviewPanel::fixSelected()
     const QString footerKey = item->data(0, FooterKeyRole).toString();
     QString jump;
     QVariantList data;
-    if (!footerKey.isEmpty())
+    if (const QString desk = item->data(0, JumpRole).toString(); !desk.isEmpty())
+    {
+        jump = desk;            // "This computer": not the show's
+        data = item->data(0, FooterDataRole).toList();
+    }
+    else if (!footerKey.isEmpty())
     {
         jump = QStringLiteral("status:") + footerKey;
         data = item->data(0, FooterDataRole).toList();
@@ -993,6 +1229,15 @@ void ShowReviewPanel::fixOrSay()
 {
     // Never a click that does nothing: the finding's place may be gone.
     m_gone.clear();
+    // A cue's heading: the cue, unless its rows are fixed right here.
+    if (cueHeadingAlone() && directFixCount() == 0)
+    {
+        const QVariantList cue { m_tree->selectedItems().first()->data(0, CueRole) };
+        m_gone = gonePlace(m_doc, QStringLiteral("cue"), cue);
+        if (!m_gone.isEmpty() || !runJump(this, QStringLiteral("cue"), cue))
+            sayCouldNotGo();
+        return;
+    }
     QList<ReviewFinding> oneClicks;
     {
         // One-click rows are fixed here, together, as one undo step; any
@@ -1000,8 +1245,8 @@ void ShowReviewPanel::fixOrSay()
         QList<ReviewFinding> ones;
         int others = 0;
         // A hazard's one-click Fix only when its row is the one selected.
-        const bool alone = m_tree->selectedItems().count() == 1;
-        for (QTreeWidgetItem *item : m_tree->selectedItems())
+        const bool alone = selectedRows().count() == 1;
+        for (QTreeWidgetItem *item : selectedRows())
         {
             const int idx = item->data(0, IndexRole).toInt();
             if (idx >= 0 && idx < m_findings.count()
@@ -1018,7 +1263,7 @@ void ShowReviewPanel::fixOrSay()
         }
         oneClicks = ones;
     }
-    const int n = int(m_tree->selectedItems().count());
+    const int n = int(selectedRows().count());
     if (n > 1)
     {
         const bool any = fixSelected();
@@ -1049,17 +1294,35 @@ void ShowReviewPanel::fixOrSay()
         m_summary->setText(said.join(QLatin1Char(' ')));
         return;
     }
-    if (n == 1 && !fixSelected())
-        m_summary->setText(m_gone.isEmpty()
-                           ? tr("⚠ Couldn't go there: it changed or is gone. Re-check.")
-                           : QStringLiteral("⚠ ") + m_gone + QLatin1Char(' ') + tr("Re-check to clear it."));
+    if (n != 1 || fixSelected())
+        return;
+    // Fixed outside the app, or by hand: its words, not a place that is not there.
+    const QList<ReviewFinding> sel = selectedFindings();
+    if (sel.count() == 1 && sel.first().jump.isEmpty())
+        m_summary->setText(sel.first().howToFix);
+    else
+        sayCouldNotGo();
+}
+
+void ShowReviewPanel::sayCouldNotGo()
+{
+    m_summary->setText(m_gone.isEmpty()
+                       ? tr("⚠ Couldn't go there: it changed or is gone. Re-check.")
+                       : QStringLiteral("⚠ ") + m_gone + QLatin1Char(' ') + tr("Re-check to clear it."));
+}
+
+bool ShowReviewPanel::cueHeadingAlone() const
+{
+    const QList<QTreeWidgetItem *> sel = m_tree->selectedItems();
+    return sel.count() == 1 && sel.first()->data(0, CueRole).isValid();
 }
 
 QString ShowReviewPanel::levelKeyOfJump(const QString &jump)
 {
     if (jump.startsWith(QStringLiteral("status:")))
         return ShowStatus::instance()->actionLevel(jump.mid(7));
-    if (jump == QLatin1String("hazardkeys"))
+    if (jump == QLatin1String("hazardkeys") || jump == QLatin1String("deskroles")
+        || jump == QLatin1String("board") || jump == QLatin1String("estop"))
         return QStringLiteral("surfaces.setup");
     if (jump == QLatin1String("gobowheels"))
         return QStringLiteral("fixtures.rules");
@@ -1177,7 +1440,7 @@ void ShowReviewPanel::slotContextMenu(const QPoint &pos)
     menu.setToolTipsVisible(true);
     fillRowMenu(&menu, sel);
     // Several rows: their fixes in place, in one go (as the Fix button).
-    const int direct = m_tree->selectedItems().count() > 1 ? directFixCount() : 0;
+    const int direct = selectedRows().count() > 1 ? directFixCount() : 0;
     if (direct > 0)
     {
         QAction *all = menu.addAction(tr("Fix Selected (%1)").arg(direct));

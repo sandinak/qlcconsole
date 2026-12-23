@@ -1486,6 +1486,24 @@ void DeskRecord_Test::reviewLinesSayWhatIsReachable()
     QVERIFY(desk->reviewNeedsAttention());
 }
 
+/* His ask, 2026-12-23: "review should only report things actionable". What
+   works and what was never set is not listed; a dead STOP is, once a cause. */
+void DeskRecord_Test::reviewIssuesAreOnlyWhatNeedsDoing()
+{
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->reviewIssues().isEmpty());
+    learn(D::Stop, 0, kStop);
+    learn(D::Go, 0, kGo);
+    QVERIFY(desk->reviewIssues().isEmpty());
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
+    const QList<D::ReviewIssue> issues = desk->reviewIssues();
+    QCOMPARE(issues.count(), 1);
+    QCOMPARE(issues.first().text, QString("STOP and GO do nothing: APC MINI is not patched in this show."));
+    QVERIFY(issues.first().warns);
+    QVERIFY(issues.first().howToFix.contains("Patch APC MINI"));
+    QCOMPARE(issues.first().jump, QString("deskroles"));
+}
+
 /*****************************************************************************
  * Review round 1
  *****************************************************************************/

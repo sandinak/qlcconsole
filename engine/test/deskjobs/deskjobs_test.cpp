@@ -1223,4 +1223,37 @@ void DeskJobs_Test::reviewSaysEachBoardsJobs()
     QVERIFY2(off, qPrintable(lines.join('\n')));
 }
 
+/* The Review panel's rows: a board whose keys all work has none; one that is
+   not in the show has one, and it leads to the board's own page. Keys kept on
+   the X-Touch's MIDI sockets are nobody's (his EXT, 2026-12-23). */
+void DeskJobs_Test::reviewIssuesLeadToTheBoard()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    QVERIFY(desk->reviewIssues().isEmpty());
+    const QString icon = desk->identityOfUniverse(0);
+
+    QList<D::Job> jobs = desk->jobs();
+    D::Job spare = jobs.first();
+    spare.identity = QStringLiteral("midi:X-Touch EXT");
+    spare.device = QStringLiteral("X-Touch EXT");
+    jobs << spare;
+    QVERIFY(desk->setJobs(jobs));
+    QVERIFY(desk->isSparePort(spare.identity));
+    QVERIFY(!desk->isSparePort(icon));
+    QVERIFY2(desk->reviewIssues().isEmpty(), "the X-Touch's MIDI sockets are listed as a board");
+    QVERIFY(!desk->reviewLines().join('\n').contains(QStringLiteral("EXT")));
+
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
+    QCoreApplication::processEvents();
+    QList<D::ReviewIssue> keys;
+    for (const D::ReviewIssue &i : desk->reviewIssues())
+        if (i.jump == QLatin1String("board"))
+            keys << i;
+    QCOMPARE(keys.count(), 1);
+    QCOMPARE(keys.first().data, QVariantList() << icon);
+    QVERIFY2(keys.first().text.contains(QStringLiteral("10 console keys")), qPrintable(keys.first().text));
+    QVERIFY(!keys.first().howToFix.isEmpty());
+}
+
 QTEST_MAIN(DeskJobs_Test)

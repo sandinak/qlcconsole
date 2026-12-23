@@ -37,6 +37,7 @@ private slots:
     /** "This computer": each of this computer's desk roles and whether
      *  it reaches the program now (the eval's risk 20). */
     void thisComputerSection();
+    void alikeRowsShareAHeadingByCue();
     /** A definition that says 0 for its lens / range is one FIX-18 note */
     void aZeroLensDefinitionIsOneNote();
     /** Accept stores the note and moves it to Accepted; Reopen puts it back */

@@ -208,7 +208,7 @@ battery, a fogger armed) are cheap to find an hour before and expensive at
 curtain.
 
 1. Click the footer's **Review** chip: Show Review lists what in the show
-   needs fixing, each with **Fix** or **Go There**
+   needs fixing, each with **Fix**, or double-click it to go there
    ([Show Review](show-review.md)).
 2. Do the channel check from the pad: every light, one at a time
    ([The channel check](dress-rehearsal.md#the-channel-check)).

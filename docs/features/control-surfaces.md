@@ -386,6 +386,12 @@ It remembers its tab.
     that this computer does not see, as when a show is opened on another
     computer. That is not a fault: these rows say **Not plugged in here**,
     with no warning sign.
+  - **This computer's boards, not plugged in**: a board that is neither here
+    nor in this show, listed because this computer keeps
+    [console keys](#console-keys-this-computers-in-every-show) for it (*F1:
+    Blackout*). Its page lists them. They work again when the board is plugged
+    in; **Forget This Board…** takes them off this computer for good (the
+    show's PIN where the desk is locked).
   - **Game controllers**: see [Game controllers](#game-controllers) below.
 
   Each line is the board's name and its status in words (**Connected**,
@@ -619,11 +625,11 @@ TRIM and **Hazard kill** on GROUP, with an unused key either side of the
 hold. Learn each on the **Hazards** tab. The page says when they share GO's board:
 that works, but a spotter who is not the operator is safer with a small board of their own.
 
-**Show Review** has a **This computer** section: each role, and whether
-it reaches the program now, and one line per board with console keys
-(*iCON P1-M: 10 console jobs, all live*, or which are not and why). It is
-not a check of the file -- the roles are this computer's -- so nothing
-there is accepted or saved with the show.
+**Show Review** has a **This computer** section when something here needs
+doing: a role whose board is unplugged or not in the show, or a board whose
+console keys do nothing. Double-click it to go to **Desk Roles** or to that
+board's page on **Boards**. It is not a check of the file -- the roles are
+this computer's -- so nothing there is accepted or saved with the show.
 
 ### Console keys: this computer's, in every show
 

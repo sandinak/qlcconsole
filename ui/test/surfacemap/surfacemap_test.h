@@ -222,6 +222,7 @@ private slots:
     void theBoardsTabShowsTheFirstBoardPluggedIn();
     /** A board the show has and this computer does not (his bench, build 5765): its row, said calmly, its patch and jobs, Patch It…. */
     void theBoardsTabListsEveryBoardTheShowHas();
+    void aBoardKeptForItsConsoleKeysHasItsPage();
     /** 2026-12-07 ("the format shows the same board twice"): one tree, by section, each board once, no table. */
     void theBoardsTabListsEachBoardOnceBySection();
     /** His show: universes 2 and 79 on one port are one row, with a warning and Unpatch Universe 2 (undoable). */

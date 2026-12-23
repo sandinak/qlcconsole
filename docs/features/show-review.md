@@ -19,7 +19,7 @@ footer's readiness list.
 
 ## The Review chip and the panel
 
-![Show Review: a blocker with its Fix button, notes with Go There, and what this computer lacks](../images/show-review-panel.png)
+![Show Review: a blocker with its Fix button, findings alike under one heading, and what this computer lacks](../images/show-review-panel.png)
 
 The footer has a **Review** chip beside the readiness chip:
 
@@ -96,22 +96,27 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
 
 - **How to fix**: every finding has a line under it saying what to do, in
   crew words and about that finding ("Patch 'Spot 3' to a free address").
-  Next to it is a button named for what it does:
-  - **Fix**: one click, safe and unambiguous. Today that is **PAT-01** and
+  - **A Fix button on the row**: one click, safe and unambiguous. Today that is **PAT-01** and
     **PAT-02**: the later fixture moves to the first free address that fits
     (the venue's kept channels respected). It is one undo step (⌘Z on the
     Fixtures tab), and the line under the list says what it did. In
     Operate the patch is locked: press **Design** (the PIN, if the show
     has one), then Fix.
-  - **Go There**: opens the place, with the item selected. The change is
-    yours. Every safety finding (hazards FIX-22..24, lasers, the
-    emergency stop) is Go There at most, never one click.
-  - Nothing on the row: it is done by hand (the how-to line says why).
+  - **No button**: the change is yours to make. **Double-click** the row, or
+    press **Return** on it, and you are there with the item selected. Every
+    safety finding (hazards FIX-22..24, lasers, the emergency stop) is like
+    this, never one click.
   **Fix All Safe (N)** does every one-click finding in view as one undo step;
-  it never touches Go There or by-hand rows.
+  it never touches the other rows.
+- **Alike under one heading**: a check that found several things is named
+  once, with how many and, where it is the same for all, how to fix them.
+  Under it, a cue with several of them has a heading of its own, with a row
+  for each layer or light. Double-click a check's heading to fold it (it
+  stays folded), a cue's heading to go to the cue. A heading selected is all
+  of its rows: **Not a Problem…** then takes one note for them all.
 - **Right-click** a row: **Fix** or **Go There**, **How to Fix…**, **Copy**,
   then Not a Problem… / Reopen as before.
-- **Fix ▸** (or double-click) goes to the place to fix it: the cue in the
+- **Fix ▸** (or double-click, or Return) goes to the place to fix it: the cue in the
   Show Tree, the function, the Patch dialog on the fixtures, Connections on
   the universe, the Lighting Studio. If that place has changed or gone
   since the last check, the summary line says so: **Re-check**.
@@ -126,6 +131,32 @@ to see each light. Hover a row for **why it matters**. Show **Open**,
 - **Why?** opens the check's paragraph.
 - **Turn Check Off…** turns a check off for this show, with a note ("No
   moving heads in this rig").
+
+## This computer
+
+Under the show's findings, **This computer** lists what is wrong with this
+computer's own boards, and only what you can do something about: STOP, GO,
+Back or the Grand Master on a board that is unplugged or not in the show, and
+[console keys](control-surfaces.md#console-keys-this-computers-in-every-show)
+that do nothing. Double-click one to go there: **Desk Roles**, or that board's
+own page with its keys. Nothing to do, no section. It is not part of the show,
+so nothing there is marked Not a Problem or saved.
+
+## Songs that flow, songs that start clean
+
+In a dance or theatre show a look often carries on from one number into the
+next on purpose. In a band's set each song usually starts from nothing. What
+Show Review should warn about differs, so **Songs**, above the list, has
+three answers:
+
+| Songs | What is listed |
+|---|---|
+| **Work it out from the show** (as it comes) | Show Review counts how many songs start with nothing carried over, and shows the count and the answer it came to. Three songs or more that carry something over most of the time **flow**; anything else **starts clean**. |
+| **Flow into each other** | Looks carrying into the next song are fine. **CUE-01** lists only light or an effect that played right through a whole song without any cue touching it: what looks forgotten. **CUE-02** is quiet. |
+| **Each starts clean** | **CUE-01** lists every look carried into a later song, **CUE-02** every song whose first cue lets something in. |
+
+The answer is saved with the show. Songs are the song sections of the
+production's numbering scheme, so the choice is there once a list has two.
 
 ## Accepting a finding
 
@@ -257,9 +288,9 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
   spotter** on its list, or one whose spotter has no hold (past the 15th,
-  or gone) — Go There opens **Show Settings ▸ Hazards**; and a hazard whose
+  or gone) — a double-click opens **Show Settings ▸ Hazards**; and a hazard whose
   list has the **Board operator** while no **Hazard hold** (a Burst) or
-  **Hazard arm** (a Running one) is set on this computer — Go There opens
+  **Hazard arm** (a Running one) is set on this computer — a double-click opens
   **Control ▸ Control Surfaces… ▸ Hazards**. An error too: a Hazard hold,
   arm or kill that is set but **can't be pressed** now (its device is not
   plugged in or not patched in this show, or the key is turned off on this
@@ -334,11 +365,14 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 
 **Tracking and cues** (the Show Tree)
 
-- **CUE-01** A value from one song still on in a later song. Songs are the
-  song sections of the production's numbering scheme
-  ([Reordering and numbering](show-tree.md#reordering-and-numbering)).
+- **CUE-01** A layer from one song still on in a later song: one line a cue
+  and layer, with all it carries (*Specials: dimmer and colour still on in
+  3.0.1*). Songs are the song sections of the production's numbering scheme
+  ([Reordering and numbering](show-tree.md#reordering-and-numbering)). Where
+  the songs flow, only what played through a whole song untouched
+  ([Songs](#songs-that-flow-songs-that-start-clean)).
 - **CUE-02** The first cue of a song tracks in from the song before: make it
-  a Block cue.
+  a Block cue. Not asked where the songs flow.
 - **CUE-03** A cue that looks exactly like the cue before it: GO changes
   nothing (a note). Cues with sub-cues and focus calls are left alone.
 - **CUE-04** An empty cue (fine in a Block cue called a blackout).
@@ -403,7 +437,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **VC-13** A busk look and a cue on the same fixtures: a scene, chaser
   or effect on a Virtual Console button lights fixtures that a cue of a
   cue list lights, so whichever started last wins them. Says which busk
-  look, which cue and which fixtures; Go There opens the cue. A warning,
+  look, which cue and which fixtures; a double-click opens the cue. A warning,
   not a block: light other fixtures, or park the cue list while you busk
   ([Busking or cued](build.md#busking-or-cued)).
 - **VC-09** A VC Cue List still on the old chaser after Import in place: it

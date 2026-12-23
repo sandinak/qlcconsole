@@ -14143,6 +14143,13 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     if (jump == QLatin1String("plot"))
     {
         showContextKeepingPreview(tr("Lighting Studio"));
+        // The lights it is about picked, where they are on the plot.
+        QList<quint32> lights;
+        for (const QVariant &v : data)
+            if (m_doc->fixture(v.toUInt()) != nullptr)
+                lights << v.toUInt();
+        if (Monitor *studio = Monitor::instance(); studio != nullptr && !lights.isEmpty())
+            studio->selectFixturesOnPlot(lights);
         return true;
     }
     if (jump == QLatin1String("palette"))
@@ -14170,6 +14177,27 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
         ControlSurfacesWindow::open(m_doc, parent != nullptr ? parent : this, ControlSurfacesWindow::HazardsTab);
         return true;
     }
+    // "This computer": the desk's roles, or one board's page with its keys.
+    if (jump == QLatin1String("deskroles"))
+    {
+        ControlSurfacesWindow::open(m_doc, parent != nullptr ? parent : this, ControlSurfacesWindow::DeskRolesTab);
+        return true;
+    }
+    if (jump == QLatin1String("board"))
+        return ControlSurfacesWindow::openBoardOf(m_doc, parent != nullptr ? parent : this,
+                                                  data.isEmpty() ? QString() : data.first().toString());
+    if (jump == QLatin1String("estop"))
+    {
+        ControlSurfacesWindow::openControlMap(m_doc, parent != nullptr ? parent : this, QStringLiteral("estop"));
+        return true;
+    }
+    if (jump == QLatin1String("focuscalls"))
+    {
+        FocusCallsDialog::run(m_doc, parent != nullptr ? parent : this);
+        return true;
+    }
+    if (jump == QLatin1String("venue"))
+        return openVenueMenu() != nullptr;
     if (jump == QLatin1String("gobowheels"))
     {
         GoboWheelsDialog dlg(m_doc, id, parent != nullptr ? parent : this);
@@ -14186,6 +14214,9 @@ bool App::reviewJump(QWidget *parent, const QString &jump, const QVariantList &d
     if (jump == QLatin1String("fixtures") || jump == QLatin1String("power"))
     {
         showContextKeepingPreview(tr("Fixtures"));
+        // The fixture itself: a jump with no light of its own is only the tab.
+        if (FixtureManager::instance() != nullptr && m_doc->fixture(id) != nullptr)
+            FixtureManager::instance()->selectFixture(id);
         return true;
     }
     if (jump == QLatin1String("panturn"))
