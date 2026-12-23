@@ -9035,7 +9035,9 @@ void AppViews_Test::cmdNMakesTheTabsOwnThing()
                 QVERIFY2(k != newHere->shortcut() && k != m_app->m_fileNewAction->shortcut(), qPrintable(a->text()));
     for (QShortcut *sc : m_app->findChildren<QShortcut *>())
         QVERIFY2(sc->key() != newHere->shortcut() && sc->key() != m_app->m_fileNewAction->shortcut(),
-                 qPrintable(sc->objectName()));
+                 qPrintable(QStringLiteral("%1 \"%2\" on %3 %4").arg(sc->key().toString(), sc->objectName(),
+                                QString::fromLatin1(sc->parent()->metaObject()->className()),
+                                sc->parent()->objectName())));
 
     QSignalSpy fileNew(m_app->m_fileNewAction, &QAction::triggered);
     DumpWatch dialogs(m_app);       // closes the dialogs the keys open
@@ -9127,6 +9129,14 @@ void AppViews_Test::cmdNMakesTheTabsOwnThing()
     }
     QCOMPARE(doc->functions().count(), functions);
     QCOMPARE(st->cueList(list)->cues.count(), cues);
+
+    // At Student, where some of the tabs' own add items are folded away, the
+    // level's stand-in for a folded key doesn't take it.
+    const ShowLevel::Level level = ShowLevel::instance()->level();
+    ShowLevel::instance()->setLevel(ShowLevel::Student);
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != newHere->shortcut(), "a folded action's stand-in holds the key");
+    ShowLevel::instance()->setLevel(level);
 
     // The Edit menu names it, with the key in its column.
     QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
