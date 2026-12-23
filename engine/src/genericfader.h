@@ -470,6 +470,19 @@ public:
     }
     void setHoldsShowOnly(bool hold) { m_holdsShowOnly.store(hold, std::memory_order_relaxed); }
 
+    /** Stage machinery (FixtureRest::freezesOnStop()) moves only on a
+     *  deliberate command. True when what drives this fader is not one: its
+     *  function is only previewed or tested (Function::rehearsalGate()), or
+     *  it is an editor's own (setNotACommand()). The Universe then drops
+     *  its writes on a machine's channels, which keep what they had
+     *  (Universe::setMachineChannels()). Read once a frame. */
+    bool notACommand() const
+    {
+        return m_notACommand.load(std::memory_order_relaxed)
+               || (m_rehearsalGate && m_rehearsalGate->load(std::memory_order_acquire));
+    }
+    void setNotACommand(bool editor) { m_notACommand.store(editor, std::memory_order_relaxed); }
+
     /** Stamped by its owner now (an operator action; or, inside a
      *  StampScope, the automatic writer's own stamp) */
     void stampLiveEpoch() { setLiveEpoch(stampEpoch()); }
@@ -532,7 +545,8 @@ public:
     {
     public:
         explicit CreationScope(const PreviewGate *gate, const StampGate *stamp = nullptr,
-                               quint32 functionId = 0xFFFFFFFF);
+                               quint32 functionId = 0xFFFFFFFF,
+                               const PreviewGate *rehearsal = nullptr);
         ~CreationScope();
         CreationScope(const CreationScope &) = delete;
         CreationScope &operator=(const CreationScope &) = delete;
@@ -540,6 +554,7 @@ public:
         const PreviewGate *m_previousGate;
         const StampGate *m_previousStamp;
         quint32 m_previousFunction;
+        const PreviewGate *m_previousRehearsal;
     };
 
     /** The gate and stamp of function @p functionId when it is the one
@@ -547,11 +562,14 @@ public:
      *  null: what a function it starts follows (Function::start()) */
     static PreviewGate creationGateOf(quint32 functionId);
     static StampGate creationStampOf(quint32 functionId);
+    /** The same for its Function::rehearsalGate() */
+    static PreviewGate creationRehearsalOf(quint32 functionId);
 
 private:
     /** The gate of the CreationScope in force on this thread, or null */
     static const PreviewGate *creationGate();
     static const StampGate *creationStamp();
+    static const PreviewGate *creationRehearsal();
 
 signals:
     /** Signal emitted when monitoring is enabled.
@@ -584,6 +602,7 @@ private:
     bool m_zeroAll = false;
     const FaderGate *m_gate = nullptr;
     std::atomic<bool> m_holdsShowOnly { false };
+    std::atomic<bool> m_notACommand { false };
     std::atomic<bool> m_liveBound { false };
     std::atomic<quint32> m_liveEpoch { 0 };
     std::atomic<bool> m_channelStamped { false };
@@ -591,6 +610,8 @@ private:
     QHash<int, quint32> m_channelEpochs;
     /** Set once, when made (CreationScope): never changes after */
     PreviewGate m_previewGate;
+    /** Its function's rehearsalGate(), set once with it */
+    PreviewGate m_rehearsalGate;
 
     /** An override hit's mix (startOverrideMix): off, coming in (and held
      *  at 1 when in), or going. Worked out once a frame in write(). */

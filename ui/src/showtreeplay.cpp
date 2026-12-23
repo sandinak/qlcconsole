@@ -27,6 +27,9 @@
  *
  *  - Play previews the selected cue (a layer page: the cue, the layer in
  *    context); Stop holds it until Play, or until another cue is picked.
+ *  - Replay plays the selected cue again from the end of the cue before,
+ *    with its fades and effects (ShowTreeController::replay()); on a layer's
+ *    page too. One layer alone is its right-click's Replay This Layer.
  *  - Solo plays only the selected layer of the cue (and its child layers),
  *    as the pad walk's Solo does (ShowTreeController::setPreviewSolo).
  *    Moving to another layer of the cue solos that one; leaving the cue
@@ -63,6 +66,7 @@
 
 #include "showtreeview.h"
 #include "showtreecontroller.h"
+#include "workbench.h"
 #include "statecolours.h"
 #include "doc.h"
 
@@ -235,6 +239,14 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     connect(play, &QToolButton::clicked, this, &ShowTreeView::pagePlayClicked);
     h->addWidget(play);
 
+    QToolButton *replay = new QToolButton(tail);
+    replay->setObjectName(prefix + QStringLiteral("Replay"));
+    replay->setText(tr("Replay"));
+    replay->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(replay, &QToolButton::clicked, this, &ShowTreeView::pageReplayClicked);
+    addReplayMenu(replay, m_doc);
+    h->addWidget(replay);
+
     QToolButton *solo = new QToolButton(tail);
     solo->setObjectName(prefix + QStringLiteral("Solo"));
     solo->setText(tr("Solo"));
@@ -262,6 +274,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
 
     m_pagePlay << play;
     m_pageSolo << solo;
+    m_pageReplay << replay;
     m_contextBars << cb;
     return box;
 }
@@ -498,6 +511,11 @@ void ShowTreeView::updatePageRig()
             play->setToolTip(onLayer ? tr("Play this cue on the rig, this layer in context")
                                      : tr("Play this cue on the rig"));
     }
+    for (QToolButton *button : std::as_const(m_pageReplay))
+    {
+        button->setEnabled(design && cueId != invalidId());
+        button->setToolTip(replayTip(design, solo && onLayer));
+    }
     for (QToolButton *button : std::as_const(m_pageSolo))
     {
         button->setEnabled(design && cueId != invalidId());
@@ -509,6 +527,9 @@ void ShowTreeView::updatePageRig()
             button->setToolTip(onLayer ? tr("Solo: only this layer plays. Select another layer of the cue "
                                             "and it plays alone instead; leaving the cue turns Solo off. "
                                             "Off: the whole cue plays, in context.")
+                         : m_st->isLook(cueId)
+                                       ? tr("Solo: this hit alone, without the cue under it. Select a layer of "
+                                            "it and only that plays; leaving the hit turns Solo off.")
                                        : tr("Solo: select a layer of this cue and only it plays; leaving the "
                                             "cue turns Solo off. Off: the whole cue plays, in context."));
     }
@@ -536,6 +557,84 @@ void ShowTreeView::pagePlayClicked()
         m_st->pickCue(cueId);       // the latest action wins (a hold by GO lets go)
     }
     syncPreview();
+}
+
+QString ShowTreeView::replayTip(bool design, bool layer)
+{
+    if (!design)
+        return tr("Replay is for editing: in Operate, GO plays the cues");
+    return layer ? tr("Play this layer again from the end of the cue before, with its fades and effects. "
+                      "The rest of the cue stays up.")
+                 : tr("Go back to the end of the cue before and play this one again, with its fades and "
+                      "effects");
+}
+
+void ShowTreeView::addReplayMenu(QToolButton *button, Doc *doc)
+{
+    QMenu *menu = new QMenu(button);
+    menu->setToolTipsVisible(true);
+    QAction *byItself = menu->addAction(tr("Replay After a Change"));
+    byItself->setObjectName(QStringLiteral("replayAfterChange"));
+    byItself->setCheckable(true);
+    byItself->setToolTip(tr("Half a second after you stop changing an effect that ends (Once or a number of "
+                            "times), it plays again. A new fade time replays the cue. An effect that loops "
+                            "just carries on."));
+    connect(menu, &QMenu::aboutToShow, byItself, [byItself]() {
+        byItself->setChecked(ShowTreeController::autoReplay());
+    });
+    connect(byItself, &QAction::triggered, button, [doc](bool on) {
+        if (doc->showTree() != nullptr)
+            doc->showTree()->setAutoReplay(on);
+    });
+    button->setMenu(menu);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+}
+
+void ShowTreeView::pageReplayClicked()
+{
+    replayPicked(false);
+}
+
+void ShowTreeView::replayPicked(bool layerOnly)
+{
+    const quint32 cueId = currentCueId();
+    if (m_doc->isLocked() || cueId == invalidId())
+        return;
+    commitPendingCueEdits();        // a time typed and not yet left plays too
+    if (Workbench *bench = dockedWorkbench())
+    {
+        bench->replayPicked(layerOnly);
+        return;
+    }
+    const NodeKind kind = currentKind();
+    const quint32 layerId = layerOnly && (kind == LayerNode || kind == TrackedLayerNode) ? currentId()
+                                                                                         : invalidId();
+    // As Play: it is asking for the stage.
+    m_screensOnly = false;
+    m_previewStopped = false;
+    m_lastPickedCue = cueId;
+    syncSolo(cueId);
+    QString why;
+    if (!m_st->replay(cueId, layerId, &why))
+    {
+        m_st->pickCue(cueId);
+        if (!why.isEmpty())
+            QToolTip::showText(QCursor::pos(), why, this);
+    }
+    updatePageRig();
+    slotPreviewChanged();
+}
+
+void ShowTreeView::replayNode(quint32 cueId, quint32 layerId, const Target &target)
+{
+    // The row right-clicked is what is picked from here on, as by a click.
+    if (layerId != invalidId())
+        selectNode(layerId, cueId);
+    else if (!target.isEmpty())
+        selectTracked(cueId, target.signature());
+    else
+        selectNode(cueId);
+    replayPicked(layerId != invalidId() || !target.isEmpty());
 }
 
 void ShowTreeView::pageSoloToggled(bool on)

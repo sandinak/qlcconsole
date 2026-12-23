@@ -1354,6 +1354,44 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
     QCOMPARE(int(v[0]), 255);
 }
 
+void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+{
+    // B is a traveller: cue 2 opens it half way (a GO plays the cue's own
+    // look, not its first sub-cue), and cue 3 tracks it there.
+    m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    CueRunner panel(m_doc, CueRunner::Compact);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    QToolButton *back = runner.findChild<QToolButton *>("crBack");
+    const QString plainTip = back->toolTip();
+
+    go->click();
+    settle();
+    runner.refresh();
+    panel.refresh();
+    QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
+    const QString warned = "NEXT 2 Two — moves Dim 2: closed to 50% open · A → Full; B in → Half";
+    QCOMPARE(runner.nextText(), warned);
+    QCOMPARE(panel.nextText(), warned);
+    QCOMPARE(back->toolTip(), plainTip);
+
+    go->click();
+    QCOMPARE(int(settle()[1]), 127);            // as warned
+    runner.refresh();
+    const QString shuts = "Back moves Dim 2: 50% open to closed";
+    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, set in this cue"));
+    QCOMPARE(runner.movesText(), shuts);
+    QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
+    QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
+             qPrintable(runner.nextText()));
+
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open, held since 2"), qPrintable(runner.machinesText()));
+}
+
 void CueRunner_Test::goSubGoBackAndWhatChanges()
 {
     show();

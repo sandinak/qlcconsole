@@ -42,6 +42,7 @@
 #include "chaser.h"
 #include "effectscriptcache.h"
 #include "effectscriptrunner.h"
+#include "effectruns.h"
 #include "doc.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -633,6 +634,383 @@ void ShowPlayback_Test::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect()
     QVERIFY2(qAbs(bar2 - 128) <= 2, qPrintable(got));
     QVERIFY2(qAbs(bar1 - 128) <= 2, qPrintable(got));
     stop(ch);
+}
+
+namespace
+{
+/* Dimmers A (0), B (1), C (2). Cue 1: A at Half, C at 20%. Cue 2, one
+   second in and out: A at Full, B at Full; C tracks through. */
+struct ReplayShow
+{
+    quint32 list = 0, c1 = 0, c2 = 0, layerA = 0, layerB = 0, layerC = 0;
+    quint32 half = 0, full = 0;
+    ShowTree::Target a, b, c;
+};
+
+ReplayShow replayShow(Doc *doc)
+{
+    ReplayShow r;
+    QList<quint32> dims, bars;
+    smallRig(doc, dims, bars);
+    r.a = groupTarget(groupOf(doc, "A", { dims[0] })->id());
+    r.b = groupTarget(groupOf(doc, "B", { dims[1] })->id());
+    r.c = groupTarget(groupOf(doc, "C", { dims[2] })->id());
+    r.half = levelLook(doc, 128, "Half");
+    r.full = levelLook(doc, 255, "Full");
+    const quint32 low = levelLook(doc, 52, "20%");
+    ShowTreeController *st = doc->showTree();
+    r.list = st->addCueList(st->addProduction("P"), "L", ShowTree::ListMode::Tracking);
+    r.c1 = st->addCue(r.list, -1, "One");
+    r.c2 = st->addCue(r.list, 0, "Two");
+    ShowTree::Cue *two = const_cast<ShowTree::Cue *>(st->cue(r.c2));
+    two->fadeIn = two->fadeOut = 1000;
+    st->setLayerLook(r.c1, st->addLayer(r.c1, r.a), st->lookForPalette(r.half));
+    r.layerC = st->addLayer(r.c1, r.c);
+    st->setLayerLook(r.c1, r.layerC, st->lookForPalette(low));
+    r.layerA = st->addLayer(r.c2, r.a);
+    st->setLayerLook(r.c2, r.layerA, st->lookForPalette(r.full));
+    r.layerB = st->addLayer(r.c2, r.b);
+    st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.full));
+    return r;
+}
+}
+
+/* To the end of the cue's fade (its faders run a frame a tick() here). */
+#define PLAYED_OUT() \
+    do { \
+        for (int i_ = 0; i_ < 200 && st->isReplaying(); ++i_) \
+            tick(); \
+        QVERIFY(!st->isReplaying()); \
+    } while (false)
+
+/* "Backs up to the end of the last cue and plays this one." */
+#define LEVELS(A, B, C) \
+    do { \
+        const QByteArray f_ = frame(); \
+        QCOMPARE(QString("%1 %2 %3").arg(uchar(f_.at(0))).arg(uchar(f_.at(1))).arg(uchar(f_.at(2))), \
+                 QString("%1 %2 %3").arg(A).arg(B).arg(C)); \
+    } while (false)
+
+void ShowPlayback_Test::replayPlaysTheCueAgainFromTheEndOfTheOneBefore()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    st->previewCue(r.c2);
+    tick(10);
+    LEVELS(255, 255, 52);
+
+    QString why;
+    QVERIFY2(st->replay(r.c2, ShowTree::invalidId(), &why), qPrintable(why));
+    QVERIFY(st->isReplaying());
+    tick(10);
+    LEVELS(128, 0, 52);                 // cue 1, at once
+    QCOMPARE(st->previewedCue(), r.c2);
+    QVERIFY(st->listsRunning().isEmpty());
+
+    // Then cue 2 over its second: partway at some point, never a dip, and
+    // what tracks through stands still.
+    bool partway = false;
+    int lastA = 128, lastB = 0;
+    for (int i = 0; i < 120 && st->isReplaying(); ++i)
+    {
+        tick();
+        const QByteArray f = frame();
+        const int a = uchar(f.at(0)), b = uchar(f.at(1));
+        QVERIFY2(a >= lastA && b >= lastB, qPrintable(QString("%1 %2 after %3 %4").arg(a).arg(b).arg(lastA).arg(lastB)));
+        QCOMPARE(int(uchar(f.at(2))), 52);
+        partway = partway || (a > 140 && a < 240 && b > 20 && b < 235);
+        lastA = a;
+        lastB = b;
+    }
+    QVERIFY(partway);
+    QVERIFY(!st->isReplaying());
+    LEVELS(255, 255, 52);
+
+    // The times were for the way in: an edit shows at once again.
+    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.half)));
+    tick(8);
+    LEVELS(255, 128, 52);
+
+    // The list's first cue comes from nothing.
+    st->pickCue(r.c1);
+    tick(8);
+    LEVELS(128, 0, 52);
+    QVERIFY(st->replay(r.c1));
+    tick(10);
+    LEVELS(0, 0, 0);
+    PLAYED_OUT();
+    tick(3);
+    LEVELS(128, 0, 52);
+    st->stopPreview();
+}
+
+void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    st->previewCue(r.c2);
+    tick(10);
+    // A layer goes back to what its lights had in the cue before.
+    QVERIFY(st->replay(r.c2, r.layerA));
+    tick(10);
+    LEVELS(128, 255, 52);
+    PLAYED_OUT();
+    tick(3);
+    LEVELS(255, 255, 52);
+    // One nothing lit before: from dark.
+    QVERIFY(st->replay(r.c2, r.layerB));
+    tick(10);
+    LEVELS(255, 0, 52);
+    PLAYED_OUT();
+    // One carried in: from before the cue that set it.
+    QVERIFY(st->replay(r.c2, r.layerC));
+    tick(10);
+    LEVELS(255, 255, 0);
+    PLAYED_OUT();
+    tick(3);
+    LEVELS(255, 255, 52);
+
+    // A hit: over the cue it lives under, which stays up. A plain one adds
+    // to it (C to Full); an override one takes the lights (B to Half).
+    for (bool takes : { false, true })
+    {
+        const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, takes ? "Takes" : "Bump");
+        QVERIFY(hit != ShowTree::invalidId());
+        const quint32 layer = st->addLayer(hit, takes ? r.b : r.c);
+        QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(takes ? r.half : r.full)));
+        const_cast<ShowTree::Cue *>(st->cue(hit))->override = takes;
+        const int b = takes ? 128 : 255, c = takes ? 52 : 255;
+        st->pickCue(hit);
+        tick(10);
+        LEVELS(255, b, c);
+        QVERIFY(st->replay(hit));
+        tick(10);
+        LEVELS(255, 255, 52);
+        PLAYED_OUT();
+        tick(3);
+        LEVELS(255, b, c);
+    }
+    st->stopPreview();
+}
+
+/* An effect plays from its own start, a persistent one too (kept, it would
+   carry on from where it had got to). */
+void ShowPlayback_Test::replayStartsAnEffectOver()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    QTemporaryDir dir;
+    // Dark for its first second, then lit.
+    QLCPalette *late = scriptEffect(m_doc, dir, "Late", "{ dimmer: arguments[1]._time < 1 ? 0 : 1 }");
+    QVERIFY(late != nullptr);
+    late->setPersistent(true);
+    const_cast<ShowTree::Cue *>(st->cue(r.c2))->fadeIn = 0;
+    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(late->id())));
+    st->previewCue(r.c2);
+    tick(75);
+    QCOMPARE(int(uchar(frame().at(1))), 255);
+    QVERIFY(st->replay(r.c2));
+    tick(35);                           // 0.4 s back, then under a second of it
+    QCOMPARE(int(uchar(frame().at(1))), 0);
+    tick(60);
+    QCOMPARE(int(uchar(frame().at(1))), 255);
+    st->stopPreview();
+}
+
+/* "When adjusting it refire once change has stopped." */
+void ShowPlayback_Test::aChangeReplaysOnceItStops()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    QTemporaryDir dir;
+    // Up for the first 0.3 s of its run, then low.
+    QLCPalette *bump = scriptEffect(m_doc, dir, "Bump", "{ dimmer: arguments[1]._time < 0.3 ? 1 : 0.2 }");
+    QVERIFY(bump != nullptr);
+    bump->setEffectParamValue(EffectRuns::runsKey(), 1);
+    bump->setEffectParamValue(EffectRuns::lengthKey(), 600);
+    ShowTree::Cue two = *st->cue(r.c2);
+    two.fadeIn = two.fadeOut = 0;
+    QVERIFY(st->setCue(two));
+    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(bump->id())));
+    st->previewCue(r.c2);
+    tick(60);
+    QCOMPARE(int(uchar(frame().at(1))), 51);        // over, and holding
+
+    // How often B comes up in @a ticks, A (the cue's look) never leaving.
+    auto comesUp = [&](int ticks) {
+        int ups = 0;
+        bool up = uchar(frame().at(1)) > 200, still = true;
+        for (int i = 0; i < ticks; ++i)
+        {
+            tick();
+            const QByteArray f = frame();
+            const bool now = uchar(f.at(1)) > 200;
+            ups += now && !up ? 1 : 0;
+            up = now;
+            still = still && uchar(f.at(0)) == 255 && uchar(f.at(2)) == 52;
+        }
+        return still ? ups : -1;
+    };
+    auto drag = [&]() {
+        for (int i = 1; i <= 10; ++i)
+        {
+            bump->setEffectParamValue("size", i);
+            m_doc->effectScriptRunner()->updateEffectParams(bump->id());
+            if (comesUp(3) != 0)
+                return false;
+        }
+        return true;
+    };
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
+    QVERIFY(ShowTreeController::autoReplay());
+    QVERIFY(drag());                                // nothing while it moves
+    QCOMPARE(comesUp(80), 1);                       // once, when it stops
+    QCOMPARE(int(uchar(frame().at(1))), 51);
+
+    // Turned off: only the button does.
+    st->setAutoReplay(false);
+    QVERIFY(drag());
+    QCOMPARE(comesUp(50), 0);
+    st->setAutoReplay(true);
+
+    // One that loops is never started again.
+    bump->setEffectParamValue(EffectRuns::runsKey(), 0);
+    m_doc->effectScriptRunner()->updateEffectParams(bump->id());
+    comesUp(50);
+    QVERIFY(drag());
+    QCOMPARE(comesUp(50), 0);
+    QCOMPARE(replayed.count(), 0);
+
+    // A new fade time: the cue, once.
+    for (uint ms : { 200u, 300u, 400u })
+    {
+        two = *st->cue(r.c2);
+        two.fadeIn = ms;
+        QVERIFY(st->setCue(two));
+        tick(3);
+    }
+    QCOMPARE(replayed.count(), 0);
+    tick(30);
+    QCOMPARE(replayed.count(), 1);
+    QCOMPARE(replayed.at(0).at(0).toUInt(), r.c2);
+    PLAYED_OUT();
+    // A name is not a time, nor is another look or cue.
+    two = *st->cue(r.c2);
+    two.name = "Second";
+    QVERIFY(st->setCue(two));
+    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.half)));
+    st->previewCue(r.c1);
+    tick(40);
+    QCOMPARE(replayed.count(), 1);
+    st->stopPreview();
+}
+
+void ShowPlayback_Test::replayComesFromTheLastSubCueAndPastASkippedOne()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    // 1.1 takes A up to Full: GO leaves cue 1 from there.
+    const quint32 sub = st->addSubCue(r.c1, "One, up");
+    QVERIFY(sub != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(sub, st->addLayer(sub, r.a), st->lookForPalette(r.full)));
+    const quint32 low = levelLook(m_doc, 30, "Low");
+    QVERIFY(st->setLayerLook(r.c2, r.layerA, st->lookForPalette(low)));
+    st->previewCue(r.c2);
+    tick(10);
+    QCOMPARE(int(uchar(frame().at(0))), 30);
+    QVERIFY(st->replay(r.c2));
+    tick(10);
+    LEVELS(255, 0, 52);
+    // The sub-cue itself: from its cue.
+    st->pickCue(sub);
+    QVERIFY(!st->isReplaying());
+    tick(10);
+    QVERIFY(st->replay(sub));
+    tick(10);
+    LEVELS(128, 0, 52);
+    // Skipped, GO never plays it: from the cue itself.
+    QVERIFY(st->setCuesSkipped({ sub }, true));
+    st->pickCue(r.c2);
+    tick(10);
+    QVERIFY(st->replay(r.c2));
+    tick(10);
+    LEVELS(128, 0, 52);
+    st->stopPreview();
+}
+
+void ShowPlayback_Test::replayEndsWhenSomethingElseTakesThePreview()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    st->previewCue(r.c2);
+    tick(10);
+    // Another cue picked, on the look before and in the middle of the fade:
+    // it is there at once, and stays.
+    for (int at : { 5, 45 })
+    {
+        QVERIFY(st->replay(r.c2));
+        tick(at);
+        st->pickCue(r.c1);
+        QVERIFY(!st->isReplaying());
+        tick(8);
+        LEVELS(128, 0, 52);
+        tick(40);
+        LEVELS(128, 0, 52);
+        st->pickCue(r.c2);
+        tick(8);
+        LEVELS(255, 255, 52);
+    }
+    // Pressed again in the middle: from the start again.
+    QVERIFY(st->replay(r.c2));
+    tick(45);
+    QVERIFY(st->replay(r.c2));
+    tick(10);
+    LEVELS(128, 0, 52);
+    PLAYED_OUT();
+    tick(3);
+    LEVELS(255, 255, 52);
+    // A GO: the run has the stage, and nothing of the replay comes back.
+    QVERIFY(st->replay(r.c2));
+    tick(5);
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(r.list)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    tick(60);
+    QVERIFY(!st->isReplaying());
+    QCOMPARE(st->runningCue(r.list), r.c1);
+    LEVELS(128, 0, 52);
+    // Over the run: only what replays shows, and the run goes nowhere.
+    st->pickCue(r.c2);
+    tick(8);
+    QVERIFY(st->replay(r.c2));
+    tick(10);
+    LEVELS(128, 0, 52);
+    PLAYED_OUT();
+    tick(3);
+    LEVELS(255, 255, 52);
+    QCOMPARE(st->runningCue(r.list), r.c1);
+    stop(ch);
+    st->stopPreview();
+}
+
+void ShowPlayback_Test::replaySaysWhenThereIsNothingToReplay()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c3 = st->addCue(r.list, 1, "Three");
+    st->previewCue(c3);
+    tick(8);
+    QString why;
+    QVERIFY(!st->replay(c3, ShowTree::invalidId(), &why));
+    QVERIFY2(why.contains("carried in"), qPrintable(why));
+    QVERIFY(!st->isReplaying());
+    LEVELS(255, 255, 52);
+    // Operate: GO plays the show, not this.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!st->replay(r.c2, ShowTree::invalidId(), &why));
+    QVERIFY2(why.contains("Operate"), qPrintable(why));
+    m_doc->setMode(Doc::Design);
+    st->stopPreview();
 }
 
 QTEST_GUILESS_MAIN(ShowPlayback_Test)

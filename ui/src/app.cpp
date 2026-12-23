@@ -203,6 +203,7 @@
 #include "showcontrol.h"
 #include "cueresume.h"
 #include "fixturegroup.h"
+#include "stagemachines.h"
 #include "stagetarget.h"
 #include "scene.h"
 #include "qlcfile.h"
@@ -6092,6 +6093,7 @@ void App::setBlindView(bool on)
         m_blindViewTimer = new QTimer(this);
         m_blindViewTimer->setInterval(200);
         connect(m_blindViewTimer, &QTimer::timeout, this, &App::refreshBlindView);
+        connect(m_doc, &Doc::modified, this, [this]() { m_blindMachinesOld = true; });
         if (ShowTreeController *st = m_doc->showTree())
         {
             connect(st, &ShowTreeController::editedCueChanged, this, &App::refreshBlindView);
@@ -6110,6 +6112,7 @@ void App::setBlindView(bool on)
         return;
     }
     m_blindView = on;
+    m_blindMachinesOld = true;
     if (on)
     {
         refreshBlindView();
@@ -6138,6 +6141,17 @@ void App::refreshBlindView()
     ShowTreeController *st = m_doc->showTree();
     const quint32 cueId = st != nullptr ? st->editedCue() : ShowTree::invalidId();
     m_blindLevels = st != nullptr ? st->blindLevels(cueId) : QHash<quint32, QByteArray>();
+    // A curtain the cue doesn't set is where the cues before it left it, not
+    // closed: worked out again after an edit, not at every poll.
+    if (st != nullptr && (cueId != m_blindMachinesCue || m_blindMachinesOld))
+    {
+        m_blindMachines = st->machineryLevels(cueId);
+        m_blindMachinesCue = cueId;
+        m_blindMachinesOld = false;
+    }
+    for (auto it = m_blindMachines.constBegin(); it != m_blindMachines.constEnd(); ++it)
+        if (!m_blindLevels.contains(it.key()))
+            m_blindLevels.insert(it.key(), it.value());
     // Its effects too, as they would move: the stage's own effect runtime
     // on a private copy, never a universe. The same cue keeps them going.
     if (m_blindEffects == nullptr)
@@ -6159,10 +6173,15 @@ void App::pushBlindLevels()
     foreach (Fixture *fixture, m_doc->fixtures())
     {
         QByteArray v = levels.value(fixture->id());
-        if (v.size() != int(fixture->channels()))
+        const bool set = v.size() == int(fixture->channels());
+        if (!set)
             v = QByteArray(int(fixture->channels()), 0);
         const int u = int(fixture->universe());
         Universe *uni = fixture->isPatched() && u >= 0 && u < universes.size() ? universes.at(u) : nullptr;
+        // No cue has moved this curtain by now: it is where it is.
+        if (!set && uni != nullptr && FixtureRest::freezesOnStop(fixture))
+            for (int c = 0; c < v.size(); ++c)
+                v[c] = char(uni->channelSnapshot(int(fixture->address()) + c).preGM);
         if (uni != nullptr)
             for (int c = 0; c < v.size(); ++c)
             {
@@ -6307,7 +6326,13 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         && (tree->previewState() == ShowTreeController::PreviewState::Playing
             || tree->previewState() == ShowTreeController::PreviewState::Dark))
         if (const ShowTree::CueList *pl = tree->listOfCue(tree->previewedCue()))
+        {
             onRigCue = tree->cueLabel(*pl, pl->indexOf(tree->previewedCue()));
+            // A hit is shown over the cue that is up under it.
+            const quint32 under = tree->previewUnderCue();
+            if (const ShowTree::CueList *ul = tree->listOfCue(under))
+                onRigCue = tr("%1 over %2").arg(onRigCue.value(), tree->cueLabel(*ul, ul->indexOf(under)));
+        }
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
                            && m_doc->teachingSettings()->holdsOutput();
@@ -6418,6 +6443,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
                       "again; the running list keeps going underneath. Click here to jump to it.")
                        .arg(held);
         }
+    // The curtains and lifts: no cue's look says where they are. Here only,
+    // never on the chip's face.
+    if (m_doc != NULL)
+    {
+        const QStringList machines = m_doc->stageMachines()->held();
+        if (!machines.isEmpty())
+            tip += QLatin1Char('\n') + machines.join(QLatin1Char('\n'));
+    }
     if (stageOut != nullptr)
         *stageOut = stage;
     if (tipOut != nullptr)

@@ -191,6 +191,10 @@ public:
     virtual bool playsItself() const { return false; }
     virtual void startOwnPreview() {}
     virtual void stopOwnPreview() {}
+    /** Replay its own preview, or only the layer selected (@a layerOnly,
+     *  or Solo); false, with @a why, when nothing would. */
+    virtual bool replayOwnPreview(bool layerOnly, QString *why)
+    { Q_UNUSED(layerOnly) Q_UNUSED(why) return false; }
     /** "▶ On the rig: …" while it plays (empty: the Workbench's words). */
     virtual QString ownPreviewText() const { return QString(); }
     /** RC8: its own preview is held by a running show (a GO took the

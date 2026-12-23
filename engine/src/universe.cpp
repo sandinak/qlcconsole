@@ -1199,9 +1199,18 @@ bool Universe::showOnlyHeld() const
            && (showOnlyLive() == false || m_inhibitOutput.load(std::memory_order_relaxed));
 }
 
+void Universe::setMachineChannels(const QVector<int> &channels)
+{
+    QMutexLocker locker(&m_outputRulesMutex);
+    m_machineChannels = channels;
+    m_machineCount.store(int(channels.size()), std::memory_order_relaxed);
+}
+
 void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
 {
-    if (!keepShowOnly)
+    // A preview or an editor never moves a machine.
+    const bool offMachines = m_machineCount.load(std::memory_order_relaxed) > 0 && fader->notACommand();
+    if (!keepShowOnly && !offMachines)
     {
         fader->write(this);
         return;
@@ -1213,7 +1222,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     const quint32 session = GenericFader::liveEpoch();
     const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
     const quint32 stamp = perChannel ? 0 : fader->showStamp();
-    if (!perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
+    if (!offMachines && !perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
     {
         fader->write(this);
         return;
@@ -1226,15 +1235,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     QVarLengthArray<int, 64> blocked;
     {
         QMutexLocker locker(&m_outputRulesMutex);
-        for (int c : std::as_const(m_showOnlyChannels))
-        {
-            const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
-            if (!(st >= session && st > m_showOnlyMark.at(c)))
+        if (keepShowOnly)
+            for (int c : std::as_const(m_showOnlyChannels))
             {
-                m_showOnlyBlocked[c] = char(1);
+                const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
+                if (!(st >= session && st > m_showOnlyMark.at(c)))
+                {
+                    m_showOnlyBlocked[c] = char(1);
+                    blocked.append(c);
+                }
+            }
+        if (offMachines)
+            for (int c : std::as_const(m_machineChannels))
+            {
+                m_showOnlyBlocked[c] = char(2);     // notePreviewed()
                 blocked.append(c);
             }
-        }
     }
     m_writeGuard = !blocked.isEmpty();
     fader->write(this);
@@ -1427,6 +1443,26 @@ OutputPatch *Universe::newOutputPatch()
 bool Universe::writeBlocked(int address) const
 {
     return m_writeGuard && address >= 0 && address < UNIVERSE_SIZE && m_showOnlyBlocked.at(address);
+}
+
+void Universe::notePreviewed(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE || m_showOnlyBlocked.at(address) != char(2))
+        return;
+    m_previewed[address].store(value, std::memory_order_relaxed);
+    m_previewedFrame[address].store(m_frame.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+}
+
+bool Universe::previewedValue(int address, uchar *value) const
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    // 0: never; else the frame after the one it was dropped in.
+    const quint32 noted = m_previewedFrame[address].load(std::memory_order_relaxed);
+    if (noted == 0 || m_frame.load(std::memory_order_relaxed) + 1 - noted > 2)
+        return false;
+    *value = m_previewed[address].load(std::memory_order_relaxed);
+    return true;
 }
 
 bool Universe::showOnlySentChanged(const QByteArray &frame)
@@ -2712,7 +2748,10 @@ bool Universe::write(int address, uchar value, bool forceLTP)
         return false;
     // S0: a writer that does not count here contributes nothing.
     if (Q_UNLIKELY(writeBlocked(address)))
+    {
+        notePreviewed(address, value);
         return false;
+    }
 
     //qDebug() << "[Universe]" << id() << ": write channel" << address << ", value:" << value;
 
@@ -2882,7 +2921,10 @@ bool Universe::writeBlended(int address, quint32 value, int channelCount, Univer
         int blocked = 0;
         for (int i = 0; i < channelCount; i++)
             if (writeBlocked(address + i))
+            {
+                notePreviewed(address + i, uchar(value >> (8 * (channelCount - 1 - i))));
                 ++blocked;
+            }
         if (blocked == channelCount)
             return false;
     }

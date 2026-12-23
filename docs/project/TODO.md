@@ -715,7 +715,7 @@ preview or a Solo has the stage (`ShowTreeController::runHeldOffStage()`),
 back when the preview stops or on GO. Edits with nothing running already reached the rig in one
 frame (measured on DanceHysteria-0.6). Tests: showtree_test
 (anEditThatTakesLightAwayShowsOverARunningList,
-anEmptyHitShowsNothingAndSoloShowsOnlyIt,
+anEmptyHitShowsItsCueAndSoloShowsOnlyIt,
 anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
 (theEditIsAllThatShowsOverARunningList), effectinstance_test
 (anEffectOfASceneHeldOffStageDrawsNothing). Leftovers:

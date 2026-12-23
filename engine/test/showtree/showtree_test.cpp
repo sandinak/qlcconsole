@@ -2542,7 +2542,7 @@ void ShowTree_Test::anAutoFollowUnderThePreviewStaysOffStage()
     QCOMPARE(int(v[4]), 0);
 }
 
-void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
+void ShowTree_Test::anEmptyHitShowsItsCueAndSoloShowsOnlyIt()
 {
     FixtureGroup *towers = group("Towers", { m_fixtures[0] });
     FixtureGroup *usts = group("USTs", { m_fixtures[2] });
@@ -2559,31 +2559,31 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
     const quint32 stabUsts = st->addLayer(stab, groupTarget(usts->id()));
     st->setLayerLook(stab, stabUsts, st->lookForPalette(full));
 
-    // Nothing running: the cue, then the empty hit -- dark.
+    // Nothing running: the cue, then the empty hit -- the cue stays up.
     st->pickCue(c1);
     QCOMPARE(int(settle(3)[0]), 255);
     st->pickCue(empty);
-    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
+    QCOMPARE(st->previewUnderCue(), c1);
     QHash<quint32, uchar> v = settle(3);
-    QCOMPARE(int(v[0]), 0);
+    QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[2]), 0);
 
-    // With the list running One for real: the empty hit is still dark --
-    // the run under it held off stage, not left standing.
+    // With the list running One for real: the same.
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
     go(chaser);
     settle(3);
     QCoreApplication::processEvents();
     QCOMPARE(int(settle(1)[0]), 255);
     st->pickCue(empty);
-    QVERIFY(st->runHeldOffStage());
     v = settle(1);
-    QCOMPARE(int(v[0]), 0);
+    QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[2]), 0);
 
-    // Solo on the empty hit (nothing to solo): still dark.
+    // Solo on the empty hit: it alone, so dark -- not the run either.
     st->setPreviewSolo(empty, invalidId());
-    QCOMPARE(int(settle(1)[0]), 0);
+    QCOMPARE(int(settle(3)[0]), 0);
+    QVERIFY(st->runHeldOffStage());
 
     // The hit with layers: both; Solo on its USTs layer -- only that.
     st->pickCue(stab);
@@ -2605,9 +2605,11 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
     v = settle(3);
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[2]), 0);
-    st->setPreviewMute(stab, stabTowers, true);     // both: dark
-    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
-    QCOMPARE(int(settle(3)[0]), 0);
+    st->setPreviewMute(stab, stabTowers, true);     // both: the cue under it
+    QCOMPARE(st->previewFunctions().count(), 1);
+    v = settle(3);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 0);
     st->setPreviewMute(stab, stabTowers, false);
     st->setPreviewMute(stab, stabUsts, false);
     v = settle(3);
@@ -2626,6 +2628,106 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
     v = settle(3);
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[2]), 0);
+}
+
+/* His bug, 2026-12-23: "when selecting a hit in a scene .. the tracked
+   things revert .. should probably hold those and show the hit". */
+void ShowTree_Test::aPickedHitShowsOverItsCue()
+{
+    FixtureGroup *towers = group("Towers", { m_fixtures[0] });
+    FixtureGroup *backs = group("Backs", { m_fixtures[1] });
+    FixtureGroup *usts = group("USTs", { m_fixtures[2] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    const quint32 out = dimmer(0, "Out");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 listId = st->addCueList(prod, "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    st->setLayerLook(c1, st->addLayer(c1, groupTarget(towers->id())), st->lookForPalette(full));
+    const quint32 c2 = st->addCue(listId, 0, "Two");        // Towers tracks in
+    st->setLayerLook(c2, st->addLayer(c2, groupTarget(backs->id())), st->lookForPalette(half));
+    const quint32 stab = st->addHit(HitScope::Cue, c2, "Stab");
+    const quint32 stabUsts = st->addLayer(stab, groupTarget(usts->id()));
+    st->setLayerLook(stab, stabUsts, st->lookForPalette(full));
+    const quint32 dip = st->addHit(HitScope::Cue, c2, "Dip");
+    st->setLayerLook(dip, st->addLayer(dip, groupTarget(towers->id())), st->lookForPalette(out));
+    const quint32 anywhere = st->addHit(HitScope::Production, prod, "Anywhere");
+    st->setLayerLook(anywhere, st->addLayer(anywhere, groupTarget(usts->id())), st->lookForPalette(half));
+
+    auto shows = [&](int a, int b, int c) {
+        QCoreApplication::processEvents();
+        const QHash<quint32, uchar> v = settle(3);
+        const bool ok = int(v[0]) == a && int(v[1]) == b && int(v[2]) == c;
+        if (!ok)
+            qWarning() << "on stage:" << v[0] << v[1] << v[2] << "wanted:" << a << b << c;
+        return ok;
+    };
+
+    // The hit picked first of all: over the cue it lives under.
+    st->pickCue(stab);
+    QCOMPARE(st->previewUnderCue(), c2);
+    QVERIFY(shows(255, 127, 255));
+    // The cue: only the hit goes. And back.
+    st->pickCue(c2);
+    QCOMPARE(st->previewUnderCue(), invalidId());
+    QVERIFY(shows(255, 127, 0));
+    st->pickCue(stab);
+    QVERIFY(shows(255, 127, 255));
+
+    // Blind draws the same.
+    const QHash<quint32, QByteArray> blind = st->blindLevels(stab);
+    QCOMPARE(int(uchar(blind.value(m_fixtures[0]).at(0))), 255);
+    QCOMPARE(int(uchar(blind.value(m_fixtures[2]).at(0))), 255);
+    // The hit's own levels stay its own.
+    QVERIFY(!st->cueLevels(stab).contains(m_fixtures[0]));
+
+    // Solo: the hit's layer alone, then over its cue again.
+    st->setPreviewSolo(stab, stabUsts);
+    QVERIFY(shows(0, 0, 255));
+    st->setPreviewSolo(invalidId(), invalidId());
+    QVERIFY(shows(255, 127, 255));
+
+    // A plain hit at 0 leaves the cue's level up, as when it is fired; an
+    // override hit takes it down.
+    st->pickCue(dip);
+    QVERIFY(shows(255, 127, 0));
+    st->pickCue(c1);
+    QVERIFY(shows(255, 0, 0));
+    QVERIFY(st->setHitsOverride({ dip }, true));
+    st->pickCue(dip);
+    QVERIFY(shows(0, 127, 0));
+    QCOMPARE(int(uchar(st->blindLevels(dip).value(m_fixtures[0]).at(0))), 0);
+    // Let go of: the cue is as it was.
+    st->pickCue(c2);
+    QVERIFY(shows(255, 127, 0));
+
+    // A hit with no cue of its own: over the cue that was up.
+    st->pickCue(c1);
+    st->pickCue(anywhere);
+    QCOMPARE(st->previewUnderCue(), c1);
+    QVERIFY(shows(255, 0, 127));
+
+    // A GO took the stage since: over what the list plays.
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    st->pickCue(c2);
+    go(chaser);
+    settle(3);
+    QCoreApplication::processEvents();
+    st->pickCue(anywhere);
+    QCOMPARE(st->previewUnderCue(), c1);
+    QVERIFY(shows(255, 0, 127));
+
+    // Nothing up at all: alone.
+    st->stopPreview();
+    chaser->stop(FunctionParent::master());
+    settle(3);
+    QCoreApplication::processEvents();
+    QVERIFY(st->removeCue(c1));
+    QVERIFY(st->removeCue(c2));
+    st->pickCue(anywhere);
+    QCOMPARE(st->previewUnderCue(), invalidId());
+    QVERIFY(shows(0, 0, 127));
 }
 
 /* docs/design/LIVE_BLIND.md, Design: "if I select something in the tree

@@ -995,6 +995,11 @@ private:
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
     QHash<quint32, QByteArray> m_blindLevels;
+    /** ShowTreeController::machineryLevels() of the cue Blind shows, until
+     *  the next edit */
+    QHash<quint32, QByteArray> m_blindMachines;
+    quint32 m_blindMachinesCue = 0xFFFFFFFF;
+    bool m_blindMachinesOld = true;
     /** The footer's "what lights the stage" chip (docs/features/show-tree.md, Stage chip). */
     QToolButton *m_statusStage = nullptr;
     QString m_stageStyle;

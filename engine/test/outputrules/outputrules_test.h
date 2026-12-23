@@ -58,6 +58,8 @@ private slots:
      *  Master: it scales them, and Blackout takes them to zero */
     void theGrandMasterAndBlackoutApplyToAHighlight();
     void theGrandMasterAndBlackoutApplyToAFlash();
+    // Asking which light it is never moves a curtain, a kabuki or a relay.
+    void aHighlightOrAFlashMovesNoMachinery();
     void theGrandMasterAndBlackoutApplyToFocus();
     /** The ladder, two at a time on one light; let go of the top one and
      *  the next one shows: Park over Focus and Flash */

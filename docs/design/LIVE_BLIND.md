@@ -89,9 +89,14 @@ Blind: the cue in edit), all of them when nothing is on show or with
   their faders write nothing (`Universe::setFunctionsHeld`), their effects
   draw nothing (`ShowTreeController::runHeldOffStage()`); every cue of the
   list, so an auto-follow never flashes through. The run keeps going and is
-  the stage again when the preview stops or the next GO takes it. A
-  selected hit plays alone, like a cue; to see it on top of a cue, fire it
-  from its button while the cue runs.
+  the stage again when the preview stops or the next GO takes it.
+- **A selected hit shows over its cue** (2026-12-23, Branson: "when
+  selecting a hit in a scene .. the tracked things revert .. including the
+  curtain .. should probably hold those and show the hit"). It played alone
+  until then. The cue under it (`ShowTreeController::cueUnderHit()`): the
+  one it lives under, else the last cue up. Blind draws the same. An empty
+  hit so shows its cue, no longer a dark rig; Solo on a hit is the hit
+  alone, and an empty one then dark.
 - **A Run click in Design previews.** It was load-only; in Design it now
   also shows the cue (what you click is what you see; GO plays the same).
 - **Build's Workbench in Operate is unchanged**: what it loads plays live,
@@ -122,7 +127,8 @@ and makes blue mean blind only, in one shade.
 `showtreeview_test::theLatestActionWinsAndOperateIsBlind`,
 `inDesignTheEditShowsOverItsRunningList`;
 `showtree_test::anEditThatTakesLightAwayShowsOverARunningList`,
-`anEmptyHitShowsNothingAndSoloShowsOnlyIt`,
+`anEmptyHitShowsItsCueAndSoloShowsOnlyIt`,
+`aPickedHitShowsOverItsCue`,
 `anAutoFollowUnderThePreviewStaysOffStage`;
 `showtreeworkbench_test::theEditIsAllThatShowsOverARunningList`;
 `effectinstance_test::anEffectOfASceneHeldOffStageDrawsNothing`;

@@ -1537,6 +1537,11 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, uint fadeIn, S
         fc->setFadeTime(0);
         fc->setDelay(0);
     }
+    if (m_snap)
+    {
+        fc->setFadeTime(0);
+        fc->setDelay(0);
+    }
 }
 
 void Scene::slotFixtureGroupChanged(quint32 id)
@@ -1669,6 +1674,19 @@ QList<quint32> Scene::transitionFixtures() const
 
 void Scene::handleFadersEnd(MasterTimer *timer)
 {
+    if (m_snap)
+    {
+        {
+            QMutexLocker locker(&m_valueListMutex);
+            dismissAllFaders();
+            m_fadersMap.clear();
+            m_editOverrideApplied = false;
+            m_hitOverrideApplied = false;
+        }
+        setBlendFunctionID(Function::invalidId());
+        return;
+    }
+
     uint fadeout = overrideFadeOutSpeed() == defaultSpeed() ? fadeOutSpeed() : overrideFadeOutSpeed();
     if (tempoType() == Beats)
         fadeout = beatsToTime(fadeout, timer->beatTimeDuration());
@@ -1902,6 +1920,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
         qDebug() << "[Scene] write: SELF-STOPPING" << id() << name() << "(no values or palettes)";
         stop(FunctionParent::master());
         return;
+    }
+
+    if (m_raiseWrites.load(std::memory_order_relaxed) > 0)
+    {
+        --m_raiseWrites;
+        raiseFaders(ua);
     }
 
     // Hold m_valueListMutex across the whole faders-map build, not just the

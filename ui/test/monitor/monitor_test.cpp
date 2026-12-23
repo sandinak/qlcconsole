@@ -22612,6 +22612,16 @@ void Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe()
     QVERIFY(Monitor::locateRefusal(hazer).contains("hazer"));
     QVERIFY(Monitor::locateRefusal(laser).contains("laser"));
     QVERIFY(Monitor::locateRefusal(strobe).isEmpty());
+    // Nor a curtain or a relay: they move only on a command.
+    for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
+                           int(Fixture::SwitchBehaviour) })
+    {
+        strobe->setBehaviourSetting(behaviour);
+        QVERIFY(Monitor::locateRefusal(strobe).contains("curtain"));
+        rig.mon->locateFixture(strobe->id());
+        QVERIFY(!rig.mon->m_locateSessions.contains(strobe->id()));
+    }
+    strobe->setBehaviourSetting(Fixture::LightBehaviour);
 
     rig.mon->locateFixtures({ hazer->id(), laser->id(), strobe->id() });
     QVERIFY(!rig.mon->m_locateSessions.contains(hazer->id()));

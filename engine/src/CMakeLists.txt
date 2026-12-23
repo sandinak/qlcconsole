@@ -53,6 +53,7 @@ add_library(${module_name} SHARED
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
@@ -98,6 +99,7 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecontroller.cpp showtreecontroller.h
+    showtreereplay.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp

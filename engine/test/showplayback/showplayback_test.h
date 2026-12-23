@@ -53,6 +53,15 @@ private slots:
     /** A child with only a Colour keeps its parent's Dimmer under the
      *  parent's colour effect. */
     void aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect();
+    /** Replay in Design: the look before, then the cue with its fades and
+     *  effects; one layer, a carried-in one, a hit; and what ends it. */
+    void replayPlaysTheCueAgainFromTheEndOfTheOneBefore();
+    void replayPlaysOneLayerWithTheRestUp();
+    void replayStartsAnEffectOver();
+    void aChangeReplaysOnceItStops();
+    void replayComesFromTheLastSubCueAndPastASkippedOne();
+    void replayEndsWhenSomethingElseTakesThePreview();
+    void replaySaysWhenThereIsNothingToReplay();
 
 private:
     bool loadShow(const QString &path);
