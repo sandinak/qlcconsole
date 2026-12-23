@@ -1,0 +1,148 @@
+diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
+index 34daf52f..781464fa 100644
+--- a/docs/features/fixture-manager.md
++++ b/docs/features/fixture-manager.md
+@@ -1341,7 +1341,8 @@ picked in **Behaves as**:
+   armed**); arming then fires nothing until the next cue is reached.
+ 
+ Every step closes what the step before let fire, at once; a GO in
+-**Blind** lets nothing fire. A GO onto the cue that is already playing
++**Blind** lets nothing fire, and a hazard that is on goes off as Blind
++begins. A GO onto the cue that is already playing
+ (a re-GO) is no new step: the cue keeps what it was first reached with,
+ so a hold pressed since fires nothing until the next cue.
+ 
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 4bcc2217..75b22623 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -289,6 +289,25 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+         h.armGate.killsAsked = &m_killsAsked;
+         h.armGate.killsDone = &m_killsDone;
+     }
++    /* Blind keeps the last frame on the rig, where no Kill, let-go hold or
++       limit reaches it: a hazard its cue has on goes to safe in that frame as
++       Blind begins. Blind over, it comes back only if it is still armed (or
++       held) then. */
++    connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool blind) {
++        if (!blind)
++            return;
++        QMap<int, QList<int> > cut;
++        {
++            QMutexLocker locker(&m_hazardMutex);
++            for (const Hazard &h : std::as_const(m_hazards))
++                for (quint32 c = 0; c < h.channels; ++c)
++                    cut[int((h.base + c) >> 9)] << int((h.base + c) & 0x1ff);
++        }
++        const QList<Universe *> ua = m_doc->inputOutputMap()->universesSnapshot();
++        for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
++            if (it.key() < ua.size() && ua.at(it.key()) != nullptr)
++                ua.at(it.key())->cutChannels(it.value());
++    });
+     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
+        counts only when pressed after its standby call (updateHazardCall()),
+        and fires for as long as the cue that fires the hazard is live. */
+diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
+index 73d061d3..d9d66bb9 100644
+--- a/engine/src/universe.cpp
++++ b/engine/src/universe.cpp
+@@ -1055,6 +1055,25 @@ void Universe::cutShowOnly()
+     }
+ }
+ 
++void Universe::cutChannels(const QList<int> &channels)
++{
++    bool changed = false;
++    {
++        QMutexLocker frameLocker(&m_frameMutex);
++        if (!m_inhibitOutput.load(std::memory_order_relaxed))
++            return;
++        for (int c : channels)
++        {
++            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
++                continue;
++            m_blindFrozen[c] = char(0);
++            changed = true;
++        }
++    }
++    if (changed)
++        sendHeld();
++}
++
+ void Universe::setShowOnlyPositions(const QByteArray &mask)
+ {
+     QMutexLocker locker(&m_outputRulesMutex);
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index 4f539012..f22b02fa 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -713,6 +713,9 @@ public:
+     /** The emergency stop (E1): every Show-only channel's stored values
+      *  back to safe at once, under the frame lock */
+     void cutShowOnly();
++    /** @p channels (0-511) to 0 in the frame Blind keeps on the rig, sent at
++     *  once: a hazard never stays on through Blind. Nothing when not in it */
++    void cutChannels(const QList<int> &channels);
+     /** Q326: which Show-only channels are a head's pan or tilt (coarse or
+      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
+      *  where it is -- set by OutputRuleKeeper with the safe values */
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 6fd1ceb2..273e5a6c 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -1041,6 +1041,43 @@ void HazardArming_Test::theHoldIsLearnedFromAPressHeld()
+     QCOMPARE(desk->binding(D::HazardHold).channel, m_pmj->channelOf(QStringLiteral("1-Down")));
+ }
+ 
++/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
++   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
++void HazardArming_Test::blindNeverFreezesAHazardOn()
++{
++    K *k = m_doc->outputRuleKeeper();
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
++    m_doc->setMode(Doc::Operate);
++    k->armHazards();
++    go();
++    waitForCheck();
++    go();                                   // the hazer to full, by its cue
++    waitForCheck();
++    QCOMPARE(at("Hazer"), 255);
++    Universe *u = iom->universesSnapshot().at(0);
++    iom->setOutputInhibited(true);
++    const QByteArray rig = u->heldBaseFrame();
++    const int hazer = int(named("Hazer")->address());
++    QCOMPARE(int(uchar(rig.at(hazer))), 0);
++    // The rest of the frame is the look from before Blind.
++    bool lit = false;
++    for (int c = 0; c < rig.size(); ++c)
++        lit = lit || rig.at(c) != 0;
++    QVERIFY(lit);
++    tick(3);
++    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
++    iom->setOutputInhibited(false);
++    tick(3);
++    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
++    iom->setOutputInhibited(true);
++    k->killHazards();
++    iom->setOutputInhibited(false);
++    tick(3);
++    QCOMPARE(at("Hazer"), 0);
++    m_doc->setMode(Doc::Design);
++}
++
+ void HazardArming_Test::aGoInBlindGrantsNothing()
+ {
+     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index 59beffcc..fcb0ddba 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -448,6 +448,7 @@ private slots:
+      *  tap and a press never let go are refused. */
+     void theHoldIsLearnedFromAPressHeld();
+     /** 10: a GO in Blind grants nothing. */
++    void blindNeverFreezesAHazardOn();
+     void aGoInBlindGrantsNothing();
+     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
+      *  are flagged in Show Review. */
