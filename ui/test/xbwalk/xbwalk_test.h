@@ -137,6 +137,9 @@ private:
     /** DIAG3: every fader on universe @p uni, its gate and holds, and its
      *  channel keys and addresses between @p lo and @p hi (absolute) */
     void faderDump(const QString &tag, quint32 uni, quint32 lo, quint32 hi);
+    /** DIAG3: palettes 11, 4, 5, inline or not, shared ids or names, and
+     *  AT1-36-2's stage (U3 324-331) */
+    void paletteDump(const QString &tag);
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;

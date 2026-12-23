@@ -2206,6 +2206,58 @@ void XBWalk_Test::diag2(const QString &tag, quint32 fid, int addr)
         .arg(zoom.isEmpty() ? QStringLiteral("none") : zoom.join(QStringLiteral("; ")));
 }
 
+void XBWalk_Test::paletteDump(const QString &tag)
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    const QString t = tag + QStringLiteral(" DIAG3 ");
+    for (quint32 id : {quint32(11), quint32(4), quint32(5)})
+    {
+        const QLCPalette *p = doc->palette(id);
+        QStringList v;
+        if (p != nullptr)
+            for (const QVariant &x : p->values())
+                v << x.toString();
+        m_summary << t + QStringLiteral("palette %1: %2; inline %3")
+            .arg(id).arg(p == nullptr ? QStringLiteral("null")
+                : QStringLiteral("%1 \"%2\" values [%3]").arg(QLCPalette::typeToString(p->type()), p->name(), v.join(QLatin1Char(','))))
+            .arg(st->isInlinePalette(id));
+    }
+    QHash<quint32, int> ids;
+    QHash<QString, QList<quint32>> names;
+    quint32 maxId = 0;
+    for (const QLCPalette *p : doc->palettes())
+    {
+        ids[p->id()]++;
+        names[p->name()] << p->id();
+        maxId = qMax(maxId, p->id());
+    }
+    QStringList dupIds, dupNames;
+    for (auto it = ids.constBegin(); it != ids.constEnd(); ++it)
+        if (it.value() > 1)
+            dupIds << QString::number(it.key());
+    for (auto it = names.constBegin(); it != names.constEnd(); ++it)
+        if (it.value().size() > 1)
+        {
+            QStringList l;
+            for (quint32 x : it.value())
+                l << QString::number(x);
+            dupNames << QStringLiteral("\"%1\" [%2]").arg(it.key(), l.join(QLatin1Char(',')));
+        }
+    std::sort(dupNames.begin(), dupNames.end());
+    m_summary << t + QStringLiteral("%1 palettes; highest id %2; shared ids: %3; shared names: %4")
+        .arg(doc->palettes().size()).arg(maxId)
+        .arg(dupIds.isEmpty() ? QStringLiteral("none") : dupIds.join(QLatin1Char(',')))
+        .arg(dupNames.isEmpty() ? QStringLiteral("none") : dupNames.join(QStringLiteral("; ")));
+    InputOutputMap *iom = doc->inputOutputMap();
+    QList<Universe *> ua = iom->claimUniverses();
+    const QByteArray v = ua.size() > 2 ? ua.at(2)->preGMValues() : QByteArray();
+    iom->releaseUniverses(false);
+    auto at = [&v](int a) { return a < v.size() ? int(uchar(v.at(a))) : -1; };
+    m_summary << t + QStringLiteral("AT1-36-2 on stage (U3 324..331): pan %1 tilt %2 speed %3 dim %4 R %5 G %6 B %7 W %8 (defaults 128/32; palette 11 -> ~127/123, Blue -> R 1 G 3 B 255)")
+        .arg(at(324)).arg(at(325)).arg(at(326)).arg(at(327)).arg(at(328)).arg(at(329)).arg(at(330)).arg(at(331));
+}
+
 void XBWalk_Test::faderDump(const QString &tag, quint32 uni, quint32 lo, quint32 hi)
 {
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
@@ -2370,9 +2422,11 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     beginStep(QStringLiteral("SK2"));
     QList<int> was = othersNow(QLCChannel::Pan);
     int p0 = lightValue(l2, QLCChannel::Pan);
+    paletteDump(QStringLiteral("SK1 (before any V-Pot)"));
     diag(QStringLiteral("SK2 before"), {l2});
     vpot(1, 3);
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
+    paletteDump(QStringLiteral("SK2 after 3 pan clicks"));
     if (const Fixture *df = m_app->doc()->fixture(l2))
         diag2(QStringLiteral("SK2 after 3 pan clicks"), l2, int(df->address()));
     readBoard();
@@ -2725,12 +2779,15 @@ void XBWalk_Test::diag3OnTheBenchShow()
 
     // No board input: click 0.0.1 Setup in Design, as a mouse would.
     m_summary << QStringLiteral("D3 DIAG3 after loading, before any click: U3 324 %1, 325 %2 (defaults 128/32)").arg(pre(2, 324)).arg(pre(2, 325));
+    paletteDump(QStringLiteral("D3 loaded"));
     QVERIFY(clickCue(setup));
     settle(1500);
     shot(QStringLiteral("click-setup-no-board"), QStringLiteral("clicked 0.0.1 Setup, no board input"));
     m_summary << QStringLiteral("D3 DIAG3 after clicking 0.0.1 Setup (no board input): U3 324 %1, 325 %2; palette 11 270,135 would be ~128/123")
         .arg(pre(2, 324)).arg(pre(2, 325));
+    paletteDump(QStringLiteral("D3 clicked 0.0.1, no board"));
     faderDump(QStringLiteral("D3 no-board"), 2, 2 * 512 + 320, 2 * 512 + 340);
+    m_summary << QStringLiteral("D3 DIAG3 the doc's next palette id (createPaletteId, which takes it): %1").arg(doc->createPaletteId());
 
     // The bisect: one synthetic mover on U1 and one on U3, in a layer of 0.0.1.
     QLCFixtureDef *def = moverDef(true);
