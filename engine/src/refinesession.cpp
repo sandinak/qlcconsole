@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <algorithm>
 
+#include "walktiming.h"
 #include "showtreecontroller.h"
 #include "editlive.h"
 #include "monitorproperties.h"
@@ -560,6 +561,7 @@ void RefineSession::previousItem()
 
 bool RefineSession::pickFixture(quint32 fid)
 {
+    QLC_WALK_TIME("RefineSession::pickFixture");
     const int at = layerFixtures().indexOf(fid);
     if (!m_active || at < 0)
         return false;
@@ -800,6 +802,7 @@ RefineSession::Edit &RefineSession::edit()
 
 bool RefineSession::nudgePosition(float dPan, float dTilt)
 {
+    QLC_WALK_TIME("RefineSession::nudgePosition (the write)");
     if (!m_active || m_holding || (dPan == 0.0f && dTilt == 0.0f))
         return false;
     const QList<quint32> fixtures = scopeFixtures();

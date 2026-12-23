@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QRegularExpression>
 
+#include "walktiming.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
@@ -159,6 +160,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
            its strip's marker and colour follow, once a turn. */
         if (BoardCueEdit *bce = pc->boardCueEdit())
             connect(bce, &BoardCueEdit::changed, this, [this]() {
+                QLC_WALK_TIME("slot: BoardTransport on BoardCueEdit::changed");
                 for (auto it = m_open.constBegin(); it != m_open.constEnd(); ++it)
                     if (level(it.key()) != Level::Cue)
                     {
@@ -895,6 +897,8 @@ bool BoardTransport::page(quint32 universe, int delta)
 
 void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
 {
+    QLC_WALK_TIME("handleInput (all)");
+    qlcWalkMarkInput();
     if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
         return;
     const SurfaceLayout l = layoutOf(universe);
@@ -1558,6 +1562,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
 
 void BoardTransport::moveFader(quint32 universe, int strip, uchar value)
 {
+    QLC_WALK_TIME("moveFader");
     Track *t = trackOn(universe, strip);
     if (t == nullptr)
         return;
@@ -1598,6 +1603,7 @@ void BoardTransport::refreshAll()
 
 void BoardTransport::refresh(quint32 universe)
 {
+    QLC_WALK_TIME("refresh");
     if (!isBoard(universe))
         return;
     checkOpenLevel(universe);
@@ -1614,6 +1620,7 @@ void BoardTransport::refresh(quint32 universe)
 
 void BoardTransport::stripLights(quint32 universe)
 {
+    QLC_WALK_TIME("refresh: stripLights");
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     const bool timeline = mode(universe) == Timeline;
@@ -1871,6 +1878,7 @@ bool BoardTransport::showsBeats(quint32 universe) const
 
 void BoardTransport::refreshDisplay(quint32 universe)
 {
+    QLC_WALK_TIME("refresh: refreshDisplay");
     const SurfaceLayout l = layoutOf(universe);
     if (!l.isValid() || !l.mcuTimecode())
         return;
@@ -1971,6 +1979,7 @@ bool BoardTransport::speaksMackie(quint32 universe) const
 
 void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent)
 {
+    QLC_WALK_TIME("mcuSysEx (the LCD / colour send)");
     InputOutputMap *iom = m_doc->inputOutputMap();
     if (iom == nullptr)
         return;
@@ -2076,6 +2085,7 @@ QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
 
 void BoardTransport::stripNames(quint32 universe)
 {
+    QLC_WALK_TIME("refresh: stripNames (incl. the LCD send)");
     const SurfaceLayout l = layoutOf(universe);
     if (!l.strips().mcuDisplay)
         return;

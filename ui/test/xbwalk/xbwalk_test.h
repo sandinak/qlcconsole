@@ -103,6 +103,7 @@ private:
     QString cueText(quint32 cueId) const;
     // What the board shows now (decoded from every byte it was sent).
     void readBoard();
+    void timingLine(const QString &what, qint64 wallMs, qint64 inputBefore);
     void sk2Diag(const QString &tag, int vpotIndex, int stripRead, int sentBefore, qint64 msSinceFirstClick);
     QString display() const;
     int lamp(int note) const { return m_notes.value(note, 0); }
@@ -174,6 +175,8 @@ private:
     QHash<int, int> m_cc;
     QHash<int, int> m_faders;
     QByteArray m_lcd;
+    qint64 m_longestMs = 0;     // WALK-ONLY timing
+    QString m_longestWhat;
     QByteArray m_colours;
     // The show.
     QList<quint32> m_washes, m_atw, m_fronts, m_ahhh;

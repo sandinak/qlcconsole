@@ -38,6 +38,8 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
+#include <QFileInfo>
+#include <QProcess>
 #include <QFile>
 #include <QFileInfo>
 #include <QListWidget>
@@ -78,6 +80,7 @@
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "showtreecontroller.h"
+#include "walktiming.h"
 #include "showcontrol.h"
 #include "controlmap.h"
 #include "inputoutputmap.h"
@@ -482,8 +485,29 @@ void XBWalk_Test::touch(int strip, bool on)
 
 void XBWalk_Test::fader(int strip, int value)
 {
+    static QString lastStep;
+    static int timed = 0;
+    if (lastStep != m_step)
+    {
+        lastStep = m_step;
+        timed = 0;
+    }
+    const bool time = qlcWalkTimingOn() && timed < 4;
+    if (time)
+    {
+        qlcWalkTimes(true);
+        m_longestMs = 0;
+    }
+    const qint64 inputBefore = qlcWalkLastInputAt();
+    QElapsedTimer t;
+    t.start();
     QVERIFY(m_xt->send(pitch(strip, qBound(0, value, 255))));
     settle(30);
+    if (time)
+    {
+        ++timed;
+        timingLine(QStringLiteral("fader %1 to %2").arg(strip + 1).arg(value), t.elapsed(), inputBefore);
+    }
 }
 
 void XBWalk_Test::slowFader(const QString &label, int strip, int by, int step, const std::function<void(int)> &each)
@@ -923,14 +947,26 @@ void XBWalk_Test::shot(const QString &label, const QString &what)
 
 void XBWalk_Test::settle(int ms)
 {
+    // WALK-ONLY timing: each part of the settle, timed (the longest is said per press).
+    auto timed = [this](const char *what, const std::function<void()> &f) {
+        QElapsedTimer t;
+        t.start();
+        f();
+        const qint64 e = t.elapsed();
+        if (e > m_longestMs)
+        {
+            m_longestMs = e;
+            m_longestWhat = QString::fromLatin1(what);
+        }
+    };
     for (int i = 0; i < 3; ++i)
     {
-        VirtualMidiBench::pumpRunLoop();
-        QCoreApplication::sendPostedEvents();
-        QCoreApplication::processEvents();
+        timed("pumpRunLoop (CoreMIDI in)", []() { VirtualMidiBench::pumpRunLoop(); });
+        timed("sendPostedEvents", []() { QCoreApplication::sendPostedEvents(); });
+        timed("processEvents", []() { QCoreApplication::processEvents(); });
     }
     if (ms > 0)
-        QTest::qWait(ms);
+        timed("qWait", [ms]() { QTest::qWait(ms); });
 }
 
 quint32 XBWalk_Test::layerNamed(quint32 cueId, const QString &name) const
@@ -1688,10 +1724,34 @@ void XBWalk_Test::vpot(int strip, int clicks)
         m[0] = char(0xB0);
         m[1] = char(16 + strip);
         m[2] = char(clicks > 0 ? 0x01 : 0x41);
+        if (qlcWalkTimingOn())
+        {
+            qlcWalkTimes(true);
+            m_longestMs = 0;
+        }
+        const qint64 inputBefore = qlcWalkLastInputAt();
+        QElapsedTimer t;
+        t.start();
         QVERIFY(m_xt->send(m));
         settle(60);
+        if (qlcWalkTimingOn())
+            timingLine(QStringLiteral("V-Pot %1 click %2 (%3)").arg(strip + 1).arg(i + 1).arg(clicks > 0 ? "cw" : "ccw"),
+                       t.elapsed(), inputBefore);
     }
     settle(150);
+}
+
+/* WALK-ONLY timing (QLC_TRACE_TIMING): one press's wall time and the
+   engine's timed scopes inside it (walktiming.h). */
+void XBWalk_Test::timingLine(const QString &what, qint64 wallMs, qint64 inputBefore)
+{
+    const qint64 at = qlcWalkLastInputAt();
+    m_summary << QStringLiteral("%1 TIMING %2: %3 ms wall for send + settle(60 or 30); longest single part %4 ms (%5); handleInput %6; %7")
+                     .arg(m_step, what).arg(wallMs).arg(m_longestMs).arg(m_longestWhat)
+                     .arg(at != inputBefore ? QStringLiteral("reached") : QStringLiteral("NOT reached"))
+                     .arg(qlcWalkTimes(true));
+    m_longestMs = 0;
+    m_longestWhat.clear();
 }
 
 QString XBWalk_Test::layerEffect(quint32 cueId, quint32 layerId) const
@@ -2527,6 +2587,15 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     QElapsedTimer sinceTurn;
     const int sentBefore = int(m_xt->received().size());
     QElapsedTimer sinceFirstClick;
+    QProcess clickSampler;
+    if (qlcWalkTimingOn())
+    {
+        clickSampler.start(QStringLiteral("/usr/bin/sample"),
+                           { QString::number(QCoreApplication::applicationPid()), QStringLiteral("3"), QStringLiteral("-file"),
+                             QDir(QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"))).filePath(QStringLiteral("sample-sk2-3clicks.txt")) });
+        clickSampler.waitForStarted(3000);
+        QTest::qWait(300);      // sample attaches
+    }
     sinceFirstClick.start();
     vpot(1, 3);
     sinceTurn.start();
@@ -2534,6 +2603,9 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     const QString low2 = stripLower(1);
     const qint64 low2Ms = sinceTurn.elapsed();
     sk2Diag(QStringLiteral("SK2 at the read"), 1, 1, sentBefore, sinceFirstClick.elapsed());
+    if (qlcWalkTimingOn())
+        m_summary << QStringLiteral("SK2 TIMING sample during the 3 clicks: finished %1")
+                         .arg(clickSampler.waitForFinished(20000));
     const int col2 = stripColour(1);
     const QString f2 = footer();
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
@@ -2555,6 +2627,35 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     shot(QStringLiteral("after-1-8s"), QStringLiteral("1.8 s later"));
     check(QStringLiteral("then the level with a star"), QRegularExpression(QStringLiteral("^\\d+%\\*$")).match(stripLower(1)).hasMatch(),
           QStringLiteral("[%1]").arg(stripLower(1)));
+    if (qlcWalkTimingOn())
+    {
+        // WALK-ONLY: a fader inside AT-W-ALL for comparison, back where it was.
+        readBoard();
+        const int m2 = qMax(0, motor(1));
+        fader(1, qMin(255, m2 + 8));
+        fader(1, m2);
+        settle(300);
+        // A sampled profile while V-Pot 2 turns back and forth (net nothing).
+        const QString out = QDir(QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"))).filePath(QStringLiteral("sample-vpot.txt"));
+        QProcess sampler;
+        sampler.start(QStringLiteral("/usr/bin/sample"),
+                      { QString::number(QCoreApplication::applicationPid()), QStringLiteral("5"), QStringLiteral("-file"), out });
+        const bool started = sampler.waitForStarted(3000);
+        QElapsedTimer burst;
+        burst.start();
+        int clicks = 0;
+        while (burst.elapsed() < 5500)
+        {
+            vpot(1, (clicks % 2) == 0 ? 1 : -1);
+            ++clicks;
+        }
+        const bool done = sampler.waitForFinished(20000);
+        m_summary << QStringLiteral("SK2 TIMING sample: started %1, finished %2 (exit %3), %4 clicks in %5 ms, file %6 (%7 bytes)")
+                         .arg(started).arg(done).arg(sampler.exitCode()).arg(clicks).arg(burst.elapsed())
+                         .arg(out).arg(QFileInfo(out).size());
+        settle(1800);
+        readBoard();
+    }
 
     // SK3
     beginStep(QStringLiteral("SK3"));

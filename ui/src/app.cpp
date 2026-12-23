@@ -26,6 +26,7 @@
 #include <QStyleHints>
 #include <QTranslator>
 #include <QContextMenuEvent>
+#include "walktiming.h"
 #include "operatelock.h"
 #include <QMenu>
 #include <QActionGroup>
@@ -2537,7 +2538,7 @@ void App::initDoc()
             [this](const QString &why) { statusBar()->showMessage(why, 8000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
-            [this](const QString &what) { statusBar()->showMessage(what, 4000); });
+            [this](const QString &what) { QLC_WALK_TIME("slot: footer (said -> statusBar)"); statusBar()->showMessage(what, 4000); });
     /* A press that did its job says what it did, once per press (bench 060b
        R1.9, R10.4-6): a board key's job ("GO Act 1", "Blind on", "Sub GO: hit
        Stab", "ALL OFF"), this computer's desk roles ("ALL OFF", "Hazards
@@ -14392,6 +14393,7 @@ void App::initTips()
     // The same from a light's own V-Pot inside a layer (BoardTransport's, not the bank's).
     if (m_doc->programmer() != nullptr && m_doc->programmer()->boardCueEdit() != nullptr)
         connect(m_doc->programmer()->boardCueEdit(), &BoardCueEdit::aimedFromBoard, this, [this]() {
+            QLC_WALK_TIME("slot: App aimedFromBoard (tip)");
             if (!m_doc->programmer()->focusController().present)
                 Tips::instance()->trigger(Tips::gamepadAims());
         });

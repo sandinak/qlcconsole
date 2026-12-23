@@ -31,6 +31,7 @@
 #include <QToolButton>
 #include <QLabel>
 
+#include "walktiming.h"
 #include "showtreeview.h"
 #include "showtreecontroller.h"
 #include "programmercontroller.h"
@@ -129,6 +130,7 @@ QString ShowTreeView::boardEditLineText() const
 
 void ShowTreeView::refreshBoardEditLine()
 {
+    QLC_WALK_TIME("slot: ShowTreeView::refreshBoardEditLine");
     BoardCueEdit *edit = boardCueEdit();
     ControlMap *map = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     if (edit == nullptr || map == nullptr || m_boardEditBar == nullptr)

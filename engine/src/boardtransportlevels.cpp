@@ -47,6 +47,7 @@
 #include <QDateTime>
 #include <cmath>
 
+#include "walktiming.h"
 #include "boardtransport.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -251,6 +252,7 @@ BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int st
 
 QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) const
 {
+    QLC_WALK_TIME("fixtureNames");
     const SurfaceLayout l = layoutOf(universe);
     QStringList names;
     if (level(universe) == Level::Colour)

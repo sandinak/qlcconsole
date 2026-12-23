@@ -27,6 +27,7 @@
 #include <cmath>
 #include <limits>
 
+#include "walktiming.h"
 #include "monitorproperties.h"
 
 #include <QMutexLocker>
@@ -170,6 +171,7 @@ ProgrammerController::ProgrammerController(Doc *doc)
     m_boardCueEdit = new BoardCueEdit(m_doc, this);
     // Its Record / Update keys are lit while a press would keep something.
     connect(m_boardCueEdit, &BoardCueEdit::changed, this, [this]() {
+        QLC_WALK_TIME("slot: Programmer refreshLamps on BoardCueEdit::changed");
         if (ControlMap *cm = m_doc->controlMap())
             cm->refreshLamps();
     });
@@ -365,6 +367,7 @@ ProgrammerController::ProgrammerController(Doc *doc)
         checkRigOutput(m_refineSession->scopeFixtures().value(0, 0xFFFFFFFF));
     });
     connect(m_refineSession, &RefineSession::changed, this, [this]() {
+        QLC_WALK_TIME("slot: Programmer checkRigOutput on RefineSession::changed");
         if (m_refineSession->isActive())
             checkRigOutput(m_refineSession->scopeFixtures().value(0, 0xFFFFFFFF));
     });
@@ -1868,6 +1871,7 @@ void ProgrammerController::setVoiceDetail(ControllerScheme::VoiceDetail detail)
 
 void ProgrammerController::refreshPadLight()
 {
+    QLC_WALK_TIME("slot: Programmer refreshPadLight");
     // The lamp's colours: blue all saved, yellow this light, orange another.
     QColor c;
     // After the Run role's emergency stop: red, over a tool's lamp too.

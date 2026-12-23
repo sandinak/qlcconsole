@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include "walktiming.h"
 #include "boardcueedit.h"
 #include "showtreecontroller.h"
 #include "refinesession.h"
@@ -109,6 +110,7 @@ void BoardCueEdit::setOpenLayer(quint32 cueId, const Target &target)
 
 bool BoardCueEdit::begin(QString *why)
 {
+    QLC_WALK_TIME("BoardCueEdit::begin");
     auto refuse = [why](const QString &text) {
         if (why != nullptr)
             *why = text;
@@ -319,6 +321,7 @@ bool BoardCueEdit::pickQuietly(quint32 fixtureId, QString *why)
 bool BoardCueEdit::turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour,
                              QString *why)
 {
+    QLC_WALK_TIME("BoardCueEdit::turnLight");
     auto refuse = [why](const QString &text) {
         if (why != nullptr)
             *why = text;

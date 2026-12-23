@@ -46,6 +46,7 @@
 #include <QDateTime>
 #include <QTimer>
 
+#include "walktiming.h"
 #include "boardtransport.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -304,6 +305,7 @@ void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VP
 
 bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value)
 {
+    QLC_WALK_TIME("vpotInput");
     if (!ownsVPots(universe, l, channel))
         return false;
     if (channel == l.transportKey(QStringLiteral("attrEffect")))

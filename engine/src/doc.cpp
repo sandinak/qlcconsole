@@ -109,6 +109,61 @@
 /* WALK-ONLY TRACE (test/xbwalk-sparekeys, not for a train): with
    QLC_TRACE_PALETTES set, each palette added, the doc cleared and loaded,
    one line and a backtrace, to $QLC_SHOT_DIR/palette-trace.txt. */
+// WALK-ONLY timing (walktiming.h): never for a train.
+#include "walktiming.h"
+#include <QHash>
+#include <QMutex>
+namespace
+{
+struct WalkTime { qint64 ns = 0; qint64 maxNs = 0; int n = 0; };
+QMutex g_walkTimeLock;
+QHash<QString, WalkTime> g_walkTimes;
+QStringList g_walkOrder;
+qint64 g_walkLastInput = -1;
+QElapsedTimer &walkClock() { static QElapsedTimer t; if (!t.isValid()) t.start(); return t; }
+}
+bool qlcWalkTimingOn()
+{
+    static const bool on = qEnvironmentVariableIsSet("QLC_TRACE_TIMING");
+    return on;
+}
+void qlcWalkTimeAdd(const char *name, qint64 ns)
+{
+    QMutexLocker lock(&g_walkTimeLock);
+    const QString k = QString::fromLatin1(name);
+    if (!g_walkTimes.contains(k))
+        g_walkOrder << k;
+    WalkTime &w = g_walkTimes[k];
+    w.ns += ns;
+    w.maxNs = qMax(w.maxNs, ns);
+    ++w.n;
+}
+QString qlcWalkTimes(bool clear)
+{
+    QMutexLocker lock(&g_walkTimeLock);
+    QStringList out;
+    for (const QString &k : g_walkOrder)
+    {
+        const WalkTime &w = g_walkTimes.value(k);
+        out << QStringLiteral("%1 %2x %3 ms (max %4)").arg(k).arg(w.n)
+                   .arg(double(w.ns) / 1e6, 0, 'f', 1).arg(double(w.maxNs) / 1e6, 0, 'f', 1);
+    }
+    if (clear)
+    {
+        g_walkTimes.clear();
+        g_walkOrder.clear();
+    }
+    return out.isEmpty() ? QStringLiteral("(nothing timed)") : out.join(QStringLiteral("; "));
+}
+void qlcWalkMarkInput()
+{
+    if (qlcWalkTimingOn())
+        g_walkLastInput = walkClock().elapsed();
+}
+qint64 qlcWalkLastInputAt()
+{
+    return g_walkLastInput;
+}
 void qlcTracePalette(const QString &what);
 void qlcTracePalette(const QString &what)
 {

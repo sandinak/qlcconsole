@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QFontMetrics>
 
+#include "walktiming.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "focuscontrolmap.h"
@@ -329,6 +330,7 @@ QString RefinePanel::keepToLine() const
 
 void RefinePanel::refresh()
 {
+    QLC_WALK_TIME("slot: RefinePanel::refresh");
     if (!m_session->isActive())
         return;
     const ShowTree::Cue *cue = m_doc->showTree()->cue(m_session->cueId());

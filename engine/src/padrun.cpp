@@ -21,6 +21,7 @@
 #include <QScopeGuard>
 #include <climits>
 
+#include "walktiming.h"
 #include "programmercontroller.h"
 #include "controllerjobs.h"
 #include "inputoutputmap.h"
@@ -2711,6 +2712,7 @@ bool PadRun::setSolo(bool on)
 
 void PadRun::syncSolo()
 {
+    QLC_WALK_TIME("slot: PadRun::syncSolo");
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     if (st == nullptr)
         return;
@@ -2782,6 +2784,7 @@ bool PadRun::addWalkNote(const QString &text, QString *why, quint32 cueId, const
 
 void PadRun::queueFollow()
 {
+    QLC_WALK_TIME("slot: PadRun::queueFollow");
     // Only a walk in Operate follows; the rest (every nudge's change) costs nothing.
     if (m_followQueued || !isWalking() || m_doc == nullptr || m_doc->mode() != Doc::Operate)
         return;
