@@ -346,6 +346,8 @@ SceneGroupLooks::SceneGroupLooks(Scene *scene, Doc *doc, QWidget *parent,
     m_targetsLabel = new QLabel(tr("Targets"), this);
     QHBoxLayout *targetTop = new QHBoxLayout;
     targetTop->addWidget(m_targetsLabel, 1);
+    // Wraps, all of it readable, before the buttons beside it widen the pane.
+    m_targetsLabel->setWordWrap(true);
     targetCol->addLayout(targetTop);
     /* Targets in the inventory -- not patched -- send nothing ("not seeing
        output on farts .. we need a warning in programming view for unpatched
