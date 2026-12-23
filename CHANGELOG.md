@@ -17,6 +17,16 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Fixed
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+### Fixed
+
+- **Plot Layers keeps closed folders closed.** With something selected on
+  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
+  something else opened folders you had just closed. They now stay closed; a
+  closed folder with something selected inside is outlined. Show in Plot
+  Layers still opens the way to the row.
+- **A light picked in Plot Layers is only that light.** Picking the row of a
+  light filed in a fountain's group selected every light and part of the
+  fountain on the plot. A click on the plot still takes the whole fountain.
 
 ## [0.6.1] - 2026-12-23
 
