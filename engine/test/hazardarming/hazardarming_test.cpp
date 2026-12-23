@@ -2692,6 +2692,38 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     QVERIFY(!k->armedFor(hazer));
 }
 
+void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
+    QVERIFY(!k->anyHazardArmed());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    // One of two: the hazer stays dark, so nothing says ARMED (it did, 2026-12-23).
+    QVERIFY(k->setSpotterArmed(one, true));
+    QVERIFY(k->hazardsArmed() && !k->armedFor(hazer));
+    QVERIFY(!k->anyHazardArmed());
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 1 armed, waiting for Spotter 2"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · waiting for Spotter 2"));
+    // Both.
+    QVERIFY(k->setSpotterArmed(two, true));
+    QVERIFY(k->anyHazardArmed());
+    QCOMPARE(k->hazardState(), K::HazardsArmed);
+    QVERIFY(k->armingText(hazer).isEmpty());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: ARMED"));
+    // One lets go: disarmed again.
+    QVERIFY(k->setSpotterArmed(one, false));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 2 armed, waiting for Spotter 1"));
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    // Nobody on its list.
+    QVERIFY(k->setSpottersOf(hazer, {}));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("no spotter, so it never fires"));
+}
+
 /*****************************************************************************
  * Hazard workflow H4 (board Q413/Q414): the spotter status, read from the keeper
  *****************************************************************************/
