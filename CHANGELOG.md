@@ -23,6 +23,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Lighting Studio: a click or double-click no longer moves a light** (his bug, 2026-12-23: "double clicking a fixture is moving it"): a light started to move from the first pixel, so a hand that slipped a little during a double-click dragged it, and letting go snapped it to the grid. Now nothing moves, on the plot or in a structure's editor, until the pointer has gone the usual drag distance (about 10 pixels). A target, power source or network node is no longer snapped to the grid by a plain click, and drawing a selection box round things no longer snaps them either. `Monitor_Test::aSlippedClickMovesNothing`.
 - **Lighting Studio: Undo puts a dragged light back in every view**: a light dragged in Front or Side view recorded nothing to undo, and one hung on a truss was not put back in Top view either. One Undo now returns it to where it was, its height, its truss and its place along it included. `Monitor_Test::undoPutsADraggedLightBackInEveryView`.
 - **GO lights the stage again after Fade and stop in Design** (found 2026-12-23): with a Show Tree cue showing in Design, **Fade … and Stop** left its lights held at zero over the next GO, in Operate too.
+- **Zoomed in, a crowded piece shows its lights.** When a fountain's or a
+  truss's lights cover most of it, the plot shows a blue count instead. Zoom
+  in and each light with room to click is now drawn and can be picked, and the
+  count is only of lights still hidden, such as several piled on one spot. The
+  piece itself stays clickable, and the count is back when you zoom out.
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 - **Plot Layers keeps closed folders closed.** With something selected on
   the plot, clicking a layer's padlock or eye, dropping a group, or selecting

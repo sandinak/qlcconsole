@@ -21770,6 +21770,168 @@ void Monitor_Test::selectAllTakesEverythingSelectable()
     delete doc;
 }
 
+void Monitor_Test::zoomedInAFountainShowsItsLights()
+{
+    /* "also the leds aren't showing on top of the fountain" / "uh .. zoomed in
+       they should show something .. how else could I select?" A fountain's six
+       strips, two washes and a flame, placed as in the owner's show, cover
+       more than 40% of its base: a 9 at any zoom. */
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    StagePlatform *base = props->addPlatform();
+    base->setName("Fountain 26 base");
+    base->setOriginX(0.720f);
+    base->setOriginY(9.041f);
+    base->setWidth(1.219f);
+    base->setDepth(0.914f);
+    base->setHeight(0.127f);
+    base->setFrontCurve(0.610f);
+
+    // The show's own corners, mm.
+    const QList<QPointF> at = {
+        { 813.7, 9143.6 }, { 843.6, 9469.1 }, { 1052.9, 9661.7 }, { 1408.3, 9685.0 },
+        { 1697.2, 9472.4 }, { 1720.5, 9150.2 }, { 1524.0, 9073.7 }, { 1078.5, 9050.2 },
+        { 1205.8, 9282.9 } };
+    auto lightAt = [&](const QPointF &mm) {
+        const int i = doc->fixtures().size();
+        Fixture *f = new Fixture(doc);
+        QLCFixtureDef *def = f->genericRGBPanelDef(1, Fixture::RGB, false);
+        f->setFixtureDefinition(def, f->genericRGBPanelMode(def, Fixture::RGB, false, 200, 60));
+        f->setName(QString("F1-%1").arg(i + 1));
+        f->setAddress(quint32(i * 3));
+        if (!doc->addFixture(f))
+            return Fixture::invalidId();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(float(mm.x()), float(mm.y()), 0.0f));
+        FixtureRigProps rp;
+        rp.deckPlatformId = base->id();
+        props->setFixtureRigProps(f->id(), rp);
+        return f->id();
+    };
+    QList<quint32> lights;
+    for (const QPointF &mm : at)
+        lights << lightAt(mm);
+
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1000, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(15, 12));
+        view.setViewPOV(MonitorGraphicsView::PovTop);
+        view.updatePlatforms();
+        for (int i = 0; i < lights.size(); ++i)
+            view.addFixture(lights.at(i), at.at(i));
+        view.show();
+        QCoreApplication::processEvents();
+        view.refreshItemLayerState();
+
+        const QString key = QStringLiteral("platform:%1").arg(base->id());
+        auto count = [&]() -> int {
+            QGraphicsItemGroup *g = view.m_countBadges.value(key, nullptr);
+            if (g == nullptr)
+                return 0;
+            foreach (QGraphicsItem *c, g->childItems())
+                if (QGraphicsSimpleTextItem *t = dynamic_cast<QGraphicsSimpleTextItem *>(c))
+                    return t->text().toInt();
+            return 0;
+        };
+        auto drawn = [&]() {
+            int n = 0;
+            foreach (MonitorFixtureItem *item, view.m_fixtures)
+                n += item->isVisible() ? 1 : 0;
+            return n;
+        };
+        auto wheel = [&](int clicks) {
+            for (int i = 0; i < qAbs(clicks); ++i)
+            {
+                const QPointF p(view.mapFromScene(
+                    view.m_platformItems.value(base->id())->sceneBoundingRect().center()));
+                QWheelEvent e(p, view.viewport()->mapToGlobal(p), QPoint(),
+                              QPoint(0, clicks > 0 ? 120 : -120), Qt::NoButton,
+                              Qt::ShiftModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(view.viewport(), &e);
+            }
+        };
+
+        // The whole stage: a count, as before.
+        QCOMPARE(count(), 9);
+        QCOMPARE(drawn(), 0);
+
+        // Zoomed in on it: every light, no count, and each one a click selects.
+        wheel(12);
+        QTRY_COMPARE(drawn(), 9);
+        QCOMPARE(count(), 0);
+        view.centerOn(view.m_platformItems.value(base->id())->sceneBoundingRect().center());
+        foreach (quint32 fid, lights)
+        {
+            // Anywhere on its body that no other light is drawn over: most of it.
+            MonitorFixtureItem *item = view.m_fixtures.value(fid);
+            const QRectF body = item->mapRectToScene(item->iconRect());
+            QList<QPoint> own;
+            for (int y = 1; y < 10; ++y)
+                for (int x = 1; x < 10; ++x)
+                {
+                    const QPointF sp = body.topLeft()
+                                       + QPointF(body.width() * x / 10, body.height() * y / 10);
+                    if (view.topPickableAt(sp) == item)
+                        own << view.mapFromScene(sp);
+                }
+            QVERIFY2(own.size() > 40, qPrintable(QString("%1 of 81 points on light %2 find it")
+                                                 .arg(own.size()).arg(fid)));
+            const QPoint p = own.at(own.size() / 2);
+            QVERIFY(view.viewport()->rect().contains(p));
+            QTest::mouseClick(view.viewport(), Qt::LeftButton, Qt::NoModifier, p);
+            QVERIFY2(view.m_fixtures.value(fid)->isSelected(),
+                     qPrintable(QString("a click on light %1 did not select it").arg(fid)));
+        }
+        // ...and the fountain is still there to click between them.
+        const QRectF b = view.m_platformItems.value(base->id())->sceneBoundingRect();
+        int onBase = 0;
+        for (int y = 1; y < 20; ++y)
+            for (int x = 1; x < 20; ++x)
+                if (view.topPickableAt(b.topLeft() + QPointF(b.width() * x / 20, b.height() * y / 20))
+                    == view.m_platformItems.value(base->id()))
+                    ++onBase;
+        QVERIFY2(onBase > 20, qPrintable(QString("%1 of 361 points find the fountain").arg(onBase)));
+
+        // Zoomed out, the picked one stays out until it is let go.
+        const quint32 picked = lights.last();
+        wheel(-12);
+        QTRY_COMPARE(count(), 8);
+        QVERIFY(view.m_fixtures.value(picked)->isVisible());
+        QVERIFY(view.m_fixtures.value(picked)->isSelected());
+        view.scene()->clearSelection();
+        QTRY_COMPARE(count(), 9);
+        QCOMPARE(drawn(), 0);
+
+        // Two more on one spot: no zoom parts them, so they stay a count,
+        // and its double-click names just those two.
+        QList<quint32> pile;
+        for (int i = 0; i < 2; ++i)
+        {
+            const QPointF mm(1260.0, 9500.0);
+            pile << lightAt(mm);
+            view.addFixture(pile.last(), mm);
+        }
+        view.refreshItemLayerState();
+        QCOMPARE(count(), 11);
+        wheel(12);
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(drawn(), 9);
+        view.revealBuriedFixtures(QStringLiteral("platform"), base->id());
+        const QList<quint32> named = view.revealedFixtures();     // in no set order
+        QCOMPARE(QSet<quint32>(named.begin(), named.end()), QSet<quint32>(pile.begin(), pile.end()));
+
+        // "Fixtures on the rig" off is the person's own choice, at any zoom.
+        view.setMountedFixturesVisible(false);
+        QCOMPARE(count(), 11);
+        QCOMPARE(drawn(), 0);
+        wheel(-3);
+        QTest::qWait(80);
+        QCOMPARE(drawn(), 0);
+    }
+    delete doc;
+}
+
 void Monitor_Test::aCountBubbleKeepsItsScreenSizeWhenZoomed()
 {
     Doc *doc = new Doc(this);
