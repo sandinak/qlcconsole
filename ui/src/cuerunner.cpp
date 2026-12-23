@@ -1586,6 +1586,8 @@ void CueRunner::buildFullLayout()
                 else if (m_doc->inputOutputMap()->blackout())
                     m_doc->inputOutputMap()->setBlackout(false);
             }
+            else if (m_recovery == RecoverStopDesign)
+                showStoppedCue();
             else if (!m_recoverCue.isEmpty())
                 load(m_recoverCue);
             clearRecovery();
@@ -1613,6 +1615,8 @@ void CueRunner::buildFullLayout()
             if (m_doc->mode() != Doc::Operate)
                 clearRecovery();
         });
+        // Design: stopped until a cue is clicked, shown or run.
+        connect(m_doc->showTree(), &ShowTreeController::stopHeldChanged, this, &CueRunner::onStopHeld);
     }
 
     /* R1: the Run tab at a glance. Two panes over the list, readable from
@@ -4445,6 +4449,8 @@ void CueRunner::setRecovery(Recovery kind, const QString &text, const QString &a
     m_recoverAct->setVisible(!action.isEmpty());
     m_recoverAct->setToolTip(kind == RecoverBlackout
         ? tr("Let the blackout go: the lights come back to the cues running underneath")
+        : kind == RecoverStopDesign
+        ? tr("Put this cue back on stage to work on. It doesn't run the cue list or move it on.")
         : tr("LOAD it: it waits on standby, nothing plays and the stage stays as it is. GO plays it."));
     applyGlanceColours();
     setMessageShown(m_recoverBar, true);
@@ -4475,7 +4481,8 @@ void CueRunner::onCueTaken(int command, quint32 chaserId, int fromStep, int step
     if (command == ShowControl::Go || command == ShowControl::Load)
     {
         // The way forward taken: what a Stop or a Back offered is done with.
-        if (m_recovery == RecoverStop || m_recovery == RecoverBack || m_recovery == RecoverStopAll)
+        if (m_recovery == RecoverStop || m_recovery == RecoverBack || m_recovery == RecoverStopAll
+            || (m_recovery == RecoverStopDesign && command == ShowControl::Go))
             clearRecovery();
         return;
     }
@@ -4509,6 +4516,55 @@ void CueRunner::onListStopped(quint32 chaserId)
                    : tr("Stopped at %1 (%2).").arg(what, clockNow());
     setRecovery(all ? RecoverStopAll : RecoverStop, text,
                 cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+}
+
+quint32 CueRunner::stoppedCue() const
+{
+    // The Show Tree's cue, if it has one in edit; else the last one run.
+    const ShowTreeController *st = m_doc->showTree();
+    if (st->previewedCue() != ShowTree::invalidId())
+        return st->previewedCue();
+    const CueList *list = st->cueList(listId());
+    const Chaser *ch = chaser();
+    if (list == nullptr || ch == nullptr || m_lastPlayingStep < 0 || m_lastPlayingStep >= ch->stepsCount())
+        return ShowTree::invalidId();
+    const QString number = ch->stepCue(m_lastPlayingStep);
+    for (int i = 0; i < list->cues.count(); ++i)
+        if (st->cueNumber(*list, i) == number)
+            return list->cues.at(i).id;
+    return ShowTree::invalidId();
+}
+
+void CueRunner::onStopHeld(bool on)
+{
+    if (!on)
+    {
+        if (m_recovery == RecoverStopDesign)
+            clearRecovery();
+        return;
+    }
+    // Operate and Rehearsal have onListStopped()'s line.
+    if (m_doc->mode() != Doc::Design)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    const CueList *list = cueId == ShowTree::invalidId() ? nullptr : st->listOfCue(cueId);
+    setRecovery(RecoverStopDesign,
+                tr("STOPPED (%1). Click a cue in the Show Tree to show it, or GO to run the list.").arg(clockNow()),
+                list == nullptr ? QString() : tr("Show %1").arg(st->cueLabel(*list, list->indexOf(cueId))),
+                QString());
+}
+
+void CueRunner::showStoppedCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = stoppedCue();
+    if (cueId == ShowTree::invalidId() || m_doc->mode() != Doc::Design)
+        return;
+    // Its own pick leaves the stage with this tab; the Show Tree's is its own.
+    if (st->previewedCue() != cueId)
+        m_pickedCue = cueId;
+    st->pickCue(cueId);
 }
 
 void CueRunner::onBlackoutChanged(bool on)

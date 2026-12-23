@@ -494,6 +494,8 @@ void ShowTreeView::updatePageRig()
             play->setToolTip(operate);
         else if (playing)
             play->setToolTip(tr("Stop the preview: it stays off until Play, or until you pick another cue"));
+        else if (state == ShowTreeController::PreviewState::Held && m_st->stopHeld())
+            play->setToolTip(tr("Everything was stopped: show this cue on the rig again"));
         else if (state == ShowTreeController::PreviewState::Held)
             play->setToolTip(tr("Preview this cue instead of the running show (it runs on, unseen), until "
                                 "the next GO"));

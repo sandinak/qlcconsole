@@ -5714,6 +5714,8 @@ QString ShowTreeView::previewText() const
             return tr("Live: editing is blind, changes reach the stage on GO");
         case ShowTreeController::PreviewState::Held:
         {
+            if (m_st->stopHeld())
+                return tr("■ Stopped (STOP ALL). Click the cue or press Play to show %1.").arg(cue);
             // RC8: GO took the stage; selecting stays off it until Play.
             const QStringList running = m_st->listsRunning();
             if (running.isEmpty())

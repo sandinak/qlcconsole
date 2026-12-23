@@ -1679,6 +1679,69 @@ void CueRunner_Test::designHasNoRecoveryStrip()
     m_doc->inputOutputMap()->setBlackout(false);
 }
 
+/* STOP ALL in Design (thread 2026-12-23): the tab says it is stopped, and
+   its button shows the cue again without running the list. */
+void CueRunner_Test::stopAllInDesignSaysStoppedAndTheWayOut()
+{
+    show();
+    ShowTreeController *st = m_doc->showTree();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    Chaser *ch = m_doc->showControl()->cueList(QString());
+    QVERIFY(ch != nullptr && ch->isRunning());
+    const QHash<quint32, uchar> one = settle(3);
+
+    runner.stopAllButton()->click();
+    const QHash<quint32, uchar> dark = settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(!ch->isRunning());
+    QVERIFY(dark != one);
+    QVERIFY(st->stopHeld());
+    QVERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverStopDesign);
+    QVERIFY2(runner.recoveryText().startsWith("STOPPED ("), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Show 1 One"));
+    QCOMPARE(runner.recoveryButton()->focusPolicy(), Qt::NoFocus);
+
+    // Shown to work on: the same light, no list started or moved on.
+    runner.recoveryButton()->click();
+    QCOMPARE(settle(12), one);
+    QCoreApplication::processEvents();
+    QVERIFY(!ch->isRunning());
+    QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), -1);
+    QVERIFY(!st->stopHeld());
+    QVERIFY(!runner.isRecoveryShown());
+
+    // Stopped again: a cue picked elsewhere clears it, and so does GO.
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    st->pickCue(st->previewedCue());
+    QVERIFY(!runner.isRecoveryShown());
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    runner.goButton()->click();
+    settle();
+    QTRY_VERIFY(!runner.isRecoveryShown());
+    QVERIFY(ch->isRunning());
+    QVERIFY(!st->stopHeld());
+
+    // Into Operate: the line was Design's.
+    runner.stopAllButton()->click();
+    settle(12);
+    QCoreApplication::processEvents();
+    QVERIFY(runner.isRecoveryShown());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!runner.isRecoveryShown());
+    QVERIFY(!st->stopHeld());
+    m_doc->setMode(Doc::Design);
+}
+
 void CueRunner_Test::clickLoadsDoubleClickJumps()
 {
     show();

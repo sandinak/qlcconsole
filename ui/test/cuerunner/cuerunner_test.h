@@ -70,6 +70,7 @@ private slots:
     void aBackInOperateOffersTheCueItLeft();
     void aBlackoutSaysSoUntilItIsLetGo();
     void designHasNoRecoveryStrip();
+    void stopAllInDesignSaysStoppedAndTheWayOut();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
     void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,

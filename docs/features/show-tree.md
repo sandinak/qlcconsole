@@ -3529,6 +3529,14 @@ Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
 **Dismiss**. A blackout says *BLACKOUT: every light at zero.* with
 **Blackout Off** until it is let go, wherever that is done.
 
+**Out of STOP ALL in Design.** One press stops everything and it stays
+stopped: the Show Tree's cue doesn't come back by itself. The Run tab says
+**STOPPED**, the footer *Stage: stopped*. Three ways on: click any cue in
+the Show Tree and it is on stage to work on (the one already selected
+too); **Show 2 Chorus** on that line does the same from the Run tab; **GO**
+runs the cue list. Only GO moves the list on. In Operate a click in the
+tree never reaches the stage.
+
 **The stage beside the list (Student).** At the Student level the Run tab
 shows the stage beside the list, and the Show Tree under the cue page: the
 Rig Overview's own picture, live, with **View** (45°, Top, Front), **Fit**

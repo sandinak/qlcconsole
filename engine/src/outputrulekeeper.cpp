@@ -979,6 +979,9 @@ void OutputRuleKeeper::emergencyStop()
         // The gates of whatever is still running, worked out as a tick would.
         if (m_doc->masterTimer() != nullptr)
             m_doc->masterTimer()->refreshPreviewGates();
+        // The Show Tree's cue in edit stays off too, until it is asked for.
+        if (m_doc->showTree() != nullptr)
+            m_doc->showTree()->holdForStop();
         /* Then every fixture at rest, as Stop all does (one path:
            FixtureRest::restAfterStop()): a fogger or a WLED effect not
            marked Show only kept the last value its cue sent (UX-70). Here,

@@ -2154,6 +2154,17 @@ public:
     void resumePreview();
     bool previewHeld() const { return m_previewHeld; }
 
+    /** Everything was just stopped (STOP ALL, ALL OFF, Fade and stop): the
+     *  preview goes with it and stays off. A refresh of the selection
+     *  (previewCue(): the Workbench's, the tab coming back, an edit baked)
+     *  brings nothing back; what lets go is asking for the stage -- a cue
+     *  picked (pickCue()), Play (resumePreview()), a GO -- or the mode
+     *  changing. Nothing in Operate, where nothing previews. Call it once
+     *  the functions were told to stop. UI thread. */
+    void holdForStop();
+    /** Stopped, and nothing asked for the stage since (holdForStop()). */
+    bool stopHeld() const { return m_stopHeld; }
+
     /** Live / blind (docs/design/LIVE_BLIND.md): the user picked cue
      *  @a cueId -- a click in the tree, the Workbench following it, a cue
      *  clicked in the Run in Design. The latest action wins: a hold by a
@@ -2204,6 +2215,8 @@ public:
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
+    /** holdForStop() (@a on, each time), or what lets it go. */
+    void stopHeldChanged(bool on);
     /** editedCue() changed. */
     void editedCueChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
@@ -2239,6 +2252,8 @@ private:
     void setEditedCue(quint32 cueId);
     /** A run took the stage: the preview stays off until Play. */
     bool m_previewHeld = false;
+    bool m_stopHeld = false;                //!< holdForStop()
+    void releaseStopHold();
     PreviewState m_previewState = PreviewState::Off;
     QList<quint32> m_previewRunning;
     /** Hold (or let go of) the running lists' cues off stage, as

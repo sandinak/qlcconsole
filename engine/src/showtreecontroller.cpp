@@ -8361,6 +8361,7 @@ void ShowTreeController::reset()
     // the stopped MasterTimer just before Doc deleted them (crash
     // 2026-11-13, File > Open over a show previewing a cue).
     m_productions.clear();
+    releaseStopHold();
     stopPreview();
     m_sweepTimer->stop();     // nothing of the old show is left to sweep
     m_groupBakeTimer->stop();
@@ -8446,8 +8447,8 @@ void ShowTreeController::previewCue(quint32 cueId)
         stopPreview();
         return;
     }
-    // Again for the same cue is fine: it brings back what something else
-    // stopped (Stop all), and changes nothing otherwise.
+    // Again for the same cue is fine: it changes nothing. After STOP ALL it
+    // stays off the stage until a pick, Play or a GO (holdForStop()).
     m_previewCue = cueId;
     setEditedCue(cueId);
     // Held by a run: selecting stays off stage while a list runs; with
@@ -8462,7 +8463,10 @@ void ShowTreeController::pickCue(quint32 cueId)
     // The latest action wins: a pick after GO takes the stage back (over
     // the run, which keeps going underneath) until the next GO.
     if (cue(cueId) != nullptr)
+    {
         m_previewHeld = false;
+        releaseStopHold();
+    }
     previewCue(cueId);
 }
 
@@ -8659,6 +8663,7 @@ QStringList ShowTreeController::takeStageForRun()
     if (m_previewState == PreviewState::Playing)
         held << tr("the Show Tree preview");
     m_previewHeld = true;
+    releaseStopHold();      // a GO: the show goes on
     syncPreview();
     emit stageTakenForRun(&held);
     return held;
@@ -8666,10 +8671,28 @@ QStringList ShowTreeController::takeStageForRun()
 
 void ShowTreeController::resumePreview()
 {
-    if (!m_previewHeld)
+    if (!m_previewHeld && !m_stopHeld)
         return;
     m_previewHeld = false;
+    releaseStopHold();
     syncPreview();
+}
+
+void ShowTreeController::holdForStop()
+{
+    if (m_doc->isLocked())
+        return;
+    m_stopHeld = true;
+    syncPreview();
+    emit stopHeldChanged(true);
+}
+
+void ShowTreeController::releaseStopHold()
+{
+    if (!m_stopHeld)
+        return;
+    m_stopHeld = false;
+    emit stopHeldChanged(false);
 }
 
 void ShowTreeController::setPreviewSolo(quint32 cueId, quint32 layerId)
@@ -8801,9 +8824,11 @@ void ShowTreeController::syncRunHold()
        playing, so an auto-follow on to the next never flashes through.
        What the preview plays itself (a scene both share) stays up. */
     QSet<quint32> hold;
+    // STOP ALL lets the preview go before the run's functions have ended:
+    // what was held off stage stays so until they have, never a flash of it.
     const bool own = !m_doc->isLocked() && !m_previewHeld
                      && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark
-                         || m_soloPlaying);
+                         || m_soloPlaying || (m_stopHeld && !m_runMuted.isEmpty()));
     if (own)
     {
         QSet<quint32> containers;       // what the run starts its cues' functions from
@@ -8908,9 +8933,9 @@ void ShowTreeController::syncPreview()
         // Rehearsal mode previews as Design does (REHEARSAL_MODE.md B).
         state = PreviewState::NotDesign;
     }
-    else if (m_previewHeld)
+    else if (m_previewHeld || m_stopHeld)
     {
-        // A run took the stage (GO): nothing previews until Play.
+        // A run took the stage (GO), or STOP ALL: nothing previews until Play.
         state = PreviewState::Held;
     }
     else
@@ -8962,7 +8987,7 @@ void ShowTreeController::syncPreview()
     for (quint32 fid : want)
     {
         // start() is a no-op for a parent the function already has, and
-        // brings back one something else stopped (Stop all, a mode change).
+        // brings back one something else stopped (a mode change).
         if (Function *f = m_doc->function(fid))
         {
             setEditOverride(f, true);
@@ -9002,6 +9027,10 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
 {
     OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
     if (keeper == nullptr)
+        return;
+    // STOP ALL: a curtain stays where it is. What was held for the edit is
+    // let go by the next GO, or by leaving the preview, as before.
+    if (m_stopHeld && state == PreviewState::Held)
         return;
     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
@@ -9092,6 +9121,7 @@ void ShowTreeController::slotModeChanged()
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
+    releaseStopHold();
     if (m_doc->mode() == Doc::Design)
     {
         for (quint32 fid : m_previewRunning)
@@ -9124,7 +9154,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
             {
                 const Function *f = m_doc->function(fid);
                 if (f != nullptr && f->isRunning() && !f->startedOnlyByPreview()
-                    && !m_doc->isLocked() && !m_previewHeld)
+                    && !m_doc->isLocked() && (!m_previewHeld || m_stopHeld))
                 {
                     // A curtain held for the edit travels over this cue's fade.
                     if (const Chaser *ch = qobject_cast<const Chaser *>(f))

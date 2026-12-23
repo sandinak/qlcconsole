@@ -26,6 +26,7 @@
 #include "mastertimer.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showtreecontroller.h"
 
 bool FixtureRest::makesAtmosphere(const Fixture *fx)
 {
@@ -472,6 +473,9 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
         mt->stopAllFunctions();
     else
         mt->fadeAndStopAll(fadeMs);
+    // The Show Tree's cue in edit stays off too, until it is asked for.
+    if (doc->showTree() != nullptr)
+        doc->showTree()->holdForStop();
     restAfterStop(doc);
 }
 
