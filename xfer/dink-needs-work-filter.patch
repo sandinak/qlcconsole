@@ -1,0 +1,761 @@
+diff --git a/ui/src/showtreesearch.cpp b/ui/src/showtreesearch.cpp
+index 6bec2dd7..77648d55 100644
+--- a/ui/src/showtreesearch.cpp
++++ b/ui/src/showtreesearch.cpp
+@@ -19,19 +19,25 @@
+ 
+ /* Search this tree: the field above the Show Tree. It only hides and shows
+    rows that are already built (never a reload), so it cannot change the show,
+-   the undo stack or the output; selecting the match is the click's own path. */
++   the undo stack or the output; selecting the match is the click's own path.
++   Needs work, beside the field, narrows the same way to the cues tagged Needs
++   work, alone or together with a search. */
+ 
+ #include <QTreeWidgetItemIterator>
+ #include <QItemSelectionModel>
+ #include <QSignalBlocker>
+ #include <QTreeWidget>
++#include <QHBoxLayout>
++#include <QToolButton>
+ #include <QVBoxLayout>
+ #include <QLineEdit>
+ #include <QTimer>
++#include <QFrame>
+ #include <QLabel>
+ #include <QFont>
+ #include <functional>
+ 
++#include "showtreecontroller.h"
+ #include "showtreeview.h"
+ 
+ namespace
+@@ -70,7 +76,19 @@ void ShowTreeView::setupTreeSearch()
+                                 "It only looks: nothing is changed or played."));
+     m_treeSearch->setAccessibleName(tr("Search this tree"));
+     m_treeSearch->installEventFilter(this);
+-    v->addWidget(m_treeSearch);
++    QHBoxLayout *top = new QHBoxLayout;
++    top->setContentsMargins(0, 0, 0, 0);
++    top->setSpacing(2);
++    top->addWidget(m_treeSearch, 1);
++    m_needsWorkButton = new QToolButton(m_treePane);
++    m_needsWorkButton->setObjectName("stNeedsWorkFilter");
++    m_needsWorkButton->setCheckable(true);
++    // Not a stop for the keyboard's focus on a click: the tree keeps its keys.
++    m_needsWorkButton->setFocusPolicy(Qt::TabFocus);
++    connect(m_needsWorkButton, &QToolButton::toggled, this, &ShowTreeView::setNeedsWorkOnly);
++    top->addWidget(m_needsWorkButton);
++    v->addLayout(top);
++    setupNeedsWorkBar(v);
+     v->addWidget(m_tree, 1);
+ 
+     m_treeSearchTimer = new QTimer(this);
+@@ -93,6 +111,191 @@ void ShowTreeView::setupTreeSearch()
+     m_treeSearchNone->setWordWrap(true);
+     m_treeSearchNone->setEnabled(false);
+     m_treeSearchNone->hide();
++    updateNeedsWorkBar();
++}
++
++/* Says the tree is narrowed, for as long as it is: cues out of sight are
++   never taken for lost ones. */
++void ShowTreeView::setupNeedsWorkBar(QVBoxLayout *column)
++{
++    m_needsWorkBar = new QFrame(m_treePane);
++    m_needsWorkBar->setObjectName("stNeedsWorkBar");
++    // A wash of the warning colour under the theme's own text, light or dark.
++    m_needsWorkBar->setStyleSheet(QStringLiteral("QFrame#stNeedsWorkBar { background: rgba(208, 138, 28, 70); "
++                                                 "border: 1px solid #d08a1c; border-radius: 3px; }"));
++    QHBoxLayout *h = new QHBoxLayout(m_needsWorkBar);
++    h->setContentsMargins(6, 2, 2, 2);
++    h->setSpacing(2);
++    m_needsWorkLabel = new QLabel(m_needsWorkBar);
++    m_needsWorkLabel->setObjectName("stNeedsWorkLabel");
++    m_needsWorkLabel->setWordWrap(true);
++    h->addWidget(m_needsWorkLabel, 1);
++    auto button = [this, h](const QString &text, const QString &tip, const char *name) {
++        QToolButton *b = new QToolButton(m_needsWorkBar);
++        b->setObjectName(QLatin1String(name));
++        b->setText(text);
++        b->setToolTip(tip);
++        b->setAutoRaise(true);
++        b->setFocusPolicy(Qt::TabFocus);
++        h->addWidget(b);
++        return b;
++    };
++    m_needsWorkPrevious = button(QStringLiteral("▲"), tr("Select the previous cue that needs work"),
++                                 "stNeedsWorkPrevious");
++    m_needsWorkPrevious->setAccessibleName(m_needsWorkPrevious->toolTip());
++    m_needsWorkNext = button(QStringLiteral("▼"), tr("Select the next cue that needs work"), "stNeedsWorkNext");
++    m_needsWorkNext->setAccessibleName(m_needsWorkNext->toolTip());
++    connect(m_needsWorkPrevious, &QToolButton::clicked, this, [this]() { needsWorkMove(-1); });
++    connect(m_needsWorkNext, &QToolButton::clicked, this, [this]() { needsWorkMove(1); });
++    QToolButton *all = button(tr("Show All"), tr("Show every cue again"), "stNeedsWorkShowAll");
++    connect(all, &QToolButton::clicked, this, [this]() { setNeedsWorkOnly(false); });
++    m_needsWorkBar->hide();
++    column->addWidget(m_needsWorkBar);
++}
++
++QList<QTreeWidgetItem *> ShowTreeView::needsWorkRows() const
++{
++    const QList<quint32> ids = m_st->needsWorkCues();
++    const QSet<quint32> open(ids.cbegin(), ids.cend());
++    QList<QTreeWidgetItem *> out;
++    if (open.isEmpty())
++        return out;
++    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
++        if ((*it)->data(0, KindRole).toInt() == CueNode && open.contains((*it)->data(0, IdRole).toUInt()))
++            out << *it;
++    return out;
++}
++
++void ShowTreeView::updateNeedsWorkBar()
++{
++    const QList<QTreeWidgetItem *> rows = needsWorkRows();
++    const int left = int(rows.size());
++    m_needsWorkButton->setText(left > 0 ? tr("Needs work %1").arg(left) : tr("Needs work"));
++    m_needsWorkButton->setEnabled(left > 0 || m_needsWorkOnly);
++    m_needsWorkButton->setToolTip(
++        m_needsWorkOnly ? tr("Only the cues that need work are listed. Click to list every cue again.")
++        : left > 0      ? tr("List only the cues that need work, under their songs. It only looks: nothing is "
++                             "changed or played.")
++                        : tr("No cue needs work. Tick Needs work on a cue's page (its Notes tab) to come back "
++                             "to it later."));
++    {
++        QSignalBlocker block(m_needsWorkButton);
++        m_needsWorkButton->setChecked(m_needsWorkOnly);
++    }
++    m_needsWorkLabel->setText(left == 0 ? tr("Only cues that need work: none left")
++                                        : tr("Only cues that need work: %1 left").arg(left));
++    bool reachable = false;
++    for (const QTreeWidgetItem *item : rows)
++        reachable |= !item->isHidden();
++    m_needsWorkPrevious->setEnabled(reachable);
++    m_needsWorkNext->setEnabled(reachable);
++    m_needsWorkBar->setVisible(m_needsWorkOnly);
++}
++
++void ShowTreeView::setNeedsWorkOnly(bool on)
++{
++    if (on == m_needsWorkOnly)
++        return;
++    m_treeSearchTimer->stop();
++    m_needsWorkOnly = on;
++    m_needsWorkKept.clear();
++    m_needsWorkShown.clear();
++    m_needsWorkPassed = on ? selectedRowKeys() : QSet<QString>();
++    applyTreeSearch();
++    updateNeedsWorkBar();
++}
++
++QSet<QString> ShowTreeView::selectedRowKeys() const
++{
++    QSet<QString> keys;
++    // Not selectedItems(): it leaves out the rows that are hidden.
++    for (const QModelIndex &index : m_tree->selectionModel()->selectedRows())
++    {
++        QTreeWidgetItem *item = m_tree->itemFromIndex(index);
++        // A layer is seen on its cue.
++        while (item->parent() != nullptr && (item->data(0, KindRole).toInt() == LayerNode
++                                             || item->data(0, KindRole).toInt() == TrackedLayerNode))
++            item = item->parent();
++        keys.insert(treeSearchKey(item));
++    }
++    return keys;
++}
++
++/* A row selected some other way than by a click on it (a cue just added, a
++   note's Go to, a typed command) comes into view; what was selected when the
++   filter went on does not. True: there is a new one. */
++bool ShowTreeView::noteNeedsWorkSelection()
++{
++    const QSet<QString> now = selectedRowKeys();
++    m_needsWorkPassed.intersect(now);
++    const qsizetype was = m_needsWorkShown.size();
++    m_needsWorkShown.unite(now - m_needsWorkPassed);
++    return m_needsWorkShown.size() != was;
++}
++
++void ShowTreeView::needsWorkMove(int by)
++{
++    QTreeWidgetItem *from = m_tree->currentItem();
++    while (from != nullptr && from->parent() != nullptr && from->data(0, KindRole).toInt() != CueNode
++           && from->data(0, CueRole).isValid())
++        from = from->parent();
++    const QList<QTreeWidgetItem *> rows = needsWorkRows();
++    const QSet<QTreeWidgetItem *> open(rows.cbegin(), rows.cend());
++    QTreeWidgetItem *first = nullptr, *before = nullptr, *after = nullptr, *last = nullptr;
++    bool passed = false;
++    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
++    {
++        if (*it == from)
++        {
++            passed = true;
++            continue;
++        }
++        if (!open.contains(*it) || (*it)->isHidden())
++            continue;
++        if (first == nullptr)
++            first = *it;
++        if (!passed)
++            before = *it;
++        else if (after == nullptr)
++            after = *it;
++        last = *it;
++    }
++    // Round the end, as the search's own ↑ ↓.
++    QTreeWidgetItem *to = by > 0 ? (passed && after != nullptr ? after : first)
++                                 : (passed && before != nullptr ? before : last);
++    if (to == nullptr)
++        return;
++    // Exactly a click's path: the selection. It never plays or GOes by itself.
++    m_tree->setCurrentItem(to, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
++    m_tree->scrollToItem(to);
++}
++
++/* After the search has hidden what it hides: the cues that need no work go
++   too, and the rows left with nothing in them. */
++void ShowTreeView::narrowToNeedsWork()
++{
++    for (const QTreeWidgetItem *item : needsWorkRows())
++        m_needsWorkKept.insert(item->data(0, IdRole).toUInt());
++    // True: a listed row is in it, or is it.
++    std::function<bool(QTreeWidgetItem *, bool)> pass = [&](QTreeWidgetItem *item, bool inKept) {
++        const bool cue = item->data(0, KindRole).toInt() == CueNode;
++        const bool named = m_needsWorkShown.contains(treeSearchKey(item));
++        const bool here = named || (cue && m_needsWorkKept.contains(item->data(0, IdRole).toUInt()));
++        bool below = false;
++        for (int i = 0; i < item->childCount(); ++i)
++            below |= pass(item->child(i), inKept || (cue && here));
++        // Open on the way to a listed cue (a sub-cue's cue too); a listed
++        // cue's own layers stay open or shut as they are.
++        if (below)
++            item->setExpanded(true);
++        if (!here && !inKept && !below)
++            item->setHidden(true);
++        else if (named)
++            item->setHidden(false);
++        return (here || below) && !item->isHidden();
++    };
++    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
++        pass(m_tree->topLevelItem(i), false);
+ }
+ 
+ void ShowTreeView::focusTreeSearch()
+@@ -127,11 +330,13 @@ QString ShowTreeView::treeSearchKey(const QTreeWidgetItem *item)
+ void ShowTreeView::applyTreeSearch()
+ {
+     const QString text = m_treeSearch->text().trimmed();
+-    if (text.isEmpty())
++    if (text.isEmpty() && !m_needsWorkOnly)
+     {
+         clearTreeSearch();
+         return;
+     }
++    if (m_needsWorkOnly)
++        noteNeedsWorkSelection();
+     if (!m_searching)
+     {
+         // The rows open now are what Esc puts back.
+@@ -156,10 +361,12 @@ void ShowTreeView::applyTreeSearch()
+         if (item->data(0, SearchMarkRole).toInt() != value)
+             item->setData(0, SearchMarkRole, value);
+     };
+-    std::function<bool(QTreeWidgetItem *)> pass = [&](QTreeWidgetItem *item) {
++    /* What is in a match shows too, unmarked: a song found by its name lists
++       its cues. Not the production's: it holds the whole tree. */
++    std::function<bool(QTreeWidgetItem *, bool)> pass = [&](QTreeWidgetItem *item, bool inMatch) {
+         const int kind = item->data(0, KindRole).toInt();
+         bool match = false;
+-        if (isSource(kind))
++        if (!terms.isEmpty() && isSource(kind))
+         {
+             match = true;
+             const QString name = item->text(0);
+@@ -185,28 +392,42 @@ void ShowTreeView::applyTreeSearch()
+             m_searchHits << item;
+         bool any = false;
+         for (int i = 0; i < item->childCount(); ++i)
+-            any |= pass(item->child(i));
++            any |= pass(item->child(i), inMatch || (match && kind != ProductionNode));
+         const bool show = match || any;
+-        item->setHidden(!show);
++        item->setHidden(!terms.isEmpty() && !show && !inMatch);
+         mark(item, match ? 1 : 0);
+-        if (any)
++        // Open on what was found; a cue found by its own name stays shut.
++        if (any || (match && (kind == ListNode || kind == SectionNode || kind == LookFolderNode)))
+             item->setExpanded(true);
+         return show;
+     };
+     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+-        pass(m_tree->topLevelItem(i));
++        pass(m_tree->topLevelItem(i), false);
++    if (m_needsWorkOnly)
++    {
++        narrowToNeedsWork();
++        for (qsizetype i = m_searchHits.size() - 1; i >= 0; --i)
++            if (m_searchHits.at(i)->isHidden())
++            {
++                mark(m_searchHits.at(i), 0);
++                m_searchHits.removeAt(i);
++            }
++    }
+ 
+     m_searchAt = m_searchHits.isEmpty() ? -1 : qBound(0, m_searchAt, int(m_searchHits.size()) - 1);
+     if (m_searchAt >= 0)
+         mark(m_searchHits.at(m_searchAt), 2);
+     m_tree->setUpdatesEnabled(true);
+ 
+-    const bool none = m_searchHits.isEmpty();
+-    m_treeSearchNone->setText(tr("No match for '%1'").arg(text));
++    const bool none = !text.isEmpty() && m_searchHits.isEmpty();
++    m_treeSearchNone->setText(m_needsWorkOnly ? tr("No match for '%1' in the cues that need work").arg(text)
++                                              : tr("No match for '%1'").arg(text));
+     m_treeSearchNone->setGeometry(m_tree->viewport()->rect().adjusted(12, 12, -12, 0));
+     m_treeSearchNone->setVisible(none);
+     if (m_searchAt >= 0)
+         m_tree->scrollToItem(m_searchHits.at(m_searchAt));
++    if (m_needsWorkOnly)
++        updateNeedsWorkBar();
+ }
+ 
+ void ShowTreeView::treeSearchMove(int by)
+@@ -243,6 +464,15 @@ void ShowTreeView::clearTreeSearch()
+         QSignalBlocker field(m_treeSearch);
+         m_treeSearch->clear();
+     }
++    if (m_searching && m_needsWorkOnly)
++    {
++        // The search only: the tree stays on the cues that need work.
++        m_treeSearch->setProperty("applied", QString());
++        applyTreeSearch();
++        if (hadFocus)
++            m_tree->setFocus(Qt::OtherFocusReason);
++        return;
++    }
+     if (m_searching)
+     {
+         QSignalBlocker block(m_tree);
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 1021f546..e55c4745 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -3743,6 +3743,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         m_holdEffectRows = false;
+         m_heldTreeChange = false;
+         m_effectEverywhere.clear();
++        setNeedsWorkOnly(false);        // its cues are gone; the next show opens whole
+     });
+     // Auto fixtures shown as their closest look, or not: the Library's and
+     // the layers' icons.
+@@ -5358,6 +5359,7 @@ void ShowTreeView::buildTree()
+     fitTreeColumns();          // the info column follows what is in it
+     if (m_searching)
+         applyTreeSearch();     // a rebuilt tree is narrowed again (the same text)
++    updateNeedsWorkBar();
+     m_reloading = false;
+ }
+ 
+@@ -5414,6 +5416,8 @@ void ShowTreeView::slotTreeSelectionChanged()
+ {
+     if (m_reloading)
+         return;
++    if (m_needsWorkOnly && noteNeedsWorkSelection())
++        applyTreeSearch();
+     clearCommandError();
+     // What is selected arms its computer keys in Design (the Control Map):
+     // a list, a cue (a layer's row: its cue), a hit.
+@@ -10817,7 +10821,8 @@ void ShowTreeView::keyPressEvent(QKeyEvent *ev)
+ 
+ bool ShowTreeView::backOutOneLevel()
+ {
+-    if (m_searching)
++    // Not the Needs work filter: its bar has Show All.
++    if (m_searching && !m_treeSearch->text().isEmpty())
+     {
+         clearTreeSearch();
+         return true;
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 1e2944f8..b0bd9f75 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -591,6 +591,16 @@ public:
+     /** Clears the search and puts the expanded rows back; the selection stays. */
+     void clearTreeSearch();
+ 
++    /** Lists only the cues tagged Needs work, under their songs, alone or with
++     *  a search. A bar over the tree says so while it is on. A cue whose tag
++     *  is cleared meanwhile stays until the filter goes off, and a row
++     *  selected from elsewhere (a cue just added) comes into view. */
++    void setNeedsWorkOnly(bool on);
++    bool isNeedsWorkOnly() const { return m_needsWorkOnly; }
++    /** Selects the next (@a by 1) or previous (-1) cue that needs work, as a
++     *  click on it would (wraps). */
++    void needsWorkMove(int by);
++
+     /** W6: the Library is ONE widget with ONE model, used by this tab and by
+      *  Build. Build lends it (lendLibrary()) while it is the tab shown and
+      *  gives it back when the Show Tree is: same instance, same Recent and
+@@ -1488,6 +1498,21 @@ private:
+     int m_searchAt = 0;
+     void applyTreeSearch();
+     void setupTreeSearch();
++    QToolButton *m_needsWorkButton = nullptr;   //!< the filter, with how many there are
++    QFrame *m_needsWorkBar = nullptr;           //!< shown while the filter is on
++    QLabel *m_needsWorkLabel = nullptr;
++    QToolButton *m_needsWorkPrevious = nullptr;
++    QToolButton *m_needsWorkNext = nullptr;
++    bool m_needsWorkOnly = false;
++    QSet<quint32> m_needsWorkKept;              //!< cues listed since the filter went on
++    QSet<QString> m_needsWorkShown;             //!< rows selected from elsewhere since, by key
++    QSet<QString> m_needsWorkPassed;            //!< what was selected when it went on, by key
++    void setupNeedsWorkBar(class QVBoxLayout *column);
++    void updateNeedsWorkBar();
++    void narrowToNeedsWork();
++    bool noteNeedsWorkSelection();
++    QSet<QString> selectedRowKeys() const;
++    QList<QTreeWidgetItem *> needsWorkRows() const;
+     static QString treeSearchKey(const QTreeWidgetItem *item);
+     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
+     int m_badgeWidth = 0;               //!< the badge column's width
+diff --git a/ui/test/showtreesearch/showtreesearch_test.cpp b/ui/test/showtreesearch/showtreesearch_test.cpp
+index 4b4baf88..7f6dd2f7 100644
+--- a/ui/test/showtreesearch/showtreesearch_test.cpp
++++ b/ui/test/showtreesearch/showtreesearch_test.cpp
+@@ -22,6 +22,7 @@
+ #include <QElapsedTimer>
+ #include <QTreeWidget>
+ #include <QLineEdit>
++#include <QToolButton>
+ #include <QShortcut>
+ #include <QSplitter>
+ #include <QLabel>
+@@ -328,6 +329,92 @@ void ShowTreeSearch_Test::escPutsTheTreeBack()
+     QVERIFY(field->text().isEmpty());
+ }
+ 
++void ShowTreeSearch_Test::aMatchShowsWhatItHolds()
++{
++    const Show s = SHOW();
++    ShowTreeController *st = m_doc->showTree();
++    QVERIFY(st->setNumbering(s.production, Numbering::ShowPartIteration));   // songs
++    const quint32 other = st->addCueList(s.production, "Act Two", ListMode::Tracking);
++    const quint32 reprise = st->addCueNumbered(other, "2.0.1", "Reprise");
++    st->addCueNumbered(other, "2.0.2", "Blackout");
++    st->addCueNumbered(other, "3.0.1", "Bows");
++    Section song;
++    QVERIFY(st->sectionOfCue(reprise, &song));
++    QVERIFY(st->setSectionName(other, song, "Firework"));
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1440, 900);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QTreeWidget *tree = view.tree();
++    tree->collapseAll();
++
++    // A list by its name: open on its cues, which are not matches themselves.
++    view.setTreeSearch("act one");
++    QCOMPARE(matches(view).size(), 1);
++    QTreeWidgetItem *list = view.treeSearchMatches().first();
++    QVERIFY(list->isExpanded());
++    QStringList rows = shown(tree);
++    QVERIFY2(anyStartsWith(rows, "1.0.1") && anyStartsWith(rows, "1.0.2"), qPrintable(rows.join("|")));
++    QVERIFY(!anyStartsWith(rows, "2.0.1"));
++    for (int i = 0; i < list->childCount(); ++i)
++        QCOMPARE(list->child(i)->data(0, ShowTreeView::SearchMarkRole).toInt(), 0);
++
++    // A song by its name: its cues, not the next song's.
++    view.setTreeSearch("firework");
++    QCOMPARE(matches(view).size(), 1);
++    QCOMPARE(view.treeSearchMatches().first()->data(0, ShowTreeView::KindRole).toInt(),
++             int(ShowTreeView::SectionNode));
++    QVERIFY(view.treeSearchMatches().first()->isExpanded());
++    rows = shown(tree);
++    QVERIFY2(anyStartsWith(rows, "2.0.1") && anyStartsWith(rows, "2.0.2"), qPrintable(rows.join("|")));
++    QVERIFY(!anyStartsWith(rows, "3.0.1"));
++    QVERIFY(!anyStartsWith(rows, "1.0.1"));
++
++    // A cue by its name: its layers are there to open, and it stays shut.
++    view.setTreeSearch("ahhs");
++    QCOMPARE(matches(view).size(), 1);
++    QTreeWidgetItem *cue = view.treeSearchMatches().first();
++    QVERIFY(cue->childCount() > 0);
++    QVERIFY(!cue->isExpanded());
++    for (int i = 0; i < cue->childCount(); ++i)
++        QVERIFY(!cue->child(i)->isHidden());
++
++    // The production holds everything: its name alone doesn't list it all.
++    view.setTreeSearch("main show");
++    QVERIFY(!anyStartsWith(shown(tree), "1.0.1"));
++}
++
++void ShowTreeSearch_Test::clearingStaysOnTheSelection()
++{
++    const Show s = SHOW();
++    ShowTreeController *st = m_doc->showTree();
++    quint32 wanted = invalidId();
++    for (int i = 1; i <= 120; ++i)
++    {
++        const quint32 id = st->addCueNumbered(s.list, QString("5.0.%1").arg(i), QString("Bar %1").arg(i));
++        if (i == 100)
++            wanted = id;
++    }
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1440, 900);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QTreeWidget *tree = view.tree();
++
++    view.setTreeSearch("bar 100");
++    QCOMPARE(matches(view).size(), 1);
++    QVERIFY(view.treeSearchOpen());
++    QCOMPARE(view.currentCueId(), wanted);
++
++    view.treeSearchField()->clear();                  // the clear button
++    QVERIFY(!view.treeSearching());
++    QCOMPARE(view.currentCueId(), wanted);
++    QCoreApplication::processEvents();
++    QTreeWidgetItem *cur = tree->currentItem();
++    QVERIFY(cur != nullptr && cur->isSelected());
++    QVERIFY(tree->viewport()->rect().contains(tree->visualItemRect(cur).center()));
++}
++
+ void ShowTreeSearch_Test::noMatchSays()
+ {
+     SHOW();
+@@ -449,6 +536,182 @@ void ShowTreeSearch_Test::aBigShowFiltersFast()
+     QVERIFY(!m_doc->showTree()->canUndo());
+ }
+ 
++/* The cue numbers in view, top to bottom: rows not hidden, all open above them. */
++static QStringList cuesInView(ShowTreeView &view)
++{
++    QStringList out;
++    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
++        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
++            && !view.tree()->visualItemRect(*it).isEmpty())
++            out << (*it)->text(0).section(QLatin1Char(' '), 0, 0);
++    return out;
++}
++
++#define NEEDSWORK_VIEW() \
++    ShowTreeController *st = m_doc->showTree(); \
++    ShowTreeView view(nullptr, m_doc); \
++    view.resize(1440, 900); \
++    view.show(); \
++    QVERIFY(QTest::qWaitForWindowExposed(&view)); \
++    QToolButton *filter = view.findChild<QToolButton *>("stNeedsWorkFilter"); \
++    QWidget *bar = view.findChild<QWidget *>("stNeedsWorkBar"); \
++    QLabel *label = view.findChild<QLabel *>("stNeedsWorkLabel"); \
++    QVERIFY(filter != nullptr && bar != nullptr && label != nullptr)
++
++void ShowTreeSearch_Test::needsWorkListsOnlyTaggedCues()
++{
++    const Show s = SHOW();
++    const quint32 other = m_doc->showTree()->addCueList(s.production, "Act Two", ListMode::Tracking);
++    m_doc->showTree()->addCueNumbered(other, "2.0.1", "Opener");
++    NEEDSWORK_VIEW();
++    const QStringList all = cuesInView(view);
++    QCOMPARE(all.size(), 4);
++    QVERIFY(st->setCuesNeedsWork({ s.c2, s.c3 }, true));
++    QVERIFY2(filter->text().contains("2"), qPrintable(filter->text()));
++    QVERIFY(!bar->isVisible());
++    const int steps = st->undoText().size();
++    m_doc->resetModified();
++
++    QTest::mouseClick(filter, Qt::LeftButton);
++    QStringList now = cuesInView(view);
++    now.sort();
++    QCOMPARE(now, QStringList({ "0.0.11", "1.0.2" }));
++    const QStringList rows = shown(view.tree());
++    QVERIFY(anyStartsWith(rows, "Act One"));           // where they live stays
++    QVERIFY(!anyStartsWith(rows, "Act Two"));          // nothing to do in it
++    QVERIFY(bar->isVisible());
++    QVERIFY2(label->text().contains("2 left"), qPrintable(label->text()));
++    QVERIFY(!m_doc->isModified());                     // it only looks
++    QCOMPARE(int(st->undoText().size()), steps);
++
++    QTest::mouseClick(view.findChild<QToolButton *>("stNeedsWorkShowAll"), Qt::LeftButton);
++    QCOMPARE(cuesInView(view), all);
++    QVERIFY(!bar->isVisible());
++    QVERIFY(!filter->isChecked());
++}
++
++void ShowTreeSearch_Test::aClearedCueStaysUntilTheFilterGoesOff()
++{
++    const Show s = SHOW();
++    NEEDSWORK_VIEW();
++    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
++    filter->click();
++    const QStringList both = cuesInView(view);
++    QCOMPARE(both.size(), 2);
++    QVERIFY(view.selectNode(s.c1));
++    QVERIFY(st->setCuesNeedsWork({ s.c1 }, false));
++    QCOMPARE(cuesInView(view), both);
++    QCOMPARE(view.currentCueId(), s.c1);
++    QVERIFY2(label->text().contains("1 left"), qPrintable(label->text()));
++    QVERIFY(st->setCuesNeedsWork({ s.c2 }, false));    // the last one: still there, still said
++    QCOMPARE(cuesInView(view), both);
++    QVERIFY2(label->text().contains("none left"), qPrintable(label->text()));
++    QVERIFY(filter->isEnabled());                      // the way out
++    QVERIFY(st->undo());
++    filter->click();
++    filter->click();
++    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
++}
++
++void ShowTreeSearch_Test::aTaggedSubCueOpensItsCue()
++{
++    const Show s = SHOW();
++    m_doc->showTree()->addSubCue(s.c1, "First");
++    const quint32 sub = m_doc->showTree()->addSubCue(s.c1, "Flash");
++    NEEDSWORK_VIEW();
++    QVERIFY(st->setCuesNeedsWork({ sub }, true));
++    filter->click();
++    QCOMPARE(cuesInView(view).size(), 2);              // its cue, as where it is, and itself
++    QVERIFY(view.selectNode(s.c1));
++    view.needsWorkMove(1);
++    QCOMPARE(view.currentCueId(), sub);
++}
++
++void ShowTreeSearch_Test::needsWorkStepsThroughTheCues()
++{
++    const Show s = SHOW();
++    NEEDSWORK_VIEW();
++    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
++    filter->click();
++    QToolButton *next = view.findChild<QToolButton *>("stNeedsWorkNext");
++    QToolButton *previous = view.findChild<QToolButton *>("stNeedsWorkPrevious");
++    QVERIFY(view.selectNode(s.c1));
++    next->click();
++    QCOMPARE(view.currentCueId(), s.c2);
++    next->click();                                     // round the end
++    QCOMPARE(view.currentCueId(), s.c1);
++    previous->click();
++    QCOMPARE(view.currentCueId(), s.c2);
++    // From a layer of a cue: its neighbours, not the cue itself.
++    QVERIFY(view.selectNode(s.ustsLayer, s.c2));
++    previous->click();
++    QCOMPARE(view.currentCueId(), s.c1);
++    // One cleared is passed over.
++    QVERIFY(st->setCuesNeedsWork({ s.c2 }, false));
++    next->click();
++    QCOMPARE(view.currentCueId(), s.c1);
++    QCOMPARE(st->runningCue(s.list), invalidId());
++}
++
++void ShowTreeSearch_Test::needsWorkAndASearchTogether()
++{
++    const Show s = SHOW();
++    NEEDSWORK_VIEW();
++    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
++    filter->click();
++    view.setTreeSearch("ahhs");
++    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
++    QCOMPARE(matches(view).size(), 1);
++    view.setTreeSearch("finale");                      // there, but not tagged
++    QVERIFY(cuesInView(view).isEmpty());
++    QVERIFY(matches(view).isEmpty());
++    QVERIFY(view.findChild<QLabel *>("stTreeSearchNone")->isVisible());
++    view.setTreeSearch("act one");                     // a list by name: its tagged cues
++    QCOMPARE(cuesInView(view).size(), 2);
++    view.treeSearchField()->setFocus();
++    QTest::keyClick(view.treeSearchField(), Qt::Key_Escape);
++    QVERIFY(view.treeSearchField()->text().isEmpty());
++    QVERIFY(view.isNeedsWorkOnly());
++    QCOMPARE(cuesInView(view).size(), 2);
++    QTest::keyClick(view.tree(), Qt::Key_Escape);      // Esc backs out of other things: not of this
++    QVERIFY(view.isNeedsWorkOnly());
++    filter->click();
++    QCOMPARE(cuesInView(view).size(), 3);
++}
++
++void ShowTreeSearch_Test::aCueSelectedFromElsewhereIsInView()
++{
++    const Show s = SHOW();
++    NEEDSWORK_VIEW();
++    QVERIFY(st->setCuesNeedsWork({ s.c2 }, true));
++    QVERIFY(view.selectNode(s.c1));
++    filter->click();
++    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));      // not what happened to be selected
++    view.buildTree();
++    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
++    const quint32 added = st->addCueNumbered(s.list, "1.0.5", "New one");
++    QVERIFY(view.selectNode(added));
++    QVERIFY2(cuesInView(view).contains("1.0.5"), qPrintable(cuesInView(view).join("|")));
++    QVERIFY(!cuesInView(view).contains("1.0.1"));
++    view.buildTree();
++    QVERIFY(cuesInView(view).contains("1.0.5"));
++}
++
++void ShowTreeSearch_Test::needsWorkWithNoneAndInAnotherShow()
++{
++    const Show s = SHOW();
++    NEEDSWORK_VIEW();
++    QVERIFY(!filter->isEnabled());
++    QVERIFY2(filter->toolTip().contains("Tick Needs work"), qPrintable(filter->toolTip()));
++    QVERIFY(st->setCuesNeedsWork({ s.c2 }, true));
++    QVERIFY(filter->isEnabled());
++    filter->click();
++    QVERIFY(view.isNeedsWorkOnly());
++    m_doc->clearContents();
++    QVERIFY(!view.isNeedsWorkOnly());
++    QVERIFY(!bar->isVisible());
++}
++
+ void ShowTreeSearch_Test::shots()
+ {
+     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+@@ -478,6 +741,15 @@ void ShowTreeSearch_Test::shots()
+         view.setTreeSearch("Qwerty");
+         QTest::qWait(100);
+         QVERIFY(view.grab().save(QDir(dir).filePath("search-none-" + tag + ".png")));
++        view.clearTreeSearch();
++        m_doc->showTree()->setCuesNeedsWork({ s.c2, s.c3 }, true);
++        QTest::qWait(100);
++        QVERIFY(view.grab().save(QDir(dir).filePath("needswork-off-" + tag + ".png")));
++        view.setNeedsWorkOnly(true);
++        view.selectNode(s.c2);
++        QTest::qWait(100);
++        QVERIFY(view.grab().save(QDir(dir).filePath("needswork-on-" + tag + ".png")));
++        view.setNeedsWorkOnly(false);
+         // The field fits at the smallest size.
+         QVERIFY(view.treeSearchField()->geometry().right() <= view.tree()->parentWidget()->width());
+         view.clearTreeSearch();
+diff --git a/ui/test/showtreesearch/showtreesearch_test.h b/ui/test/showtreesearch/showtreesearch_test.h
+index 0f19659a..c09471fb 100644
+--- a/ui/test/showtreesearch/showtreesearch_test.h
++++ b/ui/test/showtreesearch/showtreesearch_test.h
+@@ -46,6 +46,8 @@ private slots:
+     /** Esc clears the field, shows every row and puts the open rows back, the
+      *  selection kept. */
+     void escPutsTheTreeBack();
++    void aMatchShowsWhatItHolds();
++    void clearingStaysOnTheSelection();
+     /** No match: the tree says so. */
+     void noMatchSays();
+     /** A rebuild during a search (an edit elsewhere) keeps the search. */
+@@ -57,6 +59,22 @@ private slots:
+     /** A show of 500 cues narrows in well under 100 ms, with the real debounce
+      *  typed in from the field. */
+     void aBigShowFiltersFast();
++    /** Needs work: only the tagged cues, their songs above them, counted, and
++     *  a bar over the tree that says so; Show All puts the open rows back. */
++    void needsWorkListsOnlyTaggedCues();
++    /** A tag cleared while the filter is on: the cue stays in its place, the
++     *  count falls; it goes when the filter is turned off and on. */
++    void aClearedCueStaysUntilTheFilterGoesOff();
++    /** A tagged sub-cue shows, in its cue, opened. */
++    void aTaggedSubCueOpensItsCue();
++    /** ▲ ▼ select the next and previous one, round the end, and GO nothing. */
++    void needsWorkStepsThroughTheCues();
++    /** With a search: both must hold. Esc clears the search, not the filter. */
++    void needsWorkAndASearchTogether();
++    /** A cue added (or selected from elsewhere) while it is on is in view. */
++    void aCueSelectedFromElsewhereIsInView();
++    /** None: the button is grey and says how to tag one. Another show: off. */
++    void needsWorkWithNoneAndInAnotherShow();
+     /** Pictures at three sizes (QLC_SHOT_DIR). */
+     void shots();
+ 
