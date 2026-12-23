@@ -270,6 +270,8 @@ gp_selftest() {
     wait "$pp"
     grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
     grep -q "snap-probe: started from .*/gate-pool-snap.*repo .*/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    # caffeinate starts in the background: on a slow Mac it may not have run yet.
+    for k in $(seq 50); do [ -s "$tmp/awake/args" ] && break; sleep 0.2; done
     grep -qE '^-ims -w [0-9]+$' "$tmp/awake/args" 2>/dev/null && ok "this Mac is kept awake while the run lasts" || no "this Mac is kept awake while the run lasts"
     ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
