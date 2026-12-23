@@ -1069,7 +1069,8 @@ void TargetItem::confirmAndDelete()
                        "resolving.", "", boundPalettes.size());
     }
 
-    if (QMessageBox::question(nullptr, tr("Delete target"), question,
+    if (QMessageBox::question(scene() != nullptr ? scene()->views().value(0) : nullptr,
+                              tr("Delete target"), question,
                               QMessageBox::Yes | QMessageBox::No,
                               QMessageBox::No) != QMessageBox::Yes)
         return;
