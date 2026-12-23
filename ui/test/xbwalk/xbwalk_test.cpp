@@ -2511,6 +2511,9 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         connect(&pick, &QTimer::timeout, this, [&]() {
             ++ticks;
             QWidget *m = QApplication::activeModalWidget();
+            if (ticks == 1 || ticks % 20 == 0)
+                qInfo().noquote() << "[XBWalk] File > Open tick" << ticks << "modal"
+                                  << (m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"));
             QFileDialog *d = qobject_cast<QFileDialog *>(m);
             if (d == nullptr)
                 for (QWidget *w : QApplication::topLevelWidgets())
@@ -2561,9 +2564,14 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         });
         const bool answering = m_dialogs->isActive();
         m_dialogs->stop();      // the open dialog is this step's, not a box to close
+        // Qt's own dialog, not the Mac's panel (which runs a loop of its own the walk can't reach).
+        const bool nativeWas = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+        qInfo().noquote() << "[XBWalk] File > Open: platform" << QGuiApplication::platformName();
         pick.start();
         m_app->slotFileOpen();
         pick.stop();
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeWas);
         if (answering)
             m_dialogs->start();
         m_summary << QStringLiteral("setup   File > Open: %1; %2 chosen").arg(steps.join(QStringLiteral("; ")), show);
