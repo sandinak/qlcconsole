@@ -2523,6 +2523,12 @@ void ProgrammerController::resetMoveInBlack()
     emit autoMoveInBlackChanged(false);
 }
 
+void ProgrammerController::letGoOfMoveInBlack()
+{
+    if (m_markPlanner != nullptr)
+        m_markPlanner->letGo();
+}
+
 int ProgrammerController::moveInBlackPresetCount() const
 {
     return m_markPlanner != nullptr ? m_markPlanner->plannedCount() : 0;

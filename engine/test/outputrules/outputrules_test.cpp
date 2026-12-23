@@ -2437,6 +2437,98 @@ void OutputRules_Test::stopAllLetsGoOfHighlightAndHoldAtEnd()
     m_doc->clearProgrammerSelection();
 }
 
+void OutputRules_Test::stopAllGoesDarkAtOnce_data()
+{
+    QTest::addColumn<bool>("leaving");
+    QTest::newRow("the look playing") << false;
+    QTest::newRow("the look already fading out") << true;
+}
+
+void OutputRules_Test::stopAllGoesDarkAtOnce()
+{
+    // A look with a fade out of its own: STOP ALL doesn't wait for it.
+    QFETCH(bool, leaving);
+    enum { Dim = 50, Pan, PanFine, Tilt, TiltFine, Colour };
+    Fixture *mover = addShowOnlyMover(QStringLiteral("Dark at once"), Dim);
+    QVERIFY(mover != nullptr);
+    mover->setOutputRules({});              // an ordinary head
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    auto lookOf = [&]() {
+        Scene *s = new Scene(m_doc);
+        s->setValue(mover->id(), 0, 255);
+        s->setValue(mover->id(), 1, 200);
+        s->setValue(mover->id(), 5, 90);
+        s->setFadeOutSpeed(5000);
+        m_doc->addFunction(s);
+        return s;
+    };
+    Scene *look = lookOf();
+    look->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 255);
+
+    // Stopped by itself it fades, as ever.
+    if (leaving)
+    {
+        look->stop(FunctionParent::master());
+        for (int i = 0; i < 25; i++)
+            tickFrame(Dim);
+        QVERIFY2(sent(Dim) > 150 && sent(Dim) < 255, qPrintable(QString::number(sent(Dim))));
+    }
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 3; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 0);
+    QTest::qWait(300);                      // at rest once nothing fades
+    tickFrame(Dim);
+    QCOMPARE(sent(Dim), 0);
+    QCOMPARE(sent(Colour), 0);
+    QCOMPARE(sent(Pan), 200);               // the head stays
+
+    // The next run fades out again.
+    Scene *next = lookOf();
+    next->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Dim);
+    QCOMPARE(sent(Dim), 255);
+    next->stop(FunctionParent::master());
+    for (int i = 0; i < 25; i++)
+        tickFrame(Dim);
+    QVERIFY2(sent(Dim) > 150 && sent(Dim) < 255, qPrintable(QString::number(sent(Dim))));
+    m_uni->cutFaderFadeOuts();
+}
+
+void OutputRules_Test::stopAllPutsAWheelAtRestOnABusyMachine()
+{
+    // The timer late: the look is still ending when the rig is put at rest.
+    enum { Dim = 50, Pan, PanFine, Tilt, TiltFine, Colour };
+    Fixture *mover = addShowOnlyMover(QStringLiteral("Late wheel"), Dim);
+    QVERIFY(mover != nullptr);
+    mover->setOutputRules({});
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(mover->id(), 5, 90);
+    m_doc->addFunction(look);
+    look->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 4; i++)
+        tickFrame(Colour);
+    QCOMPARE(sent(Colour), 90);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 15; i++)
+    {
+        frame(Colour);                      // frames go out, no tick yet
+        QTest::qWait(20);
+    }
+    QVERIFY(look->isRunning());
+    for (int i = 0; i < 3; i++)
+        tickFrame(Colour);
+    QVERIFY(!look->isRunning());
+    QTRY_COMPARE_WITH_TIMEOUT(frame(Colour), 0, 3000);
+}
+
 void OutputRules_Test::fadeAndStopFadesHighlightAndHoldAtEnd_data()
 {
     QTest::addColumn<bool>("running");

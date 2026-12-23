@@ -44,6 +44,7 @@
 #include "fadechannel.h"
 #include "scenery.h"
 #include "programmercontroller.h"
+#include "effectscriptrunner.h"
 #include "venuecorrections.h"
 #include "teachinglog.h"
 #include "scene.h"
@@ -969,6 +970,11 @@ void OutputRuleKeeper::emergencyStop()
         // the rest as they are (frozen in Blind).
         u->sendHeld();
     }
+    // Dark at once: no look's own fade out plays on. Fade and stop is the
+    // soft one.
+    for (Universe *u : ua)
+        if (u != nullptr)
+            u->cutFaderFadeOuts();
     // E1, E5: then every function stopped, queued ones too; each is held
     // at once (no source left), so its fade-out is kept off. The Doc's
     // function list is the main thread's: from another thread (an OSC or
@@ -983,6 +989,9 @@ void OutputRuleKeeper::emergencyStop()
         // After the gates: that waited for the tick in progress, and a
         // timeline ending in a later one takes no look (Show::postRun()).
         FixtureRest::letGoOfHolds(m_doc);
+        // And the effects, which would fade out with their looks.
+        if (m_doc->effectScriptRunner() != nullptr)
+            m_doc->effectScriptRunner()->stopAtOnce();
         // The Show Tree's cue in edit stays off too, until it is asked for.
         if (m_doc->showTree() != nullptr)
             m_doc->showTree()->holdForStop();

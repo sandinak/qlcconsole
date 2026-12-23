@@ -142,6 +142,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **0.7: STOP ALL goes dark at once**: a look with a fade out of its own, or an effect fading out with it, still took that long after the press. Heads and curtains stay where they are. **Fade and stop** is the soft version.
 - **0.7: STOP ALL turns off Highlight and Hold at end**: both stayed lit after it, and a timeline stopped by it in Operate left its last look on stage. A curtain or a kabuki that look holds stays where it is, at the next GO too; a parked light stays parked. **Fade and stop** does the same, and both fade out with the rest.
 - **0.7: in Rehearsal mode a cue clicked in the Show Tree stays off the stage** (his rule 2026-12-23: "in design only"): the show has the stage, as in Operate. **Play** shows the cue you are working on, until the next GO or the next cue clicked.
 - **0.7: GO lights the stage again after Fade and stop in Design**: with a Show Tree cue showing, its lights faded out but stayed held at zero over whatever GO played next.

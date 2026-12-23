@@ -72,6 +72,10 @@ public:
     // DMXSource
     void writeDMX(MasterTimer *timer, QList<Universe*> universes) override;
 
+    /** STOP ALL: every effect ends now, one already fading out with its look
+     *  too, with no fade. Main thread. */
+    void stopAtOnce();
+
 public slots:
     void slotFunctionStarted(quint32 fid);
     void slotFunctionStopped(quint32 fid);

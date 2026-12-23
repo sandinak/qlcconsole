@@ -430,19 +430,35 @@ bool anyFadingOut(Doc *doc)
     return false;
 }
 
+/** Something started since the stop: a function running with a source. One the
+ *  stop asked to end has none, and is only waiting for the timer's next tick
+ *  (on a busy machine that can be a while). */
+bool anyStartedSince(Doc *doc)
+{
+    for (const Function *f : doc->functions())
+        if (f != nullptr && f->isRunning() && !f->sources().isEmpty())
+            return true;
+    return false;
+}
+
 /** At rest again once the last fade out is over -- a fading fader still
  *  writes the value it is leaving -- unless a cue started in the meantime:
  *  it owns the stage again. Gives up after @p triesLeft looks. */
 void restWhenFadedOut(Doc *doc, int triesLeft)
 {
     QTimer::singleShot(4 * int(MasterTimer::tick()), doc, [doc, triesLeft]() {
-        if (doc->masterTimer()->runningFunctions() > 0)
+        const bool running = doc->masterTimer()->runningFunctions() > 0;
+        if (running && anyStartedSince(doc))
             return;
-        if (anyFadingOut(doc) && triesLeft > 0)
+        if ((running || anyFadingOut(doc)) && triesLeft > 0)
         {
             restWhenFadedOut(doc, triesLeft - 1);
             return;
         }
+        // Move in black still holds the next cue's colours and gobos until it
+        // looks again: written after the rest, they stayed up.
+        if (doc->programmer() != nullptr)
+            doc->programmer()->letGoOfMoveInBlack();
         FixtureRest::putAllAtRest(doc);
     });
 }

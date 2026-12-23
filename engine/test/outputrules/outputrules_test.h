@@ -211,6 +211,9 @@ private slots:
      *  Show-only channels at the stop */
     void emergencyStopDropsALastLookCapturedBeforeIt();
     void stopAllLetsGoOfHighlightAndHoldAtEnd();
+    void stopAllGoesDarkAtOnce_data();
+    void stopAllGoesDarkAtOnce();
+    void stopAllPutsAWheelAtRestOnABusyMachine();
     void fadeAndStopFadesHighlightAndHoldAtEnd_data();
     void fadeAndStopFadesHighlightAndHoldAtEnd();
     void stopAllKeepsACurtainAHoldAtEndHolds_data();

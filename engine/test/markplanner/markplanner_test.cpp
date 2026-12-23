@@ -50,6 +50,7 @@
 #include "qlccapability.h"
 #include "shutterautoopen.h"
 #include "outputlayer.h"
+#include "fixturerest.h"
 #include <QBuffer>
 #include <QSemaphore>
 #include <QThread>
@@ -367,6 +368,20 @@ void MarkPlanner_Test::thePresetCountFollowsThePlanner()
     QCOMPARE(pc->moveInBlackPresetCount(), 0);
     QCOMPARE(spy.count(), 2);
     QCOMPARE(spy.last().at(0).toInt(), 0);
+}
+
+void MarkPlanner_Test::aStopLetsGoOfThePresets()
+{
+    ProgrammerController *pc = m_doc->programmer();
+    startChaserLightingFixtureA(m_doc, m_fixtureA);
+    pc->setMoveInBlackDarkGapMs(0);
+    pc->setAutoMoveInBlack(true);
+    QCOMPARE(pc->moveInBlackPresetCount(), 1);
+    QSignalSpy spy(pc, &ProgrammerController::moveInBlackPresetsChanged);
+    FixtureRest::restAfterStop(m_doc);
+    // Before the planner's own next look (300 ms).
+    QTRY_VERIFY_WITH_TIMEOUT(spy.count() >= 1, 250);
+    QCOMPARE(spy.first().at(0).toInt(), 0);
 }
 
 void MarkPlanner_Test::perListAndPerCueMoveInBlack()

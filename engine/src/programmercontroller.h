@@ -450,6 +450,8 @@ public:
     void resetMoveInBlack();
     /** Fixtures auto move-in-black is pre-positioning right now. */
     int moveInBlackPresetCount() const;
+    /** A stop: the automatic move in black's pre-sets go (MarkPlanner::letGo()) */
+    void letGoOfMoveInBlack();
 
     bool saveMoveInBlackXML(QXmlStreamWriter *doc) const;
     bool loadMoveInBlackXML(QXmlStreamReader &root);
