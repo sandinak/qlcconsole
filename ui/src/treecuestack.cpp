@@ -1130,7 +1130,10 @@ void TreeCueStack::playSolo()
     // and with no layer (an empty hit, nothing picked yet), nothing does.
     if (st() != nullptr)
     {
-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId());
+        const int focus = focusIndex();
+        const QList<Layer> ls = layers();
+        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(),
+                             focus >= 0 && focus < ls.size() ? ls.at(focus).label.trimmed() : QString());
         m_soloStage = true;
     }
     if (f != nullptr && sid == m_soloScene && f->isRunning())

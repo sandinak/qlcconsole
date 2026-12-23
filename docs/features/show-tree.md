@@ -2481,6 +2481,21 @@ reach the stage on GO"*, in blue — blind is blue everywhere.
   lit in Design (see
   [Power distribution](other-improvements.md#power-distribution)).
 
+**The camera tag.** A small camera in the bottom left corner of the Rig
+Overview and of the Lighting Studio's plot names what that picture is
+showing, whatever the rest of the window says:
+
+- **PREVIEW · 1.1.2 Solo Start**: the cue, layer or hit you are editing. It
+  also says *Solo: Towers in 1.1.2…* and *…without USTs*.
+- **LIVE · 1.1.2 Solo Start**: what is running for real: a cue list, the
+  Timeline (with its time), a hit or a button.
+- **BLIND · …**: on the screens only; the lights don't show it.
+- **Nothing playing**: nothing is on.
+
+In Design the footer's **Next:** is what GO would play, which is often not
+the cue you are looking at. It turns grey while the rig pictures show
+something else; point at it to see what. In Operate it is never grey.
+
 **The stage chip.** One item in the footer, right of centre, always says
 what is lighting the stage, so a glance tells you whether the cue list is
 doing it:

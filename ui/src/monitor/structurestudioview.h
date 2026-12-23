@@ -508,7 +508,7 @@ public:
     /** The rulers, axis labels, stage-side words, plane badge, dimension
      *  lines and cursor readout: on by default. A small look-only picture
      *  (MountInSituView) turns them off. */
-    void setDecorations(bool on) { m_decorations = on; update(); }
+    void setDecorations(bool on) { m_decorations = on; placeOnViewTag(); update(); }
     bool decorations() const { return m_decorations; }
     /** Every fixture's name beside it, in any kind of view. The editors for
      *  one structure always write them; the whole-rig views (the Rig
@@ -517,6 +517,10 @@ public:
     bool showNames() const { return m_showNames; }
     /** The hazards' states and effects drawn here (a HazardViz, per view). */
     class HazardViz *hazardViz() const { return m_hazards; }
+    /** What the picture shows, in its corner (the whole-stage view only). */
+    class OnViewTag *onViewTag() const { return m_onView; }
+    /** Off where something beside the picture says it already. */
+    void setOnViewTagShown(bool on) { m_onViewShown = on; placeOnViewTag(); }
     QHash<quint32, int> hazardsDrawn() const { return m_hazardDrawn; }
     /** Where a world point is drawn, in this view's pixels. */
     QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
@@ -1748,6 +1752,10 @@ private:
     bool     m_decorations = true;
     bool     m_showNames = false;
     class HazardViz *m_hazards = nullptr;
+    class OnViewTag *m_onView = nullptr;
+    bool m_onViewShown = true;
+    /** The tag clear of the rulers of the flat views, and only with them. */
+    void placeOnViewTag();
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;

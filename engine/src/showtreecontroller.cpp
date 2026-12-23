@@ -8779,10 +8779,11 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, const QString &name)
 {
     if (!on)
         function = invalidId();
+    m_soloName = on ? name : QString();
     if (on == m_soloPlaying && function == m_soloFunction)
         return;
     m_soloPlaying = on;

@@ -41,6 +41,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - The footer's **Next:** says what the main cue list's GO plays next — its
   cue number and name. It is status only: click it for the **Run** tab,
   where GO, Back, Stop and LOAD are.
+- In Design the footer's **Next:** is grey while the rig pictures show
+  another cue; point at it to see which. Never in Operate.
 - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
   **Control** → GO / Back (Main Cue List).
 - **Back** on the first cue a list plays (or the first one not skipped)

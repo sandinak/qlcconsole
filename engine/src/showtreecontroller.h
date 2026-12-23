@@ -2103,6 +2103,8 @@ public:
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
+    /** The cue its layer is soloed in (previewSoloLayer()). */
+    quint32 previewSoloCue() const { return m_soloCue; }
     /** Mute, Solo's opposite (the board's MUTE in Show Tree mode): while
      *  cue @a cueId previews, layer @a layerId of it -- and its child
      *  layers -- is left out, so the cue is seen without it (@a on), or
@@ -2126,8 +2128,13 @@ public:
     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
-     *  (runHeldOffStage()). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
+     *  (runHeldOffStage()). @a name: the layer's, as the row says it. */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, const QString &name = QString());
+    /** The Workbench's Solo has the stage, the scene it plays (invalid: no
+     *  layer picked) and that layer's name, for what is on view. */
+    bool soloPlaying() const { return m_soloPlaying; }
+    quint32 soloFunction() const { return m_soloFunction; }
+    QString soloName() const { return m_soloName; }
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
@@ -2269,6 +2276,7 @@ private:
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
+    QString m_soloName;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
     /** Brings every picked Stage Group up to the plot; true if one differs. */

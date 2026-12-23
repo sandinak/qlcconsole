@@ -37,6 +37,7 @@
 
 #include "structurestudioview.h"
 #include "hazardviz.h"
+#include "onview.h"
 #include "outputrulekeeper.h"
 #include "candleremote.h"
 #include "whyonpanel.h"
@@ -107,6 +108,12 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
         m_valueFrame = true;        // a moving plume: the light frame, one full one after
         update();
     });
+    if (kind == StageKind)
+    {
+        m_onView = new OnViewTag(doc, this);
+        m_onView->setFollowsOutput(m_liveValues);
+        placeOnViewTag();
+    }
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);   // fixtures dragged in from the source tree
@@ -234,7 +241,17 @@ void StructureStudioView::setPlane(Plane p)
     m_plane = m_fromBehind ? Front : p;
     m_zoomed = false;   // re-frame: this is a deliberate view change
     refit();
+    placeOnViewTag();
     update();
+}
+
+void StructureStudioView::placeOnViewTag()
+{
+    if (m_onView == nullptr)
+        return;
+    const bool rulers = m_plane != Angled;
+    m_onView->setMargins(rulers ? 42 : 10, m_lightMapOn ? 64 : rulers ? 30 : 10);   // over the light map's legend
+    m_onView->setVisible(m_decorations && m_onViewShown);
 }
 
 void StructureStudioView::reload()
@@ -512,6 +529,8 @@ void StructureStudioView::setLiveValues(bool on)
     if (m_liveValues == on)
         return;
     m_liveValues = on;
+    if (m_onView != nullptr)
+        m_onView->setFollowsOutput(on);
 
     /* Repaint on a TIMER rather than on Fixture::valuesChanged(). This view
        paints the whole rig in one go, so a per-signal repaint would redraw
