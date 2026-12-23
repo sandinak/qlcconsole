@@ -26,6 +26,7 @@
 // DIAG2 (the X-Touch thread's diagnostics) reads RefineSession's private
 // lookFor() and layerName(): this test program only.
 #include <QtCore>
+#include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "refinesession.h"
 #undef private
