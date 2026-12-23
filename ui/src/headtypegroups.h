@@ -67,6 +67,9 @@ public:
          *  (CreateFixtureGroup::appendSelection()), rather than every
          *  fixture laid out afresh. */
         bool groupsAsBlocks = true;
+        /** The group of blocks follows the groups it is made of
+         *  (FixtureGroup::setFollows()). */
+        bool follow = false;
         /** OneGroup off the stage: the grid the heads fill, row by row, in
          *  the fixtures' 2D-plot order; invalid: CreateFixtureGroup::
          *  suggestGrid(). */
@@ -100,6 +103,7 @@ public:
         bool onStage = false;           ///< laid out from where its fixtures stand
         bool byGrid = false;            ///< filled into Options::grid, row by row
         bool asBlocks = false;          ///< the groups selected, as blocks
+        QList<quint32> follows;         ///< the groups it follows once made
         quint32 sameAs;                 ///< an existing group with exactly these heads
         Planned();
     };

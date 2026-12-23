@@ -80,6 +80,7 @@ public:
         quint32 id = 0xFFFFFFFF;    //!< the function, cue, set, call or group (by kind)
         quint32 list = 0xFFFFFFFF;  //!< CueUse / LookUse: the cue list
         QString name;               //!< as a person reads it
+        QString plain;              //!< CueUse / LookUse: the cue alone, without its layers
     };
 
     explicit FixtureGroupUsage(Doc *doc);
@@ -88,6 +89,11 @@ public:
     int count(quint32 groupId) const;
     /** Where, by kind then name */
     QList<Use> uses(quint32 groupId) const;
+
+    /** The Show Tree cues that light any of @a groupIds, by one of them or by
+     *  a group that keeps up with one: each cue once, named without its
+     *  layers. */
+    QList<Use> cues(const QList<quint32> &groupIds) const;
 
     /** Whether anything names group @a groupId, there or deleted: a use as
      *  above, a hidden scene or a reusable layer. Its number is not free. */

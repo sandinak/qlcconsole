@@ -78,8 +78,9 @@ is changed only in the tree: elsewhere it is locked. See
 Left to right: **the Library**, **the tree**, **the page** — so a drag
 from the Library lands in the tree right beside it.
 
-- **Left: the [Library](#the-library).** It holds groups, group sets,
-  targets, palettes and functions to drag in (and, under All, **Ungrouped**:
+- **Left: the [Library](#the-library).** It holds fixture
+  groups, Stage Groups, targets, palettes and functions to drag in (and, under
+  All, **Not in a Group**:
   a patched fixture just added, such as a WLED, is a row there until it
   joins a group; one still in the inventory is not; drag it onto a cue for a layer on just that fixture, or find
   it with the filter by name or model; a fixture in a group is a row
@@ -625,7 +626,7 @@ Use your own group and palette names in place of Towers, USTs, Blue and Red.
    `01-Opener` (a leading number numbers its cues: the first is 1.0.0). A
    new list is **Tracking**.
 2. **+ Cue** → **1.0.0**. Type the name `Preshow`.
-3. Drag **Towers** from the Library (All → Groups) onto the dashed area of
+3. Drag **Towers** from the Library (All → Fixture Groups) onto the dashed area of
    the cue page: that makes a layer. Drag **Blue** and a dimmer palette onto
    the layer's row.
 4. **+ Cue** → **1.0.1** `Verse`. Towers is there already, grey: *tracked
@@ -769,30 +770,72 @@ several — and the page edits them **together**:
 
 The Design preview shows the cue of the layer you clicked last.
 
-### Group sets
+### Several groups as one
 
-A **group set** is one name for several groups, made once and used in any
-cue, list or production: *Towers* = *SL* + *SR*.
+*Towers* is *SL* + *SR*: one name to light them by, in any cue, list or
+production. It is a **fixture group** made of the two.
 
-- **Make one:** in the Library, select the groups (⌘-click), right-click →
-  **Make Set…**, and name it. Or type `set "Towers" SL SR`. It shows under
-  **All → Group sets**, as *"Towers (SL + SR)"*.
+- **Make one:** in the Library, select the groups, lights or Stage Groups
+  (⌘-click), right-click → **New Fixture Group from Selection…**, and name
+  it. Or type `set "Towers" SL SR`.
+- **It keeps up with the groups it is made of.** Add a light to *SL* and
+  *Towers* has it too; take one out and it leaves. To hold it as it is,
+  untick **Keep up with changes to SL, SR** as you make it, or later
+  **Keep Up with SL, SR** in the group's **Group** menu on the Fixtures tab.
+  A light a Stage Group brought in is copied as it is now: to follow the
+  plot, use the Stage Group itself (below).
+- **Its heads lie as the lights stand on the stage**, each group's own
+  layout kept whole. **Effects run across** in the window says which way
+  chases and waves go over them: the stage from the front, from above, or
+  [the group's own grid](fixture-manager.md#effects-run-across).
+- **Take lights out of a group cues use** and you are asked first, with the
+  cues named; add some and a line says which cues change, with **Undo**.
 - **Groups that are alike:** right-click a group → **Select All Similar**
   selects every group in the same folder made of the same fixtures (as
   many of each kind) and as many heads: all the truss tops, say, but not
-  their RGB-only groups. **Make Set…** is right below it on the same menu.
-- **Use it** as a group: drag it onto a cue for one layer on the whole set,
-  or type its name (`Towers dimmer 45`). With **⌥**, you get a layer per
-  member instead. Onto a layer, it joins it. Onto a **Build** scene, it adds
-  the set's groups (*SL* and *SR*): a scene holds groups, not sets, so it
-  doesn't follow later changes to the set.
-- **Change it:** right-click the set → **Set Members to the Selected
-  Groups** (select them first), **Rename Set…** or **Delete Set** (refused while a
-  cue uses it, naming the cues). Typing `set "Towers" …` again gives it new
-  members. Each is one undo step.
-- **It stays the same layer.** The set, not its members, is what the layer
-  is, so changing the set's members changes every cue that uses it and
-  keeps their tracking.
+  their RGB-only groups. Then make one group of them.
+- **Use it** as any group: drag it onto a cue, or type its name
+  (`Towers dimmer 45`). It stays one layer, and keeps its tracking, however
+  its lights change.
+- **A layer you built from separate picks** becomes one group too:
+  right-click the layer → **Layer Tools ▸ Make This Layer One Fixture
+  Group**. Its looks stay, and so do the cues it tracks into. If a group with
+  exactly those lights exists, it is offered first. When an effect or a fan
+  in the layer would run in a different order, the window says in which cues.
+
+### Stage Groups in a cue
+
+A **Stage Group** ([made in Plot layers](lighting-studio.md#grouping-stage-features):
+*Fountain SR*, *Band*) says where things are. The Library lists the ones with
+lights in them under **All → Stage Groups**, nested as in Plot layers. Drag
+one onto a cue, or type its name, and the layer is on its lights.
+
+- **Lights only.** Risers and scenery are ignored, and so is anything that
+  isn't a light: a flame, a hazer, a relay, a pump or a motor filed there is
+  never in the layer. Hover the row to see what is left out. Pick one of those
+  by itself to use it.
+- **The cue follows the plot.** Mount another light on the fountain and the
+  cue lights it. In Design you are asked first, with the cues named:
+  **Change 12 Cues**, **Keep the Old Lights in Those Cues** (they get a
+  fixture group of the lights they had) or **Cancel**, which puts the plot
+  back. Moving things about never asks, because the lights are the same.
+- **If a fixture group has the same name** and other lights, typing the name
+  asks which: `stage "Fountain SR"` or `fixture "Fountain SR"`.
+- In 0.6 the layer opens as a set of the same lights and plays, but no longer
+  follows the plot.
+
+### Group sets from older shows
+
+Shows made before 0.7 can have **group sets**, made with *Make Set…*. They
+play as they did, and the Library lists them among the fixture groups as
+*"Towers (old set: SL + SR)"*. Right-click one → **Turn into a Fixture
+Group**: every cue that uses it uses the new group, in one undo step. If an
+effect or a fan would then run in a different order, you are asked first.
+**Rename Set…** and **Delete Set** (refused while a cue uses it) are there
+too. No new ones can be made.
+
+What is laid out across several groups goes by where the lights are:
+
 - **Spread by where they stand.** Each member keeps its own head layout, and
   whatever is laid out across the set goes by the fixtures' places on stage,
   not by group or patch order. An effect lays out over the rig as it hangs.
@@ -1004,7 +1047,7 @@ When no palette plays it:
 Some movers have a **colour ring**: a ring of LEDs round the lens, driven
 by one channel of named colours and chases (off, Red … White,
 Red/Yellow-Chase … RGB/Random-Chase). With a definition that makes the
-ring a head of its own, **Create Fixture Group from Selection…** by head type
+ring a head of its own, **New Fixture Group from Selection…** by head type
 makes a **Movers** group and a **Ring** group, and each is an ordinary
 layer: cascade, tracking, Release and the preview all work on it as on any
 group.
@@ -2577,8 +2620,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `record` | Record as new cue, as the button does (your setting, or it asks) |
 | `record selected` · `record running` · `record lit` | Records what the word says |
 | `US in Steps colour Red` | A **child layer** on US under the cue's Steps layer |
-| `set "Towers" SL SR` | Makes a **group set** (again: new members) |
-| `Towers dimmer 45` | A set by name works as a group does |
+| `set "Towers" SL SR` | Makes a **fixture group** of the groups, which keeps up with them (again: new members) |
+| `stage "Fountain SR" dimmer 45` · `fixture "Fountain SR" dimmer 45` | A Stage Group's lights, or the fixture group of that name; only needed when both have it |
+| `Towers dimmer 45` | A Stage Group or an older show's set works by name as a group does |
 | `Towers aim DS-Edge spread 0 group pairs cross mirror` | A line aim and its settings |
 | `cue look spread +5` | The cue's Spread: reaches the layers aiming at a line |
 | `name "Hero"` · `name ""` | Names the selected layer (else the cue); "" = automatic |
@@ -2748,15 +2792,16 @@ again what it opened.
   - **Targets**: the stage's points, areas and lines ([Line aims](#line-aims));
   - **Blocking**: **Default** and each saved set ([Blocking](#blocking)).
     Drag one onto a cue, or onto the selected cues;
-  - **Group sets** ([Group sets](#group-sets)): right-click groups → **Make Set…**;
   - **Reusable**: the [reusable layers and cues](#reusable-layers-and-cues),
     each with how many use it (hover: *Used by*);
-  - **Groups**, in the Fixture Manager's folders. Right-click one (or
+  - **Stage Groups**: the plot's groups with lights in them ([Stage Groups in a
+    cue](#stage-groups-in-a-cue)). Not there when none has any;
+  - **Fixture Groups**, in the Fixture Manager's folders. Right-click one (or
     several) for the same menu a fixture group has everywhere ([one menu
     per kind](fixture-manager.md#right-click-menus)): **Edit Head
     Layout…**, **Locate**, **Output Rules…** (sets [output
     rules](fixture-manager.md#output-rules) on every member), **Select All
-    Similar**, **Make Set…**, **Move to Folder ▸** (the folders in use,
+    Similar**, **New Fixture Group from Selection…**, **Move to Folder ▸** (the folders in use,
     *no folder*, or **New Folder…**, made inside the one they are in; they
     stay selected where they land), **Rename…** and **Delete Fixture
     Group…**. A fixture gets **Fixture Properties…**, **Locate**, **Why is

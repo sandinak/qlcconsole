@@ -1954,6 +1954,45 @@ void VenueRig_Test::fillHeadGeometryRoundTrips()
     QCOMPARE(foh->headList().size(), 1);
 }
 
+/* Towers follows SL. The venue saves its light in both; put back, the light
+   in Towers is SL's again, in the cell it was arranged in, so it leaves
+   Towers when it leaves SL. The same with Towers made first. */
+void VenueRig_Test::aFillGoesIntoAFollowedGroupOnce()
+{
+    for (bool towersFirst : { false, true })
+    {
+        VenueCorrections *v = venues(m_doc);
+        FixtureGroup *first = makeGroup(m_doc, QStringLiteral("A"), {});
+        FixtureGroup *second = makeGroup(m_doc, QStringLiteral("B"), {});
+        FixtureGroup *towers = towersFirst ? first : second;
+        FixtureGroup *sl = towersFirst ? second : first;
+        towers->setFollows({ sl->id() });
+        const QString a = v->addVenue(QStringLiteral("Lincoln HS %1").arg(towersFirst));
+        QVERIFY(v->setActiveVenue(a));
+        const quint32 par = addFixture(m_doc, QStringLiteral("Lincoln par"), 0, 100, 1, RigOwner::House)->id();
+        QVERIFY(sl->assignFixture(par));
+        QVERIFY(towers->fixtureList().contains(par));
+        const GroupHead gh(par, 0);
+        const QLCPoint cell(6, 4);
+        towers->setSize(QSize(8, 8));
+        towers->swap(towers->headsMap().key(gh), cell);
+        QVERIFY(v->recordRig());
+
+        QVERIFY(v->setActiveVenue(QString()));
+        QVERIFY(towers->headList().isEmpty());
+        QVERIFY(v->setActiveVenue(a));
+        QCOMPARE(towers->headList().size(), 1);
+        QCOMPARE(towers->head(cell).fxi, par);
+        QCOMPARE(towers->headSubGroup(cell), FixtureGroup::subGroupTagFor(sl->id()));
+        sl->resignFixture(par);
+        QVERIFY(towers->headList().isEmpty());
+
+        QVERIFY(v->setActiveVenue(QString()));
+        QVERIFY(m_doc->deleteFixtureGroup(first->id()));
+        QVERIFY(m_doc->deleteFixtureGroup(second->id()));
+    }
+}
+
 /* A fill whose group id is gone finds the group again by name; and a fill
    for a group the show deleted while the venue is applied is kept. */
 void VenueRig_Test::aFillFindsItsGroupByName()
@@ -3853,6 +3892,49 @@ void VenueRig_Test::roleCueFollowsVenueSwitch()
     for (const VenueRig::Fill &f : v->venue(b).rig.fills)
         inB = inB || (f.group == frontId && f.heads.size() == 2);
     QVERIFY(inB);
+}
+
+void VenueRig_Test::houseLightsKeepTheirStageGroup()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureGroup *foh = nullptr;
+    quint32 first = 0, duo = 0;
+    const QString a = captureSetup(m_doc, foh, first, duo);
+    QVERIFY(!a.isEmpty());
+
+    // A house light filed in a Stage Group a cue picks.
+    props->createGroup(7, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    props->setFixturePosition(first, 0, 0, QVector3D(1000, 3400, 0));
+    props->setFixtureGroup(first, 7);
+    const quint32 set = m_doc->showTree()->pickStageGroup(7);
+    QVERIFY(set != 0);
+    QCOMPARE(m_doc->showTree()->groupSet(set)->fixtures, QList<quint32>() << first);
+    QVERIFY(v->recordRig());
+
+    // Another room: the group stands empty, and is still the cue's.
+    const QString b = v->addVenue(QStringLiteral("Another room"));
+    QVERIFY(v->setActiveVenue(b));
+    QTRY_VERIFY(m_doc->showTree()->groupSet(set)->fixtures.isEmpty());
+
+    // Number 7 is another group's by the time the room is back.
+    props->removeGroup(7);
+    props->createGroup(7, QStringLiteral("Towers"), MonitorProperties::defaultLayerId);
+    props->createGroup(9, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    QVERIFY(v->setActiveVenue(a));
+    int balcony = 0, towers = 0;
+    for (quint32 id : v->rig()->venueFixtures())
+    {
+        balcony += props->fixtureGroup(id) == 9 ? 1 : 0;
+        towers += props->fixtureGroup(id) == 7 ? 1 : 0;
+    }
+    QCOMPARE(balcony, 1);
+    QCOMPARE(towers, 0);
+
+    // Two of the name: neither is guessed.
+    QCOMPARE(VenueRig::stageGroupNamed(props, 7, QStringLiteral("balcony")), quint32(9));
+    props->createGroup(10, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    QCOMPARE(VenueRig::stageGroupNamed(props, 7, QStringLiteral("Balcony")), quint32(0));
 }
 
 void VenueRig_Test::aRealShowIntoAVenue()

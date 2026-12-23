@@ -580,36 +580,51 @@ search opened closes again.
 
 ### Grouping stage features
 
-![Stage Group ▸ on the plot's right-click menu: a new group, the groups on the layer, and taking things out of one](../images/lighting-studio-group-menu.png)
+![Group ▸ on the plot's right-click menu: a new group, the groups on the layer, and taking things out of one](../images/lighting-studio-group-menu.png)
 
 Two risers and the steps up to them, the band's decks, a set of legs:
 file them as one **Stage Group** and they select, move and lock as one.
-Right-click the plot, any of them, or a structure's Studio canvas ▸ **Stage
-Group**:
+Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
 
-- **New Stage Group** (Ctrl/⌘+G on the plot) makes the group at once, named
+- **New Stage Group (Move Together)** (Ctrl/⌘+G on the plot) makes the group at once, named
   "Stage Group 3" and the like, and puts the name in place in Plot layers to
   type over (when that list is open). It files what is
   selected in the new group, on their layer (inside the group they already
   share, if they share one). A truss or deck goes with what is on it, and a
   whole group selected goes in whole.
+- **New Fixture Group (Light Together)…**, when there are lights in what is
+  selected, makes one name to light them by. Nothing moves: each light stays
+  on its feature and in its Stage Group. Lights on different features, or in
+  different Stage Groups, can only light together, so then **New Stage Group**
+  is greyed and says why (*These lights are on 2 features*), and Ctrl/⌘+G
+  makes the fixture group.
 - **The groups on that layer** follow, by name: pick one to add what is
   selected to it. One they are all in already is ticked.
 - **Remove from “Band”** (the group's name) takes them out of the group they
   are in, one level out; they stay where they are, on the same layer.
+- **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
+  Side views and turns them as one ([Edit a Stage Group in the
+  Studio](other-improvements.md#edit-a-stage-group-in-the-studio)).
 - **Ungroup** (Ctrl/⌘+Shift+G, on the plot's menu) dissolves a whole group.
   What was in it stays, one level out.
 
 Each is one undo step. A locked group, a locked layer or a locked plot
 greys what it stops, and the item says why (**Stage Group “Band” is locked:
-unlock it first**).
+unlock it first**). In Operate no group changes.
+
+**When cues use the Stage Group**, a light joining or leaving it would change
+them. You are asked first ([Stage Groups in a
+cue](show-tree.md#stage-groups-in-a-cue)). Dissolving the group leaves those
+cues the lights it had.
 
 **Stage Group or fixture group?** They do different jobs:
 
 | | Stage Group | Fixture group |
 |---|---|---|
-| Made in | Plot layers, or the plot (Ctrl/⌘+G) | Fixtures tab |
+| Made in | Plot layers, or the plot (Ctrl/⌘+G) | Fixtures tab, the Show Tree's Library, or the plot |
 | Holds | anything on the plot: risers, scenery, lights, other Stage Groups | lights |
+| A light is in | one at a time (they nest) | as many as you like |
+| In a cue | its lights, following the plot | its lights |
 | For | placing: select, move and lock together | lighting: looks and effects. Lights in it can also be mounted on one feature together |
 | In Plot layers | a teal folder with what is in it: a truss, tower, boom, riser, scenery or fountain (the riser when it is mixed), and *· stage group* | a yellow folder with its kind of light on it (the box, in the Classic QLC+ view), and *· fixture group* |
 
@@ -1885,7 +1900,7 @@ props, images and nodes:
 - **A group is selected as a group**: click its row in **Plot Layers**, or
   right-click a member ▸ **Select Group “name”**. Drag any of it and all
   of it moves; click one member again (no drag) to pick it out.
-- **Stage Group ▸ New Stage Group** and **Ungroup** make and split
+- **Group ▸ New Stage Group** and **Ungroup** make and split
   [Stage Groups](#grouping-stage-features). A new group of one member
   and something else moves that member into the new group (the rest of its
   group stays); a whole group selected nests inside the new one.
@@ -1909,7 +1924,7 @@ props, images and nodes:
   snaps by its **centre**, the point its light comes from. A grouped
   selection moves by the same amount as the piece you drag, so it keeps
   its shape.
-- **Stage Group ▸** (right-click the plot, any object, or a structure's Studio
+- **Group ▸** (right-click the plot, any object, or a structure's Studio
   canvas) files things in Stage Groups, which Plot layers lists and which select and move as one from a row or **Select Group**.
   See [Grouping stage features](#grouping-stage-features).
   **Ungroup** (Ctrl/⌘+Shift+G) dissolves a whole group.
@@ -1930,7 +1945,7 @@ props, images and nodes:
   offering the rest: click it or press **Tab**, **Esc** to leave it. See
   [One selection](build.md#one-selection).
 - **Selection ▸** on a fixture's right-click menu: **New Layer from
-  Selection**, **Add to Current Layer** and **Create Fixture Group from
+  Selection**, **Add to Current Layer** and **New Fixture Group from
   Selection…**. **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every

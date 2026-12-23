@@ -1891,6 +1891,11 @@ void saveXML(QXmlStreamWriter *doc, const GroupSet &set)
         doc->writeAttribute(QStringLiteral("Groups"), idsToString(set.groups));
     if (!set.fixtures.isEmpty())
         doc->writeAttribute(QStringLiteral("Fixtures"), idsToString(set.fixtures));
+    if (set.stage != 0)
+    {
+        doc->writeAttribute(QStringLiteral("Stage"), QString::number(set.stage));
+        doc->writeAttribute(QStringLiteral("View"), FixtureGroup::plotViewToString(set.view));
+    }
     doc->writeEndElement();
 }
 
@@ -1904,6 +1909,9 @@ bool loadXML(QXmlStreamReader &root, GroupSet &set)
     set.name = a.value(QStringLiteral("Name")).toString();
     set.groups = stringToIds(a.value(QStringLiteral("Groups")).toString());
     set.fixtures = stringToIds(a.value(QStringLiteral("Fixtures")).toString());
+    set.stage = a.value(QStringLiteral("Stage")).toUInt();
+    if (set.stage != 0)
+        set.view = FixtureGroup::stringToPlotView(a.value(QStringLiteral("View")).toString());
     root.skipCurrentElement();
     return set.id != invalidId();
 }

@@ -74,6 +74,7 @@ private slots:
     void aTrussSockIsSavedWithItsColourAndStretch();
     void aTowersFacesAreSavedWithTheirSidesAndPrint();
     void studioFrameDerivation();
+    void aLightStaysPutWhenItsFrameGroupChanges();
     /** A target kind changes where light is aimed -- a drum kit is not a
      *  vocalist, and one global subject height made them the same. */
     void targetKindsAndAimPoint();

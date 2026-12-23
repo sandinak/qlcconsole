@@ -761,6 +761,12 @@ void Monitor::initGraphicsView()
     }
     // A drag on something held still says why on the status line (Q178).
     connect(m_graphicsView, &MonitorGraphicsView::dragRefused, this, &Monitor::showNotice);
+    // A plot edit that would change a cue asks first.
+    if (m_doc->showTree() != nullptr)
+        m_doc->showTree()->setStageAsker(
+            [view = QPointer<MonitorGraphicsView>(m_graphicsView)](const QList<ShowTreeController::StageChange> &changes) {
+                return view.isNull() ? ShowTreeController::FollowThem : view->askStageChange(changes);
+            });
     connect(m_graphicsView, &MonitorGraphicsView::notice, this, &Monitor::showNotice);
     m_graphicsView->setRenderHint(QPainter::Antialiasing);
     m_graphicsView->setAcceptDrops(true);
@@ -857,6 +863,9 @@ void Monitor::initGraphicsView()
             m_layersPanel->followMapSelection(objects);
     });
     connect(m_graphicsView, &MonitorGraphicsView::groupCreated, this, [this](quint32 gid) {
+        showNotice(tr("Made “%1”, a Stage Group: it moves together. %2 undoes it")
+                       .arg(m_doc->monitorProperties()->group(gid).name,
+                            QKeySequence(QKeySequence::Undo).toString(QKeySequence::NativeText)));
         if (m_layersPanel == nullptr || !m_layersPanel->isVisible())
             return;
         m_layersPanel->reload();
@@ -2953,8 +2962,9 @@ void Monitor::initGraphicsToolbar()
 
     // Group / ungroup the selection (also Cmd/Ctrl+G, Cmd/Ctrl+Shift+G, and the
     // right-click menu). Enabled state is driven by the current selection.
-    m_groupAction = new QAction(ItemIcons::stageGroupIcon(), tr("New Stage Group"), this);
-    m_groupAction->setToolTip(tr("Put the selected items in a new Stage Group so they select, move and lock together (Ctrl+G)"));
+    m_groupAction = new QAction(ItemIcons::stageGroupIcon(), tr("Group the Selection"), this);
+    m_groupAction->setToolTip(tr("A new Stage Group of what is selected, to move together (Ctrl+G). Lights that are in different "
+                                 "places make a Fixture Group, to light together: nothing moves"));
     m_groupAction->setEnabled(false);
     connect(m_groupAction, SIGNAL(triggered()), this, SLOT(slotGroupItems()));
     moreMenu->addAction(m_groupAction);
@@ -4671,7 +4681,7 @@ void Monitor::updatePlotRotButton()
 void Monitor::slotGroupItems()
 {
     if (m_graphicsView != NULL)
-        m_graphicsView->newGroupNow(m_graphicsView->selectedMapObjects());
+        m_graphicsView->groupNow(m_graphicsView->selectedMapObjects());
 }
 
 void Monitor::slotRotateSelection()
@@ -6859,14 +6869,15 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         if (onPlot && m_doc->mode() == Doc::Design)
         {
             m.addSeparator();
-            QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Stage Group"));
+            QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
             groupMenu->setObjectName(QStringLiteral("studioGroupMenu"));
             groupMenu->menuAction()->setObjectName(QStringLiteral("studioGroup"));
             m_graphicsView->fillGroupMenu(groupMenu, { qMakePair(studioKind, id) });
             // Ctrl+G is the plot's: not offered where it does nothing.
             for (QAction *a : groupMenu->actions())
             {
-                if (a->objectName() == QLatin1String("plotNewGroup"))
+                if (a->objectName() == QLatin1String("plotNewGroup")
+                    || a->objectName() == QLatin1String("plotNewFixtureGroup"))
                     a->setShortcut(QKeySequence());
             }
         }
@@ -7184,7 +7195,7 @@ void Monitor::studioAddFixture(int kind, quint32 id, StructureStudioView *view)
     if (kind == 5)   // studio group
     {
         QMessageBox::information(this, tr("Add Fixtures"),
-            tr("Add fixtures to a studio group with 'Group settings… → Add fixtures'."));
+            tr("Add fixtures to a Stage Group with 'Group settings… → Add fixtures'."));
         return;
     }
     // A stand needs a boom/bar to hang fixtures on; a pipe IS the boom.
@@ -11247,7 +11258,7 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
     if (m_graphicsView != NULL)
     {
         const QList<QPair<QString, quint32> > picked = m_graphicsView->selectedMapObjects();
-        QMenu *groupMenu = cm.addMenu(ContextMenu::Organise, tr("Stage Group"), QStringLiteral("plotGroup"));
+        QMenu *groupMenu = cm.addMenu(ContextMenu::Organise, tr("Group"), QStringLiteral("plotGroup"));
         groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
         groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
         groupMenu->setIcon(ItemIcons::stageGroupIcon());

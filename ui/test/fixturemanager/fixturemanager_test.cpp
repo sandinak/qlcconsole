@@ -393,7 +393,7 @@ void FixtureManager_Test::selectingAGroupOpensItsLayoutEditor()
 }
 
 /* Chains the fixture-group workflow: create two groups through the real,
- * shared "Create Fixture Group" dialog, open one's real layout editor by
+ * shared "New Fixture Group" dialog, open one's real layout editor by
  * selecting it in the tree, click a real cell to anchor the next paste,
  * paste the other group in as a block through the real "Add group as
  * block..." handler and its own picker dialog, then move that block as a
@@ -429,7 +429,7 @@ void FixtureManager_Test::populatingAndMovingAFixtureGroupBlockThroughRealUi()
     blockFxB->setAddress(32);
     QVERIFY(m_doc->addFixture(blockFxB));
 
-    // 2. Create the TARGET group -- the real "Create Fixture Group" dialog,
+    // 2. Create the TARGET group -- the real "New Fixture Group" dialog,
     //    the same shared factory the Fixture Manager, the Programming tab
     //    and the Studio all use to create a group from a selection.
     driveDialog([](QWidget *modal) {
@@ -590,7 +590,7 @@ void FixtureManager_Test::pastingABlockOntoAnOccupiedCellOverwritesTheOccupant()
     blockFxB->setAddress(32);
     QVERIFY(m_doc->addFixture(blockFxB));
 
-    // 2. Target group via the real "Create Fixture Group" dialog, same as
+    // 2. Target group via the real "New Fixture Group" dialog, same as
     //    the sibling workflow test.
     driveDialog([](QWidget *modal) {
         CreateFixtureGroup *cfg = qobject_cast<CreateFixtureGroup *>(modal);
@@ -1621,7 +1621,7 @@ void FixtureManager_Test::moveToFolderMenuFilesGroups()
         QVERIFY2(texts.contains("Move 2 Fixture Groups to Folder ▸ Floor"), qPrintable(texts.join(" | ")));
         QVERIFY2(texts.contains("Move 2 Fixture Groups to Folder ▸ New Folder…"),
                  qPrintable(texts.join(" | ")));
-        QVERIFY2(texts.contains("Selection ▸ Create Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
+        QVERIFY2(texts.contains("Selection ▸ New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
     }
 
     QMenu sub;
@@ -2354,7 +2354,7 @@ void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
     mgr.updateGroupMenu();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(mgr.m_groupMenu != nullptr);
-    // The three groups, a separator and Create Fixture Group from Selection…
+    // The three groups, a separator and New Fixture Group from Selection…
     const int perRefresh = 3 + 2;
     QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
     // the menu's own menuAction() is a child too: count what a refresh adds

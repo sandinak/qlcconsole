@@ -57,6 +57,8 @@
 #define KXMLQLCSceneLookScope       QStringLiteral("LookScope")
 #define KXMLQLCSceneExclude         QStringLiteral("Exclude")
 #define KXMLQLCSceneSpan            QStringLiteral("Span")
+#define KXMLQLCScenePlot            QStringLiteral("Plot")
+#define KXMLQLCScenePlotView        QStringLiteral("View")
 #define KXMLQLCSceneFixtures        QStringLiteral("Fixtures")
 #define KXMLQLCSceneGroups          QStringLiteral("Groups")
 #define KXMLQLCSceneLookScopeGroup  QStringLiteral("LookScopeGroup")
@@ -133,6 +135,7 @@ bool Scene::copyFrom(const Function* function)
     const QHash<quint32, QList<quint32> > srcExcluded = scene->excludedFixtures();
     const QHash<quint32, LayoutSpan> srcSpans = scene->layoutSpans();
     const LookScope srcScope = scene->lookScope();
+    setPlotView(scene->plotView());
     m_transitionIn = scene->m_transitionIn;
     m_transitionOut = scene->m_transitionOut;
     const quint32 srcScopeGroupId = scene->lookScopeGroupId();
@@ -1058,6 +1061,12 @@ bool Scene::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLQLCSceneFixtures, ids.join(","));
         doc->writeEndElement();
     }
+    if (plotView() != FixtureGroup::NoPlotView)
+    {
+        doc->writeStartElement(KXMLQLCScenePlot);
+        doc->writeAttribute(KXMLQLCScenePlotView, FixtureGroup::plotViewToString(plotView()));
+        doc->writeEndElement();
+    }
     const QHash<quint32, LayoutSpan> spans = layoutSpans();
     QList<quint32> spanIds = spans.keys();
     std::sort(spanIds.begin(), spanIds.end());
@@ -1235,6 +1244,11 @@ bool Scene::loadXML(QXmlStreamReader &root)
                 span.fixtures = ids(KXMLQLCSceneFixtures);
                 setLayoutSpan(pId, span);
             }
+            root.skipCurrentElement();
+        }
+        else if (root.name() == KXMLQLCScenePlot)
+        {
+            setPlotView(FixtureGroup::stringToPlotView(root.attributes().value(KXMLQLCScenePlotView).toString()));
             root.skipCurrentElement();
         }
         else if (root.name() == QLatin1String("Transition"))

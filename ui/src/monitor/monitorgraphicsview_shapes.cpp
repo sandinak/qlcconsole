@@ -23,11 +23,15 @@
      shown only while nothing holds them still; a drag shows the shape it
      will take and its size or angle in Settings' unit, and lands as one
      undo step;
-   - Group ▸: New Group (no prompt), add to a group already on the layer, Remove from
-     Group -- greyed, with the reason, when a lock stops it. */
+   - Group ▸: New Stage Group (no prompt), New Fixture Group, add to a Stage Group
+     already on the layer, take out of one -- greyed, with the reason, when a lock or
+     where the lights are stops it;
+   - the question before a light joining or leaving a Stage Group changes a cue. */
 
 #include <QApplication>
 #include <QInputDialog>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QMouseEvent>
 #include <QScopeGuard>
 #include <QMenu>
@@ -52,6 +56,10 @@
 #include "pipe.h"
 #include "truss.h"
 #include "stageplatform.h"
+#include "creategroupsdialog.h"
+#include "showtreecontroller.h"
+#include "fixturegroup.h"
+#include "fixture.h"
 #include "itemlock.h"
 #include "doc.h"
 
@@ -521,6 +529,9 @@ static quint32 lockedInChain(MonitorProperties *props, quint32 gid)
 QString MonitorGraphicsView::groupingBlocked(const QList<QPair<QString, quint32> > &objects) const
 {
     MonitorProperties *props = m_doc->monitorProperties();
+    // A running cue may have picked the group: its lights would change under it.
+    if (m_doc->mode() != Doc::Design)
+        return tr("Groups don't change in Operate: switch to Design");
     if (m_layoutLocked)
         return tr("The plot is locked: Edit Plot to change its groups");
     for (const auto &o : objects)
@@ -538,6 +549,8 @@ QString MonitorGraphicsView::groupingBlocked(const QList<QPair<QString, quint32>
 QString MonitorGraphicsView::groupTargetBlocked(quint32 gid) const
 {
     MonitorProperties *props = m_doc->monitorProperties();
+    if (m_doc->mode() != Doc::Design)
+        return tr("Groups don't change in Operate: switch to Design");
     if (m_layoutLocked)
         return tr("The plot is locked: Edit Plot to change its groups");
     if (!props->hasGroup(gid))
@@ -557,10 +570,9 @@ QList<quint32> MonitorGraphicsView::groupsToAddTo(const QList<QPair<QString, qui
     QList<MonitorProperties::MonitorGroup> found;
     foreach (const MonitorProperties::MonitorGroup &g, props->groups())
     {
-        /* A plain group the user made: not a structure's own (it stands for
-           the truss), not a studio frame (its members are placed in it), not
-           a built assembly or anything inside one. */
-        if (g.layerId != layer || !g.anchorKind.isEmpty() || g.hasFrame || g.assembly
+        /* A group the user made: not a structure's own (it stands for the
+           truss), not a built assembly or anything inside one. */
+        if (g.layerId != layer || !g.anchorKind.isEmpty() || g.assembly
             || props->assemblyOf(g.id) != 0)
             continue;
         found << g;
@@ -692,11 +704,149 @@ quint32 MonitorGraphicsView::newGroupFrom(const QList<QPair<QString, quint32> > 
     return gid;
 }
 
+QString MonitorGraphicsView::placesDiffer(const QList<QPair<QString, quint32> > &objects) const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
+    QSet<QGraphicsItem *> chosen;
+    QList<quint32> fids;
+    for (const auto &o : objects)
+    {
+        if (o.first != QLatin1String("fixture"))
+            return QString();           // features and what is on them go in whole
+        fids << o.second;
+        if (QGraphicsItem *gi = itemFor(o.first, o.second))
+            chosen.insert(gi);
+    }
+    QSet<quint32> groups;
+    QSet<QPair<QString, quint32> > features;
+    bool loose = false;                 // one on no feature
+    QString feature;
+    for (quint32 fid : fids)
+    {
+        QString kind;
+        quint32 on = 0;
+        if (featureOf(fid, &kind, &on))
+        {
+            features.insert(qMakePair(kind, on));
+            feature = featureName(fid);
+        }
+        else
+            loose = true;
+        quint32 g = props->stageGroupOf(fid);
+        // A Stage Group chosen whole goes in whole.
+        if (g != 0)
+        {
+            const QList<QGraphicsItem *> all = itemsUnderGroup(topLevelGroup(g));
+            if (std::all_of(all.begin(), all.end(), [&](QGraphicsItem *gi) { return chosen.contains(gi); }))
+                continue;
+        }
+        groups.insert(g);
+    }
+    if (features.size() > 1)
+        return tr("These lights are on %1 features").arg(features.size());
+    if (features.size() == 1 && loose)
+        return tr("Only some of these lights are on “%1”").arg(feature);
+    groups.remove(0);
+    if (groups.size() > 1)
+        return tr("These lights are in %1 Stage Groups").arg(groups.size());
+    if (groups.size() == 1
+        && std::any_of(fids.begin(), fids.end(), [props](quint32 f) { return props->stageGroupOf(f) == 0; }))
+        return tr("Only some of these lights are in “%1”").arg(props->group(*groups.constBegin()).name);
+    return QString();
+}
+
+void MonitorGraphicsView::groupNow(const QList<QPair<QString, quint32> > &objects)
+{
+    if (!placesDiffer(objects).isEmpty() && m_doc->mode() == Doc::Design)
+        newFixtureGroupFrom(objects);
+    else
+        newGroupNow(objects);
+}
+
+void MonitorGraphicsView::newFixtureGroupFrom(const QList<QPair<QString, quint32> > &objects)
+{
+    QList<quint32> fids;
+    for (const auto &o : objects)
+        if (o.first == QLatin1String("fixture") && !fids.contains(o.second))
+            fids << o.second;
+    if (fids.isEmpty() || m_doc->mode() != Doc::Design)
+        return;
+    const QList<FixtureGroup *> made =
+        CreateGroupsDialog::createFrom(m_doc, fids, QList<quint32>(), QString(), this);
+    if (made.isEmpty())
+        return;
+    emit mapStructureChanged();
+    emit notice(tr("Made “%1”, a Fixture Group: pick it in any cue. Nothing on the plot moved")
+                         .arg(made.first()->name()));
+}
+
+ShowTreeController::StageAnswer MonitorGraphicsView::askStageChange(
+    const QList<ShowTreeController::StageChange> &changes)
+{
+    // Mid-drag: once the light is let go.
+    if (QApplication::mouseButtons() != Qt::NoButton)
+        return ShowTreeController::AskLater;
+    /* Asked about what was just done on the plot. An undo of it, a venue
+       applied, a light made a hazard: the cues follow, as they are meant to. */
+    if (m_moveUndo.isEmpty() || !m_lastEdit.isValid() || m_lastEdit.hasExpired(2000)
+        || m_doc->mode() != Doc::Design)
+        return ShowTreeController::FollowThem;
+
+    QStringList cues, lines;
+    auto named = [this](const QList<quint32> &fids) {
+        QStringList out;
+        for (quint32 fid : fids.mid(0, 4))
+            if (const Fixture *f = m_doc->fixture(fid))
+                out << f->name();
+        if (fids.count() > 4)
+            out << tr("%1 more").arg(fids.count() - 4);
+        return out.join(QStringLiteral(", "));
+    };
+    for (const ShowTreeController::StageChange &c : changes)
+    {
+        for (const QString &u : c.uses)
+            if (!cues.contains(u))
+                cues << u;
+        if (!c.arrived.isEmpty())
+            lines << tr("“%1” gets %2").arg(c.name, named(c.arrived));
+        if (!c.left.isEmpty())
+            lines << tr("“%1” loses %2").arg(c.name, named(c.left));
+    }
+    const int n = int(cues.count());
+    QMessageBox box(QMessageBox::Question, tr("Cues Use This Stage Group"),
+                    n == 1 ? tr("This changes the lights in cue %1.").arg(cues.first())
+                           : tr("This changes the lights in %1 cues: %2.").arg(n)
+                                 .arg(n > 5 ? tr("%1 and %2 more").arg(cues.mid(0, 4).join(QStringLiteral(", ")))
+                                                  .arg(n - 4)
+                                            : cues.join(QStringLiteral(", "))),
+                    QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("stageChange"));
+    box.setInformativeText(lines.join(QLatin1Char('\n')));
+    QPushButton *change = box.addButton(n == 1 ? tr("Change the Cue") : tr("Change %1 Cues").arg(n),
+                                        QMessageBox::AcceptRole);
+    change->setObjectName(QStringLiteral("stageChangeCues"));
+    QPushButton *keep = box.addButton(n == 1 ? tr("Keep the Old Lights in That Cue")
+                                             : tr("Keep the Old Lights in Those Cues"), QMessageBox::ActionRole);
+    keep->setObjectName(QStringLiteral("stageKeepLights"));
+    keep->setToolTip(tr("They use a Fixture Group of the lights it had, and no longer change with the plot"));
+    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    cancel->setToolTip(tr("Put the plot back as it was"));
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() == keep)
+        return ShowTreeController::KeepOldLights;
+    if (box.clickedButton() != change)
+        undoLastMove();
+    return ShowTreeController::FollowThem;
+}
+
 quint32 MonitorGraphicsView::newGroupNow(const QList<QPair<QString, quint32> > &objects)
 {
     if (objects.isEmpty())
         return 0;
-    const QString blocked = groupingBlocked(objects);
+    const QString locked = groupingBlocked(objects);
+    const QString blocked = locked.isEmpty() ? placesDiffer(objects) : locked;
     if (!blocked.isEmpty())
     {
         emit dragRefused(blocked);
@@ -786,13 +936,27 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
     const QString blocked = objects.isEmpty() ? tr("Select what to group first")
                                               : groupingBlocked(objects);
 
-    QAction *made = menu->addAction(ItemIcons::stageGroupIcon(), tr("New Stage Group"), this, [this, objects]() {
-        newGroupNow(objects);
-    });
+    const QString apart = placesDiffer(objects);
+    QAction *made = menu->addAction(ItemIcons::stageGroupIcon(), tr("New Stage Group (Move Together)"), this,
+                                    [this, objects]() { newGroupNow(objects); });
     made->setObjectName(QStringLiteral("plotNewGroup"));
-    made->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
-    FocusMenu::setAvailable(made, blocked,
+    FocusMenu::setAvailable(made, blocked.isEmpty() ? apart : blocked,
                             tr("Put these in a Stage Group of their own: they select, move and lock together"));
+    QList<quint32> lightIds;
+    for (const auto &o : objects)
+        if (o.first == QLatin1String("fixture"))
+            lightIds << o.second;
+    QAction *lit = nullptr;
+    if (!lightIds.isEmpty())
+    {
+        lit = menu->addAction(ItemIcons::targetsIcon(m_doc, QList<quint32>(), lightIds), tr("New Fixture Group (Light Together)…"),
+                              this, [this, objects]() { newFixtureGroupFrom(objects); });
+        lit->setObjectName(QStringLiteral("plotNewFixtureGroup"));
+        FocusMenu::setAvailable(lit, m_doc->mode() == Doc::Design ? QString() : blocked,
+                                tr("One name to light these by in any cue. Nothing moves, and each stays where "
+                                   "it is on the plot"));
+    }
+    (lit != nullptr && !apart.isEmpty() ? lit : made)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
 
     const QList<quint32> groups = objects.isEmpty() ? QList<quint32>() : groupsToAddTo(objects);
     menu->addSeparator();
@@ -801,6 +965,12 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
         QAction *none = menu->addAction(tr("No Stage Groups on This Layer Yet"));
         none->setObjectName(QStringLiteral("plotNoGroups"));
         none->setEnabled(false);
+    }
+    else
+    {
+        QAction *head = menu->addAction(tr("Add to a Stage Group:"));
+        head->setObjectName(QStringLiteral("plotAddHeading"));
+        head->setEnabled(false);
     }
     for (quint32 gid : groups)
     {
@@ -838,6 +1008,15 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
         QSet<quint32> from;
         for (const auto &o : inGroup)
             from << filedGroupOf(o.first, o.second);
+        if (from.size() == 1)
+        {
+            const quint32 gid = *from.constBegin();
+            QAction *edit = menu->addAction(tr("Edit “%1” in Studio…").arg(props->group(gid).name), this,
+                                            [this, gid]() { openStudioGroupForGroup(gid); });
+            edit->setObjectName(QStringLiteral("plotEditInStudio"));
+            FocusMenu::setAvailable(edit, groupTargetBlocked(gid),
+                                    tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
+        }
         QAction *rem = menu->addAction(from.size() > 1 ? tr("Remove %1 from Their Stage Groups").arg(inGroup.size())
                                                        : tr("Remove from “%1”").arg(props->group(*from.constBegin()).name),
                                        this, [this, inGroup]() { removeFromGroup(inGroup); });

@@ -4859,25 +4859,14 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
         LESSON_STEP(sr != nullptr && sl != nullptr, "no Trusses SR / SL");
         sr->setSelected(true);
         sl->setSelected(true);
-        answerNextInputDialog(QStringLiteral("Truss Sides"));
-        // Right-click one of them (the selection stays).
-        bool chose = false;
-        QTimer::singleShot(100, [&chose]() {
-            for (QWidget *w : QApplication::topLevelWidgets())
-                if (QMenu *m = qobject_cast<QMenu *>(w))
-                    if (m->isVisible())
-                        for (QAction *a : m->actions())
-                            if (a->text() == QStringLiteral("Make Set…"))
-                            {
-                                chose = true;
-                                m->close();
-                                a->trigger();
-                                return;
-                            }
-        });
-        emit lib->customContextMenuRequested(lib->visualItemRect(sl).center());
+        /* The lesson, and its show files, are for 0.6, where this is Make Set…;
+           0.7 plays such a set and makes no new ones by hand. The lesson moves
+           to a fixture group with the 0.7 release. */
+        LESSON_STEP(st->addGroupSet(QStringLiteral("Truss Sides"),
+                                    { sr->data(0, ShowTreeView::IdRole).toUInt(),
+                                      sl->data(0, ShowTreeView::IdRole).toUInt() }) != ShowTree::invalidId(),
+                    "make the set");
         settle(200);
-        LESSON_STEP(chose, "Make set…");
         QTreeWidgetItem *set = libraryRow(lib, "Truss Sides");
         qInfo().noquote() << "[2.3] the set in the Library:" << (set ? set->text(0) : QString("none"));
         LESSON_STEP(set != nullptr, "no Truss Sides in the Library");

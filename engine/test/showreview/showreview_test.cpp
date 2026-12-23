@@ -1507,6 +1507,21 @@ void ShowReview_Test::pal05()
     g->resignFixture(a->id());              // a group now empty
     QVERIFY(fires("PAL-05"));
     QVERIFY(findings("PAL-05").first().message.contains("empty"));
+
+    // A Stage Group with no light in it any more.
+    g->assignFixture(a->id());
+    QVERIFY(quiet("PAL-05"));
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->createGroup(5, "Balcony", MonitorProperties::defaultLayerId);
+    props->setFixturePosition(a->id(), 0, 0, QVector3D(1000, 3000, 0));
+    props->setFixtureGroup(a->id(), 5);
+    Target stage;
+    stage.sets = { st->pickStageGroup(5) };
+    st->addLayer(cue, stage);
+    QVERIFY(quiet("PAL-05"));
+    props->setFixtureGroup(a->id(), 0);
+    QTRY_VERIFY(fires("PAL-05"));
+    QVERIFY(findings("PAL-05").first().message.contains("Balcony"));
 }
 
 /****************************************************************************

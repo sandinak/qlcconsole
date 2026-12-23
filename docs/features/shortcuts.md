@@ -163,7 +163,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Keys / mouse | Does |
 |---|---|
 | Drag from the Library onto a cue, a layer, or the page | One layer on everything dropped; onto a layer, added to it ([Adding layers](show-tree.md#adding-layers)) |
-| **⌥ held as you drop** groups | A layer for each group (a group set: each member) |
+| **⌥ held as you drop** groups | A layer for each group (an older show's set: each member) |
 | **⇧ held as you drop** groups on a layer | A child layer on them ([Child layers](show-tree.md#child-layers)) |
 | Drop below the tree's last row | A new layer in the selected cue |
 | **Return** / double-click (in the Library) | What is selected there goes to the tree's selection, as a drop would ([Adding layers](show-tree.md#adding-layers)) |

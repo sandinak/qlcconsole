@@ -34,6 +34,7 @@ add_library(${module_name}
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
+    groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
     layoutdiagnostics.cpp layoutdiagnostics.h

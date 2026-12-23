@@ -111,6 +111,7 @@ docs/design/DEPTH_PLAN.md, on next):
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
 - **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
@@ -142,10 +143,13 @@ an ROI line and a depth line first, STRATEGY.md guardrails 2 and 9):
 - **Control surfaces CS4–CS8** and the bench passes no surface has had
   since the Build era ("Control surfaces" below).
 - **Controller looks per pad type**, Steam Deck first (needs his Deck).
-- **Grid follows the plot** (his OK 2026-12-22): a setting on a fixture group
-  that keeps its head grid laid out from where the lights really are, so
-  matrix and pixel effects follow the plot when something moves. Today
-  **Lay Out from the Stage** fills the grid once.
+- **Effects run across** (was "Grid follows the plot"; his picks 2026-12-22):
+  one setting on a fixture group, *The stage, from the front* / *The stage,
+  from above* / *This group's own grid*. Built with PR #79.
+- **Lesson 2.3 for 0.7**: Make Set… becomes a fixture group; change the
+  lesson, its show files and the course glossary with the 0.7 release, not
+  before (students are on 0.6). Then empty `EXPECTED_STALE` in
+  `tools/check-course-ui-names.py`.
 - **Ruler markers** (his idea 2026-12-22): marks on the plot's rulers that
   draw a line to line things up to, like the number line.
 - **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and

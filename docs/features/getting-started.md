@@ -715,7 +715,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ Create Fixture Group from Selection…**, or lay a group out from the
+   **Selection ▸ New Fixture Group from Selection…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.

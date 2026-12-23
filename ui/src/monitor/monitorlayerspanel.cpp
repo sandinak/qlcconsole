@@ -73,6 +73,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "monitorlayerspanel.h"
 #include "blockingview.h"
 #include "contextmenus.h"
+#include "groupedits.h"
 #include "monitorgraphicsview.h"
 #include "hanger.h"
 #include "monitorproperties.h"
@@ -1292,14 +1293,6 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + (boom ? tr("  \xc2\xb7 on boom") : tr("  \xc2\xb7 on pipe")));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
-    else if (g.hasFrame)
-    {
-        /* The only group kind with real editing behaviour -- a rigid body with
-           its own origin and rotation, whose members hold group-local offsets --
-           and until now the only one with no visual identity at all. */
-        setNodeLabel(node, g.name, tr("  \xc2\xb7 frame"));
-        node->setIcon(0, glyphIcon(QStringLiteral("📦"), QColor(200, 175, 235))); // ð¦ rigid body
-    }
     else
     {
         /* A Stage Group: a folder with what is in it, and how much of it is
@@ -2149,10 +2142,12 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 FixtureGroup *fg = m_doc->fixtureGroup(fgId);
                 if (fg == nullptr || fids.isEmpty())
                     return;
+                const GroupEdits::Adding adding(m_doc, fgId);
                 foreach (quint32 fid, fids)
                     fg->assignFixture(fid);
                 m_doc->setModified();
                 reload();
+                adding.said();
             });
             return;
         }
@@ -2739,10 +2734,14 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
 
         // A plain folder.
         if (m_editable)
-            menu.addAction(tr("Edit Layout…"), this, [this, id]() {
+        {
+            QAction *edit = menu.addAction(tr("Edit in Studio…"), this, [this, id]() {
                 if (m_view) m_view->openStudioGroupForGroup(id);
                 reload();
             });
+            edit->setObjectName(QStringLiteral("layersEditInStudio"));
+            edit->setToolTip(tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
+        }
         menu.addAction(tr("Show on Map"), this, [this, id]() {
             if (m_view) m_view->selectItemsInGroup(id);
         });
@@ -2794,12 +2793,12 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
                 addLock(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock"), true);
             if (locks.some())
                 addLock(n > 1 ? tr("Unlock %1 Stage Groups").arg(n) : tr("Unlock"), false);
-            menu.addAction(g.hasFrame ? tr("Rename…") : tr("Rename Stage Group…"),
+            menu.addAction(tr("Rename Stage Group…"),
                            this, [this, item]() {
                 m_tree->editItem(item, 0);
             });
             menu.addAction(n > 1 ? tr("Dissolve %1 Stage Groups").arg(n)
-                                 : g.hasFrame ? tr("Ungroup") : tr("Dissolve Stage Group"),
+                                 : tr("Dissolve Stage Group"),
                            this, [this, folders]() {
                 m_view->withRigUndo([this, folders]() {
                     for (quint32 f : folders)
@@ -2877,7 +2876,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
     place.similarCount = qMax(1, int(same.size()));
     place.offerMoveToFolder = false;    // the Plot's folders are its own (Organise, below)
-    /* Fixture rows picked with it go in too (Create Fixture Group from
+    /* Fixture rows picked with it go in too (New Fixture Group from
        Selection… with both, each group a block), as in the Fixtures tab. */
     ContextMenus::rig(menu, m_doc, groups, fixtures, place);
     if (sameFixtures.size() > same.size())

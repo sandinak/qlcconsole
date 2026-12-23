@@ -96,6 +96,7 @@
 #include "universe.h"
 #include <climits>
 #include "inputdevicenotices.h"
+#include "groupedits.h"
 #include "systemtuning.h"
 #include "ioplugincache.h"
 #include "patchundo.h"
@@ -1274,6 +1275,15 @@ void App::init()
         });
     connect(m_inputNotices, &InputDeviceNotices::notice,
             this, &App::showInputDeviceNotice);
+    // Lights added to a fixture group cues use: said, with Undo.
+    GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
+        if (!app.isNull())
+            app->showViewNotice(text, tr("Undo"), [app, undo]() {
+                if (!app.isNull())
+                    app->hideViewNotice();
+                undo();
+            });
+    });
     /* After a sleep: "Slept 40 s, finding devices…" while they come back
        (phase R); each one back, or not, is said as usual after it. */
     if (m_doc->programmer() != nullptr && m_doc->programmer()->controllerKeepAlive() != nullptr)

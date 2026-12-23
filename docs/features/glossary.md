@@ -36,7 +36,7 @@ app's.
 | **Inventory (staged fixture)** | A fixture in the show with no address yet: it can be placed, grouped and programmed, and sends nothing until patched. [Inventory](fixture-manager.md#inventory-design-the-rig-before-patching) |
 | **Fixture group** | A named set of fixtures used together (*Towers*), laid out as a grid of heads for effects. [Creating a group](fixture-manager.md#creating-a-group) |
 | **Sub-group** | Which group a block of heads pasted into another group came from, so it can be moved and rebuilt as one. |
-| **Group set** | One name for several groups, used as one layer. |
+| **Group set** | One name for several groups, in shows made before 0.7. Now a fixture group does that. [Older sets](show-tree.md#group-sets-from-older-shows) |
 | **Mount / face / orientation** | What a fixture hangs or stands on; which side of it the fixture faces; upright or hung. [Mounting a fixture](lighting-studio.md#mounting-a-fixture) |
 | **Hanger** | The clamp, arm and chain a fixture hangs from on a truss or tower. |
 | **Bar** | A short truss hung on another truss. |
@@ -45,7 +45,7 @@ app's.
 | **Plane** | Which view the Lighting Studio shows: Top, Front, Side or Angled (a structure's editor also has Back). [The four planes](lighting-studio.md#the-four-planes) |
 | **Plot layer** | Things on the plot you hide or lock together. **Layer lock** holds a whole layer (nothing on it can be selected); an object's own **Lock Position** leaves it selectable. [Plot layers](lighting-studio.md#plot-layers) |
 | **Locked / Mounted** | Locked: it can't move. Mounted: it goes where the truss, tower, deck or fountain it is on goes, and is moved in that feature's editor. [Locks](lighting-studio.md#locks) |
-| **Stage Group** | Things on the plot filed together in Plot layers, to select, move and lock as one. A **fixture group** is lights only, for looks and effects. [Grouping stage features](lighting-studio.md#grouping-stage-features) |
+| **Stage Group** | Things on the plot filed together in Plot layers, to select, move and lock as one. A cue can pick one: it lights the lights in it. A **fixture group** is lights only, from anywhere, for looks and effects. [Grouping stage features](lighting-studio.md#grouping-stage-features) |
 | **Shift-drop** | Holding Shift as you drop a fixture over a structure, to hang or stand it there; a plain drop only moves it. |
 | **Count badge** | The numbered circle a structure's fixtures collapse into when they would hide it on screen. |
 | **Rig Overview** | The whole rig in 3D, lit by the show (**⇧⌘R**). |

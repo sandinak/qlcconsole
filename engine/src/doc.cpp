@@ -2241,6 +2241,11 @@ bool Doc::deleteFixtureGroup(quint32 id)
         FixtureGroup* grp = m_fixtureGroups.take(id);
         Q_ASSERT(grp != NULL);
 
+        // Its lights stay in the groups made of it.
+        const QList<FixtureGroup *> left = m_fixtureGroups.values();
+        for (FixtureGroup *other : left)
+            other->stopFollowing(id);
+
         // Its number is not given to another group.
         if (id + 1 != FixtureGroup::invalidId())
             m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, id + 1);
@@ -2294,6 +2299,15 @@ void Doc::slotFixtureGroupChanged(quint32 id)
 {
     setModified();
     emit fixtureGroupChanged(id);
+
+    /* Groups made of it keep up, and it with the groups it is made of. Not
+       while loading: the file has their heads, and not every group is here. */
+    if (m_loadStatus == Loading)
+        return;
+    const QList<FixtureGroup *> groups = m_fixtureGroups.values();
+    for (FixtureGroup *grp : groups)
+        if (grp->id() == id || grp->follows().contains(id))
+            grp->syncFollowed();
 }
 
 /*********************************************************************
@@ -2742,6 +2756,8 @@ MonitorProperties *Doc::monitorProperties()
         });
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
+        connect(m_monitorProps, &MonitorProperties::stageGroupsChanged, this, &Doc::stageGroupsChanged);
+        connect(m_monitorProps, &MonitorProperties::rigPropsChanged, this, [this](quint32) { emit stageGroupsChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the
            MasterTimer): the scenes that stay up re-aim, here. */
         connect(m_monitorProps, &MonitorProperties::liveBlockingChanged,

@@ -1023,6 +1023,9 @@ signals:
     void fixtureGroupAdded(quint32 id);
     void fixtureGroupRemoved(quint32 id);
     void fixtureGroupChanged(quint32 id);
+    /** What is in a Stage Group (on the plot) may have changed:
+     *  MonitorProperties::stageGroupsChanged(), or a light mounted. */
+    void stageGroupsChanged();
 
 private slots:
     /** Catch fixture group property changes */

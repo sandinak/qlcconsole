@@ -170,6 +170,8 @@ private slots:
     void multiHeadYieldsPerHeadCells();
     void oneGroupsCellsAreKeptNotLaidOutEveryTick();
     void groupsAreLaidAcrossTheStageWhereTheyStand();
+    void oneGroupFollowsThePlotTheWayItIsSeen();
+    void aStageGroupsLightsRunAsTheRigStands();
     void aBarsHeadsAreAlongItsLength();
     void aLanternIsBuiltOfItsLeds();
     void wledPortsRunAsWledDoes();

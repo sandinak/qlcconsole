@@ -629,8 +629,28 @@ public:
     quint32 fixtureLayer(quint32 fid) const;
 
     /** Get/Set the 2D-map group of a whole Fixture (base item; 0 = ungrouped). */
+    /** File @a fid in Stage Group @a groupId (0: none). It stays where it
+     *  is on the stage, whether or not either group has been arranged in the
+     *  Studio (MonitorGroup::hasFrame). The same for setGroupParent() and
+     *  removeGroup(). */
     void setFixtureGroup(quint32 fid, quint32 groupId);
     quint32 fixtureGroup(quint32 fid) const;
+
+    /** The Stage Group @p fid belongs to for lighting: the group of the
+     *  feature it is mounted on, unless its own is inside that one (the
+     *  jets of a fountain); its own when it is on nothing. A light hung on
+     *  a truss can keep the group it was filed in, and would be in two. */
+    quint32 stageGroupOf(quint32 fid) const;
+    /** @p gid is @p inner, or holds it at any depth. */
+    bool groupHolds(quint32 gid, quint32 inner) const;
+    /** Every fixture on the plot in Stage Group @p gid, in the groups
+     *  inside it and on its features, by id. All of them, lights or not. */
+    QList<quint32> fixturesInStageGroup(quint32 gid) const;
+    /** Whether @p fids are better seen from the front (they spread at least
+     *  as far in height as in depth) than from above: what "Automatic"
+     *  comes to, worked out once and kept, so a venue's trims can't turn an
+     *  effect. */
+    bool seenFromFront(const QList<quint32> &fids) const;
 
     /** The plot's own numbering of a whole Fixture (base item; 0 = none): its
      *  Unit # and its control Channel / ID, and what it is for. */
@@ -1491,6 +1511,10 @@ signals:
      *  a target that stands on that light is redrawn on it. */
     void fixturePositionChanged(quint32 fid);
 
+    /** What is in a Stage Group, or a group's name or place, may have
+     *  changed (also said by an undo putting the plot back). */
+    void stageGroupsChanged();
+
     /** Emitted when a stage target is added, removed, moved or edited, so
      *  whatever aims at targets (the look panel's "can't reach" check) can
      *  re-evaluate. StageTarget's own setters are signal-less (they are also
@@ -1545,6 +1569,14 @@ public:
 
 private:
     QMap<quint32, FixtureRigProps> m_rigProps;
+
+    /** Fixture -> the arranged group placing it, and where it is (metres). */
+    typedef QMap<quint32, QPair<quint32, QVector3D> > Placed;
+    /** Every fixture filed in @a gid, at any level. */
+    QList<quint32> fixturesUnder(quint32 gid) const;
+    Placed placedIn(const QList<quint32> &fids) const;
+    /** Those placed by another group now stay where @a before says. */
+    void keepPlaces(const Placed &before);
     QHash<quint32, RigCalibration> m_calibrationBase;
     QHash<quint32, int> m_showTurn;
 

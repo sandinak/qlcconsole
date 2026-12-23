@@ -23,6 +23,7 @@
 #include <climits>
 #include <QElapsedTimer>
 #include "monitorproperties.h"
+#include "showtreecontroller.h"
 #include "../qlcui_export.h"
 #include <QGraphicsView>
 #include <QTimer>
@@ -270,20 +271,13 @@ public:
     /** Return all selected MonitorFixtureItems (may be empty). */
     QList<MonitorFixtureItem *> selectedFixtureItems() const;
 
-    /** Fixture Studio (docs/design/FIXTURESTUDIO_DESIGN.md): promote the current fixture
-     *  multi-selection into a studio group — a MonitorGroup carrying a local
-     *  frame whose members' world positions are derived. Returns the new group
-     *  id, or 0 if fewer than two fixtures are selected. */
-    quint32 createStudioGroupFromSelection();
-
     /** Open the modal studio-group editor (frame origin/rotation + member
      *  local offsets) for @p groupId, refreshing the map live. */
     void openStudioGroupEditor(quint32 groupId);
 
-    /** Open @p groupId in the studio editor, first promoting a plain group into
-     *  a studio group (enable its frame, adopting current fixture positions) if
-     *  it is not one yet. This is the Layers-panel entry point — edit an
-     *  existing group (US-1, …) as a studio object directly. */
+    /** Edit Stage Group @p groupId in the Studio: Top, Front and Side
+     *  (docs/design/FIXTURESTUDIO_DESIGN.md). The first time, it is given a
+     *  frame and its lights their places in it, where they stand. */
     void openStudioGroupForGroup(quint32 groupId);
 
     /** Stamp a saved studio template (component) onto the current fixture
@@ -1827,6 +1821,7 @@ private:
     QList<UndoEntry> m_moveUndo;
     /** Steps undone that can be done again, newest last; a new step clears it. */
     QList<UndoEntry> m_moveRedo;
+    QElapsedTimer m_lastEdit;     ///< since the last step was put on the undo stack
     bool m_redoing = false;       ///< in redoLast(): a push keeps m_moveRedo
     int m_undoBatch = 0;          ///< last batch number handed out
     int m_openUndoBatch = 0;      ///< the drag in progress's batch, 0 = none
@@ -2148,6 +2143,19 @@ public:
      *  the groups on their layer to add them to, Remove from Group. What a
      *  locked group, layer or plot stops is greyed with the reason. */
     void fillGroupMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
+    /** Why @p objects can't go in a Stage Group together, or empty: lights
+     *  in different Stage Groups or on different features would be pulled
+     *  out of their places. Whole Stage Groups, and features, nest. */
+    QString placesDiffer(const QList<QPair<QString, quint32> > &objects) const;
+    /** Ctrl+G: what Group ▸ offers first. A new Stage Group, or for lights
+     *  in different places the New Fixture Group window. */
+    void groupNow(const QList<QPair<QString, quint32> > &objects);
+    /** The New Fixture Group window on the lights among @p objects. */
+    void newFixtureGroupFrom(const QList<QPair<QString, quint32> > &objects);
+    /** A light joined or left a Stage Group that cues use: change them, keep
+     *  their old lights, or take the plot change back
+     *  (ShowTreeController::setStageAsker()). */
+    ShowTreeController::StageAnswer askStageChange(const QList<ShowTreeController::StageChange> &changes);
     /** Why @p objects cannot be regrouped now (the plot, or one of their
      *  layers or folders, locked), or empty. */
     QString groupingBlocked(const QList<QPair<QString, quint32> > &objects) const;
