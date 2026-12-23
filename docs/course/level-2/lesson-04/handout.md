@@ -222,17 +222,26 @@ still crossing the stage. See what the wave does, on a copy of your show.
 
 1. In the song's folder, **+ Palette → Effect**. **Try on**, pick
    **Steps**, search `Breathe` and click it.
-2. On the **Shape** tab, in **Spread**: **Amount** 1, **Direction**
-   **centre out**. On the **Timing** tab: **Runs** **Once**, **Length** 6.
-   **Save in This Show…** and name it `Step Wave`.
-3. Make a cue `Wave 1` with **Steps**, **Blue**, **Full** and **Step
-   Wave**. Right-click it → **Duplicate**, and name the copy `Wave 2`.
-4. On the **Run** tab, GO `Wave 1`. Count to four, then GO `Wave 2`.
+2. On the **Shape** tab, under **Spread**, set the first box to **1** and
+   change **Forward** to **Centre out**. On the **Timing** tab: **Runs**
+   **Once**, **Length** **6**. **On the next GO** already says **Finish the
+   wave**. **Save in This Show…** and name it `Step Wave`.
+3. Click **1.0.6 Dance Break**, **+ Cue**, name it `Wave 1`, and set its
+   **Mode** to **Block**. Drop **Steps**, then **Blue**, **Full** and **Step
+   Wave** onto its row. Right-click the cue → **Duplicate**, and name the
+   copy `Wave 2`.
+4. On the **Run** tab, click `Wave 1` and press **GO**. Count to four, then
+   press **GO** again.
    - *You should see:* the first wave runs out to the ends of the steps
      while the second leaves the middle on your GO.
-5. **Edit Effect** on **Step Wave**, **Timing** tab: set **‹Setting›** to
-   **‹Start Over›**, then **Update “Step Wave”**. Play the two cues again.
+5. **Edit Effect** on **Step Wave**, **Timing** tab: set **On the next
+   GO** to **Start over**, then **Update “Step Wave”**. Play the two cues again.
    - *You should see:* the first wave is cut off, and only the second plays.
+
+   ![The same two cues set each way](../../images/lesson-2-4/early-go-waves.png)
+
+   Each row is one light, from the center to the ends. Find your GO in the
+   picture. Which lights would the audience see go out?
 6. Which one would you want under a ballad? Is there a moment where the cut
    is right?
 7. Now think of the other effects. A sparkle has no last step, so it fades

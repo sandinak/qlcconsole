@@ -236,53 +236,47 @@ on the kind of effect:
 |---|---|
 | **A wave**: Breathe, Dimmer Phaser, Color Phaser, Warm Cool, and the amber, UV, iris and zoom pulses | Can finish the wave it is in, while the next cue starts on GO |
 | **No clear end**: a chase, fire, sparkle | Fades out with the cue |
-| **Moves heads**: orbit, sweep, ballyhoo | Stops, and the heads go to the next cue's position |
+| **Moves heads**: orbit, sweep, ballyhoo | Stops with its cue, and the heads go to the next cue's position |
 
-**A wave can finish.** Say a Breathe runs from the center out, once, over
-six seconds, in two cues in a row. You call the second cue at four seconds.
-The first wave carries on out to the last light, and the second leaves the
-center on your GO. Nothing restarts and nothing waits. Where the two waves
-meet on a light, the brighter one shows, so no light dips or jumps. With a
-color wave, a light keeps the first wave's color until the second wave
-reaches it.
+![Two waves going out from the center, the second GO pressed at one second. Set to Finish the wave, the first runs out to the end lights while the second starts. Set to Start over, the first is cut off at the GO](../images/early-go-waves.png)
 
-**‹Setting›**, on the effect's **Timing** tab, chooses:
+**A wave can finish.** Say a Breathe goes out from the center, once, in two
+cues in a row, and you call the second cue early. The first wave carries on
+out to the last light, and the second leaves the center on your GO. Nothing
+waits. Where the two waves meet on a light, the brighter one shows, so no
+light dips or jumps. With a color wave, a light keeps the first wave's color
+until the second wave reaches it.
 
-- **‹Finish›**: the wave runs out. A new effect on Once or N times is set
-  to this.
-- **‹Start Over›**: the wave ends on GO. An effect made before 0.7 is set to
-  this, so a show you already have plays as it did until you change it.
+**On the next GO:**, on the wave's **Timing** tab, chooses. A new effect
+has the setting marked *new*:
 
-What "finish" means depends on **Runs**:
+| Runs | Choices |
+|---|---|
+| **Once**, **N times** | **Finish the wave** (*new*) or **Start over** |
+| **Loop** | **Stop with the cue** (*new*) or **Finish the wave** |
 
-- **Once**: the one wave runs out.
-- **N times**: the wave that is traveling runs out. The repeats that are
-  left are dropped.
-- **Loop**: off unless you turn it on. No new wave starts after your GO.
-  Every wave that had already left the start runs out to the last light, and
-  each light stays at the effect's lowest level once it has passed. If the
-  next cue plays the same loop, it carries on and nothing ends.
+**Finish the wave** means every wave already on its way runs out to the last
+light, and no new one starts behind it. Of N times, the repeats that haven't
+begun are dropped. A loop that the next cue plays too just carries on.
+
+An effect saved before 0.7 is on **Start over** (**Stop with the cue** on
+Loop), so a show you already have plays as it did until you change it. 0.6
+ignores the setting and always starts over.
 
 **The next cue still wins.** If it gives those lights a different look, it
 takes them on its own fade and the wave doesn't hold them. Stopping the cue
-list ends the wave too.
+list stops the wave too. After an iris or a zoom pulse, a light the next cue
+doesn't light still goes out on the cue's fade: the pulse finishes, but it
+doesn't keep the light on.
 
 **An effect with no clear end fades out.** There is no last step to wait
 for, so these effects don't have the setting. They go out over the next
-cue's fade ([Effects fade in and out with the cue](show-tree.md#effects)).
+cue's fade, or at once if it has none
+([Effects fade in and out with the cue](show-tree.md#effects)).
 
-**Heads never run on.** An effect that moves heads stops at the GO. From
-wherever they are, with no jump back to the start, the heads go to the next
-cue's position:
-
-- on that position's own fade, delay and curve if it has them
-  ([Fade curves and delays](show-tree.md#fade-curves-and-delays)), or else on
-  the cue's fade;
-- right away, once the light is dark, when
-  [Move in Black](show-tree.md#move-in-black) applies. A light that a wave is
-  still finishing on isn't dark yet, so its head waits.
-
-If the next cue has no position for those heads, they stop where they are.
+**Heads never run on.** An effect that moves heads never outlasts its cue.
+From wherever they are, with no jump, the heads go to the next cue's
+position on the cue's fade.
 
 ### Make a layer
 

@@ -93,7 +93,9 @@ The sparkle runs as long as the cue plays (**Runs: Loop**, on the **Timing** tab
 - **An effect with no end** (a sparkle, a chase, fire) fades out.
 - **An effect that moves heads** stops, and the heads go to the next cue's position.
 
-The effect's **Timing** tab has the switch for a wave: **‹Setting›**.
+The wave's **Timing** tab has the choice: **On the next GO: Finish the wave** or **Start over**.
+
+![The same two cues set each way: the first wave finishes, or is cut off at the GO](../../images/lesson-2-4/early-go-waves.png)
 
 **Stuck?** The search finds nothing: clear the box first. Nothing twinkles
 in the designer: **Try on** has no lights picked. No *Its own colour*: use

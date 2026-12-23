@@ -144,8 +144,8 @@ changes the rig. See
 [Free string (anchors)](https://github.com/sandinak/qlcconsole/blob/main/docs/features/lighting-studio.md#free-string-anchors).
 
 GO comes early (handout): the same Breathe in two cues, the second called
-before the first wave is over, once with **‹Setting›** on **‹Finish›** and
-once on **‹Start Over›**. The point to draw out: the operator follows the
+before the first wave is over, once with **On the next GO** on **Finish the
+wave** and once on **Start over**. The point to draw out: the operator follows the
 performers, so the light has to look right when the call is early. Six
 seconds is slow on purpose; a shorter Length is hard to interrupt. If a
 group sees no difference, they pressed GO after the wave had ended. See

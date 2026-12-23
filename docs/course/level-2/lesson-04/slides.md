@@ -63,6 +63,7 @@ teacher says. It can be turned into a deck as it is.*
 - A wave finishes while the next cue starts.
 - A sparkle, a chase or fire fades out.
 - Moving heads go to the next cue's position.
+- Picture: `early-go-waves.png`.
 - *Ask:* "Why shouldn't the next cue wait for the wave?"
 
 ## 10. Your turn
