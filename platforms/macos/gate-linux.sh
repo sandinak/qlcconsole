@@ -136,6 +136,14 @@ lx_address() { # <ssh column>
     HOST=${1#ec2:}; HOST="${HOST%%:*}@${LX_EC2#running }"
 }
 
+# A started instance answers ssh before it has finished booting (and its sshd
+# can restart once more on the way up), so a copy made then fails: an ec2:
+# host is used only once its boot is done (systemd running or degraded;
+# GATE_EC2_READY replaces the check). Until then it counts as up and the
+# gate waits for it like a busy host.
+LX_READY="${GATE_EC2_READY:-command -v systemctl >/dev/null || exit 0; s=\$(timeout 60 systemctl is-system-running --wait 2>/dev/null); case \$s in running|degraded) exit 0 ;; esac; exit 1}"
+lx_ec2_ready() { ssh "${SSHOPT[@]}" "$HOST" "$LX_READY" >/dev/null 2>&1; }
+
 # One pass over the hosts, first to last. A stopped ec2: host is passed over,
 # and started only when no other host was free (a free one is never held up by
 # a cold start, and an instance is not paid for while another host is idle);
@@ -155,6 +163,10 @@ lx_try_all() { # <id> <sha> [dry]
                 pending|stopping|running) LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: $LX_EC2" ;;
                 *) LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: ${LX_EC2#unknown }" ;;
             esac
+            continue
+        fi
+        if [ -z "$dry" ] && [ -n "$LX_EC2" ] && ! lx_ec2_ready; then
+            LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: still booting"
             continue
         fi
         if [ -n "$dry" ]; then
@@ -365,6 +377,15 @@ FAKE
     echo "unknown the AWS login expired: run 'aws login' on this Mac" > "$T/ec2state"
     lx_try_all id6 sha6 >/dev/null
     check "login expired: said, and not counted as up" [ "$LX_UP" = 1 -a "${LX_HELD#*aws login}" != "$LX_HELD" ]
+    echo "running fb" > "$T/ec2state"; : > "$T/ec2calls"
+    LX_READY=false; lx_try_all id7 sha7 >/dev/null; rc=$?
+    check "running but still booting: waited for, as up" [ "$rc" = 1 -a "$LX_UP" = 2 -a "${LX_HELD#*cloud: still booting}" != "$LX_HELD" ]
+    check "...and not started again" bash -c "! grep -q start '$T/ec2calls'"
+    out=$(lx_try_all x y dry; echo "$?$NAME")
+    check "...a dry run does not wait for the boot" [ "$out" = 0cloud ]
+    LX_READY=true; lx_try_all id7 sha7 >/dev/null; rc=$?
+    check "booted: it is used" [ "$rc" = 0 -a "$NAME" = cloud ]
+    unlock "$T/hb"
     unlock "$T/ha"
     kill $p2 $p3 $sleeper 2>/dev/null; wait 2>/dev/null
     rm -rf "${T:?}"
@@ -492,7 +513,16 @@ say "${SHA:0:12} on $NAME ($HOST), ~/gates/$ID"
 on <<EOF || fail 99 "the Linux host $HOST is unreachable (ALLOW_SKIP=1 to gate without it)"
 mkdir -p "\$HOME/gates/$ID" && touch "\$HOME/gates/$ID.running"
 EOF
-git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\"" \
+# The copy is tried three times: one ssh drop (a host's network blip) should
+# not cost the run.
+copied=0
+for try in 1 2 3; do
+    if git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "$HOST" "tar -xz -C \"\$HOME/gates/$ID\""; then
+        copied=1; break
+    fi
+    [ "$try" = 3 ] || { say "copy to $NAME failed (try $try of 3), trying again in 15s"; sleep 15; }
+done
+[ "$copied" = 1 ] \
     || { on <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy to the Linux host failed"; }
 
 # A partial run (not a gate): QLC_TEST_ONLY="ui/test/a ui/test/b" tests just

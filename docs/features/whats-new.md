@@ -10,6 +10,8 @@ A fix release: update before your next show.
 
 - **The Rig Overview no longer uses more and more memory, or crashes,** on a
   show with WLED props.
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later they could move the wrong light, or none.
 - **Fixture groups:** a new group never takes a deleted group's number, and a
   light that joins or leaves a group is right in every cue at once.
 - **Space in the Run tab's Cue # box is no longer a GO.** See

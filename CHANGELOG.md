@@ -16,8 +16,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 0.6.1 is a fix release for shows in use. If you only read one line: with the
 Rig Overview open, 0.6.0 could use more and more memory and could crash on a
-show with WLED props, and three fixture group bugs could change what a cue
-lights. Update before your next show.
+show with WLED props, three fixture group bugs could change what a cue
+lights, and Refine and Quick Focus could move the wrong light when the one
+you picked was past universe 1. Update before your next show.
 
 Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
 fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
@@ -49,6 +50,11 @@ from being used again.
 
 ### Fixed
 
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later, the light you picked stayed where its cue had it, and a light on
+  another universe could move instead. Venue Focus, the flash that shows which
+  light you picked, and the look a stopped timeline show holds had the same
+  fault. Cues, and lights on universe 1, were never affected.
 - **The Rig Overview no longer uses more and more memory, or crashes, on a
   show with WLED props** such as staffs, wands and fountain rings. In a real
   show it grew by about 10 MB a minute until the window was closed.
