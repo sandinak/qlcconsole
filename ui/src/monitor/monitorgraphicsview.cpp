@@ -7478,6 +7478,49 @@ void MonitorGraphicsView::stackTargetReadouts()
         p.ti->setReadoutStackOffset(r.top() - p.rect.top());
         placed << r;
     }
+    stackTargetNames();
+}
+
+void MonitorGraphicsView::stackTargetNames()
+{
+    /* A line target centred on a person's mark had the two names printed on
+       each other. Names of targets at one spot go one over the other: up, as
+       the readouts are under the mark. Only at one spot -- a choir's names,
+       each beside its own singer, are left where they are. */
+    struct Name { TargetItem *ti; QPointF at; };
+    QList<Name> names;
+    foreach (TargetItem *ti, m_targetItems)
+    {
+        if (ti == nullptr)
+            continue;
+        ti->setNameOffset(QPointF());
+        const QGraphicsItem *label = ti->labelItem();
+        if (ti->isVisible() && label != nullptr && label->isVisible() && !ti->labelText().isEmpty())
+            names << Name{ ti, ti->scenePos() };
+    }
+    std::sort(names.begin(), names.end(), [](const Name &a, const Name &b) {
+        return a.ti->targetId() < b.ti->targetId();
+    });
+    // Up on screen, in the scene, however the plan is turned.
+    const QTransform screen = viewportTransform();
+    const QTransform back = screen.inverted();
+    auto box = [&screen](const TargetItem *ti) {
+        return screen.map(ti->labelItem()->mapToScene(ti->labelItem()->boundingRect())).boundingRect();
+    };
+    for (int i = 0; i < names.size(); ++i)
+    {
+        const QRectF home = box(names.at(i).ti);
+        QRectF r = home;
+        for (int j = 0; j < i; ++j)
+            if (QLineF(names.at(i).at, names.at(j).at).length() < TargetItem::oneSpot())
+            {
+                const QRectF other = box(names.at(j).ti);
+                if (r.intersects(other))
+                    r.moveBottom(other.top());
+            }
+        if (r.top() != home.top())
+            names.at(i).ti->setNameOffset(back.map(r.center()) - back.map(home.center()));
+    }
 }
 
 void MonitorGraphicsView::slotTargetMoved(TargetItem *item)

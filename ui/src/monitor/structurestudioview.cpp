@@ -2820,7 +2820,27 @@ QList<QPair<QString, QRectF> > StructureStudioView::targetReadouts(const QFont &
         const QString text = props->stagePositionText(at);
         QRectF r(0, 0, fm.horizontalAdvance(text) + 6.0, fm.height() + 2.0);
         r.moveCenter(w2s(at) + QPointF(0, fm.height()));     // just in front of the feet
-        out << qMakePair(text, r);
+        /* Two at one spot read the same: once is enough. Near one another,
+           the later goes under the one it would cover, as on the plot. */
+        bool said = false;
+        for (bool moved = true; moved && !said; )
+        {
+            moved = false;
+            for (const QPair<QString, QRectF> &other : std::as_const(out))
+            {
+                if (!r.intersects(other.second))
+                    continue;
+                if (other.first == text)
+                {
+                    said = true;
+                    break;
+                }
+                r.moveTop(other.second.bottom() + 1.0);
+                moved = true;
+            }
+        }
+        if (!said)
+            out << qMakePair(text, r);
     }
     return out;
 }

@@ -34510,6 +34510,83 @@ void Monitor_Test::targetReadoutsStackAndALineShowsItsWhenSelected()
     delete doc;
 }
 
+/* Lesson 3.9: a line target centred on a person's mark had the two names
+   printed on each other, on the plot; the Rig Overview's readouts too. */
+void Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setTargetPositionsVisible(true);
+    auto add = [props](const char *name, const QVector3D &at, bool line) {
+        StageTarget *t = props->addStageTarget();
+        t->setName(QString::fromLatin1(name));
+        t->setPosition(at);
+        if (line)
+        {
+            t->setLinePoints({ QVector3D(-2, 0, 0), QVector3D(2, 0, 0) });
+            t->makeLine();
+        }
+        else
+            t->setKind(StageTarget::Kind::Person);
+        return t;
+    };
+    StageTarget *person = add("Center", QVector3D(6.0f, 4.0f, 0.0f), false);
+    StageTarget *line = add("Riser Line", QVector3D(6.0f, 4.0f, 0.0f), true);
+    StageTarget *third = add("Announcer", QVector3D(6.02f, 4.0f, 0.0f), false);
+    StageTarget *away = add("Soloist", QVector3D(6.0f, 7.0f, 0.0f), false);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(12, 8));
+    view.updateTargets();
+    auto box = [&view](StageTarget *t) {
+        const QGraphicsItem *label = view.m_targetItems.value(t->id())->labelItem();
+        return view.mapFromScene(label->mapToScene(label->boundingRect())).boundingRect();
+    };
+    auto apart = [&](const char *when) {
+        const QList<StageTarget *> all = { person, line, third };
+        for (int i = 0; i < all.size(); ++i)
+            for (int j = 0; j < i; ++j)
+            {
+                const QRect both = box(all.at(i)).intersected(box(all.at(j)));
+                QVERIFY2(both.height() <= 2,        // whole pixels: edges may share one
+                         qPrintable(QString("%1: \"%2\" on \"%3\" by %4 px").arg(when, all.at(i)->name(),
+                                                                                all.at(j)->name()).arg(both.height())));
+            }
+    };
+    apart("as opened");
+    QCOMPARE(view.m_targetItems.value(person->id())->nameOffset(), QPointF());
+    QCOMPARE(view.m_targetItems.value(away->id())->nameOffset(), QPointF());
+    view.scale(0.5, 0.5);
+    emit view.rulersChanged();
+    apart("zoomed out");
+    view.scale(2.0, 2.0);
+    view.setViewRotation(1);
+    apart("plan turned");
+    view.setViewRotation(0);
+    // Moved apart: each name back beside its own mark.
+    line->setPosition(QVector3D(9.0f, 2.0f, 0.0f));
+    third->setPosition(QVector3D(3.0f, 2.0f, 0.0f));
+    view.updateTargets();
+    QCOMPARE(view.m_targetItems.value(line->id())->nameOffset(), QPointF());
+    QCOMPARE(view.m_targetItems.value(third->id())->nameOffset(), QPointF());
+
+    // The Rig Overview: one readout for one spot, and near ones clear of each other.
+    line->setPosition(person->position());
+    third->setPosition(person->position() + QVector3D(0.0f, 0.15f, 0.0f));
+    StructureStudioView rig(doc, StructureStudioView::StageKind, 0);
+    rig.resize(900, 600);
+    rig.setPlane(StructureStudioView::Angled);
+    const QList<QPair<QString, QRectF> > readouts = rig.targetReadouts(rig.font());
+    QCOMPARE(readouts.size(), 3);
+    for (int i = 0; i < readouts.size(); ++i)
+        for (int j = 0; j < i; ++j)
+            QVERIFY2(!readouts.at(i).second.intersects(readouts.at(j).second),
+                     qPrintable(readouts.at(i).first + " on " + readouts.at(j).first));
+}
+
 void Monitor_Test::theLayersTreeSelectsEveryRowOnThePlot()
 {
     Doc *doc = new Doc(this);
