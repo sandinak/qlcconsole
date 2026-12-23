@@ -1,0 +1,1102 @@
+diff --git a/docs/features/effects.md b/docs/features/effects.md
+index f9259271..9bb08895 100644
+--- a/docs/features/effects.md
++++ b/docs/features/effects.md
+@@ -185,13 +185,16 @@ then holds its floor or releases. Looping, the spread stays an offset in
+ the wave. Setting Runs
+ while it plays starts the run again, so you see the change at once.
+ 
+-A **Toggle** button on a hit that carries a Once or N times effect plays
+-it again when you press after it has finished: the hit stays on, and it
+-breathes again. A press while it is still playing turns the hit off, as
+-for any Toggle. So to turn such a hit off after its breath has ended,
+-press once to start the next breath and press again during it (or use a
+-Stop all button). **Flash** breathes on every press as before, and a hit
+-with no one-shot is on and off as ever.
++**A hit that carries a Once or N times effect lets go by itself** when the
++run is over (all of them, if it has several), in Design and Operate,
++whatever fired it: a console key, a button, the pad. The cue is back, and
++the next press plays the hit again. At the end makes no difference there:
++the effect keeps its last frame until the hit is off. A press on a
++**Toggle** while it is still playing turns the hit off, as for any Toggle.
++A Loop hit, or one with no effect, is on and off as ever. A hit you pick in
++the Show Tree to work on stays shown when its run is over. A button or key
++on a look or a collection that is no hit stays on after the run, and the
++next press plays it again.
+ 
+ Each new start of what carries the effect plays a Once or N times effect
+ again from its start. That includes a cue's **GO** (also the next cue
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index d15849a3..7fc5b68a 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -2994,12 +2994,12 @@ called them looks; they open as they were.)
+   with the show, undo like any edit, and come along when a cue is pasted
+   into Hits. A hit played as a step of something else (a chaser, a
+   timeline) takes that step's fades instead.
+-- **A one-shot in a Toggle hit.** A Toggle button on a hit with a Once or
+-  N times effect (a 5.5 s Breathe): when every such effect has finished,
+-  the next press plays them again and the hit stays on; a press while one
+-  is still playing turns the hit off. To end the hit after its breath has
+-  finished, press again during the next breath. Flash and hits without a
+-  one-shot are unchanged (see [Effects](effects.md)).
++- **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
++  Breathe) lets go by itself when every such effect has finished, in
++  Design and Operate, and the cue is back: the next press plays it again,
++  from a button, a console key (Start only, Toggle or Momentary) or the
++  pad. A press on a Toggle while it is still playing turns it off (see
++  [Effects](effects.md)).
+ - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
+   each hit **armed right now**, the narrowest place first: the live
+   cue's hits, then the list's, the production's, and hits for
+@@ -3122,7 +3122,8 @@ called them looks; they open as they were.)
+   - What wins over an override: Highlight, a fixture flash, Focus mode,
+     parked channels, a VC Flash button with its Override, the Simple
+     Desk, the Grand Master and Blackout. An effect in the override hit
+-    plays as effects do; the override is its layers' values. A function
++    plays over the hit's own colours and levels, and wins with them: a red
++    Breathe breathes in red. A function
+     the hit plays as it is (an adopted chaser, an EFX) plays above the
+     show but mixes as before. A live override also wins over the Design
+     preview of a cue. *Decided (can change).*
+diff --git a/docs/project/TODO.md b/docs/project/TODO.md
+index 0e69c15f..155528c2 100644
+--- a/docs/project/TODO.md
++++ b/docs/project/TODO.md
+@@ -874,8 +874,6 @@ feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
+   16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
+ - Free-fly still beats against the effect runner's own 20 ms timer (JS
+   ticks on the main thread), as every effect does.
+-- An effect inside an override hit is still under the hit's own
+-  (HitOverride) faders.
+ - A line-of-sight "lost" state in the follow indicators.
+ 
+ ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done
+diff --git a/engine/src/effectinstance.cpp b/engine/src/effectinstance.cpp
+index f1652fa0..f9bc569c 100644
+--- a/engine/src/effectinstance.cpp
++++ b/engine/src/effectinstance.cpp
+@@ -635,9 +635,10 @@ void EffectInstance::runTick()
+             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
+         {
+             m_oneShotDone = true;
+-            if (runs.release)
++            const bool letGo = runs.release && !m_endsItsHit;
++            if (letGo)
+                 writes.clear();
+-            endDeviceRun(device, runs.release);
++            endDeviceRun(device, letGo);
+         }
+     }
+ 
+diff --git a/engine/src/effectinstance.h b/engine/src/effectinstance.h
+index a71289dd..c5dba187 100644
+--- a/engine/src/effectinstance.h
++++ b/engine/src/effectinstance.h
+@@ -84,6 +84,8 @@ public:
+         bool    showOnly = false; // on a Show-only fixture (set by the runner)
+         int     gateSet = -1;    // the runner's gates of the scenes it plays for
+         quint32 stamp = 0;       // Show only: the latest stamp of those that are the show
++        int     over = 0;        // > 0: it plays for an override hit, over that hit's own
++                                 // values: the runner's place for it (overHit())
+     };
+ 
+     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
+@@ -124,6 +126,15 @@ public:
+     bool endsByRuns() const;
+     /** ...and has: it holds its last frame. Main thread. */
+     bool runDone() const { return m_oneShotDone; }
++    /** It plays for hits only, and a hit lets go once its runs are over
++     *  (PadRun::letGoFinishedOneShots()): Release keeps the last frame until
++     *  then. Letting go here showed the hit's own look, at full, for the
++     *  moment the hit took to stop. Main thread. */
++    void setEndsItsHit(bool ends) { m_endsItsHit = ends; }
++    /** The override hit it plays for: the runner's place for it, 0 for none
++     *  (EffectScriptRunner::placeOverHits()). Main thread. */
++    int overHit() const { return m_overHit; }
++    void setOverHit(int place) { m_overHit = place; }
+     /** Every scene it plays: the one it is bound to first. */
+     QList<quint32> sceneIds() const { return QList<quint32>() << m_sceneId << m_alsoScenes; }
+     /** The scenes the last tick played: their fixtures have had a frame of
+@@ -648,6 +659,8 @@ private:
+     QList<DmxWrite>  m_lastResults;
+     bool             m_lastFrameEmpty = false; //!< last tick drove nothing (idle hint)
+     bool             m_oneShotDone = false;     //!< it has run as many times as it runs (EffectRuns)
++    bool             m_endsItsHit = false;      //!< setEndsItsHit()
++    int              m_overHit = 0;             //!< setOverHit()
+     bool             m_scriptRelease = false;   //!< the script's own onFinish is "release"
+     int              m_runIndex = 0;            //!< which run a repeating one-shot script is on
+     int              m_runLenMs = 0;            //!< this tick's run length (resolvedDurationMs())
+diff --git a/engine/src/effectscriptrunner.cpp b/engine/src/effectscriptrunner.cpp
+index 299b6e59..20e38181 100644
+--- a/engine/src/effectscriptrunner.cpp
++++ b/engine/src/effectscriptrunner.cpp
+@@ -313,6 +313,15 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
+     if (!scene)
+         return;
+ 
++    // The show's hits: a run that ends in one ends the hit (playsForHitsOnly()).
++    m_hitFunctions.clear();
++    if (const ShowTreeController *st = m_doc->showTree())
++    {
++        const QList<quint32> hits = st->allHits();
++        for (quint32 h : hits)
++            m_hitFunctions.insert(st->lookFunction(h));
++    }
++
+     QList<EffectInstance *> fresh;   // to draw at once, below
+     for (quint32 pid : scene->palettes())
+     {
+@@ -602,7 +611,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
+         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
+         for (auto it2 = m_faders.begin(); it2 != m_faders.end(); ++it2)
+         {
+-            int idx = it2.key() & ~kHeldFader;
++            int idx = it2.key() & kUniverseMask;
+             if (!it2.value().isNull() && idx >= 0 && idx < ua.size())
+                 ua.at(idx)->dismissFader(it2.value());
+         }
+@@ -736,6 +745,7 @@ void EffectScriptRunner::updateTickRate()
+ void EffectScriptRunner::slotTick()
+ {
+     updateTickRate();     // 5 Hz with nobody to see it (idleNow())
++    bool ended = false;   // a run that ends (Once, N times) ended this tick
+     // Effect scripts run in BOTH modes: live in Operate, and on the previewed
+     // scene in Edit so the operator can fly the beam (joystick) while building.
+     // The previewed scene is started via Function::start() in Design too, so it
+@@ -770,7 +780,11 @@ void EffectScriptRunner::slotTick()
+         anyTicked = true;
+         inst->setLastSpotPositions(m_lastSpotDeg);
+         inst->setDataChannels(m_dataChannels);
++        const bool ending = !inst->runDone() && !inst->isFadingOut() && inst->endsByRuns();
++        if (ending)
++            inst->setEndsItsHit(playsForHitsOnly(inst));
+         inst->runTick();
++        ended = ended || (ending && inst->runDone());
+ 
+         // Capture the pan/tilt the script just produced so a later scene (whose
+         // followspot uses followMode = "lastPosition") can resume from where the
+@@ -835,13 +849,78 @@ void EffectScriptRunner::slotTick()
+         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
+         for (auto it2 = m_faders.begin(); it2 != m_faders.end(); ++it2)
+         {
+-            int idx = it2.key() & ~kHeldFader;
++            int idx = it2.key() & kUniverseMask;
+             if (!it2.value().isNull() && idx >= 0 && idx < ua.size())
+                 ua.at(idx)->dismissFader(it2.value());
+         }
+         m_doc->inputOutputMap()->releaseUniverses(false);
+         m_faders.clear();
+     }
++
++    // Last: a hit may let go on it.
++    if (ended)
++        emit runsEnded();
++}
++
++bool EffectScriptRunner::playsForHitsOnly(const EffectInstance *inst) const
++{
++    if (m_hitFunctions.isEmpty())
++        return false;
++    bool any = false;
++    const QList<quint32> scenes = inst->sceneIds();
++    for (quint32 sid : scenes)
++    {
++        const Function *f = m_doc->function(sid);
++        if (f == nullptr)
++            continue;
++        const QList<FunctionParent> sources = f->sources();
++        for (const FunctionParent &p : sources)
++        {
++            if (p.type() != FunctionParent::Function || !m_hitFunctions.contains(p.id()))
++                return false;
++            any = true;
++        }
++    }
++    return any;
++}
++
++void EffectScriptRunner::placeOverHits()
++{
++    QSet<quint32> on;
++    for (EffectInstance *inst : std::as_const(m_instances))
++    {
++        bool running = false;
++        int place = 0;
++        const QList<quint32> scenes = inst->sceneIds();
++        for (quint32 sid : scenes)
++        {
++            const Function *f = m_doc->function(sid);
++            if (f == nullptr || !f->isRunning())
++                continue;
++            running = true;
++            if (f->fadePriority() != int(Universe::HitOverride))
++                continue;
++            // The hit that plays it: all of a hit's effects share a place.
++            quint32 hit = sid;
++            const QList<FunctionParent> sources = f->sources();
++            for (const FunctionParent &p : sources)
++                if (p.type() == FunctionParent::Function)
++                    hit = p.id();
++            if (!m_overPlaces.contains(hit))
++            {
++                m_overPlace = m_overPlace % kOverPlaces + 1;
++                m_overPlaces.insert(hit, m_overPlace);
++            }
++            on.insert(hit);
++            place = qMax(place, m_overPlaces.value(hit));
++        }
++        // All its scenes stopped, or it is fading out: it goes from where it is.
++        if (running && !inst->isFadingOut())
++            inst->setOverHit(place);
++    }
++    // Let go of: fired again, it goes on top, as its values do.
++    for (auto it = m_overPlaces.begin(); it != m_overPlaces.end();)
++        it = on.contains(it.key()) ? std::next(it) : m_overPlaces.erase(it);
+ }
+ 
+ EffectInstance *EffectScriptRunner::instanceForPalette(quint32 paletteId) const
+@@ -1024,6 +1103,7 @@ void EffectScriptRunner::publishWrites()
+             }
+     {
+         QMutexLocker locker(&m_instanceMutex);
++        placeOverHits();
+         for (const EffectInstance *inst : m_instances)
+         {
+             if (!m_offStage.isEmpty())
+@@ -1037,6 +1117,9 @@ void EffectScriptRunner::publishWrites()
+             }
+             const int from = int(combined.size());
+             combined += inst->dmxWrites();
++            if (inst->overHit() > 0)
++                for (int i = from; i < int(combined.size()); ++i)
++                    combined[i].over = inst->overHit();
+             if (anyShowOnly)
+             {
+                 int set = -1;
+@@ -1332,19 +1415,65 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
+         }
+     }
+ 
++    /* An override hit's effects play over that hit's own values, on faders
++       of their own at its priority: on the effects' usual ones the hit's
++       static colour covered its own Breathe. Composed apart, a hit at a
++       time; one fired later goes above, as its values do. */
++    QMap<int, QList<EffectInstance::DmxWrite> > apart;      // key bits -> writes
++    const auto takeOver = [&apart](QList<EffectInstance::DmxWrite> &from, int bits) {
++        const auto isOver = [](const EffectInstance::DmxWrite &w) { return w.over > 0; };
++        if (std::none_of(from.cbegin(), from.cend(), isOver))
++            return;
++        for (const EffectInstance::DmxWrite &w : std::as_const(from))
++            if (w.over > 0)
++                apart[(w.over << kOverShift) | bits].append(w);
++        from.removeIf(isOver);
++    };
++    takeOver(writes, 0);
++    takeOver(held, kHeldFader);
++
+     writes = composeWrites(writes);
+-    const int heldFrom = int(writes.size());
++    QList<QPair<int, int> > parts;                          // up to here -> key bits
++    parts << qMakePair(int(writes.size()), 0);
+     if (held.isEmpty() == false)
++    {
+         writes += composeWrites(held);
++        parts << qMakePair(int(writes.size()), kHeldFader);
++    }
++    for (auto it = apart.constBegin(); it != apart.constEnd(); ++it)
++    {
++        writes += composeWrites(it.value());
++        parts << qMakePair(int(writes.size()), it.key());
++    }
++
++    // An override hit let go of: its effects' faders go with it.
++    for (auto it = m_faders.begin(); it != m_faders.end();)
++    {
++        const int bits = it.key() & ~kUniverseMask;
++        if ((bits >> kOverShift) == 0 || apart.contains(bits))
++        {
++            ++it;
++            continue;
++        }
++        const int u = it.key() & kUniverseMask;
++        if (!it.value().isNull() && u < universes.size() && universes.at(u) != nullptr)
++            universes.at(u)->dismissFader(it.value());
++        next.remove(it.key());
++        it = m_faders.erase(it);
++    }
++
++    int part = 0;
+     for (int i = 0; i < int(writes.size()); ++i)
+     {
++        while (i >= parts.at(part).first)
++            ++part;
+         const EffectInstance::DmxWrite &w = writes.at(i);
+         if (w.universeId < 0 || w.universeId >= universes.size())
+             continue;
+         Universe *uni = universes.at(w.universeId);
+         if (!uni)
+             continue;
+-        const int key = w.universeId | (i >= heldFrom ? kHeldFader : 0);
++        const int key = w.universeId | parts.at(part).second;
+ 
+         // Get or create a GenericFader for this universe. Using a fader
+         // instead of uni->write() ensures that processFaders() writes our
+@@ -1366,7 +1495,9 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
+             // On top of the Override faders too: a Show Tree preview's
+             // scenes are Override, and one started after this fader was
+             // made used to cover its effects (Universe::requestTopFader()).
+-            fader = uni->requestTopFader(Universe::Override);
++            // An override hit's: over that hit, under one fired later.
++            fader = (key >> kOverShift) > 0 ? uni->requestFader(Universe::HitOverride)
++                                            : uni->requestTopFader(Universe::Override);
+             fader->setName(QStringLiteral("EffectScript"));
+             fader->setDoc(m_doc);        // unpatched fixtures: shown, not sent
+             // Show only: the writes are sorted by their scenes' gates above
+diff --git a/engine/src/effectscriptrunner.h b/engine/src/effectscriptrunner.h
+index e7e292a5..2a37d459 100644
+--- a/engine/src/effectscriptrunner.h
++++ b/engine/src/effectscriptrunner.h
+@@ -212,6 +212,8 @@ private slots:
+     void slotPrepareQuit();
+ 
+ signals:
++    /** A run that ends (Once, N times) ended this tick, its last frame out. */
++    void runsEnded();
+     /** failures() changed. */
+     void failuresChanged();
+     /** Effect @p paletteId's engine started (or came back from releasing). */
+@@ -356,6 +358,24 @@ private:
+     QHash<int, QSharedPointer<GenericFader>> m_faders; // key = universe index (| kHeldFader)
+     /** m_faders' key bit for a universe's held fader (Show only) */
+     static constexpr int kHeldFader = 0x10000;
++    /** The key's bits for the universe itself */
++    static constexpr int kUniverseMask = 0xFFFF;
++    /** The key's bits from here up: the override hit's place (DmxWrite::over),
++     *  whose effects have faders of their own over the hit's values */
++    static constexpr int kOverShift = 17;
++    /** Places before they start again from 1 (what the key has room for) */
++    static constexpr int kOverPlaces = 0x3FFF;
++
++    /** Give each effect played by an override hit (Universe::HitOverride) that
++     *  hit's place, a later one for each hit fired. Main thread, under
++     *  m_instanceMutex. */
++    void placeOverHits();
++    QHash<quint32, int> m_overPlaces;       ///< override hits on (function id) -> place
++    int m_overPlace = 0;                    ///< the last place given
++
++    /** Every scene @p inst plays is started by the show's hits and nothing else. */
++    bool playsForHitsOnly(const EffectInstance *inst) const;
++    QSet<quint32> m_hitFunctions;           ///< the hits' functions, as of the last effect started
+ 
+     /** Last followspot beam position (pan/tilt degrees) per fixture, captured
+      *  from the most recent Operate-mode tick.  Persists across scene
+diff --git a/engine/src/function.h b/engine/src/function.h
+index 2c8e2512..9db40b0b 100644
+--- a/engine/src/function.h
++++ b/engine/src/function.h
+@@ -1174,7 +1174,7 @@ public:
+ 
+ private:
+     Universe::BlendMode m_blendMode;
+-    int m_fadePriority;
++    std::atomic<int> m_fadePriority;    ///< set on the timer thread, read on the main one too
+     int m_speedMaster;
+     int m_inheritedSpeedMaster;
+ };
+diff --git a/engine/src/padrun.cpp b/engine/src/padrun.cpp
+index 0dbf1474..ab9a0160 100644
+--- a/engine/src/padrun.cpp
++++ b/engine/src/padrun.cpp
+@@ -967,8 +967,14 @@ void PadRun::letGoFinishedOneShots()
+ {
+     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+     EffectScriptRunner *esr = m_doc != nullptr ? m_doc->effectScriptRunner() : nullptr;
+-    if (st == nullptr || esr == nullptr || m_doc->mode() != Doc::Operate)
++    if (st == nullptr || esr == nullptr)
+         return;
++    /* At a run's end too, not a blink later: what is under the hit comes
++       straight back. (Here: the Doc makes the runner after this.) */
++    connect(esr, &EffectScriptRunner::runsEnded, this, &PadRun::letGoFinishedOneShots, Qt::UniqueConnection);
++    /* In Design too: a hit fired there from its key stayed on after its run,
++       its button lit, and the next press did nothing. The hit picked in the
++       tree is no part of this: a preview plays the hit's looks, not the hit. */
+     bool any = false;
+     for (quint32 h : allHits())
+     {
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index 4f539012..04074108 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -482,7 +482,8 @@ public:
+                      below wrote this frame to the hit's value over its
+                      fade in, and back to what they write then over its
+                      fade out -- intensity pulled down as well as up, the
+-                     last fired on top.
++                     last fired on top. The hit's own effects have faders
++                     here too, over its values (EffectScriptRunner).
+          Highlight   the highlighted fixtures (HighlightEffect), Override:
+                      their highlight look over anything running. The Grand
+                      Master and Blackout still apply.
+diff --git a/engine/test/CMakeLists.txt b/engine/test/CMakeLists.txt
+index e24205dc..7a394bbd 100644
+--- a/engine/test/CMakeLists.txt
++++ b/engine/test/CMakeLists.txt
+@@ -66,6 +66,7 @@ add_subdirectory(genericfader)
+ add_subdirectory(grandmaster)
+ add_subdirectory(hazardarming)
+ add_subdirectory(groupmasters)
++add_subdirectory(hitruns)
+ add_subdirectory(hotpath)
+ add_subdirectory(inputoutputmap)
+ add_subdirectory(patchundo)
+diff --git a/engine/test/hitruns/CMakeLists.txt b/engine/test/hitruns/CMakeLists.txt
+new file mode 100644
+index 00000000..cb67810b
+--- /dev/null
++++ b/engine/test/hitruns/CMakeLists.txt
+@@ -0,0 +1,21 @@
++add_executable(hitruns_test WIN32
++    hitruns_test.cpp hitruns_test.h
++)
++target_include_directories(hitruns_test PRIVATE
++    ../../../plugins/interfaces
++    ../../src
++)
++
++# This test drives std::thread directly. glibc 2.34+ folded libpthread into
++# libc, so it links implicitly on Ubuntu 22.04 (what CI builds on) -- but on
++# older distributions (Debian 11 / glibc 2.31) the link fails with
++# "DSO missing from command line". Ask for it explicitly.
++find_package(Threads REQUIRED)
++
++target_link_libraries(hitruns_test PRIVATE
++    Threads::Threads
++    Qt6::Core
++    Qt6::Gui
++    Qt6::Test
++    qlcplusengine
++)
+diff --git a/engine/test/hitruns/hitruns_test.cpp b/engine/test/hitruns/hitruns_test.cpp
+new file mode 100644
+index 00000000..b60c94f4
+--- /dev/null
++++ b/engine/test/hitruns/hitruns_test.cpp
+@@ -0,0 +1,421 @@
++/*
++  Q Light Controller Plus - Unit test
++  hitruns_test.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include "../common/stdprelude.h"       // every std header, before the define
++
++#include <QtTest>
++#include <QFile>
++
++#define private public
++#define protected public
++#include "mastertimer.h"
++#include "universe.h"
++#undef private
++#undef protected
++
++#include "controlmap.h"
++#include "doc.h"
++#include "effectscriptcache.h"
++#include "effectscriptrunner.h"
++#include "fixture.h"
++#include "fixturegroup.h"
++#include "function.h"
++#include "hitruns_test.h"
++#include "inputoutputmap.h"
++#include "qlcchannel.h"
++#include "qlcfixturedef.h"
++#include "qlcfixturedefcache.h"
++#include "qlcfixturemode.h"
++#include "qlcpalette.h"
++#include "scene.h"
++#include "showcontrol.h"
++#include "showtreecontroller.h"
++
++namespace
++{
++const quint32 kKey = 215;               // DROP, on his desk
++const int kCueWhite = 120;              // the cue's own look on the bars
++const int kRunMs = 400;                 // one breath
++
++const QString resources() { return QStringLiteral(QLC_TEST_RESOURCE_ROOT); }
++}
++
++void HitRuns_Test::initTestCase()
++{
++    EffectScriptCache::setSystemDirectoriesOverride(resources() + "effectscripts", resources() + "rgbscripts");
++}
++
++void HitRuns_Test::init()
++{
++    m_doc = new Doc(this);
++    QLCFixtureDef *def = new QLCFixtureDef();
++    QCOMPARE(def->loadXML(resources() + "fixtures/Oppsk/Oppsk-Wall-Washer-Light-Bar.qxf"), QFile::NoError);
++    QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
++    // RGBW with no dimmer, as the bars on his steps: the effect works on the colour.
++    QLCFixtureMode *mode = nullptr;
++    for (QLCFixtureMode *m : def->modes())
++        if (m->masterIntensityChannel() == QLCChannel::invalid()
++            && (mode == nullptr || m->channels().size() < mode->channels().size()))
++            mode = m;
++    QVERIFY(mode != nullptr);
++    FixtureGroup *g = new FixtureGroup(m_doc);
++    g->setName("Steps");
++    m_doc->addFixtureGroup(g);
++    m_group = g->id();
++    int address = 0;
++    for (int i = 0; i < 2; ++i)
++    {
++        Fixture *f = new Fixture(m_doc);
++        f->setName(QStringLiteral("Bar %1").arg(i + 1));
++        f->setFixtureDefinition(def, mode);
++        f->setUniverse(0);
++        f->setAddress(quint32(address));
++        address += int(f->channels());
++        QVERIFY(m_doc->addFixture(f));
++        g->assignFixture(f->id());
++    }
++
++    const auto colour = [this](const char *name, const QColor &rgb, const QColor &wauv) {
++        QLCPalette *p = new QLCPalette(QLCPalette::Color, m_doc);
++        p->setName(name);
++        p->setValue(QLCPalette::colorToString(rgb, wauv));
++        m_doc->addPalette(p);
++        return p;
++    };
++    QLCPalette *white = colour("White", QColor(kCueWhite, kCueWhite, kCueWhite), QColor(kCueWhite, 0, 0));
++    m_red = colour("Red", QColor(255, 0, 0), QColor(0, 0, 0));
++    m_blue = colour("Blue", QColor(0, 0, 255), QColor(0, 0, 0));
++    m_breathe = new QLCPalette(QLCPalette::Effect, m_doc);
++    m_breathe->setName("Breathe");
++    m_breathe->setScriptPath(resources() + "effectscripts/dimmer-phaser.js");
++    m_doc->addPalette(m_breathe);
++    m_breathe->setEffectParamValue("waveform", 0);
++    m_breathe->setEffectParamValue("rate", 1000.0 / kRunMs);
++    m_breathe->setEffectParamValue("minDim", 0.05);
++    m_breathe->setEffectParamValue("maxDim", 1.0);
++    m_breathe->setEffectParamValue("spread", 0);
++    m_breathe->setEffectParamValue("__runs", 1);            // Once
++    m_breathe->setEffectParamValue("__atEnd", 1);           // Release
++
++    ShowTreeController *st = m_doc->showTree();
++    m_list = st->addCueList(st->addProduction("Show"), "Main");
++    m_cue = st->addCue(m_list, -1, "Bars white");
++    ShowTree::Target t;
++    t.groups << m_group;
++    st->setLayerLook(m_cue, st->addLayer(m_cue, t), st->lookForPalette(white->id()));
++    m_hit = addHit("Hit", m_red->id(), m_breathe->id());
++
++    m_doc->inputOutputMap()->setBlackout(false);
++    m_stop = false;
++    // Off the main thread, as in the app: the effect runner deadlocks else.
++    m_timer = std::make_unique<std::thread>([this]() {
++        const Fixture *f = m_doc->fixtures().first();
++        int red = -1, white = -1;
++        for (quint32 c = 0; c < f->channels(); ++c)
++        {
++            const QLCChannel *ch = f->channel(c);
++            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::Red && red < 0)
++                red = int(f->address() + c);
++            if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && white < 0)
++                white = int(f->address() + c);
++        }
++        while (!m_stop)
++        {
++            m_doc->masterTimer()->timerTick();
++            const QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
++            for (Universe *u : unis)
++                u->processFaders();
++            const QByteArray out = unis.at(0)->preGMValues();
++            m_doc->inputOutputMap()->releaseUniverses(false);
++            {
++                QMutexLocker locker(&m_framesMutex);
++                m_frames << Level{ int(uchar(out.at(red))), int(uchar(out.at(white))) };
++            }
++            std::this_thread::sleep_for(std::chrono::milliseconds(20));
++        }
++    });
++}
++
++void HitRuns_Test::cleanup()
++{
++    if (m_timer)
++    {
++        m_doc->masterTimer()->stopAllFunctions();
++        QTest::qWait(100);
++        m_stop = true;
++        m_timer->join();
++        m_timer.reset();
++    }
++    m_doc->setMode(Doc::Design);
++    delete m_doc;
++    m_doc = nullptr;
++    m_frames.clear();
++}
++
++quint32 HitRuns_Test::addHit(const QString &name, quint32 colour, quint32 effect)
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, m_cue, name);
++    ShowTree::Target t;
++    t.groups << m_group;
++    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(colour));
++    if (effect != Function::invalidId())
++        st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(effect));
++    return hit;
++}
++
++QList<HitRuns_Test::Level> HitRuns_Test::frames()
++{
++    QMutexLocker locker(&m_framesMutex);
++    return std::exchange(m_frames, QList<Level>());
++}
++
++void HitRuns_Test::redOver(int ms, int *low, int *high)
++{
++    frames();
++    QTest::qWait(ms);
++    *low = 255;
++    *high = 0;
++    const QList<Level> all = frames();
++    for (const Level &l : all)
++    {
++        *low = qMin(*low, l.red);
++        *high = qMax(*high, l.red);
++    }
++}
++
++void HitRuns_Test::press() { m_doc->controlMap()->handleInput(0, kKey, 127); }
++void HitRuns_Test::letGo() { m_doc->controlMap()->handleInput(0, kKey, 0); }
++
++void HitRuns_Test::showCue(bool operate)
++{
++    ShowTreeController *st = m_doc->showTree();
++    if (operate)
++    {
++        m_doc->setMode(Doc::Operate);
++        ShowControl::Request go;
++        go.command = ShowControl::Go;
++        go.chaser = st->cueList(m_list)->chaser;
++        QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
++        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
++    }
++    else
++    {
++        st->pickCue(m_cue);
++        m_doc->controlMap()->setSelectedTargets({ ControlMap::cue(m_cue) });
++    }
++    // Until the cue's white is on them.
++    Level now{ -1, -1 };
++    for (int i = 0; i < 50 && now.white != kCueWhite; ++i)
++    {
++        QTest::qWait(60);
++        const QList<Level> f = frames();
++        if (!f.isEmpty())
++            now = f.last();
++    }
++    QCOMPARE(now.white, kCueWhite);
++}
++
++void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress_data()
++{
++    QTest::addColumn<bool>("operate");
++    QTest::addColumn<int>("mode");
++    QTest::addColumn<bool>("wins");
++    const QList<QPair<const char *, int> > modes = { { "Start only", ControlMap::StartOnly },
++                                                     { "Momentary", ControlMap::Momentary },
++                                                     { "Toggle", ControlMap::Toggle } };
++    // Every mode in Design; in Operate, where the key does the same, one.
++    for (const auto &m : modes)
++        for (bool wins : { false, true })
++            QTest::addRow("Design, %s%s", m.first, wins ? ", Override" : "") << false << m.second << wins;
++    for (bool wins : { false, true })
++        QTest::addRow("Operate, Start only%s", wins ? ", Override" : "") << true << int(ControlMap::StartOnly) << wins;
++}
++
++/* His DROP (2026-12-23): Start only, on a red Breathe set to run Once and
++   Release, over a cue with the bars white. In Design it played once; its
++   button stayed lit and no press played it again. With Override ticked it
++   was solid red: the hit's colour covered its own Breathe. */
++void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
++{
++    QFETCH(bool, operate);
++    QFETCH(int, mode);
++    QFETCH(bool, wins);
++    ShowTreeController *st = m_doc->showTree();
++    if (wins)
++        st->setHitsOverride({ m_hit }, true);
++    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(m_hit), ControlMap::Mode(mode) });
++    showCue(operate);
++    const Function *hit = m_doc->function(st->lookFunction(m_hit));
++    QVERIFY(hit != nullptr);
++
++    for (int time = 1; time <= 2; ++time)
++    {
++        const QByteArray which = "press " + QByteArray::number(time);
++        frames();
++        press();
++        if (mode != ControlMap::Momentary)
++            letGo();
++        QTRY_VERIFY2_WITH_TIMEOUT(hit->isRunning(), which.constData(), 1000);
++        // Its run over, it lets go by itself: the button and the key are free.
++        QTRY_VERIFY2_WITH_TIMEOUT(!hit->isRunning(), which.constData(), kRunMs * 5);
++        QTest::qWait(150);
++        letGo();
++
++        // One pulse: up from the floor to the top and down again, all red...
++        const QList<Level> f = frames();
++        int first = -1, top = -1, last = -1;
++        for (int i = 0; i < f.size(); ++i)
++        {
++            if (f.at(i).white >= 60)
++                continue;                                   // the cue, not the hit
++            if (first < 0)
++                first = i;
++            if (top < 0 || f.at(i).red > f.at(top).red)
++                top = i;
++            last = i;
++        }
++        QVERIFY2(top >= 0, which.constData());
++        const QByteArray levels = which + ": from " + QByteArray::number(f.at(first).red) + " to "
++                                  + QByteArray::number(f.at(top).red) + ", ends at " + QByteArray::number(f.at(last).red);
++        QVERIFY2(f.at(top).red > 200, levels.constData());
++        QVERIFY2(f.at(first).red < 100, levels.constData());
++        // ...with no flash of solid red as it ends.
++        QVERIFY2(f.at(last).red < 100, levels.constData());
++        // And the cue is back.
++        QCOMPARE(f.last().white, kCueWhite);
++        QCOMPARE(f.last().red, kCueWhite);
++    }
++}
++
++void HitRuns_Test::aLoopingHitStaysOn_data()
++{
++    QTest::addColumn<bool>("operate");
++    QTest::addColumn<int>("mode");
++    QTest::addColumn<bool>("wins");
++    QTest::addRow("Design, Start only") << false << int(ControlMap::StartOnly) << false;
++    QTest::addRow("Design, Momentary, Override") << false << int(ControlMap::Momentary) << true;
++    QTest::addRow("Operate, Toggle, Override") << true << int(ControlMap::Toggle) << true;
++}
++
++/* A looping hit has no end of its own: Start only leaves it on, Toggle
++   turns it off at the second press, Momentary at the release. */
++void HitRuns_Test::aLoopingHitStaysOn()
++{
++    QFETCH(bool, operate);
++    QFETCH(int, mode);
++    QFETCH(bool, wins);
++    ShowTreeController *st = m_doc->showTree();
++    m_breathe->setEffectParamValue("__runs", 0);            // Loop
++    if (wins)
++        st->setHitsOverride({ m_hit }, true);
++    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(m_hit), ControlMap::Mode(mode) });
++    showCue(operate);
++    Function *hit = m_doc->function(st->lookFunction(m_hit));
++
++    press();
++    if (mode != ControlMap::Momentary)
++        letGo();
++    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++    QTest::qWait(kRunMs * 2);
++    int low = 0, high = 0;
++    redOver(kRunMs * 2, &low, &high);
++    QVERIFY(hit->isRunning());
++    QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
++
++    if (mode != ControlMap::Momentary)
++        press();
++    letGo();
++    QTest::qWait(200);
++    QCOMPARE(hit->isRunning(), mode == ControlMap::StartOnly);
++    if (mode == ControlMap::StartOnly)
++        return;
++    redOver(200, &low, &high);
++    QCOMPARE(low, kCueWhite);
++    QCOMPARE(high, kCueWhite);
++}
++
++/* Two override hits on the same lights: the last fired wins, over the
++   first one's effect too; let go, and the first is back. */
++void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
++{
++    ShowTreeController *st = m_doc->showTree();
++    m_breathe->setEffectParamValue("__runs", 0);
++    const quint32 blue = addHit("Blue", m_blue->id(), Function::invalidId());
++    st->setHitsOverride({ m_hit, blue }, true);
++    showCue(true);
++    Function *first = m_doc->function(st->lookFunction(m_hit));
++    Function *second = m_doc->function(st->lookFunction(blue));
++    int low = 0, high = 0;
++
++    first->start(m_doc->masterTimer(), FunctionParent::controlMap());
++    QTest::qWait(300);
++    redOver(kRunMs * 2, &low, &high);
++    QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
++
++    second->start(m_doc->masterTimer(), FunctionParent::controlMap());
++    QTest::qWait(300);
++    redOver(kRunMs * 2, &low, &high);
++    QCOMPARE(high, 0);
++
++    second->stop(FunctionParent::controlMap());
++    QTest::qWait(300);
++    redOver(kRunMs * 2, &low, &high);
++    QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
++
++    first->stop(FunctionParent::controlMap());
++    QTest::qWait(300);
++    redOver(200, &low, &high);
++    QCOMPARE(low, kCueWhite);
++    QCOMPARE(high, kCueWhite);
++}
++
++/* Picked in the tree to work on, the hit stays on stage when its run is
++   over: nothing is let go of under the edit. */
++void HitRuns_Test::theHitPickedInTheTreeStaysShown()
++{
++    ShowTreeController *st = m_doc->showTree();
++    st->pickCue(m_hit);
++    QTest::qWait(kRunMs * 3);
++    int low = 0, high = 0;
++    redOver(300, &low, &high);
++    QCOMPARE(low, 255);                 // its own look, as Release gives it back
++    QCOMPARE(high, 255);
++}
++
++/* A key on a look itself (no hit) is on until it is stopped: its run over,
++   Start only plays it again, as a Virtual Console button does. */
++void HitRuns_Test::aStartOnlyKeyOnALookPlaysItsRunAgain()
++{
++    Scene *look = new Scene(m_doc);
++    look->setName("Look");
++    QVERIFY(m_doc->addFunction(look));
++    look->addFixtureGroup(m_group);
++    look->addPalette(m_red->id());
++    look->addPalette(m_breathe->id());
++    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::function(look->id()), ControlMap::StartOnly });
++    for (int time = 1; time <= 2; ++time)
++    {
++        press();
++        letGo();
++        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 0, 1000);
++        QTRY_COMPARE_WITH_TIMEOUT(m_doc->effectScriptRunner()->oneShotState(look->id()), 1, kRunMs * 5);
++        QVERIFY(look->isRunning());
++    }
++}
++
++QTEST_MAIN(HitRuns_Test)
+diff --git a/engine/test/hitruns/hitruns_test.h b/engine/test/hitruns/hitruns_test.h
+new file mode 100644
+index 00000000..6a848ca3
+--- /dev/null
++++ b/engine/test/hitruns/hitruns_test.h
+@@ -0,0 +1,71 @@
++/*
++  Q Light Controller Plus - Unit test
++  hitruns_test.h
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef HITRUNS_TEST_H
++#define HITRUNS_TEST_H
++
++#include <QObject>
++#include <QElapsedTimer>
++#include <QMutex>
++#include <atomic>
++#include <memory>
++#include <thread>
++
++class Doc;
++class QLCPalette;
++
++/** A hit whose effect runs Once: fired twice from its key it plays twice,
++ *  pulses in an override hit too, and hands the lights back to the cue. */
++class HitRuns_Test final : public QObject
++{
++    Q_OBJECT
++
++private slots:
++    void initTestCase();
++    void init();
++    void cleanup();
++
++    void aRunsOnceHitPlaysAtEveryPress_data();
++    void aRunsOnceHitPlaysAtEveryPress();
++    void aLoopingHitStaysOn_data();
++    void aLoopingHitStaysOn();
++    void aLaterOverrideHitCoversTheFirstOnesEffect();
++    void theHitPickedInTheTreeStaysShown();
++    void aStartOnlyKeyOnALookPlaysItsRunAgain();
++
++private:
++    struct Level { int red; int white; };
++    /** Every frame sent since the last call. */
++    QList<Level> frames();
++    /** Red's highest and lowest over @p ms. */
++    void redOver(int ms, int *low, int *high);
++    void press();
++    void letGo();
++    /** The cue on stage: picked in Design, run in Operate. */
++    void showCue(bool operate);
++    quint32 addHit(const QString &name, quint32 colour, quint32 effect);
++
++    Doc *m_doc = nullptr;
++    quint32 m_group = 0, m_list = 0, m_cue = 0, m_hit = 0;
++    QLCPalette *m_red = nullptr, *m_blue = nullptr, *m_breathe = nullptr;
++    std::unique_ptr<std::thread> m_timer;
++    std::atomic<bool> m_stop{false};
++    QMutex m_framesMutex;
++    QList<Level> m_frames;
++};
++
++#endif // HITRUNS_TEST_H
+diff --git a/engine/test/hitruns/test.sh b/engine/test/hitruns/test.sh
+new file mode 100755
+index 00000000..7d0d22dc
+--- /dev/null
++++ b/engine/test/hitruns/test.sh
+@@ -0,0 +1,6 @@
++#!/bin/sh
++# Never on the real screen; QLC_TEST_REAL_SCREEN=1 to watch (platforms/linux/check-test-guard.sh).
++[ "${QLC_TEST_REAL_SCREEN:-}" = 1 ] || export QT_QPA_PLATFORM=offscreen
++export LD_LIBRARY_PATH=../../src
++export DYLD_FALLBACK_LIBRARY_PATH=../../src
++./hitruns_test
+diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
+index dfbd4e5d..36a60dd2 100644
+--- a/ui/test/cuerunner/cuerunner_test.cpp
++++ b/ui/test/cuerunner/cuerunner_test.cpp
+@@ -537,6 +537,58 @@ void CueRunner_Test::theHitStripFiresInOperateOnly()
+     QCOMPARE(bs.first()->property("hitOn").toBool(), false);
+ }
+ 
++/* A hit whose effect runs Once, from its Run tab button: it goes out by
++   itself when its run is over, and the next click plays it again. */
++void CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton()
++{
++    const QList<quint32> ids = show();
++    ScopedVc vc(m_doc);
++    ShowTreeController *st = m_doc->showTree();
++    quint32 prod = 0;
++    st->cueList(ids[0], &prod);
++    const quint32 hit = st->addHit(ShowTree::HitScope::Global, prod, "Breath");
++    const quint32 layer = st->addLayer(hit, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
++    QLCPalette *breathe = new QLCPalette(QLCPalette::Effect, m_doc);
++    breathe->setName("Breathe");
++    breathe->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "effectscripts/dimmer-phaser.js");
++    m_doc->addPalette(breathe);
++    breathe->setEffectParamValue("waveform", 0);
++    breathe->setEffectParamValue("rate", 2.0);              // a 0.5 s breath
++    breathe->setEffectParamValue("minDim", 0.05);
++    breathe->setEffectParamValue("maxDim", 1.0);
++    breathe->setEffectParamValue("spread", 0);
++    breathe->setEffectParamValue("__runs", 1);              // Once
++    breathe->setEffectParamValue("__atEnd", 1);             // Release
++    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(breathe->id())));
++    CueRunner runner(m_doc, CueRunner::Full);
++    runner.resize(1200, 700);
++    runner.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&runner));
++    m_doc->setMode(Doc::Operate);
++    QCoreApplication::processEvents();
++    const QList<QToolButton *> bs = hitButtons(runner);
++    QCOMPARE(bs.count(), 1);
++    const Function *f = m_doc->function(st->lookFunction(hit));
++    QVERIFY(f != nullptr);
++    // The timer on its own thread, as in the app: an effect ends on it.
++    m_doc->inputOutputMap()->startUniverses();
++    m_doc->masterTimer()->start();
++    const auto stopTimer = qScopeGuard([this]() {
++        m_doc->masterTimer()->stopAllFunctions();
++        QTest::qWait(100);
++        m_doc->masterTimer()->stop();
++        m_doc->setMode(Doc::Design);
++    });
++    for (int time = 1; time <= 2; ++time)
++    {
++        QTest::mouseClick(bs.first(), Qt::LeftButton);
++        QTRY_VERIFY_WITH_TIMEOUT(f->isRunning(), 1000);
++        QTRY_VERIFY_WITH_TIMEOUT(bs.first()->property("hitOn").toBool(), 1000);
++        QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 5000);
++        QTRY_VERIFY_WITH_TIMEOUT(!bs.first()->property("hitOn").toBool(), 1000);
++    }
++}
++
+ void CueRunner_Test::theHitStripStaysNarrowAndOffTheKeyboard()
+ {
+     const QList<quint32> ids = show();
+diff --git a/ui/test/cuerunner/cuerunner_test.h b/ui/test/cuerunner/cuerunner_test.h
+index 5d4d9733..b52dfd22 100644
+--- a/ui/test/cuerunner/cuerunner_test.h
++++ b/ui/test/cuerunner/cuerunner_test.h
+@@ -47,6 +47,7 @@ private slots:
+     void theHitStripShowsTheArmedHitsNarrowestFirst();
+     void aHitArmedByAGoLeavesTheShowUnmodified();
+     void theHitStripFiresInOperateOnly();
++    void aRunsOnceHitPlaysAgainFromItsButton();
+     void theHitStripStaysNarrowAndOffTheKeyboard();
+     void aFlashHitPlaysWhilePressedAndLetsGo();
+     void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 9e78e58a..f546c6df 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -21,2 +21,4 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ### Fixed
++- **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
++- **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+ - **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index aa413b3b..a3f1c766 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3212 +3212,2 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Finding a light moves no machinery | Highlight, the programmer's Flash and Locate send nothing to a fixture that behaves as Machinery, One-shot or Switch, in Design and Operate; Locate says why | **OutputRules_Test::aHighlightOrAFlashMovesNoMachinery** (engine/test/outputrules), **Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe** (ui/test/monitor) | none | covered | high | |
++| Mnew | A Runs Once hit plays at every press | Fired from its key (Start only, Momentary, Toggle), in Design and Operate, plain and Override, over a cue with the lights white: one pulse, no flash of the hit's own colour at its end, the cue back, the hit off; again at the next press. A looping one stays on until it is let go. Override: the hit's effect plays over the hit's colour, and an override hit fired later covers both. The hit picked in the tree stays shown. A key on a look that is no hit plays its run again. The Run tab's button, pressed twice, plays it twice | **HitRuns_Test** (engine/test/hitruns, new), **CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton** (ui/test/cuerunner, new) | none | covered | high | Not seen on a real X-Touch |
+diff --git a/engine/src/controlmap.cpp b/engine/src/controlmap.cpp
+index d789781b..4d96a51b 100644
+--- a/engine/src/controlmap.cpp
++++ b/engine/src/controlmap.cpp
+@@ -2114,2 +2114,11 @@ bool ControlMap::press(const Binding &b, bool placeLive)
+             const bool running = f != nullptr && f->isRunning();
++            /* On, its effects' runs (Once, N times) over: the press plays them
++               again, as a button's and the pad's do. Start only did nothing. */
++            if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
++                && m_doc->effectScriptRunner()->oneShotState(fid) == 1
++                && m_doc->effectScriptRunner()->restartOneShots(fid))
++            {
++                emit fired(tr("Started %1").arg(what));
++                return may;
++            }
+             switch (b.mode)
