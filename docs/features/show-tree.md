@@ -3160,12 +3160,12 @@ called them looks; they open as they were.)
   with the show, undo like any edit, and come along when a cue is pasted
   into Hits. A hit played as a step of something else (a chaser, a
   timeline) takes that step's fades instead.
-- **A one-shot in a Toggle hit.** A Toggle button on a hit with a Once or
-  N times effect (a 5.5 s Breathe): when every such effect has finished,
-  the next press plays them again and the hit stays on; a press while one
-  is still playing turns the hit off. To end the hit after its breath has
-  finished, press again during the next breath. Flash and hits without a
-  one-shot are unchanged (see [Effects](effects.md)).
+- **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
+  Breathe) lets go by itself when every such effect has finished, in
+  Design and Operate, and the cue is back: the next press plays it again,
+  from a button, a console key (Start only, Toggle or Momentary) or the
+  pad. A press on a Toggle while it is still playing turns it off (see
+  [Effects](effects.md)).
 - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
   each hit **armed right now**, the narrowest place first: the live
   cue's hits, then the list's, the production's, and hits for
@@ -3288,7 +3288,8 @@ called them looks; they open as they were.)
   - What wins over an override: Highlight, a fixture flash, Focus mode,
     parked channels, a VC Flash button with its Override, the Simple
     Desk, the Grand Master and Blackout. An effect in the override hit
-    plays as effects do; the override is its layers' values. A function
+    plays over the hit's own colours and levels, and wins with them: a red
+    Breathe breathes in red. A function
     the hit plays as it is (an adopted chaser, an EFX) plays above the
     show but mixes as before. A live override also wins over the Design
     preview of a cue. *Decided (can change).*

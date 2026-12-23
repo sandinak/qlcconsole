@@ -653,9 +653,10 @@ void EffectInstance::runTick()
             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
         {
             m_oneShotDone = true;
-            if (runs.release)
+            const bool letGo = runs.release && !m_endsItsHit;
+            if (letGo)
                 writes.clear();
-            endDeviceRun(device, runs.release);
+            endDeviceRun(device, letGo);
         }
     }
 

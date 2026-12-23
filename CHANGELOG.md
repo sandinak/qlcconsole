@@ -12,6 +12,63 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Changed
+- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+- **Patch / Re-address says why Apply is off:** a conflict names the fixture
+  (or the venue, or the end of the universe) that is in the way, and **Use
+  Next Free** moves what is in conflict to the next free address.
+
+### Fixed
+- **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
+- **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+- **Plot Layers keeps closed folders closed.** With something selected on
+  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
+  something else opened folders you had just closed. They now stay closed; a
+  closed folder with something selected inside is outlined. Show in Plot
+  Layers still opens the way to the row.
+- **A light picked in Plot Layers is only that light.** Picking the row of a
+  light filed in a fountain's group selected every light and part of the
+  fountain on the plot. A click on the plot still takes the whole fountain.
+- **⌘Z takes back a group change.** Putting a light in a fixture group or a
+  plot group, taking it out, or moving a group had no undo. Each is now one
+  step, and ⌘Z and ⇧⌘Z also work with the keys in Plot Layers or the
+  Inventory.
+- **The Fixtures list shows a new address at once.** A fixture moved in
+  Fixture Properties kept its old address in the list until something else
+  redrew it.
+- **OK in Fixture Properties takes an address you have typed but not left,**
+  or stays open and says why the fixture can't move there.
+
+### Fixed
+### Added
+- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
+- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
+  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
+- **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
+- **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
+- **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+
+## [0.6.1] - 2026-12-23
+
+0.6.1 is a fix release for shows in use. If you only read one line: with the
+Rig Overview open, 0.6.0 could use more and more memory and could crash on a
+show with WLED props, three fixture group bugs could change what a cue
+lights, and Refine and Quick Focus could move the wrong light when the one
+you picked was past universe 1. Update before your next show.
+
+Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
+fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
+it, but saving it there drops the note that keeps the deleted group's number
+from being used again.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
 ### Added
 - **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
 - **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
