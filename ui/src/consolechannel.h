@@ -135,12 +135,21 @@ public:
     void showResetButton(bool show);
     bool hasResetButton();
 
+    /** A channel this console doesn't raise (a hazard's, on the Simple
+     *  Desk): greyed, its fader and its box shut, a padlock over its number
+     *  and @p reason on mouse-over; the button under it turns the unit off
+     *  (offRequest()). Empty: a channel as any other. */
+    void setLocked(const QString &reason);
+    bool isLocked() const { return !m_lockReason.isEmpty(); }
+
 private slots:
     void slotResetButtonClicked();
 
 signals:
     void checked(quint32 fxi, quint32 channelIndex, bool state);
     void resetRequest(quint32 fxi, quint32 channelIndex);
+    /** The Off button of a locked channel */
+    void offRequest(quint32 fxi, quint32 channelIndex);
 
 private:
     QToolButton* m_presetButton;
@@ -151,6 +160,10 @@ private:
     QToolButton* m_resetButton;
 
     bool m_showResetButton;
+    QString m_lockReason;
+    QString m_openToolTip;          //!< the tooltip under a lock's
+    QLabel *m_lockMark = nullptr;   //!< the padlock
+    QToolButton *m_offButton = nullptr;
 
     /*************************************************************************
      * Menu

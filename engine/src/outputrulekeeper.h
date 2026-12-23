@@ -335,6 +335,31 @@ public:
      *  ones before it) never drives it: drawn where it is. Any thread. */
     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
 
+    /****************************************************************
+     * The Simple Desk: over everything but safety (Universe::Desk)
+     ****************************************************************/
+    /** What the Simple Desk holds now: absolute address -> value. Said by
+     *  the desk at every change, whole. It is laid on the output by the
+     *  desk's own fader; here it is for
+     *  - a curtain (any machinery): where a stop, an edit pick or a Back
+     *    holds it follows the hand, so letting go of the desk leaves it
+     *    there; while editing it is drawn where the hand has it, not where
+     *    the cue in edit would put it (heldForEdit());
+     *  - a hazard: a channel of it held (only ever at 0: hazardAt()) turns
+     *    the whole unit off, and it stays off, once let go too, until the
+     *    next GO that fires it.
+     *  @p repatched: the fixtures changed under it. Main thread. */
+    void setDeskLevels(const QMap<uint, uchar> &levels, bool repatched = false);
+    QMap<uint, uchar> deskLevels() const { return m_deskLevels; }
+    /** True while the desk holds a channel of curtain (machine) @p fixtureId */
+    bool deskMovesMachine(quint32 fixtureId) const;
+    /** The hazard absolute address @p abs belongs to, else
+     *  Fixture::invalidId(): the desk never takes it above 0, armed or
+     *  not. Any thread. */
+    quint32 hazardAt(quint32 abs) const;
+    /** Why the desk doesn't raise hazard @p fixtureId, and what does fire it */
+    QString hazardDeskReason(quint32 fixtureId) const;
+
     /** Q350 (Fixture::OneShotBehaviour): a Back from a run. Each one-shot
      *  (a kabuki, a dropping scrim) is held where it is -- dropped stays
      *  dropped -- until the next GO, so going back never fires it again.
@@ -1053,6 +1078,8 @@ signals:
     /** holdStageMachinery() held, or let go of, the machinery. On the main
      *  thread. */
     void stageMachineryChanged();
+    /** setDeskLevels() changed something. Main thread. */
+    void deskLevelsChanged();
     /** A hazard's arming, hold, list or skips changed. Main thread. */
     void hazardsChanged();
     /** A line was added to hazardLog() (with its time). Main thread. */
@@ -1162,6 +1189,11 @@ private:
     QHash<quint32, QByteArray> m_editHeld;
     QHash<quint32, QByteArray> m_editDrawn;
     std::unique_ptr<OutputLayer> m_editLayer;
+    /** What the Simple Desk holds (main thread) */
+    QMap<uint, uchar> m_deskLevels;
+    /** The machinery among it (guarded by m_machineMutex): fixture ->
+     *  channel -> value */
+    QHash<quint32, QMap<quint32, uchar>> m_deskMachines;
     /** One-shots held by a Back until the next GO (guarded) */
     QHash<quint32, QByteArray> m_backHeld;
     quint32 m_backGen = 0;
@@ -1518,6 +1550,11 @@ private:
     static constexpr qint64 kBurstDeadlineGraceMs = 250;
     /** Each Reach's own number (safety re-review S-b) */
     quint32 m_reachSerial = 0;
+    /** The hazards the Simple Desk holds off (m_hazardMutex), and the last
+     *  step reached when it took or let go of each: only a later one fires
+     *  it again */
+    QSet<quint32> m_deskOff;
+    QHash<quint32, quint32> m_deskOffSerial;
     /** Tests only: run between the two reads of a step's Hold state, and
      *  in a grant between its working out and its write-back */
     static std::function<void()> s_testBetweenHoldReads;

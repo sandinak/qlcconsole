@@ -31,10 +31,18 @@
 #include "doc.h"
 #include "cue.h"
 #include "cuestack.h"
+#include "consolechannel.h"
+#include "fixtureconsole.h"
+#include "outputrulekeeper.h"
 #undef protected
 #undef private
 
 #include <QBuffer>
+#include <QSpinBox>
+#include <QSlider>
+#include <QLabel>
+#include <QToolButton>
+#include <QDir>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include "fixture.h"
@@ -42,6 +50,9 @@
 #include "genericfader.h"
 #include "fadechannel.h"
 #include "mastertimer.h"
+#include "programmercontroller.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturedef.h"
 #include "simpledeskengine_test.h"
 
 void SimpleDeskEngine_Test::init()
@@ -187,6 +198,267 @@ void SimpleDeskEngine_Test::aFixturePatchedUnderAHeldChannelLeavesOneChannel()
     write();
     QCOMPARE(channelsAt(40), 1);
     QCOMPARE(int(uni->preGMValue(40)), 170);
+}
+
+namespace
+{
+Fixture *addPlain(Doc *doc, const QString &name, quint32 address, quint32 channels = 1,
+                  Fixture::Behaviour behaviour = Fixture::LightBehaviour)
+{
+    Fixture *f = new Fixture(doc);
+    f->setName(name);
+    f->setChannels(channels);
+    f->setUniverse(0);
+    f->setAddress(address);
+    f->setBehaviourSetting(behaviour);
+    if (!doc->addFixture(f))
+        return nullptr;
+    return f;
+}
+
+void writeDesk(Doc *doc, SimpleDeskEngine *eng)
+{
+    QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+    eng->writeDMX(doc->masterTimer(), ua);
+    for (Universe *u : ua)
+        u->processFaders();
+    doc->inputOutputMap()->releaseUniverses(false);
+}
+
+int outAt(Doc *doc, int address)
+{
+    return uchar(doc->inputOutputMap()->universes().at(0)->postGMValues()->at(address));
+}
+}
+
+void SimpleDeskEngine_Test::theDeskIsOverParkAndEndsWithTheShow()
+{
+    Fixture *f = addPlain(m_doc, "Wash", 10);
+    QVERIFY(f != nullptr);
+    SimpleDeskEngine eng(m_doc);
+    m_doc->programmer()->parkFixtures({ f->id() });         // at 0
+    QVERIFY(eng.setValue(10, 200));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 10), 200);
+    eng.resetChannel(10);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 10), 0);                          // the Park again
+
+    // Another show: nothing of this one's is held on its channels.
+    eng.setValue(30, 180);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 30), 180);
+    eng.clearContents();
+    writeDesk(m_doc, &eng);
+    QVERIFY(eng.m_fadersMap.isEmpty());
+    {
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        ua.at(0)->reset();
+        ua.at(0)->processFaders();
+        m_doc->inputOutputMap()->releaseUniverses(false);
+    }
+    QCOMPARE(outAt(m_doc, 30), 0);
+}
+
+void SimpleDeskEngine_Test::aHazardIsNeverRaised()
+{
+    Fixture *jet = addPlain(m_doc, "CO2 jet", 40, 2, Fixture::HazardBurstBehaviour);
+    Fixture *fog = addPlain(m_doc, "Smoke", 50, 1, Fixture::HazardRunningBehaviour);
+    Fixture *light = addPlain(m_doc, "Front", 60);
+    QVERIFY(jet != nullptr && fog != nullptr && light != nullptr);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    SimpleDeskEngine eng(m_doc);
+    for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        for (const bool armed : { false, true })
+        {
+            armed ? k->armHazards() : k->disarmHazards(QStringLiteral("a test"));
+            QCOMPARE(k->hazardsArmed(), armed);
+            for (const uint ch : { 40u, 41u, 50u })
+            {
+                for (const uchar v : { uchar(1), uchar(127), uchar(255) })
+                    QVERIFY(!eng.setValue(ch, v));
+                QVERIFY(!eng.hasChannel(ch));
+            }
+            // A cue recorded before it was a hazard, a whole page at once.
+            Cue cue("Old");
+            cue.setValue(40, 255);
+            cue.setValue(50, 255);
+            cue.setValue(60, 99);
+            eng.setCue(cue);
+            QCOMPARE(eng.heldChannels(), QList<uint>() << 60);
+            writeDesk(m_doc, &eng);
+            QCOMPARE(outAt(m_doc, 40), 0);
+            QCOMPARE(outAt(m_doc, 50), 0);
+            QCOMPARE(outAt(m_doc, 60), 99);
+            // Off is always taken.
+            QVERIFY(eng.setValue(40, 0));
+            QVERIFY(eng.hasChannel(40));
+            QVERIFY(!eng.setValue(40, 255));
+            QCOMPARE(int(eng.value(40)), 0);
+            eng.resetChannel(40);
+        }
+        // Disarmed, armed again, held, another mode: nothing waits up.
+        k->armHazards();
+        k->setHazardHold(true);
+        writeDesk(m_doc, &eng);
+        QCOMPARE(outAt(m_doc, 40), 0);
+        QCOMPARE(outAt(m_doc, 50), 0);
+        k->setHazardHold(false);
+        k->disarmHazards(QStringLiteral("a test"));
+    }
+    // A light held up, then set to Behave as a hazard: let go of.
+    QCOMPARE(int(eng.value(60)), 99);
+    light->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    QCoreApplication::processEvents();
+    QVERIFY(!eng.hasChannel(60));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 60), 0);
+    // One patched under a held channel: the same.
+    QVERIFY(eng.setValue(70, 200));
+    fog->setAddress(70);
+    QCoreApplication::processEvents();
+    QVERIFY(!eng.hasChannel(70));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 70), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
+{
+    Fixture *light = addPlain(m_doc, "Front", 0);
+    Fixture *jet = addPlain(m_doc, "CO2 jet", 1, 2, Fixture::HazardBurstBehaviour);
+    QVERIFY(light != nullptr && jet != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk desk(nullptr, m_doc);
+    desk.resize(1200, 700);
+    desk.show();
+    desk.slotUniversePageChanged(1);
+    ConsoleChannel *open = desk.m_universeSliders.at(0), *locked = desk.m_universeSliders.at(1);
+    QVERIFY(!open->isLocked() && locked->isLocked());
+    QVERIFY(open->findChild<QSpinBox *>()->isEnabled());
+    QVERIFY(!locked->findChild<QSpinBox *>()->isEnabled());
+    QVERIFY(!locked->findChild<QSlider *>()->isEnabled());
+    QVERIFY(locked->findChild<QLabel *>("channelLock")->isVisibleTo(&desk));
+    QVERIFY2(locked->toolTip().contains("CO2 jet is a hazard") && locked->toolTip().contains("Hazard hold"),
+             qPrintable(locked->toolTip()));
+    // A value that still finds its way in is refused, and nothing is kept.
+    locked->setValue(200);
+    QVERIFY(!desk.m_engine->hasChannel(1));
+    desk.setAbsoluteChannelValue(1, 255);               // the web page's way in
+    QVERIFY(!desk.m_engine->hasChannel(1));
+    // Off is one click, and holds it off until let go of.
+    locked->findChild<QToolButton *>("channelOff")->click();
+    QVERIFY(desk.m_engine->hasChannel(1));
+    QCOMPARE(int(desk.m_engine->value(1)), 0);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        open->setValue(255);
+        QCoreApplication::processEvents();
+        QDir().mkpath(shots);
+        desk.grab().save(QDir(shots).filePath("simple-desk-hazard-locked.png"));
+    }
+    // By fixture: the same.
+    desk.m_viewModeButton->click();
+    FixtureConsole *console = desk.m_consoleList.value(jet->id());
+    QVERIFY(console != nullptr && console->channel(0) != nullptr);
+    QVERIFY(console->channel(0)->isLocked());
+    QVERIFY(!desk.m_consoleList.value(light->id())->channel(0)->isLocked());
+    // Set back to a light by hand: open again.
+    jet->setBehaviourSetting(Fixture::LightBehaviour);
+    m_doc->outputRuleKeeper()->rebuild();
+    QTRY_VERIFY(!desk.m_consoleList.value(jet->id())->channel(0)->isLocked());
+}
+
+void SimpleDeskEngine_Test::aCurtainStaysWhereTheDeskLeftIt()
+{
+    QLCFixtureDefCache *cache = m_doc->fixtureDefCache();
+    QVERIFY(cache->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
+    QLCFixtureDef *def = cache->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setName("Main drape");
+    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+    curtain->setUniverse(0);
+    curtain->setAddress(100);
+    QVERIFY(m_doc->addFixture(curtain));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    SimpleDeskEngine eng(m_doc);
+
+    // Held shut by a pick in Design (his 4:1): the desk opens it.
+    k->holdMachineryForEdit({ { curtain->id(), QByteArray(2, char(0)) } });
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 0);
+    QVERIFY(eng.setValue(100, 255));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 255);
+    QByteArray drawn;
+    QVERIFY(k->heldForEdit(curtain->id(), &drawn));
+    QCOMPARE(uchar(drawn.at(0)), uchar(255));               // and it is drawn open
+    QVERIFY(k->deskMovesMachine(curtain->id()));
+    // Another cue picked: the desk's still.
+    k->holdMachineryForEdit({ { curtain->id(), QByteArray(2, char(10)) } });
+    QVERIFY(k->heldForEdit(curtain->id(), &drawn));
+    QCOMPARE(uchar(drawn.at(0)), uchar(255));
+    QCOMPARE(uchar(drawn.at(1)), uchar(10));
+    // Let go of: it stays open on stage; the picture is the cue's again.
+    eng.resetChannel(100);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 255);
+    QVERIFY(!k->deskMovesMachine(curtain->id()));
+    QVERIFY(k->heldForEdit(curtain->id(), &drawn));
+    QCOMPARE(uchar(drawn.at(0)), uchar(10));
+    k->releaseMachineryForEdit();
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 255);
+
+    // With nothing holding it: let go of, it stays; a universe reset leaves
+    // it too, held by the desk or not.
+    QVERIFY(eng.setValue(100, 120));
+    writeDesk(m_doc, &eng);
+    eng.resetChannel(100);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 120);
+    QVERIFY(eng.setValue(5, 90));
+    eng.resetUniverse(0);
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 5), 0);
+    QCOMPARE(outAt(m_doc, 100), 120);
+
+    // Stopped where it is, then moved by hand, then let go of.
+    k->holdStageMachinery();
+    QVERIFY(eng.setValue(100, 30));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 30);
+    eng.releaseAll();
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 100), 30);
+}
+
+void SimpleDeskEngine_Test::whatIsHeldIsNamedAndLetGoOf()
+{
+    Fixture *light = addPlain(m_doc, "Front", 4);
+    QVERIFY(light != nullptr);
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk desk(nullptr, m_doc);
+    QSignalSpy levels(m_doc->outputRuleKeeper(), &OutputRuleKeeper::deskLevelsChanged);
+    desk.setAbsoluteChannelValue(4, 255);
+    desk.setAbsoluteChannelValue((1 << 9) | 2, 51);
+    QCOMPARE(levels.count(), 2);
+    QCOMPARE(m_doc->outputRuleKeeper()->deskLevels().size(), 2);
+    QVERIFY2(desk.heldText(4).startsWith("U1:5 Front") && desk.heldText(4).endsWith("100%"),
+             qPrintable(desk.heldText(4)));
+    QCOMPARE(desk.heldText((1 << 9) | 2), QString("U2:3: 20%"));
+    desk.releaseAll();
+    QVERIFY(desk.heldChannels().isEmpty());
+    QVERIFY(m_doc->outputRuleKeeper()->deskLevels().isEmpty());
 }
 
 QTEST_MAIN(SimpleDeskEngine_Test)

@@ -546,6 +546,81 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     m_doc->setMode(Doc::Design);
 }
 
+void HazardArming_Test::theSimpleDeskTurnsARunningHazardOff()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const uint abs = named("Hazer")->universeAddress();
+    QCOMPARE(k->hazardAt(abs), hazer);
+    QCOMPARE(k->hazardAt(named("Stage wash")->universeAddress()), Fixture::invalidId());
+    QVERIFY(k->hazardDeskReason(hazer).contains(QStringLiteral("Hazard arm")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->hazardLive(hazer));
+
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(hazer));
+    // A light the desk holds is no business of the hazard's.
+    k->setDeskLevels({ { abs, 0 }, { named("Stage wash")->universeAddress(), 255 } });
+    // Held off: a GO that sets it does nothing.
+    go();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 2);
+    QCOMPARE(at("Hazer"), 0);
+    // Let go of, still armed: off, not back on by itself.
+    k->setDeskLevels({});
+    waitForCheck();
+    QVERIFY(k->hazardsArmed());
+    QCOMPARE(at("Hazer"), 0);
+    // Armed again changes nothing either.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    if (!k->hazardsArmed())
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    // The next GO that sets it (Low haze) turns it on.
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 50);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theSimpleDeskEndsABurst()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("CO2 jet")->universeAddress();
+    QVERIFY(k->hazardDeskReason(named("CO2 jet")->id()).contains(QStringLiteral("Hazard hold")));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // after its standby call
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Let go of with the Hold still down: over, its span with it.
+    k->setDeskLevels({});
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    go();                                   // the cue that tracks it on
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);             // a burst needs a new press
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::unarmedRunningWaitsForTheNextCue()
 {
     QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));

@@ -74,11 +74,24 @@ public:
     enum SimpleDeskCommand
     {
         ResetChannel,
-        ResetUniverse
+        ResetUniverse,
+        /** Let go of a curtain's channel (any machinery): it stays where it
+         *  is unless something plays it -- never sent to 0 or its default,
+         *  which would run the motor */
+        ReleaseChannel,
+        /** Another show: the desk's fader on this universe goes, and with
+         *  it what it held for the show before */
+        DropFader
     };
 
-    /** Set the value of a single channel */
-    void setValue(uint channel, uchar value);
+    /** Set the value of a single channel: over everything that plays, until
+     *  let go of (Universe::Desk). False, and nothing set, for a value above
+     *  0 on a hazard's channel, armed or not: see refusedHazard(). */
+    bool setValue(uint channel, uchar value);
+
+    /** The hazard a value above 0 on @p channel is refused for, else
+     *  Fixture::invalidId() */
+    quint32 refusedHazard(uint channel) const;
 
     /** Get the value of a single channel */
     uchar value(uint channel) const;
@@ -100,7 +113,18 @@ public:
     /** Reset the value of the specified channel */
     void resetChannel(uint channel);
 
+    /** Let go of every channel the desk holds */
+    void releaseAll();
+
 private:
+    /** Tell the output rules what the desk holds now (OutputRuleKeeper::
+     *  setDeskLevels()); m_mutex not held */
+    void publishLevels(bool repatched = false);
+    /** Forget every value above 0 held on a hazard: a held light set to
+     *  Behave as a hazard, one patched under a held channel */
+    void dropHazardLevels();
+    /** Whether @p channel moves a curtain or other machinery */
+    bool movesMachinery(uint channel) const;
     /** A map of channel absolute addresses and their values.
       * Note that only channels overridden by Simple Desk are here */
     QMap <uint,uchar> m_values;
@@ -113,6 +137,9 @@ private:
     /** A list of commands to be executed on writeDMX.
      *  This is used to sync reset requests with mastertimer ticks */
     QList< QPair<int,quint32> > m_commandQueue;
+    /** The machinery's channels (absolute) a queued ResetUniverse leaves
+     *  as they are (m_mutex) */
+    QSet<quint32> m_resetKeeps;
 
     /************************************************************************
      * Cue Stacks

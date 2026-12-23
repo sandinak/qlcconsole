@@ -72,10 +72,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     , m_machineLayer(new OutputLayer(doc, Universe::Park, FadeChannel::Override, QStringLiteral("Curtain stopped")))
     , m_editLayer(new OutputLayer(doc, Universe::Park, FadeChannel::Override, QStringLiteral("Curtain held while editing")))
     , m_backLayer(new OutputLayer(doc, Universe::Park, FadeChannel::Override, QStringLiteral("One-shot held after Back")))
-    , m_hazardLayer(new OutputLayer(doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
+    , m_hazardLayer(new OutputLayer(doc, Universe::Safety, FadeChannel::Override | FadeChannel::PastGM,
                                     QStringLiteral("Hazard held safe")))
 {
-    // The hazards' hold over every Park, laid after it or not (053p review).
+    /* The hazards' hold over every Park and the Simple Desk
+       (Universe::Safety); the fires over it, whichever was laid first. */
     m_hazardLayer->setOnTop(true);
     // A saved show has the QR it has: nothing is owed any more (safety re-check SF-3).
     connect(doc, &Doc::modified, this, [this](bool modified) {
@@ -1321,8 +1322,165 @@ bool OutputRuleKeeper::heldForEdit(quint32 fixtureId, QByteArray *drawn) const
     if (!m_editHeld.contains(fixtureId))
         return false;
     if (drawn != nullptr)
+    {
         *drawn = m_editDrawn.value(fixtureId);
+        /* The Simple Desk over the cue in edit, as on stage. (Empty: drawn
+           from the output, which has the desk's value already.) */
+        const auto desk = m_deskMachines.constFind(fixtureId);
+        if (desk != m_deskMachines.constEnd())
+            for (auto it = desk.value().constBegin(); it != desk.value().constEnd(); ++it)
+                if (int(it.key()) < drawn->size())
+                    (*drawn)[int(it.key())] = char(it.value());
+    }
     return true;
+}
+
+/****************************************************************************
+ * The Simple Desk
+ ****************************************************************************/
+
+void OutputRuleKeeper::setDeskLevels(const QMap<uint, uchar> &levels, bool repatched)
+{
+    if (levels == m_deskLevels && !repatched)
+        return;
+    const QMap<uint, uchar> was = repatched ? QMap<uint, uchar>() : m_deskLevels;
+    m_deskLevels = levels;
+
+    // The hazards held off: any channel of one the desk has, it is at 0.
+    bool hazards = false;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        QSet<quint32> off;
+        for (quint32 id : std::as_const(m_hazardOrder))
+        {
+            const Hazard h = m_hazards.value(id);
+            const auto it = levels.lowerBound(h.base);
+            if (it != levels.constEnd() && it.key() < h.base + h.channels)
+                off.insert(id);
+        }
+        if (off != m_deskOff)
+        {
+            hazards = true;
+            for (quint32 id : (off | m_deskOff))
+            {
+                if (off.contains(id) && m_deskOff.contains(id))
+                    continue;
+                // Taken or let go of: nothing reached by now fires it.
+                m_deskOffSerial.insert(id, m_reachSerial);
+                // Its burst is over: no span, no press carries it on.
+                for (auto r = m_reach.begin(); r != m_reach.end(); ++r)
+                {
+                    r.value().granted.remove(id);
+                    r.value().spanCarry.remove(id);
+                    r.value().press.remove(id);
+                }
+                m_press.remove(id);
+            }
+            m_deskOff = off;
+        }
+    }
+    if (hazards)
+    {
+        grantHazards(Function::invalidId());
+        logHazardOutputs(tr("Simple Desk"));
+        emitHazardsChanged();
+    }
+
+    // The machinery: only what changed.
+    QList<uint> touched;
+    for (auto it = was.constBegin(); it != was.constEnd(); ++it)
+        if (!levels.contains(it.key()))
+            touched << it.key();
+    for (auto it = levels.constBegin(); it != levels.constEnd(); ++it)
+        if (const auto old = was.constFind(it.key()); old == was.constEnd() || old.value() != it.value())
+            touched << it.key();
+    QSet<quint32> moved;
+    QHash<quint32, QByteArray> stopHeld, editHeld, backHeld;
+    bool stop = false, edit = false, back = false, machines = false;
+    {
+        QMutexLocker locker(&m_machineMutex);
+        if (repatched)
+        {
+            machines = !m_deskMachines.isEmpty();
+            m_deskMachines.clear();
+        }
+        for (uint abs : std::as_const(touched))
+        {
+            const Fixture *fx = m_doc->fixture(m_doc->fixtureForAddress(abs));
+            if (fx == nullptr || !fx->isPatched() || !FixtureRest::freezesOnStop(fx))
+                continue;
+            const quint32 id = fx->id(), ch = abs - fx->universeAddress();
+            machines = true;
+            const auto now = levels.constFind(abs);
+            if (now == levels.constEnd())
+            {
+                /* Let go of: a hold under it already has the hand's value,
+                   so it stays; else what plays has it again. */
+                auto d = m_deskMachines.find(id);
+                if (d != m_deskMachines.end())
+                {
+                    d.value().remove(ch);
+                    if (d.value().isEmpty())
+                        m_deskMachines.erase(d);
+                }
+                continue;
+            }
+            m_deskMachines[id].insert(ch, now.value());
+            auto follow = [&](QHash<quint32, QByteArray> &held, bool *any) {
+                auto h = held.find(id);
+                if (h == held.end() || int(ch) >= h.value().size() || uchar(h.value().at(int(ch))) == now.value())
+                    return;
+                h.value()[int(ch)] = char(now.value());
+                *any = true;
+                moved.insert(id);
+            };
+            follow(m_machineHeld, &stop);
+            follow(m_editHeld, &edit);
+            follow(m_backHeld, &back);
+        }
+        stopHeld = m_machineHeld;
+        editHeld = m_editHeld;
+        backHeld = m_backHeld;
+    }
+    // Set by hand now, in this session.
+    const auto byHand = [&moved](const OutputLayer::Level &l) { return moved.contains(l.fixtureId); };
+    if (stop)
+        m_machineLayer->set(levelsOf(stopHeld), byHand);
+    if (edit)
+        m_editLayer->set(levelsOf(editHeld), byHand);
+    if (back)
+        m_backLayer->set(levelsOf(backHeld), byHand);
+    if (machines)
+        emitMachineryChanged();
+    emit deskLevelsChanged();
+}
+
+bool OutputRuleKeeper::deskMovesMachine(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_machineMutex);
+    return m_deskMachines.contains(fixtureId);
+}
+
+quint32 OutputRuleKeeper::hazardAt(quint32 abs) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    for (auto it = m_hazards.constBegin(); it != m_hazards.constEnd(); ++it)
+        if (abs >= it.value().base && abs < it.value().base + it.value().channels)
+            return it.key();
+    return Fixture::invalidId();
+}
+
+QString OutputRuleKeeper::hazardDeskReason(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    const auto it = m_hazards.constFind(fixtureId);
+    if (it == m_hazards.constEnd())
+        return QString();
+    const QString how = it.value().burst
+        ? tr("Only a cue fires it, while its spotter holds Hazard hold.")
+        : tr("Only a cue turns it on, once its spotter has armed it with Hazard arm.");
+    return tr("Locked: %1 is a hazard. Simple Desk can turn it off, never on.").arg(it.value().name)
+           + QLatin1Char(' ') + how;
 }
 
 bool OutputRuleKeeper::stageMachineryHeld() const
@@ -1587,8 +1745,8 @@ void OutputRuleKeeper::applyHazards()
                 safe << OutputLayer::Level { id, i, uchar(0) };
                 passHeld.insert(h.base + i);
             }
-            if (h.parked)
-                continue;           // Park wins: at 0
+            if (h.parked || m_deskOff.contains(id))
+                continue;           // Park wins, and the Simple Desk's off: at 0
             const QHash<quint32, QByteArray> &grant = h.burst ? m_burstGrant : m_runningGrant;
             auto g = grant.constFind(id);
             if (g == grant.constEnd())
@@ -1696,7 +1854,7 @@ OutputRuleKeeper::GateSet *OutputRuleKeeper::gateSet(bool burst, quint32 mask)
     for (int i = 0; i < kHolds; ++i)
         if (mask & (1u << i))
             who << QString::number(i);
-    g->layer.reset(new OutputLayer(m_doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
+    g->layer.reset(new OutputLayer(m_doc, Universe::Safety, FadeChannel::Override | FadeChannel::PastGM,
                                    QStringLiteral("Hazard fired by its cue: %1, holds %2")
                                        .arg(burst ? QStringLiteral("Burst") : QStringLiteral("Running"),
                                             who.join(QLatin1Char('+')))));
@@ -1739,7 +1897,7 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
 {
     QMutexLocker locker(&m_hazardMutex);
     auto it = m_hazards.constFind(fixtureId);
-    if (it == m_hazards.constEnd() || it.value().parked)
+    if (it == m_hazards.constEnd() || it.value().parked || m_deskOff.contains(fixtureId))
         return QByteArray();
     const bool burst = it.value().burst;
     if (!gatesOpen(burst, it.value().holds))
@@ -5345,8 +5503,12 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     QHash<quint32, Hazard> hazards;
     QList<quint32> order;
     QSet<quint32> cutNow;
+    QSet<quint32> deskOff;                      // held off by the desk
+    QHash<quint32, quint32> deskOffSerial;      // or let go of since this step
     {
         QMutexLocker locker(&m_hazardMutex);
+        deskOff = m_deskOff;
+        deskOffSerial = m_deskOffSerial;
         reach = m_reach;
         hazards = m_hazards;
         order = m_hazardOrder;
@@ -5439,11 +5601,16 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
             bool allArmed = h.holds != 0;
             for (int i = 0; i < kHolds; ++i)
                 allArmed = allArmed && (!(h.holds & (1u << i)) || r.armed[i]);
-            const bool let = run && !r.blind && !h.parked && (h.burst ? counted : allArmed);
+            /* Turned off on the Simple Desk: off while it holds it, and
+               after, until a step reached later fires it. */
+            const auto offAt = deskOffSerial.constFind(id);
+            const bool byDesk = deskOff.contains(id)
+                                || (offAt != deskOffSerial.constEnd() && r.serial <= offAt.value());
+            const bool let = run && !r.blind && !h.parked && !byDesk && (h.burst ? counted : allArmed);
             if (!let)
             {
                 // Cut by its spotter: said as that, not as a skip.
-                if (it.key() == stepped && !h.parked && !skipped.contains(id) && !(h.burst && cutNow.contains(id))
+                if (it.key() == stepped && !h.parked && !byDesk && !skipped.contains(id) && !(h.burst && cutNow.contains(id))
                     && !r.decided)
                 {
                     skipped << id;
@@ -5477,7 +5644,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
         QMutexLocker locker(&m_hazardMutex);
         for (auto it = m_runningGrant.constBegin(); it != m_runningGrant.constEnd(); ++it)
         {
-            if (running.contains(it.key()) || !hazards.contains(it.key()) || hazards.value(it.key()).parked)
+            if (running.contains(it.key()) || !hazards.contains(it.key()) || hazards.value(it.key()).parked
+                || deskOff.contains(it.key()))
                 continue;
             // Every arm it needs still on (H1; the grant itself is closed now).
             const quint32 holds = hazards.value(it.key()).holds;

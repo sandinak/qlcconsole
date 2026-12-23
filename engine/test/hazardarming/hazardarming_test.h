@@ -403,6 +403,10 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */

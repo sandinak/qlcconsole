@@ -382,6 +382,15 @@ void FixtureConsole::setChannelStylesheet(quint32 ch, QString ss)
         cc->setChannelStyleSheet(ss);
 }
 
+void FixtureConsole::setChannelsLocked(const QString &reason)
+{
+    for (ConsoleChannel *cc : std::as_const(m_channels))
+    {
+        cc->setLocked(reason);
+        connect(cc, &ConsoleChannel::offRequest, this, &FixtureConsole::offRequest, Qt::UniqueConnection);
+    }
+}
+
 void FixtureConsole::resetChannelsStylesheet()
 {
     QListIterator <ConsoleChannel*> it(m_channels);

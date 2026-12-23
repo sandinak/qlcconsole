@@ -525,7 +525,13 @@ public:
         Highlight,  /** Over everything that runs: the highlighted fixtures */
         Flash,      /** Over Highlight: a fixture flashed to identify it */
         Focus,      /** Over Flash: the heads Focus mode is using */
-        Park        /** Over everything: the parked fixtures */
+        Park,       /** Over everything that plays: the parked fixtures */
+        /* A channel held from the Virtual Console (a fader mapped to a page
+           of a board) goes here, between Park and the desk, once there is
+           one: second only to the Simple Desk (docs/project/TODO.md). */
+        Desk,       /** Over everything, Park too: what the Simple Desk holds */
+        Safety      /** Over the Simple Desk: the hazards held safe, and fired
+                        by their cue (OutputRuleKeeper) */
     };
 
     /** Request a new GenericFader used to compose the final values of
@@ -1222,6 +1228,14 @@ public:
      * on the universe thread (processFaders()).
      */
     bool writePastGM(int address, uchar value);
+
+    /**
+     * Write a channel from the Simple Desk's fader (Universe::Desk):
+     * replaces what every fader below wrote, a Park's included -- and with
+     * it the Park's going past the Grand Master, which a Park alone has.
+     * Call from a fader only, on the universe thread (processFaders()).
+     */
+    bool writeDesk(int address, uchar value);
 
     /**
      * Write a value representing one or multiple channels

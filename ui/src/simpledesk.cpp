@@ -22,6 +22,7 @@
 #include <QXmlStreamWriter>
 #include <QInputDialog>
 #include <QToolButton>
+#include <QToolTip>
 #include <QHeaderView>
 #include <QPushButton>
 #include <QScrollArea>
@@ -66,6 +67,10 @@
 
 SimpleDesk* SimpleDesk::s_instance = NULL;
 
+// A hazard's channel: the desk doesn't raise it.
+static const QString ssLocked = QStringLiteral("QGroupBox { background-color: #8c8c8c; "
+                                               " border: 1px solid #5c5c5c; border-radius: 4px; }");
+
 QString ssEven =  "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #C3D1C9, stop: 1 #AFBBB4); "
                  " border: 1px solid gray; border-radius: 4px; }";
 QString ssOdd = "QGroupBox { background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #D6D5E0, stop: 1 #A7A6AF); "
@@ -101,6 +106,13 @@ SimpleDesk::SimpleDesk(QWidget* parent, Doc* doc)
        footer, with Release, so a held fader is never a mystery. */
     connect(m_engine, &SimpleDeskEngine::heldChannelsChanged, this, &SimpleDesk::publishHeld,
             Qt::QueuedConnection);
+    // Its channels here too: held ones let go of from the footer, a fixture
+    // that is a hazard from now on.
+    connect(m_engine, &SimpleDeskEngine::heldChannelsChanged, this, &SimpleDesk::refreshChannelMarks,
+            Qt::QueuedConnection);
+    if (doc->outputRuleKeeper() != nullptr)
+        connect(doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this,
+                &SimpleDesk::refreshChannelMarks, Qt::QueuedConnection);
 
     QSettings settings;
     QVariant var = settings.value(SETTINGS_PAGE_CHANNELS);
@@ -435,7 +447,85 @@ void SimpleDesk::setAbsoluteChannelValue(uint address, uchar value)
     if (address >= ((uint)m_doc->inputOutputMap()->universesCount() * 512))
         return;
 
-    m_engine->setValue(address, value);
+    if (!m_engine->setValue(address, value) && m_doc->outputRuleKeeper() != nullptr)
+        m_doc->outputRuleKeeper()->noteHandOnHazard(m_engine->refusedHazard(address));
+}
+
+QList<uint> SimpleDesk::heldChannels() const
+{
+    return m_engine->heldChannels();
+}
+
+QString SimpleDesk::heldText(uint address) const
+{
+    const QString at = QStringLiteral("U%1:%2").arg((address >> 9) + 1).arg((address & 0x1FF) + 1);
+    const QString level = tr("%1%").arg(qRound(m_engine->value(address) * 100.0 / UCHAR_MAX));
+    const Fixture *fx = m_doc->fixture(m_doc->fixtureForAddress(address));
+    if (fx == nullptr)
+        return tr("%1: %2").arg(at, level);
+    const QLCChannel *ch = fx->channel(address - fx->universeAddress());
+    return tr("%1 %2, %3: %4").arg(at, fx->name(), ch != nullptr ? ch->name() : QString(), level);
+}
+
+void SimpleDesk::releaseAll()
+{
+    m_engine->releaseAll();
+}
+
+QString SimpleDesk::restStyle(uint address) const
+{
+    if (m_engine->refusedHazard(address) != Fixture::invalidId())
+        return ssLocked;
+    const quint32 id = m_doc->fixtureForAddress(address);
+    if (id == Fixture::invalidId())
+        return ssNone;
+    return id % 2 == 0 ? ssOdd : ssEven;
+}
+
+void SimpleDesk::lockIfHazard(ConsoleChannel *cc, uint address)
+{
+    const quint32 hazard = m_engine->refusedHazard(address);
+    const bool lock = hazard != Fixture::invalidId() && m_doc->outputRuleKeeper() != nullptr;
+    cc->setLocked(lock ? m_doc->outputRuleKeeper()->hazardDeskReason(hazard) : QString());
+    if (lock)
+        connect(cc, &ConsoleChannel::offRequest, this, &SimpleDesk::slotChannelOffClicked, Qt::UniqueConnection);
+}
+
+void SimpleDesk::refreshChannelMarks()
+{
+    if (m_viewModeButton->isChecked() == false)
+    {
+        for (ConsoleChannel *cc : std::as_const(m_universeSliders))
+        {
+            const QVariant var = cc != nullptr ? cc->property(PROP_ADDRESS) : QVariant();
+            if (!var.isValid())
+                continue;
+            lockIfHazard(cc, var.toUInt());
+            cc->setChannelStyleSheet(m_engine->hasChannel(var.toUInt()) ? ssOverride : restStyle(var.toUInt()));
+        }
+        return;
+    }
+    for (auto it = m_consoleList.constBegin(); it != m_consoleList.constEnd(); ++it)
+    {
+        const Fixture *fx = m_doc->fixture(it.key());
+        if (fx == nullptr || it.value() == nullptr)
+            continue;
+        const quint32 hazard = m_engine->refusedHazard(fx->universeAddress());
+        it.value()->setChannelsLocked(hazard != Fixture::invalidId() && m_doc->outputRuleKeeper() != nullptr
+                                      ? m_doc->outputRuleKeeper()->hazardDeskReason(hazard) : QString());
+        for (quint32 c = 0; c < fx->channels(); ++c)
+        {
+            const uint abs = fx->universeAddress() + c;
+            it.value()->setChannelStylesheet(c, m_engine->hasChannel(abs) ? ssOverride : restStyle(abs));
+        }
+    }
+}
+
+void SimpleDesk::slotChannelOffClicked(quint32 fxID, quint32 channel)
+{
+    const Fixture *fx = m_doc->fixture(fxID);
+    if (fx != nullptr)
+        m_engine->setValue(fx->universeAddress() + channel, 0);
 }
 
 void SimpleDesk::resetChannel(quint32 address)
@@ -522,7 +612,7 @@ void SimpleDesk::publishHeld()
     }
     status->setStatus("simpledesk.held", ShowStatus::Warning,
                       tr("Simple Desk is holding %n channel(s)", "", total),
-                      tr("Held channels override every look and scene until released."),
+                      tr("Held channels win over every cue, effect, Park and preview until let go of."),
                       items, universes);
 }
 
@@ -677,6 +767,15 @@ void SimpleDesk::initSliderView(bool fullMode)
                 }
             }
             fixturesLayout->addWidget(console);
+            const quint32 hazard = m_engine->refusedHazard(absoluteAddr);
+            if (hazard != Fixture::invalidId())
+            {
+                console->setChannelsLocked(m_doc->outputRuleKeeper()->hazardDeskReason(hazard));
+                for (quint32 i = 0; i < fixture->channels(); i++)
+                    if (!m_engine->hasChannel(absoluteAddr + i))
+                        console->setChannelStylesheet(i, ssLocked);
+            }
+            connect(console, &FixtureConsole::offRequest, this, &SimpleDesk::slotChannelOffClicked);
             connect(console, SIGNAL(valueChanged(quint32,quint32,uchar)),
                     this, SLOT(slotUniverseSliderValueChanged(quint32,quint32,uchar)));
             connect(console, SIGNAL(resetRequest(quint32,quint32)),
@@ -874,6 +973,9 @@ void SimpleDesk::slotUniversePageChanged(int page)
             slider->setEnabled(true);
             slider->setProperty(PROP_ADDRESS, absoluteAddr + i);
             slider->setLabel(QString::number(start + i + 1));
+            lockIfHazard(slider, absoluteAddr + i);
+            if (slider->isLocked() && !m_engine->hasChannel(absoluteAddr + i))
+                slider->setChannelStyleSheet(ssLocked);
             //qDebug() << "Set slider value[" << (absoluteAddr + i) << "] = " << m_engine->value(absoluteAddr + i);
             if (m_engine->hasChannel(absoluteAddr + i))
                 slider->setValue(m_engine->value(absoluteAddr + i), false);
@@ -1031,10 +1133,8 @@ void SimpleDesk::slotUniverseSliderValueChanged(quint32 fid, quint32 chan, uchar
                 chan->setChannelStyleSheet(ssOverride);
             }
         }
-        m_engine->setValue(chanAbsAddr, value);
-        // A hazard stays off whatever the desk says (Q352/Q353): said.
-        if (value > 0 && m_doc->outputRuleKeeper() != nullptr)
-            m_doc->outputRuleKeeper()->noteHandOnHazard(m_doc->fixtureForAddress(chanAbsAddr));
+        if (!setOrRefuse(chanAbsAddr, value))
+            return;
 
         // Capture this manual adjustment (if Live Edit capture is armed) so it
         // can be reviewed/applied/undone back into the Scene(s) driving this
@@ -1072,7 +1172,8 @@ void SimpleDesk::slotUniverseSliderValueChanged(quint32 fid, quint32 chan, uchar
                     fc->setChannelStylesheet(chan, ssOverride);
             }
         }
-        m_engine->setValue(chanAbsAddr, value);
+        if (!setOrRefuse(chanAbsAddr, value))
+            return;
 
         // Capture this manual adjustment (if Live Edit capture is armed) --
         // fid/chan are already fixture-relative here, no resolution needed.
@@ -1082,6 +1183,22 @@ void SimpleDesk::slotUniverseSliderValueChanged(quint32 fid, quint32 chan, uchar
         if (m_editCueStackButton->isChecked() == true)
             replaceCurrentCue();
     }
+}
+
+bool SimpleDesk::setOrRefuse(quint32 address, uchar value)
+{
+    if (m_engine->setValue(address, value))
+        return true;
+    // A hazard: said beside the channel and in the footer, and its fader
+    // back to what goes out. (Its fader is shut; a page not yet redrawn.)
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
+        const quint32 hazard = m_engine->refusedHazard(address);
+        QToolTip::showText(QCursor::pos(), k->hazardDeskReason(hazard), this);
+        k->noteHandOnHazard(hazard);
+    }
+    refreshChannelMarks();
+    return false;
 }
 
 void SimpleDesk::slotUniverseWritten(quint32 idx, const QByteArray& universeData)
@@ -1292,6 +1409,14 @@ void SimpleDesk::slotGroupValueChanged(quint32 groupID, uchar value)
         if (fixture == NULL || !fixture->isPatched())
             continue;
         quint32 absAddr = fixture->universeAddress() + scv.channel;
+
+        // A hazard in the group: the rest of it moves, that one never does.
+        if (value > 0 && m_engine->refusedHazard(absAddr) != Fixture::invalidId())
+        {
+            if (m_doc->outputRuleKeeper() != nullptr)
+                m_doc->outputRuleKeeper()->noteHandOnHazard(m_engine->refusedHazard(absAddr));
+            continue;
+        }
 
         // Update sliders on screen
         if (m_viewModeButton->isChecked() == false)

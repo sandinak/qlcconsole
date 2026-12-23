@@ -328,7 +328,10 @@ void ConsoleChannel::slotChecked(bool state)
 void ConsoleChannel::setChannelStyleSheet(const QString &styleSheet)
 {
     if (isVisible())
-        QGroupBox::setStyleSheet(styleSheet);
+    {
+        if (QGroupBox::styleSheet() != styleSheet)
+            QGroupBox::setStyleSheet(styleSheet);
+    }
     else
         m_styleSheet = styleSheet;
 }
@@ -367,6 +370,47 @@ void ConsoleChannel::showResetButton(bool show)
 bool ConsoleChannel::hasResetButton()
 {
     return m_resetButton != NULL ? true : false;
+}
+
+void ConsoleChannel::setLocked(const QString &reason)
+{
+    if (reason == m_lockReason)
+        return;
+    const bool was = isLocked();
+    m_lockReason = reason;
+    const bool lock = isLocked();
+    if (lock && !was)
+        m_openToolTip = toolTip();
+    setToolTip(lock ? reason : m_openToolTip);
+    // Shut, not hidden: what goes out is still read here.
+    m_spin->setEnabled(!lock);
+    m_slider->setEnabled(!lock);
+    if (m_presetButton != NULL)
+        m_presetButton->setEnabled(!lock);
+    if (lock && m_lockMark == nullptr)
+    {
+        m_lockMark = new QLabel(this);
+        m_lockMark->setObjectName(QStringLiteral("channelLock"));
+        m_lockMark->setAlignment(Qt::AlignCenter);
+        m_lockMark->setPixmap(QIcon(QStringLiteral(":/lock.png")).pixmap(16, 16));
+        QVBoxLayout *box = qobject_cast<QVBoxLayout *>(layout());
+        box->insertWidget(box->indexOf(m_label), m_lockMark);
+        m_offButton = new QToolButton(this);
+        m_offButton->setObjectName(QStringLiteral("channelOff"));
+        m_offButton->setStyle(AppUtil::saneStyle());
+        m_offButton->setText(tr("Off"));
+        m_offButton->setFocusPolicy(Qt::NoFocus);
+        box->insertWidget(box->indexOf(m_label) + 1, m_offButton, 0, Qt::AlignHCenter);
+        connect(m_offButton, &QToolButton::clicked, this, [this]() { emit offRequest(m_fixture, m_chIndex); });
+    }
+    if (m_lockMark != nullptr)
+    {
+        m_lockMark->setVisible(lock);
+        m_lockMark->setToolTip(reason);
+        m_offButton->setVisible(lock);
+        m_offButton->setToolTip(tr("Turn this hazard off, all of it, and keep it off until a GO fires it "
+                                   "again after you let go here"));
+    }
 }
 
 void ConsoleChannel::slotResetButtonClicked()

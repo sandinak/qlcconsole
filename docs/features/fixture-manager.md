@@ -1237,7 +1237,8 @@ next person to run the show knows.
 
 **Lasers.** A laser's class comes from its label: **Laser class** in
 Fixture Properties for the unit, or the definition's **Physical** tab in
-the fixture editor. Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4
+the fixture editor. An older US label that says **3a** (IIIa) is
+Class 3R here. Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4
 and **Unknown** as a hazard (Running). A laser with no class given
 behaves as a light, as it always has — and **none of the bundled laser
 definitions gives a class**, so set the unit's **Laser class** in
@@ -1275,7 +1276,9 @@ is doing — and stays off parked, whatever an older show saved for it.
 A hazard fires only when **the spotter** — or the laser safety officer —
 lets it, on controls of their own, never the operator's GO. And then
 **only at the level its cue sets**: nothing else ever reaches a hazard's
-channels — not the Simple Desk, Edit Live, a Virtual Console slider, the
+channels — not the Simple Desk (its channels are
+[locked there](other-improvements.md#simple-desk-wins); it can only turn one
+off), Edit Live, a Virtual Console slider, the
 web page, input passthrough, an override hit, Focus or Highlight, the
 programmer, a fixture sharing its address, or a function left running.
 A cue that sets it to 0 puts it at 0. An effect on a hazard — an EFX,
@@ -1863,7 +1866,7 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   Push the jet up on the Simple Desk: nothing.
+   On the Simple Desk the jet's channels are locked, with a padlock.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.

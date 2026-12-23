@@ -61,6 +61,8 @@ public:
 
 signals:
     void resetRequest(quint32 fxID, quint32 channel);
+    /** The Off button of a channel locked by setChannelsLocked() */
+    void offRequest(quint32 fxID, quint32 channel);
 
     /** Emitted when the user double-clicks the fixture title (group-box header area).
      *  Carry the fixture ID so the receiver can open the test dialog. */
@@ -127,6 +129,8 @@ public:
 
     /** Set the stylesheet of the ConsoleChannel at the given index */
     void setChannelStylesheet(quint32 ch, QString ss);
+    /** Lock every channel (ConsoleChannel::setLocked()), or none (empty) */
+    void setChannelsLocked(const QString &reason);
 
     /** Reset all the channels stylesheet to the original value */
     void resetChannelsStylesheet();

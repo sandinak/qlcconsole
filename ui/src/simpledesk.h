@@ -118,6 +118,12 @@ public:
     void releaseUniverse(int index);
     /** The footer's "simpledesk.held" entry, from what the desk holds. */
     void publishHeld();
+    /** What the desk holds, for the footer's chip: "Simple Desk holds 3" */
+    QList<uint> heldChannels() const;
+    /** "U4:1 Main drape 2 curtain, Open: 100%" */
+    QString heldText(uint address) const;
+    /** Let go of all of it, in every universe */
+    void releaseAll();
 
 private:
     void initUniversesCombo();
@@ -125,6 +131,14 @@ private:
     void initUniversePager();
     void resetUniverseSliders();
     void initSliderView(bool fullMode);
+    /** The background of channel @p address when the desk isn't holding it */
+    QString restStyle(uint address) const;
+    /** Lock @p cc if its channel is a hazard's (else open it) */
+    void lockIfHazard(ConsoleChannel *cc, uint address);
+    /** Set a channel moved by hand; false, and why said, for a hazard's */
+    bool setOrRefuse(quint32 address, uchar value);
+    /** Every channel shown: locked or not, held or not, as it is now */
+    void refreshChannelMarks();
     void initChannelGroupsView();
 
 private slots:
@@ -137,6 +151,8 @@ private slots:
     void slotChannelResetClicked(quint32 fxID, quint32 channel);
     void slotAliasChanged();
     void slotUniverseSliderValueChanged(quint32, quint32, uchar value);
+    /** The Off button of a hazard's channel */
+    void slotChannelOffClicked(quint32 fxID, quint32 channel);
     void slotUpdateUniverseSliders();
     void slotUniverseWritten(quint32 idx, const QByteArray& universeData);
 

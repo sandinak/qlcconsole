@@ -61,6 +61,9 @@ private slots:
     void theGrandMasterAndBlackoutApplyToFocus();
     /** The ladder, two at a time on one light; let go of the top one and
      *  the next one shows: Park over Focus and Flash */
+    /** The Simple Desk over Park and everything under it, the Grand
+     *  Master still its master; only a hazard's hold is over it */
+    void theSimpleDeskBeatsParkNotSafety();
     void parkBeatsFocusAndFlash();
     /** Focus over Flash, and both over Highlight */
     void focusAndFlashBeatHighlight();
