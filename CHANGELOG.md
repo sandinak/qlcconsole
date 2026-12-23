@@ -16,6 +16,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 
 ### Fixed
+- **Move in black moves heads whose dimmer is inside the head** (2026-12-23): many moving-head definitions put the Dimmer in the head rather than on the whole fixture (LED Movinghead+Circle, 36LED Moving Head), and those were skipped, so they swung as the GO lit them. They now go to their next position while dark. A light with several heads moves only when all of them are dark, and a colour ring left on counts as light. What looks different: with Move in black on, these heads turn before the GO, not with it. `MarkPlanner_Test::aDimmerInsideTheHeadIsMovedInBlack`, `::aColourRingIsLight`.
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 
 ## [0.6.1] - 2026-12-23

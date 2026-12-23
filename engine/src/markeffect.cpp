@@ -98,12 +98,13 @@ void MarkEffect::rebuild(quint32 renewFixture)
         entry.fixtureId = it.key();
         entry.universeId = (int)fxi->universe();
 
-        // Master-intensity absolute address (for auto-handoff), if any.
-        const quint32 masterCh = fxi->masterIntensityChannel();
-        entry.intensityAddr =
-            (masterCh != QLCChannel::invalid() && masterCh < fxi->channels())
-                ? (int)fxi->address() + (int)masterCh
-                : -1;
+        // What says it is lit (for auto-handoff), at absolute addresses.
+        for (CueOutput::LightChannel l : CueOutput::lightChannels(fxi))
+        {
+            l.channel += fxi->address();
+            if (l.channel < UNIVERSE_SIZE)
+                entry.light.append(l);
+        }
         // Its shutters that can close: closed keeps it dark too.
         for (quint32 c : ShutterAutoOpen::closingShutters(fxi))
         {
@@ -214,9 +215,18 @@ void MarkEffect::writeDMX(MasterTimer *timer, QList<Universe*> universes)
 
 bool MarkEffect::isLit(const FixEntry &e, const Universe *uni)
 {
-    if (e.intensityAddr < 0 && e.shutters.isEmpty())
+    if (e.light.isEmpty() && e.shutters.isEmpty())
         return false;                    // nothing says it is lit
-    if (e.intensityAddr >= 0 && uni->preGMValue(e.intensityAddr) <= HANDOFF_INTENSITY)
+    bool up = e.light.isEmpty();
+    for (const CueOutput::LightChannel &l : e.light)
+    {
+        if (l.darkAt(uni->preGMValue(int(l.channel))))
+            continue;
+        if (l.ring)
+            return true;                 // on, whatever the dimmer and shutter
+        up = true;
+    }
+    if (!up)
         return false;
     /* Closed when every shutter that can close is: read after the Grand
        Master and auto-open (ShutterAutoOpen), as it goes out -- a cue that
