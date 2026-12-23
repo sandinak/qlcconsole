@@ -1,0 +1,2629 @@
+From adc7fea9913cbe4c2ce3cbf60b76fcbc7bdf07c7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 17:58:17 +0000
+Subject: [PATCH] Plot Layers: rows go where the line is, and the order decides
+ what draws on top (dink 7080)
+
+0.7's list order, fitted to dink's build. A line between two rows is always
+between them, beside a fixture group too, so lights in a fountain can be put
+above or below it; only a drop on the group's own row adds to it. What was
+closed stays closed after a drag. Groups made on opening are numbered in a
+fixed order.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvy7n6J4DUydBMhzx1
+---
+ CHANGELOG.md                                  |  23 +
+ docs/dev/TEST_MAP.md                          |  51 ++
+ docs/features/lighting-studio.md              |  30 +
+ docs/features/other-improvements.md           |   3 +-
+ docs/features/shortcuts.md                    |   1 +
+ engine/src/monitorproperties.cpp              |  38 +-
+ engine/src/monitorproperties.h                |  19 +-
+ ui/src/CMakeLists.txt                         |   2 +
+ ui/src/monitor/monitorgraphicsview.cpp        |  49 +-
+ ui/src/monitor/monitorgraphicsview.h          |  28 +
+ .../monitor/monitorgraphicsview_draworder.cpp | 261 +++++++
+ ui/src/monitor/monitorlayerspanel.cpp         | 439 ++++++++----
+ ui/src/monitor/monitorlayerspanel.h           |  39 +-
+ ui/src/monitor/plotstack.cpp                  | 207 ++++++
+ ui/src/monitor/plotstack.h                    |  65 ++
+ ui/test/CMakeLists.txt                        |   1 +
+ ui/test/monitor/monitor_test.cpp              |   4 +-
+ ui/test/plotorder/CMakeLists.txt              |  24 +
+ ui/test/plotorder/plotorder_test.cpp          | 645 ++++++++++++++++++
+ ui/test/plotorder/plotorder_test.h            |  95 +++
+ ui/test/plotorder/test.sh                     |  10 +
+ 21 files changed, 1891 insertions(+), 143 deletions(-)
+ create mode 100644 ui/src/monitor/monitorgraphicsview_draworder.cpp
+ create mode 100644 ui/src/monitor/plotstack.cpp
+ create mode 100644 ui/src/monitor/plotstack.h
+ create mode 100644 ui/test/plotorder/CMakeLists.txt
+ create mode 100644 ui/test/plotorder/plotorder_test.cpp
+ create mode 100644 ui/test/plotorder/plotorder_test.h
+ create mode 100755 ui/test/plotorder/test.sh
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 1a9dfbe3b..cacfd4657 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,29 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **0.7: the order in Plot Layers decides what the plot draws on top** (his ask 2026-12-23: "the ordering of plot layers .. and then the ordering in the layer .. all should count"): seen from above, the top of the list is on top, for the layers and for the groups and things in each, and a click takes what is on top. Drag a row to the line between two others (in a locked layer too), or use the arrows for a layer; one undo step. What hangs on something draws over it, and what nobody ordered goes by kind, lights over trusses over decks. A selected light comes to the front while it is selected. Front, Side and the Rig Overview draw as before. A show from before opens looking the same, with **Draw the Plot in This Order** above the list; that or any drag starts it, with the layers in the order they were left. 0.6 opens the show and drops the order when it saves (`<DrawOrder>`). Dropping a light on the line beside a truss's row no longer hangs it on the truss, and a dragged layer goes where it is dropped instead of trading places. Help: lighting-studio.md "What draws on top". `PlotOrder_Test`.
++- **0.7: a line between two rows in Plot Layers always means between them** (his "goes into the group even when the line is between the group and tw1" and "I can't move TW1 down", 2026-12-23): beside a closed fixture group too, inside a fountain and in a locked layer. Only a drop on the group's own row adds to it. A folder you drag stays closed, and an open group stays open.
++- **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
++- **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
++- **0.7: cues you fire yourself show on the Timeline** (his ask 2026-12-22: "how do I denote cue'd things on timeline vs things that fire because of the timeline"): on a cue list's clip a cue with no time is a rounded **GO** pill (*GO 1.0.3 Bows*) between its neighbours in cue order, where only a count said it was there; timed cues keep their ticks. Close together they share one (*GO ×3*). The pill has no time and fires nothing. `CueListClip_Test::goCuesStandBetweenTheirNeighbours`.
++- **0.7: View ▾ on the Timeline** (his ask, 2026-12-22: the Rig button at the far right of the viewer's bar went unseen on a wide window; "a view menu on the timeline that lets you pick video, rig, etc."): **View** beside **Edit** on the Timeline's toolbar ticks and turns on or off **Video** (the viewer, also on a show with no video), **Rig** (the rig beside it) and **Functions List** (the list left of the tracks; kept per computer). Help: shows.md "The View menu". `TimelineViewer_Test::theViewMenuTurnsEachPartOnAndOff`.
++- **0.7: a layer its fader can't move is lit on the X-Touch, and says why** (his ask 2026-12-22: a curtain layer's strip was dark, "I don't want users to think something is broke"): in Show Tree and Build mode such a layer's scribble strip is magenta, so its name reads, with the reason under it: *NoDim* (no dimmer or colour, as a curtain), *NoFdr* (a scene's or an effect's row in Build) or *LetGo* (released in this cue), on every Mackie display. It was off with *--*; only a strip with no layer is dark now. Help: control-surfaces.md "What a strip's colour and lower line say". `SurfaceSim_Test::aLayerWithNothingToRideIsLitAndSaysWhy`.
++- **0.7: a QLC+ show saved as .qlcc says what changed** (his ask 2026-12-22: "let the user know .. perhaps even a onetime walk thru"; docs/design/QLC_CONVERSION.md): in Classic QLC+, saving a .qxw as a .qlcc says the .qxw stays as it was and offers **Switch to the qlcconsole View**. The first switch on a computer shows five short steps, each opening the tab it is about: the show and the fixture definitions the file carries, the renamed tabs, the fixture group's new icon beside the old one, where cue lists live, and Run. **Skip** ends them; **Show What Changed** on the Help's Coming from QLC+ 4 page brings them back. `AppViews_Test::savingAQlcShowAsQlccOffersTheConsoleView`, `::theConversionTourShowsOnce`.
++- **0.7: Locked and Mounted, one rule for the whole Lighting Studio** (his ask 2026-12-22: "locking is inconsistent"): **Locked** means it can't move, **Mounted** means it goes where its feature goes. A mounted light isn't dragged off on the plot; it is moved in its feature's editor (which works while the feature is locked) or let go with **Unmount**, for any kind of mount. A group's **Lock** / **Unlock** is on its right-click menu in Plot layers and locks or unlocks everything in it, at every level; its row shows a padlock, or *1 of 2 locked*. A 0.6 show's locked group opens with each thing in it locked. Help: lighting-studio.md "Locks". `MonitorProperties_Test::aGroupsLockIsItsMembers`, `Monitor_Test::aFountainsFlameUnlocksWhereItShowsLocked`, `::studioTrussDragWorksWhileTheTrussIsLocked`.
++- **0.7: a fixture group mounts on a feature in one step**: **Mount on ▸** (now with **Fountain**) on its row in Plot layers, or on several picked lights; lights already on something else ask first. The row says *· on Fountain SR*. `Monitor_Test::aFixtureGroupMountsLocksAndCopiesAsOne`.
++- **0.7: copy and paste brings the lights** on decks, towers, booms and whole fountains too, not only trusses, with the fixture groups they make up; one undo. **Align** and **Distribute** slide mounted lights along what they are on, and name one that can't reach. `Monitor_Test::mountedLightsAlignAlongTheirOwnFeature`.
++- **0.7: Stage Groups** (his pick 2026-12-22): the groups made in Plot layers have a name and an icon of their own, a teal folder with what is in it (a truss, tower, boom, scenery or fountain; the riser when mixed). A fixture group looks the same everywhere: a yellow folder with its kind of light on it, or QLC+'s own box in the Classic QLC+ view.
++- **0.7: lock a show's connections and fixtures** (his ask 2026-12-22: "want to prevent mistake edits"): **Lock** in the Fixtures toolbar and at the top right of Connections holds both tabs in Design as Operate does, with an **Unlock** button in the bar (the show's PIN, if it has one). A patch change that starts anywhere else (the Lighting Studio, Show Review, an import) asks **Unlock and Change** first; the web page's connection settings are refused. Cues, positions, playback, output and boards reconnecting are not held, and Fixture Properties, Test, Reset, Export, Locate and Rescan still work. Saved in the show (`<Operate LockPatch="1"/>`), handouts included; an older build opens it unlocked. Help: fixture-manager.md "Lock". `ShowOperate_Test::thePatchLockIsSavedOnlyWhenOn`, `ConfigImport_Test::aLockedShowRefusesIt`, `FixtureManager_Test::theShowsLockHoldsInDesign`, `ConnectionsTree_Test::theShowsLockHoldsInDesign`, `AppViews_Test::aLockedShowAsksBeforePatchChanges`, `Monitor_Test::undoingPastTheShowsLockAsks`.
++- **0.7: the stage's lines are in Show ▸ Stage Lines, and a number line can be added to the stage** (his ask, 2026-12-22: "the layers are what we add .. the Show is what we already have for any stage"): the plot's footer **Show ▸ Stage Lines ▸** holds the centre cross (was *Stage Centre Lines*), centre line, curtain line, number line and upstage line, and the Rig Overview's **Show** has the same lines. None of them is on a layer any more: no layer's eye or lock touches them, and each keeps its own lock. The **apron** is real deck, so it stays in Plot Layers, on the main deck's layer. A show from 0.6 opens looking the same, one with its lines filed under a layer of its own ("Fly") included; the old Stage layer goes if nothing else is on it. **Add ▸ Add Scenery ▸ Number Line…** lays a real number line on the floor, for a show choir: an object on the layer you pick, with its length, how far apart its marks are, and where it is; the Rig Overview draws it on the deck. **In 0.6** such a show opens and plays, without the added number line, and saving it there drops the line; the stage's own lines come back on a layer 0.6 makes for them. Help: lighting-studio.md "Stage marks", "A number line on the floor". **In the Rig Overview what stands in front of a stage line covers it now** (his ask: "stage lines are visible thru features"): a tower, scenery or a curtain hides it, the covered part drawn faint and its labels still readable; **Show ▸ Stage Lines ▸ Show Through Towers and Scenery** has them over everything, as before. An added number line is covered like anything else on the floor. **The number line on Auto is never at or behind the curtain line or a proscenium** (his show: risers behind the drape were taken for the stage): it goes 1' in front of them, and one placed by hand stays put. Where a target stands is read from that line, so its US/DS distance changes with it in such a show (Soloist DS in the course's: "DS 1' 1"" is now "US 3' 3""). `MonitorProperties_Test::theAutoNumberLineIsInFrontOfTheCurtain`, `Monitor_Test::theRigCoversTheStageLines`, `MonitorProperties_Test::stageLinesAreOnNoLayer`, `::stagePiecesComeOffTheirOldLayer`, `::aNumberLineCanBeAdded`, `Monitor_Test::stagePiecesAreObjectsOnThePlot`, `::aNumberLineIsAddedToTheStage`.
++- **0.7: Link and Loop: a cue can go on to another cue, or play some cues again** (console parity G4, his OK 2026-12-21; docs/design/CUE_LINK_LOOP.md): under **Next cue plays on** a cue has **Then**: *Next cue*, **Go to cue** (a link, as an Eos cue's Link) or **Loop from cue**, the cues from there to this one **N times** or **until GO**. A pre-show loop goes round by itself on Auto-follow, and one GO at any of its cues starts the show. Typed: `link 12`, `loop 3`, `loop 1 thru 5`, `loop off`. Back returns to the cue a link came from; the tree marks **→ 12** and **↺ from 1 until GO**, and the Run tab says which time round it is. A hazard in a loop fires the first time through only. Show Review's **CUE-19** names a cue that stops a loop by waiting for GO. The Eos import brings a cue's Link. Folded in **More Cue Settings** at Student and Standard. An older build plays the list straight through
++- **0.7: fade curves, and a delay for one look** (console parity G3, his yes 2026-12-21; docs/design/PLAYBACK_TIMING_DESIGN.md P2): a cue's **Fade curve** (Straight, Smooth, Ease in, Ease out) shapes its fade in and out; it is under **More Cue Settings** at Standard. Any look's row, not only an effect's, has **⋯ ▸ Fade In / Out**: With the Cue's Fades, At Once, **Own Times…**, **Delay…** (how long it waits after GO: the light, then the colour) and **Fade Curve ▸**; the row says what is set, it stays when the palette is changed and tracks with the look. In Build, a look's **More Fade Settings** has the delay and the curve. Typed: `curve smooth`, `Towers colour Blue fade 4 delay 2 curve smooth`, `Towers colour delay 0`. Every existing show fades straight with no delay, as before, and saves the same file. Help: show-tree.md "Fade curves and delays", build.md. `FadeChannel_Test::aCurveShapesTheFadeAndLandsOnItsLevel`, `GenericFader_Test::aFadeOutFollowsItsCurve`, `Scene_Test::aLookWaitsThenFadesOnItsCurve`, `EffectInstance_Test::anEffectWaitsThenComesInOnItsCurve`, `ShowTree_Test::aLookHasItsOwnDelayAndCurve`, `OperationRegistry_Test::lookTimingByWords`, `ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu`, `LookEditor_Test::fadeSettingsAreBehindTheirFold`.
++- **0.7: Step Between, a chase through colour palettes** (console parity G2, the depth plan): select two or more colour palettes in the Library ▸ right-click **Step Between**, and the layer selected in the tree steps through them in order, a second each, each light a step on from the next (a new **Palette Steps** effect, any number of colours). Dropping a second colour on a layer that has one offers **Step between Red and Blue?** in the hint. Typed: `Towers step Red Blue Amber [fade | wave] [time 2] [spread 0]`. On the layer page the effect shows **How** (Step, Fade, Wave), **Step Time** and **Spread**; **Fade**, **Order** (As Placed, Back and Forth, Shuffle) and **Direction** wait under **More Effect Settings (N) ▸** at Student and Standard (open at Advanced), the first use of the fold for effects: an effect script marks such a setting `tune: true`. Help: effects.md "Step Between". `EffectInstance_Test::paletteStepsStepThroughEveryColour`, `ShowTree_Test::commandLineStepsBetweenColours`, `ShowTreeView_Test::stepBetweenFromTheLibraryAndTheDropOffer`.
++- **0.7: seven more things to type in the Show Tree** (his ask 2026-12-21, after song rename: "start an agent for any similar gaps"): `delete` (the selected layer or cue, `delete 3 thru 5`, `delete layer Towers`), `renumber 3 to 5` and `move 3 after 7`, `fade 3 2 thru 6` (and `hold`, `track`, `block`, `cueonly`, `default` with cues named after them), `note Wait for the bow` and `needswork`, `add USTs to Towers` and `remove USTs from Towers` for a layer's groups, `renumber song`, and `timecode 00:01:23:10` and `called at 1:02.5`. Each is one undo step and does what the mouse does; Tab completes them and `help` has examples. Help: show-tree.md "The command line".
++- **0.7: rename a song by typing, and names without quotes** (his asks 2026-12-21: "how does one rename a song?", "quotes should be optional unless needed"): in the Show Tree's command line `section rename New name` renames the song selected (its row, or a cue in it) and `section Old rename New` any song of the list; `list … rename …` does the same for a cue list, `cue 2 rename …` for a cue, and `rename …` (or `name …`) for whatever is selected. Names with spaces need no quotes in any command (`cue + Big chorus block`, `sub Slow sweep follow 0.5`, `hit Side slam in Stings`, `palette colour Amber 2 #ffb000`, `set Side towers SL SR`); where the words could be more than a name (`cue 2 dup`, `hit Cut in the dark`) nothing runs and the line says what to type in quotes. Lines typed with quotes do what they did.
++- **0.7: a show moves between desks without warnings** (his ask, 2026-12-21: "files are portable between desks that have different configs locally"): a board, game controller or MIDI device kept in the show that this computer has never had is the other desk's, not missing here: no *not connected* notice, no footer entry, no red surfaces chip, whatever the show gives it. **Control ▸ Control Surfaces… ▸ Boards** lists it as *Not plugged in here* and Connections ▸ Devices says *another desk's or venue's — not used here, kept for it*; the show keeps its patch unchanged for that desk. Once it has been connected here it is missing when it is gone, as before. A touring computer: a board it has only had while one venue was applied is that venue's own, missing there and not at another venue or with none; one it has had with no venue or at two venues goes everywhere with it. Which devices a computer has had, and at which venues, is kept in its settings. And a board is known by its USB vendor and product ID (saved with its patch), so on a computer whose system names its port otherwise (macOS *APC40 mkII*, Linux *APC40 mkII MIDI 1*, Windows *2- APC40 mkII*) it takes the universe the show kept for it, triggers and all; with no USB ID on one side, a drawn board by its model. Help: control-surfaces.md "Unplugged boards", connections.md "Controllers and MIDI devices coming and going". `SurfaceSim_Test::anotherDesksBoardIsNotMissingHere`, `::anyDevicePatchedHereIsSeenHere`, `::aVenuesOwnBoardIsNotMissingAtAnotherVenue`, `::aBoardIsKnownByItsUsbIdUnderAnotherPortName`, `Midi_Test::usbIdText`, `InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid`.
++- **0.7: gels and whites by temperature** (console parity G1, his yes 2026-12-21): the colour page's new **Gel or K** field takes a gel number or a white (`L201`, `Lee 201`, `R80`, `G480`, `E201`, `3200K`), and **Swatch Book…** shows Lee, Rosco, GAM and Rosco E-Colour+ (about 950 gels, from the MIT `lighting_filters` dataset) and whites from 2700 K to 6500 K. The look is named after the gel and remembers it; each light makes it with its own LEDs (an RGBA par's amber for 3200 K, an RGBW par's white for daylight, lime, cyan and indigo where a head has them), as bright as it can. On the Show Tree command line: `Specials colour L201`, `Front colour 3200K`. A look without a gel plays as before. Help: build.md "Gels and whites by temperature", show-tree.md. `ColourMatch_Test` (13), `ShowTree_Test::colourGelsAndWhitesTypedByNumber`.
++- **0.7: Test orientation aims level at centre stage** (his ask 2026-12-21: "we have 90 to audience .. we need also 90 to center stage so we can set rotation authoritatively"): Fixture Properties ▸ Aim & Beam ▸ Calibrate ▸ **Test orientation** has **Aim at centre stage (level)** beside **Aim at 0° (stage front)**: the head goes level, at its own height, toward the middle of the stage, through the same solver as an Aim look. A second bearing, so a facing or pan invert that only looks right downstage shows up. Help: lighting-studio.md "Testing which way it points". `Monitor_Test::testOrientationAimsLevelAtCentreStage`.
++- **0.7: Operate leaves you on the tab you are on** (his ask 2026-12-22: "not sure why we should change at all"): switching to Operate or Rehearsal went to the Run tab from every tab but the Virtual Console and the Timeline; now no tab changes. After a crash, where only the Run tab offers the cue the show was on, another tab in front gets a line above the tabs with **Go to Run**. `AppViews_Test::operateStaysOnTheTabInFront`, `Autosave_Test::afterACrashOperatePointsToTheRunTab`.
+ - **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+ - **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+ - **0.7: Mirror Ball, a new effect** (his ask 2026-12-20): the set shows what a turning mirror ball would throw onto it. Spots sweep across the step faces and risers, the fences, the tower bars and the washes as one picture, each light (each pixel) lit by where it really stands in the plan and how high it is. The look's first colour is the spots, its second the background, its third a second spot colour; white on deep blue with none. Settings: Ball At (In Front, Overhead, Upstage), Direction (Stage Left, Stage Right, Up, Down), Speed (turns a minute), Spot Size, Spots, Softness, Twinkle, Background, Spot Colours (One, Two, Rainbow), Seed. Effect scripts with `effect.floorPlace` now also get each head's height (`floorZ`, and `z0`/`z1` in `_floorBox`). Help: effects.md "Mirror Ball". `SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns`, `::mirrorBallLightsTheRigWhereItStands`, and the step bars' tick cost.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 21ca42d37..d5b6d7aad 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3145,3 +3145,54 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
+ | Mnew | A song's sound output goes when the song stops | Started and stopped on the master timer's thread, five plays each: stopped, played to its end, faded out: each play's output is deleted (before: none ever was) | **AudioOutputs_Test::eachPlaysOutputIsDeleted** (new, engine/test/audiooutputs) | none | covered | med | The sound card itself is faked. |
+ | Mnew | Rig Overview: pixel props' effects run on the GUI thread | 32 WLED wands drawn with four drawing threads: every wand's effect script ran, and on the GUI thread (before: on the drawing pool, leaking each frame's values); LanternPixels asked from another thread gives the flat look | **Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread** (new) | none | covered | high | Memory itself is not measured here. |
++| M2586 | Command line: renaming songs, lists and cues | section rename (the selected song, by the cue in it, its row, or from a sub-cue), section "Old" rename "New", list rename, cue <n> rename, name / rename on a song's or list's row; two songs of one name; one undo step; Tab offers it | **ShowTree_Test::songsAndListsRenamedByCommand**, **ShowTreeSectionsUi_Test::theCommandLineRenamesTheSelectedSong** (new) | none | covered | low | |
++| M2587 | Command line: names without quotes | cue, sub, hit, palette (types, folders, move), set take names of several words, with what may follow them; a name that could be more is refused whole, the answer has the quoted line and that line runs; no spell-check or AI on it | **ShowTree_Test::namesNeedNoQuotes**, **::namesThatCouldBeMoreSayQuotes** (new), ShowTreeSectionsUi_Test::theCommandLineRenamesTheSelectedSong | none | covered | low | |
++| M2588 | Command line: delete, renumber, move, cues named, notes and times, a layer's groups | delete (selected layer, cue, range, layer by group or function; the next cue selected; a cue that isn't there: nothing goes), renumber <cue> to / song (also from the song's row), move before / after, fade / hold / modes for cues named, note, needswork, timecode, called, add to / remove from a layer; one undo step each; Tab | **ShowTree_Test::commandLineDeletes**, **::commandLineRenumbersAndMoves**, **::commandLineSetsSeveralCues**, **::commandLineCueNotesAndTimes**, **::commandLineLayerGroups** (new), ::commandLineCompletesEveryWord | none | covered | low | |
++| M2592 | Gels and Kelvin (G1) | A gel by number however typed (L201, Lee 201, R2 = R02, GAM 480) and by name; Kelvin on the Planckian line and back; each head's own emitters (RGB, W, A, L, C, I) matched to the target's chromaticity at full brightness, never an emitter it hasn't; out of gamut keeps the hue; a gel look lights an RGBW+A par's white and amber, UV off; a white-only head and a look without a gel unchanged; ColourSource saved, loaded and copied; `colour L201` / `colour 3200 K` on the command line make one named palette each, reused when typed again | **ColourMatch_Test** (13, new, engine/test/colourmatch); **ShowTree_Test::colourGelsAndWhitesTypedByNumber** (new); **LookEditor_Test::aGelIsTypedOrPickedFromTheSwatchBook** (new: Gel or K typed, one undo, named, refused, cleared by hand; the book's search and whites) | none | covered | med | The Swatch Book's pick (double-click) is not clicked; colours judged against published CIE values, not measured on real LEDs |
++| M2664 | Lighting Studio: Locked and Mounted | A group's lock is its members' at every level, some or all counted, saved, and taken over from a 0.6 group lock; a mounted light has none, isn't dragged on the plot, moves in its feature's editor while the feature is locked, and Unmount works for every mount; a locked feature's editor greys its place and size | **MonitorProperties_Test::aGroupsLockIsItsMembers**, **Monitor_Test::studioTrussDragWorksWhileTheTrussIsLocked**, **::aFountainsFlameUnlocksWhereItShowsLocked** |
++| M2665 | A fixture group on a feature | Mount on for the whole group, asked first when lights are elsewhere; its row says where; copying a fountain brings its lights and the group; one undo each | **Monitor_Test::aFixtureGroupMountsLocksAndCopiesAsOne** |
++| M2666 | Align mounted lights | They slide along their truss to the line; one that can't reach stays and is named; one undo | **Monitor_Test::mountedLightsAlignAlongTheirOwnFeature** |
++| M2667 | Plot layers: a group up a level | Dropped beside its group, removed from it by menu, or its group dissolved; the fountain stays whole and in place; one undo each | **Monitor_Test::aGroupMovesUpALevelOutOfItsGroup** |
++| M2668 | A Stage Group in a cue | Its lights only, on the wire too, never a hazard, relay or motor; follows the plot; saved as a set 0.6 plays | **ShowTree_Test::aStageGroupInACueIsItsLightsOnly**, aStageGroupInACueFollowsThePlot, aStageGroupIsSavedAsASetAnOlderBuildPlays |
++| M2669 | Typing a group's name | Stage Groups by name; a name both kinds have asks; `set` makes a fixture group that keeps up | **ShowTree_Test::aStageGroupTypedByName** |
++| M2670 | Old sets to fixture groups | Every cue that used it, tracking kept, one undo; refused where a cue has both; a layer of separate picks made one group | **ShowTree_Test::aSetIsTurnedIntoAFixtureGroup**, **ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup** |
++| M2671 | Library: Stage Groups | Their own heading, nested, only with lights; left-out hazards in the hover; dropped on a cue | **ShowTreeView_Test::stageGroupsInTheLibrary** |
++| M2672 | Group ▸ offers the right kind | Both in one place; across features or Stage Groups the fixture kind, with the reason; Ctrl+G follows; none in Operate | **StudioEdit_Test::theGroupMenuOffersTheRightKind** |
++| M2673 | A plot edit that changes a cue | Asked first: cancel restores the plot, change, or keep the old lights as a fixture group; undo never asks | **StudioEdit_Test::aPlotEditAsksBeforeItChangesACue** |
++| M2674 | A group of groups on the stage | Blocks lie as they stand; it follows its groups | **HeadTypeGroups_Test::groupsOnTheStageLieAsTheyStandAndAreFollowed** |
++| M2675 | Taking a light out of a group that follows | Asked: out of the group it comes from too, or stop keeping up; cancel does nothing | **ContextMenus_Test::removingAFollowedLightAsksWhere** |
++| M2676 | AI Assist makes a fixture group | One undo step with the rest of its plan; a plan that fails leaves no group | **OperationRegistry_Test::planTakesItsFixtureGroupBack**, AiAssist_Test::goldenPrompts(set) |
++| M2677 | A house light in a Stage Group | Still in it, by name, after another venue; two groups of the name and none is guessed; Show Review names a cue whose Stage Group has no lights | **VenueRig_Test::houseLightsKeepTheirStageGroup**, **ShowReview_Test::pal05** |
++| M2678 | Edit a Stage Group in the Studio | One kind of group on the plot; opening it, joining, leaving, refiling and dissolving move no light | **StudioEdit_Test::aStageGroupIsEditedInTheStudio**, **MonitorProperties_Test::aLightStaysPutWhenItsFrameGroupChanges** |
++| M2679 | Changing a fixture group cues use | Taking out asks and names the cues, those of groups that follow it too; adding says so, with Undo; silent when no cue uses it | **ContextMenus_Test::editingAGroupSaysWhichCuesChange**, **GroupUsage_Test::cuesAreCountedThroughTheGroupsThatFollow** |
++| M2680 | Effects run across | Three choices on the group and in the new-group window, kept on the group; "as they ran before" only where it is so | **ContextMenus_Test::effectsRunAcrossTheStageOrItsGrid** |
++| M2612 | A hazard key nobody can press | Hold, arm or kill set but its device away, not patched or turned off: FIX-22 is an error naming the key and why; the footer is red before any other desk warning, and the Run tab's Hazards box says why; none of it in a show with no hazards | **HazardArming_Test::showReviewSaysWhatIsMissing**, **DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared** (new) | none | covered | high | |
++| M2613 | Desk keys: named in the footer, cleared with Undo | The footer names the key and its device, two keys on one device counted once, a click opens Desk Roles or Hazards; Clear on each row, plugged in or not, Undo until the page is left, never onto a control another key took since, and behind the show's PIN | **DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared** (new) | none | covered | med | |
++| M2614 | X-Touch: hazard keys on the automation row | READ to GROUP have no job or lamp in Cues, Timeline, Show Tree, Build and Speed; Arm on READ, Hold on TRIM, Kill on GROUP are learned and work in all five, in Design and Operate | **SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys** (new) | none | covered | high | |
++| M2615 | A layer its fader can't move is lit and says why | X-Touch in Show Tree mode, a curtain layer (no dimmer or colour): its strip magenta with its name and NoDim, >NoDim when selected, LetGo when released; its fader rides nothing and the footer says why; a strip with no layer stays dark and blank | **SurfaceSim_Test::aLayerWithNothingToRideIsLitAndSaysWhy** (engine/test/surfacesim) | — | covered | high | owner, 2026-12-22 |
++| M2616 | Lighting Studio: Locked and Mounted | A group's lock is its members' at every level, some or all counted, saved, and taken over from a 0.6 group lock; a mounted light has none, isn't dragged on the plot, moves in its feature's editor while the feature is locked, and Unmount works for every mount; a locked feature's editor greys its place and size | **MonitorProperties_Test::aGroupsLockIsItsMembers**, **Monitor_Test::studioTrussDragWorksWhileTheTrussIsLocked**, **::aFountainsFlameUnlocksWhereItShowsLocked** |
++| M2617 | A fixture group on a feature | Mount on for the whole group, asked first when lights are elsewhere; its row says where; copying a fountain brings its lights and the group; one undo each | **Monitor_Test::aFixtureGroupMountsLocksAndCopiesAsOne** |
++| M2618 | Align mounted lights | They slide along their truss to the line; one that can't reach stays and is named; one undo | **Monitor_Test::mountedLightsAlignAlongTheirOwnFeature** |
++| M2619 | Plot layers: a group up a level | Dropped beside its group, removed from it by menu, or its group dissolved; the fountain stays whole and in place; one undo each | **Monitor_Test::aGroupMovesUpALevelOutOfItsGroup** |
++| M2620 | A QLC+ show saved as .qlcc | In Classic QLC+, Save As from .qxw to .qlcc says so and offers the qlcconsole view; never switches by itself, never covers a line already up | **AppViews_Test::savingAQlcShowAsQlccOffersTheConsoleView** |
++| M2621 | What changed from QLC+, once | Five steps after the first switch, each opening its tab and marking those it names; Done goes back to the first tab, Skip stays; both count as seen, Operate and Classic don't; not with Tips off; the Help page and Show Tips Again bring it back | **AppViews_Test::theConversionTourShowsOnce** |
++| M2622 | Search in Plot layers, and what a match holds | Plot layers: clear the search after picking a hit: the row selected, current and in view, what was closed before closed again; a matching layer or folder opens on what it holds, a folder inside it stays shut, other layers hidden, the same after a rebuild; the Fixtures tree shows a matching group's fixtures (and counts them), the functions tree a matching folder's functions | **SearchKeepsSelection_Test::plotLayersStayOnTheHitWhenCleared**, ::plotLayersShowWhatAMatchHolds, ::fixtureTreeShowsWhatAMatchHolds, ::functionsTreeShowsWhatAMatchHolds | none | covered | low | |
++| M2645 | A write by rig address lands on its own light past universe 1 | A Futurelight DJScan250 on universe 3 at 324, written as absolute address 1348 with no fixture: the fader finds that light, its channel 0 (Pan, LTP, not intensity), universe 3, address 324, as the same channel by the light's id; a light on universe 1 as before | **FadeChannel_Test::anAbsoluteAddressPastTheFirstUniverseFindsItsFixture** (engine/test/fadechannel) | — | covered | high | show copy walk 2026-12-23: Refine/V-Pot writes on U3 never reached the stage; 0.6.0 too |
++| M2602 | A deleted fixture group's number is never given again | In a session, and after save and open (NextFixtureGroup, only written once a group is deleted); a show without it keeps back what a scene, hidden ones too, still names; a new show starts at 0 | **Doc_Test::aDeletedGroupsNumberIsNotGivenAgain**, **::aGroupNumberASceneNamesIsNotGivenAgain** (engine/test/doc) | the other kinds of use (set, reusable, control, focus call) by reading | covered | high | Both fail on 0.6.0: a cue on the deleted group lit the new one |
++| M2603 | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
++| M2604 | The stage lines are filed under one of the show's own layers (his show, 2026-12-22) | A show with its own layer 1 opened after another closes keeps it; one saved with the lines on "Fly" gets them on "Stage Lines", once, with their eyes as they were; a layer renamed by hand stays; showing a line is its own undo step | **MonitorProperties_Test::stagePiecesNeverTakeALayerOfTheShows** (engine/test/monitorproperties), **Monitor_Test::showingAStageLineIsAnUndoStep** (ui/test/monitor) | none | covered | med | The first fails on 0.6.0 |
++| M2628 | A song's sound output goes when the song stops | Started and stopped on the master timer's thread, five plays each: stopped, played to its end, faded out: each play's output is deleted (before: none ever was) | **AudioOutputs_Test::eachPlaysOutputIsDeleted** (new, engine/test/audiooutputs) | none | covered | med | The sound card itself is faked. |
++| M2629 | Rig Overview: pixel props' effects run on the GUI thread | 32 WLED wands drawn with four drawing threads: every wand's effect script ran, and on the GUI thread (before: on the drawing pool, leaking each frame's values); LanternPixels asked from another thread gives the flat look | **Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread** (new) | none | covered | high | Memory itself is not measured here. |
++| M2630 | A deleted fixture group's number is never given again | In a session, and after save and open (NextFixtureGroup, only written once a group is deleted); a show without it keeps back what a scene, hidden ones too, still names; a new show starts at 0 | **Doc_Test::aDeletedGroupsNumberIsNotGivenAgain**, **::aGroupNumberASceneNamesIsNotGivenAgain** (engine/test/doc) | the other kinds of use (set, reusable, control, focus call) by reading | covered | high | Both fail on 0.6.0: a cue on the deleted group lit the new one |
++| M2631 | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
++| M2641 | The stage lines come off their old layer (his show, 2026-12-22) | A show from 0.6 with its lines on "Stage", "Stage Lines" or its own "Fly" opens looking the same with them on no layer: hidden or locked with the layer becomes their own; the app's layer goes when empty, the show's never; showing a line is its own undo step | **MonitorProperties_Test::stagePiecesComeOffTheirOldLayer** (engine/test/monitorproperties), **Monitor_Test::showingAStageLineIsAnUndoStep** (ui/test/monitor) | none | covered | med | — |
++| M2642 | A number line added to the stage | On the layer picked, marks counted from CL, saved as FloorNumberLine (0.6 skips it), over the deck on the plot, on the floor in the Rig Overview, hidden and locked with its layer; Cancel leaves nothing, one undo step | **MonitorProperties_Test::aNumberLineCanBeAdded**, **Monitor_Test::aNumberLineIsAddedToTheStage** | none | covered | med | — |
++| M2643 | The rig covers the stage lines | In the angled Rig Overview a wall in front of the number line hides it but not its labels; Show Through Towers and Scenery draws it over; an added number line is covered whole either way | **Monitor_Test::theRigCoversTheStageLines** (ui/test/monitor) | none | covered | med | CPU depth buffer only; the GPU path takes the same ops |
++| M2644 | The Auto number line is in front of the curtain (CoupDeGras-0.4, 2026-12-22) | Risers behind the drape are not the stage's front: the line is 1' in front of the curtain line or the proscenium's face, on the floor; one placed by hand stays; a deck running past them keeps it at its edge | **MonitorProperties_Test::theAutoNumberLineIsInFrontOfTheCurtain** | none | covered | med | — |
++| M2681 | The four 0.7 concert effects added to a cue through the real UI, and the effect browser's tabs | The whole app offscreen, a show with DanceHysteria-0.1's names (TrussInt, Steps, UST, the show's lasers) opened by File ▸ Open Recent: the cue, the Library's group, + Layer, ✎ Workbench, + Effect ▸ Effect Palette…, the tab each is filed under (Pixels, Movement, Lasers), its row, its settings set by clicking (lists and fields), Keep on This Layer, ↩ Show Tree, Operate, Load, GO; the row's preview and the DMX described (the zip's height, the climb's row, the beams' pan spread, each laser's pattern channel); with Show All Effects every script on exactly one tab, the one it is filed under | **ConcertWalk07_Test** (ui/test/concertwalk07) | — | covered (offscreen) | med | bench walk 2026-12-22; the real rig's look is for the owner's eyes |
++| M2682 | A bench build shares nothing with the real app (docs/dev/BENCH_APP.md) | -DQLC_BENCH_SUFFIX=xtbench: QSettings name qlcconsole-xtbench, user folder …/qlcconsole-xtbench on every platform, bundle id …qlcconsole.xtbench, app "qlcconsole X-Touch bench"; without it the names are the real app's; two names are two stores; the beside-install refuses qlcconsole.app and the real id and leaves qlcconsole.app byte-identical | **BenchNames_Test::aBenchBuildHasItsOwnNames**, **::aNormalBuildKeepsItsNames**, **::qlcFileAgreesWithTheBuild**, **::thisBuildsNames**, **::benchSettingsAreAnotherStore** (engine/test/benchnames); `install-bench-app.sh --selftest` | the installed bench app on a Mac, by hand (the proof in the branch's report) | covered | high | Fails to build on next 0d788f5cb (no bench names) |
++| M2685 | Search this tree: what a match holds | A list or song found by name opens on its cues, unmarked, and not other songs'; a cue found by name keeps its layers and stays shut; a production by name does not list the show; clearing the field after Return on a far cue leaves it selected and in view | **ShowTreeSearch_Test::aMatchShowsWhatItHolds**, ::clearingStaysOnTheSelection (ui/test/showtreesearch) | none | covered | low | |
++| M2686 | Names of targets at one spot (lesson 3.9's Center and Riser Line) | On the plot the names go one over the other, zoomed and turned too, and back beside their marks when moved apart; the Rig Overview writes one readout for one spot and stacks near ones | **Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap** (ui/test/monitor) | none | covered | med | A crowd's names (each at its own spot) are left as they were |
++| M2687 | Fixtures tab: Group ▸ makes a new group | First item in the right-click Group ▸ for one fixture, several, or several groups, in a show with no groups too; picking it makes the group; one group alone still gets Add to Group. The toolbar list has it first | **FixtureManager_Test::theGroupSubmenuMakesANewGroup**, **::theGroupMenuKeepsOneActionPerGroup** (ui/test/fixturemanager) | none | covered | med | |
++| Mnew | Plot Layers' order draws the plot | Top of the list on top (z and what a click picks): layers by drag and arrows, rows in a group in a locked layer, one undo each; by kind until ordered; a light under a deck only where it is covered; Front and Side as before; an older show looks the same until ordered, and its layers keep their order; saved; things added later; a drop between rows never mounts | **PlotOrder_Test** (ui/test/plotorder, new) | none | covered | med | The drag is driven from the drop on (rememberDropLine(), itemsDropped()), not by a mouse. |
++| Mnew | Plot Layers: the line is between the rows | Real mouse drags (`QLC_TEST_REAL_SCREEN=1`; the same drag events offscreen) above, below and on rows, beside a closed and an open fixture group, in a plain, framed and fountain group on a locked layer; only a drop on the group's row adds to it; what was open or closed stays so | `ui/test/plotorder` `mouseDragsInAGroup` |
+diff --git a/docs/features/lighting-studio.md b/docs/features/lighting-studio.md
+index 601020a59..2f5e40f70 100644
+--- a/docs/features/lighting-studio.md
++++ b/docs/features/lighting-studio.md
+@@ -1946,6 +1946,36 @@ all of them, not just the last one clicked. Click a group's row (a group,
+ a fill's set) to select everything in it; on the plot a click picks one
+ member at a time.
+ 
++### What draws on top
++
++Seen from above, the plot draws in the order of this list: **the top of the
++list is on top**. First the layers, then the groups and things inside each
++one. A click takes whatever is drawn on top, too.
++
++- **Drag a row to the line between two others** to put it there, or a layer's
++  row above or below another layer's (or use the two arrows above the list).
++  One undo step. It works in a locked layer, as nothing moves on stage.
++- **The line is always between the two rows**, beside a fixture group's row
++  too. To put a light in a group, drop it on the group's own row: the row
++  lights up and there is no line.
++- **What hangs on something** is listed under it and draws over it: a truss's
++  lights are always over the truss.
++- **Things you haven't ordered** go by what they are: targets, lights, power,
++  trusses, stands, towers, scenery, decks (the higher deck over the lower)
++  and pictures. A new light goes over the decks beside it, and a new layer
++  goes at the top.
++- **A light under a deck** isn't drawn over it any more. Pick it in the list
++  and it comes to the front while it is selected, to drag it or edit it.
++- **Front and Side** draw lights over trusses over decks whatever the order,
++  and the **Rig Overview** is true 3D: what is closer covers what is behind.
++
++**A show made before 0.7** opens looking as it did, with **Draw the Plot in
++This Order** above the list. Click it, or drag any row, and the order counts.
++Your layers stay in the order you left them, so if they were listed from the
++floor up (House, Stage, Lights, People), drag the ones that belong on top to
++the top. One undo puts it back. 0.6 still opens the show, draws it the old way, and forgets the
++order when it saves.
++
+ Right-click a layer for **New Group** (named in place) or **New Layer**;
+ right-click a group for **New Group Inside**. **Move to Layer** on a
+ truss, tower or riser that carries things moves it with everything on it.
+diff --git a/docs/features/other-improvements.md b/docs/features/other-improvements.md
+index 9cff502a9..4ea8ba4cf 100644
+--- a/docs/features/other-improvements.md
++++ b/docs/features/other-improvements.md
+@@ -205,7 +205,8 @@ out of reach, that wait used to hang the whole startup.
+ 
+ A docked, tree-based organizer for everything on the 2D map — fixtures,
+ trusses, platforms, targets, power sources, images — each layer with its own
+-visibility, lock, and stacking order, plus a separate nested **group** tree
++visibility, lock, and place in the order
++([the top of the list draws on top](lighting-studio.md#what-draws-on-top)), plus a separate nested **group** tree
+ for spatial select-together groupings underneath it. New items land on
+ whichever layer is currently active.
+ 
+diff --git a/docs/features/shortcuts.md b/docs/features/shortcuts.md
+index b3463d5e4..4ce120617 100644
+--- a/docs/features/shortcuts.md
++++ b/docs/features/shortcuts.md
+@@ -96,6 +96,7 @@ F2 renames a layer or group in its list. **⌘W closes it as Cancel**, putting b
+ everything it did.
+ 
+ **In Plot layers:** Return or F2 renames a row, Esc cancels; drag a
++row to the line between two others to change what draws on top; drag a
+ fixture's row onto a hanger, bar, tower or boom to hang it there. ⌫ takes
+ the selected items off the plot (a layer row: the layer goes, its items to
+ Default), ⌘D duplicates them, ⌘F goes to the search, Esc lets go of the
+diff --git a/engine/src/monitorproperties.cpp b/engine/src/monitorproperties.cpp
+index a65dbdced..cca0ea444 100644
+--- a/engine/src/monitorproperties.cpp
++++ b/engine/src/monitorproperties.cpp
+@@ -129,6 +129,8 @@
+ #define KXMLQLCMonitorLayerVisible   QStringLiteral("Visible")
+ #define KXMLQLCMonitorLayerLocked    QStringLiteral("Locked")
+ #define KXMLQLCMonitorLayerOrder     QStringLiteral("Order")
++// Plot Layers' order draws the plot. Absent: a show from before 0.7.
++#define KXMLQLCMonitorDrawOrder      QStringLiteral("DrawOrder")
+ #define KXMLQLCMonitorActiveLayer    QStringLiteral("ActiveLayer")
+ 
+ #define KXMLQLCMonitorGroup          QStringLiteral("MonitorGroup")
+@@ -468,6 +470,12 @@ quint32 MonitorProperties::ensureStageLayer()
+     if (hasStageLayer())
+         return m_stageLayerId;
+     m_stageLayerId = addLayer(tr("Stage"));
++    // Under what is there, unlike a new layer: it holds the stage's own marks.
++    QList<quint32> ids;
++    foreach (const MonitorLayer &l, layers())
++        if (l.id != m_stageLayerId)
++            ids << l.id;
++    setLayersOrder(ids << m_stageLayerId);
+     if (StagePlatform *apron = apronPlatform())
+         apron->setLayerId(m_stageLayerId);
+     return m_stageLayerId;
+@@ -1263,6 +1271,8 @@ void MonitorProperties::reset()
+     HeadLayoutLibrary::bumpGeneration();        // caches of resolved layouts
+     m_layers.clear();
+     m_activeLayerId = defaultLayerId;
++    m_listOrderDraws = true;
++    m_drawOrder.clear();
+     ensureDefaultLayer();
+     m_groups.clear();
+     m_images.clear();
+@@ -1869,15 +1879,31 @@ quint32 MonitorProperties::addLayer(const QString &name)
+     l.name    = name;
+     l.visible = true;
+     l.locked  = false;
+-    // Stack the new layer on top of the current highest order.
++    // At the end of the list -- or, where the list's order draws, at the top:
++    // a new layer under the decks would hide what is put on it.
+     int maxOrder = -1;
+     foreach (const MonitorLayer &m, m_layers)
+         maxOrder = qMax(maxOrder, m.order);
+     l.order = maxOrder + 1;
+     m_layers.insert(l.id, l);
++    if (m_listOrderDraws)
++        setLayersOrder(QList<quint32>() << l.id);
+     return l.id;
+ }
+ 
++void MonitorProperties::setLayersOrder(const QList<quint32> &ids)
++{
++    QList<quint32> all;
++    foreach (quint32 id, ids)
++        if (m_layers.contains(id) && !all.contains(id))
++            all << id;
++    foreach (const MonitorLayer &l, layers())
++        if (!all.contains(l.id))
++            all << l.id;
++    for (int i = 0; i < all.size(); i++)
++        m_layers[all.at(i)].order = i;
++}
++
+ quint32 MonitorProperties::placementLayerId() const
+ {
+     if (!layer(m_activeLayerId).locked)
+@@ -3980,6 +4006,8 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
+     }
+     // The apron's deck is made once the platforms and the stage are in.
+     QScopedValueRollback<bool> loading(m_loadingXml, true);
++    m_listOrderDraws = false;       // until it says so (DrawOrder)
++    m_drawOrder.clear();
+     bool stagePiecesRead = false;
+ 
+     setDisplayMode(DisplayMode(attrs.value(KXMLQLCMonitorDisplay).toString().toInt()));
+@@ -4299,6 +4327,11 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
+             m_layers.insert(l.id, l); // overwrites the pristine Default if id 0
+             root.skipCurrentElement();
+         }
++        else if (root.name() == KXMLQLCMonitorDrawOrder)
++        {
++            m_listOrderDraws = true;
++            m_drawOrder = root.readElementText().split(QLatin1Char(' '), Qt::SkipEmptyParts);
++        }
+         else if (root.name() == KXMLQLCMonitorActiveLayer)
+         {
+             m_activeLayerId = root.attributes().value(KXMLQLCMonitorLayerID).toUInt();
+@@ -5362,6 +5395,9 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument,
+         }
+     }
+ 
++    if (m_listOrderDraws)
++        doc->writeTextElement(KXMLQLCMonitorDrawOrder, m_drawOrder.join(QLatin1Char(' ')));
++
+     // Groups (structural — always written).
+     foreach (const MonitorGroup &g, m_groups)
+     {
+diff --git a/engine/src/monitorproperties.h b/engine/src/monitorproperties.h
+index 4cc2934b9..d4b911750 100644
+--- a/engine/src/monitorproperties.h
++++ b/engine/src/monitorproperties.h
+@@ -32,6 +32,7 @@
+ #include <QFont>
+ #include <QSize>
+ #include <QMap>
++#include <QStringList>
+ 
+ #include "truss.h"
+ #include "measurementunits.h"
+@@ -703,7 +704,7 @@ public:
+         bool    visible = true;
+         bool    locked  = false;
+         bool    labels  = true;   ///< show item labels for members of this layer
+-        int     order   = 0;      ///< ascending stacking / list order
++        int     order   = 0;      ///< place in the list, 0 at the top (listOrderDraws())
+     };
+ 
+     /** Fixed id of the always-present Default layer. */
+@@ -765,12 +766,28 @@ public:
+     /** Next unused layer id. */
+     quint32 nextLayerId() const;
+ 
++    /** The plot draws in the order Plot Layers lists things: the top of the
++     *  list on top, for the layers and for what is in each (PlotStack). A
++     *  show saved before 0.7 has no such order and draws by kind, lights
++     *  over trusses over decks, until somebody orders its list. */
++    bool listOrderDraws() const { return m_listOrderDraws; }
++    void setListOrderDraws(bool on) { m_listOrderDraws = on; }
++    /** What was ordered by hand, as "kind:id" ("group:3", "fixture:12"), top
++     *  first: only the order between things in one place counts. What isn't
++     *  in it goes by kind (PlotStack). */
++    QStringList drawOrder() const { return m_drawOrder; }
++    void setDrawOrder(const QStringList &keys) { m_drawOrder = keys; }
++    /** Give the layers this order, first on top. Ids left out follow. */
++    void setLayersOrder(const QList<quint32> &ids);
++
+ private:
+     /** Ensure the Default layer (id 0) exists. Called by ctor/reset/load. */
+     void ensureDefaultLayer();
+ 
+     QMap<quint32, MonitorLayer> m_layers;
+     quint32 m_activeLayerId = defaultLayerId;
++    bool m_listOrderDraws = true;
++    QStringList m_drawOrder;
+     bool m_itemLocksOwn = true;   ///< see migrateLegacyLocks()
+ 
+     /********************************************************************
+diff --git a/ui/src/CMakeLists.txt b/ui/src/CMakeLists.txt
+index 5aee45a6b..928036f05 100644
+--- a/ui/src/CMakeLists.txt
++++ b/ui/src/CMakeLists.txt
+@@ -134,6 +134,8 @@ add_library(${module_name}
+     monitor/monitorfixturepropertieseditor.cpp monitor/monitorfixturepropertieseditor.h monitor/monitorfixturepropertieseditor.ui
+     monitor/monitorgraphicsview.cpp monitor/monitorgraphicsview.h
+     monitor/monitorlayerspanel.cpp monitor/monitorlayerspanel.h
++    monitor/plotstack.cpp monitor/plotstack.h
++    monitor/monitorgraphicsview_draworder.cpp
+     monitor/monitorruler.cpp monitor/monitorruler.h
+     monitor/monitorimageitem.cpp monitor/monitorimageitem.h
+     monitor/monitorinventorypanel.cpp monitor/monitorinventorypanel.h
+diff --git a/ui/src/monitor/monitorgraphicsview.cpp b/ui/src/monitor/monitorgraphicsview.cpp
+index c5295f404..b7b074990 100644
+--- a/ui/src/monitor/monitorgraphicsview.cpp
++++ b/ui/src/monitor/monitorgraphicsview.cpp
+@@ -302,6 +302,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
+        warnings exist for -- so a rig change re-checks, coalesced the same way. */
+     connect(m_scene, &QGraphicsScene::selectionChanged,
+             this, &MonitorGraphicsView::scheduleReachOverlay);
++    // A light let go of goes back to its place in Plot Layers' order.
++    connect(m_scene, &QGraphicsScene::selectionChanged,
++            this, &MonitorGraphicsView::scheduleDrawOrder);
+     /* A reveal lasts until you select something else: the fixtures a bubble
+        stands for go back under it, and their tags and footprints with them. */
+     /* Readouts are stacked on screen, so again when the view moves or a line
+@@ -632,6 +635,8 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
+     m_dragRefused = false;
+     m_dragRefusedNoted = false;
+     m_pressOnLockedLayer = false;
++    if (m_drawOrderQueued && !m_itemsRebuilding)
++        applyDrawOrder();       // the click goes to what is seen on top
+ 
+     // Laying a free string, or one of its anchors grabbed: the string's.
+     if (stringPress(event))
+@@ -1967,23 +1972,31 @@ void MonitorGraphicsView::ensureGroupRegistry()
+     // group's anchor (both share one groupId), landing on whichever of the
+     // two ran last and sometimes anchoring the group to the bar instead of
+     // the truss.
+-    foreach (TrussItem *i, m_trussItems)
++    /* By number, as groups made here are numbered as they come: in the
++       hashes' order the list, and what draws on top, came out different each
++       time. */
++    auto byNumber = [](const auto &items) {
++        auto ids = items.keys();
++        std::sort(ids.begin(), ids.end());
++        return ids;
++    };
++    foreach (quint32 id, byNumber(m_trussItems))
+     {
+-        Truss *t = i->truss();
++        Truss *t = m_trussItems.value(id)->truss();
+         if (t != nullptr && t->isChildBar() == false)
+             ensureTrussGroup(t->id());
+     }
+ 
+     // Auto-group each riser with the fixtures mounted on it.
+-    foreach (PlatformItem *i, m_platformItems)
+-        if (StagePlatform *p = i->platform())
++    foreach (quint32 id, byNumber(m_platformItems))
++        if (StagePlatform *p = m_platformItems.value(id)->platform())
+             ensurePlatformGroup(p->id());
+ 
+     // ...and each tower and pipe.
+-    foreach (TowerItem *i, m_towerItems)
+-        ensureTowerGroup(i->towerId());
+-    foreach (PipeItem *i, m_pipeItems)
+-        ensureMountGroup(QStringLiteral("pipe"), i->pipeId());
++    foreach (quint32 id, byNumber(m_towerItems))
++        ensureTowerGroup(m_towerItems.value(id)->towerId());
++    foreach (quint32 id, byNumber(m_pipeItems))
++        ensureMountGroup(QStringLiteral("pipe"), m_pipeItems.value(id)->pipeId());
+ }
+ 
+ void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
+@@ -4729,6 +4742,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
+     // A free string's anchors, when it is the one selected.
+     if (m_stringHandles != nullptr || frp.pixelPath == PixelPath::FreeString)
+         refreshStringHandles();
++    scheduleDrawOrder();
+ 
+     /* The grid layout unions this too, but it runs before any item exists (and
+        again on resize), so a fixture placed OUTSIDE the grid afterwards would
+@@ -8951,7 +8965,7 @@ void MonitorGraphicsView::updateStageMarks()
+             m_scene->addItem(m_apronDeckItem);
+         }
+     }
+-    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); });
++    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); scheduleDrawOrder(); });
+ 
+     if (props == nullptr || m_cellPixels <= 0 || !m_gridEnabled || m_pov != PovTop
+         || props->stageMarks() == MonitorProperties::NoStageMarks)
+@@ -9549,6 +9563,7 @@ void MonitorGraphicsView::scrollContentsBy(int dx, int dy)
+ 
+ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
+ {
++    scheduleDrawOrder();        // what was dragged may lie over something else now
+     if (m_shapeDragHandle != StageShape::NoHandle && e->button() == Qt::LeftButton)
+     {
+         shapeDragEnd(e->modifiers());
+@@ -11477,6 +11492,22 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
+ 
+ }
+ 
++void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
++{
++    if (m_rigUndoDepth > 0)
++    {
++        change();           // part of the step around it
++        return;
++    }
++    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
++    {
++        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
++        change();
++    }
++    if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
++        pushRigUndo(before);
++}
++
+ quint32 MonitorGraphicsView::objectLayerId(const QString &kind, quint32 id, bool *found) const
+ {
+     if (kind == QLatin1String("fixture"))
+diff --git a/ui/src/monitor/monitorgraphicsview.h b/ui/src/monitor/monitorgraphicsview.h
+index 2af182d6b..710284f30 100644
+--- a/ui/src/monitor/monitorgraphicsview.h
++++ b/ui/src/monitor/monitorgraphicsview.h
+@@ -22,6 +22,8 @@
+ 
+ #include <climits>
+ #include <QElapsedTimer>
++#include "monitorproperties.h"
++#include "plotstack.h"
+ #include "../qlcui_export.h"
+ #include <QGraphicsView>
+ #include <QTimer>
+@@ -683,6 +685,18 @@ public:
+      *  or global-lock toggle, and at the end of each item-rebuild path. */
+     void refreshItemLayerState();
+ 
++    /** Everything on the plot and in Plot Layers, "kind:id" ("group:3" for a
++     *  group), as the list orders it: top first (PlotStack). */
++    QStringList plotOrder() const;
++    /** Draw what the list has on top on top, and so take its clicks -- in the
++     *  Top view of a show whose list order draws. scheduleDrawOrder() does it
++     *  once, soon, after whatever is changing the plot now. */
++    void applyDrawOrder();
++    void scheduleDrawOrder();
++    /** Have an older show, drawn by kind until now, draw by its list,
++     *  its layers in the order they were left. */
++    void orderPlotByList();
++
+     /** Assign every currently-selected map item (fixture / truss / platform /
+      *  target / power source) to the given organizational layer, then refresh.
+      *  Returns the number of items reassigned. */
+@@ -1209,6 +1223,8 @@ public:
+     void setRigRestorer(std::function<void(const QByteArray &)> fn) { m_rigRestorer = fn; }
+     /** Who takes one (Monitor::rigSnapshot()), for edits made here. */
+     void setRigSnapshotter(std::function<QByteArray()> fn) { m_rigSnapshotter = fn; }
++    /** Do @p change to the rig as one undo step. */
++    void withRigUndo(const std::function<void()> &change);
+     /** Is there anything for Ctrl+Z to undo? */
+     bool canUndo() const { return !m_moveUndo.isEmpty(); }
+     /** Is there a step undone that Ctrl+Shift+Z can do again? */
+@@ -1586,6 +1602,18 @@ private:
+     QHash<int, class StagePieceItem *> m_stagePieceItems;
+     /** The apron's own deck, drawn as a deck but picked as the apron piece. */
+     PlatformItem *m_apronDeckItem = nullptr;
++
++    /** A thing Plot Layers lists, with what draws it here (last) and what is
++     *  picked over that, and its kind's own z. */
++    struct PlotThing : PlotStack::Thing
++    {
++        double z = 0.0;
++        QList<QGraphicsItem *> items;
++    };
++    QList<PlotThing> plotThings() const;
++    bool m_drawOrderQueued = false;
++    bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
++    int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
+     PlatformItem *newPlatformItem(class StagePlatform *p);
+     /** A stage piece being dragged: the rig before it, and how far the
+      *  piece's line was from the pointer when it was taken hold of. */
+diff --git a/ui/src/monitor/monitorgraphicsview_draworder.cpp b/ui/src/monitor/monitorgraphicsview_draworder.cpp
+new file mode 100644
+index 000000000..a1d3b5c09
+--- /dev/null
++++ b/ui/src/monitor/monitorgraphicsview_draworder.cpp
+@@ -0,0 +1,261 @@
++/*
++  Q Light Controller Plus
++  monitorgraphicsview_draworder.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++/* What draws over what on the plot, from the order of Plot Layers
++   (MonitorProperties::listOrderDraws(), PlotStack). Looking down only: Front
++   and Side keep each kind's own height, and the Rig Overview is true 3D. */
++
++#include <QGraphicsScene>
++#include <QTimer>
++
++#include "monitorgraphicsview.h"
++#include "monitorfixtureitem.h"
++#include "monitorproperties.h"
++#include "monitorimageitem.h"
++#include "networknodeitem.h"
++#include "networktopology.h"
++#include "platformitem.h"
++#include "pipeitem.h"
++#include "powerdistribution.h"
++#include "powersourceitem.h"
++#include "hangeritem.h"
++#include "hanger.h"
++#include "pipe.h"
++#include "plotstack.h"
++#include "scenery.h"
++#include "sceneryitem.h"
++#include "stageplatform.h"
++#include "stagepieceitem.h"
++#include "stagetarget.h"
++#include "stand.h"
++#include "standitem.h"
++#include "targetitem.h"
++#include "tower.h"
++#include "toweritem.h"
++#include "truss.h"
++#include "trussitem.h"
++#include "doc.h"
++
++namespace
++{
++    // Each kind's own height on the plot, as its item sets it.
++    const double kFixtureZ = 2.0;
++    const double kBackgroundZ = 0.0;
++    const double kStep = 1e-5;          ///< one thing under another
++}
++
++QList<MonitorGraphicsView::PlotThing> MonitorGraphicsView::plotThings() const
++{
++    QList<PlotThing> out;
++    MonitorProperties *props = m_doc->monitorProperties();
++    if (props == nullptr)
++        return out;
++    auto add = [&](const char *kind, quint32 id, quint32 layerId, quint32 groupId, double z,
++                   const QList<QGraphicsItem *> &items) {
++        PlotThing t;
++        t.kind = QLatin1String(kind);
++        t.id = id;
++        t.layerId = layerId;
++        t.groupId = groupId;
++        t.on = PlotStack::mountOf(props, t.kind, id);
++        t.height = t.z = z;
++        t.items = items;
++        out << t;
++    };
++
++    QList<quint32> ids = props->fixtureItemsID();
++    std::sort(ids.begin(), ids.end());
++    foreach (quint32 fid, ids)
++        if (MonitorFixtureItem *it = m_fixtures.value(fid, nullptr))
++            add("fixture", fid, props->fixtureLayer(fid), props->fixtureGroup(fid), kFixtureZ, { it });
++    foreach (Truss *t, props->trusses())
++        if (TrussItem *it = m_trussItems.value(t->id(), nullptr))
++            add("truss", t->id(), t->layerId(), t->groupId(), -0.5, { it });
++    foreach (StagePlatform *p, props->platforms())
++    {
++        PlatformItem *it = m_platformItems.value(p->id(), nullptr);
++        if (it == nullptr || props->isApronPlatform(p->id()))
++            continue;
++        add("platform", p->id(), p->layerId(), p->groupId(), -1.0, { it });
++        // Of two decks nobody ordered, the higher one is on top.
++        out.last().height += 0.001 * qBound(0.0, double(props->platformBaseZ(p->id()) + p->height()), 10.0);
++    }
++    foreach (Pipe *p, props->pipes())
++        if (PipeItem *it = m_pipeItems.value(p->id(), nullptr))
++            add("pipe", p->id(), p->layerId(), p->groupId(), -0.5, { it });
++    foreach (Stand *s, props->stands())
++        if (StandItem *it = m_standItems.value(s->id(), nullptr))
++            add("stand", s->id(), s->layerId(), s->groupId(), -0.8, { it });
++    foreach (Scenery *s, props->sceneries())
++        if (SceneryItem *it = m_sceneryItems.value(s->id(), nullptr))
++            add("scenery", s->id(), s->layerId(), s->groupId(), isElevation() ? -1.2 : -0.95, { it });
++    foreach (Hanger *h, props->hangers())
++    {
++        HangerItem *it = m_hangerItems.value(h->id(), nullptr);
++        if (it == nullptr)
++            continue;
++        // With what it hangs off, as in the list.
++        quint32 lid = h->layerId(), gid = 0;
++        if (h->parentKind() == Hanger::OnTruss)
++        {
++            if (const Truss *t = props->truss(h->parentId())) { lid = t->layerId(); gid = t->groupId(); }
++        }
++        else if (const Tower *t = props->tower(h->parentId())) { lid = t->layerId(); gid = t->groupId(); }
++        add("hanger", h->id(), lid, gid, 1.8, { it });
++    }
++    foreach (Tower *t, props->towers())
++        if (TowerItem *it = m_towerItems.value(t->id(), nullptr))
++            add("tower", t->id(), t->layerId(), t->groupId(), -0.9, { it });
++    foreach (StageTarget *t, props->stageTargets())
++        if (TargetItem *it = m_targetItems.value(t->id(), nullptr))
++            add("target", t->id(), t->layerId(), t->groupId(), 3.0, { it });
++    const PowerDistribution *pd = m_doc->powerDistribution();
++    foreach (PowerSourceItem *it, m_powerSourceItems)
++        if (it->sourceIndex() >= 0 && it->sourceIndex() < pd->sources().size())
++        {
++            const PowerSource &src = pd->sources().at(it->sourceIndex());
++            add("power", quint32(it->sourceIndex()), src.layerId, src.groupId, 0.5, { it });
++        }
++    const NetworkTopology *nt = m_doc->networkTopology();
++    foreach (NetworkNodeItem *it, m_networkNodeItems)
++        if (it->nodeIndex() >= 0 && it->nodeIndex() < nt->nodes().size())
++        {
++            const NetworkNode &n = nt->nodes().at(it->nodeIndex());
++            add("network", quint32(it->nodeIndex()), n.layerId, n.groupId, 0.5, { it });
++        }
++    for (auto it = m_imageItems.constBegin(); it != m_imageItems.constEnd(); ++it)
++    {
++        const MonitorProperties::MonitorImage img = props->image(it.key());
++        add("image", it.key(), img.layerId, img.groupId, -2.0, { it.value() });
++    }
++    if (m_apronDeckItem != nullptr)
++    {
++        QList<QGraphicsItem *> items { m_apronDeckItem };
++        // What picks it, over the deck it draws.
++        if (QGraphicsItem *piece = m_stagePieceItems.value(int(MonitorProperties::ApronPiece), nullptr))
++            items.prepend(piece);
++        // With the main deck, which it carries on, whatever layer it is listed on.
++        const StagePlatform *deck = props->mainDeck();
++        add("stage", quint32(MonitorProperties::ApronPiece), deck != nullptr ? deck->layerId() : 0, 0, -0.98, items);
++    }
++    return out;
++}
++
++QStringList MonitorGraphicsView::plotOrder() const
++{
++    QList<PlotStack::Thing> things;
++    foreach (const PlotThing &t, plotThings())
++        things << t;
++    return PlotStack::topToBottom(m_doc->monitorProperties(), things);
++}
++
++void MonitorGraphicsView::scheduleDrawOrder()
++{
++    if (m_drawOrderQueued)
++        return;
++    m_drawOrderQueued = true;
++    QTimer::singleShot(0, this, [this]() {
++        if (m_drawOrderQueued && !m_itemsRebuilding)
++            applyDrawOrder();
++        m_drawOrderQueued = false;
++    });
++}
++
++namespace
++{
++    /* What an item covers on the plot, and all it draws (its name too). */
++    struct Placed
++    {
++        QRectF body, whole;
++        double z = 0.0;
++        bool covers = false;
++    };
++
++    Placed placed(const QGraphicsItem *it)
++    {
++        Placed p;
++        p.body = it->mapToScene(MonitorGraphicsView::itemGeometryRect(it)).boundingRect();
++        p.whole = p.body.united(it->sceneBoundingRect());
++        p.covers = it->isVisible();
++        return p;
++    }
++}
++
++void MonitorGraphicsView::applyDrawOrder()
++{
++    m_drawOrderQueued = false;
++    MonitorProperties *props = m_doc->monitorProperties();
++    if (props == nullptr || m_scene == nullptr)
++        return;
++    const bool byList = props->listOrderDraws() && m_pov == PovTop;
++    if (!byList && !m_drawnByList)
++        return;                         // by kind, as every item is made
++    m_drawnByList = byList;
++    if (m_bgItem != nullptr)
++        m_bgItem->setZValue(byList ? -1000.0 : kBackgroundZ);
++
++    const QList<PlotThing> things = plotThings();
++    QHash<QString, int> at;
++    QList<PlotStack::Thing> plain;
++    for (int i = 0; i < things.size(); i++)
++    {
++        at.insert(PlotStack::key(things.at(i).kind, things.at(i).id), i);
++        plain << things.at(i);
++    }
++
++    /* Each keeps its kind's own height, so the grid, the aim lines and the
++       light pools stay between the decks and the lights, unless something
++       listed above it lies over it: then it goes just under that. */
++    QList<Placed> above;
++    above.reserve(things.size());
++    foreach (const QString &k, PlotStack::topToBottom(props, plain))
++    {
++        const int i = at.value(k, -1);
++        if (i < 0)
++            continue;                   // a group
++        const PlotThing &t = things.at(i);
++        QGraphicsItem *first = t.items.last();      // the one it draws with
++        /* A selected light comes to the front to be taken hold of
++           (MonitorFixtureItem::itemChange()): it keeps that. */
++        const bool raised = t.kind == QLatin1String("fixture") && first->isSelected();
++        Placed p = placed(first);
++        p.z = t.z;
++        if (raised)
++            continue;
++        if (byList)
++        {
++            foreach (const Placed &a, above)
++                if (a.z - kStep < p.z && a.body.intersects(p.whole))
++                    p.z = a.z - kStep;
++        }
++        foreach (QGraphicsItem *it, t.items)
++            it->setZValue(p.z + (it == first ? 0.0 : kStep / 2.0));     // same: does nothing
++        if (p.covers)
++            above << p;
++    }
++}
++
++void MonitorGraphicsView::orderPlotByList()
++{
++    MonitorProperties *props = m_doc->monitorProperties();
++    if (props == nullptr || props->listOrderDraws())
++        return;
++    // The layers stay in the order the person left them.
++    props->setListOrderDraws(true);
++    m_doc->setModified();
++    scheduleDrawOrder();
++}
+diff --git a/ui/src/monitor/monitorlayerspanel.cpp b/ui/src/monitor/monitorlayerspanel.cpp
+index 605938427..2b355c621 100644
+--- a/ui/src/monitor/monitorlayerspanel.cpp
++++ b/ui/src/monitor/monitorlayerspanel.cpp
+@@ -24,6 +24,7 @@
+ #include <QTreeWidgetItemIterator>
+ #include <QHeaderView>
+ #include <QToolButton>
++#include <QPushButton>
+ #include <QInputDialog>
+ #include <QLineEdit>
+ #include <QToolBar>
+@@ -74,6 +75,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
+ #include "blockingview.h"
+ #include "contextmenus.h"
+ #include "monitorgraphicsview.h"
++#include "plotstack.h"
+ #include "hanger.h"
+ #include "monitorproperties.h"
+ #include "truss.h"
+@@ -94,6 +96,8 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
+ #include "stagetarget.h"
+ #include "truss.h"
+ #include <algorithm>
++#include <climits>
++#include <functional>
+ #include "fixture.h"
+ #include "scenery.h"
+ #include "doc.h"
+@@ -227,6 +231,7 @@ static const int NodeIdRole   = Qt::UserRole + 1;   // layer / group / item id
+ static const int NodeKindRole = Qt::UserRole + 2;   // item kind (QString)
+ static const int NodeSectionRole = Qt::UserRole + 5;    // a section that is not a layer: its key in m_collapsedKeys
+ static const int NodeBadgeRole = Qt::UserRole + 3;  // trailing "what kind of grouping" badge
++static const int NodeOrderRole = Qt::UserRole + 6;  // place in MonitorGraphicsView::plotOrder()
+ static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: what holds the object
+ 
+ /* What holds a row still, shown apart from the row's own switch (a0).
+@@ -344,6 +349,240 @@ public:
+     }
+ };
+ 
++namespace
++{
++    /** A row under a layer, sorted by what it draws over (sortByDrawOrder()). */
++    class LayersRow final : public QTreeWidgetItem
++    {
++    public:
++        explicit LayersRow(QTreeWidgetItem *parent) : QTreeWidgetItem(parent) {}
++        bool operator<(const QTreeWidgetItem &other) const override
++        {
++            return data(0, NodeOrderRole).toInt() < other.data(0, NodeOrderRole).toInt();
++        }
++    };
++
++    /** A row as MonitorProperties::drawOrder() names it; empty for a layer
++     *  or a fixture group, which stands where its lights are. */
++    QString orderKey(const QTreeWidgetItem *row)
++    {
++        const int type = row->data(0, NodeTypeRole).toInt();
++        const quint32 id = row->data(0, NodeIdRole).toUInt();
++        if (type == MonitorLayersPanel::NodeGroup)
++            return PlotStack::key(QStringLiteral("group"), id);
++        if (type == MonitorLayersPanel::NodeItem)
++            return PlotStack::key(row->data(0, NodeKindRole).toString(), id);
++        return QString();
++    }
++
++    /** The keys of @p row, or of the lights under it for a fixture group. */
++    QStringList orderKeys(const QTreeWidgetItem *row)
++    {
++        QStringList out;
++        const QString own = orderKey(row);
++        if (!own.isEmpty())
++            return { own };
++        for (int i = 0; i < row->childCount(); i++)
++            out << orderKeys(row->child(i));
++        return out;
++    }
++
++    int placeInOrder(QTreeWidgetItem *row, const QHash<QString, int> &place)
++    {
++        /* A fixture group goes by its last light: after the trusses its
++           lights hang on, when they are listed there too. */
++        const bool lights = orderKey(row).isEmpty() && row->parent() != nullptr && row->childCount() > 0;
++        int at = lights ? -1 : place.value(orderKey(row), INT_MAX);
++        for (int i = 0; i < row->childCount(); i++)
++        {
++            const int child = placeInOrder(row->child(i), place);
++            at = lights ? qMax(at, child) : qMin(at, child);
++        }
++        row->setData(0, NodeOrderRole, at);
++        return at;
++    }
++}
++
++void MonitorLayersPanel::sortByDrawOrder()
++{
++    // Each level as the plot draws it, top first. The rows keep their state.
++    if (m_view == nullptr || !m_props->listOrderDraws())
++        return;
++    QHash<QString, int> place;
++    const QStringList order = m_view->plotOrder();
++    for (int i = 0; i < order.size(); i++)
++        place.insert(order.at(i), i);
++    std::function<void(QTreeWidgetItem *)> sort = [&sort](QTreeWidgetItem *row) {
++        if (row->childCount() == 0)
++            return;
++        row->sortChildren(0, Qt::AscendingOrder);
++        for (int i = 0; i < row->childCount(); i++)
++            sort(row->child(i));
++    };
++    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
++    {
++        QTreeWidgetItem *top = m_tree->topLevelItem(i);
++        if (top->data(0, NodeTypeRole).toInt() != NodeLayer)
++            continue;
++        placeInOrder(top, place);
++        sort(top);
++    }
++}
++
++QString MonitorLayersPanel::hintText() const
++{
++    const QString keys = tr("Enter/F2 renames a layer or group. Multi-select "
++                            "items, then right-click to make a group or move.");
++    return m_props != nullptr && m_props->listOrderDraws()
++        ? tr("The top of the list draws on top. Drag a row to reorder.") + QLatin1Char(' ') + keys : keys;
++}
++
++void MonitorLayersPanel::beginListOrder()
++{
++    /* The first time an older show's list is ordered: from here on it draws
++       that way (MonitorGraphicsView::orderPlotByList()). */
++    if (m_view == nullptr || m_props->listOrderDraws())
++        return;
++    m_view->orderPlotByList();
++}
++
++void MonitorLayersPanel::placeRows(const QStringList &moved, const QStringList &beside, bool below)
++{
++    if (moved.isEmpty())
++        return;
++    if (beside.isEmpty())
++    {
++        // Dropped on something, not between: it goes by kind in there.
++        QStringList kept = m_props->drawOrder();
++        foreach (const QString &k, moved)
++            kept.removeAll(k);
++        m_props->setDrawOrder(kept);
++        return;
++    }
++    QStringList next = beside;
++    QStringList order = m_view->plotOrder();
++    foreach (const QString &k, moved)
++    {
++        next.removeAll(k);
++        order.removeAll(k);
++    }
++    int at = -1;
++    foreach (const QString &k, next)
++    {
++        const int i = int(order.indexOf(k));
++        if (i >= 0 && (at < 0 || (below ? i > at : i < at)))
++            at = i;
++    }
++    if (at < 0)
++        return;                         // beside itself
++    if (below)
++        ++at;
++    for (int i = 0; i < moved.size(); i++)
++        order.insert(at + i, moved.at(i));
++    m_props->setDrawOrder(order);
++}
++
++void MonitorLayersPanel::slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target)
++{
++    if (!m_editable || dragged.isEmpty() || m_view == nullptr)
++        return;
++    const LayersTreeWidget::Beside line = m_tree->takeDropLine();
++    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
++    {
++        dropLayer(dragged.first()->data(0, NodeIdRole).toUInt(), line.row != nullptr ? line.row : target, line);
++        return;
++    }
++    QStringList moved;
++    foreach (QTreeWidgetItem *row, dragged)
++        foreach (const QString &k, orderKeys(row))
++            if (!moved.contains(k))
++                moved << k;
++
++    /* Within one place: only the order changes, and nothing moves on stage,
++       so a locked layer allows it. */
++    const QStringList beside = line.row != nullptr ? orderKeys(line.row) : QStringList();   // none: a layer's own row
++    bool sameplace = !beside.isEmpty();
++    foreach (QTreeWidgetItem *row, dragged)
++        sameplace = sameplace && row->parent() == line.row->parent();
++    m_view->withRigUndo([&]() {
++        bool in = sameplace;
++        if (!sameplace)
++            in = handleTreeDrop(dragged, target);
++        if (!in)
++            return;
++        if (!beside.isEmpty())
++            beginListOrder();
++        placeRows(moved, beside, line.below);
++        m_doc->setModified();
++    });
++    m_view->scheduleDrawOrder();
++}
++
++void MonitorLayersPanel::dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line)
++{
++    QTreeWidgetItem *up = on;
++    while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
++        up = up->parent();
++    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
++    // Past the last layer: at the end.
++    const quint32 besideId = up != nullptr ? up->data(0, NodeIdRole).toUInt() : ls.last().id;
++    int from = -1, to = -1;
++    for (int i = 0; i < ls.size(); i++)
++    {
++        if (ls.at(i).id == movedId) from = i;
++        if (ls.at(i).id == besideId) to = i;
++    }
++    if (from < 0 || to < 0 || from == to)
++        return;
++    /* On a line beside the layer's own row, or under the last row in it:
++       there. On the row, or among what is in the layer: past it, the way the
++       layer came. */
++    bool below = up == nullptr || from < to;
++    if (up != nullptr && line.row == up)
++        below = line.below;
++    else if (line.row != nullptr && line.below)
++    {
++        const QTreeWidgetItem *next = m_tree->itemBelow(line.row);
++        below = below || next == nullptr || next->parent() == nullptr;
++    }
++    moveLayer(movedId, besideId, below);
++}
++
++int MonitorLayersPanel::rowOfLayer(quint32 id) const
++{
++    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
++    for (int i = 0; i < ls.size(); i++)
++        if (ls.at(i).id == id)
++            return i;
++    return -1;
++}
++
++void MonitorLayersPanel::moveLayer(quint32 movedId, quint32 besideId, bool below)
++{
++    auto change = [&]() {
++        beginListOrder();
++        QList<quint32> ids;
++        foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
++            if (l.id != movedId)
++                ids << l.id;
++        const int at = int(ids.indexOf(besideId));
++        if (at < 0)
++            return;
++        ids.insert(below ? at + 1 : at, movedId);
++        m_props->setLayersOrder(ids);
++        m_doc->setModified();
++    };
++    if (m_view != nullptr)
++    {
++        m_view->withRigUndo(change);
++        m_view->scheduleDrawOrder();
++    }
++    else
++        change();
++    reload();
++    selectLayerNode(movedId);
++}
++
+ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent)
+     : QWidget(parent)
+     , m_doc(doc)
+@@ -418,12 +657,12 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
+ 
+     m_upBtn = new QToolButton(this);
+     m_upBtn->setArrowType(Qt::UpArrow);
+-    m_upBtn->setToolTip(tr("Move layer up"));
++    m_upBtn->setToolTip(tr("Move layer up: it draws over the ones below it"));
+     tb->addWidget(m_upBtn);
+ 
+     m_downBtn = new QToolButton(this);
+     m_downBtn->setArrowType(Qt::DownArrow);
+-    m_downBtn->setToolTip(tr("Move layer down"));
++    m_downBtn->setToolTip(tr("Move layer down: the ones above it draw over it"));
+     tb->addWidget(m_downBtn);
+ 
+     tb->addSeparator();
+@@ -518,17 +757,37 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
+         QTimer::singleShot(0, this, &MonitorLayersPanel::reload);
+     });
+     connect(m_tree, &LayersTreeWidget::itemsDropped,
+-            this, &MonitorLayersPanel::handleTreeDrop);
++            this, &MonitorLayersPanel::slotDropped);
+     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
+-    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
++    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() {
++        m_suppressReload = true;
++        /* Qt may take the dragged rows out of the list as the drag ends (the
++           drop's copy action is not what every window system reports back):
++           a closed folder came back open, an open group closed. */
++        m_dragKeys.clear();
++        for (int i = 0; i < m_tree->topLevelItemCount(); i++)
++            collectCollapsedNodes(m_tree->topLevelItem(i), m_dragKeys);
++        m_dragged = true;
++    });
+     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
+         m_suppressReload = false;
+         reload();
+     });
++    /* A show from before the order counted: said, with the way to have it. */
++    m_orderBtn = new QPushButton(tr("Draw the Plot in This Order"), this);
++    m_orderBtn->setObjectName(QStringLiteral("layersDrawInOrder"));
++    m_orderBtn->setToolTip(tr("This show was made before the order here counted: its plot draws lights over "
++                              "trusses over decks.\nClick, or drag a row, and the top of this list draws on top."));
++    connect(m_orderBtn, &QPushButton::clicked, this, [this]() {
++        if (m_view == nullptr || !m_editable)
++            return;
++        m_view->withRigUndo([this]() { beginListOrder(); });
++        reload();
++    });
++    vbox->addWidget(m_orderBtn);
+     vbox->addWidget(m_tree, 1);
+ 
+-    m_hintIdle = tr("Enter/F2 renames a layer or group. Multi-select "
+-                    "items, then right-click to make a group or move.");
++    m_hintIdle = hintText();
+     QLabel *hint = new QLabel(m_hintIdle, this);
+     m_hint = hint;
+     hint->setObjectName(QStringLiteral("layersHint"));
+@@ -928,7 +1187,7 @@ void MonitorLayersPanel::applyFilters()
+ 
+ QTreeWidgetItem *MonitorLayersPanel::addFixtureGroupNode(QTreeWidgetItem *host, FixtureGroup *fg)
+ {
+-    QTreeWidgetItem *fgNode = new QTreeWidgetItem(host);
++    QTreeWidgetItem *fgNode = new LayersRow(host);
+     setNodeLabel(fgNode, fg->name(), QObject::tr("  \xc2\xb7 fixture group"));
+     fgNode->setIcon(0, ItemIcons::groupIcon(m_doc, fg));   // as in every other list
+     fgNode->setFirstColumnSpanned(true);
+@@ -1059,7 +1318,7 @@ void MonitorLayersPanel::annotateHolds()
+ 
+ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
+ {
+-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
++    QTreeWidgetItem *node = new LayersRow(parent);
+     setNodeLabel(node, d.name, lockBadge(d.kind, d.id));
+     node->setToolTip(0, d.name);
+     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
+@@ -1253,7 +1512,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
+     // Anchor only applies if the anchor item is actually present in the group.
+     const bool anchored = !anchorKind.isEmpty() && !anchorName.isEmpty();
+ 
+-    QTreeWidgetItem *node = new QTreeWidgetItem(parent);
++    QTreeWidgetItem *node = new LayersRow(parent);
+     if (anchored && anchorKind == QStringLiteral("truss"))
+     {
+         setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on truss"));
+@@ -1356,7 +1615,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
+         Truss *bt = m_props->truss(d.id);
+         if (bt == nullptr || bt->isChildBar() == false)
+             continue;
+-        QTreeWidgetItem *bn = new QTreeWidgetItem(node);
++        QTreeWidgetItem *bn = new LayersRow(node);
+         setNodeLabel(bn, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 bar"));
+         bn->setIcon(0, kindIcon(QStringLiteral("truss"), QColor()));
+         bn->setToolTip(0, bn->text(0));
+@@ -1404,7 +1663,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
+         if ((d.kind != QStringLiteral("tower") && d.kind != QStringLiteral("pipe"))
+             || fixtureHost.key(key, UINT_MAX) == UINT_MAX)
+             continue;
+-        QTreeWidgetItem *tn = new QTreeWidgetItem(node);
++        QTreeWidgetItem *tn = new LayersRow(node);
+         setNodeLabel(tn, d.name, lockBadge(d.kind, d.id));
+         tn->setIcon(0, kindIcon(d.kind, d.color));
+         tn->setToolTip(0, tn->text(0));
+@@ -1469,50 +1728,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
+ 
+ QString MonitorLayersPanel::mountParentKey(const QString &kind, quint32 id) const
+ {
+-    auto key = [](const char *k, quint32 i) { return QString::fromLatin1(k) + QLatin1Char(':') + QString::number(i); };
+-    if (kind == QLatin1String("fixture"))
+-    {
+-        const FixtureRigProps rp = m_props->fixtureRigProps(id);
+-        if (rp.onHanger())
+-            return key("hanger", rp.hangerId);
+-        if (rp.trussId != Truss::invalidId())
+-            return key("truss", rp.trussId);
+-        if (rp.onTower())
+-            return key("tower", rp.towerId);
+-        if (rp.onPipe())
+-            return key("pipe", rp.pipeId);
+-        if (rp.onRiser())
+-            return key("platform", rp.riserPlatformId);
+-        return QString();
+-    }
+-    if (kind == QLatin1String("hanger"))
+-    {
+-        const Hanger *h = m_props->hanger(id);
+-        if (h == nullptr)
+-            return QString();
+-        return key(h->parentKind() == Hanger::OnTower ? "tower" : "truss", h->parentId());
+-    }
+-    if (kind == QLatin1String("truss"))
+-    {
+-        const Truss *t = m_props->truss(id);
+-        if (t != nullptr && t->isChildBar())
+-            return key("truss", t->parentTrussId());
+-        if (t != nullptr && t->isStandMounted())
+-            return key("stand", t->standId());
+-        return QString();
+-    }
+-    if (kind == QLatin1String("pipe"))
+-    {
+-        const Pipe *p = m_props->pipe(id);
+-        if (p != nullptr && p->isBarOnPipe())
+-            return key("pipe", p->parentPipeId());
+-        if (p != nullptr && p->isTrussHung())
+-            return key("truss", p->parentTrussId());
+-        if (p != nullptr && p->isStandMounted())
+-            return key("stand", p->standId());
+-        return QString();
+-    }
+-    return QString();
++    return PlotStack::mountOf(m_props, kind, id);
+ }
+ 
+ quint32 MonitorLayersPanel::handFolderOf(QTreeWidgetItem *row, const QString &kind, quint32 id) const
+@@ -1694,6 +1910,12 @@ void MonitorLayersPanel::reload()
+         return;
+     }
+ 
++    m_orderBtn->setVisible(!m_props->listOrderDraws());
++    m_orderBtn->setEnabled(m_editable);
++    if (m_hint->text() == m_hintIdle)
++        m_hint->setText(hintText());
++    m_hintIdle = hintText();
++
+     // Preserve the scroll position: without this, setCurrentItem(active) below
+     // scrolls the tree back to the active layer after every reload — so moving
+     // an item to a lower layer made that layer scroll out of view ("disappear").
+@@ -1708,6 +1930,9 @@ void MonitorLayersPanel::reload()
+     m_collapsedKeys.clear();
+     for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+         collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedKeys);
++    if (m_dragged)
++        m_collapsedKeys = m_dragKeys;       // as they were when the drag began
++    m_dragged = false;
+ 
+     // The stage pieces' layer, so they can be found here (made once).
+     m_props->ensureStageLayer();
+@@ -2037,6 +2262,8 @@ void MonitorLayersPanel::reload()
+             (*it)->setExpanded(true);
+     }
+ 
++    sortByDrawOrder();
++
+     /* What is selected on the plot is selected here again after the rebuild.
+        It opens nothing: with a light selected, a click on a layer's padlock
+        or a drop opened everything just closed ("as soon as I unlock stage ..
+@@ -2092,30 +2319,48 @@ bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
+     return QWidget::eventFilter(obj, event);
+ }
+ 
++QTreeWidgetItem *LayersTreeWidget::betweenRows(QTreeWidgetItem *at, bool above, bool below) const
++{
++    if (at == nullptr || at->parent() == nullptr)
++        return at;
++    /* A thing's row: what it is listed in, or a light dropped beside a truss
++       would be hung on it. */
++    if (at->data(0, NodeTypeRole).toInt() == MonitorLayersPanel::NodeItem
++        && at->parent()->data(0, NodeTypeRole).toInt() >= 0
++        && (above || (below && (!at->isExpanded() || at->childCount() == 0))))
++        return at->parent();
++    /* A line beside a closed fixture group is between the two rows, not the
++       group: it took the light in ("goes into the group even when the line is
++       between the group and tw1"). */
++    const int type = at->data(0, NodeTypeRole).toInt();
++    if (type != MonitorLayersPanel::NodeGroup && type != MonitorLayersPanel::NodeFixtureGroup)
++        return at;
++    // Below an open group is above its first row: inside it.
++    const bool beside = above || (below && (!at->isExpanded() || at->childCount() == 0));
++    return beside ? at->parent() : at;
++}
++
+ void LayersTreeWidget::rememberDropLine(QTreeWidgetItem *at, bool above, bool below)
+ {
+     m_dropLine = Beside();
+     if (at == nullptr || !(above || below))
+         return;
+     // Below an open row is above the first one in it.
+-    const bool inside = below && at->isExpanded() && at->childCount() > 0;
+-    m_dropLine.row = inside ? at->child(0) : at;
+-    m_dropLine.below = below && !inside;
++    if (below && at->isExpanded() && at->childCount() > 0)
++    {
++        m_dropLine.row = at->child(0);
++        m_dropLine.below = false;
++        return;
++    }
++    m_dropLine.row = at;
++    m_dropLine.below = below;
+ }
+ 
+-void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
++bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+                                         QTreeWidgetItem *target)
+ {
+     if (!m_editable || dragged.isEmpty() || m_view == nullptr)
+-        return;
+-
+-    // Dragging a LAYER reorders the layers: it goes where it is dropped.
+-    const LayersTreeWidget::Beside line = m_tree->takeDropLine();
+-    if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
+-    {
+-        dropLayer(dragged.first()->data(0, NodeIdRole).toUInt(), target, line);
+-        return;
+-    }
++        return false;
+ 
+     // Dropping fixtures ONTO a Fixture Group node adds them to that lighting group
+     // (the direct way to put US #1/#2 back into "US1").
+@@ -2142,7 +2387,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+                 m_doc->setModified();
+                 reload();
+             });
+-            return;
++            return true;
+         }
+     }
+ 
+@@ -2220,13 +2465,13 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+     {
+         sayDropRefused(tr("That group is gone, so nothing moved. The list is being redrawn: "
+                           "drop on the layer or group again."));
+-        return;
++        return false;
+     }
+     if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked)
+     {
+         sayDropRefused(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
+                            .arg(m_props->layer(containerLayer).name));
+-        return;
++        return false;
+     }
+ 
+     // Split the drag into item leaves and group nodes.
+@@ -2313,6 +2558,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
+     // drag machinery is still using (use-after-free / crash). The reparent calls
+     // emit mapStructureChanged, which is wired as a QUEUED reload that runs once
+     // this drop event has fully unwound.
++    return true;
+ }
+ 
+ void MonitorLayersPanel::sayDropRefused(const QString &text)
+@@ -3100,57 +3346,6 @@ void MonitorLayersPanel::reorderLayer(int row, int delta)
+     moveLayer(ls.at(row).id, ls.at(dst).id, delta > 0);
+ }
+ 
+-void MonitorLayersPanel::dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line)
+-{
+-    QTreeWidgetItem *up = on;
+-    while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
+-        up = up->parent();
+-    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+-    // Past the last layer: at the end.
+-    const quint32 besideId = up != nullptr ? up->data(0, NodeIdRole).toUInt() : ls.last().id;
+-    int from = -1, to = -1;
+-    for (int i = 0; i < ls.size(); i++)
+-    {
+-        if (ls.at(i).id == movedId) from = i;
+-        if (ls.at(i).id == besideId) to = i;
+-    }
+-    if (from < 0 || to < 0 || from == to)
+-        return;
+-    /* On a line beside the layer's own row, or under the last row in it:
+-       there. On the row, or among what is in the layer: past it, the way the
+-       layer came. */
+-    bool below = up == nullptr || from < to;
+-    if (up != nullptr && line.row == up)
+-        below = line.below;
+-    else if (line.row != nullptr && line.below)
+-    {
+-        const QTreeWidgetItem *next = m_tree->itemBelow(line.row);
+-        below = below || next == nullptr || next->parent() == nullptr;
+-    }
+-    moveLayer(movedId, besideId, below);
+-}
+-
+-void MonitorLayersPanel::moveLayer(quint32 movedId, quint32 besideId, bool below)
+-{
+-    /* Taken out and put back in: the others keep their order. (It traded
+-       places with the one it was dropped on, so a second drag undid part of
+-       the first.) */
+-    QList<quint32> ids;
+-    foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+-        if (l.id != movedId)
+-            ids << l.id;
+-    const int at = int(ids.indexOf(besideId));
+-    if (at < 0)
+-        return;
+-    ids.insert(below ? at + 1 : at, movedId);
+-    // Renumber every layer 0..n-1 in the new visual order — no ties possible.
+-    for (int i = 0; i < ids.size(); i++)
+-        m_props->setLayerOrder(ids.at(i), i);
+-    m_doc->setModified();
+-    reload();
+-    selectLayerNode(movedId);
+-}
+-
+ void MonitorLayersPanel::slotMoveUp()
+ {
+     if (!m_editable || !currentIsLayer())
+diff --git a/ui/src/monitor/monitorlayerspanel.h b/ui/src/monitor/monitorlayerspanel.h
+index 33d95c291..3dc1d7230 100644
+--- a/ui/src/monitor/monitorlayerspanel.h
++++ b/ui/src/monitor/monitorlayerspanel.h
+@@ -81,6 +81,11 @@ public:
+     /** A row's name is being typed in. */
+     bool isEditing() const { return state() == QAbstractItemView::EditingState; }
+ 
++    /** Where a drop at @p at lands: on it, or -- with the line above or below
++     *  a group's row -- beside it, in what that group is in. ("I tried to
++     *  move Fountain SR up a level": every drop between rows went into the
++     *  group nearest the pointer, the one it was already in.) */
++    QTreeWidgetItem *betweenRows(QTreeWidgetItem *at, bool above, bool below) const;
+     /** Keep the line of the drop being handed over, for takeDropLine(). */
+     void rememberDropLine(QTreeWidgetItem *at, bool above, bool below);
+     Beside takeDropLine() { const Beside b = m_dropLine; m_dropLine = Beside(); return b; }
+@@ -136,7 +141,7 @@ protected:
+         QTreeWidgetItem *at = itemAt(qlcEventPos(e));
+         const DropIndicatorPosition line = dropIndicatorPosition();
+         rememberDropLine(at, line == AboveItem, line == BelowItem);
+-        emit itemsDropped(selectedItems(), at);
++        emit itemsDropped(selectedItems(), betweenRows(at, line == AboveItem, line == BelowItem));
+         e->setDropAction(Qt::CopyAction);   // never a Move → Qt won't remove rows
+         e->accept();
+     }
+@@ -237,10 +242,12 @@ private slots:
+     void slotContextMenu(const QPoint &pos);
+     void updateEditableState();
+ 
+-private:
++public:
+     /** Node kinds stashed in a tree item's data. */
+     enum NodeType { NodeLayer = 0, NodeGroup = 1, NodeItem = 2, NodeFixtureGroup = 3 };
+ 
++private:
++
+     /** One placeable map item, gathered once per reload. */
+     struct ItemDesc
+     {
+@@ -331,7 +338,25 @@ private:
+ 
+     /** Perform a drag-to-reparent drop of @p dragged onto @p target (layer /
+      *  group / item container). Reparents items and nests/moves groups. */
+-    void handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
++    /** False: refused, nothing changed. */
++    bool handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
++    /** A drop on the tree: where it goes (handleTreeDrop()), and between
++     *  which rows, one undo step. */
++    void slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
++    /** Layer @p movedId dropped on or beside @p on. */
++    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
++    /** Put layer @p movedId right above or below @p besideId. */
++    void moveLayer(quint32 movedId, quint32 besideId, bool below);
++    int  rowOfLayer(quint32 id) const;
++    /** Put the things @p moved (orderKeys()) right above or below the row
++     *  @p beside stands for; none: leave them to go by kind. */
++    void placeRows(const QStringList &moved, const QStringList &beside, bool below);
++    /** The rows of every layer in the order the plot draws them. */
++    void sortByDrawOrder();
++    /** An older show's list starts to count. */
++    void beginListOrder();
++    QString hintText() const;
++    class QPushButton *m_orderBtn = nullptr;
+     /** The hint line under the tree says why a drop was refused. */
+     void sayDropRefused(const QString &text);
+     class QLabel *m_hint = nullptr;
+@@ -352,11 +377,6 @@ private:
+     void setObjectLocked(const QString &kind, quint32 id, bool locked);
+     /** True if this kind supports a per-item position lock. */
+     bool kindLockable(const QString &kind) const;
+-    /** Layer @p movedId dropped on @p on (null: below them all), or on the
+-     *  line @p line. */
+-    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
+-    /** Put layer @p movedId right above or below @p besideId. */
+-    void moveLayer(quint32 movedId, quint32 besideId, bool below);
+     /** Move the layer at @p row by @p delta places in the list. */
+     void reorderLayer(int row, int delta);
+     /** Select and scroll to the top-level layer node with the given id. */
+@@ -407,6 +427,9 @@ private:
+      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
+      *  single reload() call, not persisted across app runs. */
+     QSet<QString> m_collapsedKeys;
++    /** The same, from when a drag began, for the reload that ends it. */
++    QSet<QString> m_dragKeys;
++    bool m_dragged = false;
+ };
+ 
+ /** @} */
+diff --git a/ui/src/monitor/plotstack.cpp b/ui/src/monitor/plotstack.cpp
+new file mode 100644
+index 000000000..feaa22f51
+--- /dev/null
++++ b/ui/src/monitor/plotstack.cpp
+@@ -0,0 +1,207 @@
++/*
++  Q Light Controller Plus
++  plotstack.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QSet>
++#include <algorithm>
++#include <functional>
++
++#include "plotstack.h"
++#include "monitorproperties.h"
++#include "hanger.h"
++#include "pipe.h"
++#include "truss.h"
++
++QString PlotStack::key(const QString &kind, quint32 id)
++{
++    return kind + QLatin1Char(':') + QString::number(id);
++}
++
++QString PlotStack::mountOf(const MonitorProperties *props, const QString &kind, quint32 id)
++{
++    if (kind == QLatin1String("fixture"))
++    {
++        const FixtureRigProps rp = props->fixtureRigProps(id);
++        if (rp.onHanger())
++            return key(QStringLiteral("hanger"), rp.hangerId);
++        if (rp.trussId != Truss::invalidId())
++            return key(QStringLiteral("truss"), rp.trussId);
++        if (rp.onTower())
++            return key(QStringLiteral("tower"), rp.towerId);
++        if (rp.onPipe())
++            return key(QStringLiteral("pipe"), rp.pipeId);
++        if (rp.onRiser())
++            return key(QStringLiteral("platform"), rp.riserPlatformId);
++        return QString();
++    }
++    if (kind == QLatin1String("hanger"))
++    {
++        const Hanger *h = props->hanger(id);
++        if (h == nullptr)
++            return QString();
++        return key(h->parentKind() == Hanger::OnTower ? QStringLiteral("tower") : QStringLiteral("truss"), h->parentId());
++    }
++    if (kind == QLatin1String("truss"))
++    {
++        const Truss *t = props->truss(id);
++        if (t != nullptr && t->isChildBar())
++            return key(QStringLiteral("truss"), t->parentTrussId());
++        if (t != nullptr && t->isStandMounted())
++            return key(QStringLiteral("stand"), t->standId());
++        return QString();
++    }
++    if (kind == QLatin1String("pipe"))
++    {
++        const Pipe *p = props->pipe(id);
++        if (p != nullptr && p->isBarOnPipe())
++            return key(QStringLiteral("pipe"), p->parentPipeId());
++        if (p != nullptr && p->isTrussHung())
++            return key(QStringLiteral("truss"), p->parentTrussId());
++        if (p != nullptr && p->isStandMounted())
++            return key(QStringLiteral("stand"), p->standId());
++        return QString();
++    }
++    return QString();
++}
++
++QStringList PlotStack::topToBottom(const MonitorProperties *props, const QList<Thing> &things)
++{
++    /* The list as a tree. A node is a thing, or a group; a structure that
++       has a group of its own ("T-1 · on truss") is that group's node. */
++    QHash<QString, int> thingOf;
++    for (int i = 0; i < things.size(); i++)
++        thingOf.insert(key(things.at(i).kind, things.at(i).id), i);
++
++    QHash<QString, QString> nodeOf;             // thing -> its node, when another's
++    QHash<QString, QString> anchorOf;           // the other way
++    QHash<quint32, MonitorProperties::MonitorGroup> groups;
++    foreach (const MonitorProperties::MonitorGroup &g, props->groups())
++    {
++        groups.insert(g.id, g);
++        const QString anchor = key(g.anchorKind, g.anchorId);
++        if (!g.anchorKind.isEmpty() && thingOf.contains(anchor)
++            && things.at(thingOf.value(anchor)).groupId == g.id)
++        {
++            nodeOf.insert(anchor, key(QStringLiteral("group"), g.id));
++            anchorOf.insert(key(QStringLiteral("group"), g.id), anchor);
++        }
++    }
++    auto node = [&](const QString &k) { return nodeOf.value(k, k); };
++    auto layerKey = [&](quint32 id) { return key(QStringLiteral("layer"), props->layer(id).id); };
++
++    QHash<QString, QString> parentOf;
++    QStringList nodes;                          // groups first, then as gathered
++    QList<quint32> gids = groups.keys();
++    std::sort(gids.begin(), gids.end());
++    foreach (quint32 gid, gids)
++    {
++        const MonitorProperties::MonitorGroup g = groups.value(gid);
++        const QString k = key(QStringLiteral("group"), gid);
++        nodes << k;
++        parentOf.insert(k, groups.contains(g.parentGroupId) ? key(QStringLiteral("group"), g.parentGroupId)
++                                                            : layerKey(g.layerId));
++    }
++    foreach (const Thing &t, things)
++    {
++        const QString k = key(t.kind, t.id);
++        if (nodeOf.contains(k))
++            continue;
++        nodes << k;
++        QString up = groups.contains(t.groupId) ? key(QStringLiteral("group"), t.groupId) : layerKey(t.layerId);
++        /* Under what it is mounted on, on the same layer. In a group of its
++           own it stays, unless what it is on is in there too. */
++        if (thingOf.contains(t.on))
++        {
++            const Thing &host = things.at(thingOf.value(t.on));
++            const bool grouped = groups.contains(t.groupId) && t.groupId != host.groupId
++                                 && groups.value(t.groupId).anchorKind.isEmpty();
++            if (props->layer(host.layerId).id == props->layer(t.layerId).id
++                && !grouped && node(t.on) != k)
++                up = node(t.on);
++        }
++        parentOf.insert(k, up);
++    }
++
++    QHash<QString, QStringList> childrenOf;
++    foreach (const QString &k, nodes)
++        childrenOf[parentOf.value(k)] << k;
++
++    // How high a node reaches by kind: a group's is the highest in it.
++    QHash<QString, double> heights;
++    std::function<double(const QString &, int)> heightOf = [&](const QString &k, int depth) -> double {
++        const auto known = heights.constFind(k);
++        if (known != heights.constEnd())
++            return known.value();
++        double h = thingOf.contains(k) ? things.at(thingOf.value(k)).height : -1e6;
++        const QString anchor = anchorOf.value(k);
++        if (!anchor.isEmpty())
++        {
++            // A structure goes by its own kind, whatever hangs on it.
++            h = things.at(thingOf.value(anchor)).height;
++        }
++        else if (!thingOf.contains(k) && depth < 64)
++        {
++            foreach (const QString &c, childrenOf.value(k))
++                h = qMax(h, heightOf(c, depth + 1));
++        }
++        heights.insert(k, h);
++        return h;
++    };
++
++    QHash<QString, int> rank;
++    const QStringList ordered = props->drawOrder();
++    for (int i = 0; i < ordered.size(); i++)
++        if (!rank.contains(ordered.at(i)))
++            rank.insert(ordered.at(i), i);
++
++    QStringList out;
++    QSet<QString> done;
++    std::function<void(const QString &)> put = [&](const QString &k) {
++        if (done.contains(k))
++            return;
++        done.insert(k);
++        QStringList byHand, byKind;
++        foreach (const QString &c, childrenOf.value(k))
++            (rank.contains(c) ? byHand : byKind) << c;
++        std::stable_sort(byHand.begin(), byHand.end(),
++                         [&](const QString &a, const QString &b) { return rank.value(a) < rank.value(b); });
++        std::stable_sort(byKind.begin(), byKind.end(),
++                         [&](const QString &a, const QString &b) { return heightOf(a, 0) > heightOf(b, 0); });
++        /* A thing nobody placed goes over the first one of its kind or a
++           lower one: a new light over the decks, a new deck under the lights. */
++        QStringList row;
++        foreach (const QString &h, byHand)
++        {
++            while (!byKind.isEmpty() && heightOf(byKind.first(), 0) >= heightOf(h, 0))
++                row << byKind.takeFirst();
++            row << h;
++        }
++        row << byKind;
++        foreach (const QString &c, row)
++            put(c);
++        // Under what is on it.
++        const QString anchor = anchorOf.value(k);
++        if (!anchor.isEmpty())
++            out << anchor;
++        if (!k.startsWith(QLatin1String("layer:")))
++            out << k;
++    };
++    foreach (const MonitorProperties::MonitorLayer &l, props->layers())
++        put(key(QStringLiteral("layer"), l.id));
++    foreach (const QString &k, nodes)           // a group that is in itself, in an old file
++        put(k);
++    return out;
++}
+diff --git a/ui/src/monitor/plotstack.h b/ui/src/monitor/plotstack.h
+new file mode 100644
+index 000000000..85a38050e
+--- /dev/null
++++ b/ui/src/monitor/plotstack.h
+@@ -0,0 +1,65 @@
++/*
++  Q Light Controller Plus
++  plotstack.h
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef PLOTSTACK_H
++#define PLOTSTACK_H
++
++#include <QList>
++#include <QHash>
++#include <QString>
++#include <QStringList>
++
++class MonitorProperties;
++
++/** \addtogroup ui_mon DMX Monitor
++ * @{
++ */
++
++/** What draws over what on the plot, from the order of Plot Layers: the top of
++ *  the list is on top. First the layers, then what is in a layer or a group,
++ *  as they are listed. What is hung on a structure draws over it, as it is
++ *  listed under it.
++ *
++ *  In one place, things nobody ordered go by kind, as the plot always drew
++ *  them: targets, lights, power, trusses, stands, towers, scenery, decks,
++ *  pictures. So does a thing added later among ones that were ordered. */
++namespace PlotStack
++{
++    struct Thing
++    {
++        QString kind;           ///< "fixture", "truss", "platform"...
++        quint32 id = 0;
++        quint32 layerId = 0;
++        quint32 groupId = 0;    ///< the group it is directly in, 0 for none
++        QString on;             ///< key() of what it is mounted on, or empty
++        double  height = 0;     ///< its kind's own z on the plot
++    };
++
++    /** "kind:id", as MonitorProperties::drawOrder() keeps it. */
++    QString key(const QString &kind, quint32 id);
++
++    /** The key of what @p kind / @p id is mounted on, or empty. */
++    QString mountOf(const MonitorProperties *props, const QString &kind, quint32 id);
++
++    /** The keys of @p things and of the groups they are in, top first. A
++     *  group's key comes after everything in it. */
++    QStringList topToBottom(const MonitorProperties *props, const QList<Thing> &things);
++}
++
++/** @} */
++
++#endif
+diff --git a/ui/test/CMakeLists.txt b/ui/test/CMakeLists.txt
+index cb1e304af..3403648bb 100644
+--- a/ui/test/CMakeLists.txt
++++ b/ui/test/CMakeLists.txt
+@@ -71,6 +71,7 @@ add_subdirectory(fixturecreator)
+ add_subdirectory(fixturemanager)
+ add_subdirectory(headtypegroups)
+ add_subdirectory(itemicons)
++add_subdirectory(plotorder)
+ add_subdirectory(ledlayout)
+ add_subdirectory(fixtureuniversepatch)
+ add_subdirectory(focusmode)
+diff --git a/ui/test/monitor/monitor_test.cpp b/ui/test/monitor/monitor_test.cpp
+index 47985dca1..c7f660d87 100644
+--- a/ui/test/monitor/monitor_test.cpp
++++ b/ui/test/monitor/monitor_test.cpp
+@@ -22014,7 +22014,8 @@ void Monitor_Test::zoomedInAFountainShowsItsLights()
+         QTRY_COMPARE(count(), 2);
+         QCOMPARE(drawn(), 9);
+         view.revealBuriedFixtures(QStringLiteral("platform"), base->id());
+-        QCOMPARE(view.revealedFixtures(), pile);
++        const QList<quint32> named = view.revealedFixtures();     // in no set order
++        QCOMPARE(QSet<quint32>(named.begin(), named.end()), QSet<quint32>(pile.begin(), pile.end()));
+ 
+         // "Fixtures on the rig" off is the person's own choice, at any zoom.
+         view.setMountedFixturesVisible(false);
+@@ -33755,6 +33756,7 @@ void Monitor_Test::placingOnALockedLayerAsksWhere()
+     const quint32 def = MonitorProperties::defaultLayerId;
+     const quint32 rig = props->addLayer("Rig");
+     const quint32 marks = props->addLayer("Marks");
++    props->setLayersOrder({ def, rig, marks });         // a new layer goes on top
+     props->setActiveLayerId(def);
+     QWidget parent;
+     Monitor mon(&parent, doc);
+diff --git a/ui/test/plotorder/CMakeLists.txt b/ui/test/plotorder/CMakeLists.txt
+new file mode 100644
+index 000000000..ddf53c1b7
+--- /dev/null
++++ b/ui/test/plotorder/CMakeLists.txt
+@@ -0,0 +1,24 @@
++include(../../src/include_ui.cmake)
++
++set(module_name "plotorder_test")
++
++add_executable(${module_name} WIN32 MACOSX_BUNDLE
++    ${module_name}.cpp ${module_name}.h
++)
++
++target_include_directories(${module_name} PRIVATE
++    ../../../engine/src
++    ../../src
++)
++
++include_ui_header(${module_name})
++
++target_link_libraries(${module_name} PRIVATE
++    Qt6::Core
++    Qt6::Gui
++    Qt6::Test
++    Qt6::Widgets
++    Qt6::Qml
++    qlcplusengine
++    qlcplusui
++)
+diff --git a/ui/test/plotorder/plotorder_test.cpp b/ui/test/plotorder/plotorder_test.cpp
+new file mode 100644
+index 000000000..c863e0f76
+--- /dev/null
++++ b/ui/test/plotorder/plotorder_test.cpp
+@@ -0,0 +1,645 @@
++/*
++  Q Light Controller Plus - Test Unit
++  plotorder_test.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++#include <QtTest>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QMimeData>
++#include <QDropEvent>
++#include <QDragEnterEvent>
++#include <QPushButton>
++#include <QXmlStreamReader>
++#include <QXmlStreamWriter>
++
++#include "../../../engine/test/common/stdprelude.h"
++#define protected public
++#define private public
++#include "monitor/monitor.h"
++#include "monitor/monitorgraphicsview.h"
++#include "monitor/monitorlayerspanel.h"
++#undef private
++#undef protected
++
++#include "monitor/monitorfixtureitem.h"
++#include "monitor/platformitem.h"
++#include "monitor/trussitem.h"
++#include "monitorproperties.h"
++#include "stageplatform.h"
++#include "fixture.h"
++#include "fixturegroup.h"
++#include "truss.h"
++#include "hanger.h"
++#include "doc.h"
++
++#include "plotorder_test.h"
++
++void PlotOrder_Test::initTestCase()
++{
++    QCoreApplication::setOrganizationName(QStringLiteral("qlcplus-test"));
++    QCoreApplication::setApplicationName(QStringLiteral("plotorder_test"));
++}
++
++void PlotOrder_Test::init()
++{
++    m_doc = new Doc(this);
++    m_props = m_doc->monitorProperties();
++    m_props->setGridUnits(MonitorProperties::Meters);
++    m_props->setGridSize(QVector3D(12, 6, 8));
++    m_props->setLayoutLocked(false);
++    m_host = new QWidget;
++    m_mon = new Monitor(m_host, m_doc);
++    m_view = m_mon->m_graphicsView;
++    m_view->setFixedSize(1000, 700);
++    m_view->grab();                 // never shown: lays the plot out at this size
++    m_view->setLayoutLocked(false);
++    m_panel = new MonitorLayersPanel(m_doc, m_view);
++    m_panel->resize(320, 500);
++}
++
++void PlotOrder_Test::cleanup()
++{
++    delete m_panel;
++    delete m_mon;
++    delete m_host;
++    delete m_doc;
++    m_panel = nullptr;
++    m_mon = nullptr;
++    m_host = nullptr;
++    m_doc = nullptr;
++}
++
++Fixture *PlotOrder_Test::light(const QString &name, double x, double y, quint32 layer)
++{
++    Fixture *fx = new Fixture(m_doc);
++    fx->setName(name);
++    fx->setChannels(1);
++    fx->setAddress(quint32(m_doc->fixtures().size()));
++    m_doc->addFixture(fx);
++    m_view->ensureFixtureOnPlot(fx->id());
++    m_props->setFixtureLayer(fx->id(), layer);
++    // By its middle.
++    const QPointF off = m_view->freeCentreOffsetMm(fx->id());
++    put(fx->id(), x * 1000.0 - off.x(), y * 1000.0 - off.y());
++    return fx;
++}
++
++void PlotOrder_Test::put(quint32 fid, double xMm, double yMm)
++{
++    m_props->setFixturePosition(fid, 0, 0, QVector3D(float(xMm), float(yMm), 0));
++    m_view->m_fixtures.value(fid)->setRealPosition(QPointF(xMm, yMm));
++    m_view->updateFixture(fid);
++}
++
++quint32 PlotOrder_Test::deck(const QString &name, double x, double y, double w, double d, double h, quint32 layer)
++{
++    StagePlatform *p = m_props->addPlatform();
++    p->setName(name);
++    p->setOriginX(float(x));
++    p->setOriginY(float(y));
++    p->setWidth(float(w));
++    p->setDepth(float(d));
++    p->setHeight(float(h));
++    p->setLayerId(layer);
++    m_view->updatePlatforms();
++    return p->id();
++}
++
++QTreeWidgetItem *PlotOrder_Test::row(const QString &name) const
++{
++    for (QTreeWidgetItemIterator it(m_panel->m_tree); *it != nullptr; ++it)
++        if ((*it)->text(0).startsWith(name))
++            return *it;
++    return nullptr;
++}
++
++void PlotOrder_Test::settle()
++{
++    QCoreApplication::processEvents();
++    m_panel->reload();
++    m_view->applyDrawOrder();
++}
++
++void PlotOrder_Test::drag(const QString &name, const QString &beside, bool below)
++{
++    settle();
++    LayersTreeWidget *tree = m_panel->m_tree;
++    QTreeWidgetItem *from = row(name), *at = row(beside);
++    QVERIFY2(from != nullptr && at != nullptr, qPrintable(name + " / " + beside));
++    // What LayersTreeWidget::dropEvent() does.
++    tree->rememberDropLine(at, !below, below);
++    emit tree->itemsDropped({ from }, tree->betweenRows(at, !below, below));
++    settle();
++}
++
++void PlotOrder_Test::mouseDrag(const QString &name, const QString &onto, int part)
++{
++    QTreeWidget *tree = m_panel->m_tree;
++    QTreeWidgetItem *from = row(name), *at = row(onto);
++    QVERIFY2(from != nullptr && at != nullptr, qPrintable(name + " / " + onto));
++    QWindow *win = m_panel->windowHandle();
++    QVERIFY(win != nullptr);
++    auto inWindow = [&](const QPoint &p) { return tree->viewport()->mapTo(m_panel, p); };
++    const QRect a = tree->visualItemRect(from), b = tree->visualItemRect(at);
++    QVERIFY(!a.isEmpty() && !b.isEmpty());
++    // Two presses on one spot would be a double-click.
++    static int nth = 0;
++    const QPoint start = inWindow(QPoint(a.left() + 90 + (++nth % 4) * 15, a.center().y()));
++    const int y = part == 0 ? b.top() + 1 : part == 1 ? b.center().y() : b.bottom() - 1;
++    const QPoint end = inWindow(QPoint(b.left() + 30, y));
++    /* The offscreen platform has no drags (QOffscreenDrag drops nothing): there
++       the list gets the events a drag sends it, on the row the mouse picked.
++       With a real screen (QLC_TEST_REAL_SCREEN=1) it is the drag itself. */
++    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
++    {
++        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, start);
++        QCOMPARE(tree->selectedItems(), QList<QTreeWidgetItem *>() << from);
++        emit m_panel->m_tree->dragStarted();
++        tree->setDragDropMode(QAbstractItemView::DragDrop);     // the events have no source
++        QScopedPointer<QMimeData> mime(tree->model()->mimeData(tree->selectionModel()->selectedIndexes()));
++        const QPointF p = tree->viewport()->mapFrom(m_panel, end);
++#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
++        const QPointF moveAt = p;
++#else
++        const QPoint moveAt = p.toPoint();
++#endif
++        const Qt::DropActions can = Qt::CopyAction | Qt::MoveAction;
++        QDragEnterEvent enter(moveAt, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
++        QCoreApplication::sendEvent(tree->viewport(), &enter);
++        QDragMoveEvent over(moveAt, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
++        QCoreApplication::sendEvent(tree->viewport(), &over);
++        QDropEvent drop(p, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
++        QCoreApplication::sendEvent(tree->viewport(), &drop);
++        tree->setDragDropMode(QAbstractItemView::InternalMove);
++        emit m_panel->m_tree->dragFinished();
++        settle();
++        return;
++    }
++    // The drag runs its own loop once it starts: the rest is waiting for it.
++    int step = 0;
++    QTimer drive;
++    connect(&drive, &QTimer::timeout, this, [&]() {
++        if (step < 3)
++            QTest::mouseMove(win, step == 1 ? end + QPoint(3, 0) : end);
++        else
++            QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, end);
++        if (++step > 3)
++            drive.stop();
++    });
++    QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, start);
++    drive.start(30);
++    QTest::mouseMove(win, start + QPoint(4, 6));
++    QTest::mouseMove(win, start + QPoint(12, 14));
++    QTRY_VERIFY(step > 3);
++    QTRY_VERIFY(!m_panel->m_suppressReload);
++    settle();
++}
++
++QStringList PlotOrder_Test::rowsIn(const QString &group) const
++{
++    QStringList out;
++    QTreeWidgetItem *g = row(group);
++    for (int i = 0; g != nullptr && i < g->childCount(); i++)
++        out << g->child(i)->text(0).section(QStringLiteral("  "), 0, 0);
++    return out;
++}
++
++double PlotOrder_Test::z(const QString &name) const
++{
++    for (const Fixture *fx : m_doc->fixtures())
++        if (fx->name() == name)
++            return m_view->m_fixtures.value(fx->id())->zValue();
++    for (const StagePlatform *p : m_props->platforms())
++        if (p->name() == name)
++            return m_view->m_platformItems.value(p->id())->zValue();
++    for (const Truss *t : m_props->trusses())
++        if (t->name() == name)
++            return m_view->m_trussItems.value(t->id())->zValue();
++    return -1e9;
++}
++
++QString PlotOrder_Test::onTopAt(double x, double y) const
++{
++    QGraphicsItem *it = m_view->topPickableAt(m_view->realPositionToPixels(x * 1000.0, y * 1000.0));
++    if (auto *f = dynamic_cast<MonitorFixtureItem *>(it))
++        return m_doc->fixture(f->fixtureID())->name();
++    if (auto *p = dynamic_cast<PlatformItem *>(it))
++        return p->platform()->name();
++    if (auto *t = dynamic_cast<TrussItem *>(it))
++        return t->truss()->name();
++    return QString();
++}
++
++void PlotOrder_Test::byKindUntilOrdered()
++{
++    QVERIFY(m_props->listOrderDraws());
++    deck("Low", 2, 2, 4, 4, 0.2, 0);
++    light("L1", 4, 4, 0);
++    deck("High", 3, 3, 2, 2, 0.6, 0);
++    settle();
++    QVERIFY(z("L1") > z("High"));
++    QVERIFY(z("High") > z("Low"));
++    QCOMPARE(onTopAt(4, 4), QString("L1"));
++    QCOMPARE(onTopAt(3.1, 3.1), QString("High"));
++    // The list reads the same way down.
++    QTreeWidgetItem *layer = row("Default");
++    QVERIFY(layer != nullptr);
++    QVERIFY(layer->indexOfChild(row("L1")) < layer->indexOfChild(row("High")));
++    QVERIFY(layer->indexOfChild(row("High")) < layer->indexOfChild(row("Low")));
++    QVERIFY(!m_panel->m_orderBtn->isVisibleTo(m_panel));
++}
++
++void PlotOrder_Test::theTopLayerIsOnTop()
++{
++    const quint32 decks = m_props->addLayer("Decks");
++    const quint32 lights = m_props->addLayer("Lights");
++    deck("Stage", 2, 2, 4, 4, 0.2, decks);
++    light("L1", 4, 4, lights);
++    settle();
++    QCOMPARE(m_panel->m_tree->topLevelItem(0)->text(0), QString("Lights"));
++    QCOMPARE(onTopAt(4, 4), QString("L1"));
++
++    drag("Decks", "Lights", false);
++    QCOMPARE(m_panel->m_tree->topLevelItem(0)->text(0), QString("Decks"));
++    QVERIFY(z("Stage") > z("L1"));
++    QCOMPARE(onTopAt(4, 4), QString("Stage"));
++
++    m_view->undoLastMove();
++    settle();
++    QCOMPARE(m_panel->m_tree->topLevelItem(0)->text(0), QString("Lights"));
++    QCOMPARE(onTopAt(4, 4), QString("L1"));
++
++    // The arrow buttons do the same.
++    m_panel->selectLayerNode(decks);
++    QMetaObject::invokeMethod(m_panel, "slotMoveUp");
++    settle();
++    QCOMPARE(onTopAt(4, 4), QString("Stage"));
++
++    // Picked in the list, the light comes out to be taken hold of.
++    m_view->selectMapItems({ qMakePair(QStringLiteral("fixture"), m_doc->fixtures().first()->id()) });
++    settle();
++    QCOMPARE(onTopAt(4, 4), QString("L1"));
++    m_view->scene()->clearSelection();
++    settle();
++    QCOMPARE(onTopAt(4, 4), QString("Stage"));
++}
++
++void PlotOrder_Test::rowsInAGroupCount()
++{
++    const quint32 layer = m_props->addLayer("Fountains");
++    const quint32 gid = m_props->nextGroupId();
++    m_props->createGroup(gid, "F2", layer, 0);
++    const quint32 base = deck("Base", 2, 2, 3, 3, 0.2, layer);
++    const quint32 wall = deck("Wall", 2, 2, 3, 3, 0.2, layer);
++    Fixture *led = light("LED", 3, 3, layer);
++    m_props->platform(base)->setGroupId(gid);
++    m_props->platform(wall)->setGroupId(gid);
++    m_props->setFixtureGroup(led->id(), gid);
++    m_props->setLayerLocked(layer, true);
++    settle();
++    QTreeWidgetItem *group = row("F2");
++    QVERIFY(group != nullptr);
++    QCOMPARE(group->childCount(), 3);
++    QVERIFY(group->child(0)->text(0).startsWith("LED"));
++
++    drag("Base", "LED", false);                     // locked: nothing moves on stage
++    QVERIFY(z("Base") > z("LED"));
++    QVERIFY(z("LED") > z("Wall"));
++    QCOMPARE(row("F2")->indexOfChild(row("Base")), 0);
++    QCOMPARE(m_props->platform(base)->groupId(), gid);
++
++    drag("Wall", "LED", false);
++    QCOMPARE(row("F2")->indexOfChild(row("Wall")), 1);
++    QVERIFY(z("Base") > z("Wall"));
++    QVERIFY(z("Wall") > z("LED"));
++    m_view->undoLastMove();
++    settle();
++    QVERIFY(z("LED") > z("Wall"));
++    m_view->undoLastMove();
++    settle();
++    QVERIFY(z("LED") > z("Base"));
++}
++
++void PlotOrder_Test::mouseDragsInAGroup_data()
++{
++    QTest::addColumn<bool>("framed");
++    QTest::addColumn<bool>("assembly");
++    QTest::addColumn<bool>("open");
++    for (int i = 0; i < 6; ++i)
++    {
++        const bool framed = i / 2 == 1, assembly = i / 2 == 2, open = i % 2 == 1;
++        QTest::newRow(qPrintable(QString("%1, F1-Leds %2").arg(framed ? "frame" : assembly ? "fountain" : "plain",
++                                                              open ? "open" : "closed")))
++            << framed << assembly << open;
++    }
++}
++
++/* "I can't move flame above .. goes into the group even when the line is
++   between the group and tw1. I can't move TW1 down .. never moves" */
++void PlotOrder_Test::mouseDragsInAGroup()
++{
++    QFETCH(bool, framed);
++    QFETCH(bool, assembly);
++    QFETCH(bool, open);
++    const quint32 layer = m_props->addLayer("Fountains");
++    const quint32 f1 = m_props->nextGroupId();
++    m_props->createGroup(f1, "F1", layer, 0);
++    const quint32 gid = m_props->nextGroupId();
++    m_props->createGroup(gid, "SR Fountain", layer, f1);
++    m_props->setGroupAssembly(gid, assembly);
++    QHash<QString, Fixture *> fx;
++    FixtureGroup *leds = new FixtureGroup(m_doc);
++    leds->setName("Leds");
++    m_doc->addFixtureGroup(leds);
++    int n = 0;
++    for (const QString &name : { QString("L1"), QString("L2"), QString("TW1"), QString("Flame"), QString("TW2") })
++    {
++        fx[name] = light(name, 2 + n++, 3, layer);
++        m_props->setFixtureGroup(fx[name]->id(), gid);
++        if (name.startsWith("L"))
++            leds->assignFixture(fx[name]->id());
++    }
++    const quint32 base = deck("Base", 2, 2, 6, 3, 0.2, layer);
++    m_props->platform(base)->setGroupId(gid);
++    m_props->setGroupHasFrame(gid, framed);
++    m_props->setLayerLocked(layer, true);       // as his was
++    m_panel->show();
++    QVERIFY(QTest::qWaitForWindowExposed(m_panel));
++    settle();
++    row("SR Fountain")->setExpanded(true);
++    row("Leds")->setExpanded(open);
++    settle();
++    QCOMPARE(row("Leds")->isExpanded(), open);
++    const QStringList had = rowsIn("SR Fountain");
++    QCOMPARE(had.size(), 5);
++    QCOMPARE(had.last(), QString("Base"));
++
++    auto expect = [&](const QStringList &rows) {
++        QCOMPARE(rowsIn("SR Fountain"), rows);
++        QCOMPARE(leds->fixtureList().size(), 2);
++        for (Fixture *f : std::as_const(fx))
++            QCOMPARE(m_props->fixtureGroup(f->id()), gid);
++        QCOMPARE(row("Leds")->isExpanded(), open);
++    };
++    // Every order of the three lights, whatever it was.
++    mouseDrag("TW1", "TW2", 2);
++    QCOMPARE(rowsIn("SR Fountain").indexOf("TW1"), rowsIn("SR Fountain").indexOf("TW2") + 1);
++    mouseDrag("Flame", "Leds", 0);                              // above the group
++    QCOMPARE(rowsIn("SR Fountain").indexOf("Flame"), rowsIn("SR Fountain").indexOf("Leds") - 1);
++    mouseDrag("Leds", "Flame", 0);                              // the group itself, up
++    expect({ "Leds", "Flame", "TW2", "TW1", "Base" });
++    mouseDrag("TW1", "Flame", 0);                               // between the group and the flame
++    expect({ "Leds", "TW1", "Flame", "TW2", "Base" });
++    mouseDrag("TW1", "Flame", 2);                               // TW1 down
++    expect({ "Leds", "Flame", "TW1", "TW2", "Base" });
++    mouseDrag("Flame", "TW2", 2);
++    expect({ "Leds", "TW1", "TW2", "Flame", "Base" });
++    if (!open)
++    {
++        mouseDrag("Flame", "Leds", 2);                          // the line below the closed group
++        expect({ "Leds", "Flame", "TW1", "TW2", "Base" });
++        m_view->undoLastMove();                                 // one step
++        settle();
++        expect({ "Leds", "TW1", "TW2", "Flame", "Base" });
++    }
++    mouseDrag("Flame", "TW1", 0);                               // his: the line above TW1
++    expect({ "Leds", "Flame", "TW1", "TW2", "Base" });
++    // On the group's own row, no line: into it.
++    mouseDrag("Flame", "Leds", 1);
++    QTRY_COMPARE(leds->fixtureList().size(), 3);
++    QVERIFY(leds->fixtureList().contains(fx["Flame"]->id()));
++    settle();
++    QCOMPARE(rowsIn("SR Fountain"), QStringList({ "Leds", "TW1", "TW2", "Base" }));
++    // A closed folder stays closed when it is what was dragged.
++    m_props->setLayerLocked(layer, false);
++    row("SR Fountain")->setExpanded(false);
++    settle();
++    mouseDrag("SR Fountain", "F1", 0);
++    QCOMPARE(m_props->group(gid).parentGroupId, quint32(0));
++    QVERIFY(!row("SR Fountain")->isExpanded());
++}
++
++void PlotOrder_Test::aLineBetweenRowsNeverMounts()
++{
++    Truss *t = m_props->addTruss();
++    t->setName("T-1");
++    t->setOrigin(QVector3D(1, 1, 3));
++    t->setLength(4);
++    m_view->updateTrusses();
++    Fixture *a = light("Loose", 8, 5, 0);
++    drag("Loose", "T-1", true);
++    QCOMPARE(m_props->fixtureRigProps(a->id()).trussId, Truss::invalidId());
++    QVERIFY(row("Default")->indexOfChild(row("Loose")) > row("Default")->indexOfChild(row("T-1")));
++}
++
++void PlotOrder_Test::everyKindKeepsItsOwnHeight()
++{
++    m_props->setListOrderDraws(false);          // as each item is made
++    deck("Deck", 1, 1, 2, 2, 0.3, 0);
++    light("L1", 9, 5, 0);
++    Truss *t = m_props->addTruss();
++    t->setLength(4);
++    m_props->addPipe();
++    m_props->addStand();
++    m_props->addScenery();
++    m_props->addTower();
++    m_props->addStageTarget();
++    m_props->addHanger(Hanger::OnTruss, t->id());
++    for (MonitorGraphicsView::ViewPOV pov : { MonitorGraphicsView::PovTop, MonitorGraphicsView::PovFront })
++    {
++        m_view->setViewPOV(pov);
++        m_view->refreshAllItems();
++        settle();
++        QSet<QString> kinds;
++        for (const auto &thing : m_view->plotThings())
++        {
++            QVERIFY2(qAbs(thing.items.last()->zValue() - thing.z) < 1e-9,
++                     qPrintable(QString("%1: %2, not %3").arg(thing.kind).arg(thing.items.last()->zValue()).arg(thing.z)));
++            kinds << thing.kind;
++        }
++        if (pov == MonitorGraphicsView::PovTop)
++            QCOMPARE(kinds, QSet<QString>({ "platform", "fixture", "truss", "pipe", "stand", "scenery", "tower",
++                                            "target", "hanger" }));
++    }
++}
++
++void PlotOrder_Test::onlyWhatIsCoveredGoesUnder()
++{
++    const quint32 lights = m_props->addLayer("Lights");
++    const quint32 decks = m_props->addLayer("Decks");         // a new layer: on top
++    deck("Stage", 2, 2, 3, 3, 0.2, decks);
++    light("Under", 3.5, 3.5, lights);
++    light("Clear", 9, 6, lights);
++    settle();
++    QCOMPARE(z("Stage"), -1.0);                      // still under the grid and the aim lines
++    QVERIFY(z("Under") < z("Stage"));
++    QCOMPARE(z("Clear"), 2.0);
++
++    // Dragged clear of the deck it comes back out.
++    const quint32 id = m_doc->fixtures().first()->id();
++    put(id, 9000, 3000);
++    settle();
++    QCOMPARE(z("Under"), 2.0);
++}
++
++void PlotOrder_Test::frontAndSideKeepTheirOwn()
++{
++    const quint32 lights = m_props->addLayer("Lights");
++    const quint32 decks = m_props->addLayer("Decks");
++    deck("Stage", 2, 2, 3, 3, 0.2, decks);
++    light("L1", 3.5, 3.5, lights);
++    settle();
++    QVERIFY(z("L1") < z("Stage"));
++    m_view->setViewPOV(MonitorGraphicsView::PovFront);
++    settle();
++    QVERIFY(z("L1") > z("Stage"));
++    m_view->setViewPOV(MonitorGraphicsView::PovTop);
++    settle();
++    QVERIFY(z("L1") < z("Stage"));
++}
++
++static QByteArray saved(const MonitorProperties *props, const Doc *doc)
++{
++    QByteArray out;
++    QXmlStreamWriter w(&out);
++    w.writeStartDocument();
++    props->saveXML(&w, doc, false);
++    w.writeEndDocument();
++    return out;
++}
++
++static bool load(MonitorProperties *props, const Doc *doc, const QByteArray &xml)
++{
++    QXmlStreamReader r(xml);
++    r.readNextStartElement();
++    return props->loadXML(r, doc);
++}
++
++void PlotOrder_Test::anOlderShowLooksTheSameUntilOrdered()
++{
++    // Its layers from the floor up, as his show has them.
++    m_props->setListOrderDraws(false);
++    const quint32 house = m_props->addLayer("House");
++    const quint32 lights = m_props->addLayer("Lights");
++    const quint32 people = m_props->addLayer("People");
++    m_props->setLayersOrder({ house, lights, people, 0 });
++    deck("Stage", 2, 2, 4, 4, 0.2, house);
++    light("L1", 4, 4, lights);
++    settle();
++    QVERIFY(z("L1") > z("Stage"));
++    QVERIFY(m_panel->m_orderBtn->isVisibleTo(m_panel));
++    QVERIFY(!saved(m_props, m_doc).contains("DrawOrder"));
++    QCOMPARE(m_panel->m_tree->topLevelItem(0)->text(0), QString("House"));
++
++    m_panel->m_orderBtn->click();
++    settle();
++    QVERIFY(m_props->listOrderDraws());
++    QVERIFY(!m_panel->m_orderBtn->isVisibleTo(m_panel));
++    QVERIFY(z("Stage") > z("L1"));                       // House was left on top
++    QCOMPARE(m_panel->m_tree->topLevelItem(0)->text(0), QString("House"));
++
++    m_view->undoLastMove();
++    settle();
++    QVERIFY(!m_props->listOrderDraws());
++    QVERIFY(z("L1") > z("Stage"));
++    QVERIFY(m_panel->m_orderBtn->isVisibleTo(m_panel));
++
++    // A drag starts it too, and lands where it was dropped.
++    drag("House", "People", false);
++    QVERIFY(m_props->listOrderDraws());
++    QVERIFY(m_panel->rowOfLayer(house) + 1 == m_panel->rowOfLayer(people));
++    QCOMPARE(m_panel->rowOfLayer(lights), 0);
++    QCOMPARE(onTopAt(4, 4), QString("L1"));
++}
++
++void PlotOrder_Test::theOrderIsSaved()
++{
++    deck("Main", 2, 2, 4, 4, 0.2, 0);
++    light("L1", 4, 4, 0);
++    drag("Main", "L1", false);
++    QVERIFY(z("Main") > z("L1"));
++    const QStringList order = m_props->drawOrder();
++    QVERIFY(!order.isEmpty());
++    const QByteArray xml = saved(m_props, m_doc);
++    QVERIFY(xml.contains("<DrawOrder>"));
++    QVERIFY(load(m_props, m_doc, xml));
++    QCOMPARE(m_props->drawOrder(), order);
++    QVERIFY(m_props->listOrderDraws());
++
++    // Without it, a show from before.
++    QByteArray old = xml;
++    const int from = int(old.indexOf("<DrawOrder>"));
++    old.remove(from, int(old.indexOf("</DrawOrder>")) + 12 - from);
++    QVERIFY(load(m_props, m_doc, old));
++    QVERIFY(!m_props->listOrderDraws());
++    QVERIFY(m_props->drawOrder().isEmpty());
++}
++
++void PlotOrder_Test::whatIsAddedLater()
++{
++    deck("Main", 2, 2, 4, 4, 0.2, 0);
++    deck("Riser", 3, 3, 2, 2, 0.6, 0);
++    light("L1", 4, 4, 0);
++    drag("Main", "Riser", false);
++    QVERIFY(z("Main") > z("Riser"));
++    QVERIFY(z("L1") > z("Main"));
++    light("L2", 2.5, 2.5, 0);
++    deck("Mat", 3, 3, 2, 2, 0.01, 0);
++    settle();
++    QVERIFY(z("L2") > z("Main"));
++    QVERIFY(z("L1") > z("Mat"));
++    const quint32 fresh = m_props->addLayer("Extras");
++    QCOMPARE(m_props->layers().first().id, fresh);
++}
++
++void PlotOrder_Test::pictures()
++{
++    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
++    if (dir.isEmpty())
++        QSKIP("QLC_SHOT_DIR not set");
++    const quint32 layer = m_props->addLayer("Fountains");
++    const quint32 gid = m_props->nextGroupId();
++    m_props->createGroup(gid, "F2-SL Fountain", layer, 0);
++    const quint32 base = deck("Fountain base", 4, 2, 4, 4, 0.3, layer);
++    m_props->platform(base)->setColor(QColor(150, 130, 90));
++    m_props->platform(base)->setGroupId(gid);
++    for (int i = 0; i < 6; i++)
++        m_props->setFixtureGroup(light(QString("F2-L%1").arg(i + 1), 4.7 + 0.52 * i, 4 + 1.2 * qSin(i * 0.62), layer)->id(), gid);
++    settle();
++    auto shoot = [&](const QString &name) {
++        settle();
++        m_panel->m_tree->expandAll();
++        QWidget both;
++        both.resize(1200, 640);
++        QHBoxLayout h(&both);
++        QLabel left, right;
++        m_panel->resize(320, 600);
++        left.setPixmap(m_panel->grab());
++        right.setPixmap(m_view->grab());
++        h.addWidget(&left);
++        h.addWidget(&right);
++        both.adjustSize();
++        QVERIFY(both.grab().save(dir + "/" + name + ".png"));
++    };
++    shoot("plot-order-lights-on-top");
++    drag("Fountain base", "F2-L1", false);
++    shoot("plot-order-base-on-top");
++    drag("Fountain base", "F2-L4", false);
++    shoot("plot-order-base-between");
++}
++
++QTEST_MAIN(PlotOrder_Test)
+diff --git a/ui/test/plotorder/plotorder_test.h b/ui/test/plotorder/plotorder_test.h
+new file mode 100644
+index 000000000..2af7e5ae7
+--- /dev/null
++++ b/ui/test/plotorder/plotorder_test.h
+@@ -0,0 +1,95 @@
++/*
++  Q Light Controller Plus - Test Unit
++  plotorder_test.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++#ifndef PLOTORDER_TEST_H
++#define PLOTORDER_TEST_H
++
++#include <QObject>
++#include <QStringList>
++
++class Doc;
++class Monitor;
++class QWidget;
++class Fixture;
++class MonitorProperties;
++class MonitorLayersPanel;
++class MonitorGraphicsView;
++class QTreeWidgetItem;
++
++/** The order in Plot Layers decides what the plot draws on top (his ask
++ *  2026-12-23: "the ordering of plot layers .. and then the ordering in the
++ *  layer .. all should count"). */
++class PlotOrder_Test final : public QObject
++{
++    Q_OBJECT
++private slots:
++    void initTestCase();
++    void init();
++    void cleanup();
++
++    /** Nobody ordered anything: lights over trusses over decks, the higher
++     *  deck over the lower, and what hangs on a truss over it. */
++    void byKindUntilOrdered();
++    /** A layer dragged over another draws over it, and takes the click. */
++    void theTopLayerIsOnTop();
++    /** Two rows of one group swapped, in a locked layer; one undo step. */
++    void rowsInAGroupCount();
++    /** Beside a light on another truss it isn't hung on it. */
++    void aLineBetweenRowsNeverMounts();
++    void mouseDragsInAGroup_data();
++    /** The fountain, with a real mouse: a drop on a line goes there and never
++     *  into the fixture group beside it. */
++    void mouseDragsInAGroup();
++    /** A light under a deck stays under the grid's; one clear of it doesn't. */
++    /** plotThings() has each kind's own height as its item sets it, on the
++     *  plan and in Front: ordering puts it back to that. */
++    void everyKindKeepsItsOwnHeight();
++    void onlyWhatIsCoveredGoesUnder();
++    void frontAndSideKeepTheirOwn();
++    /** A show from before: looks the same until its list is ordered, then
++     *  draws by it with its layers in the order they were left; one undo. */
++    void anOlderShowLooksTheSameUntilOrdered();
++    void theOrderIsSaved();
++    /** A new light among ordered things goes over the decks, a new layer on top. */
++    void whatIsAddedLater();
++    /** Pictures, before and after (QLC_SHOT_DIR). */
++    void pictures();
++
++private:
++    Fixture *light(const QString &name, double x, double y, quint32 layer);
++    void put(quint32 fid, double xMm, double yMm);
++    quint32 deck(const QString &name, double x, double y, double w, double d, double h, quint32 layer);
++    QTreeWidgetItem *row(const QString &name) const;
++    /** As a drag of @p name's row to the line above or below @p beside. */
++    void drag(const QString &name, const QString &beside, bool below);
++    /** The mouse itself, press to release: @p part 0 above the row, 1 on it, 2 below. */
++    void mouseDrag(const QString &name, const QString &onto, int part);
++    QStringList rowsIn(const QString &group) const;
++    void settle();
++    double z(const QString &name) const;
++    QString onTopAt(double x, double y) const;
++
++    Doc *m_doc = nullptr;
++    MonitorProperties *m_props = nullptr;
++    QWidget *m_host = nullptr;
++    Monitor *m_mon = nullptr;
++    MonitorGraphicsView *m_view = nullptr;
++    MonitorLayersPanel *m_panel = nullptr;
++};
++
++#endif
+diff --git a/ui/test/plotorder/test.sh b/ui/test/plotorder/test.sh
+new file mode 100755
+index 000000000..86d78f67d
+--- /dev/null
++++ b/ui/test/plotorder/test.sh
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# Never on the real screen; QLC_TEST_REAL_SCREEN=1 to watch (platforms/linux/check-test-guard.sh).
++[ "${QLC_TEST_REAL_SCREEN:-}" = 1 ] || export QT_QPA_PLATFORM=offscreen
++export LD_LIBRARY_PATH=../../src:../../../engine/src
++export DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src
++if [ -x ./plotorder_test.app/Contents/MacOS/plotorder_test ]; then
++    exec ./plotorder_test.app/Contents/MacOS/plotorder_test
++else
++    exec ./plotorder_test
++fi
+-- 
+2.43.0
+

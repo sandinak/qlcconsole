@@ -1,0 +1,787 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e5a0b31a..f547c99b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -142,6 +142,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
+ 
+ ### Fixed
++- **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+ - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+ - **0.7: the names of two targets at one spot no longer print on each other** (Lesson 3.9's "Center" and "Riser Line", 2026-12-23): on the plot the second goes just over the first, zoomed or turned too, and each is back beside its mark when they are moved apart. In the Rig Overview two targets at one spot have one position readout, and near ones are stacked, as on the plot. `Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap`.
+ - **0.7: a hazard key nobody can press is a red warning, and any desk key can be cleared** (the owner, 2026-12-22: the footer said *USB2.0-MIDI Port 1 not connected* with nothing to say what for or how to be rid of it; "given the criticality .. those should have been a bigger issue"): a Hazard hold, arm or kill that is set but whose device is away or not patched, or that is turned off, passed as set up. While the show has a hazard it is for, the footer now says *Hazard hold can't be pressed* in red before any other desk warning, the Run tab's Hazards box says why, and **Show Review**'s FIX-22 makes it an error, so Before the House Opens stops on it. The footer's other desk warnings name the key (*Desk: GO on APC MINI not connected*), a click opens the tab it is on (Desk Roles or Hazards), and each key there has **Clear**, its device plugged in or not, with **Undo**. The X-Touch's READ, TRIM and GROUP keys are free in every mode and take the hazard keys; its label strips have that row. Help: control-surfaces.md "This computer's desk", show-review.md. `HazardArming_Test::showReviewSaysWhatIsMissing`, `DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared`, `SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys`.
+diff --git a/docs/design/LIVE_BLIND.md b/docs/design/LIVE_BLIND.md
+index 2823dd2f..df16e1eb 100644
+--- a/docs/design/LIVE_BLIND.md
++++ b/docs/design/LIVE_BLIND.md
+@@ -89,9 +89,14 @@ Blind: the cue in edit), all of them when nothing is on show or with
+   their faders write nothing (`Universe::setFunctionsHeld`), their effects
+   draw nothing (`ShowTreeController::runHeldOffStage()`); every cue of the
+   list, so an auto-follow never flashes through. The run keeps going and is
+-  the stage again when the preview stops or the next GO takes it. A
+-  selected hit plays alone, like a cue; to see it on top of a cue, fire it
+-  from its button while the cue runs.
++  the stage again when the preview stops or the next GO takes it.
++- **A selected hit shows over its cue** (2026-12-23, Branson: "when
++  selecting a hit in a scene .. the tracked things revert .. including the
++  curtain .. should probably hold those and show the hit"). It played alone
++  until then. The cue under it (`ShowTreeController::cueUnderHit()`): the
++  one it lives under, else the last cue up. Blind draws the same. An empty
++  hit so shows its cue, no longer a dark rig; Solo on a hit is the hit
++  alone, and an empty one then dark.
+ - **A Run click in Design previews.** It was load-only; in Design it now
+   also shows the cue (what you click is what you see; GO plays the same).
+ - **Build's Workbench in Operate is unchanged**: what it loads plays live,
+@@ -122,7 +127,8 @@ and makes blue mean blind only, in one shade.
+ `showtreeview_test::theLatestActionWinsAndOperateIsBlind`,
+ `inDesignTheEditShowsOverItsRunningList`;
+ `showtree_test::anEditThatTakesLightAwayShowsOverARunningList`,
+-`anEmptyHitShowsNothingAndSoloShowsOnlyIt`,
++`anEmptyHitShowsItsCueAndSoloShowsOnlyIt`,
++`aPickedHitShowsOverItsCue`,
+ `anAutoFollowUnderThePreviewStaysOffStage`;
+ `showtreeworkbench_test::theEditIsAllThatShowsOverARunningList`;
+ `effectinstance_test::anEffectOfASceneHeldOffStageDrawsNothing`;
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 2c71ea1d..9bad2fdd 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3228,3 +3228,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2685 | Search this tree: what a match holds | A list or song found by name opens on its cues, unmarked, and not other songs'; a cue found by name keeps its layers and stays shut; a production by name does not list the show; clearing the field after Return on a far cue leaves it selected and in view | **ShowTreeSearch_Test::aMatchShowsWhatItHolds**, ::clearingStaysOnTheSelection (ui/test/showtreesearch) | none | covered | low | |
+ | M2686 | Names of targets at one spot (lesson 3.9's Center and Riser Line) | On the plot the names go one over the other, zoomed and turned too, and back beside their marks when moved apart; the Rig Overview writes one readout for one spot and stacks near ones | **Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap** (ui/test/monitor) | none | covered | med | A crowd's names (each at its own spot) are left as they were |
+ | M2687 | Fixtures tab: Group ▸ makes a new group | First item in the right-click Group ▸ for one fixture, several, or several groups, in a show with no groups too; picking it makes the group; one group alone still gets Add to Group. The toolbar list has it first | **FixtureManager_Test::theGroupSubmenuMakesANewGroup**, **::theGroupMenuKeepsOneActionPerGroup** (ui/test/fixturemanager) | none | covered | med | |
++| Mnew | A hit picked in Design shows over its cue | The cue under it stays up with what it tracks; picking the cue again takes only the hit away; Solo shows the hit alone; an override hit replaces; a hit with no cue is over the last cue up, or what a list plays after a GO; Blind draws the same; a held curtain is drawn where the cue tracks it (hit and sub-cue) and its output never moves | **ShowTree_Test::aPickedHitShowsOverItsCue**, **TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt** | the look on the rig by eye | covered | high | Physical curtain, by reading and on a simulated rig only |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index c4c66d85..bbdd9054 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -3309,11 +3309,13 @@ called them looks; they open as they were.)
+   whichever of the room's lights fill each role; a layer on a role the
+   room lacks shows **none in** and the venue's name. See
+   [Roles](venues.md#roles-house-lights-and-stage-light-in-any-room).
+-- **Seeing it.** Selected in Design, a hit plays on the rig alone, as a
+-  cue does: what it puts on stage and nothing else — an empty hit is a
+-  dark rig, and a list running for real goes on unseen. To see it on top
+-  of a cue, fire it from its button while that cue runs. *Decided (can
+-  change).* In Operate nothing previews — what runs owns the stage.
++- **Seeing it.** Selected in Design, a hit plays on the rig over its cue,
++  as it does when you fire it: the cue it lives under stays up with all it
++  tracks, the curtain too, and selecting something else takes only the hit
++  away. A hit that lives anywhere else plays over the cue you had selected
++  last (or the one a list is playing, after a GO). An empty hit shows just
++  the cue. The line at the top of the tree and the footer say *Stab over 2.0.1
++  Two*. **Solo** on its page shows the hit alone. In Operate nothing previews — what runs owns the stage.
+   **Record as New Cue → everything lit** records a hit a button fired as
+   its layers.
+ - **Copy to a Hit** (right-click a cue) freezes what the cue puts on stage —
+diff --git a/docs/project/TODO.md b/docs/project/TODO.md
+index 40df1f66..c21e9a8c 100644
+--- a/docs/project/TODO.md
++++ b/docs/project/TODO.md
+@@ -785,7 +785,7 @@ preview or a Solo has the stage (`ShowTreeController::runHeldOffStage()`),
+ back when the preview stops or on GO. Edits with nothing running already reached the rig in one
+ frame (measured on DanceHysteria-0.6). Tests: showtree_test
+ (anEditThatTakesLightAwayShowsOverARunningList,
+-anEmptyHitShowsNothingAndSoloShowsOnlyIt,
++anEmptyHitShowsItsCueAndSoloShowsOnlyIt,
+ anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
+ (theEditIsAllThatShowsOverARunningList), effectinstance_test
+ (anEffectOfASceneHeldOffStageDrawsNothing). Leftovers:
+diff --git a/engine/src/blindeffects.cpp b/engine/src/blindeffects.cpp
+index 00a3bfba..7b246208 100644
+--- a/engine/src/blindeffects.cpp
++++ b/engine/src/blindeffects.cpp
+@@ -41,8 +41,16 @@ void BlindEffects::setCue(quint32 cueId)
+     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+     const ShowTree::Cue *c = st != nullptr ? st->cue(cueId) : nullptr;
+     if (c != nullptr)
++    {
++        // A hit's over those of the cue under it, as it plays.
++        if (const ShowTree::Cue *under = st->cue(st->cueUnderHit(cueId)))
++            if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(under->collection)))
++                scenes = coll->functions();
+         if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
+-            scenes = coll->functions();
++            for (quint32 fid : coll->functions())
++                if (!scenes.contains(fid))
++                    scenes << fid;
++    }
+     setScenes(scenes);
+ }
+ 
+diff --git a/engine/src/scene.cpp b/engine/src/scene.cpp
+index a51073d4..f6ee3308 100644
+--- a/engine/src/scene.cpp
++++ b/engine/src/scene.cpp
+@@ -1966,6 +1966,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
+         return;
+     }
+ 
++    if (m_raiseWrites.load(std::memory_order_relaxed) > 0)
++    {
++        --m_raiseWrites;
++        raiseFaders(ua);
++    }
++
+     // Hold m_valueListMutex across the whole faders-map build, not just the
+     // m_values loop: resetRuntime() (UI thread) clears m_fadersMap under the
+     // same lock, so the isEmpty() check + (re)build here must be guarded too
+diff --git a/engine/src/scene.h b/engine/src/scene.h
+index 855e9784..b4bff22c 100644
+--- a/engine/src/scene.h
++++ b/engine/src/scene.h
+@@ -593,6 +593,10 @@ public:
+      *  would otherwise stay under the ones the cue started (a cue that
+      *  mixes, docs/design/SHOW_TREE_DESIGN.md). DMX thread. */
+     void raiseFaders(QList<Universe *> ua);
++    /** raiseFaders() at the next few writes, from any thread: a scene
++     *  started this moment asks for its faders a write or two from now. A
++     *  previewed hit's, when the cue under it starts after it. */
++    void requestRaise() { m_raiseWrites = 4; }
+ 
+ private:
+     /** Bring the faders in line with setEditOverride(). Under
+@@ -604,6 +608,7 @@ private:
+     bool overrideWanted() const;
+ 
+     std::atomic<bool> m_editOverride { false };
++    std::atomic<int> m_raiseWrites { 0 };   //!< requestRaise(): writes left
+     bool m_editOverrideApplied = false;   //!< what the faders were built with
+     /** Played by an override hit (its fadePriority() is
+      *  Universe::HitOverride as its faders are built): they mix over what
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 57fac233..2fc4e5e0 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -2706,8 +2706,14 @@ QList<Layer> ShowTreeController::recordLayers(quint32 cueId, RecordSource source
+                                 functions.insert(layer.target.function);
+                 }
+             if (m_previewState == PreviewState::Playing)
++            {
++                // A hit: the cue under it is lit too.
++                const quint32 under = previewUnderCue();
++                if (const CueList *ul = listOfCue(under))
++                    cueStage(*ul, under);
+                 if (const CueList *pl = listOfCue(m_previewCue))
+                     cueStage(*pl, m_previewCue);
++            }
+             for (const Layer &l : out)
+                 if (l.target.isOpaque())
+                     functions.insert(l.target.function);
+@@ -8361,6 +8367,7 @@ void ShowTreeController::reset()
+     // the stopped MasterTimer just before Doc deleted them (crash
+     // 2026-11-13, File > Open over a show previewing a cue).
+     m_productions.clear();
++    m_upCue = invalidId();          // the next show gives its ids out again
+     stopPreview();
+     m_sweepTimer->stop();     // nothing of the old show is left to sweep
+     m_groupBakeTimer->stop();
+@@ -8449,6 +8456,8 @@ void ShowTreeController::previewCue(quint32 cueId)
+     // Again for the same cue is fine: it brings back what something else
+     // stopped (Stop all), and changes nothing otherwise.
+     m_previewCue = cueId;
++    if (!isLook(cueId))
++        m_upCue = cueId;            // what a hit picked next is shown over
+     setEditedCue(cueId);
+     // Held by a run: selecting stays off stage while a list runs; with
+     // none running any more, a cue selected plays again.
+@@ -8457,6 +8466,35 @@ void ShowTreeController::previewCue(quint32 cueId)
+     syncPreview();
+ }
+ 
++quint32 ShowTreeController::cueUnderHit(quint32 hitId) const
++{
++    if (!isLook(hitId))
++        return invalidId();
++    const CueList *up = listOfCue(m_upCue);
++    quint32 home = invalidId();
++    if (hitScope(hitId, &home) == HitScope::Cue && cue(home) != nullptr)
++        return up != nullptr && up->isSubCues() && up->subOf == home ? m_upCue : home;
++    if (up != nullptr)
++        return m_upCue;
++    // None picked since a GO took the stage: what a list plays.
++    for (const Production &p : m_productions)
++        for (const CueList &l : p.lists)
++            if (!l.looks && !l.isSubCues())
++            {
++                const quint32 running = runningCue(l.id);
++                if (running != invalidId())
++                    return running;
++            }
++    return invalidId();
++}
++
++quint32 ShowTreeController::previewUnderCue() const
++{
++    if (m_previewCue == invalidId() || m_soloCue == m_previewCue)
++        return invalidId();
++    return cueUnderHit(m_previewCue);
++}
++
+ void ShowTreeController::pickCue(quint32 cueId)
+ {
+     // The latest action wins: a pick after GO takes the stage back (over
+@@ -8640,7 +8678,12 @@ QHash<quint32, ShowTreeController::VirtualDimmer> ShowTreeController::cueVirtual
+ 
+ QHash<quint32, QByteArray> ShowTreeController::blindLevels(quint32 cueId) const
+ {
+-    QHash<quint32, QByteArray> levels = cueLevels(cueId);
++    // A hit is drawn as it plays: over the cue under it.
++    const quint32 under = cueUnderHit(cueId);
++    QHash<quint32, QByteArray> levels = cueLevels(under != invalidId() ? under : cueId);
++    if (under != invalidId())
++        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(cueId)->collection)))
++            addCollectionLevels(m_doc, coll, levels, isOverrideHit(cueId));
+     // decided (can change): an override hit live on stage is drawn over the
+     // cue in edit -- it would win over that cue too; one not fired isn't.
+     for (const Production &p : m_productions)
+@@ -8659,6 +8702,7 @@ QStringList ShowTreeController::takeStageForRun()
+     if (m_previewState == PreviewState::Playing)
+         held << tr("the Show Tree preview");
+     m_previewHeld = true;
++    m_upCue = invalidId();          // the run's cue is up now
+     syncPreview();
+     emit stageTakenForRun(&held);
+     return held;
+@@ -8676,7 +8720,8 @@ void ShowTreeController::setPreviewSolo(quint32 cueId, quint32 layerId)
+ {
+     if (cue(cueId) == nullptr)
+         layerId = invalidId();
+-    const quint32 soloCue = layerId == invalidId() ? invalidId() : cueId;
++    // A hit soloed with no layer of it picked: the hit alone, no cue under it.
++    const quint32 soloCue = layerId == invalidId() && !isLook(cueId) ? invalidId() : cueId;
+     if (soloCue == m_soloCue && layerId == m_soloLayer)
+         return;
+     m_soloCue = soloCue;
+@@ -8895,6 +8940,8 @@ void ShowTreeController::syncPreview()
+     }
+ 
+     QList<quint32> want;
++    QList<quint32> under;               // a hit's: what the cue under it plays
++    QSet<quint32> overrides;            // an override hit's own
+     PreviewState state = PreviewState::Off;
+     const CueList *list = m_previewCue == invalidId() ? nullptr : listOfCue(m_previewCue);
+     const Cue *c = list == nullptr ? nullptr : list->cue(m_previewCue);
+@@ -8933,6 +8980,22 @@ void ShowTreeController::syncPreview()
+                 for (quint32 fid : out)
+                     want.removeAll(fid);
+             }
++        /* A hit never tracks, but it is fired over a cue: that cue stays up
++           under it, all it tracks too (his bug, 2026-12-23: a hit picked
++           dropped the tracked looks, and the curtain closed). First, so the
++           hit's faders come after the cue's and win where both set one. */
++        const quint32 underCue = previewUnderCue();
++        if (underCue != invalidId())
++        {
++            m_upCue = underCue;
++            if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(underCue)->collection)))
++                for (quint32 fid : coll->functions())
++                    if (m_doc->function(fid) != nullptr && !under.contains(fid) && !want.contains(fid))
++                        under << fid;
++            if (c->override)
++                overrides = QSet<quint32>(want.constBegin(), want.constEnd());
++            want = under + want;
++        }
+         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
+     }
+ 
+@@ -8955,10 +9018,15 @@ void ShowTreeController::syncPreview()
+        (BLOCKING.md), set before its scenes start so they aim there. */
+     if (state == PreviewState::Playing && c != nullptr)
+         if (MonitorProperties *mp = m_doc->monitorProperties())
+-            mp->setLiveBlocking(cueBlocking(c->id));
++        {
++            // A hit has no blocking of its own: the cue under it says.
++            const quint32 underCue = previewUnderCue();
++            mp->setLiveBlocking(cueBlocking(underCue != invalidId() ? underCue : c->id));
++        }
+     // Before the pick's scenes start: the curtains held where the last
+     // frame left them, not a frame into the pick's fade.
+     syncMachineryHold(state);
++    bool underStarts = false;
+     for (quint32 fid : want)
+     {
+         // start() is a no-op for a parent the function already has, and
+@@ -8966,6 +9034,17 @@ void ShowTreeController::syncPreview()
+         if (Function *f = m_doc->function(fid))
+         {
+             setEditOverride(f, true);
++            // An override hit replaces what is under it, as when fired
++            // (Collection::preRun() lends its members the same priority).
++            if (overrides.contains(fid) && !f->isRunning())
++                f->setFadePriority(Universe::HitOverride);
++            // The cue under a hit starting after the hit (Solo let go):
++            // the hit goes back on top of it.
++            if (under.contains(fid))
++                underStarts = underStarts || !f->isRunning();
++            else if (underStarts && f->isRunning())
++                if (Scene *s = qobject_cast<Scene *>(f))
++                    s->requestRaise();
+             f->start(timer, previewParent());
+         }
+     }
+@@ -9057,20 +9136,31 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
+                                                                     const QList<quint32> &fixtureIds) const
+ {
+     QHash<quint32, QByteArray> found;
+-    const CueList *list = listOfCue(cueId);
+-    if (list == nullptr || fixtureIds.isEmpty())
+-        return found;
+-    int at = -1;
+-    for (int i = 0; i < list->cues.count(); ++i)
+-        if (list->cues.at(i).id == cueId)
+-            at = i;
++    // The cues to look in, nearest first.
++    QList<quint32> back;
++    quint32 from = cueId;
++    while (const CueList *list = listOfCue(from))
++    {
++        if (list->looks)
++        {
++            // A hit never tracks from the hits before it: the cue under it.
++            back << from;
++            from = cueUnderHit(from);
++            continue;
++        }
++        for (int i = list->indexOf(from); i >= 0; --i)
++            back << list->cues.at(i).id;
++        if (!list->isSubCues())
++            break;
++        from = list->subOf;
++    }
+     QSet<quint32> wanted(fixtureIds.constBegin(), fixtureIds.constEnd());
+-    for (int i = at; i >= 0 && !wanted.isEmpty(); --i)
++    for (int i = 0; i < back.count() && !wanted.isEmpty(); ++i)
+     {
+         // Only the fixtures still wanted: a cue's other looks (every par
+         // and mover of it) are never worked out -- each pick on CoupDeGras
+         // spent ~20 ms there (2026-12-18).
+-        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id, wanted);
++        const QHash<quint32, QByteArray> levels = cueLevels(back.at(i), wanted);
+         for (auto w = wanted.begin(); w != wanted.end();)
+         {
+             const auto it = levels.constFind(*w);
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index 91c4e20c..96c84123 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2089,8 +2089,18 @@ public:
+      *  (its generated scenes and opaque functions) run under previewParent(),
+      *  so a scene two previewed cues share keeps running when the preview
+      *  moves on, and every bake re-takes the preview at once: an edit shows
+-     *  on the rig immediately. Another cue switches the preview. */
++     *  on the rig immediately. Another cue switches the preview.
++     *  A hit plays over the cue under it (cueUnderHit()), as it does when
++     *  fired: what that cue plays and tracks stays up. */
+     void previewCue(quint32 cueId);
++    /** The cue hit @a hitId is shown over: the cue it lives under (or that
++     *  cue's sub-cue, when that was up), else the cue that was up when it
++     *  was picked -- the last one picked, or what a list plays when a GO
++     *  took the stage since. Invalid: not a hit, or no cue was up. */
++    quint32 cueUnderHit(quint32 hitId) const;
++    /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
++     *  hit plays alone: Solo, no cue was up). */
++    quint32 previewUnderCue() const;
+     /** Stop the preview (leaving the tab, nothing selected). */
+     void stopPreview();
+     /** The cue the preview was asked for (invalid: none). */
+@@ -2099,7 +2109,8 @@ public:
+      *  layer @a layerId of it plays -- the scenes its resolved layer and
+      *  that layer's child layers bake to, as the cue bakes them (a light
+      *  an upper layer takes stays dark). Invalid @a layerId: the whole
+-     *  cue again. Design only, as the preview. */
++     *  cue again -- of a hit, the whole hit without the cue under it.
++     *  Design only, as the preview. */
+     void setPreviewSolo(quint32 cueId, quint32 layerId);
+     /** The layer soloed (invalid: none, the whole cue plays). */
+     quint32 previewSoloLayer() const { return m_soloLayer; }
+@@ -2223,6 +2234,9 @@ private:
+     void syncPreview();
+ 
+     quint32 m_previewCue = 0xFFFFFFFF;
++    /** The cue (never a hit) last up in Design: what a hit picked next
++     *  plays over (cueUnderHit()). Invalid once a run took the stage. */
++    quint32 m_upCue = 0xFFFFFFFF;
+     /** setPreviewSolo(): the cue and its layer soloed. */
+     quint32 m_soloCue = 0xFFFFFFFF;
+     quint32 m_soloLayer = 0xFFFFFFFF;
+@@ -2254,7 +2268,8 @@ private:
+     static constexpr int kMachineryGlideMs = 2000;
+     /** Where cue @p cueId leaves fixture @p fixtureId, tracked: its own
+      *  levels there, else the nearest cue before it in its list that sets
+-     *  it (LTP: a curtain stays where it was sent). Empty: none does. */
++     *  it (LTP: a curtain stays where it was sent); a sub-cue then goes on
++     *  to its cue, a hit to the cue under it. Empty: none does. */
+     QByteArray trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const;
+     /** The same for several fixtures at once: each cue's levels worked out
+      *  once, walking back only as far as the last of them needs */
+diff --git a/engine/src/whyon.cpp b/engine/src/whyon.cpp
+index 884fbabf..4f5836e2 100644
+--- a/engine/src/whyon.cpp
++++ b/engine/src/whyon.cpp
+@@ -204,11 +204,18 @@ bool findPlace(const ShowTreeController *st, quint32 fid, const QString &key, bo
+         out->preview = true;
+         return true;
+     }
++    // The cue a previewed hit is shown over.
++    if (previewFirst && placeIn(st, st->previewUnderCue(), fid, key, out))
++    {
++        out->preview = true;
++        return true;
++    }
+     for (const ShowTree::Production &p : st->productions())
+         for (const ShowTree::CueList &l : p.lists)
+             if (placeIn(st, st->runningCue(l.id), fid, key, out))
+                 return true;
+-    if (!previewFirst && placeIn(st, st->previewedCue(), fid, key, out))
++    if (!previewFirst && (placeIn(st, st->previewedCue(), fid, key, out)
++                          || placeIn(st, st->previewUnderCue(), fid, key, out)))
+     {
+         out->preview = true;
+         return true;
+diff --git a/engine/test/showtree/showtree_test.cpp b/engine/test/showtree/showtree_test.cpp
+index 92d4c69b..0c73684b 100644
+--- a/engine/test/showtree/showtree_test.cpp
++++ b/engine/test/showtree/showtree_test.cpp
+@@ -2544,7 +2544,7 @@ void ShowTree_Test::anAutoFollowUnderThePreviewStaysOffStage()
+     QCOMPARE(int(v[4]), 0);
+ }
+ 
+-void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
++void ShowTree_Test::anEmptyHitShowsItsCueAndSoloShowsOnlyIt()
+ {
+     FixtureGroup *towers = group("Towers", { m_fixtures[0] });
+     FixtureGroup *usts = group("USTs", { m_fixtures[2] });
+@@ -2561,31 +2561,31 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
+     const quint32 stabUsts = st->addLayer(stab, groupTarget(usts->id()));
+     st->setLayerLook(stab, stabUsts, st->lookForPalette(full));
+ 
+-    // Nothing running: the cue, then the empty hit -- dark.
++    // Nothing running: the cue, then the empty hit -- the cue stays up.
+     st->pickCue(c1);
+     QCOMPARE(int(settle(3)[0]), 255);
+     st->pickCue(empty);
+-    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
++    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
++    QCOMPARE(st->previewUnderCue(), c1);
+     QHash<quint32, uchar> v = settle(3);
+-    QCOMPARE(int(v[0]), 0);
++    QCOMPARE(int(v[0]), 255);
+     QCOMPARE(int(v[2]), 0);
+ 
+-    // With the list running One for real: the empty hit is still dark --
+-    // the run under it held off stage, not left standing.
++    // With the list running One for real: the same.
+     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+     go(chaser);
+     settle(3);
+     QCoreApplication::processEvents();
+     QCOMPARE(int(settle(1)[0]), 255);
+     st->pickCue(empty);
+-    QVERIFY(st->runHeldOffStage());
+     v = settle(1);
+-    QCOMPARE(int(v[0]), 0);
++    QCOMPARE(int(v[0]), 255);
+     QCOMPARE(int(v[2]), 0);
+ 
+-    // Solo on the empty hit (nothing to solo): still dark.
++    // Solo on the empty hit: it alone, so dark -- not the run either.
+     st->setPreviewSolo(empty, invalidId());
+-    QCOMPARE(int(settle(1)[0]), 0);
++    QCOMPARE(int(settle(3)[0]), 0);
++    QVERIFY(st->runHeldOffStage());
+ 
+     // The hit with layers: both; Solo on its USTs layer -- only that.
+     st->pickCue(stab);
+@@ -2607,9 +2607,11 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
+     v = settle(3);
+     QCOMPARE(int(v[0]), 255);
+     QCOMPARE(int(v[2]), 0);
+-    st->setPreviewMute(stab, stabTowers, true);     // both: dark
+-    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+-    QCOMPARE(int(settle(3)[0]), 0);
++    st->setPreviewMute(stab, stabTowers, true);     // both: the cue under it
++    QCOMPARE(st->previewFunctions().count(), 1);
++    v = settle(3);
++    QCOMPARE(int(v[0]), 255);
++    QCOMPARE(int(v[2]), 0);
+     st->setPreviewMute(stab, stabTowers, false);
+     st->setPreviewMute(stab, stabUsts, false);
+     v = settle(3);
+@@ -2630,6 +2632,106 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
+     QCOMPARE(int(v[2]), 0);
+ }
+ 
++/* His bug, 2026-12-23: "when selecting a hit in a scene .. the tracked
++   things revert .. should probably hold those and show the hit". */
++void ShowTree_Test::aPickedHitShowsOverItsCue()
++{
++    FixtureGroup *towers = group("Towers", { m_fixtures[0] });
++    FixtureGroup *backs = group("Backs", { m_fixtures[1] });
++    FixtureGroup *usts = group("USTs", { m_fixtures[2] });
++    const quint32 full = dimmer(255, "Full");
++    const quint32 half = dimmer(127, "Half");
++    const quint32 out = dimmer(0, "Out");
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 prod = st->addProduction("P");
++    const quint32 listId = st->addCueList(prod, "L", ListMode::Tracking);
++    const quint32 c1 = st->addCue(listId, -1, "One");
++    st->setLayerLook(c1, st->addLayer(c1, groupTarget(towers->id())), st->lookForPalette(full));
++    const quint32 c2 = st->addCue(listId, 0, "Two");        // Towers tracks in
++    st->setLayerLook(c2, st->addLayer(c2, groupTarget(backs->id())), st->lookForPalette(half));
++    const quint32 stab = st->addHit(HitScope::Cue, c2, "Stab");
++    const quint32 stabUsts = st->addLayer(stab, groupTarget(usts->id()));
++    st->setLayerLook(stab, stabUsts, st->lookForPalette(full));
++    const quint32 dip = st->addHit(HitScope::Cue, c2, "Dip");
++    st->setLayerLook(dip, st->addLayer(dip, groupTarget(towers->id())), st->lookForPalette(out));
++    const quint32 anywhere = st->addHit(HitScope::Production, prod, "Anywhere");
++    st->setLayerLook(anywhere, st->addLayer(anywhere, groupTarget(usts->id())), st->lookForPalette(half));
++
++    auto shows = [&](int a, int b, int c) {
++        QCoreApplication::processEvents();
++        const QHash<quint32, uchar> v = settle(3);
++        const bool ok = int(v[0]) == a && int(v[1]) == b && int(v[2]) == c;
++        if (!ok)
++            qWarning() << "on stage:" << v[0] << v[1] << v[2] << "wanted:" << a << b << c;
++        return ok;
++    };
++
++    // The hit picked first of all: over the cue it lives under.
++    st->pickCue(stab);
++    QCOMPARE(st->previewUnderCue(), c2);
++    QVERIFY(shows(255, 127, 255));
++    // The cue: only the hit goes. And back.
++    st->pickCue(c2);
++    QCOMPARE(st->previewUnderCue(), invalidId());
++    QVERIFY(shows(255, 127, 0));
++    st->pickCue(stab);
++    QVERIFY(shows(255, 127, 255));
++
++    // Blind draws the same.
++    const QHash<quint32, QByteArray> blind = st->blindLevels(stab);
++    QCOMPARE(int(uchar(blind.value(m_fixtures[0]).at(0))), 255);
++    QCOMPARE(int(uchar(blind.value(m_fixtures[2]).at(0))), 255);
++    // The hit's own levels stay its own.
++    QVERIFY(!st->cueLevels(stab).contains(m_fixtures[0]));
++
++    // Solo: the hit's layer alone, then over its cue again.
++    st->setPreviewSolo(stab, stabUsts);
++    QVERIFY(shows(0, 0, 255));
++    st->setPreviewSolo(invalidId(), invalidId());
++    QVERIFY(shows(255, 127, 255));
++
++    // A plain hit at 0 leaves the cue's level up, as when it is fired; an
++    // override hit takes it down.
++    st->pickCue(dip);
++    QVERIFY(shows(255, 127, 0));
++    st->pickCue(c1);
++    QVERIFY(shows(255, 0, 0));
++    QVERIFY(st->setHitsOverride({ dip }, true));
++    st->pickCue(dip);
++    QVERIFY(shows(0, 127, 0));
++    QCOMPARE(int(uchar(st->blindLevels(dip).value(m_fixtures[0]).at(0))), 0);
++    // Let go of: the cue is as it was.
++    st->pickCue(c2);
++    QVERIFY(shows(255, 127, 0));
++
++    // A hit with no cue of its own: over the cue that was up.
++    st->pickCue(c1);
++    st->pickCue(anywhere);
++    QCOMPARE(st->previewUnderCue(), c1);
++    QVERIFY(shows(255, 0, 127));
++
++    // A GO took the stage since: over what the list plays.
++    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
++    st->pickCue(c2);
++    go(chaser);
++    settle(3);
++    QCoreApplication::processEvents();
++    st->pickCue(anywhere);
++    QCOMPARE(st->previewUnderCue(), c1);
++    QVERIFY(shows(255, 0, 127));
++
++    // Nothing up at all: alone.
++    st->stopPreview();
++    chaser->stop(FunctionParent::master());
++    settle(3);
++    QCoreApplication::processEvents();
++    QVERIFY(st->removeCue(c1));
++    QVERIFY(st->removeCue(c2));
++    st->pickCue(anywhere);
++    QCOMPARE(st->previewUnderCue(), invalidId());
++    QVERIFY(shows(0, 0, 127));
++}
++
+ /* docs/design/LIVE_BLIND.md, Design: "if I select something in the tree
+    editor it should be that look .. if I hit go or select something in the
+    run it should be that look .. consistently" -- the latest action wins. */
+diff --git a/engine/test/showtree/showtree_test.h b/engine/test/showtree/showtree_test.h
+index 0dda5903..48fb056d 100644
+--- a/engine/test/showtree/showtree_test.h
++++ b/engine/test/showtree/showtree_test.h
+@@ -131,7 +131,8 @@ private slots:
+      *  nothing"): a selected hit plays alone, as a cue does -- an empty
+      *  one is a dark rig, also with a list running; Solo on a hit's layer
+      *  plays only that layer. */
+-    void anEmptyHitShowsNothingAndSoloShowsOnlyIt();
++    void anEmptyHitShowsItsCueAndSoloShowsOnlyIt();
++    void aPickedHitShowsOverItsCue();
+     /** A running list that follows on by itself under the preview never
+      *  flashes through: every cue of it is held, not only the one playing. */
+     void anAutoFollowUnderThePreviewStaysOffStage();
+diff --git a/engine/test/trackback/trackback_test.cpp b/engine/test/trackback/trackback_test.cpp
+index 4e7ff2f0..1fec8cd8 100644
+--- a/engine/test/trackback/trackback_test.cpp
++++ b/engine/test/trackback/trackback_test.cpp
+@@ -1694,6 +1694,67 @@ void TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue()
+     QCOMPARE(uchar(cs.value(curtains.at(1)).at(0)), uchar(200));
+ }
+ 
++/* His bug, 2026-12-23: "the curtain closed when I selected the hit .. cause
++   it was tracked". A hit looked back through the hits before it for the
++   curtain, never through its cue's list; a sub-cue only through the
++   sub-cues before it. */
++void TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt()
++{
++    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
++    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
++    Fixture *curtain = new Fixture(m_doc);
++    curtain->setName("Main drape 2");
++    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
++    curtain->setAddress(0);
++    QVERIFY(m_doc->addFixture(curtain));
++    const quint32 id = curtain->id();
++    auto sceneAt = [&](const QString &name, uchar value) {
++        Scene *s = new Scene(m_doc);
++        s->setName(name);
++        s->setValue(id, 0, value);
++        m_doc->addFunction(s);
++        Target t;
++        t.function = s->id();
++        return t;
++    };
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 prod = st->addProduction("Show");
++    m_list = st->addCueList(prod, "Show list");
++    const quint32 opens = st->addCue(m_list, -1, "Opens");
++    QVERIFY(st->addLayer(opens, sceneAt("Open", 200)) != ShowTree::invalidId());
++    const quint32 later = st->addCue(m_list, 0, "Later");       // says nothing of it
++    const quint32 sub = st->addSubCue(later, "Sub");
++    // A hit before it that closes the curtain: nothing to do with the next.
++    const quint32 closes = st->addHit(ShowTree::HitScope::Production, prod, "Closes");
++    QVERIFY(st->addLayer(closes, sceneAt("Closed", 10)) != ShowTree::invalidId());
++    const quint32 stab = st->addHit(ShowTree::HitScope::Cue, later, "Stab");
++    const quint32 anywhere = st->addHit(ShowTree::HitScope::Production, prod, "Anywhere");
++    OutputRuleKeeper *rules = m_doc->outputRuleKeeper();
++    rules->rebuild();
++
++    auto drawn = [&]() {
++        settle(5);
++        QByteArray v;
++        return rules->heldForEdit(id, &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
++    };
++    auto rig = [&]() {
++        return int(uchar(m_doc->inputOutputMap()->universes().at(0)->preGMValues().at(0)));
++    };
++    st->pickCue(later);
++    QCOMPARE(drawn(), 200);
++    const int stood = rig();
++    for (quint32 pick : { stab, anywhere, sub })
++    {
++        st->pickCue(pick);
++        QCOMPARE(drawn(), 200);
++        QCOMPARE(rig(), stood);             // the real one never moves for a pick
++    }
++    // The hit that sets the curtain says where it is.
++    st->pickCue(closes);
++    QCOMPARE(drawn(), 10);
++    QCOMPARE(rig(), stood);
++}
++
+ void TrackBack_Test::aGoAfterAStopMidGlideDropsTheGlide()
+ {
+     QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+diff --git a/engine/test/trackback/trackback_test.h b/engine/test/trackback/trackback_test.h
+index 5b6ca705..d298180b 100644
+--- a/engine/test/trackback/trackback_test.h
++++ b/engine/test/trackback/trackback_test.h
+@@ -94,6 +94,7 @@ private slots:
+     /** cueLevels() of a few fixtures: each one's bytes as the whole
+      *  cue's, worked out from only the scenes that set them. */
+     void aFewFixturesLevelsAreTheirsInTheWholeCue();
++    void aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt();
+     /** Park wins over cues, the edit hold and the stop's release. */
+     void parkWinsOverHoldsAndCues();
+     /** The field: guessed (old shows load unchanged), set, saved; the
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 6b347d69..e14a9174 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -6277,7 +6277,13 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
+         && (tree->previewState() == ShowTreeController::PreviewState::Playing
+             || tree->previewState() == ShowTreeController::PreviewState::Dark))
+         if (const ShowTree::CueList *pl = tree->listOfCue(tree->previewedCue()))
++        {
+             onRigCue = tree->cueLabel(*pl, pl->indexOf(tree->previewedCue()));
++            // A hit is shown over the cue that is up under it.
++            const quint32 under = tree->previewUnderCue();
++            if (const ShowTree::CueList *ul = tree->listOfCue(under))
++                onRigCue = tr("%1 over %2").arg(onRigCue.value(), tree->cueLabel(*ul, ul->indexOf(under)));
++        }
+     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
+     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
+                            && m_doc->teachingSettings()->holdsOutput();
+diff --git a/ui/src/showtreeplay.cpp b/ui/src/showtreeplay.cpp
+index bf8c4150..dfea94ca 100644
+--- a/ui/src/showtreeplay.cpp
++++ b/ui/src/showtreeplay.cpp
+@@ -512,6 +512,9 @@ void ShowTreeView::updatePageRig()
+             button->setToolTip(onLayer ? tr("Solo: only this layer plays. Select another layer of the cue "
+                                             "and it plays alone instead; leaving the cue turns Solo off. "
+                                             "Off: the whole cue plays, in context.")
++                         : m_st->isLook(cueId)
++                                       ? tr("Solo: this hit alone, without the cue under it. Select a layer of "
++                                            "it and only that plays; leaving the hit turns Solo off.")
+                                        : tr("Solo: select a layer of this cue and only it plays; leaving the "
+                                             "cue turns Solo off. Off: the whole cue plays, in context."));
+     }
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 39bd14d4..dacbd67c 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -5693,6 +5693,10 @@ QString ShowTreeView::previewText() const
+     const quint32 cueId = m_st->previewedCue();
+     const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
+     QString cue = list == nullptr ? QString() : m_st->cueLabel(*list, list->indexOf(cueId));
++    // A hit is shown over the cue that is up under it.
++    const quint32 underId = m_st->previewUnderCue();
++    if (const CueList *ul = m_st->listOfCue(underId))
++        cue = tr("%1 over %2").arg(cue, m_st->cueLabel(*ul, ul->indexOf(underId)));
+     // A skipped cue plays when picked, as a jump to it does (GO passes over it).
+     if (m_st->isCueSkipped(cueId))
+         cue = tr("%1 (skipped: GO passes over it; played as picked)").arg(cue);
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index f2d815f1..d266ff3e 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -1608,14 +1608,16 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
+     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
+     QVERIFY(chaser->isRunning());
+ 
+-    // An empty hit selected: nothing, not the run's look (nor Two's).
++    // An empty hit selected: Two stays up under it, not the run's look.
+     QVERIFY(view.selectNode(s.c2));
+     const quint32 hit = view.newHit();
+     QVERIFY(hit != invalidId());
+     QCOMPARE(st->previewedCue(), hit);
+-    QCOMPARE(settle(m_doc, 2).mid(0, 4), dark);
+-    QCOMPARE(rig(), dark);
+-    // Solo on it, on its page: still nothing.
++    QCOMPARE(st->previewUnderCue(), s.c2);
++    QVERIFY2(view.previewText().contains(" over "), qPrintable(view.previewText()));
++    QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
++    QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
++    // Solo on it, on its page: the hit alone, so nothing.
+     QToolButton *pageSolo = view.findChild<QToolButton *>("stCueSolo");
+     QVERIFY(pageSolo != nullptr && pageSolo->isEnabled());
+     pageSolo->click();
