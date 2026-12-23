@@ -10,11 +10,12 @@ Desk, armed or not, and can only be turned off.
 
 - Simple Desk faders are narrow (43 px a channel), so nothing with words fits
   on one. Wide faders with the words on them are for the Virtual Console.
-- **One FIRE button per unit**, across that unit's own faders, where the
-  padlock is now. On a one-channel unit FIRE and ON still fit.
-- The words go in **one line above the faders**, shown only while something is
-  armed, held or firing: "SL-LASER ARMED: FIRE as cue 2", "CO₂ jet HAZARD HOLD
-  IS DOWN: FIRE as cue 5", "Hazer FIRING: let go to stop".
+- **FIRE is in one line above the faders**, one button per unit with its words
+  beside it, shown only while something is armed, held or firing: "SL-LASER:
+  ARMED [FIRE] as cue 2", "CO₂ jet: HAZARD HOLD IS DOWN [FIRE] as cue 5",
+  "Hazer FIRING: let go to stop [ON]". Not on the faders: whole fixtures often
+  don't fit on the screen (owner, 2026-12-23), and FIRE must stay in reach.
+- The faders only change colour; a locked channel keeps its padlock.
 - Yellow = armed, or the hold is down; still off. Grey with a padlock =
   locked. **Dark red with ON** = firing: a channel held by hand is already
   bright red, so the two must not look alike.
