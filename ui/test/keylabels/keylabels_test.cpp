@@ -440,15 +440,23 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
 {
     const SurfaceLayout layout = SurfaceLayout::forProfile(kXTouch);
     QVERIFY(layout.isValid());
-    // READ to GROUP can take one too, once its keys have jobs.
-    QCOMPARE(layout.labelStrips().size(), 3);
+    /* CONTROL to ENTER and MARKER to SOLO can take one too, once their keys
+       have jobs (the owner's board, 12-23: three rows of seven right of the
+       faders, 18.33 mm apart; MARKER to SOLO on 9 mm tape). */
+    QCOMPARE(layout.labelStrips().size(), 4);
     const QList<KL::Strip> hazard = stripsOf(layout, [](quint32 ch) {
-        return ch == 202 ? QStringLiteral("Hazard arm") : ch == 204 ? QStringLiteral("Hazard hold")
-             : ch == 207 ? QStringLiteral("Hazard kill") : xTouchJob(ch);
+        return ch == 206 ? QStringLiteral("Hazard arm") : ch == 205 ? QStringLiteral("Hazard hold")
+             : ch == 207 ? QStringLiteral("Hazard kill") : ch == 215 ? QStringLiteral("Fire Hit") : xTouchJob(ch);
     });
-    QCOMPARE(hazard.size(), 3);
-    QCOMPARE(hazard.at(2).name, QStringLiteral("READ to GROUP"));
-    QCOMPARE(hazard.at(2).keys.size(), 6);
+    QCOMPARE(hazard.size(), 4);
+    QCOMPARE(hazard.at(2).name, QStringLiteral("CONTROL to ENTER"));
+    QCOMPARE(hazard.at(2).keys.first().face, QStringLiteral("TOUCH"));
+    QCOMPARE(hazard.at(2).keys.last().face, QStringLiteral("GROUP"));
+    QVERIFY(qAbs(hazard.at(2).pitchMm - 18.33) < 0.01);
+    QCOMPARE(hazard.at(3).name, QStringLiteral("MARKER to SOLO"));
+    QCOMPARE(hazard.at(3).tapeMm, 9);
+    QVERIFY(qAbs(hazard.at(3).centresMm.value(1, 99) - hazard.at(3).centresMm.value(0) - 18.33) < 0.01
+            || hazard.at(3).keys.size() == 1);
     const QList<KL::Strip> strips = stripsOf(layout, xTouchJob);
     QCOMPARE(strips.size(), 2);
 

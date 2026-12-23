@@ -4764,12 +4764,12 @@ void SurfaceSim_Test::lightsNobodyHereUsesAreSentDark()
     bt->setTimeline(tl.handler());
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
     const quint32 marker = 128 + kXtMarker, nudge = 128 + kXtNudge, cycle = 128 + kXtCycle;
-    const quint32 drop = 215, replace = 216, latch = 206;
+    const quint32 drop = 215, replace = 216, latch = 206, click = 128 + kXtClick;
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     bt->resend(u);
     settle();
     // Cues: none of them is anybody's here; each sent dark (another program's light goes).
-    for (quint32 ch : { marker, nudge, cycle, drop, replace, latch })
+    for (quint32 ch : { marker, nudge, cycle, click, drop, replace, latch })
         QVERIFY2(xt.lamp(ch) == 0, qPrintable(QStringLiteral("channel %1 sent %2").arg(ch).arg(xt.lamp(ch))));
     // Timeline lights its own; back in Cues they are dark again.
     QVERIFY(xtKey(xt, kXtInputs));
@@ -4780,7 +4780,7 @@ void SurfaceSim_Test::lightsNobodyHereUsesAreSentDark()
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QTest::qWait(300);      // the mode key's own pass after its release
     settle();
-    for (quint32 ch : { marker, nudge, cycle })
+    for (quint32 ch : { marker, nudge, cycle, click })
         QCOMPARE(xt.lamp(ch), 0);
 
     // A hazard learned on CYCLE: never the Timeline's, a press arms.

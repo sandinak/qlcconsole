@@ -1206,8 +1206,10 @@ Operate, as a show's trigger does.
     each row of printed names that differ* or *One label a key*. Some boards
     print their keys' names on the panel beside them; on the **X-Touch** the
     F1 to F8 row and the MIDI to USER row do other jobs here (Sub GO, ◀ Song …;
-    MIDI picks Cues, INPUTS the Timeline), and the READ to GROUP row once you
-    give its keys jobs (the hazard keys, [below](#this-computers-desk)). A strip covers a row's printed names
+    MIDI picks Cues, INPUTS the Timeline), and, once you give their keys jobs,
+    the CONTROL to ENTER row (the hazard keys, [below](#this-computers-desk))
+    and the MARKER to SOLO row (on ⅜ in (9 mm) tape: its gap is narrower). The SHIFT
+    to UNDO row's names sit in a gap about ³⁄₁₆ in (5 mm) high, too small for a strip. A strip covers a row's printed names
     from the first key whose job is not its name to the last, a cell a key at
     the board's spacing, with a cut line at each end and a tick where one key
     ends. A key whose job is its name prints its name; a key with no job,

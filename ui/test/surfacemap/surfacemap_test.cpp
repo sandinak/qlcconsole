@@ -5516,7 +5516,8 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QStringList names;
     for (const SurfaceKeyLabels::Strip &st : strips)
         names << st.name;
-    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER") }));
+    // MARKER to SOLO too: REPLACE is this computer's Shift+Update.
+    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER"), QStringLiteral("MARKER to SOLO") }));
     // What the map gives the keys: F1's job, MIDI picking the Cues mode.
     QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
     QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
@@ -5549,7 +5550,7 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
     QTRY_VERIFY(o.isNull());     // the dialog keeps the board's map it reads
     QVERIFY(dlg->rowStrips());
     QCOMPARE(dlg->tapeMm(), 12);
-    QCOMPARE(dlg->strips().size(), 2);
+    QCOMPARE(dlg->strips().size(), 3);
     QVERIFY(dlg->stockLine().contains(QStringLiteral("F1 to F8")));
     QVERIFY(!dlg->sizeLine().isEmpty());
     // One label a key, as before.
@@ -5658,7 +5659,7 @@ void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
     QVERIFY(desk->isLive(DeskRecord::HazardArm));
     o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
     QVERIFY2(!o.isNull(), "no offer for the hazard key's row");
-    QVERIFY2(o->changedRows().contains(QStringLiteral("READ to GROUP")), qPrintable(o->changedRows().join(QLatin1Char('|'))));
+    QVERIFY2(o->changedRows().contains(QStringLiteral("CONTROL to ENTER")), qPrintable(o->changedRows().join(QLatin1Char('|'))));
     // The map says why LATCH's light is its job's, and MARKER's is kept off.
     QVERIFY2(!o->view()->toolTipFor(206).contains(QStringLiteral("kept off")), qPrintable(o->view()->toolTipFor(206)));
     QVERIFY2(o->view()->toolTipFor(212).contains(QStringLiteral("Another program lit it")),
@@ -5670,8 +5671,13 @@ void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
 
     // Tape a row: a narrow row's 9 mm (7 mm printed), after the 12 mm rows, said.
     // (SAVE and ENTER are not one row on the board, owner 12-23: no such strip.)
-    for (const SurfaceLayout::LabelStrip &ls : SurfaceLayout::forProfile(xt).labelStrips())
+    const SurfaceLayout xtLayout = SurfaceLayout::forProfile(xt);
+    for (const SurfaceLayout::LabelStrip &ls : xtLayout.labelStrips())
+    {
         QVERIFY(ls.name != QLatin1String("SAVE to ENTER"));
+        if (ls.name == QLatin1String("MARKER to SOLO"))
+            QCOMPARE(ls.tapeMm, 9);        // the 10 mm gap over the transport keys
+    }
     QCOMPARE(SurfaceKeyLabels::printableMm(9), 7.0);
     QVERIFY(SurfaceKeyLabels::tapeWidths().contains(9));
     SurfaceKeyLabels::Strip a, b, c;
