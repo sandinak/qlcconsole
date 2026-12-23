@@ -1241,31 +1241,39 @@ void PixelBoxes_Test::aFinishingWaveKeepsItsColourToTheEnd()
     const int dimmer = int(wash->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, 0));
     QCOMPARE(wash->channel(quint32(dimmer))->colour(), QLCChannel::NoColour);
     const auto at = [&](int c) { return int(uchar(sends(wash->name(), c, 1).at(0))); };
+    /* Frame by frame: on a loaded machine the main thread came to the GO
+       120 ms late, and the red had gone part way down the cue's fade. */
+    m_doc->masterTimer()->stop();
+    m_byHand = true;
+    m_born.clear();
+    m_own.clear();
+    m_now = 0;
     go();
-    QTRY_VERIFY_WITH_TIMEOUT(at(dimmer) > 150, 5000);
+    for (int ms = 0; at(dimmer) <= 150 && ms < 5000; ms += 20)
+        play(20);
+    QVERIFY(at(dimmer) > 150);
     QCOMPARE(at(red), 255);
     go();
     // Out from there, on its own red, however long the cue's fade is over
-    QElapsedTimer t;
-    t.start();
-    int low = 255, seen = 0;
-    while (t.elapsed() < 8000 && !m_doc->effectScriptRunner()->m_instances.isEmpty())
+    int low = 255, seen = 0, ms = 0;
+    for (; ms < 8000 && !m_doc->effectScriptRunner()->m_instances.isEmpty(); ms += 20)
     {
-        QTest::qWait(20);
+        play(20);
         const int d = at(dimmer);
         if (d < 40)
             low = qMin(low, d);
         if (d > 40)
         {
-            QVERIFY2(low == 255, qPrintable(QString("back up at %1 ms: %2").arg(t.elapsed()).arg(d)));
-            // (a frame of the cue's fade may show before the hold is there)
-            QVERIFY2(at(red) > (t.elapsed() < 80 ? 200 : 250), qPrintable(QString("red %1 at %2 ms").arg(at(red)).arg(t.elapsed())));
-            seen += t.elapsed() > 600 ? 1 : 0;
+            QVERIFY2(low == 255, qPrintable(QString("back up at %1 ms: %2").arg(ms).arg(d)));
+            QVERIFY2(at(red) > 250, qPrintable(QString("red %1 at %2 ms").arg(at(red)).arg(ms)));
+            seen += ms > 600 ? 1 : 0;
         }
     }
+    QVERIFY(ms < 8000);
     QVERIFY(seen > 0);                              // it did outlive the fade
-    QTRY_COMPARE_WITH_TIMEOUT(at(dimmer), 0, 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(at(red), 0, 3000);
+    play(400);
+    QCOMPARE(at(dimmer), 0);
+    QCOMPARE(at(red), 0);
 }
 
 /* An effect that points its heads never outlives its cue, whatever it is set
