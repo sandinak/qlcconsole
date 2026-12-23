@@ -114,6 +114,8 @@ endif()
 add_subdirectory(rdmwalk)
 # The 0.7 rig day's effect steps (Mirror Ball, Matrix Veins) walked in the whole app.
 add_subdirectory(rigwalk07)
+# Printing a fixture label on a P-touch, walked in the whole app with a stand-in printer.
+add_subdirectory(ptouchwalk)
 add_subdirectory(surfacemap)
 add_subdirectory(keylabels)
 add_subdirectory(onejob)
