@@ -43,6 +43,7 @@
 #define protected public
 #include "addfixture.h"
 #include "patchinventorydialog.h"
+#include "connectionstree.h"
 #undef protected
 #undef private
 #include "monitorproperties.h"
@@ -1016,6 +1017,27 @@ void WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp()
     }
     QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
     QVERIFY(dim->isPatched());
+
+    /* Connections: the WLED its universes go to by DDP is never "not heard
+       from" (DDP is one way: it can't answer), nor counted as silent. */
+    ConnectionsTree tree(&doc);
+    tree.refresh();
+    bool sawDevice = false;
+    QList<QTreeWidgetItem *> stack;
+    for (int i = 0; i < tree.m_tree->topLevelItemCount(); ++i)
+        stack << tree.m_tree->topLevelItem(i);
+    while (!stack.isEmpty())
+    {
+        QTreeWidgetItem *it = stack.takeFirst();
+        const QString detail = it->text(1);
+        QVERIFY2(!detail.contains("not heard from") && !detail.contains("silent"),
+                 qPrintable(it->text(0) + " | " + detail));
+        if (detail.contains("10.99.0.53") && detail.contains("DDP"))
+            sawDevice = true;
+        for (int c = 0; c < it->childCount(); ++c)
+            stack << it->child(c);
+    }
+    QVERIFY2(sawDevice, "the DDP device has no row in Connections");
 }
 
 void WledPixels_Test::aLookGoesOutAsOneDdpRunAcrossTwoUniverses()
