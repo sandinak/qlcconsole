@@ -30,6 +30,7 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "patchinventorydialog.h"
+#include "statecolours.h"
 #include "monitor.h"
 #include "universecombo.h"
 #include "networktopology.h"
@@ -285,7 +286,7 @@ PatchInventoryDialog::PatchInventoryDialog(Doc *doc, const QList<quint32> &fixtu
     m_whyNot->setWordWrap(true);
     m_whyNot->setTextFormat(Qt::PlainText);
     m_whyNot->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_whyNot->setStyleSheet(QStringLiteral("QLabel { color: #d08a2a; }"));
+    m_whyNot->setStyleSheet(StateColours::textStyle(StateColours::Warn));
     btns->addWidget(m_whyNot, 1);
     m_nextFree = new QPushButton(this);
     m_nextFree->setObjectName(QStringLiteral("patchNextFree"));
