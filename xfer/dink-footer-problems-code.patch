@@ -1,0 +1,2247 @@
+diff --git a/engine/src/boardtransport.cpp b/engine/src/boardtransport.cpp
+index 2bfb6e0b..475a28b4 100644
+--- a/engine/src/boardtransport.cpp
++++ b/engine/src/boardtransport.cpp
+@@ -1145,7 +1145,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
+         }
+         QString why;
+         if (!setMode(universe, want, &why))
+-            emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
++            refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+         else
+             emit said(chipText(universe));
+         return;
+@@ -1230,7 +1230,7 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
+     QString why;
+     if (!setMode(universe, want, &why))
+     {
+-        emit said(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
++        refuse(tr("%1: not switched to the Timeline: %2.").arg(l.shortName(), why));
+         refresh(universe);      // the lit key stays the mode's
+         return false;
+     }
+@@ -1385,7 +1385,7 @@ bool BoardTransport::guardedInOperate(quint32 universe, const SurfaceLayout &l,
+     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+     if (m_doc->mode() != Doc::Operate || !playing || m_shift.contains(universe))
+         return false;
+-    emit said(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
++    refuse(tr("%1: the Timeline is running: hold %2 and press %3.").arg(l.shortName(), shiftFace(l), what));
+     note(universe, tr("%1 refused: the Timeline runs in Operate and %2 is not held").arg(what, shiftFace(l)));
+     return true;
+ }
+@@ -1417,8 +1417,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
+         {
+             // Slaved to live timecode: the code is the transport, nothing pauses it here.
+             note(universe, tr("STOP refused: the Timeline follows timecode"));
+-            emit said(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
+-                          .arg(l.shortName(), stopWords));
++            refuse(tr("%1: the Timeline follows timecode: it is not paused from here (%2 stops everything).")
++                      .arg(l.shortName(), stopWords));
+         }
+         else if (playing)
+         {
+@@ -1434,8 +1434,8 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
+             else
+             {
+                 note(universe, tr("STOP: the Timeline did not pause"));
+-                emit said(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
+-                              .arg(l.shortName(), stopWords));
++                refuse(tr("%1: the Timeline did not pause: it is still running (%2 stops everything).")
++                          .arg(l.shortName(), stopWords));
+             }
+         }
+         else
+@@ -1446,7 +1446,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
+     }
+     if (is("play") && operate && !playing && !paused && !m_shift.contains(universe))
+     {
+-        emit said(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
++        refuse(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
+         note(universe, tr("PLAY refused: the Timeline is stopped in Operate and %1 is not held").arg(shiftFace(l)));
+         return false;
+     }
+@@ -1460,7 +1460,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
+     // A show slaved to timecode is never moved from a board.
+     if ((is("rewind") || is("ff")) && m_timeline.followsTimecode && m_timeline.followsTimecode())
+     {
+-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
++        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+         return false;
+     }
+     if (is("play") && m_timeline.playPause)
+@@ -1665,7 +1665,7 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
+     // A show slaved to timecode is never moved from a board.
+     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+     {
+-        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
++        refuse(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+         return;
+     }
+     /* Running in Operate: the playhead is not moved under the show by a
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index 3a329262..0e884601 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -435,6 +435,13 @@ signals:
+     void chipChanged(quint32 universe);
+     /** A press that did nothing or something worth saying, in words (the footer). */
+     void said(const QString &text);
++    /** The said() that follows is a refusal: the press did nothing. The app
++     *  keeps it on screen until it is seen (FooterBar::showProblem()). */
++    void refused(const QString &text);
++
++private:
++    /** Say @p text as a refusal: refused(), then said(). */
++    void refuse(const QString &text) { emit refused(text); emit said(text); }
+ 
+ private:
+     /** A fixture group deleted: the strips that were its master and flash
+diff --git a/engine/src/boardtransportedit.cpp b/engine/src/boardtransportedit.cpp
+index 3c41aeb4..9121999b 100644
+--- a/engine/src/boardtransportedit.cpp
++++ b/engine/src/boardtransportedit.cpp
+@@ -244,7 +244,8 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const
+     {
+         m_refusedAt.insert(universe, now);
+         const QString name = mode(universe) == Build ? tr("Build mode") : tr("Show Tree mode");
+-        emit said(tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name));
++        const QString text = tr("%1: %2 is an edit: %3 edits in Design only.").arg(l.shortName(), what, name);
++        refuse(text);
+         note(universe, tr("%1 refused: %2 edits in Design only").arg(what, name));
+     }
+     return true;
+@@ -661,7 +662,8 @@ bool BoardTransport::pressBuildKey(quint32 universe, const SurfaceLayout &l, qui
+             why = tr("the Workbench isn't open");
+         // Said in the Board Log too (bench NX8: SHIFT + F1 left no line).
+         note(universe, tr("%1 refused: %2").arg(what, why.isEmpty() ? tr("nothing added") : why));
+-        emit said(tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why));
++        const QString text = tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why);
++        refuse(text);
+     }
+     refresh(universe);
+     return true;
+diff --git a/engine/src/boardtransportlevels.cpp b/engine/src/boardtransportlevels.cpp
+index cab75e9e..80411270 100644
+--- a/engine/src/boardtransportlevels.cpp
++++ b/engine/src/boardtransportlevels.cpp
+@@ -465,7 +465,7 @@ bool BoardTransport::enterLayer(quint32 universe, const SurfaceLayout &l)
+     if (!why.isEmpty())
+     {
+         note(universe, tr("▼ refused: %1").arg(why));
+-        emit said(tr("%1: %2.").arg(l.shortName(), why));
++        refuse(tr("%1: %2.").arg(l.shortName(), why));
+         return true;
+     }
+     if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
+diff --git a/engine/src/surfaceboardlog.cpp b/engine/src/surfaceboardlog.cpp
+index 97658ba5..3dc57782 100644
+--- a/engine/src/surfaceboardlog.cpp
++++ b/engine/src/surfaceboardlog.cpp
+@@ -96,21 +96,34 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
+                    Every message it sends is an IN line; for 10 s they are
+                    counted, and the count said, so "nothing" is written down too. */
+                 note(universe, tr("Listening for 10 s: every message %1 sends now is an IN line below").arg(device));
+-                m_listenUntil.insert(universe, QDateTime::currentMSecsSinceEpoch() + kListenMs);
++                const qint64 until = QDateTime::currentMSecsSinceEpoch() + m_listenMs;
++                m_listenUntil.insert(universe, until);
+                 m_heardAfterReplug.insert(universe, 0);
+-                QTimer::singleShot(kListenMs + 50, this, [this, universe, device]() {
++                QTimer::singleShot(m_listenMs + 50, this, [this, universe, device, until]() {
++                    // Gone, or gone and back, meanwhile: the last return's own wait says it.
++                    if (m_listenUntil.value(universe) != until)
++                        return;
+                     const int n = m_heardAfterReplug.take(universe);
+                     m_listenUntil.remove(universe);
+                     note(universe, n > 0 ? tr("%n message(s) from %1 in the 10 s after it came back", "", n).arg(device)
+                                          : tr("Nothing from %1 in the 10 s after it came back: no key, fader or "
+                                               "SysEx of it reached this computer").arg(device));
++                    if (n == 0)
++                    {
++                        m_silent.insert(universe);
++                        emit silentAfterReturn(universe, device);
++                    }
+                 });
+             });
+     connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
+             [this](quint32 universe, const QString &, const QString &device) {
+                 if (isOtherPort(device))
+                     return;
++                m_listenUntil.remove(universe);
++                m_heardAfterReplug.remove(universe);
+                 note(universe, tr("Gone (unplugged or asleep): %1").arg(device));
++                if (m_silent.remove(universe))
++                    emit heardAgain(universe, true);
+             });
+     for (quint32 u = 0; u < iom->universesCount(); ++u)
+         if (InputPatch *ip = iom->inputPatch(u))
+@@ -224,6 +237,8 @@ void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &byt
+         auto until = m_listenUntil.constFind(universe);
+         if (until != m_listenUntil.constEnd() && QDateTime::currentMSecsSinceEpoch() <= *until)
+             m_heardAfterReplug[universe] += 1;
++        if (m_silent.remove(universe))
++            emit heardAgain(universe, false);
+     }
+     QList<Entry> &list = m_entries[universe];
+     Entry e;
+@@ -266,6 +281,16 @@ void SurfaceBoardLog::notePort(const QString &text)
+     emit logged(kPorts);
+ }
+ 
++void SurfaceBoardLog::logMessage(const QString &text, bool problem)
++{
++    if (m_writer == nullptr || !m_keepOnDisk)
++        return;
++    QString line = text;
++    line.replace(QLatin1Char('\n'), QLatin1Char(' '));
++    emit fileLine(QStringLiteral("messages"), QDateTime::currentMSecsSinceEpoch(),
++                  (problem ? QStringLiteral("PROBLEM  ") : QStringLiteral("--       ")) + line);
++}
++
+ void SurfaceBoardLog::clear(quint32 universe)
+ {
+     // The window's view goes; the file keeps its history and says so.
+diff --git a/engine/src/surfaceboardlog.h b/engine/src/surfaceboardlog.h
+index 2fe9fd72..98e13a6f 100644
+--- a/engine/src/surfaceboardlog.h
++++ b/engine/src/surfaceboardlog.h
+@@ -25,6 +25,7 @@
+ #include <QHash>
+ #include <QList>
+ #include <QPointer>
++#include <QSet>
+ #include <QString>
+ #include <QStringList>
+ #include "qlcengine_export.h"
+@@ -104,6 +105,17 @@ public:
+     /** A message the app sent the board outside feedback (an init). */
+     void logSysExOut(quint32 universe, const QByteArray &message, bool sent, const QString &why = QString());
+ 
++    /** One of the app's own messages (the footer, the line above the tabs)
++     *  for the file "messages", beside the boards': what was on screen and
++     *  when, after it has gone. @p problem: marked as one. Not on disk
++     *  unless the boards' logs are. */
++    void logMessage(const QString &text, bool problem);
++    /** @p universe's board is back but has sent nothing since, for
++     *  kListenMs or more (silentAfterReturn(); until heardAgain()). */
++    bool isSilent(quint32 universe) const { return m_silent.contains(universe); }
++    /** How long a board just found again is listened to (tests; kListenMs). */
++    void setListenMs(int ms) { m_listenMs = ms; }
++
+     /** Clear @p universe's log. */
+     void clear(quint32 universe);
+ 
+@@ -132,6 +144,11 @@ public:
+     void watchPlugin(QLCIOPlugin *plugin);
+ 
+ signals:
++    /** @p universe's board (@p device) came back and has sent nothing for
++     *  the time it was listened to: it may not be answering. */
++    void silentAfterReturn(quint32 universe, const QString &device);
++    /** ... and has now sent something, or has gone again. */
++    void heardAgain(quint32 universe, bool gone);
+     /** @p universe's log grew. */
+     void logged(quint32 universe);
+     /** One line for the files (queued to the writer's thread). */
+@@ -157,6 +174,8 @@ private:
+      *  it sends is counted, and how many came (bench R1.10). */
+     QHash<quint32, qint64> m_listenUntil;
+     QHash<quint32, int> m_heardAfterReplug;
++    int m_listenMs = kListenMs;
++    QSet<quint32> m_silent;
+     QList<Entry> m_ports;
+     QList<QPointer<QLCIOPlugin>> m_watched;
+ };
+diff --git a/engine/test/boardlogfile/boardlogfile_test.cpp b/engine/test/boardlogfile/boardlogfile_test.cpp
+index 8b0d9838..7fb7d6d1 100644
+--- a/engine/test/boardlogfile/boardlogfile_test.cpp
++++ b/engine/test/boardlogfile/boardlogfile_test.cpp
+@@ -183,4 +183,22 @@ void BoardLogFile_Test::theSettingOffWritesNothing()
+     QVERIFY(waitFor([&]() { return !logs(dir.path()).isEmpty(); }));
+ }
+ 
++void BoardLogFile_Test::theAppsMessagesAreKept()
++{
++    QTemporaryDir dir;
++    Doc doc(this);
++    SurfaceBoardLog log(&doc);
++    log.setKeepOnDisk(true);
++    log.logMessage(QStringLiteral("no file yet"), true);
++    log.startFileLog(dir.path());
++    log.setKeepOnDisk(true);
++    log.logMessage(QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer."), true);
++    log.logMessage(QStringLiteral("GO Act 1"), false);
++    QVERIFY(waitFor([&]() { return !logs(dir.path()).isEmpty() && slurp(dir.path() + '/' + logs(dir.path()).first()).contains(QStringLiteral("GO Act 1")); }));
++    QVERIFY(logs(dir.path()).first().startsWith(QStringLiteral("messages-")));
++    const QString text = slurp(dir.path() + '/' + logs(dir.path()).first());
++    QVERIFY(text.contains(QStringLiteral("PROBLEM  X-Touch: Lanterns")));
++    QVERIFY(!text.contains(QStringLiteral("PROBLEM  GO")));
++}
++
+ QTEST_MAIN(BoardLogFile_Test)
+diff --git a/engine/test/boardlogfile/boardlogfile_test.h b/engine/test/boardlogfile/boardlogfile_test.h
+index 814a83be..a5ff7f4c 100644
+--- a/engine/test/boardlogfile/boardlogfile_test.h
++++ b/engine/test/boardlogfile/boardlogfile_test.h
+@@ -34,6 +34,8 @@ private slots:
+     void theDiskIsNotTouchedOnTheCallersThread();
+     void clearWritesAMarkerAndKeepsTheHistory();
+     void theSettingOffWritesNothing();
++    /** The app's own messages have a file too, a problem marked. */
++    void theAppsMessagesAreKept();
+ };
+ 
+ #endif
+diff --git a/ui/src/CMakeLists.txt b/ui/src/CMakeLists.txt
+index 342f83d9..c263ac79 100644
+--- a/ui/src/CMakeLists.txt
++++ b/ui/src/CMakeLists.txt
+@@ -254,6 +254,7 @@ add_library(${module_name}
+     surfacechips.cpp surfacechips.h
+     footericons.cpp footericons.h
+     footerbar.cpp footerbar.h
++    messagelog.cpp messagelog.h
+     boardlogdialog.cpp boardlogdialog.h
+     editlivechip.cpp editlivechip.h
+     surfacemap.cpp surfacemap.h
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 6b347d69..f46f040b 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -46,6 +46,7 @@
+ 
+ #include "controlmap.h"
+ #include "blackoutkeyguard.h"
++#include "messagelog.h"
+ #include "footerbar.h"
+ #include "tipchip.h"
+ #include "conversiontour.h"
+@@ -149,6 +150,7 @@
+ #include "measurementunits.h"
+ #include "effectscriptrunner.h"
+ #include <QPointer>
++#include <QStatusTipEvent>
+ #include <thread>
+ #include <QRegularExpression>
+ #include <memory>
+@@ -488,6 +490,7 @@ void App::installSettingsTitle()
+ App::~App()
+ {
+     QSettings settings;
++    disconnect(MessageLog::instance(), nullptr, this, nullptr);
+ 
+     // The Hazards tab's opener points at this App: not once it is gone.
+     ShowSettingsDialog::setOpener(nullptr);
+@@ -771,7 +774,10 @@ void App::init()
+             if (act)
+                 act();
+         });
+-        connect(close, &QToolButton::clicked, this, &App::hideViewNotice);
++        connect(close, &QToolButton::clicked, this, [this]() {
++            MessageLog::instance()->markSeen(m_noticeProblem);
++            hideViewNotice();
++        });
+         notice->hide();
+         m_viewNotice = notice;
+         centralLayout->addWidget(notice);
+@@ -1163,7 +1169,7 @@ void App::init()
+     w = new VirtualConsole(m_tab, m_doc);
+     // A show's Grand Master on a button is dropped as it loads (Q368): said in the footer.
+     connect(static_cast<VirtualConsole *>(w), &VirtualConsole::grandMasterDropped, this,
+-            [this](const QString &why) { statusBar()->showMessage(why, 12000); });
++            [this](const QString &why) { FooterBar::problem(this, why, 12000); });
+     addTab(w, QIcon(":/virtualconsole.png"), tr("Virtual Console"));
+     w = new SimpleDesk(m_tab, m_doc);
+     addTab(w, QIcon(":/slidermatrix.png"), tr("Simple Desk"));
+@@ -1276,6 +1282,18 @@ void App::init()
+         });
+     connect(m_inputNotices, &InputDeviceNotices::notice,
+             this, &App::showInputDeviceNotice);
++    // It is all right again before anyone saw it: nothing left to see.
++    connect(m_inputNotices, &InputDeviceNotices::resolved, this, [this](const QString &text) {
++        const QList<MessageLog::Entry> said = MessageLog::instance()->entries();
++        for (const MessageLog::Entry &e : said)
++            if (e.problem && !e.seen && e.text == text)
++            {
++                const bool standing = e.id == m_noticeProblem;
++                MessageLog::instance()->markSeen(e.id);
++                if (standing)
++                    hideViewNotice();
++            }
++    });
+     // Lights added to a fixture group cues use: said, with Undo.
+     GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
+         if (!app.isNull())
+@@ -1656,6 +1674,18 @@ void App::disableTimerResolutionThrottling()
+ }
+ #endif
+ 
++bool App::event(QEvent *event)
++{
++    // A menu item's hint: the footer's, and no message (FooterBar::showTip()).
++    if (event->type() == QEvent::StatusTip)
++        if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
++        {
++            bar->showTip(static_cast<QStatusTipEvent *>(event)->tip());
++            return true;
++        }
++    return QMainWindow::event(event);
++}
++
+ void App::closeEvent(QCloseEvent* e)
+ {
+     if (m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
+@@ -1725,10 +1755,10 @@ bool App::noteStuckControllersAtQuit()
+     qWarning() << Q_FUNC_INFO << stuck << "game controller(s) still stuck being opened:"
+                << "the app may not finish quitting until the computer restarts";
+ #if defined(Q_OS_MACOS)
+-    statusBar()->showMessage(tr("A game controller is still stuck in macOS: qlcconsole may not "
++    FooterBar::problem(this, tr("A game controller is still stuck in macOS: qlcconsole may not "
+                                 "finish quitting until you restart this Mac."));
+ #else
+-    statusBar()->showMessage(tr("A game controller is still stuck in the system: qlcconsole may "
++    FooterBar::problem(this, tr("A game controller is still stuck in the system: qlcconsole may "
+                                 "not finish quitting until you restart this computer."));
+ #endif
+     return true;
+@@ -2533,16 +2563,19 @@ void App::initDoc()
+     m_pmjOverlay = new PMJOverlay(m_doc, m_controlSurfaceEngine, this, this);
+     // A MIDI/OSC press that was held back (CS1) says so on screen.
+     connect(m_doc->controlMap(), &ControlMap::blocked, this,
+-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
++            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
+     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
+     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
+-            [this](const QString &why) { statusBar()->showMessage(why, 4000); });
++            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
+     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
+     connect(m_doc->deskRecord(), &DeskRecord::said, this,
+             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+     // A page set refused in Operate (a page key would take a console key mid-show).
+     connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
+-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
++            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
++    // A press on it that did nothing: kept until it is seen (its said() follows).
++    connect(m_doc->controlMap()->transport(), &BoardTransport::refused, this,
++            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
+     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
+     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
+             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
+@@ -3408,6 +3441,9 @@ void App::slotModeToggle()
+ 
+ void App::slotModeChanged(Doc::Mode mode)
+ {
++    // In a show the footer's chips are the show's: a problem folds sooner.
++    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
++        bar->setProblemTime(mode == Doc::Operate ? FooterBar::kOperateMs : FooterBar::kDesignMs);
+     // Re-check on every mode change: going to Operate is exactly when "can this
+     // rig actually output?" matters, and it's the last moment before someone
+     // starts running cues.
+@@ -3445,7 +3481,7 @@ void App::slotModeChanged(Doc::Mode mode)
+     {
+         const QStringList open = m_doc->deskRecord()->unguardedStops();
+         if (!open.isEmpty())
+-            statusBar()->showMessage(open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
++            FooterBar::problem(this, open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
+     }
+ 
+     if (mode == Doc::Operate)
+@@ -8064,6 +8100,8 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
+     if (m_viewNotice == nullptr)
+         return;
+     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
++    MessageLog::instance()->add(text, false);
++    setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
+     m_viewNoticeText->setText(text);
+     m_viewNoticeAction = action;
+     m_viewNoticeButton->setText(buttonText);
+@@ -8124,6 +8162,7 @@ void App::hideViewNotice()
+     m_viewNotice->setProperty("wanted", false);
+     m_viewNotice->setProperty("folded", false);
+     m_viewNotice->hide();
++    setNoticeProblem(0);
+     m_viewNoticeAction = nullptr;
+     m_viewNoticeAction2 = nullptr;
+     // A notice that waited for this one (noticeWebEditsRebuilt()).
+@@ -8139,9 +8178,11 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
+ {
+     if (m_viewNotice == nullptr)
+         return;
++    const qint64 problem = warning ? MessageLog::instance()->add(text, true) : 0;
+     showViewNotice(text);
+     if (warning)
+     {
++        setNoticeProblem(problem);
+         m_viewNotice->setStyleSheet(QStringLiteral(
+             "QFrame#viewNotice { background:#f5a623; }"
+             " QFrame#viewNotice QLabel, QFrame#viewNotice QToolButton { color:#000000; }"));
+@@ -8155,6 +8196,13 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
+     });
+ }
+ 
++void App::setNoticeProblem(qint64 id)
++{
++    m_noticeProblem = id;
++    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
++        bar->setShownElsewhere(id);
++}
++
+ bool App::offerOperateAfterGo(bool held)
+ {
+     /* Q92: GO in Design plays, but Design isn't for running a show (a
+@@ -11416,6 +11464,17 @@ void App::initStatusBar()
+            old bar first and saw the central area stop short of nothing (a
+            false "stuck mid-drag" self-heal at start-up, viewlayout). */
+         delete old;
++        /* Every message is kept with its time (Show readiness ▸ Recent
++           messages), and on disk beside the boards' logs: a problem too
++           quick to read could not be found afterwards (2026-12-23). */
++        connect(MessageLog::instance(), &MessageLog::added, this, [this](const QString &text, bool problem) {
++            if (problem)
++                qWarning().noquote() << "[Message]" << text;
++            SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
++            if (ss != nullptr)
++                ss->boardLog()->logMessage(text, problem);
++        });
++        connect(static_cast<FooterBar *>(statusBar()), &FooterBar::recentRequested, this, &App::showStatusDetails);
+     }
+     QStatusBar* sb = statusBar();
+     m_statusFitTimer = new QTimer(this);
+@@ -11600,7 +11659,7 @@ void App::initStatusBar()
+         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardLogged, this, &App::updateHazardFooter);
+         // A slider or the Simple Desk on a hazard: why it stays dark.
+         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
+-            statusBar()->showMessage(why, 8000);
++            FooterBar::problem(this, why, 8000);
+         });
+         /* A show opened with hazards its cues fire: said once, so a hazer
+            that stays dark is never a surprise (053p review). */
+@@ -11904,6 +11963,8 @@ void App::initStatusBar()
+         connect(ShowManager::instance(), SIGNAL(followTimecodeChanged(bool)),
+                 this, SLOT(slotFollowTimecodeChanged(bool)));
+         // A transport press the timeline refused (following MTC): why, here.
++        connect(ShowManager::instance(), &ShowManager::refused, this,
++                [this](const QString &why) { FooterBar::problem(this, why, 6000); });
+         connect(ShowManager::instance(), &ShowManager::said, this,
+                 [this](const QString &why) { statusBar()->showMessage(why, 6000); });
+         slotFollowTimecodeChanged(ShowManager::instance()->followTimecode());
+@@ -13787,8 +13848,12 @@ void App::updateStatusBar()
+         }
+         else
+         {
+-            m_statusModeLabel->setToolTip(rl != nullptr ? rl->line() : QString());
+-            m_statusModeLabel->setCursor(Qt::ArrowCursor);
++            QStringList lines;
++            if (rl != nullptr && !rl->line().isEmpty())
++                lines << rl->line();
++            lines << tr("Click for the recent messages");
++            m_statusModeLabel->setToolTip(lines.join("\n"));
++            m_statusModeLabel->setCursor(Qt::PointingHandCursor);
+             if (m_statusMessage.isEmpty())
+             {
+                 setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
+@@ -14428,10 +14493,20 @@ void App::showRigNetworkSettings()
+ 
+ void App::showStatusDetails()
+ {
+-    if (ShowStatus::instance()->allEntries().isEmpty())
++    if (ShowStatus::instance()->allEntries().isEmpty() && MessageLog::instance()->entries().isEmpty())
+         return;
+-    ShowStatusDialog dlg(this);
+-    dlg.exec();
++    /* Not modal: opened to read what was said in the middle of a show, it
++       must not hold up GO. */
++    if (m_statusDetails == nullptr)
++    {
++        m_statusDetails = new ShowStatusDialog(this);
++        m_statusDetails->setAttribute(Qt::WA_DeleteOnClose);
++        connect(m_statusDetails, &QObject::destroyed, this, [this]() { m_statusDetails = nullptr; });
++    }
++    m_statusDetails->show();
++    m_statusDetails->raise();
++    m_statusDetails->activateWindow();
++    MessageLog::instance()->markAllSeen();
+ }
+ 
+ bool App::rigHasOutputs() const
+diff --git a/ui/src/app.h b/ui/src/app.h
+index 600fde32..a86fac81 100644
+--- a/ui/src/app.h
++++ b/ui/src/app.h
+@@ -123,6 +123,7 @@ public:
+ 
+ private:
+     void init();
++    bool event(QEvent *event) override;
+     void closeEvent(QCloseEvent*) override;
+     void setActiveWindow(const QString& name);
+     /** Open the assisted timecode-offset calibration dialog for the current show. */
+@@ -288,6 +289,9 @@ public:
+     /** A device input came or went (InputDeviceNotices): the notice line,
+      *  amber while @p warning; a plain one puts itself away after a while. */
+     void showInputDeviceNotice(const QString &text, bool warning);
++    /** Problem @p id (MessageLog) is the one on the line above the tabs
++     *  now; 0: none is. */
++    void setNoticeProblem(qint64 id);
+     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
+      *  offer (once per show) the qlcconsole view. True: offered. */
+     bool offerConsoleViewAfterUpgrade();
+@@ -457,6 +461,8 @@ private:
+     bool m_classicAllowed = false;             ///< Back to Classic QLC+ chosen at Student, this show
+     int m_levelSaveOverride = -1;              ///< Make Student Handout's level, while it writes
+     QWidget *m_viewNotice = nullptr;
++    qint64 m_noticeProblem = 0;             //!< setNoticeProblem()
++    class QWidget *m_statusDetails = nullptr;   //!< showStatusDetails()'s window
+     /** Board Q419 C: the show was read, or last saved, with the newer root
+      *  (older builds refuse it); the first save that moves it there says so */
+     bool m_showRootNew = false;
+diff --git a/ui/src/footerbar.cpp b/ui/src/footerbar.cpp
+index 0a7984d3..39d7df37 100644
+--- a/ui/src/footerbar.cpp
++++ b/ui/src/footerbar.cpp
+@@ -20,11 +20,16 @@
+ #include <QEvent>
+ #include <QLabel>
+ #include <QLayout>
++#include <QMainWindow>
++#include <QMouseEvent>
+ #include <QPainter>
+ #include <QSizeGrip>
+ #include <QStyleOption>
++#include <QTimer>
++#include <QToolButton>
+ 
+ #include "footerbar.h"
++#include "messagelog.h"
+ 
+ FooterBar::FooterBar(QWidget *parent)
+     : QStatusBar(parent)
+@@ -37,16 +42,138 @@ FooterBar::FooterBar(QWidget *parent)
+     m_label->setTextFormat(Qt::PlainText);
+     m_label->hide();
+     connect(this, &QStatusBar::messageChanged, this, &FooterBar::showText);
++
++    const QString amber = QStringLiteral("background: #f5a623; color: #000000;");
++    m_problem = new QLabel(this);
++    m_problem->setObjectName(QStringLiteral("footerProblem"));
++    m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(amber));
++    m_problem->setContentsMargins(4, 0, 4, 0);
++    m_problem->setTextFormat(Qt::PlainText);
++    m_problem->setCursor(Qt::PointingHandCursor);
++    m_problem->installEventFilter(this);
++    m_problem->hide();
++    // Neither takes the keyboard: Space is GO.
++    m_dismiss = new QToolButton(this);
++    m_dismiss->setObjectName(QStringLiteral("footerProblemClose"));
++    m_dismiss->setText(QStringLiteral("×"));
++    m_dismiss->setToolTip(tr("Dismiss"));
++    m_dismiss->setAccessibleName(tr("Dismiss this problem"));
++    m_dismiss->setFocusPolicy(Qt::NoFocus);
++    m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(amber));
++    m_dismiss->hide();
++    connect(m_dismiss, &QToolButton::clicked, this, [this]() { foldProblem(true); });
++    m_missed = new QToolButton(this);
++    m_missed->setObjectName(QStringLiteral("footerMissed"));
++    m_missed->setFocusPolicy(Qt::NoFocus);
++    m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(amber));
++    connect(m_missed, &QToolButton::clicked, this, &FooterBar::recentRequested);
++    addPermanentWidget(m_missed);
++    m_missed->hide();
++    m_foldTimer = new QTimer(this);
++    m_foldTimer->setSingleShot(true);
++    connect(m_foldTimer, &QTimer::timeout, this, [this]() { foldProblem(false); });
++    connect(MessageLog::instance(), &MessageLog::changed, this, &FooterBar::updateMissed);
++    updateMissed();
+ }
+ 
+-void FooterBar::showText(const QString &text)
++void FooterBar::showProblem(const QString &text, int ms)
+ {
+-    m_text = text;
+     if (text.isEmpty())
++        return;
++    const qint64 id = MessageLog::instance()->add(text, true);
++    m_problemId = id;
++    m_foldTimer->start(m_problemMs);
++    updateMissed();
++    if (currentMessage() == text)
++        clearMessage();         // said again: its time starts again
++    showMessage(text, ms);
++    place();
++}
++
++void FooterBar::problem(QMainWindow *window, const QString &text, int ms)
++{
++    if (window == nullptr)
++        return;
++    if (FooterBar *bar = qobject_cast<FooterBar *>(window->statusBar()))
++        bar->showProblem(text, ms);
++    else
++        window->statusBar()->showMessage(text, ms);
++}
++
++void FooterBar::showTip(const QString &tip)
++{
++    if (tip.isEmpty())
+     {
+-        m_label->hide();
++        if (!m_tip.isEmpty() && currentMessage() == m_tip)
++            clearMessage();
++        m_tip.clear();
+         return;
+     }
++    m_tip = tip;
++    showMessage(tip);
++}
++
++void FooterBar::setShownElsewhere(qint64 id)
++{
++    m_elsewhereId = id;
++    updateMissed();
++}
++
++void FooterBar::foldProblem(bool seen)
++{
++    const qint64 id = m_problemId;
++    m_problemId = 0;
++    m_foldTimer->stop();
++    // Its words are not left behind as a plain message.
++    if (id != 0 && currentMessage() == MessageLog::instance()->entry(id).text)
++        clearMessage();
++    if (seen)
++        MessageLog::instance()->markSeen(id);
++    updateMissed();
++    place();
++}
++
++void FooterBar::updateMissed()
++{
++    const MessageLog *log = MessageLog::instance();
++    // Seen in the list, or cleared: it need not stand here any longer.
++    if (m_problemId != 0)
++    {
++        const MessageLog::Entry e = log->entry(m_problemId);
++        if (e.id == 0 || e.seen)
++        {
++            foldProblem(false);
++            return;
++        }
++    }
++    const int n = log->unseenProblems({ m_problemId, m_elsewhereId });
++    m_missed->setText(QStringLiteral("\u26A0 %1").arg(n));
++    const QString what = tr("%n problem(s) you have not seen. Click to read them.", "", n);
++    m_missed->setToolTip(what);
++    m_missed->setAccessibleName(what);
++    m_missed->setVisible(n > 0);
++}
++
++bool FooterBar::eventFilter(QObject *watched, QEvent *event)
++{
++    if (watched == m_problem && event->type() == QEvent::MouseButtonPress
++        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
++    {
++        emit recentRequested();
++        return true;
++    }
++    return QStatusBar::eventFilter(watched, event);
++}
++
++void FooterBar::showText(const QString &text)
++{
++    const MessageLog::Entry standing = MessageLog::instance()->entry(m_problemId);
++    // The standing problem's own words are shown once, in amber.
++    m_text = standing.id != 0 && standing.text == text ? QString() : text;
++    if (!m_text.isEmpty() && m_text != m_tip)
++        MessageLog::instance()->add(m_text, false);
++    if (m_text.isEmpty())
++        m_label->hide();
+     place();
+ }
+ 
+@@ -91,8 +218,17 @@ QList<QWidget *> FooterBar::permanentChips() const
+ 
+ void FooterBar::place()
+ {
+-    if (m_text.isEmpty())
++    // Children are added while the constructor still makes them (event()).
++    if (m_foldTimer == nullptr)
+         return;
++    const MessageLog::Entry problem = MessageLog::instance()->entry(m_problemId);
++    if (problem.id == 0)
++    {
++        m_problem->hide();
++        m_dismiss->hide();
++        if (m_text.isEmpty())
++            return;
++    }
+     /* The message stops short of the permanent chips shown now, not of the
+        ones shown when it came: Edit Live, shown on going to Operate while a
+        message was up, was drawn under it and its click went to the message
+@@ -101,7 +237,36 @@ void FooterBar::place()
+     for (QWidget *w : permanentChips())
+         if (w != m_label && w->isVisibleTo(this))
+             right = qMin(right, w->geometry().left() - 6);
+-    const int left = 2;
++    int left = 2;
++    if (problem.id != 0)
++    {
++        /* The problem first, and beside it what was said since: all it
++           needs if they both fit, never less than half. Alone, the row. */
++        const QString words = QStringLiteral("\u26A0 ") + problem.text
++                + (problem.count > 1 ? tr(" (%1 times)").arg(problem.count) : QString());
++        const int pad = m_problem->contentsMargins().left() + m_problem->contentsMargins().right();
++        const int close = m_dismiss->sizeHint().width();
++        const int all = qMax(0, right - left);
++        int w = all;
++        if (!m_text.isEmpty())
++        {
++            const int message = m_label->fontMetrics().horizontalAdvance(m_text) + pad + 2;
++            const int want = m_problem->fontMetrics().horizontalAdvance(words) + pad + close + 2;
++            w = qMin(want, qMax(all / 2, all - message - 6));
++        }
++        const int textRoom = qMax(0, w - close);
++        m_problem->setGeometry(left, 0, textRoom, height());
++        m_problem->setText(m_problem->fontMetrics().elidedText(words, Qt::ElideRight, qMax(0, textRoom - pad)));
++        m_problem->setToolTip(tr("%1\nClick for the recent messages.").arg(problem.text));
++        m_dismiss->setGeometry(left + textRoom, 0, w - textRoom, height());
++        m_problem->setVisible(textRoom > pad);
++        m_dismiss->setVisible(textRoom > pad);
++        m_problem->raise();
++        m_dismiss->raise();
++        left += w;
++        if (m_text.isEmpty())
++            return;
++    }
+     const QRect r(left, 0, qMax(0, right - left), height());
+     m_label->setGeometry(r);
+     const int room = r.width() - m_label->contentsMargins().left() - m_label->contentsMargins().right();
+diff --git a/ui/src/footerbar.h b/ui/src/footerbar.h
+index 258237ac..c400a5e8 100644
+--- a/ui/src/footerbar.h
++++ b/ui/src/footerbar.h
+@@ -25,6 +25,9 @@
+ #include "qlcui_export.h"
+ 
+ class QLabel;
++class QToolButton;
++class QMainWindow;
++class QTimer;
+ 
+ /**
+  * The main window's footer: a QStatusBar whose message (showMessage())
+@@ -37,6 +40,12 @@ class QLabel;
+  * another chip's words), and under any left-hand chip that was shown
+  * again while the message stood. Here a message is one label at a time:
+  * a new one replaces the last, and nothing else is drawn under or over it.
++ *
++ * A problem (showProblem(): a press refused, a device gone) is another
++ * matter: it stands in amber beside whatever is said after it, until its ×
++ * or until problemTime() is up, when it folds into a small "⚠ 1" at the
++ * right that stays until it is clicked. So a show's footer is never
++ * covered for long, and a problem never goes unread (MessageLog).
+  */
+ class QLC_UI_EXPORT FooterBar final : public QStatusBar
+ {
+@@ -53,7 +62,36 @@ public:
+      *  the window wider than it is (viewlayout: 1073 px in a 900 px window). */
+     QSize minimumSizeHint() const override;
+ 
++    /** Show @p text as a problem (above), and as a message for @p ms too:
++     *  currentMessage() and messageChanged() are as for any other. */
++    void showProblem(const QString &text, int ms = 0);
++    /** showProblem() on @p window's footer; a plain message on another bar. */
++    static void problem(QMainWindow *window, const QString &text, int ms = 0);
++    /** How long a problem stands in full before it folds (ms). */
++    int problemTime() const { return m_problemMs; }
++    void setProblemTime(int ms) { m_problemMs = ms; }
++    static constexpr int kDesignMs = 60000;
++    static constexpr int kOperateMs = 20000;    ///< its chips are the show's
++
++    /** A menu item's hint (QStatusTipEvent). Leaving the menu takes away
++     *  the hint only, never a message that came meanwhile, and a hint is
++     *  no message to keep. */
++    void showTip(const QString &tip);
++
++    /** Problem @p id (MessageLog) is on screen somewhere else (the line
++     *  above the tabs): not counted here while it is. 0: none. */
++    void setShownElsewhere(qint64 id);
++
++    /** The standing problem's label; the "⚠ 1" (hidden with none). */
++    QLabel *problemLabel() const { return m_problem; }
++    QToolButton *missedChip() const { return m_missed; }
++
++signals:
++    /** The problem or the "⚠ 1" was clicked: show Recent messages. */
++    void recentRequested();
++
+ protected:
++    bool eventFilter(QObject *watched, QEvent *event) override;
+     void paintEvent(QPaintEvent *event) override;
+     void resizeEvent(QResizeEvent *event) override;
+     bool event(QEvent *event) override;
+@@ -61,11 +99,23 @@ protected:
+ private:
+     void showText(const QString &text);
+     void place();
++    /** Take the standing problem down: seen, or counted on the chip. */
++    void foldProblem(bool seen);
++    void updateMissed();
+     /** The permanent chips (addPermanentWidget()), shown or not. */
+     QList<QWidget *> permanentChips() const;
+ 
+     QLabel *m_label = nullptr;
+     QString m_text;
++    QString m_tip;                      ///< the menu hint shown now
++
++    QLabel *m_problem = nullptr;
++    QToolButton *m_dismiss = nullptr;
++    QToolButton *m_missed = nullptr;
++    QTimer *m_foldTimer = nullptr;
++    int m_problemMs = kDesignMs;
++    qint64 m_problemId = 0;             ///< the one standing (MessageLog); 0 none
++    qint64 m_elsewhereId = 0;
+ };
+ 
+ #endif
+diff --git a/ui/src/inputdevicenotices.cpp b/ui/src/inputdevicenotices.cpp
+index a34c78e3..566f3a39 100644
+--- a/ui/src/inputdevicenotices.cpp
++++ b/ui/src/inputdevicenotices.cpp
+@@ -31,14 +31,18 @@
+ #include "controlmap.h"
+ #include "controlsurfaceswindow.h"
+ #include "surfaceautopatch.h"
++#include "surfaceboardlog.h"
++#include "surfacesetup.h"
+ #include "programmercontroller.h"
+ #include "venuecorrections.h"
+ #include "doc.h"
++#include <QDateTime>
+ #include <QPointer>
+ #include <QWidget>
+ #include <climits>
+ 
+ #define STATUS_KEY QStringLiteral("input.devices")
++#define SILENT_KEY QStringLiteral("input.silent")
+ 
+ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
+     : QObject(parent)
+@@ -52,7 +56,7 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
+     InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+     if (iom != nullptr)
+     {
+-        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, &InputDeviceNotices::schedule);
++        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, &InputDeviceNotices::slotDropped);
+         connect(iom, &InputOutputMap::inputDeviceConnected, this, &InputDeviceNotices::schedule);
+         connect(iom, &InputOutputMap::offlinePatchesChanged, this, &InputDeviceNotices::schedule);
+         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, &InputDeviceNotices::schedule);
+@@ -73,15 +77,24 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
+        it is patched, Patch It…). Over the main window, never the details
+        window that asked (it closes). */
+     QPointer<Doc> show(m_doc);
+-    ShowStatus::instance()->setAction(STATUS_KEY, tr("Show in Control Surfaces…"),
+-                                      [show](QWidget *parent, const QVariantList &items) {
++    const ShowStatus::Action openBoard = [show](QWidget *parent, const QVariantList &items) {
+         if (show.isNull())
+             return;
+         QWidget *main = parent;
+         while (main != nullptr && main->parentWidget() != nullptr)
+             main = main->parentWidget();
+         ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
+-    });
++    };
++    ShowStatus::instance()->setAction(STATUS_KEY, tr("Show in Control Surfaces…"), openBoard);
++    ShowStatus::instance()->setAction(SILENT_KEY, tr("Show in Control Surfaces…"), openBoard);
++    /* A board back but silent: its Board Log alone said so (2026-12-23: an
++       X-Touch with hazard keys on it, "Nothing from X-Touch INT in the 10 s
++       after it came back"). */
++    if (SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr)
++    {
++        connect(ss->boardLog(), &SurfaceBoardLog::silentAfterReturn, this, &InputDeviceNotices::slotSilent);
++        connect(ss->boardLog(), &SurfaceBoardLog::heardAgain, this, &InputDeviceNotices::slotHeard);
++    }
+     schedule();
+ }
+ 
+@@ -155,6 +168,10 @@ void InputDeviceNotices::reset()
+ {
+     m_said.clear();
+     m_offered.clear();
++    m_awayText.clear();
++    m_silent.clear();
++    m_silentText.clear();
++    updateSilent();
+     schedule();
+ }
+ 
+@@ -225,6 +242,9 @@ void InputDeviceNotices::noteWake(qint64 sleptMs)
+         return;
+     const qint64 s = qMax<qint64>(1, (sleptMs + 500) / 1000);
+     const QString slept = s < 120 ? tr("%1 s").arg(s) : tr("%1 min").arg((s + 30) / 60);
++    // Every USB device goes with the computer's own sleep: no cable to blame.
++    m_drops.clear();
++    m_noDropsUntil = now() + 15000;
+     emit notice(tr("Slept %1, finding devices…").arg(slept), false);
+     m_resayMissing = true;
+     // What comes back, or doesn't, is said once it has settled.
+@@ -294,6 +314,137 @@ bool InputDeviceNotices::confirmRepatch(QWidget *parent, Doc *doc, quint32 unive
+     return box.clickedButton() == go;
+ }
+ 
++qint64 InputDeviceNotices::now() const
++{
++    return m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
++}
++
++void InputDeviceNotices::slotDropped(quint32 universe, const QString &plugin, const QString &device)
++{
++    schedule();
++    const qint64 at = now();
++    // A board's other port (X-Touch EXT) goes with the board: one drop.
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    if (at < m_noDropsUntil || !iom->profileOfOtherPort(device).isEmpty())
++        return;
++    Drops &d = m_drops[QStringLiteral("%1\n%2").arg(universe).arg(device)];
++    d.universe = universe;
++    d.plugin = plugin;
++    d.device = device;
++    if (Universe *uni = iom->universe(universe))
++    {
++        foreach (const Universe::OfflinePatch &rec, uni->offlinePatches())
++        {
++            if (rec.tag == Universe::InputPatchTag && rec.uid == device)
++                d.usb = !rec.usbId.isEmpty();
++        }
++    }
++    d.times << at;
++    d.said = false;
++}
++
++void InputDeviceNotices::pruneDrops(qint64 now)
++{
++    for (auto it = m_drops.begin(); it != m_drops.end(); )
++    {
++        while (!it->times.isEmpty() && now - it->times.first() > kDropWindowMs)
++            it->times.removeFirst();
++        if (it->times.isEmpty())
++            it = m_drops.erase(it);
++        else
++            ++it;
++    }
++}
++
++QString InputDeviceNotices::dropsText(const QList<qint64> &times, bool usb)
++{
++    const int n = times.count();
++    const QString count = n == 1 ? QString() : n == 2 ? tr("twice") : tr("%1 times").arg(n);
++    if (n < 2)
++        return usb ? tr("dropped off USB") : tr("disconnected");
++    const int minutes = qMax(1, int((times.last() - times.first() + 59999) / 60000));
++    const QString span = minutes == 1 ? tr("in a minute") : tr("in %1 minutes").arg(minutes);
++    return usb ? tr("dropped off USB %1 %2").arg(count, span) : tr("disconnected %1 %2").arg(count, span);
++}
++
++QString InputDeviceNotices::dropAdvice(const Drops &d) const
++{
++    // What went within a moment of it: they share a hub (or its cable).
++    QStringList with;
++    bool usb = d.usb;
++    for (const Drops &o : m_drops)
++    {
++        if (o.device == d.device)
++            continue;
++        bool together = false;
++        for (const qint64 a : d.times)
++            for (const qint64 b : o.times)
++                together = together || qAbs(a - b) <= kTogetherMs;
++        if (together && !with.contains(o.device))
++        {
++            with << o.device;
++            usb = usb || o.usb;
++        }
++    }
++    if (!usb)
++        return d.times.count() > 1 ? tr("Check its battery, cable or connection.") : QString();
++    if (!with.isEmpty())
++        return tr("'%1' went with it: check the USB hub they share, and its cable and power.")
++                   .arg(with.join(QStringLiteral("', '")));
++    return d.times.count() > 1 ? tr("Check its cable and the USB hub it is on.") : QString();
++}
++
++void InputDeviceNotices::slotSilent(quint32 universe, const QString &device)
++{
++    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
++    // Only a board: a game controller nobody touches says nothing, and is well.
++    if (ip == nullptr || ip->pluginName() == QLatin1String("HID"))
++        return;
++    QString text = tr("'%1' is back but has sent nothing since. Press a key on it: if this stays, "
++                      "switch it off and on again.").arg(device);
++    const QString jobs = jobsText(m_doc, universe);
++    if (!jobs.isEmpty())
++        text += QLatin1Char(' ') + tr("On it: %1.").arg(jobs);
++    m_silent.insert(universe, device);
++    m_silentText.insert(universe, text);
++    updateSilent();
++    emit notice(text, true);
++}
++
++void InputDeviceNotices::slotHeard(quint32 universe, bool gone)
++{
++    if (!m_silent.contains(universe))
++        return;
++    const QString device = m_silent.take(universe);
++    const QString text = m_silentText.take(universe);
++    updateSilent();
++    emit resolved(text);
++    if (!gone)      // gone again is said as a drop
++        emit notice(tr("'%1' is answering again").arg(device), false);
++}
++
++void InputDeviceNotices::updateSilent() const
++{
++    if (m_silent.isEmpty())
++    {
++        ShowStatus::instance()->clearStatus(SILENT_KEY);
++        return;
++    }
++    QStringList items;
++    QVariantList universes;
++    for (auto it = m_silent.constBegin(); it != m_silent.constEnd(); ++it)
++    {
++        items << m_silentText.value(it.key());
++        universes << it.key();
++    }
++    ShowStatus::instance()->setStatus(SILENT_KEY, ShowStatus::Warning,
++        items.count() == 1 ? tr("'%1' may not be answering").arg(m_silent.first())
++                           : tr("%1 boards may not be answering").arg(items.count()),
++        tr("The computer sees the board again, but no key, fader or message of it has arrived since it "
++           "came back. This goes as soon as anything does."),
++        items, universes);
++}
++
+ void InputDeviceNotices::schedule()
+ {
+     // Each change starts the wait again: a flap is one change, not two.
+@@ -317,6 +468,10 @@ void InputDeviceNotices::settleNow()
+     m_settle->stop();
+ 
+     const QList<Device> now = devices();
++    const qint64 at = this->now();
++    pruneDrops(at);
++    bool away = false;          // one the show uses is missing now
++    bool dropped = false;       // ... or came and went enough to know of
+     QStringList said;
+     bool warning = false;
+     QMap<quint32, Device> next;
+@@ -332,6 +487,27 @@ void InputDeviceNotices::settleNow()
+            session has been seen here, so it is never otherDesk.) */
+         if (d.connected == false && d.otherDesk)
+             continue;
++        away = away || d.connected == false;
++        const auto drop = m_drops.find(QStringLiteral("%1\n%2").arg(d.universe).arg(d.name));
++        const bool fresh = drop != m_drops.end() && drop->said == false;
++        const bool repeats = fresh && drop->times.count() > 1;
++        if (fresh)
++        {
++            drop->said = true;
++            // A pad asleep once is no news when it is awake.
++            dropped = dropped || repeats || d.plugin != QLatin1String("HID");
++        }
++        if (repeats && d.slotCount <= 1 && !d.sameNameHere)
++        {
++            // Said even when it is back already: twice is a cable or a hub.
++            const QString what = tr("%1 '%2' %3").arg(kindName(d.plugin), d.name, dropsText(drop->times, drop->usb));
++            const QString advice = dropAdvice(*drop);
++            said << (d.connected ? tr("%1 and is back — universe %2. %3").arg(what).arg(d.universe + 1).arg(advice)
++                                 : withJobs(tr("%1 — universe %2").arg(what).arg(d.universe + 1), d.universe)
++                                       + QLatin1Char(' ') + advice);
++            warning = true;
++            continue;
++        }
+         if (d.connected == false && d.slotCount > 1)
+         {
+             // A controller slot with none of its devices here.
+@@ -352,7 +528,11 @@ void InputDeviceNotices::settleNow()
+         }
+         else if (d.connected == false && was->connected)
+         {
+-            said << withJobs(goneText(d, true), d.universe);
++            QString line = withJobs(goneText(d, true), d.universe);
++            const QString advice = fresh ? dropAdvice(*drop) : QString();
++            if (!advice.isEmpty())
++                line += (line.endsWith(QLatin1Char('.')) ? QStringLiteral(" ") : QStringLiteral(". ")) + advice;
++            said << line;
+             warning = true;
+         }
+         else if (d.connected == false && m_resayMissing)
+@@ -372,14 +552,37 @@ void InputDeviceNotices::settleNow()
+         {
+             said << tr("%1 '%2' connected — universe %3")
+                         .arg(kindName(d.plugin), d.name).arg(d.universe + 1);
++            if (drop != m_drops.end())
++            {
++                const qint64 s = qMax<qint64>(1, (at - drop->times.last() + 500) / 1000);
++                // A replug by hand is over in seconds, and no news.
++                if (s >= 5)
++                    said.last() += tr(". It was gone for %1.").arg(s < 120 ? tr("%1 s").arg(s) : tr("%1 min").arg((s + 30) / 60));
++            }
+         }
+     }
+     m_said = next;
+     m_resayMissing = false;
+ 
+     updateStatus(now);
++    // Everything is here, and nothing dropped that somebody should know of.
++    if (!away && !m_awayText.isEmpty())
++    {
++        if (!m_awayDropped)
++            emit resolved(m_awayText);
++        m_awayText.clear();
++        m_awayDropped = false;
++    }
+     if (said.isEmpty() == false)
+-        emit notice(said.join(QStringLiteral(" · ")), warning);
++    {
++        const QString text = said.join(QStringLiteral(" · "));
++        if (warning && away)
++        {
++            m_awayText = text;
++            m_awayDropped = m_awayDropped || dropped;
++        }
++        emit notice(text, warning);
++    }
+ 
+     /* A pad here that nothing has, while a universe waits for one that is
+        not: offer it (one click, and remembered with the show). */
+diff --git a/ui/src/inputdevicenotices.h b/ui/src/inputdevicenotices.h
+index 83d3fdb3..e59efbde 100644
+--- a/ui/src/inputdevicenotices.h
++++ b/ui/src/inputdevicenotices.h
+@@ -24,6 +24,7 @@
+ #include <QMap>
+ #include <QSet>
+ #include <QStringList>
++#include <functional>
+ #include "qlcui_export.h"
+ 
+ class QLCIOPlugin;
+@@ -44,7 +45,8 @@ class Doc;
+  * A Bluetooth pad going to sleep and waking again, or reconnecting, can go
+  * and come back within a second or two: nothing is said until the state has
+  * held for settleTime(), and a device that came back by then is not
+- * mentioned at all.
++ * mentioned at all -- the first time. Drops are counted (kDropWindowMs):
++ * from the second it is a cable or a hub, and said even when it is back.
+  */
+ class QLC_UI_EXPORT InputDeviceNotices : public QObject
+ {
+@@ -92,6 +94,16 @@ public:
+      *  names what is missing, not what is there. */
+     void reset();
+ 
++    /** How long a drop counts towards "dropped off USB twice in 2 minutes" (ms). */
++    static constexpr qint64 kDropWindowMs = 600000;
++    /** Drops of different devices this close went together: a hub (ms). */
++    static constexpr qint64 kTogetherMs = 3000;
++    /** "dropped off USB twice in 2 minutes" for drops at @p times (ms,
++     *  oldest first); @p usb false: "disconnected ...". */
++    static QString dropsText(const QList<qint64> &times, bool usb);
++    /** The clock drops are timed by (tests; ms since the epoch). */
++    void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
++
+     /** How long a change has to hold before it is said (ms). */
+     int settleTime() const;
+     void setSettleTime(int ms);
+@@ -123,6 +135,10 @@ public:
+ signals:
+     /** Show @p text; @p warning (a device went): amber, and it stays. */
+     void notice(const QString &text, bool warning);
++    /** The warning @p text no longer matters and needs nobody to see it: a
++     *  device the show opened without is here, a game controller that went
++     *  to sleep once is awake, a silent board spoke. */
++    void resolved(const QString &text);
+     /** A game controller is here that nothing has, and universe @p universe
+      *  waits for one that is not: @p text says so, @p button offers to use
+      *  it (InputOutputMap::addInputSlotDevice(), adopt()). Once per pad
+@@ -162,6 +178,27 @@ private slots:
+     void slotSticksCentred(quint32 input, int held);
+ 
+ private:
++    /** The drops of one device on one universe that still count. */
++    struct Drops
++    {
++        QString plugin;
++        QString device;
++        quint32 universe = 0;
++        bool usb = false;
++        QList<qint64> times;
++        bool said = true;       ///< the last one is in a notice
++    };
++    void slotDropped(quint32 universe, const QString &plugin, const QString &device);
++    void slotSilent(quint32 universe, const QString &device);
++    void slotHeard(quint32 universe, bool gone);
++    void updateSilent() const;
++    /** Forget the drops too old to count. */
++    void pruneDrops(qint64 now);
++    /** What to look at: the hub shared with what went with @p d, or its own
++     *  cable; empty for neither (one drop on its own, no USB device). */
++    QString dropAdvice(const Drops &d) const;
++    qint64 now() const;
++
+     void schedule();
+     void updateStatus(const QList<Device> &now) const;
+     /** @p text, then what stops working with universe @p universe's device. */
+@@ -179,6 +216,17 @@ private:
+      *  settle says again what is still missing, so the standing amber line
+      *  (and what stops working with it) is never lost to the wake line. */
+     bool m_resayMissing = false;
++
++    std::function<qint64()> m_clock;
++    QMap<QString, Drops> m_drops;       ///< "universe\ndevice"
++    /** A wake's own disconnects are not drops until then. */
++    qint64 m_noDropsUntil = 0;
++    /** The last warning about devices away, while it stands for one; and
++     *  whether it was a drop somebody should know of (resolved()). */
++    QString m_awayText;
++    bool m_awayDropped = false;
++    QMap<quint32, QString> m_silent;    ///< boards back but silent: the device
++    QMap<quint32, QString> m_silentText;///< ... and what was said of each
+ };
+ 
+ #endif
+diff --git a/ui/src/messagelog.cpp b/ui/src/messagelog.cpp
+new file mode 100644
+index 00000000..bcfd3fe8
+--- /dev/null
++++ b/ui/src/messagelog.cpp
+@@ -0,0 +1,141 @@
++/*
++  Q Light Controller Plus - qlcconsole
++  messagelog.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QCoreApplication>
++#include <QDateTime>
++#include <QLocale>
++
++#include "messagelog.h"
++
++MessageLog::MessageLog()
++    : QObject(nullptr)
++{
++}
++
++MessageLog *MessageLog::instance()
++{
++    static MessageLog *inst = new MessageLog();
++    return inst;
++}
++
++qint64 MessageLog::add(const QString &text, bool problem)
++{
++    if (text.trimmed().isEmpty())
++        return 0;
++    const qint64 now = QDateTime::currentMSecsSinceEpoch();
++    int at = -1;
++    for (int i = m_entries.size() - 1; i >= 0 && at < 0; --i)
++        if (m_entries.at(i).problem && !m_entries.at(i).seen && m_entries.at(i).text == text)
++            at = i;
++    if (at >= 0 && !problem && now - m_entries.at(at).msecs < 2000)
++        return m_entries.at(at).id;
++    if (at < 0 && !m_entries.isEmpty() && m_entries.last().text == text && m_entries.last().problem == problem
++        && now - m_entries.last().msecs < kRepeatMs)
++        at = m_entries.size() - 1;
++
++    Entry e;
++    if (at >= 0)
++    {
++        e = m_entries.takeAt(at);
++        e.count++;
++    }
++    else
++    {
++        e.id = ++m_lastId;
++        e.text = text;
++    }
++    e.msecs = now;
++    e.problem = e.problem || problem;
++    if (problem)
++        e.seen = false;
++    m_entries << e;
++
++    // The oldest go, a problem nobody has seen last.
++    for (int i = 0; m_entries.size() > kSize; )
++    {
++        if (i >= m_entries.size())
++            m_entries.removeFirst();
++        else if (m_entries.at(i).problem && !m_entries.at(i).seen)
++            ++i;
++        else
++            m_entries.removeAt(i);
++    }
++    emit added(text, problem);
++    emit changed();
++    return e.id;
++}
++
++MessageLog::Entry MessageLog::entry(qint64 id) const
++{
++    for (const Entry &e : m_entries)
++        if (e.id == id)
++            return e;
++    return Entry();
++}
++
++int MessageLog::unseenProblems(const QList<qint64> &except) const
++{
++    int n = 0;
++    for (const Entry &e : m_entries)
++        if (e.problem && !e.seen && !except.contains(e.id))
++            ++n;
++    return n;
++}
++
++void MessageLog::markSeen(qint64 id)
++{
++    for (Entry &e : m_entries)
++        if (e.id == id && !e.seen)
++        {
++            e.seen = true;
++            emit changed();
++            return;
++        }
++}
++
++void MessageLog::markAllSeen()
++{
++    bool any = false;
++    for (Entry &e : m_entries)
++    {
++        any = any || !e.seen;
++        e.seen = true;
++    }
++    if (any)
++        emit changed();
++}
++
++void MessageLog::clear()
++{
++    if (m_entries.isEmpty())
++        return;
++    m_entries.clear();
++    emit changed();
++}
++
++QString MessageLog::line(const Entry &e)
++{
++    const QDateTime at = QDateTime::fromMSecsSinceEpoch(e.msecs);
++    const bool half = QLocale().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('A'), Qt::CaseInsensitive);
++    QString when = QLocale().toString(at.time(), half ? QStringLiteral("h:mm:ss AP") : QStringLiteral("HH:mm:ss"));
++    if (at.date() != QDate::currentDate())
++        when = QLocale().toString(at.date(), QStringLiteral("d MMM ")) + when;
++    const QString words = QStringLiteral("%1   %2").arg(when, e.text);
++    return e.count > 1 ? QCoreApplication::translate("MessageLog", "%1  (%2 times)").arg(words).arg(e.count) : words;
++}
+diff --git a/ui/src/messagelog.h b/ui/src/messagelog.h
+new file mode 100644
+index 00000000..aab8e5f5
+--- /dev/null
++++ b/ui/src/messagelog.h
+@@ -0,0 +1,90 @@
++/*
++  Q Light Controller Plus - qlcconsole
++  messagelog.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef MESSAGELOG_H
++#define MESSAGELOG_H
++
++#include <QList>
++#include <QObject>
++#include <QString>
++#include "qlcui_export.h"
++
++/**
++ * What the app has said lately, with when: every message of the footer
++ * (FooterBar) and of the line above the tabs, newest last. Show readiness
++ * lists it under Recent messages, so a line that was gone before it was
++ * read can still be read (owner, 2026-12-23: "I lost an error line I
++ * missed").
++ *
++ * A problem (a press refused, a device gone) is not seen until somebody
++ * dismisses it or opens that list: until then the footer counts it.
++ */
++class QLC_UI_EXPORT MessageLog final : public QObject
++{
++    Q_OBJECT
++
++public:
++    static constexpr int kSize = 300;
++    /** The same words again within this long are one entry, counted (ms). */
++    static constexpr qint64 kRepeatMs = 120000;
++
++    struct Entry
++    {
++        qint64 id = 0;          ///< from 1; 0 is no entry
++        qint64 msecs = 0;       ///< since the epoch; the last time it was said
++        QString text;
++        bool problem = false;
++        bool seen = true;       ///< a problem: false until dismissed or listed
++        int count = 1;
++    };
++
++    static MessageLog *instance();
++
++    /** Keep @p text. The same words as a problem not seen yet, or as the
++     *  last entry within kRepeatMs, are counted on it instead (a problem's
++     *  words shown a second time as a plain line are not said again).
++     *  Returns the entry's id (0 for no text). */
++    qint64 add(const QString &text, bool problem);
++
++    /** Oldest first. */
++    QList<Entry> entries() const { return m_entries; }
++    Entry entry(qint64 id) const;
++    /** Problems nobody has seen, leaving out @p except. */
++    int unseenProblems(const QList<qint64> &except = QList<qint64>()) const;
++
++    void markSeen(qint64 id);
++    void markAllSeen();
++    void clear();
++
++    /** "16:12:37  X-Touch INT dropped off USB  (3 times)". */
++    static QString line(const Entry &e);
++
++signals:
++    void changed();
++    /** @p text was said (each time, a repeat too). */
++    void added(const QString &text, bool problem);
++
++private:
++    MessageLog();
++
++    QList<Entry> m_entries;
++    qint64 m_lastId = 0;
++};
++
++#endif
+diff --git a/ui/src/pmjoverlay.cpp b/ui/src/pmjoverlay.cpp
+index cf4f401b..ba7faed3 100644
+--- a/ui/src/pmjoverlay.cpp
++++ b/ui/src/pmjoverlay.cpp
+@@ -15,6 +15,7 @@
+ #include "controlowners.h"
+ #include "controlmap.h"
+ #include "blackoutkeyguard.h"
++#include "footerbar.h"
+ #include "surfacepages.h"
+ #include "pageset.h"
+ #include "deskrecord.h"
+@@ -458,7 +459,7 @@ bool PMJOverlay::refuseInOperate(bool encoder)
+         at.start();
+         m_lastRefusal = encoder ? tr("Encoders are off in Operate -- switch to Design to edit.")
+                                 : tr("Faders are off in Operate -- switch to Design to edit.");
+-        m_app->statusBar()->showMessage(m_lastRefusal, 6000);
++        FooterBar::problem(m_app, m_lastRefusal, 6000);
+         emit refused(m_lastRefusal);
+     }
+     return true;
+@@ -740,7 +741,7 @@ void PMJOverlay::slotInputValueChanged(quint32 universe, quint32 channel, uchar
+             m_warnedSecond.insert(int(universe));
+             m_lastRefusal = tr("A second PMJ Black 1 is patched on universe %1: only universe %2 is heard. "
+                                "Unpatch one.").arg(universe + 1).arg(m_universe + 1);
+-            m_app->statusBar()->showMessage(m_lastRefusal, 10000);
++            FooterBar::problem(m_app, m_lastRefusal, 10000);
+             emit refused(m_lastRefusal);
+         }
+         return;
+diff --git a/ui/src/showmanager/showmanager.cpp b/ui/src/showmanager/showmanager.cpp
+index e9a0223a..9ea2f435 100644
+--- a/ui/src/showmanager/showmanager.cpp
++++ b/ui/src/showmanager/showmanager.cpp
+@@ -2206,6 +2206,7 @@ bool ShowManager::refuseWhileLocked()
+         return false;
+     const QString text = OperateLock::refusedText();
+     setStatus(text);
++    emit refused(text);
+     emit said(text);
+     return true;
+ }
+@@ -4636,6 +4637,7 @@ void ShowManager::sayFollowingTimecode()
+ {
+     const QString why = followingTimecodeWhy();
+     setStatus(why);
++    emit refused(why);
+     emit said(why);
+ }
+ 
+@@ -6025,6 +6027,7 @@ void ShowManager::slotRehearse()
+     if (!why.isEmpty())
+     {
+         setStatus(why);
++        emit refused(why);
+         emit said(why);
+         return;
+     }
+@@ -6057,6 +6060,7 @@ bool ShowManager::startRehearsal(const QString &student, const TeachingSettings:
+     if (!why.isEmpty())
+     {
+         setStatus(why);
++        emit refused(why);
+         emit said(why);
+         return false;
+     }
+diff --git a/ui/src/showmanager/showmanager.h b/ui/src/showmanager/showmanager.h
+index c4fa67b9..2e246117 100644
+--- a/ui/src/showmanager/showmanager.h
++++ b/ui/src/showmanager/showmanager.h
+@@ -254,6 +254,8 @@ signals:
+     /** A line for the app's footer: why a transport press did nothing
+      *  (following timecode). */
+     void said(const QString &text);
++    /** The said() that follows is a refusal: what was asked did not happen. */
++    void refused(const QString &text);
+ 
+ protected:
+     /** @reimp */
+diff --git a/ui/src/showstatusdialog.cpp b/ui/src/showstatusdialog.cpp
+index b6c11ddb..582351f2 100644
+--- a/ui/src/showstatusdialog.cpp
++++ b/ui/src/showstatusdialog.cpp
+@@ -15,6 +15,9 @@
+   limitations under the License.
+ */
+ 
++#include <QListWidget>
++#include <QScrollBar>
++#include <QStyle>
+ #include <QDialogButtonBox>
+ #include <QTreeWidget>
+ #include <QPushButton>
+@@ -25,6 +28,7 @@
+ #include <QMap>
+ 
+ #include "showstatusdialog.h"
++#include "messagelog.h"
+ #include "showstatus.h"
+ #include "showreview.h"
+ #include "showreviewpanel.h"
+@@ -57,10 +61,23 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
+     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+     lay->addWidget(m_tree);
+ 
+-    QLabel *hint = new QLabel(tr("Select rows (shift-click for a range) and fix them, "
+-                                 "or double-click one."), this);
+-    hint->setStyleSheet("QLabel { color: #909090; }");
+-    lay->addWidget(hint);
++    m_hint = new QLabel(tr("Select rows (shift-click for a range) and fix them, "
++                              "or double-click one."), this);
++    m_hint->setStyleSheet("QLabel { color: #909090; }");
++    lay->addWidget(m_hint);
++
++    m_messagesBox = new QWidget(this);
++    QVBoxLayout *recent = new QVBoxLayout(m_messagesBox);
++    recent->setContentsMargins(0, 0, 0, 0);
++    recent->addWidget(new QLabel(tr("<b>Recent messages</b>, newest first"), m_messagesBox));
++    m_messages = new QListWidget(m_messagesBox);
++    m_messages->setObjectName(QStringLiteral("recentMessages"));
++    m_messages->setAccessibleName(tr("Recent messages, newest first"));
++    m_messages->setWordWrap(true);
++    m_messages->setSelectionMode(QAbstractItemView::ExtendedSelection);
++    m_messages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
++    recent->addWidget(m_messages);
++    lay->addWidget(m_messagesBox, 1);
+ 
+     m_box = new QDialogButtonBox(QDialogButtonBox::Close, this);
+     connect(m_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+@@ -90,8 +107,31 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
+     // Fixing one thing changes the list: follow it.
+     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ShowStatusDialog::rebuild);
+ 
++    connect(MessageLog::instance(), &MessageLog::changed, this, &ShowStatusDialog::rebuildMessages);
++
++    rebuildMessages();
+     rebuild();
+-    resize(560, 400);
++    resize(560, m_messagesBox->isHidden() ? 400 : 560);
++}
++
++void ShowStatusDialog::rebuildMessages()
++{
++    const QList<MessageLog::Entry> entries = MessageLog::instance()->entries();
++    m_messagesBox->setVisible(!entries.isEmpty());
++    const QIcon warn = style()->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this);
++    const int at = m_messages->verticalScrollBar()->value();
++    m_messages->clear();
++    for (int i = entries.size() - 1; i >= 0; --i)
++    {
++        const MessageLog::Entry &e = entries.at(i);
++        QListWidgetItem *item = new QListWidgetItem(MessageLog::line(e), m_messages);
++        if (e.problem)
++        {
++            item->setIcon(warn);
++            item->setData(Qt::AccessibleTextRole, tr("Problem: %1").arg(MessageLog::line(e)));
++        }
++    }
++    m_messages->verticalScrollBar()->setValue(at);
+ }
+ 
+ void ShowStatusDialog::rebuild()
+@@ -104,11 +144,14 @@ void ShowStatusDialog::rebuild()
+                            + it->text(0));
+ 
+     const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
+-    if (entries.isEmpty() && isVisible())
++    if (entries.isEmpty() && isVisible() && m_messagesBox->isHidden())
+     {
+         accept();                   // nothing left to fix
+         return;
+     }
++    // Opened for the messages alone: no empty list above them.
++    m_tree->setVisible(!entries.isEmpty() || m_messagesBox->isHidden());
++    m_hint->setVisible(m_tree->isVisibleTo(this));
+ 
+     m_tree->blockSignals(true);
+     m_tree->clear();
+diff --git a/ui/src/showstatusdialog.h b/ui/src/showstatusdialog.h
+index 4f0f51b6..1fad508e 100644
+--- a/ui/src/showstatusdialog.h
++++ b/ui/src/showstatusdialog.h
+@@ -22,6 +22,7 @@
+ #include <QVariant>
+ 
+ class QTreeWidget;
++class QListWidget;
+ class QPushButton;
+ 
+ /**
+@@ -31,6 +32,10 @@ class QPushButton;
+  * Cmd/Ctrl-click to add one, an entry's own row for all of its items) and
+  * press the action button, or double-click one row. The list follows
+  * ShowStatus as problems are fixed, and closes itself when none are left.
++ *
++ * Under it, Recent messages: what the footer and the line above the tabs
++ * said, with when, newest first (MessageLog). Opening the window is seeing
++ * them. While there are any, the window stays when nothing is left to fix.
+  */
+ class ShowStatusDialog : public QDialog
+ {
+@@ -50,6 +55,8 @@ public:
+     void runAction(int index = 0);
+ 
+     QTreeWidget *tree() const { return m_tree; }
++    /** Recent messages, newest first (hidden while there are none). */
++    QListWidget *messages() const { return m_messages; }
+     /** The first fix's button. */
+     QPushButton *actionButton() const { return m_actions.value(0); }
+     /** One per fix the selection's entry offers. */
+@@ -57,8 +64,12 @@ public:
+ 
+ private:
+     void updateActionButton();
++    void rebuildMessages();
+ 
+     QTreeWidget *m_tree;
++    class QLabel *m_hint = nullptr;
++    class QWidget *m_messagesBox = nullptr;
++    QListWidget *m_messages = nullptr;
+     class QDialogButtonBox *m_box;
+     QList<QPushButton *> m_actions;
+ };
+diff --git a/ui/test/appviews/appviews_test.cpp b/ui/test/appviews/appviews_test.cpp
+index f987ed44..63897b3c 100644
+--- a/ui/test/appviews/appviews_test.cpp
++++ b/ui/test/appviews/appviews_test.cpp
+@@ -137,6 +137,10 @@
+ #include "timecodesource.h"
+ #include "pmjoverlay.h"
+ #include "controlmap.h"
++#include "boardtransport.h"
++#include "footerbar.h"
++#include "messagelog.h"
++#include "showstatusdialog.h"
+ #include "deskrecord.h"
+ #include "qlcinputprofile.h"
+ #undef protected
+@@ -3325,6 +3329,64 @@ void AppViews_Test::pmjGoLampLitWhenReady()
+     QCOMPARE(lastSent(groups), lit);
+ }
+ 
++void AppViews_Test::aProblemOutlivesABoardComingBack()
++{
++    MessageLog *log = MessageLog::instance();
++    log->clear();
++    m_app->hideViewNotice();
++    m_app->statusBar()->clearMessage();
++    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
++    QVERIFY(bar != nullptr);
++    const QString refused = QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer.");
++    const QString silent = QStringLiteral("'X-Touch INT' is back but has sent nothing since.");
++    BoardTransport *board = m_app->doc()->controlMap()->transport();
++    emit board->refused(refused);
++    emit board->said(refused);                  // as every refusal: one line, one entry
++    QCOMPARE(log->entries().size(), 1);
++    emit m_app->m_inputNotices->notice(silent, true);
++    QVERIFY(!m_app->m_viewNotice->isHidden());
++    QVERIFY(!bar->missedChip()->isVisibleTo(bar));      // both are on screen
++
++    // The board is back: routine lines in both places.
++    emit board->said(QStringLiteral("X-Touch: Cues"));
++    m_app->showViewNotice(QStringLiteral("X-Touch ready on universe 3"));
++    QVERIFY(bar->problemLabel()->isVisibleTo(bar));
++    QVERIFY(bar->problemLabel()->toolTip().contains(refused));
++    QVERIFY(bar->missedChip()->isVisibleTo(bar));
++    QVERIFY(bar->missedChip()->text().endsWith(QLatin1Char('1')));
++    // On the bar's own row, clear of the words (once the layout has run).
++    QTRY_VERIFY(bar->missedChip()->geometry().left() > bar->problemLabel()->geometry().right());
++    QVERIFY(bar->rect().contains(bar->missedChip()->geometry()));
++    QVERIFY(bar->missedChip()->width() > 10);
++    QVERIFY(!bar->missedChip()->geometry().intersects(bar->messageLabel()->geometry()));
++
++    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
++    if (!shots.isEmpty())
++        m_app->grab().save(QDir(shots).filePath(QStringLiteral("footer-problem.png")));
++
++    // Click: every message with its time; seen, and the window holds nothing up.
++    bar->missedChip()->click();
++    ShowStatusDialog *dlg = m_app->findChild<ShowStatusDialog *>();
++    QVERIFY(dlg != nullptr && dlg->isVisible());
++    QVERIFY(!dlg->isModal());
++    QCOMPARE(dlg->messages()->count(), 4);
++    QVERIFY(dlg->messages()->item(0)->text().contains(QStringLiteral("X-Touch ready on universe 3")));
++    QVERIFY(dlg->messages()->item(3)->text().contains(refused));
++    QVERIFY(!dlg->messages()->item(3)->icon().isNull());
++    QVERIFY(!bar->missedChip()->isVisibleTo(bar));
++    QVERIFY(!bar->problemLabel()->isVisibleTo(bar));
++    if (!shots.isEmpty())
++        dlg->grab().save(QDir(shots).filePath(QStringLiteral("recent-messages.png")));
++    dlg->close();
++
++    // A board that answers takes its own warning away.
++    emit m_app->m_inputNotices->notice(silent, true);
++    emit m_app->m_inputNotices->resolved(silent);
++    QVERIFY(m_app->m_viewNotice->isHidden());
++    QCOMPARE(log->unseenProblems(), 0);
++    log->clear();
++}
++
+ void AppViews_Test::aPmjFaderOrEncoderInOperateEditsNothing()
+ {
+     /* CS1 / F5: the PMJ's faders and encoders edited palettes and live
+diff --git a/ui/test/appviews/appviews_test.h b/ui/test/appviews/appviews_test.h
+index 8eb4979f..2bbda732 100644
+--- a/ui/test/appviews/appviews_test.h
++++ b/ui/test/appviews/appviews_test.h
+@@ -414,6 +414,10 @@ private slots:
+     void aPmjOverlayHearsOnlyItsOwnBoard();
+     void aPmjControlTheDeskHasIsNotAlsoThePmjs();
+     void aPmjFaderOrEncoderInOperateEditsNothing();
++    /** 2026-12-23: an error line was lost while the X-Touch came back. The
++     *  key it refused, and the board that came back silent, stay through a
++     *  board's routine lines until seen; Recent messages lists them. */
++    void aProblemOutlivesABoardComingBack();
+     void masterMoveKeepsShowLamps();
+     /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
+      *  the double-GO guard), and leave a key the show learned to the show. */
+diff --git a/ui/test/footerbar/footerbar_test.cpp b/ui/test/footerbar/footerbar_test.cpp
+index 71fa654f..d5efbc4d 100644
+--- a/ui/test/footerbar/footerbar_test.cpp
++++ b/ui/test/footerbar/footerbar_test.cpp
+@@ -20,9 +20,12 @@
+ #include <QImage>
+ #include <QLabel>
+ #include <QMainWindow>
++#include <QSignalSpy>
++#include <QToolButton>
+ #include <QtTest>
+ 
+ #include "footerbar.h"
++#include "messagelog.h"
+ #include "footerbar_test.h"
+ 
+ namespace
+@@ -36,6 +39,7 @@ struct Window
+ 
+     Window()
+     {
++        MessageLog::instance()->clear();
+         bar = new FooterBar(&mw);
+         mw.setStatusBar(bar);
+         mw.setCentralWidget(new QWidget(&mw));
+@@ -157,4 +161,123 @@ void FooterBar_Test::aLongMessageIsElided()
+     QCOMPARE(msg->toolTip(), longText);
+ }
+ 
++namespace
++{
++const QString kRefused = QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer.");
++}
++
++void FooterBar_Test::aProblemStaysBesideLaterMessages()
++{
++    Window w;
++    w.bar->showProblem(kRefused, 50);
++    QTRY_VERIFY(w.bar->currentMessage().isEmpty());     // its own seconds are over
++    QVERIFY(w.bar->problemLabel()->isVisible());
++    QVERIFY(w.bar->problemLabel()->text().contains(kRefused));
++    QVERIFY(!w.bar->missedChip()->isVisible());         // it is on screen
++
++    w.bar->showMessage(QStringLiteral("X-Touch ready on universe 3"), 4000);
++    QCoreApplication::processEvents();
++    QVERIFY(w.bar->problemLabel()->isVisible());
++    QVERIFY(w.bar->problemLabel()->text().contains(kRefused));
++    QLabel *msg = w.shownMessages().value(0);
++    QVERIFY(msg != nullptr);
++    QCOMPARE(msg->text(), QStringLiteral("X-Touch ready on universe 3"));
++    QVERIFY(!msg->geometry().intersects(w.bar->problemLabel()->geometry()));
++    QVERIFY(!msg->geometry().intersects(inBar(w.permanent, w.bar)));
++
++    // Both too long: the problem keeps half.
++    w.bar->showMessage(QString(400, QLatin1Char('W')));
++    QCoreApplication::processEvents();
++    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("Lanterns")));
++    QVERIFY(!w.shownMessages().isEmpty());
++}
++
++void FooterBar_Test::aProblemFoldsAndIsCountedUntilSeen()
++{
++    Window w;
++    w.bar->setProblemTime(80);
++    w.bar->showProblem(kRefused, 5000);
++    QTRY_VERIFY(!w.bar->problemLabel()->isVisible());
++    QVERIFY(w.shownMessages().isEmpty());       // the chips are back
++    QVERIFY(w.normal->isVisible());
++    QVERIFY(w.bar->missedChip()->isVisible());
++    QVERIFY(w.bar->missedChip()->text().endsWith(QStringLiteral("1")));
++    QCOMPARE(w.bar->missedChip()->focusPolicy(), Qt::NoFocus);      // Space is GO
++    w.bar->showMessage(QStringLiteral("GO Act 1"));
++    QVERIFY(w.bar->missedChip()->isVisible());
++
++    QSignalSpy recent(w.bar, &FooterBar::recentRequested);
++    w.bar->missedChip()->click();
++    QCOMPARE(recent.count(), 1);
++    MessageLog::instance()->markAllSeen();      // what the list does as it opens
++    QVERIFY(!w.bar->missedChip()->isVisible());
++
++    // ×: seen, nothing left to count.
++    w.bar->setProblemTime(60000);
++    w.bar->showProblem(kRefused);
++    QToolButton *close = w.bar->findChild<QToolButton *>(QStringLiteral("footerProblemClose"));
++    QVERIFY(close != nullptr && close->isVisible());
++    close->click();
++    QVERIFY(!w.bar->problemLabel()->isVisible());
++    QVERIFY(!w.bar->missedChip()->isVisible());
++    QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
++}
++
++void FooterBar_Test::repeatsAreCountedAndANewerProblemKeepsTheFirst()
++{
++    Window w;
++    w.bar->showProblem(kRefused);
++    w.bar->showProblem(kRefused);
++    QCOMPARE(MessageLog::instance()->entries().size(), 1);
++    QCOMPARE(MessageLog::instance()->entries().first().count, 2);
++    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("2 times")));
++    w.bar->showProblem(QStringLiteral("Not fired: Hit: Stab."));
++    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("Stab")));
++    QVERIFY(w.bar->missedChip()->isVisible());
++    QVERIFY(w.bar->missedChip()->text().endsWith(QStringLiteral("1")));
++    // Seen in the list: it goes from the footer too.
++    MessageLog::instance()->markAllSeen();
++    QVERIFY(!w.bar->problemLabel()->isVisible());
++    QVERIFY(!w.bar->missedChip()->isVisible());
++}
++
++void FooterBar_Test::aProblemShownElsewhereIsCountedOnceItIsNot()
++{
++    Window w;
++    const qint64 id = MessageLog::instance()->add(QStringLiteral("MIDI device 'X-Touch INT' disconnected"), true);
++    w.bar->setShownElsewhere(id);
++    QVERIFY(!w.bar->missedChip()->isVisible());
++    w.bar->setShownElsewhere(0);
++    QVERIFY(w.bar->missedChip()->isVisible());
++}
++
++void FooterBar_Test::aMenuHintIsNotAMessage()
++{
++    Window w;
++    w.bar->showMessage(QStringLiteral("GO Act 1"));
++    w.bar->showTip(QString());                  // a menu item with no hint
++    QCOMPARE(w.bar->currentMessage(), QStringLiteral("GO Act 1"));
++    w.bar->showTip(QStringLiteral("Opens the Build tab"));
++    QCOMPARE(w.shownMessages().value(0)->text(), QStringLiteral("Opens the Build tab"));
++    w.bar->showTip(QString());
++    QVERIFY(w.shownMessages().isEmpty());
++    QCOMPARE(MessageLog::instance()->entries().size(), 1);
++}
++
++void FooterBar_Test::messagesAreKept()
++{
++    Window w;
++    MessageLog *log = MessageLog::instance();
++    w.bar->showProblem(kRefused);
++    for (int i = 0; i < MessageLog::kSize + 20; ++i)
++        w.bar->showMessage(QStringLiteral("Message %1").arg(i));
++    QCOMPARE(log->entries().size(), int(MessageLog::kSize));
++    QCOMPARE(log->entries().last().text, QStringLiteral("Message %1").arg(MessageLog::kSize + 19));
++    QCOMPARE(log->entries().first().text, kRefused);    // nobody has seen it
++    const MessageLog::Entry e = log->entries().last();
++    QVERIFY(e.msecs > 0);
++    QVERIFY(MessageLog::line(e).contains(QLatin1Char(':')));
++    QVERIFY(MessageLog::line(e).endsWith(e.text));
++}
++
+ QTEST_MAIN(FooterBar_Test)
+diff --git a/ui/test/footerbar/footerbar_test.h b/ui/test/footerbar/footerbar_test.h
+index 19dace2f..a9e9002b 100644
+--- a/ui/test/footerbar/footerbar_test.h
++++ b/ui/test/footerbar/footerbar_test.h
+@@ -42,6 +42,21 @@ private slots:
+     void aPermanentChipShownDuringAMessageTakesItsClick();
+     /** A long message is cut short with an ellipsis, the whole in its tooltip. */
+     void aLongMessageIsElided();
++    /** A press refused ("... Lanterns is not a Show Tree cue's layer") stays
++     *  in full beside the messages after it, past its own seconds. */
++    void aProblemStaysBesideLaterMessages();
++    /** It folds into "⚠ 1" when its time is up, which stays until it is
++     *  seen; × is seeing it. */
++    void aProblemFoldsAndIsCountedUntilSeen();
++    /** The same problem again is one, counted; a newer one takes its place
++     *  and the first is still counted. */
++    void repeatsAreCountedAndANewerProblemKeepsTheFirst();
++    /** One on the line above the tabs is counted once it leaves it. */
++    void aProblemShownElsewhereIsCountedOnceItIsNot();
++    /** A menu's hint is no message, and leaving the menu takes no message away. */
++    void aMenuHintIsNotAMessage();
++    /** Every message is kept, newest last, with a time; not without end. */
++    void messagesAreKept();
+ };
+ 
+ #endif
+diff --git a/ui/test/inputdevicenotices/inputdevicenotices_test.cpp b/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
+index 53fe7b09..ee549f86 100644
+--- a/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
++++ b/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
+@@ -28,6 +28,8 @@
+ #include "inputdevicenotices_test.h"
+ #include "inputdevicenotices.h"
+ #include "surfaceautopatch.h"
++#include "surfaceboardlog.h"
++#include "surfacesetup.h"
+ #include "inputoutputpatcheditor.h"
+ #include "showtreecontroller.h"
+ #include "virtualconsole.h"
+@@ -120,6 +122,7 @@ void InputDeviceNotices_Test::cleanup()
+     m_stub->m_linesAreHardware = false;
+     m_stub->m_lineNames.clear();
+     m_stub->m_lineDeviceKind.clear();
++    m_stub->m_usbIds.clear();
+     ShowStatus::instance()->clearStatus(QStringLiteral("input.devices"));
+ }
+ 
+@@ -714,4 +717,139 @@ void InputDeviceNotices_Test::repatchSaysTheDeskStaysWithItsDevice()
+                      "'%1' is patched again.").arg(kPad));
+ }
+ 
++void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
++{
++    m_stub->m_usbIds.insert(1, QStringLiteral("1397:00b4"));
++    m_doc->inputOutputMap()->setInputPatch(1, m_stub->name(), QString(), 1);
++    qint64 clock = 1000000;
++    InputDeviceNotices notices(m_doc);
++    notices.setClock([&clock]() { return clock; });
++    notices.settleNow();
++    QSignalSpy said(&notices, &InputDeviceNotices::notice);
++    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
++
++    rescanned(m_stub, QStringList() << "Keyboard");
++    notices.settleNow();
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    clock += 30000;
++    notices.settleNow();
++    QCOMPARE(said.count(), 2);
++    QCOMPARE(said.at(1).at(0).toString(),
++             QString("Input device '%1' connected — universe 2. It was gone for 30 s.").arg(kPad));
++    QCOMPARE(resolved.count(), 0);              // a drop somebody should know of
++
++    // Off and straight on again, 84 s after the first: said though it is back.
++    clock += 54000;
++    rescanned(m_stub, QStringList() << "Keyboard");
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    notices.settleNow();
++    QCOMPARE(said.count(), 3);
++    QCOMPARE(said.at(2).at(0).toString(),
++             QString("Input device '%1' dropped off USB twice in 2 minutes and is back — universe 2. "
++                     "Check its cable and the USB hub it is on.").arg(kPad));
++    QCOMPARE(said.at(2).at(1).toBool(), true);
++
++    // A third, and gone: the footer's count and what is missing.
++    clock += 60000;
++    rescanned(m_stub, QStringList() << "Keyboard");
++    notices.settleNow();
++    QVERIFY2(said.last().at(0).toString().startsWith(
++                 QString("Input device '%1' dropped off USB 3 times in 3 minutes — universe 2").arg(kPad)),
++             qPrintable(said.last().at(0).toString()));
++    QVERIFY(!footerEntry().key.isEmpty());
++
++    // Long after, one drop is one drop.
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    notices.settleNow();
++    clock += InputDeviceNotices::kDropWindowMs + 1;
++    rescanned(m_stub, QStringList() << "Keyboard");
++    notices.settleNow();
++    QCOMPARE(said.last().at(0).toString(),
++             QString("Input device '%1' disconnected — universe 2").arg(kPad));
++}
++
++void InputDeviceNotices_Test::devicesThatDropTogetherShareAHub()
++{
++    const QString board = QStringLiteral("X-Touch INT");
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    m_stub->m_lineNames = QStringList() << "Keyboard" << kPad << board;
++    m_stub->m_usbIds.insert(2, QStringLiteral("1397:00b4"));
++    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 2));
++    InputDeviceNotices notices(m_doc);
++    notices.settleNow();
++    QSignalSpy said(&notices, &InputDeviceNotices::notice);
++    rescanned(m_stub, QStringList() << "Keyboard");
++    notices.settleNow();
++    QCOMPARE(said.count(), 1);
++    const QString text = said.at(0).at(0).toString();
++    QVERIFY2(text.contains(QString("'%1' went with it: check the USB hub they share").arg(kPad)), qPrintable(text));
++    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
++    iom->forgetOfflinePatches(2);
++}
++
++void InputDeviceNotices_Test::aSleepIsNoDrop()
++{
++    InputDeviceNotices notices(m_doc);
++    notices.settleNow();
++    QSignalSpy said(&notices, &InputDeviceNotices::notice);
++    notices.noteWake(40000);
++    for (int i = 0; i < 3; ++i)
++    {
++        rescanned(m_stub, QStringList() << "Keyboard");
++        rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    }
++    notices.settleNow();
++    QCOMPARE(said.count(), 1);                  // "Slept 40 s, finding devices…"
++}
++
++void InputDeviceNotices_Test::aBoardBackButSilentStaysUntilItSpeaks()
++{
++    DeskJobs jobs(m_doc);
++    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
++    log->setListenMs(60);
++    log->watchPlugin(m_stub);
++    InputDeviceNotices notices(m_doc);
++    notices.settleNow();
++    QSignalSpy said(&notices, &InputDeviceNotices::notice);
++    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
++    auto silent = []() {
++        foreach (const ShowStatus::Entry &e, ShowStatus::instance()->allEntries())
++            if (e.key == QLatin1String("input.silent"))
++                return e;
++        return ShowStatus::Entry();
++    };
++
++    rescanned(m_stub, QStringList() << "Keyboard");
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    QTRY_COMPARE(said.count(), 1);
++    const QString text = said.at(0).at(0).toString();
++    QVERIFY2(text.startsWith(QString("'%1' is back but has sent nothing since.").arg(kPad)), qPrintable(text));
++    QVERIFY2(text.contains("On it: Emergency Stop"), qPrintable(text));
++    QCOMPARE(said.at(0).at(1).toBool(), true);
++    QCOMPARE(silent().severity, ShowStatus::Warning);
++    notices.settleNow();
++    QVERIFY(!silent().key.isEmpty());           // stands
++
++    emit m_stub->valueChanged(UINT_MAX, 1, 200, 255, QString());
++    QTRY_VERIFY(silent().key.isEmpty());
++    QCOMPARE(resolved.count(), 1);
++    QCOMPARE(resolved.at(0).at(0).toString(), text);
++    QCOMPARE(said.last().at(0).toString(), QString("'%1' is answering again").arg(kPad));
++    log->setListenMs(SurfaceBoardLog::kListenMs);
++}
++
++void InputDeviceNotices_Test::aLateDeviceResolvesItsWarning()
++{
++    rescanned(m_stub, QStringList() << "Keyboard");
++    InputDeviceNotices notices(m_doc);
++    QSignalSpy said(&notices, &InputDeviceNotices::notice);
++    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
++    notices.settleNow();
++    QCOMPARE(said.count(), 1);
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    notices.settleNow();
++    QCOMPARE(resolved.count(), 1);
++    QCOMPARE(resolved.at(0).at(0), said.at(0).at(0));
++}
++
+ QTEST_MAIN(InputDeviceNotices_Test)
+diff --git a/ui/test/inputdevicenotices/inputdevicenotices_test.h b/ui/test/inputdevicenotices/inputdevicenotices_test.h
+index 1fbb9d6e..ecbff840 100644
+--- a/ui/test/inputdevicenotices/inputdevicenotices_test.h
++++ b/ui/test/inputdevicenotices/inputdevicenotices_test.h
+@@ -66,6 +66,18 @@ private slots:
+     void namesThisComputersStopWhenItsDeviceGoes();
+     /** A repatch says the desk roles stay with their device, not move. */
+     void repatchSaysTheDeskStaysWithItsDevice();
++    /** Two drops are a cable or a hub: "dropped off USB twice in 2 minutes",
++     *  amber, even when it is back; the first drop alone is as before. */
++    void aSecondDropIsCountedAndNamesTheHub();
++    /** Two devices that go together: the hub they share. */
++    void devicesThatDropTogetherShareAHub();
++    /** A computer's sleep takes every USB device: no drop. */
++    void aSleepIsNoDrop();
++    /** A board back but silent stands in the readiness footer until it
++     *  sends something. */
++    void aBoardBackButSilentStaysUntilItSpeaks();
++    /** One missing as the show opened, and connected since: nobody need see it. */
++    void aLateDeviceResolvesItsWarning();
+ 
+ private:
+     Doc *m_doc = nullptr;
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index 545e595c..0cb8395c 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -2423,8 +2423,10 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
+     settle();
+     QVERIFY(xint.release(QStringLiteral("F1")));
+     settle();
+-    QVERIFY2(footerSays().startsWith(QStringLiteral("Sub GO: ")), qPrintable(footerSays()));
+-    QVERIFY2(footerSays().contains(QStringLiteral("isn't playing")), qPrintable(footerSays()));
++    // A press that did nothing: in amber, where it stays (FooterBar::showProblem()).
++    const QString why = footer->problemLabel()->text();
++    QVERIFY2(footer->problemLabel()->isVisible() && why.contains(QStringLiteral("Sub GO: ")), qPrintable(why));
++    QVERIFY2(why.contains(QStringLiteral("isn't playing")), qPrintable(why));
+     QVERIFY2(doc->surfaceSetup()->boardLog()->text(3).contains(QStringLiteral("Footer: Sub GO: ")),
+              qPrintable(doc->surfaceSetup()->boardLog()->text(3).right(600)));
+ 
