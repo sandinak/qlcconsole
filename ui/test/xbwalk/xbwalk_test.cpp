@@ -38,6 +38,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QProcess>
 #include <QFile>
@@ -81,6 +82,7 @@
 #include "surfaceboardlog.h"
 #include "showtreecontroller.h"
 #include "walktiming.h"
+#include "qlcfile.h"
 #include "showcontrol.h"
 #include "controlmap.h"
 #include "inputoutputmap.h"
@@ -2463,9 +2465,27 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         settle(300);
     }
     // ~/Bench/CoupDeGras-0.4-XTbench.qlcc, as the page says, here in a folder of the walk's own.
+    // QLC_WALK_BENCH_APP=1 (the bench app's walk): the real ~/Bench copy, in a bench build.
+    const bool benchApp = qEnvironmentVariableIsSet("QLC_WALK_BENCH_APP");
     QTemporaryDir bench;
-    const QString show = bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
-    QVERIFY(QFile::copy(copy, show));
+    const QString show = benchApp ? QDir(g_realHome).filePath(QStringLiteral("Bench/CoupDeGras-0.4-XTbench.qlcc"))
+                                  : bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
+    if (benchApp)
+    {
+        if (!QFileInfo::exists(show))
+            QFAIL(qPrintable(QStringLiteral("no bench show at %1").arg(show)));
+        beginStep(QStringLiteral("setup"));
+        check(QStringLiteral("a bench build (QLC_BENCH_SUFFIX)"), QLCFile::isBenchBuild(),
+              QStringLiteral("isBenchBuild %1, benchName \"%2\"").arg(QLCFile::isBenchBuild()).arg(QLCFile::benchName()));
+        check(QStringLiteral("its own settings: application name qlcconsole-xtbench"),
+              QCoreApplication::applicationName() == QLatin1String("qlcconsole-xtbench"),
+              QStringLiteral("organization \"%1\", application \"%2\", settings file %3")
+                  .arg(QCoreApplication::organizationName(), QCoreApplication::applicationName(), QSettings().fileName()));
+        check(QStringLiteral("before a show: the title bar says \"qlcconsole (X-Touch bench) - New Workspace\""),
+              m_app->windowTitle().startsWith(QLatin1String("qlcconsole (X-Touch bench) - ")), m_app->windowTitle());
+    }
+    else
+        QVERIFY(QFile::copy(copy, show));
     m_allDialogs.clear();
     // The palettes the walk's own show leaves before File ▸ Open (bug 1: one of them outlived the open).
     {
@@ -2477,8 +2497,45 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         m_summary << QStringLiteral("bs   DIAG before File > Open: %1 palettes; 4/5/11 and Refined: %2")
             .arg(doc->palettes().size()).arg(before.isEmpty() ? QStringLiteral("none") : before.join(QStringLiteral("; ")));
     }
-    // As a person opens it: File > Open Recent (the save question, clearDocument(), the load).
+    if (benchApp)
     {
+        // As a person does: File > Open, the dialog, the path typed in, Open.
+        m_app->doc()->resetModified();
+        QString seen;
+        QTimer pick;
+        pick.setInterval(100);
+        connect(&pick, &QTimer::timeout, this, [&]() {
+            for (QWidget *w : QApplication::topLevelWidgets())
+                if (QFileDialog *d = qobject_cast<QFileDialog *>(w); d != nullptr && d->isVisible())
+                {
+                    seen = d->windowTitle();
+                    d->selectFile(show);
+                    d->accept();
+                    pick.stop();
+                    return;
+                }
+        });
+        const bool answering = m_dialogs->isActive();
+        m_dialogs->stop();      // the open dialog is this step's, not a box to close
+        pick.start();
+        m_app->slotFileOpen();
+        pick.stop();
+        if (answering)
+            m_dialogs->start();
+        m_summary << QStringLiteral("setup   File > Open: the dialog \"%1\"; %2 chosen").arg(seen, show);
+        check(QStringLiteral("File ▸ Open of ~/Bench/CoupDeGras-0.4-XTbench.qlcc opens it"),
+              QDir::cleanPath(m_app->fileName()) == QDir::cleanPath(show), m_app->fileName());
+        settle(500);
+        check(QStringLiteral("the title bar says \"qlcconsole (X-Touch bench) - …CoupDeGras-0.4-XTbench.qlcc\""),
+              m_app->windowTitle().startsWith(QLatin1String("qlcconsole (X-Touch bench) - "))
+                  && m_app->windowTitle().contains(QLatin1String("Bench/CoupDeGras-0.4-XTbench.qlcc")),
+              m_app->windowTitle());
+        shot(QStringLiteral("file-open"), QStringLiteral("File ▸ Open of ~/Bench/CoupDeGras-0.4-XTbench.qlcc"));
+        beginStep(QStringLiteral("bs"));
+    }
+    else
+    {
+        // As a person opens it: File > Open Recent (the save question, clearDocument(), the load).
         m_app->doc()->resetModified();
         QAction recent(show);
         m_app->slotRecentFileClicked(&recent);

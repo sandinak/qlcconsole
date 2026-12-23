@@ -485,6 +485,10 @@ for ((i = 0; i < NLEGS; i++)); do
     [ "${STATE[i]}" = local ] || continue
     args=(-S "$REPO" -B "$REPO/${LEG_DIR[i]}" -DCMAKE_PREFIX_PATH="$QT6/lib/cmake" "${LAUNCHER[@]}")
     [ -n "${LEG_ARG[i]}" ] && args+=("${LEG_ARG[i]}")
+    # WALK-ONLY (test/xbwalk-benchapp): QLC_WALK_CMAKE_ARGS, one -D per word, e.g. the bench build's.
+    if [ -n "${QLC_WALK_CMAKE_ARGS:-}" ]; then
+        for a in $QLC_WALK_CMAKE_ARGS; do args+=("${a//+/ }"); done
+    fi
     t0=$(date +%s)
     if cmake "${args[@]}" > "$(log_of $i)" 2>&1; then
         T_CONF[i]=$(( $(date +%s) - t0 ))
