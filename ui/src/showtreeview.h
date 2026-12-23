@@ -159,7 +159,11 @@ public:
         LooksRole = Qt::UserRole + 54,
         /** The row spans its columns (a song section): set on a row built
          *  off the view, made so in it (patchRows()). */
-        SpannedRole = Qt::UserRole + 55
+        SpannedRole = Qt::UserRole + 55,
+        /** The flags column's badge of a cue or layer that fires a hazard
+         *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
+         *  the spotters it needs (hazardBadge()). */
+        HazardPieceRole = Qt::UserRole + 56
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -294,6 +298,15 @@ public:
     /** Light the "follow" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
+    /** What the hazard badges say, as one text: every hazard, its name and
+     *  its spotters' names. The rows are built again when it changes. */
+    QString hazardKey() const;
+    /** A spotter given, renamed or a fixture become a hazard: the badges
+     *  follow (an arm or a hold changes nothing on a row). */
+    void refreshHazardBadges();
+    /** The badge of a row that fires @p hazards ("H Spotter 1 + Spotter 2",
+     *  "H no spotter"), and its tooltip; empty for none. */
+    QString hazardBadge(const QList<quint32> &hazards, QString *tip = nullptr) const;
     /** The open PWR-12 finding cue @a cueId is marked for: its key, or
      *  empty when it has none. */
     QString backwashFindingKey(quint32 cueId) const;
@@ -1541,6 +1554,7 @@ private:
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it
+    QString m_hazardKey;                //!< hazardKey() at the last build
     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
     int m_flagsNeeds = 0;               //!< ...and the F column's
     bool m_fittingColumns = false;

@@ -1015,6 +1015,52 @@ void ShowTreeView_Test::aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches()
     QVERIFY(view.acceptsDrop(c1, l2, &groups));
 }
 
+void ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters()
+{
+    FixtureGroup *lasers = group("Lasers", 0, 1);
+    FixtureGroup *wash = group("Wash", 1, 1);
+    Fixture *laser = m_doc->fixture(lasers->fixtureList().first());
+    laser->setName(QStringLiteral("SL-LASER"));
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(k->hazards(), QList<quint32>({ laser->id() }));
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(laser->id(), { one, two }));
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 plain = st->addCue(list, -1, "Wash only");
+    const quint32 fires = st->addCue(list, 0, "Lasers on");
+    Target w, l;
+    w.groups << wash->id();
+    l.groups << lasers->id();
+    const quint32 washLayer = st->addLayer(plain, w);
+    st->setLayerLook(plain, washLayer, st->lookForPalette(full));
+    const quint32 laserLayer = st->addLayer(fires, l);
+    st->setLayerLook(fires, laserLayer, st->lookForPalette(full));
+
+    ShowTreeView view(nullptr, m_doc);
+    auto flags = [&view](quint32 node, quint32 cue) {
+        if (!view.selectNode(node, cue) || view.tree()->currentItem() == nullptr)
+            return QStringLiteral("?");
+        return view.tree()->currentItem()->text(ShowTreeView::FlagsCol);
+    };
+    auto tip = [&view]() { return view.tree()->currentItem()->toolTip(ShowTreeView::FlagsCol); };
+    // The layer and its cue both say whom the laser needs; the wash says nothing.
+    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
+    QVERIFY2(tip().contains(QStringLiteral("SL-LASER is a hazard: it stays off until armed by Spotter 1")), qPrintable(tip()));
+    QCOMPARE(flags(fires, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
+    QVERIFY(!flags(plain, plain).contains(QStringLiteral("H ")));
+    QVERIFY(!flags(washLayer, plain).contains(QStringLiteral("H ")));
+    // Nobody left: said there too, once the lists change.
+    QVERIFY(k->setSpottersOf(laser->id(), {}));
+    QTRY_COMPARE(flags(fires, fires), QStringLiteral("H no spotter"));
+    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H no spotter"));
+    QVERIFY2(tip().contains(QStringLiteral("never fires")), qPrintable(tip()));
+}
+
 void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
