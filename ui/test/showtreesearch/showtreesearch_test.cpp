@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QTreeWidget>
 #include <QLineEdit>
+#include <QToolButton>
 #include <QShortcut>
 #include <QSplitter>
 #include <QLabel>
@@ -535,6 +536,168 @@ void ShowTreeSearch_Test::aBigShowFiltersFast()
     QVERIFY(!m_doc->showTree()->canUndo());
 }
 
+/* The cue numbers in view, top to bottom: rows not hidden, all open above them. */
+static QStringList cuesInView(ShowTreeView &view)
+{
+    QStringList out;
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+            && !view.tree()->visualItemRect(*it).isEmpty())
+            out << (*it)->text(0).section(QLatin1Char(' '), 0, 0);
+    return out;
+}
+
+#define NEEDSWORK_VIEW() \
+    ShowTreeController *st = m_doc->showTree(); \
+    ShowTreeView view(nullptr, m_doc); \
+    view.resize(1440, 900); \
+    view.show(); \
+    QVERIFY(QTest::qWaitForWindowExposed(&view)); \
+    QToolButton *filter = view.findChild<QToolButton *>("stNeedsWorkFilter"); \
+    QWidget *bar = view.findChild<QWidget *>("stNeedsWorkBar"); \
+    QLabel *label = view.findChild<QLabel *>("stNeedsWorkLabel"); \
+    QVERIFY(filter != nullptr && bar != nullptr && label != nullptr)
+
+void ShowTreeSearch_Test::needsWorkListsOnlyTaggedCues()
+{
+    const Show s = SHOW();
+    const quint32 other = m_doc->showTree()->addCueList(s.production, "Act Two", ListMode::Tracking);
+    m_doc->showTree()->addCueNumbered(other, "2.0.1", "Opener");
+    NEEDSWORK_VIEW();
+    const QStringList all = cuesInView(view);
+    QCOMPARE(all.size(), 4);
+    QVERIFY(st->setCuesNeedsWork({ s.c2, s.c3 }, true));
+    QVERIFY2(filter->text().contains("2"), qPrintable(filter->text()));
+    QVERIFY(!bar->isVisible());
+    const int steps = st->undoText().size();
+    m_doc->resetModified();
+
+    QTest::mouseClick(filter, Qt::LeftButton);
+    QStringList now = cuesInView(view);
+    now.sort();
+    QCOMPARE(now, QStringList({ "0.0.11", "1.0.2" }));
+    const QStringList rows = shown(view.tree());
+    QVERIFY(anyStartsWith(rows, "Act One"));           // where they live stays
+    QVERIFY(!anyStartsWith(rows, "Act Two"));          // nothing to do in it
+    QVERIFY(bar->isVisible());
+    QVERIFY2(label->text().contains("2 left"), qPrintable(label->text()));
+    QVERIFY(!m_doc->isModified());                     // it only looks
+    QCOMPARE(int(st->undoText().size()), steps);
+
+    QTest::mouseClick(view.findChild<QToolButton *>("stNeedsWorkShowAll"), Qt::LeftButton);
+    QCOMPARE(cuesInView(view), all);
+    QVERIFY(!bar->isVisible());
+    QVERIFY(!filter->isChecked());
+}
+
+void ShowTreeSearch_Test::aClearedCueStaysUntilTheFilterGoesOff()
+{
+    const Show s = SHOW();
+    NEEDSWORK_VIEW();
+    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
+    filter->click();
+    const QStringList both = cuesInView(view);
+    QCOMPARE(both.size(), 2);
+    QVERIFY(view.selectNode(s.c1));
+    QVERIFY(st->setCuesNeedsWork({ s.c1 }, false));
+    QCOMPARE(cuesInView(view), both);
+    QCOMPARE(view.currentCueId(), s.c1);
+    QVERIFY2(label->text().contains("1 left"), qPrintable(label->text()));
+    QVERIFY(st->setCuesNeedsWork({ s.c2 }, false));    // the last one: still there, still said
+    QCOMPARE(cuesInView(view), both);
+    QVERIFY2(label->text().contains("none left"), qPrintable(label->text()));
+    QVERIFY(filter->isEnabled());                      // the way out
+    QVERIFY(st->undo());
+    filter->click();
+    filter->click();
+    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
+}
+
+void ShowTreeSearch_Test::needsWorkStepsThroughTheCues()
+{
+    const Show s = SHOW();
+    NEEDSWORK_VIEW();
+    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
+    filter->click();
+    QToolButton *next = view.findChild<QToolButton *>("stNeedsWorkNext");
+    QToolButton *previous = view.findChild<QToolButton *>("stNeedsWorkPrevious");
+    QVERIFY(view.selectNode(s.c1));
+    next->click();
+    QCOMPARE(view.currentCueId(), s.c2);
+    next->click();                                     // round the end
+    QCOMPARE(view.currentCueId(), s.c1);
+    previous->click();
+    QCOMPARE(view.currentCueId(), s.c2);
+    // From a layer of a cue: its neighbours, not the cue itself.
+    QVERIFY(view.selectNode(s.ustsLayer, s.c2));
+    previous->click();
+    QCOMPARE(view.currentCueId(), s.c1);
+    // One cleared is passed over.
+    QVERIFY(st->setCuesNeedsWork({ s.c2 }, false));
+    next->click();
+    QCOMPARE(view.currentCueId(), s.c1);
+    QCOMPARE(st->runningCue(s.list), invalidId());
+}
+
+void ShowTreeSearch_Test::needsWorkAndASearchTogether()
+{
+    const Show s = SHOW();
+    NEEDSWORK_VIEW();
+    QVERIFY(st->setCuesNeedsWork({ s.c1, s.c2 }, true));
+    filter->click();
+    view.setTreeSearch("ahhs");
+    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
+    QCOMPARE(matches(view).size(), 1);
+    view.setTreeSearch("finale");                      // there, but not tagged
+    QVERIFY(cuesInView(view).isEmpty());
+    QVERIFY(matches(view).isEmpty());
+    QVERIFY(view.findChild<QLabel *>("stTreeSearchNone")->isVisible());
+    view.setTreeSearch("act one");                     // a list by name: its tagged cues
+    QCOMPARE(cuesInView(view).size(), 2);
+    view.treeSearchField()->setFocus();
+    QTest::keyClick(view.treeSearchField(), Qt::Key_Escape);
+    QVERIFY(view.treeSearchField()->text().isEmpty());
+    QVERIFY(view.isNeedsWorkOnly());
+    QCOMPARE(cuesInView(view).size(), 2);
+    QTest::keyClick(view.tree(), Qt::Key_Escape);      // Esc backs out of other things: not of this
+    QVERIFY(view.isNeedsWorkOnly());
+    filter->click();
+    QCOMPARE(cuesInView(view).size(), 3);
+}
+
+void ShowTreeSearch_Test::aCueSelectedFromElsewhereIsInView()
+{
+    const Show s = SHOW();
+    NEEDSWORK_VIEW();
+    QVERIFY(st->setCuesNeedsWork({ s.c2 }, true));
+    QVERIFY(view.selectNode(s.c1));
+    filter->click();
+    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));      // not what happened to be selected
+    view.buildTree();
+    QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
+    const quint32 added = st->addCueNumbered(s.list, "1.0.5", "New one");
+    QVERIFY(view.selectNode(added));
+    QVERIFY2(cuesInView(view).contains("1.0.5"), qPrintable(cuesInView(view).join("|")));
+    QVERIFY(!cuesInView(view).contains("1.0.1"));
+    view.buildTree();
+    QVERIFY(cuesInView(view).contains("1.0.5"));
+}
+
+void ShowTreeSearch_Test::needsWorkWithNoneAndInAnotherShow()
+{
+    const Show s = SHOW();
+    NEEDSWORK_VIEW();
+    QVERIFY(!filter->isEnabled());
+    QVERIFY2(filter->toolTip().contains("Tick Needs work"), qPrintable(filter->toolTip()));
+    QVERIFY(st->setCuesNeedsWork({ s.c2 }, true));
+    QVERIFY(filter->isEnabled());
+    filter->click();
+    QVERIFY(view.isNeedsWorkOnly());
+    m_doc->clearContents();
+    QVERIFY(!view.isNeedsWorkOnly());
+    QVERIFY(!bar->isVisible());
+}
+
 void ShowTreeSearch_Test::shots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -564,6 +727,15 @@ void ShowTreeSearch_Test::shots()
         view.setTreeSearch("Qwerty");
         QTest::qWait(100);
         QVERIFY(view.grab().save(QDir(dir).filePath("search-none-" + tag + ".png")));
+        view.clearTreeSearch();
+        m_doc->showTree()->setCuesNeedsWork({ s.c2, s.c3 }, true);
+        QTest::qWait(100);
+        QVERIFY(view.grab().save(QDir(dir).filePath("needswork-off-" + tag + ".png")));
+        view.setNeedsWorkOnly(true);
+        view.selectNode(s.c2);
+        QTest::qWait(100);
+        QVERIFY(view.grab().save(QDir(dir).filePath("needswork-on-" + tag + ".png")));
+        view.setNeedsWorkOnly(false);
         // The field fits at the smallest size.
         QVERIFY(view.treeSearchField()->geometry().right() <= view.tree()->parentWidget()->width());
         view.clearTreeSearch();

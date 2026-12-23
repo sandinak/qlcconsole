@@ -3791,6 +3791,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_holdEffectRows = false;
         m_heldTreeChange = false;
         m_effectEverywhere.clear();
+        setNeedsWorkOnly(false);        // its cues are gone; the next show opens whole
     });
     // Auto fixtures shown as their closest look, or not: the Library's and
     // the layers' icons.
@@ -5419,6 +5420,7 @@ void ShowTreeView::buildTree()
     fitTreeColumns();          // the info column follows what is in it
     if (m_searching)
         applyTreeSearch();     // a rebuilt tree is narrowed again (the same text)
+    updateNeedsWorkBar();
     m_reloading = false;
 }
 
@@ -5475,6 +5477,8 @@ void ShowTreeView::slotTreeSelectionChanged()
 {
     if (m_reloading)
         return;
+    if (m_needsWorkOnly && noteNeedsWorkSelection())
+        applyTreeSearch();
     clearCommandError();
     // What is selected arms its computer keys in Design (the Control Map):
     // a list, a cue (a layer's row: its cue), a hit.
@@ -11102,7 +11106,8 @@ void ShowTreeView::keyPressEvent(QKeyEvent *ev)
 
 bool ShowTreeView::backOutOneLevel()
 {
-    if (m_searching)
+    // Not the Needs work filter: its bar has Show All.
+    if (m_searching && !m_treeSearch->text().isEmpty())
     {
         clearTreeSearch();
         return true;

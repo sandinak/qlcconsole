@@ -59,6 +59,20 @@ private slots:
     /** A show of 500 cues narrows in well under 100 ms, with the real debounce
      *  typed in from the field. */
     void aBigShowFiltersFast();
+    /** Needs work: only the tagged cues, their songs above them, counted, and
+     *  a bar over the tree that says so; Show All puts the open rows back. */
+    void needsWorkListsOnlyTaggedCues();
+    /** A tag cleared while the filter is on: the cue stays in its place, the
+     *  count falls; it goes when the filter is turned off and on. */
+    void aClearedCueStaysUntilTheFilterGoesOff();
+    /** ▲ ▼ select the next and previous one, round the end, and GO nothing. */
+    void needsWorkStepsThroughTheCues();
+    /** With a search: both must hold. Esc clears the search, not the filter. */
+    void needsWorkAndASearchTogether();
+    /** A cue added (or selected from elsewhere) while it is on is in view. */
+    void aCueSelectedFromElsewhereIsInView();
+    /** None: the button is grey and says how to tag one. Another show: off. */
+    void needsWorkWithNoneAndInAnotherShow();
     /** Pictures at three sizes (QLC_SHOT_DIR). */
     void shots();
 
