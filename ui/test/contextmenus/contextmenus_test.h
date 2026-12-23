@@ -47,6 +47,12 @@ private slots:
     void theCanonCatchesDrift();
     void titleCase();
 
+    /** The whole menu, submenus and what is greyed included, is the same in
+     *  every place for the same selection: one light, several, mixed types,
+     *  either kind of group, several groups, a group and a light */
+    void theSameSelectionHasTheSameMenuEverywhere_data();
+    void theSameSelectionHasTheSameMenuEverywhere();
+    void removalsAreAtTheBottomInRed();
     void aFixtureGroupHasOneMenuEverywhere();
     void fixturesAndGroupsMakeANewGroupEverywhere();
     void aFixtureHasOneMenuEverywhere();

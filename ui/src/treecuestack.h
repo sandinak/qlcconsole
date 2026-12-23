@@ -89,6 +89,10 @@ public:
     /** Layers of the cue's own on them (the tree's step: one batch). */
     int addSelectionLayers(const QList<quint32> &groups, const QList<quint32> &fixtures,
                            int after) override;
+    /** New layers in cue @a cueId, one for each of @a groups and one for the
+     *  @a fixtures: one step. The first one's id (invalid: none made). */
+    static quint32 addLayersOn(ShowTreeController *controller, quint32 cueId, const QList<quint32> &groups,
+                               const QList<quint32> &fixtures);
     bool canAddFixturesToLayer(int layer) const override;
     bool addSelectionToLayer(int layer, const QList<quint32> &groups,
                              const QList<quint32> &fixtures) override;

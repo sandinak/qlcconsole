@@ -233,9 +233,9 @@ visually-similar folder kinds.
   "Fixture Groups" when they span layers. Right-click a group's row to move
   its fixtures to another layer, lay it out again from the stage, or remove
   it from a truss/tower.
-- **Select All Similar** on a fixture group's row selects the other groups
-  of the same fixtures laid out the same way (the four step fronts find each
-  other); on a fixture, every fixture of the same model and mode. Selecting
+- **Select ▸ All Similar Groups** on a fixture group's row selects the other groups
+  in the same folder made of the same fixtures (the four step fronts find each
+  other); **All with the Same Fixtures** adds those in other folders; on a fixture, every fixture of the same model and mode. Selecting
   plot items also selects their rows here.
 
 ## Edit a Stage Group in the Studio

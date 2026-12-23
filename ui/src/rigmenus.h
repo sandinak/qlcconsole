@@ -37,8 +37,8 @@ class Doc;
  * @{
  */
 
-/** Group ▸: both kinds of group, the same items in the same order wherever
- *  lights, fixture groups or things on the plot are right-clicked
+/** Everything a menu does with groups, both kinds: the same items in the same
+ *  order wherever lights, groups or things on the plot are right-clicked
  *  (docs/design/CONTEXT_MENUS.md). ContextMenus::rig() and the plot fill it
  *  through here; no place adds group items of its own. */
 class QLC_UI_EXPORT GroupMenu final
@@ -58,11 +58,13 @@ public:
         QList<Object> objects;
     };
 
-    /** What the place does its own way; either may be empty. */
+    /** What the place does its own way; any may be empty. */
     struct Hooks
     {
-        std::function<void()> createGroup;  ///< New Fixture Group…: default, its window on the pick
-        std::function<void()> changed;      ///< after something changed
+        std::function<void()> createGroup;          ///< New Fixture Group…: default, its window on the pick
+        std::function<void()> changed;              ///< after something changed
+        std::function<void(quint32)> editLayout;    ///< Edit Head Layout…: default, its editor in a window
+        std::function<void()> newInside;            ///< New Stage Group Inside: left out when empty
         bool onPlot = false;                ///< Ctrl+G works here, and Plot layers names a new group
     };
 
@@ -70,45 +72,92 @@ public:
     static QString newFixtureGroupText();
     static QString newStageGroupText();
 
+    /** Group ▸ for lights, or lights and groups: a new one of either kind,
+     *  into one there is, and last out of the ones they are in. */
     static void fill(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
                      MonitorGraphicsView *plot = nullptr);
+    /** Only the two that make a new one. */
+    static void fillNew(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
+                        MonitorGraphicsView *plot);
+    /** Fixture Group “DS1” ▸: what is done to that one group itself. */
+    static void fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const Hooks &hooks, QWidget *parent);
+    /** Stage Group “Truss 1” ▸. */
+    static void fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hooks &hooks, MonitorGraphicsView *plot);
+    /** 3 Groups ▸: what is done to several. */
+    static void fillSeveral(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
+                            MonitorGraphicsView *plot);
 
     /** Lights whole, each group a block, into fixture group @p groupId; says
      *  which cues got them (GroupEdits::Adding). */
     static void addToFixtureGroup(Doc *doc, quint32 groupId, const QList<quint32> &fixtures,
                                   const QList<quint32> &groups);
+    /** Why no group changes now (Operate), or empty. */
+    static QString operateBlocked(const Doc *doc);
 
 private:
+    static QString stageBlocked(MonitorGraphicsView *plot, const QList<Object> &objects);
+    static void fillFixtureAdd(QMenu *menu, Doc *doc, const Pick &pick, const QString &title, const Hooks &hooks);
+    static void fillFixtureOut(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QList<quint32> &groups,
+                               const Hooks &hooks, QWidget *parent);
+    static void fillSplit(QMenu *menu, Doc *doc, const QList<quint32> &lights, const QString &name,
+                          const Hooks &hooks, QWidget *parent);
+    static void fillFolders(QMenu *menu, Doc *doc, const QList<quint32> &groups, const Hooks &hooks, QWidget *parent);
     static void fillStageAdd(QMenu *menu, Doc *doc, MonitorGraphicsView *plot, const QList<Object> &objects,
-                             const QString &blocked, const std::function<void()> &changed);
+                             const QString &blocked, const QString &title, const std::function<void()> &changed,
+                             quint32 leaveOut = 0);
+    static void fillStageEdit(QMenu *menu, Doc *doc, MonitorGraphicsView *plot, const QList<Object> &objects);
     static void fillStageOut(QMenu *menu, Doc *doc, MonitorGraphicsView *plot, const QList<Object> &objects,
                              const std::function<void()> &changed);
     static void fillMadeOfGroups(QMenu *menu, Doc *doc, quint32 groupId, const QString &blocked,
                                  const std::function<void()> &changed);
 };
 
-/** Fixture Type ▸: what model the lights are and how that model behaves,
- *  the same wherever a light is right-clicked. What needs one type for all
- *  of them is greyed, with the reason, on a mix. */
-class QLC_UI_EXPORT FixtureTypeMenu final
+/** Fixture ▸ (6 Fixtures ▸, Its 12 Fixtures ▸): what the lights are and how
+ *  that model behaves, the same wherever a light is right-clicked. What needs
+ *  one type for all of them is greyed, with the reason, on a mix. */
+class QLC_UI_EXPORT FixtureMenu final
 {
-    Q_DECLARE_TR_FUNCTIONS(FixtureTypeMenu)
+    Q_DECLARE_TR_FUNCTIONS(FixtureMenu)
 
 public:
-    static QString title();
-    /** These lights, in this show: another model or mode. */
-    static QString changeText();
+    /** Whose lights they are, for the title. */
+    enum Whose { Picked, OneGroups, SeveralGroups };
+    static QString title(int count, Whose whose = Picked);
+    static QString propertiesText(int count);
+    /** Another mode or model for these lights, in this show. */
+    static QString modeText();
     /** The model's own file, in the Fixture Editor. */
-    static QString editText();
+    static QString definitionText();
 
     /** @p blocked: why nothing here can change (Operate, a view that only
-     *  looks), or empty. */
+     *  looks), or empty. @p number: Number… is offered (the plot, which has
+     *  the order). */
     static void fill(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QString &blocked,
-                     const std::function<void()> &changed, QWidget *parent);
+                     const std::function<void()> &changed, QWidget *parent, bool number = false);
 
     /** Change the model or mode of @p fixtures, all of one type: one light
      *  in its own window, several from a list. True when they changed. */
     static bool change(Doc *doc, const QList<quint32> &fixtures, QWidget *parent);
+};
+
+/** Select ▸: only what changes the selection -- more like it, all on the
+ *  same truss, all in the same group. */
+class QLC_UI_EXPORT SelectMenu final
+{
+    Q_DECLARE_TR_FUNCTIONS(SelectMenu)
+
+public:
+    typedef std::function<void(const QList<quint32> &)> Select;
+
+    static QString title();
+    /** @p fixtures: the lights picked on their own (none with a group: those
+     *  of @p groups and @p stages are offered whole). @p here: the lights
+     *  this place can select (empty: every light of the show). */
+    static void fill(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QList<quint32> &groups,
+                     const QList<quint32> &stages, const QList<quint32> &here, const Select &select,
+                     MonitorGraphicsView *plot);
+    /** More fixture groups like @p groups. */
+    static void fillGroups(QMenu *menu, Doc *doc, const QList<quint32> &groups, const Select &select);
 };
 
 /** @} */

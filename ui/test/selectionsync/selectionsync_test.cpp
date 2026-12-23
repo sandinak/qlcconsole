@@ -20,6 +20,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QApplication>
 #include <QTreeWidget>
+#include <QLineEdit>
 #include <QKeyEvent>
 #include <QAction>
 #include <QMenu>
@@ -46,6 +47,7 @@
 #include "fixturetreewidget.h"
 #include "selectionshape.h"
 #include "selectionmenu.h"
+#include "cuechooser.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "fixturegroup.h"
@@ -428,22 +430,16 @@ void SelectionSync_Test::selectionMenu()
     wb.load(cid);
 
     QMenu menu;
-    QAction *extra = new QAction("Create Group from Selection…", &menu);
-    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, { m_fixtures[0], m_fixtures[1] }, { extra }, &wb);
+    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, { m_fixtures[0], m_fixtures[1] }, &wb);
     QVERIFY(sub != nullptr);
-    QCOMPARE(sub->title(), QString("Selection"));
-    const QStringList texts = menuTree(&menu);
-    QVERIFY2(texts.contains("Selection ▸ Front Wash (2)"), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains("Selection ▸ New Layer from Selection"), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains("Selection ▸ Add to Current Layer"), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains("Selection ▸ Create Group from Selection…"), qPrintable(texts.join(" | ")));
+    QCOMPARE(sub->title(), QString("Use in Cue"));
     QCOMPARE(menu.actions().size(), 1);         // one entry on the menu itself
 
-    QAction *add = actionNamed(sub, SelectionMenu::addToLayerText());
-    QVERIFY(!add->isEnabled());                 // an empty collection: no layer
+    QAction *add = sub->findChild<QAction *>("useInCueAddToLayer");
+    QVERIFY(add != nullptr && !add->isEnabled());   // an empty collection: no layer
     QVERIFY(!add->toolTip().isEmpty());
-    QAction *newLayer = actionNamed(sub, SelectionMenu::newLayerText());
-    QVERIFY(newLayer->isEnabled());
+    QAction *newLayer = sub->findChild<QAction *>("useInCueNewLayer");
+    QVERIFY(newLayer != nullptr && newLayer->isEnabled());
     newLayer->trigger();
     Collection *col = qobject_cast<Collection *>(m_doc->function(cid));
     QCOMPARE(col->functions().size(), 1);
@@ -453,9 +449,64 @@ void SelectionSync_Test::selectionMenu()
     // No Workbench anywhere: disabled, saying why.
     QMenu none;
     QMenu *nsub = SelectionMenu::addTo(&none, m_doc, { m_fixtures[3] });
-    QAction *nl = actionNamed(nsub, SelectionMenu::newLayerText());
-    QVERIFY(!nl->isEnabled());
+    QAction *nl = nsub->findChild<QAction *>("useInCueNewLayer");
+    QVERIFY(nl != nullptr && !nl->isEnabled());
     QVERIFY(!nl->toolTip().isEmpty());
+}
+
+/* A show has two hundred cues: a cue that isn't open is found by typing
+   part of its number, name or song, and the last ones used are at hand. */
+void SelectionSync_Test::useInACueThatIsNotOpen()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Spring Show");
+    const quint32 list = st->addCueList(prod, "Main", ListMode::Tracking);
+    QList<quint32> cues;
+    for (int i = 0; i < 220; ++i)
+        cues << st->addCue(list, -1, i == 120 ? QString("Moonrise") : QString("Look %1").arg(i + 1));
+    st->clearUndo();
+    QCOMPARE(CueChooser::cueCount(m_doc), 220);
+
+    // Typed: only what matches is left, and Return takes it.
+    CueChooser chooser(m_doc, "Use in Cue");
+    QLineEdit *search = chooser.findChild<QLineEdit *>("cueChooserSearch");
+    QTreeWidget *tree = chooser.findChild<QTreeWidget *>("cueChooserTree");
+    QVERIFY(search != nullptr && tree != nullptr);
+    search->setText("moon");
+    QApplication::processEvents();
+    QCOMPARE(chooser.cueId(), cues.at(120));
+
+    // From the menu, with nothing open: a layer in that cue, one undo step.
+    QVERIFY(SelectionMenu::recentCues(m_doc).isEmpty());
+    QMenu menu;
+    QMenu *sub = SelectionMenu::addTo(&menu, m_doc, { m_fixtures[0] });
+    QAction *choose = sub->findChild<QAction *>("useInCueChoose");
+    QVERIFY(choose != nullptr && choose->isEnabled());
+    QTimer::singleShot(0, []() {
+        QDialog *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(d != nullptr);
+        d->findChild<QLineEdit *>("cueChooserSearch")->setText("moon");
+        d->accept();
+    });
+    choose->trigger();
+    QCOMPARE(st->cue(cues.at(120))->layers.size(), 1);
+    QCOMPARE(st->cue(cues.at(120))->layers.first().target.fixtures, QList<quint32>{ m_fixtures[0] });
+
+    // It is the first of Recent Cues now, by its number and name.
+    QCOMPARE(SelectionMenu::recentCues(m_doc), QList<quint32>{ cues.at(120) });
+    QMenu again;
+    QMenu *recent = SelectionMenu::addTo(&again, m_doc, { m_fixtures[1] })->findChild<QMenu *>("useInCueRecent");
+    QVERIFY(recent != nullptr);
+    QVERIFY2(recent->actions().first()->text().contains("Moonrise"), qPrintable(recent->actions().first()->text()));
+    recent->actions().first()->trigger();
+    QCOMPARE(st->cue(cues.at(120))->layers.size(), 2);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(cues.at(120))->layers.size(), 1);
+
+    // A cue that has gone is not offered.
+    QVERIFY(st->undo());
+    QVERIFY(st->removeCue(cues.at(120)));
+    QVERIFY(SelectionMenu::recentCues(m_doc).isEmpty());
 }
 
 void SelectionSync_Test::plotMenu()
@@ -469,9 +520,13 @@ void SelectionSync_Test::plotMenu()
     QMenu menu;
     plot->buildItemMenu(&menu, QStringLiteral("fixture"), m_fixtures[0], place, QPointF());
     const QStringList texts = menuTree(&menu);
-    QVERIFY2(texts.contains("Selection ▸ New Layer from Selection"), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains("Selection ▸ New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
-    QVERIFY2(!texts.contains("New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Group ▸ New Fixture Group (Light Together)…"), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Group ▸ New Stage Group (Move Together)"), qPrintable(texts.join(" | ")));
+    QVERIFY(menu.findChild<QMenu *>("useInCueMenu") != nullptr);
+    // Select ▸ only selects.
+    for (const QString &t : texts)
+        if (t.startsWith("Select ▸ "))
+            QVERIFY2(t.startsWith("Select ▸ All "), qPrintable(t));
     QVERIFY2(texts.contains("Move to Layer ▸ New Map Layer from Selection…"), qPrintable(texts.join(" | ")));
     QVERIFY2(!texts.contains("New Layer from Selection…"), qPrintable(texts.join(" | ")));
 }

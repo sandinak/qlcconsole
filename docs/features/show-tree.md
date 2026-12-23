@@ -779,8 +779,8 @@ The Design preview shows the cue of the layer you clicked last.
 production. It is a **fixture group** made of the two.
 
 - **Make one:** in the Library, select the groups, lights or Stage Groups
-  (⌘-click), right-click → **New Fixture Group from Selection…**, and name
-  it. Or type `set "Towers" SL SR`.
+  (⌘-click), right-click → **2 Groups ▸ New Fixture Group (Light
+  Together)…**, and name it. Or type `set "Towers" SL SR`.
 - **It keeps up with the groups it is made of.** Add a light to *SL* and
   *Towers* has it too; take one out and it leaves. To hold it as it is,
   untick **Keep up with changes to SL, SR** as you make it, or later
@@ -793,8 +793,8 @@ production. It is a **fixture group** made of the two.
   [the group's own grid](fixture-manager.md#effects-run-across).
 - **Take lights out of a group cues use** and you are asked first, with the
   cues named; add some and a line says which cues change, with **Undo**.
-- **Groups that are alike:** right-click a group → **Select All Similar**
-  selects every group in the same folder made of the same fixtures (as
+- **Groups that are alike:** right-click a group → **Select ▸ All
+  Similar Groups** selects every group in the same folder made of the same fixtures (as
   many of each kind) and as many heads: all the truss tops, say, but not
   their RGB-only groups. Then make one group of them.
 - **Use it** as any group: drag it onto a cue, or type its name
@@ -1050,7 +1050,7 @@ When no palette plays it:
 Some movers have a **colour ring**: a ring of LEDs round the lens, driven
 by one channel of named colours and chases (off, Red … White,
 Red/Yellow-Chase … RGB/Random-Chase). With a definition that makes the
-ring a head of its own, **New Fixture Group from Selection…** by head type
+ring a head of its own, **Group ▸ New Fixture Group (Light Together)…** by head type
 makes a **Movers** group and a **Ring** group, and each is an ordinary
 layer: cascade, tracking, Release and the preview all work on it as on any
 group.
@@ -2801,14 +2801,13 @@ again what it opened.
     cue](#stage-groups-in-a-cue)). Not there when none has any;
   - **Fixture Groups**, in the Fixture Manager's folders. Right-click one (or
     several) for the same menu a fixture group has everywhere ([one menu
-    per kind](fixture-manager.md#right-click-menus)): **Edit Head
-    Layout…**, **Locate**, **Output Rules…** (sets [output
-    rules](fixture-manager.md#output-rules) on every member), **Select All
-    Similar**, **New Fixture Group from Selection…**, **Move to Folder ▸** (the folders in use,
-    *no folder*, or **New Folder…**, made inside the one they are in; they
-    stay selected where they land), **Rename…** and **Delete Fixture
-    Group…**. A fixture gets **Fixture Properties…**, **Locate**, **Why is
-    this on?**, **Patch…** and **Output Rules…**;
+    per kind](fixture-manager.md#right-click-menus)): **Fixture
+    Group “SL” ▸** (Edit Head Layout…, Move to Folder ▸ and the rest of what
+    changes the group), **Its 12 Fixtures ▸**, **Use in Cue ▸**, **Locate**,
+    **Output Rules…** (sets [output
+    rules](fixture-manager.md#output-rules) on every member), **Park Here**,
+    **Select ▸**, **Rename…** and **Delete Fixture Group…**. A Stage Group or
+    a fixture has the same menu, with its own first item;
   - **Palettes**, by type with your folders under each, or folders first
     ([Palettes in the Library](#palettes-in-the-library));
   - **Functions** (played as they are): not chasers, and not what the tree
@@ -3635,7 +3634,7 @@ In more detail:
   asks ([The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
 - **Group masters and Parked.** A group with a group master has a fader
   here ([Group masters](#group-masters)); a fixture parked with
-  **Selection ▸ Park Here** is listed under **Parked**, with **Unpark**.
+  **Park Here** (its right-click menu) is listed under **Parked**, with **Unpark**.
 - **GO plays alone.** GO, Back and Sub GO hold every Design preview first
   (the Show Tree's, the Workbench's, Solo, the editors' Test plays), so
   only the run reaches the stage; **Play** brings a preview back over the

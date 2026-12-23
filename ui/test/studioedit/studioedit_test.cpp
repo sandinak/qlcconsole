@@ -511,7 +511,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     MonitorGraphicsView::MenuPlace place;
     place.selection = ab;
     rig.gv->buildItemMenu(&menu, QStringLiteral("platform"), a->id(), place);
-    QMenu *group = submenuNamed(&menu, QStringLiteral("plotGroup"));
+    QMenu *group = submenuNamed(&menu, QStringLiteral("ctxGroup"));
     QVERIFY(group != nullptr);
     for (QAction *act : menu.actions())
     {
@@ -521,9 +521,11 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     QAction *made = actionNamed(group, QStringLiteral("plotNewGroup"));
     QVERIFY(made != nullptr && made->isEnabled());
     QCOMPARE(made->text(), QString("New Stage Group (Move Together)"));
-    QVERIFY(actionNamed(group, QStringLiteral("plotNewFixtureGroup")) == nullptr);   // no lights in it
+    QVERIFY(actionNamed(group, QStringLiteral("ctxCreateGroupFromSelection")) == nullptr);   // no lights in it
     QCOMPARE(made->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_G));
-    QVERIFY(actionNamed(group, QStringLiteral("plotNoGroups")) != nullptr);
+    QMenu *into = submenuNamed(group, QStringLiteral("plotAddToStageGroup"));
+    QVERIFY(into != nullptr && !into->menuAction()->isEnabled());                    // no other group yet
+    QCOMPARE(into->menuAction()->toolTip(), QString("No Stage Groups on this layer yet"));
     QVERIFY(actionNamed(group, QStringLiteral("plotRemoveFromGroup")) == nullptr);   // in none yet
 
     // New Group makes it at once, named "Group N": no dialog, one undo.
@@ -551,7 +553,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     QMenu cm;
     rig.gv->fillGroupMenu(&cm, { Obj("platform", c->id()) });
     QAction *add = nullptr;
-    for (QAction *act : cm.actions())
+    for (QAction *act : cm.findChildren<QAction *>())
         if (act->objectName() == QStringLiteral("plotAddToGroup") && act->data().toUInt() == band)
             add = act;
     QVERIFY(add != nullptr);
@@ -565,7 +567,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     // In its group: ticked, greyed, and Remove from Group is offered.
     QMenu again;
     rig.gv->fillGroupMenu(&again, { Obj("platform", c->id()) });
-    for (QAction *act : again.actions())
+    for (QAction *act : again.findChildren<QAction *>())
     {
         if (act->data().toUInt() == band && act->objectName() == QStringLiteral("plotAddToGroup"))
         {
@@ -575,7 +577,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     }
     QAction *rem = actionNamed(&again, QStringLiteral("plotRemoveFromGroup"));
     QVERIFY(rem != nullptr && rem->isEnabled());
-    QCOMPARE(rem->text(), QString("Remove from “Band Risers”"));
+    QCOMPARE(rem->text(), QString("Remove from Stage Group “Band Risers”"));
     const quint32 layer = c->layerId();
     rem->trigger();
     QCOMPARE(c->groupId(), 0u);
@@ -679,9 +681,9 @@ void StudioEdit_Test::aStageGroupIsEditedInTheStudio()
     QStringList items;
     for (QAction *a : m.actions())
         items << a->text().remove('&');
-    QVERIFY2(items.contains("Rename Stage Group…") && items.contains("Dissolve Stage Group")
+    QVERIFY2(items.contains("Stage Group “Pod”") && items.contains("Rename") && items.last() == "Dissolve Stage Group"
              && !items.join('|').contains("Studio Group"), qPrintable(items.join('|')));
-    QVERIFY(actionNamed(&m, QStringLiteral("layersEditInStudio")) != nullptr);
+    QVERIFY(m.findChild<QAction *>(QStringLiteral("layersEditInStudio")) != nullptr);
 }
 
 /* A locked group, layer or plot: what it stops is greyed, and says why. */
@@ -697,7 +699,7 @@ void StudioEdit_Test::groupMenuIsGreyedWithTheReasonWhenALockStopsIt()
     QVERIFY(band != 0);
 
     auto addFor = [&rig, band](const QMenu &m) -> QAction * {
-        for (QAction *act : m.actions())
+        for (QAction *act : m.findChildren<QAction *>())
             if (act->objectName() == QStringLiteral("plotAddToGroup") && act->data().toUInt() == band)
                 return act;
         return nullptr;
@@ -850,7 +852,7 @@ void StudioEdit_Test::theGroupMenuOffersTheRightKind()
         QMenu m;
         rig.gv->fillGroupMenu(&m, sel);
         QAction *st = actionNamed(&m, QStringLiteral("plotNewGroup"));
-        QAction *li = actionNamed(&m, QStringLiteral("plotNewFixtureGroup"));
+        QAction *li = actionNamed(&m, QStringLiteral("ctxCreateGroupFromSelection"));
         QVERIFY(st != nullptr && li != nullptr);
         QCOMPARE(li->text(), QString("New Fixture Group (Light Together)…"));
         QVERIFY(li->isEnabled());
@@ -905,7 +907,7 @@ void StudioEdit_Test::theGroupMenuOffersTheRightKind()
     QMenu m;
     rig.gv->fillGroupMenu(&m, objs({ fx[0], fx[1] }));
     QVERIFY(!actionNamed(&m, QStringLiteral("plotNewGroup"))->isEnabled());
-    QVERIFY(!actionNamed(&m, QStringLiteral("plotNewFixtureGroup"))->isEnabled());
+    QVERIFY(!actionNamed(&m, QStringLiteral("ctxCreateGroupFromSelection"))->isEnabled());
     QCOMPARE(rig.gv->newGroupNow(objs({ fx[0], fx[1] })), 0u);
     rig.doc->setMode(Doc::Design);
 }
@@ -1043,7 +1045,7 @@ void StudioEdit_Test::aStudioCanvasOffersGroupForItsStructure()
         sawGroup = g != nullptr;
         if (g != nullptr)
         {
-            for (QAction *act : g->actions())
+            for (QAction *act : g->findChildren<QAction *>())
             {
                 if (act->objectName() == QStringLiteral("plotAddToGroup") && act->data().toUInt() == band)
                 {

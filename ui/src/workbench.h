@@ -185,6 +185,8 @@ public:
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** Its name, as its row has it (empty: none selected). */
+    QString currentLayerName() const;
 
     /** A control surface's Build mode (BoardTransport, XTOUCH_RUN_MODES.md):
      *  the row of layer @a index selected, as a click on it; the layer

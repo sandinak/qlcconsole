@@ -10042,7 +10042,6 @@ void ShowTreeView_Test::libraryGroupToolsSelectSimilarAndMove()
     };
     QTreeWidgetItem *a = rowOf(lib, ShowTreeView::LibGroup, sl->id());
     QVERIFY(a != nullptr);
-    QCOMPARE(view.selectSimilarLibraryGroups(), 0);   // nothing selected
     lib->clearSelection();
     for (QTreeWidgetItem *p = a->parent(); p != nullptr; p = p->parent())
         p->setExpanded(true);
@@ -10070,11 +10069,9 @@ void ShowTreeView_Test::libraryGroupToolsSelectSimilarAndMove()
     driver.start();
     emit lib->customContextMenuRequested(lib->visualItemRect(a).center());
     QTRY_VERIFY(!driver.isActive());
-    const int similarAt = names.indexOf("selectAllSimilar");
-    QVERIFY2(similarAt >= 0, qPrintable(names.join(", ")));
-    // No Make Set…: a set is a fixture group now (Selection ▸, one picked).
-    QVERIFY2(!names.contains("stMakeSet") && names.contains("selectionMenu"), qPrintable(names.join(", ")));
-    QCOMPARE(names.value(similarAt + 1), QString("ctxMoveToFolder"));
+    // No Make Set…: a set is a fixture group now (Fixture Group “SL” ▸).
+    QVERIFY2(!names.contains("stMakeSet") && names.contains("ctxGroupItself") && names.contains("ctxSelect"),
+             qPrintable(names.join(", ")));
     // Output Rules… for the groups' members (relays, house lights).
     QVERIFY2(names.contains("outputRulesAction"), qPrintable(names.join(", ")));
     QTRY_COMPARE(selectedGroups(), QSet<quint32>({ sl->id(), sr->id() }));
@@ -10182,7 +10179,16 @@ void ShowTreeView_Test::libraryGroupToolsOnARealShow()
     QVERIFY(row != nullptr);
     lib->clearSelection();
     row->setSelected(true);
-    QCOMPARE(view.selectSimilarLibraryGroups(), int(tops.size()));
+    // Select ▸ All Similar Groups, as a right-click offers it.
+    auto pickSimilar = [&view, lib]() {
+        QMenu menu;
+        view.fillLibraryMenu(&menu, lib->selectedItems().first());
+        QAction *similar = menu.findChild<QAction *>("selectAllSimilar");
+        if (similar != nullptr)
+            similar->trigger();
+        return int(view.selectedLibraryGroups().size());
+    };
+    QCOMPARE(pickSimilar(), int(tops.size()));
     const quint32 set = m_doc->showTree()->addGroupSet("Truss tops", view.selectedLibraryGroups());
     QVERIFY(set != invalidId());
     QCOMPARE(QSet<quint32>(m_doc->showTree()->groupSet(set)->groups.begin(),
@@ -10193,11 +10199,11 @@ void ShowTreeView_Test::libraryGroupToolsOnARealShow()
     row = rowOf(lib, ShowTreeView::LibGroup, ds1t->id());
     lib->clearSelection();
     row->setSelected(true);
-    QCOMPARE(view.selectSimilarLibraryGroups(), int(tops.size()));
+    QCOMPARE(pickSimilar(), int(tops.size()));
     QCOMPARE(view.moveLibraryGroupsToFolder("Truss tops"), int(tops.size()));
     for (quint32 gid : tops)
         QCOMPARE(m_doc->fixtureGroup(gid)->path(), QString("Truss tops"));
-    QCOMPARE(view.selectSimilarLibraryGroups(), int(tops.size()));   // alike still
+    QCOMPARE(pickSimilar(), int(tops.size()));   // alike still
 }
 
 void ShowTreeView_Test::cuesAtATimecodeAreSetOnTheCueAndListPages()

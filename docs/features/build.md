@@ -115,14 +115,11 @@ Two panes, left to right:
   stays selected, its folders stay open and it is scrolled to the middle.
   Right-click a row for the menu a fixture or group has
   everywhere ([one menu per kind](fixture-manager.md#right-click-menus)):
-  on a group **Edit Head Layout…**, **Locate**, [Output
-  Rules…](fixture-manager.md#output-rules), **Select All Similar** (the
-  [Fixture Manager's rule](fixture-manager.md#fixture-group-folders)),
-  **Move to Folder ▸** (a folder in use, or **New Folder…**), **Rename**
-  and **Delete Fixture Group…**; on a fixture **Fixture Properties…**,
-  **Locate**, **Why is this on?**, **Patch…**, **Output Rules…**, **Select
-  All Similar** and **New Fixture Group from Selection…** (filed in the
-  folder it was made in). The section you pick is the one the tab opens on next
+  on a group **Fixture Group “DS1” ▸** (its head layout and folder) and **Its
+  12 Fixtures ▸**, on a fixture **Fixture Properties…**, **Fixture ▸** and
+  **Group ▸**; then on both **Use in Cue ▸**, **Locate**, **Output Rules…**,
+  **Park Here**, **Select ▸** and **Rename**
+  ([what each does](fixture-manager.md#lights-and-groups)). The section you pick is the one the tab opens on next
   time.
 - **Right — [the Workbench](#the-workbench)**: what is loaded, its layers,
   and the editor pane for the selected row. It is the same in every
@@ -507,19 +504,19 @@ reads it.
   of the group's spacing) is outlined in blue and offered the same way.
   Click the chip or press **Tab** to take it; **Esc**, ✕ or simply picking
   something else leaves the selection exactly as it is.
-- **Selection ▸** is on every right-click menu where fixtures are picked
+- **Use in Cue ▸** is on every right-click menu where fixtures are picked
   (the plot, the Studio views, the Fixture Manager, Fixtures & Groups, the
-  Workbench's target rows). It names the selection, then:
-  - **New Layer from Selection** — a new scene layer in the collection
+  Library). At its top is the cue, or the look, that is open; then:
+  - **New Layer** — a new scene layer in the collection
     loaded (in a Show Tree cue, a layer of the cue's own), selected and
     ready to edit. Whole groups get a layer each, on the group itself (so
     it follows the group and uses its head layout); the fixtures left over
     get one more. One Undo takes it back. A scene loaded on its own is one
     layer, so this is greyed with the reason.
-  - **Add to Current Layer** — the selection added to the layer selected
+  - **Add to Layer “Towers”** — the selection added to the layer selected
     in the Workbench (whole groups as groups). One Undo.
-  - then the menu's own selection items, such as **New Fixture Group
-    from Selection…** on the plot and in Fixtures & Groups.
+  - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
+    found by number, name or song. You stay on the page you are on.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
   *plot*, is now **New Map Layer from Selection…**.

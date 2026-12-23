@@ -598,9 +598,10 @@ Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
   different Stage Groups, can only light together, so then **New Stage Group**
   is greyed and says why (*These lights are on 2 features*), and Ctrl/⌘+G
   makes the fixture group.
-- **The groups on that layer** follow, by name: pick one to add what is
-  selected to it. One they are all in already is ticked.
-- **Remove from “Band”** (the group's name) takes them out of the group they
+- **Add to Stage Group ▸** and **Add to Fixture Group ▸** list the groups by
+  name: pick one to add what is selected to it. One they are all in already is
+  greyed.
+- **Remove from Stage Group “Band”** takes them out of the group they
   are in, one level out; they stay where they are, on the same layer.
 - **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
   Side views and turns them as one ([Edit a Stage Group in the
@@ -683,8 +684,8 @@ Lines go in a **Performers** layer of their own (made the first time). Its
 eye hides them on the plot and in the rig view, and its lock holds them
 still. A fill's lines are one group named for the set: a click picks one line
 (its people with it); click the set's row in **Plot Layers**, or
-right-click a line ▸ **Select Group** or **Select All Similar**, to take
-the whole set and drag it as one piece.
+right-click a line ▸ **Select ▸ All in Stage Group** or **All Similar**, to
+take the whole set and drag it as one piece.
 Move or turn a riser and the lines standing on it go with it; move the
 riser out from under a line and its people step down to what is there.
 A fill's lines stay out of the aim-target lists (a Look's Aim target, an
@@ -997,7 +998,7 @@ the outer and inner wall is aimed at the inner wall instead — at the
 nearest point of its outside face, half way up — so it washes the wall and
 leaves the silk to the pars inside. Change either on Fixture Properties'
 Aim & Beam tab. Once in, it goes where the fountain goes: move it in the
-fountain's editor, or right-click ▸ **Mounting & Masking ▸ Unmount** to take it out.
+fountain's editor, or right-click ▸ **Mounting & Facing ▸ Unmount** to take it out.
 
 **A WLED set in the fountain.** A pixel fixture mounted in it (a WLED
 string, a pixel tape) gets a **Pixel path** in its properties: **Inner wall
@@ -1437,15 +1438,16 @@ by the arrow as you turn, and one Ctrl/⌘+Z undoes the whole drag.
 **Alt/⌥-drag** on the fixture itself turns it too. Dragging the fixture's
 body still moves it, and a locked fixture, layer or plot does not turn.
 
-**Right-click a fixture** on the plot for **Facing (pan zero) ▸**
-(Downstage, Stage Right, Upstage, Stage Left), **Set Mounting Height…**
-(its height above the stage deck, in your units from Settings → General → Units;
-type `12' 6"` or `3.8 m`, either works), **Unmount from "…"** and **Mount on ▸**. These are
-the plot's own and come first. Under them is the fixture's own menu —
-**Fixture Properties…**, **Locate**, **Why is this on?**, **Patch…**, **LED
-Layout…**, **Output Rules…**, **Selection ▸**, **Rename…** — the same as in
-the Fixtures tab, Build and the Show Tree ([right-click
-menus](fixture-manager.md#right-click-menus)). A truss, deck, target or
+**Right-click a fixture** on the plot ▸ **Mounting & Facing ▸** for **Facing
+(Pan Zero) ▸** (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting
+Height…** (its height above the stage deck, in your units from Settings →
+General → Units; type `12' 6"` or `3.8 m`, either works), **Unmount from "…"**
+and **Mount on ▸**. This is the plot's own and comes first, with the locks and
+layers. Under it is the fixture's own menu — **Fixture Properties…**,
+**Fixture ▸**, **Group ▸**, **Use in Cue ▸**, **Locate**, **Patch…**,
+**Select ▸**, **Rename…** — the same as in the Fixtures tab, Build and the Show
+Tree ([lights and groups](fixture-manager.md#lights-and-groups)). **Remove
+from Plot** is last, and takes every light selected. A truss, deck, target or
 other piece works the same way: where it is, its locks and layers on top;
 its own **Edit …**, **Add ▸**, **Used By ▸** (a target: the Aim palettes
 pointing at it), **Rename** and **Delete …** below.
@@ -1557,7 +1559,7 @@ where it landed along it, so their spacing is kept.
 - **A mounted fixture isn't dragged on the plot.** It goes where its feature
   goes. Drag one and it stays, and the status line says what it is on. Move it
   in that feature's editor (double-click the feature), or right-click ▸
-  **Mounting & Masking ▸ Unmount** to set it free where it is.
+  **Mounting & Facing ▸ Unmount** to set it free where it is.
 - **The Inventory panel is unchanged.** Dragging a fixture in from the
   Inventory and dropping it on a truss or deck still places it there —
   placing it is the point of that drag.
@@ -1756,7 +1758,7 @@ other:
   **locked**. Unlock it to move it, and everything mounted on it follows.
 - **A mounted light** has no lock of its own: what it is on holds it. On the
   plot it can't be dragged off by accident. Move it in its feature's editor,
-  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Masking**).
+  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Facing**).
 - **A free light** can be locked where it stands, like anything else.
 - **A Stage Group's** Lock is a shortcut: it locks everything in it, at every
   level, and Unlock unlocks everything in it, a thing you locked on its own
@@ -1891,7 +1893,7 @@ props, images and nodes:
   **⌘F** goes to Plot layers' search, and **Esc** lets go of the selection
   (out of an assembly first). Plot layers takes the same keys
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
-- **Right-click ▸ Select All Similar** picks every one of the same kind:
+- **Right-click ▸ Select ▸ All Similar** picks every one of the same kind:
   fixtures of the same model and mode; targets of the same kind (people:
   every person; a performer line: the lines of its set); trusses of the same
   type and profile; decks or steps; pipes of the same orientation; scenery of
@@ -1944,9 +1946,9 @@ props, images and nodes:
   member just outside the band you dragged (outlined blue), brings a chip
   offering the rest: click it or press **Tab**, **Esc** to leave it. See
   [One selection](build.md#one-selection).
-- **Selection ▸** on a fixture's right-click menu: **New Layer from
-  Selection**, **Add to Current Layer** and **New Fixture Group from
-  Selection…**. **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
+- **Use in Cue ▸** and **Group ▸** on a fixture's right-click menu put the
+  lights in a cue or in a group ([lights and
+  groups](fixture-manager.md#lights-and-groups)). **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
@@ -2001,10 +2003,10 @@ props, images and nodes:
   saved in them (whole numbers for older versions, the exact size beside
   them). The first show you ever open decides for you, once, if you had
   never chosen: one saved in feet sets **Settings → General → Units** to feet.
-- **Select All Similar** — on anything on the plot (or its Plot layers
+- **Select ▸ All Similar** — on anything on the plot (or its Plot layers
   row), every one of the same kind (see the rule above); on a fixture
-  group's Plot layers row, the groups of the same fixtures laid out the
-  same way.
+  group's Plot layers row, the groups in the same folder made of the
+  same fixtures.
 - Selecting on the plot selects the same objects in Plot layers, and vice
   versa; clicking a fixture group's row selects its fixtures on the plot.
   Cmd/Ctrl-click and Shift-click rows to select several: every one of

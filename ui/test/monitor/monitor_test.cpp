@@ -8659,9 +8659,8 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QVERIFY(panel.m_tree->currentItem() == rowFor(QStringLiteral("fixture"), spot->id()));
         }
 
-        // Laid out the same way every time (the canon, 2026-11-03): the
-        // plot's own on top, ending with Remove from View; then the fixture's
-        // own menu, its editor first.
+        // Laid out the same way every time: the plot's own on top, then the
+        // fixture's own menu, its editor first, and taking it off the plot last.
         auto kindStart = [](QMenu *m) {
             const QList<QAction *> acts = m->actions();
             for (int i = 0; i + 1 < acts.size(); ++i)
@@ -8673,7 +8672,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QMenu m;
             view.buildItemMenu(&m, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
             QCOMPARE(kindStart(&m), QStringLiteral("Fixture Properties…"));
-            QVERIFY(ContextMenu::contextItems(&m).last() == QStringLiteral("Remove from View"));
+            QCOMPARE(m.actions().last()->text(), QStringLiteral("Remove from Plot"));
         }
 
         // ...and deleting comes last in the list too, after its own sections.
@@ -8684,7 +8683,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             QMenu f;
             panel.buildContextMenu(&f, rowFor(QStringLiteral("fixture"), spot->id()));
             QCOMPARE(kindStart(&f), QStringLiteral("Fixture Properties…"));
-            QVERIFY(ContextMenu::contextItems(&f).last() == QStringLiteral("Remove from View"));
+            QCOMPARE(f.actions().last()->text(), QStringLiteral("Remove from Plot"));
         }
 
         // Edit on a target, from the list, reaches its editor.
@@ -8717,7 +8716,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
         {
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Mounting && Masking > Mount on > Tower > Tower > Top of Tower"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Facing > Mount on > Tower > Tower > Top of Tower"));
             QVERIFY2(a != nullptr, "the fixture's row cannot mount it on a tower");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, tower->id());
@@ -8727,7 +8726,7 @@ void Monitor_Test::theLayersListOffersEverythingThePlotDoes()
             panel.reload();
             QMenu m;
             panel.buildContextMenu(&m, rowFor(QStringLiteral("fixture"), spot->id()));
-            QAction *a = menuAction(&m, QStringLiteral("Mounting && Masking > Unmount from “Tower”"));
+            QAction *a = menuAction(&m, QStringLiteral("Mounting && Facing > Unmount from “Tower”"));
             QVERIFY2(a != nullptr, "the fixture's row cannot unmount it");
             a->trigger();
             QCOMPARE(props->fixtureRigProps(spot->id()).towerId, Tower::invalidId());
@@ -15682,8 +15681,8 @@ void Monitor_Test::aLightFootprintSaysWhoseItIs()
         // The fixture's own entry, with nothing selected.
         QMenu fixMenu;
         view.buildItemMenu(&fixMenu, QStringLiteral("fixture"), spot->id(), MonitorGraphicsView::MenuPlace());
-        // First in Mounting & Masking: the top keeps the light's lock (UX-80).
-        QAction *act = menuAction(&fixMenu, QStringLiteral("Mounting && Masking > Show Light Footprint"));
+        // First in Mounting & Facing: the top keeps the light's lock (UX-80).
+        QAction *act = menuAction(&fixMenu, QStringLiteral("Mounting && Facing > Show Light Footprint"));
         QVERIFY2(act != nullptr, "a fixture offers no way to show where its light lands");
         QVERIFY(act->isCheckable() && !act->isChecked());
         act->trigger();
@@ -22169,6 +22168,17 @@ void Monitor_Test::mountedLightsAlignAlongTheirOwnFeature()
     for (int i = 0; i < 3; ++i)
         QVERIFY(qAbs(props->fixtureRigProps(ids.at(i)).trussOffset - offsets[i]) < 1e-3f);
 
+    // Two of them right-clicked: their truss's lock once, and a truss is no
+    // Stage Group to take them out of.
+    {
+        MonitorGraphicsView::MenuPlace place;
+        place.selection << qMakePair(QStringLiteral("fixture"), ids.at(0)) << qMakePair(QStringLiteral("fixture"), ids.at(1));
+        QMenu menu;
+        gv->buildItemMenu(&menu, QStringLiteral("fixture"), ids.at(0), place);
+        QCOMPARE(menu.findChildren<QAction *>(QStringLiteral("featureLock")).size(), 1);
+        QVERIFY(menu.findChild<QAction *>(QStringLiteral("plotRemoveFromGroup")) == nullptr);
+    }
+
     // With the short one: it cannot get there, stays, and is said.
     QSignalSpy said(gv, SIGNAL(notice(QString)));
     select(4);
@@ -22256,7 +22266,7 @@ void Monitor_Test::aGroupMovesUpALevelOutOfItsGroup()
             if (a->objectName() == QLatin1String("plotRemoveFromGroup"))
                 rem = a;
         QVERIFY(rem != nullptr && rem->isEnabled());
-        QCOMPARE(rem->text(), QString("Remove from “Group 27”"));
+        QCOMPARE(rem->text(), QString("Remove from Stage Group “Group 27”"));
         rem->trigger();
     }
     QCOMPARE(props->group(gid).parentGroupId, 0u);
@@ -24894,10 +24904,8 @@ void Monitor_Test::aGroupIsLaidOutAgainFromTheStage()
         QVERIFY(row != nullptr);
         QMenu m;
         panel->buildContextMenu(&m, row);
-        bool offered = false;
-        foreach (QAction *a, m.actions())
-            offered |= a->text() == "Lay Out from the Stage…";
-        QVERIFY(offered);
+        QAction *layOut = m.findChild<QAction *>("ctxLayOutFromStage");
+        QVERIFY(layOut != nullptr && layOut->isEnabled());
     }
     {
         StageGroupDialog dlg(doc, bad->fixtureList(), bad->name());
@@ -25525,6 +25533,7 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
     FixtureGroup *sr = make("SR pair", { bars[0], bars[1] }, true);
     FixtureGroup *sl = make("SL pair", { bars[4], bars[5] }, true);       // same bars, same layout
     FixtureGroup *wide = make("Wide pair", { bars[3], bars[4] }, false);  // same bars, to scale
+    wide->setPath("Floor");                                              // ...and in another folder
     FixtureGroup *one = make("One", { bars[2] }, true);
 
     QCOMPARE(CreateFixtureGroup::similarGroups(doc, sr, true), QList<FixtureGroup *>({ sr, sl }));
@@ -25542,8 +25551,10 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
                     return *it;
             return nullptr;
         };
+// In Select ▸, by the start of its words.
         auto actionIn = [](QMenu &m, const QString &prefix) -> QAction * {
-            foreach (QAction *a, m.actions())
+            QMenu *sub = m.findChild<QMenu *>("ctxSelect");
+            for (QAction *a : sub != nullptr ? sub->actions() : QList<QAction *>())
                 if (a->text().startsWith(prefix))
                     return a;
             return nullptr;
@@ -25560,9 +25571,9 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
         {
             QMenu m;
             panel->buildContextMenu(&m, srRow);
-            QAction *sim = actionIn(m, "Select All Similar");
+            QAction *sim = actionIn(m, "All Similar Groups");
             QVERIFY(sim != nullptr);
-            QCOMPARE(sim->text(), QString("Select All Similar (2)"));
+            QCOMPARE(sim->text(), QString("All Similar Groups (2)"));
             sim->trigger();
             QCOMPARE(selectedGroups(), QSet<quint32>({ sr->id(), sl->id() }));
             // Their fixtures are what the selection stands for.
@@ -25574,9 +25585,9 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
         {
             QMenu m;
             panel->buildContextMenu(&m, srRow);
-            QAction *loose = actionIn(m, "Select All with the Same Fixtures");
+            QAction *loose = actionIn(m, "All with the Same Fixtures");
             QVERIFY(loose != nullptr);
-            QCOMPARE(loose->text(), QString("Select All with the Same Fixtures (3)"));
+            QCOMPARE(loose->text(), QString("All with the Same Fixtures (3)"));
             loose->trigger();
             QCOMPARE(selectedGroups(), QSet<quint32>({ sr->id(), sl->id(), wide->id() }));
         }
@@ -25584,18 +25595,18 @@ void Monitor_Test::selectAllSimilarFindsLikeGroupsAndFixtures()
             // Nothing like it: offered, but off.
             QMenu m;
             panel->buildContextMenu(&m, rowOf(one->id()));
-            QAction *sim = actionIn(m, "Select All Similar");
+            QAction *sim = actionIn(m, "All Similar Groups");
             QVERIFY(sim != nullptr && !sim->isEnabled());
-            QVERIFY(actionIn(m, "Select All with the Same Fixtures") == nullptr);
+            QVERIFY(actionIn(m, "All with the Same Fixtures") == nullptr);
         }
         {
             // A fixture: every one of the same model and mode.
             QMenu m;
             MonitorGraphicsView::MenuPlace place;
             mon.m_graphicsView->buildItemMenu(&m, "fixture", bars[0]->id(), place);
-            QAction *sa = actionIn(m, "Select All Similar");
+            QAction *sa = actionIn(m, "All Similar");
             QVERIFY(sa != nullptr);
-            QCOMPARE(sa->text(), QString("Select All Similar (8)"));
+            QCOMPARE(sa->text(), QString("All Similar (8)"));
             sa->trigger();
             /* Bars 15 cm apart on a truss are a count on the plot, not
                clickable items: the Layers list holds the selection. */
@@ -27276,7 +27287,7 @@ void Monitor_Test::doubleClickingAFixtureOpensItWhereverItIs()
     foreach (QAction *a, menu.actions())
     {
         texts << a->text();
-        if (a->text() == QLatin1String("Mounting && Masking"))
+        if (a->text() == QLatin1String("Mounting && Facing"))
             for (QAction *in : a->menu()->actions())
                 texts << in->text();
     }
@@ -28098,9 +28109,9 @@ void Monitor_Test::fixturesAreRemovedFromATowerFromItsList()
         QVERIFY(first != nullptr);
 
         QStringList seen;
-        answerPopup(&seen, "Remove 2 Fixtures from Tower");
+        answerPopup(&seen, "Remove 2 from Tower");
         emit tree->customContextMenuRequested(tree->visualItemRect(first).center());
-        QVERIFY2(seen.contains("Remove 2 Fixtures from Tower"), qPrintable(seen.join(" | ")));
+        QVERIFY2(seen.contains("Remove 2 from Tower"), qPrintable(seen.join(" | ")));
         QCOMPARE(props->fixtureRigProps(fx[0]->id()).towerId, Tower::invalidId());
         QCOMPARE(props->fixtureRigProps(fx[1]->id()).towerId, Tower::invalidId());
         QCOMPARE(props->fixtureRigProps(fx[2]->id()).towerId, t->id());   // not selected
@@ -35950,8 +35961,7 @@ void Monitor_Test::selectSimilarPicksEveryOneOfAKind()
         QMenu menu;
         QAction *sim = rig.menuAction(menu, "target", rig.people[0]->id(), "selectAllSimilar");
         QVERIFY(sim != nullptr);
-        QCOMPARE(sim->text(), QString("Select All Similar (4)"));
-        QCOMPARE(sim->property(ContextMenu::sectionProperty()).toInt(), int(ContextMenu::Selection));
+        QCOMPARE(sim->text(), QString("All Similar (4)"));
         sim->trigger();
         QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ rig.item(rig.people[0]), rig.item(rig.people[1]),
                                                          rig.item(rig.people[2]), rig.item(loose) }));
@@ -36006,18 +36016,17 @@ void Monitor_Test::aGroupIsSelectedFromItsLayersRowOrSelectGroup()
     for (int i = 0; i < 3; ++i)
         QVERIFY2((rig.people[i]->position() - was[i] - moved).length() < 1e-3f, qPrintable(QString::number(i)));
 
-    // Right-click a member > Select Group: the same.
+    // Right-click a member > Select > All in Stage Group: the same.
     rig.gv->scene()->clearSelection();
     QMenu menu;
-    QAction *grp = rig.menuAction(menu, "target", rig.people[2]->id(), "plotSelectGroup");
+    QAction *grp = rig.menuAction(menu, "target", rig.people[2]->id(), "selectSameStageGroup");
     QVERIFY(grp != nullptr);
-    QCOMPARE(grp->text(), QString::fromUtf8("Select Group “Leads”"));
-    QCOMPARE(grp->property(ContextMenu::sectionProperty()).toInt(), int(ContextMenu::Selection));
+    QCOMPARE(grp->text(), QString::fromUtf8("All in Stage Group “Leads” (3)"));
     grp->trigger();
     QCOMPARE(rig.selected(), all);
     // Nothing to offer for an item in no group.
     QMenu none;
-    QVERIFY(rig.menuAction(none, "truss", rig.trusses[0]->id(), "plotSelectGroup") == nullptr);
+    QVERIFY(rig.menuAction(none, "truss", rig.trusses[0]->id(), "selectSameStageGroup") == nullptr);
 }
 
 void Monitor_Test::shiftAddsAndALockHoldsInTheOneRule()

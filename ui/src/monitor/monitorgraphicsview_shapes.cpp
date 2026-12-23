@@ -40,6 +40,7 @@
 
 #include "monitorgraphicsview.h"
 #include "itemicons.h"
+#include "rigmenus.h"
 #include "monitorfixtureitem.h"
 #include "monitorproperties.h"
 #include "measurementunits.h"
@@ -925,103 +926,33 @@ int MonitorGraphicsView::removeFromGroup(const QList<QPair<QString, quint32> > &
     return n;
 }
 
+bool MonitorGraphicsView::moveGroupOut(quint32 gid)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    const quint32 outer = props->group(gid).parentGroupId;
+    if (outer == 0 || !groupTargetBlocked(gid).isEmpty())
+        return false;
+    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
+    props->setGroupParent(gid, props->group(outer).parentGroupId);
+    if (!before.isEmpty())
+        pushRigUndo(before);
+    m_doc->setModified();
+    refreshItemLayerState();
+    emit mapSelectionChanged();
+    emit mapStructureChanged();
+    return true;
+}
+
 void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, quint32> > &objects)
 {
-    if (menu == nullptr)
-        return;
-    MonitorProperties *props = m_doc->monitorProperties();
-    menu->setToolTipsVisible(true);
-    if (menu->objectName().isEmpty())
-        menu->setObjectName(QStringLiteral("plotGroupMenu"));
-    const QString blocked = objects.isEmpty() ? tr("Select what to group first")
-                                              : groupingBlocked(objects);
-
-    const QString apart = placesDiffer(objects);
-    QAction *made = menu->addAction(ItemIcons::stageGroupIcon(), tr("New Stage Group (Move Together)"), this,
-                                    [this, objects]() { newGroupNow(objects); });
-    made->setObjectName(QStringLiteral("plotNewGroup"));
-    FocusMenu::setAvailable(made, blocked.isEmpty() ? apart : blocked,
-                            tr("Put these in a Stage Group of their own: they select, move and lock together"));
-    QList<quint32> lightIds;
+    GroupMenu::Pick pick;
+    pick.objects = objects;
     for (const auto &o : objects)
         if (o.first == QLatin1String("fixture"))
-            lightIds << o.second;
-    QAction *lit = nullptr;
-    if (!lightIds.isEmpty())
-    {
-        lit = menu->addAction(ItemIcons::targetsIcon(m_doc, QList<quint32>(), lightIds), tr("New Fixture Group (Light Together)…"),
-                              this, [this, objects]() { newFixtureGroupFrom(objects); });
-        lit->setObjectName(QStringLiteral("plotNewFixtureGroup"));
-        FocusMenu::setAvailable(lit, m_doc->mode() == Doc::Design ? QString() : blocked,
-                                tr("One name to light these by in any cue. Nothing moves, and each stays where "
-                                   "it is on the plot"));
-    }
-    (lit != nullptr && !apart.isEmpty() ? lit : made)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
-
-    const QList<quint32> groups = objects.isEmpty() ? QList<quint32>() : groupsToAddTo(objects);
-    menu->addSeparator();
-    if (groups.isEmpty())
-    {
-        QAction *none = menu->addAction(tr("No Stage Groups on This Layer Yet"));
-        none->setObjectName(QStringLiteral("plotNoGroups"));
-        none->setEnabled(false);
-    }
-    else
-    {
-        QAction *head = menu->addAction(tr("Add to a Stage Group:"));
-        head->setObjectName(QStringLiteral("plotAddHeading"));
-        head->setEnabled(false);
-    }
-    for (quint32 gid : groups)
-    {
-        // Its place in Plot layers: "Band / Risers".
-        QString label = props->group(gid).name;
-        for (quint32 p = props->group(gid).parentGroupId, guard = 0; p != 0 && props->hasGroup(p) && guard < 64;
-             p = props->group(p).parentGroupId, ++guard)
-            label = props->group(p).name + QStringLiteral(" / ") + label;
-        QAction *a = menu->addAction(label, this, [this, objects, gid]() { addToGroup(objects, gid); });
-        a->setObjectName(QStringLiteral("plotAddToGroup"));
-        a->setData(gid);
-        bool allIn = true;
-        for (const auto &o : objects)
-            if (filedGroupOf(o.first, o.second) != gid)
-            {
-                allIn = false;
-                break;
-            }
-        a->setCheckable(true);
-        a->setChecked(allIn);
-        const QString why = !blocked.isEmpty() ? blocked
-                          : allIn ? tr("Already in “%1”").arg(props->group(gid).name)
-                                  : groupTargetBlocked(gid);
-        FocusMenu::setAvailable(a, why, tr("Add these to “%1”").arg(props->group(gid).name));
-    }
-
-    QList<QPair<QString, quint32> > inGroup;
-    for (const auto &o : objects)
-        if (filedGroupOf(o.first, o.second) != 0)
-            inGroup << o;
-    if (!inGroup.isEmpty())
-    {
-        menu->addSeparator();
-        // Named when it is one: "Group 27" itself, a level up from a fountain.
-        QSet<quint32> from;
-        for (const auto &o : inGroup)
-            from << filedGroupOf(o.first, o.second);
-        if (from.size() == 1)
-        {
-            const quint32 gid = *from.constBegin();
-            QAction *edit = menu->addAction(tr("Edit “%1” in Studio…").arg(props->group(gid).name), this,
-                                            [this, gid]() { openStudioGroupForGroup(gid); });
-            edit->setObjectName(QStringLiteral("plotEditInStudio"));
-            FocusMenu::setAvailable(edit, groupTargetBlocked(gid),
-                                    tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
-        }
-        QAction *rem = menu->addAction(from.size() > 1 ? tr("Remove %1 from Their Stage Groups").arg(inGroup.size())
-                                                       : tr("Remove from “%1”").arg(props->group(*from.constBegin()).name),
-                                       this, [this, inGroup]() { removeFromGroup(inGroup); });
-        rem->setObjectName(QStringLiteral("plotRemoveFromGroup"));
-        FocusMenu::setAvailable(rem, groupingBlocked(inGroup),
-                                tr("Take them out of the group they are in; they stay where they are"));
-    }
+            pick.fixtures << o.second;
+    GroupMenu::Hooks hooks;
+    hooks.onPlot = true;
+    hooks.createGroup = [this, objects]() { newFixtureGroupFrom(objects); };
+    hooks.changed = [this]() { emit mapStructureChanged(); };
+    GroupMenu::fill(menu, m_doc, pick, hooks, this, this);
 }

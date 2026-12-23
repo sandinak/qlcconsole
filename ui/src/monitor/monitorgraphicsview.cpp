@@ -68,6 +68,8 @@
 #include "selectionmenu.h"
 #include "programmingmanager.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
+#include "focusmenu.h"
 #include "itemlock.h"
 #include "stagemarklabel.h"
 #include "stagepieceitem.h"
@@ -10251,8 +10253,18 @@ static QString itemNameOf(Doc *doc, const QString &kind, quint32 id);
 
 QList<QPair<QString, quint32> > MonitorGraphicsView::selectedMapObjects() const
 {
+    return objectsOf(m_scene->selectedItems());
+}
+
+QList<QPair<QString, quint32> > MonitorGraphicsView::objectsInGroup(quint32 gid) const
+{
+    return objectsOf(itemsUnderGroup(gid));
+}
+
+QList<QPair<QString, quint32> > MonitorGraphicsView::objectsOf(const QList<QGraphicsItem *> &items)
+{
     QList<QPair<QString, quint32> > out;
-    foreach (QGraphicsItem *gi, m_scene->selectedItems())
+    foreach (QGraphicsItem *gi, items)
     {
         if (auto *fi = dynamic_cast<MonitorFixtureItem *>(gi))     out << qMakePair(QStringLiteral("fixture"), fi->fixtureID());
         else if (auto *ti = dynamic_cast<TrussItem *>(gi))         out << qMakePair(QStringLiteral("truss"), ti->trussId());
@@ -10385,8 +10397,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
     QList<QPair<QString, quint32> > objects = place.selection;
     if (!objects.contains(qMakePair(kind, id)))
         objects.prepend(qMakePair(kind, id));
-    QList<QAction *> selectionItems;    // New Fixture Group…: the canon's, under Selection ▸
-    populateOrganiseMenu(menu, objects, &selectionItems);
+    fillLayerMenu(menu, objects);
     QList<quint32> fixtures;
     for (const auto &o : objects)
         if (o.first == QLatin1String("fixture") && !fixtures.contains(o.second))
@@ -10394,21 +10405,22 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
 
     if (kind == QLatin1String("fixture"))
     {
-        // A selection with things that lock: lock them all from here too.
-        if (menuObjects(kind, id).size() > 1)
-            addLockAction(menu, kind, id);
-        // Taking it off the plot (it stays in the show): this place's own.
-        menu->addAction(tr("Remove from View"), this, [this, id]() {
-            requestDeleteItem(QStringLiteral("fixture"), id);
-        })->setObjectName(QStringLiteral("plotRemoveFromView"));
         ContextMenu::fileAsPlace(menu);
-
-        // ---- The fixture's own menu: the canon's (ContextMenus::rig) ----
         if (!fixtures.contains(id))
             fixtures = { id };
+        // Taking them off the plot (they stay in the show): this place's own.
+        if (design)
+        {
+            const QList<quint32> off = fixtures;
+            cm.addRemoval(off.size() > 1 ? tr("Remove %1 from Plot").arg(off.size()) : tr("Remove from Plot"),
+                          [this, off]() { removeFixturesFromPlot(off); }, QStringLiteral("plotRemoveFromView"))
+                ->setToolTip(tr("Off the plot; still in the show, with its address and its cues"));
+        }
+
+        // ---- The fixture's own menu: the canon's (ContextMenus::rig) ----
         /* Fixture groups picked in the Layers list too: they stay groups (a
-           block each in New Fixture Group from Selection…), beside the
-           fixture rows picked -- a mix, as in the Fixtures tab. */
+           block each in a new Fixture Group), beside the fixture rows
+           picked -- a mix, as in the Fixtures tab. */
         QList<quint32> groups;
         if (!place.fixtureGroups.isEmpty())
         {
@@ -10417,68 +10429,53 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
             if (!fixtures.contains(id))
                 fixtures.prepend(id);
         }
-        ContextMenus::RigPlace rig;
-        rig.parent = this;
-        rig.editable = design;
-        rig.offerNumber = true;
-        rig.properties = [this](const QList<quint32> &ids) {
-            if (ids.size() == 1)
-                emit fixtureDoubleClicked(ids.first());
-            else if (Monitor *mon = Monitor::instance())
-                mon->editFixturesProperties(ids);
-        };
-        // Every fixture of the same model and mode on the plot -- all the
-        // step bars, all the XL-450s -- to patch, move or group together.
-        {
-            rig.similarCount = qMax(1, int(similarObjects(kind, id).size()));
-            rig.selectSimilar = [this, kind, id]() { selectSimilarTo(kind, id); };
-        }
-        rig.patch = [this](const QList<quint32> &ids) {
-            PatchInventoryDialog dlg(m_doc, ids, this);
-            if (dlg.exec() != QDialog::Accepted)
-                return;
-            foreach (quint32 f, ids)
-                updateFixture(f);
-            emit mapStructureChanged();
-        };
-        rig.createGroup = [this, fixtures, groups]() {
-            // The one dialog, as the Fixtures tab: a mix of fixtures and groups too.
-            if (!CreateGroupsDialog::createFrom(m_doc, fixtures, groups, QString(), this).isEmpty())
-                emit mapStructureChanged();
-        };
+        ContextMenus::RigPlace rig = rigPlace(fixtures);
+        rig.objects = objects;
+        if (groups.isEmpty())
+            rig.createGroup = [this, objects]() { newFixtureGroupFrom(objects); };
         if (place.renameInPlace)
         {
             const std::function<void()> inPlace = place.renameInPlace;
             rig.renameFixtureInPlace = [inPlace](quint32) { inPlace(); };
         }
-        rig.changed = [this, fixtures]() {
-            for (quint32 f : fixtures)
-                updateFixture(f);
-            emit mapStructureChanged();
-        };
         ContextMenus::rig(cm, m_doc, groups, fixtures, rig);
-        addSelectGroup(cm, kind, id);
         return;
     }
 
     // ---- A structure or a mark: its own menu ----
     ContextMenu::fileAsPlace(menu);
-    if (selectionItems.size() > 0)
-        for (QAction *a : selectionItems)
-            cm.add(ContextMenu::Selection, a);
-    /* Select All Similar, as for a fixture: every one of its kind -- the
-       people of its set, the trusses of its type. */
+    // Group ▸ and Select ▸ stand where they do on a light, with the same words.
+    if (design)
     {
+        fillGroupMenu(cm.addMenu(ContextMenu::Open, GroupMenu::title(), QStringLiteral("ctxGroup")), objects);
+    }
+    {
+        // Every one of its kind -- the people of its set, the trusses of its type.
         const int similar = int(similarObjects(kind, id).size());
-        if (similar > 0)
+        const quint32 in = selectableGroupOf(kind, id);
+        if (similar > 0 || in != 0)
         {
-            QAction *sim = cm.add(ContextMenu::Selection, ContextMenus::selectAllSimilarText(similar),
-                                  [this, kind, id]() { selectSimilarTo(kind, id); },
-                                  QStringLiteral("selectAllSimilar"));
-            sim->setEnabled(similar > 1);           // 1: nothing like it but itself
+            QMenu *select = cm.addMenu(ContextMenu::Selection, SelectMenu::title(), QStringLiteral("ctxSelect"));
+            select->setToolTipsVisible(true);
+            if (similar > 0)
+            {
+                QAction *sim = select->addAction(tr("All Similar (%1)").arg(similar), this,
+                                                 [this, kind, id]() { selectSimilarTo(kind, id); });
+                sim->setObjectName(QStringLiteral("selectAllSimilar"));
+                FocusMenu::setAvailable(sim, similar > 1 ? QString() : tr("There is only this one"), QString());
+            }
+            if (in != 0)
+            {
+                // A click takes one member; this takes the folder it is in,
+                // the same as clicking the folder's row in Plot Layers.
+                const QString name = props->group(in).name;
+                select->addAction(name.isEmpty() ? tr("Its Stage Group") : tr("All in Stage Group “%1” (%2)")
+                                                                       .arg(name).arg(objectsInGroup(in).size()), this,
+                                  [this, kind, id]() { selectGroupOf(kind, id); })
+                    ->setObjectName(QStringLiteral("selectSameStageGroup"));
+            }
         }
     }
-    addSelectGroup(cm, kind, id);
     if (kind == QLatin1String("target"))
     {
         // The Aim palettes pointing at it, each to edit.
@@ -10543,8 +10540,8 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 openStudioGroupForGroup(anchorGroup);
                 emit mapStructureChanged();
             }, QStringLiteral("plotFixtureLayout"));
-            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
-                   QStringLiteral("plotUngroup"));
+            cm.addRemoval(tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
+                          QStringLiteral("plotUngroup"));
         }
 
         /* Duplicate: the copy half a metre on, as Cmd/Ctrl+D -- for this, or
@@ -10589,17 +10586,51 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
     addItemRemoval(cm, kind, id);
 }
 
-/* Select Group: a click takes one member; this takes the folder it is in,
-   the same as clicking the folder's row in Plot layers. */
-void MonitorGraphicsView::addSelectGroup(ContextMenu &cm, const QString &kind, quint32 id)
+/* How the plot, its layers and the Studio do what the canon's fixture and
+   group menu offers (ContextMenus::rig). */
+ContextMenus::RigPlace MonitorGraphicsView::rigPlace(const QList<quint32> &lights)
 {
-    const quint32 g = selectableGroupOf(kind, id);
-    if (g == 0)
+    ContextMenus::RigPlace rig;
+    rig.parent = this;
+    rig.plot = this;
+    rig.onPlot = true;
+    rig.offerNumber = true;
+    rig.properties = [this](const QList<quint32> &ids) {
+        if (ids.size() == 1)
+            emit fixtureDoubleClicked(ids.first());
+        else if (Monitor *mon = Monitor::instance())
+            mon->editFixturesProperties(ids);
+    };
+    rig.selectable = m_fixtures.keys();
+    rig.selectFixtures = [this](const QList<quint32> &ids) {
+        QList<QPair<QString, quint32> > items;
+        for (quint32 f : ids)
+            items << qMakePair(QStringLiteral("fixture"), f);
+        selectMapItems(items);
+        emit selectInLayersRequested(items);
+    };
+    rig.changed = [this, lights]() {
+        for (quint32 f : lights)
+            updateFixture(f);
+        emit mapStructureChanged();
+    };
+    return rig;
+}
+
+void MonitorGraphicsView::removeFixturesFromPlot(const QList<quint32> &fixtures)
+{
+    bool any = false;
+    withRigUndo([this, &fixtures, &any]() {
+        for (quint32 fid : fixtures)
+            any = removeFixture(fid) || any;
+        if (any)
+            m_doc->monitorProperties()->recomputeStandMounts();
+    });
+    if (!any)
         return;
-    const QString name = m_doc->monitorProperties()->group(g).name;
-    cm.add(ContextMenu::Selection,
-           name.isEmpty() ? tr("Select Group") : tr("Select Group “%1”").arg(name),
-           [this, kind, id]() { selectGroupOf(kind, id); }, QStringLiteral("plotSelectGroup"));
+    refreshFixtureBindings();
+    m_doc->setModified();
+    emit mapStructureChanged();
 }
 
 /* An item's name, for prefilling Rename. */
@@ -10764,87 +10795,24 @@ void MonitorGraphicsView::removeFromFolder(const QList<QPair<QString, quint32> >
     emit mapStructureChanged();
 }
 
-void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
-                                               const QList<QPair<QString, quint32> > &objects,
-                                               QList<QAction *> *selectionItems)
+void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu, const QList<QPair<QString, quint32> > &objects)
+{
+    if (menu == nullptr || objects.isEmpty() || m_doc->mode() != Doc::Design)
+        return;
+    if (!menu->isEmpty())
+        menu->addSeparator();
+    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), GroupMenu::title());
+    groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
+    groupMenu->menuAction()->setObjectName(QStringLiteral("ctxGroup"));
+    fillGroupMenu(groupMenu, objects);
+    fillLayerMenu(menu, objects);
+}
+
+void MonitorGraphicsView::fillLayerMenu(QMenu *menu, const QList<QPair<QString, quint32> > &objects)
 {
     if (menu == nullptr || objects.isEmpty() || m_doc->mode() != Doc::Design)
         return;
     MonitorProperties *props = m_doc->monitorProperties();
-    if (!menu->isEmpty())
-        menu->addSeparator();
-
-    /* Groups: the plot's own (folders in Plot layers) -- a new one, one
-       already on the layer, or out of the one they are in. */
-    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
-    groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
-    groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
-    fillGroupMenu(groupMenu, objects);
-
-    // Fixture Groups: the lighting control groups, not folders.
-    QList<quint32> fixtures;
-    bool allFixtures = true;
-    for (const auto &o : objects)
-    {
-        if (o.first == QLatin1String("fixture"))
-            fixtures << o.second;
-        else
-            allFixtures = false;
-    }
-    if (!fixtures.isEmpty())
-    {
-        QList<FixtureGroup *> holding;
-        foreach (FixtureGroup *fg, m_doc->fixtureGroups())
-            for (quint32 fid : fixtures)
-                if (fg != nullptr && fg->fixtureList().contains(fid))
-                {
-                    holding << fg;
-                    break;
-                }
-        auto removeFrom = [this, fixtures](quint32 fgId) {
-            if (!ContextMenus::removeFromFixtureGroup(m_doc, m_doc->fixtureGroup(fgId), fixtures, this))
-                return;
-            m_doc->setModified();
-            emit mapStructureChanged();
-        };
-        if (holding.size() == 1)
-        {
-            const quint32 fgId = holding.first()->id();
-            QAction *off = new QAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()), menu);
-            connect(off, &QAction::triggered, this, [removeFrom, fgId]() { removeFrom(fgId); });
-            if (selectionItems != nullptr)
-                *selectionItems << off;     // with New Fixture Group…, below
-            else
-                menu->addAction(off);
-        }
-        else if (holding.size() > 1)
-        {
-            QMenu *from = new QMenu(tr("Remove from Fixture Group"), menu);
-            if (selectionItems != nullptr)
-                *selectionItems << from->menuAction();
-            else
-                menu->addMenu(from);
-            for (FixtureGroup *fg : holding)
-            {
-                const quint32 fgId = fg->id();
-                from->addAction(fg->name(), this, [removeFrom, fgId]() { removeFrom(fgId); });
-            }
-        }
-        if (allFixtures)
-        {
-            QAction *create = new QAction(tr("New Fixture Group from Selection…"), menu);
-            connect(create, &QAction::triggered, this, [this, fixtures]() {
-                if (!CreateGroupsDialog::createFrom(m_doc, fixtures, QList<quint32>(), QString(),
-                                                    this).isEmpty())
-                    emit mapStructureChanged();
-            });
-            // On the plot it goes under Selection ▸ (Q201).
-            if (selectionItems != nullptr)
-                *selectionItems << create;
-            else
-                menu->addAction(create);
-        }
-    }
 
     // Layers.
     QMenu *moveMenu = menu->addMenu(tr("Move to Layer"));
@@ -10859,8 +10827,7 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
             emit mapStructureChanged();
         });
     }
-    // A layer of the plot, not of a cue: Selection ▸ New Layer from
-    // Selection makes that.
+    // A layer of the plot, not of a cue: Use in Cue ▸ makes that.
     moveMenu->addSeparator();
     moveMenu->addAction(tr("New Map Layer from Selection…"), this, [this, objects]() {
         MonitorProperties *p = m_doc->monitorProperties();
@@ -10876,9 +10843,6 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
         m_doc->setModified();
         emit mapStructureChanged();
     });
-
-    // Several at once: Lock N Items stands where one object's lock does
-    // (addLockAction()).
 }
 
 static QString itemNoun(const MonitorProperties *props, const QString &kind, quint32 id)
@@ -11187,17 +11151,17 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
 
     /* What a fixture is and does -- Fixture Properties…, LED Layout…,
        Locate, Patch…, Select All Similar, Gobo Wheels… -- is the canon's
-       fixture menu (ContextMenus::rig), added by buildItemMenu() under
-       these: what only the plot does with it. */
+       menu (ContextMenus::rig), added by buildItemMenu() under these: what
+       only the plot does with it. */
     /* Where this one lands, on its own -- no need to select it first, and it
        stays drawn while you look at something else. */
-    /* What only the plot does with a fixture is one "Mounting && Masking" submenu, so
-       the menu stays short (UX-80): footprint, masking, what it is mounted
-       on, height, studio component. Its lock stays on top. */
-    QMenu *plotSetup = nullptr;      // "Mounting & Masking"
+    /* What only the plot does with a fixture is one "Mounting && Facing" submenu, so
+       the menu stays short (UX-80): what it is mounted on, height, facing,
+       footprint, masking, studio component. Its lock stays on top. */
+    QMenu *plotSetup = nullptr;      // "Mounting & Facing"
     {
         const bool fpOn = fixtureFootprintShown(fid);
-        plotSetup = menu->addMenu(tr("Mounting && Masking"));
+        plotSetup = menu->addMenu(tr("Mounting && Facing"));
         plotSetup->setObjectName(QStringLiteral("plotSetupMenu"));
         QAction *fp = plotSetup->addAction(tr("Show Light Footprint"), this, [this, fid]() {
             setFixtureFootprintShown(fid, !fixtureFootprintShown(fid));
@@ -11278,10 +11242,10 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     }
 
     // Pointing and placing.
-    menu->addSeparator();
+    plotSetup->addSeparator();
     if (fxi != nullptr && fxi->channelNumber(QLCChannel::Pan, QLCChannel::MSB) != QLCChannel::invalid())
     {
-        QMenu *facing = menu->addMenu(tr("Facing (pan zero)"));
+        QMenu *facing = plotSetup->addMenu(tr("Facing (Pan Zero)"));
         const QList<QPair<QString, float> > dirs = {
             { tr("Downstage (0°)"), 0.0f }, { tr("Stage Right (90°)"), 90.0f },
             { tr("Upstage (180°)"), 180.0f }, { tr("Stage Left (270°)"), 270.0f } };
@@ -11324,7 +11288,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         const FocusFit fit = FocusFit::fit(m_doc, fid);
         if (fit.changesOffsets())
         {
-            QAction *t = menu->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
+            QAction *t = plotSetup->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
                                          this, [this, fid]() { emit takeFitRequested(fid); });
             t->setObjectName(QStringLiteral("plotTakeFit"));
             t->setToolTip(FocusReport::fitText(fit));

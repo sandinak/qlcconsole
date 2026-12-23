@@ -715,7 +715,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ New Fixture Group from Selection…**, or lay a group out from the
+   **Group ▸ New Fixture Group (Light Together)…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.
@@ -820,7 +820,7 @@ Steps, towers and booms usually come in sets that should all be the same:
 4. Right-click the first → **Patch Others Like This (N)…** and **Apply**:
    each fixture on the others gets the address of the one in the same place
    on the first, in its own structure's universe.
-5. **Select All Similar** on a fixture picks every one of the same model,
+5. **Select ▸ All Similar** on a fixture picks every one of the same model,
    for setting a property (orientation, power profile) on all of them.
 
 ## Running the show

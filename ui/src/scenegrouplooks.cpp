@@ -1502,14 +1502,12 @@ void SceneGroupLooks::fillTargetMenu(QMenu *out)
     if (groups.isEmpty() && fixtures.isEmpty())
         return;
     ContextMenu menu(out);
-    menu.add(ContextMenu::Place, tr("Remove from Scene"), [this]() { slotRemoveTarget(); },
-             QStringLiteral("sceneRemoveTarget"));
+    menu.addRemoval(ContextMenus::removeFromSceneText(int(m_targetList->selectedItems().size())),
+                    [this]() { slotRemoveTarget(); }, QStringLiteral("sceneRemoveTarget"));
     ContextMenus::RigPlace place;
     place.parent = this;
-    place.editable = m_doc->mode() == Doc::Design;
-    // The group in this scene: taken out above, not deleted from the show.
+    // The group in this scene: taken out of it, not deleted from the show.
     place.offerDelete = false;
-    place.offerMoveToFolder = false;
     place.changed = [this]() { reload(); };
     ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
@@ -1643,7 +1641,7 @@ void SceneGroupLooks::fillLookMenu(QMenu *out, QTreeWidgetItem *clicked)
         reset->addAction(tr("Out, to the Step's"), this, [this, fading]() { resetLookFades(fading, false, true); });
         reset->addAction(tr("Both, to the Step's"), this, [this, fading]() { resetLookFades(fading, true, true); });
     }
-    menu.add(ContextMenu::Place, tr("Remove from Scene"), [this]() { slotRemoveLook(); },
+    menu.addRemoval(tr("Remove from Scene"), [this]() { slotRemoveLook(); },
              QStringLiteral("sceneRemoveLook"));
     ContextMenus::PalettePlace place;
     place.parent = this;

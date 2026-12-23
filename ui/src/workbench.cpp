@@ -2486,6 +2486,18 @@ int Workbench::currentLayer() const
     return m_stack->layers().size() == 1 ? 0 : -1;
 }
 
+QString Workbench::currentLayerName() const
+{
+    const int at = currentLayer();
+    if (at < 0 || at >= m_stack->layers().size())
+        return QString();
+    const WorkbenchStack::Layer layer = m_stack->layers().at(at);
+    if (!layer.label.isEmpty())
+        return layer.label;
+    const Function *f = m_doc->function(layer.functionId);
+    return f != nullptr ? f->name() : QString();
+}
+
 QString Workbench::newLayerBlocker(const QList<quint32> &fixtures) const
 {
     if (fixtures.isEmpty())

@@ -2267,8 +2267,9 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
         // A row here is the group in this scene: it is taken out of the
         // scene (below), not deleted from the show.
         place.offerDelete = false;
-        place.offerMoveToFolder = false;
-        place.offerCreateGroup = false;
+        if (!parts.isEmpty())
+            menu.addRemoval(ContextMenus::removeFromSceneText(parts.size()),
+                            [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
         ContextMenus::rig(menu, m_doc, groups, fixtures, place);
         // Focus this look (docs/design/FOCUS_REFINE_DESIGN.md 6B): this row from the stage.
         if (parts.size() == 1 && m_mode == Stack)
@@ -2289,9 +2290,9 @@ void ProgrammingOutline::fillContextMenu(QMenu *out, QTreeWidgetItem *clicked)
         menu.add(ContextMenu::Place, tr("Move Up"), [this, at]() { shiftLook(at, -1); });
         menu.add(ContextMenu::Place, tr("Move Down"), [this, at]() { shiftLook(at, +1); });
     }
-    if (!parts.isEmpty())
-        menu.add(ContextMenu::Place, ContextMenus::removeFromSceneText(parts.size()),
-                 [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
+    if (!parts.isEmpty() && at.kind != FixtureRow && at.kind != GroupRow)
+        menu.addRemoval(ContextMenus::removeFromSceneText(parts.size()),
+                        [this, parts]() { removeRows(parts); }, QStringLiteral("outlineRemoveFromScene"));
     if (at.kind == PaletteRow && m_doc != nullptr)
     {
         // Every one selected, the one clicked first; read only: to look at.

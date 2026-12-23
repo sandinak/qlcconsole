@@ -64,6 +64,7 @@
 #include "virtualconsole/vcframe.h"
 #include "contextmenus_test.h"
 #include "contextmenus.h"
+#include "menusections.h"
 #include "programmercontroller.h"
 #include "controllearndialog.h"
 #include "createfixturegroup.h"
@@ -85,9 +86,9 @@
 /* The canon's own items, by object name: the ones a kind must show the same
    way in every place (ContextMenus::rig). */
 static const QStringList kCanonItems = {
-    "ctxEditHeadLayout", "ctxFixtureProperties", "ctxLocate", "whyOnAction", "ctxPatch",
-    "ledLayoutAction", "ctxGoboWheels", "outputRulesAction", "ctxSplitByHeadType", "ctxLayOutFromStage", "selectionMenu", "selectAllSimilar",
-    "ctxCreateGroupFromSelection", "ctxMoveToFolder", "ctxRename", "ctxDeleteGroup"
+    "ctxFixtureProperties", "ctxGroupItself", "ctxFixtures", "ctxGroup", "useInCueMenu", "ctxLocate",
+    "whyOnAction", "ctxPatch", "outputRulesAction", "ctxParkHere", "ctxUnpark", "ctxSelect", "ctxRename",
+    "ctxDissolveStageGroup", "ctxDeleteGroup"
 };
 
 static QString nameOf(const QAction *a)
@@ -134,16 +135,18 @@ static int realItems(const QMenu *m)
     return n;
 }
 
-static const int kMaxTopLevel = 14;
+static const int kMaxTopLevel = 16;
 
 /* A picker lists the show's own things (folders, layers, uses, circuits):
    its length is the show's, and a one-choice picker keeps its place so the
    menu does not change shape. */
 static bool isPicker(const QMenu *m)
 {
-    static const QStringList names = { "ctxMoveToFolder", "ctxUsedBy", "selectionMenu" };
+    static const QStringList names = { "ctxMoveToFolder", "ctxUsedBy", "useInCueMenu", "useInCueRecent",
+                                       "ctxSelect", "ctxAddToFixtureGroup", "plotAddToStageGroup", "ctxGroupFolder",
+                                       "ctxRemoveFromFixtureGroup" };
     static const QStringList texts_ = { "Add Child Layer", "Deck", "Truss", "Boom", "Tower", "Set to", "Set in This Cue", "Add to Circuit", "Move to Layer",
-                                        "Add to Group", "Used By", "Move to Folder", "Remove from Layer" };
+                                        "Used By", "Move to Folder", "Remove from Layer" };
     for (const QString &t : texts_)
         if (m->title().startsWith(t))
             return true;
@@ -165,6 +168,13 @@ static QStringList lawProblems(const QMenu *menu, int ceiling, const QString &pa
                            .arg(acts.at(i)->text(), acts.at(lastDelete)->text());
     if (path.isEmpty() && realItems(menu) > ceiling)
         out << QStringLiteral("%1 top-level items (at most %2): group by area").arg(realItems(menu)).arg(ceiling);
+    QSet<QString> said;
+    for (QAction *a : acts)
+    {
+        if (path.isEmpty() && !a->isSeparator() && said.contains(a->text()))
+            out << QStringLiteral("\"%1\" is there twice").arg(a->text());
+        said << a->text();
+    }
     for (QAction *a : acts)
         if (a->menu() != nullptr)
         {
@@ -195,7 +205,7 @@ static void recordMenu(const QMenu *menu, const char *where)
 
 /* A menu a widget opens with exec(): read when it pops up, then closed */
 static QStringList popupCheck(const std::function<void()> &open, QStringList *canon = nullptr,
-                              QStringList *kind = nullptr)
+                              QStringList *kind = nullptr, const std::function<void(QMenu *)> &look = {})
 {
     QStringList problems;
     bool seen = false;
@@ -215,6 +225,8 @@ static QStringList popupCheck(const std::function<void()> &open, QStringList *ca
             *canon = canonItems(m);
         if (kind != nullptr)
             *kind = ContextMenu::kindBlock(m);
+        if (look)
+            look(m);
         m->close();
     });
     poll.start();
@@ -400,6 +412,337 @@ static void selectOnly(QTreeWidget *tree, QTreeWidgetItem *row)
     tree->scrollToItem(row);
 }
 
+/* ---- The same selection, the same menu ----
+
+   The owner's rule (2026-12-23): the same selection offers the same things
+   in the same manner in every tab; a tab may add its own on top and at the
+   bottom. This compares the whole of the shared part -- the submenus, the
+   words and what is greyed -- between the places, and stops a new item that
+   is added in one of them. */
+
+/** The shared part of @p menu, one line an item, submenus indented. */
+static void sharedTree(const QMenu *menu, QStringList *out, const QString &indent = QString())
+{
+    for (QAction *a : menu->actions())
+    {
+        if (a->isSeparator())
+            continue;
+        if (indent.isEmpty())
+        {
+            const QVariant sec = a->property(ContextMenu::sectionProperty());
+            if (!sec.isValid() || sec.toInt() < ContextMenu::Open || a->property(ContextMenu::placeOwnProperty()).toBool())
+                continue;                       // the place's own
+        }
+        const QString name = nameOf(a);
+        // Only where there is a plot order, or a tree of Stage Groups.
+        if (name == QLatin1String("ctxNumber") || name == QLatin1String("layersNewSubFolder"))
+            continue;
+        QString text = a->text();
+        if (name == QLatin1String("ctxRename"))
+            text.remove(QChar(0x2026));         // edited in its row, or in a window
+        *out << indent + text + (a->isEnabled() ? QString() : QStringLiteral("  (off: %1)").arg(a->toolTip()));
+        if (a->menu() != nullptr)
+            sharedTree(a->menu(), out, indent + QStringLiteral("    "));
+    }
+}
+
+void ContextMenus_Test::theSameSelectionHasTheSameMenuEverywhere_data()
+{
+    QTest::addColumn<QList<int> >("lights");        // places in the rig below
+    QTest::addColumn<QStringList>("groups");        // F fixture group, S stage group
+    QTest::addColumn<QStringList>("top");           // the shared items, in order
+
+    auto light = [](const QString &props, const QString &them, const QString &patch, bool why) {
+        QStringList t = { props, them, "Group", "Use in Cue", "Locate" };
+        if (why)
+            t << "Why is this on?";
+        t << patch << "Output Rules…" << "Park Here" << "Select" << "Rename";
+        return t;
+    };
+    auto group = [](const QString &itself, const QString &them, const QString &last) {
+        return QStringList({ itself, them, "Use in Cue", "Locate", "Output Rules…", "Park Here", "Select", "Rename",
+                             last });
+    };
+    QTest::newRow("one light") << QList<int>({ 0 }) << QStringList()
+                               << light("Fixture Properties…", "Fixture", "Patch…", true);
+    QTest::newRow("two of a type") << QList<int>({ 0, 1 }) << QStringList()
+                                   << light("Properties of 2 Fixtures…", "2 Fixtures", "Patch 2 Fixtures…", false);
+    QTest::newRow("two types") << QList<int>({ 0, 1, 4 }) << QStringList()
+                               << light("Properties of 3 Fixtures…", "3 Fixtures", "Patch 3 Fixtures…", false);
+    QTest::newRow("a fixture group") << QList<int>() << QStringList({ "F:Front" })
+                                     << group("Fixture Group “Front”", "Its 3 Fixtures", "Delete Fixture Group…");
+    QTest::newRow("a stage group") << QList<int>() << QStringList({ "S:Band" })
+                                   << group("Stage Group “Band”", "Its 2 Fixtures", "Dissolve Stage Group");
+    QTest::newRow("two fixture groups") << QList<int>() << QStringList({ "F:Front", "F:Back" })
+                                        << group("2 Groups", "Their 6 Fixtures", "Delete 2 Fixture Groups…");
+    QTest::newRow("two stage groups") << QList<int>() << QStringList({ "S:Band", "S:Wings" })
+                                      << group("2 Groups", "Their 4 Fixtures", "Dissolve 2 Stage Groups");
+    QTest::newRow("both kinds of group") << QList<int>() << QStringList({ "F:Front", "S:Wings" })
+        << (group("2 Groups", "Their 5 Fixtures", "Dissolve Stage Group") << "Delete Fixture Group…");
+    QTest::newRow("a group and a light") << QList<int>({ 4 }) << QStringList({ "F:Front" })
+        << QStringList({ "4 Fixtures", "Group", "Use in Cue", "Locate", "Output Rules…", "Park Here", "Select",
+                         "Rename" });
+}
+
+void ContextMenus_Test::theSameSelectionHasTheSameMenuEverywhere()
+{
+    QFETCH(QList<int>, lights);
+    QFETCH(QStringList, groups);
+    QFETCH(QStringList, top);
+
+    /* Front is lights 0-2, Back 3-5; 4 and 5 become another type. 6-9 are in
+       no fixture group: Band and Wings stand them on the plot, two each. */
+    m_doc->setMode(Doc::Design);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Bar");
+    def->setType(QLCFixtureDef::ColorChanger);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Dimmer");
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("Std");
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    for (int i : { 4, 5 })
+        m_doc->fixture(m_fixtures.at(i))->setFixtureDefinition(def, mode);
+    MonitorProperties *props = m_doc->monitorProperties();
+    for (int i = 6; i < 10; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QString("Dim %1").arg(i + 1));
+        f->setUniverse(0);
+        f->setAddress(quint32(20 + i));
+        f->setChannels(1);
+        QVERIFY(m_doc->addFixture(f));
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(1000.0f * i, 4000, 0));
+        m_fixtures << f->id();
+    }
+    QHash<QString, quint32> ids { { "F:Front", m_groupA }, { "F:Back", m_groupB } };
+    ids["S:Band"] = 901;
+    ids["S:Wings"] = 902;
+    props->createGroup(901, "Band", MonitorProperties::defaultLayerId);
+    props->createGroup(902, "Wings", MonitorProperties::defaultLayerId);
+    for (int i : { 6, 7 })
+        props->setFixtureGroup(m_fixtures.at(i), ids["S:Band"]);
+    for (int i : { 8, 9 })
+        props->setFixtureGroup(m_fixtures.at(i), ids["S:Wings"]);
+    // Something for Use in Cue ▸ to offer.
+    ShowTreeController *st = m_doc->showTree();
+    st->addCue(st->addCueList(st->addProduction("P"), "L"), -1, "One");
+
+    QList<quint32> fids, fgs, sgs;
+    for (int i : lights)
+        fids << m_fixtures.at(i);
+    for (const QString &g : groups)
+        (g.startsWith('F') ? fgs : sgs) << ids.value(g);
+
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    QList<QPair<QString, QStringList> > seen;       // place, the shared part
+    auto note = [&seen](const QString &place, QMenu *menu) {
+        QStringList tree;
+        sharedTree(menu, &tree);
+        seen << qMakePair(place, tree);
+    };
+    /* The rows of @p tree that stand for the selection, all selected. */
+    auto pick = [&](QTreeWidget *tree, const std::function<bool(QTreeWidgetItem *, const QString &, quint32)> &is) {
+        QList<QTreeWidgetItem *> rows;
+        auto find = [&](const QString &kind, quint32 id) {
+            rows << findRow(tree, [&](QTreeWidgetItem *it) { return is(it, kind, id); });
+        };
+        for (quint32 g : std::as_const(fgs)) find("F", g);
+        for (quint32 g : std::as_const(sgs)) find("S", g);
+        for (quint32 f : std::as_const(fids)) find("L", f);
+        if (rows.contains(nullptr))
+            return (QTreeWidgetItem *) nullptr;
+        selectOnly(tree, rows.first());
+        for (QTreeWidgetItem *r : std::as_const(rows))
+            r->setSelected(true);
+        return rows.first();
+    };
+
+    // The Fixtures tab and Build have no rows for Stage Groups.
+    if (sgs.isEmpty())
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(900, 600);
+        mgr.show();
+        QTreeWidgetItem *row = pick(mgr.m_fixtures_tree, [](QTreeWidgetItem *it, const QString &kind, quint32 id) {
+            if (kind == "F")
+                return it->data(0, PROP_GROUP).isValid() && it->data(0, PROP_GROUP).toUInt() == id;
+            return it->data(0, PROP_ID).isValid() && it->data(0, PROP_ID).toUInt() == id
+                   && !it->data(0, PROP_GROUP).isValid() && !it->data(0, PROP_HEAD).isValid();
+        });
+        QVERIFY(row != nullptr);
+        const QStringList problems = popupCheck([&]() {
+            mgr.slotContextMenuRequested(mgr.m_fixtures_tree->visualItemRect(row).center());
+        }, nullptr, nullptr, [&](QMenu *m) { note("Fixtures", m); });
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join("; ")));
+
+        FixtureGroupSource src(m_doc);
+        src.reload();
+        row = pick(&src, [](QTreeWidgetItem *it, const QString &kind, quint32 id) {
+            return it->data(0, FixtureGroupSource::KindRole).toInt()
+                       == (kind == "F" ? FixtureGroupSource::GroupNode : FixtureGroupSource::FixtureNode)
+                   && it->data(0, FixtureGroupSource::IdRole).toUInt() == id;
+        });
+        QVERIFY(row != nullptr);
+        QMenu menu;
+        src.fillContextMenu(&menu, row);
+        VERIFY_CANON(&menu);
+        note("Build, Groups & fixtures", &menu);
+    }
+    // Plot Layers.
+    {
+        MonitorLayersPanel *panel = mon.m_layersPanel;
+        panel->reload();
+        QTreeWidgetItem *row = pick(panel->m_tree, [](QTreeWidgetItem *it, const QString &kind, quint32 id) {
+            const int type = it->data(0, Qt::UserRole).toInt();
+            if (it->data(0, Qt::UserRole + 1).toUInt() != id)
+                return false;
+            if (kind == "L")
+                return type == MonitorLayersPanel::NodeItem && it->data(0, Qt::UserRole + 2).toString() == "fixture";
+            return type == (kind == "F" ? MonitorLayersPanel::NodeFixtureGroup : MonitorLayersPanel::NodeGroup);
+        });
+        QVERIFY(row != nullptr);
+        QMenu menu;
+        panel->buildContextMenu(&menu, row);
+        VERIFY_CANON(&menu);
+        note("Lighting Studio, Plot Layers", &menu);
+    }
+    // The plot itself: lights.
+    if (groups.isEmpty())
+    {
+        MonitorGraphicsView::MenuPlace place;
+        for (quint32 f : std::as_const(fids))
+            place.selection << qMakePair(QStringLiteral("fixture"), f);
+        QMenu menu;
+        mon.plotView()->buildItemMenu(&menu, QStringLiteral("fixture"), fids.first(), place);
+        VERIFY_CANON(&menu);
+        note("Lighting Studio, the plot", &menu);
+    }
+    // The Show Tree's Library.
+    {
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(1200, 800);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTreeWidgetItem *row = pick(view.library(), [](QTreeWidgetItem *it, const QString &kind, quint32 id) {
+            return it->data(0, ShowTreeView::KindRole).toInt()
+                       == (kind == "F" ? ShowTreeView::LibGroup : kind == "S" ? ShowTreeView::LibStage
+                                                                              : ShowTreeView::LibFixture)
+                   && it->data(0, ShowTreeView::IdRole).toUInt() == id;
+        });
+        // It lists on their own only the lights that are in no group.
+        QVERIFY(row != nullptr || !fids.isEmpty());
+        if (row != nullptr)
+        {
+            QMenu menu;
+            view.fillLibraryMenu(&menu, row);
+            VERIFY_CANON(&menu);
+            note("Show Tree, Library", &menu);
+        }
+    }
+
+    QVERIFY(seen.size() >= 2);
+    if (qEnvironmentVariableIsSet("CONTEXTMENUS_DUMP"))
+        qWarning().noquote() << QTest::currentDataTag() << "\n" + seen.first().second.join("\n");
+    QStringList shape;
+    for (const QString &line : seen.first().second)
+        if (!line.startsWith(' '))
+            shape << line.section(QStringLiteral("  (off:"), 0, 0);
+    QCOMPARE(shape, top);
+    // Plain dimmers are one type, though each has a definition of its own.
+    if (groups.isEmpty())
+    {
+        const QString what = lights.size() < 3 ? "    Dimmer, 1 channel" : "    2 types: 2 Dimmer, 1 Bar";
+        QVERIFY2(!seen.first().second.filter(what + "  (off:").isEmpty(), qPrintable(seen.first().second.join("\n")));
+    }
+    for (int i = 1; i < seen.size(); ++i)
+    {
+        const QStringList &a = seen.first().second, &b = seen.at(i).second;
+        QStringList differs;
+        for (const QString &l : a)
+            if (!b.contains(l))
+                differs << QStringLiteral("only in %1: %2").arg(seen.first().first, l);
+        for (const QString &l : b)
+            if (!a.contains(l))
+                differs << QStringLiteral("only in %1: %2").arg(seen.at(i).first, l);
+        if (differs.isEmpty() && a != b)
+            differs << QStringLiteral("another order in %1").arg(seen.at(i).first);
+        QVERIFY2(differs.isEmpty(), qPrintable(differs.join("\n")));
+    }
+}
+
+/* What takes something away is in the menu's last part, whatever added it,
+   and written in red; with Colour Menu Sections on, the shared part stands
+   on a dim shade of the selection's own colour and the removals on a dim
+   red. Read off the drawn menu. */
+void ContextMenus_Test::removalsAreAtTheBottomInRed()
+{
+    QMenu menu;
+    {
+        ContextMenu cm(&menu);
+        cm.addRemoval("Remove from Scene");     // the place's own, added first
+        cm.add(ContextMenu::Place, "Pin");
+        cm.add(ContextMenu::Open, "Edit Thing…");
+        cm.add(ContextMenu::Remove, "Delete Thing…");
+    }
+    QCOMPARE(texts(&menu), QString("Pin | --- | Edit Thing… | --- | Remove from Scene | Delete Thing…"));
+    QCOMPARE(ContextMenu::kindBlock(&menu).size(), 2);      // the place's removal is not the kind's
+    QCOMPARE(ContextMenu::contextItems(&menu), QStringList({ "Pin", "Remove from Scene" }));
+
+    const bool was = MenuSections::coloured();
+    auto back = qScopeGuard([was]() { MenuSections::setColoured(was); });
+    auto item = [&menu](const char *text) -> QAction * {
+        for (QAction *a : menu.actions())
+            if (a->text() == QString::fromUtf8(text))
+                return a;
+        return nullptr;
+    };
+    /* Of an item's row: its page, and how red its ink gets. */
+    struct Row { QColor page; int red = 0; };
+    auto read = [&](const char *text) {
+        menu.ensurePolished();
+        menu.adjustSize();
+        const QPixmap pm = menu.grab();
+        const QImage img = pm.toImage();
+        const qreal dpr = pm.devicePixelRatio();
+        const QRect r = menu.actionGeometry(item(text));
+        Row out;
+        out.page = img.pixelColor(qRound((r.right() - 6) * dpr), qRound(r.center().y() * dpr));
+        for (int y = r.top(); y <= r.bottom(); ++y)
+            for (int x = r.left(); x < r.right(); ++x)
+            {
+                const QColor c = img.pixelColor(qRound(x * dpr), qRound(y * dpr));
+                out.red = qMax(out.red, c.red() - qMax(c.green(), c.blue()));
+            }
+        return out;
+    };
+
+    MenuSections::setColoured(false);
+    QVERIFY(read("Delete Thing…").red > 60);
+    QVERIFY(read("Remove from Scene").red > 60);
+    QVERIFY(read("Edit Thing…").red < 40);
+    QCOMPARE(read("Edit Thing…").page, read("Pin").page);
+
+    MenuSections::setColoured(true);
+    const QPalette pal = menu.palette();
+    auto alike = [](const QColor &a, const QColor &b) {
+        return qAbs(a.red() - b.red()) < 6 && qAbs(a.green() - b.green()) < 6 && qAbs(a.blue() - b.blue()) < 6;
+    };
+    QVERIFY(alike(read("Edit Thing…").page, MenuSections::background(MenuSections::Shared, pal)));
+    QVERIFY(alike(read("Pin").page, MenuSections::background(MenuSections::Own, pal)));
+    QVERIFY(alike(read("Delete Thing…").page, MenuSections::background(MenuSections::Removal, pal)));
+    // The shared part follows the selection's colour, whatever the theme's is.
+    QPalette green = pal;
+    green.setColor(QPalette::Highlight, QColor(0, 160, 60));
+    const QColor g = MenuSections::background(MenuSections::Shared, green);
+    QVERIFY(g.green() > g.red() && g.green() > g.blue());
+}
+
 void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
 {
     QWidget host;
@@ -408,9 +751,8 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
 
     /* The canon's order for one fixture group. Each place leaves out only
        what it says it does (and why): */
-    const QStringList canon = { "ctxEditHeadLayout", "ctxLocate", "whyOnAction", "outputRulesAction",
-                                "ctxLayOutFromStage", "selectionMenu", "selectAllSimilar", "ctxMoveToFolder",
-                                "ctxRename", "ctxDeleteGroup" };
+    const QStringList canon = { "ctxGroupItself", "ctxFixtures", "useInCueMenu", "ctxLocate", "outputRulesAction",
+                                "ctxParkHere", "ctxSelect", "ctxRename", "ctxDeleteGroup" };
     auto without = [&canon](const QStringList &omit) {
         QStringList out = canon;
         for (const QString &o : omit)
@@ -472,8 +814,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QCOMPARE(items, canon);
     }
 
-    // Plot Layers: the Plot's folders are its own, so no Move to Folder;
-    // Select All Similar when there are others alike.
+    // Plot Layers.
     {
         MonitorLayersPanel *panel = mon.m_layersPanel;
         QVERIFY(panel != nullptr);
@@ -487,7 +828,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QMenu menu;
         panel->buildContextMenu(&menu, row);
         VERIFY_CANON(&menu);
-        QCOMPARE(canonItems(&menu), without({ "ctxMoveToFolder" }));
+        QCOMPARE(canonItems(&menu), canon);
     }
 
     // Build ▸ Scenes: a group row is the group in that scene -- taken out
@@ -511,9 +852,8 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QMenu menu;
         outline.fillContextMenu(&menu, row);
         VERIFY_CANON(&menu);
-        QCOMPARE(canonItems(&menu), without({ "selectAllSimilar", "ctxMoveToFolder", "ctxDeleteGroup" }));
-        QVERIFY(menu.findChild<QAction *>("outlineRemoveFromScene") != nullptr);
-        QCOMPARE(menu.actions().first()->objectName(), QString("outlineRemoveFromScene"));
+        QCOMPARE(canonItems(&menu), without({ "ctxDeleteGroup" }));
+        QCOMPARE(menu.actions().last()->objectName(), QString("outlineRemoveFromScene"));
     }
 }
 
@@ -758,17 +1098,9 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
     QWidget host;
     Monitor mon(&host, m_doc);
     const quint32 fid = m_fixtures.first();
-    /* New Fixture Group from Selection… is inside Selection ▸ (Q201),
-       where the place offers it. */
-    const QStringList canon = { "ctxFixtureProperties", "ctxLocate", "whyOnAction", "ctxPatch",
-                                "outputRulesAction", "selectionMenu", "selectAllSimilar",
+    const QStringList canon = { "ctxFixtureProperties", "ctxFixtures", "ctxGroup", "useInCueMenu", "ctxLocate",
+                                "whyOnAction", "ctxPatch", "outputRulesAction", "ctxParkHere", "ctxSelect",
                                 "ctxRename" };
-    auto without = [&canon](const QStringList &omit) {
-        QStringList out = canon;
-        for (const QString &o : omit)
-            out.removeAll(o);
-        return out;
-    };
 
     // Build ▸ Groups & fixtures.
     {
@@ -784,9 +1116,9 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
         src.fillContextMenu(&menu, row);
         VERIFY_CANON(&menu);
         QCOMPARE(canonItems(&menu), canon);
-        QMenu *sel = menu.findChild<QMenu *>("selectionMenu");
-        QVERIFY(sel != nullptr);
-        QVERIFY(sel->actions().contains(menu.findChild<QAction *>("ctxCreateGroupFromSelection")));
+        QMenu *group = menu.findChild<QMenu *>("ctxGroup");
+        QVERIFY(group != nullptr);
+        QVERIFY(group->actions().contains(menu.findChild<QAction *>("ctxCreateGroupFromSelection")));
     }
 
     // The Fixtures tab: its own Patch (it also places staged fixtures) has
@@ -809,8 +1141,7 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
         QCOMPARE(items, canon);
     }
 
-    // The Library: no Select All Similar for a fixture there, and Make Set…
-    // is its grouping.
+    // The Library.
     {
         ShowTreeView view(nullptr, m_doc);
         view.resize(1200, 800);
@@ -827,7 +1158,7 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
             QMenu menu;
             view.fillLibraryMenu(&menu, row);
             VERIFY_CANON(&menu);
-            QCOMPARE(canonItems(&menu), without({ "selectAllSimilar" }));
+            QCOMPARE(canonItems(&menu), canon);
         }
     }
 
@@ -851,7 +1182,7 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
         QMenu menu;
         outline.fillContextMenu(&menu, row);
         VERIFY_CANON(&menu);
-        QCOMPARE(canonItems(&menu), without({ "selectAllSimilar" }));
+        QCOMPARE(canonItems(&menu), canon);
     }
 }
 
@@ -899,15 +1230,17 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
         QCOMPARE(renamed, m_groupA);
     }
 
-    // Two groups: one New Fixture Group from them, Delete both (asked),
-    // and no Edit Head Layout or Rename for two.
+    // Two groups: one New Fixture Group from them, Delete both (asked), no
+    // Edit Head Layout for two, and Rename greyed with the reason.
     {
         QMenu menu;
         ContextMenu cm(&menu);
         ContextMenus::fixtureGroup(cm, m_doc, { m_groupA, m_groupB }, place);
         cm.finish();
         QVERIFY(menu.findChild<QAction *>("ctxEditHeadLayout") == nullptr);
-        QVERIFY(menu.findChild<QAction *>("ctxRename") == nullptr);
+        QAction *rename = menu.findChild<QAction *>("ctxRename");
+        QVERIFY(rename != nullptr && !rename->isEnabled());
+        QCOMPARE(rename->toolTip(), QString("Select one group"));
         QVERIFY(menu.findChild<QAction *>("ctxCreateGroupFromSelection") != nullptr);
         QAction *del = menu.findChild<QAction *>("ctxDeleteGroup");
         QVERIFY(del != nullptr);
@@ -923,8 +1256,8 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
             QVERIFY(m_doc->fixture(fid) != nullptr);    // the fixtures stay
     }
 
-    // Not editable here (Operate, a locked plot): nothing that changes the
-    // show, only what finds and asks.
+    // A view that only looks (Rig Overview): nothing that changes the show,
+    // only what finds and asks.
     {
         Fixture *f = m_doc->fixture(m_fixtures.first());
         QVERIFY(f != nullptr);
@@ -935,8 +1268,8 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
         ContextMenus::fixture(cm, m_doc, { f->id() }, locked);
         cm.finish();
         QVERIFY(menu.findChild<QAction *>("ctxCreateGroupFromSelection") == nullptr);
-        QAction *patch = menu.findChild<QAction *>("ctxPatch");
-        QVERIFY(patch != nullptr && !patch->isEnabled());
+        QVERIFY(menu.findChild<QAction *>("ctxPatch") == nullptr);
+        QCOMPARE(ContextMenu::kindBlock(&menu), QStringList({ "whyOnAction", "ctxSelect" }));
         VERIFY_CANON(&menu);
     }
 }
@@ -1968,20 +2301,14 @@ void ContextMenus_Test::theRigViewFollowsTheCanon()
     QMenu menu;
     gv->buildItemMenu(&menu, QStringLiteral("fixture"), fid, place);
     VERIFY_CANON(&menu);
-    QCOMPARE(canonItems(&menu), QStringList({ "ctxFixtureProperties", "ctxLocate", "whyOnAction", "ctxPatch",
-                                              "outputRulesAction", "selectionMenu",
-                                              "selectAllSimilar",
-                                              "ctxRename" }));
-    QVERIFY(ContextMenu::contextItems(&menu).contains("Remove from View"));
-    // Park Here (board Q351), in its Selection ▸; Unpark once parked.
+    QCOMPARE(canonItems(&menu), QStringList({ "ctxFixtureProperties", "ctxFixtures", "ctxGroup", "useInCueMenu",
+                                              "ctxLocate", "whyOnAction", "ctxPatch", "outputRulesAction",
+                                              "ctxParkHere", "ctxSelect", "ctxRename" }));
+    QCOMPARE(menu.actions().last()->text(), QString("Remove from Plot"));
+    // Park Here (board Q351); Unpark once parked.
     {
-        QMenu *sel = menu.findChild<QMenu *>(QStringLiteral("selectionMenu"));
-        QVERIFY(sel != nullptr);
-        QAction *park = nullptr;
-        for (QAction *a : sel->actions())
-            if (a->objectName() == QLatin1String("ctxParkHere"))
-                park = a;
-        QVERIFY2(park != nullptr, "Selection ▸ Park Here");
+        QAction *park = menu.findChild<QAction *>(QStringLiteral("ctxParkHere"));
+        QVERIFY(park != nullptr);
         park->trigger();
         QVERIFY(m_doc->programmer()->isFixtureParked(fid));
         QMenu again;
@@ -2040,7 +2367,7 @@ void ContextMenus_Test::testFixtureNeverDoesNothing()
                 return;
             poll.stop();
             all = texts(m);
-            for (QAction *a : m->actions())
+            for (QAction *a : m->findChild<QMenu *>("fixtureTestMenu")->actions())
                 if (a->text() == QStringLiteral("Test Fixture…"))
                 {
                     found = true;

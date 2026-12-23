@@ -10046,16 +10046,25 @@ QList<quint32> ShowTreeView::selectedLibraryGroups() const
 
 int ShowTreeView::selectLibraryGroups(const QList<quint32> &groupIds)
 {
+    QList<QPair<int, quint32> > rows;
+    for (quint32 id : groupIds)
+        rows << qMakePair(int(LibGroup), id);
+    return selectLibraryRows(rows);
+}
+
+int ShowTreeView::selectLibraryRows(const QList<QPair<int, quint32> > &rows)
+{
     QTreeWidgetItem *first = nullptr;
-    QSet<quint32> found;
+    QSet<QPair<int, quint32> > found;
     m_library->clearSelection();
     for (QTreeWidgetItemIterator it(m_library); *it; ++it)
     {
         QTreeWidgetItem *row = *it;
-        if (row->data(0, KindRole).toInt() != LibGroup || !groupIds.contains(row->data(0, IdRole).toUInt()))
+        const QPair<int, quint32> key(row->data(0, KindRole).toInt(), row->data(0, IdRole).toUInt());
+        if (!rows.contains(key))
             continue;
         row->setSelected(true);
-        found.insert(row->data(0, IdRole).toUInt());
+        found.insert(key);
         for (QTreeWidgetItem *p = row->parent(); p != nullptr; p = p->parent())
             p->setExpanded(true);
         if (first == nullptr)
@@ -10067,19 +10076,6 @@ int ShowTreeView::selectLibraryGroups(const QList<quint32> &groupIds)
         m_library->scrollToItem(first);
     }
     return int(found.count());
-}
-
-int ShowTreeView::selectSimilarLibraryGroups()
-{
-    const QList<quint32> like = selectedLibraryGroups();
-    if (like.isEmpty())
-        return 0;
-    const int n = selectLibraryGroups(FixtureManager::similarGroups(m_doc, like));
-    // What to do with them: a fixture group of them, offered next.
-    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
-                                .arg(n)
-                          : tr("No other group like it (same folder, same fixtures, as many heads)"));
-    return n;
 }
 
 int ShowTreeView::moveLibraryGroupsToFolder(const QString &path)
@@ -14365,12 +14361,19 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     {
         // P4: put it in, who uses it, rename, delete.
         const QString name = m_st->reusableName(id);
-        menu.add(ContextMenu::Place, tr("Use in the Selected Cue"), [this, id]() {
+        // Every one selected, the one clicked first; what needs one is off on more.
+        QList<quint32> all { id };
+        if (item->isSelected())
+            for (QTreeWidgetItem *sel : m_library->selectedItems())
+                if (sel->data(0, KindRole).toInt() == LibReusable && !all.contains(sel->data(0, IdRole).toUInt()))
+                    all << sel->data(0, IdRole).toUInt();
+        const QString several = all.size() > 1 ? tr("Select one to do this") : QString();
+        menu.add(ContextMenu::Place, tr("Use in the Selected Cue"), [this, all]() {
             const quint32 cue = currentCueId();
             if (cue == invalidId())
                 m_hint->setText(tr("Select a cue in the tree first"));
             else
-                dropReusables(cue, { id });
+                dropReusables(cue, all);
         });
         QMenu *usedBy = menu.addMenu(ContextMenu::Kind, ContextMenus::usedByText(), QStringLiteral("ctxUsedBy"));
         const QList<ShowTreeController::ReusableUse> uses = m_st->reusableUses(id);
@@ -14389,24 +14392,35 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         if (m_st->reusableCue(id) != nullptr)
         {
             // Q215: Copy and Paste both make a copy in the library.
-            menu.add(ContextMenu::Edit, tr("Copy"), [this, id]() {
+            QAction *copyRc = menu.add(ContextMenu::Edit, tr("Copy"), [this, id]() {
                 m_libraryClip = id;
                 m_hint->setText(tr("Copied reusable cue “%1”: ⌘V pastes a copy in the library").arg(m_st->reusableName(id)));
-            }, QStringLiteral("stCopyReusable"))->setShortcut(QKeySequence::Copy);
+            }, QStringLiteral("stCopyReusable"));
+            copyRc->setShortcut(QKeySequence::Copy);
+            FocusMenu::setAvailable(copyRc, several, QString());
             QAction *pasteRc = menu.add(ContextMenu::Edit, tr("Paste"), [this]() { pasteReusableCue(); },
                                         QStringLiteral("stPasteReusable"));
             pasteRc->setShortcut(QKeySequence::Paste);
             pasteRc->setEnabled(m_st->reusableCue(m_libraryClip) != nullptr);
-            menu.add(ContextMenu::Edit, tr("Duplicate"), [this, id]() { duplicateReusableCueRow(id); },
+            menu.add(ContextMenu::Edit, all.size() > 1 ? tr("Duplicate %1").arg(all.size()) : tr("Duplicate"),
+                     [this, all]() {
+                for (quint32 r : all)
+                    duplicateReusableCueRow(r);
+            },
                      QStringLiteral("stDuplicateReusable"))->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         }
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name]() {
+        QAction *renameRc = menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"), QLineEdit::Normal, name, &ok);
             if (ok)
                 m_st->renameReusable(id, n);
         });
-        menu.add(ContextMenu::Remove, tr("Delete…"), [this, id]() { deleteReusable(id); });
+        FocusMenu::setAvailable(renameRc, several, QString());
+        menu.add(ContextMenu::Remove, all.size() > 1 ? tr("Delete %1…").arg(all.size()) : tr("Delete…"), [this, all]() {
+            for (quint32 r : all)
+                if (!deleteReusable(r))
+                    break;                  // Cancel stops at that one
+        });
         return;
     }
     if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet
@@ -14427,31 +14441,47 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
 
     // ---- The Library's grouping: a fixture group of what is selected ----
     auto createGroup = [this]() { createGroupFromLibrary(); };
-    // Several picked: on top, not only in Selection \u25b8.
-    const int picked = int(m_library->selectedItems().count());
-    if (kind == LibSet || kind == LibStage || picked > 1)
+    // An old set, or a mix with one, is not a group: this is all it can do.
+    const bool rigRow = kind == LibGroup || kind == LibFixture || kind == LibStage;
+    if (!rigRow && (kind == LibSet || m_library->selectedItems().count() > 1))
         menu.add(ContextMenu::Organise, ContextMenus::createGroupFromSelectionText(), createGroup,
                  QStringLiteral("ctxCreateGroupFromSelection"));
 
-    // ---- A fixture group or fixture: the canon's menu, as everywhere ----
-    if (kind == LibGroup || kind == LibFixture)
+    // ---- A group of either kind, or a fixture: the canon's menu, as everywhere ----
+    if (rigRow)
     {
         ContextMenus::RigPlace place;
         place.parent = this;
-        place.changed = [this]() { reloadLibrary(); };
-        if (kind == LibGroup)
+        QList<QPair<int, quint32> > keep;
+        bool sets = false;
+        for (QTreeWidgetItem *sel : m_library->selectedItems())
         {
-            // The groups like these, selected -- for New Fixture Group, right below.
-            place.selectSimilar = [this]() { selectSimilarLibraryGroups(); };
+            const int k = sel->data(0, KindRole).toInt();
+            const quint32 sid = sel->data(0, IdRole).toUInt();
+            sets = sets || k == LibSet;
+            keep << qMakePair(k, sid);
+            if (k == LibStage && !place.stageGroups.contains(sid))
+                place.stageGroups << sid;
         }
-        place.offerCreateGroup = picked < 2;
-        place.createGroup = createGroup;    // stage groups and old sets selected too
-        if (!selGroups.isEmpty())
-            place.changed = [this, selGroups]() {
-                m_libraryTimer->stop();
-                reloadLibrary();
-                selectLibraryGroups(selGroups);
-            };
+        // The same rows stay picked: the list is built again.
+        place.changed = [this, keep]() {
+            m_libraryTimer->stop();
+            reloadLibrary();
+            selectLibraryRows(keep);
+        };
+        place.selectGroups = [this](const QList<quint32> &ids) {
+            // What to do with them: a fixture group of them, offered next.
+            m_hint->setText(tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
+                                .arg(selectLibraryGroups(ids)));
+        };
+        place.selectFixtures = [this](const QList<quint32> &ids) {
+            QList<QPair<int, quint32> > rows;
+            for (quint32 f : ids)
+                rows << qMakePair(int(LibFixture), f);
+            selectLibraryRows(rows);
+        };
+        if (sets)
+            place.createGroup = createGroup;    // old sets selected too
         ContextMenus::rig(menu, m_doc, selGroups, selFixtures, place);
     }
 

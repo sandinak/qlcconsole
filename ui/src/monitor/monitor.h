@@ -392,6 +392,9 @@ protected:
 public:
     void showFixturePropertiesById(quint32 fxId);
 
+    /** The plot: what is selected on it, and its Stage Groups. */
+    MonitorGraphicsView *plotView() const { return m_graphicsView; }
+
     /** Flash a fixture at full intensity 3x to help find it on the rig -- same
      *  mechanism as the rig editor's own "Locate" button, but callable directly
      *  (e.g. from a right-click), no dialog required. Calling this again on a

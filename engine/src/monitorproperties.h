@@ -1567,13 +1567,14 @@ public:
     bool hasShowTurn(quint32 fid) const { return m_showTurn.contains(fid); }
     int showTurn(quint32 fid) const { return m_showTurn.value(fid); }
 
+    /** Every fixture filed in group @a gid, at any level. */
+    QList<quint32> fixturesUnder(quint32 gid) const;
+
 private:
     QMap<quint32, FixtureRigProps> m_rigProps;
 
     /** Fixture -> the arranged group placing it, and where it is (metres). */
     typedef QMap<quint32, QPair<quint32, QVector3D> > Placed;
-    /** Every fixture filed in @a gid, at any level. */
-    QList<quint32> fixturesUnder(quint32 gid) const;
     Placed placedIn(const QList<quint32> &fids) const;
     /** Those placed by another group now stay where @a before says. */
     void keepPlaces(const Placed &before);

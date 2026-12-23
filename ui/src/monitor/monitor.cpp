@@ -191,6 +191,7 @@
 #include "outputrulekeeper.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -6601,6 +6602,9 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
        structure it is no longer on; a platform clears its riser/deck mount. */
     const QString objectNoun = (kind == 1) ? tr("Tower") : (kind == 2) ? tr("Truss")
                              : (kind == 3) ? tr("Platform") : (kind == 4) ? tr("Boom") : tr("Stand");
+    auto removeText = [objectNoun](int n) {
+        return n > 1 ? tr("Remove %1 from %2").arg(n).arg(objectNoun) : tr("Remove from %1").arg(objectNoun);
+    };
     auto removeFromObject = [this, kind](const QList<quint32> &fids) {
         foreach (quint32 fid, fids)
         {
@@ -6618,60 +6622,59 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         m_doc->setModified();
     };
 
-    // Right-click the tree → add fixtures / a group, or make a group from selection.
+    auto refreshPlot = [this]() {
+        foreach (Fixture *fx, m_doc->fixtures())
+            if (fx) m_graphicsView->updateFixture(fx->id());
+    };
+    // Right-click the tree → add fixtures / a group, or what is selected.
     connect(tree, &QTreeWidget::customContextMenuRequested, tree,
             [this, tree, kind, id, view, rebuildTree, rebuildSource, selectedFids, pushUndo,
-             objectNoun, removeFromObject](const QPoint &pos) {
+             removeText, removeFromObject, refreshPlot](const QPoint &pos) {
+        /* The canon (docs/design/CONTEXT_MENUS.md): adding to this structure
+           on top, then the menu the lights or the group have everywhere
+           (ContextMenus::rig), and off the structure at the bottom. */
         QMenu m;
         QAction *aFix = m.addAction(tr("Add Fixtures…"));
         QAction *aGrp = m.addAction(tr("Add Existing Fixture Group…"));
-        const QList<quint32> selNow = selectedFids();
-        QAction *aNew = nullptr;
-        QAction *aRemove = nullptr;
-        if (!selNow.isEmpty())
-        {
-            m.addSeparator();
-            aRemove = m.addAction(selNow.size() > 1
-                                      ? tr("Remove %1 Fixtures from %2").arg(selNow.size()).arg(objectNoun)
-                                      : tr("Remove from %1").arg(objectNoun));
-        }
-        if (!selNow.isEmpty())
-        {
-            m.addSeparator();
-            aNew = m.addAction(tr("New Fixture Group from Selection…"));
-        }
-        // Rename whatever is under the cursor: a group folder, a fixture, a bar.
+        ContextMenu::fileAsPlace(&m);
         QTreeWidgetItem *hit = tree->itemAt(pos);
-        QAction *aRen = nullptr, *aLay = nullptr;
-        if (hit != nullptr && hit->data(0, Qt::UserRole + 1).toUInt() != 0)
+        const quint32 group = hit != nullptr ? hit->data(0, Qt::UserRole + 1).toUInt() : 0;
+        const bool bar = hit != nullptr && studioRowBarId(hit) != Truss::invalidId();
+        const QList<quint32> selNow = selectedFids();
+        QAction *aRemove = nullptr, *aRen = nullptr;
         {
-            m.addSeparator();
-            aRen = m.addAction(tr("Rename Group"));
-            aLay = m.addAction(tr("Head Layout…"));
-        }
-        else if (hit != nullptr && (hit->flags() & Qt::ItemIsEditable))
-        {
-            m.addSeparator();
-            aRen = m.addAction(studioRowBarId(hit) != Truss::invalidId() ? tr("Rename Bar")
-                                                                        : tr("Rename Fixture"));
+            ContextMenu cm(&m);
+            if (!selNow.isEmpty())
+                aRemove = cm.addRemoval(removeText(selNow.size()));
+            ContextMenus::RigPlace rig;
+            rig.parent = view;
+            rig.editLayout = [this](quint32 gid) { openGroupLayout(gid); };
+            rig.renameInPlace = [tree, hit](quint32) { tree->editItem(hit, 0); };
+            rig.renameFixtureInPlace = rig.renameInPlace;
+            rig.changed = [view, rebuildTree, rebuildSource, refreshPlot]() {
+                view->reload(); rebuildTree(); rebuildSource(); refreshPlot();
+            };
+            if (bar)
+                aRen = cm.add(ContextMenu::Edit, tr("Rename Bar"));
+            else if (group != 0)
+                ContextMenus::rig(cm, m_doc, { group }, QList<quint32>(), rig);
+            else if (!selNow.isEmpty())
+                ContextMenus::rig(cm, m_doc, QList<quint32>(), selNow, rig);
         }
         QAction *chosen = m.exec(tree->viewport()->mapToGlobal(pos));
+        if (chosen == nullptr)
+            return;
         if (chosen == aFix) { pushUndo(); studioAddFixture(kind, id, view); rebuildTree(); rebuildSource(); }
         else if (chosen == aGrp) { pushUndo(); studioAddGroup(kind, id, view); rebuildTree(); rebuildSource(); }
-        else if (aNew && chosen == aNew) { studioCreateGroup(selNow, view); rebuildTree(); rebuildSource(); }
-        else if (aRemove && chosen == aRemove)
+        else if (chosen == aRemove)
         {
             pushUndo();
             removeFromObject(selNow);
             view->reload(); rebuildTree(); rebuildSource();
         }
-        else if (aRen && chosen == aRen) { tree->editItem(hit, 0); }
-        else if (aLay && chosen == aLay) { openGroupLayout(hit->data(0, Qt::UserRole + 1).toUInt()); }
+        else if (chosen == aRen) { tree->editItem(hit, 0); }
     });
-    auto refreshMap = [this]() {
-        foreach (Fixture *fx, m_doc->fixtures())
-            if (fx) m_graphicsView->updateFixture(fx->id());
-    };
+    const auto refreshMap = refreshPlot;
 
     connect(distBtn, &QPushButton::clicked, tree,
             [view, selectedFids, pushUndo, refreshMap]() {
@@ -6744,7 +6747,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     // multi-select workflow), or edit/remove the fixture under the cursor.
     connect(view, &StructureStudioView::canvasContextMenu, body,
             [this, kind, id, view, tree, selectedFids, rebuildTree, rebuildSource, pushUndo, refreshMap,
-             objectNoun, removeFromObject]
+             removeText, removeFromObject]
             (const QPoint &globalPos, quint32 fidUnder) {
         QMenu m;
         /* "i can't add cross bar/truss on T2 .. that option is missing": the
@@ -6816,14 +6819,13 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
             // The ringed fixtures when this one is among them: Remove acts on
             // the same fixtures as the rest of the menu.
             const QList<quint32> menuFids = studioMenuFixtures(view, fidUnder);
-            QAction *aRem  = m.addAction(menuFids.size() > 1
-                                         ? tr("Remove %1 Fixtures from %2").arg(menuFids.size()).arg(objectNoun)
-                                         : tr("Remove from %1").arg(objectNoun));
+            QAction *aRem = nullptr;
             QAction *aBarF = addBarAction();
             QAction *aHangF = addHangerAction();
             ContextMenu::fileAsPlace(&m);
             {
                 ContextMenu cm(&m);
+                aRem = cm.addRemoval(removeText(menuFids.size()));
                 ContextMenus::RigPlace rig;
                 rig.parent = view;
                 rig.properties = [this](const QList<quint32> &ids) {
@@ -6872,14 +6874,10 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
             QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
             groupMenu->setObjectName(QStringLiteral("studioGroupMenu"));
             groupMenu->menuAction()->setObjectName(QStringLiteral("studioGroup"));
-            m_graphicsView->fillGroupMenu(groupMenu, { qMakePair(studioKind, id) });
             // Ctrl+G is the plot's: not offered where it does nothing.
-            for (QAction *a : groupMenu->actions())
-            {
-                if (a->objectName() == QLatin1String("plotNewGroup")
-                    || a->objectName() == QLatin1String("plotNewFixtureGroup"))
-                    a->setShortcut(QKeySequence());
-            }
+            GroupMenu::Pick pick;
+            pick.objects << qMakePair(studioKind, id);
+            GroupMenu::fill(groupMenu, m_doc, pick, GroupMenu::Hooks(), view, m_graphicsView);
         }
         QAction *ch = m.exec(globalPos);
         if (ch == aFix) { pushUndo(); studioAddFixture(kind, id, view); rebuildTree(); rebuildSource(); }

@@ -73,6 +73,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "monitorlayerspanel.h"
 #include "blockingview.h"
 #include "contextmenus.h"
+#include "menusections.h"
 #include "groupedits.h"
 #include "monitorgraphicsview.h"
 #include "hanger.h"
@@ -2732,84 +2733,8 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
             return;
         }
 
-        // A plain folder.
-        if (m_editable)
-        {
-            QAction *edit = menu.addAction(tr("Edit in Studio…"), this, [this, id]() {
-                if (m_view) m_view->openStudioGroupForGroup(id);
-                reload();
-            });
-            edit->setObjectName(QStringLiteral("layersEditInStudio"));
-            edit->setToolTip(tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
-        }
-        menu.addAction(tr("Show on Map"), this, [this, id]() {
-            if (m_view) m_view->selectItemsInGroup(id);
-        });
-        const QList<quint32> folderFixtures = m_view->fixturesInGroup(id);
-        if (!folderFixtures.isEmpty())
-        {
-            QAction *fp = menu.addAction(tr("Show Light Footprints"), this,
-                                         [this, folderFixtures]() {
-                if (m_view)
-                    m_view->setFootprintsShown(folderFixtures,
-                                               !m_view->footprintsShown(folderFixtures));
-            });
-            fp->setCheckable(true);
-            fp->setChecked(m_view->footprintsShown(folderFixtures));
-        }
-        if (m_editable)
-        {
-            // Every plain folder selected (the clicked one if it isn't):
-            // Lock and Dissolve act on all of them, as the plot's menu does.
-            QList<quint32> folders { id };
-            if (item->isSelected())
-                for (QTreeWidgetItem *sel : m_tree->selectedItems())
-                {
-                    const quint32 sid = sel->data(0, NodeIdRole).toUInt();
-                    if (sel->data(0, NodeTypeRole).toInt() == NodeGroup && !folders.contains(sid)
-                        && m_props->group(sid).anchorKind.isEmpty())
-                        folders << sid;
-                }
-            const int n = folders.count();
-            /* Lock, Unlock or -- with only some of it locked -- either: each
-               does what it says to everything in it. */
-            MonitorProperties::GroupLocks locks;
-            for (quint32 f : folders)
-            {
-                const MonitorProperties::GroupLocks one = m_view->groupLocks(f);
-                locks.locked += one.locked;
-                locks.total += one.total;
-            }
-            auto addLock = [this, &menu, folders](const QString &text, bool lock) {
-                QAction *a = menu.addAction(text, this, [this, folders, lock]() {
-                    m_view->withRigUndo([this, folders, lock]() {
-                        for (quint32 f : folders)
-                            m_view->setGroupLocked(f, lock);
-                    });
-                });
-                a->setObjectName(lock ? QStringLiteral("groupLock") : QStringLiteral("groupUnlock"));
-            };
-            if (locks.total > 0 && !locks.all())
-                addLock(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock"), true);
-            if (locks.some())
-                addLock(n > 1 ? tr("Unlock %1 Stage Groups").arg(n) : tr("Unlock"), false);
-            menu.addAction(tr("Rename Stage Group…"),
-                           this, [this, item]() {
-                m_tree->editItem(item, 0);
-            });
-            menu.addAction(n > 1 ? tr("Dissolve %1 Stage Groups").arg(n)
-                                 : tr("Dissolve Stage Group"),
-                           this, [this, folders]() {
-                m_view->withRigUndo([this, folders]() {
-                    for (quint32 f : folders)
-                        m_view->ungroupById(f);
-                });
-            });
-            QAction *sub = menu.addAction(tr("New Stage Group Inside"), this, [this, id]() {
-                addFolder(m_props->group(id).layerId, id);
-            });
-            sub->setObjectName(QStringLiteral("layersNewSubFolder"));
-        }
+        buildStageGroupMenu(out, item, place.selection);
+        return;
     }
 
     if (type == NodeFixtureGroup)
@@ -2827,11 +2752,112 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
         // A folder to file things into, on this layer.
         QAction *folder = menu.addAction(tr("New Stage Group"), this, [this, id]() { addFolder(id, 0); });
         folder->setObjectName(QStringLiteral("layersNewFolder"));
-        if (id != MonitorProperties::defaultLayerId)
-            menu.addAction(tr("Delete Layer"), this, &MonitorLayersPanel::slotRemoveLayer);
     }
 
     m_view->populateOrganiseMenu(&menu, place.selection);
+
+    if (type == NodeLayer && m_editable && id != MonitorProperties::defaultLayerId)
+    {
+        menu.addSeparator();
+        ContextMenu::markTakesAway(menu.addAction(tr("Delete Layer"), this, &MonitorLayersPanel::slotRemoveLayer));
+    }
+    MenuSections::paint(&menu);
+}
+
+/* What the menu of a row of either kind of group is for: every group and
+   light picked, the row itself among them. */
+ContextMenus::RigPlace MonitorLayersPanel::groupRowPlace(QTreeWidgetItem *item, QList<quint32> *groups,
+                                                         QList<quint32> *fixtures)
+{
+    QList<quint32> stages;
+    pickedGroupsAndFixtures(groups, fixtures);
+    for (QTreeWidgetItem *sel : m_tree->selectedItems())
+    {
+        const quint32 sid = sel->data(0, NodeIdRole).toUInt();
+        if (sel->data(0, NodeTypeRole).toInt() == NodeGroup && !stages.contains(sid)
+            && m_props->group(sid).anchorKind.isEmpty())
+            stages << sid;
+    }
+    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    const bool stage = item->data(0, NodeTypeRole).toInt() == NodeGroup;
+    // Right-clicked outside the selection: that row alone.
+    if (!(stage ? stages : *groups).contains(id))
+    {
+        groups->clear();
+        fixtures->clear();
+        stages.clear();
+        (stage ? stages : *groups) << id;
+    }
+
+    ContextMenus::RigPlace place = m_view->rigPlace(*fixtures);
+    place.parent = this;
+    place.editable = m_editable;
+    place.stageGroups = stages;
+    const std::function<void()> redraw = place.changed;
+    place.changed = [this, redraw]() {
+        redraw();
+        reload();
+    };
+    place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
+    place.renameStageInPlace = place.renameInPlace;
+    place.selectGroups = [this](const QList<quint32> &ids) { selectFixtureGroups(ids); };
+    if (stage)
+        place.newStageInside = [this, id]() { addFolder(m_props->group(id).layerId, id); };
+    return place;
+}
+
+/* A Stage Group's row: what only the plot offers on top -- its lock, where
+   it is, its layer -- then the canon's group menu (ContextMenus::rig). */
+void MonitorLayersPanel::buildStageGroupMenu(QMenu *out, QTreeWidgetItem *item,
+                                             const QList<QPair<QString, quint32> > &selection)
+{
+    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    QList<quint32> groups, fixtures;
+    const ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
+    const QList<quint32> folders = place.stageGroups;
+    const int n = int(folders.count());
+
+    ContextMenu menu(out);
+    if (m_editable)
+    {
+        /* Lock, Unlock or -- with only some of it locked -- either: each
+           does what it says to everything in it. */
+        MonitorProperties::GroupLocks locks;
+        for (quint32 f : folders)
+        {
+            const MonitorProperties::GroupLocks one = m_view->groupLocks(f);
+            locks.locked += one.locked;
+            locks.total += one.total;
+        }
+        auto addLock = [this, out, folders](const QString &text, bool lock) {
+            out->addAction(text, this, [this, folders, lock]() {
+                m_view->withRigUndo([this, folders, lock]() {
+                    for (quint32 f : folders)
+                        m_view->setGroupLocked(f, lock);
+                });
+            })->setObjectName(lock ? QStringLiteral("groupLock") : QStringLiteral("groupUnlock"));
+        };
+        if (locks.total > 0 && !locks.all())
+            addLock(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock"), true);
+        if (locks.some())
+            addLock(n > 1 ? tr("Unlock %1 Stage Groups").arg(n) : tr("Unlock"), false);
+        m_view->fillLayerMenu(out, selection);
+    }
+    out->addAction(tr("Show on Map"), this, [this, id]() {
+        if (m_view) m_view->selectItemsInGroup(id);
+    });
+    const QList<quint32> lights = m_view->fixturesInGroup(id);
+    if (!lights.isEmpty())
+    {
+        QAction *fp = out->addAction(tr("Show Light Footprints"), this, [this, lights]() {
+            if (m_view)
+                m_view->setFootprintsShown(lights, !m_view->footprintsShown(lights));
+        });
+        fp->setCheckable(true);
+        fp->setChecked(m_view->footprintsShown(lights));
+    }
+    ContextMenu::fileAsPlace(out);
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
 
 /* A fixture group's row: what only the Plot offers on top -- out of the
@@ -2848,41 +2874,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     ContextMenu menu(out);
 
     QList<quint32> groups, fixtures;
-    pickedGroupsAndFixtures(&groups, &fixtures);
-    if (!groups.contains(id))
-    {
-        groups = { id };
-        fixtures.clear();
-    }
-
-    /* The others like it: the step fronts are four groups of eight of the
-       same bar, laid out the same -- select them all at once. When none
-       match the layout exactly, the groups of the same fixtures in any
-       layout. Selecting is not an edit: offered in any mode. */
-    const QList<FixtureGroup *> same = CreateFixtureGroup::similarGroups(m_doc, fg, true);
-    const QList<FixtureGroup *> sameFixtures = CreateFixtureGroup::similarGroups(m_doc, fg, false);
-    auto idsOf = [](const QList<FixtureGroup *> &gs) {
-        QList<quint32> ids;
-        foreach (FixtureGroup *g, gs) ids << g->id();
-        return ids;
-    };
-
-    ContextMenus::RigPlace place;
-    place.parent = this;
-    place.editable = m_editable;
-    place.changed = [this]() { reload(); };
-    place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
-    // Offered whenever, off when there is nothing like it.
-    place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
-    place.similarCount = qMax(1, int(same.size()));
-    place.offerMoveToFolder = false;    // the Plot's folders are its own (Organise, below)
-    /* Fixture rows picked with it go in too (New Fixture Group from
-       Selection… with both, each group a block), as in the Fixtures tab. */
-    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
-    if (sameFixtures.size() > same.size())
-        menu.add(ContextMenu::Place,
-                 tr("Select All with the Same Fixtures (%1)").arg(sameFixtures.size()),
-                 [this, ids = idsOf(sameFixtures)]() { selectFixtureGroups(ids); });
+    const ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
 
     if (m_editable)
     {
@@ -2938,8 +2930,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
             const QString kind = host.anchorKind;
             const quint32 anchor = host.anchorId;
             const QList<quint32> members = fg->fixtureList();
-            menu.add(ContextMenu::Place,
-                     tr("Remove from “%1”").arg(up->text(0).section(QStringLiteral("  "), 0, 0)),
+            menu.addRemoval(tr("Remove from “%1”").arg(up->text(0).section(QStringLiteral("  "), 0, 0)),
                      [this, members, kind, anchor]() {
                 if (m_view) m_view->takeOutOfStructure(members, kind, anchor);
                 reload();
@@ -2947,16 +2938,18 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
             break;
         }
 
-        // The Plot's own filing -- layers and folders -- for the selection.
+        // The plot's layers, for the selection.
         if (m_view != nullptr)
         {
             QMenu *staging = new QMenu(out);
-            m_view->populateOrganiseMenu(staging, selection);
+            m_view->fillLayerMenu(staging, selection);
             for (QAction *a : staging->actions())
-                if (!a->isSeparator())
-                    menu.add(ContextMenu::Place, a);
+                menu.add(ContextMenu::Place, a);
         }
     }
+    /* Fixture rows picked with it go in too (Group ▸, each group a block),
+       as in the Fixtures tab. */
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
 }
 
 bool MonitorLayersPanel::revealItem(const QString &kind, quint32 id)

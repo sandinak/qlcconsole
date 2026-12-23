@@ -903,14 +903,14 @@ static QStringList contextMenuTexts(FixtureManager &mgr, QTreeWidgetItem *item)
             QTimer::singleShot(10, *poll);
             return;
         }
-        /* Submenus as "Sub ▸ Item" (Fixture Setup holds this tab's own). */
+        /* Submenus as "Sub ▸ Item" (Fixture ▸: what it is). */
         std::function<void(QMenu *, const QString &)> flat = [&](QMenu *menu, const QString &prefix) {
             foreach (QAction *a, menu->actions())
             {
                 if (a->isSeparator())
                     continue;
                 texts << prefix + a->text();
-                if (a->menu() != nullptr && a->menu()->objectName() == QLatin1String("fixtureSetupMenu"))
+                if (a->menu() != nullptr && a->menu()->objectName() == QLatin1String("ctxFixtures"))
                     flat(a->menu(), a->text() + QStringLiteral(" ▸ "));
             }
         };
@@ -1022,13 +1022,11 @@ void FixtureManager_Test::returnToInventoryIsOfferedForPatchedFixturesOnly()
     QVERIFY2(!st.contains("Return to Inventory…"), qPrintable(st.join(" | ")));
     QVERIFY2(st.contains("Patch…"), qPrintable(st.join(" | ")));
 
-    /* "we should clean up that menu to organize it", and since 2026-11-03
-       the canon: this tab's own (inventory, testing, Group and Power
-       submenus) on top, then the fixture's own menu as everywhere --
-       Fixture Properties…, Patch… -- and deleting it last. */
+    /* This tab's own (testing, power) on top, then the fixture's own menu as
+       everywhere, and at the bottom what takes it away, deleting it last. */
     const QStringList rt = contextMenuTexts(mgr, realRow);
-    const QStringList order = { "Test Fixture…", "Group", "Fixture Setup",
-                                "Fixture Properties…", "Patch…", "Return to Inventory…", "Delete…" };
+    const QStringList order = { "Test && Reset", "Fixture Properties…", "Fixture", "Group", "Use in Cue", "Patch…",
+                                "Select", "Rename…", "Return to Inventory…", "Delete Fixture from Show…" };
     int last = -1;
     foreach (const QString &t, order)
     {
@@ -1136,10 +1134,10 @@ bool chooseFromContextMenu(FixtureManager &mgr, QTreeWidgetItem *item, const QSt
                 QTest::keyClick(m, Qt::Key_Return);   // exec() only reports a real pick
                 return;
             }
-        /* In Fixture Setup: open the submenu, and look again in it. */
+        /* In Fixture ▸: open the submenu, and look again in it. */
         foreach (QAction *a, m->actions())
         {
-            if (a->menu() == nullptr || a->menu()->objectName() != QLatin1String("fixtureSetupMenu"))
+            if (a->menu() == nullptr || a->menu()->objectName() != QLatin1String("ctxFixtures"))
                 continue;
             foreach (QAction *b, a->menu()->actions())
             {
@@ -1507,6 +1505,31 @@ QStringList contextMenuTree(FixtureManager &mgr)
     return texts;
 }
 
+/* Right-click the selection and pick @p objectName, in any submenu. How many
+   rows are selected after; -1: not offered. */
+int pickFromMenu(FixtureManager &mgr, const QString &objectName)
+{
+    bool found = false;
+    auto poll = std::make_shared<std::function<void()>>();
+    *poll = [&found, objectName, poll]() {
+        QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (m == nullptr)
+        {
+            QTimer::singleShot(10, *poll);
+            return;
+        }
+        QAction *a = m->findChild<QAction *>(objectName);
+        m->close();
+        found = a != nullptr && a->isEnabled();
+        if (found)
+            a->trigger();
+    };
+    QTimer::singleShot(0, *poll);
+    QTreeWidgetItem *cur = mgr.m_fixtures_tree->selectedItems().value(0);
+    mgr.slotContextMenuRequested(cur ? mgr.m_fixtures_tree->visualItemRect(cur).center() : QPoint());
+    return found ? int(mgr.m_fixtures_tree->selectedItems().size()) : -1;
+}
+
 void selectOnly(QTreeWidget *tree, const QList<QTreeWidgetItem *> &rows)
 {
     const bool was = tree->blockSignals(true);
@@ -1568,8 +1591,8 @@ void FixtureManager_Test::selectAllSimilarSelectsTheRowsAlike()
     QVERIFY(ra != nullptr);
     selectOnly(mgr.m_fixtures_tree, { ra });
     const QStringList texts = contextMenuTree(mgr);
-    QVERIFY2(texts.contains("Select All Similar"), qPrintable(texts.join(" | ")));
-    QCOMPARE(mgr.selectAllSimilar(), 2);
+    QVERIFY2(texts.contains("Select ▸ All Similar Groups (2)"), qPrintable(texts.join(" | ")));
+    QCOMPARE(pickFromMenu(mgr, "selectAllSimilar"), 2);
     QCOMPARE(selectedGroups(mgr), QSet<quint32>({ a->id(), b->id() }));
 
     // A fixture in the rig: every one of its kind, once each, under its universe.
@@ -1581,12 +1604,12 @@ void FixtureManager_Test::selectAllSimilarSelectsTheRowsAlike()
             rigRow = *it;
     QVERIFY(rigRow != nullptr);
     selectOnly(mgr.m_fixtures_tree, { rigRow });
-    QCOMPARE(mgr.selectAllSimilar(), 6);
+    QCOMPARE(pickFromMenu(mgr, "selectAllSimilar"), 6);
     QList<quint32> got = selectedFixtureRows(mgr);
     std::sort(got.begin(), got.end());
     QCOMPARE(got, four);
 
-    // A fixture inside group A: A's own of its kind.
+    // A fixture of group A: all in A, or A's own of its kind.
     QTreeWidgetItem *inA = nullptr;
     ra = groupRow(mgr, a->id());
     for (int i = 0; ra != nullptr && i < ra->childCount(); i++)
@@ -1594,13 +1617,11 @@ void FixtureManager_Test::selectAllSimilarSelectsTheRowsAlike()
             inA = ra->child(i);
     QVERIFY(inA != nullptr);
     selectOnly(mgr.m_fixtures_tree, { inA });
-    QCOMPARE(mgr.selectAllSimilar(), 2);
-    QList<QTreeWidgetItem *> rows;
-    got = selectedFixtureRows(mgr, &rows);
+    QCOMPARE(pickFromMenu(mgr, "selectSimilarInGroup"), 2);
+    got = selectedFixtureRows(mgr);
     std::sort(got.begin(), got.end());
     QCOMPARE(got, QList<quint32>({ four[0], four[1] }));
-    foreach (QTreeWidgetItem *r, rows)
-        QCOMPARE(r->parent()->data(KColumnName, PROP_GROUP).toUInt(), a->id());
+    QCOMPARE(pickFromMenu(mgr, "selectSameFixtureGroup"), 3);
 }
 
 void FixtureManager_Test::moveToFolderMenuFilesGroups()
@@ -1616,12 +1637,12 @@ void FixtureManager_Test::moveToFolderMenuFilesGroups()
         FixtureManager mgr(nullptr, m_doc);
         selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, a->id()), groupRow(mgr, b->id()) });
         const QStringList texts = contextMenuTree(mgr);
-        QVERIFY2(texts.contains("Move 2 Fixture Groups to Folder ▸ Fixture Groups (no folder)"),
+        QVERIFY2(texts.contains("2 Groups ▸ Move to Folder ▸ Fixture Groups (no folder)"),
                  qPrintable(texts.join(" | ")));
-        QVERIFY2(texts.contains("Move 2 Fixture Groups to Folder ▸ Floor"), qPrintable(texts.join(" | ")));
-        QVERIFY2(texts.contains("Move 2 Fixture Groups to Folder ▸ New Folder…"),
+        QVERIFY2(texts.contains("2 Groups ▸ Move to Folder ▸ Floor"), qPrintable(texts.join(" | ")));
+        QVERIFY2(texts.contains("2 Groups ▸ Move to Folder ▸ New Folder…"),
                  qPrintable(texts.join(" | ")));
-        QVERIFY2(texts.contains("Selection ▸ New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
+        QVERIFY2(texts.contains("2 Groups ▸ New Fixture Group (Light Together)…"), qPrintable(texts.join(" | ")));
     }
 
     QMenu sub;
@@ -1728,7 +1749,7 @@ void FixtureManager_Test::groupToolsOnARealShow()
     {
         FixtureManager mgr(nullptr, m_doc);
         selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, ds1t->id()) });
-        QCOMPARE(mgr.selectAllSimilar(), tops.size());
+        QCOMPARE(pickFromMenu(mgr, "selectAllSimilar"), int(tops.size()));
         QCOMPARE(selectedGroups(mgr), QSet<quint32>(tops.begin(), tops.end()));
 
         // ...into a new folder, through the menu's own handler.
@@ -1758,22 +1779,32 @@ void FixtureManager_Test::groupToolsOnARealShow()
     src.reload();
     QTreeWidgetItem *srcRow = src.groupItemById(ds1t->id());
     QVERIFY(srcRow != nullptr);
-    src.clearSelection();
-    QCOMPARE(src.selectAllSimilar(srcRow), tops.size());
+    auto pickInBuild = [&src](QTreeWidgetItem *row, const char *what) {
+        src.clearSelection();
+        row->setSelected(true);
+        QMenu menu;
+        src.fillContextMenu(&menu, row);
+        QAction *act = menu.findChild<QAction *>(what);
+        if (act != nullptr)
+            act->trigger();
+        return int(src.selectedItems().size());
+    };
+    QCOMPARE(pickInBuild(srcRow, "selectAllSimilar"), int(tops.size()));
     QSet<quint32> srcSel;
     foreach (QTreeWidgetItem *it, src.selectedItems())
         if (it->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::GroupNode)
             srcSel.insert(it->data(0, FixtureGroupSource::IdRole).toUInt());
     QCOMPARE(srcSel, QSet<quint32>(tops.begin(), tops.end()));
 
-    // A fixture leaf inside a group: that group's of its kind.
+    // A fixture picked: every one of its kind, once each.
+    const quint32 light = ds1t->fixtureList().first();
     QTreeWidgetItem *leaf = srcRow->child(0);
     QVERIFY(leaf != nullptr);
-    src.clearSelection();
-    const int n = src.selectAllSimilar(leaf);
-    QVERIFY(n >= 1);
-    foreach (QTreeWidgetItem *it, src.selectedItems())
-        QCOMPARE(it->parent(), srcRow);
+    QList<quint32> rig;
+    foreach (Fixture *f, m_doc->fixtures())
+        rig << f->id();
+    const int n = pickInBuild(leaf, "selectAllSimilar");
+    QCOMPARE(n, int(FixtureManager::similarFixtures(m_doc, { light }, rig).size()));
 }
 
 namespace
@@ -2420,31 +2451,40 @@ void FixtureManager_Test::editDefinitionForFixturesSharingOne()
     QCOMPARE(defs, 2);
 
     FixtureManager mgr(nullptr, m_doc);
-    const QString edit = QStringLiteral("Fixture Setup ▸ Edit Fixture Definition…");
-    const QString several = QStringLiteral("Fixture Setup ▸ Edit Fixture Definition… (several definitions)");
+    // Offered where they share one, greyed with the reason where they don't.
+    struct Seen { bool enabled = false; QString tip; };
+    auto look = [&mgr]() {
+        Seen out;
+        QTimer poll;
+        poll.setInterval(10);
+        QObject::connect(&poll, &QTimer::timeout, [&]() {
+            QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (m == nullptr)
+                return;
+            poll.stop();
+            if (QAction *a = m->findChild<QAction *>("editFixtureDefinitionAction"))
+                out = Seen { a->isEnabled(), a->toolTip() };
+            m->close();
+        });
+        poll.start();
+        mgr.slotContextMenuRequested(
+            mgr.m_fixtures_tree->visualItemRect(mgr.m_fixtures_tree->selectedItems().first()).center());
+        return out;
+    };
 
-    // One fixture, as before.
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, spots[0]) });
-    QVERIFY(contextMenuTree(mgr).contains(edit));
-
-    // Two of the same definition: offered.
+    QVERIFY(look().enabled);
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, spots[0]), fixtureRow(mgr, spots[1]) });
-    QStringList texts = contextMenuTree(mgr);
-    QVERIFY2(texts.contains(edit), qPrintable(texts.join(" | ")));
-
-    // Two definitions: only the disabled note.
+    QVERIFY(look().enabled);
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, spots[0]), fixtureRow(mgr, washes[0]) });
-    texts = contextMenuTree(mgr);
-    QVERIFY2(!texts.contains(edit), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains(several), qPrintable(texts.join(" | ")));
+    QVERIFY(!look().enabled);
+    QCOMPARE(look().tip, QString("Select fixtures of one type: these are 2 types"));
 
-    // A group whose members share one: offered; a mixed group: not.
+    // A group's lights the same.
     selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, spotGroup->id()) });
-    texts = contextMenuTree(mgr);
-    QVERIFY2(texts.contains(edit), qPrintable(texts.join(" | ")));
+    QVERIFY(look().enabled);
     selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, mixedGroup->id()) });
-    texts = contextMenuTree(mgr);
-    QVERIFY2(!texts.contains(edit), qPrintable(texts.join(" | ")));
+    QVERIFY(!look().enabled);
 }
 
 void FixtureManager_Test::stageLookIsOfferedInOperate()
@@ -2457,8 +2497,8 @@ void FixtureManager_Test::stageLookIsOfferedInOperate()
     selectOnly(mgr.m_fixtures_tree, { fixtureRow(mgr, two[0]), fixtureRow(mgr, two[1]) });
     const QStringList texts = contextMenuTree(mgr);
     m_doc->setMode(Doc::Design);
-    QVERIFY2(texts.contains("Fixture Setup ▸ Plot Symbol"), qPrintable(texts.join(" | ")));
-    QVERIFY2(!texts.filter(QStringLiteral("Fixture Setup ▸ Plot Symbol ▸ ")).isEmpty(), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("2 Fixtures ▸ Plot Symbol"), qPrintable(texts.join(" | ")));
+    QVERIFY2(!texts.filter(QStringLiteral("2 Fixtures ▸ Plot Symbol ▸ ")).isEmpty(), qPrintable(texts.join(" | ")));
 }
 
 void FixtureManager_Test::stageLookMenuHasAScenerySectionWithCurtain()

@@ -48,6 +48,7 @@ class QToolButton;
 class QPoint;
 class QEvent;
 class Doc;
+namespace ContextMenus { struct RigPlace; }
 class MonitorGraphicsView;
 class MonitorProperties;
 
@@ -170,7 +171,12 @@ public:
      *  shown: the item's own section comes from the plot, so the list offers
      *  everything the plot does. */
     void buildContextMenu(class QMenu *menu, QTreeWidgetItem *item);
-    /** A fixture group row's menu: ContextMenus::rig plus the Plot's own */
+    /** A Stage Group's row, and a fixture group's: the canon's group menu
+     *  (ContextMenus::rig) with the plot's own on top */
+    void buildStageGroupMenu(class QMenu *menu, QTreeWidgetItem *item,
+                             const QList<QPair<QString, quint32> > &selection);
+    /** What is picked with group row @p item, and how this list does it */
+    ContextMenus::RigPlace groupRowPlace(QTreeWidgetItem *item, QList<quint32> *groups, QList<quint32> *fixtures);
     void buildFixtureGroupMenu(class QMenu *menu, QTreeWidgetItem *item,
                                const QList<QPair<QString, quint32> > &selection);
 

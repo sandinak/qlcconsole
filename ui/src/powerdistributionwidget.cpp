@@ -1571,12 +1571,11 @@ void PowerDistributionWidget::fillFixtureMenu(QMenu *out)
         none->setEnabled(false);
     }
 
-    menu.add(ContextMenu::Place, tr("Remove from Circuit"), [this]() { assignSelectionTo(-1, -1); },
-             QStringLiteral("powerUnassign"));
-
     QList<quint32> ids;
     foreach (QTreeWidgetItem *it, m_fixtureList->selectedItems())
         ids << it->data(0, Qt::UserRole).toUInt();
+    menu.addRemoval(ids.size() > 1 ? tr("Remove %1 from Circuit").arg(ids.size()) : tr("Remove from Circuit"),
+                    [this]() { assignSelectionTo(-1, -1); }, QStringLiteral("powerUnassign"));
     addRigMenu(menu, ids);
 }
 
@@ -1584,7 +1583,6 @@ void PowerDistributionWidget::addRigMenu(ContextMenu &menu, const QList<quint32>
 {
     ContextMenus::RigPlace place;
     place.parent = this;
-    place.editable = m_doc->mode() == Doc::Design;
     place.changed = [this]() { refresh(); };
     ContextMenus::rig(menu, m_doc, QList<quint32>(), ids, place);
 }
@@ -1615,7 +1613,7 @@ void PowerDistributionWidget::slotTreeContextMenu(const QPoint &pos)
         menu.setToolTipsVisible(true);
         {
             ContextMenu cm(&menu);
-            cm.add(ContextMenu::Place, tr("Remove from Circuit"), [this, ids]() {
+            cm.addRemoval(ids.size() > 1 ? tr("Remove %1 from Circuit").arg(ids.size()) : tr("Remove from Circuit"), [this, ids]() {
                 PowerDistribution *pd = m_doc->powerDistribution();
                 foreach (quint32 id, ids)
                     pd->unassignFixture(id);

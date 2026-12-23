@@ -62,6 +62,7 @@ class MonitorImageItem;
 class FreeStringHandles;
 struct StringAnchor;
 class Doc;
+namespace ContextMenus { struct RigPlace; }
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -865,6 +866,12 @@ public:
         QList<quint32> looseFixtures;                   ///< with them: the fixture rows picked
     };
 
+    /** The plot's own way with the canon's fixture and group menu, for
+     *  @p lights: for its items, and the rows of Plot Layers. */
+    ContextMenus::RigPlace rigPlace(const QList<quint32> &lights);
+    /** Off the plot, still in the show: one undo step. */
+    void removeFixturesFromPlot(const QList<quint32> &fixtures);
+
     /** The WHOLE right-click menu for one item, identical in the plot and in
      *  the Layers list apart from the one action that says where it is. By
      *  the canon (docs/design/CONTEXT_MENUS.md): the plot's own on top --
@@ -875,14 +882,16 @@ public:
     void buildItemMenu(class QMenu *menu, const QString &kind, quint32 id,
                        const MenuPlace &place, const QPointF &scenePos = QPointF());
 
-    /** Section 3 on its own, for rows with no single item (a folder, a layer). */
-    /** @a selectionItems: the selection-shaped items go there instead
-     *  (the plot puts them under Selection ▸); null: on @a menu. */
-    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects,
-                              QList<class QAction *> *selectionItems = nullptr);
+    /** Group ▸ and Move to Layer ▸ for what is selected, on a row with no
+     *  single item (a layer). */
+    void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
+    /** Move to Layer ▸ alone. */
+    void fillLayerMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
 
     /** What is selected on the plot, as kind/id pairs. */
     QList<QPair<QString, quint32> > selectedMapObjects() const;
+    /** Everything in Stage Group @p gid, at any level. */
+    QList<QPair<QString, quint32> > objectsInGroup(quint32 gid) const;
 
     /** Select again what selectedMapObjects() gave before items were rebuilt. */
     void keepMapSelection(const QList<QPair<QString, quint32> > &selected);
@@ -1148,6 +1157,7 @@ public:
     class HazardViz *hazardViz() const { return m_hazardViz; }
 
 private:
+    static QList<QPair<QString, quint32> > objectsOf(const QList<QGraphicsItem *> &items);
     class HazardViz *m_hazardViz = nullptr;
     /** Viewport size the grid was last fitted to. The scale is derived from
      *  the widget's dimensions, so any size we have NOT fitted to is a scale
@@ -1388,8 +1398,6 @@ private:
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */
     QString similarKey(const QString &kind, quint32 id) const;
-    /** Select Group, in @p cm's Selection section, when the item is in one. */
-    void addSelectGroup(ContextMenu &cm, const QString &kind, quint32 id);
     /** What a menu action on (@p kind, @p id) acts on: the selection when it
      *  was right-clicked inside it, else the item alone. */
     QList<QPair<QString, quint32> > menuObjects(const QString &kind, quint32 id) const;
@@ -2141,9 +2149,9 @@ public:
     /* Group ▸ (docs/features/lighting-studio.md "Grouping stage features"):
        the plot's own groups -- folders in Plot layers -- from a right-click
        on the plot, an object, or a Studio canvas. */
-    /** Fill @p menu (the Group submenu) for @p objects: New Group (Ctrl+G),
-     *  the groups on their layer to add them to, Remove from Group. What a
-     *  locked group, layer or plot stops is greyed with the reason. */
+    /** Fill @p menu (the Group submenu) for @p objects: GroupMenu's, as
+     *  everywhere, with Ctrl+G on the one it makes. What a locked group,
+     *  layer or plot stops is greyed with the reason. */
     void fillGroupMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
     /** Why @p objects can't go in a Stage Group together, or empty: lights
      *  in different Stage Groups or on different features would be pulled
@@ -2182,6 +2190,8 @@ public:
     /** Take @p objects out of the group they are in (one level out, on the
      *  same layer); how many moved. One undo step. */
     int removeFromGroup(const QList<QPair<QString, quint32> > &objects);
+    /** Take the group @p gid, whole, out of the group it is in (one level out). */
+    bool moveGroupOut(quint32 gid);
     /** The group @p kind / @p id is filed in, as Plot layers shows it. */
     quint32 filedGroupOf(const QString &kind, quint32 id) const;
 private:

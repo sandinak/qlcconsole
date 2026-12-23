@@ -134,11 +134,6 @@ public:
     static bool applyMoveToFolder(QWidget *parent, Doc *doc, const QList<quint32> &groupIds,
                                   QAction *chosen);
 
-    /** Select every row similar to what is selected: fixtures of the same
-     *  kind (inside a group, that group's; elsewhere, the rig's) and groups
-     *  similar by similarGroups(). Returns how many rows are selected. */
-    int selectAllSimilar();
-
     /** ⇧⌘N (and Edit ▸ New …): a group, a group folder or the Fixture
      *  Groups row selected (or a fixture in a group) -- a new empty group
      *  (4×4) in that folder, selected, its name field in the editor ready

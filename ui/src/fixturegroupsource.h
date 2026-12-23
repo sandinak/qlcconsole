@@ -56,11 +56,8 @@ public:
            NameRole = Qt::UserRole + 3  /*!< plain group name (no count suffix) */ };
     enum NodeKind { CategoryNode = 0, GroupNode = 1, FixtureNode = 2, UniverseNode = 3 };
 
-    /** Select every row similar to the selection (and @p also, the row
-     *  right-clicked): FixtureManager::similarFixtures() -- in the group a
-     *  fixture was picked in, or across the rig -- and similarGroups().
-     *  Returns how many rows are selected. */
-    int selectAllSimilar(QTreeWidgetItem *also = nullptr);
+    /** Select @p rows and nothing else, opened and in view. */
+    int selectRows(const QList<QTreeWidgetItem *> &rows);
 
     /** The right-click menu for the selection and @p at, the row under the
      *  cursor, into @p menu (ContextMenus::rig: the canon's menu) */

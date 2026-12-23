@@ -4729,7 +4729,7 @@ void ShowManager_Test::rightClickInTheFunctionsSidebarAdds()
     const QPoint onB = tree->visualItemRect(b).center();
     QString label;
     QStringList got = rightClick(tree->viewport(), onB, "addAtPlayhead", &label);
-    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "openInEditor" })
+    for (const char *n : { "addAtPlayhead", "addOnNewTrack", "ctxOpenFunction", "ctxDeleteFunction" })
         QVERIFY2(got.contains(n), qPrintable(got.join(',')));
     QVERIFY2(label.contains("Lights"), qPrintable(label));
     QCOMPARE(m_show->tracks().count(), 1);

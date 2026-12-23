@@ -21,6 +21,10 @@ Notation in the tables:
 | `(if …)` | the item is conditional |
 | `[x]` | the item is checkable |
 
+**2026-12-23: lights and groups are §6**, which replaces what §3 and §4 say
+about them (Selection ▸, Fixture Setup ▸, "Remove from …" on top, at most 14
+items).
+
 ## 1. Inventory (before)
 
 ### 1.1 Fixture group
@@ -464,8 +468,10 @@ menu it can build offscreen.
 
    One separator between bands, none inside one.
 2. **A delete is the last item.** "Delete X…" (destroy) has nothing after
-   it. "Remove from Y" is the place's and sits in band 0.
-3. **At most 14 items at the top level** (about 10 is the aim). Past that,
+   it. "Remove from Y" is the place's, and since 2026-12-23 it sits just above
+   it, in red (§6).
+3. **At most 16 items at the top level** (about 10 is the aim; it was 14
+   until §6 gave a place's removals the bottom). Past that,
    items by area go into a submenu named for the area ("Align ▸", "Layer ▸",
    "Export ▸", "Group ▸"). The top level keeps the band's first and most-used
    items.
@@ -525,3 +531,72 @@ plot fixture 19, one more flat 15) to 2 listed ceilings. The item count of
 the touched menus fell from 54 to 35 at the top level; submenus hold the rest
 (no item was removed except Reset on a group row).
 
+## 6. Lights and groups, the same everywhere (2026-12-23)
+
+*Ask: "these menus should look the same in every context where it makes sense
+.. so if I select multiple fixtures in fixtures, lighting studio or show tree
+.. the same options for managing those groups should be there in the same
+manner"; "destructive options .. should be at bottom of menu by convention".*
+
+### 6.1 One menu
+
+`ContextMenus::rig()` builds the menu of any mix of lights, Fixture Groups and
+Stage Groups. The Fixtures tab, the plot, Plot Layers, Build and the Show
+Tree's Library all call it; a place says what is its own in a `RigPlace`. The
+submenus are `FixtureMenu`, `GroupMenu`, `SelectMenu` (`ui/src/rigmenus.*`)
+and `SelectionMenu` (Use in Cue ▸).
+
+| | Lights | One group | Several groups |
+|---|---|---|---|
+| Open | Fixture Properties… / Properties of 6 Fixtures… | Fixture Group “DS1” ▸ / Stage Group “Truss 1” ▸ | 3 Groups ▸ |
+| | Fixture ▸ / 6 Fixtures ▸ | Its 12 Fixtures ▸ | Their 30 Fixtures ▸ |
+| | Group ▸ | | |
+| | Use in Cue ▸ | Use in Cue ▸ | Use in Cue ▸ |
+| Kind | Locate, Why is this on? (one), Patch…, Output Rules…, Park Here | Locate, Output Rules…, Park Here | the same |
+| Selection | Select ▸ | Select ▸ | Select ▸ |
+| Edit | Rename | Rename | Rename (greyed) |
+| Remove | | Delete Fixture Group… / Dissolve Stage Group | Delete 3 Fixture Groups… |
+
+### 6.2 Rules
+
+1. **Nouns follow the selection.** One is singular, several are counted.
+2. **What needs one thing, or one type, is greyed on more**, with the reason.
+   Plain dimmers are one type, though each has a definition of its own.
+3. **Select ▸ only selects.** Anything that changes something is an item of
+   its own.
+4. **A group's own changes and its lights' changes are two submenus.**
+5. **What takes something away is at the bottom, in red**, mildest first:
+   Remove from Scene, Return to Inventory…, then Delete. A place files its own
+   with `ContextMenu::addRemoval()` before it calls the kind's builder; an item
+   in a submenu is marked with `ContextMenu::markTakesAway()`.
+6. **An item acts on everything selected**, and says how many.
+
+### 6.3 A place's own
+
+| Place | On top | At the bottom |
+|---|---|---|
+| Fixtures | Test & Reset ▸, Power ▸ | Return to Inventory…, Delete Fixture from Show… |
+| Plot, Plot Layers | Mounting & Facing ▸, locks, Move to Layer ▸, Show in Plot Layers / Show on Map | Remove from Plot |
+| A structure's editor | Add Fixtures… | Remove from Tower |
+| Build ▸ Scenes | Focus This Look… | Remove from Scene |
+| Library | Pin | |
+
+### 6.4 Colours
+
+`MenuSections` paints them over what the style drew, on the menus `finish()`
+is called on. Without **Colour menu sections** (Settings ▸ Appearance, off by
+default) only the words of what takes something away are red. With it, the kind
+block has a dim shade of `QPalette::Highlight` (never a fixed colour, so it
+follows the theme), the place's own part a neutral grey, and removals a dim
+red. The row under the pointer is the theme's own.
+
+### 6.5 Tests
+
+`theSameSelectionHasTheSameMenuEverywhere` compares the whole shared part,
+submenus, greying and reasons included, in every place for nine selections.
+`removalsAreAtTheBottomInRed` reads the drawn pixels.
+
+### 6.6 Left
+
+The Head Layout editor, the collection and chaser editors' step menus, the
+Patch List's rows and the Run tab's cue rows are menus of their own.
