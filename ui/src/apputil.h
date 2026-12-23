@@ -30,6 +30,8 @@
 #include <functional>
 class QWidget;
 class QScrollArea;
+class QTabBar;
+class QLayout;
 class QStyle;
 class QStyleOptionToolButton;
 class QToolButton;
@@ -169,6 +171,11 @@ namespace AppUtil
      *  wheel scrolls it, also over a spin box or choice that doesn't have
      *  the focus (it changes only the one that does); not a Tab stop. */
     QScrollArea *verticalScroller(QWidget *content, QWidget *parent = nullptr);
+
+    /** A bare QTabBar already in @p layout: centred there, as every
+     *  QTabWidget's strip is (the app style). One too long for its page
+     *  takes the whole width and scrolls. */
+    void centreTabStrip(QLayout *layout, QTabBar *bar);
 
     /*********************************************************************
      * Stylesheets

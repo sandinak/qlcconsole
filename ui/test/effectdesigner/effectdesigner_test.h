@@ -107,6 +107,11 @@ private slots:
     void noWordsInAGroovesColour();
     /** Timing is boxed as a tab of its own beside Shape, on every theme. */
     void timingLooksLikeASecondTab();
+    /** Every tab strip is centred over its page, so none is taken for a row
+     *  of buttons: the designer's two, the Show Tree's cue page, the Control
+     *  Surfaces window. Too long for its page, a strip takes the whole width
+     *  and scrolls. Pictures with QLC_SHOT_DIR. */
+    void tabStripsAreCentred();
     /** Pictures for the UX review (QLC_SHOT_DIR), at three window sizes:
      *  a cue's layer in the docked Workbench, its Effect row (the designer
      *  -- the Look Editor before board Q263), and the Library's

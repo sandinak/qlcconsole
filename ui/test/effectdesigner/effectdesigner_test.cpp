@@ -67,6 +67,7 @@
 #include "paletteops.h"
 #include "rgbmatrix.h"
 #include "effectbrowser.h"
+#include "controlsurfaceswindow.h"
 #include "effectfit.h"
 #include "shrinkablebar.h"
 #include "lookeditor.h"
@@ -1543,6 +1544,89 @@ void EffectDesigner_Test::timingLooksLikeASecondTab()
                                              .arg(left ? "left" : "right", theme.second).arg(best)));
         }
     }
+}
+
+/* How far the middle of @p bar's tabs is from the middle of @p page, in px. */
+static int offCentre(QTabBar *bar, QWidget *page)
+{
+    QRect tabs;
+    for (int i = 0; i < bar->count(); ++i)
+        tabs = tabs.united(bar->tabRect(i));
+    return qAbs(bar->mapToGlobal(tabs.center()).x() - page->mapToGlobal(page->rect().center()).x());
+}
+
+void EffectDesigner_Test::tabStripsAreCentred()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&dir](QWidget *w, const char *name) {
+        return dir.isEmpty() || (QDir().mkpath(dir) && w->grab().save(QDir(dir).filePath(QLatin1String(name))));
+    };
+    FixtureGroup *towers = group("Towers", 0, 4);
+    QLCPalette *phaser = effectPalette(m_doc, "Strobe", "Dimmer Phaser");
+    ThemedDesigner t(m_doc);
+    QApplication::setStyle(QStringLiteral("Fusion"));
+    AppUtil::installAppStyle();         // the app's own
+    t.setTheme(App::ThemeBlue);
+
+    // The designer: its effect categories, and Shape | Timing.
+    t.ed->setTryOnGroups({ towers->id() });
+    t.ed->setEffect(phaser->id());
+    t.window.resize(1500, 860);
+    t.window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&t.window));
+    QTest::qWait(50);
+    QTabWidget *shape = t.ed->findChild<QTabWidget *>(QStringLiteral("effectTabs"));
+    QVERIFY(shape != nullptr);
+    QVERIFY2(offCentre(shape->tabBar(), shape) <= 3, qPrintable(QString::number(offCentre(shape->tabBar(), shape))));
+    EffectBrowser *browser = t.ed->findChild<EffectBrowser *>();
+    QVERIFY(browser != nullptr);
+    QTabBar *cats = nullptr;
+    for (QTabBar *b : browser->findChildren<QTabBar *>())
+        cats = b;
+    QVERIFY(cats != nullptr);
+    QVERIFY(cats->sizeHint().width() < browser->width());
+    QVERIFY2(offCentre(cats, browser) <= 3, qPrintable(QString::number(offCentre(cats, browser))));
+    QVERIFY(shot(&t.window, "centred-designer.png"));
+
+    // More categories than fit: the whole width, and it scrolls.
+    for (int i = 0; i < 14; ++i)
+        cats->addTab(QStringLiteral("Category %1").arg(i));
+    QTest::qWait(50);
+    QVERIFY(cats->sizeHint().width() > browser->width());
+    QVERIFY(cats->width() <= browser->width());
+    QVERIFY(cats->width() > browser->width() - 30);
+    QVERIFY(shot(&t.window, "too-many-tabs.png"));
+    t.window.hide();
+
+    // The Show Tree's cue page.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance"), "01-Opening", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Dance Break");
+    ShowTreeView view(nullptr, m_doc);
+    view.setStyleSheet(AppUtil::getStyleSheet(QStringLiteral("MAIN")));
+    view.resize(1440, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cue));
+    QTest::qWait(100);
+    QTabBar *cueTabs = view.findChild<QTabBar *>(QStringLiteral("stCueTabs"));
+    QVERIFY(cueTabs != nullptr);
+    QVERIFY(cueTabs->isVisible());
+    QVERIFY(shot(&view, "centred-cue-page.png"));
+    QVERIFY2(offCentre(cueTabs, cueTabs->parentWidget()) <= 12,
+             qPrintable(QString::number(offCentre(cueTabs, cueTabs->parentWidget()))));
+    view.hide();
+
+    // Connections' Control Surfaces window.
+    ControlSurfacesWindow surfaces(m_doc);
+    surfaces.resize(1000, 640);
+    surfaces.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&surfaces));
+    QTest::qWait(50);
+    QTabWidget *boards = surfaces.findChild<QTabWidget *>(QStringLiteral("controlSurfacesTabs"));
+    QVERIFY(boards != nullptr);
+    QVERIFY(shot(&surfaces, "centred-control-surfaces.png"));
+    QVERIFY2(offCentre(boards->tabBar(), boards) <= 3, qPrintable(QString::number(offCentre(boards->tabBar(), boards))));
 }
 
 void EffectDesigner_Test::designerShots()

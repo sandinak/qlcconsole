@@ -68,7 +68,8 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
     QVBoxLayout *lay = new QVBoxLayout(this);
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("controlSurfacesTabs"));
-    m_tabs->setDocumentMode(true);
+    /* No document mode: that strip is as wide as the window with its tabs
+       at the left, and macOS draws it in its own colours. */
     /* The panel is this window's own copy of the rows that read the show
        (Triggers and Jobs, Board Options): it puts its two pages into these
        tabs and hands its map page to the Boards tab. */

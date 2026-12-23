@@ -2723,6 +2723,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                    "Timing: fades, hold, timecode. Notes: the note and what needs work."));
         m_cueTabBar->hide();
         f->addRow(m_cueTabBar);
+        AppUtil::centreTabStrip(f, m_cueTabBar);
         connect(m_cueTabBar, &QTabBar::currentChanged, this, [this](int i) {
             if (i < 0 || m_cueTabsSyncing)
                 return;
