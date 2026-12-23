@@ -121,7 +121,7 @@ void LastLookEffect::releaseFixtures(const QList<quint32> &fixtureIds)
     apply();
 }
 
-void LastLookEffect::keepOnly(const QSet<quint32> &fixtureIds)
+void LastLookEffect::keepOnly(const QSet<quint32> &fixtureIds, uint fadeMs)
 {
     QMutexLocker locker(&m_mutex);
     QList<ChannelHold> kept;
@@ -131,6 +131,9 @@ void LastLookEffect::keepOnly(const QSet<quint32> &fixtureIds)
     if (kept.size() == m_entries.size())
         return;
     m_entries = kept;
+    // The old faders travel to what is under them; what stays gets new ones.
+    if (fadeMs > 0)
+        m_layer.glideOut(fadeMs);
     apply();
 }
 

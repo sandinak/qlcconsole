@@ -211,6 +211,8 @@ private slots:
      *  Show-only channels at the stop */
     void emergencyStopDropsALastLookCapturedBeforeIt();
     void stopAllLetsGoOfHighlightAndHoldAtEnd();
+    void fadeAndStopFadesHighlightAndHoldAtEnd_data();
+    void fadeAndStopFadesHighlightAndHoldAtEnd();
     void stopAllKeepsACurtainAHoldAtEndHolds_data();
     void stopAllKeepsACurtainAHoldAtEndHolds();
     /** L2: the step button steps the root of a nested list */

@@ -28,6 +28,8 @@
 #include "doc.h"
 #include "showcontrol.h"
 #include "showtreecontroller.h"
+#include "programmercontroller.h"
+#include "lastlookeffect.h"
 
 bool FixtureRest::makesAtmosphere(const Fixture *fx)
 {
@@ -467,9 +469,15 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
     // And every curtain where it is, mid-move too, before its cue lets go.
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
         rules->holdStageMachinery();
+    // A timeline this ends takes no look to hold.
+    if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
+        rules->noteStopAll();
     // Design and Rehearsal: each cue list keeps its place, as with Stop.
     if (doc->showControl() != nullptr)
         doc->showControl()->keepPlaces();
+    // What holds lights up with nothing playing goes with the rest, over the
+    // same fade.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
     MasterTimer *mt = doc->masterTimer();
     // Both return once every function has stopped; their faders may still
     // be fading out (a scene's own fade out, or this one).
@@ -477,10 +485,24 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
         mt->stopAllFunctions();
     else
         mt->fadeAndStopAll(fadeMs);
+    // Again: a timeline that ended by itself in between.
+    letGoOfHolds(doc, uint(qMax(0, fadeMs)));
     // The Show Tree's cue in edit stays off too, until it is asked for.
     if (doc->showTree() != nullptr)
         doc->showTree()->holdForStop();
     restAfterStop(doc);
+}
+
+void FixtureRest::letGoOfHolds(Doc *doc, uint fadeMs)
+{
+    if (doc == nullptr)
+        return;
+    if (doc->programmer() != nullptr)
+        doc->programmer()->setHighlightActive(false, fadeMs);
+    if (doc->lastLook() != nullptr)
+        doc->lastLook()->keepOnly(doc->outputRuleKeeper() != nullptr
+                                      ? doc->outputRuleKeeper()->stageMachineryHeldIds() : QSet<quint32>(),
+                                  fadeMs);
 }
 
 void FixtureRest::restAfterStop(Doc *doc)

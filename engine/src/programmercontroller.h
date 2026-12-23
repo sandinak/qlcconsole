@@ -178,7 +178,8 @@ public:
     /** Toggle highlight on/off. When on, selected fixtures are driven to
      *  full white on every DMX tick (bypasses running functions). */
     bool isHighlightActive() const;
-    void setHighlightActive(bool active);
+    /** @p fadeMs: off over that long (Fade and stop). */
+    void setHighlightActive(bool active, uint fadeMs = 0);
 
     /*********************************************************************
      * Focus mode (docs/design/FOCUS_MODE_DESIGN.md)

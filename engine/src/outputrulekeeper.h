@@ -282,9 +282,11 @@ public:
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
 
-    /** The last emergency stop, as a number that is another one after each
-     *  (0: none yet). Any thread. */
-    quint32 lastEmergencyStop() const;
+    /** Everything is being stopped (the emergency stop, FixtureRest::
+     *  stopAll()): a timeline this ends takes no look to hold. Counted, so
+     *  a run tells a stop during it from one before. Any thread. */
+    void noteStopAll();
+    quint32 stopAllCount() const;
     /** The fixtures a stop holds where they are (holdStageMachinery()).
      *  Any thread. */
     QSet<quint32> stageMachineryHeldIds() const;
@@ -1153,6 +1155,7 @@ private:
     void guessesChanged();
     void watchChaser(class Chaser *chaser);
     void emitMachineryChanged();
+    std::atomic<quint32> m_stopAllCount { 0 };
     mutable QMutex m_machineMutex;
     QVector<Machine> m_machines;
     /** What is held now: fixture -> its channels' values (guarded) */

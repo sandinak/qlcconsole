@@ -2437,6 +2437,90 @@ void OutputRules_Test::stopAllLetsGoOfHighlightAndHoldAtEnd()
     m_doc->clearProgrammerSelection();
 }
 
+void OutputRules_Test::fadeAndStopFadesHighlightAndHoldAtEnd_data()
+{
+    QTest::addColumn<bool>("running");
+    QTest::newRow("held after the timeline ended") << false;
+    QTest::newRow("the timeline still running") << true;
+}
+
+void OutputRules_Test::fadeAndStopFadesHighlightAndHoldAtEnd()
+{
+    // Fade and stop over a second: the look and the light found with
+    // Highlight fade with it, and a curtain on a relay stays.
+    QFETCH(bool, running);
+    const int Lift = 45;
+    const int fadeMs = 1000;
+    Fixture *found = addDimmer("Found", Flame, 0);
+    Fixture *curtain = addDimmer("Curtain", Lift, 0);
+    curtain->setBehaviourSetting(int(Fixture::MachineryBehaviour));
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 200);
+    look->setValue(curtain->id(), 0, 255);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Stage);
+    if (!running)
+    {
+        show->stop(FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Stage);
+    }
+    m_doc->setProgrammerSelection({ found->id() });
+    m_doc->programmer()->setHighlightActive(true);
+    tickFrame(Stage);
+    QCOMPARE(sent(Stage), 200);
+    QCOMPARE(sent(Flame), 255);
+    QCOMPARE(sent(Lift), 255);
+
+    // Beside the timer this thread plays, as in checkMoverHoldsThroughStopAll().
+    MasterTimer *mt = m_doc->masterTimer();
+    Doc *doc = m_doc;
+    std::future<void> done = std::async(std::launch::async, [doc, fadeMs]() {
+        FixtureRest::stopAll(doc, fadeMs);
+    });
+    QElapsedTimer guard;
+    guard.start();
+    while (done.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready && guard.elapsed() < 10000)
+        if (mt->m_stopAllFunctions)
+            tickFrame(Stage);
+    QVERIFY(done.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+
+    const int half = fadeMs / 2 / int(MasterTimer::tick());
+    for (int i = 0; i < half; i++)
+    {
+        tickFrame(Stage);
+        QCOMPARE(sent(Lift), 255);
+    }
+    QVERIFY2(sent(Stage) > 40 && sent(Stage) < 160, qPrintable(QString::number(sent(Stage))));
+    QVERIFY2(sent(Flame) > 40 && sent(Flame) < 215, qPrintable(QString::number(sent(Flame))));
+    for (int i = 0; i < half + 25; i++)
+        tickFrame(Stage);
+    QCOMPARE(sent(Stage), 0);
+    QCOMPARE(sent(Flame), 0);
+    QCOMPARE(sent(Lift), 255);
+    QVERIFY(!m_doc->programmer()->isHighlightActive());
+    // The stop's own hold gone, as the next GO does: the curtain stays.
+    m_doc->outputRuleKeeper()->releaseStageMachinery();
+    for (int i = 0; i < 5; i++)
+        tickFrame(Stage);
+    QCOMPARE(sent(Lift), 255);
+    m_doc->lastLook()->clear();
+    m_doc->clearProgrammerSelection();
+}
+
 void OutputRules_Test::stopAllKeepsACurtainAHoldAtEndHolds_data()
 {
     QTest::addColumn<bool>("running");

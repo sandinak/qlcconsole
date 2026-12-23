@@ -69,8 +69,8 @@ public:
     void clear();
 
     /** Let go of everything but @p fixtureIds (STOP ALL: a curtain the look
-     *  holds stays where it is). */
-    void keepOnly(const QSet<quint32> &fixtureIds);
+     *  holds stays where it is), over @p fadeMs. */
+    void keepOnly(const QSet<quint32> &fixtureIds, uint fadeMs = 0);
 
     bool isActive() const;
 

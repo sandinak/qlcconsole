@@ -408,8 +408,8 @@ protected:
      *  needs no lock. mutable: const isTimelineSuspended() must lock it too. */
     mutable QMutex m_runnerMutex;
 
-    /** OutputRuleKeeper::lastEmergencyStop() when this run started: another
-     *  one at its end means a STOP ALL ended it. Timer thread only. */
+    /** OutputRuleKeeper::stopAllCount() when this run started: another
+     *  one at its end means a STOP ALL or a Fade and stop ended it. Timer thread only. */
     quint32 m_stopAtStart = 0;
     /** Number of currently running children */
     QSet <quint32> m_runningChildren;

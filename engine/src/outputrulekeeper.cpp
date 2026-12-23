@@ -946,6 +946,7 @@ void OutputRuleKeeper::emergencyStop()
        sends it to its safe value. Only the rest goes safe. A curtain
        stops where it is, mid-move too: it could be dragging a set piece. */
     FixtureRest::holdShowOnlyHeads(m_doc);
+    noteStopAll();
     // Every hazard off and disarmed, before anything else (Q352/Q353).
     disarmHazards(tr("the emergency stop"));
     // E2: a new live session -- every stamp from before is old now, so
@@ -979,16 +980,9 @@ void OutputRuleKeeper::emergencyStop()
         // The gates of whatever is still running, worked out as a tick would.
         if (m_doc->masterTimer() != nullptr)
             m_doc->masterTimer()->refreshPreviewGates();
-        /* What holds lights up with nothing playing: Highlight and Hold at
-           end. After the gates: that waited for the tick in progress, and a
-           timeline ending in a later one takes no new look (Show::postRun()).
-           A curtain the look holds stays held: the stop's own hold goes at
-           the next GO, and one on a relay would drop there. A parked
-           fixture stays too: Park is there to outlast a stop. */
-        if (m_doc->programmer() != nullptr)
-            m_doc->programmer()->setHighlightActive(false);
-        if (m_doc->lastLook() != nullptr)
-            m_doc->lastLook()->keepOnly(stageMachineryHeldIds());
+        // After the gates: that waited for the tick in progress, and a
+        // timeline ending in a later one takes no look (Show::postRun()).
+        FixtureRest::letGoOfHolds(m_doc);
         // The Show Tree's cue in edit stays off too, until it is asked for.
         if (m_doc->showTree() != nullptr)
             m_doc->showTree()->holdForStop();
@@ -1018,9 +1012,14 @@ bool OutputRuleKeeper::emergencyStopped() const
     return stop != 0 && stop == GenericFader::liveEpoch();
 }
 
-quint32 OutputRuleKeeper::lastEmergencyStop() const
+void OutputRuleKeeper::noteStopAll()
 {
-    return m_stopEpoch.load(std::memory_order_relaxed);
+    m_stopAllCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+quint32 OutputRuleKeeper::stopAllCount() const
+{
+    return m_stopAllCount.load(std::memory_order_relaxed);
 }
 
 QSet<quint32> OutputRuleKeeper::stageMachineryHeldIds() const
