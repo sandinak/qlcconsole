@@ -1,0 +1,2285 @@
+From eaae7a5e9a3d9554b13aafc019c4eec19ac93c36 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 20:43:34 +0000
+Subject: [PATCH] Curtains hold until a command moves them, and Solo leaves
+ them alone (PR 128, for dink 7080)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
+---
+ CHANGELOG.md                                  |   3 +
+ docs/dev/TEST_MAP.md                          |   3 +
+ docs/features/fixture-manager.md              |  23 ++
+ engine/src/CMakeLists.txt                     |   1 +
+ engine/src/doc.cpp                            |   2 +
+ engine/src/doc.h                              |   4 +
+ engine/src/function.cpp                       |  24 +-
+ engine/src/function.h                         |  14 +
+ engine/src/genericdmxsource.cpp               |   1 +
+ engine/src/genericfader.cpp                   |  20 +-
+ engine/src/genericfader.h                     |  23 +-
+ engine/src/mastertimer.cpp                    |   6 +-
+ engine/src/outputrulekeeper.cpp               | 102 ++++-
+ engine/src/outputrulekeeper.h                 |  22 +-
+ engine/src/programmercontroller.cpp           |   5 +-
+ engine/src/showtreecontroller.cpp             |  31 +-
+ engine/src/showtreecontroller.h               |  13 +-
+ engine/src/stagemachines.cpp                  | 387 ++++++++++++++++++
+ engine/src/stagemachines.h                    | 100 +++++
+ engine/src/universe.cpp                       |  58 ++-
+ engine/src/universe.h                         |  18 +
+ engine/src/whyon.cpp                          |  12 +
+ engine/test/trackback/trackback_test.cpp      | 330 +++++++++++++++
+ engine/test/trackback/trackback_test.h        |  14 +
+ ui/src/app.cpp                                |  29 +-
+ ui/src/app.h                                  |   5 +
+ ui/src/cuerunner.cpp                          |  77 +++-
+ ui/src/cuerunner.h                            |   8 +
+ ui/src/treecuestack.cpp                       |   2 +-
+ ui/test/cuerunner/cuerunner_test.cpp          |  37 ++
+ ui/test/cuerunner/cuerunner_test.h            |   2 +
+ .../showtreeworkbench_test.cpp                |  41 ++
+ .../showtreeworkbench_test.h                  |   2 +
+ webaccess/src/webaccessrun.cpp                |  13 +
+ webaccess/src/webaccessrunpage.cpp            |   9 +-
+ 35 files changed, 1405 insertions(+), 36 deletions(-)
+ create mode 100644 engine/src/stagemachines.cpp
+ create mode 100644 engine/src/stagemachines.h
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 19782eb17..3fcbb55fc 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,9 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
++- **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
++- **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
+ - **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+ - **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+ - **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 96e6be48e..850364124 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3146,3 +3146,6 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A song's sound output goes when the song stops | Started and stopped on the master timer's thread, five plays each: stopped, played to its end, faded out: each play's output is deleted (before: none ever was) | **AudioOutputs_Test::eachPlaysOutputIsDeleted** (new, engine/test/audiooutputs) | none | covered | med | The sound card itself is faked. |
+ | Mnew | Rig Overview: pixel props' effects run on the GUI thread | 32 WLED wands drawn with four drawing threads: every wand's effect script ran, and on the GUI thread (before: on the drawing pool, leaking each frame's values); LanternPixels asked from another thread gives the flat look | **Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread** (new) | none | covered | high | Memory itself is not measured here. |
+ | Mnew | A hit picked in Design shows over its cue | The cue under it stays up with what it tracks; picking the cue again takes only the hit away; Solo shows the hit alone; an override hit replaces; a hit with no cue is over the last cue up, or what a list plays after a GO; Blind draws the same; a held curtain is drawn where the cue tracks it (hit and sub-cue) and its output never moves | **ShowTree_Test::aPickedHitShowsOverItsCue**, **TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt** | the look on the rig by eye | covered | high | Physical curtain, by reading and on a simulated rig only |
++| Mnew | Only a command moves a curtain | An open curtain stays open, Design and Operate, under a scene's Test and preview, a chaser's Test that plays it, the scene editor's source and the programmer, the light in the same scene following; a button's chaser closes it, let go it stays, a jump opens it again | **TrackBack_Test::onlyACommandMovesACurtain** (engine/test/trackback) | none | covered | high | Fails with Universe::writeFader()'s offMachines off. Not covered: an effect drawn by a preview |
++| Mnew | A curtain says where it is held, and what a press moves | Closed, open "set in this cue", then "held since" the cue that opened it; moved by a button: its place, no cue; list stopped: held. GO from stopped, a loaded cue, the next GO and Back each name the move before it, and nothing when it stays; a light is no machine. On the Run tab, NEXT and Back's hover, and NEXT on a small Cue Runner | **TrackBack_Test::theCurtainSaysSinceWhenItIsHeld**, **::aJumpSaysWhichCurtainItMoves** (engine/test/trackback), **CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf** (ui/test/cuerunner) | the footer's hover, Why is this on? and the phone page's look | covered | high | New |
++| Mnew | No preview control closes the curtain | With the list having opened it, and with nothing run (the real one shut): a cue picked, its page's Solo on and off, the Workbench's Solo on and off, the next cue, nothing picked, a light's Test and its end, Solo from a dark stage: drawn open every time, the real one never moves; a curtain scene's own Test is drawn, then over; a GO draws it where it is. In the window: Solo, Solo on the curtain's own layer, Solo off, Stop | **TrackBack_Test::noPreviewControlClosesTheCurtain** (engine/test/trackback), **ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone** (ui/test/showtreeworkbench) | Blind in Operate on a later cue | covered | high | New |
+diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
+index bb5caf241..cc34b0a52 100644
+--- a/docs/features/fixture-manager.md
++++ b/docs/features/fixture-manager.md
+@@ -1153,6 +1153,29 @@ with an amber dashed outline and a **held** badge (a curtain gets its
+ **held while editing** mark). A GO from the Run moves them for real,
+ over the cue's fade. **Blind** changes only what is drawn.
+ 
++**Only a deliberate command moves them.** A GO, a Virtual Console button or
++fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
++editor's sliders and the programmer don't: the lights in the same scene
++follow, the curtain stays where it is. You set this once, on the fixture;
++the scene only says where the curtain goes. Changing the curtain's own value
++in a look the show is playing right now does move it, as **Edit Live** does.
++
++**Solo isolates lights.** Neither **Solo** nor **Stop** takes the curtain
++away: the plot and the Rig Overview go on drawing it where the cue in edit has
++it. Test a scene that sets the curtain and they draw it there, with the
++**held** badge, while the real one stays put.
++
++**Where it is, in words.** A held curtain is in no cue's look, so the Run tab
++says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
++mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
++Run page for the same words. With no cue named, someone moved it by hand or
++it is still moving.
++
++**Before it moves.** When the next GO, or a cue you loaded, would move one,
++**NEXT** says so first: *moves Main drape: open to closed*. A jump or a Back
++puts it where the list would have it by then; *Back moves …* is on the
++machinery line and on the Back button's hover.
++
+ **The guess.** Absent from the show file, it is worked out from the
+ definition (its maker and model too), the fixture's name and the plot
+ symbol, so a show from before this loads and plays as it did — apart
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+index 286127722..e52396aea 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -53,6 +53,7 @@ add_library(${module_name} SHARED
+     encoderattributes.cpp encoderattributes.h
+     showoperate.cpp showoperate.h
+     crewcalls.cpp crewcalls.h
++    stagemachines.cpp stagemachines.h
+     teachingsettings.cpp teachingsettings.h
+     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
+     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
+diff --git a/engine/src/doc.cpp b/engine/src/doc.cpp
+index 83cc0e1b2..6c98d76f1 100644
+--- a/engine/src/doc.cpp
++++ b/engine/src/doc.cpp
+@@ -81,6 +81,7 @@
+ #include "deskrecord.h"
+ #include "showoperate.h"
+ #include "crewcalls.h"
++#include "stagemachines.h"
+ #include "teachingsettings.h"
+ #include "showreview.h"
+ #include "teachinglog.h"
+@@ -190,6 +191,7 @@ Doc::Doc(QObject* parent, int universes)
+     // Open in Operate, and the PIN to leave it (unset unless the show says).
+     m_operate = new ShowOperate(this);
+     m_crewCalls = new CrewCalls(this);
++    m_stageMachines = new StageMachines(this);
+     m_teaching = new TeachingSettings(this);
+     m_showReview = new ShowReview(this);
+     m_goLog = new GoLog(this);
+diff --git a/engine/src/doc.h b/engine/src/doc.h
+index c35e11b1d..9a9750822 100644
+--- a/engine/src/doc.h
++++ b/engine/src/doc.h
+@@ -257,6 +257,7 @@ private:
+     class SurfaceSetup *m_surfaceSetup = nullptr;
+     class ShowOperate *m_operate = nullptr;
+     class CrewCalls *m_crewCalls = nullptr;
++    class StageMachines *m_stageMachines = nullptr;
+     class TeachingSettings *m_teaching = nullptr;
+     class ShowReview *m_showReview = nullptr;
+     class GoLog *m_goLog = nullptr;
+@@ -1324,6 +1325,9 @@ public:
+     /** The show's crew stations and their phones' live state
+      *  (docs/design/CREW_CALLS.md); saved with the show */
+     class CrewCalls *crewCalls() const { return m_crewCalls; }
++    /** Where the curtains, lifts and turntables are, and what GO or Back
++     *  would move, in words */
++    class StageMachines *stageMachines() const { return m_stageMachines; }
+     /** Teaching mode (a flag saved with the show; docs/features/teaching.md) */
+     class TeachingSettings *teachingSettings() const { return m_teaching; }
+     /** Show Review: the show's acceptances and its last review
+diff --git a/engine/src/function.cpp b/engine/src/function.cpp
+index 4940de659..7f3e18695 100644
+--- a/engine/src/function.cpp
++++ b/engine/src/function.cpp
+@@ -1324,6 +1324,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
+     {
+         g.parentGate = GenericFader::creationGateOf(source.id());
+         g.parentStamp = GenericFader::creationStampOf(source.id());
++        g.parentRehearsal = GenericFader::creationRehearsalOf(source.id());
+         /* Started by a function from outside the MasterTimer's scope (a
+            VC cue list's crossfader stepping on the main thread): its
+            parent's gate all the same, looked up where that is safe --
+@@ -1333,6 +1334,7 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
+             {
+                 g.parentGate = parent->previewGate();
+                 g.parentStamp = parent->showStamp();
++                g.parentRehearsal = parent->rehearsalGate();
+             }
+     }
+     /* S3: started by a function, it takes that one's stamp (storeGateLocked()
+@@ -1352,14 +1354,32 @@ Function::SourceGate Function::sourceGate(const FunctionParent &source) const
+     return g;
+ }
+ 
++bool Function::storeRehearsalLocked()
++{
++    if (m_sourceGates.isEmpty())
++        return false;           // stopping: as it was
++    bool rehearsal = true;
++    for (SourceGate &g : m_sourceGates)
++    {
++        /* A function's start counts as its parent's does, latched as the
++           stamp is: a cue a Script launched stays one after it ends. */
++        if (!g.notTheShow && !g.command)
++            g.command = !g.parentRehearsal || !g.parentRehearsal->load(std::memory_order_acquire);
++        if (g.command)
++            rehearsal = false;
++    }
++    return m_rehearsalGate->exchange(rehearsal, std::memory_order_acq_rel) != rehearsal;
++}
++
+ bool Function::storeGateLocked()
+ {
++    const bool rehearsalChanged = storeRehearsalLocked();
+     if (s_showOnlyInUse.load(std::memory_order_relaxed) == false)
+     {
+         // No Show-only fixture: nothing reads it (OutputRuleKeeper marks a
+         // channel only after the gates are worked out for real).
+         m_showStamp->store(0, std::memory_order_release);
+-        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false;
++        return m_previewGate->exchange(false, std::memory_order_acq_rel) != false || rehearsalChanged;
+     }
+     bool any = false;
+     quint32 best = 0;
+@@ -1401,7 +1421,7 @@ bool Function::storeGateLocked()
+         changed = m_showStamp->exchange(best, std::memory_order_acq_rel) != best;
+         changed = (m_previewGate->exchange(false, std::memory_order_acq_rel) != false) || changed;
+     }
+-    return changed;
++    return changed || rehearsalChanged;
+ }
+ 
+ void Function::refreshPreviewGate()
+diff --git a/engine/src/function.h b/engine/src/function.h
+index 799f9776c..2c8e25122 100644
+--- a/engine/src/function.h
++++ b/engine/src/function.h
+@@ -887,6 +887,13 @@ public:
+      *  while this is of the current session (S0) -- no refresh needed for
+      *  a new session to hold it. */
+     const std::shared_ptr<std::atomic<quint32> > &showStamp() const { return m_showStamp; }
++    /** Stage machinery: true while nothing but previews and editors' Tests
++     *  plays this function (through whatever function started it), so it
++     *  never moves a curtain (GenericFader::notACommand()). Unlike
++     *  previewGate() it knows no session: a list running from Design, on
++     *  timecode or on an auto-follow is a command. Kept as it was once its
++     *  sources are gone (stopping). Always worked out, Show only or not. */
++    const std::shared_ptr<std::atomic<bool> > &rehearsalGate() const { return m_rehearsalGate; }
+     /** Bring previewGate() up to date if any function's sources (or any
+      *  gate) changed since this one last looked; one atomic load
+      *  otherwise. No Doc lookup: what each source is was settled when it
+@@ -948,6 +955,10 @@ private:
+         bool notTheShow = false;
+         std::shared_ptr<std::atomic<bool> > parentGate;
+         std::shared_ptr<std::atomic<quint32> > parentStamp;
++        /** The starting function's rehearsalGate(); @ref command latches
++         *  once it, or this source itself, was a deliberate command */
++        std::shared_ptr<std::atomic<bool> > parentRehearsal;
++        bool command = false;
+         /** The Operate session it was stamped in (GenericFader::stampEpoch()
+          *  when added; for a parent function's, latched from its gate): one
+          *  from before this session is not the show */
+@@ -968,6 +979,9 @@ private:
+        one tick -- is ever the show by default. */
+     std::shared_ptr<std::atomic<bool> > m_previewGate { std::make_shared<std::atomic<bool> >(true) };
+     std::shared_ptr<std::atomic<quint32> > m_showStamp { std::make_shared<std::atomic<quint32> >(0) };
++    std::shared_ptr<std::atomic<bool> > m_rehearsalGate { std::make_shared<std::atomic<bool> >(false) };
++    /** rehearsalGate() worked out and stored; true when it changed */
++    bool storeRehearsalLocked();
+     quint32 m_previewGateGen = 0xFFFFFFFF;
+ 
+     QMutex m_stopMutex;
+diff --git a/engine/src/genericdmxsource.cpp b/engine/src/genericdmxsource.cpp
+index c24a7d2f6..e1507e868 100644
+--- a/engine/src/genericdmxsource.cpp
++++ b/engine/src/genericdmxsource.cpp
+@@ -138,6 +138,7 @@ void GenericDMXSource::writeDMX(MasterTimer* timer, QList<Universe *> ua)
+             {
+                 fader = universe->requestFader();
+                 fader->setHoldsShowOnly(m_holdsShowOnly.load());
++                fader->setNotACommand(m_holdsShowOnly.load());  // nor moves a curtain
+                 m_fadersMap[universe->id()] = fader;
+             }
+ 
+diff --git a/engine/src/genericfader.cpp b/engine/src/genericfader.cpp
+index ae766f068..8b43a1a46 100644
+--- a/engine/src/genericfader.cpp
++++ b/engine/src/genericfader.cpp
+@@ -43,6 +43,7 @@ GenericFader::GenericFader(QObject *parent)
+ {
+     m_previewGate = creationGate() != nullptr ? *creationGate() : PreviewGate();
+     m_gateStamp = creationStamp() != nullptr ? *creationStamp() : StampGate();
++    m_rehearsalGate = creationRehearsal() != nullptr ? *creationRehearsal() : PreviewGate();
+ }
+ 
+ /* The faders made on this thread follow this gate (CreationScope). A plain
+@@ -50,6 +51,7 @@ GenericFader::GenericFader(QObject *parent)
+    thread_local member is refused by MSVC and misbehaves under MinGW. */
+ static thread_local const GenericFader::PreviewGate *t_creationGate = nullptr;
+ static thread_local const GenericFader::StampGate *t_creationStamp = nullptr;
++static thread_local const GenericFader::PreviewGate *t_creationRehearsal = nullptr;
+ static thread_local quint32 t_creationFunction = 0xFFFFFFFF;
+ /* Show only's stamps: one counter that only grows (S0). A session starts
+    at a stamp of its own. 32 bits: a stamp per operator action or control
+@@ -135,14 +137,29 @@ GenericFader::StampGate GenericFader::creationStampOf(quint32 functionId)
+     return *t_creationStamp;
+ }
+ 
+-GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId)
++const GenericFader::PreviewGate *GenericFader::creationRehearsal()
++{
++    return t_creationRehearsal;
++}
++
++GenericFader::PreviewGate GenericFader::creationRehearsalOf(quint32 functionId)
++{
++    if (t_creationRehearsal == nullptr || t_creationFunction != functionId)
++        return PreviewGate();
++    return *t_creationRehearsal;
++}
++
++GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId,
++                                           const PreviewGate *rehearsal)
+     : m_previousGate(t_creationGate)
+     , m_previousStamp(t_creationStamp)
+     , m_previousFunction(t_creationFunction)
++    , m_previousRehearsal(t_creationRehearsal)
+ {
+     t_creationGate = gate;
+     t_creationStamp = stamp;
+     t_creationFunction = functionId;
++    t_creationRehearsal = rehearsal;
+ }
+ 
+ GenericFader::CreationScope::~CreationScope()
+@@ -150,6 +167,7 @@ GenericFader::CreationScope::~CreationScope()
+     t_creationGate = m_previousGate;
+     t_creationStamp = m_previousStamp;
+     t_creationFunction = m_previousFunction;
++    t_creationRehearsal = m_previousRehearsal;
+ }
+ 
+ GenericFader::~GenericFader()
+diff --git a/engine/src/genericfader.h b/engine/src/genericfader.h
+index 3c2a9bf4f..57559f4ab 100644
+--- a/engine/src/genericfader.h
++++ b/engine/src/genericfader.h
+@@ -470,6 +470,19 @@ public:
+     }
+     void setHoldsShowOnly(bool hold) { m_holdsShowOnly.store(hold, std::memory_order_relaxed); }
+ 
++    /** Stage machinery (FixtureRest::freezesOnStop()) moves only on a
++     *  deliberate command. True when what drives this fader is not one: its
++     *  function is only previewed or tested (Function::rehearsalGate()), or
++     *  it is an editor's own (setNotACommand()). The Universe then drops
++     *  its writes on a machine's channels, which keep what they had
++     *  (Universe::setMachineChannels()). Read once a frame. */
++    bool notACommand() const
++    {
++        return m_notACommand.load(std::memory_order_relaxed)
++               || (m_rehearsalGate && m_rehearsalGate->load(std::memory_order_acquire));
++    }
++    void setNotACommand(bool editor) { m_notACommand.store(editor, std::memory_order_relaxed); }
++
+     /** Stamped by its owner now (an operator action; or, inside a
+      *  StampScope, the automatic writer's own stamp) */
+     void stampLiveEpoch() { setLiveEpoch(stampEpoch()); }
+@@ -532,7 +545,8 @@ public:
+     {
+     public:
+         explicit CreationScope(const PreviewGate *gate, const StampGate *stamp = nullptr,
+-                               quint32 functionId = 0xFFFFFFFF);
++                               quint32 functionId = 0xFFFFFFFF,
++                               const PreviewGate *rehearsal = nullptr);
+         ~CreationScope();
+         CreationScope(const CreationScope &) = delete;
+         CreationScope &operator=(const CreationScope &) = delete;
+@@ -540,6 +554,7 @@ public:
+         const PreviewGate *m_previousGate;
+         const StampGate *m_previousStamp;
+         quint32 m_previousFunction;
++        const PreviewGate *m_previousRehearsal;
+     };
+ 
+     /** The gate and stamp of function @p functionId when it is the one
+@@ -547,11 +562,14 @@ public:
+      *  null: what a function it starts follows (Function::start()) */
+     static PreviewGate creationGateOf(quint32 functionId);
+     static StampGate creationStampOf(quint32 functionId);
++    /** The same for its Function::rehearsalGate() */
++    static PreviewGate creationRehearsalOf(quint32 functionId);
+ 
+ private:
+     /** The gate of the CreationScope in force on this thread, or null */
+     static const PreviewGate *creationGate();
+     static const StampGate *creationStamp();
++    static const PreviewGate *creationRehearsal();
+ 
+ signals:
+     /** Signal emitted when monitoring is enabled.
+@@ -584,6 +602,7 @@ private:
+     bool m_zeroAll = false;
+     const FaderGate *m_gate = nullptr;
+     std::atomic<bool> m_holdsShowOnly { false };
++    std::atomic<bool> m_notACommand { false };
+     std::atomic<bool> m_liveBound { false };
+     std::atomic<quint32> m_liveEpoch { 0 };
+     std::atomic<bool> m_channelStamped { false };
+@@ -591,6 +610,8 @@ private:
+     QHash<int, quint32> m_channelEpochs;
+     /** Set once, when made (CreationScope): never changes after */
+     PreviewGate m_previewGate;
++    /** Its function's rehearsalGate(), set once with it */
++    PreviewGate m_rehearsalGate;
+ 
+     /** An override hit's mix (startOverrideMix): off, coming in (and held
+      *  at 1 when in), or going. Worked out once a frame in write(). */
+diff --git a/engine/src/mastertimer.cpp b/engine/src/mastertimer.cpp
+index c83ab93cf..f8494b734 100644
+--- a/engine/src/mastertimer.cpp
++++ b/engine/src/mastertimer.cpp
+@@ -701,7 +701,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
+                 /* Run the function unless it's supposed to be stopped */
+                 // Show only: the faders it makes follow what started it.
+                 function->refreshPreviewGate();
+-                GenericFader::CreationScope faderScope(&function->previewGate(), &function->showStamp(), function->id());
++                GenericFader::CreationScope faderScope(&function->previewGate(), &function->showStamp(), function->id(),
++                                                        &function->rehearsalGate());
+                 if (function->stopped() == false && m_stopAllFunctions == false)
+                 {
+                     if (firstIteration)
+@@ -749,7 +750,8 @@ void MasterTimer::timerTickFunctions(QList<Universe *> universes)
+         foreach (Function* f, startQueue)
+         {
+             f->refreshPreviewGate();
+-            GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id());
++            GenericFader::CreationScope faderScope(&f->previewGate(), &f->showStamp(), f->id(),
++                                                    &f->rehearsalGate());
+             if (m_functionList.contains(f))
+             {
+                 // Started again while running: from where start() put it.
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 7f71ad92d..4bcc22179 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -156,6 +156,8 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+     // own first Operate.
+     connect(doc, &Doc::clearing, this, [this]() {
+         m_clearing = true;
++        m_restDrawn.clear();
++        m_machineIds.clear();       // until the next rebuild()
+         QMutexLocker locker(&m_hazardMutex);
+         m_runLists.clear();
+     });
+@@ -1235,6 +1237,7 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
+ {
+     // An edit pick never fires a hazard, armed or not (Q352/Q353).
+     revokeHazards();
++    m_restDrawn.clear();
+     bool changed = false;
+     bool take = false;
+     QVector<Machine> machines;
+@@ -1279,8 +1282,10 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
+         emitMachineryChanged();
+ }
+ 
+-void OutputRuleKeeper::releaseMachineryForEdit(uint glideMs)
++void OutputRuleKeeper::releaseMachineryForEdit(uint glideMs, bool keepDrawn)
+ {
++    if (!keepDrawn)
++        forgetDrawnMachinery();
+     QHash<quint32, QByteArray> motors;
+     bool others = false;
+     {
+@@ -1300,6 +1305,10 @@ void OutputRuleKeeper::releaseMachineryForEdit(uint glideMs)
+             else
+                 others = true;
+         }
++        if (keepDrawn)
++            for (auto it = m_editDrawn.constBegin(); it != m_editDrawn.constEnd(); ++it)
++                if (it.value() != m_editHeld.value(it.key()))
++                    m_restDrawn.insert(it.key(), qMakePair(it.value(), m_editHeld.value(it.key())));
+         m_editHeld.clear();
+         m_editDrawn.clear();
+     }
+@@ -1317,14 +1326,72 @@ bool OutputRuleKeeper::machineryHeldForEdit() const
+ 
+ bool OutputRuleKeeper::heldForEdit(quint32 fixtureId, QByteArray *drawn) const
+ {
+-    QMutexLocker locker(&m_machineMutex);
+-    if (!m_editHeld.contains(fixtureId))
++    {
++        QMutexLocker locker(&m_machineMutex);
++        if (m_editHeld.contains(fixtureId))
++        {
++            if (drawn != nullptr)
++                *drawn = m_editDrawn.value(fixtureId);
++            return true;
++        }
++    }
++    // The show on stage: where it really is, whatever an editor still plays.
++    const Fixture *fx = m_machineIds.contains(fixtureId) ? m_doc->fixture(fixtureId) : nullptr;
++    if (fx == nullptr || !fx->isPatched() || m_doc->showTree() == nullptr || m_doc->showTree()->runHasStage())
++        return false;
++    const QByteArray now = machineLevels(fx);
++    // What a preview would do with it now, over where a cue last had it.
++    const auto rest = m_restDrawn.constFind(fixtureId);
++    QByteArray at = rest != m_restDrawn.constEnd() && rest.value().second == now ? rest.value().first : now;
++    const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
++    if (fx->universe() < quint32(universes.count()))
++        for (int c = 0; c < at.size(); ++c)
++        {
++            uchar v = 0;
++            if (universes.at(int(fx->universe()))->previewedValue(int(fx->address()) + c, &v))
++                at[c] = char(v);
++        }
++    if (at == now)
+         return false;
+     if (drawn != nullptr)
+-        *drawn = m_editDrawn.value(fixtureId);
++        *drawn = at;
+     return true;
+ }
+ 
++QByteArray OutputRuleKeeper::machineLevels(const Fixture *fixture) const
++{
++    QByteArray now(int(fixture->channels()), char(0));
++    const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
++    if (fixture->universe() < quint32(universes.count()))
++        for (int c = 0; c < now.size(); ++c)
++            now[c] = char(universes.at(int(fixture->universe()))
++                              ->channelSnapshot(int(fixture->address()) + c).preGM);
++    return now;
++}
++
++void OutputRuleKeeper::forgetDrawnMachinery()
++{
++    const bool any = !m_restDrawn.isEmpty();
++    m_restDrawn.clear();
++    if (any)
++        emitMachineryChanged();
++}
++
++void OutputRuleKeeper::checkPreviewedMachinery()
++{
++    size_t seen = 0;
++    for (quint32 id : std::as_const(m_machineIds))
++    {
++        QByteArray drawn;
++        if (heldForEdit(id, &drawn))
++            seen ^= qHash(qMakePair(id, drawn), size_t(id) + 1);
++    }
++    if (seen == m_previewedSeen)
++        return;
++    m_previewedSeen = seen;
++    emitMachineryChanged();
++}
++
+ bool OutputRuleKeeper::stageMachineryHeld() const
+ {
+     QMutexLocker locker(&m_machineMutex);
+@@ -5880,6 +5947,32 @@ void OutputRuleKeeper::rebuild()
+     // With none, a function never walks what started it (Function).
+     Function::setShowOnlyInUse(showOnly.isEmpty() == false);
+ 
++    /* Stage machinery moves on a deliberate command only: where each one's
++       channels are, parked or not (Universe::setMachineChannels()). */
++    QHash<int, QVector<int> > machineChannels;
++    m_machineIds.clear();
++    for (const Fixture *fx : m_doc->fixtures())
++        if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
++        {
++            m_machineIds.insert(fx->id());
++            for (quint32 i = 0; i < fx->channels(); ++i)
++            {
++                const quint32 abs = fx->universeAddress() + i;
++                machineChannels[int(abs >> 9)] << int(abs & 0x1ff);
++            }
++        }
++    // The plot follows a preview the output does not (heldForEdit()).
++    if (m_previewedTimer == nullptr)
++    {
++        m_previewedTimer = new QTimer(this);
++        m_previewedTimer->setInterval(50);
++        connect(m_previewedTimer, &QTimer::timeout, this, &OutputRuleKeeper::checkPreviewedMachinery);
++    }
++    if (m_machineIds.isEmpty())
++        m_previewedTimer->stop();
++    else if (!m_previewedTimer->isActive())
++        m_previewedTimer->start();
++
+     InputOutputMap *io = m_doc->inputOutputMap();
+     const int n = int(io->universesCount());
+     QVector<QByteArray> bits, safe, positions;
+@@ -5906,6 +5999,7 @@ void OutputRuleKeeper::rebuild()
+         // the very next frame sends its safe value.
+         u->setShowOnlySafeValues(i < safe.size() ? safe.at(i) : QByteArray());
+         u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
++        u->setMachineChannels(machineChannels.value(i));
+         u->setOutputRules(i < bits.size() ? bits.at(i) : QByteArray());
+         u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
+     }
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index 80fe507f9..e48539c0c 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -327,12 +327,16 @@ public:
+     /** The preview let go of the stage (a GO took it, Operate, the preview
+      *  stopped): each curtain travels from where it was held to what plays
+      *  under it over @p glideMs (the cue's fade: a motor is never told to
+-     *  jump), else keeps the value it has (LTP). Main thread. */
+-    void releaseMachineryForEdit(uint glideMs = 0);
++     *  jump), else keeps the value it has (LTP). @p keepDrawn: nothing plays
++     *  for real, so the plot goes on drawing each where the cue in edit had
++     *  it, until it moves for real. Main thread. */
++    void releaseMachineryForEdit(uint glideMs = 0, bool keepDrawn = false);
+     bool machineryHeldForEdit() const;
+     /** True while fixture @p fixtureId is held for editing; @p drawn (when
+      *  given) where the cue in edit puts it -- empty when that cue (and the
+-     *  ones before it) never drives it: drawn where it is. Any thread. */
++     *  ones before it) never drives it: drawn where it is. So is one a
++     *  preview or an editor would have moved (Universe::previewedValue()),
++     *  and one releaseMachineryForEdit() keeps drawn. Main thread. */
+     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
+ 
+     /** Q350 (Fixture::OneShotBehaviour): a Back from a run. Each one-shot
+@@ -1161,6 +1165,18 @@ private:
+      *  the values held on the output, and where the cue in edit puts it */
+     QHash<quint32, QByteArray> m_editHeld;
+     QHash<quint32, QByteArray> m_editDrawn;
++    /** releaseMachineryForEdit(keepDrawn): fixture -> where it is drawn,
++     *  and where it was; over once it is anywhere else (main thread) */
++    QHash<quint32, QPair<QByteArray, QByteArray> > m_restDrawn;
++    /** Every patched machine (rebuild()), and the wait for a preview to put
++     *  one somewhere else on the plot (main thread) */
++    QSet<quint32> m_machineIds;
++    QTimer *m_previewedTimer = nullptr;
++    size_t m_previewedSeen = 0;
++    /** What the universes hold on @p fixture's channels now */
++    QByteArray machineLevels(const Fixture *fixture) const;
++    void forgetDrawnMachinery();
++    void checkPreviewedMachinery();
+     std::unique_ptr<OutputLayer> m_editLayer;
+     /** One-shots held by a Back until the next GO (guarded) */
+     QHash<quint32, QByteArray> m_backHeld;
+diff --git a/engine/src/programmercontroller.cpp b/engine/src/programmercontroller.cpp
+index 66e0116a9..2adc0f747 100644
+--- a/engine/src/programmercontroller.cpp
++++ b/engine/src/programmercontroller.cpp
+@@ -5083,6 +5083,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel,
+             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
+             // Building a look is not the show: a Show-only fixture stays safe.
+             fader->setHoldsShowOnly(true);
++            fader->setNotACommand(true);        // nor does it move a curtain
+             m_liveFadersMap[fxi->universe()] = fader;
+         }
+     }
+@@ -5098,7 +5099,9 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel,
+     // them so the rest of the show can take over cleanly (same reasoning as
+     // VCSlider::writeDMXLevel).
+     const QLCChannel *qch = fxi->channel(channel);
+-    if (qch != NULL && qch->group() != QLCChannel::Intensity)
++    // A curtain's stays: the output never gets it, but the plot draws it
++    // (Universe::previewedValue()).
++    if (qch != NULL && qch->group() != QLCChannel::Intensity && !FixtureRest::freezesOnStop(fxi))
+         fc->addFlag(FadeChannel::AutoRemove);
+ 
+     fc->setStart(fc->current());
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 0542a892f..78153f233 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -8202,14 +8202,18 @@ QStringList ShowTreeController::listsRunning() const
+     return names;
+ }
+ 
+-void ShowTreeController::setSoloPlaying(bool on, quint32 function)
++void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId)
+ {
+     if (!on)
+         function = invalidId();
+-    if (on == m_soloPlaying && function == m_soloFunction)
++    if (!on)
++        cueId = invalidId();
++    if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
+         return;
+     m_soloPlaying = on;
+     m_soloFunction = function;
++    m_soloPlayingCue = cueId;
++    syncMachineryHold(m_previewState);      // before the layer starts
+     syncRunHold();
+ }
+ 
+@@ -8462,7 +8466,10 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
+         return;
+     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
+                      && (state == PreviewState::Playing || state == PreviewState::Dark);
+-    if (!own)
++    // The Workbench's Solo stops the preview: its cue has the curtains then.
++    const bool solo = !own && m_soloPlaying && !m_doc->isLocked() && cue(m_soloPlayingCue) != nullptr
++                      && (!m_previewHeld || listsRunning().isEmpty());
++    if (!own && !solo)
+     {
+         /* Let go over a fade, never a jump: a GO's, the cue it plays; else
+            (Operate, the preview stopped) the cue a list is playing under
+@@ -8489,10 +8496,22 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
+             glide = kMachineryGlideMs;
+         m_machineryGlide = -1;
+         m_machineryCue = invalidId();
+-        keeper->releaseMachineryForEdit(uint(glide));
++        // Nothing playing for real: drawn on where the cue had them.
++        keeper->releaseMachineryForEdit(uint(glide), !m_doc->isLocked() && !m_previewHeld
++                                                         && listsRunning().isEmpty());
+         return;
+     }
+-    m_machineryCue = m_previewCue;
++    m_machineryCue = own ? m_previewCue : m_soloPlayingCue;
++    keeper->holdMachineryForEdit(machineryLevels(m_machineryCue));
++}
++
++bool ShowTreeController::runHasStage() const
++{
++    return m_doc->isLocked() || (m_previewHeld && !listsRunning().isEmpty());
++}
++
++QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const
++{
+     /* All of them in one walk back: each cue's levels (every look of it
+        worked out) once, not once per held fixture -- a cue picked in
+        Design on CoupDeGras spent nearly all of its 60 ms (dink, optimised;
+@@ -8502,7 +8521,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
+     for (Fixture *fx : m_doc->fixtures())
+         if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
+             held << fx->id();
+-    keeper->holdMachineryForEdit(trackedFixtureLevels(m_previewCue, held));
++    return trackedFixtureLevels(cueId, held);
+ }
+ 
+ QByteArray ShowTreeController::trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index 017df2921..fe8ebb48e 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2059,8 +2059,16 @@ public:
+     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
+      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
+      *  a list running for real is kept off stage as for the preview
+-     *  (runHeldOffStage()). */
+-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
++     *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
++     *  (Solo isolates lights, it never moves a curtain). */
++    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
++    /** Where cue @a cueId leaves each patched machine (curtains, drops,
++     *  relays): what it sets, else the last cue before it to. One that no
++     *  cue has set by then is left out. */
++    QHash<quint32, QByteArray> machineryLevels(quint32 cueId) const;
++    /** The show is what is on stage, not an edit: Operate, or a list running
++     *  that took the stage back from the preview (a GO). */
++    bool runHasStage() const;
+     /** Design, while the preview or a Solo has the stage over a cue list
+      *  running for real: what is in edit is ALL that shows. The run keeps
+      *  going, unseen (its faders write nothing, its effects draw nothing),
+@@ -2206,6 +2214,7 @@ private:
+     QSet<quint32> m_runMuted;
+     bool m_soloPlaying = false;
+     quint32 m_soloFunction = 0xFFFFFFFF;
++    quint32 m_soloPlayingCue = 0xFFFFFFFF;
+     /** Sweeps, by a bake, the generated scenes the preview let go of. */
+     QTimer *m_sweepTimer = nullptr;
+ 
+diff --git a/engine/src/stagemachines.cpp b/engine/src/stagemachines.cpp
+new file mode 100644
+index 000000000..bd807150e
+--- /dev/null
++++ b/engine/src/stagemachines.cpp
+@@ -0,0 +1,387 @@
++/*
++  Q Light Controller Plus - qlcconsole
++  stagemachines.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QSet>
++
++#include "showtreecontroller.h"
++#include "inputoutputmap.h"
++#include "stagemachines.h"
++#include "fixturegroup.h"
++#include "fixturerest.h"
++#include "showcontrol.h"
++#include "collection.h"
++#include "qlcchannel.h"
++#include "cueoutput.h"
++#include "universe.h"
++#include "scenery.h"
++#include "fixture.h"
++#include "chaser.h"
++#include "scene.h"
++#include "doc.h"
++
++StageMachines::StageMachines(Doc *doc)
++    : QObject(doc)
++    , m_doc(doc)
++{
++    // Any edit of the show: a scene, a look, a group, the patch.
++    auto forget = [this]() { m_setBy.clear(); };
++    connect(doc, &Doc::modified, this, forget);
++    connect(doc, &Doc::functionChanged, this, forget);
++    connect(doc, &Doc::functionRemoved, this, forget);
++    connect(doc, &Doc::fixtureChanged, this, forget);
++    connect(doc, &Doc::cleared, this, forget);
++    connect(doc, &Doc::loaded, this, forget);
++}
++
++QList<Fixture *> StageMachines::machines() const
++{
++    QList<Fixture *> list;
++    for (Fixture *fx : m_doc->fixtures())
++    {
++        const Fixture::Behaviour b = FixtureRest::behaviour(fx);
++        if (b == Fixture::MachineryBehaviour || b == Fixture::OneShotBehaviour)
++            list << fx;
++    }
++    return list;
++}
++
++QByteArray StageMachines::levelsNow(Fixture *fixture, QList<quint32> *htp) const
++{
++    const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
++    if (!fixture->isPatched() || fixture->universe() >= quint32(universes.count()))
++        return fixture->channelValues();        // only drawn
++    const Universe *u = universes.at(int(fixture->universe()));
++    QByteArray now(int(fixture->channels()), char(0));
++    for (quint32 c = 0; c < fixture->channels(); ++c)
++    {
++        const Universe::ChannelSnapshot snap = u->channelSnapshot(int(fixture->address() + c));
++        now[int(c)] = char(snap.preGM);
++        if (htp != nullptr && (snap.mask & Universe::HTP))
++            htp->append(c);
++    }
++    return now;
++}
++
++/*****************************************************************************
++ * In words
++ *****************************************************************************/
++
++QString StageMachines::poseText(const Fixture *fixture, const QByteArray &values)
++{
++    auto percent = [&](quint32 c) {
++        return qRound((int(c) < values.size() ? uchar(values.at(int(c))) : 0) * 100.0 / 255.0);
++    };
++    if (Scenery::isCurtainFixture(fixture))
++    {
++        const Scenery::Pose pose = Scenery::poseFromValues(fixture->fixtureMode(), values);
++        // A plain dimmer or relay that drives one has no mode to read.
++        const int open = fixture->fixtureMode() == nullptr ? percent(0) : qRound(pose.open * 100.0);
++        const int flown = fixture->fixtureMode() == nullptr ? 0 : qRound(pose.fly * 100.0);
++        if (flown >= 100)
++            return tr("flown out");
++        const QString across = open >= 100 ? tr("open") : open <= 0 ? tr("closed") : tr("%1% open").arg(open);
++        return flown > 0 ? tr("%1, flown %2%").arg(across).arg(flown) : across;
++    }
++    if (fixture->channels() == 1)
++        return tr("at %1%").arg(percent(0));
++    QStringList parts;
++    for (quint32 c = 0; c < fixture->channels(); ++c)
++    {
++        const QLCChannel *ch = fixture->channel(c);
++        if (ch != nullptr && ch->controlByte() == QLCChannel::MSB)
++            parts << tr("%1 %2%").arg(ch->name()).arg(percent(c));
++    }
++    return parts.join(QStringLiteral(", "));
++}
++
++/*****************************************************************************
++ * What the cues set
++ *****************************************************************************/
++
++const StageMachines::Levels &StageMachines::setBy(quint32 functionId) const
++{
++    const auto known = m_setBy.constFind(functionId);
++    if (known != m_setBy.constEnd())
++        return known.value();
++    Levels levels;
++    m_setBy.insert(functionId, levels);         // a collection in itself ends here
++    const Function *f = m_doc->function(functionId);
++    if (const Collection *all = qobject_cast<const Collection *>(f))
++    {
++        for (quint32 member : all->functions())
++        {
++            const Levels part = setBy(member);
++            for (auto fx = part.constBegin(); fx != part.constEnd(); ++fx)
++                for (auto c = fx.value().constBegin(); c != fx.value().constEnd(); ++c)
++                    levels[fx.key()].insert(c.key(), c.value());
++        }
++    }
++    else if (const Scene *scene = qobject_cast<const Scene *>(f))
++    {
++        // Few scenes touch a machine: the rest are never worked out.
++        QSet<quint32> touched;
++        for (const SceneValue &sv : scene->values())
++            touched.insert(sv.fxi);
++        for (quint32 id : scene->fixtures())
++            touched.insert(id);
++        for (quint32 gid : scene->fixtureGroups())
++            if (const FixtureGroup *group = m_doc->fixtureGroup(gid))
++                for (quint32 id : group->fixtureList())
++                    touched.insert(id);
++        QList<quint32> ours;
++        for (Fixture *fx : machines())
++            if (touched.contains(fx->id()))
++                ours << fx->id();
++        if (!ours.isEmpty())
++        {
++            const QHash<quint32, QHash<quint32, uchar> > out = CueOutput::compute(m_doc, functionId);
++            for (quint32 id : ours)
++            {
++                const QHash<quint32, uchar> set = out.value(id);
++                for (auto c = set.constBegin(); c != set.constEnd(); ++c)
++                    levels[id].insert(c.key(), c.value());
++            }
++        }
++    }
++    // Others (an effect, a chaser) move by themselves: no one value.
++    return m_setBy.insert(functionId, levels).value();
++}
++
++StageMachines::Levels StageMachines::setByStep(const Chaser *list, int step, int subCue) const
++{
++    const QList<ChaserStep> steps = list->steps();
++    if (step < 0 || step >= steps.count())
++        return Levels();
++    const Chaser *inner = steps.at(step).subCues == ChaserStep::Auto ? nullptr
++                          : qobject_cast<const Chaser *>(m_doc->function(steps.at(step).fid));
++    if (inner == nullptr)
++        return setBy(steps.at(step).fid);
++    Levels levels;
++    const QList<ChaserStep> subs = inner->steps();
++    for (int i = 0; i < subs.count() && (subCue < 0 || i <= subCue); ++i)
++    {
++        if (inner->isStepSkipped(i) && i != subCue)
++            continue;
++        const Levels part = setBy(subs.at(i).fid);
++        for (auto fx = part.constBegin(); fx != part.constEnd(); ++fx)
++            for (auto c = fx.value().constBegin(); c != fx.value().constEnd(); ++c)
++                levels[fx.key()].insert(c.key(), c.value());
++        if (subCue < 0 && steps.at(step).subCues != ChaserStep::SubGoFollow)
++            break;
++    }
++    return levels;
++}
++
++/*****************************************************************************
++ * Held since
++ *****************************************************************************/
++
++const Chaser *StageMachines::playing() const
++{
++    const ShowTreeController *st = m_doc->showTree();
++    const Chaser *found = nullptr;
++    for (const ShowTree::Production &p : st->productions())
++        for (const ShowTree::CueList &l : p.lists)
++        {
++            if (l.isSubCues() || l.looks)
++                continue;
++            const Chaser *c = qobject_cast<const Chaser *>(m_doc->function(l.chaser));
++            if (c == nullptr || !c->isRunning() || c->startedOnlyByPreview())
++                continue;
++            if (p.id == m_doc->currentProduction())
++                return c;
++            if (found == nullptr)
++                found = c;
++        }
++    return found;
++}
++
++QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
++{
++    const QByteArray now = levelsNow(fixture);
++    const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
++    if (list == nullptr)
++        return tr("%1, held").arg(where);
++
++    /* Back from the cue playing, over the skipped ones: the cues that set it
++       where it is now, up to the first that set it elsewhere. */
++    const int at = list->currentStepIndex();
++    int since = -1;
++    for (int k = at; k >= 0; --k)
++    {
++        if (k != at && list->isStepSkipped(k))
++            continue;
++        const QMap<quint32, uchar> set = setByStep(list, k, k == at ? list->currentSubCueIndex() : -1)
++                                             .value(fixture->id());
++        if (set.isEmpty())
++            continue;
++        QByteArray there = now;
++        for (auto c = set.constBegin(); c != set.constEnd(); ++c)
++            if (int(c.key()) < there.size())
++                there[int(c.key())] = char(c.value());
++        if (there != now)
++            break;
++        since = k;
++    }
++    // Moving, or put there by hand: no cue to name.
++    if (since < 0)
++        return where;
++    const QString cue = list->stepCue(since);
++    if (since == at)
++        return tr("%1, set in this cue").arg(where);
++    return tr("%1, held since %2").arg(where, cue.isEmpty() ? QString::number(since + 1) : cue);
++}
++
++QStringList StageMachines::held() const
++{
++    QStringList lines;
++    const QList<Fixture *> all = machines();
++    if (all.isEmpty())
++        return lines;
++    const Chaser *list = playing();
++    QSet<quint32> used;
++    if (list != nullptr)
++        for (const ChaserStep &step : list->steps())
++        {
++            const Function *f = m_doc->function(step.fid);
++            QList<quint32> plays { step.fid };
++            if (const Chaser *inner = qobject_cast<const Chaser *>(f))
++                for (const ChaserStep &sub : inner->steps())
++                    plays << sub.fid;
++            for (quint32 fid : plays)
++                for (quint32 id : setBy(fid).keys())
++                    used.insert(id);
++        }
++    for (Fixture *fx : all)
++        if (used.contains(fx->id()) || levelsNow(fx).count(char(0)) != int(fx->channels()))
++            lines << heldText(fx, list);
++    return lines;
++}
++
++QString StageMachines::held(quint32 fixtureId) const
++{
++    for (Fixture *fx : machines())
++        if (fx->id() == fixtureId)
++            return heldText(fx, playing());
++    return QString();
++}
++
++/*****************************************************************************
++ * What a press moves
++ *****************************************************************************/
++
++/* As ChaserRunner::isNextStep(): a step that is not it is played as if the
++   list had run from the top. */
++bool StageMachines::isNextStep(const Chaser *list, int to, bool wrap)
++{
++    if (list->direction() != Function::Forward
++        || (list->runOrder() != Function::SingleShot && list->runOrder() != Function::Loop))
++        return true;
++    if (!list->isRunning())
++        return to == list->firstPlayableStep();
++    const int from = list->currentStepIndex();
++    if (list->isStepSkipped(from))
++        return false;
++    int next = from + 1;
++    while (next < list->stepsCount() && list->isStepSkipped(next))
++        ++next;
++    if (next >= list->stepsCount())
++        next = wrap && list->runOrder() == Function::Loop ? list->firstPlayableStep() : -1;
++    return to == next;
++}
++
++QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump, bool back) const
++{
++    const Levels own = setByStep(list, step, subCue);
++    // The steps before, last first: read only on a jump (ChaserRunner::restack()).
++    QList<Levels> before;
++    if (jump)
++        for (int k = step - 1; k >= 0; --k)
++            if (!list->isStepSkipped(k))
++                before << setByStep(list, k);
++
++    QStringList said;
++    for (Fixture *fx : machines())
++    {
++        if (back && FixtureRest::behaviour(fx) == Fixture::OneShotBehaviour)
++            continue;
++        QList<quint32> htp;
++        const QByteArray now = levelsNow(fx, &htp);
++        QByteArray then = now;
++        // A dimmer nothing sets falls to zero; any other channel stays.
++        for (quint32 c : std::as_const(htp))
++            then[int(c)] = 0;
++        QMap<quint32, uchar> set = own.value(fx->id());
++        for (const Levels &earlier : std::as_const(before))
++        {
++            const QMap<quint32, uchar> was = earlier.value(fx->id());
++            for (auto c = was.constBegin(); c != was.constEnd(); ++c)
++                if (!set.contains(c.key()) && !htp.contains(c.key()))
++                    set.insert(c.key(), c.value());
++        }
++        for (auto c = set.constBegin(); c != set.constEnd(); ++c)
++            if (int(c.key()) < then.size())
++                then[int(c.key())] = char(c.value());
++        const QString from = poseText(fx, now), to = poseText(fx, then);
++        if (from != to)
++        {
++            said << tr("%1: %2 to %3").arg(fx->name(), from, to);
++            continue;
++        }
++        /* Set by a later cue only: a jump back over it puts it where the list
++           found it when it started (the runner's to know). */
++        if (jump && set.isEmpty() && list->isRunning())
++            for (int k = step + 1; k <= list->currentStepIndex(); ++k)
++                if (setByStep(list, k).contains(fx->id()))
++                {
++                    said << tr("%1: %2 to where it was when the list started").arg(fx->name(), from);
++                    break;
++                }
++    }
++    return said.join(QStringLiteral("; "));
++}
++
++QString StageMachines::goMoves(const Chaser *list) const
++{
++    if (list == nullptr || machines().isEmpty())
++        return QString();
++    const ShowControl *sc = m_doc->showControl();
++    const int step = sc->standbyStep(list);
++    if (step < 0)
++        return QString();
++    const bool jump = !isNextStep(list, step, sc->loadedStep(list->id()) < 0);
++    return moves(list, step, sc->standbySubCue(list), jump, false);
++}
++
++QString StageMachines::backMoves(const Chaser *list) const
++{
++    if (list == nullptr || !list->isRunning() || machines().isEmpty())
++        return QString();
++    // The step ShowControl's Back goes to.
++    const int count = list->stepsCount();
++    const int dir = list->direction() == Function::Backward ? 1 : -1;
++    auto playable = [&](int i) {
++        while (i >= 0 && i < count && list->isStepSkipped(i))
++            i += dir;
++        return i >= 0 && i < count ? i : -1;
++    };
++    const int from = list->currentStepIndex();
++    int to = list->holdsRemovedStep() ? from : playable(from + dir);
++    if (to < 0 && list->runOrder() == Function::Loop)
++        to = playable(dir < 0 ? count - 1 : 0);
++    return to < 0 ? QString() : moves(list, to, -1, !isNextStep(list, to, false), true);
++}
+diff --git a/engine/src/stagemachines.h b/engine/src/stagemachines.h
+new file mode 100644
+index 000000000..75934d452
+--- /dev/null
++++ b/engine/src/stagemachines.h
+@@ -0,0 +1,100 @@
++/*
++  Q Light Controller Plus - qlcconsole
++  stagemachines.h
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef STAGEMACHINES_H
++#define STAGEMACHINES_H
++
++#include <QStringList>
++#include <QObject>
++#include <QList>
++#include <QHash>
++#include <QMap>
++
++#include "qlcengine_export.h"
++
++class Doc;
++class Chaser;
++class Fixture;
++
++/** @addtogroup engine Engine
++ * @{
++ */
++
++/**
++ * What the stage's machines (a curtain, a lift, a turntable: Behaves as
++ * Machinery or One-shot) do, in words. They keep their place until a cue or a
++ * person moves them, so no cue's look says where they are: held() does ("Main
++ * drape: open, held since 1.0.1"), and goMoves() / backMoves() say what the
++ * next press would move ("Main drape: open to closed").
++ *
++ * Nothing here writes to the stage. Asked for on demand, on the main thread;
++ * what a scene sets on the machines is kept until the show is next changed.
++ */
++class QLC_ENGINE_EXPORT StageMachines : public QObject
++{
++    Q_OBJECT
++    Q_DISABLE_COPY(StageMachines)
++
++public:
++    explicit StageMachines(Doc *doc);
++
++    /** Where each machine is, in words, in the show's fixture order. One that
++     *  is at zero and that the list playing never sets is left out. */
++    QStringList held() const;
++    /** The same for one fixture; empty when it is no machine. */
++    QString held(quint32 fixtureId) const;
++
++    /** What GO on @a list moves now (the cue loaded, else the next one);
++     *  empty: nothing. */
++    QString goMoves(const Chaser *list) const;
++    /** What Back on @a list moves now; empty: nothing. A one-shot is never
++     *  in it: a Back does not fire one again. */
++    QString backMoves(const Chaser *list) const;
++
++    /** Where @a fixture is with its channels at @a values: "open", "closed",
++     *  "40% open" for a curtain, else each channel by name. */
++    static QString poseText(const Fixture *fixture, const QByteArray &values);
++
++private:
++    /** channel -> value, per fixture */
++    typedef QHash<quint32, QMap<quint32, uchar> > Levels;
++
++    QList<Fixture *> machines() const;
++    /** What the machine's channels are at now; @a htp: those that fall to
++     *  zero when nothing sets them. */
++    QByteArray levelsNow(Fixture *fixture, QList<quint32> *htp = nullptr) const;
++    /** What a function sets on the machines (a scene's, or a collection's
++     *  scenes in run order). */
++    const Levels &setBy(quint32 functionId) const;
++    /** What step @a step of @a list sets on them; with sub-cues, up to
++     *  @a subCue (-1: what a GO into the step plays). */
++    Levels setByStep(const Chaser *list, int step, int subCue = -1) const;
++    /** The cue list playing for real, the current production's first */
++    const Chaser *playing() const;
++    QString heldText(Fixture *fixture, const Chaser *list) const;
++    /** Whether forward playback goes to step @a to next; @a wrap: round a
++     *  Loop list's end too (a GO, not a jump) */
++    static bool isNextStep(const Chaser *list, int to, bool wrap);
++    QString moves(const Chaser *list, int step, int subCue, bool jump, bool back) const;
++
++    Doc *m_doc;
++    mutable QHash<quint32, Levels> m_setBy;
++};
++
++/** @} */
++
++#endif
+diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
+index de5a57e41..73d061d35 100644
+--- a/engine/src/universe.cpp
++++ b/engine/src/universe.cpp
+@@ -1199,9 +1199,18 @@ bool Universe::showOnlyHeld() const
+            && (showOnlyLive() == false || m_inhibitOutput.load(std::memory_order_relaxed));
+ }
+ 
++void Universe::setMachineChannels(const QVector<int> &channels)
++{
++    QMutexLocker locker(&m_outputRulesMutex);
++    m_machineChannels = channels;
++    m_machineCount.store(int(channels.size()), std::memory_order_relaxed);
++}
++
+ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
+ {
+-    if (!keepShowOnly)
++    // A preview or an editor never moves a machine.
++    const bool offMachines = m_machineCount.load(std::memory_order_relaxed) > 0 && fader->notACommand();
++    if (!keepShowOnly && !offMachines)
+     {
+         fader->write(this);
+         return;
+@@ -1213,7 +1222,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
+     const quint32 session = GenericFader::liveEpoch();
+     const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
+     const quint32 stamp = perChannel ? 0 : fader->showStamp();
+-    if (!perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
++    if (!offMachines && !perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
+     {
+         fader->write(this);
+         return;
+@@ -1226,15 +1235,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
+     QVarLengthArray<int, 64> blocked;
+     {
+         QMutexLocker locker(&m_outputRulesMutex);
+-        for (int c : std::as_const(m_showOnlyChannels))
+-        {
+-            const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
+-            if (!(st >= session && st > m_showOnlyMark.at(c)))
++        if (keepShowOnly)
++            for (int c : std::as_const(m_showOnlyChannels))
+             {
+-                m_showOnlyBlocked[c] = char(1);
++                const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
++                if (!(st >= session && st > m_showOnlyMark.at(c)))
++                {
++                    m_showOnlyBlocked[c] = char(1);
++                    blocked.append(c);
++                }
++            }
++        if (offMachines)
++            for (int c : std::as_const(m_machineChannels))
++            {
++                m_showOnlyBlocked[c] = char(2);     // notePreviewed()
+                 blocked.append(c);
+             }
+-        }
+     }
+     m_writeGuard = !blocked.isEmpty();
+     fader->write(this);
+@@ -1429,6 +1445,26 @@ bool Universe::writeBlocked(int address) const
+     return m_writeGuard && address >= 0 && address < UNIVERSE_SIZE && m_showOnlyBlocked.at(address);
+ }
+ 
++void Universe::notePreviewed(int address, uchar value)
++{
++    if (address < 0 || address >= UNIVERSE_SIZE || m_showOnlyBlocked.at(address) != char(2))
++        return;
++    m_previewed[address].store(value, std::memory_order_relaxed);
++    m_previewedFrame[address].store(m_frame.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
++}
++
++bool Universe::previewedValue(int address, uchar *value) const
++{
++    if (address < 0 || address >= UNIVERSE_SIZE)
++        return false;
++    // 0: never; else the frame after the one it was dropped in.
++    const quint32 noted = m_previewedFrame[address].load(std::memory_order_relaxed);
++    if (noted == 0 || m_frame.load(std::memory_order_relaxed) + 1 - noted > 2)
++        return false;
++    *value = m_previewed[address].load(std::memory_order_relaxed);
++    return true;
++}
++
+ bool Universe::showOnlySentChanged(const QByteArray &frame)
+ {
+     QMutexLocker locker(&m_outputRulesMutex);
+@@ -2712,7 +2748,10 @@ bool Universe::write(int address, uchar value, bool forceLTP)
+         return false;
+     // S0: a writer that does not count here contributes nothing.
+     if (Q_UNLIKELY(writeBlocked(address)))
++    {
++        notePreviewed(address, value);
+         return false;
++    }
+ 
+     //qDebug() << "[Universe]" << id() << ": write channel" << address << ", value:" << value;
+ 
+@@ -2882,7 +2921,10 @@ bool Universe::writeBlended(int address, quint32 value, int channelCount, Univer
+         int blocked = 0;
+         for (int i = 0; i < channelCount; i++)
+             if (writeBlocked(address + i))
++            {
++                notePreviewed(address + i, uchar(value >> (8 * (channelCount - 1 - i))));
+                 ++blocked;
++            }
+         if (blocked == channelCount)
+             return false;
+     }
+diff --git a/engine/src/universe.h b/engine/src/universe.h
+index a2effe0bf..4f5390122 100644
+--- a/engine/src/universe.h
++++ b/engine/src/universe.h
+@@ -717,6 +717,16 @@ public:
+      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
+      *  where it is -- set by OutputRuleKeeper with the safe values */
+     void setShowOnlyPositions(const QByteArray &mask);
++    /** The channels of the stage machinery patched here (curtains, drops,
++     *  relays: FixtureRest::freezesOnStop()), in order. A fader that is not
++     *  a deliberate command (GenericFader::notACommand(): a preview, an
++     *  editor) writes nothing there, so each keeps what it had. Set by
++     *  OutputRuleKeeper. */
++    void setMachineChannels(const QVector<int> &channels);
++    /** Where a preview or an editor playing now would have machine channel
++     *  @a address, had it been a command (writeFader() drops it there): what
++     *  the plot draws while the machine keeps its place. False: none does. */
++    bool previewedValue(int address, uchar *value) const;
+     /** setShowOnlyPositions() for one channel (a fixture marked mid-show) */
+     void setShowOnlyHoldsPosition(int channel, bool holds);
+     /** Q326, the emergency stop: each Show-only pan and tilt channel rests
+@@ -1465,6 +1475,14 @@ private:
+      *  and whether any (the universe thread, in the frame) */
+     QByteArray m_showOnlyBlocked = QByteArray(UNIVERSE_SIZE, char(0));
+     bool m_writeGuard = false;
++    /** setMachineChannels(), under m_outputRulesMutex; the count is read
++     *  first, so a rig with none pays one load a fader */
++    QVector<int> m_machineChannels;
++    std::atomic<int> m_machineCount { 0 };
++    /** previewedValue(): the value, and one past the frame it was dropped in */
++    void notePreviewed(int address, uchar value);
++    std::array<std::atomic<uchar>, UNIVERSE_SIZE> m_previewed {};
++    std::array<std::atomic<quint32>, UNIVERSE_SIZE> m_previewedFrame {};
+     /** Blind: the frame from before it, what the rig keeps (Show-only
+      *  channels at safe when sent: sendHeld()) */
+     QByteArray m_blindFrozen;
+diff --git a/engine/src/whyon.cpp b/engine/src/whyon.cpp
+index 4f5836e26..35f0a6043 100644
+--- a/engine/src/whyon.cpp
++++ b/engine/src/whyon.cpp
+@@ -42,6 +42,7 @@
+ #include "function.h"
+ #include "fixture.h"
+ #include "teachingsettings.h"
++#include "stagemachines.h"
+ #include "scene.h"
+ #include "doc.h"
+ 
+@@ -1053,6 +1054,17 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording
+             l.text = tr("Nothing sets it now: it kept the last value it was given");
+         winnerText = l.text;
+         a.lines << l;
++        // A curtain or a lift: meant to stay, and the cue that put it there.
++        const QString held = fxi == nullptr || intensityCh ? QString() : doc->stageMachines()->held(fxi->id());
++        if (!held.isEmpty())
++        {
++            Line h;
++            h.kind = Kind::Nothing;
++            h.verdict = Verdict::Info;
++            h.text = tr("It stays put until a cue or a person moves it (%1)").arg(held);
++            winnerText = h.text;
++            a.lines << h;
++        }
+     }
+ 
+     // The stages after the faders, in the order the universe applies them.
+diff --git a/engine/test/trackback/trackback_test.cpp b/engine/test/trackback/trackback_test.cpp
+index 1fec8cd83..3f661a092 100644
+--- a/engine/test/trackback/trackback_test.cpp
++++ b/engine/test/trackback/trackback_test.cpp
+@@ -40,6 +40,8 @@
+ #include "showtreecontroller.h"
+ #include "inputoutputmap.h"
+ #include "functionparent.h"
++#include "genericdmxsource.h"
++#include "stagemachines.h"
+ #include "qlcfixturedefcache.h"
+ #include "showembedding.h"
+ #include "showcontrol.h"
+@@ -1477,6 +1479,334 @@ void TrackBack_Test::switchesAndDropsHoldWhileEditing()
+     st->stopPreview();
+ }
+ 
++/* A machine moves on a deliberate command only (Universe::setMachineChannels(),
++   Function::rehearsalGate()). */
++void TrackBack_Test::onlyACommandMovesACurtain_data()
++{
++    QTest::addColumn<bool>("operate");
++    QTest::newRow("Design") << false;
++    QTest::newRow("Operate") << true;
++}
++
++void TrackBack_Test::onlyACommandMovesACurtain()
++{
++    QFETCH(bool, operate);
++    Chaser *c = houseAndCurtainList(false, operate, false);
++    QVERIFY(c != nullptr);
++    m_doc->outputRuleKeeper()->rebuild();
++    const Fixture *drape = nullptr, *house = nullptr;
++    for (const Fixture *f : m_doc->fixtures())
++    {
++        if (f->name() == "Main drape curtain")
++            drape = f;
++        else if (f->name() == "House 1")
++            house = f;
++    }
++    QVERIFY(drape && house);
++
++    // Closed, with a light in the same scene to show that the rest plays.
++    Scene *shut = new Scene(m_doc);
++    shut->setName("Curtain Closed");
++    shut->setValue(drape->id(), 0, 0);
++    shut->setValue(house->id(), 0, 200);
++    QVERIFY(m_doc->addFunction(shut));
++    Chaser *chase = new Chaser(m_doc);
++    chase->setName("Close");
++    chase->setDuration(Function::infiniteSpeed());
++    chase->addStep(ChaserStep(shut->id()));
++    QVERIFY(m_doc->addFunction(chase));
++
++    // The show opens it, and goes on.
++    for (int i = 0; i < 3; ++i)
++    {
++        act(c, { Go, 0 });
++        land(c);
++    }
++    QCOMPARE(at("Main drape curtain"), 255);
++    QCOMPARE(at("House 1"), 0);
++
++    // Previews and Tests: the light follows, the curtain stays.
++    struct Try { const char *what; Function *f; FunctionParent by; };
++    const QList<Try> tries = {
++        { "the scene's Test", shut, FunctionParent::editorTest(1) },
++        { "the scene's preview", shut, FunctionParent::preview(1) },
++        { "the chaser's Test", chase, FunctionParent::editorTest(2) },
++    };
++    for (const Try &t : tries)
++    {
++        t.f->start(m_doc->masterTimer(), t.by);
++        settle(10);
++        QVERIFY2(at("House 1") == 200, t.what);
++        QVERIFY2(at("Main drape curtain") == 255, t.what);
++        t.f->stop(t.by);
++        settle(10);
++        QVERIFY2(at("Main drape curtain") == 255, t.what);
++    }
++    // The scene editor's sliders, and the programmer.
++    {
++        GenericDMXSource editor(m_doc);
++        editor.setHoldsShowOnly(true);
++        editor.set(drape->id(), 0, 0);
++        editor.set(house->id(), 0, 200);
++        editor.setOutputEnabled(true);
++        settle(5);
++        QCOMPARE(at("House 1"), 200);
++        QCOMPARE(at("Main drape curtain"), 255);
++        editor.unsetAll();
++        settle(5);
++        QCOMPARE(at("Main drape curtain"), 255);
++    }
++    // (While the list plays the scene, the programmer edits that scene, as
++    // Edit Live does: the show's own then.)
++    c->stop(FunctionParent::master());
++    settle(20);
++    QCOMPARE(at("Main drape curtain"), 255);
++    m_doc->programmer()->writeChannelLive(drape->id(), 0, 0);
++    settle(5);
++    QCOMPARE(at("Main drape curtain"), 255);
++
++    // A person's button closes it, by the chaser too.
++    const FunctionParent button(FunctionParent::ManualVCWidget, 7);
++    chase->start(m_doc->masterTimer(), button);
++    settle(10);
++    QCOMPARE(at("Main drape curtain"), 0);
++    chase->stop(button);
++    settle(10);
++    QCOMPARE(at("Main drape curtain"), 0);         // let go: it stays
++    // And the show opens it again.
++    stopAll();
++    act(c, { Jump, 1 });
++    land(c);
++    QCOMPARE(at("Main drape curtain"), 255);
++    if (operate)
++        m_doc->setMode(Doc::Design);
++}
++
++/* StageMachines: no cue's look says where a held curtain is, so this does. */
++void TrackBack_Test::theCurtainSaysSinceWhenItIsHeld()
++{
++    Chaser *c = houseAndCurtainList(false, true, false);
++    QVERIFY(c != nullptr);
++    m_doc->outputRuleKeeper()->rebuild();
++    const StageMachines *machines = m_doc->stageMachines();
++    quint32 drape = Fixture::invalidId(), house = Fixture::invalidId();
++    for (const Fixture *f : m_doc->fixtures())
++    {
++        if (f->name() == "Main drape curtain")
++            drape = f->id();
++        else if (f->name() == "House 1")
++            house = f->id();
++    }
++
++    // Nothing playing, everything shut: nothing to say of them.
++    QCOMPARE(machines->held(), QStringList());
++    // The list plays: the ones it moves, shut until it does.
++    act(c, { Go, 0 });
++    land(c);
++    QCOMPARE(machines->held(drape), QString("Main drape curtain: closed"));
++    QVERIFY(machines->held().contains("Main drape curtain: closed"));
++    // The cue that opens it, and the ones after, which don't touch it.
++    act(c, { Go, 0 });
++    land(c);
++    QCOMPARE(machines->held(drape), QString("Main drape curtain: open, set in this cue"));
++    for (int i = 0; i < 2; ++i)
++    {
++        act(c, { Go, 0 });
++        land(c);
++        QCOMPARE(machines->held(drape), QString("Main drape curtain: open, held since %1").arg(c->stepCue(1)));
++    }
++    // Moved by hand: where it is, and no cue is named for it.
++    Scene *half = new Scene(m_doc);
++    half->setName("Half");
++    half->setValue(drape, 0, 128);
++    QVERIFY(m_doc->addFunction(half));
++    const FunctionParent button(FunctionParent::ManualVCWidget, 7);
++    half->start(m_doc->masterTimer(), button);
++    settle(10);
++    QCOMPARE(machines->held(drape), QString("Main drape curtain: 50% open"));
++    // The list stopped, then the button let go: still there, and held.
++    c->stop(FunctionParent::master());
++    settle(20);
++    half->stop(button);
++    settle(10);
++    QCOMPARE(machines->held(drape), QString("Main drape curtain: 50% open, held"));
++    // A light is no machine.
++    QCOMPARE(machines->held(house), QString());
++}
++
++void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
++{
++    Chaser *c = houseAndCurtainList(false, true, false);
++    QVERIFY(c != nullptr);
++    m_doc->outputRuleKeeper()->rebuild();
++    ShowTreeController *st = m_doc->showTree();
++    ShowControl *sc = m_doc->showControl();
++    const StageMachines *machines = m_doc->stageMachines();
++    quint32 drape = Fixture::invalidId();
++    for (const Fixture *f : m_doc->fixtures())
++        if (f->name() == "Main drape curtain")
++            drape = f->id();
++    // Cue 1 shuts it, so a jump back to it has a place to put it.
++    Scene *shut = new Scene(m_doc);
++    shut->setName("Curtain Closed");
++    shut->setValue(drape, 0, 0);
++    QVERIFY(m_doc->addFunction(shut));
++    Target layer;
++    layer.function = shut->id();
++    QVERIFY(st->addLayer(st->cueOfStep(m_list, 0), layer) != ShowTree::invalidId());
++
++    auto load = [&](int step) {
++        ShowControl::Request r;
++        r.command = ShowControl::Load;
++        r.chaser = c->id();
++        r.cue = c->stepCue(step);
++        return sc->execute(r) && sc->loadedStep(c->id()) == step;
++    };
++    const QString opens = "Main drape curtain: closed to open", shuts = "Main drape curtain: open to closed";
++    // From stopped: the first cue leaves it shut; the third, loaded, opens
++    // it by what the second set.
++    QVERIFY(!machines->goMoves(c).contains("drape"));
++    QVERIFY(machines->backMoves(c).isEmpty());
++    QVERIFY(load(2));
++    QVERIFY2(machines->goMoves(c).contains(opens), qPrintable(machines->goMoves(c)));
++    sc->moveLoaded(c->id(), -1);
++
++    act(c, { Go, 0 });
++    land(c);
++    QVERIFY2(machines->goMoves(c).contains(opens), qPrintable(machines->goMoves(c)));
++    act(c, { Go, 0 });
++    land(c);
++    QCOMPARE(at("Main drape curtain"), 255);
++    // On to a cue that doesn't touch it: nothing. Back shuts it.
++    QVERIFY(!machines->goMoves(c).contains("drape"));
++    QVERIFY2(machines->backMoves(c).contains(shuts), qPrintable(machines->backMoves(c)));
++    act(c, { Go, 0 });
++    land(c);
++    QVERIFY(!machines->backMoves(c).contains("drape"));
++    // Cue 1 loaded: said before the press, and the press does it.
++    QVERIFY(load(0));
++    QVERIFY2(machines->goMoves(c).contains(shuts), qPrintable(machines->goMoves(c)));
++    sc->moveLoaded(c->id(), -1);
++    act(c, { Jump, 0 });
++    land(c);
++    QCOMPARE(at("Main drape curtain"), 0);
++}
++
++void TrackBack_Test::noPreviewControlClosesTheCurtain_data()
++{
++    QTest::addColumn<bool>("run");
++    QTest::newRow("the list has opened it") << true;
++    QTest::newRow("nothing has run: it is still shut") << false;
++}
++
++void TrackBack_Test::noPreviewControlClosesTheCurtain()
++{
++    QFETCH(bool, run);
++    Chaser *c = houseAndCurtainList(false, false, false);
++    QVERIFY(c != nullptr);
++    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
++    keeper->rebuild();
++    ShowTreeController *st = m_doc->showTree();
++    MasterTimer *timer = m_doc->masterTimer();
++    const Fixture *drape = fixtureNamed("Main drape curtain");
++    QVERIFY(drape != nullptr);
++    if (run)
++    {
++        for (int i = 0; i < 3; ++i)
++        {
++            act(c, { Go, 0 });
++            land(c);
++        }
++        c->stop(FunctionParent::master());
++        settle(20);
++    }
++    const int real = run ? 255 : 0;
++    QCOMPARE(at("Main drape curtain"), real);
++    auto drawn = [&]() {
++        QByteArray v;
++        if (keeper->heldForEdit(drape->id(), &v) && !v.isEmpty())
++            return int(uchar(v.at(0)));
++        return at("Main drape curtain");
++    };
++    auto cueAt = [&](int step) { return st->cueOfStep(m_list, step); };
++    // Every control that plays less than the cue in context, one after
++    // another: the curtain is drawn open, and the real one never moves.
++    Scene *light = new Scene(m_doc);
++    light->setName("A light alone");
++    light->setValue(fixtureNamed("House 1")->id(), 0, 200);
++    QVERIFY(m_doc->addFunction(light));
++    const quint32 lightLayer = st->cueList(m_list)->cues.at(2).layers.first().id;
++    struct Try { const char *what; std::function<void()> press; };
++    const QList<Try> tries = {
++        { "a cue picked", [&]() { st->previewCue(cueAt(2)); } },
++        { "its layer page's Solo", [&]() { st->setPreviewSolo(cueAt(2), lightLayer); } },
++        { "Solo off", [&]() { st->setPreviewSolo(ShowTree::invalidId(), ShowTree::invalidId()); } },
++        { "the Workbench's Solo", [&]() {
++            // TreeCueStack::playSolo()
++            st->setSoloPlaying(true, light->id(), cueAt(2));
++            light->start(timer, FunctionParent::preview(5));
++            st->stopPreview();
++        } },
++        { "its Solo off", [&]() {
++            st->previewCue(cueAt(2));
++            st->setSoloPlaying(false);
++            light->stop(FunctionParent::preview(5));
++        } },
++        { "the next cue picked", [&]() { st->previewCue(cueAt(3)); } },
++        { "nothing picked", [&]() { st->stopPreview(); } },
++        { "a light's Test", [&]() { light->start(timer, FunctionParent::editorTest(1)); } },
++        { "the Test ended", [&]() { light->stop(FunctionParent::editorTest(1)); } },
++        { "Solo from a dark stage", [&]() {
++            st->setSoloPlaying(true, light->id(), cueAt(3));
++            light->start(timer, FunctionParent::preview(5));
++        } },
++        { "that Solo stopped", [&]() {
++            st->setSoloPlaying(false);
++            light->stop(FunctionParent::preview(5));
++        } },
++    };
++    for (const Try &t : tries)
++    {
++        t.press();
++        settle(8);
++        QVERIFY2(drawn() == 255, qPrintable(QStringLiteral("%1: drawn at %2").arg(t.what).arg(drawn())));
++        QVERIFY2(at("Main drape curtain") == real, t.what);
++    }
++    // A cue before it opens: drawn shut, the real one still.
++    st->previewCue(cueAt(0));
++    settle(8);
++    QCOMPARE(drawn(), real);        // no cue sets it by then: where it is
++    st->stopPreview();
++    settle(8);
++    // A curtain scene's own Test: seen on the plot, over as it ends.
++    Scene *half = new Scene(m_doc);
++    half->setName("Half");
++    half->setValue(drape->id(), 0, 128);
++    QVERIFY(m_doc->addFunction(half));
++    half->start(timer, FunctionParent::editorTest(1));
++    settle(8);
++    QCOMPARE(drawn(), 128);
++    QCOMPARE(at("Main drape curtain"), real);
++    // A GO is the show: drawn where it really is, the Test still on or not.
++    // (It travels there: a motor let go of never jumps.)
++    {
++        ShowControl::Request load;
++        load.command = ShowControl::Load;
++        load.chaser = c->id();
++        load.cue = c->stepCue(3);
++        QVERIFY(m_doc->showControl()->execute(load));
++    }
++    act(c, { Go, 0 });
++    land(c);
++    for (int i = 0; i < 100 && at("Main drape curtain") != 255; ++i)
++        settle(10);
++    QCOMPARE(at("Main drape curtain"), 255);
++    QVERIFY(!keeper->heldForEdit(drape->id()));
++    half->stop(FunctionParent::editorTest(1));
++    settle(8);
++    QVERIFY(!keeper->heldForEdit(drape->id()));
++}
++
+ void TrackBack_Test::aBackNeverFiresAOneShotAgain()
+ {
+     QVERIFY(rig());
+diff --git a/engine/test/trackback/trackback_test.h b/engine/test/trackback/trackback_test.h
+index d298180b3..7ebd94891 100644
+--- a/engine/test/trackback/trackback_test.h
++++ b/engine/test/trackback/trackback_test.h
+@@ -90,6 +90,20 @@ private slots:
+      *  let-go glide, then a GO: the GO drops what is left of the glide, so
+      *  the cue owns the curtain from where the stop froze it. */
+     void aGoAfterAStopMidGlideDropsTheGlide();
++    /** Stage machinery moves on a deliberate command only (his ask,
++     *  2026-12-23): an editor's Test, a preview -- of the scene, or of a
++     *  chaser that plays it -- a scene editor and the programmer leave an
++     *  open curtain open while the light in the same scene follows them; a
++     *  button and a GO close it. */
++    void onlyACommandMovesACurtain_data();
++    void onlyACommandMovesACurtain();
++    // Where the curtains are, and what a press would move, in words.
++    void theCurtainSaysSinceWhenItIsHeld();
++    void aJumpSaysWhichCurtainItMoves();
++    // Solo, Stop, another pick, a Test: none closes an open curtain, on the
++    // rig or on the plot.
++    void noPreviewControlClosesTheCurtain_data();
++    void noPreviewControlClosesTheCurtain();
+     void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
+     /** cueLevels() of a few fixtures: each one's bytes as the whole
+      *  cue's, worked out from only the scenes that set them. */
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index e9c02242d..8c07ce8aa 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -203,6 +203,7 @@
+ #include "showcontrol.h"
+ #include "cueresume.h"
+ #include "fixturegroup.h"
++#include "stagemachines.h"
+ #include "stagetarget.h"
+ #include "scene.h"
+ #include "qlcfile.h"
+@@ -5994,6 +5995,7 @@ void App::setBlindView(bool on)
+         m_blindViewTimer = new QTimer(this);
+         m_blindViewTimer->setInterval(200);
+         connect(m_blindViewTimer, &QTimer::timeout, this, &App::refreshBlindView);
++        connect(m_doc, &Doc::modified, this, [this]() { m_blindMachinesOld = true; });
+         if (ShowTreeController *st = m_doc->showTree())
+         {
+             connect(st, &ShowTreeController::editedCueChanged, this, &App::refreshBlindView);
+@@ -6012,6 +6014,7 @@ void App::setBlindView(bool on)
+         return;
+     }
+     m_blindView = on;
++    m_blindMachinesOld = true;
+     if (on)
+     {
+         refreshBlindView();
+@@ -6040,6 +6043,17 @@ void App::refreshBlindView()
+     ShowTreeController *st = m_doc->showTree();
+     const quint32 cueId = st != nullptr ? st->editedCue() : ShowTree::invalidId();
+     m_blindLevels = st != nullptr ? st->blindLevels(cueId) : QHash<quint32, QByteArray>();
++    // A curtain the cue doesn't set is where the cues before it left it, not
++    // closed: worked out again after an edit, not at every poll.
++    if (st != nullptr && (cueId != m_blindMachinesCue || m_blindMachinesOld))
++    {
++        m_blindMachines = st->machineryLevels(cueId);
++        m_blindMachinesCue = cueId;
++        m_blindMachinesOld = false;
++    }
++    for (auto it = m_blindMachines.constBegin(); it != m_blindMachines.constEnd(); ++it)
++        if (!m_blindLevels.contains(it.key()))
++            m_blindLevels.insert(it.key(), it.value());
+     // Its effects too, as they would move: the stage's own effect runtime
+     // on a private copy, never a universe. The same cue keeps them going.
+     if (m_blindEffects == nullptr)
+@@ -6061,10 +6075,15 @@ void App::pushBlindLevels()
+     foreach (Fixture *fixture, m_doc->fixtures())
+     {
+         QByteArray v = levels.value(fixture->id());
+-        if (v.size() != int(fixture->channels()))
++        const bool set = v.size() == int(fixture->channels());
++        if (!set)
+             v = QByteArray(int(fixture->channels()), 0);
+         const int u = int(fixture->universe());
+         Universe *uni = fixture->isPatched() && u >= 0 && u < universes.size() ? universes.at(u) : nullptr;
++        // No cue has moved this curtain by now: it is where it is.
++        if (!set && uni != nullptr && FixtureRest::freezesOnStop(fixture))
++            for (int c = 0; c < v.size(); ++c)
++                v[c] = char(uni->channelSnapshot(int(fixture->address()) + c).preGM);
+         if (uni != nullptr)
+             for (int c = 0; c < v.size(); ++c)
+             {
+@@ -6326,6 +6345,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
+                       "again; the running list keeps going underneath. Click here to jump to it.")
+                        .arg(held);
+         }
++    // The curtains and lifts: no cue's look says where they are. Here only,
++    // never on the chip's face.
++    if (m_doc != NULL)
++    {
++        const QStringList machines = m_doc->stageMachines()->held();
++        if (!machines.isEmpty())
++            tip += QLatin1Char('\n') + machines.join(QLatin1Char('\n'));
++    }
+     if (stageOut != nullptr)
+         *stageOut = stage;
+     if (tipOut != nullptr)
+diff --git a/ui/src/app.h b/ui/src/app.h
+index f1ea309f6..470bfd384 100644
+--- a/ui/src/app.h
++++ b/ui/src/app.h
+@@ -974,6 +974,11 @@ private:
+     QElapsedTimer m_blindMotionClock;
+     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
+     QHash<quint32, QByteArray> m_blindLevels;
++    /** ShowTreeController::machineryLevels() of the cue Blind shows, until
++     *  the next edit */
++    QHash<quint32, QByteArray> m_blindMachines;
++    quint32 m_blindMachinesCue = 0xFFFFFFFF;
++    bool m_blindMachinesOld = true;
+     /** The footer's "what lights the stage" chip (docs/features/show-tree.md, Stage chip). */
+     QToolButton *m_statusStage = nullptr;
+     QString m_stageStyle;
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index 77ad1e093..6401a1f45 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -58,6 +58,7 @@
+ 
+ #include "showfeatures.h"
+ #include "app.h"
++#include "stagemachines.h"
+ #include "showtreecontroller.h"
+ #include "timecodesource.h"
+ #include "timecodecues.h"
+@@ -999,7 +1000,7 @@ void CueRunner::makeButtons()
+                                        "QToolButton:disabled { background: #5d7f5f; color: #c8d6c9; }"));
+     m_subGo = makeButton(tr("Sub GO"), tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing"), "crSubGo");
+     m_subBack = makeButton(tr("Sub Back"), tr("Sub Back (⌥⌘⇧↩): the previous sub-cue"), "crSubBack");
+-    m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)"), "crBack");
++    m_back = makeButton(tr("Back"), backTip(), "crBack");
+     m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
+     // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
+     m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
+@@ -1741,6 +1742,25 @@ void CueRunner::buildFullLayout()
+         capRow->addWidget(m_now, 1);
+         onStageLay->insertLayout(0, capRow);
+     }
++    /* On the stage pane: where the curtains and lifts are, which no cue's look
++       says; on Standby: what GO or Back would move. Each a line of its own,
++       there for good in a show with a machine (the list must not jump). */
++    {
++        auto line = [&](QFrame *pane, QVBoxLayout *in, const char *name) {
++            QLabel *l = new QLabel(pane);
++            l->setObjectName(QLatin1String(name));
++            l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
++            l->setMinimumWidth(1);
++            l->hide();
++            in->addWidget(l);
++            return l;
++        };
++        m_machines = line(m_onStage, onStageLay, "crMachines");
++        m_moves = line(m_standbyPane, standbyLay, "crMoves");
++        QFont bold = m_moves->font();
++        bold.setBold(true);
++        m_moves->setFont(bold);
++    }
+     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
+        the controller's Start; this button, or Cmd+Return, does the same. */
+     {
+@@ -2486,6 +2506,8 @@ void CueRunner::setRunnerSize(Size size)
+     m_mode = nullptr;
+     m_tree = nullptr;
+     m_now = nullptr;
++    m_machines = nullptr;
++    m_moves = nullptr;
+     m_next = nullptr;
+     m_subNext = nullptr;
+     m_tcNext = nullptr;
+@@ -3698,10 +3720,17 @@ void CueRunner::updateStates()
+             toSub = 0;
+         const quint32 toCue = st->cueOfStep(lid, standby, toSub);
+         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
++        // A curtain on the move first: it is what must not be cut short.
++        const QString moves = m_doc->stageMachines()->goMoves(ch);
++        if (!moves.isEmpty())
++            t += tr(" — moves %1").arg(moves);
+         if (toCue != invalidId())
+         {
+             const QString what = st->changeLine(nowCue, toCue);
+-            t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
++            if (moves.isEmpty())
++                t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
++            else if (!what.isEmpty())
++                t += QStringLiteral(" · ") + what;
+         }
+         m_next->setText(t);
+         nextCue = toCue;
+@@ -3791,6 +3820,7 @@ void CueRunner::updateStates()
+         }
+     }
+     m_back->setEnabled(canBack(ch));        // = running
++    refreshMachines(ch);
+     m_pause->setEnabled(running);
+     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
+     m_stop->setEnabled(running);
+@@ -3821,6 +3851,49 @@ void CueRunner::updateStates()
+     }
+ }
+ 
++QString CueRunner::backTip()
++{
++    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)");
++}
++
++void CueRunner::refreshMachines(const Chaser *ch)
++{
++    const QString back = m_doc->stageMachines()->backMoves(ch);
++    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
++    const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
++    if (m_back->toolTip() != full)
++        m_back->setToolTip(full);
++    if (m_machines == nullptr || m_moves == nullptr)
++        return;
++    const QString held = m_doc->stageMachines()->held().join(QStringLiteral(" · "));
++    const QString go = m_doc->stageMachines()->goMoves(ch);
++    QStringList presses;
++    if (!go.isEmpty())
++        presses << tr("GO moves %1").arg(go);
++    if (!tip.isEmpty())
++        presses << tip;
++    const QString moves = presses.join(QStringLiteral(" · "));
++    for (const auto &line : { qMakePair(m_machines, held), qMakePair(m_moves, moves) })
++    {
++        if (line.first->text() != line.second)
++        {
++            line.first->setText(line.second);
++            line.first->setToolTip(line.second);
++        }
++        line.first->setVisible(!held.isEmpty() || !moves.isEmpty());
++    }
++}
++
++QString CueRunner::movesText() const
++{
++    return m_moves == nullptr ? QString() : m_moves->text();
++}
++
++QString CueRunner::machinesText() const
++{
++    return m_machines == nullptr ? QString() : m_machines->text();
++}
++
+ void CueRunner::tint(QLabel *label, quint32 cueId, bool dim)
+ {
+     if (label == nullptr)
+diff --git a/ui/src/cuerunner.h b/ui/src/cuerunner.h
+index e7044b1d5..f1fe543e5 100644
+--- a/ui/src/cuerunner.h
++++ b/ui/src/cuerunner.h
+@@ -121,6 +121,10 @@ public:
+     QString headerText() const;
+     QString nowText() const;
+     QString nextText() const;
++    /** Where the curtains and lifts are (the Run tab; empty: no machine) */
++    QString machinesText() const;
++    /** What GO and Back would move now (the Run tab) */
++    QString movesText() const;
+     QString subNextText() const;
+     QString timecodeText() const;
+     QString modeText() const;
+@@ -402,6 +406,8 @@ private:
+     /** Draw @a label in cue @a cueId's text colour (invalid, or none: the
+      *  theme's; @a dim: the theme's dimmed). */
+     void tint(QLabel *label, quint32 cueId, bool dim);
++    static QString backTip();
++    void refreshMachines(const Chaser *ch);
+ 
+     Doc *m_doc;
+     Size m_size;
+@@ -426,6 +432,8 @@ private:
+     CueListFollow *m_scrollFollow = nullptr;
+     qint64 m_followKey = -1;     // what the list last scrolled to
+     QLabel *m_now = nullptr;
++    QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
++    QLabel *m_moves = nullptr;              //!< the Run tab: movesText()
+     QLabel *m_next = nullptr;
+     QLabel *m_subNext = nullptr;
+     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)
+diff --git a/ui/src/treecuestack.cpp b/ui/src/treecuestack.cpp
+index 879eae6a9..5dd6d1829 100644
+--- a/ui/src/treecuestack.cpp
++++ b/ui/src/treecuestack.cpp
+@@ -1127,7 +1127,7 @@ void TreeCueStack::playSolo()
+     // and with no layer (an empty hit, nothing picked yet), nothing does.
+     if (st() != nullptr)
+     {
+-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId());
++        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue);
+         m_soloStage = true;
+     }
+     if (f != nullptr && sid == m_soloScene && f->isRunning())
+diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
+index cf3cbbe37..879702805 100644
+--- a/ui/test/cuerunner/cuerunner_test.cpp
++++ b/ui/test/cuerunner/cuerunner_test.cpp
+@@ -1354,6 +1354,43 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
+     QCOMPARE(int(v[0]), 255);
+ }
+ 
++void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
++{
++    // B is a traveller: cue 2 opens it (its first sub-cue all the way), and
++    // cue 3 tracks it half open.
++    m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
++    show();
++    CueRunner runner(m_doc, CueRunner::Full);
++    CueRunner panel(m_doc, CueRunner::Compact);
++    QToolButton *go = runner.findChild<QToolButton *>("crGo");
++    QToolButton *back = runner.findChild<QToolButton *>("crBack");
++    const QString plainTip = back->toolTip();
++
++    go->click();
++    settle();
++    runner.refresh();
++    panel.refresh();
++    QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
++    const QString warned = "NEXT 2 Two — moves Dim 2: closed to open · A → Full; B in → Full";
++    QCOMPARE(runner.nextText(), warned);
++    QCOMPARE(panel.nextText(), warned);
++    QCOMPARE(back->toolTip(), plainTip);
++
++    go->click();
++    settle();
++    runner.refresh();
++    const QString shuts = "Back moves Dim 2: open to closed";
++    QCOMPARE(runner.machinesText(), QString("Dim 2: open, set in this cue"));
++    QCOMPARE(runner.movesText(), "GO moves Dim 2: open to 50% open · " + shuts);
++    QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
++    QCOMPARE(runner.nextText(), QString("NEXT 3 Three — moves Dim 2: open to 50% open · B → Half"));
++
++    go->click();
++    settle();
++    runner.refresh();
++    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
++}
++
+ void CueRunner_Test::goSubGoBackAndWhatChanges()
+ {
+     show();
+diff --git a/ui/test/cuerunner/cuerunner_test.h b/ui/test/cuerunner/cuerunner_test.h
+index 88c037a49..5d4d97335 100644
+--- a/ui/test/cuerunner/cuerunner_test.h
++++ b/ui/test/cuerunner/cuerunner_test.h
+@@ -69,6 +69,8 @@ private slots:
+     void aBackInOperateOffersTheCueItLeft();
+     void aBlackoutSaysSoUntilItIsLetGo();
+     void designHasNoRecoveryStrip();
++    // A curtain: where it is, and which press would move it.
++    void aCurtainIsSaidHeldAndWarnedOf();
+     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
+     void theCueOnStageDeletedIsSaidHeldUntilGo();
+     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index 92ef558c0..ddf9ec4f1 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -65,6 +65,7 @@
+ #include "inputoutputmap.h"
+ #include "functionparent.h"
+ #include "fixturegroup.h"
++#include "outputrulekeeper.h"
+ #include "mastertimer.h"
+ #include "capabilitybar.h"
+ #include "paletteops.h"
+@@ -968,6 +969,46 @@ void ShowTreeWorkbench_Test::solo()
+     QCOMPARE(st->previewedCue(), s.c2);
+ }
+ 
++void ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone()
++{
++    // USTs are two travellers: open half way in cue 1, tracked in cue 2.
++    m_doc->fixture(m_fixtures[2])->setStageLook(Fixture::CurtainLook);
++    m_doc->fixture(m_fixtures[3])->setStageLook(Fixture::CurtainLook);
++    const Show s = SHOW();
++    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
++    keeper->rebuild();
++    auto drawn = [&]() {
++        QByteArray v;
++        return keeper->heldForEdit(m_fixtures[2], &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
++    };
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1400, 800);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
++    Workbench *bench = view.dockedWorkbench();
++    // Nothing has run: the real ones are shut, and stay so throughout.
++    QCOMPARE(settle(m_doc).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
++    QCOMPARE(drawn(), 128);
++    bench->m_soloBtn->click();          // Towers alone
++    QVERIFY(bench->isSolo());
++    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
++    QCOMPARE(drawn(), 128);
++    // The curtain's own layer: the lights go, the real one is not moved.
++    TreeCueStack *stack = qobject_cast<TreeCueStack *>(bench->stack());
++    QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF,
++                                 quint32(layerNamed(stack, "USTs")))));
++    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
++    QCOMPARE(drawn(), 128);
++    bench->m_soloBtn->click();
++    settle(m_doc, 20);
++    QCOMPARE(drawn(), 128);
++    // Stop: the lights go, the curtain is drawn where the cue had it.
++    bench->m_playBtn->click();
++    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
++    QCOMPARE(drawn(), 128);
++}
++
+ namespace
+ {
+ /* A page's (or the docked Workbench's) button, there for the user: on
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.h b/ui/test/showtreeworkbench/showtreeworkbench_test.h
+index f4af9d730..4cb529614 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.h
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.h
+@@ -66,6 +66,8 @@ private slots:
+     void waysIn();
+     /** Solo: only the selected layer plays; off, the cue in context. */
+     void solo();
++    // Solo isolates lights: a curtain the cue has open stays open.
++    void soloLeavesTheCurtainAlone();
+     /** REGRESSION GUARD (2026-11-01, "what happened to our solo and play
+      *  buttons"): Play and Solo are there, enabled, and change the output
+      *  on every step a user takes -- a cue, a layer, another layer,
+diff --git a/webaccess/src/webaccessrun.cpp b/webaccess/src/webaccessrun.cpp
+index 465f9dc3c..67b6d77e1 100644
+--- a/webaccess/src/webaccessrun.cpp
++++ b/webaccess/src/webaccessrun.cpp
+@@ -19,6 +19,7 @@
+ #include <QJsonObject>
+ 
+ #include "webaccessrun.h"
++#include "stagemachines.h"
+ #include "showtreecontroller.h"
+ #include "teachingsettings.h"
+ #include "cuesheet.h"
+@@ -775,6 +776,18 @@ QByteArray WebAccessRun::stateJson() const
+             toSub = 0;
+         o[QStringLiteral("next")] = cueObject(m_doc, ch, lid, standby, loaded ? toSub : -1);
+     }
++    // The curtains and lifts: where they are, and what a press would move.
++    {
++        const StageMachines *machines = m_doc->stageMachines();
++        const QStringList held = machines->held();
++        if (!held.isEmpty())
++            o[QStringLiteral("machines")] = held.join(QStringLiteral(" · "));
++        const QString go = machines->goMoves(ch), back = machines->backMoves(ch);
++        if (!go.isEmpty())
++            o[QStringLiteral("goMoves")] = tr("GO moves %1").arg(go);
++        if (!back.isEmpty())
++            o[QStringLiteral("backMoves")] = tr("Back moves %1").arg(back);
++    }
+     if (subNext >= 0)
+         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);
+ 
+diff --git a/webaccess/src/webaccessrunpage.cpp b/webaccess/src/webaccessrunpage.cpp
+index 984e542f5..bda3c379e 100644
+--- a/webaccess/src/webaccessrunpage.cpp
++++ b/webaccess/src/webaccessrunpage.cpp
+@@ -58,6 +58,9 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
+ #next .name{font-size:19px}
+ #sub{color:var(--warn);font-size:17px;min-height:1.3em;margin:-2px 0 6px}
+ #sub:empty{display:none}
++#nmach{font-size:15px;opacity:.85;margin-top:4px}
++#xmoves{color:var(--warn);font-size:17px;margin-top:4px}
++#nmach:empty,#xmoves:empty{display:none}
+ main{flex:1;display:flex;flex-direction:column;justify-content:flex-start}
+ #pad{margin-top:auto;padding:8px 0 14px}
+ button{font:inherit;color:var(--fg);border:0;border-radius:18px;background:var(--card);border:1px solid var(--line);min-height:64px;width:100%;font-weight:700;letter-spacing:.04em}
+@@ -120,9 +123,9 @@ button:disabled{opacity:.35}
+ <div id="statusline"></div>
+ <main>
+ <div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div><div id="notehint"></div></div>
+-<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nnotes"></div></div>
++<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nmach"></div><div id="nnotes"></div></div>
+ <div id="sub"></div>
+-<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xnotes"></div></div>
++<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xmoves"></div><div id="xnotes"></div></div>
+ <div class="card" id="status"><small>Show status</small><div id="slist"></div></div>
+ <div class="card" id="masters"><small>Masters</small><div id="mlist"></div></div>
+ </main>
+@@ -209,6 +212,8 @@ function paint(){
+   cue('n',st.now,st.now&&st.now.sub);
+   if(!st.running)$('nnum').textContent='Stopped';
+   cue('x',st.next);
++  $('nmach').textContent=st.machines||'';
++  $('xmoves').textContent=[st.goMoves,st.backMoves].filter(Boolean).join(' · ');
+   if(st.hasList&&!st.next)$('xnum').textContent='End of the list';
+   var s=st.subNext;$('sub').textContent=s?'Sub next: '+s.num+(s.name?' '+s.name:''):'';
+   $('subrow').style.display=st.hasSub?'flex':'none';
+-- 
+2.43.0
+
