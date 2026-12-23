@@ -453,6 +453,46 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
     QCOMPARE(hazard.at(2).keys.first().face, QStringLiteral("TOUCH"));
     QCOMPARE(hazard.at(2).keys.last().face, QStringLiteral("GROUP"));
     QVERIFY(qAbs(hazard.at(2).pitchMm - 18.33) < 0.01);
+    // Two lines: the SHIFT row's names (no tape fits their 5 mm gap) over the CONTROL row's, on 9 mm.
+    const KL::Strip &two = hazard.at(2);
+    QVERIFY(two.twoLines());
+    QCOMPARE(two.tapeMm, 9);
+    QCOMPARE(two.upper.size(), two.keys.size());
+    QCOMPARE(two.upper.at(0).face, QStringLiteral("READ"));      // over TOUCH
+    {
+        const QList<KL::Strip> withSave = stripsOf(layout, [](quint32 ch) {
+            return ch == 206 ? QStringLiteral("Hazard arm") : ch == 208 ? QStringLiteral("Save show") : xTouchJob(ch);
+        });
+        const KL::Strip *row = nullptr;
+        for (const KL::Strip &st : withSave)
+            if (st.name == QLatin1String("CONTROL to ENTER"))
+                row = &st;
+        QVERIFY(row != nullptr);
+        // LATCH below, SAVE above it a column on: the strip spans both.
+        QStringList lower, upper;
+        for (int i = 0; i < row->keys.size(); ++i)
+        {
+            lower << row->keys.at(i).face;
+            upper << row->upper.at(i).face;
+        }
+        QVERIFY2(lower.contains(QStringLiteral("LATCH")) && upper.contains(QStringLiteral("SAVE")),
+                 qPrintable(lower.join(QLatin1Char(' ')) + QStringLiteral(" / ") + upper.join(QLatin1Char(' '))));
+        // Ink in both halves of the 7 mm print: the upper line and the lower.
+        const QImage img = KL::stripLabel(*row, 12).convertToFormat(QImage::Format_Grayscale8);
+        if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            KL::stripLabel(*row, 12).save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/xtouch-two-line-strip.png"));
+        QCOMPARE(img.height(), int(7.0 * KL::kTapeDpi / 25.4));
+        auto ink = [&img](int y0, int y1) {
+            int n = 0;
+            for (int y = y0; y < y1; ++y)
+                for (int x = 2; x < img.width() - 2; ++x)
+                    n += qGray(img.pixel(x, y)) < 128 ? 1 : 0;
+            return n;
+        };
+        const int tick = int(1.2 * KL::kTapeDpi / 25.4) + 1;
+        QVERIFY(ink(tick, img.height() / 2) > 40);
+        QVERIFY(ink(img.height() / 2, img.height() - tick) > 40);
+    }
     QCOMPARE(hazard.at(3).name, QStringLiteral("MARKER to SOLO"));
     QCOMPARE(hazard.at(3).tapeMm, 9);
     QVERIFY(qAbs(hazard.at(3).centresMm.value(1, 99) - hazard.at(3).centresMm.value(0) - 18.33) < 0.01
