@@ -19,6 +19,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   in and each light with room to click is now drawn and can be picked, and the
   count is only of lights still hidden, such as several piled on one spot. The
   piece itself stays clickable, and the count is back when you zoom out.
+### Changed
+- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+
+### Fixed
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 
 ## [0.6.1] - 2026-12-23
 
