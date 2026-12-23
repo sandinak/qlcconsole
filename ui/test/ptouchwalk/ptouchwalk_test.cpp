@@ -427,7 +427,11 @@ void PTouchWalk_Test::printALabel()
              "no Fixtures menu");
     pick(&steps, &walk, QString::fromUtf8("Patch List…"), "fixtures-menu");
     if (bar->isVisible() && !bar->actionGeometry(fixtures).isEmpty())
+    {
+        // Here first: the menu runs an item only if the pointer moved since it opened.
+        pointTo(bar, bar->actionGeometry(fixtures).center());
         QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->actionGeometry(fixtures).center());
+    }
     else    // drawn by macOS at the top of the screen
         fixtures->menu()->popup(m_app->mapToGlobal(QPoint(200, 0)));
 
