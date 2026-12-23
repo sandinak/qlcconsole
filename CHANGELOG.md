@@ -16,6 +16,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 
 ### Fixed
+- **Plot layers: a dragged layer goes where you drop it** (his bug, 2026-12-23: "if I move something it goes.. then move something else I loise the first move"): it traded places with the layer it was dropped on, so the next drag undid part of the last. The others keep their order now, the line between two layers counts, and below the last one is the end. `Monitor_Test::aDraggedLayerGoesWhereItIsDropped`.
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 
 ## [0.6.1] - 2026-12-23

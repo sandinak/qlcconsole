@@ -64,13 +64,25 @@ public:
     /** The role a row carries when it is a fixture that is not on the plot yet. */
     static constexpr int UnplacedFidRole = Qt::UserRole + 77;
 
+    /** The line a drop was on: above or below @p row. No row: dropped on one. */
+    struct Beside
+    {
+        QTreeWidgetItem *row = nullptr;
+        bool below = false;
+    };
+
 private:
     int m_scrollRoom = 0;           ///< how far the bar lies over the list
+    Beside m_dropLine;
 
 public:
 
     /** A row's name is being typed in. */
     bool isEditing() const { return state() == QAbstractItemView::EditingState; }
+
+    /** Keep the line of the drop being handed over, for takeDropLine(). */
+    void rememberDropLine(QTreeWidgetItem *at, bool above, bool below);
+    Beside takeDropLine() { const Beside b = m_dropLine; m_dropLine = Beside(); return b; }
 
     /** Where the vertical scroll bar lies over the list (macOS overlay
      *  scroll bars), how far it reaches in: the room the row buttons keep
@@ -110,7 +122,10 @@ protected:
     void dropEvent(QDropEvent *e) override
     {
         // Do the model change via the signal, but DON'T let the base move rows.
-        emit itemsDropped(selectedItems(), itemAt(qlcEventPos(e)));
+        QTreeWidgetItem *at = itemAt(qlcEventPos(e));
+        const DropIndicatorPosition line = dropIndicatorPosition();
+        rememberDropLine(at, line == AboveItem, line == BelowItem);
+        emit itemsDropped(selectedItems(), at);
         e->setDropAction(Qt::CopyAction);   // never a Move → Qt won't remove rows
         e->accept();
     }
@@ -325,7 +340,12 @@ private:
     void setObjectLocked(const QString &kind, quint32 id, bool locked);
     /** True if this kind supports a per-item position lock. */
     bool kindLockable(const QString &kind) const;
-    /** Reorder the layer at @p row by @p delta (±1), renumbering all orders. */
+    /** Layer @p movedId dropped on @p on (null: below them all), or on the
+     *  line @p line. */
+    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
+    /** Put layer @p movedId right above or below @p besideId. */
+    void moveLayer(quint32 movedId, quint32 besideId, bool below);
+    /** Move the layer at @p row by @p delta places in the list. */
     void reorderLayer(int row, int delta);
     /** Select and scroll to the top-level layer node with the given id. */
     void selectLayerNode(quint32 layerId);
