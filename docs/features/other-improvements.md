@@ -760,7 +760,8 @@ go exactly as its MIDI trigger would.
     as on a VC button).
   - **What is selected in the Show Tree**: a selected hit arms its key; a
     cue (or one of its layers) its own and its hits'; a cue list its own,
-    its cues' and the hits under them.
+    its cues' and the hits under them. A hit plays over the cue in
+    preview ([What a hit does in Design](control-surfaces.md#where-a-trigger-works)).
   - A scene's or an effect's key (learned in Build) fires in Operate only.
   - In Design the menu reads **Trigger: Key · F5 · Armed…**, and the
     Control Map table says **Armed**, while a key may fire.

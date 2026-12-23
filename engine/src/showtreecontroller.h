@@ -2223,6 +2223,21 @@ public:
      *  tests) */
     int listsResolved() const { return m_listsResolved; }
 
+    /** A key or a board fires hit @a hitId in Design while the preview has
+     *  the stage: the hit plays over the cue in edit, as a preview too --
+     *  the machinery stays where it is, hazards stay off. (Started for real
+     *  it would run underneath, where the edit hides it.) The hit in preview
+     *  itself plays again from its start. False: no preview is on stage, so
+     *  the caller fires it for real. Let go of by stopping its function
+     *  (lookFunction()), or by the preview moving to another cue. */
+    bool fireHitOverPreview(quint32 hitId);
+    /** The key that fired @a hitId is let go of (its caller stops the hit's
+     *  function): a hit still waiting to play again doesn't stay on. */
+    void releaseFiredHit(quint32 hitId);
+    /** The hits fired over the preview now, the newest last.
+     *  previewChanged() when one starts or ends. */
+    QList<quint32> firedHits() const { return m_firedHits; }
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2243,6 +2258,30 @@ private:
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
+
+    /** fireHitOverPreview(): its own parent, so letting go of the hit never
+     *  stops what the preview plays. */
+    static FunctionParent firedHitParent();
+    /** Start @a hitId over the preview (its functions are not running). */
+    void startFiredHit(quint32 hitId);
+    /** Bring the fired hits in line with the preview: over another cue, or
+     *  over none, they are let go of. */
+    void syncFiredHits();
+    /** Function @a fid stopped: a fired hit's, or one of its looks. */
+    void firedHitStopped(quint32 fid);
+    /** Let go of the edit's hold on the fired looks nothing in edit plays
+     *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
+    void releaseFiredLooks(quint32 stopped);
+    QList<quint32> m_firedHits;
+    /** The scenes the fired hits put above the show (setEditOverride). */
+    QSet<quint32> m_firedLooks;
+    /** The cue the hits were fired over. */
+    quint32 m_firedOver = 0xFFFFFFFF;
+    /** The hit in preview, stopping to play again; and what waits for it. */
+    quint32 m_refireHit = 0xFFFFFFFF;
+    bool m_refireHeld = false;
+    void refireStep();
+    QTimer *m_refireTimer = nullptr;
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** setPreviewSolo(): the cue and its layer soloed. */

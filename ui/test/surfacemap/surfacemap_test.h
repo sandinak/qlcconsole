@@ -61,6 +61,7 @@ private slots:
     /** The X-Touch's INT and EXT both patched with its profile (his show on
      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
     void theXTouchsExtPortIsNotASecondBoard();
+    void aHitAssignedToTheXTouchsDropFiresInDesign();
     void theUnpluggedChipKeepsTheFootersHeight();
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */

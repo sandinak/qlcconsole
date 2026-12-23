@@ -2323,6 +2323,14 @@ The window is your desk as a list:
   (the show's and this computer's) still stops, and this computer's Grand
   Master still follows its fader. Clicking a row only finds it: the press
   on the device chooses.
+- **The row says so as soon as you press.** Who Has It changes from *Free*
+  to what you are assigning, *Hit: 1.1.2.H1 Stab* *(not saved until you press
+  Assign Drop)*, and the button reads **Assign Drop** (the control you
+  pressed). Nothing is kept until you press it. Open the window again and
+  the row reads *Hit: 1.1.2.H1 Stab* *(this one)*.
+- **A key the board uses in another mode says which.** The X-Touch's SAVE,
+  UNDO, CANCEL and ENTER are free in Cues mode, and the board's own in its
+  Show Tree and Build modes, where a trigger on them doesn't fire.
 - **A GO, a Back or a hit is refused on a fader**, said in the window and
   on the fader's row (*a fader: a GO or a hit takes a button*).
 - **A latching button is flagged** on its row (*latching: set it to
@@ -2352,10 +2360,18 @@ changed later in the **Works** column of the Control Map table:
 
 This is the hits' own rule: a trigger in cue 2.3 is armed exactly when a
 hit living under cue 2.3 is. In **Design** a place is also armed while you
-are looking at it: the cue selected in the Show Tree, the song's header (or
-a cue of the song) selected, the Run tab's list standing by in the song,
+are looking at it: the cue (a sub-cue of it, or one of its hits) selected in
+the Show Tree, the song's header (or a cue of the song) selected, the Run tab's list standing by in the song,
 or the list selected there or chosen in the Run tab. The Operate / Design
 rules above still apply on top.
+
+**What a hit does in Design.** While the cue you picked is in preview, a
+hit's key plays the hit **over that cue**, as a preview too: machinery stays
+where it is and hazards stay off. With the hit itself picked, a press plays
+it again from its start. Its row in the Show Tree has the **▶** and the bar
+of a live cue while it is on, and its key goes from ready to running (on the
+X-Touch: from steady to blinking). Picking another cue lets go of it. Once a
+GO has taken the stage, the key fires the hit for real, as in Operate.
 
 **A bank of pads per song.** A song (a section of a list, under a
 numbering scheme or started by hand: [Songs and

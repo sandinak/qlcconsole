@@ -12922,6 +12922,20 @@ void ShowTreeView_Test::theLiveCueHasABar()
     ch->stop(FunctionParent::master());
     settleDmx(m_doc);
     QTRY_VERIFY_WITH_TIMEOUT(view.liveCues().isEmpty(), 2000);
+    // A hit fired over the cue in edit (dink, 2026-12-23: "I see no indication it did"): its row too, at once.
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    QVERIFY(st->setTargetLook(hit, tgt, st->lookForPalette(dimmer(200, "Hit"))));
+    st->pickCue(c1);
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(!view.isLiveCue(hit));
+    QVERIFY(st->fireHitOverPreview(hit));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(view.isLiveCue(hit));
+    m_doc->function(st->lookFunction(hit))->stop(FunctionParent::controlMap());
+    settleDmx(m_doc);
+    QTRY_VERIFY_WITH_TIMEOUT(!view.isLiveCue(hit), 2000);
 }
 
 /* B: a click on a Looks chip opens a value popover with what a designer

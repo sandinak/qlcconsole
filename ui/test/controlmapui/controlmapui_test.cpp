@@ -5065,7 +5065,7 @@ void ControlMapUi_Test::ownerShownBeforePress()
              qPrintable(scene60->text(1)));
     QVERIFY2(vc61->text(1).contains("House lights") && vc61->text(1).contains("Virtual Console"),
              qPrintable(vc61->text(1)));
-    QVERIFY2(mine->text(1).startsWith("This one"), qPrintable(mine->text(1)));
+    QVERIFY2(mine->text(1).contains("(this one)"), qPrintable(mine->text(1)));
     QVERIFY(mine->font(0).bold());
     // In universe and channel order.
     QVERIFY(list->indexOfTopLevelItem(scene60) < list->indexOfTopLevelItem(vc61));

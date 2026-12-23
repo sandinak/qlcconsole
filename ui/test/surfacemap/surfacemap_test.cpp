@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QDialogButtonBox>
 #include <QApplication>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -63,7 +64,11 @@
 #include "show.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
+#include "collection.h"
 #include "controlmap.h"
+#include "mastertimer.h"
+#include "qlcpalette.h"
+#include "controllearndialog.h"
 #include "outputrulekeeper.h"
 #include "spotterstatus.h"
 #include "virtualconsole.h"
@@ -5629,6 +5634,173 @@ void SurfaceMap_Test::siteBoardShots()
     QVERIFY2(whole != nullptr, "no map of the board");
     QVERIFY(whole->grab().save(QStringLiteral("%1/site-board-%2.png").arg(dir, out)));
     m_stub->m_hasFeedback = false;
+}
+
+/* Assign to Control… with a board's key (the X-Touch's DROP, 2026-12-23): it
+   is pressed, assigned, kept, and fires the hit in Design, in every mode of
+   the board, for an unnamed hit too. */
+namespace
+{
+    /** Ticks of the show, the UI taking its events between them. */
+    void runTicks(Doc *doc, int n = 4)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            settle();
+            doc->masterTimer()->timerTick();
+        }
+        settle();
+    }
+}
+
+void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+{
+    /* Dink, 2026-12-23: a hit assigned to the X-Touch's DROP; the window said
+       "Free" until OK, and the key then showed nothing on stage: the hit
+       played under the cue in preview, which covered it. */
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QString());
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    lookAt(hit, 255);
+    lookAt(cue, 64);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target target = ControlMap::hit(hit);
+    // An unnamed hit has something to be called by.
+    const QString name = cm->targetName(target);
+    QVERIFY2(name.contains(QLatin1Char('1')), qPrintable(name));
+    {
+        ControlLearnDialog d(m_doc, target);
+        d.show();
+        QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        QVERIFY(!ok->isEnabled());
+        QCOMPARE(d.rowOf(3, 215)->text(1), QStringLiteral("Free"));
+        // The board's own in its edit modes: said on a key that is free now.
+        QVERIFY2(d.rowOf(3, 209)->text(1).startsWith("Free · the board's "), qPrintable(d.rowOf(3, 209)->text(1)));
+        QVERIFY(d.rowOf(3, 209)->text(1).contains("Show Tree and Build"));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        settle();
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        settle();
+        QCOMPARE(d.channel(), quint32(215));
+        QVERIFY(cm->binding(target) == nullptr);        // nothing is kept before OK
+        // The row and the button say so the moment it is pressed.
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (not saved until you press Assign Drop)"));
+        QCOMPARE(ok->text(), QStringLiteral("Assign Drop"));
+        QVERIFY(ok->isEnabled());
+        d.setMode(ControlMap::Momentary);
+        d.accept();
+    }
+    QVERIFY(cm->binding(target) != nullptr);
+    QCOMPARE(cm->binding(target)->channel, quint32(215));
+    {
+        ControlLearnDialog d(m_doc, target);
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (this one)"));
+    }
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    BoardTransport *bt = cm->transport();
+    for (BoardTransport::Mode m : { BoardTransport::Cues, BoardTransport::ShowTree, BoardTransport::Build })
+    {
+        QVERIFY(bt->mode(3) == m || bt->setMode(3, m));
+        settle();
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        runTicks(m_doc);
+        QVERIFY(f->isRunning());
+        QVERIFY(f->startedOnlyByPreview());     // no machinery, no hazard
+        QCOMPARE(outAt(m_doc, 0), 255);
+        QCOMPARE(st->firedHits(), QList<quint32>() << hit);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampRunning));
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        runTicks(m_doc);
+        QVERIFY(!f->isRunning());
+        QVERIFY(st->firedHits().isEmpty());
+        QCOMPARE(outAt(m_doc, 0), 64);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    }
+    // A tap whose press and release arrive before the show's next tick.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QCOMPARE(outAt(m_doc, 0), 64);
+    // The hit itself picked: a press plays it from its start, and it stays in preview.
+    st->pickCue(hit);
+    cm->setSelectedTargets({ target });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 255);
+    const quint32 look = qobject_cast<const Collection *>(f)->functions().first();
+    QSignalSpy again(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
+    auto starts = [&]() {
+        int n = 0;
+        for (const QList<QVariant> &a : again)
+            n += a.first().toUInt() == look ? 1 : 0;
+        return n;
+    };
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 1 && f->isRunning()));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 255);
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QCOMPARE(outAt(m_doc, 0), 255);
+    // A tap on it never leaves it held on.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 2));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    // Left on (a Toggle), it goes with the cue it was fired over.
+    cm->setMode(target, ControlMap::Toggle);
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(f->isRunning());
+    st->pickCue(show.cues.at(1));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QVERIFY(st->firedHits().isEmpty());
+    const Scene *s = qobject_cast<const Scene *>(m_doc->function(look));
+    QVERIFY(s != nullptr && !s->editOverride());
+    // With the cue run by GO the hit fires for real, as before.
+    st->pickCue(cue);
+    ShowControl::Request r;
+    r.command = ShowControl::Go;
+    r.chaser = st->cueList(show.list)->chaser;
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteKey));
+    runTicks(m_doc, 8);
+    QCOMPARE(st->previewState(), ShowTreeController::PreviewState::Held);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc, 6);
+    QVERIFY(f->isRunning());
+    QVERIFY(!f->startedOnlyByPreview());
+    QCOMPARE(outAt(m_doc, 0), 255);
 }
 
 QTEST_MAIN(SurfaceMap_Test)

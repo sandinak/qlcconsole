@@ -20,9 +20,13 @@
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "chaser.h"
+#include "collection.h"
+#include "mastertimer.h"
+#include "scene.h"
 #include "doc.h"
 
 #include <QRegularExpression>
+#include <QTimer>
 
 using namespace ShowTree;
 
@@ -954,5 +958,170 @@ void ShowTreeController::followSongHits(const QList<Production> &old, QList<Prod
                 c.scopeKey.clear();
             }
         }
+    }
+}
+
+/****************************************************************************
+ * A hit fired in Design, over the cue in edit
+ ****************************************************************************/
+
+FunctionParent ShowTreeController::firedHitParent()
+{
+    return FunctionParent::preview(0x4);
+}
+
+bool ShowTreeController::fireHitOverPreview(quint32 hitId)
+{
+    if (m_doc->isLocked() || m_previewHeld
+        || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
+        return false;
+    const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId)));
+    if (coll == nullptr || m_doc->masterTimer() == nullptr)
+        return false;
+    m_firedOver = m_previewCue;
+    if (m_refireHit == hitId)
+    {
+        m_refireHeld = true;        // pressed again while it stops: once is enough
+        return true;
+    }
+    /* The hit picked is in preview already: starting it once more would show
+       nothing. It is let go of first, and plays from its start as soon as it
+       has stopped (a tick or two). */
+    bool shown = false;
+    if (hitId == m_previewCue)
+        for (quint32 fid : coll->functions())
+            if (m_previewRunning.contains(fid))
+                if (Function *f = m_doc->function(fid))
+                {
+                    f->stop(previewParent());
+                    shown = true;
+                }
+    if (!shown)
+    {
+        startFiredHit(hitId);
+        return true;
+    }
+    m_refireHit = hitId;
+    m_refireHeld = true;
+    if (m_refireTimer == nullptr)
+    {
+        m_refireTimer = new QTimer(this);
+        m_refireTimer->setInterval(10);
+        connect(m_refireTimer, &QTimer::timeout, this, &ShowTreeController::refireStep);
+    }
+    m_refireTimer->start();
+    return true;
+}
+
+void ShowTreeController::refireStep()
+{
+    const quint32 hit = m_refireHit;
+    if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(lookFunction(hit))))
+        for (quint32 fid : c->functions())
+            if (const Function *f = m_doc->function(fid))
+                if (f->isRunning() && f->stopped())
+                    return;             // not out yet
+    m_refireTimer->stop();
+    m_refireHit = invalidId();
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+    if (own && m_refireHeld)
+        startFiredHit(hit);             // on while the key is held: its lamp, its row
+    syncPreview();                      // and the preview's own hold on it, back
+}
+
+void ShowTreeController::releaseFiredHit(quint32 hitId)
+{
+    if (m_refireHit == hitId)
+        m_refireHeld = false;
+}
+
+void ShowTreeController::startFiredHit(quint32 hitId)
+{
+    Collection *coll = qobject_cast<Collection *>(m_doc->function(lookFunction(hitId)));
+    if (coll == nullptr)
+        return;
+    // Above the show as the cue in edit is, or the edit would cover it.
+    for (quint32 fid : coll->functions())
+        if (Scene *s = qobject_cast<Scene *>(m_doc->function(fid)))
+        {
+            s->setEditOverride(true);
+            m_firedLooks.insert(fid);
+        }
+    m_firedHits.removeAll(hitId);
+    m_firedHits << hitId;
+    coll->start(m_doc->masterTimer(), firedHitParent());
+    syncRunHold();
+    emit previewChanged();
+}
+
+void ShowTreeController::syncFiredHits()
+{
+    if (m_firedHits.isEmpty())
+        return;
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == m_firedOver
+                     && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark);
+    const QList<quint32> fired = m_firedHits;
+    for (quint32 hitId : fired)
+    {
+        Function *f = m_doc->function(lookFunction(hitId));
+        if (own && f != nullptr)
+            continue;
+        m_firedHits.removeAll(hitId);
+        if (f != nullptr)
+            f->stop(firedHitParent());
+    }
+    if (m_firedHits.isEmpty())
+        releaseFiredLooks(invalidId());
+}
+
+void ShowTreeController::firedHitStopped(quint32 fid)
+{
+    if (m_firedHits.isEmpty() && m_firedLooks.isEmpty())
+        return;
+    bool ended = false;
+    const QList<quint32> fired = m_firedHits;
+    for (quint32 hitId : fired)
+        if (lookFunction(hitId) == fid)
+        {
+            // Fired again since: it is on.
+            const Function *f = m_doc->function(fid);
+            if (f != nullptr && f->sources().contains(firedHitParent()))
+                continue;
+            m_firedHits.removeAll(hitId);
+            ended = true;
+        }
+    releaseFiredLooks(fid);
+    if (ended)
+        emit previewChanged();
+}
+
+void ShowTreeController::releaseFiredLooks(quint32 stopped)
+{
+    QSet<quint32> still;        // what the preview and the hits left on play
+    for (quint32 fid : std::as_const(m_previewRunning))
+        still.insert(fid);
+    for (quint32 hitId : std::as_const(m_firedHits))
+        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId))))
+            for (quint32 fid : coll->functions())
+                still.insert(fid);
+    const QSet<quint32> looks = m_firedLooks;
+    for (quint32 fid : looks)
+    {
+        Scene *s = qobject_cast<Scene *>(m_doc->function(fid));
+        if (still.contains(fid))
+        {
+            // The preview's own from here on, or a hit's still on.
+            if (m_previewRunning.contains(fid) && m_firedHits.isEmpty())
+                m_firedLooks.remove(fid);
+            continue;
+        }
+        /* One of a hit just let go of keeps its place until it has stopped:
+           its fade out shows over the cue in edit. One the show plays too
+           goes back to it now. */
+        if (s != nullptr && s->isRunning() && fid != stopped && s->startedOnlyByPreview())
+            continue;
+        if (s != nullptr)
+            s->setEditOverride(false);
+        m_firedLooks.remove(fid);
     }
 }

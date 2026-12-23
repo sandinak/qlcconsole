@@ -5717,6 +5717,7 @@ void ShowTreeView::slotPreviewChanged()
         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
                                     && !isWorkbenchDocked());
     updatePageRig();
+    markLiveRows();         // a hit fired over the cue in edit: its row at once
 }
 
 void ShowTreeView::updateButtons()
@@ -16983,6 +16984,12 @@ void ShowTreeView::noteTreeTouched()
 
 void ShowTreeView::refreshLiveCues()
 {
+    applyPreviewWhere(false);
+    markLiveRows();
+}
+
+void ShowTreeView::markLiveRows()
+{
     QSet<quint32> live;
     for (const Production &p : m_st->productions())
         for (const CueList &l : p.lists)
@@ -16990,8 +16997,13 @@ void ShowTreeView::refreshLiveCues()
             const quint32 c = m_st->runningCue(l.id);
             if (c != invalidId())
                 live.insert(c);
+            // A hit that is on now, fired in Design or Operate, wears it too.
+            if (l.looks)
+                for (const Cue &h : l.cues)
+                    if (const Function *f = m_doc->function(h.collection))
+                        if (f->isRunning())
+                            live.insert(h.id);
         }
-    applyPreviewWhere(false);
     if (live == m_liveCues)
         return;
     const QSet<quint32> fresh = live - m_liveCues;

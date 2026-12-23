@@ -238,6 +238,8 @@ public:
      *  the tree scrolls to it -- never selecting it -- unless the tree was
      *  touched in the last kRevealQuietMs. */
     void refreshLiveCues();
+    /** The live rows alone: the cues that run, and the hits that are on. */
+    void markLiveRows();
     /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
     void noteTreeTouched();
     static constexpr int kRevealQuietMs = 10000;
