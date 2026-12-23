@@ -1,0 +1,399 @@
+From bf5e1a14157ac0098aba5d8493637c7aac36bb5f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 22:40:48 +0000
+Subject: [PATCH 3/6] Show Tree: cues and layers that fire a hazard name its
+ spotters
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ ui/src/itemicons.cpp                       | 13 +++-
+ ui/src/itemicons.h                         |  3 +
+ ui/src/showtreebackwash.cpp                | 77 +++++++++++++++++++++-
+ ui/src/showtreeview.cpp                    | 68 ++++++++++++++++++-
+ ui/src/showtreeview.h                      | 16 ++++-
+ ui/test/showtreeview/showtreeview_test.cpp | 46 +++++++++++++
+ ui/test/showtreeview/showtreeview_test.h   |  1 +
+ 7 files changed, 218 insertions(+), 6 deletions(-)
+
+diff --git a/ui/src/itemicons.cpp b/ui/src/itemicons.cpp
+index 6d6193cd1..a16d0863b 100644
+--- a/ui/src/itemicons.cpp
++++ b/ui/src/itemicons.cpp
+@@ -177,6 +177,9 @@ private:
+     QIcon m_base;
+ };
+ 
++/** The hazard's H, on an icon and on a cue's row */
++const QColor kHazardFill(200, 50, 40);
++
+ /** A fixture's behaviour (board Q351) and Park, as letters on its icon:
+  *  M (machinery), 1 (one-shot), S (switch), H (hazard) in a square at the
+  *  bottom left; P (parked) at the top right. Letters, so they read without
+@@ -874,7 +877,7 @@ QIcon behaviourBadged(const QIcon &base, const Fixture *fixture)
+             // A hazer or fogger too: its icon says what it is, the H that
+             // it stays off until the spotter lets it fire (053p review).
+             letter = QLatin1Char('H');
+-            fill = QColor(200, 50, 40);
++            fill = kHazardFill;
+             break;
+         case Fixture::LightBehaviour:
+         default: break;
+@@ -887,6 +890,14 @@ QIcon behaviourBadged(const QIcon &base, const Fixture *fixture)
+     return QIcon(new LetterBadgeEngine(base, letter, fill, parked));
+ }
+ 
++void paintHazardMark(QPainter *painter, const QRectF &box)
++{
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    LetterBadgeEngine::badge(painter, box, QLatin1Char('H'), kHazardFill);
++    painter->restore();
++}
++
+ QIcon autoLookIcon(const Fixture *fixture)
+ {
+     if (fixture == nullptr)
+diff --git a/ui/src/itemicons.h b/ui/src/itemicons.h
+index 36f5fdb34..4fd0216e7 100644
+--- a/ui/src/itemicons.h
++++ b/ui/src/itemicons.h
+@@ -112,6 +112,9 @@ namespace ItemIcons
+     /** @p base with @p fixture's behaviour letter (M machinery, 1 one-shot,
+      *  S switch, H hazard; none for a light) and a P when it is parked. */
+     QIcon behaviourBadged(const QIcon &base, const Fixture *fixture);
++    /** The hazard's H on its red square, as on a fixture's icon, drawn in
++     *  @p box: the mark of a cue or layer that fires one. */
++    void paintHazardMark(QPainter *painter, const QRectF &box);
+     /** What a stage-look picker's "Auto" entry shows for @p fixture: its
+      *  closest look's icon when it has one, else what it is (a curtain, its
+      *  kind, its type) -- no badge: the entry is a look, not the fixture. */
+diff --git a/ui/src/showtreebackwash.cpp b/ui/src/showtreebackwash.cpp
+index 473939d43..face22587 100644
+--- a/ui/src/showtreebackwash.cpp
++++ b/ui/src/showtreebackwash.cpp
+@@ -51,6 +51,8 @@
+ #include "programmercontroller.h"
+ #include "showtreecontroller.h"
+ #include "showfeatures.h"
++#include "outputrulekeeper.h"
++#include "itemicons.h"
+ 
+ using namespace ShowTree;
+ 
+@@ -75,7 +77,8 @@ public:
+         const QStringList warn = index.data(ShowTreeView::WarnPiecesRole).toStringList()
+                                  + index.data(ShowTreeView::MeantPiecesRole).toStringList()
+                                  + index.data(ShowTreeView::LitPiecesRole).toStringList();
+-        if (warn.isEmpty() && index.data(ShowTreeView::NoteMarkRole).toString().isEmpty())
++        const QString hazard = index.data(ShowTreeView::HazardPieceRole).toString();
++        if (warn.isEmpty() && hazard.isEmpty() && index.data(ShowTreeView::NoteMarkRole).toString().isEmpty())
+         {
+             QStyledItemDelegate::paint(painter, option, index);
+             return;
+@@ -100,7 +103,17 @@ public:
+         const QList<QPair<QString, QColor>> pieces = ShowTreeView::flagPieces(index, fg, opt.palette.color(QPalette::Base));
+         for (int i = 0; i < pieces.count(); ++i)
+         {
+-            const QString piece = pieces.at(i).first + (i + 1 < pieces.count() ? QStringLiteral(", ") : QString());
++            QString piece = pieces.at(i).first + (i + 1 < pieces.count() ? QStringLiteral(", ") : QString());
++            if (!hazard.isEmpty() && pieces.at(i).first == hazard)
++            {
++                // Its "H " as the red mark a hazard's icon wears.
++                const int side = qMin(r.height() - 2, fm.height());
++                if (x + side > r.right())
++                    break;
++                ItemIcons::paintHazardMark(painter, QRectF(x, r.top() + (r.height() - side) / 2.0, side, side));
++                x += side + 4;
++                piece = piece.mid(2);
++            }
+             const int w = fm.horizontalAdvance(piece);
+             const QString shown = (x + w > r.right()) ? fm.elidedText(piece, Qt::ElideRight, r.right() - x) : piece;
+             painter->setPen(pieces.at(i).second);
+@@ -322,6 +335,66 @@ void ShowTreeView::backwashLayerMenu(QMenu *menu, quint32 cueId, quint32 layerId
+                      "lands on the cyc"));
+ }
+ 
++QString ShowTreeView::hazardKey() const
++{
++    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
++    QStringList out;
++    if (k != nullptr)
++        for (quint32 id : k->hazards())
++        {
++            const Fixture *fx = m_doc->fixture(id);
++            out << QStringLiteral("%1|%2|%3|%4").arg(id).arg(int(k->isBurstHazard(id)))
++                       .arg(fx != nullptr ? fx->name() : QString(), k->spotterNames(k->spottersOf(id)));
++        }
++    return out.join(QLatin1Char('\n'));
++}
++
++void ShowTreeView::refreshHazardBadges()
++{
++    // Not while a show loads: Doc::loaded builds the rows once at the end.
++    if (m_doc->loadStatus() == Doc::Loading || hazardKey() == m_hazardKey)
++        return;
++    buildTree();
++    updateInspector();      // Timing ▸ Needs
++}
++
++QString ShowTreeView::hazardBadge(const QList<quint32> &hazards, QString *tip) const
++{
++    const OutputRuleKeeper *k = m_doc != nullptr ? m_doc->outputRuleKeeper() : nullptr;
++    if (k == nullptr || hazards.isEmpty())
++        return QString();
++    QStringList names, tips;
++    bool nobody = false;
++    for (quint32 id : hazards)
++    {
++        const Fixture *fx = m_doc->fixture(id);
++        const QString hazard = fx != nullptr ? fx->name() : tr("A hazard");
++        const QList<quint32> list = k->spottersOf(id);
++        if (list.isEmpty())
++        {
++            nobody = true;
++            tips << tr("%1 has no spotter, so it never fires. Give it one in File ▸ Show Settings ▸ Hazards.").arg(hazard);
++            continue;
++        }
++        for (quint32 s : list)
++        {
++            const QString n = k->spotterNames({ s });
++            if (!names.contains(n))
++                names << n;
++        }
++        const QString who = k->spotterNames(list);
++        tips << (k->isBurstHazard(id)
++                     ? tr("%1 is a hazard: it fires only while held by %2.").arg(hazard, who)
++                     : tr("%1 is a hazard: it stays off until armed by %2.").arg(hazard, who));
++    }
++    // Never ", " in it: that parts the badges. A spotter's name has no " + ".
++    if (nobody)
++        names.prepend(tr("no spotter"));
++    if (tip != nullptr)
++        *tip = tips.join(QLatin1Char('\n'));
++    return QStringLiteral("H ") + names.join(QStringLiteral(" + ")).replace(QStringLiteral(", "), QStringLiteral(" "));
++}
++
+ void ShowTreeView::refreshFollowBadges()
+ {
+     refreshFollowBadgesIn(nullptr);
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 57df58792..b2e7ad03e 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -3738,6 +3738,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+     connect(m_doc, &Doc::fixtureRemoved, fixtureTimer, kickTimer);
+     connect(m_doc, &Doc::fixtureChanged, fixtureTimer, kickTimer);
+     connect(m_doc, &Doc::loaded, this, &ShowTreeView::reload);
++    if (m_doc->outputRuleKeeper() != nullptr)
++        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this, &ShowTreeView::refreshHazardBadges);
+     // Another show: a setting moving in the last one is not this one's.
+     connect(m_doc, &Doc::cleared, this, [this]() {
+         m_holdEffectRows = false;
+@@ -4533,6 +4535,23 @@ void ShowTreeView::buildTree()
+     boldFont.setBold(true);
+     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+     const QBrush skipGrey(readableGrey(m_tree->palette()));
++    /* The show's hazards: a cue that has one above off, and the layer that
++       sets it, say whom it needs. Nothing is worked out for a show with
++       none, nor for a cue no layer of which lights one. */
++    m_hazardKey = hazardKey();
++    const QList<quint32> hazardIds = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->hazards()
++                                                                          : QList<quint32>();
++    const QSet<quint32> hazardSet(hazardIds.cbegin(), hazardIds.cend());
++    auto onHazards = [&](const Target &target) {
++        QList<quint32> out;
++        if (hazardSet.isEmpty() || target.isOpaque())
++            return out;
++        const QList<quint32> lit = m_st->targetFixtures(target);
++        for (quint32 id : hazardIds)
++            if (lit.contains(id))
++                out << id;
++        return out;
++    };
+ 
+     /* Scoped hits (Q154): a hit lives under a cue, a list, its production
+        (the Hits section, with folders) or at the top (everywhere). Each
+@@ -4936,6 +4955,33 @@ void ShowTreeView::buildTree()
+                                                            .arg(cue.hold / 1000.0) })
+                                .join(QStringLiteral("\n\n")).trimmed();
+                 }
++                // A hazard out in it: the red H and the spotters it needs.
++                QList<quint32> cueHazards;
++                if (!hazardSet.isEmpty())
++                {
++                    bool may = list.looks || i >= resolved.count() || !cue.includes.isEmpty();
++                    if (!may)
++                        for (const ResolvedLayer &rl : resolved.at(i).layers)
++                            may = may || (!rl.release && (rl.target.isOpaque() || !onHazards(rl.target).isEmpty()));
++                    if (may)
++                    {
++                        const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id, hazardSet);
++                        for (quint32 id : hazardIds)
++                        {
++                            const QByteArray v = levels.value(id);
++                            if (std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
++                                cueHazards << id;
++                        }
++                    }
++                }
++                if (!cueHazards.isEmpty())
++                {
++                    QString hazardTip;
++                    const QString badge = hazardBadge(cueHazards, &hazardTip);
++                    badges.prepend(badge);
++                    ci->setData(FlagsCol, HazardPieceRole, badge);
++                    badgeTip = QStringList({ hazardTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed();
++                }
+                 if (!list.looks && cue.skip)
+                     badges.prepend(tr("skip"));
+                 ci->setText(FlagsCol, badges.join(QStringLiteral(", ")));
+@@ -5033,6 +5079,23 @@ void ShowTreeView::buildTree()
+                             yi->setData(FlagsCol, FollowPalettesRole, layerFollow);
+                         }
+                     }
++                    // It sets a hazard that is out in this cue.
++                    if (!cueHazards.isEmpty() && !layer.release)
++                    {
++                        QList<quint32> mine;
++                        for (quint32 id : onHazards(layer.target))
++                            if (cueHazards.contains(id))
++                                mine << id;
++                        if (!mine.isEmpty())
++                        {
++                            QString hazardTip;
++                            const QString badge = hazardBadge(mine, &hazardTip);
++                            yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? badge
++                                        : badge + QStringLiteral(", ") + yi->text(FlagsCol));
++                            yi->setData(FlagsCol, HazardPieceRole, badge);
++                            yi->setToolTip(FlagsCol, hazardTip);
++                        }
++                    }
+                     for (int c = SetsCol; c < FlagsCol; ++c)
+                         yi->setTextAlignment(c, Qt::AlignCenter);
+                     /* A house role the room lacks (docs/design/VENUE_ROLES_DATUM.md
+@@ -7173,8 +7236,9 @@ void ShowTreeView::fitTreeColumns()
+         {
+             /* T holds "⤳ 12" on a carried row (Q222). F is as wide as what
+                it says, up to 80 ("skip, no MIB" ends in "…", the tooltip
+-               has it all): a fixed 80 cut a layer's name at 1280 (UX-36). */
+-            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, 80)
++               has it all): a fixed 80 cut a layer's name at 1280 (UX-36).
++               With hazards in the show, up to 160: their spotters' names. */
++            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, m_hazardKey.isEmpty() ? 80 : 160)
+                           : qMax(24, fm.horizontalAdvance(c == TracksCol ? QStringLiteral("⤳ 99")
+                                                                          : QStringLiteral("99")) + 12);
+             want.insert(c, w);
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 5ebdbaca6..e2794f371 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -158,7 +158,11 @@ public:
+         LooksRole = Qt::UserRole + 54,
+         /** The row spans its columns (a song section): set on a row built
+          *  off the view, made so in it (patchRows()). */
+-        SpannedRole = Qt::UserRole + 55
++        SpannedRole = Qt::UserRole + 55,
++        /** The flags column's badge of a cue or layer that fires a hazard
++         *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
++         *  the spotters it needs (hazardBadge()). */
++        HazardPieceRole = Qt::UserRole + 56
+     };
+ 
+     /** The colour of a lit badge ("follow" while it follows). */
+@@ -291,6 +295,15 @@ public:
+     /** Light the "follow" badge of the cue (and layer) whose follow spot is
+      *  following now; warn on one with no stick to move it. */
+     void refreshFollowBadges();
++    /** What the hazard badges say, as one text: every hazard, its name and
++     *  its spotters' names. The rows are built again when it changes. */
++    QString hazardKey() const;
++    /** A spotter given, renamed or a fixture become a hazard: the badges
++     *  follow (an arm or a hold changes nothing on a row). */
++    void refreshHazardBadges();
++    /** The badge of a row that fires @p hazards ("H Spotter 1 + Spotter 2",
++     *  "H no spotter"), and its tooltip; empty for none. */
++    QString hazardBadge(const QList<quint32> &hazards, QString *tip = nullptr) const;
+     /** The open PWR-12 finding cue @a cueId is marked for: its key, or
+      *  empty when it has none. */
+     QString backwashFindingKey(quint32 cueId) const;
+@@ -1536,6 +1549,7 @@ private:
+     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
+     int m_badgeWidth = 0;               //!< the badge column's width
+     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it
++    QString m_hazardKey;                //!< hazardKey() at the last build
+     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
+     int m_flagsNeeds = 0;               //!< ...and the F column's
+     bool m_fittingColumns = false;
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 448891973..aa2c17fa4 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -993,6 +993,52 @@ void ShowTreeView_Test::aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches()
+     QVERIFY(view.acceptsDrop(c1, l2, &groups));
+ }
+ 
++void ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters()
++{
++    FixtureGroup *lasers = group("Lasers", 0, 1);
++    FixtureGroup *wash = group("Wash", 1, 1);
++    Fixture *laser = m_doc->fixture(lasers->fixtureList().first());
++    laser->setName(QStringLiteral("SL-LASER"));
++    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
++    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    k->rebuild();
++    QCOMPARE(k->hazards(), QList<quint32>({ laser->id() }));
++    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
++    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
++    QVERIFY(k->setSpottersOf(laser->id(), { one, two }));
++    const quint32 full = dimmer(255, "Full");
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 list = st->addCueList(st->addProduction("P"), "L");
++    const quint32 plain = st->addCue(list, -1, "Wash only");
++    const quint32 fires = st->addCue(list, 0, "Lasers on");
++    Target w, l;
++    w.groups << wash->id();
++    l.groups << lasers->id();
++    const quint32 washLayer = st->addLayer(plain, w);
++    st->setLayerLook(plain, washLayer, st->lookForPalette(full));
++    const quint32 laserLayer = st->addLayer(fires, l);
++    st->setLayerLook(fires, laserLayer, st->lookForPalette(full));
++
++    ShowTreeView view(nullptr, m_doc);
++    auto flags = [&view](quint32 node, quint32 cue) {
++        if (!view.selectNode(node, cue) || view.tree()->currentItem() == nullptr)
++            return QStringLiteral("?");
++        return view.tree()->currentItem()->text(ShowTreeView::FlagsCol);
++    };
++    auto tip = [&view]() { return view.tree()->currentItem()->toolTip(ShowTreeView::FlagsCol); };
++    // The layer and its cue both say whom the laser needs; the wash says nothing.
++    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
++    QVERIFY2(tip().contains(QStringLiteral("SL-LASER is a hazard: it stays off until armed by Spotter 1")), qPrintable(tip()));
++    QCOMPARE(flags(fires, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
++    QVERIFY(!flags(plain, plain).contains(QStringLiteral("H ")));
++    QVERIFY(!flags(washLayer, plain).contains(QStringLiteral("H ")));
++    // Nobody left: said there too, once the lists change.
++    QVERIFY(k->setSpottersOf(laser->id(), {}));
++    QTRY_COMPARE(flags(fires, fires), QStringLiteral("H no spotter"));
++    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H no spotter"));
++    QVERIFY2(tip().contains(QStringLiteral("never fires")), qPrintable(tip()));
++}
++
+ void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
+ {
+     FixtureGroup *towers = group("Towers", 0, 2);
+diff --git a/ui/test/showtreeview/showtreeview_test.h b/ui/test/showtreeview/showtreeview_test.h
+index 3b07cbf52..76e57ae78 100644
+--- a/ui/test/showtreeview/showtreeview_test.h
++++ b/ui/test/showtreeview/showtreeview_test.h
+@@ -67,6 +67,7 @@ private slots:
+     void groupsDroppedOnALayerJoinIt();
+     void aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches();
+     void layerRowsShowOwnAndInheritedValues();
++    void aHazardsCueAndLayerNameItsSpotters();
+     void beamRowsSayWhatTheyApplyTo();
+     void goboLooksMatchByNamePerType();
+     void oneOffValuesGoToRecentNotAll();
+-- 
+2.43.0
+

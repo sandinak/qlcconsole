@@ -1,0 +1,326 @@
+From 26fb711e4feab2134b7a412a651824d976389bb5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 22:40:49 +0000
+Subject: [PATCH 4/6] Run: each spotter's status, and whom the next cue waits
+ for
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ ui/src/cuerunner.cpp                          | 154 +++++++++++++++++-
+ ui/src/cuerunner.h                            |   8 +
+ .../hazardarmingshow_test.cpp                 |  36 +++-
+ 3 files changed, 194 insertions(+), 4 deletions(-)
+
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index 6401a1f45..1e7719686 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -85,6 +85,8 @@
+ #include "deskrecord.h"
+ #include "fixture.h"
+ #include "outputrulekeeper.h"
++#include "spotterstatus.h"
++#include "hazardviz.h"
+ #include "cuelistfollow.h"
+ #include "editlivechip.h"
+ #include "showlevel.h"
+@@ -237,6 +239,8 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
+     setObjectName(QStringLiteral("cueRunner"));
+     setProperty("helpTopic", QStringLiteral("show-tree.md#the-run-tab"));
+     buildLayout();
++    // Another show, other spotters: nobody has dropped yet.
++    connect(m_doc, &Doc::cleared, this, [this]() { m_spottersSeen.clear(); refreshHazards(); });
+ 
+     m_timer->setInterval(100);
+     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
+@@ -1133,6 +1137,71 @@ void CueRunner::fitStateColumn()
+         m_tree->header()->resizeSection(ColState, width);
+ }
+ 
++QString CueRunner::spotterChips(const QSet<quint32> &needed)
++{
++    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    if (k == nullptr || k->spotterPeople().isEmpty())
++        return QString();
++    // Never a space inside a chip: it wraps whole.
++    auto chip = [](const QString &name, const QString &word, const QColor &fill, const QColor &on) {
++        return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
++            .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")),
++                 word.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")));
++    };
++    const QColor safe = HazardViz::safeFill(), armed = HazardViz::armedFill(), dark = HazardViz::onSafeOrArmed();
++    const QColor risk = StateColours::fill(StateColours::Risk), onRisk = StateColours::onFill(StateColours::Risk);
++    const QColor warn = StateColours::fill(StateColours::Warn), onWarn = StateColours::onFill(StateColours::Warn);
++    QStringList out;
++    // This computer's own arm, where a hazard wants it besides a phone's.
++    for (quint32 id : k->hazards())
++        if (!k->isBurstHazard(id) && k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
++        {
++            const bool on = k->isSpotterArmed(OutputRuleKeeper::kBoardOperator);
++            out << chip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
++                        on ? armed : safe, dark);
++            break;
++        }
++    for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
++    {
++        bool called = false;
++        const SpotterStatus::State s = SpotterStatus::of(k, p.id, &called);
++        if (k->spotterPhoneHere(p.id))
++            m_spottersSeen.insert(p.id);
++        QString word = SpotterStatus::word(s);
++        QColor fill = safe, on = dark;
++        switch (s)
++        {
++            case SpotterStatus::NoPhone:
++                /* One that was there and went is always red; one not joined
++                   yet only when the next cue waits for them. */
++                if (m_spottersSeen.contains(p.id))
++                    word = tr("DROPPED");
++                if (m_spottersSeen.contains(p.id) || called || needed.contains(p.id))
++                {
++                    fill = risk;
++                    on = onRisk;
++                }
++                else
++                {
++                    fill = palette().color(QPalette::Mid);
++                    on = StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill)
++                             ? QColor(Qt::white) : QColor(Qt::black);
++                }
++                break;
++            case SpotterStatus::Armed:
++            case SpotterStatus::Ready: fill = armed; break;
++            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
++            case SpotterStatus::Refused: fill = risk; on = onRisk; break;
++            case SpotterStatus::Standby:
++            case SpotterStatus::Cut: fill = warn; on = onWarn; break;
++            case SpotterStatus::Safe:
++            case SpotterStatus::StateCount: break;
++        }
++        out << chip(p.name, word, fill, on);
++    }
++    return out.join(QStringLiteral("&nbsp; "));
++}
++
+ void CueRunner::refreshHazards()
+ {
+     if (m_hazardBox == nullptr)
+@@ -1150,7 +1219,7 @@ void CueRunner::refreshHazards()
+         const QString hold = k->holdNameFor(id);
+         QString state;
+         if (k->hazardLive(id))
+-            state = tr("OUT NOW");
++            state = tr("ACTIVE");
+         else if (burst && k->hazardResumable(id))
+             state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
+         else if (burst && k->hazardCutAtLimit(id) > 0)
+@@ -1168,7 +1237,14 @@ void CueRunner::refreshHazards()
+             state = k->holdHeldFor(id) ? tr("HELD — counts only when pressed after its call")
+                                        : tr("DISARMED — fires only while held");
+         else
++        {
+             state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
++            // One of two has armed: who, and whom it waits for.
++            const QList<quint32> who = k->spottersOf(id);
++            if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
++                if (const QString text = k->armingText(id); !text.isEmpty())
++                    state = tr("DISARMED — %1").arg(text);
++        }
+         /* Its spotters (H1): every one on its list holds (arms) it. The
+            Board operator's alone, as every show before H1: not said. */
+         const QList<quint32> list = k->spottersOf(id);
+@@ -1210,6 +1286,53 @@ void CueRunner::refreshHazards()
+             callLines << tr("%1 CUT by its spotter — off until the next standby call").arg(cut.join(QStringLiteral(", ")));
+         look = k->hazardCallLook();
+     }
++    /* The next cue's Running hazards: a laser nobody has armed stays dark,
++       and it is said before the GO, with whom it waits for. */
++    QString armWord;
++    QColor armFill;
++    QSet<quint32> needed;
++    if (k != nullptr && !ids.isEmpty())
++    {
++        const QSet<quint32> next = HazardViz::nextCueHazards(m_doc);
++        QStringList order, armedNames;
++        QHash<QString, QStringList> waiting;
++        for (quint32 id : ids)
++        {
++            const Fixture *fx = m_doc->fixture(id);
++            if (fx == nullptr || !next.contains(id) || k->isBurstHazard(id) || k->isParkedHazard(id) || k->hazardLive(id))
++                continue;
++            const QString text = k->armingText(id);
++            if (text.isEmpty())
++            {
++                armedNames << fx->name();
++                continue;
++            }
++            if (!waiting.contains(text))
++                order << text;
++            waiting[text] << fx->name();
++            for (quint32 s : k->spottersOf(id))
++                if (!k->isSpotterArmed(s))
++                    needed.insert(s);
++        }
++        QStringList parts;
++        for (const QString &text : std::as_const(order))
++            parts << tr("%1 stays off, %2").arg(waiting.value(text).join(QStringLiteral(", ")), text);
++        if (!parts.isEmpty())
++        {
++            callLines << tr("Next cue: %1").arg(parts.join(QStringLiteral(" · ")));
++            armWord = SpotterStatus::word(SpotterStatus::Safe);
++            armFill = HazardViz::safeFill();
++        }
++        else if (!armedNames.isEmpty())
++        {
++            callLines << tr("Next cue fires %1").arg(armedNames.join(QStringLiteral(", ")));
++            armWord = SpotterStatus::word(SpotterStatus::Armed);
++            armFill = HazardViz::armedFill();
++        }
++    }
++    const QString chips = spotterChips(needed);
++    m_spotterRow->setText(chips);
++    m_spotterRow->setVisible(!chips.isEmpty());
+     m_hazardCall->setText(callLines.join(QLatin1Char('\n')));
+     m_hazardCall->setVisible(!callLines.isEmpty());
+     QString bg;
+@@ -1225,7 +1348,13 @@ void CueRunner::refreshHazards()
+     m_hazardBadge->setStyleSheet(bg.isEmpty() ? QString()
+                                               : QStringLiteral("QLabel { background: %1; color: #ffffff; "
+                                                                "border-radius: 3px; padding: 2px 8px; }").arg(bg));
+-    m_hazardBadge->setVisible(look != OutputRuleKeeper::LookNone && !callLines.isEmpty());
++    if (look == OutputRuleKeeper::LookNone && !armWord.isEmpty())
++    {
++        m_hazardBadge->setText(armWord);
++        m_hazardBadge->setStyleSheet(QStringLiteral("QLabel { background: %1; color: %2; border-radius: 3px; padding: 2px 8px; }")
++                                         .arg(armFill.name(), HazardViz::onSafeOrArmed().name()));
++    }
++    m_hazardBadge->setVisible((look != OutputRuleKeeper::LookNone || !armWord.isEmpty()) && !callLines.isEmpty());
+     m_hazardBox->setVisible(!lines.isEmpty());
+ }
+ 
+@@ -1950,6 +2079,14 @@ void CueRunner::buildFullLayout()
+                                     "when pressed after the call: one held down before it (taped down) never "
+                                     "fires anything until it is let go and pressed again."));
+         hv->addLayout(callRow);
++        m_spotterRow = new QLabel(m_hazardBox);
++        m_spotterRow->setObjectName(QStringLiteral("crSpotters"));
++        m_spotterRow->setTextFormat(Qt::RichText);
++        m_spotterRow->setWordWrap(true);
++        m_spotterRow->setToolTip(tr("Each spotter: SAFE (their phone is here, nothing armed), ARMED, NO PHONE (not "
++                                    "joined yet) or DROPPED (their phone was here and has gone: what they armed "
++                                    "is off). Red: the next cue waits for them, or they dropped."));
++        hv->addWidget(m_spotterRow);
+         m_hazardList = new QLabel(m_hazardBox);
+         m_hazardList->setObjectName(QStringLiteral("crHazards"));
+         m_hazardList->setWordWrap(true);
+@@ -2501,6 +2638,11 @@ void CueRunner::setRunnerSize(Size size)
+     // Every widget member lives under the children deleted above: none may
+     // outlive them (the refresh slots read these on the next state change).
+     m_header = nullptr;
++    // The Hazards box is in the full layout only: its parts went with it.
++    m_hazardBox = nullptr;
++    m_hazardList = nullptr;
++    m_hazardCall = nullptr;
++    m_spotterRow = nullptr;
+     m_followBox = nullptr;
+     m_timecode = nullptr;
+     m_mode = nullptr;
+@@ -3765,6 +3907,13 @@ void CueRunner::updateStates()
+         m_fade->setValue(qMax(0, progress));
+     }
+ 
++    // The next cue's lasers and their spotters go with it.
++    if (nextCue != m_hazardNextCue)
++    {
++        m_hazardNextCue = nextCue;
++        refreshHazards();
++    }
++
+     if (cur >= 0)
+         m_lastPlayingStep = cur;
+     refreshGlance(ch, lid, cur, curSub, standby, loaded, loadedSub, progress, heldDeleted);
+@@ -4173,6 +4322,7 @@ void CueRunner::refresh()
+             }
+     refreshLoadButton();
+     updateStates();
++    refreshHazards();       // a cue edited: what the next one fires
+     refreshResume();
+     refreshGoHeld();
+ }
+diff --git a/ui/src/cuerunner.h b/ui/src/cuerunner.h
+index f1fe543e5..b3ebe6aa8 100644
+--- a/ui/src/cuerunner.h
++++ b/ui/src/cuerunner.h
+@@ -447,6 +447,14 @@ private:
+      *  armed, held or out now; hidden while the show has none. */
+     QWidget *m_hazardBox = nullptr;
+     QLabel *m_hazardList = nullptr;
++    /** Each spotter: SAFE, ARMED..., NO PHONE, or DROPPED once a phone that
++     *  was there has gone (spotterChips()) */
++    QLabel *m_spotterRow = nullptr;
++    QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
++    quint32 m_hazardNextCue = 0xFFFFFFFF;
++    /** The spotters' chips, as rich text; empty with no named spotter.
++     *  @p needed: whom the next cue waits for. */
++    QString spotterChips(const QSet<quint32> &needed);
+     QPushButton *m_hazardSetUp = nullptr;
+     QPushButton *m_hazardSpotters = nullptr;
+     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
+diff --git a/ui/test/hazardarmingshow/hazardarmingshow_test.cpp b/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
+index f8c7e27dd..682d498a7 100644
+--- a/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
++++ b/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
+@@ -544,8 +544,9 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
+     shots(QStringLiteral("hazard-call-ready"));
+     go();                                   // the CO2 hit, held
+     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
+-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · OUT NOW")), qPrintable(rows->text()));
+-    QVERIFY(!call->isVisible());
++    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · ACTIVE")), qPrintable(rows->text()));
++    // Its call is over. What the cue after it still waits for is all that's said.
++    QVERIFY2(!call->text().contains(QStringLiteral("CO2 jet")), qPrintable(call->text()));
+     // Let go mid-cue: cut for the rest of it.
+     k->setHazardHold(false);
+     settle(50);
+@@ -573,6 +574,37 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
+     k->setHazardHold(false);
+     settle(50);
+     QCOMPARE(call->text(), standby);
++    /* Two spotters on phones for the hazer: who has armed and whom it waits
++       for, and each spotter's own state in one row. */
++    chaser->stop(FunctionParent::master());
++    settle(100);
++    doc->setMode(Doc::Design);
++    quint32 hazer = Fixture::invalidId();
++    for (const Fixture *fx : doc->fixtures())
++        if (k->hazards().contains(fx->id()) && !k->isBurstHazard(fx->id()))
++            hazer = fx->id();
++    QVERIFY(hazer != Fixture::invalidId());
++    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
++    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
++    QVERIFY(k->setSpottersOf(hazer, { one, two }));
++    doc->setMode(Doc::Operate);
++    QLabel *spotters = m_app->findChild<QLabel *>(QStringLiteral("crSpotters"));
++    QVERIFY(spotters != nullptr);
++    k->setSpotterPhones({ one, two });
++    settle(50);
++    QVERIFY(spotters->isVisible());
++    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter&nbsp;1")) && spotters->text().contains(QStringLiteral("Spotter&nbsp;2"))
++                 && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
++    QVERIFY(k->setSpotterArmed(one, true));
++    settle(50);
++    QVERIFY2(rows->text().contains(QStringLiteral("DISARMED — Spotter 1 armed, waiting for Spotter 2")),
++             qPrintable(rows->text()));
++    // A phone that was here and is gone: said, not just absent.
++    k->setSpotterPhones({ one });
++    settle(50);
++    QVERIFY2(spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
++    shots(QStringLiteral("run-spotter-dropped"));
++    QVERIFY(k->setSpotterArmed(one, false));
+     doc->masterTimer()->stopAllFunctions();
+     doc->setMode(Doc::Design);
+     settle(100);
+-- 
+2.43.0
+

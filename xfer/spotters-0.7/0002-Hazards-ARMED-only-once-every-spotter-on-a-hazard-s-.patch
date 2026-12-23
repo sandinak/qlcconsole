@@ -1,0 +1,306 @@
+From 35ee4ef73749d83fb3c6ebf59283e9c3157a104a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 22:40:48 +0000
+Subject: [PATCH 2/6] Hazards: ARMED only once every spotter on a hazard's list
+ has armed
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ engine/src/outputrulekeeper.cpp               | 56 ++++++++++++++++++-
+ engine/src/outputrulekeeper.h                 | 19 ++++++-
+ .../test/hazardarming/hazardarming_test.cpp   | 32 +++++++++++
+ engine/test/hazardarming/hazardarming_test.h  |  1 +
+ ui/src/hazardviz.cpp                          |  3 +-
+ ui/src/hazardviz.h                            | 18 +++++-
+ ui/test/hazardviz/hazardviz_test.cpp          | 13 +++++
+ ui/test/hazardviz/hazardviz_test.h            |  1 +
+ 8 files changed, 133 insertions(+), 10 deletions(-)
+
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 4bcc22179..e8818c2bc 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -3697,6 +3697,39 @@ bool OutputRuleKeeper::armedFor(quint32 fixtureId) const
+     return holds != 0;
+ }
+ 
++QString OutputRuleKeeper::armingText(quint32 fixtureId) const
++{
++    if (isBurstHazard(fixtureId) || armedFor(fixtureId))
++        return QString();
++    const QList<quint32> list = spottersOf(fixtureId);
++    if (list.isEmpty())
++        return tr("no spotter, so it never fires");
++    if (lacksLso(m_doc->fixture(fixtureId)))
++        return tr("no laser safety officer, so it never fires");
++    QList<quint32> armed, waiting;
++    for (quint32 s : list)
++        (isSpotterArmed(s) ? armed : waiting) << s;
++    if (waiting.isEmpty())
++        return QString();
++    return armed.isEmpty() ? tr("waiting for %1").arg(spotterNames(waiting))
++                           : tr("%1 armed, waiting for %2").arg(spotterNames(armed), spotterNames(waiting));
++}
++
++bool OutputRuleKeeper::anyHazardArmed() const
++{
++    QList<quint32> running;
++    {
++        QMutexLocker locker(&m_hazardMutex);
++        for (quint32 id : m_hazardOrder)
++        {
++            const Hazard h = m_hazards.value(id);
++            if (!h.burst && !h.parked)
++                running << id;
++        }
++    }
++    return std::any_of(running.cbegin(), running.cend(), [this](quint32 id) { return armedFor(id); });
++}
++
+ OutputRuleKeeper::HoldCall OutputRuleKeeper::hazardHoldCallFor(quint32 fixtureId, quint32 spotterId) const
+ {
+     const int hold = holdOfSpotter(spotterId);
+@@ -4855,7 +4888,7 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
+     add(full);
+     // Without what the last cue skipped.
+     QString state = full.section(QStringLiteral(" · "), 0, 0);
+-    if (hazardHeld() && hazardsArmed())
++    if (hazardHeld() && anyHazardArmed())
+         state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
+     QString noSkips = state;
+     for (const QString &p : { hazardCallText(true), hazardCutText(true) })
+@@ -5672,7 +5705,7 @@ OutputRuleKeeper::HazardState OutputRuleKeeper::hazardState() const
+     }
+     if (hazardHeld())
+         return HazardsHeld;
+-    return hazardsArmed() ? HazardsArmed : HazardsDisarmed;
++    return anyHazardArmed() ? HazardsArmed : HazardsDisarmed;
+ }
+ 
+ QString OutputRuleKeeper::hazardChipText(bool compact) const
+@@ -5683,7 +5716,7 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
+         case NoHazards:
+             return QString();
+         case HazardsHeld:
+-            state = hazardsArmed() ? tr("ARMED · HELD") : tr("HELD");
++            state = anyHazardArmed() ? tr("ARMED · HELD") : tr("HELD");
+             break;
+         case HazardsArmed:
+             state = tr("ARMED");
+@@ -5696,6 +5729,23 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
+     if (killPending())
+         state = tr("KILL PENDING");
+     QString text = tr("Hazards: %1").arg(state);
++    // Some have armed, not everyone: whom it waits for.
++    if (hazardsArmed() && !anyHazardArmed() && !killPending())
++    {
++        QList<quint32> waiting;
++        for (quint32 id : hazards())
++        {
++            if (isBurstHazard(id) || isParkedHazard(id))
++                continue;
++            const QList<quint32> list = spottersOf(id);
++            if (std::any_of(list.cbegin(), list.cend(), [this](quint32 s) { return isSpotterArmed(s); }))
++                for (quint32 s : list)
++                    if (!isSpotterArmed(s) && !waiting.contains(s))
++                        waiting << s;
++        }
++        if (!waiting.isEmpty())
++            text += QStringLiteral(" · ") + tr("waiting for %1").arg(spotterNames(waiting));
++    }
+     const QString call = hazardCallText(compact);
+     if (!call.isEmpty())
+         text += QStringLiteral(" · ") + call;
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index e48539c0c..db4b259d3 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -880,6 +880,16 @@ public:
+     /** Whether every spotter on Running hazard @p fixtureId's list has
+      *  armed it now (the Board operator with Hazard arm) */
+     bool armedFor(quint32 fixtureId) const;
++    /** Who has armed Running hazard @p fixtureId and who has yet to:
++     *  "Spotter 1 armed, waiting for Spotter 2"; "waiting for Spotter 1
++     *  and Spotter 2" when nobody has; "no spotter, so it never fires"
++     *  when its list is empty. Empty once everyone has, and for a Burst.
++     *  Main thread. */
++    QString armingText(quint32 fixtureId) const;
++    /** Whether some Running hazard may fire: every spotter on its list has
++     *  armed it (armedFor()) and it isn't parked. One arm of two is not
++     *  armed. Main thread. */
++    bool anyHazardArmed() const;
+     /** What holds hazard @p fixtureId, in words: "Hazard hold", "the SL
+      *  pyro phone", "Hazard hold and the SL pyro phone" */
+     QString holdNameFor(quint32 fixtureId) const;
+@@ -904,7 +914,8 @@ public:
+      *  them disarmed (armed again only on purpose). Any thread. */
+     void setRehearsing(bool on);
+     bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
+-    /** Any arm on: the Board operator's or a spotter's phone's */
++    /** Any arm on: the Board operator's or a spotter's phone's. Not
++     *  "something may fire": that is anyHazardArmed() */
+     bool hazardsArmed() const;
+     /** The spotter's Kill control: every hazard off at once and disarmed.
+      *  @p from: who pressed it, for the log ("the SL pyro phone"). */
+@@ -952,10 +963,12 @@ public:
+     QString hazardSkippedText() const;
+ 
+     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
+-    /** What the footer chip says: none in the show, DISARMED, ARMED (the
+-     *  Running ones), HELD (the Hold is down; HELD wins over ARMED). */
++    /** What the footer chip says: none in the show, DISARMED, ARMED (some
++     *  Running one has every arm it needs: anyHazardArmed()), HELD (the
++     *  Hold is down; HELD wins over ARMED). */
+     HazardState hazardState() const;
+     /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
++     *  "Hazards: DISARMED · waiting for Spotter 2" once one of two has armed,
+      *  then " · " and hazardCallText(), hazardCutText() and
+      *  hazardSkippedText(), each when there is one; empty with no hazard.
+      *  @p compact: the call and the cut in a few words, for the footer
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 6fd1ceb2b..a5a2e1cf3 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -2662,6 +2662,38 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
+     QVERIFY(!k->armedFor(hazer));
+ }
+ 
++void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
++{
++    K *k = m_doc->outputRuleKeeper();
++    const quint32 hazer = named("Hazer")->id();
++    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
++    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
++    QVERIFY(k->setSpottersOf(hazer, { one, two }));
++    QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
++    QVERIFY(!k->anyHazardArmed());
++    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
++    // One of two: the hazer stays dark, so nothing says ARMED (it did, 2026-12-23).
++    QVERIFY(k->setSpotterArmed(one, true));
++    QVERIFY(k->hazardsArmed() && !k->armedFor(hazer));
++    QVERIFY(!k->anyHazardArmed());
++    QVERIFY(k->hazardState() != K::HazardsArmed);
++    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 1 armed, waiting for Spotter 2"));
++    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · waiting for Spotter 2"));
++    // Both.
++    QVERIFY(k->setSpotterArmed(two, true));
++    QVERIFY(k->anyHazardArmed());
++    QCOMPARE(k->hazardState(), K::HazardsArmed);
++    QVERIFY(k->armingText(hazer).isEmpty());
++    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: ARMED"));
++    // One lets go: disarmed again.
++    QVERIFY(k->setSpotterArmed(one, false));
++    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 2 armed, waiting for Spotter 1"));
++    QVERIFY(k->hazardState() != K::HazardsArmed);
++    // Nobody on its list.
++    QVERIFY(k->setSpottersOf(hazer, {}));
++    QCOMPARE(k->armingText(hazer), QStringLiteral("no spotter, so it never fires"));
++}
++
+ /*****************************************************************************
+  * Hazard workflow H4 (board Q413/Q414): the spotter status, read from the keeper
+  *****************************************************************************/
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index 59beffcca..8d22ce0aa 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -125,6 +125,7 @@ private slots:
+     /** Q411: a Running hazard armed by a phone spotter (and the Board
+      *  operator's arm when on its list too); lost with the phone. */
+     void aRunningHazardArmedByAPhoneSpotter();
++    void armedOnlyOnceEverySpotterHasArmed();
+     void spotterStatusFollowsTheKeeper();
+     void spotterStatusRefusedAndArmed();
+     void spotterStatusIsOnlyRead();
+diff --git a/ui/src/hazardviz.cpp b/ui/src/hazardviz.cpp
+index 21065cbf9..b0cd5916f 100644
+--- a/ui/src/hazardviz.cpp
++++ b/ui/src/hazardviz.cpp
+@@ -108,7 +108,8 @@ bool HazardViz::readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId)
+     if (keeper->isBurstHazard(fixtureId))
+         return !keeper->hazardCutBySpotter(fixtureId)
+                && keeper->hazardHoldCall(fixtureId) == OutputRuleKeeper::CallReady;
+-    return keeper->hazardsArmed();
++    // A Running one once every spotter on its list has armed it, not the first.
++    return keeper->armedFor(fixtureId);
+ }
+ 
+ QColor HazardViz::stateColour(State s)
+diff --git a/ui/src/hazardviz.h b/ui/src/hazardviz.h
+index fe1222206..468c4f46e 100644
+--- a/ui/src/hazardviz.h
++++ b/ui/src/hazardviz.h
+@@ -41,7 +41,7 @@ class OutputRuleKeeper;
+  *   Idle    drawn as it is;
+  *   Next    YELLOW: ready (a Burst READY -- its Hold pressed after its
+  *           standby call and still held, not REFUSED or CUT -- or a
+- *           Running hazard armed) and the NEXT cue -- the one GO plays --
++ *           Running hazard armed by every spotter on its list) and the NEXT cue -- the one GO plays --
+  *           fires it;
+  *   Firing  RED: its output is live now (OutputRuleKeeper::hazardLive()).
+  *
+@@ -66,10 +66,22 @@ public:
+     static State stateOf(const OutputRuleKeeper *keeper, quint32 fixtureId,
+                          const QSet<quint32> &nextCue);
+ 
+-    /** Ready to fire when its cue comes: a Burst's Hold is down, a Running
+-     *  hazard is armed. The only keeper read behind the yellow. */
++    /** Ready to fire when its cue comes: a Burst's Hold is down, every
++     *  spotter on a Running hazard's list has armed it. The only keeper read behind the yellow. */
+     static bool readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId);
+ 
++    /** The fills a hazard's state word sits on, wherever it is a badge (the
++     *  Run tab's spotters, the Simple Desk's faders): SAFE green, ARMED
++     *  yellow (HOLD DOWN too), ACTIVE dark red. Always with the word. */
++    static QColor safeFill() { return QColor(0x8f, 0xc4, 0x9a); }
++    static QColor armedFill() { return QColor(0xff, 0xc9, 0x3c); }
++    static QColor firingFill() { return QColor(0xa3, 0x0f, 0x0f); }
++    /** SAFE's diagonal hashes, where there is room for them */
++    static QColor safeHatch() { return QColor(0x2e, 0x7d, 0x46, 150); }
++    /** The text on safeFill() and armedFill(), and on firingFill() */
++    static QColor onSafeOrArmed() { return QColor(0x1c, 0x1c, 0x1c); }
++    static QColor onFiring() { return QColor(0xff, 0xff, 0xff); }
++
+     static QColor stateColour(State s);
+     static QString stateName(State s);
+ 
+diff --git a/ui/test/hazardviz/hazardviz_test.cpp b/ui/test/hazardviz/hazardviz_test.cpp
+index 0041d36df..33dd91ccc 100644
+--- a/ui/test/hazardviz/hazardviz_test.cpp
++++ b/ui/test/hazardviz/hazardviz_test.cpp
+@@ -290,6 +290,19 @@ void HazardViz_Test::aRunningHazardIsYellowOnlyWhileArmed()
+     QCOMPARE(viz.state(hazer), HazardViz::Idle);
+ }
+ 
++void HazardViz_Test::oneArmOfTwoIsNotYellow()
++{
++    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    const quint32 hazer = id("Hazer");
++    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
++    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
++    QVERIFY(k->setSpottersOf(hazer, { one, two }));
++    QVERIFY(k->setSpotterArmed(one, true));
++    QVERIFY(!HazardViz::readyToFire(k, hazer));
++    QVERIFY(k->setSpotterArmed(two, true));
++    QVERIFY(HazardViz::readyToFire(k, hazer));
++}
++
+ void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
+ {
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+diff --git a/ui/test/hazardviz/hazardviz_test.h b/ui/test/hazardviz/hazardviz_test.h
+index b554ab84d..bd324dc74 100644
+--- a/ui/test/hazardviz/hazardviz_test.h
++++ b/ui/test/hazardviz/hazardviz_test.h
+@@ -41,6 +41,7 @@ private slots:
+     void statesFollowTheKeeperAndTheNextCue();
+     void aHoldDownBeforeTheCallIsNotYellow();
+     void aRunningHazardIsYellowOnlyWhileArmed();
++    void oneArmOfTwoIsNotYellow();
+     void theViewDrawsTheColoursAndTheBurstOnlyWhileLive();
+     void fixtureNamesToggle();
+     void nothingIsPolledWhileHidden();
+-- 
+2.43.0
+
