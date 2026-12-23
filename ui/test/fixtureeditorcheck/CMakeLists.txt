@@ -5,6 +5,7 @@ set(module_name "fixtureeditorcheck_test")
 add_executable(${module_name} WIN32 MACOSX_BUNDLE
     ${module_name}.cpp ${module_name}.h
     ../../../fixtureeditor/repairdialog.cpp ../../../fixtureeditor/repairdialog.h
+    ../../../fixtureeditor/edithazard.cpp ../../../fixtureeditor/edithazard.h
     ../../../fixtureeditor/problemspanel.cpp ../../../fixtureeditor/problemspanel.h
 )
 
@@ -16,6 +17,7 @@ target_include_directories(${module_name} PRIVATE
 
 target_compile_definitions(${module_name} PRIVATE
     FIXTUREDEFCHECK_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/test/fixturedefcheck/data/"
+    QLC_TEST_STARRY="${CMAKE_CURRENT_SOURCE_DIR}/../concertwalk07/data/Starry-Laser-Sky-Light.qxf"
 )
 
 target_link_libraries(${module_name} PRIVATE

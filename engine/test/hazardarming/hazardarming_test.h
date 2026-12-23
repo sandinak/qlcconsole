@@ -407,6 +407,9 @@ private slots:
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
     void stopsAndOpeningDisarm();
+    /** A hazard whose definition says 0 is not off is sent the value that is
+     *  (docs/design/HAZARD_MARKS.md): disarmed, and by a cue that sets it out. */
+    void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,

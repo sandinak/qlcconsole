@@ -233,8 +233,13 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
                              "and disarmed at a stop -- Burst (flame, CO2, confetti, sparkulars, pyro) fires "
                              "only while the spotter holds Hazard hold; Running (fog, haze, a 3R+ laser) once "
                              "the spotter has armed it, until their Hazard kill. Auto is guessed from its "
-                             "definition, name and plot symbol."));
+                             "definition, name and plot symbol. A fixture its definition makes a hazard can "
+                             "only be made more hazardous here."));
     form->addRow(tr("Behaves as:"), m_behaves);
+    m_behavesWhy = new QLabel(parent);
+    m_behavesWhy->setObjectName(QStringLiteral("fixtureBehavesWhy"));
+    m_behavesWhy->setWordWrap(true);
+    form->addRow(QString(), m_behavesWhy);
     connect(m_behaves, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         if (m_loading || m_fids.isEmpty() || comboIsMixed(m_behaves))
             return;
@@ -243,21 +248,6 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
             return;
         const int b = v.toInt();
         Doc *doc = m_monitor->m_doc;
-        /* A 3R+ laser as a Light: its class typed, for each such laser. */
-        if (b == int(Fixture::LightBehaviour))
-        {
-            foreach (quint32 fid, m_fids)
-            {
-                const Fixture *fx = doc->fixture(fid);
-                const QLCPhysical::LaserClass lc = FixtureRest::laserClass(fx);
-                if (fx != nullptr && QLCPhysical::isHazardousLaserClass(lc)
-                    && !confirmLaserAsLight(m_parent, fx->name(), QLCPhysical::laserClassToString(lc)))
-                {
-                    reload();           // back to what it was
-                    return;
-                }
-            }
-        }
         emit aboutToEdit(QStringLiteral("behavesAs"));
         foreach (quint32 fid, m_fids)
             if (Fixture *fx = doc->fixture(fid))
@@ -925,14 +915,39 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
         const QSignalBlocker block(m_behaves);
         m_behaves->clear();
         m_behaves->addItem(tr("Auto (%1)").arg(Fixture::behaviourName(FixtureRest::defaultBehaviour(fx))), -1);
+        /* What every fixture here may be: never less than its definition says
+           (FixtureRest::declaredBehaviour()). The rest are listed, greyed. */
+        int least = -1;
+        foreach (quint32 f, m_fids)
+        {
+            const int d = FixtureRest::declaredBehaviour(doc->fixture(f));
+            if (d == int(Fixture::HazardBurstBehaviour) || least < 0)
+                least = d;
+        }
         foreach (Fixture::Behaviour b, Fixture::behaviours())
+        {
             m_behaves->addItem(Fixture::behaviourName(b), int(b));
+            const bool allowed = least < 0 || b == Fixture::HazardBurstBehaviour || int(b) == least;
+            if (QStandardItemModel *items = qobject_cast<QStandardItemModel *>(m_behaves->model()))
+                items->item(m_behaves->count() - 1)->setEnabled(allowed);
+        }
+        QString why;
+        if (FixtureRest::behaviourRefused(fx))
+            why = tr("Not followed: its definition makes it a %1.")
+                      .arg(Fixture::behaviourName(FixtureRest::behaviour(fx)));
+        else if (HazardMarks::isUnclassedLaser(fx->fixtureDef(), fx->fixtureMode()))
+            why = tr("A laser with no laser class in its definition counts as a hazard. If its label says "
+                     "1 to 2M, set that in the Fixture Editor.");
+        else if (least >= 0)
+            why = tr("Set by its definition. To change that, edit the definition or a copy of it.");
+        m_behavesWhy->setText(why);
         m_behaves->setCurrentIndex(qMax(0, m_behaves->findData(fx->behaviourSetting(), Qt::UserRole)));
         comboMixed(m_behaves, differs([doc, fx](quint32 f) {
             const Fixture *o = doc->fixture(f);
             return o != nullptr && o->behaviourSetting() == fx->behaviourSetting(); }));
     }
     row(m_behaves, true);
+    row(m_behavesWhy, !m_behavesWhy->text().isEmpty());
 
     // A hazard's spotters (H1): every one on its list holds (arms) it.
     {
@@ -1810,33 +1825,4 @@ void FixtureFields::writeSegmentsFor(bool freeString)
                               : WledDeviceWrite::confirmSegments(m_parent, name, ip, segments, existing,
                                                                  freeString);
     }, reverse);
-}
-
-namespace
-{
-std::function<QString(const QString &)> s_laserConfirm;
-}
-
-void FixtureFields::setLaserConfirm(const std::function<QString(const QString &)> &answer)
-{
-    s_laserConfirm = answer;
-}
-
-bool FixtureFields::confirmLaserAsLight(QWidget *parent, const QString &fixtureName, const QString &laserClass)
-{
-    QString typed;
-    if (s_laserConfirm)
-        typed = s_laserConfirm(laserClass);
-    else
-    {
-        bool ok = false;
-        typed = QInputDialog::getText(parent, tr("Treat a Class %1 laser as a light?").arg(laserClass),
-                                      tr("%1 is a Class %2 laser. As a Light, every preview, edit and "
-                                         "Locate can fire it, and Show Review lists it.\n\n"
-                                         "Type %2 to treat it as a Light:").arg(fixtureName, laserClass),
-                                      QLineEdit::Normal, QString(), &ok);
-        if (!ok)
-            return false;
-    }
-    return typed.trimmed().compare(laserClass, Qt::CaseInsensitive) == 0;
 }

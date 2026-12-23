@@ -1221,8 +1221,8 @@ a drape on the plot), a turntable, winch or hoist is Machinery; a kabuki
 or a dropping scrim One-shot — but never a fixture that is a light by
 its definition or its name (*Backdrop curtain wash*). A hazer or smoke
 machine, a MagicFX effect, anything named for fog, haze, flame, CO₂,
-confetti, cannons or sparks, and a laser of class 3R, 3B, 4 or Unknown
-is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
+confetti, cannons or sparks, and a laser of class 3R, 3B, 4, Unknown or
+none given is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
 **Running** for fog, haze, smoke and lasers. A fixture with the **Switch
 (relay)** or **On when not in use** output rule, or named a relay, is a
 Switch; everything else a Light. Renaming a fixture can change its guess;
@@ -1235,16 +1235,63 @@ it. With several fixtures picked, it sets them all. Show Review lists
 every fixture set to something other than its guess (**FIX-20**), so the
 next person to run the show knows.
 
-**Lasers.** A laser's class comes from its label: **Laser class** in
-Fixture Properties for the unit, or the definition's **Physical** tab in
-the fixture editor. Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4
-and **Unknown** as a hazard (Running). A laser with no class given
-behaves as a light, as it always has — and **none of the bundled laser
-definitions gives a class**, so set the unit's **Laser class** in
-Fixture Properties for every 3R or stronger laser you hang. Setting a 3R or stronger laser to **Light**
-asks you to type its class (`3B`) to confirm, and Show Review lists it
-as a warning (**FIX-21**): accept it with the note naming who approved
-it.
+**A hazard by its definition.** A fixture's definition is what decides:
+its **Hazard** tab, or its laser class. For such a fixture **Behaves as**
+offers only the hazard it is, or the stricter one (a Running can be made
+a Burst); the rest are greyed, with the reason under them. To make it a
+light, edit the definition, or a copy of it. A show that had such a unit
+set to **Light** opens with it as the hazard it is, and Show Review says
+so (**FIX-21**).
+
+**Lasers.** A laser's class comes from its label. Set it in the fixture
+editor, on the **Hazard** tab (or **Physical**: it is the same setting).
+Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4 and **Unknown** as a
+hazard (Running). **A laser whose definition gives no class is a hazard
+too**, and none of the bundled laser definitions gives one: each stays
+dark until it is armed. **Laser class** in Fixture Properties can raise
+one unit's class; a low one there does not make a laser a light.
+
+#### Marking what is dangerous: the Hazard tab
+
+In the fixture editor, **Hazard** says which of the fixture's channels can
+make something come out, and at which values.
+
+![The Hazard tab for a sky laser](../images/fixture-editor-hazard.png)
+
+1. **This fixture is**: *Not a hazard*, *Hazard — Running* (a laser, fog,
+   haze) or *Hazard — Burst* (flame, CO₂, confetti, sparks). For a laser
+   set its **Laser class** from its label; with 3R or above, or none
+   given, it can't be *Not a hazard*.
+2. **Taken from**: the manual and page, or the label.
+3. Each channel has a row with a suggestion. Tick **Can cause output** for
+   any channel that can make something come out, by itself or with the
+   others: intensity, laser colour, strobe, macros, sound mode, a hazer's
+   fan and smoke, a fogger's timer. Not a heater, a prism, pan or tilt.
+4. The bar shows its values from 0 to 255. **Red** can cause output,
+   **striped green** can't. Drag the end of a red range to move it; it
+   catches on the channel's own ranges. Drag across a green stretch, or
+   right-click and pick **Add Hazard Range**, for another one;
+   right-click a red one for **Remove Hazard Range**. **At values** takes
+   exact numbers: `10-255`, or `1-9, 20-255`.
+5. **0** has its own block at the left: *0 off*, *0 on* or *0 ?*. Click it
+   to answer. Only a definition that says so is suggested as off at 0:
+   some lasers are not dark at 0.
+6. **Confirm All** when you have checked them against the manual or the
+   unit: with every channel outside its red ranges, nothing comes out.
+
+A channel that isn't confirmed is locked at **every** value, one whose 0
+is still *?* included. Changing a row, or the channel on its own tab, asks
+for that one again. When a channel has no value that turns it off, the tab
+says so in red: a stop sends 0, which may not be dark, so use the unit's
+key switch. When 0 is not off but another value is, a stop, a kill and a
+disarmed hazard send that value. A disarmed hazard is still held off on
+all its channels, the green ones too.
+
+A show carries its own copy of a definition that isn't bundled. When it
+and this computer's copy differ, the stricter of the two counts. qlcconsole
+0.6 can't read the tab; a show saved here tells it which of its fixtures
+are hazards, but one patched new in 0.6 is known only by its laser class,
+type or name.
 
 ### Park
 
@@ -1396,8 +1443,9 @@ after a run in Design — takes back what a run let fire.
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
 kind by hand and the hazard log says so. Only setting **Behaves as** to
 something else by hand makes it a light again (logged, and listed in
-Show Review). A laser given a class of 3R or more, a scenery or a symbol
-change re-reads every guess at once.
+Show Review), and only when its definition no longer says it is one. A
+laser given a class of 3R or more, a scenery or a symbol change re-reads
+every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
 one: **DISARMED**, **ARMED** (the Running ones), **HELD** (the Hold is

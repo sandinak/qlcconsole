@@ -1,9 +1,10 @@
 # Hazard marks in fixture definitions
 
-Status: **proposed** (2026-12-23), nothing built. For 0.7. The picture of the
-editor is waiting for the owner. Builds on
-[HAZARD_WORKFLOW.md](HAZARD_WORKFLOW.md); replaces its per-show hazard *types*
-as the source of what is a hazard.
+Status: **approved and built for 0.7** (2026-12-23, the owner: "Build it, lock
+unclassed lasers"). Builds on [HAZARD_WORKFLOW.md](HAZARD_WORKFLOW.md);
+replaces its per-show hazard *types* as the source of what is a hazard.
+Help: [fixture-manager.md](../features/fixture-manager.md), "Marking what is
+dangerous".
 
 ## The owner's rules (2026-12-23)
 
@@ -14,74 +15,81 @@ as the source of what is a hazard.
   colour, macro, a hazer's fan and smoke, a fogger's timer: yes. Heater,
   prism: no.
 - A laser of class 3R or up is dangerous at any intensity.
+- A laser whose definition gives no class is a hazard.
+- The ranges are dragged on a bar; a right-click adds a second one; whether 0
+  is off is shown on its own.
 
-Not answered yet: whether a hazard the app only *guessed* from a name can be
-answered "Not a hazard". Not to be built before it is.
+Not answered: whether a hazard the app only *guessed* from a name can be
+answered "Not a hazard". Not built.
 
 ## The format
 
-One block in `<FixtureDefinition>`, not an attribute on each capability: a
-channel with a Preset (`IntensityMasterDimmer`) saves no capabilities at all
-(`QLCChannel::saveXML()` returns early), and 0 against 1-255 is not a
-capability boundary on a plain dimmer.
+One block in `<FixtureDefinition>`, after `<Physical>`, not an attribute on
+each capability: a channel with a Preset (`IntensityMasterDimmer`) saves no
+capabilities at all (`QLCChannel::saveXML()` returns early), and 0 against
+1-255 is not a capability boundary on a plain dimmer.
 
 ```xml
 <Hazard Kind="HazardRunning" Source="Label on the unit">
- <Output Channel="Intensity" Min="1" Max="255"/>
- <Output Channel="Strobe" Min="10" Max="255"/>
- <NoOutput Channel="Prisim Rotation"/>
+ <Channel Name="Strobe" Reviewed="true"><Output Min="10" Max="255"/></Channel>
+ <Channel Name="Red dimming" Zero="Unknown"><Output Min="1" Max="255"/></Channel>
+ <Channel Name="Prisim Rotation" Reviewed="true"/>
 </Hazard>
 ```
 
 - `Kind` is `HazardBurst` or `HazardRunning` (`Fixture::behaviourToString()`).
-  An unreadable kind is a hazard of the burst kind, the stricter.
-- `Output`: this channel can cause output at these values; a channel may have
-  several. `NoOutput`: a person looked, and it never does.
-- A channel with neither is **not reviewed: dangerous at every value**. So a
-  channel added or renamed later is locked until someone looks at it, and so
-  is every channel of a hazard whose definition has no block.
-- A bad range (min over max, an unknown channel) is never read as safe: the
-  channel it names counts as not reviewed.
+  One that can't be read is a Burst, the stricter.
+- `Output`: the channel can cause output at these values; several are fine,
+  none means never.
+- `Reviewed="true"`: a person confirmed it. `Zero="Unknown"`: nobody has said
+  whether it is off at 0, so it can't be confirmed.
+- **Dangerous at every value**: a channel with no entry, not reviewed, unknown
+  at 0, named twice, or with a range that can't be read. So a channel added or
+  renamed is locked until someone looks at it.
 - **What confirming means:** with every channel outside its Output ranges,
-  nothing comes out. If a channel is Output at every value, no off value is
-  known: the app says so and never claims the unit is dark.
+  nothing comes out.
 
 ## Reading it
 
-`FixtureRest::defaultBehaviour()` asks, in order: the marks; the laser class
-and type; the name guess. The strictest of these, and of Behaves as, wins;
-Behaves as can add a hazard but not lower a declared one.
+`HazardMarks::declaredBy()` is what a definition declares: its marks, and at
+least a Running hazard for a laser of class 3R, 3B, 4, Unknown or none.
+`FixtureRest::declaredHazard()` adds a hazardous class set on the unit.
+`FixtureRest::behaviour()` is never less than that, whatever Behaves as or a
+type's row says; a setting that is less is kept, not followed, and listed
+(`behaviourRefused()`, FIX-21). A guess from a name still counts where nothing
+is declared.
 
-One engine call answers for a fixture, channel and value: can this cause
-output? Simple Desk's lock, the disarmed hold and the rest values read it.
-The off value of a channel is 0 where 0 is outside its ranges, else the lowest
-value that is.
+Two calls answer by channel: `FixtureRest::canCauseOutput(fx, channel, value)`
+and `hazardOffValue(fx, channel, &known)`. The off value is 0 where 0 is not
+dangerous, else the lowest value that isn't, else 0 with `known` false. The
+safe layer (`OutputRuleKeeper::applyHazards()`), a stop and the universes'
+rest values send it. A cue that sets a hazard out is all zeros; where zeros are
+not off, the safe layer keeps the channels, not the cue.
+
+What *holds* a disarmed hazard is still the whole fixture, every channel of it:
+letting go of the channels that can't cause output is the next step, with
+Simple Desk's lock.
+
+**Once a hazard, a hazard** still holds in an open show (HAZARD_WORKFLOW.md):
+a definition edited so that it no longer says so leaves the units already
+patched set to Hazard by hand, until someone sets them to something else.
 
 **Two copies of a definition.** A show carries its own copy of any definition
-that is not stock, and that copy is used when it differs from this computer's
+that isn't bundled, and that copy is used when it differs from this computer's
 (`ShowEmbedding`). For hazards the stricter of the two wins, channel by channel
-and value by value, and Show Review says they differ.
-
-## Lasers with no class
-
-`guessUncached()` makes a laser a hazard only when its class is 3R, 3B, 4 or
-Unknown. No class at all is a plain light. All 52 stock definitions of type
-Laser have no class, and so has the owner's.
-
-Proposed: type Laser with no class counts as class Unknown, so a hazard. A
-low-class laser (1, 1M, 2, 2M) says so in its definition and stays a light, as
-today. A class set on one unit in Fixture Properties can only raise it. Stock
-definitions get a class only where the maker's manual gives one; the rest stay
-locked, and Show Review names them.
+and value by value (`QLCFixtureDef::otherCopyHazard()`, never saved), until one
+of them is taken for both.
 
 ## Older versions
 
-Read in the code of main and next, not run: 0.6 skips a tag it doesn't know in
-`<FixtureDefinition>`, logs a line and loads the rest.
+0.6 skips a tag it doesn't know in `<FixtureDefinition>`, logs a line and loads
+the rest: read in the code of 0.6; its own loader is being run on a marked file.
 
 - **A show saved in 0.7:** each fixture its definition makes a hazard is saved
-  with Behaves as set, which 0.6 honours. It is also marked as coming from the
-  definition, so 0.7 doesn't mistake it for a choice made by hand.
+  as `<BehavesAs From="Definition">HazardRunning</BehavesAs>`. 0.6 reads the
+  value; 0.7 sees where it came from and doesn't take it for a choice made by
+  hand, unless the definition it finds no longer says so: then it stays a
+  hazard, set by hand.
 - **A fixture patched new in 0.6** from a marked definition: 0.6 can't read
   the mark. It protects the unit only if its class, type or name gives it
   away. Closing that needs a small 0.6.x change that reads `Kind`.
@@ -90,34 +98,28 @@ Read in the code of main and next, not run: 0.6 skips a tag it doesn't know in
 
 ## The Fixture Editor
 
-A **Hazard** tab: what the fixture is, its laser class, where that was taken
-from, and one row per channel with *Can cause output* and *At values*. Rows
-start as suggestions from the channel's kind, for the author to confirm. Until
-they do, nothing is written as `Output` or `NoOutput`, so everything stays
-locked.
-
-Suggested yes: intensity, colour on a laser, shutter and strobe, macro, effect,
-pattern, mode, sound, smoke, fan, timer, and anything not recognised.
-Suggested no: heater, prism, pan and tilt.
+The **Hazard** tab (`fixtureeditor/edithazard.*`) starts every row as a
+suggestion (`HazardMarks::suggestion()`), never confirmed. Off at 0 is
+suggested only for a dimmer preset, a closed shutter, or a range at 0 named as
+off. "No function" is not: on some lasers the beam is on there. The question at
+0 is about the whole of the definition's range there.
 
 ## First real case: Starry Laser Sky Light, 7 Channel
 
-| Ch | Channel | Can cause output at |
-|---|---|---|
-| 1 | Intensity | 1-255 |
-| 2-4 | Red, Green, Blue dimming | 1-255 |
-| 5 | Strobe | 10-255 |
-| 6 | Prisim Rotation | never |
-| 7 | Channel Validity/Colors | 51-255 |
+| Ch | Channel | Suggested: can cause output at | Off at 0? |
+|---|---|---|---|
+| 1 | Intensity | 1-255 | yes, a dimmer |
+| 2-4 | Red, Green, Blue dimming | 1-255 | asked |
+| 5 | Strobe | 10-255 | yes, "No strobe" |
+| 6 | Prisim Rotation | never | |
+| 7 | Channel Validity/Colors | 51-255 | asked: 0-50 is "CH1-CH5 channel is valid" |
 
-From the owner's definition, plus their word that the unit is class 3R and
-dark at 0. Not tried on the unit. Their definition and show are not changed.
+The owner's word is that the unit is class 3R and dark at 0. Not tried on the
+unit. Their definition and show are not changed by any of this.
 
-## Order of work
+## Left
 
-1. The format, the reading and the stricter rule, with tests, including a
-   marked file read by 0.6's own loader.
-2. The Hazard tab.
-3. Behaves as can only add; lasers with no class; Show Review lines.
-4. Simple Desk and the disarmed hold read channels and values.
-5. Stock definitions from makers' manuals: lasers, flame, CO2, sparks first.
+1. Simple Desk and the disarmed hold by channel and value (after PR 132).
+2. Bundled definitions from makers' manuals: lasers, flame, CO2, sparks first.
+   A class or a mark only where the manual gives one.
+3. The Hazards page takes over from the hazard types (the spotters' work).

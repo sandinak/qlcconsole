@@ -409,6 +409,43 @@ void HazardArming_Test::twoKindsGuessedSetAndLoaded()
     QVERIFY(!buf.data().contains("BehavesAs"));
 }
 
+void HazardArming_Test::offIsWhatItsDefinitionSays()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("1-Down")));
+    Fixture *hazer = named("Hazer");
+    giveType(hazer, QStringLiteral("Test"), QStringLiteral("Odd laser"), QLCFixtureDef::Effect);
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    HazardMarks::Channel c;
+    c.reviewed = true;
+    c.output << HazardMarks::Range { 0, 9 } << HazardMarks::Range { 21, 255 };
+    marks.channels.insert(QStringLiteral("Output"), c);
+    hazer->fixtureDef()->setHazardMarks(marks);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    m_doc->setMode(Doc::Operate);
+    tick(2);
+    QCOMPARE(at("Hazer"), 10);              // disarmed, no cue yet: off is 10
+    go();                                   // the preset sets it out
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);
+    k->armHazards();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);              // armed, its cue sets it out: 0 would fire it
+    go();                                   // the blast
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    k->disarmHazards(QStringLiteral("the test"));
+    tick(3);
+    QCOMPARE(at("Hazer"), 10);
+    // Unmarked, off is 0 as before.
+    hazer->fixtureDef()->setHazardMarks(HazardMarks());
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+}
+
 void HazardArming_Test::aBurstFiresOnlyWhileHeld()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

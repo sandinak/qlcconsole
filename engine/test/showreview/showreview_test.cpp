@@ -1201,6 +1201,25 @@ void ShowReview_Test::fix20fix21()
     rp.laserClass = 2;                      // Class 2: a light anyway
     m_doc->monitorProperties()->setFixtureRigProps(laser->id(), rp);
     QVERIFY(quiet("FIX-21"));
+
+    // FIX-27, FIX-28: a hazard by its definition, its channels marked or not.
+    QVERIFY(quiet("FIX-27"));               // a light
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(fires("FIX-27"));
+    QVERIFY(quiet("FIX-28"));
+    for (const QLCChannel *ch : wash->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-27"));
+    QVERIFY(fires("FIX-28"));               // on at every value
+    wash->fixtureDef()->setHazardMarks(HazardMarks());
 }
 
 void ShowReview_Test::fix22fix23()

@@ -1182,6 +1182,8 @@ private:
         quint32 holds = 1;
         /** Its type row's Burst limit, ms (H3; 0: none, the cue's alone) */
         uint typeLimitMs = 0;
+        /** What turns each channel off: 0, or its definition's off value */
+        QByteArray off;
         QString name;
     };
     Hazard hazardOf(const Fixture *fx) const;

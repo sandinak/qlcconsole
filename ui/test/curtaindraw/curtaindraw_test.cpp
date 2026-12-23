@@ -625,15 +625,12 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     st->stopPreview();
     settle(200);
 
-    // Fixture Properties: Behaves as; a 3B laser as a Light needs "3B" typed.
+    /* Fixture Properties: Behaves as can only make a hazard more hazardous
+       (owner, 2026-12-23): Light is greyed for a 3B laser, and why is said. */
     m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(mon));
     settle(200);
-    QStringList asked;
-    QString answer;
-    FixtureFields::setLaserConfirm([&](const QString &cls) { asked << cls; return answer; });
-    QString autoText;
-    bool shotDialog = false;
-    int step = 0;
+    QString autoText, why;
+    QMap<int, bool> offered;
     QTimer watch;
     watch.setInterval(20);
     QObject::connect(&watch, &QTimer::timeout, [&]() {
@@ -646,28 +643,17 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
             d->reject();
             return;
         }
-        if (step == 0)
+        autoText = cb->itemText(0);
+        for (int i = 1; i < cb->count(); ++i)
+            offered.insert(cb->itemData(i).toInt(), cb->model()->flags(cb->model()->index(i, 0)) & Qt::ItemIsEnabled);
+        if (QLabel *l = d->findChild<QLabel *>(QStringLiteral("fixtureBehavesWhy")))
+            why = l->text();
+        if (!shots.isEmpty())
         {
-            autoText = cb->itemText(0);
-            if (!shots.isEmpty() && !shotDialog)
-            {
-                QDir().mkpath(shots);
-                if (!fixtureRowShown(d, cb))
-                    qWarning() << "Behaves as not on the tab shown";
-                d->grab().save(QDir(shots).filePath(QStringLiteral("behaves-fixture-properties.png")));
-                shotDialog = true;
-            }
-            answer = QStringLiteral("3");               // the wrong class: refused
-            cb->setCurrentIndex(cb->findData(int(Fixture::LightBehaviour)));
-            step = 1;
-            return;
-        }
-        if (step == 1)
-        {
-            answer = QStringLiteral("3b");              // its class: taken
-            cb->setCurrentIndex(cb->findData(int(Fixture::LightBehaviour)));
-            step = 2;
-            return;
+            QDir().mkpath(shots);
+            if (!fixtureRowShown(d, cb))
+                qWarning() << "Behaves as not on the tab shown";
+            d->grab().save(QDir(shots).filePath(QStringLiteral("behaves-fixture-properties.png")));
         }
         d->accept();
         watch.stop();
@@ -676,11 +662,16 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
     mon->editFixtureProperties(laser->id());
     QTRY_VERIFY_WITH_TIMEOUT(!watch.isActive(), 10000);
     settle(200);
-    FixtureFields::setLaserConfirm(nullptr);
     QCOMPARE(autoText, QStringLiteral("Auto (Hazard — Running)"));
-    QCOMPARE(asked, QStringList({ QStringLiteral("3B"), QStringLiteral("3B") }));
-    QCOMPARE(laser->behaviourSetting(), int(Fixture::LightBehaviour));
-    QVERIFY(FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(!offered.value(int(Fixture::LightBehaviour), true));
+    QVERIFY(!offered.value(int(Fixture::SwitchBehaviour), true));
+    QVERIFY(offered.value(int(Fixture::HazardRunningBehaviour)));
+    QVERIFY(offered.value(int(Fixture::HazardBurstBehaviour)));
+    QVERIFY2(why.contains(QStringLiteral("definition")), qPrintable(why));
+    // A show saved with it as a Light: not followed.
+    laser->setBehaviourSetting(Fixture::LightBehaviour);
+    QVERIFY(FixtureRest::behaviourRefused(laser));
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
     laser->setBehaviourSetting(-1);
     doc->resetModified();
 }
