@@ -479,6 +479,8 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
                  qPrintable(lower.join(QLatin1Char(' ')) + QStringLiteral(" / ") + upper.join(QLatin1Char(' '))));
         // Ink in both halves of the 7 mm print: the upper line and the lower.
         const QImage img = KL::stripLabel(*row, 12).convertToFormat(QImage::Format_Grayscale8);
+        if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            KL::stripLabel(*row, 12).save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/xtouch-two-line-strip.png"));
         QCOMPARE(img.height(), int(7.0 * KL::kTapeDpi / 25.4));
         auto ink = [&img](int y0, int y1) {
             int n = 0;
