@@ -1,0 +1,288 @@
+From dc06c141f3210cc5aea4d25247f3bd58302f600f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 22:08:22 +0000
+Subject: [PATCH] A board's fader plays its effect again once, when it stops
+
+An X-Touch fader on the Effect level changes the effect's settings step by
+step. A wave that had finished restarted at every step of its rate (as did
+a Runs edit), and again when the change settled. While a refire follows
+the edit, that restart now waits for it; off, or in a run, as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvYK31148SCiVrEdcL
+---
+ CHANGELOG.md                               |  2 +-
+ engine/src/effectinstance.cpp              | 10 ++--
+ engine/src/effectinstance.h                |  2 +-
+ engine/src/effectscriptrunner.cpp          | 37 +++++++-----
+ engine/src/effectscriptrunner.h            |  2 +
+ engine/src/showtreecontroller.h            |  2 +
+ engine/src/showtreereplay.cpp              |  5 ++
+ ui/test/showtreeview/showtreeview_test.cpp | 66 ++++++++++++++++++++++
+ ui/test/showtreeview/showtreeview_test.h   |  3 +
+ 9 files changed, 110 insertions(+), 19 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ef0d6dfc..e611960b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -39,7 +39,7 @@ from being used again.
+ 
+ ### Added
+ - **0.7: Replay a cue, a layer or a hit while editing** (his ask, 2026-12-23: "right click replay would be nice as well .. backs up to the end of the last cue and plays this one"): **Replay** beside Play on the cue's and the layer's page and in the Workbench, and in the right-click menu of a cue and a hit; a layer's has **Replay This Layer**. The stage goes back to the end of the cue before, tracking included, then what is picked plays with its fades, transitions and effects from their start; a layer alone with the rest of its cue up, a hit over its cue. A preview throughout: no list steps, the machinery and the hazards stay held, and it is greyed in Operate. Help: show-tree.md. `ShowPlayback_Test::replayPlaysTheCueAgainFromTheEndOfTheOneBefore`, `::replayPlaysOneLayerWithTheRestUp`, `::replayStartsAnEffectOver`, `::replayComesFromTheLastSubCueAndPastASkippedOne`, `::replayEndsWhenSomethingElseTakesThePreview`, `::replaySaysWhenThereIsNothingToReplay`, `ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench`.
+-- **0.7: a change replays by itself** (his ask, 2026-12-23: "when adjusting it refire once change has stopped"): half a second after an effect that ends (Once, or N times) was last changed in Design, it plays again from its start over the cue as it stands; a new fade time replays the cue. A looping effect is never started again. Off with **Replay After a Change** in the arrow on Replay. `ShowPlayback_Test::aChangeReplaysOnceItStops`.
++- **0.7: a change replays by itself** (his ask, 2026-12-23: "when adjusting it refire once change has stopped"): half a second after an effect that ends (Once, or N times) was last changed in Design, it plays again from its start over the cue as it stands; a new fade time replays the cue. A looping effect is never started again. The same from an X-Touch fader on the Effect level: a wave that had finished started over at every step of its rate, and now plays once, when the fader stops (`ShowTreeView_Test::aBoardsFaderReplaysItsEffectOnceItStops`). Off with **Replay After a Change** in the arrow on Replay. `ShowPlayback_Test::aChangeReplaysOnceItStops`.
+ - **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+ - **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+ - **0.7: Mirror Ball, a new effect** (his ask 2026-12-20): the set shows what a turning mirror ball would throw onto it. Spots sweep across the step faces and risers, the fences, the tower bars and the washes as one picture, each light (each pixel) lit by where it really stands in the plan and how high it is. The look's first colour is the spots, its second the background, its third a second spot colour; white on deep blue with none. Settings: Ball At (In Front, Overhead, Upstage), Direction (Stage Left, Stage Right, Up, Down), Speed (turns a minute), Spot Size, Spots, Softness, Twinkle, Background, Spot Colours (One, Two, Rainbow), Seed. Effect scripts with `effect.floorPlace` now also get each head's height (`floorZ`, and `z0`/`z1` in `_floorBox`). Help: effects.md "Mirror Ball". `SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns`, `::mirrorBallLightsTheRigWhereItStands`, and the step bars' tick cost.
+diff --git a/engine/src/effectinstance.cpp b/engine/src/effectinstance.cpp
+index f1652fa0..5bb9bee2 100644
+--- a/engine/src/effectinstance.cpp
++++ b/engine/src/effectinstance.cpp
+@@ -157,7 +157,7 @@ void EffectInstance::setStringParamValue(const QString &name, const QString &val
+     m_stringParamValues[name] = value;
+ }
+ 
+-void EffectInstance::reloadParamsFromPalette()
++void EffectInstance::reloadParamsFromPalette(bool restart)
+ {
+     // Live param edit (main thread): overlay the palette's current param values
+     // onto the running instance WITHOUT resetting m_state, so a param change
+@@ -171,7 +171,8 @@ void EffectInstance::reloadParamsFromPalette()
+     /* How it runs, before and after: a Runs edit (Loop to Once, Once to
+        3 times) plays the run again from its start, and so does a new speed
+        for a wave that has finished its cycles -- what the edit does is
+-       seen, not a frozen last frame. */
++       seen, not a frozen last frame. Not with @a restart off: whoever edits
++       plays it again when the change stops. */
+     const QString cyc = m_script.isOneShot() ? QString() : m_script.cycleParam();
+     const double runsWas = m_paramValues.value(EffectRuns::runsKey(), -1.0);
+     const double cycleWas = cyc.isEmpty() ? 0.0 : m_paramValues.value(cyc, 0.0);
+@@ -187,8 +188,9 @@ void EffectInstance::reloadParamsFromPalette()
+     for (auto it = m_overrides.constBegin(); it != m_overrides.constEnd(); ++it)
+         if (it.key() != spreadOverrideKey() && it.key() != hueOverrideKey())
+             m_paramValues[it.key()] = it.value();
+-    if (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
+-        || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas))
++    if (restart
++        && (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
++            || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas)))
+         restartRun();
+     /* An effect idling for input (canIdle()) plays the change now: Floor
+        Lights to Off left a follow spot's last frame on the floor until the
+diff --git a/engine/src/effectinstance.h b/engine/src/effectinstance.h
+index a71289dd..fcf78d4a 100644
+--- a/engine/src/effectinstance.h
++++ b/engine/src/effectinstance.h
+@@ -203,7 +203,7 @@ public:
+     /** Re-read this look's param values from its palette onto the LIVE instance
+      *  (main thread), without resetting JS state. Called when the user edits a
+      *  param so the change reaches the running effect on the next tick. */
+-    void reloadParamsFromPalette();
++    void reloadParamsFromPalette(bool restart = true);
+ 
+     // --- Live overrides (a VC control; docs/design/VC_EFFECT_CONTROLS.md) ---
+     /** The host Spread amount (cycles) and colour 1's hue (0..1), as
+diff --git a/engine/src/effectscriptrunner.cpp b/engine/src/effectscriptrunner.cpp
+index 299b6e59..078be0ee 100644
+--- a/engine/src/effectscriptrunner.cpp
++++ b/engine/src/effectscriptrunner.cpp
+@@ -860,31 +860,42 @@ void EffectScriptRunner::updateEffectParams(quint32 paletteId)
+     // instance recreation, so the effect keeps its JS state.
+     if (EffectInstance *inst = instanceForPalette(paletteId))
+     {
+-        inst->reloadParamsFromPalette();
++        /* One that ends, playing only for an editor's preview, plays again
++           once the change stops: until then no step of a drag restarts it. */
++        const bool refires = m_doc->showTree() != nullptr && m_doc->showTree()->refiresEdits()
++                             && onlyPreviewed(inst);
++        inst->reloadParamsFromPalette(!refires);
+         // An override held over a changed look: what it plays now.
+         syncFollowSizesLive(inst);
+-        // One that ends is seen again once the change stops (Design).
+-        if (inst->endsByRuns() && m_doc->showTree() != nullptr)
++        if (refires && inst->endsByRuns())
+             m_doc->showTree()->effectEdited(paletteId);
+     }
+ }
+ 
+-bool EffectScriptRunner::refireForEdit(quint32 paletteId)
++bool EffectScriptRunner::onlyPreviewed(const EffectInstance *inst) const
+ {
+-    EffectInstance *inst = instanceForPalette(paletteId);
+-    if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
+-        return false;
+-    // Only what an editor plays: a run's own effect is not touched.
++    bool previewed = false;
+     for (quint32 sid : inst->sceneIds())
+     {
+         const Function *f = m_doc->function(sid);
+         if (f != nullptr && f->startedOnlyByPreview())
+-        {
+-            inst->sceneStarted();
+-            return true;
+-        }
++            previewed = true;
++        else if (f != nullptr && f->isRunning())
++            return false;
+     }
+-    return false;
++    return previewed;
++}
++
++bool EffectScriptRunner::refireForEdit(quint32 paletteId)
++{
++    EffectInstance *inst = instanceForPalette(paletteId);
++    if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
++        return false;
++    // Only what an editor plays: a run's own effect is not touched.
++    if (!onlyPreviewed(inst))
++        return false;
++    inst->sceneStarted();
++    return true;
+ }
+ 
+ bool EffectScriptRunner::isPlaying(quint32 paletteId) const
+diff --git a/engine/src/effectscriptrunner.h b/engine/src/effectscriptrunner.h
+index e7e292a5..c7ac93ad 100644
+--- a/engine/src/effectscriptrunner.h
++++ b/engine/src/effectscriptrunner.h
+@@ -225,6 +225,8 @@ private:
+     void createInstancesForScene(quint32 sceneId);
+     /** A follow spot's live Framing / Width on Subject onto its look. */
+     void syncFollowSizesLive(EffectInstance *inst);
++    /** An editor's preview plays @p inst, and no run does. */
++    bool onlyPreviewed(const EffectInstance *inst) const;
+     /** @a release false: an edit, not a scene leaving -- no release fade,
+      *  so the old script is never picked up again by the create after. */
+     void destroyInstancesForScene(quint32 sceneId, bool release = true);
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index 0a08d3cd..6548b10b 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2106,6 +2106,8 @@ public:
+     static bool autoReplay();
+     void setAutoReplay(bool on);
+     static constexpr int kAutoReplayMs = 500;
++    /** An edit now is followed by a refire: on, and in Design. */
++    bool refiresEdits() const;
+     /** The runner's: effect look @a paletteId, playing now, was edited. */
+     void effectEdited(quint32 paletteId);
+     /** From the press until the cue's last fade is over. */
+diff --git a/engine/src/showtreereplay.cpp b/engine/src/showtreereplay.cpp
+index 300ae169..fbac5bc6 100644
+--- a/engine/src/showtreereplay.cpp
++++ b/engine/src/showtreereplay.cpp
+@@ -404,6 +404,11 @@ void ShowTreeController::setAutoReplay(bool on)
+     emit autoReplayChanged(on);
+ }
+ 
++bool ShowTreeController::refiresEdits() const
++{
++    return !m_doc->isLocked() && autoReplay();
++}
++
+ void ShowTreeController::effectEdited(quint32 paletteId)
+ {
+     if (m_doc->isLocked())
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 4707f572..bc353934 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -154,6 +154,8 @@
+ #include "qlcpalette.h"
+ #include "effectrows.h"
+ #include "effectrowsboard.h"
++#include <QElapsedTimer>
++#include "effectruns.h"
+ #include "effectparamslider.h"
+ #include "collection.h"
+ #include "chaserstep.h"
+@@ -14652,6 +14654,70 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
+     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
+ }
+ 
++void ShowTreeView_Test::aBoardsFaderReplaysItsEffectOnceItStops()
++{
++    EffectScriptRunner *runner = m_doc->effectScriptRunner();
++    runner->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
++    FixtureGroup *pars = group("Pars", 0, 2);
++    QLCPalette *fx = scriptEffect(m_doc, "Wave", "dimmer-phaser.js");
++    fx->setEffectParamValue("rate", 2.0);
++    fx->setEffectParamValue(EffectRuns::runsKey(), 1);
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
++    const quint32 c1 = st->addCue(list, -1, "One");
++    Target t;
++    t.groups << pars->id();
++    const quint32 l1 = st->addLayer(c1, t);
++    ShowTreeView view(nullptr, m_doc);
++    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
++    const QString key = st->keyForPalette(fx->id());
++    // On its own thread, as in the app: an effect's stop claims the universes.
++    m_doc->masterTimer()->start();
++    auto off = qScopeGuard([this]() { m_doc->masterTimer()->stop(); });
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QVERIFY(view.selectNode(l1, c1));
++    st->pickCue(c1);
++    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
++
++    // How often it starts over in @a ms: 0 it runs, 1 it is over.
++    int was = -1;
++    auto starts = [&](int ms) {
++        int n = 0;
++        QElapsedTimer clock;
++        clock.start();
++        while (clock.elapsed() < ms)
++        {
++            QTest::qWait(10);
++            const int now = runner->oneShotState(st->cue(c1)->collection);
++            n += now == 0 && was != 0 ? 1 : 0;
++            was = now;
++        }
++        return n;
++    };
++    auto playOut = [&]() {
++        for (int i = 0; i < 80 && was != 1; ++i)
++            starts(50);
++        return was == 1;
++    };
++    starts(50);
++    QVERIFY(playOut());
++    // The first move makes this cue its own copy, which plays as it comes in.
++    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.1));
++    starts(ShowTreeController::kAutoReplayMs + 200);
++    QVERIFY(playOut());
++
++    // A long push: nothing while it moves, once when it stops.
++    for (int i = 0; i < 12; ++i)
++    {
++        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.2 + i * 0.1));
++        QCOMPARE(starts(80), 0);
++    }
++    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 1);
++    QVERIFY(playOut());
++    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 0);
++}
++
+ /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go
+    to this cue only (forked, as before) or Everywhere -- the palette itself,
+    every cue playing it -- chosen on the layer page, one undo step. */
+diff --git a/ui/test/showtreeview/showtreeview_test.h b/ui/test/showtreeview/showtreeview_test.h
+index 0e2fd018..a82af7c0 100644
+--- a/ui/test/showtreeview/showtreeview_test.h
++++ b/ui/test/showtreeview/showtreeview_test.h
+@@ -340,6 +340,9 @@ private slots:
+        order with their values; a fader's gesture forks a shared effect for
+        this cue, then merges into one step. Fails on f93db5b8 (no such). */
+     void anEffectSettingFromABoardIsThisCuesOwn();
++    /** A board's fader on an effect that ends plays it again once, when the
++     *  fader stops. */
++    void aBoardsFaderReplaysItsEffectOnceItStops();
+     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
+      *  folded back, reused effects named by effect + group, Fire Spread's
+      *  Front / Behind and Starts from. */
+-- 
+2.43.0
+
