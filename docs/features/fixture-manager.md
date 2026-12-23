@@ -655,9 +655,9 @@ group in a sub-folder underneath it — gets its path updated to match.
   Groups" selected: an empty 4×4 group named *New Group* in that folder,
   selected, with its name in the editor ready to type. The **Edit** menu
   says where it goes (*New Group in Movers (⇧⌘N)*).
-- **Select fixtures and/or groups → right-click → Selection ▸ "Create
-  Fixture Group from Selection…"**, or the toolbar's **Add Fixture to
-  Group** arrow ▸ the same item at the bottom — one group of the selection, a
+- **Select fixtures and/or groups → right-click → Group ▸ "Create Fixture Group from Selection…"**
+  (also under Selection ▸), or the toolbar's **Add Fixture to
+  Group** arrow ▸ the same item at the top — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
   before any is made (below). Fixtures and groups picked together (⌘-click)
   make one group: each group a block, each fixture whole. The Lighting
@@ -1927,7 +1927,7 @@ A place leaves out only what makes no sense there:
 
 - **The Fixtures tab** adds on top: **Test Fixture…** (one fixture; on a
   group or several it is greyed and its tip says to pick one), Reset (one
-  fixture), a **Group** submenu (Add to Group ▸, Remove from Group, Rebuild
+  fixture), a **Group** submenu (Create Fixture Group from Selection…, Add to Group ▸, Remove from Group, Rebuild
   Composite from Members), **Fixture Setup ▸** (Definition & Mode…, Change
   Definition…, Edit Fixture Definition…, Plot Symbol ▸, Power ▸,
   Channel Behaviour & Modifiers…). **Return to Inventory…** sits next to
