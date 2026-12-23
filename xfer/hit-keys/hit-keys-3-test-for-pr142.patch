@@ -1,0 +1,40 @@
+From 2d0f7bdbbb4f0a8a2434552f3d301ee2fd942110 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 23:57:08 +0000
+Subject: [PATCH] Test: a run-once hit held past its end may let go by itself
+ (PR 142)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwemVmek2cgRgeMXC1
+---
+ ui/test/surfacemap/surfacemap_test.cpp | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index d30e18f6..52954478 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -5936,16 +5936,18 @@ void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+         QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
+         QVERIFY(st->firedHits().isEmpty());
+     }
+-    // Held past its end it stays; let go of, it ends at once.
++    // Held past its end: let go of, it is over at once, and the next tap plays it again.
+     cm->handleInput(3, 60, 255);
+     for (int i = 0; i < 100; ++i)
+     {
+         QTest::qWait(10);
+         runTicks(m_doc, 1);
+     }
+-    QVERIFY(f->isRunning());
+     cm->handleInput(3, 60, 0);
+     QTRY_VERIFY_WITH_TIMEOUT((runTicks(m_doc, 1), !f->isRunning()), 400);
++    tap(2);
++    QVERIFY(f->isRunning());
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+     // An effect that loops is only on while held.
+     p->setEffectParamValue(QStringLiteral("__runs"), 0);
+     QVERIFY(!st->hitPlaysToEnd(hit));
+-- 
+2.43.0
+
