@@ -5,7 +5,7 @@
 Two things ask for the same light. Which one do you see? The higher step
 wins.
 
-![What wins: hazard kill, STOP ALL, Blackout and the Grand Master over it all, then the Simple Desk down to a held last look](../images/what-wins.png)
+![What wins: Lock Out Hazards, hazard kill, STOP ALL, Blackout and the Grand Master over it all, then the Simple Desk down to a held last look](../images/what-wins.png)
 
 To ask about one light right now, select it and press **⌘I**:
 [Why is this on?](troubleshooting.md#why-is-this-light-on) names what sets
@@ -13,7 +13,8 @@ it, highest first.
 
 ## The short version
 
-1. **Your own hand beats the show.** The Simple Desk is on top.
+1. **Your own hand beats the show.** The Simple Desk is on top, in
+   Design and Rehearsal. In Operate it only shows the levels.
 2. **The show beats what is left over** from before it.
 3. **Between cues, hits and scenes, the brightest wins**, and for
    everything else (where it points, the gobo) the last one wins.
@@ -26,7 +27,7 @@ it, highest first.
 
 | | What | Takes the light, or shares it? | Let go of it with |
 |---|---|---|---|
-| 1 | **Simple Desk** | Takes it | Click **Simple Desk holds N** in the footer |
+| 1 | **Simple Desk**, in Design and Rehearsal | Takes it | Click **Simple Desk holds N** in the footer |
 | 2 | **Park** | Takes it | **Unpark** |
 | 3 | **Quick Focus**, **Refine** and focus calls | Takes it | Leave it |
 | 4 | **Flash** and **Locate** (which light is which?) | Takes it | It ends by itself |
@@ -70,6 +71,7 @@ inside a layer beats the one around it.
 
 | | What it does | When you let go of it |
 |---|---|---|
+| **Lock Out Hazards**, on the Run tab | Every flame, cannon and laser is off, over any arm, hold, cue or phone. It stays on when the app restarts | Off until it is armed and fired again |
 | **Hazard kill**, or not armed | That flame, cannon or laser is off | Off until it is armed and fired again |
 | **STOP ALL** | Ends the look and lets go of the Simple Desk | Nothing comes back: press GO |
 | **Blackout** | Hides every light, turns lasers and hazards off | The lights come back. Lasers and hazards wait for the next GO |
@@ -105,8 +107,8 @@ Blackout takes a parked light out too, and so does Blind. In Operate, Blind
 changes the picture only: the stage plays on.
 
 **STOP ALL** stops cues, hits, effects, scenes and the timeline at once, with
-no fade. It turns off **Highlight**, and lets go of the Simple Desk, the Virtual Console's sliders
-and **Hold at end**. Curtains stay where they are, until the next GO. A
+no fade. It turns off **Highlight**, and lets go of the Simple Desk, the
+Virtual Console's sliders and **Hold at end**. Curtains stay where they are, until the next GO. A
 parked light stays parked. **Fade and stop** fades Highlight and Hold at end
 out with the look, and leaves the Simple Desk alone.
 
@@ -117,20 +119,21 @@ What a thing is decides who may reach it at all.
 
 | | Design | Rehearsal | Operate |
 |---|---|---|---|
-| **A light**, or a laser of **class 1 or 2** | Everything, a cue you click too | Everything, a cue you click too | Everything but a cue you click: that waits for GO |
-| **Curtain, drape, turntable**, a **kabuki drop**, a **relay** | GO, a hit or a button you press, a slider, the Simple Desk. Never a cue you click, or Highlight | The same | The same |
-| Anything set to **Show only** | Nothing | GO, a hit or a button you press, a slider, the Simple Desk | The same as Rehearsal |
-| **Laser, class 3R and up** (3a on an older US label), or class **Unknown**; **fog** and **haze** | A cue's GO, once the spotter has **armed** it | The same | The same |
-| **Flame, sparks, confetti and CO₂ cannons** | A cue's GO, while the spotter **holds** | The same | The same |
+| **A light**, or a laser of **class 1 or 2** | Everything, a cue you click too | Everything, a cue you click too | Everything but the Simple Desk and a cue you click: that waits for GO |
+| **Curtain, drape, turntable**, a **kabuki drop**, a **relay** | GO, a hit or a button you press, a slider, the Simple Desk. Never a cue you click, or Highlight | The same | The same, without the Simple Desk |
+| Anything set to **Show only** | Nothing | GO, a hit or a button you press, a slider, the Simple Desk | The same, without the Simple Desk |
+| **Laser, class 3R and up** (3a on an older US label), or class **Unknown**; **fog** and **haze** | A cue's GO, once the spotter has **armed** it | The same, or its own Simple Desk faders while **armed** | A cue's GO, once **armed** |
+| **Flame, sparks, confetti and CO₂ cannons** | A cue's GO, while the spotter **holds** | The same, or its own Simple Desk faders while the spotter **holds** | A cue's GO, while the spotter **holds** |
 
-For the last two rows nothing else gets through in any mode: not the Simple
-Desk, a slider, an override hit, an effect, Highlight or the programmer. The
-Simple Desk shows a padlock on those channels, says why, and has an **Off**
-button. A
-[cue's GO](fixture-manager.md#hazards-and-arming) is the only way.
+For the last two rows nothing else gets through in any mode: not a slider, an
+override hit, an effect, Highlight or the programmer. A
+[cue's GO](fixture-manager.md#hazards-and-arming) is the only way in Design
+and Operate. In Rehearsal a unit can also be tried by hand on the **Simple
+Desk**. Its faders are locked everywhere else.
 
-- **Off always wins.** The spotter's **Hazard kill**, STOP ALL, a Park and
-  setting the channel to 0 turn a hazard off at once.
+- **Off always wins.** **Lock Out Hazards**, the spotter's **Hazard kill**,
+  STOP ALL, Blackout, Blind coming on, a Park and setting the channel to 0
+  turn a hazard off at once.
 - **A strong laser has no safe low level.** Dim is still on.
 - **Check each laser's class.** One with no class given counts as a plain
   light, and every row above for a light applies to it. Set **Laser class** in
@@ -147,7 +150,7 @@ button. A
 
 ## Try it
 
-One light with a dimmer, in a cue at 50 %.
+In **Rehearsal**, one light with a dimmer, in a cue at 50 %.
 
 1. **GO** the cue. The light is at 50 %.
 2. Set its dimmer to 20 % on the **Simple Desk**. It drops to 20 %: the

@@ -20,9 +20,9 @@ INK, SOFT, PAPER = "#16181c", "#5b6068", "#ffffff"
 
 # Heading, colour, the steps under it (as numbered on the page).
 BANDS = (
-    ("Over it all", "#f3d3d3", ("Hazard kill, or not armed", "STOP ALL ends it", "Blackout hides it",
+    ("Over it all", "#f3d3d3", ("Lock Out Hazards, Hazard kill, or not armed", "STOP ALL ends it", "Blackout hides it",
                                "Grand Master turns it down")),
-    ("Your hand", "#ffd9a0", ("1  Simple Desk", "2  Park", "3  Quick Focus, Refine", "4  Flash, Locate",
+    ("Your hand", "#ffd9a0", ("1  Simple Desk (not in Operate)", "2  Park", "3  Quick Focus, Refine", "4  Flash, Locate",
                               "5  Highlight", "6  Edit Live, a layer ridden on the board")),
     ("Over the cue", "#cfe3ff", ("7  Flash button with Override priority", "8  Override hit", "9  Effect",
                                         "10  Cue clicked in Design, Override track, moved monitoring slider")),

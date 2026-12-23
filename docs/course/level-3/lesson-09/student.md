@@ -89,7 +89,8 @@ Ask the light again.
 
 Two things ask for one light, and the higher one wins:
 
-1. **your own hand**: the Simple Desk first, then a parked light;
+1. **your own hand**: the Simple Desk first (not in Operate, where it
+   only shows), then a parked light;
 2. **an override hit, or an effect**;
 3. **the cues**: the brightest of them wins;
 4. **what was left over** from before.

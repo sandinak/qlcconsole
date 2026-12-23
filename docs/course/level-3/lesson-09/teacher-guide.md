@@ -79,7 +79,7 @@ Put the problem on the board with the clock: "7:20. The lanterns are dark in son
 
 - "Which of the faults was in the cue, which in the show, which in the room?" (*Block: the cue; the spare hit: the show; the group master: the rig*)
 - "Why did four CUE-01s go with one Block?" (*they were one carry-over seen four times*)
-- "The cue says 50 % and the Simple Desk says 20 %. What do you see?" (*20 %: the desk takes the light, lower or not*)
+- "In Rehearsal, the cue says 50 % and the Simple Desk says 20 %. What do you see?" (*20 %: the desk takes the light, lower or not*)
 - "Does Solo change the show?" (*no, it is a preview: leaving the cue turns it off*)
 
 ## 5. Share (5 min)
