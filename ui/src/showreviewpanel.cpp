@@ -268,6 +268,14 @@ void ShowReviewPanel::rebuild()
     QSet<QString> wasSelected;
     for (const ReviewFinding &f : selectedFindings())
         wasSelected.insert(f.key());
+    // Rows opened to read what is inside them stay open through a re-check.
+    QSet<QString> wasOpen;
+    for (QTreeWidgetItemIterator open(m_tree); *open; ++open)
+    {
+        const int idx = (*open)->data(0, IndexRole).toInt();
+        if ((*open)->isExpanded() && idx >= 0 && idx < m_findings.count())
+            wasOpen.insert(m_findings.at(idx).key());
+    }
 
     const ShowReview::Result &r = m_doc->showReview()->lastResult();
     m_findings = r.findings;
@@ -379,6 +387,14 @@ void ShowReviewPanel::rebuild()
             text += QStringLiteral("\n") + tr("How to fix: %1").arg(f.howToFix);
         item->setText(1, text);
         item->setData(0, IndexRole, i);
+        // What it covers (the single lights, the cues): inside the row, one answer for all.
+        for (const QString &detail : f.details)
+        {
+            QTreeWidgetItem *inside = new QTreeWidgetItem(item);
+            inside->setText(1, detail);
+            inside->setData(0, IndexRole, -1);
+            inside->setFlags(inside->flags() & ~Qt::ItemIsSelectable);
+        }
         if (f.fixKind != ReviewFinding::Manual)
             rowItems << qMakePair(item, i);
         const ShowReview::Check *c = ShowReview::check(f.check);
@@ -512,6 +528,8 @@ void ShowReviewPanel::rebuild()
         const int idx = (*it)->data(0, IndexRole).toInt();
         if (idx >= 0 && idx < m_findings.count() && wasSelected.contains(m_findings.at(idx).key()))
             (*it)->setSelected(true);
+        if (idx >= 0 && idx < m_findings.count() && wasOpen.contains(m_findings.at(idx).key()))
+            (*it)->setExpanded(true);
         ++it;
     }
     m_tree->blockSignals(false);

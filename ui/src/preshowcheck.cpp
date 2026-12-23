@@ -466,8 +466,8 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
         else if (warnings > 0)
         {
             l.state = Check;
-            l.text = warnings == 1 ? tr("No blockers; 1 warning open: look it over.")
-                             : tr("No blockers; %1 warnings open: look them over.").arg(warnings);
+            l.text = warnings == 1 ? tr("No blockers; 1 warning open: fix it, or mark it Not a Problem.")
+                             : tr("No blockers; %1 warnings open: fix each one, or mark it Not a Problem.").arg(warnings);
         }
         else
         {

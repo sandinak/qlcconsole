@@ -59,6 +59,7 @@
 #include "fixture.h"
 #include "qlcfile.h"
 #include "scene.h"
+#include "cueoutput.h"
 #include "show.h"
 #include "track.h"
 #include "video.h"
@@ -3220,6 +3221,160 @@ void ShowReview_Test::mov13()
     aimAt(narrow);
     area->setFootprint(QSizeF());
     QVERIFY(quiet("MOV-13"));
+}
+
+/* MOV-15: his Circle spots (2026-12-23): Setup turns the ring white, no look
+   turns it off, and it glows in every dark cue after. One warning for the
+   kind, answered once; back when what it covers changes. */
+void ShowReview_Test::mov15()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    QLCFixtureMode *mode = def->mode(QStringLiteral("12 Channel"));
+    QVERIFY(mode != nullptr);
+    QList<Fixture *> spots;
+    auto spot = [&]() {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("Circle %1").arg(spots.count() + 1));
+        fx->setFixtureDefinition(def, mode);
+        fx->setAddress(quint32(spots.count()) * 20);
+        QVERIFY(m_doc->addFixture(fx));
+        spots << fx;
+    };
+    for (int i = 0; i < 8; ++i)
+        spot();
+    quint32 ring = QLCChannel::invalid();
+    for (const CueOutput::LightChannel &l : CueOutput::lightChannels(spots.first()))
+        if (l.ring)
+            ring = l.channel;
+    QVERIFY(ring != QLCChannel::invalid());
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Act 1");
+    const quint32 setup = st->addCue(lid, -1, "Setup");
+    const quint32 lit = st->addCue(lid, 0, "Lit");
+    const quint32 dark = st->addCue(lid, 1, "First Ahhs");
+    QVERIFY(st->addCue(lid, 2, "Music Start") != 0xFFFFFFFF);
+    auto palette = [&](QLCPalette::PaletteType type, const QVariant &v) {
+        QLCPalette *p = new QLCPalette(type, m_doc);
+        p->setValue(v);
+        p->setName(QStringLiteral("P%1").arg(m_doc->palettes().count()));
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 white = palette(QLCPalette::Color, QStringLiteral("#ffffff"));
+    const quint32 black = palette(QLCPalette::Color, QStringLiteral("#000000"));
+    const quint32 full = palette(QLCPalette::Dimmer, 255);
+    const quint32 out = palette(QLCPalette::Dimmer, 0);
+    auto look = [&](quint32 cue, const QString &key, quint32 pal) {
+        Target t;
+        for (Fixture *fx : spots)
+            t.fixtures << fx->id();
+        Cue c = *st->cueList(lid)->cue(cue);
+        quint32 layer = c.layers.isEmpty() ? st->addLayer(cue, t) : c.layers.first().id;
+        Look l;
+        l.key = key;
+        l.palettes = { pal };
+        QVERIFY(st->setLayerLook(cue, layer, l));
+    };
+    look(setup, KeyColour, white);
+    look(setup, KeyDimmer, full);
+    QVERIFY(quiet("MOV-15"));                               // lit throughout: nothing to say
+    look(dark, KeyDimmer, out);
+    QVERIFY(fires("MOV-15"));
+    QCOMPARE(findings("MOV-15").count(), 1);                // the kind once, not eight times
+    ReviewFinding f = findings("MOV-15").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("8 LED Movinghead+Circle") && f.message.contains("White")
+             && f.message.contains("First Ahhs") && f.message.contains("Setup"), qPrintable(f.message));
+    QVERIFY(!f.message.contains("Move in Black"));          // off for the show: nothing to warn of
+    QCOMPARE(f.details.count(), 2);
+    QVERIFY2(f.details.first().contains("Circle 1") && f.details.first().contains("Circle 8"),
+             qPrintable(f.details.first()));
+    QCOMPARE(f.jumpData.first().toUInt(), dark);            // Go There: the first dark cue
+    m_doc->programmer()->setAutoMoveInBlack(true);
+    QVERIFY(findings("MOV-15").first().message.contains("Move in Black"));
+    m_doc->programmer()->setAutoMoveInBlack(false);
+
+    // Accepted once for all eight; a rename or another dark cue asks nothing new.
+    QVERIFY(m_doc->showReview()->accept(f, "The ring is off at 0 on these", "BM"));
+    spots.first()->setName("Circle SR");
+    const quint32 dark3 = st->addCue(lid, 3, "Bows");
+    look(dark3, KeyDimmer, out);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+    // Another cue turns the ring on: asked again, still one row.
+    const quint32 blue = palette(QLCPalette::Color, QStringLiteral("#0000ff"));
+    look(lit, KeyColour, blue);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    look(lit, KeyColour, white);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+    // One of the eight changes its answer: the finding is back, with the old note.
+    Target one;
+    one.fixtures = { spots.last()->id() };
+    const quint32 own = st->addLayer(setup, one);
+    Look red;
+    red.key = KeyColour;
+    red.palettes = { palette(QLCPalette::Color, QStringLiteral("#ff0000")) };
+    QVERIFY(st->setLayerLook(setup, own, red));
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    QCOMPARE(findings("MOV-15").first().acceptedNote, QString("The ring is off at 0 on these"));
+    st->removeLayer(setup, own);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Accepted);
+
+    // On again later, and left on again: the same row, with both causes in it.
+    look(dark3, KeyColour, blue);
+    const quint32 dark4 = st->addCue(lid, 4, "Exit");
+    look(dark4, KeyDimmer, out);
+    QCOMPARE(findings("MOV-15").count(), 1);
+    QCOMPARE(findings("MOV-15").first().state, ReviewFinding::Changed);
+    QCOMPARE(findings("MOV-15").first().details.count(), 3);
+    look(dark3, KeyColour, black);
+
+    // Fixed: the ring turned off in the dark cue.
+    look(dark, KeyColour, black);
+    QVERIFY(quiet("MOV-15"));
+}
+
+/* Nothing sets the ring any more, and it is still on: it is LTP, so it holds
+   its last value. On HTP it goes out, and the warning with it. */
+void ShowReview_Test::mov15Held()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName("Circle 1");
+    fx->setFixtureDefinition(def, def->mode(QStringLiteral("12 Channel")));
+    QVERIFY(m_doc->addFixture(fx));
+    int ring = -1;
+    for (const CueOutput::LightChannel &l : CueOutput::lightChannels(fx))
+        if (l.ring)
+            ring = int(l.channel);
+    QVERIFY(ring >= 0);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Act 1");
+    const quint32 c1 = st->addCue(lid, -1, "Setup");
+    QLCPalette *white = new QLCPalette(QLCPalette::Color, m_doc);
+    white->setValue(QStringLiteral("#ffffff"));
+    m_doc->addPalette(white);
+    Target t;
+    t.fixtures = { fx->id() };
+    Look look;
+    look.key = KeyColour;
+    look.palettes = { white->id() };
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, t), look));
+    // Set with the dimmer down, by its own cue: a ring look, not a leftover.
+    QVERIFY(quiet("MOV-15"));
+    // A Block cue with nothing for the spot: no look sets its ring there.
+    const quint32 c2 = st->addCue(lid, 0, "Song");
+    Cue cue = *st->cueList(lid)->cue(c2);
+    cue.mode = CueMode::Block;
+    QVERIFY(st->setCue(cue));
+    QVERIFY(!CueOutput::compute(m_doc, st->cueList(lid)->cue(c2)->collection).contains(fx->id()));
+    QVERIFY(fires("MOV-15"));
+    fx->setForcedHTPChannels({ ring });
+    QVERIFY(quiet("MOV-15"));
 }
 
 /* MOV-14: a 540 head out front whose pan zero faces away from the stage

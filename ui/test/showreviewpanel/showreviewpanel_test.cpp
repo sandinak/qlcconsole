@@ -32,6 +32,7 @@
 #include "monitorproperties.h"
 #include "showtreeview.h"
 #include "qlcpalette.h"
+#include "programmercontroller.h"
 #include "scenery.h"
 #include "showreviewmarker.h"
 #include "structurestudioview.h"
@@ -1128,6 +1129,96 @@ void ShowReviewPanel_Test::threeStatesEverywhere()
 /* Pictures of the three states (Q207), only when QLC_WARN_SHOTS names a
    folder: the cue rows, the hover, the right-click menus and the Review
    panel, dark theme, at the widgets' minimum, 1280x800 and 1920x1080. */
+/* MOV-15 on his eight Circle spots: one row for the kind, the single lights
+   listed inside it, answered once with a note, and listed under Not a
+   Problem from then on. QLC_SHOT_DIR keeps pictures of each step. */
+void ShowReviewPanel_Test::aKindIsOneWarningWithItsLightsInside()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QPalette was = qApp->palette();
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        qApp->setPalette(App::themePalette(App::ThemeBlue, was));
+    }
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QStringLiteral(TEST_FIXTURE_DIR) + "Branson-LED-Movinghead+Circle.qxf"), QFile::NoError);
+    ShowTree::Target spots;
+    for (int i = 0; i < 8; ++i)
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(QStringLiteral("Circle %1").arg(i + 1));
+        fx->setFixtureDefinition(def, def->mode(QStringLiteral("12 Channel")));
+        fx->setAddress(quint32(300 + i * 12));
+        QVERIFY(m_doc->addFixture(fx));
+        spots.fixtures << fx->id();
+    }
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    const quint32 setup = st->addCue(list, -1, "Setup");
+    const quint32 ahhs = st->addCue(list, 0, "First Ahhs");
+    st->addCue(list, 1, "Music Start");
+    auto look = [&](quint32 cue, const QString &key, QLCPalette::PaletteType type, const QVariant &v) {
+        QLCPalette *p = new QLCPalette(type, m_doc);
+        p->setValue(v);
+        m_doc->addPalette(p);
+        const ShowTree::Cue c = *st->cueList(list)->cue(cue);
+        ShowTree::Look l;
+        l.key = key;
+        l.palettes = { p->id() };
+        QVERIFY(st->setLayerLook(cue, c.layers.isEmpty() ? st->addLayer(cue, spots) : c.layers.first().id, l));
+    };
+    look(setup, ShowTree::KeyColour, QLCPalette::Color, QStringLiteral("#ffffff"));
+    look(setup, ShowTree::KeyDimmer, QLCPalette::Dimmer, 255);
+    look(ahhs, ShowTree::KeyDimmer, QLCPalette::Dimmer, 0);
+    m_doc->programmer()->setAutoMoveInBlack(true);
+
+    ShowReviewPanel panel(m_doc);
+    panel.resize(1000, 520);
+    panel.setSearch("MOV-15");
+    panel.recheck();
+    auto shot = [&](QWidget *w, const QString &name) {
+        if (dir.isEmpty())
+            return;
+        w->show();
+        QApplication::processEvents();
+        QVERIFY(w->grab().save(QStringLiteral("%1/%2.png").arg(dir, name)));
+    };
+    QVERIFY(panel.selectCheck("MOV-15"));
+    QCOMPARE(panel.selectedFindings().count(), 1);
+    QTreeWidgetItem *row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->childCount(), 2);
+    QVERIFY2(row->child(0)->text(1).contains("Circle 8"), qPrintable(row->child(0)->text(1)));
+    QVERIFY(!(row->child(0)->flags() & Qt::ItemIsSelectable));      // one answer for all
+    QVERIFY(!row->isExpanded());
+    row->setExpanded(true);
+    panel.recheck();
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr && row->isExpanded());                   // still open to read
+    shot(&panel, "accept-1-open");
+
+    // Accepting asks for a note; the show keeps it.
+    QVERIFY(panel.acceptSelected("These rings go out with the dimmer", "sandinak"));
+    QVERIFY(rowOf(panel.tree(), "MOV-15") == nullptr);
+    panel.setFilter(ShowReviewPanel::AcceptedOnly);
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QVERIFY(row->text(1).contains("These rings go out with the dimmer"));
+    shot(&panel, "accept-2-accepted");
+
+    // The ring in another colour: back in the open list, with the old note.
+    look(setup, ShowTree::KeyColour, QLCPalette::Color, QStringLiteral("#0000ff"));
+    panel.setFilter(ShowReviewPanel::OpenOnly);
+    panel.recheck();
+    row = rowOf(panel.tree(), "MOV-15");
+    QVERIFY(row != nullptr);
+    QVERIFY(row->text(1).contains("Changed since"));
+    shot(&panel, "accept-3-changed");
+    if (!dir.isEmpty())
+        qApp->setPalette(was);
+}
+
 /* The panel with a show that has findings of every kind (QLC_SHOT_DIR, set
    by check-all --shots): the how-to line, the Fix / Go There buttons and the
    right-click menu, at three sizes. */
