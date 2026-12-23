@@ -1324,10 +1324,10 @@ void CueRunner::refreshHazards()
         }
         QStringList parts;
         for (const QString &text : std::as_const(order))
-            parts << tr("%1 stays off, %2").arg(waiting.value(text).join(QStringLiteral(", ")), text);
+            parts << tr("%1: %2").arg(waiting.value(text).join(QStringLiteral(", ")), text);
         if (!parts.isEmpty())
         {
-            callLines << tr("Next cue: %1").arg(parts.join(QStringLiteral(" · ")));
+            callLines << tr("Next cue can't fire %1").arg(parts.join(QStringLiteral(" · ")));
             armWord = SpotterStatus::word(SpotterStatus::Safe);
             armFill = HazardViz::safeFill();
         }
@@ -2079,6 +2079,7 @@ void CueRunner::buildFullLayout()
         m_spotterRow->setObjectName(QStringLiteral("crSpotters"));
         m_spotterRow->setTextFormat(Qt::RichText);
         m_spotterRow->setWordWrap(true);
+        m_spotterRow->setFont(scaled(m_spotterRow->font(), 1.2));
         m_spotterRow->setToolTip(tr("Each spotter: SAFE (their phone is here, nothing armed), ARMED, NO PHONE (not "
                                     "joined yet) or DROPPED (their phone was here and has gone: what they armed "
                                     "is off). Red: the next cue waits for them, or they dropped."));
