@@ -265,7 +265,7 @@ void StudioEdit_Test::handlesShowOnlyWhileNothingHoldsIt()
     rig.gv->refreshItemLayerState();
     QVERIFY(!shown());
     rig.gv->shapeTarget(&why);
-    QCOMPARE(why, QString("Group locked — unlock it in Plot layers"));
+    QCOMPARE(why, QString("Locked — unlock it to change it"));
     props->setGroupLocked(gid, false);
     rig.gv->refreshItemLayerState();
     QVERIFY(shown());
@@ -515,7 +515,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
     QAction *made = actionNamed(group, QStringLiteral("plotNewGroup"));
     QVERIFY(made != nullptr && made->isEnabled());
-    QCOMPARE(made->text(), QString("New Group"));
+    QCOMPARE(made->text(), QString("New Stage Group"));
     QCOMPARE(made->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_G));
     QVERIFY(actionNamed(group, QStringLiteral("plotNoGroups")) != nullptr);
     QVERIFY(actionNamed(group, QStringLiteral("plotRemoveFromGroup")) == nullptr);   // in none yet
@@ -528,7 +528,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     const quint32 gid = a->groupId();
     QVERIFY(gid != 0);
     QCOMPARE(b->groupId(), gid);
-    QVERIFY(props->group(gid).name.startsWith(QStringLiteral("Group ")));
+    QVERIFY(props->group(gid).name.startsWith(QStringLiteral("Stage Group ")));
     QCOMPARE(created.first().first().toUInt(), gid);
     QCOMPARE(c->groupId(), 0u);
     QVERIFY(rig.gv->canUndo());
@@ -569,7 +569,7 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     }
     QAction *rem = actionNamed(&again, QStringLiteral("plotRemoveFromGroup"));
     QVERIFY(rem != nullptr && rem->isEnabled());
-    QCOMPARE(rem->text(), QString("Remove from Group"));
+    QCOMPARE(rem->text(), QString("Remove from “Band Risers”"));
     const quint32 layer = c->layerId();
     rem->trigger();
     QCOMPARE(c->groupId(), 0u);
@@ -609,7 +609,7 @@ void StudioEdit_Test::groupMenuIsGreyedWithTheReasonWhenALockStopsIt()
         rig.gv->fillGroupMenu(&m, { Obj("platform", c->id()) });
         QAction *add = addFor(m);
         QVERIFY(add != nullptr && !add->isEnabled());
-        QCOMPARE(add->toolTip(), QString("Group “Band” is locked: unlock it in Plot layers"));
+        QCOMPARE(add->toolTip(), QString("Stage Group “Band” is locked: unlock it first"));
         QVERIFY(actionNamed(&m, QStringLiteral("plotNewGroup"))->isEnabled());   // C itself is free
         QVERIFY(m.toolTipsVisible());
     }
@@ -619,7 +619,7 @@ void StudioEdit_Test::groupMenuIsGreyedWithTheReasonWhenALockStopsIt()
         rig.gv->fillGroupMenu(&m, { Obj("platform", a->id()) });
         QAction *rem = actionNamed(&m, QStringLiteral("plotRemoveFromGroup"));
         QVERIFY(rem != nullptr && !rem->isEnabled());
-        QCOMPARE(rem->toolTip(), QString("Group “Band” is locked: unlock it in Plot layers"));
+        QCOMPARE(rem->toolTip(), QString("Stage Group “Band” is locked: unlock it first"));
     }
     props->setGroupLocked(band, false);
 
@@ -673,7 +673,7 @@ void StudioEdit_Test::ctrlGGroupsAtOnceAndPlotLayersSaysGroupNotFolder()
     const quint32 gid = created.first().first().toUInt();
     MonitorProperties *props = rig.props();
     QVERIFY(gid != 0);
-    QVERIFY(props->group(gid).name.startsWith(QStringLiteral("Group ")));
+    QVERIFY(props->group(gid).name.startsWith(QStringLiteral("Stage Group ")));
     QCOMPARE(props->platform(a->id())->groupId(), gid);
     QCOMPARE(props->platform(b->id())->groupId(), gid);
     QVERIFY(rig.gv->canUndo());
@@ -722,7 +722,7 @@ void StudioEdit_Test::theCanvasMenuHasGroupInPlaceOfGroupSelected()
             top << act->text();
     }
     QVERIFY(!top.contains(QStringLiteral("Group Selected")));
-    QVERIFY(top.contains(QStringLiteral("Group")));
+    QVERIFY(top.contains(QStringLiteral("Stage Group")));
     QVERIFY(top.contains(QStringLiteral("Ungroup")));
     QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
     QMenu *group = submenuNamed(&menu, QStringLiteral("plotGroup"));

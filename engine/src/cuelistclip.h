@@ -67,6 +67,19 @@ namespace CueListClip
         bool skip = false;          //!< skipped: drawn greyed
     };
 
+    /** A cue with no time: it waits for GO. It has no place on the timeline
+     *  of its own, only the stretch its neighbours leave it in cue order
+     *  (for drawing; nothing fires from it). */
+    struct QLC_ENGINE_EXPORT GoCue
+    {
+        quint32 cue = 0xFFFFFFFF;
+        QString number;
+        QString name;
+        bool skip = false;          //!< skipped: drawn greyed
+        qint32 from = -1;           //!< the timed cue before it, or its section's start (-1: neither)
+        qint32 to = -1;             //!< the timed cue after it, or the next section's start (-1: neither)
+    };
+
     struct QLC_ENGINE_EXPORT Band
     {
         int section = -1;           //!< index in ShowTreeController::sections()
@@ -83,8 +96,9 @@ namespace CueListClip
         qint32 first = -1;          //!< the clip's span on the timeline
         qint32 last = -1;
         QList<Tick> ticks;          //!< timed main cues, in list order
+        QList<GoCue> goCues;        //!< cues that wait for GO, in list order
         QList<Band> bands;
-        int untimed = 0;            //!< cues that wait for GO
+        int untimed = 0;            //!< how many wait for GO (goCues)
         bool timed() const { return first >= 0; }
     };
 

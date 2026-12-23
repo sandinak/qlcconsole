@@ -85,6 +85,7 @@
 #include "universe.h"
 #include "qlcfile.h"
 #include "doc.h"
+#include "showoperate.h"
 #include "apputil.h"
 #include "showstatus.h"
 #include "networkroute.h"
@@ -8085,6 +8086,76 @@ void ConnectionsTree_Test::operateLocksTheConnectionsTab()
 
     m_doc->setMode(Doc::Design);
     QVERIFY(!lock->bar()->isVisibleTo(&mgr));
+    QVERIFY(mgr.m_addUniverseAction->isEnabled());
+    QVERIFY(mgr.m_uniNameEdit->isEnabled());
+    QVERIFY(mgr.m_uniPassthroughCheck->toolTip() != tip);
+}
+
+/* The show's own lock: Connections cannot be edited in Design either, until
+   Unlock; Rescan and the views stay. */
+void ConnectionsTree_Test::theShowsLockHoldsInDesign()
+{
+    InputOutputManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    PatchLock *lock = PatchLock::of(&mgr);
+    QVERIFY(lock != nullptr);
+    const QString tip = PatchLock::showSentence();
+    QToolButton *button = mgr.findChild<QToolButton *>("connLock");
+    QVERIFY(button != nullptr);
+    QVERIFY(button->isVisibleTo(&mgr));
+    auto shots = [](QWidget *w, const QString &prefix) {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        const QSize was = w->size();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900) })
+        {
+            w->resize(sz);
+            QTest::qWait(50);
+            w->grab().save(QString("%1/%2-%3x%4.png").arg(dir, prefix).arg(sz.width()).arg(sz.height()));
+        }
+        w->resize(was);
+        QTest::qWait(20);
+    };
+    shots(&mgr, "connections-unlocked");
+
+    button->click();
+    QVERIFY(m_doc->operateSettings()->lockPatch());
+    shots(&mgr, "connections-show-locked");
+    QVERIFY(lock->bar()->isVisibleTo(&mgr));
+    QVERIFY(lock->unlockButton()->isVisibleTo(&mgr));
+    QVERIFY(!button->isVisibleTo(&mgr));
+    for (QAction *a : { mgr.m_addUniverseAction, mgr.m_deleteUniverseAction, mgr.m_undoPatchAction })
+    {
+        QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
+        QCOMPARE(a->toolTip(), tip);
+    }
+    QVERIFY(!mgr.m_uniNameEdit->isEnabled());
+    QVERIFY(!mgr.m_uniPassthroughCheck->isEnabled());
+    // Looking for devices and the views stay.
+    QPushButton *rescan = mgr.findChild<QPushButton *>("connRescan");
+    QVERIFY(rescan != nullptr && rescan->isEnabled());
+    QCheckBox *byUni = mgr.findChild<QCheckBox *>("connectionsByUniverse");
+    QVERIFY(byUni != nullptr && byUni->isEnabled());
+    // The page's own updates leave the edits off.
+    mgr.updateList();
+    QVERIFY(!mgr.m_uniNameEdit->isEnabled());
+    QVERIFY(!mgr.m_addUniverseAction->isEnabled());
+
+    // Going on in Operate, and out of it, keeps the show's lock.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!rescan->isEnabled());
+    m_doc->setMode(Doc::Design);
+    QVERIFY(rescan->isEnabled());
+    QVERIFY(!mgr.m_uniNameEdit->isEnabled());
+
+    QTest::mouseClick(lock->unlockButton(), Qt::LeftButton);
+    QVERIFY(!m_doc->operateSettings()->lockPatch());
+    QVERIFY(!lock->bar()->isVisibleTo(&mgr));
+    QVERIFY(button->isVisibleTo(&mgr));
     QVERIFY(mgr.m_addUniverseAction->isEnabled());
     QVERIFY(mgr.m_uniNameEdit->isEnabled());
     QVERIFY(mgr.m_uniPassthroughCheck->toolTip() != tip);

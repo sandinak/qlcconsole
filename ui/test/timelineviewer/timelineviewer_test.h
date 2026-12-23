@@ -141,6 +141,11 @@ private slots:
     /** On show and its width are saved with the show and read back; a new
      *  show has none; a show saved without it opens without it */
     void theRigIsSavedWithTheShow();
+    /** The toolbar's View ▾ (his ask 2026-12-22: "a view menu on the
+     *  timeline that lets you pick video, rig, etc."): Video, Rig and
+     *  Functions List, each ticked as the page is and turning its part on
+     *  and off, a show with no video included; no new menu bar item */
+    void theViewMenuTurnsEachPartOnAndOff();
 
     /** Shots: the Shows tab at 1024x640, 1280x800, 1470x956 with a video
      *  under the playhead, docked and in its own window (QLC_SHOT_DIR) */

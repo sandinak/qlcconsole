@@ -39,6 +39,10 @@ private slots:
     void functionsTreeStaysOnTheHitWhenCleared();
     void outlineStaysOnTheHitWhenCleared();
     void showTreeLibraryStaysOnTheHitWhenCleared();
+    void plotLayersStayOnTheHitWhenCleared();
+    void plotLayersShowWhatAMatchHolds();
+    void fixtureTreeShowsWhatAMatchHolds();
+    void functionsTreeShowsWhatAMatchHolds();
 
 private:
     Doc *m_doc = nullptr;

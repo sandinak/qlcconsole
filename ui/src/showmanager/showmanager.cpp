@@ -285,6 +285,8 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             menu.exec(m_funcTree->viewport()->mapToGlobal(pos));
     });
     m_funcTree->setMaximumWidth(280);
+    // Hidden from View ▸ Functions List: kept per computer.
+    m_funcTree->setVisible(QSettings().value(QStringLiteral("showmanager/functionsList"), true).toBool());
     timelineSplit->addWidget(m_funcTree);
     /* The viewer above the tracks (Q442): the frame under the playhead,
        playing or not. Hidden until a show has a video on its timeline. */
@@ -798,6 +800,37 @@ void ShowManager::initToolbar()
     m_editButton->setMenu(editButtonMenu);
     m_editAction = m_toolbar->addWidget(m_editButton);
 
+    /* "View" — what the page shows, each part on or off: the video, the
+       rig beside it, the functions list (his ask 2026-12-22: the Rig on
+       the viewer's far right went unseen on a wide window). */
+    m_viewButton = new QToolButton(m_toolbar);
+    m_viewButton->setObjectName(QStringLiteral("timelineViewMenu"));
+    m_viewButton->setText(tr("View"));
+    m_viewButton->setIcon(QIcon(":/tabview.png"));
+    m_viewButton->setToolTip(tr("What the Timeline shows: the video, the rig, the functions list"));
+    m_viewButton->setPopupMode(QToolButton::InstantPopup);
+    QMenu *viewButtonMenu = new QMenu(m_viewButton);
+    m_viewVideoAction = viewButtonMenu->addAction(tr("Video"));
+    m_viewVideoAction->setObjectName(QStringLiteral("viewVideo"));
+    m_viewVideoAction->setCheckable(true);
+    m_viewVideoAction->setToolTip(tr("The viewer above the tracks: the frame under the playhead"));
+    connect(m_viewVideoAction, &QAction::triggered, this, [this](bool on) { setViewerShown(on); });
+    m_viewRigAction = viewButtonMenu->addAction(tr("Rig"));
+    m_viewRigAction->setObjectName(QStringLiteral("viewRig"));
+    m_viewRigAction->setCheckable(true);
+    m_viewRigAction->setToolTip(tr("The Rig Overview's live picture above the tracks, beside the video"));
+    connect(m_viewRigAction, &QAction::triggered, this, [this](bool on) { setRigShown(on); });
+    viewButtonMenu->addSeparator();
+    m_viewFunctionsAction = viewButtonMenu->addAction(tr("Functions List"));
+    m_viewFunctionsAction->setObjectName(QStringLiteral("viewFunctions"));
+    m_viewFunctionsAction->setCheckable(true);
+    m_viewFunctionsAction->setToolTip(tr("The functions to drag onto a track, left of the tracks"));
+    connect(m_viewFunctionsAction, &QAction::triggered, this, [this](bool on) { setFunctionsListShown(on); });
+    connect(viewButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateViewMenu);
+    m_viewButton->setMenu(viewButtonMenu);
+    m_toolbar->addWidget(m_viewButton);
+    updateViewMenu();
+
     // Flanking stretches center the transport cluster below, the way a DAW
     // (e.g. Logic) centers its transport regardless of what's docked left/right.
     QWidget *leftStretch = new QWidget(this);
@@ -1043,6 +1076,8 @@ void ShowManager::applyToolbarLabelMode()
         m_showButton->setToolButtonStyle(shown);
     if (m_editButton)
         m_editButton->setToolButtonStyle(shown);
+    if (m_viewButton)
+        m_viewButton->setToolButtonStyle(shown);
     if (m_lengthButton)
         m_lengthButton->setToolButtonStyle(shown);
     if (m_playStopButton)
@@ -1081,7 +1116,7 @@ void ShowManager::applyTransportCompaction(int level)
         m_timeDivisionButton->setLabel(level < 1 || m_overflowStage >= 1 ? tr("Time division") : QString());
     if (m_showsButton != nullptr)
         m_showsButton->setMaxValueWidth(level >= 3 ? 110 : level >= 1 ? 150 : 220);
-    for (QToolButton *b : { m_showButton, m_editButton, m_playStopButton, m_followMtcButton })
+    for (QToolButton *b : { m_showButton, m_editButton, m_viewButton, m_playStopButton, m_followMtcButton })
         if (b != nullptr)
             b->setToolButtonStyle(style);
     if (m_toolbar != nullptr)
@@ -5643,6 +5678,30 @@ void ShowManager::setRigShown(bool shown)
             if (m_rigPane != nullptr && m_rigPane->isVisible())
                 m_rigPane->view()->fitToRig();
         });
+}
+
+bool ShowManager::functionsListShown() const
+{
+    return m_funcTree != nullptr && !m_funcTree->isHidden();
+}
+
+void ShowManager::setFunctionsListShown(bool shown)
+{
+    if (m_funcTree == nullptr)
+        return;
+    m_funcTree->setVisible(shown);
+    QSettings().setValue(QStringLiteral("showmanager/functionsList"), shown);
+    updateViewMenu();
+}
+
+void ShowManager::updateViewMenu()
+{
+    if (m_viewVideoAction != nullptr)
+        m_viewVideoAction->setChecked(m_viewerShown);
+    if (m_viewRigAction != nullptr)
+        m_viewRigAction->setChecked(m_rigShown);
+    if (m_viewFunctionsAction != nullptr)
+        m_viewFunctionsAction->setChecked(functionsListShown());
 }
 
 int ShowManager::rigWidth() const

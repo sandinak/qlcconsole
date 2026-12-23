@@ -74,6 +74,7 @@ private slots:
      *  their layer, with a menu and properties, and in Plot layers with
      *  their own eye and lock. */
     void stagePiecesAreObjectsOnThePlot();
+    void showingAStageLineIsAnUndoStep();
     /** Q147: their positions are entered and read in the show's unit. */
     void stagePiecePositionsFollowTheShowsUnit();
     /** Q147 regression: a riser at the deck's front is never moved by the
@@ -221,7 +222,7 @@ private slots:
      *  all (nor even called from paintEvent()). */
     void selectingAFixtureShowsItsOwnDimensionCallouts();
     void studioTrussDragBlockedWhenLocked();
-    void studioTrussDragBlockedWhenTrussLocked();
+    void studioTrussDragWorksWhileTheTrussIsLocked();
     void studioTrussDragInEveryPlane();
     /** Every plane moves a truss-mounted fixture in SOME direction -- including
      *  the top view of a vertical run, where there is no axis to slide along
@@ -242,6 +243,7 @@ private slots:
      *  editor's inspector moves the selected fixture's universe/address. */
     void theInspectorMovesAFixturesDmxAddress();
     void teachingAsksBeforeTheInspectorMovesAnAddress();
+    void undoingPastTheShowsLockAsks();
     /** "if I select all the fixtures in the left hand .. apply tilt/angle
      *  changes to all of them at same time .. auto distribute and
      *  multi-select to move them around". */
@@ -593,6 +595,9 @@ private slots:
     void aFixtureInTheFountainMovesAndTurnsWithIt();
     void aResizedPlotKeepsTheFountainSelected();
     void aFountainsFlameUnlocksWhereItShowsLocked();
+    void aFixtureGroupMountsLocksAndCopiesAsOne();
+    void mountedLightsAlignAlongTheirOwnFeature();
+    void aGroupMovesUpALevelOutOfItsGroup();
     void sprinkleLoopsRowsEditAndReadSegments();
     void aWledRingLaysItsPixelsOnTheWallTop();
     void aHeldWandGoesWithItsPerformer();

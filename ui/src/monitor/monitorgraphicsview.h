@@ -22,6 +22,7 @@
 
 #include <climits>
 #include <QElapsedTimer>
+#include "monitorproperties.h"
 #include "../qlcui_export.h"
 #include <QGraphicsView>
 #include <QTimer>
@@ -42,7 +43,6 @@
 #include "shapehandles.h"
 
 class ContextMenu;
-class MonitorProperties;
 class StageTarget;
 class MonitorFixtureItem;
 class TrussItem;
@@ -210,6 +210,10 @@ public:
      *  the centre mark and line, the curtain line, the number line) where
      *  the show has them. Top view only; labelled, and in no one's way. */
     void updateStageMarks();
+    /** Show or hide a stage piece (its eye, its menu's Shown): one undo
+     *  step. Without a step of its own, undoing an earlier rig edit put the
+     *  whole rig back as it was then and quietly hid the line again. */
+    void showStagePiece(int piece, bool on);
     /** The stage piece the plot has selected (MonitorProperties::StagePiece),
      *  or -1. */
     int selectedStagePiece() const;
@@ -898,16 +902,50 @@ public:
     /** Whether @p kind / @p id is held in place: its own lock or its
      *  layer's is on. */
     bool itemLocked(const QString &kind, quint32 id) const;
-    /** The object's OWN lock (not its layer's). A fixture has none. */
+    /** The object's OWN lock (not its layer's). A mounted light has none. */
     bool itemOwnLocked(const QString &kind, quint32 id) const;
     /** Everything that holds @p kind / @p id still, as ItemLock::Hold
-     *  flags: its own lock, a folder's, its layer's and the plot's, each
-     *  told apart (the Layers list names them). */
+     *  flags: its own lock, the feature it is mounted on, its layer's and the
+     *  plot's, each told apart (the Layers list names them). */
     int itemHolds(const QString &kind, quint32 id) const;
     /** The folder an object is directly in (fixture included), 0 for none. */
     quint32 objectGroupId(const QString &kind, quint32 id) const;
     /** Whether the object's kind has a lock of its own. */
     static bool kindHasOwnLock(const QString &kind);
+    /** ...and this one: a free light does, a mounted one does not. */
+    bool hasOwnLock(const QString &kind, quint32 id) const;
+    /** Lock or unlock everything in a Stage Group, power and network too
+     *  (MonitorProperties::setGroupLocked()), and count what is locked. */
+    void setGroupLocked(quint32 gid, bool locked);
+    MonitorProperties::GroupLocks groupLocks(quint32 gid) const;
+    /** The feature a light is mounted on (for a hanger, what it hangs off);
+     *  false for a free light. */
+    bool featureOf(quint32 fid, QString *kind, quint32 *id) const;
+    /** ...and its name: a fountain's own, for its base. Empty when free. */
+    QString featureName(quint32 fid) const;
+    /** True when @p fid is mounted and so is not moved by a drag here. A
+     *  light in a fountain drags the fountain instead. */
+    bool fixtureHeldByMount(quint32 fid) const;
+    /** Mount on ▸'s entries for @p mountIds: trusses, booms, hangers, towers,
+     *  decks and fountains. Used by a light's menu and a fixture group's. */
+    void fillMountMenu(QMenu *mountMenu, const QList<quint32> &mountIds);
+    /** @p ids put on the feature @p kind @p id with @p mount, one undo step,
+     *  after confirmMountMove(); several new to a boom or tower are spread
+     *  along it. */
+    void mountLights(const QList<quint32> &ids, const QString &kind, quint32 id,
+                     const std::function<void(quint32)> &mount);
+    /** Asks before lights leave the feature they are on for @p kind @p id
+     *  (Move Them / Cancel). True: go ahead, or nothing to ask. */
+    bool confirmMountMove(const QList<quint32> &ids, const QString &kind, quint32 id);
+    /** Answers confirmMountMove() instead of the message box (tests). */
+    static void setMountMoveAsker(const std::function<bool(const QString &)> &asker);
+    /** Into the fountain whose base is @p baseId: where it is, or the nearest
+     *  place on it. */
+    void mountInFountain(quint32 fid, quint32 baseId);
+    /** Do @p change to the rig as one undo step. */
+    void withRigUndo(const std::function<void()> &change);
+    /** Lock / Unlock Stage Group “name” for the outermost one @p gid is in. */
+    void addGroupLockAction(QMenu *menu, quint32 gid);
     /** Lock or unlock the object itself; its layer is left as it is. */
     void setItemLocked(const QString &kind, quint32 id, bool locked);
     /** Lock or unlock the layer the object is on -- everything on it. */
@@ -924,7 +962,8 @@ public:
      *  an edge) -- upright, any other mount cleared, moved just inside the
      *  deck when it sat on its edge. Returns how many it stood. */
     int standOnDeck(const QList<quint32> &fids, quint32 platformId);
-    /** Take a fixture off whatever truss, boom or tower it is mounted on. */
+    /** Take a light off whatever feature it is mounted on, leaving it free
+     *  exactly where it is. */
     void unmountFixture(quint32 fid);
 
     /** Give a fixture an icon on the plot if it has none, placed where its
@@ -1186,7 +1225,9 @@ public:
                             const QList<quint32> &platformIds,
                             const QList<quint32> &targetIds,
                             const QList<quint32> &paletteIds,
-                            const QList<quint32> &fixtureIds = QList<quint32>());
+                            const QList<quint32> &fixtureIds = QList<quint32>(),
+                            const QList<quint32> &groupIds = QList<quint32>(),
+                            const QByteArray &rigBefore = QByteArray());
 
     /** Record the rig as it was before an edit (a dialog's, a studio's) so
      *  one Ctrl+Z puts it back. @p before is a Monitor::rigSnapshot(). */
@@ -1518,6 +1559,14 @@ private:
     void commitMoveUndo();
     /** A free fixture's icon size in mm. */
     QSizeF fixtureIconSizeMm(const MonitorFixtureItem *item) const;
+    /** Slide @p fid along what it is on by @p want (mm on the plan, along one
+     *  axis; how far across it goes the other way is its feature's); it stays, and is noted, when it cannot get there. */
+    void slideMountedFixture(quint32 fid, const QPointF &want);
+    /** Align/Distribute's undo: true (and @p rigBefore) with a mounted light. */
+    bool beginAlign(const QList<QPair<quint32, MonitorFixtureItem *> > &items, QByteArray *rigBefore);
+    /** Its end: undo, the notice of what stayed. Returns how many lined up. */
+    int finishAlign(int count, bool mounted, const QByteArray &rigBefore);
+    QStringList m_alignStayed;
     /** Store an aligned free fixture's new corner, keeping its height. */
     void storeAlignedFixture(quint32 fid, MonitorFixtureItem *item, const QRectF &iconMm);
     /** A fixture's icon as the plot draws it, in mm. */
@@ -1713,6 +1762,8 @@ private:
     /** The press was on an object on a locked layer: the status line names
      *  the layer lock, not the object's own. */
     bool m_pressOnLockedLayer = false;
+    static std::function<bool(const QString &)> s_mountMoveAsker;
+    QString m_pressMountedOn;           ///< a mounted light was pressed: its feature
     /** Whether a drag on @p item may move it: its own movable rule. */
     static bool itemDraggable(const QGraphicsItem *item);
 
@@ -1755,14 +1806,17 @@ private:
         QList<quint32> pastedTargetIds;
         QList<quint32> pastedPaletteIds;
         QList<quint32> pastedFixtureIds;
+        QList<quint32> pastedGroupIds;      ///< fixture groups
         QByteArray rigBefore;                       ///< type == RigEdit
         std::function<void()> callback;             ///< type == Callback
         std::function<void()> redo;                 ///< type == Callback, optional
         bool designOnly = false;                    ///< undo/redo only in Design
+        bool beforeLock = false;                    ///< made before the show's patch was locked
         StructureDuplicate::Undo dupUndo;           ///< type == DuplicateSetup
         quint32 blockingSet = 0;                    ///< type == TargetBlock
         QHash<quint32, StageTarget::Blocked> targetBlocked; ///< type == TargetBlock
     };
+    bool m_patchWasLocked = false;
     std::function<void(const QByteArray &)> m_rigRestorer;
     std::function<QByteArray()> m_rigSnapshotter;
     QList<UndoEntry> m_moveUndo;

@@ -121,6 +121,32 @@ was: nothing is converted, it plays as before, and **Save** writes the
   keep a full copy (or **Don't ask again for this show**). See
   [Saving for QLC+ 4](getting-started.md#saving-for-qlc-4).
 
+#### What changed, in five steps
+
+Saving a .qxw as a .qlcc keeps you in the Classic QLC+ view. A line above
+the tabs says the .qxw stays as it was, and offers **Switch to the
+qlcconsole View** or **Stay in Classic QLC+**.
+
+The first time you switch, five short steps show what is different. Each
+one opens the tab it is about:
+
+1. **Your show is all here**: its fixtures, groups and functions, and the
+   fixture definitions the .qlcc carries. Those are the ones that don't
+   come with the app.
+2. **New tab names**: Inputs/Outputs is Connections, and Shows is Timeline.
+   Functions and Simple Desk are in the **Window** menu.
+3. **Fixture groups** work the same and have a new icon. **Stage Groups**
+   are new: they place things together on the plot.
+4. **Cue lists** live in the Show Tree, and which of your chasers can
+   become one.
+5. **Run** and GO, and the way back to Classic.
+
+They change nothing in the show. **Done** takes you back to the tab you
+started from. **Skip** puts them away and leaves you on the tab you're on.
+They show once on a computer. **Show What Changed** at the top of this page, in the
+app's Help, shows them again. They only show in Design, with no cue list
+running, and not with **View ▸ Tips** off.
+
 To start every new show in Classic too: **Settings ▸ General ▸ Start new
 shows in the Classic view**.
 

@@ -44,6 +44,8 @@ app's.
 | **Placement: Inside** | A fixture centred inside its structure rather than on its face. |
 | **Plane** | Which view the Lighting Studio shows: Top, Front, Side or Angled (a structure's editor also has Back). [The four planes](lighting-studio.md#the-four-planes) |
 | **Plot layer** | Things on the plot you hide or lock together. **Layer lock** holds a whole layer (nothing on it can be selected); an object's own **Lock Position** leaves it selectable. [Plot layers](lighting-studio.md#plot-layers) |
+| **Locked / Mounted** | Locked: it can't move. Mounted: it goes where the truss, tower, deck or fountain it is on goes, and is moved in that feature's editor. [Locks](lighting-studio.md#locks) |
+| **Stage Group** | Things on the plot filed together in Plot layers, to select, move and lock as one. A **fixture group** is lights only, for looks and effects. [Grouping stage features](lighting-studio.md#grouping-stage-features) |
 | **Shift-drop** | Holding Shift as you drop a fixture over a structure, to hang or stand it there; a plain drop only moves it. |
 | **Count badge** | The numbered circle a structure's fixtures collapse into when they would hide it on screen. |
 | **Rig Overview** | The whole rig in 3D, lit by the show (**⇧⌘R**). |

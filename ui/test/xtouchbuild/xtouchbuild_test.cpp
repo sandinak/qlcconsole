@@ -303,21 +303,21 @@ void XTouchBuild_Test::theStripsAreTheCollectionsScenes()
     QCOMPARE(m_xt->lamp(quint32(128 + kAudioInst)), 1);
     QCOMPARE(m_xt->lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
     QCOMPARE(m_xt->lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('U'))));
-    // The strips name the two scenes, "--" under each (a scene's fader has no job).
+    // The strips name the two scenes, "NoFdr" under each (a scene's fader has no job).
     const QStringList names = stripLine(0);
     QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Red") && names.at(1) == QLatin1String("Blue")
                  && names.at(2).isEmpty(),
              qPrintable(QStringLiteral("strips: [%1]; chip: %2; footer: %3")
                            .arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse), footer())));
     const QStringList levels = stripLine(1);
-    QVERIFY2(levels.size() == 8 && levels.at(0) == QLatin1String("--") && levels.at(1) == QLatin1String("--"),
+    QVERIFY2(levels.size() == 8 && levels.at(0) == QLatin1String("NoFdr") && levels.at(1) == QLatin1String("NoFdr"),
              qPrintable(QStringLiteral("lower line: [%1]").arg(levels.join(QStringLiteral("|")))));
-    // Their backlights off, as the spare strips' (nothing to ride; bench 12-17: red read as an error).
+    // Lit magenta so their names read (off looked broken, 12-22); the spare strips off.
     QByteArray colours;
     for (int i = int(m_stub->m_showControlSent.size()) - 1; i >= 0 && colours.isEmpty(); --i)
         if (m_stub->m_showControlSent.at(i).second.startsWith(QByteArray::fromHex("F00000661472")))
             colours = m_stub->m_showControlSent.at(i).second;
-    QCOMPARE(QString::fromLatin1(colours.toHex(' ')), QStringLiteral("f0 00 00 66 14 72 00 00 00 00 00 00 00 00 f7"));
+    QCOMPARE(QString::fromLatin1(colours.toHex(' ')), QStringLiteral("f0 00 00 66 14 72 05 05 00 00 00 00 00 00 f7"));
     // SEL 1 and 2 lit (a row to select), SEL 3 dark.
     QCOMPARE(m_xt->lamp(quint32(128 + kSel1)), 127);
     QCOMPARE(m_xt->lamp(quint32(128 + kSel1 + 1)), 127);

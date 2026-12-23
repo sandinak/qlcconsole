@@ -310,6 +310,21 @@ void RdmSession::discover()
     m_seenThisSearch.clear();
     m_foundCount.clear();
 
+    if (m_port.wired() && m_port.plugin != nullptr)
+    {
+        /* Known not to work (an Enttec USB Pro with its DMX-only firmware):
+           say why, and don't pause the line's DMX for a search that can
+           only find nothing. */
+        const QString why = m_port.plugin->rdmProblem(m_port.universe, m_port.line);
+        if (why.isEmpty() == false)
+        {
+            m_discovering = false;
+            emit problem(why);
+            setBusy();
+            return;
+        }
+    }
+
     if (m_port.wired())
     {
         /* E1.20 7.5: everyone un-muted (a broadcast: nobody answers), then

@@ -11,5 +11,6 @@
   "iCON P1-M": {"surface": "prelabelled"},
   "Behringer X-Touch": {"surface": "prelabelled", "strips": [
     {"name": "F1 to F8", "keys": [182, 183, 184, 185, 186, 187, 188, 189], "pitchMm": 15.71, "bandMm": 5},
-    {"name": "MIDI to USER", "keys": [190, 191, 192, 193, 194, 195, 196, 197], "pitchMm": 15.71, "bandMm": 5}]}
+    {"name": "MIDI to USER", "keys": [190, 191, 192, 193, 194, 195, 196, 197], "pitchMm": 15.71, "bandMm": 5},
+    {"name": "READ to GROUP", "keys": [202, 203, 204, 205, 206, 207], "pitchMm": 15.71, "bandMm": 5}]}
 }

@@ -215,7 +215,7 @@ public:
         QString name;
         /** A Show Tree cue's own layer: the fader rides it. Invalid: a
          *  scene, a collection's member, an effect, a layer carried in
-         *  (the fader has no job: "--"). */
+         *  (the fader has no job: "NoFdr"). */
         quint32 cueId = 0xFFFFFFFF;
         quint32 layerId = 0xFFFFFFFF;
     };
@@ -409,7 +409,7 @@ public:
         Tracked,    ///< a value carried in from an earlier cue: blue, "T 0.0.3"
         Changed,    ///< ridden here, not stored yet: green, its value + "*"
         Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
-        Nothing,    ///< nothing to ride (no dimmer or colour, a function, released): off, "--" (bench 12-17: red read as an error)
+        Nothing,    ///< a layer is here but its fader has nothing to ride: magenta, and why (nothingText())
         Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
         Muted       ///< Cues: its group muted (MUTE): red, "MUTE"
     };
@@ -424,8 +424,13 @@ public:
      *  @p level the layer's level (0-255, -1: none on stage), @p fromCue
      *  the Tracked value's cue. */
     QString stripMarker(StripState s, int level, quint32 fromCue) const;
+    /** Why strip @p strip (StripState::Nothing) has nothing to ride, for its
+     *  lower line: "NoDim" (no dimmer or colour: a curtain, a function),
+     *  "NoFdr" (Build: a row that is not a cue's layer), "LetGo" (released
+     *  in this cue). Five characters: ">" goes before the selected one's. */
+    QString nothingText(quint32 universe, int strip) const;
     /** The X-Touch's backlight colour code for @p s (0 off, 1 red, 2
-     *  green, 3 yellow, 4 blue, 7 white), +0x20 (the lower line inverted)
+     *  green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white), +0x20 (the lower line inverted)
      *  when @p selected. */
     static uchar xtouchColour(StripState s, bool selected);
     /** The X-Touch backlight of colour part @p part (0-5: R G B W A UV):
