@@ -1259,9 +1259,9 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
-Open: build it in
-CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Internal since 2026-12-23 (owner): `make pi` builds and checks it with each
+release; it is not published. Open: build it in
+CI (an arm64 runner), so nobody has to start it; a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)
