@@ -345,6 +345,13 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
         if (m_shapeHandles != nullptr)
             refreshShapeHandles();
     });
+    // What is selected is drawn in full, held or not, and isn't lit up as well.
+    connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
+        if (m_itemsRebuilding)
+            return;
+        refreshHeldFade();
+        updateHover(QPoint(), false);
+    });
     // A stage feature selected on its own shows its stretch and rotate handles.
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
         if (!m_itemsRebuilding)
@@ -591,6 +598,8 @@ bool MonitorGraphicsView::viewportEvent(QEvent *event)
             return true;
         }
     }
+    if (event->type() == QEvent::Leave)
+        updateHover(QPoint(), false);
     // Over a stretch or turn handle: what a drag does, and its keys.
     if (event->type() == QEvent::ToolTip)
     {
@@ -1065,6 +1074,22 @@ void MonitorGraphicsView::hideEvent(QHideEvent *event)
 void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
 {
     QGraphicsView::drawForeground(painter, rect);
+    if (!m_hoverPath.isEmpty())
+    {
+        // Under the pointer, and yours to move: lit up in its own outline.
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        // A dark line under the white one: a light background picture shows it too.
+        QPen pen(QColor(0, 0, 0, 140), 4.0);
+        pen.setCosmetic(true);
+        painter->strokePath(m_hoverPath, pen);
+        pen.setColor(QColor(255, 255, 255, 230));
+        pen.setWidthF(2.0);
+        painter->setPen(pen);
+        painter->setBrush(QColor(255, 255, 255, 40));
+        painter->drawPath(m_hoverPath);
+        painter->restore();
+    }
     if (!m_hazardViz->hasHazards())
         return;
     const QList<quint32> hazards = m_hazardViz->hazards();
@@ -3659,6 +3684,77 @@ QGraphicsItem *MonitorGraphicsView::pickAt(const QPointF &scenePos) const
     return area(open) > area(locked) ? locked : open;
 }
 
+void MonitorGraphicsView::fadeHeld(QGraphicsItem *gi)
+{
+    // Selected, it is drawn in full: what you have picked is never faint.
+    gi->setOpacity(gi->data(ItemLock::FadedKey).toBool() && !gi->isSelected() ? ItemLock::HeldOpacity : 1.0);
+}
+
+void MonitorGraphicsView::refreshHeldFade()
+{
+    auto each = [](const auto &items) {
+        for (QGraphicsItem *gi : items)
+            fadeHeld(gi);
+    };
+    each(m_trussItems);
+    each(m_platformItems);
+    each(m_powerSourceItems);
+    each(m_networkNodeItems);
+    each(m_targetItems);
+    each(m_imageItems);
+    each(m_pipeItems);
+    each(m_standItems);
+    each(m_sceneryItems);
+    each(m_towerItems);
+}
+
+void MonitorGraphicsView::updateHover(const QPoint &viewPos, bool over)
+{
+    QGraphicsItem *top = nullptr;
+    if (over && m_doc->mode() == Doc::Design && !m_itemsRebuilding && !m_pickingOrigin
+        && m_addAnchorFid == UINT_MAX && viewport()->rect().contains(viewPos))
+        top = pickAt(mapToScene(viewPos));
+    /* What a drag would move, and every light: one that is locked or mounted
+       is still picked here to focus it. Selected things have their own look. */
+    if (top != nullptr
+        && (top->isSelected()
+            || (!(top->flags() & QGraphicsItem::ItemIsMovable) && dynamic_cast<MonitorFixtureItem *>(top) == nullptr)))
+        top = nullptr;
+    if (top == m_hoverOf)
+        return;
+    m_hoverOf = top;
+    QPainterPath path;
+    if (top != nullptr)
+    {
+        // All of a fountain, as a click takes all of it.
+        const quint32 a = assemblyOfItem(top);
+        QList<QGraphicsItem *> items;
+        if (a != 0 && a != m_enteredAssembly)
+            items = itemsUnderGroup(a);
+        if (!items.contains(top))
+            items << top;
+        foreach (QGraphicsItem *gi, items)
+        {
+            if (!gi->isVisible() || (gi != top && dynamic_cast<MonitorFixtureItem *>(gi) != nullptr))
+                continue;
+            QPainterPath one;
+            one.setFillRule(Qt::WindingFill);
+            if (auto *deck = dynamic_cast<PlatformItem *>(gi))
+            {
+                one.addPolygon(deck->outline());
+                one.closeSubpath();
+            }
+            else if (dynamic_cast<SceneryItem *>(gi) != nullptr || dynamic_cast<TargetItem *>(gi) != nullptr)
+                one = gi->shape();
+            else
+                one.addRect(itemGeometryRect(gi));
+            path = path.united(gi->mapToScene(one));
+        }
+    }
+    m_hoverPath = path;
+    viewport()->update();
+}
+
 void MonitorGraphicsView::refreshItemLayerState()
 {
     MonitorProperties *props = m_doc->monitorProperties();
@@ -3667,12 +3763,12 @@ void MonitorGraphicsView::refreshItemLayerState()
     auto repaintAll = qScopeGuard([this]() { if (m_scene) m_scene->update(); });
 
     // What holds an item still, by SOURCE:
-    //   • LAYER lock → the item can't be moved, draws red (told to the item:
+    //   • LAYER lock → the item can't be moved, draws faded (told to the item:
     //     ItemLock::LayerLockedKey) and a DRAG on it goes through to what is
     //     under it, as a rubber band does (Q178 #5). A click selects it, a
     //     double-click opens its editor (pickAt()), and Properties and the
     //     menu work on it.
-    //   • its OWN lock → can't be moved, draws red, but CAN still be selected
+    //   • its OWN lock → can't be moved, draws faded, but CAN still be selected
     //     (so it can be unlocked from its menu).
     //   • global "Edit Plot" lock → can't be moved, but CAN still be selected
     //     (so it can be inspected / rubber-banded).
@@ -3681,9 +3777,13 @@ void MonitorGraphicsView::refreshItemLayerState()
     // A light's lock, whichever of these, holds where it hangs and never how it
     // points: it can always be turned and aimed (in Operate, when not locked).
     // A Stage Group's lock is its members' own locks (setGroupLocked()).
-    auto applySelectable = [](QGraphicsItem *gi, bool open) {
+    auto applySelectable = [](QGraphicsItem *gi, bool open, bool own) {
         applyLayerLock(gi, !open);
+        gi->setData(ItemLock::FadedKey, own || !open);
+        fadeHeld(gi);
     };
+    m_hoverOf = nullptr;        // what was under the pointer may be gone or held now
+    m_hoverPath = QPainterPath();
     // Fixtures: layer drives visibility + selectability; a free one moves
     // unless the global layout, the layer or its own lock holds it.
     for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
@@ -3691,14 +3791,13 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(props->fixtureLayer(it.key()));
         const bool own = props->fixtureLocked(it.key());
         it.value()->setVisible(fixtureItemShouldBeVisible(it.key()));
-        // Drawn red exactly when it's actually non-interactive — a locked
-        // layer already makes it unselectable/click-through below; this
-        // makes that visible, the same way as every other locked object.
+        // Held: a drag goes through it. Not drawn any different: it can still
+        // be picked and focused, and a light that is on must look on.
         it.value()->setGhosted(lyr.locked || own);
         const bool editable = !m_layoutLocked && !lyr.locked && !own;
         it.value()->setMovable(editable && !fixtureHeldByMount(it.key()), editable,
                                editable || m_doc->mode() == Doc::Design);
-        applySelectable(it.value(), !lyr.locked);
+        applyLayerLock(it.value(), lyr.locked);        // never faded
     }
 
     // Trusses: global + per-truss + group + layer lock all freeze dragging; only
@@ -3709,7 +3808,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(t ? t->layerId() : 0);
         ti->setVisible(lyr.visible);
         ti->setMovable(!m_layoutLocked && !(t && t->locked()) && !lyr.locked);
-        applySelectable(ti, !lyr.locked);
+        applySelectable(ti, !lyr.locked, t && t->locked());
     }
 
     // Platforms.
@@ -3719,7 +3818,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(p ? p->layerId() : 0);
         pi->setVisible(lyr.visible);
         pi->setMovable(!m_layoutLocked && !(p && p->locked()) && !lyr.locked);
-        applySelectable(pi, !lyr.locked);
+        applySelectable(pi, !lyr.locked, p && p->locked());
     }
 
     // Power sources (model lives in PowerDistribution, indexed positionally).
@@ -3733,7 +3832,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(src.layerId);
         ps->setVisible(lyr.visible && !m_stageOnly);
         ps->setMovable(!m_layoutLocked && !src.locked && !lyr.locked);
-        applySelectable(ps, !lyr.locked);
+        applySelectable(ps, !lyr.locked, src.locked);
     }
 
     // Network nodes (model lives in NetworkTopology, indexed positionally).
@@ -3747,7 +3846,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(node.layerId);
         nn->setVisible(lyr.visible && !m_stageOnly);
         nn->setMovable(!m_layoutLocked && !node.locked && !lyr.locked);
-        applySelectable(nn, !lyr.locked);
+        applySelectable(nn, !lyr.locked, node.locked);
         // Receivers and their links live on the same layer as their transmitter.
         for (int r = 0; r < m_networkReceiverItems.size(); r++)
         {
@@ -3774,7 +3873,7 @@ void MonitorGraphicsView::refreshItemLayerState()
            the equivalent line for trusses above has always honoured it. */
         ti->setMovable(m_doc->mode() == Doc::Design && targetsFreeOfPlotLock()
                        && !(t && t->locked()) && !lyr.locked);
-        applySelectable(ti, !lyr.locked);
+        applySelectable(ti, !lyr.locked, t && t->locked());
     }
 
     // Placeable images.
@@ -3784,7 +3883,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(img.layerId);
         it.value()->setVisible(lyr.visible);
         it.value()->setMovable(!m_layoutLocked && !img.locked && !lyr.locked);
-        applySelectable(it.value(), !lyr.locked);
+        applySelectable(it.value(), !lyr.locked, img.locked);
     }
 
     // Pipes (booms/electrics), Stands and Towers — same rule as platforms.
@@ -3794,7 +3893,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(p ? p->layerId() : 0);
         bi->setVisible(lyr.visible);
         bi->setMovable(!m_layoutLocked && !(p && p->locked()) && !lyr.locked);
-        applySelectable(bi, !lyr.locked);
+        applySelectable(bi, !lyr.locked, p && p->locked());
     }
     foreach (StandItem *si, m_standItems)
     {
@@ -3802,7 +3901,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(s ? s->layerId() : 0);
         si->setVisible(lyr.visible);
         si->setMovable(!m_layoutLocked && !(s && s->locked()) && !lyr.locked);
-        applySelectable(si, !lyr.locked);
+        applySelectable(si, !lyr.locked, s && s->locked());
     }
     foreach (SceneryItem *sc, m_sceneryItems)
     {
@@ -3811,7 +3910,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         sc->setVisible(lyr.visible);
         sc->setMovable(!m_layoutLocked && !(s && s->locked()) && !lyr.locked);
         sc->showLabel(lyr.labels);
-        applySelectable(sc, !lyr.locked);
+        applySelectable(sc, !lyr.locked, s && s->locked());
     }
     foreach (TowerItem *twi, m_towerItems)
     {
@@ -3819,7 +3918,7 @@ void MonitorGraphicsView::refreshItemLayerState()
         const MonitorProperties::MonitorLayer lyr = props->layer(tw ? tw->layerId() : 0);
         twi->setVisible(lyr.visible);
         twi->setMovable(!m_layoutLocked && !(tw && tw->locked()) && !lyr.locked);
-        applySelectable(twi, !lyr.locked);
+        applySelectable(twi, !lyr.locked, tw && tw->locked());
     }
 
     // Elevation (Front/Side) views are read-only — EXCEPT bars we allow to be
@@ -9888,6 +9987,7 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 
 void MonitorGraphicsView::mouseMoveEvent(QMouseEvent *event)
 {
+    updateHover(event->pos(), event->buttons() == Qt::NoButton);
     if (m_shapeDragHandle != StageShape::NoHandle && (event->buttons() & Qt::LeftButton))
     {
         // A stretch or rotate handle, dragged: past the drag distance, it shows what it makes.

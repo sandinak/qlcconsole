@@ -160,19 +160,15 @@ void TrussItem::paint(QPainter *painter,
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     const bool selected = option->state & QStyle::State_Selected;
-    const bool locked   = ItemLock::drawnLocked(this, m_truss->locked());
 
     // Silver palette — nearly transparent fill so the background shows through,
     // with solid chord and web lines for structural clarity.
-    const QColor chordFill = locked ? QColor(200, 60, 60, 70)   // red tint when locked
-                                    : QColor(210, 213, 220, 50); // light silver normally
-    const QColor chordLine = locked ? QColor(200, 80, 80)
-                                    : QColor(160, 163, 172);
+    const QColor chordFill(210, 213, 220, 50);    // light silver
+    const QColor chordLine(160, 163, 172);
     const QColor diagLine (140, 143, 152);        // medium silver diagonals
     const QColor selColor (255, 180,   0);        // amber when selected
-    const QColor lockColor(200,  60,  60);        // red tint when locked
 
-    QPen outerPen(selected ? selColor : (locked ? lockColor : chordLine),
+    QPen outerPen(selected ? selColor : chordLine,
                   selected ? 2.0 : 1.5);
     QPen innerPen(diagLine, 1.0);
     innerPen.setStyle(Qt::SolidLine);

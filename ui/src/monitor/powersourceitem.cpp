@@ -63,8 +63,7 @@ void PowerSourceItem::paint(QPainter *painter,
     const bool selected = option->state & QStyle::State_Selected;
 
     QColor fill(247, 181, 41);       // distro amber
-    QColor border = ItemLock::drawnLocked(this, m_locked) ? QColor(200, 60, 60)   // red border when locked
-                             : fill.darker(160);
+    QColor border = fill.darker(160);
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setPen(QPen(border, selected ? 2.0 : 1.5));
     painter->setBrush(QBrush(fill));

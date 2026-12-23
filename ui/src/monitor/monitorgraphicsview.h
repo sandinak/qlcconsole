@@ -32,6 +32,7 @@
 #include <QDropEvent>
 #include <functional>
 #include <QHash>
+#include <QPainterPath>
 #include <QList>
 #include <QSet>
 #include <QVector3D>
@@ -244,7 +245,7 @@ public:
     void setTargetsAdjustableWhenLocked(bool on);
     bool targetsAdjustableWhenLocked() const { return m_targetsAdjustableWhenLocked; }
 
-    /** Hold @p gi for its layer's lock: drawn red, click-through on the plot
+    /** Hold @p gi for its layer's lock: drawn faded, click-through on the plot
      *  (no mouse buttons) but still selectable, so the Layers tree reaches it. */
     static void applyLayerLock(QGraphicsItem *gi, bool layerLocked);
 
@@ -1389,6 +1390,17 @@ private:
 
     /** The built assembly @p gi is part of (MonitorGroup::assembly); 0 if none. */
     quint32 assemblyOfItem(QGraphicsItem *gi) const;
+    /** Draw @p gi faded while a lock holds it (ItemLock::FadedKey), unless it
+     *  is selected. */
+    static void fadeHeld(QGraphicsItem *gi);
+    /** The same for everything a lock can hold: the selection changed. */
+    void refreshHeldFade();
+    /** Light up what a drag at @p viewPos would move, or the light there;
+     *  nothing when @p over is false. */
+    void updateHover(const QPoint &viewPos, bool over);
+    /** What updateHover() lit up: compared, never followed (it may be gone). */
+    const QGraphicsItem *m_hoverOf = nullptr;
+    QPainterPath m_hoverPath;               ///< its outline, scene coordinates
     /** The assembly a double-click went into: a click on its parts picks
      *  one part until Escape or a click outside it. 0: none. */
     quint32 m_enteredAssembly = 0;

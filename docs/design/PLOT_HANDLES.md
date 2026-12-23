@@ -109,6 +109,10 @@ whether it is the thing's own, its Stage Group's, its layer's or the plot's:
   buttons: bright for a thing's own lock, muted for its layer's, never after
   the name (`MonitorLayersPanel::annotateHolds()`). Dimming the rows instead
   was tried and turned down: it didn't read as locked.
+- **On the plot, held is faded, not coloured** (`ItemLock::HeldOpacity`):
+  things have colours of their own, and a red outline on a red fountain said
+  nothing. No icons there either. Lights never fade. What a drag would move,
+  and any light, lights up under the pointer (`updateHover()`).
 - The patch lock (connections and fixtures) and Operate are other
   protections; Edit Anyway is not a way round them.
 
@@ -116,9 +120,9 @@ New code asks `Monitor::editHolds()` / `ItemLock` for what holds a thing,
 and `EditHold` greys a dialog's fields. A new selection tool that moves
 things leaves out `MonitorGraphicsView::selectedHeldItems()`.
 
-**A selected but locked object** **(new)** shows its outline dashed in the
-lock red, no squares and no knob, and one line under it saying what holds
-it and where to lift it: "Layer locked — unlock it in Plot layers", "Plot
+**A selected but locked object** **(new)** shows its outline dashed, no
+squares and no knob, and one line under it saying what holds it and where to
+lift it: "Layer locked — unlock it in Plot layers", "Plot
 locked — Edit Plot to change it". So a click on a locked wall answers "why
 can't I drag this?" without a dialog.
 

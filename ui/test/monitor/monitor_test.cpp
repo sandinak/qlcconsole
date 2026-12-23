@@ -114,7 +114,7 @@
 #include "effectscript.h"
 #include "monitorlayerspanel.h"
 #include "app.h"
-#include "itemlock.h"
+#include "powersourceitem.h"
 #include "monitorinventorypanel.h"
 #include "networktopologydialog.h"
 #include "networkreportdialog.h"
@@ -23212,6 +23212,102 @@ void Monitor_Test::aDecksCountBubbleMovesWithIt()
     delete doc;
 }
 
+/* "showing what's selectable is valuable in the plot": under the pointer, what
+   a drag would move lights up, and any light (a locked one is still focused).
+   A held thing doesn't, nor a selected one; a fountain lights up whole. */
+void Monitor_Test::whatCanBeMovedLightsUpUnderThePointer()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 fixed = props->addLayer("Fixed");
+    auto deckAt = [&](float x, quint32 layer) {
+        StagePlatform *p = props->addPlatform();
+        p->setOriginX(x); p->setOriginY(2.0f);
+        p->setWidth(2.0f); p->setDepth(2.0f); p->setHeight(0.5f);
+        p->setLayerId(layer);
+        return p;
+    };
+    StagePlatform *open = deckAt(1.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *held = deckAt(5.0f, fixed);
+    StagePlatform *left = deckAt(9.0f, MonitorProperties::defaultLayerId);
+    StagePlatform *right = deckAt(11.0f, MonitorProperties::defaultLayerId);
+    props->createGroup(71, "Fountain", MonitorProperties::defaultLayerId);
+    props->setGroupAssembly(71, true);
+    left->setGroupId(71);
+    right->setGroupId(71);
+    Fixture *spot = new Fixture(doc);
+    spot->setChannels(1);
+    QVERIFY(doc->addFixture(spot));
+    props->setFixtureLayer(spot->id(), fixed);
+    props->setLayerLocked(fixed, true);
+
+    MonitorGraphicsView view(doc);
+    view.resize(900, 700);
+    view.setGridMetrics(1000.0);
+    view.setGridSize(QSize(14, 10));
+    view.show();
+    QTest::qWait(50);
+    view.updatePlatforms();
+    view.addFixture(spot->id(), QPointF(5000.0, 7000.0));
+    view.refreshItemLayerState();
+    auto over = [&](QGraphicsItem *gi, Qt::MouseButtons buttons = Qt::NoButton) {
+        const QPoint at = view.mapFromScene(gi->mapToScene(gi->boundingRect().center()));
+        QMouseEvent move(QEvent::MouseMove, QPointF(at), QPointF(view.viewport()->mapToGlobal(at)),
+                         Qt::NoButton, buttons, Qt::NoModifier);
+        view.mouseMoveEvent(&move);
+        return view.m_hoverPath.boundingRect();
+    };
+    auto item = [&](StagePlatform *p) { return view.m_platformItems.value(p->id()); };
+    auto spans = [](const QRectF &lit, const QRectF &want) {
+        return qAbs(lit.left() - want.left()) < 3.0 && qAbs(lit.right() - want.right()) < 3.0
+               && qAbs(lit.top() - want.top()) < 3.0 && qAbs(lit.bottom() - want.bottom()) < 3.0;
+    };
+
+    QVERIFY(spans(over(item(open)), item(open)->sceneBoundingRect()));
+    // Painted, too: the same plot is brighter there than with nothing lit.
+    const QRect box = view.mapFromScene(item(open)->sceneBoundingRect()).boundingRect();
+    auto light = [&]() {
+        const QImage img = view.viewport()->grab(box).toImage();
+        double sum = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                sum += qGray(img.pixel(x, y));
+        return sum / qMax(1, img.width() * img.height());
+    };
+    const double lit = light();
+    QEvent leave(QEvent::Leave);
+    view.viewportEvent(&leave);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY2(lit > light() + 5.0, qPrintable(QString("%1 lit, %2 not").arg(lit).arg(light())));
+
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        over(item(left));
+        view.viewport()->grab().save(shots + "/plot-hover.png");
+    }
+
+    // Held by its layer: nothing. A light on that layer: yes, it can be focused.
+    QVERIFY(over(item(held)).isEmpty());
+    QVERIFY(!over(view.m_fixtures.value(spot->id())).isEmpty());
+    // A fountain: all of it. While a button is down, or selected: nothing.
+    QVERIFY(spans(over(item(left)), item(left)->sceneBoundingRect() | item(right)->sceneBoundingRect()));
+    QVERIFY(over(item(open), Qt::LeftButton).isEmpty());
+    item(open)->setSelected(true);
+    QVERIFY(over(item(open)).isEmpty());
+    view.m_scene->clearSelection();
+
+    // Locked while lit up: it goes out at once. The plot locked: nothing moves.
+    QVERIFY(!over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), true);
+    QVERIFY(view.m_hoverPath.isEmpty());
+    QVERIFY(over(item(open)).isEmpty());
+    view.setItemLocked("platform", open->id(), false);
+    view.setLayoutLocked(true);
+    QVERIFY(over(item(open)).isEmpty());
+}
+
 static int lockRedPixels(QGraphicsScene *scene, const QRectF &area)
 {
     QImage img(area.size().toSize() + QSize(4, 4), QImage::Format_ARGB32);
@@ -23271,6 +23367,7 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         MonitorFixtureItem *fi = view.m_fixtures.value(spot->id());
         QVERIFY(fi != nullptr);
         const int redBefore = lockRedPixels(view.m_scene, fi->sceneBoundingRect());
+        auto faded = [](const QGraphicsItem *gi) { return gi->opacity() < 0.99; };
 
         // The menu offers both locks: the stand's own, and its LAYER's by name.
         QMenu menu;
@@ -23279,8 +23376,9 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
                  qPrintable(menuPaths(&menu).join(" | ")));
         QVERIFY2(menuPaths(&menu).contains("Lock Position"), qPrintable(menuPaths(&menu).join(" | ")));
 
-        // Its own lock: the stand alone, still selectable, drawn red.
+        // Its own lock: the stand alone, still selectable, drawn faded.
         const int standRedBefore = lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect());
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
         view.setItemLocked("stand", stand->id(), true);
         QVERIFY(stand->locked());
         QVERIFY(!props->layer(rig).locked);
@@ -23290,7 +23388,14 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(view.m_standItems.value(stand->id())->flags() & QGraphicsItem::ItemIsSelectable);
         QVERIFY(view.m_trussItems.value(t->id())->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) > standRedBefore + 4);
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
+        // In its own colour, no red round it; in full while it is selected.
+        QVERIFY(lockRedPixels(view.m_scene, view.m_standItems.value(stand->id())->sceneBoundingRect()) <= standRedBefore + 4);
+        view.m_standItems.value(stand->id())->setSelected(true);
+        QVERIFY(!faded(view.m_standItems.value(stand->id())));
+        view.m_scene->clearSelection();
+        QVERIFY(faded(view.m_standItems.value(stand->id())));
         QMenu ownMenu;
         view.buildItemMenu(&ownMenu, "stand", stand->id(), MonitorGraphicsView::MenuPlace());
         QVERIFY(menuPaths(&ownMenu).contains("Unlock Position"));
@@ -23315,10 +23420,12 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!(fi->flags() & QGraphicsItem::ItemIsMovable));
         QVERIFY(fi->isGhosted());
 
-        // Drawn red: the fixture (which used to go faint instead) and the truss.
-        QVERIFY2(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) > redBefore + 4,
-                 "a fixture on a locked layer isn't outlined red");
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) > 4);
+        // The truss and the distro fade; never the light, which can still be focused.
+        QVERIFY(faded(view.m_trussItems.value(t->id())));
+        QVERIFY(faded(view.m_powerSourceItems.first()));
+        QVERIFY(!faded(view.m_standItems.value(other->id())));
+        QVERIFY(!faded(fi));
+        QVERIFY(lockRedPixels(view.m_scene, fi->sceneBoundingRect()) <= redBefore + 4);
 
         QMenu menu2;
         view.buildItemMenu(&menu2, "truss", t->id(), MonitorGraphicsView::MenuPlace());
@@ -23344,7 +23451,7 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!view.itemLocked("truss", t->id()));
         QVERIFY(!fi->isGhosted());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
-        QVERIFY(lockRedPixels(view.m_scene, view.m_trussItems.value(t->id())->sceneBoundingRect()) <= 4);
+        QVERIFY(!faded(view.m_trussItems.value(t->id())));
 
         // The power source's own toggle is its own lock.
         view.slotPowerSourceLockToggled(0);
@@ -33856,7 +33963,8 @@ void Monitor_Test::aLineTargetHasNoRingOffItsCurve()
     QCoreApplication::processEvents();
     QCOMPARE(ringPixels(17.0), 0);
     QCOMPARE(ringPixels(20.0), 0);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red");
+    QVERIFY(ti->data(ItemLock::FadedKey).toBool());
+    QCOMPARE(ti->opacity(), 1.0);       // in full while it is selected
     view.setItemLocked("target", line->id(), false);
     ti->setSelected(false);
 
@@ -33955,10 +34063,10 @@ void Monitor_Test::aLineTargetKeepsItsColourLocksAndSnaps()
     QVERIFY2(amber > 200, qPrintable(QString("%1 amber pixels").arg(amber)));
     QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "an unlocked line drew red");
 
-    // Locked: still its colour, a red ring, and the handles hold.
+    // Locked: still its colour, fainter, no red, and the handles hold.
     view.setItemLocked("target", line->id(), true);
-    QVERIFY(amberPixels(ti) > amber / 2);
-    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) > 20, "a locked line shows no red ring");
+    QVERIFY(qAbs(view.m_targetItems.value(line->id())->opacity() - ItemLock::HeldOpacity) < 0.01);
+    QVERIFY2(lockRedPixels(view.m_scene, ti->sceneBoundingRect()) < 10, "a locked line drew red");
     const QVector<QVector3D> held = line->linePoints();
     drag(vpOf(7.0f, 3.0f), vpOf(8.0f, 4.0f));
     QCOMPARE(line->linePoints(), held);

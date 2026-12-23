@@ -672,6 +672,7 @@ private slots:
      *  (everything on it, unselectable); the menu offers both, a power
      *  source's toggle is its own, and every locked thing -- fixtures on a
      *  locked layer included -- draws red and won't drag. */
+    void whatCanBeMovedLightsUpUnderThePointer();
     void anObjectAndItsLayerEachHaveALock();
     void aStagedFixturesTestDialogOffersNoDmxActions();
     /** UX-70: Identify and Reset are held, then put back */

@@ -1826,9 +1826,12 @@ plot is locked.
 
 Unlocking a layer unlocks everything on it, the objects locked on their own
 too, and says how many. One **Undo** locks them again. A closed padlock is
-locked, an open one isn't. **Locked draws red**, always: every locked object, and
-every fixture on a locked layer, gets a red outline (a target keeps its
-own colour and gets a red ring).
+locked, an open one isn't. **On the plot, what is locked
+fades back**, in its own colour: every deck, truss, wall, target and other
+thing its own lock or its layer's holds. Selected, it is drawn in full. A
+light never fades, locked or not: it can still be picked and focused, and one
+that is on looks on. **What you can move lights up under the pointer**, with a
+white outline; a fountain lights up whole.
 
 A new object never lands on a locked layer, where it could not even be
 picked. When the active layer is locked, placing one **asks where it

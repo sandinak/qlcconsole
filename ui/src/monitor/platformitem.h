@@ -70,6 +70,8 @@ public:
      *  without the padding, halos and labels boundingRect() adds for painting.
      *  The rulers band this (MonitorGraphicsView::itemGeometryRect()). */
     QRectF geometryRect() const { return QRectF(0, 0, m_pxW, m_pxD); }
+    /** The same with a round front followed (plan), in item coordinates. */
+    QPolygonF outline() const;
     void   paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                  QWidget *widget) override;
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
