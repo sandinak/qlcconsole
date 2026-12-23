@@ -5299,7 +5299,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);
