@@ -9,6 +9,7 @@
     effect.name         = "Wave";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "wavelength";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.description  = "Traveling sine wave across the fixture array";
     effect.author       = "QLC+";
     effect.fixtureTypes = ["moving"];

@@ -17,6 +17,7 @@
     effect.fixtureTypes = ["matrix", "rgb", "dimmer"];
     // The host's spread: each head's phase is its place in the clouds.
     effect.hostSpread  = "";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.notes = "A smooth field of noise drifts across the pixels and is coloured from a palette: the look's colours (blended), a rainbow, fire or ocean. Scale: the size of the clouds (bigger = broader shapes); Speed: how fast they change (per beat on a speed master); Drift: how fast they slide across; Contrast: soft and even, or punchy with dark gaps; Glints: white glints where the field peaks (the accent). Spread (the look's Spread row), when on, places each head in the clouds by its phase instead of its pixel.";
 
     effect.parameters = [

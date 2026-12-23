@@ -17,6 +17,7 @@
     effect.fixtureTypes = ["matrix", "rgb", "dimmer"];
     // The host's spread: each box's place in the chase comes from its phase.
     effect.hostSpread  = "order";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.notes = "Each box (each fixture: a box, a bar, a par) lights as a whole, in turn, left to right as they hang. Order: left to right, right to left, bounce, out from the middle, in to the middle, odd then even, or random. Lit: how many are on at once. Timing: a step on the beat (Division: how often) or free at Speed steps a second. Fade: how long a box takes to go out after its turn. Colours: the look's colours, one a step. Flash: a white hit as a box comes on (the accent). With one box, its five vertical slices take the turns. With the look's Spread on, the spread decides the order instead.";
 
     effect.parameters = [

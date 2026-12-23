@@ -126,6 +126,7 @@ bool EffectScript::load(const QString &path)
     m_wantsCueTime = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
+    m_spreadLeads = SpreadLayer::LargestPhase;
     m_inputs.clear();
     m_palettes.clear();
     m_targets.clear();
@@ -255,6 +256,10 @@ bool EffectScript::parseMeta()
         const QJSValue hs = m_script.property("hostSpread");
         m_takesHostSpread = !hs.isUndefined() && !hs.isNull();
         m_hostSpreadParam = m_takesHostSpread ? hs.toString() : QString();
+        const QString leads = jsText(m_script.property("spreadLeads")).toLower();
+        m_spreadLeads = leads == QLatin1String("first") ? SpreadLayer::SmallestPhase
+                      : leads == QLatin1String("none")  ? SpreadLayer::NoLead
+                                                        : SpreadLayer::LargestPhase;
     }
     m_onFinish = jsText(m_script.property("onFinish")).toLower();
     if (m_onFinish.isEmpty())

@@ -41,6 +41,12 @@
  * order is split into mirrored WINGS; and runs in a DIRECTION (forwards,
  * backwards, from the centre out, from the ends in). Then a fraction 0..1
  * along it, times the AMOUNT in cycles, is the head's phase.
+ *
+ * Which head goes FIRST depends on the script. Most add the phase to their
+ * time, so the head with the largest phase is ahead and the wave runs
+ * against the stored direction; a few take it off, and run with it. A show
+ * keeps the direction as it always was stored (so it plays the same in
+ * every version), and turned() is the name for what a person sees.
  */
 class SpreadLayer
 {
@@ -83,6 +89,20 @@ public:
      *  "__spreadBlocks"). Absent: off. */
     static Settings fromParams(const QMap<QString, double> &params);
     static QString paramName(const char *what) { return QStringLiteral("__spread") + QLatin1String(what); }
+
+    /** Which head of a spread a script plays first (EffectScript::spreadLeads()). */
+    enum Leads { LargestPhase = 0,  //!< it adds the phase to its time: most scripts
+                 SmallestPhase,     //!< it takes the phase off its time: Wave, Sweep, Spotlight Chase
+                 NoLead             //!< the phase is a place, not a moment: Fan, Stage Shape
+               };
+
+    /** The stored direction @p d of a spread, as the way its wave is seen to
+     *  run -- and back: turning twice gives @p d again. Forward is the way
+     *  the axis is named: the first head to the last, across the columns,
+     *  down the rows, stage left to right, front to back, from the top down,
+     *  out from the target, round it from downstage towards stage right. With
+     *  wings it is the first part's way, and every other part mirrors it. */
+    static Direction turned(Direction d, Axis axis, int wings, Leads leads);
 
     /** Each point's phase, in cycles (0 .. amount), in the points' order.
      *  @p centre is the target for FromTarget / AroundTarget; without one,

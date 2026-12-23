@@ -105,7 +105,11 @@ The host works out each head's **phase** so scripts don't each do it.
     (0 = all together, 1 = one full wave across them).
   - **Axis** — list order, head-layout grid (columns or rows), or stage
     position (left→right, front→back, height).
-  - **Direction** — forward, reverse, centre-out, out-to-centre.
+  - **Direction** — forward, reverse, centre-out, out-to-centre. Stored as
+    the way the phases are dealt, which is not the way most waves run (a
+    script that adds the phase plays the largest first): the look editor
+    shows and takes the seen direction through `SpreadLayer::turned()`
+    (2026-12-23), so a stored value never changes meaning.
   - **Wings** — 1 (none), 2, 3, 4…: the selection split into mirrored parts.
   - **Blocks** — every N neighbouring heads share a phase.
 - Exposed per head as `fixture.phase` (0..1) — additive to the API

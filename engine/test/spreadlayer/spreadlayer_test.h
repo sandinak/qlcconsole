@@ -37,6 +37,12 @@ private slots:
     void outFromAndAroundATarget();
     void thePreviewSeesWhatTheEffectGets();
     void everyScriptThatTakesItUsesIt();
+    /** The Direction names are the way the wave is seen to run (they read
+     *  backwards on most effects): turned() on every axis, and every shipped
+     *  script played and watched. */
+    void turnedNamesTheWayItRuns();
+    void everyWaveRunsTheWayItsNameSays_data();
+    void everyWaveRunsTheWayItsNameSays();
     void theHostSpreadReachesTheScript();
     /** A wave run Once or N times with the host's spread: the spread is
      *  each head's start delay, so every head plays whole cycles floor to

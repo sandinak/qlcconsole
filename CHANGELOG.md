@@ -16,6 +16,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 
 ### Fixed
+- **An effect's Spread row names the way its wave really runs** (2026-12-23): on most effects Direction read backwards, so a Breathe set to Centre out ran from the ends to the middle. Every wave in a saved show keeps moving as it did, here and in 0.6.1, and now shows its true name (an old Reverse may read Forward); a new spread starts Forward. `SpreadLayer_Test::everyWaveRunsTheWayItsNameSays` plays every shipped effect and watches it.
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 
 ## [0.6.1] - 2026-12-23
