@@ -195,7 +195,7 @@ Extension, effect fades: the course test (`lessonTwoFourEffectFade`) types the t
 ## How this lesson was checked
 
 Every step of the handout is run by the course test (`ui/test/courseshow`,
-`levelTwoWithTheMouse`, `lessonTwoFourExtension`, `lessonTwoFourStageChase`) on the real app,
+`levelTwoWithTheMouse`, `lessonTwoFourExtension`, `lessonTwoFourStageChase`, `lessonTwoFourEarlyGo`) on the real app,
 offscreen, with the effect scripts the app ships with: the drops and
 their hints, **+ Palette → Effect** with the song folder selected (the
 designer opens, and **Save in This Show…** files the palette there), the

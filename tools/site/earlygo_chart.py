@@ -50,7 +50,7 @@ for ax, name, says in ((axes[0], "Finish the wave", "the first wave runs out whi
     ax.text(1, 1.07, says, transform=ax.transAxes, color=SOFT, ha="right")
     ax.axvline(GO / 1000, color="white", lw=1.6, ls=(0, (4, 2)))
     ax.text(GO / 1000 + .02, len(lights) - .8, "GO", color="white", fontweight="bold", va="top")
-    ax.text(.42, 1.3, "first wave", color="white", ha="right")
+    ax.text(.03, len(lights) - .8, "first wave", color="white", va="top")
     ax.text(2.02, 1.3, "second wave", color="white")
     ax.set_yticks([1.5, len(lights) - 1.5], ["center", "ends"])
     ax.tick_params(length=0)
