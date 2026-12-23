@@ -58,7 +58,8 @@ public:
     virtual ~SimpleDeskEngine();
 
     /** The emergency stop that started session @p session: let go of every
-     *  channel it holds (Show only or not) that was not moved since */
+     *  channel it holds (Show only or not) that was not moved since, and
+     *  its playbacks stopped. Pan, tilt and machinery stay where they are. */
     void releaseForStop(quint32 session);
 
     /** Start from scratch; clear everything */
@@ -125,6 +126,9 @@ private:
     void dropHazardLevels();
     /** Whether @p channel moves a curtain or other machinery */
     bool movesMachinery(uint channel) const;
+    /** Let go of @p channel; @p stays: left at the desk's value until
+     *  something else drives it, else back to its default */
+    void letGo(uint channel, bool stays);
     /** A map of channel absolute addresses and their values.
       * Note that only channels overridden by Simple Desk are here */
     QMap <uint,uchar> m_values;

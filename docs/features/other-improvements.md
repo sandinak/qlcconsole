@@ -64,16 +64,18 @@ the plot, the Rig Overview and the Lighting Studio.
 
 From the top, what wins a channel:
 
-1. **Safety**: a [hazard](fixture-manager.md#hazards-and-arming) fires only
+1. **STOP ALL**: one press lets go of everything the Simple Desk holds and
+   stops its playbacks. Heads and curtains stay where they are.
+2. **Safety**: a [hazard](fixture-manager.md#hazards-and-arming) fires only
    from its cue, and a [Show-only](fixture-manager.md#output-rules) fixture
    is held in Design.
-2. **Simple Desk**.
-3. **Park**.
-4. Quick Focus, Refine, Flash and Highlight.
-5. The show: cues, hits, effects, sliders and previews.
+3. **Simple Desk**.
+4. **Park**.
+5. Quick Focus, Refine, Flash and Highlight.
+6. The show: cues, hits, effects, sliders and previews.
 
-The **Grand Master**, **Blackout**, **Blind** and **STOP ALL** still work on
-what the Simple Desk holds: they are there to take the rig down.
+The **Grand Master**, **Blackout** and **Blind** still work on what the
+Simple Desk holds: they are there to take the rig down.
 
 **What it holds** is always in the footer: **Simple Desk holds 3**. Click it
 for the list, each with its address, fixture and level. **Let Go of All**

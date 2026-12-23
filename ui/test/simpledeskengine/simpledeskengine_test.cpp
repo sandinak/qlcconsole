@@ -51,6 +51,7 @@
 #include "fadechannel.h"
 #include "mastertimer.h"
 #include "programmercontroller.h"
+#include "showcontrol.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturedef.h"
 #include "simpledeskengine_test.h"
@@ -441,6 +442,63 @@ void SimpleDeskEngine_Test::aCurtainStaysWhereTheDeskLeftIt()
     eng.releaseAll();
     writeDesk(m_doc, &eng);
     QCOMPARE(outAt(m_doc, 100), 30);
+}
+
+void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
+{
+    QLCFixtureDefCache *cache = m_doc->fixtureDefCache();
+    QVERIFY(cache->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
+    QLCFixtureDef *def = cache->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+    curtain->setUniverse(0);
+    curtain->setAddress(100);
+    QVERIFY(m_doc->addFixture(curtain));
+    QLCFixtureDef *spot = cache->fixtureDef("Martin", "MAC250+");
+    QVERIFY(spot != nullptr && !spot->modes().isEmpty());
+    Fixture *head = new Fixture(m_doc);
+    head->setFixtureDefinition(spot, spot->modes().first());
+    head->setUniverse(0);
+    head->setAddress(200);
+    QVERIFY(m_doc->addFixture(head));
+    const quint32 pan = head->channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    QVERIFY(pan != QLCChannel::invalid());
+    const int panAt = 200 + int(pan);
+    QVERIFY(addPlain(m_doc, "Front", 10) != nullptr && addPlain(m_doc, "Side", 20) != nullptr);
+
+    SimpleDeskEngine eng(m_doc);
+    QSignalSpy held(&eng, &SimpleDeskEngine::heldChannelsChanged);
+    eng.setValue(10, 200);
+    eng.setValue(100, 90);
+    eng.setValue(uint(panAt), 33);
+    Cue cue("Playback");
+    cue.setValue(20, 150);
+    eng.cueStack(0)->appendCue(cue);
+    eng.cueStack(0)->nextCue();
+    QVERIFY(eng.cueStack(0)->isRunning());
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 10), 200);
+    QCOMPARE(outAt(m_doc, 100), 90);
+    QCOMPARE(outAt(m_doc, panAt), 33);
+    QCOMPARE(outAt(m_doc, 20), 150);
+
+    held.clear();
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QVERIFY(held.count() > 0);                      // the faders and the footer hear of it
+    QVERIFY(eng.heldChannels().isEmpty());
+    QVERIFY(m_doc->outputRuleKeeper()->deskLevels().isEmpty());
+    QVERIFY(!eng.cueStack(0)->isRunning());
+    for (int i = 0; i < 3; ++i)
+        writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 10), 0);
+    QCOMPARE(outAt(m_doc, 20), 0);
+    QCOMPARE(outAt(m_doc, 100), 90);
+    QCOMPARE(outAt(m_doc, panAt), 33);
+    // A hand after the stop: the desk's again.
+    QVERIFY(eng.setValue(10, 120));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 10), 120);
 }
 
 void SimpleDeskEngine_Test::whatIsHeldIsNamedAndLetGoOf()

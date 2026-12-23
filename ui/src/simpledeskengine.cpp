@@ -49,9 +49,10 @@ SimpleDeskEngine::SimpleDeskEngine(Doc* doc)
     qDebug() << Q_FUNC_INFO;
     Q_ASSERT(doc != NULL);
     doc->masterTimer()->registerDMXSource(this);
-    /* The emergency stop (ALL OFF, Stop All): what the Simple Desk had up,
-       on any channel but pan and tilt, and not moved since, is let go of -- a level held
-       with nothing running is what Stop All is for (E7: told later if the
+    /* The emergency stop (STOP ALL) is over the Simple Desk (owner,
+       2026-12-23): everything it had up and not moved since is let go of,
+       its playbacks stopped -- a level held with nothing running is what
+       STOP ALL is for (E7: told later if the
        stop came from another thread, so a channel pushed again in the
        meantime keeps its new value). */
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
@@ -86,23 +87,23 @@ SimpleDeskEngine::SimpleDeskEngine(Doc* doc)
 void SimpleDeskEngine::releaseForStop(quint32 session)
 {
     QList<uint> drop;
+    QList<CueStack*> running;
     {
         QMutexLocker locker(&m_mutex);
         for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
-        {
-            if (m_channelEpochs.value(it.key()) >= session)
-                continue;           // pushed after the stop: the hand's
-            /* Pan and tilt stay where the desk has them, as Stop ALL leaves
-               every head (FixtureRest): let go of, the channel would fall
-               to its definition's default -- usually 0 -- and the head
-               would swing across the stage. */
-            if (FixtureRest::holdsPositionAt(m_doc, it.key()))
-                continue;
-            drop << it.key();
-        }
+            if (m_channelEpochs.value(it.key()) < session)      // else pushed after the stop: the hand's
+                drop << it.key();
+        for (CueStack *cs : std::as_const(m_cueStacks))
+            if (cs->isRunning())
+                running << cs;
     }
+    for (CueStack *cs : std::as_const(running))
+        cs->stop();
+    /* Pan, tilt and machinery stay where the desk had them, as STOP ALL
+       leaves every one (FixtureRest): reset, the channel would fall to its
+       definition's default and the head swing across the stage. */
     for (uint ch : std::as_const(drop))
-        resetChannel(ch);
+        letGo(ch, FixtureRest::holdsPositionAt(m_doc, ch) || movesMachinery(ch));
 }
 
 SimpleDeskEngine::~SimpleDeskEngine()
@@ -294,13 +295,17 @@ void SimpleDeskEngine::releaseAll()
 
 void SimpleDeskEngine::resetChannel(uint channel)
 {
-    const bool machine = movesMachinery(channel);
+    letGo(channel, movesMachinery(channel));
+}
+
+void SimpleDeskEngine::letGo(uint channel, bool stays)
+{
     QMutexLocker locker(&m_mutex);
     if (m_values.contains(channel))
         m_values.remove(channel);
 
     // add command to queue. Will be taken care of at the next writeDMX call
-    m_commandQueue.append(QPair<int,quint32>(machine ? ReleaseChannel : ResetChannel, channel));
+    m_commandQueue.append(QPair<int,quint32>(stays ? ReleaseChannel : ResetChannel, channel));
     setChanged(true);
     locker.unlock();
     publishLevels();
