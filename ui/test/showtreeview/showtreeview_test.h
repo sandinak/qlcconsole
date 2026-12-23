@@ -345,6 +345,9 @@ private slots:
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
+    /** A board's fader on an effect that ends plays it again once, when the
+     *  fader stops. */
+    void aBoardsFaderReplaysItsEffectOnceItStops();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's
      *  Front / Behind and Starts from. */

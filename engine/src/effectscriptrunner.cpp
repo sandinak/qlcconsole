@@ -879,13 +879,30 @@ void EffectScriptRunner::updateEffectParams(quint32 paletteId)
     // instance recreation, so the effect keeps its JS state.
     if (EffectInstance *inst = instanceForPalette(paletteId))
     {
-        inst->reloadParamsFromPalette();
+        /* One that ends, playing only for an editor's preview, plays again
+           once the change stops: until then no step of a drag restarts it. */
+        const bool refires = m_doc->showTree() != nullptr && m_doc->showTree()->refiresEdits()
+                             && onlyPreviewed(inst);
+        inst->reloadParamsFromPalette(!refires);
         // An override held over a changed look: what it plays now.
         syncFollowSizesLive(inst);
-        // One that ends is seen again once the change stops (Design).
-        if (inst->endsByRuns() && m_doc->showTree() != nullptr)
+        if (refires && inst->endsByRuns())
             m_doc->showTree()->effectEdited(paletteId);
     }
+}
+
+bool EffectScriptRunner::onlyPreviewed(const EffectInstance *inst) const
+{
+    bool previewed = false;
+    for (quint32 sid : inst->sceneIds())
+    {
+        const Function *f = m_doc->function(sid);
+        if (f != nullptr && f->startedOnlyByPreview())
+            previewed = true;
+        else if (f != nullptr && f->isRunning())
+            return false;
+    }
+    return previewed;
 }
 
 bool EffectScriptRunner::refireForEdit(quint32 paletteId)
@@ -894,16 +911,10 @@ bool EffectScriptRunner::refireForEdit(quint32 paletteId)
     if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
         return false;
     // Only what an editor plays: a run's own effect is not touched.
-    for (quint32 sid : inst->sceneIds())
-    {
-        const Function *f = m_doc->function(sid);
-        if (f != nullptr && f->startedOnlyByPreview())
-        {
-            inst->sceneStarted();
-            return true;
-        }
-    }
-    return false;
+    if (!onlyPreviewed(inst))
+        return false;
+    inst->sceneStarted();
+    return true;
 }
 
 bool EffectScriptRunner::isPlaying(quint32 paletteId) const

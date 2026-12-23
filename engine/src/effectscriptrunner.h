@@ -225,6 +225,8 @@ private:
     void createInstancesForScene(quint32 sceneId);
     /** A follow spot's live Framing / Width on Subject onto its look. */
     void syncFollowSizesLive(EffectInstance *inst);
+    /** An editor's preview plays @p inst, and no run does. */
+    bool onlyPreviewed(const EffectInstance *inst) const;
     /** @a release false: an edit, not a scene leaving -- no release fade,
      *  so the old script is never picked up again by the create after. */
     void destroyInstancesForScene(quint32 sceneId, bool release = true);

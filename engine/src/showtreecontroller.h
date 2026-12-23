@@ -2176,6 +2176,8 @@ public:
     static bool autoReplay();
     void setAutoReplay(bool on);
     static constexpr int kAutoReplayMs = 500;
+    /** An edit now is followed by a refire: on, and in Design. */
+    bool refiresEdits() const;
     /** The runner's: effect look @a paletteId, playing now, was edited. */
     void effectEdited(quint32 paletteId);
     /** From the press until the cue's last fade is over. */

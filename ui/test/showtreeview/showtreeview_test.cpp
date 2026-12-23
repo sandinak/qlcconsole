@@ -156,6 +156,8 @@
 #include "qlcpalette.h"
 #include "effectrows.h"
 #include "effectrowsboard.h"
+#include <QElapsedTimer>
+#include "effectruns.h"
 #include "effectparamslider.h"
 #include "collection.h"
 #include "chaserstep.h"
@@ -14873,6 +14875,70 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QVERIFY(st->undoShared());
     QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.0);
     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
+}
+
+void ShowTreeView_Test::aBoardsFaderReplaysItsEffectOnceItStops()
+{
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    runner->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Wave", "dimmer-phaser.js");
+    fx->setEffectParamValue("rate", 2.0);
+    fx->setEffectParamValue(EffectRuns::runsKey(), 1);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    // On its own thread, as in the app: an effect's stop claims the universes.
+    m_doc->masterTimer()->start();
+    auto off = qScopeGuard([this]() { m_doc->masterTimer()->stop(); });
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    st->pickCue(c1);
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
+
+    // How often it starts over in @a ms: 0 it runs, 1 it is over.
+    int was = -1;
+    auto starts = [&](int ms) {
+        int n = 0;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < ms)
+        {
+            QTest::qWait(10);
+            const int now = runner->oneShotState(st->cue(c1)->collection);
+            n += now == 0 && was != 0 ? 1 : 0;
+            was = now;
+        }
+        return n;
+    };
+    auto playOut = [&]() {
+        for (int i = 0; i < 80 && was != 1; ++i)
+            starts(50);
+        return was == 1;
+    };
+    starts(50);
+    QVERIFY(playOut());
+    // The first move makes this cue its own copy, which plays as it comes in.
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.1));
+    starts(ShowTreeController::kAutoReplayMs + 200);
+    QVERIFY(playOut());
+
+    // A long push: nothing while it moves, once when it stops.
+    for (int i = 0; i < 12; ++i)
+    {
+        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.2 + i * 0.1));
+        QCOMPARE(starts(80), 0);
+    }
+    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 1);
+    QVERIFY(playOut());
+    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 0);
 }
 
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go

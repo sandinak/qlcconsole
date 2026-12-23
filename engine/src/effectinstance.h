@@ -208,7 +208,7 @@ public:
     /** Re-read this look's param values from its palette onto the LIVE instance
      *  (main thread), without resetting JS state. Called when the user edits a
      *  param so the change reaches the running effect on the next tick. */
-    void reloadParamsFromPalette();
+    void reloadParamsFromPalette(bool restart = true);
 
     // --- Live overrides (a VC control; docs/design/VC_EFFECT_CONTROLS.md) ---
     /** The host Spread amount (cycles) and colour 1's hue (0..1), as
