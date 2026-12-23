@@ -85,6 +85,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **0.7: X-Touch lights nobody uses are kept dark, and the board map says why a light is on** (owner, 2026-12-23, build 7080): MARKER, NUDGE and CYCLE lit outside the Timeline were another program's (the board keeps a light as the last program left it; the app only darkened its own). Now every idle light is sent dark when the board comes and on each mode change, and each key's tooltip ends with why its light is on or off. A hazard key (hold, arm, kill) is never taken by a board mode. `SurfaceSim_Test::lightsNobodyHereUsesAreSentDark`.
 - **0.7: X-Touch SCRUB is lit when the jog does something** (owner, 2026-12-23): the jog has no light, so SCRUB beside it now says whether a turn does something in the board's mode: lit for the Timeline's playhead, Show Tree's cue to cue and an open effect's swap, dark in Cues, on Build's rows, with one cue, or while the Timeline runs in Operate or follows timecode (it was always lit in the Timeline and dark elsewhere). Fine jog still blinks it; pressed while dark it says why. `SurfaceSim_Test::scrubIsLitWhenTheJogDoesSomething`.
 - **0.7: X-Touch strips of a cue's released layers are lit** (owner, 2026-12-23, Build ▸ 0.0.1 Setup): a layer set to release still plays in its own cue, but its strip went dark (magenta *LetGo* since the strip colours) and read as broken; now it is lit like any layer, shows its level and its fader rides it there. `SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue`.
+- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 - **Show Tree picks and undo are faster on a long show** (overnight perf checks, CoupDeGras-0.2, 2026-12-18): a pick worked out every look of every earlier cue to hold the stage machinery, and did it twice (the pick, then its preview); it now works out only the machinery's own scenes, once. The cue page, Show Review and the hazard pages ask about the hazards the same way. An undo, redo or any edit rebuilt the tree resolving the whole list again for each cue row's tooltip, opened every row one at a time, and the cue page checked for focus calls by resolving every list of the show: each list is now resolved once per rebuild and page, only rows to be open are opened, and the focus check stops at the first aimed light. On a made-up 200-cue show an undo went from 2.2 s to about 0.15 s. The tree is now patched rather than cleared and filled again: rows that stay keep their place, open state and selection, and only rows on screen that changed are drawn again. `TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue`, `ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce`, `::aRebuildResolvesEachListOnce`, `ShowTreeView_Test::anEditPatchesTheRowsItChanged`, `FocusCalls_Test::callsComeFromTheShowsTargets`, `::withNothingToBuildFromItSaysWhy`.
 - **0.7: effects cost the engine a third of what they did** (effect engine pass, 2026-12-18): handing a playing effect's values to the DMX engine took 8.4 ms of every 20 ms tick under a burning Fire Spread over 8,436 heads (24,544 channels); it takes 2.7 ms now (no re-sort of writes already in order, a flat table per universe, fade channels with no heap block each, the effect's fader updated in place). The look's base values an effect dims around are kept between ticks while nothing they come from changes (a palette, the scene, its list of looks, a fixture, a group or any edit), and at most half a second; under an Aim or Formation look the aim's own values are worked out each tick and only a change there rebuilds the base. Reading an effect's answers costs a seventh less (key names matched by their letters, not hashed). Fire Spread hands its answers back as one block of numbers, not an object a head, when the host reads them that way (EFFECTSCRIPT_API.md "Answers as numbers"): reading them takes 0.9 ms of the screen thread's tick instead of 2.8 on the stage rig and a burning tick 4.4 ms instead of 6.8, the same DMX. `FireSpreadPerf_Test::theBurningRigReachesTheFadersInTime`, `EffectInstance_Test::baseValuesKeptUntilTheLookChanges`, `EffectInstance_Test::everyAnswerKeyHasItsOwnPlace`, `FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid`.
 - **Fix on Device leaves a WLED's own brightness alone** (his call 2026-12-18): it no longer turns on **Force max brightness** for pixels, which took the office WLED from 628 to 850 mA. The board's brightness keeps scaling what the show sends unless **Settings ▸ Network ▸ Fix on Device sets WLED pixels to full brightness** is on (this computer's setting, off by default).
@@ -154,6 +155,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **0.7: a board in Show Tree or Build mode answers at once on a big show** (show copy walk 12-23): each turn of a V-Pot or fader inside a layer of the February show took most of a second (several seconds when they came quickly), because every strip's lamp and line worked the whole cue list out again, over 600 times a refresh; the V-Pot's *P 51%* was gone before it showed. A refresh now reads the cue once, and a turn refreshes the board once. `SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam`.
 - **A show's own palettes always win their numbers when it opens** (hardening, 12-23): a palette already in memory under a number the show uses is replaced by the show's, never kept in its place. Opening a show from the menus already starts clean; this guards any other way in. `Doc_Test::aShowsOwnPaletteWinsItsIdAtLoad`.
 - **A board, Quick focus, a pad's Refine, a held last look or a flash on a light past the first universe went to another universe** (found walking the X-Touch's V-Pots on a copy of the February show, 12-23; in 0.6.0): those write a channel by its address in the whole rig, and since 0.5 the light at that address was found but its channel came out 512 too far for each universe before it, so a light on universe 3 got the write on universe 5 (or none), and stayed where the cue had it. Universe 1 was never affected. Now each lands on its own light. `FadeChannel_Test::anAbsoluteAddressPastTheFirstUniverseFindsItsFixture`, `SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam` (its spots on universe 3).
+- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 - **0.7: the names of two targets at one spot no longer print on each other** (Lesson 3.9's "Center" and "Riser Line", 2026-12-23): on the plot the second goes just over the first, zoomed or turned too, and each is back beside its mark when they are moved apart. In the Rig Overview two targets at one spot have one position readout, and near ones are stacked, as on the plot. `Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap`.
 - **0.7: a hazard key nobody can press is a red warning, and any desk key can be cleared** (the owner, 2026-12-22: the footer said *USB2.0-MIDI Port 1 not connected* with nothing to say what for or how to be rid of it; "given the criticality .. those should have been a bigger issue"): a Hazard hold, arm or kill that is set but whose device is away or not patched, or that is turned off, passed as set up. While the show has a hazard it is for, the footer now says *Hazard hold can't be pressed* in red before any other desk warning, the Run tab's Hazards box says why, and **Show Review**'s FIX-22 makes it an error, so Before the House Opens stops on it. The footer's other desk warnings name the key (*Desk: GO on APC MINI not connected*), a click opens the tab it is on (Desk Roles or Hazards), and each key there has **Clear**, its device plugged in or not, with **Undo**. The X-Touch's READ, TRIM and GROUP keys are free in every mode and take the hazard keys; its label strips have that row. Help: control-surfaces.md "This computer's desk", show-review.md. `HazardArming_Test::showReviewSaysWhatIsMissing`, `DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared`, `SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys`.
 - **0.7: RDM on an Enttec USB Pro with the DMX-only firmware says so** (bench 2026-12-22: ender's Pro, firmware 1.44): Find Devices said only "No devices answered." after pausing the line, because Enttec's DMX-only firmware never answers RDM. The window now says *This USB Pro has DMX-only firmware (1.44). RDM needs Enttec's DMX/RDM firmware: install it with Enttec's EMU app.*, and doesn't search.
@@ -167,7 +169,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A random chaser never names a step that doesn't exist** (from QLC+ upstream 317fe197): at the end of a round, going backward or with one step, the next step could be past the last one. `ChaserRunner_Test::randomSingleStep`, `::randomBackwardRound`.
 - **ENTTEC DMX USB Pro input keeps up** (from QLC+ upstream e9084034): input from a desk sending faster than our output rate lagged further behind, seconds within minutes; every waiting packet is read each frame.
 - **The web remote works behind https, and a held slider no longer jumps** (from QLC+ upstream 951b90a0, 250b728d): the pages connect with wss:// when served over https (a reverse proxy), and a slider being dragged ignores the app's echo until it is let go.
-- **0.7: a layer's Breathe works from each light's own level** (owner's call, 2026-12-18): a dimmer effect on a layer scaled every light from the layer's level, so a child layer at 20% under a layer at full breathed up to full and its 20% was lost while the effect ran (an RGB bar's colour the same). Now each light breathes from its own level, the one its child layer (or a lower layer over it) gives it; a light nothing gives a level still breathes from full. The Feb 3 show has no such light. Help: show-tree.md "Child layers". `ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel`, `::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect`.
+- **0.7: a layer's Breathe works from each light's own level** (owner's call, 2026-12-18): a dimmer effect on a layer scaled every light from the layer's level, so a child layer at 20% under a layer at full breathed up to full and its 20% was lost while the effect ran (an RGB bar's colour the same). Now each light breathes from its own level, the one its child layer (or a lower layer over it) gives it; a light nothing gives a level still breathes from full. A show opened again plays the same (until 2026-12-23 a reopened show breathed from full until its next Show Tree edit; shows saved before that come right as they open). The Feb 3 show has no such light. Help: show-tree.md "Child layers". `ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel`, `::aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow`, `::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect`.
 - Lighting Studio: the Plot layers' "Not on the plot" list keeps up with Add to Inventory, and with fixtures added or deleted elsewhere; it stayed at the first batch's count while the Inventory showed them all.
 - Follow spots: a look is one by its script's name, not its folder's: a show (or the app) kept in a folder called "followspot" made every effect look count as a follow spot, with a red "no stick" in the footer and its subject lit at head height.
 - **0.7: a show of about 1,000 universes keeps its 50 frames a second on a Mac**: 1,024 full universes ran at about 36, because that many real-time universe threads kept the DMX timer waiting. Past a limit set by the Mac's performance cores and the frame rate (905 universes with 10 at 50 Hz) a show's universe threads now run as Standard, and Settings ▸ Performance says so ([performance.md](docs/performance.md#universe-threads)). Smaller shows still use Real-time.
@@ -263,6 +265,86 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - Windows CI on main b266b5aaf: mainbar_test's Show Tree check no longer expects a » at 1280/1024 px (with the show controls icons only, Windows' font fits every button; with no », every button must be on the bar); the Windows Test step sets QLC_SLOW_BUILD, under which showscale_test reports its wall-clock budgets instead of asserting them (the runner ran it in 61 s and 116 s on the same code; asserted still on the gate's Release leg and CI's Linux job).
 - Two shot-only tests failed on main and the gate never ran them: Lesson 1.4's picture pointed at the cue's Hold box, hidden since the Edit tab's **Next cue plays on** row took its place (the lesson's handout, student page, teacher guide and slides now say **Next cue plays on ▸ Auto-follow after 2**, and the picture marks that row); the lesson's typed steps now fail on a box that isn't on show. `effectRowLiveShots` (Fire Spread's layer page at 1024 px scrolled sideways by 10-13 px: an *applies to 0 of 2* note held its column at its one-line width beside the value's **Make reusable**; it now wraps, and the Front / Behind buttons elide at 80 px) runs its no-sideways-scroll check in every gate run, pictures only with `--shots`. A one-off effect's value no longer wraps a word or two a line beside **Make reusable** at 1024 px: with nothing to say about reach it takes that column too, and the link drops under it when beside it would need more than two lines (checked at 1024, 1280 and 1470). A callout's number in the help and course pictures never sits on other words on show: the next free place round its control is taken, and CourseShow_Test fails a picture where none is free.
 - Windows CI flakes of main's f87308028 run: courseshow_test (210-280 s against the 300 s a program) is two programs, courseshow_test and courseshowlevels_test; webaccess_test's exit 127 was its PIN-log message handler appending from two threads (heap corruption), now under a lock; a Windows test that dies without a FAIL! line prints its log's tail and the event log's crash record.
+
+## [0.6.1] - 2026-12-23
+
+0.6.1 is a fix release for shows in use. If you only read one line: with the
+Rig Overview open, 0.6.0 could use more and more memory and could crash on a
+show with WLED props, three fixture group bugs could change what a cue
+lights, and Refine and Quick Focus could move the wrong light when the one
+you picked was past universe 1. Update before your next show.
+
+Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
+fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
+it, but saving it there drops the note that keeps the deleted group's number
+from being used again.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
+### Added
+
+- **Course Lesson 2.8 (optional): Typing the show,** a short class on the
+  Show Tree's command line.
+- **Help pictures:** the Behringer X-Touch has its drawing, every board's
+  drawing shows its GO, Back, STOP and Grand Master, and power distribution
+  has pictures.
+
+### Changed
+
+- **Show Review stops a show whose hazard key can't be pressed.** A Hazard
+  hold, arm or kill set on a device that is unplugged, not patched in this
+  show or turned off is now an error that names the key and says why. It used
+  to pass as set up.
+- **The course can be worked through alone,** on a Mac, Windows or a
+  Chromebook, and its steps and pictures match 0.6. The classroom show opens
+  at the Standard level.
+
+### Fixed
+
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later, the light you picked stayed where its cue had it, and a light on
+  another universe could move instead. Venue Focus, the flash that shows which
+  light you picked, and the look a stopped timeline show holds had the same
+  fault. Cues, and lights on universe 1, were never affected.
+- **The Rig Overview no longer uses more and more memory, or crashes, on a
+  show with WLED props** such as staffs, wands and fountain rings. In a real
+  show it grew by about 10 MB a minute until the window was closed.
+- **A song lets go of its sound output when it stops.** Every play used to
+  keep some memory until you quit.
+- **A new fixture group never takes a deleted group's number.** Cues that
+  used the deleted group could light the new one.
+- **A light added to or taken out of a fixture group is right in every cue at
+  once.** Two layers of a cue could both drive it until the next edit in the
+  Show Tree. A change made in Operate reaches the cues when you go back to
+  Design.
+- **Rebuild Composite from Members** takes the lights of the right groups.
+- **Space in the Run tab's Cue # box is no longer a GO.** GO is the GO button,
+  or Space after you click the cue list. Enter still loads the number you
+  typed.
+- **The curtain line and number line stay under Stage.** Opening one show
+  after another could file them under one of your own plot layers, so hiding
+  that layer hid them. A show saved that way is put right when it opens, and
+  showing or hiding a line can be undone.
+- **The Show Tree command line:** `section` works on an empty cue list, and a
+  colour or level typed for several layers makes one palette, not one per
+  layer.
+- **The cue sheet and tracking sheet are readable in the dark theme,** and the
+  cue page's Tracking tab is no longer cut off.
+- **A board whose port name on a Mac has a slash in it is found** when you
+  plug it in.
+- **Show Review's "gobo slots with no picture" note** no longer comes and goes.
+
+### Developer notes
+
+- `ui/test/benchwalk` walks the bench steps for Record as a Cue and the rig
+  day through the whole app in the gate.
+- The gate pool has a watchdog and leaves out a Mac that is low on memory
+  (docs/dev/POOL_FAILURES.md).
+- This section replaces 0.6.0 entries that a merge had put back under
+  Unreleased; they are in the 0.6.0 section below.
 
 ## [0.6.0] - 2026-12-19
 
