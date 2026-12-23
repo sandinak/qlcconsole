@@ -1127,6 +1127,24 @@ with an amber dashed outline and a **held** badge (a curtain gets its
 **held while editing** mark). A GO from the Run moves them for real,
 over the cue's fade. **Blind** changes only what is drawn.
 
+**Only a deliberate command moves them.** A GO, a Virtual Console button or
+fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
+editor's sliders and the programmer don't: the lights in the same scene
+follow, the curtain stays where it is. You set this once, on the fixture;
+the scene only says where the curtain goes. Changing the curtain's own value
+in a look the show is playing right now does move it, as **Edit Live** does.
+
+**Where it is, in words.** A held curtain is in no cue's look, so the Run tab
+says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
+mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
+Run page for the same words. With no cue named, someone moved it by hand or
+it is still moving.
+
+**Before it moves.** When the next GO, or a cue you loaded, would move one,
+**NEXT** says so first: *moves Main drape: open to closed*. A jump or a Back
+puts it where the list would have it by then; *Back moves …* is on the
+machinery line and on the Back button's hover.
+
 **The guess.** Absent from the show file, it is worked out from the
 definition (its maker and model too), the fixture's name and the plot
 symbol, so a show from before this loads and plays as it did — apart

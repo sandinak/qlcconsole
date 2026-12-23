@@ -1129,9 +1129,18 @@ bool Universe::showOnlyHeld() const
            && (showOnlyLive() == false || m_inhibitOutput.load(std::memory_order_relaxed));
 }
 
+void Universe::setMachineChannels(const QVector<int> &channels)
+{
+    QMutexLocker locker(&m_outputRulesMutex);
+    m_machineChannels = channels;
+    m_machineCount.store(int(channels.size()), std::memory_order_relaxed);
+}
+
 void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
 {
-    if (!keepShowOnly)
+    // A preview or an editor never moves a machine.
+    const bool offMachines = m_machineCount.load(std::memory_order_relaxed) > 0 && fader->notACommand();
+    if (!keepShowOnly && !offMachines)
     {
         fader->write(this);
         return;
@@ -1143,7 +1152,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     const quint32 session = GenericFader::liveEpoch();
     const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
     const quint32 stamp = perChannel ? 0 : fader->showStamp();
-    if (!perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
+    if (!offMachines && !perChannel && stamp >= session && stamp > m_showOnlyMaxMark.load(std::memory_order_relaxed))
     {
         fader->write(this);
         return;
@@ -1156,15 +1165,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
     QVarLengthArray<int, 64> blocked;
     {
         QMutexLocker locker(&m_outputRulesMutex);
-        for (int c : std::as_const(m_showOnlyChannels))
-        {
-            const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
-            if (!(st >= session && st > m_showOnlyMark.at(c)))
+        if (keepShowOnly)
+            for (int c : std::as_const(m_showOnlyChannels))
+            {
+                const quint32 st = perChannel ? fader->channelStamp(c) : stamp;
+                if (!(st >= session && st > m_showOnlyMark.at(c)))
+                {
+                    m_showOnlyBlocked[c] = char(1);
+                    blocked.append(c);
+                }
+            }
+        if (offMachines)
+            for (int c : std::as_const(m_machineChannels))
             {
                 m_showOnlyBlocked[c] = char(1);
                 blocked.append(c);
             }
-        }
     }
     m_writeGuard = !blocked.isEmpty();
     fader->write(this);

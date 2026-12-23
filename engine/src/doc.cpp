@@ -80,6 +80,7 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include "crewcalls.h"
+#include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -189,6 +190,7 @@ Doc::Doc(QObject* parent, int universes)
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);

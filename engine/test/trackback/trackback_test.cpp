@@ -40,6 +40,8 @@
 #include "showtreecontroller.h"
 #include "inputoutputmap.h"
 #include "functionparent.h"
+#include "genericdmxsource.h"
+#include "stagemachines.h"
 #include "qlcfixturedefcache.h"
 #include "showembedding.h"
 #include "showcontrol.h"
@@ -1475,6 +1477,219 @@ void TrackBack_Test::switchesAndDropsHoldWhileEditing()
     QCOMPARE(at("House relay"), 255);
     QCOMPARE(at("Kabuki drop"), 255);
     st->stopPreview();
+}
+
+/* A machine moves on a deliberate command only (Universe::setMachineChannels(),
+   Function::rehearsalGate()). */
+void TrackBack_Test::onlyACommandMovesACurtain_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Design") << false;
+    QTest::newRow("Operate") << true;
+}
+
+void TrackBack_Test::onlyACommandMovesACurtain()
+{
+    QFETCH(bool, operate);
+    Chaser *c = houseAndCurtainList(false, operate, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    const Fixture *drape = nullptr, *house = nullptr;
+    for (const Fixture *f : m_doc->fixtures())
+    {
+        if (f->name() == "Main drape curtain")
+            drape = f;
+        else if (f->name() == "House 1")
+            house = f;
+    }
+    QVERIFY(drape && house);
+
+    // Closed, with a light in the same scene to show that the rest plays.
+    Scene *shut = new Scene(m_doc);
+    shut->setName("Curtain Closed");
+    shut->setValue(drape->id(), 0, 0);
+    shut->setValue(house->id(), 0, 200);
+    QVERIFY(m_doc->addFunction(shut));
+    Chaser *chase = new Chaser(m_doc);
+    chase->setName("Close");
+    chase->setDuration(Function::infiniteSpeed());
+    chase->addStep(ChaserStep(shut->id()));
+    QVERIFY(m_doc->addFunction(chase));
+
+    // The show opens it, and goes on.
+    for (int i = 0; i < 3; ++i)
+    {
+        act(c, { Go, 0 });
+        land(c);
+    }
+    QCOMPARE(at("Main drape curtain"), 255);
+    QCOMPARE(at("House 1"), 0);
+
+    // Previews and Tests: the light follows, the curtain stays.
+    struct Try { const char *what; Function *f; FunctionParent by; };
+    const QList<Try> tries = {
+        { "the scene's Test", shut, FunctionParent::editorTest(1) },
+        { "the scene's preview", shut, FunctionParent::preview(1) },
+        { "the chaser's Test", chase, FunctionParent::editorTest(2) },
+    };
+    for (const Try &t : tries)
+    {
+        t.f->start(m_doc->masterTimer(), t.by);
+        settle(10);
+        QVERIFY2(at("House 1") == 200, t.what);
+        QVERIFY2(at("Main drape curtain") == 255, t.what);
+        t.f->stop(t.by);
+        settle(10);
+        QVERIFY2(at("Main drape curtain") == 255, t.what);
+    }
+    // The scene editor's sliders, and the programmer.
+    {
+        GenericDMXSource editor(m_doc);
+        editor.setHoldsShowOnly(true);
+        editor.set(drape->id(), 0, 0);
+        editor.set(house->id(), 0, 200);
+        editor.setOutputEnabled(true);
+        settle(5);
+        QCOMPARE(at("House 1"), 200);
+        QCOMPARE(at("Main drape curtain"), 255);
+        editor.unsetAll();
+        settle(5);
+        QCOMPARE(at("Main drape curtain"), 255);
+    }
+    // (While the list plays the scene, the programmer edits that scene, as
+    // Edit Live does: the show's own then.)
+    c->stop(FunctionParent::master());
+    settle(20);
+    QCOMPARE(at("Main drape curtain"), 255);
+    m_doc->programmer()->writeChannelLive(drape->id(), 0, 0);
+    settle(5);
+    QCOMPARE(at("Main drape curtain"), 255);
+
+    // A person's button closes it, by the chaser too.
+    const FunctionParent button(FunctionParent::ManualVCWidget, 7);
+    chase->start(m_doc->masterTimer(), button);
+    settle(10);
+    QCOMPARE(at("Main drape curtain"), 0);
+    chase->stop(button);
+    settle(10);
+    QCOMPARE(at("Main drape curtain"), 0);         // let go: it stays
+    // And the show opens it again.
+    stopAll();
+    act(c, { Jump, 1 });
+    land(c);
+    QCOMPARE(at("Main drape curtain"), 255);
+    if (operate)
+        m_doc->setMode(Doc::Design);
+}
+
+/* StageMachines: no cue's look says where a held curtain is, so this does. */
+void TrackBack_Test::theCurtainSaysSinceWhenItIsHeld()
+{
+    Chaser *c = houseAndCurtainList(false, true, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    const StageMachines *machines = m_doc->stageMachines();
+    quint32 drape = Fixture::invalidId(), house = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+    {
+        if (f->name() == "Main drape curtain")
+            drape = f->id();
+        else if (f->name() == "House 1")
+            house = f->id();
+    }
+
+    // Nothing playing, everything shut: nothing to say of them.
+    QCOMPARE(machines->held(), QStringList());
+    // The list plays: the ones it moves, shut until it does.
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(machines->held(drape), QString("Main drape curtain: closed"));
+    QVERIFY(machines->held().contains("Main drape curtain: closed"));
+    // The cue that opens it, and the ones after, which don't touch it.
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(machines->held(drape), QString("Main drape curtain: open, set in this cue"));
+    for (int i = 0; i < 2; ++i)
+    {
+        act(c, { Go, 0 });
+        land(c);
+        QCOMPARE(machines->held(drape), QString("Main drape curtain: open, held since %1").arg(c->stepCue(1)));
+    }
+    // Moved by hand: where it is, and no cue is named for it.
+    Scene *half = new Scene(m_doc);
+    half->setName("Half");
+    half->setValue(drape, 0, 128);
+    QVERIFY(m_doc->addFunction(half));
+    const FunctionParent button(FunctionParent::ManualVCWidget, 7);
+    half->start(m_doc->masterTimer(), button);
+    settle(10);
+    QCOMPARE(machines->held(drape), QString("Main drape curtain: 50% open"));
+    // The list stopped, then the button let go: still there, and held.
+    c->stop(FunctionParent::master());
+    settle(20);
+    half->stop(button);
+    settle(10);
+    QCOMPARE(machines->held(drape), QString("Main drape curtain: 50% open, held"));
+    // A light is no machine.
+    QCOMPARE(machines->held(house), QString());
+}
+
+void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
+{
+    Chaser *c = houseAndCurtainList(false, true, false);
+    QVERIFY(c != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    const StageMachines *machines = m_doc->stageMachines();
+    quint32 drape = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == "Main drape curtain")
+            drape = f->id();
+    // Cue 1 shuts it, so a jump back to it has a place to put it.
+    Scene *shut = new Scene(m_doc);
+    shut->setName("Curtain Closed");
+    shut->setValue(drape, 0, 0);
+    QVERIFY(m_doc->addFunction(shut));
+    Target layer;
+    layer.function = shut->id();
+    QVERIFY(st->addLayer(st->cueOfStep(m_list, 0), layer) != ShowTree::invalidId());
+
+    auto load = [&](int step) {
+        ShowControl::Request r;
+        r.command = ShowControl::Load;
+        r.chaser = c->id();
+        r.cue = c->stepCue(step);
+        return sc->execute(r) && sc->loadedStep(c->id()) == step;
+    };
+    const QString opens = "Main drape curtain: closed to open", shuts = "Main drape curtain: open to closed";
+    // From stopped: the first cue leaves it shut; the third, loaded, opens
+    // it by what the second set.
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    QVERIFY(machines->backMoves(c).isEmpty());
+    QVERIFY(load(2));
+    QVERIFY2(machines->goMoves(c).contains(opens), qPrintable(machines->goMoves(c)));
+    sc->moveLoaded(c->id(), -1);
+
+    act(c, { Go, 0 });
+    land(c);
+    QVERIFY2(machines->goMoves(c).contains(opens), qPrintable(machines->goMoves(c)));
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(at("Main drape curtain"), 255);
+    // On to a cue that doesn't touch it: nothing. Back shuts it.
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    QVERIFY2(machines->backMoves(c).contains(shuts), qPrintable(machines->backMoves(c)));
+    act(c, { Go, 0 });
+    land(c);
+    QVERIFY(!machines->backMoves(c).contains("drape"));
+    // Cue 1 loaded: said before the press, and the press does it.
+    QVERIFY(load(0));
+    QVERIFY2(machines->goMoves(c).contains(shuts), qPrintable(machines->goMoves(c)));
+    sc->moveLoaded(c->id(), -1);
+    act(c, { Jump, 0 });
+    land(c);
+    QCOMPARE(at("Main drape curtain"), 0);
 }
 
 void TrackBack_Test::aBackNeverFiresAOneShotAgain()

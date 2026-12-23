@@ -4984,6 +4984,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
             // Building a look is not the show: a Show-only fixture stays safe.
             fader->setHoldsShowOnly(true);
+            fader->setNotACommand(true);        // nor does it move a curtain
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }

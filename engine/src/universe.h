@@ -699,6 +699,12 @@ public:
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */
     void setShowOnlyPositions(const QByteArray &mask);
+    /** The channels of the stage machinery patched here (curtains, drops,
+     *  relays: FixtureRest::freezesOnStop()), in order. A fader that is not
+     *  a deliberate command (GenericFader::notACommand(): a preview, an
+     *  editor) writes nothing there, so each keeps what it had. Set by
+     *  OutputRuleKeeper. */
+    void setMachineChannels(const QVector<int> &channels);
     /** setShowOnlyPositions() for one channel (a fixture marked mid-show) */
     void setShowOnlyHoldsPosition(int channel, bool holds);
     /** Q326, the emergency stop: each Show-only pan and tilt channel rests
@@ -1447,6 +1453,10 @@ private:
      *  and whether any (the universe thread, in the frame) */
     QByteArray m_showOnlyBlocked = QByteArray(UNIVERSE_SIZE, char(0));
     bool m_writeGuard = false;
+    /** setMachineChannels(), under m_outputRulesMutex; the count is read
+     *  first, so a rig with none pays one load a fader */
+    QVector<int> m_machineChannels;
+    std::atomic<int> m_machineCount { 0 };
     /** Blind: the frame from before it, what the rig keeps (Show-only
      *  channels at safe when sent: sendHeld()) */
     QByteArray m_blindFrozen;

@@ -5872,6 +5872,17 @@ void OutputRuleKeeper::rebuild()
     // With none, a function never walks what started it (Function).
     Function::setShowOnlyInUse(showOnly.isEmpty() == false);
 
+    /* Stage machinery moves on a deliberate command only: where each one's
+       channels are, parked or not (Universe::setMachineChannels()). */
+    QHash<int, QVector<int> > machineChannels;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
+            for (quint32 i = 0; i < fx->channels(); ++i)
+            {
+                const quint32 abs = fx->universeAddress() + i;
+                machineChannels[int(abs >> 9)] << int(abs & 0x1ff);
+            }
+
     InputOutputMap *io = m_doc->inputOutputMap();
     const int n = int(io->universesCount());
     QVector<QByteArray> bits, safe, positions;
@@ -5898,6 +5909,7 @@ void OutputRuleKeeper::rebuild()
         // the very next frame sends its safe value.
         u->setShowOnlySafeValues(i < safe.size() ? safe.at(i) : QByteArray());
         u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
+        u->setMachineChannels(machineChannels.value(i));
         u->setOutputRules(i < bits.size() ? bits.at(i) : QByteArray());
         u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
     }

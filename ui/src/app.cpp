@@ -195,6 +195,7 @@
 #include "showcontrol.h"
 #include "cueresume.h"
 #include "fixturegroup.h"
+#include "stagemachines.h"
 #include "stagetarget.h"
 #include "scene.h"
 #include "qlcfile.h"
@@ -5988,6 +5989,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
                       "again; the running list keeps going underneath. Click here to jump to it.")
                        .arg(held);
         }
+    // The curtains and lifts: no cue's look says where they are. Here only,
+    // never on the chip's face.
+    if (m_doc != NULL)
+    {
+        const QStringList machines = m_doc->stageMachines()->held();
+        if (!machines.isEmpty())
+            tip += QLatin1Char('\n') + machines.join(QLatin1Char('\n'));
+    }
     if (stageOut != nullptr)
         *stageOut = stage;
     if (tipOut != nullptr)
