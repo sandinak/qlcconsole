@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QLabel>
+#include <QLayout>
 
 #include "measurementunits.h"
 #include "ptouchprinter.h"
@@ -377,6 +378,20 @@ void PTouchJob::run()
  * The dialogs' side
  *****************************************************************************/
 
+namespace
+{
+/** Says @p text on @p status, its window grown to fit the line. */
+void say(QLabel *status, const QString &text)
+{
+    status->setText(text);
+    status->show();
+    QWidget *w = status->window();
+    if (w->layout() != nullptr)
+        w->layout()->activate();
+    w->resize(w->size().expandedTo(w->sizeHint()));
+}
+}
+
 PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, int tapeMm,
                                  const QString &saveText, QLabel *status)
 {
@@ -436,18 +451,15 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
     if (ask.clickedButton() != go)
         return Cancelled;
     if (status != nullptr)
-    {
-        status->setText(PTouch::tr("Printing on the P-touch…"));
-        status->show();
-    }
+        say(status, PTouch::tr("Printing on the P-touch…"));
     PTouchJob *job = PTouchJob::start(labels, tapeMm, [status](PTouchJob *job) {
         // Gone with the dialog: the job goes on without it.
         if (status != nullptr)
             QObject::connect(job, &PTouchJob::printed, status, [status](bool ok, const QString &message) {
-                status->setText(ok ? PTouch::tr("Printed.") : message);
+                say(status, ok ? PTouch::tr("Printed.") : message);
             });
     });
     if (job == nullptr && status != nullptr)
-        status->setText(PTouch::tr("The P-touch is still printing."));
+        say(status, PTouch::tr("The P-touch is still printing."));
     return Printing;
 }

@@ -202,8 +202,7 @@ std::atomic<int> s_pages(0);
 
 QByteArray statusOf(int type)
 {
-    QByteArray b = QByteArray::fromHex("802042307630000000000c0100000000000000000000000000000000000000000");
-    b.resize(32);
+    QByteArray b = QByteArray::fromHex("802042307630") + QByteArray(26, '\0');
     b[10] = char(12);
     b[11] = char(1);
     b[18] = char(type);
@@ -322,7 +321,6 @@ void PTouchWalk_Test::printALabel()
             m->hide();
             if (QDialog *d = qobject_cast<QDialog *>(m))
                 d->done(QDialog::Rejected);
-            break;
         }
     });
 
@@ -334,13 +332,18 @@ void PTouchWalk_Test::printALabel()
                      && b->informativeText().startsWith(over),
                  QString("the box asks, and says %1").arg(over), b->text() + " / " + b->informativeText());
         PatchLabelsDialog *ld = shown<PatchLabelsDialog>();
-        QLabel *status = ld->findChild<QLabel *>(QStringLiteral("labelPrintStatus"));
-        when(&steps, [status]() { return status->isVisible() && status->text().startsWith("Printing"); },
+        QPointer<QLabel> status = ld->findChild<QLabel *>(QStringLiteral("labelPrintStatus"));
+        when(&steps, [status]() { return status && status->isVisible() && status->text().startsWith("Printing"); },
              [&walk, ld]() { walk.shot("printing", ld); });
-        when(&steps, [status]() { return status->isVisible() && !status->text().startsWith("Printing"); },
+        when(&steps, [status]() { return status && status->isVisible() && !status->text().startsWith("Printing"); },
              [&, ld, status]() {
                  walk.shot("said", ld);
                  walk.see(status->text().contains(says), QString("the window says \"%1\"").arg(says), status->text());
+                 // The line fits: it doesn't squeeze the preview above it.
+                 const QLabel *preview = ld->findChild<QLabel *>(QStringLiteral("labelPreview"));
+                 const int needs = qRound(preview->pixmap().deviceIndependentSize().height());
+                 walk.see(preview->height() >= needs, "the label's preview is whole",
+                          QString("%1 high, its picture %2").arg(preview->height()).arg(needs));
                  finished = true;
                  ld->reject();
                  when(&steps, []() { return shown<PatchLabelsDialog>() == nullptr; },
