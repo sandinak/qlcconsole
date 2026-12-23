@@ -2440,11 +2440,11 @@ void ShowTreePlay_Test::subGoHitChoiceSavesLoadsAndUndoes()
     QVERIFY(!st->setHitsOnSubGo({ cueId }, false));          // a cue is no hit
     QCOMPARE(st->subGoChosenHits(cueId), QList<quint32>({ ooh }));
     QCOMPARE(st->subGoHits(cueId), QList<quint32>({ ooh, aah }));
-    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires hit Ooh"));
+    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires hit H1 Ooh"));
     QVERIFY2(st->hitSubGoText(aah).startsWith("Sub GO skips this on cue "), qPrintable(st->hitSubGoText(aah)));
     QVERIFY(st->undo());
     QVERIFY(st->isHitOnSubGo(aah));
-    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
     QVERIFY(st->redo());
     QVERIFY(!st->isHitOnSubGo(aah));
 

@@ -4079,8 +4079,8 @@ void CueRunner::fitHitStrip()
         const QFontMetrics fm(m_hitStrip->font());
         int line = 0;
         for (quint32 id : all)
-            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
-                line += fm.horizontalAdvance(c->name) + 32 + 6;
+            if (m_doc->showTree()->cue(id) != nullptr)
+                line += fm.horizontalAdvance(m_doc->showTree()->hitName(id)) + 32 + 6;
         want = qMax(want, line > w ? 2 * row + 6 : row);
     }
     QSizePolicy keep = m_hitScroll->sizePolicy();

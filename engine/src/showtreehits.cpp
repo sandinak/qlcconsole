@@ -22,6 +22,8 @@
 #include "chaser.h"
 #include "doc.h"
 
+#include <QRegularExpression>
+
 using namespace ShowTree;
 
 /* Scoped hits (Q154, Q157; 0.3.1). A hit's place is where it lives in the
@@ -251,6 +253,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                     {
                         // Into another production: its Hits section.
                         Cue moved = l.cues.takeAt(i);
+                        moved.hitNo = 0;
                         moved.scope = scope;
                         moved.scopeOf = scopeOf;
                         moved.scopeKey = scopeKey;
@@ -272,6 +275,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                     Cue &c = l.cues[i];
                     if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
                         return false;
+                    c.hitNo = 0;            // the next number at its new cue
                     c.scope = scope;
                     c.scopeOf = scopeOf;
                     c.scopeKey = scopeKey;
@@ -308,6 +312,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitNo = 0;                     // the next number at its cue
         copy.scope = scope;
         copy.scopeOf = scopeOfFor(scope, placeId);
         copy.scopeKey = scope == HitScope::Section ? songKey : QString();
@@ -465,11 +470,171 @@ QString ShowTreeController::subGoText(quint32 cueId) const
 
 QString ShowTreeController::hitName(quint32 hitId) const
 {
+    // A cue's hit: "H1 Ahhh".
+    const QString number = hitNumber(hitId);
+    if (!number.isEmpty())
+    {
+        const QString name = cue(hitId)->name;
+        return name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, name);
+    }
     // As the tree labels it: an unnamed hit is "Hit N" (bench R10.1).
     if (const CueList *l = listOfCue(hitId))
         return cueLabel(*l, l->indexOf(hitId));
     const Cue *c = cue(hitId);
     return c != nullptr ? c->name : QString();
+}
+
+QString ShowTreeController::hitNumber(quint32 hitId) const
+{
+    const Cue *c = cue(hitId);
+    return c != nullptr && c->hitNo > 0 && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
+}
+
+QString ShowTreeController::hitCode(quint32 hitId) const
+{
+    const QString number = hitNumber(hitId);
+    const CueList *l = number.isEmpty() ? nullptr : listOfCue(cue(hitId)->scopeOf);
+    if (l == nullptr)
+        return QString();
+    return cueNumber(*l, l->indexOf(cue(hitId)->scopeOf)) + QLatin1Char('.') + number;
+}
+
+/** "1.1.2.H1": the cue ("1.1.2", empty for a bare "H1") and the number. */
+static const QRegularExpression &hitCodeForm()
+{
+    static const QRegularExpression re(QStringLiteral("^(?:(\\d+(?:\\.\\d+)*)\\.)?H([1-9]\\d{0,5})$"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    return re;
+}
+
+bool ShowTreeController::isHitCode(const QString &text)
+{
+    return hitCodeForm().match(text.trimmed()).hasMatch();
+}
+
+quint32 ShowTreeController::hitOfCode(const QString &code, quint32 listId, quint32 cueId) const
+{
+    const QRegularExpressionMatch m = hitCodeForm().match(code.trimmed());
+    if (!m.hasMatch())
+        return invalidId();
+    const QString number = m.captured(1);
+    if (!number.isEmpty())
+    {
+        cueId = invalidId();
+        const CueList *list = cueList(listId);
+        const CueList *main = list != nullptr && list->isSubCues() ? listOfCue(list->subOf) : list;
+        if (main == nullptr || main->looks)
+            return invalidId();
+        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
+        {
+            if (compareCueNumbers(cueNumber(*main, i), number) == 0)
+                cueId = main->cues.at(i).id;
+        }
+        // No cue has it: a sub-cue ("4.2").
+        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
+            if (const CueList *subs = cueList(subCueList(main->cues.at(i).id)))
+                for (int k = 0; k < subs->cues.count() && cueId == invalidId(); ++k)
+                    if (compareCueNumbers(cueNumber(*subs, k), number) == 0)
+                        cueId = subs->cues.at(k).id;
+    }
+    if (cueId == invalidId())
+        return invalidId();
+    for (quint32 h : hitsAt(HitScope::Cue, cueId))
+        if (cue(h)->hitNo == m.captured(2).toInt())
+            return h;
+    return invalidId();
+}
+
+bool ShowTreeController::setHitNumber(quint32 hitId, int number, QString *why)
+{
+    quint32 cueId = invalidId();
+    if (hitNumber(hitId).isEmpty() || hitScope(hitId, &cueId) != HitScope::Cue || number < 1)
+    {
+        if (why != nullptr)
+            *why = number < 1 ? tr("A hit's number is H1 or more.")
+                              : tr("Only a cue's hit has a number: this one goes by its name.");
+        return false;
+    }
+    for (quint32 h : hitsAt(HitScope::Cue, cueId))
+        if (h != hitId && cue(h)->hitNo == number)
+        {
+            if (why != nullptr)
+                *why = tr("%1 is there already.").arg(hitName(h));
+            return false;
+        }
+    return edit(tr("Renumber hit"), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+            if (CueList *l = p.looks())
+                for (Cue &c : l->cues)
+                    if (c.id == hitId && c.hitNo != number)
+                    {
+                        c.hitNo = number;
+                        return true;
+                    }
+        return false;
+    });
+}
+
+bool ShowTreeController::renumberHits(quint32 cueId)
+{
+    return edit(tr("Renumber hits"), [&](QList<Production> &ps) {
+        bool changed = false;
+        for (Production &p : ps)
+            if (CueList *l = p.looks())
+            {
+                int next = 1;
+                for (Cue &c : l->cues)
+                {
+                    if (c.scope != HitScope::Cue || c.scopeOf != cueId)
+                        continue;
+                    changed = changed || c.hitNo != next;
+                    c.hitNo = next++;
+                }
+            }
+        return changed;
+    });
+}
+
+void ShowTreeController::numberHits(const QList<Production> &old, QList<Production> &work)
+{
+    QHash<quint32, quint32> was;            // hit -> the cue it was numbered at
+    for (const Production &p : old)
+        if (const CueList *l = p.looks())
+            for (const Cue &c : l->cues)
+                if (c.scope == HitScope::Cue && c.hitNo > 0)
+                    was.insert(c.id, c.scopeOf);
+    QHash<quint32, QList<Cue *>> at;        // cue -> its hits, in tree order
+    for (Production &p : work)
+        if (CueList *l = p.looks())
+            for (Cue &c : l->cues)
+            {
+                if (c.scope == HitScope::Cue)
+                    at[c.scopeOf] << &c;
+                else
+                    c.hitNo = 0;
+            }
+    for (const QList<Cue *> &hits : std::as_const(at))
+    {
+        QSet<int> used;
+        int highest = 0;
+        // Those that had their number here first, then the rest that bring one.
+        for (bool had : { true, false })
+            for (Cue *c : hits)
+            {
+                if ((was.value(c->id, invalidId()) == c->scopeOf) != had || c->hitNo <= 0)
+                    continue;
+                if (used.contains(c->hitNo))
+                {
+                    c->hitNo = 0;
+                    continue;
+                }
+                used.insert(c->hitNo);
+                highest = qMax(highest, c->hitNo);
+            }
+        for (Cue *c : hits)
+            if (c->hitNo <= 0)
+                c->hitNo = ++highest;
+    }
 }
 
 QString ShowTreeController::hitSubGoText(quint32 hitId) const

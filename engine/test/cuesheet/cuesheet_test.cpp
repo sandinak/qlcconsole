@@ -315,10 +315,10 @@ void CueSheet_Test::subCuesHitsAndTimes()
     QVERIFY(skip->skipped);
     QCOMPARE(sr->kind, CueSheet::Row::SubCue);
     QCOMPARE(sr->follow, QString("auto after 500ms"));
-    QCOMPARE(flash->hits, QString("Flash"));
+    QCOMPARE(flash->hits, QString("H1 Flash"));
     QVERIFY(b.hitsThroughout.contains("Blinder"));
     QVERIFY(b.hitsThroughout.contains("Blackout"));
-    QVERIFY(!b.hitsThroughout.contains("Flash"));
+    QVERIFY(!b.hitsThroughout.contains("H1 Flash"));
 
     // The table says so, too.
     const QList<QStringList> t = sheet.cueTable();

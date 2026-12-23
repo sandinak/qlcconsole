@@ -1275,7 +1275,9 @@ QString ControlMap::targetName(const Target &target) const
             const ShowTree::Cue *c = st->cue(target.id);
             if (c == nullptr)
                 break;
-            return tr("Hit: %1").arg(c->name);
+            // A cue's hit by its number: "Hit: 1.1.2.H1 Ahhh".
+            const QString code = st->hitCode(target.id);
+            return tr("Hit: %1").arg(code.isEmpty() ? c->name : QStringLiteral("%1 %2").arg(code, c->name).trimmed());
         }
         case EmergencyStopTarget:
             return tr("Emergency stop (ALL OFF)");

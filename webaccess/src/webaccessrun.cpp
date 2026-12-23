@@ -700,7 +700,8 @@ QByteArray WebAccessRun::stateJson() const
             const Function *f = m_doc->function(st->lookFunction(h));
             QJsonObject ho;
             ho[QStringLiteral("id")] = int(h);
-            ho[QStringLiteral("name")] = c != nullptr ? c->name : QString();
+            // A cue's hit with its number, as on the Run tab: "H1 Ahhh".
+            ho[QStringLiteral("name")] = c == nullptr ? QString() : st->hitNumber(h).isEmpty() ? c->name : st->hitName(h);
             ho[QStringLiteral("on")] = f != nullptr && f->isRunning();
             ho[QStringLiteral("armed")] = tier.contains(h);
             hits.append(ho);

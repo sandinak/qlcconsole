@@ -1636,7 +1636,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
     answers << 0;
     QVERIFY(btn.addHitsAsking({ red }, nullptr));
     const QString map = HitMap::sentence(m_doc, "HIT 1", btn.hits(), btn.samePlace());
-    QVERIFY2(map.startsWith("HIT 1 fires Blackout everywhere, except Strobe in cue"), qPrintable(map));
+    QVERIFY2(map.startsWith("HIT 1 fires Blackout everywhere, except H1 Strobe in cue"), qPrintable(map));
     QVERIFY2(map.contains("(overrides Blackout)"), qPrintable(map));
     QVERIFY2(map.contains("Red in cue list Main (overrides Blackout)"), qPrintable(map));
     QVERIFY2(map.contains("2 hits live in cue"), qPrintable(map));
@@ -1681,7 +1681,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
             e = x;
     QCOMPARE(e.key, QString("hits.places"));
     QCOMPARE(e.severity, ShowStatus::Ok);
-    QVERIFY(e.items.join("\n").contains("HIT 1: Strobe (in cue"));
+    QVERIFY(e.items.join("\n").contains("HIT 1: H1 Strobe (in cue"));
     QVERIFY(e.items.join("\n").contains("share a place"));
     QCOMPARE(HitMap::buttonNames(strobe), QStringList({ "HIT 1" }));
     QVERIFY(HitMap::overridesOnAButton(m_doc, strobe));

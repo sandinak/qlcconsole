@@ -7069,7 +7069,7 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
 
 /* Scoped hits (Q154): + Hit makes a hit where it is to fire -- for the
    selected cue, list or production, or (on empty space) for everywhere;
-   each place lists its hits under a "Hits" row; a hit dragged to another
+   a cue's and a list's hits are rows straight under it; a hit dragged to another
    place lives there (⌥ copies); its page says when it fires. */
 static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
 {
@@ -7095,7 +7095,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    // + Hit for this cue: under the cue, in a Hits row.
+    // + Hit for this cue: straight under the cue, by its number.
     QVERIFY(view.selectNode(one));
     const quint32 strobe = view.newHit();
     QVERIFY(strobe != invalidId());
@@ -7104,9 +7104,8 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QCOMPARE(at, one);
     QTreeWidgetItem *row = rowOf(view.tree(), strobe);
     QVERIFY(row != nullptr);
-    QCOMPARE(row->parent()->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::HitsNode));
-    QCOMPARE(row->parent()->text(0), QString("Hits"));
-    QCOMPARE(row->parent()->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->text(0), st->cueNumber(*st->cueList(list), 0) + ".H1");
     // Its page says when.
     QVERIFY(view.selectNode(strobe));
     QLabel *when = view.findChild<QLabel *>("stHitWhen");
@@ -7114,19 +7113,32 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(when->isVisibleTo(&view));
     QVERIFY2(when->text().startsWith("While it is live"), qPrintable(when->text()));
     QVERIFY(when->text().contains("not armed now"));
-    // + Hit on the Hits row: another for the same cue.
-    view.tree()->setCurrentItem(rowOf(view.tree(), strobe)->parent());
-    QCOMPARE(view.currentKind(), ShowTreeView::HitsNode);
-    QCOMPARE(view.findChild<QToolButton *>("stNewCue")->text(), QString("+ Hit"));
-    const quint32 second = view.newHit();
+    // + Hit on the bar, with that hit selected: another for the same cue, the next number.
+    QVERIFY(view.selectNode(strobe));
+    QToolButton *plus = view.findChild<QToolButton *>("stNewCue");
+    QCOMPARE(plus->text(), QString("+ Hit"));
+    plus->click();
+    const quint32 second = view.currentCueId();
+    QVERIFY(second != strobe);
     QCOMPARE(st->hitScope(second, &at), HitScope::Cue);
     QCOMPARE(at, one);
+    QCOMPARE(rowOf(view.tree(), second)->text(0), st->cueNumber(*st->cueList(list), 0) + ".H2");
+    // After the cue's sub-cues, never among them.
+    const quint32 sub = st->addSubCue(one, "Sub");
+    QVERIFY(sub != invalidId());
+    {
+        QTreeWidgetItem *cueRow = rowOf(view.tree(), one);
+        QVERIFY(cueRow->indexOfChild(rowOf(view.tree(), sub)) < cueRow->indexOfChild(rowOf(view.tree(), strobe)));
+        for (int i = 0; i < cueRow->childCount(); ++i)
+            QVERIFY(cueRow->child(i)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::HitsNode);
+    }
+    QVERIFY(st->undo());
 
     // For the list, for the production, for everywhere.
     QVERIFY(view.selectNode(list));
     const quint32 red = view.newHit();
     QCOMPARE(st->hitScope(red, &at), HitScope::List);
-    QCOMPARE(rowOf(view.tree(), red)->parent()->parent(), rowOf(view.tree(), list));
+    QCOMPARE(rowOf(view.tree(), red)->parent(), rowOf(view.tree(), list));
     QVERIFY(view.selectNode(prod));
     const quint32 wash = view.newHit();
     QCOMPARE(st->hitScope(wash), HitScope::Production);
@@ -7145,7 +7157,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), two), false, true, &hint));
     QCOMPARE(st->hitScope(wash, &at), HitScope::Cue);
     QCOMPARE(at, two);
-    QCOMPARE(rowOf(view.tree(), wash)->parent()->parent(), rowOf(view.tree(), two));
+    QCOMPARE(rowOf(view.tree(), wash)->parent(), rowOf(view.tree(), two));
     QVERIFY(st->undo());
     QCOMPARE(st->hitScope(wash), HitScope::Production);
     // ⌥: a copy for the list; the hit stays.

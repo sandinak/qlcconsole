@@ -1419,9 +1419,31 @@ public:
      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
      *  sub-cues, which Sub GO steps instead). */
     QString hitSubGoText(quint32 hitId) const;
-    /** Hit @a hitId as the tree names it: its name, or "Hit 4" when it has
-     *  none (never an empty string in a sentence or on a button). */
+    /** Hit @a hitId on a button or in a sentence where its cue is plain: a
+     *  cue's hit "H1 Ahhh" ("H1" with no name), any other its name, or
+     *  "Hit 4" when it has none (never an empty string). */
     QString hitName(quint32 hitId) const;
+
+    /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
+       of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
+       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
+       to another cue takes the next one there. */
+
+    /** "H1"; empty for a hit that is not a cue's (it goes by its name). */
+    QString hitNumber(quint32 hitId) const;
+    /** "1.1.2.H1"; empty as hitNumber(). */
+    QString hitCode(quint32 hitId) const;
+    /** Whether @a text is written as a hit's number: "1.1.2.H1", "h1". */
+    static bool isHitCode(const QString &text);
+    /** The hit @a code names: "1.1.2.H1" in cue list @a listId (or one of its
+     *  sub-cues), "H1" at cue @a cueId. Invalid: there is none. */
+    quint32 hitOfCode(const QString &code, quint32 listId, quint32 cueId) const;
+    /** Give a cue's hit another number there (1 or more). False (@a why) when
+     *  it is no cue's hit or another hit of the cue has it. One undo step. */
+    bool setHitNumber(quint32 hitId, int number, QString *why = nullptr);
+    /** Number cue @a cueId's hits 1, 2, 3 in tree order. One undo step;
+     *  false when they read so already. */
+    bool renumberHits(quint32 cueId);
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;
@@ -2677,6 +2699,10 @@ private:
      *  Manual head) takes its hits up to the list -- the list gone, to the
      *  production. Same undo step. */
     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
+     *  those of @a old keep theirs, a new one that has none, or another's,
+     *  takes the next. */
+    static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;
