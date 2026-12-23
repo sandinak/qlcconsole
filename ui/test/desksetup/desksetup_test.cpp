@@ -2298,7 +2298,7 @@ static Fixture *typedFixture(Doc *doc, const QString &name, const QString &model
     return fx;
 }
 
-void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
+void DeskSetup_Test::theHazardsPageHasNoTypesButSaysAnOldOne()
 {
     ShowSettingsDialog::setTestMode(true);
     const MeasurementUnits::LengthUnit was = MeasurementUnits::preferredLength();
@@ -2306,155 +2306,39 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
         ShowSettingsDialog::setTestMode(false);
         MeasurementUnits::setPreferredLength(was);
     });
-    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
-    ShowSettingsDialog::lastRefusal().clear();      // another test's, never this one's
-    Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
-    Fixture *glitter = typedFixture(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Glitter Box"), 102);
+    Fixture *laser = typedFixture(m_doc, QStringLiteral("SR beam"), QStringLiteral("Hazer Box"), 100);
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::LightBehaviour);
-    const QString key = OutputRuleKeeper::typeKeyOf(glitter);
-
-    auto open = [this]() {
-        ShowSettingsDialog *d = new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards);
-        d->resize(1000, 640);
-        d->show();
-        return d;
-    };
-    QScopedPointer<ShowSettingsDialog> dlg(open());
-    QVERIFY(QTest::qWaitForWindowExposed(dlg.data()));
-    HazardSettingsPage *page = dlg->hazardsPage();
-    // No row yet: said, and both of the rig's types offered (the light among them).
-    QVERIFY(page->typeTable()->isHidden());
-    QVERIFY(!page->findChild<QLabel *>(QStringLiteral("hazardTypesNone"))->isHidden());
-    QCOMPARE(page->typeAddPicker()->count(), 2);
-    QVERIFY(page->typeAddPicker()->findData(key) >= 0);
-
-    QVERIFY(page->addType(key));
-    QVERIFY(!page->addType(key));                       // one row a type
-    QVERIFY(!page->typeTable()->isHidden());
-    QCOMPARE(page->typeTable()->rowCount(), 1);
-    QCOMPARE(page->typeAddPicker()->count(), 1);
-    QComboBox *kind = page->kindField(key);
-    QVERIFY(kind != nullptr);
-    QCOMPARE(kind->currentData().toInt(), int(Fixture::HazardBurstBehaviour));
-    QVERIFY(page->limitField(key)->isEnabled());
-    QVERIFY(!page->lsoField(key)->isEnabled());         // a Burst always needs its hold
-    QCOMPARE(page->limitField(key)->text(), QStringLiteral("The cue's"));
-
-    // The clearance is a length in Settings ▸ Units: typed as feet, kept as millimetres.
-    LengthSpinBox *clear = page->clearanceField(key);
-    QVERIFY(clear != nullptr);
-    QCOMPARE(clear->unit(), MeasurementUnits::Feet);
-    QCOMPARE(clear->text(), QStringLiteral("Not said"));
-    QLineEdit *edit = clear->findChild<QLineEdit *>();
-    QVERIFY(edit != nullptr);
-    edit->setText(QStringLiteral("15'"));
-    clear->interpretText();
-    QVERIFY2(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5,
-             qPrintable(QString::number(page->types().first().clearanceMm)));
-    // A bare number is in the units the show is shown in (feet), never millimetres.
-    edit->setText(QStringLiteral("15"));
-    clear->interpretText();
-    QVERIFY(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5);
-    // A limit in whole milliseconds stays as typed when another field is edited.
-    page->limitField(key)->setValue(2.555);
-    QCOMPARE(page->types().first().limitMs, 2555u);
-    page->notesField(key)->setText(QStringLiteral("Permit 12, gloves"));
-    QCOMPARE(page->types().first().limitMs, 2555u);
-    // Nothing applied until OK.
-    QVERIFY(k->hazardTypes().isEmpty());
-    QVERIFY(page->changed() && page->pending());
-    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    // A row an older show saved: still in force, said on its hazard's own row.
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(laser);
+    row.kind = Fixture::HazardRunningBehaviour;
+    row.needsLso = true;
+    row.clearanceMm = 4572.0;
+    row.notes = QStringLiteral("Permit 12, gloves");
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(k->hazards().contains(laser->id()));
+    for (const MeasurementUnits::LengthUnit unit : { MeasurementUnits::Feet, MeasurementUnits::Millimetres })
     {
-        const QDir out(QString::fromLocal8Bit(env));
-        QDir().mkpath(out.absolutePath());
-        QScrollArea *area = dlg->findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll"));
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
-        {
-            dlg->resize(sz.width() - 24, sz.height() - 100);
-            QCoreApplication::processEvents();
-            if (area != nullptr)
-                area->ensureWidgetVisible(page->typeTable());
-            QCoreApplication::processEvents();
-            QVERIFY(dlg->grab().save(out.absoluteFilePath(
-                QString("hazard-types-%1x%2.png").arg(sz.width()).arg(sz.height()))));
-        }
-        dlg->resize(1000, 640);
+        MeasurementUnits::setPreferredLength(unit);
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        HazardSettingsPage *page = dlg.hazardsPage();
+        // No list of types to fill in: the definition says it.
+        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesBox")) == nullptr);
+        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesFold")) == nullptr);
+        const QString needs = page->needsLabel(laser->id())->text();
+        QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
+                     && needs.contains(MeasurementUnits::formatLength(4572.0, unit)), qPrintable(needs));
+        // Nothing here to apply: OK leaves the old row as it is.
+        QVERIFY(!page->changed() && !page->pending());
+        dlg.accept();
+        QCOMPARE(k->hazardTypes().size(), 1);
     }
-    ShowSettingsDialog::lastRefusal().clear();
-    dlg->accept();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().size(), 1);
-    QVERIFY(qAbs(k->hazardTypes().first().clearanceMm - 4572.0) < 0.5);
-    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("Permit 12, gloves"));
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
-    QVERIFY(k->hazards().contains(glitter->id()));
-
-    // Shown in millimetres after a switch: the same distance.
-    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    clear = page->clearanceField(key);
-    QCOMPARE(clear->unit(), MeasurementUnits::Millimetres);
-    QCOMPARE(clear->text(), MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres));
-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(
-                 MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres)),
-             qPrintable(page->needsLabel(glitter->id())->text()));
-    // Running: the LSO can be asked for; the hazard's row says it never fires without.
-    page->kindField(key)->setCurrentIndex(page->kindField(key)->findData(int(Fixture::HazardRunningBehaviour)));
-    QVERIFY(page->lsoField(key)->isEnabled());
-    QVERIFY(!page->limitField(key)->isEnabled());
-    page->lsoField(key)->setChecked(true);
-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
-             qPrintable(page->needsLabel(glitter->id())->text()));
-    // Burst to Running loosens: said, and the glitter already a Burst stays one (the one pin).
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keep what this loosens")),
-             qPrintable(page->messageLine()->text()));
-    ShowSettingsDialog::lastRefusal().clear();
-    dlg->accept();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardRunningBehaviour));
-    QVERIFY(k->hazardTypes().first().needsLso);
-    QVERIFY(glitter->behaviourOverridden());
-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
-
-    // A copy made before another change is refused, said.
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    QVERIFY(k->setHazardTypes(k->hazardTypes(), k->hazardTypesGeneration()));   // unchanged: no new edit
-    QVERIFY(k->confirmHazardType(flame));                                        // a change meanwhile
-    page->notesField(key)->setText(QStringLiteral("changed"));
-    ShowSettingsDialog::lastRefusal().clear();
-    QPushButton *apply = dlg->findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-    QVERIFY(apply != nullptr);
-    apply->click();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("open it again")),
-             qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(k->hazardTypes().size(), 2);
-    QVERIFY(k->hazardTypes().first().notes != QStringLiteral("changed"));
-
-    // Taken away: said that its units stay hazards; they do once applied.
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    page->removeType(key);
-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps whatever it would lose")),
-             qPrintable(page->messageLine()->text()));
-    dlg->accept();
-    QVERIFY(!k->hazardTypeOf(glitter));
-    QVERIFY(FixtureRest::isHazard(glitter));
-
-    // In Operate: read only.
-    m_doc->setMode(Doc::Operate);
-    dlg.reset(open());
-    page = dlg->hazardsPage();
-    const QString flameKey = OutputRuleKeeper::typeKeyOf(flame);
-    QVERIFY(page->kindField(flameKey) != nullptr);
-    QVERIFY(!page->kindField(flameKey)->isEnabled());
-    QVERIFY(!page->clearanceField(flameKey)->isEnabled());
-    QVERIFY(!page->addType(key));
-    m_doc->setMode(Doc::Design);
+    // On its fixture now: the same words.
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    const QString needs = dlg.hazardsPage()->needsLabel(laser->id())->text();
+    QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
+                 && needs.contains(MeasurementUnits::formatLength(4572.0)), qPrintable(needs));
 }
 
 void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()

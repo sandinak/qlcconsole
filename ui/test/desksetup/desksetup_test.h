@@ -117,14 +117,11 @@ private slots:
     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
      *  just added, at 1024x640, 1280x800 and 1470x956 */
     void phoneTabsShots();
-    /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
-     *  types -- a row per fixture type (added from the rig's types), its
-     *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
-     *  mm, shown in millimetres after a switch), an LSO only for Running,
-     *  the hazard's row saying it never fires without one; applied on OK
-     *  only; read-only in Operate; a row taken away says its units stay
-     *  hazards. Shots at three sizes. */
-    void theHazardTypesAreRowsOfTheShow();
+    /** Show Settings ▸ Hazards has no list of hazard types (the definition
+     *  says it). An older show's row still counts and is said on its
+     *  hazard's row, its distance in Settings ▸ Units; the page's OK leaves
+     *  it, and moved onto its fixture the row says the same. */
+    void theHazardsPageHasNoTypesButSaysAnOldOne();
     /** H3, the one pin: a unit's kept protections said on its hazard row
      *  with Clear Kept Protections… (and a link to it): Design only, the
      *  show's PIN asked, clears and is one undo step. */

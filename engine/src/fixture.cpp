@@ -1069,6 +1069,17 @@ void Fixture::setHazardKeep(uint limitMs, bool lso)
     emit changed(m_id);
 }
 
+void Fixture::setHazardWords(double clearanceMm, const QString &notes)
+{
+    if (!qIsFinite(clearanceMm) || clearanceMm < 0.0 || clearanceMm > OutputRuleKeeper::kTypeClearanceMaxMm)
+        clearanceMm = 0.0;
+    if (qAbs(clearanceMm - m_hazardClearanceMm) < 0.01 && notes == m_hazardNotes)
+        return;
+    m_hazardClearanceMm = clearanceMm;
+    m_hazardNotes = notes;
+    emit changed(m_id);
+}
+
 void Fixture::setBehaviourSetting(int behaviour)
 {
     if (behaviour < int(LightBehaviour) || behaviour > int(HazardRunningBehaviour))
@@ -1983,6 +1994,9 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
             m_keepLso = a.hasAttribute(QStringLiteral("Lso")) && lso != QLatin1String("0")
                         && lso != QLatin1String("false") && lso != QLatin1String("no")
                         && lso != QLatin1String("off");
+            // Unreadable or out of range: not said, never a wrong distance.
+            setHazardWords(a.value(QStringLiteral("ClearanceMm")).toDouble(),
+                           a.value(QStringLiteral("Notes")).toString());
             xmlDoc.skipCurrentElement();
         }
         else if (xmlDoc.name() == KXMLFixtureOwner)
@@ -2369,13 +2383,17 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     else if (behaviourOverridden())
         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
     /* H3: what it kept of a hazard type row it left (an older build skips it) */
-    if (hasHazardKeep())
+    if (hasHazardKeep() || m_hazardClearanceMm > 0.0 || !m_hazardNotes.isEmpty())
     {
         doc->writeStartElement(KXMLFixtureHazardKeep);
         if (m_keepLimitMs > 0)
             doc->writeAttribute(QStringLiteral("LimitMs"), QString::number(m_keepLimitMs));
         if (m_keepLso)
             doc->writeAttribute(QStringLiteral("Lso"), QStringLiteral("1"));
+        if (m_hazardClearanceMm > 0.0)
+            doc->writeAttribute(QStringLiteral("ClearanceMm"), QString::number(m_hazardClearanceMm, 'f', 1));
+        if (!m_hazardNotes.isEmpty())
+            doc->writeAttribute(QStringLiteral("Notes"), m_hazardNotes);
         doc->writeEndElement();
     }
 
