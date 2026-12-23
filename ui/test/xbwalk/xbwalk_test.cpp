@@ -2797,7 +2797,22 @@ void XBWalk_Test::diag3Run(const QString &file, const QString &T)
     paletteDump(T + QStringLiteral(" clicked 0.0.1, no board"));
     faderDump(T + QStringLiteral(" no-board"), 2, 320, 340);
     faderDump(T + QStringLiteral(" AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
-    m_summary << QString(T + QStringLiteral(" DIAG3 the doc's next palette id (createPaletteId, which takes it): %1")).arg(doc->createPaletteId());
+    {
+        const quint32 next = doc->createPaletteId();
+        bool fnRef = false;
+        for (const auto &p : st->productions())
+            for (const CueList &l : p.lists)
+                for (const auto &c : l.cues)
+                {
+                    for (const auto &lk : c.looks)
+                        fnRef = fnRef || lk.palettes.contains(next);
+                    for (const auto &ly : c.layers)
+                        for (const auto &lk : ly.looks)
+                            fnRef = fnRef || lk.palettes.contains(next);
+                }
+        m_summary << QString(T + QStringLiteral(" DIAG3 createPaletteId(): %1; a palette with it: %2; inline: %3; a look uses it: %4"))
+            .arg(next).arg(doc->palette(next) != nullptr).arg(st->isInlinePalette(next)).arg(fnRef);
+    }
 
     // The bisect: one synthetic mover on U1 and one on U3, in a layer of 0.0.1.
     QLCFixtureDef *def = moverDef(true);
@@ -2882,6 +2897,11 @@ void XBWalk_Test::diag3OnTheBenchShow()
 void XBWalk_Test::diag3OnTheIpCopy()
 {
     diag3Run(QStringLiteral("CoupDeGras-0.4-ipcopy.qlcc"), QStringLiteral("D3ip"));
+}
+
+void XBWalk_Test::diag3OnTheNoInputCopy()
+{
+    diag3Run(QStringLiteral("CoupDeGras-0.4-noinput.qlcc"), QStringLiteral("D3noin"));
 }
 
 int main(int argc, char **argv)

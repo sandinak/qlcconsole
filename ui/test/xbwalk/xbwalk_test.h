@@ -78,6 +78,8 @@ private slots:
     /** DIAG3 again on the less-edited copy (only target IPs moved to
      *  TEST-NET; every patch kept) */
     void diag3OnTheIpCopy();
+    /** DIAG3 on the IP copy less U3's HID (DualSense) input, nothing else */
+    void diag3OnTheNoInputCopy();
 
 private:
     // The show (CoupDeGras-0.2's names, a small one).
