@@ -1,0 +1,2440 @@
+From de0ad7ba783f39370318ff05fac978e8759dcb42 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 23:54:42 +0000
+Subject: [PATCH] Hazard types leave Show Settings; an older show's move onto
+ its fixtures
+
+Hazards come from the fixture definition. The Hazard types list is gone from
+Show Settings > Hazards, with FIX-23's Confirm. Rows an older show has are
+read, saved and followed as before; Show Review FIX-29 moves each onto its
+fixtures (kind, Burst limit, LSO, clearance, notes), at every venue too, so
+nothing gets less protected.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ CHANGELOG.md                                  |   3 +-
+ docs/course/level-3/lesson-07/student.md      |   6 +-
+ docs/design/HAZARD_MARKS.md                   |  11 +-
+ docs/design/HAZARD_WORKFLOW.md                |   4 +
+ docs/dev/TEST_MAP.md                          |  14 +-
+ docs/features/fixture-manager.md              | 116 +++---
+ docs/features/show-review.md                  |  14 +-
+ engine/src/doc.cpp                            |   1 +
+ engine/src/fixture.cpp                        |  20 +-
+ engine/src/fixture.h                          |  10 +
+ engine/src/outputrulekeeper.cpp               | 156 +++----
+ engine/src/outputrulekeeper.h                 |  42 +-
+ engine/src/showreview.h                       |   2 +-
+ engine/src/showreviewchecks.cpp               |  98 +++--
+ engine/src/showreviewfixes.cpp                |  10 +-
+ .../test/hazardarming/hazardarming_test.cpp   | 185 ++++-----
+ engine/test/hazardarming/hazardarming_test.h  |  13 +-
+ engine/test/showreview/showreview_test.cpp    |  14 +
+ tools/site/features.txt                       |   2 +-
+ ui/src/fixtureremap.cpp                       |   4 +
+ ui/src/hazardsettingspage.cpp                 | 390 ++----------------
+ ui/src/hazardsettingspage.h                   |  53 +--
+ ui/src/showreviewpanel.cpp                    |  63 +--
+ ui/src/showsettingsdialog.cpp                 |  27 --
+ ui/test/desksetup/desksetup_test.cpp          | 176 ++------
+ ui/test/desksetup/desksetup_test.h            |  13 +-
+ .../showreviewpanel/showreviewpanel_test.cpp  |  68 +--
+ .../showreviewpanel/showreviewpanel_test.h    |   9 +-
+ ui/test/units/units_test.cpp                  |   9 +-
+ 29 files changed, 469 insertions(+), 1064 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 380370af6..848bc1df9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,11 +13,12 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **0.7: hazard types leave Show Settings; hazards come from the fixture definition** (his ask 2026-12-23: "It should be fixture definition predicated in all cases"): the **Hazard types** list under Show Settings ▸ Hazards is gone. An older show's types still count as they did, and Show Review's new **FIX-29** has a **Fix** for each that puts its kind, Burst limit, laser safety officer, clearance and notes on its fixtures, at every venue too, so nothing gets less protected. FIX-23's **Confirm** is gone with it: settle a guess in the definition's **Hazard** tab. `HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures`, `ShowReviewPanel_Test::fix29MovesAnOldHazardType`.
+ - **0.7: hazards are marked in the fixture definition, by channel and value** (his ask 2026-12-23: "designation of hazardous fixtures in the FD based on CHANNEL+ RANGE"; docs/design/HAZARD_MARKS.md): the Fixture Editor's new **Hazard** tab says what the fixture is, its laser class, and for each channel the values at which it can cause output: drag the red range, right-click for another, type exact numbers, answer whether it is off at 0, **Confirm All**. A channel nobody has confirmed counts as dangerous at every value. The definition decides: **Behaves as** in Fixture Properties can only make a unit more hazardous, and **a laser whose definition gives no class is a hazard**, dark until armed (all the bundled ones, until their class is set; class 1 to 2M in the definition stays a light). A show's own copy of a definition and this computer's: the stricter counts. A stop, a kill and a disarmed hazard send each channel the value its definition says is off, 0 as before when it doesn't say. Show Review: **FIX-21** is now a unit set to less than its definition allows, **FIX-27** channels nobody has marked, **FIX-28** a hazard with no known off value. 0.6 opens a marked definition and keeps a show's hazards as hazards. Help: fixture-manager.md "Marking what is dangerous". `HazardMarks_Test`, `HazardArming_Test::offIsWhatItsDefinitionSays`, `ShowEmbedding_Test::theStricterCopyOfAHazardCounts`, `FixtureEditorCheck_Test::theHazardTabAsksAndConfirms`, `::theHazardBarIsDragged`.
+ - **0.7: cues and layers that fire a hazard say so on their row** (his ask 2026-12-23: "how is that indicated on the cue?"): a red **H** and the spotters it needs (*H Spotter 1 + Spotter 2*), or *H no spotter* when it can never fire; the tooltip names the hazard and the reason. `ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters`.
+ - **0.7: every other remote's status on the Run tab** (his ask 2026-12-23: "and any other remote control status as well during the run"): a **Remotes** row under the hazards with a chip for each control surface, game controller and crew station, the phone Run page (with Companion) and the focus remote: **HERE**, **STANDING BY**, **NOT HERE** or **DROPPED** (red for a surface or controller, amber for a phone). Hidden while the show has none; it never holds GO. `InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped`, `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: each spotter's status on the Run tab** (his ask 2026-12-23: "run tab SHOULD show spotter status"): one row in the Hazards box with a chip a spotter (**SAFE**, **ARMED**, **ACTIVE**, **NO PHONE**, and **DROPPED** in red when a phone that was there goes), and a hazard one of two has armed reads *DISARMED — Spotter 1 armed, waiting for Spotter 2*. What the next cue can't fire, and whom it waits for, is said before the GO. A hazard that is out reads **ACTIVE** (was *OUT NOW*). `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+-- **0.7: Show Settings ▸ Hazards is two sections, Spotters and Hazards** (his ask 2026-12-23: "a spotters section .. and a hazards section that assigns spotters"): each spotter's row shows their hazards and gives or takes one there, with their phone, **QR**, **Rename** and **Remove** beside it; each hazard's row ticks its spotters. Hazard types fold away until one is set. **Show Settings opens within the screen on every page** (on his Mac it was taller than the screen, its title bar off the top). `DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters`, `::showSettingsOpensWithinTheScreen`.
++- **0.7: Show Settings ▸ Hazards is two sections, Spotters and Hazards** (his ask 2026-12-23: "a spotters section .. and a hazards section that assigns spotters"): each spotter's row shows their hazards and gives or takes one there, with their phone, **QR**, **Rename** and **Remove** beside it; each hazard's row ticks its spotters. **Show Settings opens within the screen on every page** (on his Mac it was taller than the screen, its title bar off the top). `DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters`, `::showSettingsOpensWithinTheScreen`.
+ - **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
+ - **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
+ - **0.7: cues you fire yourself show on the Timeline** (his ask 2026-12-22: "how do I denote cue'd things on timeline vs things that fire because of the timeline"): on a cue list's clip a cue with no time is a rounded **GO** pill (*GO 1.0.3 Bows*) between its neighbours in cue order, where only a count said it was there; timed cues keep their ticks. Close together they share one (*GO ×3*). The pill has no time and fires nothing. `CueListClip_Test::goCuesStandBetweenTheirNeighbours`.
+diff --git a/docs/course/level-3/lesson-07/student.md b/docs/course/level-3/lesson-07/student.md
+index d0dc7c135..7d17fc0f5 100644
+--- a/docs/course/level-3/lesson-07/student.md
++++ b/docs/course/level-3/lesson-07/student.md
+@@ -85,10 +85,8 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
+    and a blink: **Control ▸ Control Surfaces… ▸ Put the Spotters on This
+    Board** (on an iCON P1-M the screen's green page writes each name over
+    its state word). Those pads are lamps only; pressing one never holds, arms or
+-   fires anything. A kind of fixture is set once for every unit of it in
+-   the same tab's **Hazard types**: Burst or Running, a Burst limit, the
+-   clearance the permit asks for, and **Needs an LSO** for a laser, which
+-   then fires only with a laser safety officer on its list. Why: the
++   fires anything. A kind of fixture is marked once for every unit of it, in
++   its definition: the Fixture Editor's **Hazard** tab. Why: the
+    person who can see the stage decides, not the operator at the desk. A
+    cue that reaches a hazard the spotter hasn't let fire skips it, and the
+    footer says so.
+diff --git a/docs/design/HAZARD_MARKS.md b/docs/design/HAZARD_MARKS.md
+index 08dda7a82..e18de59c1 100644
+--- a/docs/design/HAZARD_MARKS.md
++++ b/docs/design/HAZARD_MARKS.md
+@@ -125,4 +125,13 @@ unit. Their definition and show are not changed by any of this.
+ 1. Simple Desk and the disarmed hold by channel and value (after PR 132).
+ 2. Bundled definitions from makers' manuals: lasers, flame, CO2, sparks first.
+    A class or a mark only where the manual gives one.
+-3. The Hazards page takes over from the hazard types (the spotters' work).
++3. Once no show carries a `<HazardType>` row any more, the code that reads and
++   applies one (`OutputRuleKeeper::hazardTypes()`) can go.
++
++## The old hazard types
++
++Show Settings ▸ Hazards no longer has the list (0.7). Rows in an older show are
++read, saved and followed as before, so opening one changes nothing. FIX-29 moves
++a row onto its fixtures on request, one at a time: the kind (when the unit would
++otherwise come out looser), the shorter Burst limit, the LSO, the farther
++clearance and the notes, in every venue's copy too (`moveTypeToFixtures()`).
+diff --git a/docs/design/HAZARD_WORKFLOW.md b/docs/design/HAZARD_WORKFLOW.md
+index e6952b163..8529cf7a9 100644
+--- a/docs/design/HAZARD_WORKFLOW.md
++++ b/docs/design/HAZARD_WORKFLOW.md
+@@ -3,6 +3,10 @@
+ Status: **decided** (2026-12-03, board Q406-Q412; see [Decisions](#decisions-2026-12-03),
+ which override the proposal below where they differ). **H1 built** on
+ `feat/053-hazard-h1`.
++**H3's hazard type rows are retired in 0.7** (his ask 2026-12-23: "It should be
++fixture definition predicated in all cases"): no new row can be made; an older
++show's rows still count, and Show Review's FIX-29 moves each onto its fixtures
++([HAZARD_MARKS.md](HAZARD_MARKS.md)).
+ Builds on [HAZARD_SPOTTERS.md](HAZARD_SPOTTERS.md) (Q403), board Q350-Q353,
+ Q402, Q404, and [SURFACE_PAGES.md](SURFACE_PAGES.md).
+ 
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index af2c22100..6f9a4c53a 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -2782,15 +2782,15 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2038 | File ▸ Control Surfaces…: the board's pane after an empty list; set-ups from the window | Opened with no board, a board plugged in is listed with its map pane shown (map, jobs, Lamp Test); Grand Master and Controller Setup asked from the window open over it, and the window's Grand Master line (and Connections') reads "input set" after OK; the window hidden and shown again reads the show again (a trigger learned while hidden is counted) | **SurfaceMap_Test::theBoardsTabShowsTheFirstBoardPluggedIn** (ui/test/surfacemap); **ControlMapUi_Test::aSetUpFromTheWindowOpensOverItAndReadsItsRows**, **::theWindowShownAgainReadsTheShow** (ui/test/controlmapui) | none | covered | medium | Fail on d75191445 (detail hidden; dialog over Connections, row stale; panel detached after show) |
+ | M2039 | File ▸ Control Surfaces… ▸ Boards: every board the show has | A show's APC40 kept for a device not here (a profile with no drawing) with a trigger on it is a row of This show's boards, not plugged in here (said calmly, no ⚠), its page with Patch "MIDI · APC40 mkII · universe 3", the show's jobs "1 trigger", what the show maps on it and its one Patch It…, which asks for Connections on universe 3 (since 2026-12-07 the What's configured table is gone); the footer's input.devices entry carries the universe and Show in Control Surfaces… opens the window on that row | **SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas**, **::theNotConnectedWarningOpensItsBoard** (ui/test/surfacemap) | none | covered | medium | Fail on 0cf7b689a (no row, no overview, no action) |
+ | M2040 | Hazard workflow H5: the iCON P1-M's Spotters page (board Q415 A, Q414 A) | The label write is iMap's (studiolive-midi-controller icon-p1m-labels.ts), byte for byte but for the labels asked: begin, 9 assignment packets, 8 label packets, 2 pitch bends, end; labels centred, printable, 8 characters a line, style two-line only where a label has two lines; the Spotters page is the green layer's 15 panels (notes the profile and drawing have and nothing else uses; Green 13 the summary); Port 4 found by macOS and Windows names; Put the Spotters on This Board puts them on Green 1, 2 ...; the screen (surface simulator) shows each name over its state word and READY / n of m, iMap's other pages and every assignment unchanged; all 21 messages on Port 4, none on Ports 1-3; the panel LED off / board's flash / on; a state change and a rename are written again, at most one write per interval however fast the states change, ending on the last state; 10 ms between messages at the real pace; the last spotter off writes iMap's labels back once; nothing written for an APC with spotters, a P1-M without Port 4, an unplugged P1-M, a P1-M with no spotter job; written again on replug after a power cycle; a write cut short when the board goes; a status panel is lamp-only in Design and Operate, never on the Hazard kill key, no Hazard key learned onto it, refused off the Spotters page; the writer sends no input; malformed SysEx from the board changes nothing; a SHA-1 of the 21 messages is pinned; every lamp of the board is sent again after a write; a write cut short (patch change, writer gone) always gets its end, and a patch change writes afresh; two P1-Ms with the same port names each write their own Port 4; spotter status jobs bind by spotter id (a removed spotter's pad and panel say gone, the others keep theirs), saved as SpotterId with ID the place, and a show saved by build 5772 (ID = place) loads onto the right spotters | **P1mScreen_Test** (engine/test/p1mscreen); **ControlMap_Test::aSpotterStatusPadFollowsItsSpotterNotItsPlace**, **::aSpotterStatusSavedByTheFirstH4BuildsLoadsOntoItsSpotters** (engine/test/controlmap); **SpotterStatus_Test::theP1mPanelLightIsOffFlashOrOn**, **::theBoardsAreRecognised** (engine/test/spotterstatus) | none | covered | high | The real screen: label placement, flicker, whether a style byte colours a panel, the write on power-on (control-surfaces.md, Spotter status on a board: iCON P1-M) |
+-| M2042 | Hazard workflow H3: hazard type rows, the order (board Q407 C) | The unit's Behaves as, else its type's row, else the definition's guess (a row beats the definition both ways, the unit beats the row); a generic dimmer has no type; refused: a kind that is no hazard, a limit or clearance out of range (NaN too), a generic type, a type twice, a stale copy; a row taken away leaves its units hazards set by hand; Confirm makes one row, not twice; FIX-20 names the type's row | **HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition** (engine/test/hazardarming) | none | covered | high | New API: does not build on 4feda899f |
++| M2042 | Hazard workflow H3: hazard type rows, the order (board Q407 C) | The unit's Behaves as, else its type's row, else the definition's guess (a row beats the definition both ways, the unit beats the row); a generic dimmer has no type; refused: a kind that is no hazard, a limit or clearance out of range (NaN too), a generic type, a type twice, a stale copy; a row taken away leaves its units hazards set by hand; FIX-20 names the older show's type | **HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition** (engine/test/hazardarming) | none | covered | high | New API: does not build on 4feda899f |
+ | M2043 | Hazard workflow H3: a type row never fires with less | A type's Burst limit cuts sooner than the cue's (0.4 s under the cue's 10 s) and never later (30 s under the cue's 0.6 s cuts at 0.6 s); a Running type that needs an LSO never fires on the Board operator's arm alone (FIX-22 error, older builds kept out), fires with the LSO on its list and both armed; the unit's list survives a row changed or taken away | **HazardArming_Test::aHazardTypeLimitOnlyShortensTheBurst**, **::aHazardTypeNeedsItsLso** (engine/test/hazardarming) | none | covered | high | New API: does not build on 4feda899f |
+ | M2044 | Hazard workflow H3: type rows saved with the show | Clearance written in millimetres (15 ft typed = 4572.0), limit, kind, LSO, notes with XML characters; read back equal in another show and shown as the same distance in feet and metres; a show from before H3 has no rows; unreadable values never read as lower (unknown kind a Burst, too short a limit the shortest, a bad clearance none, a type twice once); a row that only confirms the guess keeps the usual root, one that makes a hazard or sets a limit keeps older builds out | **HazardArming_Test::hazardTypesAreSavedWithTheShow** (engine/test/hazardarming) | none | covered | high | New API: does not build on 4feda899f |
+-| M2045 | Hazard workflow H3: Show Settings ▸ Hazards ▸ Hazard types | No row said; Add a Type lists the rig's types (a light among them), one row a type; the clearance a LengthSpinBox in Settings ▸ Units (15' and a bare 15 in feet are 4572 mm; shown in millimetres after a switch, also on the hazard's row); limit for Burst only, LSO for Running only; the hazard's row says it needs a laser safety officer; nothing applied before OK; a stale copy refused on Apply; Remove says its units stay hazards; read-only in Operate; shots at three sizes; the dialog in the units sweep | **DeskSetup_Test::theHazardTypesAreRowsOfTheShow** (ui/test/desksetup); **Units_Test::dialogsFollowThePreference** (Show Settings Hazards row, ui/test/units) | none | covered | med | |
+-| M2046 | Hazard workflow H3: FIX-23 Confirm | A guessed hazard of a type is a one-click Fix (Confirm) that makes its type's row (both units from it), says so, and is one undo step; a confirmed one is a Note with Go There; a generic dimmer is never offered it | **ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow** (ui/test/showreviewpanel) | none | covered | high | New API |
+-| M2047 | Hazard workflow H3: the safety review's fixes | Confirm refused (said why, from either unit) when a type's units are guessed differently (a relay pack's Hazer and Flame bar), a new row then a Burst; Fix All Safe and a Fix over several rows never confirm a hazard (FIX-23 one finding at a time); a row that runs Burst-guessed units is warned; a row taken away keeps an unpatched unit a hazard; a venue's away house fixture made a hazard by a row keeps older builds out; Lso="true" on, a fractional LimitMs rounded down, the limit field in whole ms | **HazardArming_Test::confirmNeedsEveryUnitGuessedAlike**, **::aRowThatRunsBurstsIsWarned**, **::aRowRemovedKeepsAnUnpatchedUnitAHazard**, **::anAwayHouseFixtureMadeAHazardByARowKeepsOlderBuildsOut**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming); **ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard** (ui/test/showreviewpanel); ::theHazardTypesAreRowsOfTheShow (ui/test/desksetup) | none | covered | high | Each fails on 0a7f4284b |
+-| M2048 | Hazard workflow H3: the re-review's fixes | A venue's house unit switched away counts as a unit of its type (Confirm refused, naming it) and a row taken away pins it in the venue's copy (switched back: still a Burst, set by hand); a Burst row taken away keeps a Running-guessed unit a Burst; the LSO is on when any unit is a strong laser; Confirm's undo restores the rows exactly (a light stays a light, nothing set by hand); a LimitMs below the shortest loads as the shortest; Lso yes/on | **HazardArming_Test::anAwayHouseUnitIsPinnedAndCounted**, **::aRowRemovedNeverLetsABurstRun**, **::theLsoComesFromAnyUnit**, **::confirmsUndoRestoresExactly**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming) | none | covered | high | Each fails on 7e3d46b50 |
+-| M2049 | Hazard workflow H3: the third review's fixes | An away unit's pin is written to the venues file at once (another Doc opening the show from disk, switched to that venue, finds it pinned); a house unit pinned in the show is pinned in its venue's stored copy too (away and back, as a practice ends: still pinned); Confirm's undo takes back only its row, never twice, refused when that row was edited since; an away unit's own laser label asks the LSO; a unit whose mode leaves its type's row stays what the row made it, set by hand; an away fixture whose definition was missing is read again once it is there; an unreadable Lso is on | **HazardArming_Test::anAwayPinSurvivesReopening**, **::aPinReachesTheVenuesStoredCopy**, **::confirmsUndoRestoresExactly**, **::anAwayUnitsLaserLabelAsksTheLso**, **::aUnitThatLeavesItsTypeIsPinned**, **::anAwayFixtureIsReadAgainWhenItsDefinitionArrives**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming) | none | covered | high | Each fails on 947ac54ae |
+-| M2050 | Hazard workflow H3: the one pin (fourth review) | Two away units both missing their definitions, both installed: both read again and both pinned in the venue's copy when their rows go; a unit leaving its row with the same kind keeps the row's LSO and Burst limit as its own (saved as UnitHazard, older builds kept out); a lengthened row limit leaves units their old one until let go; a Burst row edited to Running keeps its Burst units Bursts; an unwritable venues file refuses the row's removal (the row stays, said); Confirm's undo exempts only its own units (another hazard renamed meanwhile stays one) and is refused in Operate | **HazardArming_Test::twoAwayUnitsAreBothReadAgainAndPinned**, **::aUnitLeavingItsRowKeepsItsLsoAndLimit**, **::anUnwritableVenuesFileRefusesTheRemoval**, **::confirmsUndoExemptsOnlyItsOwnUnits**, ::aHazardTypeLimitOnlyShortensTheBurst, ::aRowThatRunsBurstsIsWarned (engine/test/hazardarming); ::theHazardTypesAreRowsOfTheShow (ui/test/desksetup) | none | covered | high | Each fails on 42f0a9ffd |
++| M2045 | Hazard workflow H3: no Hazard types on Show Settings ▸ Hazards | No list and no Add a Type; an older show's row is said on its hazard's row (limit, clearance in Settings ▸ Units, notes) and still followed | **DeskSetup_Test::theHazardsPageHasNoTypesButSaysAnOldOne** (ui/test/desksetup); **Units_Test::dialogsFollowThePreference** (ui/test/units) | none | covered | med | |
++| M2046 | Show Review FIX-29: an older show's hazard type | One line a row; Fix gives every unit, every venue's copy too, the kind, limit, LSO, clearance and notes, never less protected, and takes the row away; undone the row is back; never by Fix All Safe; FIX-23 only says what a guessed hazard is | **ShowReviewPanel_Test::fix29MovesAnOldHazardType**, **::fixAllSafeNeverTouchesAHazard** (ui/test/showreviewpanel); **HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures** (engine/test/hazardarming); **ShowReview_Test::fix22fix23** (engine/test/showreview) | none | covered | high | New API |
++| M2047 | Hazard workflow H3: the safety review's fixes | Fix All Safe and a Fix over several rows never move a hazard type (FIX-29 one finding at a time); a row that runs Burst-guessed units is warned; a row taken away keeps an unpatched unit a hazard; a venue's away house fixture made a hazard by a row keeps older builds out; Lso="true" on, a fractional LimitMs rounded down, the limit field in whole ms | **HazardArming_Test::aRowThatRunsBurstsIsWarned**, **::aRowRemovedKeepsAnUnpatchedUnitAHazard**, **::anAwayHouseFixtureMadeAHazardByARowKeepsOlderBuildsOut**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming); **ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard** (ui/test/showreviewpanel) | none | covered | high | Each fails on 0a7f4284b |
++| M2048 | Hazard workflow H3: the re-review's fixes | A venue's house unit switched away counts as a unit of its type and a row taken away pins it in the venue's copy (switched back: still a Burst, set by hand); a Burst row taken away keeps a Running-guessed unit a Burst; the LSO is on when any unit is a strong laser; a LimitMs below the shortest loads as the shortest; Lso yes/on | **HazardArming_Test::anAwayHouseUnitIsPinnedAndCounted**, **::aRowRemovedNeverLetsABurstRun**, **::theLsoComesFromAnyUnit**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming) | none | covered | high | Each fails on 7e3d46b50 |
++| M2049 | Hazard workflow H3: the third review's fixes | An away unit's pin is written to the venues file at once (another Doc opening the show from disk, switched to that venue, finds it pinned); a house unit pinned in the show is pinned in its venue's stored copy too (away and back, as a practice ends: still pinned); an away unit's own laser label asks the LSO; a unit whose mode leaves its type's row stays what the row made it, set by hand; an away fixture whose definition was missing is read again once it is there; an unreadable Lso is on | **HazardArming_Test::anAwayPinSurvivesReopening**, **::aPinReachesTheVenuesStoredCopy**, **::anAwayUnitsLaserLabelAsksTheLso**, **::aUnitThatLeavesItsTypeIsPinned**, **::anAwayFixtureIsReadAgainWhenItsDefinitionArrives**, ::hazardTypesAreSavedWithTheShow (engine/test/hazardarming) | none | covered | high | Each fails on 947ac54ae |
++| M2050 | Hazard workflow H3: the one pin (fourth review) | Two away units both missing their definitions, both installed: both read again and both pinned in the venue's copy when their rows go; a unit leaving its row with the same kind keeps the row's LSO and Burst limit as its own (saved as UnitHazard, older builds kept out); a lengthened row limit leaves units their old one until let go; a Burst row edited to Running keeps its Burst units Bursts; an unwritable venues file refuses the row's removal (the row stays, said) | **HazardArming_Test::twoAwayUnitsAreBothReadAgainAndPinned**, **::aUnitLeavingItsRowKeepsItsLsoAndLimit**, **::anUnwritableVenuesFileRefusesTheRemoval**, ::aHazardTypeLimitOnlyShortensTheBurst, ::aRowThatRunsBurstsIsWarned (engine/test/hazardarming) | none | covered | high | Each fails on 42f0a9ffd |
+ | M2051 | Hazard workflow H3: kept protections on the unit (fifth review) | An away unit leaving its row keeps kind, limit and LSO in its venue copy, said by name; a mode change with a read-only venues file still pins the show's unit and warns; a stored copy is only tightened (a hand-set Burst and a shorter limit kept); kept protections travel in the unit's XML, a remap (Doc::replaceFixtures, Fixture Remap's clone), a venue renumbering, and die with it (a new unit at its id has none; put back from its XML, it has them); clearing logs the unit and is undone only tighter; a refused row change keeps the rows' edit count; Clear Kept Protections… on the hazard row (link and button): the wrong PIN refused, the right one clears, one undo puts it back, greyed in Operate | **HazardArming_Test::anAwayUnitKeepsEverythingInItsCopy**, **::aModeChangeStillPinsWhenTheVenuesFileIsReadOnly**, **::aStoredCopyIsOnlyEverTightened**, **::keptProtectionsTravelWithTheUnit**, **::clearingKeptProtectionsIsLoggedAndUndone**, ::aUnitLeavingItsRowKeepsItsLsoAndLimit, ::anUnwritableVenuesFileRefusesTheRemoval (engine/test/hazardarming); **DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow** (ui/test/desksetup); **CurtainDraw_Test::remapKeepsBehavesAs** (ui/test/curtaindraw) | none | covered | high | Each fails on a9b634f34 |
+ | M2052 | Hazard workflow H3: the sixth review's fixes | An unwritable venues file is said (signal, hazard log, Show Review FIX-22) and leaves the show modified, again after a save that still cannot write it; a new show clears it; every venue copy gets the row's whole protections even when the show's unit (set by hand) needed none; undoing Clear Kept Protections puts the venue copies' back; a full Fixture Remap carries Behaves as and the kept protections; Clear refused when the show went to Operate while the PIN was asked | **HazardArming_Test::anUnsavedVenuePinIsSaidAndKeepsTheShowModified**, **::everyCopyGetsTheRowsProtections**, **::undoingAClearRestoresTheVenueCopies** (engine/test/hazardarming); ::remapKeepsBehavesAs (ui/test/curtaindraw); ::keptProtectionsCanBeClearedFromTheHazardRow (ui/test/desksetup) | none | covered | high | Each fails on b49edf978 |
+ | M2053 | Hazard workflow H3: the 7th review's fixes | A venue pin the venues file could not take leaves the show modified right after Save (a Close's Save stops the close); a full remap keeps the tighter hazard kind (a Burst target stays Burst); undoing a Clear puts back each venue copy's own kept values and the log names them; a row change only the copies needed, unwritable, is refused; Save As that cannot write the venues is said and owed | **FooterSave_Test::aVenuePinNotWrittenKeepsTheShowUnsavedAfterSave** (ui/test/footersave); **HazardArming_Test::undoingAClearRestoresEachCopysOwn**, **::aCopiesOnlyPinThatCannotBeWrittenIsRefused**, **::aSaveAsThatCannotWriteTheVenuesIsSaid** (engine/test/hazardarming); ::remapKeepsBehavesAs (ui/test/curtaindraw) | none | covered | high | Each fails on f9ee6cac1 |
+diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
+index e2c93d7de..db86f79ae 100644
+--- a/docs/features/fixture-manager.md
++++ b/docs/features/fixture-manager.md
+@@ -1603,74 +1603,52 @@ green page says each spotter's name over their state word. **Control ▸ Control
+ Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
+ hold, arm or kill ([Spotter status on a board](control-surfaces.md#spotter-status-on-a-board)).
+ 
+-### Hazard types
+-
+-**A kind of fixture is set once, for every unit of it.** Four CO₂ jets of
+-one model are one decision, not four: **File ▸ Show Settings ▸ Hazards ▸
+-Hazard types** has a row per fixture type (its maker, model and mode),
+-saved with the show.
+-
+-- **Kind**: **Hazard — Burst** or **Hazard — Running**. Every unit of the
+-  type is that kind of hazard, whatever its name says.
+-- **Burst limit**: the longest a burst of this type stays out in one span.
+-  It cuts **sooner** than the cue's own Burst limit, never later: a cue set
+-  to 0.6 s still cuts at 0.6 s under a type's 30 s. **The cue's** (the
+-  default) leaves it to the cue.
+-- **Clearance**: how far everyone keeps clear when it fires, the permit's
+-  distance. Type it in the units of **Settings ▸ Units** (feet and inches
+-  by default: `15'`, or just `15`); it is kept as a distance, so switching
+-  the units shows the same distance. The hazard's row above says it
+-  (**keep clear …**), and Show Review's FIX-23 does too.
+-- **Needs an LSO** (Running only): a hazard of this type fires only with a
+-  spotter **besides the Board operator** on its list, a laser safety
+-  officer, who arms it too. With the Board operator alone its row says
+-  *Its type needs a laser safety officer … Never fires until then*, and
+-  Show Review errors (FIX-22). A new row for a Class 3R, 3B or 4 laser has
+-  it ticked.
+-- **Notes**: permit, PPE, fuel, for the crew.
+-
+-**Add a Type** lists the rig's fixture types with no row, one taken for a
+-light among them (a spark box nobody's words call a hazard). **Show Review's
+-FIX-23** lists every hazard with where its kind comes from; on a guessed
+-one, **Fix** is **Confirm**: it makes the type's row from what its units
+-are now (a strong laser then needs its LSO), as one undo step. It is done
+-one finding at a time, never by **Fix All Safe**, and only when every unit
+-of the type is guessed the same kind: a relay pack whose units are named
+-*Hazer* and *Flame bar* is refused, saying which runs and which bursts (set
+-each unit's Behaves as instead). A row that makes units guessed as Burst
+-run as Running is allowed (the show's row wins) and Show Review warns that
+-they no longer need a hold.
+-
+-**The order**, for each unit: its own **Behaves as** in Fixture Properties
+-wins (its **Auto** names what it would otherwise be), then its type's row,
+-then what its definition and name suggest (the guess). Its spotters stay
+-the unit's own, whatever the row says.
+-
+-**What a unit had, it keeps.** Whenever a type's row stops applying to a
+-unit as it did -- the row removed or loosened (Burst to Running, a longer
+-limit, the LSO unticked), the unit's definition or mode changed -- the unit
+-keeps whatever it would lose as its own: a Burst stays a Burst (set by hand),
+-and the row's Burst limit and LSO become the unit's, said on its hazard's
+-row (*Kept from a type row it left: a 0.4 s Burst limit and an LSO*). Only
+-units added later follow the row as it is now. What a unit keeps goes with
+-it (a duplicate, a paste, an import, a remap) and goes when it is deleted.
+-To let it go, press **Clear Kept Protections…** on its row (or the link in
+-that line): in Design only, it asks the show's PIN when there is one,
+-disarms every hazard and is one undo step (**Edit ▸ Undo**). A venue's house units switched
+-away keep it too, in the venue's own copy, written beside the show at once;
+-if that file cannot be written, the change is refused and the row stays.
+-
+-**A row never makes anything less safe.** It cannot say "not a hazard": a
+-type that is no hazard has no row. **Remove** takes the row away, and the
+-units that were hazards **stay hazards**, each set by hand, patched or not
+-(change one in Fixture Properties). A Burst limit or an LSO greyed by the
+-row's kind is kept and still holds for a unit set by hand to the other
+-kind; the tab says so. A generic dimmer channel has no type (it says nothing
+-of what it feeds): set it per unit. A change to a kind, a limit or an LSO
+-disarms every hazard when applied, like a change of spotters; a clearance
+-or a note does not. A show whose rows make this version stricter than an
+-older one would be (a hazard only its row makes, a Burst limit, an LSO) is
+-saved so that older versions refuse to open it.
++### What a hazard's fixture carries
++
++**The definition says what a kind of fixture is, once, for every unit of
++it.** Four CO₂ jets of one model are one definition: mark it on the Fixture
++Editor's **Hazard** tab ([Marking what is dangerous](#marking-what-is-dangerous-the-hazard-tab)).
++There is no list of types to keep in the show.
++
++**Hazard types from an older show.** Up to 0.6, **Show Settings ▸ Hazards**
++had a list of **Hazard types**: a kind, a Burst limit, a laser safety
++officer (LSO), a clearance and notes for each kind of fixture. The list is
++gone, but nothing it said is. A show that has some keeps every one, working
++as it did, until you move it:
++
++1. Open **Show Review**. **FIX-29** has one line for each old type, saying
++   what it holds.
++2. Press **Fix** on it. Every fixture of that type, here and at every venue,
++   is given what the type said as its own, and the type is gone. Every
++   hazard is disarmed. **Undo** brings the type back.
++
++Nothing gets less protected: a fixture that was a hazard stays one, a unit
++whose definition or name says Burst goes back to needing a hold, and the
++shorter Burst limit and the farther clearance win. It is done one line at a
++time, never by **Fix All Safe**.
++
++**What a fixture then carries** is said on its row in **Show Settings ▸
++Hazards**:
++
++- **A Burst limit**: the longest it stays out in one span. It cuts **sooner**
++  than the cue's own Burst limit, never later: a cue set to 0.6 s still cuts
++  at 0.6 s under a fixture's 30 s.
++- **An LSO**: it fires only with a spotter **besides the Board operator** on
++  its list, a laser safety officer, who arms it too. Without one its row says
++  *Never fires until then*, and Show Review errors (FIX-22).
++- **Clearance** (**keep clear …**): how far everyone keeps clear when it
++  fires, in the units of **Settings ▸ Units**; and its **notes** (permit,
++  PPE, fuel). Both are for the crew to read and gate nothing.
++
++These go with the fixture (a duplicate, a paste, an import, a remap) and go
++when it is deleted. To let go of the limit and the LSO, press **Clear Kept
++Protections…** on its row: in Design only, it asks the show's PIN when there
++is one, disarms every hazard and is one undo step (**Edit ▸ Undo**).
++
++**The order**, for each unit: the definition decides, and its own **Behaves
++as** in Fixture Properties can only make it more hazardous; for a definition
++that says nothing, **Behaves as**, then an older show's type, then what its
++type and name suggest (the guess).
+ 
+ ### Spotters on phones: one tick
+ 
+@@ -1702,7 +1680,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
+   **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
+   takes back the last; **Cancel** takes back every one (since the window
+   opened, or since **Apply**) and lets go of any phone that paired
+-  meanwhile. Rename, Remove, who holds what and the hazard types still wait for
++  meanwhile. Rename, Remove and who holds what still wait for
+   **OK** or **Apply**. A refused OK changes none of them.
+ - **A QR per spotter**: **QR** on their row shows it, large, as soon as they
+   are added (a QR that would not work is never drawn). Under it is the address it sends the
+diff --git a/docs/features/show-review.md b/docs/features/show-review.md
+index c4c46d4dd..b341ffc09 100644
+--- a/docs/features/show-review.md
++++ b/docs/features/show-review.md
+@@ -260,9 +260,17 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
+   computer, and a hazard held from a spotter's phone while the show has
+   no PIN.
+ - **FIX-23** Hazards and switches (a note per fixture): every hazard
+-  with its kind and every switch, guessed or set by hand. Accept each once
+-  checked; one whose behaviour changes (a rename can change a guess) is
+-  listed again.
++  with its kind and every switch, and where that comes from: its
++  definition, set by hand, an older show's hazard type, or a guess. Accept
++  each once checked; one whose behaviour changes (a rename can change a
++  guess) is listed again. A guess is best settled in the definition: the
++  Fixture Editor's **Hazard** tab.
++- **FIX-29** Hazard types from an older show (a warning per type): the show
++  still has a row from the old **Hazard types** list. It works as it did.
++  **Fix** puts what it says (kind, Burst limit, laser safety officer,
++  clearance, notes) on its fixtures, here and at every venue, and takes the
++  row away; nothing gets less protected
++  ([What a hazard's fixture carries](fixture-manager.md#what-a-hazards-fixture-carries)).
+ - **FIX-24** An effect on a hazard (a note per cue): an EFX, an RGB
+   matrix, an effect look or a chase inside the cue reaches a hazard. A
+   hazard takes only its cue's own level, so the effect never drives it:
+diff --git a/engine/src/doc.cpp b/engine/src/doc.cpp
+index e2fa2bbfb..2c51e7077 100644
+--- a/engine/src/doc.cpp
++++ b/engine/src/doc.cpp
+@@ -1938,6 +1938,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
+         newFixture->setBehaviourSetting(fixture->behaviourSetting());
+         // And what it kept of a hazard type row it left (H3): its protections go with it.
+         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
++        newFixture->setHazardWords(fixture->hazardClearanceMm(), fixture->hazardNotes());
+         newFixture->setOwner(fixture->owner());
+         newFixture->setRdmUid(fixture->rdmUid());
+         newFixture->setPowerProfile(fixture->powerProfile());
+diff --git a/engine/src/fixture.cpp b/engine/src/fixture.cpp
+index 1871ee7d5..b86fc7c4b 100644
+--- a/engine/src/fixture.cpp
++++ b/engine/src/fixture.cpp
+@@ -1069,6 +1069,17 @@ void Fixture::setHazardKeep(uint limitMs, bool lso)
+     emit changed(m_id);
+ }
+ 
++void Fixture::setHazardWords(double clearanceMm, const QString &notes)
++{
++    if (!qIsFinite(clearanceMm) || clearanceMm < 0.0 || clearanceMm > OutputRuleKeeper::kTypeClearanceMaxMm)
++        clearanceMm = 0.0;
++    if (qAbs(clearanceMm - m_hazardClearanceMm) < 0.01 && notes == m_hazardNotes)
++        return;
++    m_hazardClearanceMm = clearanceMm;
++    m_hazardNotes = notes;
++    emit changed(m_id);
++}
++
+ void Fixture::setBehaviourSetting(int behaviour)
+ {
+     if (behaviour < int(LightBehaviour) || behaviour > int(HazardRunningBehaviour))
+@@ -1983,6 +1994,9 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
+             m_keepLso = a.hasAttribute(QStringLiteral("Lso")) && lso != QLatin1String("0")
+                         && lso != QLatin1String("false") && lso != QLatin1String("no")
+                         && lso != QLatin1String("off");
++            // Unreadable or out of range: not said, never a wrong distance.
++            setHazardWords(a.value(QStringLiteral("ClearanceMm")).toDouble(),
++                           a.value(QStringLiteral("Notes")).toString());
+             xmlDoc.skipCurrentElement();
+         }
+         else if (xmlDoc.name() == KXMLFixtureOwner)
+@@ -2369,13 +2383,17 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
+     else if (behaviourOverridden())
+         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
+     /* H3: what it kept of a hazard type row it left (an older build skips it) */
+-    if (hasHazardKeep())
++    if (hasHazardKeep() || m_hazardClearanceMm > 0.0 || !m_hazardNotes.isEmpty())
+     {
+         doc->writeStartElement(KXMLFixtureHazardKeep);
+         if (m_keepLimitMs > 0)
+             doc->writeAttribute(QStringLiteral("LimitMs"), QString::number(m_keepLimitMs));
+         if (m_keepLso)
+             doc->writeAttribute(QStringLiteral("Lso"), QStringLiteral("1"));
++        if (m_hazardClearanceMm > 0.0)
++            doc->writeAttribute(QStringLiteral("ClearanceMm"), QString::number(m_hazardClearanceMm, 'f', 1));
++        if (!m_hazardNotes.isEmpty())
++            doc->writeAttribute(QStringLiteral("Notes"), m_hazardNotes);
+         doc->writeEndElement();
+     }
+ 
+diff --git a/engine/src/fixture.h b/engine/src/fixture.h
+index 73d7969bd..279152f55 100644
+--- a/engine/src/fixture.h
++++ b/engine/src/fixture.h
+@@ -755,6 +755,14 @@ public:
+     /** Set it (0 / false: none); emits changed() when it differs */
+     void setHazardKeep(uint limitMs, bool lso);
+ 
++    /** How far everyone keeps clear of this hazard, millimetres (shown
++     *  through MeasurementUnits; 0: not said), and words for the crew
++     *  (permit, PPE, fuel). Words only: they gate nothing. Saved with
++     *  <HazardKeep>. Main thread. */
++    double hazardClearanceMm() const { return m_hazardClearanceMm; }
++    QString hazardNotes() const { return m_hazardNotes; }
++    void setHazardWords(double clearanceMm, const QString &notes);
++
+     /** Every behaviour, in the order a picker lists them */
+     static QList<Behaviour> behaviours();
+     /** The XML key ("Light", "Machinery", "OneShot", "Switch",
+@@ -801,6 +809,8 @@ protected:
+     std::atomic<int> m_behaviour { -1 };
+     uint m_keepLimitMs = 0;
+     bool m_keepLso = false;
++    double m_hazardClearanceMm = 0.0;
++    QString m_hazardNotes;
+     mutable std::atomic<int> m_guess { -1 };
+     mutable std::atomic<quint32> m_guessEpoch { 0 };
+     static std::atomic<quint32> s_guessEpoch;
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 2db6bb5d3..c2ef1590f 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -199,7 +199,6 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+         m_awayGrave.clear();
+         m_clearRecords.clear();
+         m_typedKind.clear();
+-        m_typeRowGen.clear();
+         {
+             QMutexLocker types(&m_typeMutex);
+             m_types.clear();
+@@ -787,7 +786,7 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
+     m_plan.generation = ++m_planGen;
+     assignHolds();
+     // H3: the type rows, as saved (every show opens disarmed anyway; units keep theirs in their own XML).
+-    applyTypes(types, false, false, QString(), nullptr);
++    applyTypes(types, false, false, nullptr);
+     // The hazards read with their holds when laid.
+     scheduleRebuild();
+ }
+@@ -1461,8 +1460,7 @@ void OutputRuleKeeper::layHazards()
+             continue;
+         /* Once a hazard, a hazard until set to something else by hand
+            (second review, 8): a guess that changed keeps it one. */
+-        if (!FixtureRest::isHazard(fx) && was.contains(fx->id()) && !fx->behaviourOverridden()
+-            && (m_exemptKey.isEmpty() || typeKeyOf(fx) != m_exemptKey))
++        if (!FixtureRest::isHazard(fx) && was.contains(fx->id()) && !fx->behaviourOverridden())
+             stays << qMakePair(fx, was.value(fx->id()).burst);
+         else if (!FixtureRest::isHazard(fx))
+             continue;
+@@ -2505,33 +2503,6 @@ OutputRuleKeeper::HazardType OutputRuleKeeper::newTypeFor(const Fixture *fx)
+     return t;
+ }
+ 
+-QString OutputRuleKeeper::confirmProblem(const Fixture *fx) const
+-{
+-    if (typeKeyOf(fx).isEmpty())
+-        return tr("%1 has no fixture type a row can be made for: set its Behaves as in Fixture Properties.")
+-            .arg(fx != nullptr ? fx->name() : QString());
+-    if (hazardTypeOf(fx))
+-        return tr("%1's type has a row already (Show Settings ▸ Hazards).").arg(fx->name());
+-    /* Confirm makes the row from what the units ARE: only when every unit
+-       of the type not set by hand is guessed the same kind of hazard. */
+-    QStringList runs, bursts;
+-    for (const Fixture *u : unitsOfType(fx))
+-    {
+-        if (u->behaviourOverridden())
+-            continue;
+-        const Fixture::Behaviour b = FixtureRest::guessBehaviour(u);
+-        if (b == Fixture::HazardBurstBehaviour)
+-            bursts << u->name();
+-        else if (b == Fixture::HazardRunningBehaviour)
+-            runs << u->name();
+-    }
+-    if (!runs.isEmpty() && !bursts.isEmpty())
+-        return tr("Units of this type are guessed differently: %1 runs, %2 bursts. Set each unit's Behaves "
+-                  "as in Fixture Properties, or add the type by hand in Show Settings ▸ Hazards.")
+-            .arg(runs.join(QStringLiteral(", ")), bursts.join(QStringLiteral(", ")));
+-    return QString();
+-}
+-
+ QList<OutputRuleKeeper::HazardType> OutputRuleKeeper::hazardTypes() const
+ {
+     QMutexLocker locker(&m_typeMutex);
+@@ -2843,15 +2814,12 @@ bool OutputRuleKeeper::tighten(Fixture *fx, Fixture::Behaviour kind, uint limitM
+     return changed;
+ }
+ 
+-bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt,
+-                                  QString *why)
++bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, bool pin, QString *why)
+ {
+     /* Every unit -- in the show (patched or not) and every stored copy of a
+        venue's house fixture switched away -- as its row left it, before
+        the rows change; after, any protection it would lose it keeps
+-       (keepRowProtections()). @p exempt: a row Confirm made, taken back by
+-       its undo (its units are what they were before); nothing else is let
+-       go. Loading (pin false) only reads. */
++       (keepRowProtections()). Loading (pin false) only reads. */
+     AwayHold hold(this);    // every cached away reading alive until this is over
+     struct Was { const Fixture *fx; HazardType row; Fixture::Behaviour kind; bool inShow; };
+     QList<Was> was;
+@@ -2860,16 +2828,15 @@ bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, b
+     {
+         HazardType t;
+         for (const Fixture *fx : m_doc->fixtures())
+-            if (fx != nullptr && hazardTypeOf(fx, &t) && t.key() != exempt)
++            if (fx != nullptr && hazardTypeOf(fx, &t))
+                 was << Was { fx, t, FixtureRest::behaviour(fx), true };
+         // Every venue's copy of each one away, not only the first.
+         for (const Fixture *fx : awayFixtureCopies())
+-            if (hazardTypeOf(fx, &t) && t.key() != exempt)
++            if (hazardTypeOf(fx, &t))
+                 was << Was { fx, t, FixtureRest::behaviour(fx), false };
+     }
+     QHash<QString, HazardType> previous;
+     QStringList previousOrder;
+-    const QHash<QString, quint64> previousGen = m_typeRowGen;
+     auto setRows = [this](const QList<HazardType> &rows) {
+         QMutexLocker locker(&m_typeMutex);
+         m_types.clear();
+@@ -2888,13 +2855,6 @@ bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, b
+     const quint64 previousTypesGen = m_typesGen;
+     setRows(types);
+     ++m_typesGen;
+-    // Each row's own edit count: Confirm's undo takes back only an unedited row.
+-    for (const HazardType &t : types)
+-        if (!previous.contains(t.key()) || previous.value(t.key()) != t)
+-            m_typeRowGen.insert(t.key(), m_typesGen);
+-    for (auto it = previous.constBegin(); it != previous.constEnd(); ++it)
+-        if (!m_types.contains(it.key()))
+-            m_typeRowGen.remove(it.key());
+     // Away copies first (a venues file that cannot be written refuses it all), then the show's.
+     std::stable_sort(was.begin(), was.end(), [](const Was &x, const Was &y) { return !x.inShow && y.inShow; });
+     for (const Was &w : std::as_const(was))
+@@ -2908,7 +2868,6 @@ bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, b
+                 back << previous.value(k);
+             setRows(back);
+             m_typesGen = previousTypesGen;
+-            m_typeRowGen = previousGen;
+             logHazard(refused);
+             if (why != nullptr)
+                 *why = refused;
+@@ -2933,51 +2892,11 @@ bool OutputRuleKeeper::applyTypes(const QList<HazardType> &types, bool disarm, b
+     }
+     if (loading)
+         return true;            // laid once the show is in (Doc::loaded)
+-    m_exemptKey = exempt;
+     layHazards();
+-    m_exemptKey.clear();
+     emitHazardsChanged();
+     return true;
+ }
+ 
+-quint64 OutputRuleKeeper::hazardTypeRowGeneration(const QString &key) const
+-{
+-    return m_typeRowGen.value(key, 0);
+-}
+-
+-bool OutputRuleKeeper::undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why)
+-{
+-    QList<HazardType> types = hazardTypes();
+-    int at = -1;
+-    for (int i = 0; i < types.size(); ++i)
+-        if (types.at(i).key() == key)
+-            at = i;
+-    QString refused;
+-    if (m_doc->mode() == Doc::Operate)
+-        refused = tr("Confirm not undone: the show is running (Operate). Press Design, then undo.");
+-    else if (at < 0)
+-        refused = tr("Confirm not undone: that type's row is gone already.");
+-    else if (m_typeRowGen.value(key) != rowGeneration)
+-        refused = tr("Confirm not undone: %1's row was edited since (Show Settings ▸ Hazards). Change or "
+-                     "remove it there.").arg(typeName(types.at(at)));
+-    if (!refused.isEmpty())
+-    {
+-        logHazard(refused);
+-        m_undoRefusal = refused;
+-        if (why != nullptr)
+-            *why = refused;
+-        return false;
+-    }
+-    /* Only that row taken back, and nothing of it kept by its own units:
+-       they are what they were before the Confirm. Every other unit keeps
+-       what it would lose, as always. Disarms, as any change of rows does. */
+-    types.removeAt(at);
+-    if (!applyTypes(types, true, true, key, why))
+-        return false;
+-    m_doc->setModified();
+-    return true;
+-}
+-
+ int OutputRuleKeeper::rewriteStoredCopies(quint32 id, const std::function<bool(Fixture *)> &edit,
+                                           const QString &onlyVenue)
+ {
+@@ -3035,8 +2954,6 @@ void OutputRuleKeeper::pinTypeLeavers()
+     const QHash<quint32, Typed> typed = m_typedKind;
+     for (auto it = typed.constBegin(); it != typed.constEnd(); ++it)
+     {
+-        if (it->row.key() == m_exemptKey)
+-            continue;
+         Fixture *own = m_doc->fixture(it.key());
+         const Fixture *fx = own != nullptr ? own : away.value(it.key(), nullptr);
+         if (fx == nullptr)
+@@ -3114,32 +3031,57 @@ bool OutputRuleKeeper::setHazardTypes(const QList<HazardType> &types, quint64 ge
+         firing = firing || it == was.constEnd() || it->kind != t.kind || it->limitMs != t.limitMs
+                  || it->needsLso != t.needsLso;
+     }
+-    if (!applyTypes(next, firing, true, QString(), why))
++    if (!applyTypes(next, firing, true, why))
+         return false;
+     m_doc->setModified();
+     return true;
+ }
+ 
+-bool OutputRuleKeeper::confirmHazardType(const Fixture *fx, QString *said)
++bool OutputRuleKeeper::moveTypeToFixtures(const QString &key, QString *why)
+ {
+-    const QString problem = confirmProblem(fx);
+-    if (!problem.isEmpty())
+-    {
+-        if (said != nullptr)
+-            *said = problem;
++    auto refuse = [why](const QString &text) {
++        if (why != nullptr)
++            *why = text;
+         return false;
+-    }
+-    const HazardType t = newTypeFor(fx);
+-    QList<HazardType> types = hazardTypes();
+-    types << t;
+-    if (!setHazardTypes(types, m_typesGen, said))
++    };
++    if (m_doc->mode() == Doc::Operate)
++        return refuse(tr("Not moved: the show is running (Operate). Press Design first."));
++    QList<HazardType> rows = hazardTypes();
++    int at = -1;
++    for (int i = 0; i < rows.size(); ++i)
++        if (rows.at(i).key() == key)
++            at = i;
++    if (at < 0)
++        return refuse(tr("That hazard type is gone already."));
++    const HazardType row = rows.takeAt(at);
++    AwayHold hold(this);
++    QSet<quint32> ids;
++    for (const Fixture *fx : m_doc->fixtures())
++        if (fx != nullptr && typeKeyOf(fx) == key)
++            ids << fx->id();
++    for (const Fixture *fx : awayFixtureCopies())
++        if (typeKeyOf(fx) == key)
++            ids << fx->id();
++    // Its protections first: refused, nothing has changed.
++    if (!setHazardTypes(rows, m_typesGen, why))
+         return false;
+-    if (said != nullptr)
+-        *said = t.needsLso
+-                    ? tr("%1 confirmed as %2. It needs a laser safety officer on its list (Show Settings ▸ "
+-                         "Hazards) before it fires.").arg(typeName(t), Fixture::behaviourName(Fixture::Behaviour(t.kind)))
+-                    : tr("%1 confirmed as %2 (Show Settings ▸ Hazards ▸ Hazard types).")
+-                          .arg(typeName(t), Fixture::behaviourName(Fixture::Behaviour(t.kind)));
++    /* Then its words, on the show's units and every venue's copy: a
++       fixture's own win, but for a farther distance. */
++    auto words = [&row, &key](Fixture *fx) {
++        if (typeKeyOf(fx) != key || (row.clearanceMm <= 0.0 && row.notes.isEmpty()))
++            return false;
++        fx->setHazardWords(qMax(fx->hazardClearanceMm(), row.clearanceMm),
++                           fx->hazardNotes().isEmpty() ? row.notes : fx->hazardNotes());
++        return true;
++    };
++    for (quint32 id : std::as_const(ids))
++    {
++        if (Fixture *fx = m_doc->fixture(id))
++            words(fx);
++        rewriteStoredCopies(id, words);
++    }
++    logHazard(tr("The hazard type %1 is gone: its fixtures carry what it said.").arg(typeName(row)));
++    m_doc->setModified();
+     return true;
+ }
+ 
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index c1c7e681c..cc589ef36 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -500,7 +500,12 @@ public:
+     };
+     SpotterPlan spotterPlan() const { return m_plan; }
+ 
+-    /* Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
++    /* OLD SHOWS ONLY (owner, 2026-12-23: a fixture's definition says it is a
++     * hazard, in all cases). Nothing in the app makes a row any more; a show
++     * saved with some keeps every protection they gave, as below, until
++     * moveTypeToFixtures() puts them on its fixtures (Show Review FIX-29).
++     *
++     * Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
+      * a hazard TYPE's risk profile, one row per fixture type in this show
+      * (keyed by maker + model + mode), saved with the show. What a unit
+      * behaves as resolves in one order (FixtureRest::behaviour()): the
+@@ -574,13 +579,14 @@ public:
+     /** Why setHazardTypes() would refuse @p types, the copy's age aside
+      *  (empty: it would not) */
+     static QString hazardTypesProblem(const QList<HazardType> &types);
+-    /** Show Review's FIX-23 Confirm: a row for @p fx's type made from what
+-     *  it is now (newTypeFor()). False when it has one, or no type. */
+-    bool confirmHazardType(const Fixture *fx, QString *said = nullptr);
+-    /** Why Confirm is refused for @p fx (empty: it is not): no type, a row
+-     *  already, or units of the type guessed as different kinds (the row
+-     *  would change how some of them fire) */
+-    QString confirmProblem(const Fixture *fx) const;
++    /** Show Review's FIX-29 Fix: row @p key moved onto its fixtures and
++     *  gone -- its kind, Burst limit and LSO as removing it keeps them
++     *  (keepRowProtections(): never looser), its clearance and notes as
++     *  each fixture's own words (Fixture::setHazardWords()), in the show
++     *  and in every venue's stored copy. Disarms. False, with @p why: in
++     *  Operate, no such row, or a venues file that can't be written
++     *  (nothing changed then). Main thread. */
++    bool moveTypeToFixtures(const QString &key, QString *why = nullptr);
+     /** A venue's house fixture switched away (@p xml, its id put in @p id)
+      *  whose type row makes this build stricter with it than an older one:
+      *  older builds are kept out */
+@@ -618,15 +624,6 @@ public:
+     bool needsLsoFor(const Fixture *fx) const;
+     /** A line for the hazard log from outside the keeper (the app's close) */
+     void noteHazard(const QString &line) { logHazard(line); }
+-    /** Why the last Confirm undo was refused (cleared by reading it) */
+-    QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
+-    /** Which edit of the rows last changed row @p key (0: none) */
+-    quint64 hazardTypeRowGeneration(const QString &key) const;
+-    /** Confirm's undo: only row @p key taken back, pinning nothing (its
+-     *  units are what they were before), and only while it is as Confirm
+-     *  made it (@p rowGeneration); refused, said and logged, when it was
+-     *  edited or removed since. Disarms. */
+-    bool undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why = nullptr);
+     /** A venue's house fixtures switched away, as read. Main thread only;
+      *  the pointers are valid until the next keeper operation. */
+     QList<const Fixture *> awayFixtures() const;
+@@ -1420,11 +1417,11 @@ private:
+     mutable QMutex m_typeMutex;
+     quint64 m_typesGen = 1;
+     /** The rows set, every hazard laid again (main thread). @p pin: every
+-     *  unit that would lose a protection keeps it (keepRowProtections()),
+-     *  but a unit of row @p exempt (Confirm's undo); false while loading.
++     *  unit that would lose a protection keeps it (keepRowProtections());
++     *  false while loading.
+      *  False, the rows as they were, with @p why: a venues file that could
+      *  not be written. */
+-    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt, QString *why);
++    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, QString *why);
+     /** The one pin: @p fx no longer has @p row as it did (removed, loosened,
+      *  its definition or mode changed, its venue switched); it keeps the
+      *  row's kind (Behaves as, in the show (@p inShow) and every venue's
+@@ -1454,9 +1451,6 @@ private:
+     mutable QSet<QByteArray> m_awayStale;
+     mutable QList<std::shared_ptr<Fixture> > m_awayGrave;
+     void flushAwayCache() const;
+-    /** Row Confirm made, its units exempt while its undo lays the rig */
+-    QString m_exemptKey;
+-    QString m_undoRefusal;
+     /** Clears still to be undone (their records follow venue renames) */
+     QList<std::weak_ptr<UnitKeep> > m_clearRecords;
+     struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
+@@ -1466,8 +1460,6 @@ private:
+     const Fixture *awayFixture(const QByteArray &xml) const;
+     /** Every venue's stored copy of each house fixture away (several per id) */
+     QList<const Fixture *> awayFixtureCopies() const;
+-    /** Each row's last edit (m_typesGen then), for Confirm's undo */
+-    QHash<QString, quint64> m_typeRowGen;
+     /** Units with a row (in the show and away): the row and their kind, so
+      *  one that leaves it keeps its protections (pinTypeLeavers()) */
+     struct Typed { HazardType row; int kind = 0; };
+diff --git a/engine/src/showreview.h b/engine/src/showreview.h
+index ac753ae5a..295de2d74 100644
+--- a/engine/src/showreview.h
++++ b/engine/src/showreview.h
+@@ -177,7 +177,7 @@ public:
+      *  kind of fix it is, whether a one-click fix applies, and both filled
+      *  into @a finding. One table per check: showreviewfixes.cpp. */
+     static bool hasHowToFix(const QString &checkId);
+-    /** A hazard or safety check (FIX-20..FIX-28, CTL, any whose fix says
++    /** A hazard or safety check (FIX-20..FIX-29, CTL, any whose fix says
+      *  "Safety:"): its one-click Fix is for that finding alone, never Fix
+      *  All Safe or a Fix over several rows */
+     static bool isSafetyFix(const QString &checkId);
+diff --git a/engine/src/showreviewchecks.cpp b/engine/src/showreviewchecks.cpp
+index 03d9c5057..790f46ec6 100644
+--- a/engine/src/showreviewchecks.cpp
++++ b/engine/src/showreviewchecks.cpp
+@@ -1081,14 +1081,14 @@ static void fix20(ReviewContext &ctx, QList<ReviewFinding> &out)
+         if (fx == nullptr || !fx->behaviourOverridden() || FixtureRest::behaviourRefused(fx))
+             continue;
+         const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
+-        // H3: what it would be without the unit's word -- its type's row, else the guess.
++        // What it would be without the unit's word: an old show's type row, else the definition or the guess.
+         const Fixture::Behaviour guess = FixtureRest::defaultBehaviour(fx);
+         if (set == guess)
+             continue;
+         const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
+         const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx);
+         out << ReviewContext::make(QStringLiteral("FIX-20"), ReviewFinding::Note,
+-            (typed ? tr("%1 behaves as %2 (its type's row in Show Settings ▸ Hazards says %3).")
++            (typed ? tr("%1 behaves as %2 (its old hazard type says %3).")
+                    : tr("%1 behaves as %2 (its definition suggests %3)."))
+                 .arg(fx->name(), Fixture::behaviourName(set), Fixture::behaviourName(guess)),
+             fixtureKeys({ fx->id() }), QByteArray::number(int(set)) + '/' + QByteArray::number(int(guess)),
+@@ -1606,23 +1606,18 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
+         const Fixture::Behaviour b = FixtureRest::behaviour(fx);
+         if (!Fixture::isHazardBehaviour(int(b)) && b != Fixture::SwitchBehaviour)
+             continue;
+-        /* Hazard workflow H3 (board Q407 C): where its kind comes from -- the
+-           unit set by hand, its type's row in the show, or a guess. A
+-           guessed hazard whose type can have a row is offered Confirm (a
+-           one-click fix that makes the row from what it is now). */
+-        OutputRuleKeeper::HazardType type;
+-        const bool typed = keeper != nullptr && keeper->hazardTypeOf(fx, &type);
++        /* Where its kind comes from: its definition, the unit set by hand, an
++           old show's type row (FIX-29), or a guess. */
+         const bool hazard = Fixture::isHazardBehaviour(int(b));
+-        const bool guessed = hazard && !fx->behaviourOverridden() && !typed
+-                             && !OutputRuleKeeper::typeKeyOf(fx).isEmpty();
+-        // Offered only when every unit of the type is guessed the same kind.
+-        const QString refused = guessed && keeper != nullptr ? keeper->confirmProblem(fx) : QString();
+-        const bool confirmable = guessed && keeper != nullptr && refused.isEmpty();
+-        QString source = fx->behaviourOverridden() ? tr("set by hand")
+-                                                   : typed && hazard ? tr("its type, Show Settings ▸ Hazards")
+-                                                                     : tr("guessed");
+-        if (typed && hazard && type.clearanceMm > 0.0)
+-            source += tr("; keep clear %1").arg(MeasurementUnits::formatLength(type.clearanceMm));
++        const bool typed = hazard && keeper != nullptr && keeper->hazardTypeOf(fx);
++        const bool declared = hazard && FixtureRest::declaredBehaviour(fx) == b;
++        QString source = declared ? tr("its definition")
++                                  : fx->behaviourOverridden() ? tr("set by hand")
++                                                              : typed ? tr("its old hazard type") : tr("guessed");
++        if (hazard && fx->hazardClearanceMm() > 0.0)
++            source += tr("; keep clear %1").arg(MeasurementUnits::formatLength(fx->hazardClearanceMm()));
++        if (hazard && !fx->hazardNotes().isEmpty())
++            source += QStringLiteral("; ") + fx->hazardNotes();
+         QString what;
+         switch (b)
+         {
+@@ -1637,17 +1632,53 @@ static void fix23(ReviewContext &ctx, QList<ReviewFinding> &out)
+                 break;
+         }
+         QString message = tr("%1 behaves as %2 (%3): it %4.").arg(fx->name(), Fixture::behaviourName(b), source, what);
+-        if (confirmable)
+-            message += QLatin1Char(' ') + tr("Confirm makes its type's row, so every unit of the type is a %1.")
+-                                              .arg(Fixture::behaviourName(b));
+-        else if (guessed && !refused.isEmpty())
+-            message += QLatin1Char(' ') + refused;
+-        /* A confirmable one is Fix'd here (its jump says so); the
+-           fingerprint is the kind alone, as before H3, so an acceptance
+-           made then still stands. */
++        // The fingerprint is the kind alone, so an acceptance made before still stands.
+         out << ReviewContext::make(QStringLiteral("FIX-23"), ReviewFinding::Note, message,
+             fixtureKeys({ fx->id() }), QByteArray::number(int(b)),
+-            confirmable ? QStringLiteral("hazardtype") : QStringLiteral("fixtures"), variantIds({ fx->id() }));
++            QStringLiteral("fixtures"), variantIds({ fx->id() }));
++    }
++}
++
++/* A hazard type's row in a show saved before the definition decided (owner,
++   2026-12-23): it still protects as it did; Fix puts it on its fixtures.
++   Its limit, clearance and notes are said here: nothing on screen else does. */
++static void fix29(ReviewContext &ctx, QList<ReviewFinding> &out)
++{
++    const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
++    if (keeper == nullptr)
++        return;
++    for (const OutputRuleKeeper::HazardType &t : keeper->hazardTypes())
++    {
++        QList<quint32> units;
++        bool looser = false;
++        for (const Fixture *fx : ctx.doc()->fixtures())
++            if (fx != nullptr && OutputRuleKeeper::typeKeyOf(fx) == t.key())
++            {
++                units << fx->id();
++                looser = looser || (t.kind == int(Fixture::HazardRunningBehaviour) && !fx->behaviourOverridden()
++                                    && FixtureRest::guessBehaviour(fx) == Fixture::HazardBurstBehaviour);
++            }
++        QStringList says { Fixture::behaviourName(Fixture::Behaviour(t.kind)) };
++        if (t.limitMs > 0)
++            says << tr("a %1 Burst limit").arg(OutputRuleKeeper::limitText(t.limitMs));
++        if (t.needsLso)
++            says << tr("an LSO");
++        if (t.clearanceMm > 0.0)
++            says << tr("keep clear %1").arg(MeasurementUnits::formatLength(t.clearanceMm));
++        if (!t.notes.isEmpty())
++            says << t.notes;
++        QString message = units.isEmpty()
++            ? tr("An old hazard type is still in the show: %1 (%2). None of it is in the rig here.")
++                  .arg(OutputRuleKeeper::typeName(t), says.join(QStringLiteral(", ")))
++            : trn("%1 still has a hazard type from an older show (%2), for %n fixture(s).", int(units.size()))
++                  .arg(OutputRuleKeeper::typeName(t), says.join(QStringLiteral(", ")));
++        message += QLatin1Char(' ') + tr("Hazards come from the definition now: Fix puts this on its fixtures.");
++        if (looser)
++            message += QLatin1Char(' ') + tr("Some of them then need a hold to fire: they are Bursts by their "
++                                             "definition or name.");
++        out << ReviewContext::make(QStringLiteral("FIX-29"), ReviewFinding::Warning, message,
++            units.isEmpty() ? QStringList { QStringLiteral("hazardtype:%1").arg(t.key()) } : fixtureKeys(units),
++            t.key().toUtf8(), QStringLiteral("hazards"), QVariantList { t.key() });
+     }
+ }
+ 
+@@ -2307,12 +2338,15 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
+              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "
+              "armed it. With neither set on this computer, every cue that sets one skips it. Set them in "
+              "Control ▸ Control Surfaces… ▸ Hazards."), fix22 },
++        { QStringLiteral("FIX-29"), tr("Hazard types from an older show"), S::Fixtures,
++          tr("Show Settings had a list of hazard types; a fixture's definition says it now. A show saved with "
++             "that list keeps every protection it gave. Fix moves one type's row onto its fixtures: its kind, "
++             "Burst limit, laser safety officer, clearance and notes. Nothing gets less protected."), fix29 },
+         { QStringLiteral("FIX-23"), tr("Hazards and switches"), S::Fixtures,
+-          tr("Every hazard (Burst or Running) and every switch, guessed from its definition and name, "
+-             "given by its type's row (Show Settings ▸ Hazards) or set by hand: a stop and a run treat them "
+-             "differently from a light. Check each is what it is, then accept it; one that changes (a rename "
+-             "can) is listed again. A guessed hazard offers Confirm: it makes its type's row, so every unit "
+-             "of the type is that kind of hazard whatever its name."),
++          tr("Every hazard (Burst or Running) and every switch, said by its definition, set by hand, or guessed "
++             "from its type and name: a stop and a run treat them differently from a light. Check each is what "
++             "it is, then accept it; one that changes (a rename can) is listed again. A guess is best said in "
++             "the definition: the Fixture Editor's Hazard tab."),
+           [](ReviewContext &ctx, QList<ReviewFinding> &out) { fix23(ctx, out); fix23RunsBursts(ctx, out); } },
+         { QStringLiteral("FIX-24"), tr("An effect on a hazard"), S::Fixtures,
+           tr("A hazard takes only its cue's own level: an EFX, an RGB matrix, an effect look or a chase "
+diff --git a/engine/src/showreviewfixes.cpp b/engine/src/showreviewfixes.cpp
+index fcde36058..39cd7aef2 100644
+--- a/engine/src/showreviewfixes.cpp
++++ b/engine/src/showreviewfixes.cpp
+@@ -69,7 +69,8 @@ const QHash<QString, Row> &rows()
+     { "FIX-27", { F::GoThere, tr("Open the definition of %f in the Fixture Editor, Hazard tab, and confirm each channel against its manual. Safety: never confirmed for you."), kSafety } },
+     { "FIX-28", { F::GoThere, tr("Find the value that turns %f off in its manual, or by trying it with the key switch in reach, and set it in the Fixture Editor's Hazard tab. Until then use its key switch. Safety: never guessed for you."), kSafety } },
+     { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
+-    { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you."), kSafety } },
++    { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and check it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed one is best said by its definition: the Fixture Editor's Hazard tab. Safety: its spotters are never changed for you."), kSafety } },
++    { "FIX-29", { F::OneClick, tr("Fix (this finding alone, never Fix All Safe) puts what the row says on %f, here and at every venue, and takes the row away: nothing gets less protected. Then check them in Show Settings ▸ Hazards."), kSafety } },
+     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
+     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you."), kSafety } },
+     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
+@@ -205,10 +206,9 @@ QString ShowReview::howToFix(const ReviewFinding &finding, Doc *doc)
+ 
+ bool ShowReview::oneClickApplies(const ReviewFinding &finding)
+ {
+-    /* FIX-23 Confirm (hazard workflow H3): only a guessed hazard whose type
+-       can have a row, as the check marks it. */
+-    if (finding.check == QLatin1String("FIX-23"))
+-        return finding.jump == QLatin1String("hazardtype") && finding.jumpData.size() == 1;
++    // An old show's hazard type row: named by its key (its fixtures may all be away).
++    if (finding.check == QLatin1String("FIX-29"))
++        return !finding.jumpData.isEmpty();
+     // PAT-01 / PAT-02 move one fixture: each needs fixture targets.
+     if (finding.check != QLatin1String("PAT-01") && finding.check != QLatin1String("PAT-02"))
+         return false;
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index 517cfcf71..53c2accd3 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -3285,7 +3285,7 @@ void HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition()
+     bool fix20 = false;
+     for (const ReviewFinding &f : m_doc->showReview()->run().findings)
+         if (f.check == QLatin1String("FIX-20") && f.targets.contains(QStringLiteral("fx:%1").arg(box2->id())))
+-            fix20 = f.message.contains(QStringLiteral("its type's row"));
++            fix20 = f.message.contains(QStringLiteral("its old hazard type"));
+     QVERIFY(fix20);
+     box2->setBehaviourSetting(-1);
+     QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
+@@ -3336,14 +3336,7 @@ void HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition()
+     QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
+     QVERIFY(box->behaviourOverridden() && box2->behaviourOverridden());
+     QVERIFY(k->hazards().contains(box->id()));
+-    // Confirm makes a row from what it is now; once it has one, no second.
+     QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
+-    QString said;
+-    QVERIFY(k->confirmHazardType(jet, &said));
+-    QVERIFY2(said.contains(QStringLiteral("confirmed as Hazard — Burst")), qPrintable(said));
+-    QVERIFY(!k->confirmHazardType(jet));
+-    QVERIFY(!k->confirmHazardType(named("CO2 jet")));     // generic: no type
+-    QVERIFY(k->removeHazardType(K::typeKeyOf(jet)));
+     QVERIFY(k->hazardTypes().isEmpty());
+ }
+ 
+@@ -3477,7 +3470,7 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
+     QVERIFY(m_doc->addFixture(box));
+     k->rebuild();
+ 
+-    // Confirming the guess alone (no LSO, no limit): older builds still open it.
++    // A row that says what the guess does (no LSO, no limit): older builds still open it.
+     K::HazardType jetRow = K::newTypeFor(jetFx);
+     QVERIFY(k->setHazardTypes({ jetRow }, k->hazardTypesGeneration()));
+     QVERIFY(!k->typeKeepsOlderBuildsOut(jetFx));
+@@ -3578,50 +3571,6 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
+ 
+ }
+ 
+-void HazardArming_Test::confirmNeedsEveryUnitGuessedAlike()
+-{
+-    K *k = m_doc->outputRuleKeeper();
+-    // One relay-pack type: its units guessed by their own names.
+-    Fixture *hazer = new Fixture(m_doc);
+-    hazer->setName(QStringLiteral("Hazer 2"));
+-    hazer->setAddress(40);
+-    giveType(hazer, QStringLiteral("Test"), QStringLiteral("FX Pack"));
+-    QVERIFY(m_doc->addFixture(hazer));
+-    Fixture *flame = new Fixture(m_doc);
+-    flame->setName(QStringLiteral("Flame bar"));
+-    flame->setAddress(41);
+-    giveType(flame, QStringLiteral("Test"), QStringLiteral("FX Pack"));
+-    QVERIFY(m_doc->addFixture(flame));
+-    k->rebuild();
+-    QCOMPARE(K::typeKeyOf(hazer), K::typeKeyOf(flame));
+-    QCOMPARE(FixtureRest::behaviour(hazer), Fixture::HazardRunningBehaviour);
+-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+-    // Refused from either unit, said why; nothing changed.
+-    for (Fixture *fx : { hazer, flame })
+-    {
+-        QString said;
+-        QVERIFY(!k->confirmHazardType(fx, &said));
+-        QVERIFY2(said.contains(QStringLiteral("guessed differently")) && said.contains(QStringLiteral("Hazer 2"))
+-                     && said.contains(QStringLiteral("Flame bar")), qPrintable(said));
+-    }
+-    QVERIFY(k->hazardTypes().isEmpty());
+-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+-    // FIX-23 offers no Confirm then (a Go There), and says why.
+-    for (const ReviewFinding &f : m_doc->showReview()->run().findings)
+-        if (f.check == QLatin1String("FIX-23") && f.targets.contains(QStringLiteral("fx:%1").arg(hazer->id())))
+-        {
+-            QVERIFY(ShowReview::fixKind(f) != ReviewFinding::OneClick);
+-            QVERIFY2(f.message.contains(QStringLiteral("guessed differently")), qPrintable(f.message));
+-        }
+-    // A row made for it by hand starts as the stricter kind: a Burst.
+-    QCOMPARE(K::newTypeFor(hazer).kind, int(Fixture::HazardBurstBehaviour));
+-    // One unit set by hand to Running: the rest agree, Confirm makes a Burst row.
+-    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+-    QVERIFY(k->confirmHazardType(hazer));
+-    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardBurstBehaviour));
+-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+-}
+-
+ void HazardArming_Test::aRowThatRunsBurstsIsWarned()
+ {
+     K *k = m_doc->outputRuleKeeper();
+@@ -3767,9 +3716,6 @@ void HazardArming_Test::anAwayHouseUnitIsPinnedAndCounted()
+     QVERIFY(v->setActiveVenue(b));
+     QVERIFY(m_doc->fixture(houseId) == nullptr);           // the house rig away
+     k->rebuild();
+-    // 3: it still counts: Confirm on the flame bar is refused, naming it.
+-    QString why = k->confirmProblem(flame);
+-    QVERIFY2(why.contains(QStringLiteral("House hazer")), qPrintable(why));
+     QCOMPARE(K::newTypeFor(flame).kind, int(Fixture::HazardBurstBehaviour));
+     // A Burst row by hand: the away hazer bursts too; the row taken away pins it.
+     QVERIFY(k->setHazardTypes({ K::newTypeFor(flame) }, k->hazardTypesGeneration()));
+@@ -3824,48 +3770,6 @@ void HazardArming_Test::theLsoComesFromAnyUnit()
+     QCOMPARE(K::newTypeFor(plain).kind, int(Fixture::HazardRunningBehaviour));
+ }
+ 
+-void HazardArming_Test::confirmsUndoRestoresExactly()
+-{
+-    K *k = m_doc->outputRuleKeeper();
+-    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 40);
+-    Fixture *spare = typedUnit(m_doc, QStringLiteral("Spare"), QStringLiteral("FX Pack"), 41);
+-    k->rebuild();
+-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
+-    // Another type's row, there before: an undo never touches it.
+-    Fixture *jet = typedUnit(m_doc, QStringLiteral("DS jet"), QStringLiteral("CO2 Jet"), 44);
+-    QVERIFY(k->setHazardTypes({ K::newTypeFor(jet) }, k->hazardTypesGeneration()));
+-    QVERIFY(k->confirmHazardType(flame));
+-    const QString key = K::typeKeyOf(flame);
+-    const quint64 gen = k->hazardTypeRowGeneration(key);
+-    QVERIFY(gen != 0);
+-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::HazardBurstBehaviour);
+-    // The other row edited meanwhile: still undone (only the confirmed row is checked).
+-    QList<K::HazardType> rows = k->hazardTypes();
+-    rows[0].notes = QStringLiteral("edited");
+-    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
+-    // Undone: that row alone gone, the spare a light again, nothing set by hand.
+-    QVERIFY(k->undoConfirmedType(key, gen));
+-    QCOMPARE(k->hazardTypes().size(), 1);
+-    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("edited"));
+-    QVERIFY(!k->undoConfirmedType(key, gen));               // never twice
+-    QVERIFY(!spare->behaviourOverridden() && !flame->behaviourOverridden());
+-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
+-    QVERIFY(!k->hazards().contains(spare->id()));
+-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+-    // Confirmed, then its row edited: the undo is refused, said, the row kept.
+-    QVERIFY(k->confirmHazardType(flame));
+-    const quint64 gen2 = k->hazardTypeRowGeneration(key);
+-    rows = k->hazardTypes();
+-    for (K::HazardType &t : rows)
+-        if (t.key() == key)
+-            t.limitMs = 1500;
+-    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
+-    QString why;
+-    QVERIFY(!k->undoConfirmedType(key, gen2, &why));
+-    QVERIFY2(why.contains(QStringLiteral("edited since")), qPrintable(why));
+-    QVERIFY(k->hazardTypeOf(flame));
+-}
+-
+ static QLCFixtureDef *twoModeDef(Doc *doc, const QString &model)
+ {
+     QLCFixtureDef *def = new QLCFixtureDef();
+@@ -4166,32 +4070,81 @@ void HazardArming_Test::anUnwritableVenuesFileRefusesTheRemoval()
+     QVERIFY(FixtureRest::isHazard(tour));
+ }
+ 
+-void HazardArming_Test::confirmsUndoExemptsOnlyItsOwnUnits()
++void HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures()
+ {
++    /* A show from before the definition decided: its type row on a flame
++       bar, a spare nobody would take for a hazard, and a house unit away at
++       another venue. Moved, each keeps all of it as its own. */
+     K *k = m_doc->outputRuleKeeper();
+-    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 40);
++    QTemporaryDir dir;
++    QVERIFY(dir.isValid());
++    VenueCorrections *v = m_doc->programmer()->venueCorrections();
++    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
++    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
++    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
++    QVERIFY(v->setActiveVenue(a));
++    Fixture *house = typedUnit(m_doc, QStringLiteral("House bar"), QStringLiteral("FX Pack"), 70);
++    house->setOwner(RigOwner::House);
++    const quint32 houseId = house->id();
++    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 72);
++    Fixture *spare = typedUnit(m_doc, QStringLiteral("Spare"), QStringLiteral("FX Pack"), 73);
++    spare->setHazardWords(0.0, QStringLiteral("Its own words"));
++    Fixture *other = typedUnit(m_doc, QStringLiteral("Wash"), QStringLiteral("Wash Box"), 74);
++    QVERIFY(v->recordRig());
++    QVERIFY(v->setActiveVenue(b));
++    QVERIFY(m_doc->fixture(houseId) == nullptr);
+     k->rebuild();
+-    QVERIFY(k->confirmHazardType(flame));
+-    const QString key = K::typeKeyOf(flame);
+-    const quint64 gen = k->hazardTypeRowGeneration(key);
+-    // In Operate: refused, said.
+-    m_doc->setMode(Doc::Operate);
++    K::HazardType row = K::newTypeFor(flame);
++    QCOMPARE(row.kind, int(Fixture::HazardBurstBehaviour));
++    row.limitMs = 1500;
++    row.clearanceMm = 4572.0;
++    row.notes = QStringLiteral("Permit 12, gloves");
++    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
++
++    // Not while the show runs; not a type there is no row for.
+     QString why;
+-    QVERIFY(!k->undoConfirmedType(key, gen, &why));
++    m_doc->setMode(Doc::Operate);
++    QVERIFY(!k->moveTypeToFixtures(row.key(), &why));
+     QVERIFY2(why.contains(QStringLiteral("Design")), qPrintable(why));
+-    QCOMPARE(k->takeUndoRefusal(), why);
+     m_doc->setMode(Doc::Design);
+-    // The CO2 jet (a generic, a hazard by its name) renamed with nobody told yet.
+-    Fixture *jet = named("CO2 jet");
+-    QVERIFY(k->hazards().contains(jet->id()));
++    QVERIFY(!k->moveTypeToFixtures(K::typeKeyOf(other), &why));
++    QCOMPARE(k->hazardTypes().size(), 1);
++
++    QVERIFY2(k->moveTypeToFixtures(row.key(), &why), qPrintable(why));
++    QVERIFY(k->hazardTypes().isEmpty());
++    for (Fixture *fx : { flame, spare })
+     {
+-        const QSignalBlocker quiet(jet);
+-        jet->setName(QStringLiteral("Wash 9"));
++        QCOMPARE(FixtureRest::behaviour(fx), Fixture::HazardBurstBehaviour);
++        QVERIFY(k->hazards().contains(fx->id()));
++        QCOMPARE(k->effectiveLimitMs(fx), 1500u);
++        QCOMPARE(fx->hazardClearanceMm(), 4572.0);
+     }
+-    // The undo lays the rig: the jet stays a hazard ("once a hazard"), only the row's own units let go.
+-    QVERIFY(k->undoConfirmedType(key, gen));
+-    QVERIFY(FixtureRest::isHazard(jet));
+-    QVERIFY(jet->behaviourOverridden());
++    QCOMPARE(flame->hazardNotes(), row.notes);
++    QCOMPARE(spare->hazardNotes(), QStringLiteral("Its own words"));
++    QVERIFY(!FixtureRest::isHazard(other));
++    QCOMPARE(other->hazardClearanceMm(), 0.0);
++    // Back at the first venue: the house unit has it all too.
++    QVERIFY(v->setActiveVenue(a));
++    house = m_doc->fixture(houseId);
++    QVERIFY(house != nullptr);
++    QCOMPARE(FixtureRest::behaviour(house), Fixture::HazardBurstBehaviour);
++    QCOMPARE(k->effectiveLimitMs(house), 1500u);
++    QCOMPARE(house->hazardClearanceMm(), 4572.0);
++    QCOMPARE(house->hazardNotes(), row.notes);
++
++    // Saved with the fixture, and read back.
++    QByteArray xml;
++    {
++        QXmlStreamWriter w(&xml);
++        QVERIFY(flame->saveXML(&w));
++    }
++    QXmlStreamReader r(xml);
++    QVERIFY(r.readNextStartElement());
++    Fixture again(m_doc);
++    QVERIFY(again.loadXML(r, m_doc, m_doc->fixtureDefCache()));
++    QCOMPARE(again.hazardKeepLimitMs(), 1500u);
++    QCOMPARE(again.hazardClearanceMm(), 4572.0);
++    QCOMPARE(again.hazardNotes(), row.notes);
+ }
+ 
+ void HazardArming_Test::anAwayUnitKeepsEverythingInItsCopy()
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index aad30d007..323314fde 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -158,10 +158,6 @@ private slots:
+      *  stricter keeps older builds out, one that only confirms does not. */
+     void hazardTypesAreSavedWithTheShow();
+     /* The safety review of the first H3 head (each fails there). */
+-    /** 1: Confirm on one unit of a type whose units are guessed as different
+-     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
+-     *  why, from either unit; a new row for such a type is a Burst. */
+-    void confirmNeedsEveryUnitGuessedAlike();
+     /** 3: a row that runs units guessed as Burst is warned in Show Review. */
+     void aRowThatRunsBurstsIsWarned();
+     /** 4: a row taken away keeps its unpatched units hazards too. */
+@@ -178,8 +174,6 @@ private slots:
+     void aRowRemovedNeverLetsABurstRun();
+     /** 4: the LSO is on when any unit of the type is a strong laser. */
+     void theLsoComesFromAnyUnit();
+-    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
+-    void confirmsUndoRestoresExactly();
+     /* The third review of 947ac54ae (each fails there). */
+     /** 1: the away unit's pin is in the venues file: another Doc opening
+      *  the show from disk, switched to that venue, finds it pinned. */
+@@ -204,9 +198,10 @@ private slots:
+     /** 3: a venues file that cannot be written refuses the row's removal:
+      *  the row stays, said why. */
+     void anUnwritableVenuesFileRefusesTheRemoval();
+-    /** 4: Confirm's undo lets go of its own units only: another hazard
+-     *  renamed meanwhile still stays a hazard. Refused in Operate. */
+-    void confirmsUndoExemptsOnlyItsOwnUnits();
++    /** An old show's row moved onto its fixtures (Show Review FIX-29): each
++     *  unit, here and at another venue, keeps its kind, limit, clearance
++     *  and notes as its own, saved with it. Refused in Operate. */
++    void anOldHazardTypeMovesOntoItsFixtures();
+     /* The fifth review of a9b634f34 (each fails there). */
+     /** 1: an away unit leaving its row keeps kind, limit and LSO in its
+      *  venue copy, said by name (no reading freed under the pin). */
+diff --git a/engine/test/showreview/showreview_test.cpp b/engine/test/showreview/showreview_test.cpp
+index 7f2f166d1..54f72696a 100644
+--- a/engine/test/showreview/showreview_test.cpp
++++ b/engine/test/showreview/showreview_test.cpp
+@@ -1232,6 +1232,20 @@ void ShowReview_Test::fix22fix23()
+     QVERIFY(fires("FIX-23"));
+     QCOMPARE(findings("FIX-23").first().severity, ReviewFinding::Note);
+     QVERIFY(findings("FIX-23").first().message.contains(QStringLiteral("Hazard — Burst")));
++
++    // FIX-29: a hazard type row an older show still has, gone once moved.
++    Fixture *sparks = mover("Spark box", 60);
++    QVERIFY(quiet("FIX-29"));
++    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(sparks);
++    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
++    QVERIFY(fires("FIX-29"));
++    QCOMPARE(findings("FIX-29").first().severity, ReviewFinding::Warning);
++    QVERIFY(k->moveTypeToFixtures(row.key()));
++    QVERIFY(quiet("FIX-29"));
++    QVERIFY(FixtureRest::isHazard(sparks));
++    m_doc->deleteFixture(sparks->id());
++    k->rebuild();
+     Scene *s = new Scene(m_doc);
+     s->setName(QStringLiteral("Blast"));
+     s->setValue(jet->id(), 0, 255);
+diff --git a/tools/site/features.txt b/tools/site/features.txt
+index 43fdd4f3b..63f99dbec 100644
+--- a/tools/site/features.txt
++++ b/tools/site/features.txt
+@@ -153,7 +153,7 @@ Following timecode | shows.md#following-timecode | Play the Timeline from incomi
+ 
+ ## Hazards and spotters
+ Behaves as | fixture-manager.md#behaves-as | Every fixture is a light, machinery or a hazard. | 0.6
+-Burst and Running hazards | fixture-manager.md#hazard-types | Flame and CO₂ fire only while held; haze only once armed. | 0.6
++Burst and Running hazards | fixture-manager.md#what-a-hazards-fixture-carries | Flame and CO₂ fire only while held; haze only once armed. | 0.6
+ Spotters on phones | fixture-manager.md#spotters-on-phones-one-tick | Each spotter holds a hazard from their phone, paired by a QR code. | 0.6
+ Show only output rule | fixture-manager.md#output-rules | Lasers, foggers and relays fire only from a running show.
+ Spotter status on a board | control-surfaces.md#spotter-status-on-a-board | Each spotter's state on a board's lamps. | 0.6
+diff --git a/ui/src/fixtureremap.cpp b/ui/src/fixtureremap.cpp
+index bd3e8b942..9b8d5d25c 100644
+--- a/ui/src/fixtureremap.cpp
++++ b/ui/src/fixtureremap.cpp
+@@ -540,6 +540,7 @@ void FixtureRemap::slotCloneSourceFixture()
+     tgtFix->setBehaviourSetting(srcFix->behaviourSetting());
+     // And what it kept of a hazard type row it left (H3): its protections go with it.
+     tgtFix->setHazardKeep(srcFix->hazardKeepLimitMs(), srcFix->hazardKeepLso());
++    tgtFix->setHazardWords(srcFix->hazardClearanceMm(), srcFix->hazardNotes());
+     tgtFix->setOwner(srcFix->owner());
+     tgtFix->setName(srcFix->name());
+ 
+@@ -697,6 +698,9 @@ void FixtureRemap::connectFixtures(QTreeWidgetItem *sourceItem, QTreeWidgetItem
+             const uint keep = srcFxi->hazardKeepLimitMs(), had = tgtFxi->hazardKeepLimitMs();
+             tgtFxi->setHazardKeep(keep == 0 ? had : had == 0 ? keep : qMin(keep, had),
+                                   tgtFxi->hazardKeepLso() || srcFxi->hazardKeepLso());
++            // The farther distance; the target's own words, else the source's.
++            tgtFxi->setHazardWords(qMax(tgtFxi->hazardClearanceMm(), srcFxi->hazardClearanceMm()),
++                                   tgtFxi->hazardNotes().isEmpty() ? srcFxi->hazardNotes() : tgtFxi->hazardNotes());
+         }
+ 
+         if (oneToOneRemap == true)
+diff --git a/ui/src/hazardsettingspage.cpp b/ui/src/hazardsettingspage.cpp
+index f0d1f0722..5515554a4 100644
+--- a/ui/src/hazardsettingspage.cpp
++++ b/ui/src/hazardsettingspage.cpp
+@@ -22,9 +22,6 @@
+ #include <QFontMetrics>
+ #include <QGridLayout>
+ #include <QGroupBox>
+-#include <QDoubleSpinBox>
+-#include <QHeaderView>
+-#include <QTableWidget>
+ #include <QPainter>
+ #include <QUrl>
+ #include <QHBoxLayout>
+@@ -56,7 +53,6 @@
+ #include "flowlayout.h"
+ #include "fixture.h"
+ #include "fixturerest.h"
+-#include "lengthspinbox.h"
+ #include "measurementunits.h"
+ #include "qlcfixturedef.h"
+ #include "qlcfixturemode.h"
+@@ -93,11 +89,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
+     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+     {
+         m_plan = k->spotterPlan();
+-        m_types = k->hazardTypes();
+-        m_typesGen = k->hazardTypesGeneration();
+     }
+     m_opened = m_plan;
+-    m_typesOpened = m_types;
+ 
+     QVBoxLayout *root = new QVBoxLayout(this);
+     QLabel *intro = new QLabel(tr("Everyone ticked on a hazard has to hold it (flame, CO2, confetti) or arm it (haze, a "
+@@ -254,73 +247,6 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
+     hl->addWidget(scroll);
+     root->addWidget(hazards);
+ 
+-    /* Hazard workflow H3 (board Q407 C): each hazard TYPE's risk profile,
+-       once for every unit of it. The unit's own Behaves as (Fixture
+-       Properties) still wins; a type with no row is what its definition
+-       and name suggest. */
+-    m_typeFold = new QToolButton(this);
+-    m_typeFold->setObjectName(QStringLiteral("hazardTypesFold"));
+-    m_typeFold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+-    m_typeFold->setAutoRaise(true);
+-    m_typeFold->setCheckable(true);
+-    m_typeFold->setToolTip(tr("What every unit of a fixture type is: its kind of hazard, Burst limit, clearance "
+-                              "and whether it needs a laser safety officer. Click to open or fold away."));
+-    root->addWidget(m_typeFold, 0, Qt::AlignLeft);
+-    QGroupBox *typeBox = new QGroupBox(this);
+-    typeBox->setObjectName(QStringLiteral("hazardTypesBox"));
+-    connect(m_typeFold, &QToolButton::toggled, this, [this, typeBox](bool open) {
+-        m_typeFold->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+-        typeBox->setVisible(open);
+-    });
+-    // Folded away until a type has a row.
+-    m_typeFold->setArrowType(Qt::RightArrow);
+-    typeBox->hide();
+-    QVBoxLayout *tl = new QVBoxLayout(typeBox);
+-    QLabel *typeIntro = new QLabel(tr("One row per kind of fixture: every unit of it is this kind of hazard "
+-                                      "(a unit's own Behaves as still wins). A Burst limit here cuts a burst "
+-                                      "sooner than its cue's, never later. Needs an LSO: a Running hazard of "
+-                                      "this type fires only with a spotter besides the Board operator on its "
+-                                      "list."), typeBox);
+-    typeIntro->setObjectName(QStringLiteral("hazardTypesIntro"));
+-    typeIntro->setWordWrap(true);
+-    tl->addWidget(typeIntro);
+-    m_typesNone = new QLabel(tr("No type has a row yet: each hazard is what its definition and name suggest. "
+-                                "Add one below, or Confirm a guessed hazard in Show Review (FIX-23)."), typeBox);
+-    m_typesNone->setObjectName(QStringLiteral("hazardTypesNone"));
+-    m_typesNone->setWordWrap(true);
+-    tl->addWidget(m_typesNone);
+-    m_typeTable = new QTableWidget(0, 7, typeBox);
+-    m_typeTable->setObjectName(QStringLiteral("hazardTypeTable"));
+-    m_typeTable->setAccessibleName(tr("The show's hazard types"));
+-    m_typeTable->setHorizontalHeaderLabels({ tr("Type"), tr("Kind"), tr("Burst limit"), tr("Clearance"),
+-                                             tr("Needs an LSO"), tr("Notes"), QString() });
+-    m_typeTable->verticalHeader()->hide();
+-    if (QTableWidgetItem *h = m_typeTable->horizontalHeaderItem(3))
+-        h->setToolTip(tr("How far everyone keeps clear of it when it fires (the permit's distance), in the "
+-                         "units of Settings ▸ Units. Said on its hazard's row and in Show Review."));
+-    m_typeTable->setSelectionMode(QAbstractItemView::NoSelection);
+-    m_typeTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+-    m_typeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+-    m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+-    tl->addWidget(m_typeTable);
+-    QHBoxLayout *typeAddRow = new QHBoxLayout();
+-    m_typeAdd = new QComboBox(typeBox);
+-    m_typeAdd->setObjectName(QStringLiteral("hazardTypeAddPick"));
+-    m_typeAdd->setAccessibleName(tr("A fixture type in the rig with no row"));
+-    m_typeAdd->setToolTip(tr("The fixture types in this show's rig that have no row yet, a type taken for "
+-                             "a light among them."));
+-    m_typeAddButton = new QPushButton(tr("Add a Type"), typeBox);
+-    m_typeAddButton->setObjectName(QStringLiteral("hazardTypeAdd"));
+-    m_typeAddButton->setToolTip(tr("Make every unit of the type picked a hazard of the kind its row says."));
+-    typeAddRow->addWidget(m_typeAdd, 1);
+-    typeAddRow->addWidget(m_typeAddButton);
+-    tl->addLayout(typeAddRow);
+-    root->addWidget(typeBox);
+-    connect(m_typeAddButton, &QPushButton::clicked, this, [this]() {
+-        if (m_typeAdd->currentIndex() >= 0)
+-            addType(m_typeAdd->currentData().toString());
+-    });
+-
+     // The cues that fire hazards, and whom each needs (derived, never typed).
+     QGroupBox *cues = new QGroupBox(tr("Cues that fire hazards, and whom they need"), this);
+     QVBoxLayout *cl = new QVBoxLayout(cues);
+@@ -408,8 +334,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
+ 
+ bool HazardSettingsPage::changed() const
+ {
+-    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones
+-           || typesChanged();
++    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones;
+ }
+ 
+ bool HazardSettingsPage::hasPin() const
+@@ -437,8 +362,7 @@ bool HazardSettingsPage::pending() const
+     if (k == nullptr)
+         return true;
+     const OutputRuleKeeper::SpotterPlan live = k->spotterPlan();
+-    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones
+-           || k->hazardTypes() != m_types;
++    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones;
+ }
+ 
+ void HazardSettingsPage::reload()
+@@ -446,11 +370,8 @@ void HazardSettingsPage::reload()
+     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+     {
+         m_plan = k->spotterPlan();
+-        m_types = k->hazardTypes();
+-        m_typesGen = k->hazardTypesGeneration();
+     }
+     m_opened = m_plan;
+-    m_typesOpened = m_types;
+     m_phonesText.clear();
+     rebuild();
+ }
+@@ -763,7 +684,6 @@ void HazardSettingsPage::setReadOnly(bool readOnly)
+     for (QToolButton *b : std::as_const(m_chips))
+         b->setEnabled(!readOnly);
+     rebuildList();
+-    rebuildTypes();
+     refreshPhones();
+     updateButtons();
+ }
+@@ -940,7 +860,6 @@ QLabel *HazardSettingsPage::needsLabel(quint32 fixtureId) const
+ void HazardSettingsPage::rebuild()
+ {
+     rebuildList();
+-    rebuildTypes();
+     rebuildRows();
+     rebuildCues();
+     refreshPhones();
+@@ -1210,12 +1129,7 @@ void HazardSettingsPage::rebuildRows()
+         const Fixture *fx = m_doc->fixture(fid);
+         if (fx == nullptr)
+             continue;
+-        // H3: its type's row as edited here (applied on OK), if it has one.
+-        const int ti = typeIndex(OutputRuleKeeper::typeKeyOf(fx));
+-        const OutputRuleKeeper::HazardType *type = ti >= 0 ? &m_types.at(ti) : nullptr;
+-        const bool burst = type != nullptr && !fx->behaviourOverridden()
+-                               ? type->kind == int(Fixture::HazardBurstBehaviour)
+-                               : k->isBurstHazard(fid);
++        const bool burst = k->isBurstHazard(fid);
+         QWidget *head = new QWidget(m_rowsHost);
+         QVBoxLayout *hv = new QVBoxLayout(head);
+         hv->setContentsMargins(0, 0, 0, 0);
+@@ -1228,7 +1142,7 @@ void HazardSettingsPage::rebuildRows()
+         QLabel *needs = new QLabel(head);
+         needs->setObjectName(QStringLiteral("hazardNeeds%1").arg(fid));
+         needs->setWordWrap(true);
+-        bool lso = !burst && type != nullptr && type->needsLso;
++        bool lso = !burst && k->needsLsoFor(fx);
+         for (quint32 s : list)
+             lso = lso && s == OutputRuleKeeper::kBoardOperator;
+         if (list.isEmpty())
+@@ -1238,14 +1152,14 @@ void HazardSettingsPage::rebuildRows()
+         }
+         else if (lso)
+         {
+-            needs->setText(tr("Its type needs a laser safety officer: put a spotter besides the Board operator "
++            needs->setText(tr("It needs a laser safety officer: put a spotter besides the Board operator "
+                               "on its list. Never fires until then."));
+             needs->setStyleSheet(QStringLiteral("color: #c62828; font-weight: bold;"));
+         }
+         else
+             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
+                                  : tr("On once all have armed: %1").arg(namesOf(list)));
+-        /* What it kept of a type row it left (the one pin): said on its row,
++        /* What it kept of an old show's type row (the one pin): said on its row,
+            with the way to let it go (Design only, the PIN when the show has
+            one, one undo step). */
+         const OutputRuleKeeper::UnitKeep keep = k->unitKeep(fid);
+@@ -1260,7 +1174,7 @@ void HazardSettingsPage::rebuildRows()
+             keptLine->setObjectName(QStringLiteral("hazardKept%1").arg(fid));
+             keptLine->setWordWrap(true);
+             keptLine->setTextFormat(Qt::RichText);
+-            keptLine->setText(tr("Kept from a type row it left: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
++            keptLine->setText(tr("Kept from an older show: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
+                                   .arg(kept.join(tr(" and ")).toHtmlEscaped()));
+             keptLine->setTextInteractionFlags(m_readOnly ? Qt::NoTextInteraction : Qt::TextBrowserInteraction);
+             connect(keptLine, &QLabel::linkActivated, this, [this, fid]() {
+@@ -1270,7 +1184,7 @@ void HazardSettingsPage::rebuildRows()
+             QToolButton *clear = new QToolButton(head);
+             clear->setObjectName(QStringLiteral("hazardClearKept%1").arg(fid));
+             clear->setText(tr("Clear Kept Protections…"));
+-            clear->setToolTip(tr("Let go of what %1 kept from a type row it left (%2): disarms every hazard, asks "
++            clear->setToolTip(tr("Let go of what %1 kept from an older show (%2): disarms every hazard, asks "
+                                  "the show's PIN when it has one, and is one undo step. In Design only.")
+                                   .arg(fx->name(), kept.join(tr(" and "))));
+             clear->setEnabled(!m_readOnly && m_doc->mode() == Doc::Design);
+@@ -1280,9 +1194,21 @@ void HazardSettingsPage::rebuildRows()
+             hv->addWidget(clear, 0, Qt::AlignLeft);
+             m_clearKept.insert(fid, clear);
+         }
+-        if (type != nullptr && type->clearanceMm > 0.0)
+-            needs->setText(needs->text() + QStringLiteral(" · ")
+-                           + tr("keep clear %1").arg(MeasurementUnits::formatLength(type->clearanceMm)));
++        // An old show's type row still on it (FIX-29 moves it here): its distance and words too.
++        OutputRuleKeeper::HazardType old;
++        const bool typed = k->hazardTypeOf(fx, &old);
++        const double clearance = qMax(fx->hazardClearanceMm(), typed ? old.clearanceMm : 0.0);
++        const QString notes = !typed || !fx->hazardNotes().isEmpty() ? fx->hazardNotes() : old.notes;
++        const uint limit = burst ? k->effectiveLimitMs(fx) : 0;
++        QStringList more;
++        if (limit > 0 && keep.limitMs == 0)
++            more << tr("cut after %1").arg(OutputRuleKeeper::limitText(limit));
++        if (clearance > 0.0)
++            more << tr("keep clear %1").arg(MeasurementUnits::formatLength(clearance));
++        if (!notes.isEmpty())
++            more << notes;
++        if (!more.isEmpty())
++            needs->setText(needs->text() + QStringLiteral(" · ") + more.join(QStringLiteral(" · ")));
+         m_needs.insert(fid, needs);
+         m_rows->addWidget(head, row, 0, Qt::AlignVCenter);
+ 
+@@ -1418,273 +1344,9 @@ void HazardSettingsPage::updateButtons()
+ }
+ 
+ /****************************************************************************
+- * Hazard types (hazard workflow H3, board Q407 C)
++ * What a hazard keeps (hazard workflow H3, the one pin)
+  ****************************************************************************/
+ 
+-int HazardSettingsPage::typeIndex(const QString &key) const
+-{
+-    if (key.isEmpty())
+-        return -1;
+-    for (int i = 0; i < m_types.size(); ++i)
+-        if (m_types.at(i).key() == key)
+-            return i;
+-    return -1;
+-}
+-
+-QString HazardSettingsPage::typesProblem() const
+-{
+-    return OutputRuleKeeper::hazardTypesProblem(m_types);
+-}
+-
+-QComboBox *HazardSettingsPage::kindField(const QString &key) const { return m_kindFields.value(key, nullptr); }
+-QDoubleSpinBox *HazardSettingsPage::limitField(const QString &key) const { return m_limitFields.value(key, nullptr); }
+-LengthSpinBox *HazardSettingsPage::clearanceField(const QString &key) const
+-{
+-    return m_clearanceFields.value(key, nullptr);
+-}
+-QCheckBox *HazardSettingsPage::lsoField(const QString &key) const { return m_lsoFields.value(key, nullptr); }
+-QLineEdit *HazardSettingsPage::notesField(const QString &key) const { return m_notesFields.value(key, nullptr); }
+-
+-bool HazardSettingsPage::addType(const QString &key)
+-{
+-    if (m_readOnly || key.isEmpty() || typeIndex(key) >= 0)
+-        return false;
+-    for (const Fixture *fx : m_doc->fixtures())
+-        if (OutputRuleKeeper::typeKeyOf(fx) == key)
+-        {
+-            m_types << OutputRuleKeeper::newTypeFor(fx);
+-            say(QString());
+-            rebuildTypes();
+-            rebuildRows();
+-            return true;
+-        }
+-    return false;
+-}
+-
+-void HazardSettingsPage::removeType(const QString &key)
+-{
+-    const int i = typeIndex(key);
+-    if (m_readOnly || i < 0)
+-        return;
+-    const QString name = OutputRuleKeeper::typeName(m_types.at(i));
+-    m_types.removeAt(i);
+-    /* "Once a hazard, a hazard": a unit that would come out looser without
+-       the row (no hazard, or Running where it bursts now) keeps its kind,
+-       set by hand, once applied. */
+-    say(tr("%1 has no row now. Once applied, each unit of it keeps whatever it would lose: its kind (set by "
+-           "hand in Fixture Properties), the row's Burst limit and its LSO (its own, said on its hazard row)."
+-           ).arg(name));
+-    rebuildTypes();
+-    rebuildRows();
+-}
+-
+-void HazardSettingsPage::typeEdited(const QString &key)
+-{
+-    const int i = typeIndex(key);
+-    if (i < 0 || m_updating)
+-        return;
+-    OutputRuleKeeper::HazardType &t = m_types[i];
+-    if (QComboBox *kind = m_kindFields.value(key))
+-        t.kind = kind->currentData().toInt();
+-    if (QDoubleSpinBox *limit = m_limitFields.value(key))
+-        t.limitMs = uint(qRound(limit->value() * 1000.0));
+-    if (LengthSpinBox *clear = m_clearanceFields.value(key))
+-        t.clearanceMm = clear->value();
+-    if (QCheckBox *lso = m_lsoFields.value(key))
+-        t.needsLso = lso->isChecked();
+-    if (QLineEdit *notes = m_notesFields.value(key))
+-        t.notes = notes->text();
+-    const bool burst = t.kind == int(Fixture::HazardBurstBehaviour);
+-    // Each field only where it means something (its value kept: switched back, it holds again).
+-    if (QDoubleSpinBox *limit = m_limitFields.value(key))
+-        limit->setEnabled(!m_readOnly && burst);
+-    if (QCheckBox *lso = m_lsoFields.value(key))
+-        lso->setEnabled(!m_readOnly && !burst);
+-    /* A value greyed by the kind is kept, and still holds for a unit of the
+-       type set by hand to the other kind: said, not hidden. */
+-    QStringList kept;
+-    if (!burst && t.limitMs > 0)
+-        kept << tr("%1: its Burst limit is kept and still cuts any unit of it set by hand to Burst.")
+-                    .arg(OutputRuleKeeper::typeName(t));
+-    if (burst && t.needsLso)
+-        kept << tr("%1: Needs an LSO is kept and still holds any unit of it set by hand to Running.")
+-                    .arg(OutputRuleKeeper::typeName(t));
+-    // Loosened against the row as the show has it: its units keep what they had (the one pin).
+-    for (const OutputRuleKeeper::HazardType &o : std::as_const(m_typesOpened))
+-        if (o.key() == key
+-            && ((o.kind == int(Fixture::HazardBurstBehaviour) && !burst)
+-                || (o.limitMs > 0 && (t.limitMs == 0 || t.limitMs > o.limitMs)) || (o.needsLso && !t.needsLso)))
+-            kept << tr("%1: once applied, its units keep what this loosens (a Burst stays a Burst, set by hand; the "
+-                       "shorter limit and the LSO become their own). Only units added later follow the row as it "
+-                       "is now.").arg(OutputRuleKeeper::typeName(t));
+-    const QString problem = typesProblem();
+-    if (!problem.isEmpty())
+-        kept.prepend(problem);
+-    say(kept.join(QLatin1Char(' ')));
+-    rebuildRows();
+-}
+-
+-void HazardSettingsPage::rebuildTypes()
+-{
+-    if (m_typeTable == nullptr)
+-        return;
+-    const bool was = m_updating;
+-    m_updating = true;
+-    m_kindFields.clear();
+-    m_limitFields.clear();
+-    m_clearanceFields.clear();
+-    m_lsoFields.clear();
+-    m_notesFields.clear();
+-    m_typeTable->clearContents();
+-    m_typeTable->setRowCount(m_types.size());
+-    // How many units of each type the rig has.
+-    QHash<QString, int> units, away;
+-    // A venue's house units switched away are units of the type too (said so).
+-    if (const OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+-        for (const Fixture *fx : k->awayFixtures())
+-        {
+-            const QString key = OutputRuleKeeper::typeKeyOf(fx);
+-            if (!key.isEmpty())
+-                away[key] += 1;
+-        }
+-    QMap<QString, QString> withoutRow;      // name -> key, sorted by name
+-    QSet<QString> offered;
+-    for (const Fixture *fx : m_doc->fixtures())
+-    {
+-        const QString key = OutputRuleKeeper::typeKeyOf(fx);
+-        if (key.isEmpty())
+-            continue;
+-        units[key] += 1;
+-        if (typeIndex(key) < 0 && !offered.contains(key))
+-        {
+-            offered.insert(key);
+-            // Its name from the unit itself (newTypeFor() reads every unit: not per fixture).
+-            OutputRuleKeeper::HazardType t;
+-            t.manufacturer = fx->fixtureDef()->manufacturer();
+-            t.model = fx->fixtureDef()->model();
+-            t.mode = fx->fixtureMode()->name();
+-            withoutRow.insert(OutputRuleKeeper::typeName(t), key);
+-        }
+-    }
+-    for (int row = 0; row < m_types.size(); ++row)
+-    {
+-        const OutputRuleKeeper::HazardType t = m_types.at(row);
+-        const QString key = t.key();
+-        const int n = units.value(key);
+-        const int gone = away.value(key);
+-        QTableWidgetItem *name = new QTableWidgetItem(n == 0 && gone == 0 ? tr("%1 · not in the rig").arg(OutputRuleKeeper::typeName(t))
+-                                                      : n == 0 ? tr("%1 · %2 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(gone)
+-                                                             : gone > 0 ? tr("%1 · %2 here, %3 at another venue").arg(OutputRuleKeeper::typeName(t)).arg(n).arg(gone)
+-                                                             : n == 1 ? tr("%1 · 1 unit").arg(OutputRuleKeeper::typeName(t))
+-                                                                      : tr("%1 · %2 units").arg(OutputRuleKeeper::typeName(t)).arg(n));
+-        name->setToolTip(OutputRuleKeeper::typeName(t));
+-        m_typeTable->setItem(row, 0, name);
+-        const bool burst = t.kind == int(Fixture::HazardBurstBehaviour);
+-
+-        QComboBox *kind = new QComboBox(m_typeTable);
+-        kind->setObjectName(QStringLiteral("hazardTypeKind%1").arg(row));
+-        kind->setAccessibleName(tr("%1: kind").arg(OutputRuleKeeper::typeName(t)));
+-        kind->addItem(Fixture::behaviourName(Fixture::HazardBurstBehaviour), int(Fixture::HazardBurstBehaviour));
+-        kind->addItem(Fixture::behaviourName(Fixture::HazardRunningBehaviour), int(Fixture::HazardRunningBehaviour));
+-        kind->setCurrentIndex(kind->findData(t.kind));
+-        kind->setToolTip(tr("Burst (flame, CO2, confetti): out only while every spotter on its list holds. "
+-                            "Running (haze, a laser): on once every one has armed it, until the Kill."));
+-        kind->setEnabled(!m_readOnly);
+-        m_typeTable->setCellWidget(row, 1, kind);
+-        m_kindFields.insert(key, kind);
+-
+-        QDoubleSpinBox *limit = new QDoubleSpinBox(m_typeTable);
+-        limit->setObjectName(QStringLiteral("hazardTypeLimit%1").arg(row));
+-        limit->setAccessibleName(tr("%1: Burst limit").arg(OutputRuleKeeper::typeName(t)));
+-        // Whole milliseconds: what is shown is what is kept, so an edit elsewhere never rounds it up.
+-        limit->setDecimals(3);
+-        limit->setRange(0.0, OutputRuleKeeper::kTypeLimitMaxMs / 1000.0);
+-        limit->setSingleStep(1.0);
+-        limit->setSuffix(tr(" s"));
+-        limit->setSpecialValueText(tr("The cue's"));
+-        limit->setValue(t.limitMs / 1000.0);
+-        limit->setToolTip(tr("A burst of this type is cut once it has been out this long in one span, or at "
+-                             "its cue's own Burst limit if that comes first. The cue's: the cue's alone."));
+-        limit->setEnabled(!m_readOnly && burst);
+-        m_typeTable->setCellWidget(row, 2, limit);
+-        m_limitFields.insert(key, limit);
+-
+-        // A length: shown and typed in Settings ▸ Units, kept in millimetres.
+-        LengthSpinBox *clear = new LengthSpinBox(1.0, m_typeTable);
+-        clear->setObjectName(QStringLiteral("hazardTypeClearance%1").arg(row));
+-        clear->setAccessibleName(tr("%1: clearance").arg(OutputRuleKeeper::typeName(t)));
+-        clear->setRange(0.0, OutputRuleKeeper::kTypeClearanceMaxMm);
+-        clear->setSingleStep(MeasurementUnits::mmPer(clear->unit()));
+-        clear->setSpecialValueText(tr("Not said"));
+-        clear->setValue(t.clearanceMm);
+-        clear->setEnabled(!m_readOnly);
+-        m_typeTable->setCellWidget(row, 3, clear);
+-        m_clearanceFields.insert(key, clear);
+-
+-        QCheckBox *lso = new QCheckBox(tr("LSO"), m_typeTable);
+-        lso->setObjectName(QStringLiteral("hazardTypeLso%1").arg(row));
+-        lso->setAccessibleName(tr("%1: needs a laser safety officer").arg(OutputRuleKeeper::typeName(t)));
+-        lso->setChecked(t.needsLso);
+-        lso->setToolTip(burst ? tr("A Burst always fires only under its spotters' hold. For a Running hazard: "
+-                                   "needs a spotter besides the Board operator.")
+-                              : tr("Ticked: a hazard of this type fires only with a spotter besides the Board "
+-                                   "operator on its list (a laser safety officer), who arms it too."));
+-        lso->setEnabled(!m_readOnly && !burst);
+-        m_typeTable->setCellWidget(row, 4, lso);
+-        m_lsoFields.insert(key, lso);
+-
+-        QLineEdit *notes = new QLineEdit(t.notes, m_typeTable);
+-        notes->setObjectName(QStringLiteral("hazardTypeNotes%1").arg(row));
+-        notes->setAccessibleName(tr("%1: notes").arg(OutputRuleKeeper::typeName(t)));
+-        notes->setPlaceholderText(tr("Permit, PPE, fuel…"));
+-        notes->setReadOnly(m_readOnly);
+-        m_typeTable->setCellWidget(row, 5, notes);
+-        m_notesFields.insert(key, notes);
+-
+-        QToolButton *remove = new QToolButton(m_typeTable);
+-        remove->setObjectName(QStringLiteral("hazardTypeRemove%1").arg(row));
+-        remove->setText(tr("Remove"));
+-        remove->setAccessibleName(tr("Remove the row for %1").arg(OutputRuleKeeper::typeName(t)));
+-        remove->setToolTip(tr("Take the row away. Units of the type that are hazards stay hazards, each set by "
+-                              "hand."));
+-        remove->setEnabled(!m_readOnly);
+-        m_typeTable->setCellWidget(row, 6, remove);
+-
+-        connect(kind, &QComboBox::currentIndexChanged, this, [this, key]() { typeEdited(key); });
+-        connect(limit, &QDoubleSpinBox::valueChanged, this, [this, key]() { typeEdited(key); });
+-        connect(clear, &QDoubleSpinBox::valueChanged, this, [this, key]() { typeEdited(key); });
+-        connect(lso, &QCheckBox::toggled, this, [this, key]() { typeEdited(key); });
+-        connect(notes, &QLineEdit::textChanged, this, [this, key]() { typeEdited(key); });
+-        connect(remove, &QToolButton::clicked, this, [this, key]() {
+-            QMetaObject::invokeMethod(this, [this, key]() { removeType(key); }, Qt::QueuedConnection);
+-        });
+-    }
+-    m_typeTable->resizeColumnsToContents();
+-    m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+-    m_typeTable->setVisible(!m_types.isEmpty());
+-    // As tall as its rows, up to four; more scroll.
+-    int tableHeight = m_typeTable->horizontalHeader()->sizeHint().height() + 2 * m_typeTable->frameWidth()
+-                      + m_typeTable->horizontalScrollBar()->sizeHint().height();
+-    for (int row = 0; row < qMin(4, m_typeTable->rowCount()); ++row)
+-        tableHeight += m_typeTable->rowHeight(row);
+-    m_typeTable->setFixedHeight(tableHeight);
+-    m_typeFold->setText(m_types.isEmpty() ? tr("Hazard types (none set)") : tr("Hazard types (%1)").arg(m_types.size()));
+-    if (!m_types.isEmpty() && !m_typesSeen)
+-        m_typeFold->setChecked(true);
+-    m_typesSeen = !m_types.isEmpty();
+-    m_typesNone->setVisible(m_types.isEmpty());
+-    m_typeAdd->clear();
+-    for (auto it = withoutRow.constBegin(); it != withoutRow.constEnd(); ++it)
+-        m_typeAdd->addItem(it.key(), it.value());
+-    m_typeAdd->setEnabled(!m_readOnly && m_typeAdd->count() > 0);
+-    m_typeAddButton->setEnabled(!m_readOnly && m_typeAdd->count() > 0);
+-    m_typeAddButton->setToolTip(m_typeAdd->count() > 0
+-                                    ? tr("Make every unit of the type picked a hazard of the kind its row says.")
+-                                    : tr("Greyed: every fixture type in the rig has a row (a generic dimmer has "
+-                                         "no type: set it in Fixture Properties)."));
+-    m_updating = was;
+-}
+-
+ bool HazardSettingsPage::clearKept(quint32 fixtureId)
+ {
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+@@ -1699,7 +1361,7 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
+     const ShowOperate *op = m_doc->operateSettings();
+     if (op != nullptr && op->hasPin()
+         && !ShowSettingsDialog::askForPin(this, op->pinHash(),
+-                                          tr("Enter the PIN to clear what %1 kept from its old type row.")
++                                          tr("Enter the PIN to clear what %1 kept from an older show.")
+                                               .arg(fx->name())))
+     {
+         say(tr("Not cleared: the PIN was not given."));
+@@ -1728,7 +1390,7 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
+     };
+     if (Monitor *mon = Monitor::instance())
+         mon->pushUndoCallback(m_lastClearUndo);
+-    say(tr("%1 no longer keeps its old type row's protections: every hazard was disarmed.").arg(fx->name()));
++    say(tr("%1 no longer keeps those protections: every hazard was disarmed.").arg(fx->name()));
+     rebuildRows();
+     return true;
+ }
+diff --git a/ui/src/hazardsettingspage.h b/ui/src/hazardsettingspage.h
+index 0fdcd9ea1..e072d148b 100644
+--- a/ui/src/hazardsettingspage.h
++++ b/ui/src/hazardsettingspage.h
+@@ -31,9 +31,6 @@
+ class QCheckBox;
+ class QComboBox;
+ class QDialog;
+-class QDoubleSpinBox;
+-class QTableWidget;
+-class LengthSpinBox;
+ class QPainter;
+ class QPrinter;
+ class QListWidget;
+@@ -61,7 +58,7 @@ class Doc;
+  * once, each its own step (setStepSink(): Show Settings' Cancel and its
+  * Undo take it back): Add (the spotter's QR drawn there and then), the
+  * Spotters use their phones tick (web access started if it is off) and New
+- * QR. Rename, Remove, the chips and the hazard types edit a copy that Show
++ * QR. Rename, Remove and the chips edit a copy that Show
+  * Settings' OK (or Apply) applies (OutputRuleKeeper::setSpotterPlan()).
+  */
+ class QLC_UI_EXPORT HazardSettingsPage final : public QWidget
+@@ -155,32 +152,7 @@ public:
+     QToolButton *chip(quint32 fixtureId, quint32 id) const;
+     /** The row's words: "needs: Board operator and SL pyro" */
+     QLabel *needsLabel(quint32 fixtureId) const;
+-    /* Hazard workflow H3 (board Q407 C): the Hazard types block, one row
+-     * per fixture type that is a hazard in this show -- kind, Burst limit,
+-     * clearance (a length, in Settings ▸ Units), LSO, notes -- edited on
+-     * a copy that OK or Apply hands the keeper (setHazardTypes()). */
+-    /** The rows as edited */
+-    QList<OutputRuleKeeper::HazardType> types() const { return m_types; }
+-    /** Which keeper edit the rows were copied from */
+-    quint64 typesGeneration() const { return m_typesGen; }
+-    /** Whether the rows were edited here */
+-    bool typesChanged() const { return m_types != m_typesOpened; }
+-    /** Why the rows as edited would be refused (empty: they would not) */
+-    QString typesProblem() const;
+-    /** A row for type @p key (OutputRuleKeeper::typeKey()) from one of its
+-     *  units, as it is now; false when it has one or no unit has it */
+-    bool addType(const QString &key);
+-    void removeType(const QString &key);
+-    QTableWidget *typeTable() const { return m_typeTable; }
+-    /** "Add a type…": the rig's types with no row */
+-    QComboBox *typeAddPicker() const { return m_typeAdd; }
+-    QComboBox *kindField(const QString &key) const;
+-    QDoubleSpinBox *limitField(const QString &key) const;
+-    LengthSpinBox *clearanceField(const QString &key) const;
+-    QCheckBox *lsoField(const QString &key) const;
+-    QLineEdit *notesField(const QString &key) const;
+-
+-    /** Let go of what hazard @p fixtureId kept from a type row it left
++    /** Let go of what hazard @p fixtureId kept from an older show (its hazard type)
+      *  (H3, the one pin): Design only, the show's PIN when it has one;
+      *  disarms, logs, one undo step (undoLastClear(), and the Monitor's).
+      *  False, said, when refused. */
+@@ -210,11 +182,6 @@ private:
+     void layoutHazardRows();
+     void refreshPhoneBadges();
+     void rebuildCues();
+-    void rebuildTypes();
+-    /** The row of m_types for @p key, -1 for none */
+-    int typeIndex(const QString &key) const;
+-    /** One edit of row @p key's fields (from its widgets) */
+-    void typeEdited(const QString &key);
+     void updateButtons();
+     void say(const QString &text);
+     void refreshPhones();
+@@ -270,22 +237,6 @@ private:
+     std::function<bool()> m_hasPin;
+     std::function<bool()> m_askPin;
+     bool m_updating = false;
+-    QList<OutputRuleKeeper::HazardType> m_types;
+-    QList<OutputRuleKeeper::HazardType> m_typesOpened;
+-    quint64 m_typesGen = 0;
+-    QTableWidget *m_typeTable = nullptr;
+-    /** The Hazard types heading: opens or folds the block away */
+-    QToolButton *m_typeFold = nullptr;
+-    /** Some type had a row when last laid out (the block opens itself once) */
+-    bool m_typesSeen = false;
+-    QComboBox *m_typeAdd = nullptr;
+-    QPushButton *m_typeAddButton = nullptr;
+-    QLabel *m_typesNone = nullptr;
+-    QHash<QString, QComboBox *> m_kindFields;
+-    QHash<QString, QDoubleSpinBox *> m_limitFields;
+-    QHash<QString, LengthSpinBox *> m_clearanceFields;
+-    QHash<QString, QCheckBox *> m_lsoFields;
+-    QHash<QString, QLineEdit *> m_notesFields;
+     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
+     QHash<quint32, QLabel *> m_needs;
+     QHash<quint32, QToolButton *> m_clearKept;
+diff --git a/ui/src/showreviewpanel.cpp b/ui/src/showreviewpanel.cpp
+index 3e07a98b1..821aaac9b 100644
+--- a/ui/src/showreviewpanel.cpp
++++ b/ui/src/showreviewpanel.cpp
+@@ -1029,9 +1029,6 @@ bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVar
+         ShowLevel::instance()->offer(levelKey);
+         return true;
+     }
+-    // FIX-23's Confirm mark: as a place, the fixture.
+-    if (jump == QLatin1String("hazardtype"))
+-        jump = QStringLiteral("fixtures");
+     if (jump.startsWith(QStringLiteral("status:")))
+     {
+         // The footer's own fix for it (Patch…, Re-patch…, Open Connections).
+@@ -1366,39 +1363,34 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
+     return r;
+ }
+ 
+-/* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
+-   type gets its row in the show, made from what its units are now; undone,
+-   that row alone is taken back (nothing pinned), unless it was edited since. */
+-OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
++/* FIX-29: an old show's hazard type row moved onto its fixtures. Undone,
++   the row is back beside them; what they were given they keep (only ever
++   tighter). */
++OneFix movedType(Doc *doc, const ReviewFinding &f)
+ {
+     OneFix r;
+     OutputRuleKeeper *k = doc->outputRuleKeeper();
+-    const Fixture *fx = f.jumpData.size() == 1 ? doc->fixture(f.jumpData.first().toUInt()) : nullptr;
+-    const QString key = OutputRuleKeeper::typeKeyOf(fx);
+-    if (k == nullptr || key.isEmpty())
++    const QString key = f.jumpData.isEmpty() ? QString() : f.jumpData.first().toString();
++    if (k == nullptr)
+         return r;
+-    if (done->contains(key) || k->hazardTypeOf(fx))
+-        return r;           // another unit of the type confirmed it already
+-    QString said;
+-    if (!k->confirmHazardType(fx, &said))
+-    {
+-        r.said = said;
++    OutputRuleKeeper::HazardType row;
++    for (const OutputRuleKeeper::HazardType &t : k->hazardTypes())
++        if (t.key() == key)
++            row = t;
++    if (!k->moveTypeToFixtures(key, &r.said))
+         return r;
+-    }
+-    done->insert(key);
+     r.ok = true;
+-    r.said = said;
++    r.said = ShowReviewPanel::tr("%1's hazard type is now on its fixtures. Every hazard was disarmed.")
++                 .arg(OutputRuleKeeper::typeName(row));
+     QPointer<Doc> d(doc);
+-    /* Only this row, only as Confirm made it (refused and said when edited
+-       since), and at most once: the panel's undo and the Monitor's stack
+-       share this one step. */
+-    const quint64 rowGen = k->hazardTypeRowGeneration(key);
+-    auto spent = std::make_shared<bool>(false);
+-    r.undo = [d, key, rowGen, spent]() {
+-        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr)
++    auto spent = std::make_shared<bool>(false);     // the panel's undo and the Monitor's share this step
++    r.undo = [d, row, spent]() {
++        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr || d->mode() == Doc::Operate)
+             return;
+         *spent = true;
+-        d->outputRuleKeeper()->undoConfirmedType(key, rowGen);
++        QList<OutputRuleKeeper::HazardType> rows = d->outputRuleKeeper()->hazardTypes();
++        rows << row;
++        d->outputRuleKeeper()->setHazardTypes(rows, d->outputRuleKeeper()->hazardTypesGeneration());
+     };
+     return r;
+ }
+@@ -1413,16 +1405,6 @@ bool ShowReviewPanel::undoLast()
+     m_undoLast = nullptr;
+     undo();
+     recheck();
+-    // A Confirm undo refused (its row edited since, the show in Operate): said here.
+-    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
+-    {
+-        const QString refused = m_doc->outputRuleKeeper()->takeUndoRefusal();
+-        if (!refused.isEmpty())
+-        {
+-            m_said = refused;
+-            m_summary->setText(refused);
+-        }
+-    }
+     return true;
+ }
+ 
+@@ -1441,7 +1423,7 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
+     }
+     const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
+         return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
+-               || f.check == QLatin1String("FIX-23");
++               || f.check == QLatin1String("FIX-29");
+     });
+     if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Fix the patch")))
+         return 0;
+@@ -1449,14 +1431,13 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
+     QList<std::function<void()>> undos;
+     int fixed = 0;
+     QSet<quint32> movedIds;
+-    QSet<QString> confirmedTypes;
+     for (const ReviewFinding &f : findings)
+     {
+         OneFix r;
+         if (f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02"))
+             r = movedToFree(m_doc, f, &movedIds);
+-        else if (f.check == QLatin1String("FIX-23"))
+-            r = confirmedType(m_doc, f, &confirmedTypes);
++        else if (f.check == QLatin1String("FIX-29"))
++            r = movedType(m_doc, f);
+         if (!r.said.isEmpty())
+             said << r.said;
+         if (!r.ok)
+diff --git a/ui/src/showsettingsdialog.cpp b/ui/src/showsettingsdialog.cpp
+index f8daa1a87..0bb853d06 100644
+--- a/ui/src/showsettingsdialog.cpp
++++ b/ui/src/showsettingsdialog.cpp
+@@ -635,23 +635,6 @@ bool ShowSettingsDialog::applyAll()
+                 lastRefusal() = why;
+             return false;
+         }
+-        /* The hazard types (H3) are checked before anything is applied, so
+-           a refused row never leaves the spotters applied without them. */
+-        if (k != nullptr && m_hazards->typesChanged())
+-        {
+-            why = m_hazards->typesProblem();
+-            if (why.isEmpty() && m_hazards->typesGeneration() != k->hazardTypesGeneration())
+-                why = tr("The show's hazard types changed since this was opened: open it again.");
+-            if (!why.isEmpty())
+-            {
+-                m_tabs->setCurrentIndex(1);
+-                if (!s_testMode)
+-                    QMessageBox::warning(this, tr("Show Settings"), why);
+-                else
+-                    lastRefusal() = why;
+-                return false;
+-            }
+-        }
+         /* All or nothing (independent review): a plan the keeper would
+            refuse is refused before the PIN changes -- a PIN change lets go
+            of every phone's hold and arm (WebAccessSpotter). */
+@@ -677,16 +660,6 @@ bool ShowSettingsDialog::applyAll()
+                 lastRefusal() = why;
+             return false;
+         }
+-        if (k != nullptr && m_hazards->typesChanged()
+-            && !k->setHazardTypes(m_hazards->types(), m_hazards->typesGeneration(), &why))
+-        {
+-            m_tabs->setCurrentIndex(1);
+-            if (!s_testMode)
+-                QMessageBox::warning(this, tr("Show Settings"), why);
+-            else
+-                lastRefusal() = why;
+-            return false;
+-        }
+     }
+ 
+     /* Turning Teaching on sets the show to the Student level (Q341): the
+diff --git a/ui/test/desksetup/desksetup_test.cpp b/ui/test/desksetup/desksetup_test.cpp
+index 07d53d47d..9c58eb836 100644
+--- a/ui/test/desksetup/desksetup_test.cpp
++++ b/ui/test/desksetup/desksetup_test.cpp
+@@ -2298,7 +2298,7 @@ static Fixture *typedFixture(Doc *doc, const QString &name, const QString &model
+     return fx;
+ }
+ 
+-void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
++void DeskSetup_Test::theHazardsPageHasNoTypesButSaysAnOldOne()
+ {
+     ShowSettingsDialog::setTestMode(true);
+     const MeasurementUnits::LengthUnit was = MeasurementUnits::preferredLength();
+@@ -2306,155 +2306,39 @@ void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
+         ShowSettingsDialog::setTestMode(false);
+         MeasurementUnits::setPreferredLength(was);
+     });
+-    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+-    ShowSettingsDialog::lastRefusal().clear();      // another test's, never this one's
+-    Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
+-    Fixture *glitter = typedFixture(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Glitter Box"), 102);
++    Fixture *laser = typedFixture(m_doc, QStringLiteral("SR beam"), QStringLiteral("Hazer Box"), 100);
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+     k->rebuild();
+-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::LightBehaviour);
+-    const QString key = OutputRuleKeeper::typeKeyOf(glitter);
+-
+-    auto open = [this]() {
+-        ShowSettingsDialog *d = new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards);
+-        d->resize(1000, 640);
+-        d->show();
+-        return d;
+-    };
+-    QScopedPointer<ShowSettingsDialog> dlg(open());
+-    QVERIFY(QTest::qWaitForWindowExposed(dlg.data()));
+-    HazardSettingsPage *page = dlg->hazardsPage();
+-    // No row yet: said, and both of the rig's types offered (the light among them).
+-    QVERIFY(page->typeTable()->isHidden());
+-    QVERIFY(!page->findChild<QLabel *>(QStringLiteral("hazardTypesNone"))->isHidden());
+-    QCOMPARE(page->typeAddPicker()->count(), 2);
+-    QVERIFY(page->typeAddPicker()->findData(key) >= 0);
+-
+-    QVERIFY(page->addType(key));
+-    QVERIFY(!page->addType(key));                       // one row a type
+-    QVERIFY(!page->typeTable()->isHidden());
+-    QCOMPARE(page->typeTable()->rowCount(), 1);
+-    QCOMPARE(page->typeAddPicker()->count(), 1);
+-    QComboBox *kind = page->kindField(key);
+-    QVERIFY(kind != nullptr);
+-    QCOMPARE(kind->currentData().toInt(), int(Fixture::HazardBurstBehaviour));
+-    QVERIFY(page->limitField(key)->isEnabled());
+-    QVERIFY(!page->lsoField(key)->isEnabled());         // a Burst always needs its hold
+-    QCOMPARE(page->limitField(key)->text(), QStringLiteral("The cue's"));
+-
+-    // The clearance is a length in Settings ▸ Units: typed as feet, kept as millimetres.
+-    LengthSpinBox *clear = page->clearanceField(key);
+-    QVERIFY(clear != nullptr);
+-    QCOMPARE(clear->unit(), MeasurementUnits::Feet);
+-    QCOMPARE(clear->text(), QStringLiteral("Not said"));
+-    QLineEdit *edit = clear->findChild<QLineEdit *>();
+-    QVERIFY(edit != nullptr);
+-    edit->setText(QStringLiteral("15'"));
+-    clear->interpretText();
+-    QVERIFY2(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5,
+-             qPrintable(QString::number(page->types().first().clearanceMm)));
+-    // A bare number is in the units the show is shown in (feet), never millimetres.
+-    edit->setText(QStringLiteral("15"));
+-    clear->interpretText();
+-    QVERIFY(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5);
+-    // A limit in whole milliseconds stays as typed when another field is edited.
+-    page->limitField(key)->setValue(2.555);
+-    QCOMPARE(page->types().first().limitMs, 2555u);
+-    page->notesField(key)->setText(QStringLiteral("Permit 12, gloves"));
+-    QCOMPARE(page->types().first().limitMs, 2555u);
+-    // Nothing applied until OK.
+-    QVERIFY(k->hazardTypes().isEmpty());
+-    QVERIFY(page->changed() && page->pending());
+-    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
++    // A row an older show saved: still in force, said on its hazard's own row.
++    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(laser);
++    row.kind = Fixture::HazardRunningBehaviour;
++    row.needsLso = true;
++    row.clearanceMm = 4572.0;
++    row.notes = QStringLiteral("Permit 12, gloves");
++    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
++    QVERIFY(k->hazards().contains(laser->id()));
++    for (const MeasurementUnits::LengthUnit unit : { MeasurementUnits::Feet, MeasurementUnits::Millimetres })
+     {
+-        const QDir out(QString::fromLocal8Bit(env));
+-        QDir().mkpath(out.absolutePath());
+-        QScrollArea *area = dlg->findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll"));
+-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+-        {
+-            dlg->resize(sz.width() - 24, sz.height() - 100);
+-            QCoreApplication::processEvents();
+-            if (area != nullptr)
+-                area->ensureWidgetVisible(page->typeTable());
+-            QCoreApplication::processEvents();
+-            QVERIFY(dlg->grab().save(out.absoluteFilePath(
+-                QString("hazard-types-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+-        }
+-        dlg->resize(1000, 640);
++        MeasurementUnits::setPreferredLength(unit);
++        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
++        HazardSettingsPage *page = dlg.hazardsPage();
++        // No list of types to fill in: the definition says it.
++        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesBox")) == nullptr);
++        QVERIFY(page->findChild<QWidget *>(QStringLiteral("hazardTypesFold")) == nullptr);
++        const QString needs = page->needsLabel(laser->id())->text();
++        QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
++                     && needs.contains(MeasurementUnits::formatLength(4572.0, unit)), qPrintable(needs));
++        // Nothing here to apply: OK leaves the old row as it is.
++        QVERIFY(!page->changed() && !page->pending());
++        dlg.accept();
++        QCOMPARE(k->hazardTypes().size(), 1);
+     }
+-    ShowSettingsDialog::lastRefusal().clear();
+-    dlg->accept();
+-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
+-    QCOMPARE(k->hazardTypes().size(), 1);
+-    QVERIFY(qAbs(k->hazardTypes().first().clearanceMm - 4572.0) < 0.5);
+-    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("Permit 12, gloves"));
+-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
+-    QVERIFY(k->hazards().contains(glitter->id()));
+-
+-    // Shown in millimetres after a switch: the same distance.
+-    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
+-    dlg.reset(open());
+-    page = dlg->hazardsPage();
+-    clear = page->clearanceField(key);
+-    QCOMPARE(clear->unit(), MeasurementUnits::Millimetres);
+-    QCOMPARE(clear->text(), MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres));
+-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(
+-                 MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres)),
+-             qPrintable(page->needsLabel(glitter->id())->text()));
+-    // Running: the LSO can be asked for; the hazard's row says it never fires without.
+-    page->kindField(key)->setCurrentIndex(page->kindField(key)->findData(int(Fixture::HazardRunningBehaviour)));
+-    QVERIFY(page->lsoField(key)->isEnabled());
+-    QVERIFY(!page->limitField(key)->isEnabled());
+-    page->lsoField(key)->setChecked(true);
+-    QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
+-             qPrintable(page->needsLabel(glitter->id())->text()));
+-    // Burst to Running loosens: said, and the glitter already a Burst stays one (the one pin).
+-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keep what this loosens")),
+-             qPrintable(page->messageLine()->text()));
+-    ShowSettingsDialog::lastRefusal().clear();
+-    dlg->accept();
+-    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
+-    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardRunningBehaviour));
+-    QVERIFY(k->hazardTypes().first().needsLso);
+-    QVERIFY(glitter->behaviourOverridden());
+-    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
+-
+-    // A copy made before another change is refused, said.
+-    dlg.reset(open());
+-    page = dlg->hazardsPage();
+-    QVERIFY(k->setHazardTypes(k->hazardTypes(), k->hazardTypesGeneration()));   // unchanged: no new edit
+-    QVERIFY(k->confirmHazardType(flame));                                        // a change meanwhile
+-    page->notesField(key)->setText(QStringLiteral("changed"));
+-    ShowSettingsDialog::lastRefusal().clear();
+-    QPushButton *apply = dlg->findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+-    QVERIFY(apply != nullptr);
+-    apply->click();
+-    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("open it again")),
+-             qPrintable(ShowSettingsDialog::lastRefusal()));
+-    QCOMPARE(k->hazardTypes().size(), 2);
+-    QVERIFY(k->hazardTypes().first().notes != QStringLiteral("changed"));
+-
+-    // Taken away: said that its units stay hazards; they do once applied.
+-    dlg.reset(open());
+-    page = dlg->hazardsPage();
+-    page->removeType(key);
+-    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps whatever it would lose")),
+-             qPrintable(page->messageLine()->text()));
+-    dlg->accept();
+-    QVERIFY(!k->hazardTypeOf(glitter));
+-    QVERIFY(FixtureRest::isHazard(glitter));
+-
+-    // In Operate: read only.
+-    m_doc->setMode(Doc::Operate);
+-    dlg.reset(open());
+-    page = dlg->hazardsPage();
+-    const QString flameKey = OutputRuleKeeper::typeKeyOf(flame);
+-    QVERIFY(page->kindField(flameKey) != nullptr);
+-    QVERIFY(!page->kindField(flameKey)->isEnabled());
+-    QVERIFY(!page->clearanceField(flameKey)->isEnabled());
+-    QVERIFY(!page->addType(key));
+-    m_doc->setMode(Doc::Design);
++    // On its fixture now: the same words.
++    QVERIFY(k->moveTypeToFixtures(row.key()));
++    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
++    const QString needs = dlg.hazardsPage()->needsLabel(laser->id())->text();
++    QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
++                 && needs.contains(MeasurementUnits::formatLength(4572.0)), qPrintable(needs));
+ }
+ 
+ void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()
+diff --git a/ui/test/desksetup/desksetup_test.h b/ui/test/desksetup/desksetup_test.h
+index dcbd96512..03692cda2 100644
+--- a/ui/test/desksetup/desksetup_test.h
++++ b/ui/test/desksetup/desksetup_test.h
+@@ -117,14 +117,11 @@ private slots:
+     /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
+      *  just added, at 1024x640, 1280x800 and 1470x956 */
+     void phoneTabsShots();
+-    /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
+-     *  types -- a row per fixture type (added from the rig's types), its
+-     *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
+-     *  mm, shown in millimetres after a switch), an LSO only for Running,
+-     *  the hazard's row saying it never fires without one; applied on OK
+-     *  only; read-only in Operate; a row taken away says its units stay
+-     *  hazards. Shots at three sizes. */
+-    void theHazardTypesAreRowsOfTheShow();
++    /** Show Settings ▸ Hazards has no list of hazard types (the definition
++     *  says it). An older show's row still counts and is said on its
++     *  hazard's row, its distance in Settings ▸ Units; the page's OK leaves
++     *  it, and moved onto its fixture the row says the same. */
++    void theHazardsPageHasNoTypesButSaysAnOldOne();
+     /** H3, the one pin: a unit's kept protections said on its hazard row
+      *  with Clear Kept Protections… (and a link to it): Design only, the
+      *  show's PIN asked, clears and is one undo step. */
+diff --git a/ui/test/showreviewpanel/showreviewpanel_test.cpp b/ui/test/showreviewpanel/showreviewpanel_test.cpp
+index cf8c808f6..d618ea4d9 100644
+--- a/ui/test/showreviewpanel/showreviewpanel_test.cpp
++++ b/ui/test/showreviewpanel/showreviewpanel_test.cpp
+@@ -331,7 +331,7 @@ void ShowReviewPanel_Test::oneClickWaitsForDesignInOperate()
+     m_doc->setMode(Doc::Design);
+ }
+ 
+-void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
++void ShowReviewPanel_Test::fix29MovesAnOldHazardType()
+ {
+     // Two CO2 jets of one type (each its own copy of the definition, as a
+     // .qlcc gives them), guessed a Burst from their model's name.
+@@ -362,39 +362,38 @@ void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
+     QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
+     QVERIFY(!k->hazardTypeOf(jets.at(0)));
+ 
++    // Guessed, and no row: nothing to move, and FIX-23 only says what it is.
++    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
++    {
++        QVERIFY(g.check != QLatin1String("FIX-29"));
++        if (g.check == QLatin1String("FIX-23"))
++            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
++    }
++    // An older show's row.
++    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(jets.at(0));
++    row.limitMs = 1500;
++    row.notes = QStringLiteral("Permit 12");
++    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+     ShowReviewPanel panel(m_doc);
+     panel.recheck();
+-    QVERIFY(panel.selectCheck("FIX-23"));
++    QVERIFY(panel.selectCheck("FIX-29"));
+     const ReviewFinding f = panel.selectedFindings().first();
+     QCOMPARE(f.fixKind, ReviewFinding::OneClick);
+-    QVERIFY2(f.message.contains("guessed") && f.message.contains("Confirm"), qPrintable(f.message));
+-    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix"));
++    QVERIFY2(f.message.contains("1.5") && f.message.contains("Permit 12") && f.message.contains("2 fixture"),
++             qPrintable(f.message));
+     panel.fixButton()->click();
+-    QVERIFY2(panel.said().contains("confirmed as Hazard — Burst"), qPrintable(panel.said()));
+-    // One row for the type: both units now from it, as they were.
+-    QCOMPARE(k->hazardTypes().size(), 1);
+-    QVERIFY(k->hazardTypeOf(jets.at(0)) && k->hazardTypeOf(jets.at(1)));
+-    QCOMPARE(FixtureRest::behaviour(jets.at(1)), Fixture::HazardBurstBehaviour);
+-    // No longer offered: its kind is its type's now (a Note, Go There).
+-    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
+-        if (g.check == QLatin1String("FIX-23"))
+-        {
+-            QVERIFY2(g.message.contains("its type"), qPrintable(g.message));
+-            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
+-        }
+-    // One undo step: the row gone, the jets what their name says again.
+-    QVERIFY(panel.undoLast());
++    QVERIFY2(panel.said().contains("now on its fixtures"), qPrintable(panel.said()));
+     QVERIFY(k->hazardTypes().isEmpty());
+-    QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
+-    // A generic dimmer named so is guessed too, but has no type to confirm.
+-    Fixture *g = new Fixture(m_doc);
+-    g->setName("Flame bar");
+-    g->setChannels(1);
+-    g->setAddress(300);
+-    QVERIFY(m_doc->addFixture(g));
+-    for (const ReviewFinding &h : m_doc->showReview()->run().findings)
+-        if (h.check == QLatin1String("FIX-23") && h.targets.contains(QStringLiteral("fx:%1").arg(g->id())))
+-            QCOMPARE(ShowReview::fixKind(h), ReviewFinding::GoThere);
++    for (Fixture *jet : jets)
++    {
++        QCOMPARE(k->effectiveLimitMs(jet), 1500u);
++        QCOMPARE(jet->hazardNotes(), row.notes);
++        QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardBurstBehaviour);
++    }
++    // Undone: the row is back; what the jets were given they keep.
++    QVERIFY(panel.undoLast());
++    QCOMPARE(k->hazardTypes().size(), 1);
++    QCOMPARE(k->effectiveLimitMs(jets.at(0)), 1500u);
+ }
+ 
+ void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
+@@ -418,27 +417,28 @@ void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
+     QVERIFY(m_doc->addFixture(jet));
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+     k->rebuild();
++    QVERIFY(k->setHazardTypes({ OutputRuleKeeper::newTypeFor(jet) }, k->hazardTypesGeneration()));
+     ShowReviewPanel panel(m_doc);
+     panel.recheck();
+-    // FIX-23 is a one-click Fix for its own row...
+-    QVERIFY(panel.selectCheck("FIX-23"));
++    // FIX-29 is a one-click Fix for its own row...
++    QVERIFY(panel.selectCheck("FIX-29"));
+     QCOMPARE(panel.selectedFindings().first().fixKind, ReviewFinding::OneClick);
+-    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-23")));
++    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-29")));
+     // ...but Fix All Safe fixes only the patch clash (init's), never the hazard.
+     QCOMPARE(panel.safeCount(), 1);
+     QCOMPARE(panel.fixAllSafe(), 1);
+-    QVERIFY(k->hazardTypes().isEmpty());
++    QCOMPARE(k->hazardTypes().size(), 1);
+     // A Fix over several rows (the clash back, and the hazard) leaves the hazard too.
+     QVERIFY(panel.undoLast());
+     panel.recheck();
+     panel.tree()->clearSelection();
+-    QVERIFY(panel.selectCheck("FIX-23"));
++    QVERIFY(panel.selectCheck("FIX-29"));
+     QTreeWidgetItem *pat = rowOf(panel.tree(), "PAT-01");
+     QVERIFY(pat != nullptr);
+     pat->setSelected(true);
+     QCOMPARE(panel.tree()->selectedItems().count(), 2);
+     panel.fixButton()->click();
+-    QVERIFY(k->hazardTypes().isEmpty());
++    QCOMPARE(k->hazardTypes().size(), 1);
+ }
+ 
+ void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()
+diff --git a/ui/test/showreviewpanel/showreviewpanel_test.h b/ui/test/showreviewpanel/showreviewpanel_test.h
+index 8bd523867..848167924 100644
+--- a/ui/test/showreviewpanel/showreviewpanel_test.h
++++ b/ui/test/showreviewpanel/showreviewpanel_test.h
+@@ -64,11 +64,10 @@ private slots:
+     void howToFixShownUnderTheFinding();
+     void oneClickFixResolvesAndUndoes();
+     void oneClickWaitsForDesignInOperate();
+-    /** Hazard workflow H3 (board Q407 C): FIX-23 on a guessed hazard is a
+-     *  one-click Confirm that makes its type's row (every unit of the type
+-     *  then from it), says so, and is one undo step; a confirmed one, and a
+-     *  generic dimmer, are not offered it. */
+-    void fix23ConfirmMakesTheTypeRow();
++    /** FIX-29: an older show's hazard type row is a one-click Fix that puts
++     *  it on its fixtures, says so and is one undo step; a guessed hazard
++     *  (FIX-23) has nothing to fix here. */
++    void fix29MovesAnOldHazardType();
+     /** Safety review 2: Fix All Safe, and a Fix over several rows, never
+      *  confirm a hazard type (FIX-23 is fixed one finding at a time). */
+     void fixAllSafeNeverTouchesAHazard();
+diff --git a/ui/test/units/units_test.cpp b/ui/test/units/units_test.cpp
+index a702b1326..2c4c0d2d8 100644
+--- a/ui/test/units/units_test.cpp
++++ b/ui/test/units/units_test.cpp
+@@ -702,8 +702,8 @@ void Units_Test::dialogsFollowThePreference()
+         { QStringLiteral("Fill with People"), true, {}, [props, &rig]() -> QWidget * {
+               return new PerformersDialog(props, { rig.platformId }); } },
+         { QStringLiteral("Add RGB Panel"), true, {}, [doc]() -> QWidget * { return new AddRGBPanel(nullptr, doc); } },
+-        // H3: a hazard type's clearance (Show Settings ▸ Hazards ▸ Hazard types).
+-        { QStringLiteral("Show Settings Hazards"), true, {}, [doc]() -> QWidget * {
++        // A hazard's clearance, said on its row (Show Settings ▸ Hazards).
++        { QStringLiteral("Show Settings Hazards"), false, {}, [doc]() -> QWidget * {
+               QLCFixtureDef *def = new QLCFixtureDef();
+               def->setManufacturer(QStringLiteral("Test"));
+               def->setModel(QStringLiteral("Stage Flame"));
+@@ -721,10 +721,7 @@ void Units_Test::dialogsFollowThePreference()
+               flame->setFixtureDefinition(def, mode);
+               flame->setAddress(200);
+               doc->addFixture(flame);
+-              OutputRuleKeeper *k = doc->outputRuleKeeper();
+-              OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(flame);
+-              row.clearanceMm = 4572.0;
+-              k->setHazardTypes({ row }, k->hazardTypesGeneration());
++              flame->setHazardWords(4572.0, QString());
+               return new ShowSettingsDialog(doc, nullptr, ShowSettingsDialog::Hazards); } },
+     };
+ 
+-- 
+2.43.0
+
