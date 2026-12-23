@@ -1216,13 +1216,11 @@ Operate, as a show's trigger does.
     measured on a real board (F1 to F8, 4 ⅓ in (110 mm) centre to centre; the
     names under the keys about ¼ in (5 mm) high): hold the first strip to the
     keys before you print the rest.
-  - **Narrow rows, narrower tape.** A row can name its own tape: the
-    X-Touch's SAVE to ENTER row, where the gap is small, prints on ⅜ in (9 mm) TZe
-    tape (its words fit the ¼ in (7 mm) the printer prints there), the others on
-    the tape you pick. The dialog says which tape to load for which rows,
-    the rows of one tape together, and **Print…** asks for each tape in
-    turn, so it's one swap. (SAVE to ENTER's spacing is taken off the
-    drawing until it is measured.)
+  - **Narrow rows, narrower tape.** A row can name its own tape in the
+    board's file (`tapeMm`), for a gap too small for the tape you pick:
+    ⅜ in (9 mm) TZe prints its words ¼ in (7 mm) high. The dialog says which tape to
+    load for which rows, the rows of one tape together, and **Print…** asks
+    for each tape in turn, so it's one swap.
   - **On first connect.** The first time such a board is set up on a
     computer, a small window asks *Print label strips?* **Print Label
     Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next

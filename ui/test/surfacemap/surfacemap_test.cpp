@@ -5579,9 +5579,9 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
    key given another job after its strip was printed (the hazard keys on
    LATCH, TOUCH, GROUP). What a printed strip said is kept; when a key's job
    differs (or a row needs a strip it never had), the board offers new
-   strips for those rows only, naming the keys. A row the owner's 9 mm tape
-   fits (SAVE to ENTER) prints on 9 mm, after the 12 mm rows, and the print
-   step says which tape to load. The map says why each key's light is on. */
+   strips for those rows only, naming the keys. A row that names a narrower
+   tape (9 mm) prints on it, after the 12 mm rows, and the print step says
+   which tape to load. The map says why each key's light is on. */
 void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
 {
     const QString xt = QStringLiteral("Behringer X-Touch");
@@ -5668,18 +5668,15 @@ void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
     QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);   // Don't Ask Again: no reprint either
     desk->clear(DeskRecord::HazardArm);
 
-    // Tape a row: SAVE to ENTER takes 9 mm (7 mm printed), after the 12 mm rows, said.
-    const SurfaceLayout lay = SurfaceLayout::forProfile(xt);
-    int tape9 = 0;
-    for (const SurfaceLayout::LabelStrip &ls : lay.labelStrips())
-        if (ls.name == QLatin1String("SAVE to ENTER"))
-            tape9 = ls.tapeMm;
-    QCOMPARE(tape9, 9);
+    // Tape a row: a narrow row's 9 mm (7 mm printed), after the 12 mm rows, said.
+    // (SAVE and ENTER are not one row on the board, owner 12-23: no such strip.)
+    for (const SurfaceLayout::LabelStrip &ls : SurfaceLayout::forProfile(xt).labelStrips())
+        QVERIFY(ls.name != QLatin1String("SAVE to ENTER"));
     QCOMPARE(SurfaceKeyLabels::printableMm(9), 7.0);
     QVERIFY(SurfaceKeyLabels::tapeWidths().contains(9));
     SurfaceKeyLabels::Strip a, b, c;
     a.name = QStringLiteral("F1 to F8");
-    b.name = QStringLiteral("SAVE to ENTER");
+    b.name = QStringLiteral("Narrow row");
     b.tapeMm = 9;
     c.name = QStringLiteral("MIDI to USER");
     for (SurfaceKeyLabels::Strip *st : { &a, &b, &c })
@@ -5698,7 +5695,7 @@ void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
     QCOMPARE(groups.at(0).second.size(), 2);
     QCOMPARE(groups.at(1).first, 9);
     QCOMPARE(SurfaceKeyLabels::loadLine({ a, b, c }, 12),
-             QStringLiteral("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: SAVE to ENTER."));
+             QStringLiteral("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: Narrow row."));
     // The 9 mm strip is 7 mm high at the tape's 180 dpi; the 12 mm one 9 mm.
     QCOMPARE(SurfaceKeyLabels::stripLabel(b, 12).height(), int(7.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
     QCOMPARE(SurfaceKeyLabels::stripLabel(a, 12).height(), int(9.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
