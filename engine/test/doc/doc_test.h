@@ -75,6 +75,7 @@ private slots:
 
     void load();
     void loadWrongRoot();
+    void aShowsOwnPaletteWinsItsIdAtLoad();
     /** A file cut short loads what came before the cut, and says so:
      *  loadXML() is false and the error log names the line (F2). */
     void loadTruncated();

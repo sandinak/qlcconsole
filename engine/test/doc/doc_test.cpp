@@ -1282,6 +1282,51 @@ void Doc_Test::loadUniverseOutOfRange()
         QVERIFY(iom->removeUniverse(int(iom->universesCount()) - 1));
 }
 
+void Doc_Test::aShowsOwnPaletteWinsItsIdAtLoad()
+{
+    /* A palette left over from the show before (a board's Refined colour
+       made as it closed) under an id the next show uses: the file's own
+       palette is the one there after the load (show copy walk 12-23). */
+    QLCPalette *stale = new QLCPalette(QLCPalette::Color, m_doc);
+    stale->setName(QStringLiteral("Refined colour"));
+    stale->setValue(QStringLiteral("#b43cc8"));
+    QVERIFY(m_doc->addPalette(stale, 4));
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    xmlWriter.writeStartElement("Engine");
+    QLCPalette own(QLCPalette::Color);
+    own.setID(4);
+    own.setName(QStringLiteral("Blue"));
+    own.setValue(QStringLiteral("#0000ff"));
+    QVERIFY(own.saveXML(&xmlWriter));
+    QLCPalette base(QLCPalette::PanTilt);
+    base.setID(11);
+    base.setName(QStringLiteral("Base"));
+    base.setValue(270, 135);
+    QVERIFY(base.saveXML(&xmlWriter));
+    xmlWriter.writeEndElement();
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    QVERIFY(m_doc->loadXML(xmlReader));
+    QCOMPARE(m_doc->palettes().size(), 2);
+    QVERIFY(m_doc->palette(4) != nullptr);
+    QCOMPARE(m_doc->palette(4)->name(), QStringLiteral("Blue"));
+    QCOMPARE(m_doc->palette(4)->type(), QLCPalette::Color);
+    QCOMPARE(m_doc->palette(11)->type(), QLCPalette::PanTilt);
+
+    // Outside a load, an id that is taken is still refused.
+    QLCPalette *again = new QLCPalette(QLCPalette::Color, m_doc);
+    QVERIFY(!m_doc->addPalette(again, 4));
+    delete again;
+    QCOMPARE(m_doc->palette(4)->name(), QStringLiteral("Blue"));
+}
+
 void Doc_Test::loadWrongRoot()
 {
     QBuffer buffer;
