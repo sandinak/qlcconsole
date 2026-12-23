@@ -2505,6 +2505,8 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
     }
     layoutPanel();
     fitHitStrip();
+    if (m_blind != nullptr && !m_blind->isHidden())
+        placeBlind();
     if (!m_morePanel.isNull() && m_morePanel->isVisible())
         fillMorePanel();
 }
@@ -4296,7 +4298,13 @@ void CueRunner::placeBlind()
         return;
     const bool inHead = m_head->indexOf(m_blind) >= 0;
     const int chip = m_blind->sizeHint().width() + m_head->spacing();
-    const int others = m_head->minimumSize().width() - (inHead && !m_blind->isHidden() ? chip : 0);
+    /* In the header it asks for no width of its own: a window snapped narrow
+       in one go gets there, and the resize moves the chip. */
+    if (inHead)
+        m_blind->setMinimumWidth(1);
+    m_head->invalidate();
+    const int others = m_head->minimumSize().width()
+                       - (inHead && !m_blind->isHidden() ? 1 + m_head->spacing() : 0);
     const int nameRoom = 6 * m_blind->fontMetrics().averageCharWidth();
     const bool fits = others + chip + nameRoom <= contentsRect().width();
     if (fits == inHead)
@@ -4304,11 +4312,13 @@ void CueRunner::placeBlind()
     if (fits)
     {
         m_blindRow->removeWidget(m_blind);
+        m_blind->setMinimumWidth(1);
         m_head->insertWidget(m_head->indexOf(m_header) + 1, m_blind);
     }
     else
     {
         m_head->removeWidget(m_blind);
+        m_blind->setMinimumWidth(0);        // its whole words, before a message's
         m_blindRow->addWidget(m_blind, 0, Qt::AlignVCenter);
     }
 }

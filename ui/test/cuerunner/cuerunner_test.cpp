@@ -2555,13 +2555,13 @@ void CueRunner_Test::theModeAndBlindChipsAreButtons()
     narrow.refresh();
     QCoreApplication::processEvents();
     QVERIFY(qAbs(b->mapTo(&narrow, b->rect().center()).y() - chip->mapTo(&narrow, chip->rect().center()).y()) <= 2);
-    narrow.resize(920, 700);
-    narrow.refresh();
+    QVERIFY(b->width() >= b->sizeHint().width());
+    // In one go, as a window snapped to half the screen.
+    narrow.resize(720, 700);
     QCoreApplication::processEvents();
-    narrow.resize(700, 700);
-    narrow.refresh();
-    QCoreApplication::processEvents();
-    QCOMPARE(narrow.width(), 700);
+    QCOMPARE(narrow.width(), 720);
+    QVERIFY(b->width() >= b->sizeHint().width());
+    QVERIFY(narrow.rect().contains(QRect(b->mapTo(&narrow, QPoint(0, 0)), b->size())));
     blind.trigger();
 }
 
