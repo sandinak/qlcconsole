@@ -3144,8 +3144,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 // Base from the scene's Dimmer look; full if the scene sets none.
                 // A scale, not a set: two dimmer effects on it multiply.
-                const QLCChannel *mc = fxi->channel(miCh);
-                const uchar base = sceneBaseValue(fid, miCh, mc != nullptr ? mc->levelToValue(255) : 255);
+                const uchar base = sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
@@ -3173,7 +3172,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     if (!isEmitter) continue;
                     // Default to full so a fixture with no Colour look still
                     // flickers (user choice) rather than staying dark.
-                    const uchar base = sceneBaseValue(fid, c, ch->levelToValue(255));
+                    const uchar base = sceneBaseValue(fid, c, fxi->levelCeiling(c));
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
@@ -3269,7 +3268,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 if (isColourCh)
                 {
                     // Under its strobe, where the two share the channel.
-                    const uchar dmxVal = ch->group() == QLCChannel::Intensity ? ch->levelToValue(level) : level;
+                    const uchar dmxVal = fxi->levelToValue(c, level);
                     // Skip zero-value colour writes: they're HTP-merged (replace=false)
                     // so max(base,0) leaves the base untouched — writing them just
                     // churns the fader and, more importantly, keeps an idle frame
@@ -3337,7 +3336,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 uchar amt = (uchar)qBound(0, (int)qRound(av.toInt() * envelope), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
-                               fxi->channel(miCh) != nullptr ? fxi->channel(miCh)->levelToValue(amt) : amt,
+                               fxi->levelToValue(miCh, amt),
                                fxid, miCh, /*replace=*/true});
             }
             else

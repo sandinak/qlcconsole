@@ -35,6 +35,7 @@
 #include "fixturegroup.h"
 #include "qlcfixturedefcache.h"
 #include "qlccapability.h"
+#include "channelmodifier.h"
 #include "qlcfile.h"
 #include "monitorproperties.h"
 #include "fixtureglass.h"
@@ -245,6 +246,66 @@ void QLCPalette_Test::aLevelNeverLandsInASharedStrobe()
         lit = lit || sv.channel == 1;
     }
     QVERIFY(lit);
+}
+
+/* His office LM70s had a modifier to keep them out of the strobe: with it
+   there, full is 255 to the modifier, and 134 at the light, not 70. */
+void QLCPalette_Test::aNoStrobeModifierIsNotLimitedTwice()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Dimmer and strobe");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Intensity");
+    ch->setGroup(QLCChannel::Intensity);
+    ch->addCapability(new QLCCapability(0, 7, "Light off"));
+    ch->addCapability(new QLCCapability(8, 134, "Dimming"));
+    ch->addCapability(new QLCCapability(135, 239, "Strobe from slow to fast"));
+    ch->addCapability(new QLCCapability(240, 255, "Light on"));
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    mode->insertChannel(ch, 0);
+    QLCFixtureHead head;
+    head.addChannel(0);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    QLCPalette dimmer(QLCPalette::Dimmer);
+    auto sent = [&](int level) {
+        dimmer.setValue(level);
+        const QList<SceneValue> values = dimmer.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        const uchar v = values.isEmpty() ? 0 : values.last().value;
+        ChannelModifier *mod = fx->channelModifier(0);
+        return int(mod != nullptr ? mod->getValue(v) : v);
+    };
+    typedef QPair<uchar, uchar> P;
+
+    QCOMPARE(sent(255), 134);                               // none
+
+    ChannelModifier noStrobe;
+    noStrobe.setModifierMap(QList<P>() << P(0, 0) << P(255, 134));
+    fx->setChannelModifier(0, &noStrobe);
+    QCOMPARE(sent(255), 134);
+    QVERIFY(qAbs(sent(128) - 67) <= 1);
+    QCOMPARE(sent(0), 0);
+
+    // Its top one over the definition's: still nearly full, never past it.
+    ChannelModifier oneOver;
+    oneOver.setModifierMap(QList<P>() << P(0, 0) << P(255, 135));
+    fx->setChannelModifier(0, &oneOver);
+    QVERIFY(sent(255) >= 133 && sent(255) <= 134);
+
+    // One that only bends the curve still needs the limit.
+    ChannelModifier linear;
+    linear.setModifierMap(QList<P>() << P(0, 0) << P(255, 255));
+    fx->setChannelModifier(0, &linear);
+    QCOMPARE(sent(255), 134);
+    fx->setChannelModifier(0, nullptr);
 }
 
 void QLCPalette_Test::load()

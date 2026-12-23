@@ -589,9 +589,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
 
                 if (masterIntensityChannel != QLCChannel::invalid())
                 {
-                    const QLCChannel *ch = fixture->channel(masterIntensityChannel);
                     const uchar level = uchar(qBound(0, dValue, 255));
-                    list << SceneValue(id, masterIntensityChannel, ch != NULL ? ch->levelToValue(level) : level);
+                    list << SceneValue(id, masterIntensityChannel, fixture->levelToValue(masterIntensityChannel, level));
                 }
 
                 for (int i = 0; i < fixture->heads(); i++)
@@ -601,9 +600,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     quint32 headDimmerChannel = fixture->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, i);
                     if (headDimmerChannel != QLCChannel::invalid())
                     {
-                        const QLCChannel *ch = fixture->channel(headDimmerChannel);
                         const uchar level = uchar(qBound(0, dValue, 255));
-                        list << SceneValue(id, headDimmerChannel, ch != NULL ? ch->levelToValue(level) : level);
+                        list << SceneValue(id, headDimmerChannel, fixture->levelToValue(headDimmerChannel, level));
                     }
                 }
             }
@@ -644,10 +642,7 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                    (a laser whose Red is off / on / strobe): full colour is
                    steady on, never the strobe. */
                 auto emitter = [&](quint32 ch, int level) {
-                    const QLCChannel *qch = fixture->channel(ch);
-                    const uchar v = uchar(level);
-                    list << SceneValue(id, ch, qch != NULL && qch->group() == QLCChannel::Intensity
-                                               ? qch->levelToValue(v) : v);
+                    list << SceneValue(id, ch, fixture->levelToValue(ch, uchar(level)));
                 };
 
                 bool anyHead = false;

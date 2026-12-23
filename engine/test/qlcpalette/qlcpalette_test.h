@@ -36,6 +36,7 @@ private slots:
 
     void colorHelpers();
     void aLevelNeverLandsInASharedStrobe();
+    void aNoStrobeModifierIsNotLimitedTwice();
 
     void load();
     void loadWrongRoot();
