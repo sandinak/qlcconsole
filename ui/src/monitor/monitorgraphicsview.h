@@ -1334,6 +1334,9 @@ private:
     /** The assembly a double-click went into: a click on its parts picks
      *  one part until Escape or a click outside it. 0: none. */
     quint32 m_enteredAssembly = 0;
+    /** The rows picked are taken as they are: no assembly added around them. */
+    bool m_exactPick = false;
+    void enterPickedAssembly();
     void leaveAssembly();
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */
@@ -1360,6 +1363,10 @@ private:
 signals:
     /** A layer was shown, hidden or locked: what the plot shows changed. */
     void layerStateChanged();
+
+    /** Fixtures were put on the plot or taken off it, whoever did it: a drop,
+     *  a paste, a show opening, undo. Once per fixture, so coalesce. */
+    void plottedFixturesChanged();
 
     /** Something was pushed onto, or undone from, the undo stack. */
     void undoChanged();

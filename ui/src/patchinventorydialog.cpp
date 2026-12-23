@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 #include <QSet>
 #include <algorithm>
+#include <climits>
 
 #include <QComboBox>
 #include <QSettings>
@@ -56,6 +57,9 @@
 #define ROLE_CLAIMS   (Qt::UserRole + 2)
 #define ROLE_DIST     (Qt::UserRole + 3)
 #define ROLE_PLANUNI  (Qt::UserRole + 4)
+
+// In takenByOthers(): a channel the applied venue keeps, not a fixture's.
+#define VENUE_KEEPS   UINT_MAX
 
 static bool isGenericDimmer(const Fixture *fx)
 {
@@ -273,7 +277,22 @@ PatchInventoryDialog::PatchInventoryDialog(Doc *doc, const QList<quint32> &fixtu
     QPushButton *replan = new QPushButton(tr("Re-plan"), this);
     replan->setToolTip(tr("Discard your edits and propose again"));
     btns->addWidget(replan);
-    btns->addStretch();
+    /* Why Apply is off, next to it, and the quick way out: a greyed button
+       that says nothing leaves you guessing ("unable to repatch this ..
+       apply doesn't enable"). */
+    m_whyNot = new QLabel(this);
+    m_whyNot->setObjectName(QStringLiteral("patchWhyNot"));
+    m_whyNot->setWordWrap(true);
+    m_whyNot->setTextFormat(Qt::PlainText);
+    m_whyNot->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_whyNot->setStyleSheet(QStringLiteral("QLabel { color: #d08a2a; }"));
+    btns->addWidget(m_whyNot, 1);
+    m_nextFree = new QPushButton(this);
+    m_nextFree->setObjectName(QStringLiteral("patchNextFree"));
+    m_nextFree->setAutoDefault(false);      // Enter in an address never moves it
+    m_nextFree->setToolTip(tr("Move what is in conflict to the next address with room for it, "
+                              "in the same universe. Nothing is patched until Apply."));
+    btns->addWidget(m_nextFree);
     QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
     m_apply = bb->addButton(tr("Apply"), QDialogButtonBox::AcceptRole);
     m_apply->setObjectName("patchApply");
@@ -281,6 +300,7 @@ PatchInventoryDialog::PatchInventoryDialog(Doc *doc, const QList<quint32> &fixtu
     root->addLayout(btns);
 
     connect(replan, &QPushButton::clicked, this, &PatchInventoryDialog::slotReplan);
+    connect(m_nextFree, &QPushButton::clicked, this, &PatchInventoryDialog::useNextFree);
     connect(m_proximity, &QCheckBox::toggled, this, &PatchInventoryDialog::slotReplan);
     connect(place, &QPushButton::clicked, this, &PatchInventoryDialog::slotPlace);
     connect(bb, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -835,17 +855,16 @@ void PatchInventoryDialog::slotCellEdited()
         refreshConflicts();
 }
 
-void PatchInventoryDialog::refreshConflicts()
+QHash<quint32, quint32> PatchInventoryDialog::takenByOthers() const
 {
-    // A row collides if its channels overlap a patched fixture OR another row.
-    QHash<quint32, quint32> taken;            // absolute channel -> owner (0 = the show)
+    QHash<quint32, quint32> taken;
     const QSet<quint32> mine(m_ids.begin(), m_ids.end());   // these are the ones moving
     foreach (Fixture *fx, m_doc->fixtures())
     {
         if (fx == NULL || !fx->isPatched() || mine.contains(fx->id()))
             continue;
         for (quint32 i = 0; i < fx->channels(); i++)
-            taken.insert(fx->universeAddress() + i, 0);
+            taken.insert(fx->universeAddress() + i, fx->id());
     }
     /* Channels the venue applied keeps for itself (docs/design/VENUES.md section 5):
        nothing of ours goes there, so a row there is a conflict. */
@@ -857,12 +876,131 @@ void PatchInventoryDialog::refreshConflicts()
             const int from = n.whole() ? 0 : n.from;
             const int to = n.whole() ? 511 : n.to;
             for (int c = from; c <= to; c++)
-                taken.insert((n.universe << 9) | quint32(c), UINT_MAX);
+                taken.insert((n.universe << 9) | quint32(c), VENUE_KEEPS);
         }
     }
+    return taken;
+}
 
+QString PatchInventoryDialog::conflictReason(const PatchPlanner::Assignment &a, quint32 channels,
+                                             const QHash<quint32, quint32> &taken) const
+{
+    const quint32 base = (a.universe << 9) | a.address;
+    int first = -1;
+    quint32 owner = 0;
+    QSet<quint32> owners;
+    for (quint32 i = 0; i < channels && a.address + i < 512; i++)
+    {
+        const auto it = taken.constFind(base + i);
+        if (it == taken.constEnd())
+            continue;
+        if (first < 0)
+        {
+            first = int(a.address + i) + 1;
+            owner = it.value();
+        }
+        owners.insert(it.value());
+    }
+    if (first < 0)
+        return channels <= 512 ? tr("runs past 512 (%1 channels, so %2 at most)").arg(channels).arg(513 - channels)
+                               : tr("runs past 512 (%1 channels)").arg(channels);
+
+    QString text;
+    if (owner == VENUE_KEEPS)
+        text = tr("%1 is reserved by the venue %2").arg(first)
+                   .arg(m_doc->programmer()->venueCorrections()->activeVenue());
+    else
+    {
+        const Fixture *fx = m_doc->fixture(owner);
+        text = tr("%1 is used by %2").arg(first).arg(fx != NULL ? fx->name() : tr("another fixture"));
+    }
+    if (owners.size() > 1)
+        text += tr(" (and %1 more)").arg(owners.size() - 1);
+    return text;
+}
+
+QHash<int, quint32> PatchInventoryDialog::nextFree(const QList<PatchPlanner::Assignment> &plan,
+                                                   const QList<int> &rows) const
+{
+    // Around the show, the venue's own channels and the rows that are fine.
+    QHash<quint32, quint32> taken = takenByOthers();
+    for (int r = 0; r < plan.size(); r++)
+        if (!rows.contains(r))
+            for (quint32 i = 0; i < rowChannels(r); i++)
+                taken.insert(((plan.at(r).universe << 9) | plan.at(r).address) + i, plan.at(r).fixtureId);
+
+    QHash<int, quint32> out;
+    foreach (int r, rows)
+    {
+        const quint32 uni = plan.at(r).universe << 9, n = rowChannels(r);
+        if (n == 0 || n > 512)
+            continue;
+        const quint32 starts = 513 - n;     // addresses it can start at
+        // From where it is to the end of the universe, then from the top.
+        const quint32 from = plan.at(r).address < starts ? plan.at(r).address : 0;
+        for (quint32 k = 0; k < starts; k++)
+        {
+            const quint32 at = (from + k) % starts;
+            quint32 i = 0;
+            while (i < n && !taken.contains(uni | (at + i)))
+                i++;
+            if (i < n)
+                continue;
+            for (i = 0; i < n; i++)
+                taken.insert(uni | (at + i), plan.at(r).fixtureId);
+            out.insert(r, at);
+            break;
+        }
+    }
+    return out;
+}
+
+void PatchInventoryDialog::useNextFree()
+{
+    m_filling = true;
+    for (auto it = m_nextFreeAt.constBegin(); it != m_nextFreeAt.constEnd(); ++it)
+        if (QSpinBox *addr = qobject_cast<QSpinBox *>(m_table->cellWidget(it.key(), COL_ADDR)))
+            addr->setValue(int(it.value()) + 1);
+    m_filling = false;
+    refreshConflicts();
+}
+
+void PatchInventoryDialog::refreshWhyNot(const QList<PatchPlanner::Assignment> &plan,
+                                         const QMap<int, QString> &bad)
+{
+    m_nextFreeAt = nextFree(plan, bad.keys());
+    QString why;
+    if (!bad.isEmpty())
+    {
+        const int r = bad.firstKey();
+        const Fixture *fx = m_doc->fixture(plan.at(r).fixtureId);
+        const UniverseCombo *uni = qobject_cast<UniverseCombo *>(m_table->cellWidget(r, COL_UNI));
+        why = tr("Apply is off. %1 in %2: %3.").arg(fx != NULL ? fx->name() : QString(),
+                                                    uni != NULL ? uni->currentText() : QString(),
+                                                    bad.first());
+        if (bad.size() > 1)
+            why += QLatin1Char(' ') + tr("%1 more in conflict.").arg(bad.size() - 1);
+        if (m_nextFreeAt.isEmpty())
+            why += QLatin1Char(' ') + tr("No room left for it in that universe.");
+    }
+    else if (!m_apply->isEnabled())
+        why = tr("Apply is off: nothing has changed yet.");
+    m_whyNot->setText(why);
+
+    m_nextFree->setVisible(!m_nextFreeAt.isEmpty());
+    if (m_nextFreeAt.size() == 1)
+        m_nextFree->setText(tr("Use Next Free: %1").arg(m_nextFreeAt.constBegin().value() + 1));
+    else
+        m_nextFree->setText(tr("Use Next Free for %1").arg(m_nextFreeAt.size()));
+}
+
+void PatchInventoryDialog::refreshConflicts()
+{
+    // A row collides if its channels overlap a patched fixture OR another row.
+    QHash<quint32, quint32> taken = takenByOthers();
+    VenueCorrections *venues = m_doc->programmer()->venueCorrections();
     const QList<PatchPlanner::Assignment> plan = currentPlan();
-    QSet<int> bad;
+    QMap<int, QString> bad;                   // row -> what is in the way
     for (int r = 0; r < plan.size(); r++)
     {
         Fixture *fx = m_doc->fixture(plan.at(r).fixtureId);
@@ -874,10 +1012,11 @@ void PatchInventoryDialog::refreshConflicts()
         for (quint32 i = 0; i < nch && !over; i++)
             if (taken.contains(base + i))
                 over = true;
-        for (quint32 i = 0; i < nch; i++)
-            taken.insert(base + i, plan.at(r).fixtureId);
         if (over)
-            bad.insert(r);
+            bad.insert(r, conflictReason(plan.at(r), nch, taken));
+        for (quint32 i = 0; i < nch; i++)
+            if (!taken.contains(base + i))      // the first one there keeps the name
+                taken.insert(base + i, plan.at(r).fixtureId);
     }
 
     int newUnis = 0;
@@ -900,7 +1039,7 @@ void PatchInventoryDialog::refreshConflicts()
         if (fx != NULL && (!fx->isPatched() || moved || remode))
             changes++;
         if (bad.contains(r))
-            text = tr("CONFLICT");
+            text = tr("CONFLICT: %1").arg(bad.value(r));
         else if (fx != NULL && fx->isPatched() && !moved)
             text = remode ? tr("mode changes") : tr("unchanged");
         else if (moved)
@@ -916,6 +1055,7 @@ void PatchInventoryDialog::refreshConflicts()
         if (!note.isEmpty() && !bad.contains(r))
             text += tr(" -- %1").arg(note);
         st->setText(text);
+        st->setToolTip(text);
         st->setForeground(bad.contains(r) ? QBrush(Qt::red) : QBrush());
         if (plan.at(r).newUniverse && !seenNew.contains(plan.at(r).universe))
         {
@@ -980,6 +1120,7 @@ void PatchInventoryDialog::refreshConflicts()
     m_summary->setText(summary);
     // Nothing to patch but an output to set is still something to Apply.
     m_apply->setEnabled(bad.isEmpty() && (changes > 0 || outputsToSet > 0));
+    refreshWhyNot(plan, bad);
 }
 
 void PatchInventoryDialog::accept()
