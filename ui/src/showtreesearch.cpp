@@ -208,8 +208,10 @@ void ShowTreeView::setNeedsWorkOnly(bool on)
 QSet<QString> ShowTreeView::selectedRowKeys() const
 {
     QSet<QString> keys;
-    for (QTreeWidgetItem *item : m_tree->selectedItems())
+    // Not selectedItems(): it leaves out the rows that are hidden.
+    for (const QModelIndex &index : m_tree->selectionModel()->selectedRows())
     {
+        QTreeWidgetItem *item = m_tree->itemFromIndex(index);
         // A layer is seen on its cue.
         while (item->parent() != nullptr && (item->data(0, KindRole).toInt() == LayerNode
                                              || item->data(0, KindRole).toInt() == TrackedLayerNode))
