@@ -544,12 +544,11 @@ QTreeWidgetItem *libraryGroup(ShowTreeView *view, quint32 gid)
         if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup
             && (*it)->data(0, ShowTreeView::IdRole).toUInt() == gid)
         {
-            // The one under All ▸ Groups (a group may also be in Recent).
-            QStringList path;
+            // The one under All ▸ Fixture Groups (a group may also be in Recent):
+            // that folder's path is "Groups" whatever its heading reads.
             for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
-                path.prepend(p->text(0));
-            if (path.contains(QStringLiteral("Groups")))
-                return *it;
+                if (p->data(0, ShowTreeView::PathRole).toString() == QLatin1String("Groups"))
+                    return *it;
         }
     return nullptr;
 }
