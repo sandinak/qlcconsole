@@ -12970,7 +12970,7 @@ void App::slotUpdateStandby()
     const QString base = m_statusStandby->property("baseTip").toString();
     QString tip = shown == text ? base : text + QStringLiteral("\n\n") + base;
     /* Design, and the rig pictures show another cue (the one selected in
-       the Show Tree): grey, and why (his ask, 2026-12-23). Never in Operate.
+       the Show Tree): grey, and why (the owner's ask, 2026-12-23). Never in Operate.
        A mid grey, which FooterChips brings to 4.5:1 on the footer it is on:
        the Muted role is too near the plain words on a dark theme. */
     const QString other = OnView::whyNextIsNot(m_doc);
