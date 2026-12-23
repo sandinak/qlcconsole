@@ -125,7 +125,9 @@
 #include "effectbrowser.h"
 #include "effectdesigner.h"
 #include "workbench.h"
+#include "effectpresetcache.h"
 #include "effectscriptcache.h"
+#include "effectscriptrunner.h"
 #include "speedmasters.h"
 #include "doc.h"
 #include "teachingsettings.h"
@@ -5841,6 +5843,9 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     // wave runs out while the second starts; on Start over it is cut off.
     QVERIFY(open(levelTwoFinish(4)));
     Doc *doc = m_app->doc();
+    // The presets that ship with the app (Breathe is one), as an install has them.
+    doc->effectScriptRunner()->presetCache()->addDirectory(
+        QDir(QString(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("effectpresets")));
     ShowTreeView *view = showTree();
     QVERIFY(view->selectNode(cueNumbered(doc, "1.0.6")));
     settle(50);
