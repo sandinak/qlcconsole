@@ -1379,6 +1379,13 @@ private:
      *  row @a row; returns the next free row. */
     int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
+    /** The value column of effect row @a r: its text, and grey italic when
+     *  it isn't this cue's own. A list beside it (@a list) says the value. */
+    void showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list);
+    /** A gesture moved settings of effects @a palettes: their rows here show
+     *  the new values where they are, the page is not rebuilt. False when
+     *  that isn't enough (another page, a row that comes, goes or greys). */
+    bool refreshEffectRows(const QList<quint32> &palettes);
     /** The widget an effect row of kind scope / fork / Front and Behind /
      *  Starts from shows in its value column (null: a plain row). */
     QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
@@ -1730,6 +1737,28 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** The layer page's effects as shown, for refreshEffectRows(). */
+    struct EffectRowWidgets
+    {
+        QPointer<QLabel> value;
+        QPointer<QWidget> live;         //!< the slider or the list
+        QPointer<QToolButton> more;
+        int text = -1;                  //!< its line in m_rowText
+    };
+    struct EffectBlock
+    {
+        ShowTree::ResolvedLayer layer;
+        QString key, carried;
+        QList<ShowTree::Target> span;
+        quint32 palette;
+        QList<EffectRows::Row> rows;
+        QList<EffectRowWidgets> widgets;    //!< one per row; empty where folded away
+        QPointer<class MoreFold> fold;
+        int foldText = -1;
+        bool tuneOpen = true;
+    };
+    QList<EffectBlock> m_effectBlocks;
+    QTimer *m_gestureTimer = nullptr;   //!< a gesture at rest: the page again
     /** Effect palettes whose settings the layer page changes Everywhere
      *  (the rest: This cue, the default), as last chosen on its row. */
     QSet<quint32> m_effectEverywhere;

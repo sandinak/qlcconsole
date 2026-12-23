@@ -228,7 +228,12 @@ ProgrammingOutline::ProgrammingOutline(Doc *doc, QWidget *parent)
         });
         connect(m_doc, &Doc::cleared, this, [this]() { scheduleRebuild(); });
         if (m_doc->paletteOps() != nullptr)
-            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { scheduleRebuild(); });
+            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() {
+                // A board's fader on an effect's setting: nothing these rows
+                // say (the Workbench reads its own again when it rests).
+                if (m_doc->paletteOps()->gestureParams().isEmpty())
+                    scheduleRebuild();
+            });
         m_expanded = QSettings().value(settingsKey()).toMap();
     }
     connect(this, &QTreeWidget::itemSelectionChanged, this, &ProgrammingOutline::trackSelectionOrder);

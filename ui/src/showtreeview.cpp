@@ -1621,8 +1621,17 @@ protected:
 class TwoLines final : public QObject
 {
 public:
+    /** @p l, its text and tooltip set whole: again after they change. */
     static void apply(QLabel *l)
     {
+        for (QObject *o : l->children())
+            if (TwoLines *t = dynamic_cast<TwoLines *>(o))
+            {
+                t->m_full = l->text();
+                t->m_tip = l->toolTip();
+                t->fit();
+                return;
+            }
         new TwoLines(l);
     }
 
@@ -3822,7 +3831,29 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::functionNameChanged, this, functionsChanged);
     // Palettes made, renamed, filed, deleted (here, typed or in the
     // Programming tab) and the shared undo: the Library and the buttons.
+    m_gestureTimer = new QTimer(this);
+    m_gestureTimer->setSingleShot(true);
+    m_gestureTimer->setInterval(250);
+    connect(m_gestureTimer, &QTimer::timeout, this, [this]() {
+        if (!m_inspectorUpdating && !m_holdEffectRows)
+            updateInspector();
+    });
     connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() {
+        /* A board's fader on an effect's setting comes many times a second:
+           the rows here follow it where they are. Rebuilt each time, the
+           page blinked, and lost its focus and any open list. */
+        const QList<quint32> moved = m_doc->paletteOps()->gestureParams();
+        if (!moved.isEmpty())
+        {
+            updateButtons();
+            if (m_inspectorUpdating || m_holdEffectRows || refreshEffectRows(moved))
+                return;
+            if (m_pages->currentWidget() == m_layerPage)
+                updateInspector();
+            else
+                m_gestureTimer->start();    // once, when it rests
+            return;
+        }
         m_libraryTimer->start();
         updateButtons();
         // A palette back (or gone): the rows name it.
@@ -7935,13 +7966,19 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
     m_pages->setCurrentWidget(m_layerPage);
 }
 
+/* An effect setting's line in attributeRows(). */
+static QString effectRowLine(const EffectRows::Row &r)
+{
+    return r.inactive.isEmpty() ? QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin)
+                                : QStringLiteral("%1 | %2 | %3 | %4").arg(r.label, r.text, r.origin, r.inactive);
+}
+
 int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, quint32 layerId, const Target &target,
                                 const ResolvedLayer &rl, const QString &key)
 {
     const ResolvedValue &v = rl.values.value(key);
     if (v.look.none)
         return row;
-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
     const QLCPalette *fx = EffectRows::effectPalette(m_doc, v.look);
     const quint32 fxId = fx == nullptr ? QLCPalette::invalidId() : fx->id();
@@ -7956,8 +7993,18 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     const bool foldTune = lv->applies() && lv->effectiveLevel() != ShowLevel::Advanced;
     const bool tuneOpen = !foldTune || MoreFold::sessionOpen(QStringLiteral("effectTune"));
     bool folded = false;
+    EffectBlock block;
+    block.layer = rl;
+    block.key = key;
+    block.carried = originText(list, v);
+    block.span = span;
+    block.palette = fxId;
+    block.rows = all;
+    block.tuneOpen = tuneOpen;
     for (const EffectRows::Row &r : all)
     {
+        block.widgets << EffectRowWidgets();
+        EffectRowWidgets &cells = block.widgets.last();
         if (foldTune && r.editable && r.def.tune && !folded)
         {
             folded = true;
@@ -7975,6 +8022,8 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
                 QTimer::singleShot(0, this, &ShowTreeView::slotTreeChanged);
             });
             m_rows->addWidget(fold, row, 0, 1, 5, Qt::AlignLeft);
+            block.fold = fold;
+            block.foldText = int(m_rowText.count());
             m_rowText << QStringLiteral("%1 | %2").arg(fold->text(), tuneOpen ? tr("open") : tr("closed"));
             ++row;
         }
@@ -8000,8 +8049,8 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             continue;
         }
 
-        ClickableLabel *value = new ClickableLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
-                                   m_rowsHost);
+        ClickableLabel *value = new ClickableLabel(QString(), m_rowsHost);
+        cells.value = value;
         value->setObjectName(QStringLiteral("stRow:%1/%2").arg(key, r.id));
         /* Runs: a click on the row offers Loop / Once / N times (the same
            menu as the effect row's ⋯ ▸ Runs), where the look is editable. */
@@ -8021,24 +8070,14 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
         }
         value->setTextFormat(Qt::PlainText);
         value->setWordWrap(true);
-        value->setToolTip(r.tip);
-        if (r.inherited)
-        {
-            QPalette pal = value->palette();
-            pal.setBrush(QPalette::WindowText, grey);
-            value->setPalette(pal);
-            QFont f = value->font();
-            f.setItalic(true);
-            value->setFont(f);
-        }
+        const bool isList = r.editable && fxId != QLCPalette::invalidId() && !r.def.enumValues.isEmpty();
+        showEffectRowValue(value, r, isList);
         // Another of its settings decides it (UX-68): greyed, saying why.
         if (!r.inactive.isEmpty())
         {
             label->setEnabled(false);
             value->setEnabled(false);
-            value->setText(QStringLiteral("%1 — %2").arg(r.text, r.inactive));
         }
-        TwoLines::apply(value);     // after its text is final: capped to two lines, the tooltip has it whole
         m_rows->addWidget(label, row, 0);
 
         /* A setting is set right on its row, live, as in the designer: a
@@ -8056,10 +8095,10 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
                 combo->addItems(def.enumValues);
                 combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), int(def.enumValues.size()) - 1));
                 combo->setToolTip(r.tip);
-                const int current = combo->currentIndex();
+                combo->setProperty("kept", combo->currentIndex());
                 connect(combo, QOverload<int>::of(&QComboBox::activated), this,
-                        [this, cueId, layerId, target, key, def, current](int i) {
-                    if (i == current)
+                        [this, cueId, layerId, target, key, def, combo](int i) {
+                    if (i == combo->property("kept").toInt())
                         return;                 // the same again: nothing to change (or fork)
                     // after the click: the change rebuilds these rows
                     QTimer::singleShot(0, this, [this, cueId, layerId, target, key, def, i]() {
@@ -8067,9 +8106,6 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
                     });
                 });
                 live = combo;
-                // The list says the value; the text beside it where it is from.
-                if (r.inactive.isEmpty())
-                    value->setText(r.origin);
             }
             else if (def.max > def.min)
             {
@@ -8120,6 +8156,7 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             {
                 live->setObjectName(QStringLiteral("stLive:%1/%2").arg(key, r.id));
                 live->setEnabled(r.inactive.isEmpty());
+                cells.live = live;
                 cell = new QWidget(m_rowsHost);
                 QHBoxLayout *h = new QHBoxLayout(cell);
                 h->setContentsMargins(0, 0, 0, 0);
@@ -8137,20 +8174,124 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             more->setText(QStringLiteral("⋯"));
             more->setToolTip(tr("Set %1 here: a value, a typed value, or back to its default").arg(r.label));
             const EffectScript::ParamDef def = r.def;
-            const double now = r.value;
-            connect(more, &QToolButton::clicked, this, [this, cueId, layerId, target, key, def, now, more]() {
+            more->setProperty("now", r.value);
+            cells.more = more;
+            connect(more, &QToolButton::clicked, this, [this, cueId, layerId, target, key, def, more]() {
                 QMenu menu(this);
-                effectParamMenu(&menu, cueId, layerId, target, key, def, now);
+                effectParamMenu(&menu, cueId, layerId, target, key, def, more->property("now").toDouble());
                 menu.exec(more->mapToGlobal(QPoint(0, more->height())));
             });
             m_rows->addWidget(more, row, 4);
         }
-        m_rowText << (r.inactive.isEmpty() ? QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin)
-                                           : QStringLiteral("%1 | %2 | %3 | %4").arg(r.label, r.text, r.origin,
-                                                                                r.inactive));
+        cells.text = int(m_rowText.count());
+        m_rowText << effectRowLine(r);
         ++row;
     }
+    m_effectBlocks << block;
     return row;
+}
+
+void ShowTreeView::showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list)
+{
+    value->setPalette(QPalette());
+    QFont f = value->font();
+    f.setItalic(r.inherited);
+    value->setFont(f);
+    if (r.inherited)
+    {
+        QPalette pal = value->palette();
+        pal.setBrush(QPalette::WindowText, palette().brush(QPalette::Disabled, QPalette::Text));
+        value->setPalette(pal);
+    }
+    // A list says the value; the text beside it where it is from.
+    const QString why = r.inactive.isEmpty() ? r.origin : r.inactive;
+    value->setText(list && r.inactive.isEmpty() ? r.origin
+                   : why.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, why));
+    value->setToolTip(r.tip);
+    TwoLines::apply(value);     // after its text is final: capped to two lines, the tooltip has it whole
+}
+
+bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
+{
+    if (m_pages->currentWidget() != m_layerPage)
+        return false;
+    // All of them first: a page half updated is then not rebuilt.
+    QList<QPair<int, QList<EffectRows::Row>>> fresh;
+    for (quint32 pid : palettes)
+    {
+        bool found = false;
+        for (int b = 0; b < m_effectBlocks.count(); ++b)
+        {
+            const EffectBlock &block = m_effectBlocks.at(b);
+            if (block.palette != pid)
+                continue;
+            found = true;
+            QList<EffectRows::Row> now = EffectRows::rows(m_doc, block.layer, block.key,
+                                                          block.layer.values.value(block.key), block.carried,
+                                                          block.span);
+            std::stable_partition(now.begin(), now.end(),
+                                  [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
+            if (now.count() != block.rows.count())
+                return false;
+            for (int i = 0; i < now.count(); ++i)
+            {
+                const EffectRows::Row &a = block.rows.at(i), &z = now.at(i);
+                if (a.id != z.id || a.editable != z.editable || a.inactive.isEmpty() != z.inactive.isEmpty())
+                    return false;
+                // The rest (what it runs on, its colours, its fork) has no
+                // value a fader moves: changed, it is another page.
+                if (!a.editable && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
+                                    || a.palettes != z.palettes))
+                    return false;
+            }
+            fresh << qMakePair(b, now);
+        }
+        if (!found)
+            return false;
+    }
+    for (const auto &f : std::as_const(fresh))
+    {
+        EffectBlock &block = m_effectBlocks[f.first];
+        int set = 0;
+        for (int i = 0; i < f.second.count(); ++i)
+        {
+            const EffectRows::Row &r = f.second.at(i), was = block.rows.at(i);
+            if (r.editable && r.def.tune && qAbs(r.value - double(r.def.defaultValue)) > 1e-6)
+                ++set;
+            const EffectRowWidgets &w = block.widgets.at(i);
+            if (!r.editable || w.value.isNull()
+                || (r.value == was.value && r.text == was.text && r.origin == was.origin && r.tip == was.tip
+                    && r.inactive == was.inactive))
+                continue;
+            QComboBox *combo = qobject_cast<QComboBox *>(w.live);
+            EffectParamSlider *slider = qobject_cast<EffectParamSlider *>(w.live);
+            if (slider != nullptr && slider->previewing())
+                continue;       // moved here right now: its own value stands
+            if (slider != nullptr)
+                slider->follow(r.value);
+            if (combo != nullptr)
+            {
+                // Never `activated`: only a pick here sets it.
+                combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), combo->count() - 1));
+                combo->setProperty("kept", combo->currentIndex());
+            }
+            if (w.live != nullptr)
+                w.live->setToolTip(r.tip);
+            if (w.more != nullptr)
+                w.more->setProperty("now", r.value);
+            showEffectRowValue(w.value, r, combo != nullptr);
+            if (w.text >= 0 && w.text < m_rowText.count())
+                m_rowText[w.text] = effectRowLine(r);
+        }
+        if (block.fold != nullptr)
+        {
+            block.fold->setCount(set);
+            m_rowText[block.foldText] = QStringLiteral("%1 | %2").arg(block.fold->text(),
+                                                                       block.tuneOpen ? tr("open") : tr("closed"));
+        }
+        block.rows = f.second;
+    }
+    return true;
 }
 
 EffectRows::Scope ShowTreeView::effectScope(quint32 paletteId) const
@@ -8457,6 +8598,7 @@ void ShowTreeView::clearAttributeRows()
         m_rows->setRowStretch(r, 0);
     m_bands->clear();
     m_rowText.clear();
+    m_effectBlocks.clear();
 }
 
 QWidget *ShowTreeView::sectionTitleCell(int &row, const QString &key, QLabel *label, int &section)

@@ -14875,6 +14875,74 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
 }
 
+/* A board's fader on an effect's setting (his bench, 2026-12-23: "the edit
+   section for an effect blinks as if repaint"): the rows on the layer page
+   follow it where they are -- the page is not rebuilt at every step. */
+void ShowTreeView_Test::aBoardsFaderMovesTheEffectRowsInPlace()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 900);
+    view.show();
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QVERIFY(view.selectNode(l1, c1));
+
+    // The first move makes this cue's own copy: another effect, a new page.
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5));
+    QCoreApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QPointer<EffectParamSlider> pan = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QPointer<EffectParamSlider> tilt = view.findChild<EffectParamSlider *>(QString("stLive:%1/tiltRate").arg(key));
+    QPointer<QLabel> text = view.findChild<QLabel *>(QString("stRow:%1/panRate").arg(key));
+    QPointer<QToolButton> more = view.findChild<QToolButton *>(QString("stMore:%1/panRate").arg(key));
+    QVERIFY(!pan.isNull() && !tilt.isNull() && !text.isNull() && !more.isNull());
+    const quint32 copy = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    const double tiltWas = tilt->valueAt(tilt->value());
+    const int undos = m_doc->paletteOps()->undoSteps().count();
+
+    // The rest of the gesture: the same widgets, at the new value, kept once.
+    for (int i = 1; i <= 20; ++i)
+    {
+        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5 + i * 0.05));
+        QCoreApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY2(!pan.isNull() && !text.isNull() && !more.isNull(),
+                 qPrintable(QString("the page was rebuilt at step %1").arg(i)));
+    }
+    QVERIFY(qAbs(pan->valueAt(pan->value()) - 2.5) < 0.01);
+    QVERIFY(!pan->previewing());
+    QCOMPARE(tilt->valueAt(tilt->value()), tiltWas);
+    QVERIFY2(text->text().startsWith("2.5"), qPrintable(text->text()));
+    QCOMPARE(more->property("now").toDouble(), 2.5);
+    QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"), QString("Pan cycles per second | 2.5 | "));
+    QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.5);
+    QCOMPARE(m_doc->paletteOps()->undoSteps().count(), undos + 1);
+
+    // One not set before: its row says it is this cue's own now, in place.
+    QPointer<QLabel> tiltText = view.findChild<QLabel *>(QString("stRow:%1/tiltRate").arg(key));
+    QVERIFY(!tiltText.isNull() && tiltText->font().italic());
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "tiltRate", 1.25));
+    QVERIFY(!tiltText.isNull() && !tiltText->font().italic());
+    QVERIFY(tiltText->text().startsWith("1.25"));
+    QVERIFY(qAbs(tilt->valueAt(tilt->value()) - 1.25) < 0.01);
+
+    // Undo is no gesture: the page as it now is.
+    QVERIFY(st->undoShared());
+    QCoreApplication::processEvents();
+    QVERIFY(rowFor(view.attributeRows(), "Tilt cycles per second").endsWith("the script's default"));
+}
+
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go
    to this cue only (forked, as before) or Everywhere -- the palette itself,
    every cue playing it -- chosen on the layer page, one undo step. */

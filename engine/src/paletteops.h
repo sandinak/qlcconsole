@@ -264,6 +264,11 @@ public:
      *  changed: no step (false). */
     bool effectParamStep(const QString &label, const QList<quint32> &paletteIds, const std::function<void()> &change,
                          const QString &mergeKey = QString());
+    /** While changed() is said: the palettes whose parameters a gesture (a
+     *  board's fader, an encoder: a step with a merge key) has just moved.
+     *  Empty for any other change. Such a change comes many times a second
+     *  and only moves values: a view updates them, it doesn't rebuild. */
+    QList<quint32> gestureParams() const { return m_gestureParams; }
 
     /************************************************************************
      * Function steps (docs/design/WORKFLOW_DESIGN.md W1): the Workbench's edits to a
@@ -361,6 +366,7 @@ private:
 
     Doc *m_doc;
     QStringList m_emptyFolders;
+    QList<quint32> m_gestureParams;     //!< gestureParams(), set while changed() is said
     QList<Step> m_undo;
     QList<Step> m_redo;
     static const int kUndoLimit = 200;
