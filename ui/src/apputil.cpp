@@ -452,7 +452,10 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override
     {
         if (event->type() == QEvent::ApplicationPaletteChange && obj == QCoreApplication::instance())
+        {
             AppUtil::refreshLinkLabels();
+            AppUtil::refreshThemedSheets();
+        }
         return false;
     }
 };
@@ -680,6 +683,86 @@ QColor AppUtil::readableColor(QColor colour, const QColor &window, const QColor 
     return colour;
 }
 
+namespace
+{
+/* From @p text toward @p back, as far as @p ratio on every one of @p fills. */
+QColor towardBack(const QColor &text, const QColor &back, const QList<QColor> &fills, double ratio)
+{
+    QColor c = text;
+    for (int step = 60; step >= 0; --step)
+    {
+        const qreal k = step / 100.0;
+        c = QColor::fromRgbF(text.redF() + (back.redF() - text.redF()) * k,
+                             text.greenF() + (back.greenF() - text.greenF()) * k,
+                             text.blueF() + (back.blueF() - text.blueF()) * k);
+        bool reads = true;
+        for (const QColor &f : fills)
+            reads = reads && styleContrast(c, f) >= ratio;
+        if (reads)
+            break;
+    }
+    return c;
+}
+
+QColor solid(QColor c)
+{
+    c.setAlpha(255);
+    return c;
+}
+
+const char *kThemedSheet = "themedSheet";
+
+QString filledIn(QString sheet)
+{
+    const QPalette pal = QApplication::palette();
+    sheet.replace(QLatin1String("@quiet-text@"), AppUtil::quietTextColor(pal).name());
+    static const QRegularExpression ink(QStringLiteral("@ink:(#[0-9a-fA-F]{6})@"));
+    for (QRegularExpressionMatch m = ink.match(sheet); m.hasMatch(); m = ink.match(sheet))
+        sheet.replace(m.captured(0),
+                      AppUtil::readableColor(QColor(m.captured(1)),
+                                             solid(pal.color(QPalette::Active, QPalette::Window)),
+                                             solid(pal.color(QPalette::Active, QPalette::Base))).name());
+    return sheet;
+}
+} // namespace
+
+QColor AppUtil::quietTextColor(const QPalette &pal)
+{
+    const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
+    return towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                      { window, solid(pal.color(QPalette::Active, QPalette::Base)),
+                        solid(pal.color(QPalette::Active, QPalette::Button)) }, 4.6);
+}
+
+void AppUtil::setThemedSheet(QWidget *widget, const QString &sheet)
+{
+    if (widget == nullptr)
+        return;
+    widget->setProperty(kThemedSheet, sheet.contains(QLatin1Char('@')) ? QVariant(sheet) : QVariant());
+    const QString filled = filledIn(sheet);
+    if (widget->styleSheet() != filled)
+        widget->setStyleSheet(filled);
+}
+
+void AppUtil::setThemedText(QWidget *widget, const QColor &ink, const QString &extra)
+{
+    setThemedSheet(widget, QStringLiteral("color: %1; %2")
+                               .arg(ink.isValid() ? QStringLiteral("@ink:%1@").arg(ink.name())
+                                                  : QStringLiteral("@quiet-text@"), extra));
+}
+
+void AppUtil::refreshThemedSheets()
+{
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()) == nullptr)
+        return;
+    for (QWidget *w : QApplication::allWidgets())
+    {
+        const QVariant sheet = w->property(kThemedSheet);
+        if (sheet.isValid())
+            setThemedSheet(w, sheet.toString());
+    }
+}
+
 static QString withBundledDefault(const QString &component, const QString &userBlock)
 {
     if (component != "MAIN")
@@ -687,6 +770,12 @@ static QString withBundledDefault(const QString &component, const QString &userB
     QString bundled = bundledMainStyleSheet();
     bundled.replace(QLatin1String("@menu-disabled-text@"),
                     AppUtil::menuDisabledTextColor(QApplication::palette()).name());
+    const QPalette pal = QApplication::palette();
+    const QColor window = solid(pal.color(QPalette::Active, QPalette::Window));
+    // An edge that shows on every theme: 2:1 on the page.
+    bundled.replace(QLatin1String("@tab-edge@"),
+                    towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
+                               { window }, 2.0).name());
     return bundled + "\n" + userBlock;
 }
 

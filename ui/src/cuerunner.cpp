@@ -50,6 +50,7 @@
 #include <functional>
 #include <algorithm>
 
+#include "apputil.h"
 #include "showfeatures.h"
 #include "app.h"
 #include "showtreecontroller.h"
@@ -1658,9 +1659,9 @@ void CueRunner::buildFullLayout()
 
     makeButtons();
     // Green only when GO has something to play (Q62).
-    m_go->setStyleSheet(QStringLiteral("QToolButton { background: #2e7d32; color: white; }"
-                                       "QToolButton:disabled { background: palette(mid); "
-                                       "color: palette(midlight); }"));
+    AppUtil::setThemedSheet(m_go, QStringLiteral("QToolButton { background: #2e7d32; color: white; }"
+                                                 "QToolButton:disabled { background: palette(button); "
+                                                 "color: @quiet-text@; }"));
     for (QToolButton *b : { m_go, m_subGo })
     {
         b->setFont(huge);
@@ -2227,12 +2228,12 @@ void CueRunner::refreshEditLive()
     const bool levelOk = ShowLevel::shown(key);
     m_editLiveBtn->setEnabled(true);
     if (on)
-        m_editLiveBtn->setStyleSheet(QStringLiteral("QToolButton { color: #ffffff; background: #c62828; "
-                                                    "font-weight: bold; }"));
+        AppUtil::setThemedSheet(m_editLiveBtn, QStringLiteral("QToolButton { color: #ffffff; background: #c62828; "
+                                                              "font-weight: bold; }"));
     else if (!levelOk)
-        m_editLiveBtn->setStyleSheet(QStringLiteral("QToolButton { color: palette(mid); }"));
+        AppUtil::setThemedText(m_editLiveBtn);
     else
-        m_editLiveBtn->setStyleSheet(QString());
+        AppUtil::setThemedSheet(m_editLiveBtn, QString());
     // Below its level: greyed, the face and the tooltip naming the level.
     if (!on && !levelOk)
     {

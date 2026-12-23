@@ -808,7 +808,8 @@ QWidget *ProgrammingManager::buildPalettesSection()
 {
     QTabWidget *tabs = new QTabWidget(this);
     tabs->setObjectName("programmingSources");
-    tabs->setDocumentMode(true);
+    /* No document mode: macOS draws that kind of tab bar in its own colours,
+       with #111111 words whatever the theme (QMacStyle::polish()). */
 
     QWidget *palTab = new QWidget(tabs);
     QVBoxLayout *palCol = new QVBoxLayout(palTab);

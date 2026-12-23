@@ -105,13 +105,13 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
         "  border: 1px solid #8e1b1b; border-radius: 4px; }"
         "QToolButton#showBlind:checked { background-color: " + BlindStyle::colour() + "; color: #ffffff;"
         "  border: 1px solid " + BlindStyle::edge() + "; border-radius: 4px; }"));
-    modeSwitch->setStyleSheet(QStringLiteral(
+    AppUtil::setThemedSheet(modeSwitch, QStringLiteral(
         "QWidget#modeSwitch { background: palette(window); }"
         "QToolButton#modeToggle { padding: 2px 9px; border: 1px solid palette(mid);"
         "  border-radius: 5px; background: transparent; color: palette(window-text); }"
         "QToolButton#modeToggle:hover { border-color: palette(window-text); }"
         "QToolButton#modeToggle:checked { background: #2e7d32; color: #ffffff; }"
-        "QToolButton#modeToggle:disabled { color: palette(mid); }"
+        "QToolButton#modeToggle:disabled { color: @quiet-text@; }"
         // Tighter in the status bar, which is short of room.
         "QWidget#modeSwitch[inStatusBar=\"true\"] QToolButton { padding: 1px 5px; }"));
 
