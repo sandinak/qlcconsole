@@ -2198,6 +2198,7 @@ void LookEditor_Test::aWaveSaysWhatTheNextGoDoes()
         ed.show();
         QApplication::processEvents();
         ed.grab().save(dir + "/lookeditor-next-go.png");
+        ed.m_effectDynWidget->findChild<QTabWidget *>("effectTabs")->setCurrentIndex(0);    // it stays for the session
     }
 
     QSignalSpy changed(&ed, &LookEditor::paletteValueChanged);
