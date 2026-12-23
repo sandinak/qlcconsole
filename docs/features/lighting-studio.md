@@ -1770,9 +1770,19 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
 | **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
-| **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock** / **Unlock** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
-| **Mounted light** | The light's right-click menu → **Lock “Truss 1”** / **Unlock “Truss 1”** | What it is on, with everything on that |
+| **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock Stage Group “Band”** / **Unlock Stage Group “Band”** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
+| **Mounted light** | The light's right-click menu → **Mounting & Facing ▸ Lock “Truss 1”**, and **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
+
+**Unlock from the right-click menu.** Right-click what won't move, one thing
+or several, and the menu has an Unlock for each lock that holds it, by name:
+**Unlock Plot Layer “Stage”**, **Unlock Stage Group “Band”**, **Unlock
+“Fountain 26”** (what the lights are mounted on), **Unlock Position** or
+**Unlock 3 Items**. When there are several they are in **Unlock ▸**. With
+nothing locked there is no Unlock. The same Unlock is on the lights in the
+Fixtures tab, Build and the Show Tree. In the Lighting Studio a mounted
+light also says **Mounted on “Fountain 26”: Edit…**: that is no lock, and
+opens the editor where it moves.
 
 **Dragging something locked** moves nothing and says why on the plot's
 status line: **Plot locked — Edit Plot to move**, **Layer locked — unlock it

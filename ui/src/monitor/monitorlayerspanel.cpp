@@ -2813,15 +2813,21 @@ void MonitorLayersPanel::buildStageGroupMenu(QMenu *out, QTreeWidgetItem *item,
 {
     const quint32 id = item->data(0, NodeIdRole).toUInt();
     QList<quint32> groups, fixtures;
-    const ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
+    ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
     const QList<quint32> folders = place.stageGroups;
     const int n = int(folders.count());
 
     ContextMenu menu(out);
     if (m_editable)
     {
-        /* Lock, Unlock or -- with only some of it locked -- either: each
-           does what it says to everything in it. */
+        if (groups.isEmpty() && fixtures.isEmpty())
+        {
+            QList<QPair<QString, quint32> > inside;
+            for (quint32 f : folders)
+                inside << m_view->objectsInGroup(f);
+            m_view->addUnlocks(out, inside, folders);
+            place.unlocksShown = true;          // here, with the lock
+        }
         MonitorProperties::GroupLocks locks;
         for (quint32 f : folders)
         {
@@ -2829,18 +2835,14 @@ void MonitorLayersPanel::buildStageGroupMenu(QMenu *out, QTreeWidgetItem *item,
             locks.locked += one.locked;
             locks.total += one.total;
         }
-        auto addLock = [this, out, folders](const QString &text, bool lock) {
-            out->addAction(text, this, [this, folders, lock]() {
-                m_view->withRigUndo([this, folders, lock]() {
-                    for (quint32 f : folders)
-                        m_view->setGroupLocked(f, lock);
-                });
-            })->setObjectName(lock ? QStringLiteral("groupLock") : QStringLiteral("groupUnlock"));
-        };
         if (locks.total > 0 && !locks.all())
-            addLock(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock"), true);
-        if (locks.some())
-            addLock(n > 1 ? tr("Unlock %1 Stage Groups").arg(n) : tr("Unlock"), false);
+            out->addAction(n > 1 ? tr("Lock %1 Stage Groups").arg(n) : tr("Lock Stage Group “%1”").arg(m_props->group(id).name),
+                           this, [this, folders]() {
+                m_view->withRigUndo([this, folders]() {
+                    for (quint32 f : folders)
+                        m_view->setGroupLocked(f, true);
+                });
+            })->setObjectName(QStringLiteral("groupLock"));
         m_view->fillLayerMenu(out, selection);
     }
     out->addAction(tr("Show on Map"), this, [this, id]() {
@@ -2874,7 +2876,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     ContextMenu menu(out);
 
     QList<quint32> groups, fixtures;
-    const ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
+    ContextMenus::RigPlace place = groupRowPlace(item, &groups, &fixtures);
 
     if (m_editable)
     {
@@ -2910,14 +2912,19 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
                 fid = f;
                 one = m_view->featureName(f);
             }
-            if (allOn && m_view->hasOwnLock(kind, on))
-            {
-                const bool held = m_view->itemOwnLocked(kind, on);
-                menu.add(ContextMenu::Place, (held ? tr("Unlock “%1”") : tr("Lock “%1”")).arg(m_view->featureName(fid)),
-                         [this, kind, on, held]() {
-                    m_view->withRigUndo([this, kind, on, held]() { m_view->setItemLocked(kind, on, !held); });
+            // Locked already: its Unlock comes with what else holds them.
+            if (allOn && m_view->hasOwnLock(kind, on) && !m_view->itemOwnLocked(kind, on))
+                menu.add(ContextMenu::Place, tr("Lock “%1”").arg(m_view->featureName(fid)), [this, kind, on]() {
+                    m_view->withRigUndo([this, kind, on]() { m_view->setItemLocked(kind, on, true); });
                 })->setObjectName(QStringLiteral("featureLock"));
-            }
+            QList<QPair<QString, quint32> > theirs;
+            for (quint32 f : lights)
+                theirs << qMakePair(QStringLiteral("fixture"), f);
+            QMenu *staging = new QMenu(out);
+            m_view->addUnlocks(staging, theirs, QList<quint32>(), true, true);
+            for (QAction *a : staging->actions())
+                menu.add(ContextMenu::Place, a);
+            place.unlocksShown = true;
         }
         for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
         {

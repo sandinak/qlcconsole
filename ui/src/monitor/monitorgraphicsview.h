@@ -954,12 +954,26 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
-    /** Lock / Unlock Stage Group “name” for the outermost one @p gid is in. */
+    /** Lock Stage Group “name” for the outermost one @p gid is in. */
     void addGroupLockAction(QMenu *menu, quint32 gid);
+    /** The outermost Stage Group @p gid is in, itself included; 0: none. */
+    quint32 outerStageGroup(quint32 gid) const;
+    /** An Unlock, by name, for each lock that holds @p objects: their plot
+     *  layers, their Stage Groups, what lights are mounted on, their own.
+     *  One is an item, several are in Unlock ▸, none adds nothing.
+     *  @p stages: those Stage Groups were picked, whole. @p wholeGroups: the
+     *  objects are the lights of fixture groups picked whole. @p mounts: say
+     *  what lights are mounted on too, and offer its editor -- a mount is no
+     *  lock, they move there. */
+    void addUnlocks(QMenu *menu, const QList<QPair<QString, quint32> > &objects,
+                    const QList<quint32> &stages = QList<quint32>(), bool wholeGroups = false, bool mounts = false);
+    /** While the whole plot is locked: a greyed line that says so. */
+    void addHeldByPlot(QMenu *menu);
     /** Lock or unlock the object itself; its layer is left as it is. */
     void setItemLocked(const QString &kind, quint32 id, bool locked);
     /** Lock or unlock the layer the object is on -- everything on it. */
     void setItemLayerLocked(const QString &kind, quint32 id, bool locked);
+    void setLayerLocked(quint32 layerId, bool locked);
 
     /** Delete an item the way its own menu does, asking first where it asks. */
     void requestDeleteItem(const QString &kind, quint32 id);
@@ -1403,7 +1417,7 @@ private:
     QList<QPair<QString, quint32> > menuObjects(const QString &kind, quint32 id) const;
     /** How many things @p objects are: an assembly's parts count once. */
     int itemUnits(const QList<QPair<QString, quint32> > &objects) const;
-    /** Lock / Unlock Position, or Lock N Items for the selection: one undo. */
+    /** Lock Position, or Lock N Items for the selection: one undo. */
     void addLockAction(QMenu *menu, const QString &kind, quint32 id);
 
     /** Scene-pixel Y of the floor (Z=0) line — bottom of the grid — used as the

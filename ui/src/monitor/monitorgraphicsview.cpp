@@ -10431,6 +10431,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
         }
         ContextMenus::RigPlace rig = rigPlace(fixtures);
         rig.objects = objects;
+        rig.unlocksShown = true;                // by populateItemMenu(), with the locks
         if (groups.isEmpty())
             rig.createGroup = [this, objects]() { newFixtureGroupFrom(objects); };
         if (place.renameInPlace)
@@ -10904,49 +10905,200 @@ int MonitorGraphicsView::itemUnits(const QList<QPair<QString, quint32> > &object
 
 void MonitorGraphicsView::addLockAction(QMenu *menu, const QString &kind, quint32 id)
 {
+    // Only Lock: what is locked already has its Unlock from addUnlocks().
+    const QList<QPair<QString, quint32> > objects = menuObjects(kind, id);
     QList<QPair<QString, quint32> > lockable;
-    for (const auto &o : menuObjects(kind, id))
+    bool allLocked = true;
+    for (const auto &o : objects)
         if (hasOwnLock(o.first, o.second))
+        {
             lockable << o;
+            allLocked = allLocked && itemOwnLocked(o.first, o.second);
+        }
     if (lockable.isEmpty())
     {
         // A mounted light: its feature's lock is the one that holds it.
         QString on;
         quint32 oid = 0;
-        if (kind != QLatin1String("fixture") || !featureOf(id, &on, &oid) || !hasOwnLock(on, oid))
+        if (kind != QLatin1String("fixture") || !featureOf(id, &on, &oid) || !hasOwnLock(on, oid)
+            || itemOwnLocked(on, oid))
             return;
-        const bool held = itemOwnLocked(on, oid);
-        QAction *lk = menu->addAction((held ? tr("Unlock “%1”") : tr("Lock “%1”")).arg(featureName(id)),
-                                      this, [this, on, oid, held]() {
-            const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-            setItemLocked(on, oid, !held);
-            if (!before.isEmpty())
-                pushRigUndo(before);
-        });
-        lk->setObjectName(QStringLiteral("featureLock"));
+        menu->addAction(tr("Lock “%1”").arg(featureName(id)), this, [this, on, oid]() {
+            withRigUndo([this, on, oid]() { setItemLocked(on, oid, true); });
+        })->setObjectName(QStringLiteral("featureLock"));
         return;
     }
-    bool allLocked = true;
-    for (const auto &o : lockable)
-        allLocked = allLocked && itemOwnLocked(o.first, o.second);
+    if (allLocked)
+        return;
     const int n = itemUnits(lockable);
-    QString text;
-    if (lockable.size() == 1 && lockable.first() == qMakePair(kind, id))
-        text = allLocked ? tr("Unlock Position") : tr("Lock Position");
-    else if (n == 1)
-        text = allLocked ? tr("Unlock 1 Item") : tr("Lock 1 Item");
-    else
-        text = allLocked ? tr("Unlock %1 Items").arg(n) : tr("Lock %1 Items").arg(n);
-    QAction *lk = menu->addAction(text, this, [this, lockable, allLocked]() {
-        const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-        for (const auto &o : lockable)
-            setItemLocked(o.first, o.second, !allLocked);
-        if (!before.isEmpty())
-            pushRigUndo(before);                // one undo step for all of them
+    const bool alone = lockable.size() == 1 && lockable.first() == qMakePair(kind, id);
+    QAction *lk = menu->addAction(alone ? tr("Lock Position") : n == 1 ? tr("Lock 1 Item") : tr("Lock %1 Items").arg(n),
+                                  this, [this, lockable]() {
+        withRigUndo([this, lockable]() {            // one undo step for all of them
+            for (const auto &o : lockable)
+                setItemLocked(o.first, o.second, true);
+        });
     });
     lk->setObjectName(QStringLiteral("itemLock"));
-    if (lockable.size() < menuObjects(kind, id).size())
+    if (lockable.size() < objects.size())
         lk->setToolTip(tr("Mounted lights have no lock of their own: what they are on holds them"));
+}
+
+quint32 MonitorGraphicsView::outerStageGroup(quint32 gid) const
+{
+    /* The outermost Stage Group @p gid is in, itself included. A feature's
+       own group (a truss's) and an assembly are their feature's lock. */
+    MonitorProperties *props = m_doc->monitorProperties();
+    quint32 top = 0;
+    for (int guard = 0; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
+    {
+        const MonitorProperties::MonitorGroup g = props->group(gid);
+        if (g.anchorKind.isEmpty() && !g.assembly)
+            top = gid;
+        gid = g.parentGroupId;
+    }
+    return top;
+}
+
+void MonitorGraphicsView::addUnlocks(QMenu *menu, const QList<QPair<QString, quint32> > &objects,
+                                     const QList<quint32> &stages, bool wholeGroups, bool mounts)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    struct Lock { QString text, name, tip; std::function<void()> lift; };
+    QList<Lock> locks;
+
+    // The plot layers they are on.
+    QList<quint32> layers;
+    for (const auto &o : objects)
+    {
+        bool found = false;
+        const quint32 lid = objectLayerId(o.first, o.second, &found);
+        if (found && !layers.contains(lid) && props->layer(lid).locked)
+            layers << lid;
+    }
+    for (quint32 lid : std::as_const(layers))
+        locks << Lock { tr("Unlock Plot Layer “%1”").arg(props->layer(lid).name), QStringLiteral("layerUnlock"),
+                        tr("Everything on this plot layer can be moved again"),
+                        [this, lid]() { setLayerLocked(lid, false); } };
+
+    /* Their own locks, and those of what the lights are mounted on. Rows of
+       whole groups name the group, or the one feature all of it is on: a
+       group across several is for lighting, and has no lock. */
+    QList<QPair<QString, quint32> > own, features;
+    QStringList featureNames;
+    QList<quint32> outer;
+    int mounted = 0;
+    for (const auto &o : objects)
+    {
+        QPair<QString, quint32> holder = o;
+        const bool light = o.first == QLatin1String("fixture");
+        if (light && featureOf(o.second, &holder.first, &holder.second))
+        {
+            mounted++;
+            if (!features.contains(holder) && hasOwnLock(holder.first, holder.second))
+            {
+                features << holder;
+                featureNames << featureName(o.second);
+            }
+        }
+        else if (hasOwnLock(o.first, o.second) && itemOwnLocked(o.first, o.second))
+            own << o;
+        if (!itemOwnLocked(holder.first, holder.second))
+            continue;
+        const quint32 top = outerStageGroup(light ? props->fixtureGroup(o.second) : objectGroupId(o.first, o.second));
+        if (top != 0 && !outer.contains(top))
+            outer << top;
+    }
+    QList<quint32> groups;
+    for (quint32 gid : stages.isEmpty() ? outer : stages)
+        if (groupLocks(gid).some())
+            groups << gid;
+    auto liftGroups = [this](const QList<quint32> &gids) {
+        return [this, gids]() {
+            withRigUndo([this, gids]() {
+                for (quint32 gid : gids)
+                    setGroupLocked(gid, false);
+            });
+        };
+    };
+    if (groups.size() > 1 && !stages.isEmpty())
+        locks << Lock { tr("Unlock %1 Stage Groups").arg(groups.size()), QStringLiteral("groupUnlock"),
+                        tr("Everything in them can be moved again"), liftGroups(groups) };
+    else
+        for (quint32 gid : std::as_const(groups))
+            locks << Lock { tr("Unlock Stage Group “%1”").arg(props->group(gid).name), QStringLiteral("groupUnlock"),
+                            tr("Everything in it can be moved again"), liftGroups({ gid }) };
+    if (stages.isEmpty() && (!wholeGroups || (features.size() == 1 && mounted == objects.size())))
+        for (int i = 0; i < features.size(); ++i)
+        {
+            const QPair<QString, quint32> f = features.at(i);
+            if (itemOwnLocked(f.first, f.second))
+                locks << Lock { tr("Unlock “%1”").arg(featureNames.at(i)), QStringLiteral("featureLock"),
+                                tr("What the lights are mounted on: it can be moved again, and they go with it"),
+                                [this, f]() { withRigUndo([this, f]() { setItemLocked(f.first, f.second, false); }); } };
+        }
+    if (!own.isEmpty() && stages.isEmpty() && !wholeGroups)
+    {
+        const int n = itemUnits(own);
+        locks << Lock { objects.size() == 1 ? tr("Unlock Position") : n == 1 ? tr("Unlock 1 Item")
+                                                                             : tr("Unlock %1 Items").arg(n),
+                        QStringLiteral("itemLock"), tr("Locked on the plot: it can be moved again"),
+                        [this, own]() {
+                            withRigUndo([this, own]() {
+                                for (const auto &o : own)
+                                    setItemLocked(o.first, o.second, false);
+                            });
+                        } };
+    }
+    /* Mounted, not locked: they move in the editor of what they are on, so
+       that is said, and offered, instead of an Unlock. */
+    const int lockCount = int(locks.size());
+    QList<QPair<QString, quint32> > on;
+    for (const auto &o : objects)
+    {
+        QPair<QString, quint32> f;
+        if (!mounts || o.first != QLatin1String("fixture") || !featureOf(o.second, &f.first, &f.second))
+            continue;
+        const FixtureRigProps rp = props->fixtureRigProps(o.second);
+        if (rp.onHanger())
+            f = qMakePair(QStringLiteral("hanger"), rp.hangerId);
+        if (on.contains(f))
+            continue;
+        on << f;
+        locks << Lock { tr("Mounted on “%1”: Edit…").arg(featureName(o.second)), QStringLiteral("editMount"),
+                        tr("Lights mounted on it are moved in its editor, not on the plot"),
+                        [this, f]() { requestEditItem(f.first, f.second); } };
+    }
+    if (locks.isEmpty())
+        return;
+
+    // One is an item; several, each by its name, are in one submenu.
+    QMenu *into = menu;
+    if (locks.size() > 1)
+    {
+        into = menu->addMenu(lockCount > 0 ? tr("Unlock") : tr("Mounted on %1 Things").arg(on.size()));
+        into->setObjectName(QStringLiteral("ctxUnlock"));
+        into->setToolTipsVisible(true);
+    }
+    for (int i = 0; i < locks.size(); ++i)
+    {
+        if (i == lockCount && i > 0)
+            into->addSeparator();
+        QAction *a = into->addAction(locks.at(i).text, this, locks.at(i).lift);
+        a->setObjectName(locks.at(i).name);
+        a->setToolTip(locks.at(i).tip);
+    }
+}
+
+void MonitorGraphicsView::addHeldByPlot(QMenu *menu)
+{
+    /* The plot's lock is over every other: any of them can be changed, but
+       nothing moves until the plot is unlocked. */
+    if (!m_layoutLocked)
+        return;
+    QAction *held = menu->addAction(tr("Held by the Plot Lock — Edit Plot to Move"));
+    held->setObjectName(QStringLiteral("itemHeldByPlot"));
+    held->setEnabled(false);
 }
 
 void MonitorGraphicsView::addItemRemoval(ContextMenu &cm, const QString &kind, quint32 id)
@@ -11124,21 +11276,12 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         /* Two locks: this one thing -- or all of the selection it is part
            of -- and the layer it is on. */
         addLockAction(menu, kind, id);
-        const bool layerLocked = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).locked;
-        const QString layerName = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).name;
-        menu->addAction(layerLocked ? tr("Unlock Plot Layer “%1”").arg(layerName)
-                                    : tr("Lock Plot Layer “%1”").arg(layerName),
-                        this, [this, kind, id, layerLocked]() {
-            setItemLayerLocked(kind, id, !layerLocked);
-        });
-        /* The plot's lock is over both: either can be changed, but the
-           object stays put until the plot is unlocked. */
-        if (m_layoutLocked)
-        {
-            QAction *held = menu->addAction(tr("Held by the Plot Lock — Edit Plot to Move"));
-            held->setObjectName(QStringLiteral("itemHeldByPlot"));
-            held->setEnabled(false);
-        }
+        const MonitorProperties::MonitorLayer layer = props->layer(objectLayerId(kind, id));
+        if (!layer.locked)
+            menu->addAction(tr("Lock Plot Layer “%1”").arg(layer.name), this,
+                            [this, kind, id]() { setItemLayerLocked(kind, id, true); });
+        addUnlocks(menu, menuObjects(kind, id));
+        addHeldByPlot(menu);
 
         return;
     }
@@ -11157,7 +11300,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
        stays drawn while you look at something else. */
     /* What only the plot does with a fixture is one "Mounting && Facing" submenu, so
        the menu stays short (UX-80): what it is mounted on, height, facing,
-       footprint, masking, studio component. Its lock stays on top. */
+       footprint, masking, studio component. What holds it stays on top. */
     QMenu *plotSetup = nullptr;      // "Mounting & Facing"
     {
         const bool fpOn = fixtureFootprintShown(fid);
@@ -11201,29 +11344,9 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         mountIds = { fid };
     fillMountMenu(plotSetup->addMenu(tr("Mount on")), mountIds);
 
-    // What it is mounted on: reach that, or come off it.
-    QString mountKind, mountName;
-    quint32 mountId = 0;
-    if (Hanger *hg = rp.onHanger() ? props->hanger(rp.hangerId) : nullptr)
-    { mountKind = QStringLiteral("hanger"); mountId = hg->id(); mountName = hg->name(); }
-    else if (Truss *t = (rp.trussId != Truss::invalidId()) ? props->truss(rp.trussId) : nullptr)
-    { mountKind = QStringLiteral("truss"); mountId = t->id(); mountName = t->name(); }
-    else if (Pipe *b = (rp.pipeId != Pipe::invalidId()) ? props->pipe(rp.pipeId) : nullptr)
-    { mountKind = QStringLiteral("pipe"); mountId = b->id(); mountName = b->name(); }
-    else if (Tower *tw = (rp.towerId != Tower::invalidId()) ? props->tower(rp.towerId) : nullptr)
-    { mountKind = QStringLiteral("tower"); mountId = tw->id(); mountName = tw->name(); }
-    else if (StagePlatform *pl = rp.riserPlatformId != FixtureRigProps::invalidPlatformId()
-                                     ? props->platform(rp.riserPlatformId)
-                                 : rp.deckPlatformId != FixtureRigProps::invalidPlatformId()
-                                     ? props->platform(rp.deckPlatformId) : nullptr)
-    { mountKind = QStringLiteral("platform"); mountId = pl->id(); mountName = pl->name(); }
-    if (!mountKind.isEmpty())
+    // Come off what it is mounted on. (Its editor: addUnlocks(), below.)
+    if (rp.isMounted())
     {
-        const QString label = mountName.isEmpty() ? itemNoun(props, mountKind, mountId) : mountName;
-        plotSetup->addAction(tr("Edit %1 “%2”…").arg(itemNoun(props, mountKind, mountId), label),
-                        this, [this, mountKind, mountId]() {
-            requestEditItem(mountKind, mountId);
-        });
         /* All of the lights picked with it that are on something, one undo. */
         QList<quint32> ids;
         for (const auto &o : menuObjects(QStringLiteral("fixture"), fid))
@@ -11310,8 +11433,23 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
             selectMapItem(QStringLiteral("fixture"), fid);
         browseStudioComponents();
     });
-    addLockAction(menu, QStringLiteral("fixture"), fid);
-    addGroupLockAction(menu, props->fixtureGroup(fid));
+    const QList<QPair<QString, quint32> > picked = menuObjects(QStringLiteral("fixture"), fid);
+    addUnlocks(menu, picked, QList<quint32>(), false, true);
+    addHeldByPlot(menu);
+    /* Its locks: its own and its Stage Group's. A mounted light has none of
+       its own: what it is on, and the group, lock with its mounting. */
+    QMenu *locks = rp.isMounted() ? plotSetup : new QMenu(tr("Lock"), menu);
+    if (rp.isMounted())
+        plotSetup->addSeparator();
+    addLockAction(locks, QStringLiteral("fixture"), fid);
+    addGroupLockAction(locks, props->fixtureGroup(fid));
+    if (locks != plotSetup && locks->actions().size() > 1)
+    {
+        locks->setObjectName(QStringLiteral("ctxLock"));
+        menu->addMenu(locks);
+    }
+    else if (locks != plotSetup)
+        menu->addActions(locks->actions());
 }
 
 void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
@@ -11632,35 +11770,14 @@ void MonitorGraphicsView::fillMountMenu(QMenu *mountMenu, const QList<quint32> &
 
 void MonitorGraphicsView::addGroupLockAction(QMenu *menu, quint32 gid)
 {
-    /* The Stage Group itself, whole: the outermost one, named. A feature's
-       own group (a truss's) and an assembly are their feature's lock. */
-    MonitorProperties *props = m_doc->monitorProperties();
-    quint32 top = 0;
-    int guard = 0;
-    for (; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
-    {
-        const MonitorProperties::MonitorGroup g = props->group(gid);
-        if (g.anchorKind.isEmpty() && !g.assembly)
-            top = gid;
-        gid = g.parentGroupId;
-    }
+    // The Stage Group itself, whole. Its Unlock is addUnlocks()'s.
+    const quint32 top = outerStageGroup(gid);
     const MonitorProperties::GroupLocks locks = groupLocks(top);
-    if (top == 0 || locks.total == 0)
+    if (top == 0 || locks.total == 0 || locks.all())
         return;
-    const QString name = props->group(top).name;
-    auto add = [this, menu, top](const QString &text, bool lock) {
-        QAction *a = menu->addAction(text, this, [this, top, lock]() {
-            const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-            setGroupLocked(top, lock);
-            if (!before.isEmpty())
-                pushRigUndo(before);
-        });
-        a->setObjectName(lock ? QStringLiteral("groupLock") : QStringLiteral("groupUnlock"));
-    };
-    if (!locks.all())
-        add(tr("Lock Stage Group “%1”").arg(name), true);
-    if (locks.some())
-        add(tr("Unlock Stage Group “%1”").arg(name), false);
+    menu->addAction(tr("Lock Stage Group “%1”").arg(m_doc->monitorProperties()->group(top).name), this, [this, top]() {
+        withRigUndo([this, top]() { setGroupLocked(top, true); });
+    })->setObjectName(QStringLiteral("groupLock"));
 }
 
 quint32 MonitorGraphicsView::objectLayerId(const QString &kind, quint32 id, bool *found) const
@@ -11928,10 +12045,16 @@ void MonitorGraphicsView::setItemLayerLocked(const QString &kind, quint32 id, bo
     /* Lock or unlock the layer it is on: everything on that layer with it.
        An unknown object is ignored -- it must not fall through to layer 0
        and lock the whole Default layer. */
-    MonitorProperties *props = m_doc->monitorProperties();
     bool found = false;
     const quint32 lid = objectLayerId(kind, id, &found);
-    if (!found || props->layer(lid).locked == locked)
+    if (found)
+        setLayerLocked(lid, locked);
+}
+
+void MonitorGraphicsView::setLayerLocked(quint32 lid, bool locked)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props->layer(lid).locked == locked)
         return;
     props->setLayerLocked(lid, locked);
     m_doc->setModified();

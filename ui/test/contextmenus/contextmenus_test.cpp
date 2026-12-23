@@ -999,6 +999,260 @@ void ContextMenus_Test::oneGroupMakesANewGroup()
     }
 }
 
+/* "Should be an unlock there.." (2026-12-23): three lights on a locked plot
+   layer, right-clicked, had no Unlock at all; six mounted on a fountain said
+   nothing of what holds them. Each lock that holds what is picked is there by
+   its name, in every tab with a row for it; a mount is said, and leads to its
+   editor; what is not locked offers no Unlock. */
+void ContextMenus_Test::whatHoldsItHasItsUnlockEverywhere()
+{
+    m_doc->setMode(Doc::Design);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const quint32 stage = props->addLayer("Stage");
+    StagePlatform *base = props->addPlatform();
+    base->setName("Fountain 26 base");
+    base->setLayerId(stage);
+    const QList<quint32> front = m_doc->fixtureGroup(m_groupA)->fixtureList();
+    for (quint32 fid : front)
+    {
+        props->setFixturePosition(fid, 0, 0, QVector3D(1000.0f * fid, 4000, 0));
+        props->setFixtureLayer(fid, stage);
+        FixtureRigProps rp = props->fixtureRigProps(fid);
+        rp.deckPlatformId = base->id();
+        props->setFixtureRigProps(fid, rp);
+    }
+    props->createGroup(901, "Band", MonitorProperties::defaultLayerId);
+    const QList<quint32> band { m_fixtures.at(3), m_fixtures.at(4) };
+    for (quint32 fid : band)
+    {
+        props->setFixturePosition(fid, 0, 0, QVector3D(1000.0f * fid, 6000, 0));
+        props->setFixtureGroup(fid, 901);
+    }
+
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    MonitorGraphicsView *plot = mon.plotView();
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+
+    /* The Unlocks of @p menu, top level or in Unlock ▸ */
+    auto unlocks = [](const QMenu *menu) {
+        QStringList out;
+        for (const QAction *a : menu->actions())
+        {
+            if (a->menu() == nullptr && a->text().startsWith("Unlock"))
+                out << a->text();
+            if (nameOf(a) == QLatin1String("ctxUnlock"))
+                for (const QAction *b : a->menu()->actions())
+                    if (b->text().startsWith("Unlock"))
+                        out << b->text();
+        }
+        return out;
+    };
+    auto fire = [](const QMenu *menu, const QString &text) {
+        for (QAction *a : menu->findChildren<QAction *>())
+            if (a->text() == text)
+            {
+                a->trigger();
+                return true;
+            }
+        return false;
+    };
+    auto select = [](QTreeWidget *tree, const QList<QTreeWidgetItem *> &rows) {
+        if (rows.isEmpty() || rows.contains(nullptr))
+            return false;
+        selectOnly(tree, rows.first());
+        for (QTreeWidgetItem *r : rows)
+            r->setSelected(true);
+        return true;
+    };
+    /* Every place that lists @p fids, right-clicked with all of them picked. */
+    auto everywhere = [&](const QList<quint32> &fids, const std::function<void(const QString &, QMenu *)> &look) {
+        {
+            FixtureManager mgr(nullptr, m_doc);
+            mgr.resize(900, 600);
+            mgr.show();
+            QList<QTreeWidgetItem *> rows;
+            for (quint32 fid : fids)
+                rows << findRow(mgr.m_fixtures_tree, [fid](QTreeWidgetItem *it) {
+                    return it->data(0, PROP_ID).isValid() && it->data(0, PROP_ID).toUInt() == fid
+                           && !it->data(0, PROP_GROUP).isValid() && !it->data(0, PROP_HEAD).isValid();
+                });
+            QVERIFY(select(mgr.m_fixtures_tree, rows));
+            const QStringList problems = popupCheck([&]() {
+                mgr.slotContextMenuRequested(mgr.m_fixtures_tree->visualItemRect(rows.first()).center());
+            }, nullptr, nullptr, [&](QMenu *m) { look("Fixtures", m); });
+            QVERIFY2(problems.isEmpty(), qPrintable(problems.join("; ")));
+        }
+        {
+            FixtureGroupSource src(m_doc);
+            src.reload();
+            QList<QTreeWidgetItem *> rows;
+            for (quint32 fid : fids)
+                rows << findRow(&src, [fid](QTreeWidgetItem *it) {
+                    return it->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::FixtureNode
+                           && it->data(0, FixtureGroupSource::IdRole).toUInt() == fid;
+                });
+            QVERIFY(select(&src, rows));
+            QMenu menu;
+            src.fillContextMenu(&menu, rows.first());
+            VERIFY_CANON(&menu);
+            look("Build", &menu);
+        }
+        {
+            panel->reload();
+            QList<QTreeWidgetItem *> rows;
+            for (quint32 fid : fids)
+                rows << findRow(panel->m_tree, [fid](QTreeWidgetItem *it) {
+                    return it->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeItem
+                           && it->data(0, Qt::UserRole + 1).toUInt() == fid
+                           && it->data(0, Qt::UserRole + 2).toString() == "fixture";
+                });
+            QVERIFY(select(panel->m_tree, rows));
+            QMenu menu;
+            panel->buildContextMenu(&menu, rows.first());
+            VERIFY_CANON(&menu);
+            look("Plot Layers", &menu);
+        }
+        MonitorGraphicsView::MenuPlace place;
+        for (quint32 fid : fids)
+            place.selection << qMakePair(QStringLiteral("fixture"), fid);
+        QMenu menu;
+        plot->buildItemMenu(&menu, QStringLiteral("fixture"), fids.first(), place);
+        VERIFY_CANON(&menu);
+        look("the plot", &menu);
+    };
+    /* A group's row: Plot Layers, and the Show Tree's Library. */
+    auto groupRows = [&](bool stageGroup, quint32 id, const std::function<void(const QString &, QMenu *)> &look) {
+        {
+            panel->reload();
+            const int type = stageGroup ? MonitorLayersPanel::NodeGroup : MonitorLayersPanel::NodeFixtureGroup;
+            QTreeWidgetItem *row = findRow(panel->m_tree, [=](QTreeWidgetItem *it) {
+                return it->data(0, Qt::UserRole).toInt() == type && it->data(0, Qt::UserRole + 1).toUInt() == id;
+            });
+            QVERIFY(row != nullptr);
+            selectOnly(panel->m_tree, row);
+            QMenu menu;
+            panel->buildContextMenu(&menu, row);
+            VERIFY_CANON(&menu);
+            look("Plot Layers", &menu);
+        }
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(1200, 800);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTreeWidgetItem *row = findRow(view.library(), [=](QTreeWidgetItem *it) {
+            return it->data(0, ShowTreeView::KindRole).toInt()
+                       == (stageGroup ? ShowTreeView::LibStage : ShowTreeView::LibGroup)
+                   && it->data(0, ShowTreeView::IdRole).toUInt() == id;
+        });
+        QVERIFY(row != nullptr);
+        selectOnly(view.library(), row);
+        QMenu menu;
+        view.fillLibraryMenu(&menu, row);
+        VERIFY_CANON(&menu);
+        look("Show Tree", &menu);
+    };
+    QStringList want;
+    int places = 0;
+    auto same = [&](const QString &where, QMenu *menu) {
+        ++places;
+        QVERIFY2(unlocks(menu) == want, qPrintable(where + ": " + unlocks(menu).join(" | ") + "\n  in: " + texts(menu)));
+    };
+
+    // Nothing locked: no Unlock anywhere, and the mount is said on the plot.
+    everywhere(front, same);
+    everywhere(band, same);
+    groupRows(false, m_groupA, same);
+    groupRows(true, 901, same);
+    QCOMPARE(places, 12);
+    auto mountSaid = [&](const QString &where, QMenu *menu) {
+        QAction *a = menu->findChild<QAction *>("editMount");
+        const bool studio = where == "Plot Layers" || where == "the plot";
+        QVERIFY2((a != nullptr) == studio, qPrintable(where));
+        if (a != nullptr)
+            QCOMPARE(a->text(), QString("Mounted on “Fountain 26 base”: Edit…"));
+    };
+    everywhere(front, mountSaid);
+    groupRows(false, m_groupA, mountSaid);
+
+    // The layer locked: one item, by its name.
+    props->setLayerLocked(stage, true);
+    plot->refreshItemLayerState();
+    want = { "Unlock Plot Layer “Stage”" };
+    everywhere(front, same);
+    groupRows(false, m_groupA, same);
+
+    // What they are on locked as well: both, each by its name.
+    plot->setItemLocked("platform", base->id(), true);
+    want << "Unlock “Fountain 26 base”";
+    everywhere(front, same);
+    groupRows(false, m_groupA, same);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        panel->reload();
+        panel->resize(360, 520);
+        QList<QTreeWidgetItem *> rows;
+        for (quint32 fid : front)
+            rows << findRow(panel->m_tree, [fid](QTreeWidgetItem *it) {
+                return it->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeItem
+                       && it->data(0, Qt::UserRole + 1).toUInt() == fid
+                       && it->data(0, Qt::UserRole + 2).toString() == "fixture";
+            });
+        QVERIFY(select(panel->m_tree, rows));
+        QMenu menu;
+        panel->buildContextMenu(&menu, rows.first());
+        QMenu *own = menu.findChild<QMenu *>("ctxUnlock");
+        QVERIFY(own != nullptr);
+        for (QMenu *m : { &menu, own })
+        {
+            m->ensurePolished();
+            m->resize(m->sizeHint());
+        }
+        const QPoint at = panel->m_tree->mapTo(panel, panel->m_tree->visualItemRect(rows.last()).center()) + QPoint(-20, 8);
+        const QPoint beside = at + QPoint(menu.width() - 4, menu.actionGeometry(own->menuAction()).top());
+        menu.setActiveAction(own->menuAction());
+        own->hide();
+        QPixmap shot(QSize(beside.x() + own->width() + 16, at.y() + menu.height() + 16) * panel->devicePixelRatio());
+        shot.setDevicePixelRatio(panel->devicePixelRatio());
+        shot.fill(panel->palette().color(QPalette::Window));
+        QPainter p(&shot);
+        p.drawPixmap(0, 0, panel->grab());
+        p.drawPixmap(at, menu.grab());
+        p.drawPixmap(beside, own->grab());
+        p.end();
+        QVERIFY(shot.save(shots + "/unlock.png"));
+    }
+
+    // Each one lifts its own lock and nothing else, from a tab without the plot.
+    auto lift = [&](const QString &from, const QString &text) {
+        return [&fire, from, text](const QString &where, QMenu *menu) {
+            if (where == from)
+                QVERIFY2(fire(menu, text), qPrintable(texts(menu)));
+        };
+    };
+    everywhere(front, lift("Fixtures", "Unlock “Fountain 26 base”"));
+    QVERIFY(!base->locked());
+    QVERIFY(props->layer(stage).locked);
+    everywhere(front, lift("the plot", "Unlock Plot Layer “Stage”"));
+    QVERIFY(!props->layer(stage).locked);
+
+    // A locked Stage Group: named on its lights, and alone on its own row.
+    plot->setGroupLocked(901, true);
+    want = { "Unlock Stage Group “Band”", "Unlock 2 Items" };
+    everywhere(band, same);
+    want = { "Unlock Stage Group “Band”" };
+    groupRows(true, 901, same);
+    groupRows(true, 901, lift("Show Tree", "Unlock Stage Group “Band”"));
+    QVERIFY(!plot->groupLocks(901).some());
+
+    // One light's own lock.
+    props->setFixtureLocked(m_fixtures.at(5), true);
+    props->setFixturePosition(m_fixtures.at(5), 0, 0, QVector3D(9000, 6000, 0));
+    want = { "Unlock Position" };
+    everywhere({ m_fixtures.at(5) }, same);
+}
+
 /* "There's no way to select multiple fixtures and groups -> New Group" and
    "should be consistent look/behavior in both Fixtures and Studio tab" (his
    show, 2026-12-13). A group picked beside a fixture from another group

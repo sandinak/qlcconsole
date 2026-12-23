@@ -202,6 +202,9 @@ namespace ContextMenus
         QList<QPair<QString, quint32> > objects;
         /** The Lighting Studio's plot or its layers: Ctrl+G works here */
         bool onPlot = false;
+        /** The place has put the Unlocks (MonitorGraphicsView::addUnlocks())
+         *  beside its own locks: not a second time */
+        bool unlocksShown = false;
         /** Edit Head Layout…: default, the head-layout editor in a dialog */
         std::function<void(quint32)> editLayout;
         /** Fixture Properties…: default, the Plot's Fixture Properties */

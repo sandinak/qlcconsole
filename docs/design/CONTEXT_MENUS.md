@@ -584,6 +584,13 @@ and `SelectionMenu` (Use in Cue ▸).
    - **Cue Layer** is a layer of a cue or look, wherever a plot layer could
      be meant (*Use in Cue ▸ New Cue Layer*). The Show Tree's own menus have
      only those, and say *Layer*.
+10. **What holds it can be let go from its own menu** (his show 2026-12-23:
+    "should be an unlock there.."): `MonitorGraphicsView::addUnlocks()` puts
+    an Unlock, by name, for each lock on what is picked: its plot layer, its
+    Stage Group, what it is mounted on, its own. One is an item, several are
+    in *Unlock ▸*, none adds nothing. It is in the top part, on every tab
+    (`rig()`); the plot adds *Mounted on “Fountain 26”: Edit…*, as a mount is
+    no lock. A *Lock* item never turns into an Unlock.
 
 ### 6.3 A place's own
 

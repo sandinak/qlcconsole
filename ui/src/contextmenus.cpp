@@ -661,6 +661,20 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
         for (quint32 gid : std::as_const(stages))
             pick.objects << plot->objectsInGroup(gid);
 
+    /* ---- 0. What holds them on the plot: its Unlock, on any tab ---- */
+    if (editable && plot != nullptr && !place.unlocksShown)
+    {
+        QList<GroupMenu::Object> held = pick.objects;
+        for (quint32 fid : std::as_const(lights))
+            if (!held.contains(qMakePair(QStringLiteral("fixture"), fid)))
+                held << qMakePair(QStringLiteral("fixture"), fid);
+        QMenu *staging = new QMenu(menu.menu());
+        plot->addUnlocks(staging, held, fixtures.isEmpty() && groups.isEmpty() ? stages : QList<quint32>(),
+                         fixtures.isEmpty());
+        for (QAction *a : staging->actions())
+            menu.add(ContextMenu::Place, a);
+    }
+
     const std::function<void(const QList<quint32> &)> props_ = place.properties;
     auto openProperties = [lights, props_]() {
         if (props_)

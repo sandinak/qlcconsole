@@ -27292,7 +27292,7 @@ void Monitor_Test::doubleClickingAFixtureOpensItWhereverItIs()
                 texts << in->text();
     }
     QVERIFY2(texts.contains("Fixture Properties…")
-             && std::any_of(texts.begin(), texts.end(), [](const QString &t) { return t.startsWith("Edit Platform"); }),
+             && std::any_of(texts.begin(), texts.end(), [](const QString &t) { return t.startsWith(QString::fromUtf8("Mounted on “Platform”: Edit")); }),
              qPrintable(texts.join(" | ")));
 
     props->removePlatform(pl->id());

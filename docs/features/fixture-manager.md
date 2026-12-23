@@ -2062,6 +2062,9 @@ A place leaves out only what makes no sense there:
   the reason. At the bottom are **Return to Inventory…** (**Return 6 to
   Inventory…**) and **Delete Fixture from Show…**. **View ▸** (Expand All,
   Collapse All) is on the roots, not on a fixture or group row.
+- **Where something is locked on the plot**, every tab has its **Unlock** on
+  top, by name (**Unlock Plot Layer “Stage”**), or **Unlock ▸** when several
+  locks hold it.
 - **The Lighting Studio** adds **Mounting & Facing ▸**, the locks, **Move to
   Layer ▸** and **Show in Plot Layers** (or **Show on Map**) on top, and
   **Remove from Plot** (**Remove 6 from Plot**) at the bottom. In a
