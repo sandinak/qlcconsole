@@ -967,7 +967,9 @@ shows it that way.
 ### Who wins
 
 **One rule, up and down the tree: for each fixture and attribute, the most
-specific source wins.** From least to most specific:
+specific source wins.** (Between a cue and everything outside it, such as
+the Simple Desk, a hit or an effect, see [What wins](what-wins.md).) From
+least to most specific:
 
 1. what **tracked in** from earlier cues — a later cue's value over an
    earlier one's;

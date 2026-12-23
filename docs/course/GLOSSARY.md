@@ -215,4 +215,5 @@ brackets.
 | **Finding / accept** | One thing Show Review reports; to accept it is to say it is on purpose, with a note and your name saved in the show. [3.9] |
 | **Backwash** | Light that lands on the cyc by accident: a front light aimed at a singer that carries on past them and splashes the cloth behind. Light on the cyc should be there because you meant it; Show Review names backwash cue by cue, and **I Meant It** says it is on purpose (the mark turns green, **cyc ✓**). [3.9] |
 | **Why is this on?** | Right-click a light (or ⌘I): what sets it now, or, when it is dark, what holds it down. [3.9] |
+| **What wins** | Which of two things asking for one light you see: your own hand, then hits and effects, then the cues, then what was left over. **Help ▸ What Wins** has the chart. [3.9] |
 | **Solo** | On a layer's page: only that layer plays, as a preview. Play puts the whole cue back. [3.9] |

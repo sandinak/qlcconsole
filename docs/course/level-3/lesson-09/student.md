@@ -85,6 +85,23 @@ opens. **Fix ▸** greyed: select a finding first. **Not a Problem…** needs a 
 The lanterns still dark: the Grand Master (**GM** in the footer) or Blackout.
 Ask the light again.
 
+## What wins?
+
+Two things ask for one light, and the higher one wins:
+
+1. **your own hand**: the Simple Desk first, then a parked light;
+2. **an override hit, or an effect**;
+3. **the cues**: the brightest of them wins;
+4. **what was left over** from before.
+
+The **Grand Master**, **Blackout** and **STOP ALL** come after all four. A
+flame, a cannon or a strong laser stays off until its spotter lets it,
+whoever asks.
+
+So a light that won't follow the cue is usually being held higher up. ⌘I
+names the holder on its top line. The whole order is one chart: **Help ▸
+What Wins**.
+
 ## If it's wrong and the house is opening
 
 Undo is ⌘Z, in the order you did things. A show that crashed leaves a
@@ -98,6 +115,7 @@ what you changed.
 2. A finding is on purpose. What do you do with it, and who benefits?
 3. A light is dark and the cue says it should be on. What do you ask, and what is the first thing it tells you?
 4. A cue looks wrong and has six layers. How do you find the one that does it?
+5. A light sits at 20 % and the cue says 50 %. Nothing is broken. Name two things that could be holding it, and how you find out which.
 
 ## At home
 
