@@ -331,6 +331,12 @@ public:
     void setLocked(bool on) { m_locked = on; setCursor(Qt::ArrowCursor); }
     bool locked() const { return m_locked; }
 
+    /** Edit Anyway in this structure's editor (EditHold): its own lock, and
+     *  its layer's and the plot's, no longer hold it or the lights on it in
+     *  this view. A light or a bar locked on its own stays held, and so does
+     *  one on another locked layer. */
+    void setHoldsLifted(bool on) { m_holdsLifted = on; update(); }
+
     /** Look, don't touch: the view still zooms, pans, swings and hovers, but a
      *  press moves, selects or clears nothing. A click on a fixture is only
      *  reported (fixturePicked()). Held while Fixture Properties is open, so
@@ -890,6 +896,9 @@ private:
      *  saved lock state ("if I have a fixture tied to a truss and the truss
      *  is locked .. I can still move it from the studio view"). */
     bool fixtureMovementLocked(quint32 fid) const;
+    /** Whether @p layerId's lock holds what is on it here: not the edited
+     *  structure's own layer's once its holds are lifted. */
+    bool layerHolds(quint32 layerId) const;
     /** Whether a boom's top cannot be dragged to resize it now: this view
      *  locked, or a saved lock on the boom or its stand (its own, its
      *  folder's, its layer's, the plot's). Its handle is not drawn then. */
@@ -1784,6 +1793,7 @@ private:
     QPointF  m_cursorPx;       ///< last pointer position (for the ruler readout)
     bool     m_hasCursor = false;
     bool     m_locked = true;   ///< movement prevented until unlocked
+    bool     m_holdsLifted = false; ///< setHoldsLifted()
     QSet<quint32> m_highlight;  ///< ring-highlighted fixtures (tree selection)
     bool m_writingSelection = false;  ///< setting the programmer selection (Q201)
     class SelectionHintChip *m_selectionHint = nullptr;    ///< Q201's near-miss chip

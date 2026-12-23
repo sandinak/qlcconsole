@@ -105,6 +105,7 @@
 #include "mastertimer.h"
 #include "lanternpixels.h"
 #include "wledfixture.h"
+#include "edithold.h"
 #include "itemlock.h"
 #include "pixelpath.h"
 #include "fountain.h"
@@ -2701,8 +2702,8 @@ void Monitor_Test::layersShowTheirLockHeldByThePlot()
             {
                 QCOMPARE(lock->property("lockHold").toString(),
                          own.value(l.id) ? QString("own") : QString());
-                QVERIFY(lock->icon().isNull());
-                QVERIFY(!lock->text().isEmpty());
+                // A drawn padlock, open or closed: not the emoji pair, which look alike.
+                QVERIFY(!lock->icon().isNull() && lock->text().isEmpty());
                 QVERIFY(!lock->toolTip().contains("plot"));
             }
         }
@@ -20555,6 +20556,414 @@ void Monitor_Test::aUWallIsDrawnRoundItsFrontWithItsTop()
     delete doc;
 }
 
+/* "even if locked .. I can select it .. and the editor should open": a click
+   picks a locked thing and a double-click opens it; only moving is held. */
+void Monitor_Test::aLockedThingIsPickedAndOpens()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *deck = props->addPlatform();         // unlocked, under all of it
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(8.0f); deck->setHeight(0.5f);
+    StagePlatform *step = props->addPlatform();
+    step->setOriginX(2.0f); step->setOriginY(2.0f);
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        view.addFixture(par->id(), QPointF(9000.0, 5000.0));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        props->setLayerLocked(steps, true);
+        view.refreshItemLayerState();
+        QWidget *vp = view.viewport();
+        PlatformItem *stepItem = view.m_platformItems.value(step->id());
+        PlatformItem *deckItem = view.m_platformItems.value(deck->id());
+        MonitorFixtureItem *parItem = view.fixtureItemForId(par->id());
+        const QPoint at = view.mapFromScene(view.realPositionToPixels(3000.0, 2500.0));
+        QSignalSpy opened(&view, &MonitorGraphicsView::platformDoubleClicked);
+
+        // The locked step, not the bigger deck it stands on.
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected());
+        QVERIFY(!deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+
+        // With the plot locked as well, and with nothing unlocked under it.
+        view.setLayoutLocked(true);
+        props->setLayerLocked(deck->layerId(), true);
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(opened.takeFirst().at(0).toUInt(), step->id());
+        // Ctrl adds it to what is selected, and takes it out again.
+        const QPoint onDeck = view.mapFromScene(view.realPositionToPixels(6000.0, 6500.0));
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && deckItem->isSelected());
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::ControlModifier, onDeck);
+        QVERIFY(stepItem->isSelected() && !deckItem->isSelected());
+        view.setLayoutLocked(false);
+        props->setLayerLocked(deck->layerId(), false);
+
+        // A drag on it moves nothing of it, and does not pick it.
+        view.refreshItemLayerState();
+        view.scene()->clearSelection();
+        QTest::mousePress(vp, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(vp, at + QPoint(30, 20));
+        QTest::mouseMove(vp, at + QPoint(60, 40));
+        QTest::mouseRelease(vp, Qt::LeftButton, Qt::NoModifier, at + QPoint(60, 40));
+        QCOMPARE(step->originX(), 2.0f);
+        QCOMPARE(step->originY(), 2.0f);
+        QVERIFY(!stepItem->isSelected());
+
+        // A light locked on its own is picked and opens as well.
+        props->setFixtureLocked(par->id(), true);
+        view.refreshItemLayerState();
+        const QPoint onPar = view.mapFromScene(parItem->iconCentreScene());
+        QSignalSpy light(&view, &MonitorGraphicsView::fixtureDoubleClicked);
+        QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QVERIFY(parItem->isSelected());
+        QTest::mouseDClick(vp, Qt::LeftButton, Qt::NoModifier, onPar);
+        QCOMPARE(light.count(), 1);
+        QCOMPARE(light.takeFirst().at(0).toUInt(), par->id());
+
+        // An unlocked light under a big locked thing still wins.
+        props->setFixtureLocked(par->id(), false);
+        Scenery *cover = props->addScenery();
+        cover->setKind(Scenery::Wall);
+        cover->setOriginX(9.0f); cover->setOriginY(5.0f);
+        cover->setWidth(4.0f); cover->setThickness(3.0f);
+        cover->setLayerId(steps);
+        view.updatePlatforms();
+        view.refreshItemLayerState();
+        QCOMPARE(view.pickAt(parItem->iconCentreScene()), static_cast<QGraphicsItem *>(parItem));
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedEditorSaysSoAndEditsAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *step = props->addPlatform();
+    step->setName("Step 3");
+    step->setWidth(2.0f); step->setDepth(1.0f); step->setHeight(1.0f);
+    step->setLayerId(steps);
+    const quint32 pid = step->id();
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        int asked = 0;
+        bool answer = false;
+        EditHold::setConfirm([&]() { asked++; return answer; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+        const auto curveOf = [](QWidget *dlg) { return dlg->findChild<QDoubleSpinBox *>("platformFrontCurve"); };
+
+        // Nothing holds it: no line at all.
+        bool ok = false;
+        driveDialog([&](QWidget *dlg) {
+            ok = curveOf(dlg)->isEnabled() && dlg->findChild<QLabel *>("featureLockedNote") == nullptr;
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(ok);
+
+        // Its layer's lock: opens, says which layer; "no" to the question keeps it held.
+        props->setLayerLocked(steps, true);
+        QString note;
+        bool held = false, still = false, anywayShown = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+            if (anyway == nullptr || l == nullptr) return false;
+            note = l->text();
+            held = !curveOf(dlg)->isEnabled();
+            anywayShown = anyway->isVisible();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-editor.png");
+            anyway->click();
+            still = !curveOf(dlg)->isEnabled();
+            // At the bottom: just above OK / Cancel.
+            QBoxLayout *box = qobject_cast<QBoxLayout *>(dlg->layout());
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            return box != nullptr && box->indexOf(row) == box->count() - 2;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(held && still && anywayShown);
+        QCOMPARE(asked, 1);
+        QVERIFY2(note.contains(QString::fromUtf8("“Steps” is locked")), qPrintable(note));
+
+        // "Yes": it can be changed, and the lock is as it was.
+        answer = true;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (anyway == nullptr) return false;
+            anyway->click();
+            note = dlg->findChild<QLabel *>("featureLockedNote")->text();
+            held = !curveOf(dlg)->isEnabled() || anyway->isVisible();
+            curveOf(dlg)->setValue(0.5);
+            return true;
+        });
+        mon.slotEditPlatform(pid);
+        QVERIFY(!held);
+        QVERIFY2(note.contains("still locked"), qPrintable(note));
+        QVERIFY(qAbs(props->platform(pid)->frontCurve() - 0.5f) < 0.01f);
+        QVERIFY(props->layer(steps).locked);
+
+        // The next time it is held again. Its own lock, and the plot's, the same.
+        const auto heldNow = [&]() {
+            bool h = false;
+            driveDialog([&](QWidget *dlg) {
+                QLabel *l = dlg->findChild<QLabel *>("featureLockedNote");
+                note = l != nullptr ? l->text() : QString();
+                h = !curveOf(dlg)->isEnabled() && l != nullptr;
+                return true;
+            }, false);
+            mon.slotEditPlatform(pid);
+            return h;
+        };
+        QVERIFY(heldNow());
+        props->setLayerLocked(steps, false);
+        props->platform(pid)->setLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("Locked on its own"), qPrintable(note));
+        props->platform(pid)->setLocked(false);
+        props->setLayoutLocked(true);
+        QVERIFY(heldNow());
+        QVERIFY2(note.contains("whole plot is locked"), qPrintable(note));
+
+        // Operate: it opens to look at, and Edit Anyway is greyed.
+        doc->setMode(Doc::Operate);
+        bool greyed = false;
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            greyed = anyway != nullptr && !anyway->isEnabled() && !curveOf(dlg)->isEnabled();
+            return true;
+        }, false);
+        mon.slotEditPlatform(pid);
+        QVERIFY(greyed);
+        doc->setMode(Doc::Design);
+        props->setLayoutLocked(false);
+    }
+    delete doc;
+}
+
+void Monitor_Test::aLockedLightAndStageLineEditAnyway()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    Fixture *par = new Fixture(doc);
+    par->setName("Par");
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        EditHold::setConfirm([]() { return true; });
+        auto quiet = qScopeGuard([]() { EditHold::setConfirm({}); });
+
+        props->setFixtureLocked(par->id(), true);
+        gv->refreshItemLayerState();
+        bool held = false, freed = false, name = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *x = dlg->findChild<QDoubleSpinBox *>("fixtureX");
+            QPushButton *anyway = dlg->findChild<QPushButton *>("editAnywayButton");
+            if (x == nullptr || anyway == nullptr) return false;
+            held = !x->isEnabled();
+            if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+                dlg->grab().save(shots + "/locked-light.png");
+            name = dlg->findChild<QLineEdit *>("fixtureNameEdit")->isEnabled();     // not its place
+            // Nor how it points: focusing a locked light needs no unlocking.
+            for (const char *free : { "fixtureOrientation", "fixtureAngle", "fixtureTilt", "fixtureAim",
+                                      "fixtureAimDown", "fixtureFacingPreview" })
+            {
+                QWidget *w = dlg->findChild<QWidget *>(free);
+                name = name && w != nullptr && w->isEnabledTo(dlg);
+            }
+            anyway->click();
+            freed = x->isEnabled();
+            return true;
+        });
+        mon.editFixtureProperties(par->id());
+        QVERIFY(held && freed && name);
+        QVERIFY(props->fixtureLocked(par->id()));
+
+        // A stage line: ticking Locked in its own dialog holds it, clearing it frees it.
+        props->setCurtainLineY(4.0f);
+        bool on = false, off = false, start = false;
+        driveDialog([&](QWidget *dlg) {
+            QDoubleSpinBox *y = dlg->findChild<QDoubleSpinBox *>("curtainLineY");
+            QCheckBox *lock = dlg->findChild<QCheckBox *>("stagePieceLocked");
+            QWidget *row = dlg->findChild<QWidget *>("editHoldRow");
+            if (y == nullptr || lock == nullptr || row == nullptr) return false;
+            start = y->isEnabled() && !row->isVisible();
+            lock->setChecked(true);
+            on = !y->isEnabled() && row->isVisible();
+            lock->setChecked(false);
+            off = y->isEnabled() && !row->isVisible();
+            return true;
+        });
+        mon.editStagePiece(MonitorProperties::CurtainPiece);
+        QVERIFY(start);
+        QVERIFY(on);
+        QVERIFY(off);
+    }
+    delete doc;
+}
+
+/* "if I lock FOuntains .. they all lock .. if I unlock fountains .. the base
+   wall and inter wall don't unlock": the layer's button frees what is locked
+   on its own on it, and one Undo locks it all again. */
+void Monitor_Test::unlockingALayerUnlocksEverythingOnIt()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 fountains = props->addLayer("Fountains");
+    const quint32 other = props->addLayer("Other");
+    QList<quint32> parts;
+    for (int i = 0; i < 3; ++i)
+    {
+        StagePlatform *p = props->addPlatform();
+        p->setLayerId(fountains);
+        p->setLocked(true);
+        parts << p->id();
+    }
+    StagePlatform *elsewhere = props->addPlatform();
+    elsewhere->setLayerId(other);
+    elsewhere->setLocked(true);
+    Fixture *par = new Fixture(doc);
+    par->setChannels(1);
+    QVERIFY(doc->addFixture(par));
+    {
+        QWidget parent;
+        parent.resize(1500, 800);
+        parent.show();
+        Monitor mon(&parent, doc);
+        mon.showGraphicsView();
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        if (gv->fixtureItemForId(par->id()) == nullptr)
+            gv->addFixture(par->id(), QPointF(3000.0, 3000.0));
+        props->setFixturePosition(par->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(par->id(), fountains);
+        props->setFixtureLocked(par->id(), true);
+        MonitorLayersPanel *panel = mon.m_layersPanel;
+        panel->reload();
+
+        const QImage open = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(props->layer(fountains).locked);
+        const QImage closed = layerLockButton(panel, fountains)->icon().pixmap(16, 16).toImage();
+        QVERIFY(open != closed);
+        if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+        {
+            mon.resize(1500, 800);
+            mon.show();
+            panel->show();
+            QTest::qWait(100);
+            panel->grab().save(shots + "/layer-padlocks.png");
+        }
+
+        const int steps = gv->m_moveUndo.size();
+        layerLockButton(panel, fountains)->click();
+        QVERIFY(!props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(!props->platform(id)->locked());
+        QVERIFY(!props->fixtureLocked(par->id()));
+        QVERIFY(props->platform(elsewhere->id())->locked());        // another layer's
+        QVERIFY2(mon.m_noticeLabel->text().contains("4 "), qPrintable(mon.m_noticeLabel->text()));
+        QCOMPARE(int(gv->m_moveUndo.size()), steps + 1);
+
+        gv->undoLastMove();
+        QVERIFY(props->layer(fountains).locked);
+        for (quint32 id : parts)
+            QVERIFY(props->platform(id)->locked());
+        QVERIFY(props->fixtureLocked(par->id()));
+    }
+    delete doc;
+}
+
+/* A click picks a locked thing now, so the tools that act on the selection
+   must leave it where it is: Turn and Align. */
+void Monitor_Test::turnAndAlignLeaveWhatIsLocked()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+    StagePlatform *held = props->addPlatform();
+    held->setOriginX(1.0f); held->setOriginY(1.0f);
+    held->setLocked(true);
+    StagePlatform *open = props->addPlatform();
+    open->setOriginX(6.0f); open->setOriginY(1.0f);
+    QList<Fixture *> pars;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *par = new Fixture(doc);
+        par->setChannels(1);
+        par->setAddress(i);
+        QVERIFY(doc->addFixture(par));
+        pars << par;
+    }
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(1200, 800);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        for (int i = 0; i < 3; ++i)
+        {
+            const QPointF at(2000.0 + 2000.0 * i, 4000.0 + 500.0 * i);
+            view.addFixture(pars[i]->id(), at);
+            props->setFixturePosition(pars[i]->id(), 0, 0, QVector3D(float(at.x()), float(at.y()), 0.0f));
+        }
+        view.m_platformItems.value(held->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 0);
+        QCOMPARE(held->rotation(), 0.0f);
+        view.m_platformItems.value(open->id())->setSelected(true);
+        QCOMPARE(view.rotateSelectedItems(15.0), 1);
+        QCOMPARE(held->rotation(), 0.0f);
+        QCOMPARE(held->originX(), 1.0f);
+        QCOMPARE(open->rotation(), 15.0f);
+
+        view.scene()->clearSelection();
+        view.setItemLocked("fixture", pars[1]->id(), true);
+        const QVector3D was = props->fixturePosition(pars[1]->id(), 0, 0);
+        for (Fixture *par : pars)
+            view.fixtureItemForId(par->id())->setSelected(true);
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
+        QCOMPARE(view.alignSelectedFixtures(4), 2);
+        QCOMPARE(props->fixturePosition(pars[1]->id(), 0, 0), was);
+        QCOMPARE(props->fixturePosition(pars[0]->id(), 0, 0).y(), props->fixturePosition(pars[2]->id(), 0, 0).y());
+        QCOMPARE(said.count(), 1);
+    }
+    delete doc;
+}
+
 void Monitor_Test::aRoundedStageFrontIsDrawnAndLitRoundItsCurve()
 {
     Doc *doc = new Doc(this);
@@ -22760,10 +23169,14 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         QVERIFY(!props->layer(MonitorProperties::defaultLayerId).locked);
         view.setItemLocked("truss", 999, true);
 
-        // Unlocking the layer leaves the stand held by its own lock.
+        // Unlocking the layer unlocks the stand on it too, locked on its own.
+        QSignalSpy said(&view, &MonitorGraphicsView::notice);
         view.setItemLayerLocked("truss", t->id(), false);
         QVERIFY(!props->layer(rig).locked);
-        QVERIFY(view.itemLocked("stand", stand->id()));
+        QVERIFY(!view.itemLocked("stand", stand->id()));
+        QCOMPARE(said.count(), 1);
+        QVERIFY2(said.first().first().toString().contains(QString::fromUtf8("“Rig” and 1 ")),
+                 qPrintable(said.first().first().toString()));
         QVERIFY(!view.itemLocked("truss", t->id()));
         QVERIFY(!fi->isGhosted());
         QVERIFY(fi->flags() & QGraphicsItem::ItemIsMovable);
@@ -34705,11 +35118,11 @@ void Monitor_Test::theLayersTreeSelectsEveryRowOnThePlot()
     QCoreApplication::processEvents();
     QCOMPARE(parItem(1)->pos(), posBefore);
     QCOMPARE(mon->m_noticeLabel->text(), QString::fromUtf8("Layer locked — unlock it in Layers to move"));
-    // A plain click on it reaches what is under it, not it.
+    // A plain click picks it all the same: a lock is for moving.
     gv->scene()->clearSelection();
     QTest::mouseClick(vp, Qt::LeftButton, Qt::NoModifier, from);
     QCoreApplication::processEvents();
-    QVERIFY2(!parItem(1)->isSelected(), "a click on the plot selected a layer-locked fixture");
+    QVERIFY2(parItem(1)->isSelected(), "a click on the plot did not select a layer-locked fixture");
     // A rubber band across all three passes them by.
     gv->scene()->clearSelection();
     const QPoint bandFrom = gv->mapFromScene(gv->realPositionToPixels(1500.0, 1500.0));

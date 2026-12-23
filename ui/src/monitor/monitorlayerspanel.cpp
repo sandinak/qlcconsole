@@ -34,6 +34,7 @@
 #include <QDropEvent>
 #include <QScrollBar>
 #include <QScopedValueRollback>
+#include <QPainterPath>
 #include <QSet>
 #include <QMessageBox>
 #include <QPainter>
@@ -164,7 +165,6 @@ void LayersTreeWidget::changeEvent(QEvent *e)
 static const char *kEyeShown  = "\xF0\x9F\x91\x81";   // 👁
 static const char *kEyeHidden = "\xE2\x80\x94";       // — (em dash)
 static const char *kLockOn    = "\xF0\x9F\x94\x92";   // 🔒
-static const char *kLockOff   = "\xF0\x9F\x94\x93";   // 🔓
 
 // Tree-item data roles.
 static const int NodeTypeRole = Qt::UserRole;       // MonitorLayersPanel::NodeType
@@ -183,6 +183,46 @@ static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: wha
    exactly what was there. */
 const char kLockBadge[] = "  \xF0\x9F\x94\x92";         // 🔒
 static const char *kHeldBadge = "  \xE2\x86\x91\xF0\x9F\x94\x92";   // ↑🔒
+
+/** A lock switch's own face: a white padlock, shackle closed, or swung out
+ *  beside the body when open. The two emoji padlocks read the same at
+ *  this size ("can we show an unlocked icon when unlocked"). */
+static QIcon padlockIcon(bool locked)
+{
+    QIcon icon;
+    for (const qreal dpr : { 1.0, 2.0 })
+    {
+        QPixmap pm(QSize(16, 16) * dpr);
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QColor ink(255, 255, 255, locked ? 255 : 210);
+        // The shackle: over the body, or beside it with one foot still in it.
+        const qreal x = locked ? 5.0 : 9.0;
+        QPainterPath arch;
+        arch.moveTo(x, 8.0);
+        arch.lineTo(x, 4.5);
+        arch.arcTo(QRectF(x, 1.5, 6.0, 6.0), 180.0, -180.0);
+        arch.lineTo(x + 6.0, locked ? 8.0 : 6.0);
+        p.setPen(QPen(ink, 1.8, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(arch);
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawRoundedRect(QRectF(locked ? 3.0 : 1.0, 7.5, 10.0, 7.5), 1.5, 1.5);
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
+}
+
+/** Give lock switch @p b that face. */
+static void setPadlock(QToolButton *b, bool locked)
+{
+    b->setText(QString());
+    b->setIcon(padlockIcon(locked));
+    b->setIconSize(QSize(16, 16));
+}
 
 /** The layer switch's face while the plot holds it: the padlock faded, an
  *  up-arrow on a blue disc in the corner. */
@@ -1135,7 +1175,8 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     lock->setChecked(locked);
     lock->setEnabled(m_editable);
     lock->setToolTip(locked ? tr("Locked — click to unlock") : tr("Unlocked — click to lock"));
-    style(lock, locked, QString::fromUtf8(locked ? kLockOn : kLockOff), "rgb(168,120,30)", "rgb(64,64,68)");
+    style(lock, locked, QString(), "rgb(168,120,30)", "rgb(64,64,68)");
+    setPadlock(lock, locked);
     lock->setProperty("lockHold", locked ? QStringLiteral("own") : QString());
     lock->setProperty("ownLocked", locked);
     {
@@ -1811,12 +1852,12 @@ void MonitorLayersPanel::reload()
         lock->setObjectName(QStringLiteral("layerLock"));
         lock->setCheckable(true);
         lock->setChecked(lyr.locked);
-        lock->setToolTip(lyr.locked ? tr("Locked — click to unlock")
+        lock->setToolTip(lyr.locked ? tr("Locked — click to unlock everything on it")
                                     : tr("Unlocked — click to lock"));
         lock->setEnabled(m_editable);
         lock->setFixedSize(20, 20);
-        styleToggle(lock, lyr.locked, lyr.locked ? kLockOn : kLockOff,
-                    "rgb(168,120,30)", "rgb(64,64,68)");
+        styleToggle(lock, lyr.locked, QString(), "rgb(168,120,30)", "rgb(64,64,68)");
+        setPadlock(lock, lyr.locked);
         lock->setProperty("lockHold", lyr.locked ? QStringLiteral("own") : QString());
         lock->setProperty("ownLocked", lyr.locked);
         /* The plot's lock over this one: held from above, its own switch
@@ -3205,9 +3246,17 @@ void MonitorLayersPanel::toggleVisible(quint32 layerId, bool visible)
 
 void MonitorLayersPanel::toggleLocked(quint32 layerId, bool locked)
 {
-    m_props->setLayerLocked(layerId, locked);
-    m_doc->setModified();
     if (m_view)
-        m_view->refreshItemLayerState();
+    {
+        m_view->setLayerLocked(layerId, locked);
+    }
+    else
+    {
+        if (locked)
+            m_props->setLayerLocked(layerId, true);
+        else
+            m_props->unlockLayer(layerId);
+        m_doc->setModified();
+    }
     reload();
 }

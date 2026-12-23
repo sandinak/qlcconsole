@@ -783,6 +783,9 @@ public:
     void setLayerName(quint32 id, const QString &name);
     void setLayerVisible(quint32 id, bool visible);
     void setLayerLocked(quint32 id, bool locked);
+    /** Unlock the layer and everything on it that is locked on its own; how
+     *  many things that freed (a fountain, or anything built as one, is one). */
+    int unlockLayer(quint32 id);
     void setLayerLabels(quint32 id, bool labels);
     void setLayerOrder(quint32 id, int order);
 

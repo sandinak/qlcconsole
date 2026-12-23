@@ -725,6 +725,11 @@ void FixtureFields::movePlaceRows(QFormLayout *to)
     }
 }
 
+QList<QWidget *> FixtureFields::placeFields() const
+{
+    return { m_towerPos, m_face, m_placement };
+}
+
 void FixtureFields::setPowerCompact()
 {
     if (m_powerStatus != nullptr || m_powerRow == nullptr || m_powerBtns == nullptr)

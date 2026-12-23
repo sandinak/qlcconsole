@@ -581,6 +581,11 @@ private slots:
     void anOpenMainDrapeShowsTheCycBehindIt();
     void aUWallIsDrawnRoundItsFrontWithItsTop();
     void aRoundedStageFrontIsDrawnAndLitRoundItsCurve();
+    void aLockedThingIsPickedAndOpens();
+    void aLockedEditorSaysSoAndEditsAnyway();
+    void aLockedLightAndStageLineEditAnyway();
+    void unlockingALayerUnlocksEverythingOnIt();
+    void turnAndAlignLeaveWhatIsLocked();
     void aBeamPastTheEndOfTheCycStillWashesIt();
     void rotatingASelectionTurnsItAboutItsMiddle();
     void aTurnedDeckIsDrawnAndLitWhereItIs();

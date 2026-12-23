@@ -918,6 +918,11 @@ public:
     /** Lock or unlock everything in a Stage Group, power and network too
      *  (MonitorProperties::setGroupLocked()), and count what is locked. */
     void setGroupLocked(quint32 gid, bool locked);
+    /** What of the selection a lock holds still: its own, its layer's or the
+     *  plot's. */
+    QSet<QGraphicsItem *> selectedHeldItems() const;
+    /** @p items less the ones a lock holds still, saying so. */
+    QList<QPair<quint32, MonitorFixtureItem *> > withoutHeld(const QList<QPair<quint32, MonitorFixtureItem *> > &items);
     MonitorProperties::GroupLocks groupLocks(quint32 gid) const;
     /** The feature a light is mounted on (for a hanger, what it hangs off);
      *  false for a free light. */
@@ -949,6 +954,9 @@ public:
     void addGroupLockAction(QMenu *menu, quint32 gid);
     /** Lock or unlock the object itself; its layer is left as it is. */
     void setItemLocked(const QString &kind, quint32 id, bool locked);
+    /** Lock or unlock a layer, as one undo step. Unlocking frees everything on
+     *  it, a thing locked on its own included, and says so (notice()). */
+    void setLayerLocked(quint32 layerId, bool locked);
     /** Lock or unlock the layer the object is on -- everything on it. */
     void setItemLayerLocked(const QString &kind, quint32 id, bool locked);
 
@@ -1763,6 +1771,12 @@ private:
     /** The press was on an object on a locked layer: the status line names
      *  the layer lock, not the object's own. */
     bool m_pressOnLockedLayer = false;
+    /** The locked light whose facing is being turned: it takes the mouse until
+     *  the release, and otherwise none. */
+    quint32 m_lockedTurning = UINT_MAX;
+    /** The press was on a locked thing (pickAt()): the release picks it,
+     *  unless it dragged -- a drag there rubber-bands, or moves what is under. */
+    bool m_pressPicksLocked = false;
     static std::function<bool(const QString &)> s_mountMoveAsker;
     QString m_pressMountedOn;           ///< a mounted light was pressed: its feature
     /** Whether a drag on @p item may move it: its own movable rule. */
@@ -2194,6 +2208,17 @@ private:
     /** Topmost item at a scene point, skipping ghosted (locked, faint) fixtures
      *  so a double-click pick reaches the structure beneath one. */
     QGraphicsItem *topPickableAt(const QPointF &scenePos) const;
+
+    /** What a click, a double-click or a right-click at a scene point means:
+     *  topPickableAt()'s, or the locked thing drawn over it -- a lock keeps a
+     *  thing from moving, not from being picked. Something unlocked under a
+     *  locked thing still wins when it is the smaller of the two (a light
+     *  under a locked truss, not the deck under a locked step), and a
+     *  no-light zone or a house area on bare plot wins over a locked one. */
+    QGraphicsItem *pickAt(const QPointF &scenePos) const;
+    /** @p top (a top-level item) takes no click of its own: its layer is
+     *  locked, or it is a light with its own lock. */
+    static bool heldFromClicks(const QGraphicsItem *top);
 
     /** Origin offset (in current grid units) for the horizontal / vertical
      *  ruler axes, given the current POV. */

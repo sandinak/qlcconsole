@@ -204,9 +204,13 @@ public:
     /** Enable/disable the possibility to move this item.
      *  When disabled the item stays selectable (lock mode) */
     /** Whether a drag moves it, and -- on its own, since a light mounted on a
-     *  feature turns but does not move -- whether the rig may be edited. */
-    void setMovable(bool movable, bool editable);
-    void setMovable(bool movable) { setMovable(movable, movable); }
+     *  feature turns but does not move -- whether the rig may be edited.
+     *  @p aimable: whether its facing can be turned. A lock holds where a
+     *  light hangs, never how it points, so a locked one still is. */
+    void setMovable(bool movable, bool editable, bool aimable);
+    void setMovable(bool movable) { setMovable(movable, movable, movable); }
+    /** Whether its facing can be turned here (a mover, and aimable). */
+    bool facingTurnable() const { return m_hasPan && m_aimable; }
 
     /** Mark this fixture as bound to a truss (shows cyan border). */
     void setBoundToTruss(bool b) { m_boundToTruss = b; update(); }
@@ -381,7 +385,7 @@ public:
      *  has it. */
     QPointF facingTip() const;
     /** Whether the facing arrow's head is a handle now (a mover, selected,
-     *  the rig unlocked and the fixture not locked). */
+     *  that can be aimed: locked or not). */
     bool facingHandleShown() const;
     /** Whether @p itemPos (item coordinates) is on that handle: round the
      *  arrow's head, never on the body itself. */
@@ -612,10 +616,12 @@ private:
     /** Over the arrow's head: its own cursor. */
     bool m_overHandle    = false;
 
-    /** True when the layout is unlocked (rig-setup mode): the facing arrow is
-     *  shown and Alt-drag rotation / facing menu are enabled. Mirrors the
-     *  ItemIsMovable flag set by MonitorGraphicsView::setLayoutLocked(). */
+    /** True when the layout is unlocked (rig-setup mode): every mover's facing
+     *  arrow is shown. Mirrors the ItemIsMovable flag set by
+     *  MonitorGraphicsView::setLayoutLocked(). */
     bool m_editable      = true;
+    /** Alt-drag, the arrow's handle and the Facing menu turn it. */
+    bool m_aimable       = true;
 
     /** Set once the pointer actually moves during a press, so a plain click
      *  (select / double-click) does not emit a spurious drop that re-snaps the

@@ -1237,7 +1237,7 @@ QPointF MonitorFixtureItem::facingTip() const
 
 bool MonitorFixtureItem::facingHandleShown() const
 {
-    return m_hasPan && m_editable && isSelected();
+    return facingTurnable() && isSelected();
 }
 
 bool MonitorFixtureItem::onFacingHandle(const QPointF &itemPos) const
@@ -1843,15 +1843,15 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
         painter->restore();
     }
 
-    // Facing arrow: an editing affordance shown only while the layout is
-    // unlocked (rig-setup mode). It points the way a moving head's pan-zero
+    // Facing arrow: an editing affordance, shown on every mover while the
+    // layout is unlocked and on a locked one while it is selected. It points the way a moving head's pan-zero
     // faces relative to the stage (downstage = screen-down). Direction =
     // facingDir(f) = (-sin f, cos f) so f=0 -> downstage, 90 -> stage right
     // (the plot's left), 180 -> upstage, 270 -> stage left, the aim solver's
     // azimuth convention. Selected, its head is a handle that turns it.
     // Counter-rotated by -rotation() (pivot = item centre) so the VISUAL icon
     // rotation never moves the GREEN aim arrow.
-    if (m_hasPan && m_editable)
+    if (m_hasPan && (m_editable || facingHandleShown()))
     {
         const QPointF c(m_width / 2.0, m_height / 2.0);
         painter->save();
@@ -1940,14 +1940,15 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
     }
 }
 
-void MonitorFixtureItem::setMovable(bool movable, bool editable)
+void MonitorFixtureItem::setMovable(bool movable, bool editable, bool aimable)
 {
     setFlag(QGraphicsItem::ItemIsMovable, movable);
     setCursor(movable ? smallOpenHandCursor() : Qt::ArrowCursor);
-    // Locking the layout (editable=false) also hides the facing arrow and
-    // disables rig editing — the rig is frozen for the show.
+    // Locking the layout (editable=false) also hides the facing arrows of
+    // what isn't selected, and disables rig editing.
     m_editable = editable;
-    if (!m_editable)
+    m_aimable = aimable;
+    if (!m_aimable)
         m_rotating = false;
     update();
 }
@@ -1991,12 +1992,12 @@ void MonitorFixtureItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
     // Alt-drag on a moving head rotates its facing (panZeroDir) instead of
     // moving the item. Swallow the press so the base class doesn't start a move.
-    // Disabled when the layout is locked (rig frozen).
+    // A lock leaves it alone: it holds where the light hangs, not its focus.
     m_dragMoved = false;   // a drag only counts once the pointer actually moves
     /* Or on the arrow's head, selected, with no modifier needed: the head is
-       a handle. Locked (the plot, its layer or itself), it is not. */
+       a handle. */
     const bool onHandle = event->button() == Qt::LeftButton && onFacingHandle(event->pos());
-    if (onHandle || (m_hasPan && m_editable && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
+    if (onHandle || (facingTurnable() && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
     {
         prepareGeometryChange();          // room for the readout
         m_rotating = true;
@@ -2102,10 +2103,9 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     FixtureRigProps rp = props->fixtureRigProps(m_fid);
 
     QMenu menu;
-    // Facing (pan-zero direction) quick-set for moving heads — rig editing, so
-    // only offered while unlocked.
+    // Facing (pan-zero direction) quick-set for moving heads, locked or not.
     QAction *faceDS = NULL, *faceSR = NULL, *faceUS = NULL, *faceSL = NULL;
-    if (m_hasPan && m_editable)
+    if (facingTurnable())
     {
         QMenu *fm = menu.addMenu(tr("Facing (Pan Zero)"));
         faceDS = fm->addAction(tr("Downstage (0°)"));

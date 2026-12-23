@@ -194,6 +194,7 @@
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
+#include "edithold.h"
 #include "itemlock.h"
 #include "rigowner.h"
 #include "shrinkablebar.h"
@@ -423,6 +424,7 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
         if (m_graphicsView != NULL)
         {
             m_graphicsView->updateTargets();
+            m_graphicsView->refreshItemLayerState();  // a locked light is aimed in Design only
             m_graphicsView->refreshShapeHandles();    // stretched and turned in Design only
         }
     });
@@ -3704,6 +3706,21 @@ void Monitor::editStagePiece(int piece)
     StagePieceDialog dlg(m_props, piece, this);
     m_stagePieceDialog = &dlg;
     connect(&dlg, &StagePieceDialog::changed, this, &Monitor::stageMarksChanged);
+    // Its own Locked box is in the dialog: ticked or cleared, the hold follows.
+    if (QDialogButtonBox *bb = dlg.findChild<QDialogButtonBox *>(); bb != nullptr && !dlg.placeFields().isEmpty())
+    {
+        auto why = [this, piece]() {
+            EditHold::Reason r;
+            quint32 lid = 0;
+            r.flags = editHolds(QStringLiteral("stage"), quint32(piece), &lid);
+            r.name = MonitorProperties::stagePieceName(MonitorProperties::StagePiece(piece));
+            r.layer = m_props->layer(lid).name;
+            r.override = m_doc->mode() != Doc::Operate;
+            return r;
+        };
+        EditHold *hold = new EditHold(&dlg, bb, why(), dlg.placeFields());
+        connect(&dlg, &StagePieceDialog::changed, hold, [hold, why]() { hold->setReason(why()); });
+    }
     const int result = dlg.exec();
     m_stagePieceDialog = NULL;
     if (result != QDialog::Accepted)
@@ -7508,7 +7525,9 @@ void Monitor::slotAddBarToTruss(quint32 parentId, float offset)
     m_graphicsView->updateTrusses();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+    m_addingItem = qMakePair(QStringLiteral("truss"), barId);
     slotEditTruss(barId);   // open the editor so the run/drop can be tweaked
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddBarToPipe(quint32 parentPipeId)
@@ -7536,7 +7555,9 @@ void Monitor::slotAddBarToPipe(quint32 parentPipeId)
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("pipe"), bar->id());
     slotEditPipe(bar->id());   // let the user set run length / offset up the boom
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotPlatformRemoveRequested(quint32 pid)
@@ -7624,7 +7645,9 @@ void Monitor::studioAddHanger(int kind, quint32 id, StructureStudioView *view, f
     m_graphicsView->updateHangers();
     m_doc->setModified();
     if (m_layersPanel) m_layersPanel->reload();
+    m_addingItem = qMakePair(QStringLiteral("hanger"), h->id());
     slotEditHanger(h->id());
+    m_addingItem = QPair<QString, quint32>();
     if (view != nullptr)
         view->reload();
 }
@@ -7791,6 +7814,8 @@ void Monitor::slotEditHanger(quint32 hid)
                    : tr("Added this hanger to %n more tower(s).", "", n));
     });
 
+    holdWhileLocked(&dlg, bb, QStringLiteral("hanger"), hid, h->name(),
+                    { alongSpin, dirCb, armSpin, dropSpin, hangCb });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -7889,7 +7914,9 @@ void Monitor::slotAddImage()
     m_doc->setModified();
 
     // Open the editor so the user can set plane / size straight away.
+    m_addingItem = qMakePair(QStringLiteral("image"), id);
     slotEditImage(id);
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddNumberLine()
@@ -7905,7 +7932,10 @@ void Monitor::slotAddNumberLine()
     line.layerId = layer;
     m_props->setImage(line);
     m_graphicsView->updateImages();
-    if (!editNumberLine(id))
+    m_addingItem = qMakePair(QStringLiteral("image"), id);
+    const bool kept = editNumberLine(id);
+    m_addingItem = QPair<QString, quint32>();
+    if (!kept)
     {
         edit.cancel();                  // refused: the line it added goes with it
         m_graphicsView->updateImages();
@@ -8002,6 +8032,8 @@ bool Monitor::editNumberLine(quint32 id)
     for (QDoubleSpinBox *s : { length, every, deep, across, down, turn })
         connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, apply);
 
+    holdWhileLocked(&dlg, bb, QStringLiteral("image"), id, was.name,
+                    { layerCb, length, every, deep, across, down, turn });
     if (dlg.exec() != QDialog::Accepted)
     {
         m_props->setImage(was);
@@ -8281,6 +8313,8 @@ void Monitor::slotEditImage(quint32 id)
     for (QDoubleSpinBox *sp : { wSpin, hSpin, xSpin, ySpin, zSpin, rotSpin })
         connect(sp, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double) { applyImage(); });
 
+    holdWhileLocked(&dlg, bb, QStringLiteral("image"), id, img.name,
+                    { planeCb, wSpin, hSpin, xSpin, ySpin, zSpin, rotSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -8864,7 +8898,11 @@ quint32 Monitor::addTarget(bool line, bool edit)
     // Open the edit dialog; if confirmed, auto-create a linked PanTilt palette.
     quint32 tid = t->id();
     if (edit)
+    {
+        m_addingItem = qMakePair(QStringLiteral("target"), tid);
         slotEditTarget(tid);
+        m_addingItem = QPair<QString, quint32>();
+    }
 
     // slotEditTarget returns after the dialog. Re-fetch in case cancelled/renamed.
     StageTarget *updated = m_props->stageTarget(tid);
@@ -9350,6 +9388,8 @@ void Monitor::slotEditTarget(quint32 tid)
     connect(ovrChk, &QCheckBox::toggled, &dlg, [&](bool) { apply(); });
     connect(colorBtn, &ColourSwatchButton::colourChanged, &dlg, [&](const QColor &) { apply(); });
 
+    holdWhileLocked(&dlg, bb, QStringLiteral("target"), tid, t->name(),
+                    { xSpin, ySpin, zSpin, kindCombo, boundCombo, wSpin, dSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -9454,7 +9494,9 @@ void Monitor::slotAddPipe()
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("pipe"), b->id());
     slotEditPipe(b->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddStand()
@@ -9474,29 +9516,110 @@ void Monitor::slotAddStand()
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+    m_addingItem = qMakePair(QStringLiteral("stand"), s->id());
     slotEditStand(s->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
-/* A locked feature opens in its editor, and its lights move there; its own
-   place, turn and size stay as they are until it is unlocked. Called last,
-   after everything else that greys these fields. */
-static void holdWhileLocked(QFormLayout *form, bool locked, const QList<QWidget *> &fields)
+int Monitor::editHolds(const QString &kind, quint32 id, quint32 *layerId) const
 {
-    if (!locked)
-        return;
-    const QString why = Monitor::tr("Locked: unlock it on the plot to change its position, turn or size. "
-                                    "Lights on it can still be moved here.");
-    for (QWidget *w : fields)
+    if (m_addingItem == qMakePair(kind, id))
+        return ItemLock::NotHeld;
+    quint32 lid = 0;
+    if (kind == QLatin1String("fixture"))       lid = m_props->fixtureLayer(id);
+    else if (kind == QLatin1String("truss"))    { if (const Truss *t = m_props->truss(id)) lid = t->layerId(); }
+    else if (kind == QLatin1String("platform")) { if (const StagePlatform *p = m_props->platform(id)) lid = p->layerId(); }
+    else if (kind == QLatin1String("pipe"))     { if (const Pipe *p = m_props->pipe(id)) lid = p->layerId(); }
+    else if (kind == QLatin1String("stand"))    { if (const Stand *s = m_props->stand(id)) lid = s->layerId(); }
+    else if (kind == QLatin1String("tower"))    { if (const Tower *t = m_props->tower(id)) lid = t->layerId(); }
+    else if (kind == QLatin1String("scenery"))  { if (const Scenery *s = m_props->scenery(id)) lid = s->layerId(); }
+    else if (kind == QLatin1String("target"))   { if (const StageTarget *t = m_props->stageTarget(id)) lid = t->layerId(); }
+    else if (kind == QLatin1String("image"))    lid = m_props->image(id).layerId;
+    else if (kind == QLatin1String("hanger"))
     {
-        if (w == nullptr)
-            continue;
-        w->setEnabled(false);
-        w->setToolTip(why);
+        // On the layer of what it hangs off, as the plot shows it.
+        if (const Hanger *h = m_props->hanger(id))
+        {
+            lid = h->layerId();
+            if (h->parentKind() == Hanger::OnTruss)
+            { if (const Truss *t = m_props->truss(h->parentId())) lid = t->layerId(); }
+            else if (const Tower *t = m_props->tower(h->parentId()))
+                lid = t->layerId();
+        }
     }
-    QLabel *note = new QLabel(QString::fromUtf8("\xF0\x9F\x94\x92 ") + why);
-    note->setObjectName(QStringLiteral("featureLockedNote"));
-    note->setWordWrap(true);
-    form->insertRow(0, note);
+    bool own = m_graphicsView->itemOwnLocked(kind, id);
+    bool layer = m_props->layer(lid).locked;
+    if (kind == QLatin1String("stage"))
+    {
+        // The stage's lines are on no layer; the apron is on its deck's.
+        const MonitorProperties::StagePiece piece = MonitorProperties::StagePiece(id);
+        own = m_props->stagePieceLocked(piece);
+        lid = m_props->apronLayerId();
+        layer = piece == MonitorProperties::ApronPiece && m_props->layer(lid).locked;
+    }
+    // "Targets Stay Adjustable": the plot's lock leaves those alone.
+    const bool plot = m_props->layoutLocked()
+        && !(kind == QLatin1String("target") && m_graphicsView->targetsAdjustableWhenLocked());
+    if (layerId != nullptr)
+        *layerId = lid;
+    return ItemLock::holds(own, false, layer, plot);
+}
+
+/* A locked thing opens in its editor, says what holds it and keeps its place,
+   turn and size until it is unlocked, or edited anyway. */
+void Monitor::holdWhileLocked(QDialog *dlg, QDialogButtonBox *buttons, const QString &kind, quint32 id,
+                              const QString &name, const QList<QWidget *> &fields, StructureStudioView *view)
+{
+    EditHold::Reason why;
+    quint32 lid = 0;
+    why.flags = editHolds(kind, id, &lid);
+    if (why.flags == ItemLock::NotHeld)
+        return;
+    why.name = name;
+    why.layer = m_props->layer(lid).name;
+    why.override = m_doc->mode() != Doc::Operate;
+    if (view != nullptr && why.flags == ItemLock::HeldOwn)
+        why.also = tr("Lights on it can still be moved here.");
+    EditHold *hold = new EditHold(dlg, buttons, why, fields);
+    if (view != nullptr)
+        hold->onFreed([view]() { view->setHoldsLifted(true); });
+}
+
+/* A light's lock holds where it hangs. How it sits and points (orientation,
+   angle, tilt, front of device) stays free: "I think we'd then have to unlock
+   to focus .. that's what i want to be flexible". */
+void Monitor::holdFixturesWhileLocked(QDialog *dlg, QDialogButtonBox *buttons, const QList<quint32> &fids,
+                                      const QList<QWidget *> &fields)
+{
+    /* One held is enough: a row here is set on all of them. */
+    EditHold::Reason why;
+    QStringList layers;
+    int held = 0;
+    foreach (quint32 fid, fids)
+    {
+        quint32 lid = 0;
+        const int flags = editHolds(QStringLiteral("fixture"), fid, &lid);
+        if (flags == ItemLock::NotHeld)
+            continue;
+        held++;
+        why.flags |= flags;
+        if ((flags & ItemLock::HeldLayer) && !layers.contains(m_props->layer(lid).name))
+            layers << m_props->layer(lid).name;
+        if (why.name.isEmpty() && m_doc->fixture(fid) != nullptr)
+            why.name = m_doc->fixture(fid)->name();
+    }
+    if (held == 0)
+        return;
+    why.layer = layers.join(QStringLiteral(", "));
+    why.what = tr("Where it hangs is locked for editing. Aiming and focusing it are not.");
+    why.override = m_doc->mode() != Doc::Operate;
+    if (fids.size() > 1)
+    {
+        why.name = tr("%1 of these %2 fixtures").arg(held).arg(fids.size());
+        why.what = tr("Where they hang is locked for editing. Aiming and focusing them are not.");
+        why.also = tr("That holds %1.").arg(why.name);
+    }
+    new EditHold(dlg, buttons, why, fields);
 }
 
 void Monitor::slotEditStand(quint32 sid)
@@ -9568,7 +9691,8 @@ void Monitor::slotEditStand(quint32 sid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
-    holdWhileLocked(form, s->locked(), { oxSpin, oySpin, rotSpin, hSpin, brSpin });
+    holdWhileLocked(&dlg, bb, QStringLiteral("stand"), sid, s->name(),
+                    { oxSpin, oySpin, rotSpin, hSpin, brSpin }, view);
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -9692,7 +9816,9 @@ void Monitor::slotAddScenery(int kind)
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+    m_addingItem = qMakePair(QStringLiteral("scenery"), s->id());
     slotEditScenery(s->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddFountain()
@@ -10136,6 +10262,10 @@ void Monitor::slotEditScenery(quint32 sid)
     vl->addLayout(form);
     vl->addWidget(bb);
 
+    // What it is made of and how it is driven stays free: a curtain opens where it hangs.
+    holdWhileLocked(&dlg, bb, QStringLiteral("scenery"), sid, s->name(),
+                    { kindCombo, xSpin, ySpin, outlineCombo, wSpin, thickSpin, depthSpin, hSpin, bSpin, bowSpin,
+                      rotSpin, openWSpin, openHSpin, doorWSpin, doorHSpin, doorAtSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10200,7 +10330,9 @@ void Monitor::slotAddTower()
     m_graphicsView->updatePlatforms();
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
+    m_addingItem = qMakePair(QStringLiteral("tower"), t->id());
     slotEditTower(t->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 /* An image to print on a face or a sock: "Pattern…" picks one, "×" takes
@@ -10476,7 +10608,8 @@ void Monitor::slotEditTower(quint32 tid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
-    holdWhileLocked(form, t->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, facingSpin });
+    holdWhileLocked(&dlg, bb, QStringLiteral("tower"), tid, t->name(),
+                    { oxSpin, oySpin, wSpin, dSpin, hSpin, facingSpin }, view);
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10530,7 +10663,9 @@ void Monitor::slotAddElectric()
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("pipe"), b->id());
     slotEditPipe(b->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddPlatform()
@@ -10555,7 +10690,9 @@ void Monitor::slotAddPlatform()
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("platform"), p->id());
     slotEditPlatform(p->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddSteps()
@@ -10583,7 +10720,9 @@ void Monitor::slotAddSteps()
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("platform"), p->id());
     slotEditPlatform(p->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotAddBox()
@@ -10616,7 +10755,9 @@ void Monitor::slotAddBox()
     if (m_layersPanel) m_layersPanel->reload();
     m_doc->setModified();
 
+    m_addingItem = qMakePair(QStringLiteral("platform"), p->id());
     slotEditPlatform(p->id());
+    m_addingItem = QPair<QString, quint32>();
 }
 
 void Monitor::slotEditPipe(quint32 bid)
@@ -10802,7 +10943,8 @@ void Monitor::slotEditPipe(quint32 bid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
-    holdWhileLocked(form, b->locked(), { oxSpin, oySpin, hSpin, bzSpin, runSpin, upBoomSpin, crossbarStandoffSpin, standChk, brSpin, trussCombo, trussOffSpin, standCombo, standHtChk, standHtSpin });
+    holdWhileLocked(&dlg, bb, QStringLiteral("pipe"), bid, b->name(),
+                    { oxSpin, oySpin, hSpin, bzSpin, runSpin, upBoomSpin, crossbarStandoffSpin, standChk, brSpin, trussCombo, trussOffSpin, standCombo, standHtChk, standHtSpin }, view);
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -11171,7 +11313,8 @@ void Monitor::slotEditPlatform(quint32 pid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
-    holdWhileLocked(form, p->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, curveSpin, facingSpin, shapeCombo, countSpin, riseSpin, runSpin, stepWSpin, climbCombo });
+    holdWhileLocked(&dlg, bb, QStringLiteral("platform"), pid, p->name(),
+                    { oxSpin, oySpin, wSpin, dSpin, hSpin, curveSpin, facingSpin, shapeCombo, countSpin, riseSpin, runSpin, stepWSpin, climbCombo }, view);
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -12962,7 +13105,8 @@ void Monitor::slotEditTruss(quint32 tid)
     connect(btns, &QDialogButtonBox::accepted, &editDlg, &QDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, &editDlg, &QDialog::reject);
 
-    holdWhileLocked(form, t->locked(), { typeCb, originX, originY, originZ, dirAngle, lenSpin, widthSpin, standCb, endStandCb, parentCb, alongSpin, faceCb, standoffSpin, runCb });
+    holdWhileLocked(&editDlg, btns, QStringLiteral("truss"), tid, t->name(),
+                    { typeCb, originX, originY, originZ, dirAngle, lenSpin, widthSpin, standCb, endStandCb, parentCb, alongSpin, faceCb, standoffSpin, runCb }, studioView);
     if (editDlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -14720,6 +14864,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
         vl->addWidget(btns);
         tabs.finish(dlg);
+        holdFixturesWhileLocked(&dlg, btns, fids, fields->placeFields());
 
         if (execFixtureEditor(dlg, fids, next) != QDialog::Accepted)
         {
@@ -16176,6 +16321,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     }
     vl->addWidget(btns);
     tabs.finish(dlg);
+    holdFixturesWhileLocked(&dlg, btns, fids, QList<QWidget *>{ xSpin, ySpin, heightOffSpin } + fields->placeFields());
 
     if (execFixtureEditor(dlg, fids, next) != QDialog::Accepted)
     {
