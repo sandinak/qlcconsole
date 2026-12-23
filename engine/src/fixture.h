@@ -461,7 +461,7 @@ public:
 
     /** Get the ChannelModifier for the channel with the given $idx.
      *  Returns NULL if no modifier has been assigned */
-    ChannelModifier *channelModifier(quint32 idx);
+    ChannelModifier *channelModifier(quint32 idx) const;
 
 protected:
     /** Find and store channel numbers (pan, tilt, intensity) */

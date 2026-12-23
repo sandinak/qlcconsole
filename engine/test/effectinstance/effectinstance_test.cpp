@@ -37,6 +37,7 @@
 #include "doc.h"
 #include "fixture.h"
 #include "fixturegroup.h"
+#include "channelmodifier.h"
 #include "scene.h"
 #include "scenetransition.h"
 #include "mastertimer.h"
@@ -8843,6 +8844,23 @@ void EffectInstance_Test::strobeUsesEachLightsOwn()
         QCOMPARE(wrote(inst, laser, 1), 10 + qRound(245 * 4 / 19.0));
         QCOMPARE(wrote(inst, laser, 0), -1);
         QCOMPARE(wrote(inst, relay, 0), -1);
+    }
+    // A modifier that keeps its strobe channel from strobing: by level.
+    {
+        ChannelModifier noStrobe;
+        noStrobe.setModifierMap({ { 0, 0 }, { 255, 9 } });
+        own->setChannelModifier(1, &noStrobe);
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        QSet<int> levels;
+        for (int ms = 0; ms < 1000; ms += 20)
+        {
+            inst.setOffStageClock(ms);
+            inst.runTick();
+            levels << wrote(inst, own, 0);
+            QCOMPARE(wrote(inst, own, 1), -1);
+        }
+        QCOMPARE(levels, QSet<int>({ 0, 255 }));
+        own->setChannelModifier(1, nullptr);
     }
     // Use: By level -- the shutter is left alone and both flash together.
     m_palette->setEffectParamValue("use", 1);

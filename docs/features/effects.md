@@ -461,7 +461,8 @@ the layer's level like any other.
   light at the same speed and in step). A light's own strobe is only as
   exact as its definition: most say no more than slow to fast, taken as 1 to
   20 a second. A light whose strobe is on its dimmer channel is flashed by
-  level.
+  level, and so is one whose strobe channel has a channel modifier that
+  changes its strobe values.
 - **Lasers** are left out unless this is set to **Strobe too**. The effect
   then only sets their strobe: it never turns a laser on. Curtains, relays,
   flames and hazers are never strobed.

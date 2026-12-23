@@ -24,6 +24,7 @@
 #include "chaserstep.h"
 #include "fixture.h"
 #include "fixturegroup.h"
+#include "channelmodifier.h"
 #include "qlcpalette.h"
 #include "qlcchannel.h"
 #include "qlccapability.h"
@@ -2410,6 +2411,13 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
     f.switches = fxi->outputRules().testFlag(Fixture::Switch) || Fountain::isFlame(fxi);
     f.laser = FixtureRest::drivesAsLaser(fxi);
     f.strobes = StrobeRange::ofMode(fxi->fixtureMode());
+    // A channel modifier that changes these values (one that keeps a light
+    // from strobing, say): its own strobe is out of reach, so by level.
+    f.strobes.removeIf([fxi](const StrobeRange &r) {
+        const ChannelModifier *mod = fxi->channelModifier(r.channel);
+        return mod != nullptr && (mod->getValue(r.slow) != r.slow || mod->getValue(r.fast) != r.fast
+                                  || mod->getValue(r.steady) != r.steady);
+    });
     f.arms = AimSolver::arms(fxi);
     f.spin.clear();
     f.headChannels.clear();
