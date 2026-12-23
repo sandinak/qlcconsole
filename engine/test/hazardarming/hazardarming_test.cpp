@@ -1071,6 +1071,43 @@ void HazardArming_Test::theHoldIsLearnedFromAPressHeld()
     QCOMPARE(desk->binding(D::HazardHold).channel, m_pmj->channelOf(QStringLiteral("1-Down")));
 }
 
+/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
+   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
+void HazardArming_Test::blindNeverFreezesAHazardOn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    Universe *u = iom->universesSnapshot().at(0);
+    iom->setOutputInhibited(true);
+    const QByteArray rig = u->heldBaseFrame();
+    const int hazer = int(named("Hazer")->address());
+    QCOMPARE(int(uchar(rig.at(hazer))), 0);
+    // The rest of the frame is the look from before Blind.
+    bool lit = false;
+    for (int c = 0; c < rig.size(); ++c)
+        lit = lit || rig.at(c) != 0;
+    QVERIFY(lit);
+    tick(3);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
+    iom->setOutputInhibited(true);
+    k->killHazards();
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aGoInBlindGrantsNothing()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));

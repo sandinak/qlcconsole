@@ -695,6 +695,9 @@ public:
     /** The emergency stop (E1): every Show-only channel's stored values
      *  back to safe at once, under the frame lock */
     void cutShowOnly();
+    /** @p channels (0-511) to 0 in the frame Blind keeps on the rig, sent at
+     *  once: a hazard never stays on through Blind. Nothing when not in it */
+    void cutChannels(const QList<int> &channels);
     /** Q326: which Show-only channels are a head's pan or tilt (coarse or
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */

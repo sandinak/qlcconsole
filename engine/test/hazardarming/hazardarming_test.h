@@ -448,6 +448,7 @@ private slots:
      *  tap and a press never let go are refused. */
     void theHoldIsLearnedFromAPressHeld();
     /** 10: a GO in Blind grants nothing. */
+    void blindNeverFreezesAHazardOn();
     void aGoInBlindGrantsNothing();
     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
      *  are flagged in Show Review. */
