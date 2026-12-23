@@ -570,13 +570,27 @@ and `SelectionMenu` (Use in Cue ▸).
    with `ContextMenu::addRemoval()` before it calls the kind's builder; an item
    in a submenu is marked with `ContextMenu::markTakesAway()`.
 6. **An item acts on everything selected**, and says how many.
+7. **Wherever something can go into a group there is, it can go into a new
+   one**, just above, on one group as on several.
+8. **What is greyed in a group submenu says why in the menu itself**
+   (`GroupMenu::sayWhyGreyed()`): a tooltip is missed, and a touchscreen has
+   none. One reason is said once.
+9. **Studio, Stage, Plot and Cue each mean one thing** (settled 2026-12-23):
+   - **Studio** is only ever the tab: *Edit in Studio…*.
+   - **Stage** is the things themselves, on any tab: a *Stage Group* organises
+     them and can be picked in a cue.
+   - **Plot Layers** only organise the drawing (show, hide, lock). They are
+     not a way to pick lights in a cue. The menu says *Move to Plot Layer*.
+   - **Cue Layer** is a layer of a cue or look, wherever a plot layer could
+     be meant (*Use in Cue ▸ New Cue Layer*). The Show Tree's own menus have
+     only those, and say *Layer*.
 
 ### 6.3 A place's own
 
 | Place | On top | At the bottom |
 |---|---|---|
 | Fixtures | Test & Reset ▸, Power ▸ | Return to Inventory…, Delete Fixture from Show… |
-| Plot, Plot Layers | Mounting & Facing ▸, locks, Move to Layer ▸, Show in Plot Layers / Show on Map | Remove from Plot |
+| Plot, Plot Layers | Mounting & Facing ▸, locks, Move to Plot Layer ▸, Show in Plot Layers / Show on Map | Remove from Plot |
 | A structure's editor | Add Fixtures… | Remove from Tower |
 | Build ▸ Scenes | Focus This Look… | Remove from Scene |
 | Library | Pin | |
@@ -594,7 +608,8 @@ red. The row under the pointer is the theme's own.
 
 `theSameSelectionHasTheSameMenuEverywhere` compares the whole shared part,
 submenus, greying and reasons included, in every place for nine selections.
-`removalsAreAtTheBottomInRed` reads the drawn pixels.
+`removalsAreAtTheBottomInRed` reads the drawn pixels. `oneGroupMakesANewGroup`
+is rules 7 and 8, and every menu the suite opens is checked for rule 7.
 
 ### 6.6 Left
 

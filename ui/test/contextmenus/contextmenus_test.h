@@ -54,6 +54,7 @@ private slots:
     void theSameSelectionHasTheSameMenuEverywhere();
     void removalsAreAtTheBottomInRed();
     void aFixtureGroupHasOneMenuEverywhere();
+    void oneGroupMakesANewGroup();
     void fixturesAndGroupsMakeANewGroupEverywhere();
     void aFixtureHasOneMenuEverywhere();
     /** UX-72: Locate is greyed on a hazer, and says why */

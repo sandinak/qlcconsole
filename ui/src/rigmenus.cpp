@@ -185,15 +185,18 @@ void GroupMenu::fillNew(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &ho
     QString apart;
     if (plot != nullptr)
     {
-        const QString blocked = stageBlocked(plot, objects);
+        const QString blocked = pick.stage != 0 && objects.isEmpty() ? tr("There is nothing in it yet")
+                                                                      : stageBlocked(plot, objects);
         apart = plot->placesDiffer(objects);
         const bool onPlot = hooks.onPlot;
         const int count = int(objects.size());
+        const quint32 around = pick.stage;
         QPointer<MonitorGraphicsView> view(plot);
         made = menu->addAction(ItemIcons::stageGroupIcon(), newStageGroupText());
         made->setObjectName(QStringLiteral("plotNewGroup"));
-        QObject::connect(made, &QAction::triggered, plot, [view, doc, objects, onPlot, count, changed]() {
-            const quint32 gid = view.isNull() ? 0 : view->newGroupNow(objects);
+        QObject::connect(made, &QAction::triggered, plot, [view, doc, objects, onPlot, count, around, changed]() {
+            const quint32 gid = view.isNull() ? 0 : around != 0 ? view->newGroupAround(around)
+                                                                : view->newGroupNow(objects);
             if (gid == 0)
                 return;
             // Away from the plot nothing would show that it was made.
@@ -205,11 +208,33 @@ void GroupMenu::fillNew(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &ho
                 changed();
         });
         FocusMenu::setAvailable(made, blocked.isEmpty() ? apart : blocked,
-                                tr("Put these in a Stage Group of their own: they select, move and lock together"));
+                                around != 0 ? tr("A Stage Group around this one, for more to go in beside it")
+                                            : tr("Put these in a Stage Group of their own: they select, move and lock together"));
     }
-    if (hooks.onPlot && (lit != nullptr || made != nullptr))
+    // Ctrl+G groups what is selected: around a group is this menu's alone.
+    if (hooks.onPlot && pick.stage == 0 && (lit != nullptr || made != nullptr))
         (lit != nullptr && (made == nullptr || !apart.isEmpty()) ? lit : made)
             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+}
+
+void GroupMenu::sayWhyGreyed(QMenu *menu)
+{
+    QSet<QString> said;
+    const QList<QAction *> actions = menu->actions();
+    for (int i = 0; i < actions.size(); ++i)
+    {
+        const QAction *a = actions.at(i);
+        const QString why = a->toolTip();
+        // Its own words, when nobody gave it a reason.
+        if (a->isSeparator() || a->isEnabled() || !a->isVisible() || why.isEmpty() || said.contains(why)
+            || why == QString(a->text()).remove(QLatin1Char('&')).remove(QStringLiteral("…")))
+            continue;
+        said << why;
+        QAction *note = new QAction(QStringLiteral("      ") + why, menu);
+        note->setObjectName(QStringLiteral("whyGreyed"));
+        note->setEnabled(false);
+        menu->insertAction(actions.value(i + 1, nullptr), note);
+    }
 }
 
 QString GroupMenu::stageBlocked(MonitorGraphicsView *plot, const QList<Object> &objects)
@@ -365,9 +390,11 @@ void GroupMenu::fill(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks
         fillStageOut(menu, doc, plot, objects, hooks.changed);
     // A section with nothing in it leaves no line behind.
     tidySeparators(menu);
+    sayWhyGreyed(menu);
 }
 
-void GroupMenu::fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const Hooks &hooks, QWidget *parent)
+void GroupMenu::fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const Hooks &hooks, QWidget *parent,
+                                 MonitorGraphicsView *plot)
 {
     FixtureGroup *g = doc != nullptr ? doc->fixtureGroup(groupId) : nullptr;
     if (menu == nullptr || g == nullptr)
@@ -375,6 +402,14 @@ void GroupMenu::fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const H
     menu->setToolTipsVisible(true);
     const std::function<void()> changed = hooks.changed;
     const QList<quint32> lights = g->fixtureList();
+    // A new one, one there is, a folder: as on several groups. Then its own.
+    Pick pick;
+    pick.groups << groupId;
+    fillNew(menu, doc, pick, hooks, parent, plot);
+    menu->addSeparator();
+    fillFixtureAdd(menu, doc, pick, tr("Add to Another Fixture Group"), hooks);
+    fillFolders(menu, doc, { groupId }, hooks, parent);
+    menu->addSeparator();
     {
         const std::function<void(quint32)> edit = hooks.editLayout;
         QAction *a = menu->addAction(ContextMenus::editHeadLayoutText());
@@ -403,12 +438,8 @@ void GroupMenu::fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const H
     }
     fillSplit(menu, doc, lights, g->name(), hooks, parent);
     fillMadeOfGroups(menu, doc, groupId, operateBlocked(doc), changed);
-    menu->addSeparator();
-    Pick pick;
-    pick.groups << groupId;
-    fillFixtureAdd(menu, doc, pick, tr("Add to Another Fixture Group"), hooks);
-    fillFolders(menu, doc, { groupId }, hooks, parent);
     tidySeparators(menu);
+    sayWhyGreyed(menu);
 }
 
 /* Move to Folder ▸, in the Fixtures tab's folders. */
@@ -424,20 +455,21 @@ void GroupMenu::fillFolders(QMenu *menu, Doc *doc, const QList<quint32> &groups,
     });
 }
 
-void GroupMenu::fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hooks &hooks, MonitorGraphicsView *plot)
+void GroupMenu::fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hooks &hooks, QWidget *parent,
+                               MonitorGraphicsView *plot)
 {
     if (menu == nullptr || doc == nullptr || plot == nullptr)
         return;
     menu->setToolTipsVisible(true);
     QPointer<MonitorGraphicsView> view(plot);
-    QAction *edit = menu->addAction(tr("Edit in Studio…"));
-    edit->setObjectName(QStringLiteral("layersEditInStudio"));
-    QObject::connect(edit, &QAction::triggered, plot, [view, stageId]() {
-        if (!view.isNull())
-            view->openStudioGroupForGroup(stageId);
-    });
-    FocusMenu::setAvailable(edit, plot->groupTargetBlocked(stageId),
-                            tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
+    const MonitorProperties *props = doc->monitorProperties();
+    const QList<Object> objects = plot->objectsInGroup(stageId);
+    // A new one, then one there is, as on several groups. Then its own.
+    Pick pick;
+    pick.fixtures = props->fixturesUnder(stageId);
+    pick.objects = objects;
+    pick.stage = stageId;
+    fillNew(menu, doc, pick, hooks, parent, plot);
     if (hooks.newInside)
     {
         QAction *sub = menu->addAction(tr("New Stage Group Inside"));
@@ -446,11 +478,19 @@ void GroupMenu::fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hoo
         FocusMenu::setAvailable(sub, plot->groupTargetBlocked(stageId), tr("An empty one, to file part of it in"));
     }
     menu->addSeparator();
-    const QList<Object> objects = plot->objectsInGroup(stageId);
     fillStageAdd(menu, doc, plot, objects, objects.isEmpty() ? tr("There is nothing in it yet")
                                                              : plot->groupingBlocked(objects),
                  tr("Add to Another Stage Group"), hooks.changed, stageId);
-    const MonitorProperties *props = doc->monitorProperties();
+    menu->addSeparator();
+    QAction *edit = menu->addAction(tr("Edit in Studio…"));
+    edit->setObjectName(QStringLiteral("layersEditInStudio"));
+    QObject::connect(edit, &QAction::triggered, plot, [view, stageId]() {
+        if (!view.isNull())
+            view->openStudioGroupForGroup(stageId);
+    });
+    FocusMenu::setAvailable(edit, plot->groupTargetBlocked(stageId),
+                            tr("Arrange its lights in the Top, Front and Side views, and turn it as one"));
+    menu->addSeparator();
     if (const quint32 outer = props->group(stageId).parentGroupId)
     {
         QAction *out = menu->addAction(tr("Remove from Stage Group “%1”").arg(props->group(outer).name));
@@ -464,6 +504,7 @@ void GroupMenu::fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hoo
                                 tr("It moves one level out, whole; nothing in it moves on the stage"));
     }
     tidySeparators(menu);
+    sayWhyGreyed(menu);
 }
 
 void GroupMenu::fillSeveral(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
@@ -479,6 +520,7 @@ void GroupMenu::fillSeveral(QMenu *menu, Doc *doc, const Pick &pick, const Hooks
         fillFolders(menu, doc, pick.groups, hooks, parent);
     }
     tidySeparators(menu);
+    sayWhyGreyed(menu);
 }
 
 void GroupMenu::addToFixtureGroup(Doc *doc, quint32 groupId, const QList<quint32> &fixtures,

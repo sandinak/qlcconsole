@@ -2702,7 +2702,7 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
     {
         // Blank space: offer to create a new layer.
         if (m_editable)
-            menu.addAction(tr("New Layer"), this, &MonitorLayersPanel::slotAddLayer);
+            menu.addAction(tr("New Plot Layer"), this, &MonitorLayersPanel::slotAddLayer);
         return;
     }
     if (m_view == nullptr)
@@ -2745,10 +2745,10 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
 
     if (type == NodeLayer && m_editable)
     {
-        menu.addAction(tr("Rename Layer…"), this, [this, item]() {
+        menu.addAction(tr("Rename Plot Layer…"), this, [this, item]() {
             m_tree->editItem(item, 0);
         });
-        menu.addAction(tr("New Layer"), this, &MonitorLayersPanel::slotAddLayer);
+        menu.addAction(tr("New Plot Layer"), this, &MonitorLayersPanel::slotAddLayer);
         // A folder to file things into, on this layer.
         QAction *folder = menu.addAction(tr("New Stage Group"), this, [this, id]() { addFolder(id, 0); });
         folder->setObjectName(QStringLiteral("layersNewFolder"));
@@ -2759,7 +2759,7 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
     if (type == NodeLayer && m_editable && id != MonitorProperties::defaultLayerId)
     {
         menu.addSeparator();
-        ContextMenu::markTakesAway(menu.addAction(tr("Delete Layer"), this, &MonitorLayersPanel::slotRemoveLayer));
+        ContextMenu::markTakesAway(menu.addAction(tr("Delete Plot Layer"), this, &MonitorLayersPanel::slotRemoveLayer));
     }
     MenuSections::paint(&menu);
 }

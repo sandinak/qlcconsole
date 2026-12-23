@@ -527,7 +527,7 @@ void SelectionSync_Test::plotMenu()
     for (const QString &t : texts)
         if (t.startsWith("Select ▸ "))
             QVERIFY2(t.startsWith("Select ▸ All "), qPrintable(t));
-    QVERIFY2(texts.contains("Move to Layer ▸ New Map Layer from Selection…"), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Move to Plot Layer ▸ New Plot Layer from Selection…"), qPrintable(texts.join(" | ")));
     QVERIFY2(!texts.contains("New Layer from Selection…"), qPrintable(texts.join(" | ")));
 }
 

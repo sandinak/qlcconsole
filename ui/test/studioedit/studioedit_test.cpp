@@ -732,7 +732,7 @@ void StudioEdit_Test::groupMenuIsGreyedWithTheReasonWhenALockStopsIt()
         rig.gv->fillGroupMenu(&m, { Obj("platform", c->id()) });
         QAction *made = actionNamed(&m, QStringLiteral("plotNewGroup"));
         QVERIFY(!made->isEnabled());
-        QCOMPARE(made->toolTip(), QString("Layer “%1” is locked: unlock it in Plot layers").arg(props->layer(lid).name));
+        QCOMPARE(made->toolTip(), QString("Plot layer “%1” is locked: unlock it in Plot Layers").arg(props->layer(lid).name));
         QVERIFY(!addFor(m)->isEnabled());
     }
     QCOMPARE(rig.gv->newGroupFrom({ Obj("platform", c->id()) }, QStringLiteral("X")), 0u);

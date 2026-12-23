@@ -163,14 +163,15 @@ QMenu *SelectionMenu::addTo(QMenu *menu, Doc *doc, const QList<quint32> &fixture
     const QString none = tr("Open a cue in the Show Tree first, or choose one below");
     const SelectionShape shape = SelectionShape::resolve(doc, ids);
     const int count = int(shape.groups.size()) + (shape.fixtures.isEmpty() ? 0 : 1);
-    layerAction(QStringLiteral("useInCueNewLayer"), in.isEmpty() ? tr("New Layer") : tr("New Layer in %1").arg(in),
+    layerAction(QStringLiteral("useInCueNewLayer"), in.isEmpty() ? tr("New Cue Layer")
+                                                                  : tr("New Cue Layer in %1").arg(in),
                 stack == nullptr ? none : wb->newLayerBlocker(ids),
                 count > 1 ? tr("%1 layers: one for each whole group, then one for the rest").arg(count)
                           : tr("One layer on them, selected and ready to edit"),
                 [ids](Workbench *w) { return w->newLayerFromFixtures(ids); });
     const QString layer = stack == nullptr ? QString() : wb->currentLayerName();
-    layerAction(QStringLiteral("useInCueAddToLayer"), layer.isEmpty() ? tr("Add to the Selected Layer")
-                                                                      : tr("Add to Layer “%1”").arg(layer),
+    layerAction(QStringLiteral("useInCueAddToLayer"), layer.isEmpty() ? tr("Add to the Selected Cue Layer")
+                                                                      : tr("Add to Cue Layer “%1”").arg(layer),
                 stack == nullptr ? none : wb->addToLayerBlocker(ids), tr("They get what that layer does"),
                 [ids](Workbench *w) { return w->addFixturesToCurrentLayer(ids); });
 

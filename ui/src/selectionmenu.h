@@ -40,7 +40,7 @@ class Doc;
  * - what is open now, named: the cue in the Show Tree's Workbench, or what
  *   Build has loaded;
  * - **New Layer in Cue 12**: a new layer on them there, selected and ready
- *   to edit; **Add to Layer “Front Wash”**: them added to the layer selected
+ *   to edit; **Add to Cue Layer “Front Wash”**: them added to the layer selected
  *   there. One undo step each; greyed, with the reason, with nothing open;
  * - **Recent Cues ▸** and **Choose a Cue…** (CueChooser): a new layer in
  *   that cue, without leaving the page.

@@ -10815,7 +10815,7 @@ void MonitorGraphicsView::fillLayerMenu(QMenu *menu, const QList<QPair<QString, 
     MonitorProperties *props = m_doc->monitorProperties();
 
     // Layers.
-    QMenu *moveMenu = menu->addMenu(tr("Move to Layer"));
+    QMenu *moveMenu = menu->addMenu(tr("Move to Plot Layer"));
     foreach (const MonitorProperties::MonitorLayer &lyr, props->layers())
     {
         const quint32 lid = lyr.id;
@@ -10829,10 +10829,10 @@ void MonitorGraphicsView::fillLayerMenu(QMenu *menu, const QList<QPair<QString, 
     }
     // A layer of the plot, not of a cue: Use in Cue ▸ makes that.
     moveMenu->addSeparator();
-    moveMenu->addAction(tr("New Map Layer from Selection…"), this, [this, objects]() {
+    moveMenu->addAction(tr("New Plot Layer from Selection…"), this, [this, objects]() {
         MonitorProperties *p = m_doc->monitorProperties();
         bool ok = false;
-        const QString name = QInputDialog::getText(this, tr("New Map Layer"), tr("Layer name:"),
+        const QString name = QInputDialog::getText(this, tr("New Plot Layer"), tr("Layer name:"),
                                                    QLineEdit::Normal,
                                                    tr("Layer %1").arg(p->layers().count()), &ok).trimmed();
         if (!ok || name.isEmpty())
@@ -11126,8 +11126,8 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
         addLockAction(menu, kind, id);
         const bool layerLocked = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).locked;
         const QString layerName = m_doc->monitorProperties()->layer(objectLayerId(kind, id)).name;
-        menu->addAction(layerLocked ? tr("Unlock Layer “%1”").arg(layerName)
-                                    : tr("Lock Layer “%1”").arg(layerName),
+        menu->addAction(layerLocked ? tr("Unlock Plot Layer “%1”").arg(layerName)
+                                    : tr("Lock Plot Layer “%1”").arg(layerName),
                         this, [this, kind, id, layerLocked]() {
             setItemLayerLocked(kind, id, !layerLocked);
         });

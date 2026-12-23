@@ -710,7 +710,8 @@ group in a sub-folder underneath it — gets its path updated to match.
   selected, with its name in the editor ready to type. The **Edit** menu
   says where it goes (*New Group in Movers (⇧⌘N)*).
 - **Select fixtures and/or groups → right-click → Group ▸ New Fixture Group
-  (Light Together)…** (several groups: **3 Groups ▸**), or the toolbar's
+  (Light Together)…** (one group: **Fixture Group “DS1” ▸**, several:
+  **3 Groups ▸**), or the toolbar's
   **Add Fixture to Group** arrow ▸ **New Fixture Group from Selection…** at
   the bottom — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
@@ -2017,11 +2018,15 @@ Together)…** opens the [new group window](#new-fixture-group-from-selection).
 greyed, with the reason, for lights that aren't on the plot or hang on
 different features. **Add to Fixture Group ▸** and **Add to Stage Group ▸**
 list the groups there are; **Remove from Fixture Group …** is last.
+On a group's row the same items are first in **Fixture Group “DS1” ▸** or
+**Stage Group “Band” ▸**, and on several in **3 Groups ▸**. A new Fixture
+Group from a group has it as a block. What is greyed has the reason under it;
+a locked plot layer stops the Stage Group items and not a new Fixture Group.
 
 **Use in Cue ▸** puts the lights in a cue:
 
-- With a cue open, its name is at the top: **New Layer in Cue 12** adds them
-  as a layer of their own, and **Add to Layer “Towers”** to the layer
+- With a cue open, its name is at the top: **New Cue Layer in Cue 12** adds them
+  as a layer of their own, and **Add to Cue Layer “Towers”** to the layer
   selected in it.
 - **Recent Cues ▸** has the cues you opened last.
 - **Choose a Cue…** lists every cue by production, show and song. Type part of

@@ -218,7 +218,7 @@ visually-similar folder kinds.
 
 - **Two locks: the object's and the layer's.** An object's right-click menu
   has **Lock Position** (that object; it stays selectable and its row shows
-  a padlock) and **Lock Layer “Rig”** (everything on the layer). Everything
+  a padlock) and **Lock Plot Layer “Rig”** (everything on the layer). Everything
   locked is outlined in red. A Stage Group's **Lock** locks everything in
   it. See
   [Locks](lighting-studio.md#locks) -- including what happens to a 0.2

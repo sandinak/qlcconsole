@@ -22712,7 +22712,7 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
         // The menu offers both locks: the stand's own, and its LAYER's by name.
         QMenu menu;
         view.buildItemMenu(&menu, "stand", stand->id(), MonitorGraphicsView::MenuPlace());
-        QVERIFY2(menuPaths(&menu).join("|").contains(QString::fromUtf8("Lock Layer “Rig”")),
+        QVERIFY2(menuPaths(&menu).join("|").contains(QString::fromUtf8("Lock Plot Layer “Rig”")),
                  qPrintable(menuPaths(&menu).join(" | ")));
         QVERIFY2(menuPaths(&menu).contains("Lock Position"), qPrintable(menuPaths(&menu).join(" | ")));
 
@@ -22759,7 +22759,7 @@ void Monitor_Test::anObjectAndItsLayerEachHaveALock()
 
         QMenu menu2;
         view.buildItemMenu(&menu2, "truss", t->id(), MonitorGraphicsView::MenuPlace());
-        QVERIFY2(menuPaths(&menu2).join("|").contains(QString::fromUtf8("Unlock Layer “Rig”")),
+        QVERIFY2(menuPaths(&menu2).join("|").contains(QString::fromUtf8("Unlock Plot Layer “Rig”")),
                  qPrintable(menuPaths(&menu2).join(" | ")));
         QVERIFY(menuPaths(&menu2).contains("Lock Position"));
 
@@ -28262,7 +28262,7 @@ void Monitor_Test::aFixtureGroupRowMovesToAnotherLayer()
         QAction *to = nullptr;
         foreach (QAction *a, menu.actions())
         {
-            if (a->menu() == nullptr || a->text() != "Move to Layer")
+            if (a->menu() == nullptr || a->text() != "Move to Plot Layer")
                 continue;
             foreach (QAction *l, a->menu()->actions())
             {
@@ -28270,7 +28270,7 @@ void Monitor_Test::aFixtureGroupRowMovesToAnotherLayer()
                     to = l;
             }
         }
-        QVERIFY2(to != nullptr, "no Move to Layer for a fixture group's row");
+        QVERIFY2(to != nullptr, "no Move to Plot Layer for a fixture group's row");
         to->trigger();
         foreach (quint32 fid, ids)
             QCOMPARE(props->fixtureLayer(fid), trusses);
@@ -33642,7 +33642,7 @@ void Monitor_Test::newFolderFromALayersMenu()
 
         QMenu menu;
         panel.buildContextMenu(&menu, rigRow);
-        QVERIFY(menuPaths(&menu).contains("New Layer"));
+        QVERIFY(menuPaths(&menu).contains("New Plot Layer"));
         QAction *folder = menu.findChild<QAction *>("layersNewFolder");
         QVERIFY(folder != nullptr);
         const int before = props->groups().size();
@@ -36292,7 +36292,7 @@ void Monitor_Test::aRightClickActsOnTheWholeSelection()
         QAction *to = nullptr;
         foreach (QAction *a, menu.actions())
         {
-            if (a->menu() == nullptr || a->text() != QStringLiteral("Move to Layer"))
+            if (a->menu() == nullptr || a->text() != QStringLiteral("Move to Plot Layer"))
                 continue;
             foreach (QAction *l, a->menu()->actions())
             {

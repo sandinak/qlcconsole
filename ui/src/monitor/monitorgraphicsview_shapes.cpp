@@ -540,7 +540,7 @@ QString MonitorGraphicsView::groupingBlocked(const QList<QPair<QString, quint32>
         bool found = false;
         const quint32 lid = objectLayerId(o.first, o.second, &found);
         if (found && props->layer(lid).locked)
-            return tr("Layer “%1” is locked: unlock it in Plot layers").arg(props->layer(lid).name);
+            return tr("Plot layer “%1” is locked: unlock it in Plot Layers").arg(props->layer(lid).name);
         if (const quint32 g = lockedInChain(props, filedGroupOf(o.first, o.second)))
             return tr("Stage Group “%1” is locked: unlock it first").arg(props->group(g).name);
     }
@@ -558,7 +558,7 @@ QString MonitorGraphicsView::groupTargetBlocked(quint32 gid) const
         return QString();
     const quint32 lid = props->group(gid).layerId;
     if (props->layer(lid).locked)
-        return tr("Layer “%1” is locked: unlock it in Plot layers").arg(props->layer(lid).name);
+        return tr("Plot layer “%1” is locked: unlock it in Plot Layers").arg(props->layer(lid).name);
     if (const quint32 g = lockedInChain(props, gid))
         return tr("Stage Group “%1” is locked: unlock it first").arg(props->group(g).name);
     return QString();
@@ -860,6 +860,34 @@ quint32 MonitorGraphicsView::newGroupNow(const QList<QPair<QString, quint32> > &
     if (gid != 0)
         emit groupCreated(gid);
     return gid;
+}
+
+quint32 MonitorGraphicsView::newGroupAround(quint32 gid)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (!props->hasGroup(gid))
+        return 0;
+    // It moves into the new one; what is in it may not be locked either.
+    const QString own = groupTargetBlocked(gid);
+    const QString blocked = own.isEmpty() ? groupingBlocked(objectsInGroup(gid)) : own;
+    if (!blocked.isEmpty())
+    {
+        emit dragRefused(blocked);
+        return 0;
+    }
+    const MonitorProperties::MonitorGroup inner = props->group(gid);
+    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
+    const quint32 outer = props->nextGroupId();
+    props->createGroup(outer, tr("Stage Group %1").arg(outer), inner.layerId, inner.parentGroupId);
+    props->setGroupParent(gid, outer);
+    if (!before.isEmpty())
+        pushRigUndo(before);
+    m_doc->setModified();
+    refreshItemLayerState();
+    emit mapSelectionChanged();
+    emit mapStructureChanged();
+    emit groupCreated(outer);
+    return outer;
 }
 
 int MonitorGraphicsView::addToGroup(const QList<QPair<QString, quint32> > &objects, quint32 gid)

@@ -1769,7 +1769,7 @@ An object is held by its **own lock** or its **layer's**. Either is enough.
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
-| **Layer lock** | An object's right-click menu → **Lock Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
+| **Layer lock** | An object's right-click menu → **Lock Plot Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
 | **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock** / **Unlock** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
 | **Mounted light** | The light's right-click menu → **Lock “Truss 1”** / **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
@@ -1875,7 +1875,7 @@ props, images and nodes:
   A group *you* made of things placed one by one is not an assembly: its
   members are clicked one at a time.
 - **A right-click on part of the selection acts on all of it**:
-  **Lock N Items** / **Unlock N Items**, **Move to Layer**, **Duplicate N
+  **Lock N Items** / **Unlock N Items**, **Move to Plot Layer**, **Duplicate N
   Items**, **Delete N Items…** — one undo step each, an assembly counted
   as one item. A mounted light has no lock of its own (what it is on holds
   it), so Lock counts the rest. **Edit…** opens the one you
@@ -1948,7 +1948,7 @@ props, images and nodes:
   [One selection](build.md#one-selection).
 - **Use in Cue ▸** and **Group ▸** on a fixture's right-click menu put the
   lights in a cue or in a group ([lights and
-  groups](fixture-manager.md#lights-and-groups)). **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
+  groups](fixture-manager.md#lights-and-groups)). **Move to Plot Layer ▸ New Plot Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
   visible, selectable object on the plot at once.
@@ -2062,12 +2062,13 @@ all of them, not just the last one clicked. Click a group's row (a group,
 a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
 
-Right-click a layer for **New Stage Group** (named in place) or **New Layer**;
-right-click a Stage Group for **Lock**, **New Stage Group Inside** or
-**Dissolve Stage Group**. **To move a group up a level**, drag its row to the
+Right-click a layer for **New Stage Group** (named in place) or **New Plot
+Layer**; right-click a Stage Group for **Lock**, **Dissolve Stage Group**, or
+**Stage Group “Band” ▸** with **New Stage Group (Move Together)** (one around
+it) and **New Stage Group Inside**. **To move a group up a level**, drag its row to the
 line just above the group it is in (or below it, when that one is closed), or
 onto the layer's own row. Dissolving a group leaves what was in it, one level
-up. Both undo in one step. **Move to Layer** on a
+up. Both undo in one step. **Move to Plot Layer** on a
 truss, tower or riser that carries things moves it with everything on it.
 
 ## Beams, footprint, and coverage

@@ -882,10 +882,10 @@ public:
     void buildItemMenu(class QMenu *menu, const QString &kind, quint32 id,
                        const MenuPlace &place, const QPointF &scenePos = QPointF());
 
-    /** Group ▸ and Move to Layer ▸ for what is selected, on a row with no
+    /** Group ▸ and Move to Plot Layer ▸ for what is selected, on a row with no
      *  single item (a layer). */
     void populateOrganiseMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
-    /** Move to Layer ▸ alone. */
+    /** Move to Plot Layer ▸ alone. */
     void fillLayerMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
 
     /** What is selected on the plot, as kind/id pairs. */
@@ -2185,6 +2185,9 @@ public:
     /** newGroupFrom() with an automatic name, no dialog (Ctrl+G, Group ▸ New
      *  Group); emits groupCreated() so Plot layers can rename it in place. */
     quint32 newGroupNow(const QList<QPair<QString, quint32> > &objects);
+    /** A new group where group @p gid is, with that one in it, whole; its id,
+     *  or 0. One undo step; emits groupCreated(). */
+    quint32 newGroupAround(quint32 gid);
     /** Add @p objects to group @p gid; how many moved. One undo step. */
     int addToGroup(const QList<QPair<QString, quint32> > &objects, quint32 gid);
     /** Take @p objects out of the group they are in (one level out, on the

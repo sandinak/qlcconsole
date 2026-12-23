@@ -702,10 +702,10 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
         if (stage != 0)
         {
             own->setIcon(ItemIcons::stageGroupIcon());
-            GroupMenu::fillStageGroup(own, doc, stage, hooks, plot);
+            GroupMenu::fillStageGroup(own, doc, stage, hooks, parent, plot);
         }
         else
-            GroupMenu::fillFixtureGroup(own, doc, group, hooks, parent);
+            GroupMenu::fillFixtureGroup(own, doc, group, hooks, parent, plot);
     }
     else if (!onlyFixtures && fixtures.isEmpty() && editable)
         GroupMenu::fillSeveral(menu.addMenu(ContextMenu::Open, ContextMenu::tr("%1 Groups").arg(groupCount),
@@ -748,6 +748,7 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
                 GroupMenu::Hooks plain;
                 plain.changed = changed;
                 GroupMenu::fillNew(fresh, doc, them, plain, parent, plot);
+                GroupMenu::sayWhyGreyed(fresh);
             }
         }
     }

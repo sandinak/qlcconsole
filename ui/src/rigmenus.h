@@ -56,6 +56,8 @@ public:
         /** What a Stage Group would take. Empty: the lights, and those of
          *  the fixture groups. */
         QList<Object> objects;
+        /** One Stage Group picked, alone: a new one goes around it, whole */
+        quint32 stage = 0;
     };
 
     /** What the place does its own way; any may be empty. */
@@ -80,9 +82,11 @@ public:
     static void fillNew(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
                         MonitorGraphicsView *plot);
     /** Fixture Group “DS1” ▸: what is done to that one group itself. */
-    static void fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const Hooks &hooks, QWidget *parent);
+    static void fillFixtureGroup(QMenu *menu, Doc *doc, quint32 groupId, const Hooks &hooks, QWidget *parent,
+                                 MonitorGraphicsView *plot);
     /** Stage Group “Truss 1” ▸. */
-    static void fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hooks &hooks, MonitorGraphicsView *plot);
+    static void fillStageGroup(QMenu *menu, Doc *doc, quint32 stageId, const Hooks &hooks, QWidget *parent,
+                               MonitorGraphicsView *plot);
     /** 3 Groups ▸: what is done to several. */
     static void fillSeveral(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
                             MonitorGraphicsView *plot);
@@ -91,6 +95,9 @@ public:
      *  which cues got them (GroupEdits::Adding). */
     static void addToFixtureGroup(Doc *doc, quint32 groupId, const QList<quint32> &fixtures,
                                   const QList<quint32> &groups);
+    /** Under each greyed item of @p menu, why, in words: a tooltip is missed,
+     *  and a touchscreen has none. One reason is said once. */
+    static void sayWhyGreyed(QMenu *menu);
     /** Why no group changes now (Operate), or empty. */
     static QString operateBlocked(const Doc *doc);
 

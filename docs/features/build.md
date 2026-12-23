@@ -507,19 +507,19 @@ reads it.
 - **Use in Cue ▸** is on every right-click menu where fixtures are picked
   (the plot, the Studio views, the Fixture Manager, Fixtures & Groups, the
   Library). At its top is the cue, or the look, that is open; then:
-  - **New Layer** — a new scene layer in the collection
+  - **New Cue Layer** — a new scene layer in the collection
     loaded (in a Show Tree cue, a layer of the cue's own), selected and
     ready to edit. Whole groups get a layer each, on the group itself (so
     it follows the group and uses its head layout); the fixtures left over
     get one more. One Undo takes it back. A scene loaded on its own is one
     layer, so this is greyed with the reason.
-  - **Add to Layer “Towers”** — the selection added to the layer selected
+  - **Add to Cue Layer “Towers”** — the selection added to the layer selected
     in the Workbench (whole groups as groups). One Undo.
   - **Recent Cues ▸** and **Choose a Cue…** — a new layer in any other cue,
     found by number, name or song. You stay on the page you are on.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
-  *plot*, is now **New Map Layer from Selection…**.
+  *plot*, is now **Move to Plot Layer ▸ New Plot Layer from Selection…**.
 
 ## The outline
 

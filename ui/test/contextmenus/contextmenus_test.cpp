@@ -64,6 +64,8 @@
 #include "virtualconsole/vcframe.h"
 #include "contextmenus_test.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
+#include "stageplatform.h"
 #include "menusections.h"
 #include "programmercontroller.h"
 #include "controllearndialog.h"
@@ -145,7 +147,7 @@ static bool isPicker(const QMenu *m)
     static const QStringList names = { "ctxMoveToFolder", "ctxUsedBy", "useInCueMenu", "useInCueRecent",
                                        "ctxSelect", "ctxAddToFixtureGroup", "plotAddToStageGroup", "ctxGroupFolder",
                                        "ctxRemoveFromFixtureGroup" };
-    static const QStringList texts_ = { "Add Child Layer", "Deck", "Truss", "Boom", "Tower", "Set to", "Set in This Cue", "Add to Circuit", "Move to Layer",
+    static const QStringList texts_ = { "Add Child Layer", "Deck", "Truss", "Boom", "Tower", "Set to", "Set in This Cue", "Add to Circuit", "Move to Plot Layer",
                                         "Used By", "Move to Folder", "Remove from Layer" };
     for (const QString &t : texts_)
         if (m->title().startsWith(t))
@@ -168,6 +170,14 @@ static QStringList lawProblems(const QMenu *menu, int ceiling, const QString &pa
                            .arg(acts.at(i)->text(), acts.at(lastDelete)->text());
     if (path.isEmpty() && realItems(menu) > ceiling)
         out << QStringLiteral("%1 top-level items (at most %2): group by area").arg(realItems(menu)).arg(ceiling);
+    // Wherever something can go into a group there is, it can go into a new one.
+    auto has = [&acts](const char *name) {
+        return std::any_of(acts.begin(), acts.end(), [name](const QAction *a) { return nameOf(a) == name; });
+    };
+    if (has("ctxAddToFixtureGroup") && !has("ctxCreateGroupFromSelection"))
+        out << QStringLiteral("\"%1\" adds to a Fixture Group with no new one beside it").arg(path);
+    if (has("plotAddToStageGroup") && !has("plotNewGroup"))
+        out << QStringLiteral("\"%1\" adds to a Stage Group with no new one beside it").arg(path);
     QSet<QString> said;
     for (QAction *a : acts)
     {
@@ -854,6 +864,138 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         VERIFY_CANON(&menu);
         QCOMPARE(canonItems(&menu), without({ "ctxDeleteGroup" }));
         QCOMPARE(menu.actions().last()->objectName(), QString("outlineRemoveFromScene"));
+    }
+}
+
+/* "hmm.. right click on an existing group doesn't let me add to a new one?"
+   (his show, 2026-12-23: US1f, a Fixture Group listed under the riser US-1,
+   on a locked layer). One group of either kind makes a new one of either kind,
+   beside Add to Another. The plot's lock stops the Stage Group only, and the
+   menu says why. */
+void ContextMenus_Test::oneGroupMakesANewGroup()
+{
+    m_doc->setMode(Doc::Design);
+    MonitorProperties *props = m_doc->monitorProperties();
+    const quint32 steps = props->addLayer("Steps");
+    StagePlatform *riser = props->addPlatform();
+    riser->setName("US-1");
+    riser->setLayerId(steps);
+    for (quint32 fid : m_doc->fixtureGroup(m_groupA)->fixtureList())
+    {
+        props->setFixturePosition(fid, 0, 0, QVector3D(1000.0f * fid, 4000, 0));
+        props->setFixtureLayer(fid, steps);
+        FixtureRigProps rp = props->fixtureRigProps(fid);
+        rp.riserPlatformId = riser->id();
+        props->setFixtureRigProps(fid, rp);
+    }
+    props->createGroup(901, "Band", steps);
+    props->createGroup(902, "Drums", steps, 901);
+    for (int i : { 3, 4 })
+    {
+        const quint32 fid = m_fixtures.at(i);
+        props->setFixturePosition(fid, 0, 0, QVector3D(1000.0f * i, 6000, 0));
+        props->setFixtureLayer(fid, steps);
+        props->setFixtureGroup(fid, 902);
+    }
+
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+    auto open = [&](QMenu *menu, int type, quint32 id) {
+        panel->reload();
+        QTreeWidgetItem *row = findRow(panel->m_tree, [=](QTreeWidgetItem *it) {
+            return it->data(0, Qt::UserRole).toInt() == type && it->data(0, Qt::UserRole + 1).toUInt() == id;
+        });
+        if (row == nullptr)
+            return (QMenu *) nullptr;
+        selectOnly(panel->m_tree, row);
+        panel->buildContextMenu(menu, row);
+        return menu->findChild<QMenu *>("ctxGroupItself");
+    };
+    auto notes = [](const QMenu *own) {
+        QStringList out;
+        for (const QAction *a : own->actions())
+            if (a->objectName() == QLatin1String("whyGreyed"))
+                out << a->text().trimmed();
+        return out;
+    };
+
+    // His row, unlocked: both kinds, first.
+    {
+        QMenu menu;
+        QMenu *own = open(&menu, MonitorLayersPanel::NodeFixtureGroup, m_groupA);
+        QVERIFY(own != nullptr);
+        QCOMPARE(own->title(), QString("Fixture Group “Front”"));
+        QCOMPARE(own->actions().at(0)->text(), GroupMenu::newFixtureGroupText());
+        QCOMPARE(own->actions().at(1)->text(), GroupMenu::newStageGroupText());
+        QVERIFY(own->actions().at(0)->isEnabled());
+        QVERIFY2(own->actions().at(1)->isEnabled(), qPrintable(own->actions().at(1)->toolTip()));
+    }
+    // Locked: the Fixture Group still, and why not the Stage Group.
+    props->setLayerLocked(steps, true);
+    {
+        QMenu menu;
+        QMenu *own = open(&menu, MonitorLayersPanel::NodeFixtureGroup, m_groupA);
+        QVERIFY(own != nullptr);
+        QVERIFY(own->actions().at(0)->isEnabled());
+        QVERIFY(!own->actions().at(1)->isEnabled());
+        QCOMPARE(own->actions().at(2)->text().trimmed(), QString("Plot layer “Steps” is locked: unlock it in Plot Layers"));
+        const QStringList why = notes(own);
+        QCOMPARE(QSet<QString>(why.cbegin(), why.cend()).size(), why.size());   // each said once
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            // The row, its menu, and the submenu open beside it.
+            panel->resize(360, 420);
+            QTreeWidget *tree = panel->m_tree;
+            for (QMenu *m : { &menu, own })
+            {
+                m->ensurePolished();
+                m->resize(m->sizeHint());
+            }
+            const QPoint at = tree->mapTo(panel, tree->visualItemRect(tree->currentItem()).center()) + QPoint(-20, 8);
+            const QPoint beside = at + QPoint(menu.width() - 4, menu.actionGeometry(own->menuAction()).top());
+            menu.setActiveAction(own->menuAction());
+            own->hide();
+            const QSize size(beside.x() + own->width() + 16, qMax(at.y() + menu.height(), beside.y() + own->height()) + 16);
+            QPixmap shot(size * panel->devicePixelRatio());
+            shot.setDevicePixelRatio(panel->devicePixelRatio());
+            shot.fill(panel->palette().color(QPalette::Window));
+            QPainter p(&shot);
+            p.drawPixmap(0, 0, panel->grab());
+            p.drawPixmap(at, menu.grab());
+            p.drawPixmap(beside, own->grab());
+            p.end();
+            QVERIFY(shot.save(shots + "/one-group-new-group.png"));
+        }
+        // It opens on the group, as a block.
+        QList<quint32> given;
+        QTimer::singleShot(0, [&given]() {
+            if (CreateGroupsDialog *dlg = qobject_cast<CreateGroupsDialog *>(modalOrFixtureEditor()))
+            {
+                given = dlg->m_groupIds;
+                dlg->accept();
+            }
+        });
+        const int before = m_doc->fixtureGroups().size();
+        own->actions().at(0)->trigger();
+        QCOMPARE(given, QList<quint32>({ m_groupA }));
+        QCOMPARE(m_doc->fixtureGroups().size(), before + 1);
+    }
+    props->setLayerLocked(steps, false);
+    // A Stage Group inside another: the new one goes around it, where it is.
+    {
+        QMenu menu;
+        QMenu *own = open(&menu, MonitorLayersPanel::NodeGroup, 902);
+        QVERIFY(own != nullptr);
+        QCOMPARE(own->actions().at(0)->text(), GroupMenu::newFixtureGroupText());
+        QCOMPARE(own->actions().at(1)->text(), GroupMenu::newStageGroupText());
+        QVERIFY2(own->actions().at(1)->isEnabled(), qPrintable(own->actions().at(1)->toolTip()));
+        own->actions().at(1)->trigger();
+        const quint32 outer = props->group(902).parentGroupId;
+        QVERIFY(outer != 0 && outer != 901);
+        QCOMPARE(props->group(outer).parentGroupId, 901u);
+        QCOMPARE(props->fixtureGroup(m_fixtures.at(3)), 902u);
     }
 }
 
