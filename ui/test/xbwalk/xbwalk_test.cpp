@@ -2339,7 +2339,25 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     const QString show = bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
     QVERIFY(QFile::copy(copy, show));
     m_allDialogs.clear();
+    // The palettes the walk's own show leaves before File ▸ Open (bug 1: one of them outlived the open).
+    {
+        QStringList before;
+        for (const QLCPalette *p : doc->palettes())
+            if (p->id() == 4 || p->id() == 5 || p->id() == 11 || p->name().startsWith(QLatin1String("Refined")))
+                before << QStringLiteral("%1 %2 \"%3\"%4").arg(p->id()).arg(QLCPalette::typeToString(p->type()), p->name(),
+                    doc->showTree()->isInlinePalette(p->id()) ? QStringLiteral(" inline") : QString());
+        m_summary << QStringLiteral("bs   DIAG before File > Open: %1 palettes; 4/5/11 and Refined: %2")
+            .arg(doc->palettes().size()).arg(before.isEmpty() ? QStringLiteral("none") : before.join(QStringLiteral("; ")));
+    }
     QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    {
+        QStringList after;
+        for (const QLCPalette *p : doc->palettes())
+            if (p->name().startsWith(QLatin1String("Refined")))
+                after << QStringLiteral("%1 \"%2\"").arg(p->id()).arg(p->name());
+        m_summary << QStringLiteral("bs   DIAG right after File > Open: %1 palettes; Refined: %2")
+            .arg(doc->palettes().size()).arg(after.isEmpty() ? QStringLiteral("none") : after.join(QStringLiteral("; ")));
+    }
     settle(2500);
     shot(QStringLiteral("opened"), QStringLiteral("opened CoupDeGras-0.4-XTbench.qlcc (File ▸ Open)"));
     m_summary << QStringLiteral("bs   opened a copy of CoupDeGras-0.4 (outputs out, addresses on TEST-NET) as %1; boxes: %2")
