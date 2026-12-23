@@ -20,6 +20,8 @@
 #include "effectinstance.h"
 #include "outputrulekeeper.h"
 #include "scenery.h"
+#include "stroberange.h"
+#include "fountain.h"
 #include "monitorproperties.h"
 #include "universe.h"
 #include "genericfader.h"
@@ -62,6 +64,23 @@ bool FixtureRest::hasLaserPatterns(const Fixture *fx)
         return false;
     quint32 channel = QLCChannel::invalid();
     return !EffectInstance::patternSlots(fx->fixtureMode(), channel).isEmpty();
+}
+
+bool FixtureRest::takesStrobe(const Fixture *fx, bool lasers)
+{
+    const QLCFixtureMode *mode = fx != nullptr ? fx->fixtureMode() : nullptr;
+    if (mode == nullptr)
+        return false;
+    if (drivesAsLaser(fx))
+        return lasers && !StrobeRange::ofMode(mode).isEmpty();
+    if (behaviour(fx) != Fixture::LightBehaviour || makesAtmosphere(fx)
+        || fx->outputRules().testFlag(Fixture::Switch) || Fountain::isFlame(fx))
+        return false;
+    for (const QLCChannel *ch : mode->channels())
+        if (ch != nullptr && (ch->group() == QLCChannel::Intensity
+                              || (ch->group() == QLCChannel::Colour && ch->colour() != QLCChannel::NoColour)))
+            return true;
+    return false;
 }
 
 bool FixtureRest::isAtmosphereChannel(const QLCChannel *ch)

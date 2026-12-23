@@ -1161,6 +1161,42 @@ void ShowReview_Test::pwr05()
     QVERIFY(quiet("PWR-05"));
 }
 
+/* An effect that flashes them is flagged as a level or a strobe look is:
+   by the speed it plays at, and not for a flash or three. */
+void ShowReview_Test::pwr05Effects()
+{
+    Scene *s = new Scene(m_doc);
+    s->setName("Hit");
+    for (int i = 0; i < 4; ++i)
+        s->addFixture(mover(QStringLiteral("Spot %1").arg(i + 1), quint32(i * 10))->id());
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
+    fx->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT "effectscripts/strobe.js"));
+    QVERIFY(m_doc->addPalette(fx));
+    s->addPalette(fx->id());
+    m_doc->addFunction(s);
+    QVERIFY(quiet("PWR-05"));                           // it starts at 3 a second
+    fx->setEffectParamValue("rate", 6);
+    QVERIFY(fires("PWR-05"));
+    QCOMPARE(findings("PWR-05").size(), 1);
+    const ReviewFinding six = findings("PWR-05").first();
+    QCOMPARE(six.severity, ReviewFinding::Warning);
+    fx->setEffectParamValue("rate", 8);                 // faster: what was accepted reopens
+    QCOMPARE(findings("PWR-05").first().targets, six.targets);
+    QVERIFY(findings("PWR-05").first().fingerprint != six.fingerprint);
+    fx->setEffectParamValue("__runs", 1);               // one flash
+    QVERIFY(quiet("PWR-05"));
+    fx->setEffectParamValue("__runs", 10);
+    QVERIFY(fires("PWR-05"));
+    // The Strobe preset is a Dimmer Phaser; a Breathe is one too.
+    fx->setEffectParamValues({ { "waveform", 4 }, { "rate", 8 } });
+    fx->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT "effectscripts/dimmer-phaser.js"));
+    QVERIFY(fires("PWR-05"));
+    fx->setEffectParamValues({ { "waveform", 0 }, { "rate", 0.5 } });
+    QVERIFY(quiet("PWR-05"));
+    fx->setEffectParamValue("__ownRate", 10);           // half a cycle, ten times as fast
+    QVERIFY(fires("PWR-05"));
+}
+
 void ShowReview_Test::pwr06()
 {
     Fixture *a = par("Par 1", 0);

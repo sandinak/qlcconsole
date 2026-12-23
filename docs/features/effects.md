@@ -446,7 +446,34 @@ the layer's level like any other.
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Wave** | A travelling sine wave across the fixtures |
-| **Native Strobe** | The fixture's own shutter strobe |
+| **Strobe** | Flashes any light: by its own strobe where it has one, by level where it has none |
+
+**Strobe** is one strobe for a mixed set of lights:
+
+- **Speed** is flashes a second, 3 to start with. Over 3 it says *Over 3 a
+  second: post a strobe warning*, because faster flashing can set off a
+  seizure in someone with photosensitive epilepsy. Show Review flags it too
+  (PWR-05).
+- **Flash Length** is how much of each flash is lit, for the lights flashed
+  by level.
+- **Use** is **Own strobe** (a light with a strobe channel, or a strobe
+  range on its shutter, does the flashing itself) or **By level** (every
+  light at the same speed and in step). A light's own strobe is only as
+  exact as its definition: most say no more than slow to fast, taken as 1 to
+  20 a second. A light whose strobe is on its dimmer channel is flashed by
+  level.
+- **Lasers** are left out unless this is set to **Strobe too**. The effect
+  then only sets their strobe: it never turns a laser on. Curtains, relays,
+  flames and hazers are never strobed.
+
+For a single flash on a hit, set **Runs** to **Once**; for a set number,
+**N times**. Counted flashes are by level on every light, because a light's
+own strobe can't count, and with **At the end: Hold** they end dark. When
+the effect goes, a light's own strobe stops at once, without passing through
+other speeds.
+
+*Strobe* replaces *Native Strobe* and the *Strobe* preset in the lists.
+Looks that already use those still play.
 
 On a wash with no dimmer channel, a **Spotlight Chase** with no colour of
 its own brightens and dims the colour already on each light: everything
@@ -976,7 +1003,7 @@ beat gently rather than jolting it.
 
 Effects that chase across their heads share one **Spread** row in the look
 editor, so they all spread the same way: the dimmer, colour and pan/tilt
-phasers, the pulses, native strobe, rainbow, warm/cool, gobo chase — and
+phasers, the pulses, rainbow, warm/cool, gobo chase — and
 every movement effect: orbit, diamond, figure 8, Lissajous, ballyhoo,
 sweep, wave, wander, fan, drawn path, spotlight chase, and Stage Shape's
 outline:

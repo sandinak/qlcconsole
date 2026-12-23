@@ -48,6 +48,13 @@ namespace FixtureRest
      *  change nothing on it and is not offered. */
     QLC_ENGINE_EXPORT bool hasLaserPatterns(const Fixture *fx);
 
+    /** Whether the Strobe effect drives @p fx: something that behaves as a
+     *  Light and has a level or a colour to flash. Not a curtain, relay,
+     *  flame, hazer or anything else that is not a light; a laser only with
+     *  @p lasers, and then only one with a strobe of its own
+     *  (StrobeRange::ofMode()) -- flashing its level would turn it on. */
+    QLC_ENGINE_EXPORT bool takesStrobe(const Fixture *fx, bool lasers = false);
+
     /** A channel that runs a fog or haze output on any fixture (a moving
      *  head or an effect light with a fog channel): named so. */
     QLC_ENGINE_EXPORT bool isAtmosphereChannel(const QLCChannel *ch);

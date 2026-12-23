@@ -101,6 +101,7 @@ private slots:
     void anEffectSettingTakesATypedValue();
     void aLengthShowsAndTakesTheChosenUnit();
     void theFollowSpotEditorSaysWhatItIsDoing();
+    void aFastStrobeSaysToPostAWarning();
     void aWavesLengthIsOneCycle();
     /** Fire Spread's Colours: Fire, its Front and Behind settings greyed
      *  until Front and Behind is chosen. */

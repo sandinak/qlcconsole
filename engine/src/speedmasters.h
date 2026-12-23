@@ -144,6 +144,12 @@ public:
      *  for Free/Inherit. */
     bool clockFor(int assignment, double *beatPos, double *bpm) const;
 
+    /** How many times a second an effect set to @p rate goes round: per beat
+     *  of @p assignment when that is a clock, else at its own speed
+     *  (@p ownRate, its __ownRate). 0 when it goes round three times or
+     *  fewer in all (@p runs; 0 = it loops): too few to be a flicker. */
+    double perSecond(double rate, int assignment, double ownRate, int runs) const;
+
     /** Which masters in use (bit N = master N+1) the show actually uses:
      *  an effect, look, chase, chase step or collection is on it, a control
      *  surface input drives it, or a used master follows it. One nothing

@@ -1090,11 +1090,13 @@ frequency over 3 Hz (`QLCCapability` presets `StrobeFrequency`,
 `StrobeFreqRange` with Hz in its resources); a chase or matrix alternating
 bright and dark with steps under 333 ms; an effect strobing faster than
 that. A strobe with no Hz in its definition (`StrobeSlowToFast`) above
-half its range is reported as *may be*. Why: schools and show choirs play
+half its range is reported as *may be*. Effects: the Strobe effect and a
+Dimmer Phaser (the Strobe preset) by the speed they play at, not when Runs
+makes it three flashes or fewer; Native Strobe as *may be*. Why: schools and show choirs play
 to families; many venues require a posted warning. Accept with the note
 *"Strobe warning posted in the lobby"*. Says: *"Cue 40 strobes Wash 1–6 at
 about 10 Hz (definition: 1–20 Hz at this value). Post a strobe warning, or
-slow it under 3 Hz."* [cue 40]
+slow it to 3 or under."* [cue 40]
 
 **PWR-06 Lights that ignore Blackout.** · W · cheap · v1 ✓
 Detects: output rules (`OutputRuleKeeper`) *Ignore Blackout* or *Ignore

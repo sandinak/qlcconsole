@@ -76,12 +76,22 @@
         var width  = params.width    !== undefined ? params.width    : 0.5;
         var rev    = params.reverse  !== undefined ? params.reverse  : 0.0;
 
+        // Square, a counted number of times: each one lit for two frames at
+        // least, so a narrow one is never missed between frames.
+        var on = width;
+        if (type === 4 && inputs._runs > 0 && inputs._timeRate > 0)
+            on = Math.min(0.95, Math.max(width, 0.045 * rate * inputs._timeRate));
+
         var n   = Math.max(fixtures.length - 1, 1);
         var dir = (rev > 0.5) ? -1.0 : 1.0;
 
         return fixtures.map(function(f, i) {
             var phaseFull = t * rate + (inputs._spread ? f.phase : dir * (spread * i / n));
-            var w = shape(type, phaseFull, i, width);
+            var w = shape(type, phaseFull, i, on);
+            // Run Once or N times, each light ends on its floor: Square and
+            // Saw Down are back at full where the next cycle would begin.
+            if ((inputs._ended || f.ended) && (type === 2 || type === 4))
+                w = 0;
             var dimmer = (mn + w * (mx - mn)) * level;
 
             // The dimmer alone: the host scales the look under it by it --

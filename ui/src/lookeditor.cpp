@@ -3788,6 +3788,12 @@ void LookEditor::updateEffectParamActivity()
     }
     for (const EffectScript::ParamDef &pd : m_shownParamDefs)
     {
+        if (!pd.warning.isEmpty() && m_effectDynWidget != nullptr)
+            if (QLabel *warn = m_effectDynWidget->findChild<QLabel *>(QStringLiteral("effectWarn_") + pd.name))
+                warn->setVisible(!pd.warningFor(m_doc->speedMasters()->perSecond(
+                    values.value(pd.name, pd.defaultValue), m_effectSpeed,
+                    values.value(QStringLiteral("__ownRate"), 1.0),
+                    EffectRuns::resolve(values, false, false).runs)).isEmpty());
         if (pd.activeWhen.isEmpty())
             continue;
         QWidget *field = m_paramFields.value(pd.name);
@@ -4286,6 +4292,7 @@ void LookEditor::rebuildEffectDynWidget()
     const int lookSpeed = m_contextScene != nullptr ? m_contextScene->speedMaster()
                                                     : int(SpeedMasters::Inherit);
     const int effectiveSpeed = speedChoice != SpeedMasters::Inherit ? speedChoice : lookSpeed;
+    m_effectSpeed = effectiveSpeed;
     const bool onMaster = SpeedMasters::isMaster(effectiveSpeed)
                           || effectiveSpeed == SpeedMasters::MainClock;
 
@@ -4689,6 +4696,13 @@ void LookEditor::rebuildEffectDynWidget()
                                        .arg(m_doc->speedMasters()->assignmentName(effectiveSpeed)));
                 const QString label = paramRowLabel(pd);
                 form->addRow(perBeat ? tr("%1 (per beat)").arg(label) : label, row);
+                if (!pd.warning.isEmpty())
+                {
+                    QLabel *warn = new QLabel(pd.warning, m_effectDynWidget);
+                    warn->setObjectName(QStringLiteral("effectWarn_") + pd.name);
+                    warn->setWordWrap(true);
+                    form->addRow(QString(), warn);
+                }
             }
         }
         // A narrow pane: the slider and its number go under the label, not past the edge.
@@ -5228,7 +5242,7 @@ void LookEditor::populateEffectPicker(QLCPalette *p)
     }
     // Attach each preset under its engine script.
     for (const EffectPresetCache::Preset &pr : pcache->presets())
-        if (byBasename.contains(pr.script))
+        if (!pr.hidden && byBasename.contains(pr.script))
             nodes[byBasename.value(pr.script)].presets.append(pr);
     /* The show's own effect palettes, under the script they run: picking one
        copies it into this look ("This show" in the browser). Not the look

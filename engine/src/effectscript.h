@@ -226,6 +226,12 @@ public:
                                 // typed in the unit Settings -> Units picks
         QStringList enumValues; // non-empty → render as dropdown; value is integer index
         QStringList aliases;    // former names; stored values under an alias map to this param
+        double warnAbove = 0.0; // over this (when > 0) the value is shown with @warning
+        QString warning;
+        /** What to say beside @p value (a rate: how many a second,
+         *  SpeedMasters::perSecond()): @warning over @warnAbove, else empty. */
+        QString warningFor(double value) const
+        { return warnAbove > 0.0 && value > warnAbove + 1e-6 ? warning : QString(); }
 
         /** activeWhen: the row only counts while another param has (or
          *  hasn't) one of these values -- the follow spot's Width on Subject

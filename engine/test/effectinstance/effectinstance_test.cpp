@@ -6067,7 +6067,7 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     const QStringList keys = {
         "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
         "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
-        "frost", "gobo", "pattern", "shutterOpen", "strobeRate" };
+        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe" };
     QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
     QSet<int> places;
     for (const QString &k : keys)
@@ -6079,7 +6079,7 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     QCOMPARE(places.size(), keys.size());
     // Near misses and the host's own names are not keys.
     const QStringList notKeys = { "", "R", "Pan", "pa", "tilts", "aimx", "Dimmer",
-                                  "strobe", "shutter", "x", "phase", "id" };
+                                  "Strobe", "shutter", "x", "phase", "id" };
     for (const QString &k : notKeys)
         QCOMPARE(EffectInstance::intentKeyPlace(k), -1);
 }
@@ -8722,9 +8722,12 @@ void EffectInstance_Test::browserFilesEffectsByWhatTheyDo()
         { "Spell Spread", "Spread" }, { "Fire Spread", "Spread" }, { "MIDI Keys", "Sound & MIDI" },
         { "Audio VU", "Sound & MIDI" }, { "Matrix Zips", "Pixels" }, { "Step Climb", "Pixels" },
         { "Beam Shapes", "Movement" }, { "Fan", "Movement" }, { "Laser Pattern Chase", "Lasers" },
-        { "Color Chase", "Color" }, { "Dimmer Phaser", "Intensity" }, { "Native Strobe", "Intensity" } };
+        { "Color Chase", "Color" }, { "Dimmer Phaser", "Intensity" }, { "Strobe", "Intensity" } };
     for (const auto &w : want)
         QVERIFY2(tabOf(w.first) == w.second, qPrintable(w.first + ": " + tabOf(w.first)));
+    // Native Strobe is not offered any more, but the looks that use it play.
+    QVERIFY(!cache.scriptNames().contains("Native Strobe"));
+    QVERIFY(QFile::exists(cache.scriptPath("Native Strobe")));
     // The RGB Matrix library has its own tab, and nothing of ours is in it.
     QVERIFY(perTab.value("RGB Matrix") > 20);
     for (const QString &n : cache.scriptNames())
@@ -8733,4 +8736,279 @@ void EffectInstance_Test::browserFilesEffectsByWhatTheyDo()
     QCOMPARE(perTab.value("Tests"), 2);
     // The look kinds are unchanged: a gobo chase still covers position.
     QCOMPARE(EffectScriptCache::categoryForTypes(cache.scriptMeta("Gobo Chase").fixtureTypes), QString("Position"));
+}
+
+/* A light with a master dimmer (channel 0) and, when @p strobe, a shutter
+   (channel 1): 0-9 open, 10-255 strobes 1 to 20 a second. */
+static Fixture *strobeLight(Doc *doc, const QString &model, bool strobe, quint32 address,
+                            QLCFixtureDef::FixtureType type = QLCFixtureDef::MovingHead)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel(model);
+    def->setType(type);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("m");
+    QLCChannel *dimmer = new QLCChannel();
+    dimmer->setName("Dimmer");
+    dimmer->setPreset(QLCChannel::IntensityMasterDimmer);
+    def->addChannel(dimmer);
+    mode->insertChannel(dimmer, 0);
+    if (strobe)
+    {
+        QLCChannel *shutter = new QLCChannel();
+        shutter->setName("Shutter");
+        shutter->setGroup(QLCChannel::Shutter);
+        QLCCapability *open = new QLCCapability(0, 9, "Open");
+        open->setPreset(QLCCapability::ShutterOpen);
+        shutter->addCapability(open);
+        QLCCapability *range = new QLCCapability(10, 255, "Strobe 1-20 Hz");
+        range->setPreset(QLCCapability::StrobeFreqRange);
+        range->setResource(0, 1.0);
+        range->setResource(1, 20.0);
+        shutter->addCapability(range);
+        def->addChannel(shutter);
+        mode->insertChannel(shutter, 1);
+    }
+    def->addMode(mode);
+    doc->fixtureDefCache()->addFixtureDef(def);
+    Fixture *fx = new Fixture(doc);
+    fx->setFixtureDefinition(def, mode);
+    fx->setName(model);
+    fx->setUniverse(0);
+    fx->setAddress(address);
+    doc->addFixture(fx);
+    return fx;
+}
+
+static QString shippedEffect(const char *file)
+{
+    return QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/" + file;
+}
+
+/* What @p inst writes to a channel now, or -1. */
+static int wrote(const EffectInstance &inst, const Fixture *fx, quint32 channel)
+{
+    int v = -1;
+    for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+        if (w.addr == int(fx->address() + channel))
+            v = int(w.value);
+    return v;
+}
+
+/* A mixed set: the light with a strobe is told the speed and stays lit, the
+   one without flashes by level. A laser is left out until Lasers says so, and
+   is then only strobed: its level is never written. A relay is never driven. */
+void EffectInstance_Test::strobeUsesEachLightsOwn()
+{
+    Fixture *own = strobeLight(m_doc, "Own strobe", true, 100);
+    Fixture *plain = strobeLight(m_doc, "No strobe", false, 110);
+    Fixture *laser = strobeLight(m_doc, "Sky Laser", true, 120, QLCFixtureDef::Laser);
+    Fixture *relay = strobeLight(m_doc, "Relay", false, 130);
+    relay->setOutputRules(Fixture::Switch);
+    m_palette->setScriptPath(shippedEffect("strobe.js"));
+    m_palette->setEffectParamValue("rate", 5);
+    m_palette->setEffectParamValue("length", 30);
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    for (Fixture *fx : { own, plain, laser, relay })
+        scene->addFixture(fx->id());
+    MasterTimer timer(m_doc);
+    scene->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        QVERIFY(inst.isValid());
+        QSet<int> ownLevels, plainLevels, speeds;
+        for (int ms = 0; ms < 1000; ms += 20)
+        {
+            inst.setOffStageClock(ms);
+            inst.runTick();
+            ownLevels << wrote(inst, own, 0);
+            plainLevels << wrote(inst, plain, 0);
+            speeds << wrote(inst, own, 1);
+            QCOMPARE(wrote(inst, laser, 0), -1);
+            QCOMPARE(wrote(inst, laser, 1), -1);
+            QCOMPARE(wrote(inst, relay, 0), -1);
+        }
+        QCOMPARE(ownLevels, QSet<int>({ 255 }));
+        QCOMPARE(plainLevels, QSet<int>({ 0, 255 }));
+        QCOMPARE(speeds, QSet<int>({ 10 + qRound(245 * 4 / 19.0) }));   // 5 of 1-20 a second
+    }
+    m_palette->setEffectParamValue("lasers", 1);
+    {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        inst.setOffStageClock(0);
+        inst.runTick();
+        QCOMPARE(wrote(inst, laser, 1), 10 + qRound(245 * 4 / 19.0));
+        QCOMPARE(wrote(inst, laser, 0), -1);
+        QCOMPARE(wrote(inst, relay, 0), -1);
+    }
+    // Use: By level -- the shutter is left alone and both flash together.
+    m_palette->setEffectParamValue("use", 1);
+    {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        for (int ms = 0; ms < 400; ms += 20)
+        {
+            inst.setOffStageClock(ms);
+            inst.runTick();
+            QCOMPARE(wrote(inst, own, 1), -1);
+            QCOMPARE(wrote(inst, own, 0), wrote(inst, plain, 0));
+        }
+    }
+    scene->stop(FunctionParent::master());
+    timer.timerTick();
+}
+
+/* Runs Once is one flash and N times is N, on every light in step (a light's
+   own strobe can't count), and Hold then keeps them dark. So does the Strobe
+   preset's Square wave, which came back on at full on its last frame. */
+void EffectInstance_Test::strobeFlashesACountedNumberOfTimes()
+{
+    Fixture *own = strobeLight(m_doc, "Own strobe", true, 100);
+    Fixture *plain = strobeLight(m_doc, "No strobe", false, 110);
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(own->id());
+    scene->addFixture(plain->id());
+    MasterTimer timer(m_doc);
+    scene->start(&timer, FunctionParent::master());
+    timer.timerTick();
+    // Flashes seen on each light, and what it is left at.
+    auto play = [&](int offsetMs) {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        int flashes[2] = { 0, 0 }, last[2] = { 0, 0 };
+        for (int ms = offsetMs; ms < 2000; ms += 20)
+        {
+            inst.setOffStageClock(ms);
+            inst.runTick();
+            const int now[2] = { wrote(inst, own, 0), wrote(inst, plain, 0) };
+            if (wrote(inst, own, 1) >= 0)
+                return QList<int>();
+            for (int i = 0; i < 2; ++i)
+            {
+                flashes[i] += now[i] == 255 && last[i] != 255 ? 1 : 0;
+                last[i] = now[i];
+            }
+        }
+        return QList<int>({ flashes[0], last[0], flashes[1], last[1] });
+    };
+    m_palette->setEffectParamValue("__atEnd", 0);       // Hold
+    m_palette->setScriptPath(shippedEffect("strobe.js"));
+    m_palette->setEffectParamValue("rate", 5);
+    for (int runs : { 1, 2, 4 })
+    {
+        m_palette->setEffectParamValue("__runs", runs);
+        for (int offset : { 0, 7, 19 })
+            QCOMPARE(play(offset), QList<int>({ runs, 0, runs, 0 }));
+    }
+    // The Strobe preset as a hit uses it: 8 a second, a tenth of it lit.
+    m_palette->setScriptPath(shippedEffect("dimmer-phaser.js"));
+    m_palette->setEffectParamValue("waveform", 4);
+    m_palette->setEffectParamValue("rate", 8);
+    m_palette->setEffectParamValue("width", 0.1);
+    for (int runs : { 1, 3 })
+    {
+        m_palette->setEffectParamValue("__runs", runs);
+        for (int offset : { 0, 7, 19 })
+            QCOMPARE(play(offset), QList<int>({ runs, 0, runs, 0 }));
+    }
+    scene->stop(FunctionParent::master());
+    timer.timerTick();
+}
+
+/* A strobe channel keeps what it was last sent. When the effect goes it is
+   put to steady at once, and never passes through another speed. */
+void EffectInstance_Test::strobeStopsWhenTheEffectGoes()
+{
+    Fixture *own = strobeLight(m_doc, "Own strobe", true, 100);
+    m_palette->setScriptPath(shippedEffect("strobe.js"));
+    m_palette->setEffectParamValue("rate", 5);
+    MasterTimer timer(m_doc);
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(own->id());
+    scene->addPalette(m_palette->id());
+    scene->m_overrideFadeOutSpeed = 500;
+    scene->m_running = true;
+    scene->m_elapsed.store(10000);
+    scene->m_startOrder.store(1);
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    runner->createInstancesForScene(scene->id());
+    EffectInstance *inst = runner->instanceForPalette(m_palette->id());
+    QVERIFY(inst != nullptr);
+    if (inst->hasDepthFade())
+    {
+        inst->setDepthClock(0);
+        inst->m_depthStartMs = -100000;
+    }
+    auto shutter = [&](qint64 ms) {
+        if (runner->instanceForPalette(m_palette->id()) == inst)
+        {
+            inst->setDepthClock(ms);
+            inst->runTick();
+        }
+        runner->publishWrites();
+        QList<Universe *> u = m_doc->inputOutputMap()->claimUniverses();
+        runner->writeDMX(&timer, u);
+        u.first()->processFaders();
+        const int v = uchar(u.first()->preGMValues().at(int(own->address()) + 1));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+    const int strobing = 10 + qRound(245 * 4 / 19.0);
+    QCOMPARE(shutter(100), strobing);
+    scene->m_running = false;
+    runner->destroyInstancesForScene(scene->id(), false);
+    for (int ms = 200; ms < 1500; ms += 100)
+    {
+        const int v = shutter(ms);
+        QVERIFY2(v == strobing || v <= 9, qPrintable(QString("%1 ms: %2").arg(ms).arg(v)));
+    }
+    QVERIFY(shutter(1500) <= 9);
+}
+
+/* Which value a light's own strobe takes for a speed. */
+void EffectInstance_Test::strobeRangeReadsTheDefinition()
+{
+    auto ranges = [](QLCChannel::Preset chPreset, QLCCapability::Preset preset, const char *name) {
+        QLCFixtureDef def;
+        QLCFixtureMode *mode = new QLCFixtureMode(&def);
+        QLCChannel *ch = new QLCChannel();
+        ch->setName("Strobe");
+        ch->setGroup(QLCChannel::Shutter);
+        if (chPreset != QLCChannel::Custom)
+            ch->setPreset(chPreset);
+        else
+        {
+            ch->addCapability(new QLCCapability(0, 9, "Open"));
+            QLCCapability *cap = new QLCCapability(10, 255, name);
+            cap->setPreset(preset);
+            ch->addCapability(cap);
+        }
+        def.addChannel(ch);
+        mode->insertChannel(ch, 0);
+        def.addMode(mode);
+        return StrobeRange::ofMode(mode);
+    };
+    // Slow to fast, no numbers: 1 to 20 a second. Backwards runs down.
+    QVector<StrobeRange> r = ranges(QLCChannel::Custom, QLCCapability::StrobeSlowToFast, "Strobe");
+    QCOMPARE(r.size(), 1);
+    QCOMPARE(int(r.first().valueFor(1)), 10);
+    QCOMPARE(int(r.first().valueFor(20)), 255);
+    QCOMPARE(int(r.first().valueFor(99)), 255);
+    QVERIFY(r.first().steady <= 9);
+    r = ranges(QLCChannel::Custom, QLCCapability::StrobeFastToSlow, "Strobe");
+    QCOMPARE(int(r.first().valueFor(1)), 255);
+    QCOMPARE(int(r.first().valueFor(20)), 10);
+    // Never tagged: by name, when the name says which way it runs.
+    QCOMPARE(ranges(QLCChannel::Custom, QLCCapability::Custom, "Strobe slow to fast").size(), 1);
+    QCOMPARE(ranges(QLCChannel::Custom, QLCCapability::Custom, "Strobe sound slow to fast").size(), 0);
+    // Random and pulse are not a speed.
+    QCOMPARE(ranges(QLCChannel::Custom, QLCCapability::StrobeRandom, "Random").size(), 0);
+    // A plain strobe channel.
+    r = ranges(QLCChannel::ShutterStrobeSlowFast, QLCCapability::Custom, "");
+    QCOMPARE(r.size(), 1);
+    QCOMPARE(int(r.first().steady), 0);
+    QCOMPARE(int(r.first().valueFor(20)), 255);
 }

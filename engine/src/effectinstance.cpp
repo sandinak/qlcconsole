@@ -570,15 +570,21 @@ void EffectInstance::runTick()
         const double c = m_delayCycles;
         for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
             if (!m_cellObjects.at(i).isUndefined())
-                m_cellObjects[i].setProperty("phase",
-                    qBound(0.0, c - (m_cellPhaseMax - m_cellPhase.at(i)), double(m_cycleRuns)) - c);
+            {
+                const double own = c - (m_cellPhaseMax - m_cellPhase.at(i));
+                m_cellObjects[i].setProperty("phase", qBound(0.0, own, double(m_cycleRuns)) - c);
+                m_cellObjects[i].setProperty("ended", own >= m_cycleRuns - 1e-6);
+            }
         m_phaseDelayed = true;
     }
     else if (m_phaseDelayed)
     {
         for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
             if (!m_cellObjects.at(i).isUndefined())
+            {
                 m_cellObjects[i].setProperty("phase", m_cellPhase.at(i));
+                m_cellObjects[i].setProperty("ended", false);
+            }
         m_phaseDelayed = false;
     }
     QJSValue palettes = buildPalettesObject();
@@ -1271,6 +1277,29 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
         return known->second && FloorFollow::isFloorLight(m_doc, fid);
     };
 
+    /* "strobe": what the Strobe effect drives (FixtureRest::takesStrobe()),
+       lasers only as its Lasers setting says -- a live setting, so what a
+       fixture is is kept and the setting read each time. */
+    if (types.contains(QLatin1String("strobe")))
+    {
+        const bool lasers = m_paramValues.value(QStringLiteral("lasers"), 0.0) >= 0.5;
+        QList<quint32> takes;
+        for (quint32 fid : fxIds)
+        {
+            const Fixture *fxi = m_doc->fixture(fid);
+            if (fxi == nullptr || fxi->fixtureMode() == nullptr)
+                continue;
+            auto known = m_strobeKind.constFind(fid);
+            if (known == m_strobeKind.constEnd() || known->first != fxi->fixtureMode())
+                known = m_strobeKind.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()),
+                                                           FixtureRest::takesStrobe(fxi) ? 2
+                                                           : FixtureRest::takesStrobe(fxi, true) ? 1 : 0));
+            if (known->second == 2 || (known->second == 1 && lasers))
+                takes << fid;
+        }
+        return takes;
+    }
+
     // Filter by the script's declared capability types.
     // A fixture matches if it has at least one of the declared capabilities.
     QList<quint32> filtered;
@@ -1874,6 +1903,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
             obj.setProperty("hasGobo",       f.hasGobo);
             obj.setProperty("hasShutter",    f.hasShutter);
             obj.setProperty("switches",      f.switches);
+            obj.setProperty("ownStrobe",     !f.strobes.isEmpty());
+            obj.setProperty("isLaser",       f.laser);
             // What THIS head emits. hasRGB is the whole fixture's: a box of
             // RGB pixel rows and white pixel rows (the XL-450's 165ch mode)
             // has it on every head, the white ones too, and a pixel effect
@@ -2377,6 +2408,8 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
     // A relay, or a silk flame (its fan is on a relay): a level between
     // none and full only chatters it.
     f.switches = fxi->outputRules().testFlag(Fixture::Switch) || Fountain::isFlame(fxi);
+    f.laser = FixtureRest::drivesAsLaser(fxi);
+    f.strobes = StrobeRange::ofMode(fxi->fixtureMode());
     f.arms = AimSolver::arms(fxi);
     f.spin.clear();
     f.headChannels.clear();
@@ -2763,9 +2796,17 @@ QJSValue EffectInstance::buildInputsObject() const
     }
     obj.setProperty("_time",      time);
     obj.setProperty("_bpm",       bpm);
+    // How far _time runs in a second: beats on a master, else its own rate.
+    obj.setProperty("_timeRate",  onMaster ? bpm / 60.0 : ownRate);
     obj.setProperty("_beat",      pos - std::floor(pos));
     obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
     obj.setProperty("_beatPos",   pos);
+    // How many cycles it plays (0: it loops) and has played (a speed master's
+    // _time doesn't start at 0), and whether this is the frame
+    // it ends on -- the one Hold keeps: a wave is back on its floor there.
+    obj.setProperty("_runs",      m_cycleEnd >= 0.0 ? m_cycleRuns : 0);
+    obj.setProperty("_cycles",    m_cycleEnd >= 0.0 ? (time - m_cycleStart) * m_cycleRate : 0.0);
+    obj.setProperty("_ended",     m_cycleEnd >= 0.0 && m_cycleDone);
     // Which effect this is (its palette): an effect whose pattern is its
     // own (Matrix Veins' Pattern 0) seeds it from this, so two looks'
     // effects differ while each one's preview and stage agree.
@@ -3212,7 +3253,7 @@ namespace IntentKey
    times a head, and a step rig has 6,144 heads a tick. */
 enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
            AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo, Pattern,
-           ShutterOpen, StrobeRate, Count };
+           ShutterOpen, StrobeRate, Strobe, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
  *  ignores, as it always has). By its length and then its letters, not a
@@ -3252,7 +3293,8 @@ static int of(QStringView n)
         if (is(u"frost")) return Frost;
         return -1;
     case 6:
-        return is(u"dimmer") ? Dimmer : -1;
+        if (is(u"dimmer")) return Dimmer;
+        return is(u"strobe") ? Strobe : -1;
     case 7:
         if (is(u"panSpin")) return PanSpin;
         if (is(u"pattern")) return Pattern;
@@ -3986,6 +4028,27 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
                 if (found)
                     writes.append({uniIdx, addrBase + (int)c, dmxVal, fxid, c});
+            }
+        }
+
+        /* strobe  Hz  -- the light's own strobe at that many flashes a second,
+           as near as its definition says (StrobeRange). Written whole: part
+           way to what is under it is another speed. A strobe channel inside
+           another head is that head's. */
+        const IntentValue &strobeV = iv(IntentKey::Strobe);
+        if (!strobeV.isUndefined() && strobeV.toNumber() > 0.0 && envelope > 0.0f && mode != nullptr)
+        {
+            const QVector<StrobeRange> ranges = facts != m_facts.constEnd() ? facts->strobes
+                                                                            : StrobeRange::ofMode(mode);
+            for (const StrobeRange &r : ranges)
+            {
+                if (!headChannels.contains(r.channel) && mode->headForChannel(r.channel) >= 0)
+                    continue;
+                DmxWrite w{uniIdx, addrBase + (int)r.channel, r.valueFor(strobeV.toNumber()), fxid, r.channel,
+                           /*replace=*/true};
+                w.snap = true;
+                w.steady = r.steady;
+                writes.append(w);
             }
         }
 

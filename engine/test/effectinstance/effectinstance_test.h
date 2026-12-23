@@ -277,6 +277,11 @@ private slots:
      *  colours from the one call (EffectInstance::sceneLookColours). */
     void theEditorAndTheInstanceShareTheLooksColours();
     void anEffectWaitsThenComesInOnItsCurve();
+    /** The Strobe effect: each light's own strobe where it has one. */
+    void strobeUsesEachLightsOwn();
+    void strobeFlashesACountedNumberOfTimes();
+    void strobeStopsWhenTheEffectGoes();
+    void strobeRangeReadsTheDefinition();
 
 private:
     Doc          *m_doc = nullptr;
