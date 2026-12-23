@@ -72,12 +72,19 @@ inside a layer beats the one around it.
 |---|---|---|
 | **Hazard kill**, or not armed | That flame, cannon or laser is off | Off until it is armed and fired again |
 | **STOP ALL** | Ends the look and lets go of the Simple Desk | Nothing comes back: press GO |
-| **Blackout** | Hides every light, turns lasers and hazards off | The look comes back |
+| **Blackout** | Hides every light, turns lasers and hazards off | The lights come back. Lasers and hazards wait for the next GO |
 | **Grand Master** | Turns every light down | They come back up |
 
 **Blackout is about light.** It never moves a curtain, a drop or a relay, and
 a cue can still move one while it is on. Heads stay where they point. A laser
 goes off whatever kind of channel fires it.
+
+**Letting Blackout go never fires anything.** A laser, a flame or a hazer it
+cut stays off until the next **GO**, even with its cue still running or its
+hold still down. A GO pressed during Blackout doesn't count. In Design,
+clicking a cue does. A laser that counts as a plain light also comes back if
+you take it down to 0 and bring it up again. **Why is this on?** says when
+Blackout is what keeps it off.
 
 **STOP ALL works under Blackout**: turn Blackout off afterwards and the stage
 stays dark.
@@ -97,8 +104,8 @@ When the steps have settled, the winner goes through these, in order:
 Blackout takes a parked light out too, and so does Blind. In Operate, Blind
 changes the picture only: the stage plays on.
 
-**STOP ALL** stops cues, hits, effects, scenes and the timeline, turns off
-**Highlight**, and lets go of the Simple Desk, the Virtual Console's sliders
+**STOP ALL** stops cues, hits, effects, scenes and the timeline at once, with
+no fade. It turns off **Highlight**, and lets go of the Simple Desk, the Virtual Console's sliders
 and **Hold at end**. Curtains stay where they are, until the next GO. A
 parked light stays parked. **Fade and stop** fades Highlight and Hold at end
 out with the look, and leaves the Simple Desk alone.

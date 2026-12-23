@@ -1496,6 +1496,12 @@ void HazardArming_Test::blackoutCutsABurstOnAnyChannel()
     QCOMPARE(sent(), 0);
     tick(3);
     QCOMPARE(sent(), 0);
+    // Let go with the hold still down: it does not fire again, now or later.
+    iom->setBlackout(false);
+    QCOMPARE(sent(), 0);
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 0);
+    iom->setBlackout(true);
     // STOP ALL under it: nothing comes back when Blackout goes off.
     m_doc->showControl()->allOff(ShowControl::RouteKey);
     tick(3);
@@ -1504,6 +1510,33 @@ void HazardArming_Test::blackoutCutsABurstOnAnyChannel()
     tick(3);
     QCOMPARE(sent(), 0);
     m_pmj->release(QStringLiteral("1-Down"));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::blackoutCutsARunningHazardUntilTheNextGo()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
+    const int address = int(named("Hazer")->address());
+    auto sent = [&]() { return int(uchar(m_stub->m_universe.at(address))); };
+    m_doc->setMode(Doc::Operate);
+    m_doc->outputRuleKeeper()->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the blast: the hazer on
+    waitForCheck();
+    QCOMPARE(sent(), 255);
+    iom->setBlackout(true);
+    QCOMPARE(sent(), 0);
+    iom->setBlackout(false);
+    QCOMPARE(sent(), 0);
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 0);
+    QVERIFY(m_doc->outputRuleKeeper()->hazardsArmed());
+    go();                                   // "After" tracks it on
+    waitForCheck();
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 255);
     m_doc->setMode(Doc::Design);
 }
 

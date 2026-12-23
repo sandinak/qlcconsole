@@ -245,6 +245,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             pushPolicy();
         }
     });
+    /* Blackout takes back what a run let a hazard do, on and off: only a
+       step reached after it fires one again. (The outputs are cut in the
+       same frame, Universe::cutAfterBlackout().) The arming stays. */
+    connect(doc->inputOutputMap(), &InputOutputMap::blackoutChanged, this, [this](bool) { revokeHazards(); });
     connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool) {
         pushShowOnlyLive();     // Blind holds them: the chip says so
     });
@@ -919,7 +923,8 @@ QByteArray OutputRuleKeeper::safeValuesFor(quint32 universe) const
     return safe;
 }
 
-QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe) const
+QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe,
+                                              QVector<quint32> *units) const
 {
     /* Blackout is about light. It hides every light (a dimmer to 0), turns
        every laser and hazard off whatever kind of channel fires it -- most
@@ -927,6 +932,7 @@ QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe
        fixtures share, off wins. */
     QByteArray rules(UNIVERSE_SIZE, char(Universe::BlackoutAsLight));
     *safe = QByteArray(UNIVERSE_SIZE, char(0));
+    *units = QVector<quint32>(UNIVERSE_SIZE, Fixture::invalidId());
     foreach (Fixture *fx, m_doc->fixtures())
     {
         if (fx->isPatched() == false)
@@ -954,6 +960,7 @@ QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe
                     continue;
                 rules[c] = char(Universe::BlackoutToSafe);
                 (*safe)[c] = char(safeValue(fx, i));
+                (*units)[c] = fx->id();
             }
             else if (rules.at(c) != char(Universe::BlackoutToSafe))
             {
@@ -1050,6 +1057,17 @@ bool OutputRuleKeeper::emergencyStopped() const
     return stop != 0 && stop == GenericFader::liveEpoch();
 }
 
+void OutputRuleKeeper::endBlackoutCut()
+{
+    // Not with a GO under it: letting Blackout go never fires a laser.
+    InputOutputMap *io = m_doc->inputOutputMap();
+    if (io->blackout())
+        return;
+    for (Universe *u : io->universesSnapshot())
+        if (u != nullptr)
+            u->noteGoAfterBlackout();
+}
+
 void OutputRuleKeeper::noteGo()
 {
     /* What the footer says only: the first GO after the stop ends "held:
@@ -1058,6 +1076,7 @@ void OutputRuleKeeper::noteGo()
        list: a StampScope) is no GO at all. */
     if (GenericFader::stampOverridden())
         return;
+    endBlackoutCut();
     /* The curtains a stop held carry on with what this GO plays. A few
        frames later, so the cue it starts writes first: let go before it,
        a curtain on a relay (intensity) would drop for a frame. A stop in
@@ -5955,8 +5974,9 @@ void OutputRuleKeeper::rebuild()
         u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
         u->setOutputRules(i < bits.size() ? bits.at(i) : QByteArray());
         QByteArray off;
-        const QByteArray blackout = blackoutRulesFor(quint32(i), &off);
-        u->setBlackoutRules(blackout, off);
+        QVector<quint32> units;
+        const QByteArray blackout = blackoutRulesFor(quint32(i), &off, &units);
+        u->setBlackoutRules(blackout, off, units);
         u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
     }
     const HeldBy by = showOnlyHeldBy();

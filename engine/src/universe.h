@@ -696,8 +696,25 @@ public:
     };
     /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
      *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
-     *  Set by OutputRuleKeeper. Safe from any thread. */
-    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe);
+     *  @p units names the fixture each belongs to: one is cut, and comes
+     *  back, whole. Set by OutputRuleKeeper. Safe from any thread. */
+    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe, const QVector<quint32> &units);
+
+    /** Blackout is about to be let go: every laser and hazard something
+     *  still asks for stays at its safe value, in every frame, so letting
+     *  Blackout go never fires one. Each comes back with the next GO
+     *  (noteGoAfterBlackout()) or once nothing asks for it any more, ready
+     *  for a fresh start. */
+    void cutAfterBlackout();
+    /** A GO: what is still cut comes back as soon as its new cue brings it
+     *  up, or has held it steady for kCutSteadyFrames. One the cue is
+     *  fading out never shows again. */
+    void noteGoAfterBlackout();
+    /** Whether channel @p address is held off by cutAfterBlackout() */
+    bool cutByBlackout(int address);
+    /** What Blackout does to channel @p address */
+    BlackoutRule blackoutRule(int address);
+    static constexpr int kCutSteadyFrames = 25;
 
     /** Show only (Fixture::ShowOnly): @p safe holds each ShowOnlyOutput
      *  channel's safe value (UNIVERSE_SIZE bytes; off, closed -- what
@@ -852,7 +869,18 @@ private:
         int channel;
         BlackoutRule rule;
         uchar safe;
+        quint32 unit;
+        uchar last = 0;         //!< what was asked for in the frame before
     };
+    /** cutAfterBlackout(): the fixtures still cut -> frames held steady
+     *  since a GO, or -1 before one. Under m_outputRulesMutex; the flag is
+     *  read first, so nothing cut costs one load a frame. */
+    QHash<quint32, int> m_blackoutCut;
+    std::atomic<bool> m_anyBlackoutCut { false };
+    /** The frame's end: let go of what may come back, hold the rest */
+    void holdBlackoutCut();
+    /** What is cut at its safe value again (under m_outputRulesMutex) */
+    void coverBlackoutCut();
     QVector<BlackoutChannel> m_blackoutChannels;
     /** Put them on @p out, a Blackout frame. A machine keeps what @p live
      *  sends; in Blind that is the preview, so it keeps the frozen frame's. */

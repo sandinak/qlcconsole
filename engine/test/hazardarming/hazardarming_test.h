@@ -492,6 +492,7 @@ private slots:
     /** Blackout cuts one that fires, on a dimmer channel or any other */
     void blackoutCutsABurstOnAnyChannel_data();
     void blackoutCutsABurstOnAnyChannel();
+    void blackoutCutsARunningHazardUntilTheNextGo();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();
 

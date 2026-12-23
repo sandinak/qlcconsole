@@ -8463,6 +8463,9 @@ void ShowTreeController::pickCue(quint32 cueId)
     // the run, which keeps going underneath) until the next GO.
     if (cue(cueId) != nullptr)
         m_previewHeld = false;
+    // In Design a cue picked is what a GO is in the show.
+    if (m_doc->mode() == Doc::Design && cue(cueId) != nullptr && m_doc->outputRuleKeeper() != nullptr)
+        m_doc->outputRuleKeeper()->endBlackoutCut();
     previewCue(cueId);
 }
 

@@ -182,6 +182,13 @@ bool InputOutputMap::applyBlackout(bool blackout)
 
     m_blackout = blackout;
 
+    // Before any frame goes out without it: letting go never fires a laser.
+    if (blackout == false)
+    {
+        foreach (Universe *universe, m_universeArray)
+            universe->cutAfterBlackout();
+    }
+
     foreach (Universe *universe, m_universeArray)
     {
         for (int i = 0; i < universe->outputPatchesCount(); i++)

@@ -1916,8 +1916,48 @@ void OutputRules_Test::blackoutByKindOfThing()
     frame(20);
     QCOMPARE(sent(20), inBlackout);         // and every one after
     iom->setBlackout(false);
+    const bool cut = type == QLCFixtureDef::Laser && inBlackout == 0;
+    QCOMPARE(sent(20), cut ? 0 : 200);      // let go: the light is back, a laser never
     frame(20);
-    QCOMPARE(sent(20), 200);
+    QCOMPARE(sent(20), cut ? 0 : 200);
+    if (cut)
+    {
+        // The Grand Master moved over it brings nothing back.
+        iom->setGrandMasterValue(200);
+        frame(20);
+        QCOMPARE(sent(20), 0);
+        iom->setGrandMasterValue(255);
+        // A GO under a second Blackout doesn't either.
+        iom->setBlackout(true);
+        m_doc->outputRuleKeeper()->noteGo();
+        iom->setBlackout(false);
+        for (int i = 0; i < 2 * Universe::kCutSteadyFrames; i++)
+            frame(20);
+        QCOMPARE(sent(20), 0);
+        // The next GO's cue fades it out: never seen again on its way.
+        m_doc->outputRuleKeeper()->noteGo();
+        for (int v = 190; v > 0; v -= 10)
+        {
+            put(20, uchar(v));
+            frame(20);
+            QCOMPARE(sent(20), 0);
+        }
+        // Let go of, then asked for afresh: on, with no GO.
+        put(20, 0);
+        frame(20);
+        put(20, 200);
+        frame(20);
+        QCOMPARE(sent(20), 200);
+        // Cut again; a GO whose cue keeps it on brings it back.
+        iom->setBlackout(true);
+        iom->setBlackout(false);
+        frame(20);
+        QCOMPARE(sent(20), 0);
+        m_doc->outputRuleKeeper()->noteGo();
+        for (int i = 0; i <= Universe::kCutSteadyFrames; i++)
+            frame(20);
+        QCOMPARE(sent(20), 200);
+    }
     // Blackout in Blind: from the frozen frame, never the preview.
     iom->setOutputInhibited(true);
     put(20, 90);
@@ -1925,6 +1965,7 @@ void OutputRules_Test::blackoutByKindOfThing()
     iom->setBlackout(true);
     QCOMPARE(sent(20), inBlackout);
     iom->setBlackout(false);
+    QCOMPARE(sent(20), cut ? 0 : 200);
     iom->setOutputInhibited(false);
 }
 
