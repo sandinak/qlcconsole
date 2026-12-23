@@ -578,12 +578,15 @@ void ControlMap_Test::hitLampLitOnlyInItsPlace()
     const int before = m_stub->m_feedback.count();
     m_doc->outputRuleKeeper()->emergencyStop();
     tick(3);
-    QTest::qWait(200);
-    QSet<int> seen;
-    for (int i = before; i < m_stub->m_feedback.count(); ++i)
-        if (m_stub->m_feedback.at(i).first == 41)
-            seen.insert(m_stub->m_feedback.at(i).second);
-    QVERIFY2(seen.contains(255) && seen.contains(30), "the stop did not blink lit / dim after ALL OFF");
+    // Waited for, not timed: a machine that stalls runs a 20 ms timer once, not ten times.
+    auto blinked = [&]() {
+        QSet<int> seen;
+        for (int i = before; i < m_stub->m_feedback.count(); ++i)
+            if (m_stub->m_feedback.at(i).first == 41)
+                seen.insert(m_stub->m_feedback.at(i).second);
+        return seen.contains(255) && seen.contains(30);
+    };
+    QVERIFY2(QTest::qWaitFor(blinked, 5000), "the stop did not blink lit / dim after ALL OFF");
     QCOMPARE(lastLight(m_stub, 20), 30);   // and nothing else is ready after ALL OFF
     // The next GO ends it: lit and still.
     QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteOther));
