@@ -1139,6 +1139,11 @@ follow, the curtain stays where it is. You set this once, on the fixture;
 the scene only says where the curtain goes. Changing the curtain's own value
 in a look the show is playing right now does move it, as **Edit Live** does.
 
+**Solo isolates lights.** Neither **Solo** nor **Stop** takes the curtain
+away: the plot and the Rig Overview go on drawing it where the cue in edit has
+it. Test a scene that sets the curtain and they draw it there, with the
+**held** badge, while the real one stays put.
+
 **Where it is, in words.** A held curtain is in no cue's look, so the Run tab
 says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
 mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
