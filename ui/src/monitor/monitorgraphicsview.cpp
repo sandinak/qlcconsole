@@ -3048,6 +3048,7 @@ void MonitorGraphicsView::selectMapItem(const QString &kind, quint32 id)
             target->setSelected(true);
         target->ensureVisible();   // scroll the canvas so it's on screen
     }
+    enterPickedAssembly();
     m_extendingSelection = false;
     emit mapSelectionChanged();
 }
@@ -3093,8 +3094,11 @@ void MonitorGraphicsView::selectMapItems(const QList<QPair<QString, quint32> > &
     }
     if (first != nullptr)
         first->ensureVisible();    // scroll the canvas to the first of them
+    enterPickedAssembly();
     m_extendingSelection = false;
+    m_exactPick = true;
     extendSelectionToGroups();
+    m_exactPick = false;
     emit mapSelectionChanged();
 }
 
@@ -3276,6 +3280,8 @@ void MonitorGraphicsView::extendSelectionToGroups()
         const quint32 a = props->assemblyOf(g);
         if (a != 0 && a != m_enteredAssembly)
         {
+            if (m_exactPick)
+                continue;
             parts.insert(a);
             continue;
         }
@@ -3296,6 +3302,34 @@ void MonitorGraphicsView::extendSelectionToGroups()
 quint32 MonitorGraphicsView::assemblyOfItem(QGraphicsItem *gi) const
 {
     return gi != nullptr ? m_doc->monitorProperties()->assemblyOf(itemGroupId(gi)) : 0;
+}
+
+/* Picked by name, a part of a fountain is that part, as if it had been gone
+   into with a double-click ("every time I select F2-TW1 .. it selects all the
+   leds"): the next thing to touch the selection doesn't take the rest of it.
+   All of it picked, or nothing of one, is not going into it. */
+void MonitorGraphicsView::enterPickedAssembly()
+{
+    quint32 in = 0;
+    foreach (QGraphicsItem *gi, m_scene->selectedItems())
+    {
+        const quint32 a = assemblyOfItem(gi);
+        if (a == 0 || (in != 0 && a != in))
+        {
+            in = 0;
+            break;
+        }
+        in = a;
+    }
+    if (in != 0)
+    {
+        bool whole = true;
+        foreach (QGraphicsItem *gi, itemsUnderGroup(in))
+            whole = whole && gi->isSelected();
+        if (whole)
+            in = 0;
+    }
+    m_enteredAssembly = in;
 }
 
 void MonitorGraphicsView::leaveAssembly()
@@ -4727,6 +4761,7 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         updateFixture(fid);
         rebuildEmissionOverlay();         // its beam swings with it
     });
+    emit plottedFixturesChanged();
 }
 
 bool MonitorGraphicsView::removeFixture(quint32 id)
@@ -4750,6 +4785,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
     m_fixtures.take(id);
     m_doc->monitorProperties()->removeFixture(id);
     delete item;
+    emit plottedFixturesChanged();
 
     return true;
 }
@@ -4757,6 +4793,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
 void MonitorGraphicsView::clearFixtures()
 {
     QScopedValueRollback<bool> rb(m_itemsRebuilding); m_itemsRebuilding = true;
+    const bool hadAny = !m_fixtures.isEmpty();
     foreach (MonitorFixtureItem *item, m_fixtures)
         delete item;
     m_fixtures.clear();
@@ -4765,6 +4802,8 @@ void MonitorGraphicsView::clearFixtures()
     m_stringDragFid = UINT_MAX;
     if (m_stringHandles != nullptr)
         m_stringHandles->hide();
+    if (hadAny)
+        emit plottedFixturesChanged();
 }
 
 void MonitorGraphicsView::updateImages()
