@@ -1690,8 +1690,16 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
     m_doc->programmer()->parkFixtures({ drape });
     QVERIFY(!machines->goMoves(c).contains("drape"));
     QVERIFY(machines->held(drape).endsWith("parked"));
+    // The desk is over the Park, and says so.
+    m_doc->outputRuleKeeper()->setDeskLevels({ { m_doc->fixture(drape)->universeAddress(), 255 } });
+    QVERIFY(machines->held(drape).endsWith("set on Simple Desk"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
     m_doc->programmer()->unparkFixtures({ drape });
     QVERIFY(machines->goMoves(c).contains(shuts));
+    // The desk holds it: over the cue, so no GO moves it either.
+    m_doc->outputRuleKeeper()->setDeskLevels({ { m_doc->fixture(drape)->universeAddress(), 255 } });
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
     sc->moveLoaded(c->id(), -1);
     act(c, { Jump, 0 });
     land(c);
@@ -1793,6 +1801,14 @@ void TrackBack_Test::noPreviewControlClosesTheCurtain()
     settle(8);
     QCOMPARE(drawn(), 128);
     QCOMPARE(at("Main drape curtain"), real);
+    // The Simple Desk is a hand on it: over the Test, on the plot too.
+    const uint desk = drape->universeAddress();
+    m_doc->outputRuleKeeper()->setDeskLevels({ { desk, 200 } });
+    QCOMPARE(drawn(), 200);
+    QVERIFY(m_doc->stageMachines()->held(drape->id()).endsWith("set on Simple Desk"));
+    m_doc->outputRuleKeeper()->setDeskLevels({});
+    settle(8);
+    QCOMPARE(drawn(), 128);
     // A GO is the show: drawn where it really is, the Test still on or not.
     // (It travels there: a motor let go of never jumps.)
     {

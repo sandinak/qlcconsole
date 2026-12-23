@@ -122,9 +122,10 @@ public:
     QString headerText() const;
     QString nowText() const;
     QString nextText() const;
-    /** Where the curtains and lifts are, and what Back would move (the Run
-     *  tab; empty: no machine) */
+    /** Where the curtains and lifts are (the Run tab; empty: no machine) */
     QString machinesText() const;
+    /** What GO and Back would move now (the Run tab) */
+    QString movesText() const;
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
@@ -433,6 +434,7 @@ private:
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;
     QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
+    QLabel *m_moves = nullptr;              //!< the Run tab: movesText()
     QLabel *m_next = nullptr;
     QLabel *m_subNext = nullptr;
     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)

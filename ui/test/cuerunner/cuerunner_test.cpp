@@ -1378,10 +1378,11 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
     QCOMPARE(back->toolTip(), plainTip);
 
     go->click();
-    settle();
+    QCOMPARE(int(settle()[1]), 127);            // as warned
     runner.refresh();
     const QString shuts = "Back moves Dim 2: 50% open to closed";
-    QCOMPARE(runner.machinesText(), "Dim 2: 50% open, set in this cue · " + shuts);
+    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, set in this cue"));
+    QCOMPARE(runner.movesText(), shuts);
     QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
     QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
              qPrintable(runner.nextText()));
@@ -1389,7 +1390,7 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
     go->click();
     settle();
     runner.refresh();
-    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open, held since 2"), qPrintable(runner.machinesText()));
 }
 
 void CueRunner_Test::goSubGoBackAndWhatChanges()

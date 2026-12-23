@@ -1939,15 +1939,25 @@ void CueRunner::buildFullLayout()
         capRow->addWidget(m_now, 1);
         onStageLay->insertLayout(0, capRow);
     }
-    // Under what plays: where the curtains and lifts are, which no cue's
-    // look says, and what Back would move. Nothing without one.
-    m_machines = new QLabel(this);
-    m_machines->setObjectName(QStringLiteral("crMachines"));
-    m_machines->setWordWrap(true);
-    m_machines->setToolTip(tr("Curtains, lifts and other machinery keep their place until a cue or a person "
-                              "moves them: where each one is, and the cue that put it there"));
-    m_machines->hide();
-    v->addWidget(m_machines);
+    /* On the stage pane: where the curtains and lifts are, which no cue's look
+       says; on Standby: what GO or Back would move. Each a line of its own,
+       there for good in a show with a machine (the list must not jump). */
+    {
+        auto line = [&](QFrame *pane, QVBoxLayout *in, const char *name) {
+            QLabel *l = new QLabel(pane);
+            l->setObjectName(QLatin1String(name));
+            l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            l->setMinimumWidth(1);
+            l->hide();
+            in->addWidget(l);
+            return l;
+        };
+        m_machines = line(m_onStage, onStageLay, "crMachines");
+        m_moves = line(m_standbyPane, standbyLay, "crMoves");
+        QFont bold = m_moves->font();
+        bold.setBold(true);
+        m_moves->setFont(bold);
+    }
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -2776,6 +2786,7 @@ void CueRunner::setRunnerSize(Size size)
     m_tree = nullptr;
     m_now = nullptr;
     m_machines = nullptr;
+    m_moves = nullptr;
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -4154,15 +4165,30 @@ void CueRunner::refreshMachines(const Chaser *ch)
     const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
     if (m_back->toolTip() != full)
         m_back->setToolTip(full);
-    if (m_machines == nullptr)
+    if (m_machines == nullptr || m_moves == nullptr)
         return;
-    QStringList lines = m_doc->stageMachines()->held();
+    const QString held = m_doc->stageMachines()->held().join(QStringLiteral(" · "));
+    const QString go = m_doc->stageMachines()->goMoves(ch);
+    QStringList presses;
+    if (!go.isEmpty())
+        presses << tr("GO moves %1").arg(go);
     if (!tip.isEmpty())
-        lines << tip;
-    const QString text = lines.join(QStringLiteral(" · "));
-    if (m_machines->text() != text)
-        m_machines->setText(text);
-    m_machines->setVisible(!text.isEmpty());
+        presses << tip;
+    const QString moves = presses.join(QStringLiteral(" · "));
+    for (const auto &line : { qMakePair(m_machines, held), qMakePair(m_moves, moves) })
+    {
+        if (line.first->text() != line.second)
+        {
+            line.first->setText(line.second);
+            line.first->setToolTip(line.second);
+        }
+        line.first->setVisible(!held.isEmpty() || !moves.isEmpty());
+    }
+}
+
+QString CueRunner::movesText() const
+{
+    return m_moves == nullptr ? QString() : m_moves->text();
 }
 
 QString CueRunner::machinesText() const
