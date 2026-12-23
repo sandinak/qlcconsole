@@ -2105,3 +2105,19 @@ void MarkPlanner_Test::aDipToDarkLeavesTheHeadWhereItsCueHasIt()
     }
     planner.setEnabled(false);
 }
+
+void MarkPlanner_Test::aMarkByHandKeepsItsRing()
+{
+    Fixture *fx = addFromFile("Branson-LED-Movinghead+Circle.qxf", "12 Channel", 100);
+    QVERIFY(fx != nullptr);
+    setLive(m_doc, { { 100, 10 }, { 111, 102 } });      // pan, the ring white
+    MarkEffect *mark = m_mark;
+    mark->markFixture(fx->id(), { { 0, 10 }, { 11, 102 } });
+    QVERIFY(mark->isMarked(fx->id()));
+    handOff(m_doc, mark);
+    QVERIFY(mark->isMarked(fx->id()));
+    Stage stage(m_doc);
+    stage.cue(107, 200);
+    handOff(m_doc, mark);
+    QVERIFY(!mark->isMarked(fx->id()));
+}
