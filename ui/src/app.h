@@ -701,6 +701,8 @@ private:
      *  name — so the title bar always identifies both the open file and
      *  which tab is showing, even before any edit has happened. */
     void updateWindowTitle();
+    /** The title every window starts with: APPNAME, and a bench build's name */
+    static QString appTitle();
 
 private:
     void initDoc();

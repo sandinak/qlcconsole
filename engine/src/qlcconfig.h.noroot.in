@@ -3,6 +3,11 @@
 
 #define APPNAME "${APPNAME}"
 #define FXEDNAME "${FXEDNAME}"
+/* QSettings' application name: APPNAME, or a bench build's own (variables.cmake) */
+#define QLC_SETTINGS_NAME "${QLC_SETTINGS_NAME}"
+/* A bench build's suffix and name; both empty in a normal build */
+#define QLC_BENCH_SUFFIX "${QLC_BENCH_SUFFIX}"
+#define QLC_BENCH_NAME "${QLC_BENCH_DISPLAY}"
 #define APPVERSION "${APPVERSION}"
 #define QLCCONSOLE_VERSION "${QLCCONSOLE_VERSION}"
 #define QLCCONSOLE_GITREV "${QLCCONSOLE_GITREV}"

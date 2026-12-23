@@ -369,7 +369,8 @@ App::App()
 {
     QCoreApplication::setOrganizationName("qlcplus");
     QCoreApplication::setOrganizationDomain("qlcplus.org");
-    QCoreApplication::setApplicationName(APPNAME);
+    // A bench build keeps its own settings (QLC_SETTINGS_NAME: docs/dev/BENCH_APP.md).
+    QCoreApplication::setApplicationName(QStringLiteral(QLC_SETTINGS_NAME));
     installSettingsTitle();
     // A dialog stays on its main window's Space on a Cmd-Tab back (macOS).
     WindowSpace::install();
@@ -2846,9 +2847,16 @@ void App::slotUnsavedJump(const ChangeJournal::Subject &subject)
     }
 }
 
+QString App::appTitle()
+{
+    // A bench build says so in every title: "qlcconsole (X-Touch bench)".
+    const QString bench = QLCFile::benchName();
+    return bench.isEmpty() ? QStringLiteral(APPNAME) : QStringLiteral("%1 (%2)").arg(QStringLiteral(APPNAME), bench);
+}
+
 void App::updateWindowTitle()
 {
-    QString caption(APPNAME);
+    QString caption(appTitle());
 
     if (fileName().isEmpty() == false)
         caption += QString(" - ") + QDir::toNativeSeparators(fileName());
@@ -4864,6 +4872,9 @@ void App::reloadRecentFiles()
 
 void App::offerQlcPlusSettings()
 {
+    // A bench build takes nothing in from elsewhere (docs/dev/BENCH_APP.md).
+    if (QLCFile::isBenchBuild())
+        return;
     QSettings own;
     if (LegacySettings::wasOffered(own))
         return;
@@ -8790,7 +8801,7 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
     detachedWindow->resize(800, 600);
     // Identify both the showfile and which tab this window holds — a
     // detached window otherwise carries no title at all.
-    QString title(APPNAME);
+    QString title(appTitle());
     if (fileName().isEmpty() == false)
         title += QString(" - ") + QDir::toNativeSeparators(fileName());
     else

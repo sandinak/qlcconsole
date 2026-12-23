@@ -311,8 +311,37 @@ bool QLCFile::isWindowsShortcut(const QString &path)
     return f.read(8) == magic;
 }
 
+QString QLCFile::settingsName(const QString &appName, const QString &benchSuffix)
+{
+    return benchSuffix.isEmpty() ? appName : appName + QLatin1Char('-') + benchSuffix;
+}
+
+QString QLCFile::userDataDirName(const QString &userDataDir, const QString &benchSuffix)
+{
+    return benchSuffix.isEmpty() ? userDataDir : userDataDir + QLatin1Char('-') + benchSuffix;
+}
+
+bool QLCFile::isBenchBuild()
+{
+    return QStringLiteral(QLC_BENCH_SUFFIX).isEmpty() == false;
+}
+
+QString QLCFile::appSettingsName()
+{
+    return QStringLiteral(QLC_SETTINGS_NAME);
+}
+
+QString QLCFile::benchName()
+{
+    return QStringLiteral(QLC_BENCH_NAME);
+}
+
 void QLCFile::mergeLegacyUserData()
 {
+    /* A bench build takes nothing in from QLC+'s folder: it starts empty
+       and keeps to its own (docs/dev/BENCH_APP.md). */
+    if (isBenchBuild())
+        return;
 #if defined(WIN32) || defined(Q_OS_WIN)
     const LegacyPlatform platform = LegacyPlatform::Windows;
 #elif defined(__APPLE__) || defined(Q_OS_MAC)
