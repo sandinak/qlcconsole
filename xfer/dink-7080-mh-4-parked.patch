@@ -1,0 +1,63 @@
+From 600e77a75811a5205d79ad67069e56308186c607 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 21:11:47 +0000
+Subject: [PATCH] A parked curtain is said to be parked, and no GO is said to
+ move it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
+---
+ engine/src/stagemachines.cpp             | 5 +++++
+ engine/test/trackback/trackback_test.cpp | 6 ++++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/engine/src/stagemachines.cpp b/engine/src/stagemachines.cpp
+index bd807150e..b6e43345e 100644
+--- a/engine/src/stagemachines.cpp
++++ b/engine/src/stagemachines.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include <QSet>
+ 
++#include "programmercontroller.h"
+ #include "showtreecontroller.h"
+ #include "inputoutputmap.h"
+ #include "stagemachines.h"
+@@ -214,6 +215,8 @@ QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
+ {
+     const QByteArray now = levelsNow(fixture);
+     const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
++    if (m_doc->programmer()->isFixtureParked(fixture->id()))
++        return tr("%1, parked").arg(where);
+     if (list == nullptr)
+         return tr("%1, held").arg(where);
+ 
+@@ -319,6 +322,8 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
+     {
+         if (back && FixtureRest::behaviour(fx) == Fixture::OneShotBehaviour)
+             continue;
++        if (m_doc->programmer()->isFixtureParked(fx->id()))
++            continue;               // no GO moves it
+         QList<quint32> htp;
+         const QByteArray now = levelsNow(fx, &htp);
+         QByteArray then = now;
+diff --git a/engine/test/trackback/trackback_test.cpp b/engine/test/trackback/trackback_test.cpp
+index 3f661a092..b231acbde 100644
+--- a/engine/test/trackback/trackback_test.cpp
++++ b/engine/test/trackback/trackback_test.cpp
+@@ -1686,6 +1686,12 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
+     // Cue 1 loaded: said before the press, and the press does it.
+     QVERIFY(load(0));
+     QVERIFY2(machines->goMoves(c).contains(shuts), qPrintable(machines->goMoves(c)));
++    // Parked, no GO moves it: no warning, and it says so.
++    m_doc->programmer()->parkFixtures({ drape });
++    QVERIFY(!machines->goMoves(c).contains("drape"));
++    QVERIFY(machines->held(drape).endsWith("parked"));
++    m_doc->programmer()->unparkFixtures({ drape });
++    QVERIFY(machines->goMoves(c).contains(shuts));
+     sc->moveLoaded(c->id(), -1);
+     act(c, { Jump, 0 });
+     land(c);
+-- 
+2.43.0
+
