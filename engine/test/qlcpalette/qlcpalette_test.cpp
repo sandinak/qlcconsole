@@ -284,6 +284,43 @@ void QLCPalette_Test::save()
     QVERIFY(xmlReader.attributes().value("Value").toString() == "90,145");
 }
 
+/* What a wave does on an early GO: a new effect decides by its run (a loop
+   stops, one that ends finishes); one saved before there was a choice says
+   nothing and starts over, as it always did. */
+void QLCPalette_Test::earlyGoIsKeptAndOldEffectsStartOver()
+{
+    const auto saved = [](QLCPalette &p) {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        p.saveXML(&w);
+        return xml;
+    };
+    const auto loaded = [](const QByteArray &xml, QLCPalette &p) {
+        QXmlStreamReader r(xml);
+        return r.readNextStartElement() && p.loadXML(r);
+    };
+    QLCPalette fresh(QLCPalette::Effect);
+    fresh.setID(1);
+    QCOMPARE(fresh.earlyGo(), QLCPalette::EarlyGoAuto);
+    QVERIFY(fresh.finishesEarlyGo(false) && !fresh.finishesEarlyGo(true));
+
+    for (QLCPalette::EarlyGo way : { QLCPalette::EarlyGoStartOver, QLCPalette::EarlyGoAuto, QLCPalette::EarlyGoFinish })
+    {
+        fresh.setEarlyGo(way);
+        const QByteArray xml = saved(fresh);
+        QCOMPARE(xml.contains("EarlyGo"), way != QLCPalette::EarlyGoStartOver);
+        QLCPalette back(QLCPalette::Undefined);
+        QVERIFY(loaded(xml, back));
+        QCOMPARE(back.earlyGo(), way);
+    }
+    QVERIFY(fresh.finishesEarlyGo(true));
+
+    QLCPalette old(QLCPalette::Undefined);
+    QVERIFY(loaded("<Palette ID=\"2\" Type=\"Effect\" Name=\"Breathe\" Value=\"0\"/>", old));
+    QCOMPARE(old.earlyGo(), QLCPalette::EarlyGoStartOver);
+    QVERIFY(!old.finishesEarlyGo(false));
+}
+
 void QLCPalette_Test::aGoboLookReachesTheGoboChannel()
 {
     // Dimmer, gobo wheel, gobo rotation -- no <Head>, like most spots.

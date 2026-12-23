@@ -58,6 +58,7 @@
    on load. Older versions ignore it and show the folders at the top level. */
 #define KXMLQLCPaletteFolders   QStringLiteral("Folders")
 #define KXMLQLCPalettePersistent QStringLiteral("Persistent")
+#define KXMLQLCPaletteEarlyGo QStringLiteral("EarlyGo")
 #define KXMLQLCPaletteValue     QStringLiteral("Value")
 #define KXMLQLCPaletteFanning     QStringLiteral("Fan")
 #define KXMLQLCPaletteFanLayout   QStringLiteral("Layout")
@@ -94,6 +95,7 @@ QLCPalette *QLCPalette::createCopy()
     copy->setDimWhenBlocked(this->dimWhenBlocked());
     copy->setScriptPath(this->scriptPath());
     copy->setPersistent(this->persistent());
+    copy->setEarlyGo(this->earlyGo());
     copy->setEffectPreset(this->effectPreset());
     copy->setWledEffect(this->wledEffect());
     copy->setEffectForkOf(this->effectForkOf());
@@ -1832,6 +1834,10 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
     }
 
     // Effect looks only: keep the script engine alive across stop/start.
+    // Not said: made before there was a choice, and its wave starts over.
+    const QString earlyGo = attrs.value(KXMLQLCPaletteEarlyGo).toString();
+    m_earlyGo = earlyGo == QLatin1String("Finish") ? EarlyGoFinish
+                : earlyGo == QLatin1String("Auto") ? EarlyGoAuto : EarlyGoStartOver;
     if (attrs.hasAttribute(KXMLQLCPalettePersistent))
         m_persistent = (attrs.value(KXMLQLCPalettePersistent).toString() == QLatin1String("1"));
 
@@ -2079,6 +2085,9 @@ bool QLCPalette::saveXML(QXmlStreamWriter *doc)
     doc->writeAttribute(KXMLQLCPaletteName, this->name());
     if (m_type == Effect && m_persistent)
         doc->writeAttribute(KXMLQLCPalettePersistent, QStringLiteral("1"));
+    if (m_type == Effect && m_earlyGo != EarlyGoStartOver)
+        doc->writeAttribute(KXMLQLCPaletteEarlyGo, m_earlyGo == EarlyGoFinish ? QStringLiteral("Finish")
+                                                                              : QStringLiteral("Auto"));
     if (m_path.isEmpty() == false)
     {
         doc->writeAttribute(KXMLQLCPalettePath, m_path);
