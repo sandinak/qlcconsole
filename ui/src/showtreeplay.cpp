@@ -122,6 +122,9 @@ void ShowTreeView::updatePageRig()
             button->setToolTip(onLayer ? tr("Solo: only this layer plays. Select another layer of the cue "
                                             "and it plays alone instead; leaving the cue turns Solo off. "
                                             "Off: the whole cue plays, in context.")
+                         : m_st->isLook(cueId)
+                                       ? tr("Solo: this hit alone, without the cue under it. Select a layer of "
+                                            "it and only that plays; leaving the hit turns Solo off.")
                                        : tr("Solo: select a layer of this cue and only it plays; leaving the "
                                             "cue turns Solo off. Off: the whole cue plays, in context."));
     }

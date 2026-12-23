@@ -5147,6 +5147,10 @@ QString ShowTreeView::previewText() const
     const quint32 cueId = m_st->previewedCue();
     const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
     QString cue = list == nullptr ? QString() : m_st->cueLabel(*list, list->indexOf(cueId));
+    // A hit is shown over the cue that is up under it.
+    const quint32 underId = m_st->previewUnderCue();
+    if (const CueList *ul = m_st->listOfCue(underId))
+        cue = tr("%1 over %2").arg(cue, m_st->cueLabel(*ul, ul->indexOf(underId)));
     // A skipped cue plays when picked, as a jump to it does (GO passes over it).
     if (m_st->isCueSkipped(cueId))
         cue = tr("%1 (skipped: GO passes over it; played as picked)").arg(cue);

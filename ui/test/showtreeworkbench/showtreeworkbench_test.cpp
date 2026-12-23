@@ -1608,14 +1608,16 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
     QVERIFY(chaser->isRunning());
 
-    // An empty hit selected: nothing, not the run's look (nor Two's).
+    // An empty hit selected: Two stays up under it, not the run's look.
     QVERIFY(view.selectNode(s.c2));
     const quint32 hit = view.newHit();
     QVERIFY(hit != invalidId());
     QCOMPARE(st->previewedCue(), hit);
-    QCOMPARE(settle(m_doc, 2).mid(0, 4), dark);
-    QCOMPARE(rig(), dark);
-    // Solo on it, on its page: still nothing.
+    QCOMPARE(st->previewUnderCue(), s.c2);
+    QVERIFY2(view.previewText().contains(" over "), qPrintable(view.previewText()));
+    QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
+    // Solo on it, on its page: the hit alone, so nothing.
     QToolButton *pageSolo = view.findChild<QToolButton *>("stCueSolo");
     QVERIFY(pageSolo != nullptr && pageSolo->isEnabled());
     pageSolo->click();

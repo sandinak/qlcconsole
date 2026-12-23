@@ -1799,6 +1799,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
         return;
     }
 
+    if (m_raiseWrites.load(std::memory_order_relaxed) > 0)
+    {
+        --m_raiseWrites;
+        raiseFaders(ua);
+    }
+
     // Hold m_valueListMutex across the whole faders-map build, not just the
     // m_values loop: resetRuntime() (UI thread) clears m_fadersMap under the
     // same lock, so the isEmpty() check + (re)build here must be guarded too

@@ -5877,7 +5877,13 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         && (tree->previewState() == ShowTreeController::PreviewState::Playing
             || tree->previewState() == ShowTreeController::PreviewState::Dark))
         if (const ShowTree::CueList *pl = tree->listOfCue(tree->previewedCue()))
+        {
             onRigCue = tree->cueLabel(*pl, pl->indexOf(tree->previewedCue()));
+            // A hit is shown over the cue that is up under it.
+            const quint32 under = tree->previewUnderCue();
+            if (const ShowTree::CueList *ul = tree->listOfCue(under))
+                onRigCue = tr("%1 over %2").arg(onRigCue.value(), tree->cueLabel(*ul, ul->indexOf(under)));
+        }
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
                            && m_doc->teachingSettings()->holdsOutput();

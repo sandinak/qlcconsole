@@ -1950,8 +1950,18 @@ public:
      *  (its generated scenes and opaque functions) run under previewParent(),
      *  so a scene two previewed cues share keeps running when the preview
      *  moves on, and every bake re-takes the preview at once: an edit shows
-     *  on the rig immediately. Another cue switches the preview. */
+     *  on the rig immediately. Another cue switches the preview.
+     *  A hit plays over the cue under it (cueUnderHit()), as it does when
+     *  fired: what that cue plays and tracks stays up. */
     void previewCue(quint32 cueId);
+    /** The cue hit @a hitId is shown over: the cue it lives under (or that
+     *  cue's sub-cue, when that was up), else the cue that was up when it
+     *  was picked -- the last one picked, or what a list plays when a GO
+     *  took the stage since. Invalid: not a hit, or no cue was up. */
+    quint32 cueUnderHit(quint32 hitId) const;
+    /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
+     *  hit plays alone: Solo, no cue was up). */
+    quint32 previewUnderCue() const;
     /** Stop the preview (leaving the tab, nothing selected). */
     void stopPreview();
     /** The cue the preview was asked for (invalid: none). */
@@ -1960,7 +1970,8 @@ public:
      *  layer @a layerId of it plays -- the scenes its resolved layer and
      *  that layer's child layers bake to, as the cue bakes them (a light
      *  an upper layer takes stays dark). Invalid @a layerId: the whole
-     *  cue again. Design only, as the preview. */
+     *  cue again -- of a hit, the whole hit without the cue under it.
+     *  Design only, as the preview. */
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
@@ -2043,6 +2054,9 @@ private:
     void syncPreview();
 
     quint32 m_previewCue = 0xFFFFFFFF;
+    /** The cue (never a hit) last up in Design: what a hit picked next
+     *  plays over (cueUnderHit()). Invalid once a run took the stage. */
+    quint32 m_upCue = 0xFFFFFFFF;
     /** setPreviewSolo(): the cue and its layer soloed. */
     quint32 m_soloCue = 0xFFFFFFFF;
     quint32 m_soloLayer = 0xFFFFFFFF;
@@ -2068,7 +2082,8 @@ private:
     static constexpr int kMachineryGlideMs = 2000;
     /** Where cue @p cueId leaves fixture @p fixtureId, tracked: its own
      *  levels there, else the nearest cue before it in its list that sets
-     *  it (LTP: a curtain stays where it was sent). Empty: none does. */
+     *  it (LTP: a curtain stays where it was sent); a sub-cue then goes on
+     *  to its cue, a hit to the cue under it. Empty: none does. */
     QByteArray trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const;
     /** The same for several fixtures at once: each cue's levels worked out
      *  once, walking back only as far as the last of them needs */

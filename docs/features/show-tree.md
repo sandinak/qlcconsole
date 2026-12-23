@@ -3065,11 +3065,13 @@ called them looks; they open as they were.)
   whichever of the room's lights fill each role; a layer on a role the
   room lacks shows **none in** and the venue's name. See
   [Roles](venues.md#roles-house-lights-and-stage-light-in-any-room).
-- **Seeing it.** Selected in Design, a hit plays on the rig alone, as a
-  cue does: what it puts on stage and nothing else — an empty hit is a
-  dark rig, and a list running for real goes on unseen. To see it on top
-  of a cue, fire it from its button while that cue runs. *Decided (can
-  change).* In Operate nothing previews — what runs owns the stage.
+- **Seeing it.** Selected in Design, a hit plays on the rig over its cue,
+  as it does when you fire it: the cue it lives under stays up with all it
+  tracks, the curtain too, and selecting something else takes only the hit
+  away. A hit that lives anywhere else plays over the cue you had selected
+  last (or the one a list is playing, after a GO). An empty hit shows just
+  the cue. The line at the top of the tree and the footer say *Stab over 2.0.1
+  Two*. **Solo** on its page shows the hit alone. In Operate nothing previews — what runs owns the stage.
   **Record as New Cue → everything lit** records a hit a button fired as
   its layers.
 - **Copy to a Hit** (right-click a cue) freezes what the cue puts on stage —

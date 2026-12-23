@@ -91,6 +91,7 @@ private slots:
      *  the cue owns the curtain from where the stop froze it. */
     void aGoAfterAStopMidGlideDropsTheGlide();
     void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
+    void aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt();
     /** Park wins over cues, the edit hold and the stop's release. */
     void parkWinsOverHoldsAndCues();
     /** The field: guessed (old shows load unchanged), set, saved; the

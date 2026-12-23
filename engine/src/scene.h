@@ -566,6 +566,10 @@ public:
      *  would otherwise stay under the ones the cue started (a cue that
      *  mixes, docs/design/SHOW_TREE_DESIGN.md). DMX thread. */
     void raiseFaders(QList<Universe *> ua);
+    /** raiseFaders() at the next few writes, from any thread: a scene
+     *  started this moment asks for its faders a write or two from now. A
+     *  previewed hit's, when the cue under it starts after it. */
+    void requestRaise() { m_raiseWrites = 4; }
 
 private:
     /** Bring the faders in line with setEditOverride(). Under
@@ -577,6 +581,7 @@ private:
     bool overrideWanted() const;
 
     std::atomic<bool> m_editOverride { false };
+    std::atomic<int> m_raiseWrites { 0 };   //!< requestRaise(): writes left
     bool m_editOverrideApplied = false;   //!< what the faders were built with
     /** Played by an override hit (its fadePriority() is
      *  Universe::HitOverride as its faders are built): they mix over what
