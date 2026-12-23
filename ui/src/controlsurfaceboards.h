@@ -293,6 +293,7 @@ private:
     QWidget *m_workspace = nullptr;
     QList<Row> m_rows;
     QList<QTreeWidgetItem *> m_sections;    ///< by Section; null: nothing in it
+    QSet<QString> m_shut;       //!< the rows closed by hand, across a refill
     Unpatched m_unpatched;
     int m_current = -1;                     ///< the row picked (a port under it picks it too)
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on

@@ -46,6 +46,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include "showfeatures.h"
+#include "treefold.h"
 #include "treekeepview.h"
 #include "timecodecues.h"
 #include "timecodesource.h"
@@ -3528,6 +3529,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         QHBoxLayout *fh = new QHBoxLayout();
         fh->setContentsMargins(0, 0, 0, 0);
         fh->addWidget(m_filter, 1);
+        const int foldAt = fh->count();
         m_newPalette = new QToolButton(lib);
         m_newPalette->setObjectName("stNewPalette");
         m_newPalette->setText(tr("+ Palette"));
@@ -3549,6 +3551,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         static_cast<LibraryWidget *>(m_library)->setOfRow =
             [this](const QTreeWidgetItem *item) { return setOfRow(item); };
         m_library->setObjectName("stLibrary");
+        fh->insertWidget(foldAt, new TreeFoldButtons(m_library, lib));
         m_library->setHeaderHidden(true);
         m_library->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(m_library, &QTreeWidget::customContextMenuRequested, this, &ShowTreeView::slotLibraryContextMenu);
@@ -4326,6 +4329,12 @@ void ShowTreeView::foldLevel(QTreeWidgetItem *item, bool openAll)
     if (QTreeWidgetItem *cur = m_tree->currentItem())
         m_tree->scrollToItem(cur);
     m_tree->viewport()->update();
+}
+
+void ShowTreeView::foldAll(bool openAll)
+{
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+        foldLevel(m_tree->topLevelItem(i), openAll);
 }
 
 void ShowTreeView::saveExpanded()
@@ -13769,6 +13778,8 @@ void ShowTreeView::reloadLibrary()
     // A filter opens folders to show what matches: not "open" to remember.
     if (!m_filter->text().isEmpty())
         open = m_openWithoutFilter;
+    else
+        noteShutLibrarySections();
     const bool first = m_library->topLevelItemCount() == 0;
 
     m_library->clear();
@@ -14217,8 +14228,10 @@ void ShowTreeView::reloadLibrary()
         if (first)
             item->setExpanded(kind == LibSection);
         else
-            item->setExpanded(open.contains(key) || (kind == LibSection && item != all
-                                                     ? true : open.contains(key)));
+            // A heading is open unless it was closed by hand; All is as it was.
+            item->setExpanded(open.contains(key)
+                              || (kind == LibSection && item != all
+                                  && !m_libraryShut.contains(item->data(0, IdRole).toInt())));
     }
     applyNoteMarks();           // the ✎ on Library rows that have notes
     if (!m_filter->text().isEmpty())
@@ -14240,6 +14253,23 @@ void ShowTreeView::reloadLibrary()
     }
 }
 
+void ShowTreeView::noteShutLibrarySections()
+{
+    /* By its place, not its name: "In this song: …" is named for the song,
+       and closed for one song it stays closed for the next. A heading with
+       nothing under it says nothing, so it keeps what it was. */
+    for (int i = 0; i < m_library->topLevelItemCount(); ++i)
+    {
+        const QTreeWidgetItem *item = m_library->topLevelItem(i);
+        if (item->data(0, KindRole).toInt() != LibSection || item->childCount() == 0)
+            continue;
+        if (item->isExpanded())
+            m_libraryShut.remove(item->data(0, IdRole).toInt());
+        else
+            m_libraryShut.insert(item->data(0, IdRole).toInt());
+    }
+}
+
 void ShowTreeView::slotFilterChanged(const QString &text)
 {
     // Starting to filter: remember which folders were open, to go back to
@@ -14247,6 +14277,7 @@ void ShowTreeView::slotFilterChanged(const QString &text)
     if (!text.isEmpty() && !m_filtering)
     {
         m_openWithoutFilter.clear();
+        noteShutLibrarySections();
         for (QTreeWidgetItemIterator it(m_library); *it; ++it)
             if ((*it)->isExpanded())
             {
@@ -14288,6 +14319,8 @@ void ShowTreeView::slotFilterChanged(const QString &text)
         for (QTreeWidgetItemIterator it(m_library); *it; ++it)
         {
             QTreeWidgetItem *item = *it;
+            if (item->data(0, KindRole).toInt() == LibSection && m_libraryShut.contains(item->data(0, IdRole).toInt()))
+                item->setExpanded(false);
             if (item->data(0, KindRole).toInt() != LibFolder && item->data(0, KindRole).toInt() != LibPaletteFolder)
                 continue;
             const QString path = item->data(0, PathRole).toString();

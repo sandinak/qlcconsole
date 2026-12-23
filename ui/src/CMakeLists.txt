@@ -273,6 +273,7 @@ add_library(${module_name}
     programmerstrip.cpp programmerstrip.h
     loadbreakdown.cpp loadbreakdown.h
     programmingoutline.cpp programmingoutline.h
+    treefold.cpp treefold.h
     workbenchcommand.cpp workbenchcommand.h
     splitterhandles.cpp splitterhandles.h
     workbench.cpp workbench.h workbenchencoders.cpp

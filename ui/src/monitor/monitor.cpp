@@ -204,6 +204,7 @@
 #include "fountain.h"
 #include "pixelpath.h"
 #include "fixturemanager.h"
+#include "treefold.h"
 #include "patchinventorydialog.h"
 #include "createfixturegroup.h"
 #include "creategroupsdialog.h"
@@ -5972,6 +5973,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         });
     }
     lv->addWidget(tree, 1);
+    TreeFoldButtons::above(tree);
     left->setObjectName(QStringLiteral("studioLeft"));
     // (The drag-source panel was retired — adding fixtures is a right-click on the
     //  tree OR the canvas: "Add Fixtures…" opens a multi-select picker.)
@@ -6324,6 +6326,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
     // ---- Fixture tree: group folders → fixtures, with selection sync -------
     auto rebuildTree = [this, tree, view, kind, id]() {
         tree->blockSignals(true);
+        const QSet<QString> shut = TreeFold::closed(tree);      // stay closed
         tree->clear();
         // The fixtures on THIS object — a fixture group counts as "local" only if
         // every one of its members is among them (not a cross-assembly / global
@@ -6398,6 +6401,7 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
                 it->setFlags(it->flags() | Qt::ItemIsEditable);   // ...and a bar
             }
         }
+        TreeFold::closeAgain(tree, shut);
         tree->blockSignals(false);
     };
     rebuildTree();

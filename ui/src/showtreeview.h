@@ -270,6 +270,8 @@ public:
      *  @a item to its songs / sections, or (@a openAll) open it all. The
      *  selected row stays in view. */
     void foldLevel(QTreeWidgetItem *item, bool openAll);
+    /** ⊞ ⊟ over the tree: foldLevel() on every production */
+    void foldAll(bool openAll);
     /** Where a level button sits (0 fold to songs, 1 open all) in the tree's
      *  viewport; empty on any row but a Production / Show. */
     QRect levelButtonRect(QTreeWidgetItem *item, int which) const;
@@ -1339,6 +1341,8 @@ private slots:
     void slotLayerReleaseToggled(bool on);
     void slotCommandEntered();
     void slotFilterChanged(const QString &text);
+    /** Keeps which of the Library's headings are closed */
+    void noteShutLibrarySections();
     void slotTreeChanged();
     void reloadLibrary();
     QString targetSignature() const;
@@ -1765,6 +1769,7 @@ private:
     QList<QPair<int, quint32>> m_pinned;
     /** Library folders open before a filter was typed (it opens more). */
     QSet<QString> m_openWithoutFilter;
+    QSet<int> m_libraryShut;                //!< the Library's headings closed by hand, by their order
     bool m_filtering = false;
 
     QTimer *m_libraryTimer = nullptr;

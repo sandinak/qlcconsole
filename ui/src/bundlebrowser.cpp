@@ -9,6 +9,7 @@
 #include "bundlecache.h"
 #include "bundleeditor.h"
 #include "doc.h"
+#include "treefold.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -58,7 +59,10 @@ void BundleBrowser::buildUi()
     m_searchEdit->setClearButtonEnabled(true);
     connect(m_searchEdit, &QLineEdit::textChanged,
             this, &BundleBrowser::slotSearchChanged);
-    root->addWidget(m_searchEdit);
+    QHBoxLayout *searchRow = new QHBoxLayout;
+    searchRow->setContentsMargins(0, 0, 0, 0);
+    searchRow->addWidget(m_searchEdit, 1);
+    root->addLayout(searchRow);
 
     // ── Bundle folder tree ────────────────────────────────────────────────
     m_tree = new QTreeWidget(this);
@@ -73,6 +77,7 @@ void BundleBrowser::buildUi()
     connect(m_tree, &QTreeWidget::customContextMenuRequested,
             this, &BundleBrowser::slotContextMenu);
     root->addWidget(m_tree, 1);
+    searchRow->addWidget(new TreeFoldButtons(m_tree, this));
 
     // ── Preview panel ─────────────────────────────────────────────────────
     auto *previewBox = new QGroupBox(tr("Preview"), this);
@@ -126,6 +131,7 @@ void BundleBrowser::rebuildTree()
     // Remember selected bundle name so we can restore it
     const QString sel = selectedBundle().name;
 
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
     const QString filter = m_searchEdit->text();
 
@@ -155,6 +161,8 @@ void BundleBrowser::rebuildTree()
         if (m_tree->topLevelItem(i)->childCount() == 0)
             delete m_tree->takeTopLevelItem(i);
     }
+
+    TreeFold::closeAgain(m_tree, shut);
 
     // Restore selection
     if (!sel.isEmpty())

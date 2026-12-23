@@ -52,6 +52,7 @@
 #include "powerdistributionwidget.h"
 #include "powerlimiter.h"
 #include "powerdistribution.h"
+#include "treefold.h"
 #include "venue.h"
 #include "inputoutputmap.h"
 #include "universe.h"
@@ -423,6 +424,7 @@ PowerDistributionWidget::PowerDistributionWidget(Doc *doc, bool withFixtureList,
     m_tree->setItemDelegateForColumn(ColType, new SourceTypeDelegate(m_tree));
     m_tree->setItemDelegateForColumn(ColConnector, new ConnectorDelegate(m_tree));
     lv->addWidget(m_tree, 1);
+    TreeFoldButtons::above(m_tree);
 
     QHBoxLayout *lb = new QHBoxLayout();
     m_addSourceBtn = new QPushButton(tr("Add Source"), left);
@@ -1079,6 +1081,7 @@ void PowerDistributionWidget::updateSourceRow(QTreeWidgetItem *si, int s)
 void PowerDistributionWidget::rebuildTree()
 {
     m_tree->blockSignals(true);
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
 
     PowerDistribution *pd = m_doc->powerDistribution();
@@ -1103,6 +1106,7 @@ void PowerDistributionWidget::rebuildTree()
             }
         }
     }
+    TreeFold::closeAgain(m_tree, shut);
     m_tree->blockSignals(false);
 }
 
@@ -1810,6 +1814,7 @@ void PowerDistributionWidget::slotSceneCheck()
     rt->setHeaderLabels(QStringList() << tr("Scene / Collection")
                         << tr("Type") << tr("Load (circuit: amps / limit)"));
     vl->addWidget(rt, 1);
+    TreeFoldButtons::above(rt);
 
     int funcs = 0, overloadFuncs = 0;
     const bool haveCircuits = !pd->sources().isEmpty();

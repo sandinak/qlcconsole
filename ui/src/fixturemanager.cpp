@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QHBoxLayout>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QTreeWidgetItem>
@@ -59,6 +60,7 @@
 #include "creategroupsdialog.h"
 #include "powerdistributionwidget.h"
 #include "powerdistribution.h"
+#include "treefold.h"
 #include "universeusagewidget.h"
 #include "fixturegroupeditor.h"
 #include "fixturetreewidget.h"
@@ -758,7 +760,14 @@ void FixtureManager::initDataView()
     m_fixturesSearch->setClearButtonEnabled(true);
     connect(m_fixturesSearch, &QLineEdit::textChanged,
             this, &FixtureManager::slotFixturesSearchChanged);
-    fixturesPaneLayout->addWidget(m_fixturesSearch);
+    QHBoxLayout *fixturesTop = new QHBoxLayout;
+    fixturesTop->setContentsMargins(0, 0, 0, 0);
+    fixturesTop->addWidget(m_fixturesSearch, 1);
+    // The columns fit again, as when a row is opened by hand.
+    fixturesTop->addWidget(new TreeFoldButtons(m_fixtures_tree, fixturesPane,
+        [this]() { m_fixtures_tree->expandAll(); slotFixtureItemExpanded(); },
+        [this]() { m_fixtures_tree->collapseAll(); slotFixtureItemExpanded(); }));
+    fixturesPaneLayout->addLayout(fixturesTop);
     fixturesPaneLayout->addWidget(m_fixtures_tree, 1);
     // Says why a drop was refused (hidden until then).
     m_fixturesNote = new QLabel(fixturesPane);
@@ -856,6 +865,7 @@ void FixtureManager::showGroupUses(quint32 groupId)
         new QTreeWidgetItem(kindItem, QStringList(u.name));
     }
     lay->addWidget(list, 1);
+    TreeFoldButtons::above(list);
     QDialogButtonBox *box = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
     connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     lay->addWidget(box);

@@ -63,6 +63,7 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include <QMessageBox>
+#include "treefold.h"
 #include "universe.h"
 
 namespace
@@ -577,7 +578,14 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_cols->addWidget(m_tree, 0, Qt::Alignment());
+    // With its ⊞ ⊟ over it, whichever way the two sit (fitDirection()).
+    QWidget *listSide = new QWidget(m_body);
+    QVBoxLayout *listLay = new QVBoxLayout(listSide);
+    listLay->setContentsMargins(0, 0, 0, 0);
+    listLay->setSpacing(2);
+    listLay->addWidget(new TreeFoldButtons(m_tree, listSide), 0, Qt::AlignLeft);
+    listLay->addWidget(m_tree, 1);
+    m_cols->addWidget(listSide, 0, Qt::Alignment());
     m_workspace = new QWidget(m_body);
     m_workspace->setObjectName(QStringLiteral("controlSurfaceBoardWorkspace"));
     QVBoxLayout *right = new QVBoxLayout(m_workspace);
@@ -908,6 +916,7 @@ void ControlSurfaceBoards::refresh()
     const QString keep = was >= 0 && was < m_rows.size() ? keyOf(m_rows.at(was).board) : QString();
     {
         QSignalBlocker block(m_tree);
+        m_shut = TreeFold::closed(m_tree);      // fillTree() closes them again
         m_tree->clear();
     }
     m_current = -1;
@@ -1190,6 +1199,7 @@ void ControlSurfaceBoards::fillTree(int pick)
         m_tree->setCurrentItem(m_rows.at(pick).item);
         m_stack->setCurrentIndex(pick);
     }
+    TreeFold::closeAgain(m_tree, m_shut);
     fitDirection();
 }
 

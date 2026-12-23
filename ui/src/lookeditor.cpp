@@ -61,6 +61,7 @@
 #include "effectrows.h"
 #include "contextmenus.h"
 #include "programmercontroller.h"
+#include "treefold.h"
 #include "venuecorrections.h"
 #include "lengthspinbox.h"
 #include "speedspinbox.h"
@@ -5788,9 +5789,12 @@ void LookEditor::slotBrowseEffects()
     QLineEdit *filter = new QLineEdit(&dlg);
     filter->setPlaceholderText(tr("Type to filter…"));
     filter->setClearButtonEnabled(true);
-    lay->addWidget(filter);
+    QHBoxLayout *filterRow = new QHBoxLayout;
+    filterRow->addWidget(filter, 1);
+    lay->addLayout(filterRow);
 
     QTreeWidget *tree = new QTreeWidget(&dlg);
+    filterRow->addWidget(new TreeFoldButtons(tree, &dlg));
     tree->setHeaderHidden(true);
     tree->setUniformRowHeights(true);
     lay->addWidget(tree, 1);

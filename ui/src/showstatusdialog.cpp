@@ -28,6 +28,7 @@
 #include "showstatus.h"
 #include "showreview.h"
 #include "showreviewpanel.h"
+#include "treefold.h"
 
 namespace
 {
@@ -56,6 +57,7 @@ ShowStatusDialog::ShowStatusDialog(QWidget *parent)
     m_tree->setColumnCount(1);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     lay->addWidget(m_tree);
+    TreeFoldButtons::above(m_tree);
 
     QLabel *hint = new QLabel(tr("Select rows (shift-click for a range) and fix them, "
                                  "or double-click one."), this);
@@ -111,6 +113,7 @@ void ShowStatusDialog::rebuild()
     }
 
     m_tree->blockSignals(true);
+    const QSet<QString> shut = TreeFold::closed(m_tree);        // stay closed
     m_tree->clear();
     foreach (const ShowStatus::Entry &e, entries)
     {
@@ -171,6 +174,7 @@ void ShowStatusDialog::rebuild()
         foreach (QTreeWidgetItem *g, groups)
             g->setExpanded(true);
     }
+    TreeFold::closeAgain(m_tree, shut);
 
     QTreeWidgetItemIterator it(m_tree);
     while (*it)

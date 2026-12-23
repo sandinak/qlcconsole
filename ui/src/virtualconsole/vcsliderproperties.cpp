@@ -39,6 +39,7 @@
 #include "qlcchannel.h"
 
 #include "inputselectionwidget.h"
+#include "treefold.h"
 #include "vcsliderproperties.h"
 #include "functionselection.h"
 #include "vcslider.h"
@@ -65,6 +66,7 @@ VCSliderProperties::VCSliderProperties(VCSlider* slider, Doc* doc)
     m_ovrResetSelWidget = NULL;
 
     setupUi(this);
+    TreeFoldButtons::above(m_levelList);
     // Sorting is enabled in the .ui. Inserting the full fixture/channel/capability
     // tree (tens of thousands of nodes on a large rig) with live re-sort is O(n^2)
     // and can hang the dialog for minutes. Build with sorting OFF, then sort once

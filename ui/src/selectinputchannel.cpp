@@ -31,6 +31,7 @@
 #include "inputpatch.h"
 #include "controlowners.h"
 #include "doc.h"
+#include "treefold.h"
 
 #define KColumnName     0
 #define KColumnUniverse 1
@@ -55,6 +56,7 @@ SelectInputChannel::SelectInputChannel(QWidget* parent, InputOutputMap *ioMap, D
     m_channel = QLCChannel::invalid();
 
     setupUi(this);
+    TreeFoldButtons::above(m_tree);
 
     loadSettings();
 

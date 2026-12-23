@@ -64,6 +64,7 @@
 #include "timelinecues.h"
 #include "chaserrunner.h"
 #include "focuscallsdialog.h"
+#include "treefold.h"
 #include "venuecorrections.h"
 #include "focuscalls.h"
 #include "focusmenu.h"
@@ -1047,6 +1048,19 @@ void CueRunner::makeFollowBox()
     });
 }
 
+void CueRunner::foldCues()
+{
+    // What plays and what GO plays next stay in sight: their song stays open.
+    QSet<QTreeWidgetItem *> keep;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if (!(*it)->text(ColState).isEmpty())
+            for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
+                keep.insert(p);
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->childCount() > 0 && !keep.contains(*it))
+            (*it)->setExpanded(false);
+}
+
 void CueRunner::makeTree()
 {
     m_tree = new QTreeWidget(this);
@@ -1063,6 +1077,13 @@ void CueRunner::makeTree()
     m_tree->header()->setStretchLastSection(false);     // the Name column takes the room, not Calls
     m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
     m_tree->setRootIsDecorated(true);
+    /* ⊞ ⊟ in the head of the state column, which has no words: the bar over
+       the list has no room to spare in a small window, and nothing in it may
+       move for them. */
+    QHBoxLayout *stateHead = new QHBoxLayout(m_tree->header());
+    stateHead->setContentsMargins(2, 0, 0, 0);
+    stateHead->addWidget(new TreeFoldButtons(m_tree, m_tree->header(), TreeFoldButtons::Action(),
+                                             [this]() { foldCues(); }), 0, Qt::AlignLeft | Qt::AlignVCenter);
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->header()->setSectionResizeMode(ColName, QHeaderView::Stretch);
@@ -3339,6 +3360,13 @@ void CueRunner::rebuildTree()
         if (QTreeWidgetItem *h = m_tree->topLevelItem(t))
             if (h->data(ColCue, RoleSection).toBool() && !h->isExpanded())
                 folded.insert(h->data(ColCue, RoleSectionKey).toString());
+    // So do a cue's sub-cues, on the same list.
+    QSet<QString> foldedCues;
+    if (m_tree->property("cueList").toUInt() == lid)
+        for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+            if ((*it)->childCount() > 0 && !(*it)->isExpanded() && !(*it)->data(ColCue, RoleSection).toBool())
+                foldedCues.insert((*it)->data(ColCue, RoleCue).toString());
+    m_tree->setProperty("cueList", lid);
     m_tree->clear();
     m_followKey = -1;       // the new rows: find the active one again
     fitStateColumn();
@@ -3418,7 +3446,7 @@ void CueRunner::rebuildTree()
                     row(si, p, k, st->cueNumber(*subs, k), s.name, t.join(QStringLiteral(" · ")), s.note);
                     si->setData(ColCue, RoleColour, st->cueColour(s.id));
                 }
-                item->setExpanded(true);
+                item->setExpanded(!foldedCues.contains(item->data(ColCue, RoleCue).toString()));
             }
         }
         for (QTreeWidgetItem *h : sectionItems)

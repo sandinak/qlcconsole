@@ -21,6 +21,7 @@
    rows that are already built (never a reload), so it cannot change the show,
    the undo stack or the output; selecting the match is the click's own path. */
 
+#include <QHBoxLayout>
 #include <QTreeWidgetItemIterator>
 #include <QItemSelectionModel>
 #include <QSignalBlocker>
@@ -33,6 +34,7 @@
 #include <functional>
 
 #include "showtreeview.h"
+#include "treefold.h"
 
 namespace
 {
@@ -70,7 +72,13 @@ void ShowTreeView::setupTreeSearch()
                                 "It only looks: nothing is changed or played."));
     m_treeSearch->setAccessibleName(tr("Search this tree"));
     m_treeSearch->installEventFilter(this);
-    v->addWidget(m_treeSearch);
+    QHBoxLayout *top = new QHBoxLayout;
+    top->setContentsMargins(0, 0, 0, 0);
+    top->addWidget(m_treeSearch, 1);
+    // As a list's own ⊞ ⊟ do it: every cue and layer, or down to the songs,
+    // with what is selected left in sight.
+    top->addWidget(new TreeFoldButtons(m_tree, m_treePane, [this]() { foldAll(true); }, [this]() { foldAll(false); }));
+    v->addLayout(top);
     v->addWidget(m_tree, 1);
 
     m_treeSearchTimer = new QTimer(this);
