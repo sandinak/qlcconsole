@@ -50,6 +50,10 @@
 #undef private
 
 #include "showtreecontroller.h"
+#include "ioplugincache.h"
+#include "iopluginstub.h"
+#include "blindstyle.h"
+#include "qlcfile.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
 #include "virtualconsole.h"
@@ -2416,6 +2420,149 @@ void CueRunner_Test::theRunTabsListIsThePadsAndIsSaved()
     QCOMPARE(runner.follow(), ids[6]);
     QCOMPARE(follow->currentData().toUInt(), ids[6]);
     QCOMPARE(runner.headerText(), QString("Corporate · Keynote"));
+}
+
+void CueRunner_Test::goInBlindOnTheWire()
+{
+    show();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    m_doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = static_cast<IOPluginStub *>(
+        m_doc->ioPluginCache()->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->setOutputPatch(0, stub->name(), QString(), 0));
+    auto wire = [stub]() { return uchar(stub->m_universe.at(0)); };
+
+    QAction mode(QStringLiteral("Mode"), nullptr);
+    QAction blind(QStringLiteral("Blind"), nullptr);
+    blind.setCheckable(true);
+    CueRunner::setShowActions(&mode, &blind);
+    auto unhook = qScopeGuard([]() { CueRunner::setShowActions(nullptr, nullptr); });
+    CueRunner runner(m_doc, CueRunner::Full);
+
+    // Operate, the Blind view on: GO is live, and the chip says so.
+    m_doc->setMode(Doc::Operate);
+    blind.setChecked(true);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString("BLIND, GO IS LIVE"));
+    runner.go();
+    settle();
+    QCOMPARE(wire(), uchar(127));
+    runner.go();
+    settle();
+    QCOMPARE(wire(), uchar(255));
+    runner.stop();
+    settle(40);
+    blind.setChecked(false);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString());
+
+    // Design, the rig muted: the list moves on, the wire does not.
+    m_doc->setMode(Doc::Design);
+    settle(40);
+    const uchar before = wire();
+    QVERIFY(before != uchar(127));
+    io->setOutputInhibited(true);
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString("BLIND, RIG MUTED"));
+    runner.go();
+    QCOMPARE(settle()[0], uchar(127));
+    QVERIFY(runner.chaser()->isRunning());
+    QCOMPARE(wire(), before);
+    // Blind off: the lights go to where the list is.
+    io->setOutputInhibited(false);
+    settle();
+    QCOMPARE(wire(), uchar(127));
+    runner.refresh();
+    QCOMPARE(runner.blindText(), QString());
+    runner.stop();
+    settle(40);
+}
+
+void CueRunner_Test::theModeAndBlindChipsAreButtons()
+{
+    show();
+    QAction mode(QStringLiteral("Mode"), nullptr);
+    QAction blind(QStringLiteral("Blind"), nullptr);
+    blind.setCheckable(true);
+    connect(&blind, &QAction::triggered, this, [this](bool on) { m_doc->inputOutputMap()->setOutputInhibited(on); });
+    auto unhook = qScopeGuard([]() { CueRunner::setShowActions(nullptr, nullptr); });
+    for (CueRunner::Size size : { CueRunner::Full, CueRunner::List, CueRunner::Compact })
+    {
+        CueRunner::setShowActions(&mode, &blind);
+        CueRunner runner(m_doc, size);
+        runner.resize(900, 600);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        runner.refresh();
+        QLabel *chip = runner.findChild<QLabel *>(QStringLiteral("crMode"));
+        QLabel *b = runner.findChild<QLabel *>(QStringLiteral("crBlind"));
+        QVERIFY(chip != nullptr && b != nullptr);
+        QVERIFY(b->isHidden());
+        // Blue is Blind's: DESIGN takes neither it nor the theme's highlight.
+        QVERIFY2(!chip->styleSheet().contains("highlight") && !chip->styleSheet().contains(BlindStyle::colour()),
+                 qPrintable(chip->styleSheet()));
+        QCOMPARE(chip->cursor().shape(), Qt::PointingHandCursor);
+        QVERIFY2(chip->toolTip().contains("Click to switch to Operate"), qPrintable(chip->toolTip()));
+
+        QSignalSpy asked(&mode, &QAction::triggered);
+        QTest::mouseClick(chip, Qt::LeftButton);
+        QTRY_COMPARE(asked.count(), 1);
+        QTest::mouseClick(chip, Qt::RightButton);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked.count(), 1);
+
+        // BLIND comes up without moving the mode chip or widening the runner.
+        const int right = chip->mapTo(&runner, QPoint(0, 0)).x();
+        blind.trigger();
+        runner.refresh();
+        QCoreApplication::processEvents();
+        QVERIFY(b->isVisible());
+        QVERIFY(b->styleSheet().contains(BlindStyle::colour()));
+        QCOMPARE(chip->mapTo(&runner, QPoint(0, 0)).x(), right);
+        QCOMPARE(runner.width(), 900);
+        QTest::mouseClick(b, Qt::LeftButton);
+        QTRY_VERIFY(!blind.isChecked());
+        QVERIFY(!m_doc->inputOutputMap()->outputInhibited());
+        runner.refresh();
+        QVERIFY(b->isHidden());
+
+        // Being laid out on the Virtual Console: a click there is not the chip's.
+        runner.setControlsInteractive(false);
+        QTest::mouseClick(chip, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked.count(), 1);
+    }
+    // A narrow Run tab keeps its width with BLIND up.
+    CueRunner narrow(m_doc, CueRunner::Full);
+    narrow.show();
+    narrow.resize(700, 700);
+    QCoreApplication::processEvents();
+    blind.trigger();
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    QCOMPARE(narrow.width(), 700);
+    QLabel *b = narrow.findChild<QLabel *>(QStringLiteral("crBlind"));
+    QVERIFY(b->isVisible());
+    QVERIFY(narrow.rect().contains(QRect(b->mapTo(&narrow, QPoint(0, 0)), b->size())));
+    QVERIFY(b->width() >= b->sizeHint().width());
+    // Wide again, back in the header; and narrower again with it up.
+    QLabel *chip = narrow.findChild<QLabel *>(QStringLiteral("crMode"));
+    narrow.resize(1200, 700);
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    QVERIFY(qAbs(b->mapTo(&narrow, b->rect().center()).y() - chip->mapTo(&narrow, chip->rect().center()).y()) <= 2);
+    narrow.resize(920, 700);
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    narrow.resize(700, 700);
+    narrow.refresh();
+    QCoreApplication::processEvents();
+    QCOMPARE(narrow.width(), 700);
+    blind.trigger();
 }
 
 void CueRunner_Test::liveDesignAndTimecode()

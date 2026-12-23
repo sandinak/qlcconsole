@@ -102,6 +102,7 @@
 #include "stagepane.h"
 #include "monitor.h"
 #include "statecolours.h"
+#include "blindstyle.h"
 #include "readylight.h"
 #include "preshowcheck.h"
 #include "inputoutputmap.h"
@@ -224,6 +225,15 @@ void CueRunner::refreshResume()
     }
     if (shown != isResumeOfferShown())
         setMessageShown(m_resumeBar, shown);
+}
+
+QPointer<QAction> CueRunner::s_modeAction;
+QPointer<QAction> CueRunner::s_blindAction;
+
+void CueRunner::setShowActions(QAction *mode, QAction *blind)
+{
+    s_modeAction = mode;
+    s_blindAction = blind;
 }
 
 CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
@@ -1427,10 +1437,14 @@ void CueRunner::buildFullLayout()
     m_mode = new QLabel(this);
     m_mode->setObjectName(QStringLiteral("crMode"));
     m_mode->setFont(hf);
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
-                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
-                          "Tree previews what is selected. ⌘F12 switches."));
+    m_mode->installEventFilter(this);       // a click is the mode button's
     head->addWidget(m_mode);
+    m_blind = new QLabel(this);
+    m_blind->setObjectName(QStringLiteral("crBlind"));
+    m_blind->setFont(hf);
+    m_blind->installEventFilter(this);
+    m_blind->hide();
+    head->addWidget(m_blind);
     /* R2: one "is the show ready?" light, the footer's own -- READY, CHECK n,
        STAGE AT RISK; a click opens Before the House Opens. */
     m_ready = new QLabel(this);
@@ -1446,7 +1460,8 @@ void CueRunner::buildFullLayout()
        as its source comes and goes, the Pad button with the pad's state,
        Edit Live from Operate) sit leftmost, next to the name, and the
        follow box and the steady buttons keep their place. */
-    for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
+    for (QWidget *w : { static_cast<QWidget *>(m_blind),
+                        static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
                         static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
                         static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_keepTimingBtn),
                         static_cast<QWidget *>(m_rehearseBtn),
@@ -1457,6 +1472,7 @@ void CueRunner::buildFullLayout()
         head->addWidget(w);
     }
     v->addLayout(head);
+    m_head = head;
 
     /* The message row (fix/060-run-tab-stable-layout): always there, one
        height, empty while there is nothing to say. A message that comes or
@@ -1470,7 +1486,11 @@ void CueRunner::buildFullLayout()
     QHBoxLayout *msg = new QHBoxLayout(m_messages);
     msg->setContentsMargins(0, 0, 0, 0);
     msg->setSpacing(6);
-    v->addWidget(m_messages);
+    // In a row of its own: BLIND stands at its right end when the header is
+    // too narrow for it (placeBlind()).
+    m_blindRow = new QHBoxLayout();
+    m_blindRow->addWidget(m_messages, 1);
+    v->addLayout(m_blindRow);
     m_messages->installEventFilter(this);
     /* More messages than the row holds: the most important in full (a GO
        held or a controller unplugged, then the crash offer, then the rest),
@@ -2177,9 +2197,13 @@ void CueRunner::buildPanelLayout()
     head->addWidget(m_timecode, 0, Qt::AlignVCenter);
     m_mode = new QLabel(m_info);
     m_mode->setObjectName(QStringLiteral("crMode"));
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
-                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
-                          "Tree previews what is selected. ⌘F12 switches."));
+    m_mode->installEventFilter(this);       // a click is the mode button's
+    // Before the timecode and the mode: coming and going, it moves neither.
+    m_blind = new QLabel(m_info);
+    m_blind->setObjectName(QStringLiteral("crBlind"));
+    m_blind->installEventFilter(this);
+    m_blind->hide();
+    head->insertWidget(head->indexOf(m_timecode), m_blind, 0, Qt::AlignVCenter);
     head->addWidget(m_mode, 0, Qt::AlignVCenter);
     iv->addLayout(head);
 
@@ -2306,6 +2330,7 @@ void CueRunner::layoutPanel()
     const int chip = qMax(9, int(base * 0.8));
     setPixelSize(m_timecode, chip, false);
     setPixelSize(m_mode, chip, true);
+    setPixelSize(m_blind, chip, true);
     const int headH = qMax(m_header->sizeHint().height(), m_mode->sizeHint().height());
 
     // What the info needs at the least: the header, the cue on now, NEXT
@@ -2500,6 +2525,9 @@ void CueRunner::setRunnerSize(Size size)
     m_followBox = nullptr;
     m_timecode = nullptr;
     m_mode = nullptr;
+    m_blind = nullptr;
+    m_head = nullptr;
+    m_blindRow = nullptr;
     m_tree = nullptr;
     m_now = nullptr;
     m_next = nullptr;
@@ -3119,6 +3147,21 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         PreshowCheck::openFor(m_doc, window());
         return true;
     }
+    // DESIGN / LIVE and BLIND are buttons: the same actions, with the same
+    // questions, as the mode and Blind buttons on the main window's top bar.
+    if (watched != nullptr && (watched == m_mode || watched == m_blind)
+        && (ev->type() == QEvent::MouseButtonPress || ev->type() == QEvent::MouseButtonDblClick
+            || ev->type() == QEvent::MouseButtonRelease))
+    {
+        QAction *a = watched == m_mode ? modeAction() : blindAction();
+        const QMouseEvent *me = static_cast<QMouseEvent *>(ev);
+        if (a == nullptr || me->button() != Qt::LeftButton)
+            return QWidget::eventFilter(watched, ev);
+        if (ev->type() == QEvent::MouseButtonRelease
+            && static_cast<QWidget *>(watched)->rect().contains(me->position().toPoint()))
+            a->trigger();       // may ask first, in a box of its own
+        return true;
+    }
     // "Space" sits under GO's word, inside the button.
     if (m_goKey != nullptr && watched == m_go && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
     {
@@ -3544,18 +3587,22 @@ void CueRunner::updateStates()
         if (m_mode->text() != modeText)
         {
             m_mode->setText(modeText);
-            // DESIGN in the theme's own highlight, as the Design | Operate
-            // switch: blue is Blind's alone (docs/design/LIVE_BLIND.md).
+            // DESIGN outlined, as the top bar's mode button: a theme's
+            // highlight is often blue, and blue is Blind's alone
+            // (docs/design/LIVE_BLIND.md).
             // REHEARSAL in its own role: the show runs, editing is open.
             QString style = rehearsal ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: %2; }")
                                             .arg(StateColours::chipStyle(StateColours::Rehearse),
                                                  m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"))
-                                      : chipStyle(live ? QStringLiteral("#c62828") : QStringLiteral("palette(highlight)"),
-                                                  m_size != Full);
-            if (!live)
-                style.replace(QStringLiteral("color: white"), QStringLiteral("color: palette(highlighted-text)"));
+                                      : live ? chipStyle(QStringLiteral("#c62828"), m_size != Full)
+                                      : QStringLiteral("QLabel { background: transparent; color: palette(window-text); "
+                                                       "border: 1px solid palette(mid); border-radius: 4px; padding: %1; }"
+                                                       "QLabel:hover { border-color: palette(window-text); }")
+                                            .arg(m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"));
             m_mode->setStyleSheet(style);
         }
+        refreshModeTip(modeText, live, rehearsal);
+        refreshBlind();
         const QString tc = timecodeText();
         m_timecode->setText(tc);
         // The timecode only when there is one, as the footer's MTC chip (Q98);
@@ -4169,6 +4216,106 @@ QString CueRunner::nextText() const
 QString CueRunner::subNextText() const
 {
     return m_subNext->text();
+}
+
+QAction *CueRunner::modeAction() const
+{
+    // A kiosk has no way out of Operate on its screen; the chip isn't one.
+    // Nor a VC widget being laid out: a click there picks the widget.
+    if (!m_interactive || m_doc->isKiosk() || s_modeAction == nullptr || !s_modeAction->isEnabled())
+        return nullptr;
+    return s_modeAction;
+}
+
+QAction *CueRunner::blindAction() const
+{
+    return m_interactive && s_blindAction != nullptr && s_blindAction->isEnabled() ? s_blindAction.data() : nullptr;
+}
+
+void CueRunner::refreshModeTip(const QString &word, bool live, bool rehearsal)
+{
+    QString tip = rehearsal ? tr("REHEARSAL: the cue lists own the stage and editing is open (one press stops, "
+                                 "a double-click goes to a cue).")
+                  : live ? tr("LIVE (Operate): the cue lists own the stage.")
+                         : tr("DESIGN: build and edit the show; the Show Tree previews what is selected.");
+    QAction *a = modeAction();
+    if (a != nullptr)
+    {
+        const QString keys = a->shortcut().toString(QKeySequence::NativeText);
+        tip += QLatin1Char(' ') + (live ? tr("Click to go back to Design.") : tr("Click to switch to Operate."));
+        if (!keys.isEmpty())
+            tip = tr("%1 (%2)").arg(tip, keys);
+    }
+    if (m_mode->toolTip() == tip)
+        return;
+    m_mode->setToolTip(tip);
+    m_mode->setAccessibleName(tr("Mode: %1").arg(word));
+    m_mode->setCursor(a != nullptr ? Qt::PointingHandCursor : Qt::ArrowCursor);
+}
+
+void CueRunner::refreshBlind()
+{
+    /* Blind here too: with Run in a window of its own the top bar's button
+       and the blue footer are out of sight. What GO does differs by mode
+       (docs/design/LIVE_BLIND.md), so the chip says it. */
+    const bool muted = m_doc->inputOutputMap()->outputInhibited();
+    const bool view = m_doc->mode() == Doc::Operate && s_blindAction != nullptr && s_blindAction->isChecked();
+    const bool on = muted || view;
+    if (on)
+    {
+        const QString what = muted ? tr("RIG MUTED") : tr("GO IS LIVE");
+        const QString text = m_size == Compact ? tr("BLIND")
+                                               : QStringLiteral("%1 <small>%2</small>").arg(tr("BLIND"), what);
+        if (m_blind->text() != text)
+        {
+            m_blind->setText(text);
+            m_blind->setAccessibleName(QStringLiteral("%1, %2").arg(tr("BLIND"), what));
+            QString tip = muted
+                ? tr("Blind: the rig is muted. GO moves the cue list on but does not reach the lights, "
+                     "except fixtures set to ignore Blackout; a cue's OSC and MIDI messages still go out. "
+                     "With Blind off the lights go to where the list is.")
+                : tr("Blind view: the screens show the cue you are editing. GO still changes the stage.");
+            if (blindAction() != nullptr)
+                tip += QLatin1Char(' ') + tr("Click to turn Blind off.");
+            m_blind->setToolTip(tip);
+            m_blind->setCursor(blindAction() != nullptr ? Qt::PointingHandCursor : Qt::ArrowCursor);
+            m_blind->setStyleSheet(BlindStyle::labelSheet());
+        }
+        placeBlind();
+    }
+    if (m_blind->isHidden() == on)
+        m_blind->setVisible(on);
+}
+
+void CueRunner::placeBlind()
+{
+    /* The Run tab: in the header while the list's name keeps some room beside
+       it, else at the message row's right end, so BLIND never widens a narrow
+       window or stops it getting narrower. */
+    if (m_head == nullptr || m_blindRow == nullptr)
+        return;
+    const bool inHead = m_head->indexOf(m_blind) >= 0;
+    const int chip = m_blind->sizeHint().width() + m_head->spacing();
+    const int others = m_head->minimumSize().width() - (inHead && !m_blind->isHidden() ? chip : 0);
+    const int nameRoom = 6 * m_blind->fontMetrics().averageCharWidth();
+    const bool fits = others + chip + nameRoom <= contentsRect().width();
+    if (fits == inHead)
+        return;
+    if (fits)
+    {
+        m_blindRow->removeWidget(m_blind);
+        m_head->insertWidget(m_head->indexOf(m_header) + 1, m_blind);
+    }
+    else
+    {
+        m_head->removeWidget(m_blind);
+        m_blindRow->addWidget(m_blind, 0, Qt::AlignVCenter);
+    }
+}
+
+QString CueRunner::blindText() const
+{
+    return m_blind->isHidden() ? QString() : m_blind->accessibleName();
 }
 
 QString CueRunner::modeText() const

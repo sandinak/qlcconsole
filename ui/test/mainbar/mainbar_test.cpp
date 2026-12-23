@@ -73,6 +73,7 @@
 #define protected public
 #include "app.h"
 #include "appsettings.h"
+#include "cuerunner.h"
 #include "mainbar.h"
 #include "blindstyle.h"
 #include "doc.h"
@@ -695,6 +696,67 @@ void MainBar_Test::leavingBlindRestoresTheFooter()
     restored("view + remote off");
 
     doc->setMode(Doc::Design);
+}
+
+void MainBar_Test::runsOwnWindowHasTheModeAndBlindChips()
+{
+    Doc *doc = m_app->doc();
+    ShowControls *sc = m_app->m_showControls;
+    QCOMPARE(doc->mode(), Doc::Design);
+    showTab(QStringLiteral("Run"));
+    QWidget *page = m_app->m_tab->currentWidget();
+    m_app->slotDetachContext(m_app->m_tab->currentIndex());
+    QCoreApplication::processEvents();
+    QVERIFY(page->window() != m_app);
+    page->window()->resize(1200, 640);
+    CueRunner *run = page->findChild<CueRunner *>();
+    if (run == nullptr)
+        run = qobject_cast<CueRunner *>(page);
+    QVERIFY(run != nullptr);
+    QLabel *chip = run->findChild<QLabel *>(QStringLiteral("crMode"));
+    QLabel *blind = run->findChild<QLabel *>(QStringLiteral("crBlind"));
+    QVERIFY(chip != nullptr && blind != nullptr);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shot = [&](const char *name) {
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        run->refresh();
+        QTest::qWait(150);
+        page->window()->grab().save(QStringLiteral("%1/%2.png").arg(dir, QLatin1String(name)));
+    };
+    QTRY_COMPARE(run->modeText(), QStringLiteral("DESIGN"));
+    shot("run-design");
+
+    // Design's Blind, by the top bar: here too, and off again from here.
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QStringLiteral("BLIND, RIG MUTED"));
+    shot("run-design-blind");
+    QTest::mouseClick(blind, Qt::LeftButton);
+    QTRY_VERIFY(!doc->inputOutputMap()->outputInhibited());
+    QTRY_COMPARE(run->blindText(), QString());
+    QVERIFY(!sc->blindButton()->isChecked());
+
+    // DESIGN clicks to Operate, LIVE back, with the top bar's question.
+    QTest::mouseClick(chip, Qt::LeftButton);
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    QTRY_COMPARE(run->modeText(), QStringLiteral("LIVE"));
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QStringLiteral("BLIND, GO IS LIVE"));
+    shot("run-operate-blind");
+    page->window()->resize(760, 640);
+    QTest::qWait(150);
+    shot("run-operate-blind-narrow");
+    page->window()->resize(1200, 640);
+    sc->blindButton()->click();
+    QTRY_COMPARE(run->blindText(), QString());
+    answerLeaveOperate();
+    QTest::mouseClick(chip, Qt::LeftButton);
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QTRY_COMPARE(run->modeText(), QStringLiteral("DESIGN"));
+
+    page->window()->close();
+    QCoreApplication::processEvents();
 }
 
 /* docs/design/LIVE_BLIND.md. Design: Blind mutes the rig. Into Operate
