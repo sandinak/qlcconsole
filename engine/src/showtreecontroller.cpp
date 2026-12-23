@@ -21,6 +21,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QDataStream>
+void qlcTracePalette(const QString &what);   // doc.cpp, walk-only
 #include <QBuffer>
 #include <QFileInfo>
 #include <QColor>
@@ -4380,6 +4381,7 @@ quint32 ShowTreeController::createInlinePalette(QLCPalette::PaletteType type,
                                                 const QVariantList &values,
                                                 const QString &label)
 {
+    qlcTracePalette(QStringLiteral("createInlinePalette \"%1\" (doc has %2 palettes)").arg(label).arg(m_doc->palettes().size()));
     QLCPalette *p = new QLCPalette(type, m_doc);
     p->setName(label);
     p->setPath(QStringLiteral("Palettes/%1").arg(kInlinePaletteFolder));

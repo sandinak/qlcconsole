@@ -2450,28 +2450,32 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         diag2(QStringLiteral("SK2 before any V-Pot"), l2, int(df->address()));
     faderDump(QStringLiteral("SK1 AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
     faderDump(QStringLiteral("SK1 U3 320-340"), 2, 320, 340);
+    QElapsedTimer sinceTurn;
     vpot(1, 3);
+    sinceTurn.start();
+    readBoard();
+    const QString low2 = stripLower(1);
+    const qint64 low2Ms = sinceTurn.elapsed();
+    const int col2 = stripColour(1);
+    const QString f2 = footer();
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
     paletteDump(QStringLiteral("SK2 after 3 pan clicks"));
     faderDump(QStringLiteral("SK2 after 3 pan clicks, U3 324-325"), 2, 324, 325);
     if (const Fixture *df = m_app->doc()->fixture(l2))
         diag2(QStringLiteral("SK2 after 3 pan clicks"), l2, int(df->address()));
-    readBoard();
-    const QString low2 = stripLower(1);
-    const int col2 = stripColour(1);
-    const QString f2 = footer();
     shot(QStringLiteral("vpot2-cw3"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
     check(QStringLiteral("only the light on strip 2 pans"), lightValue(l2, QLCChannel::Pan) != p0 && othersSame(QLCChannel::Pan, was),
           QStringLiteral("%1 pan %2 -> %3").arg(l2Name).arg(p0).arg(lightValue(l2, QLCChannel::Pan)));
     check(QStringLiteral("strip 2 green"), (col2 & 7) == 2, colourName(col2));
-    check(QStringLiteral("lower line P and a percentage"), QRegularExpression(QStringLiteral("^P \\d+%$")).match(low2).hasMatch(),
-          QStringLiteral("[%1]").arg(low2));
+    check(QStringLiteral("for a moment the lower line shows P and a percentage"),
+          QRegularExpression(QStringLiteral("^P \\d+%$")).match(low2).hasMatch() && low2Ms < BoardTransport::kVPotShowMs,
+          QStringLiteral("[%1] read %2 ms after the turn").arg(low2).arg(low2Ms));
     check(QStringLiteral("footer \"X-Touch: (that light) pan n%.\""),
           QRegularExpression(QStringLiteral("^X-Touch: %1 pan \\d+%\\.$").arg(QRegularExpression::escape(l2Name))).match(f2).hasMatch(), f2);
     settle(1800);
     readBoard();
     shot(QStringLiteral("after-1-8s"), QStringLiteral("1.8 s later"));
-    check(QStringLiteral("about 1.5 s later the lower line shows the level again"), !stripLower(1).startsWith(QStringLiteral("P ")),
+    check(QStringLiteral("then the level with a star"), QRegularExpression(QStringLiteral("^\\d+%\\*$")).match(stripLower(1)).hasMatch(),
           QStringLiteral("[%1]").arg(stripLower(1)));
 
     // SK3
@@ -2483,8 +2487,14 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     was = othersNow(QLCChannel::Tilt);
     p0 = lightValue(l2, QLCChannel::Tilt);
     vpot(1, 3);
+    sinceTurn.restart();
+    readBoard();
+    const QString low3 = stripLower(1);
+    const qint64 low3Ms = sinceTurn.elapsed();
     shot(QStringLiteral("vpot2-turn"), QStringLiteral("V-Pot 2 turned 3 clicks"));
-    check(QStringLiteral("lower line Ti and a percentage"), stripLower(1).startsWith(QStringLiteral("Ti ")), QStringLiteral("[%1]").arg(stripLower(1)));
+    check(QStringLiteral("for a moment the lower line shows Ti and a percentage"),
+          QRegularExpression(QStringLiteral("^Ti \\d+%$")).match(low3).hasMatch() && low3Ms < BoardTransport::kVPotShowMs,
+          QStringLiteral("[%1] read %2 ms after the turn").arg(low3).arg(low3Ms));
     check(QStringLiteral("only that light tilts"), lightValue(l2, QLCChannel::Tilt) != p0 && othersSame(QLCChannel::Tilt, was),
           QStringLiteral("tilt %1 -> %2").arg(p0).arg(lightValue(l2, QLCChannel::Tilt)));
 
@@ -2591,7 +2601,7 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     auto goboOf = [this](quint32 f) { return lightChannel(f, [](const QLCChannel *c) {
         return c->group() == QLCChannel::Gobo && c->controlByte() == QLCChannel::MSB; }); };
     int a0 = zoomOf(z1), b0 = zoomOf(z2);
-    vpot(1, 3);
+    vpot(1, -3);
     diag(QStringLiteral("SK7 after 3 zoom clicks"), {z1, z2});
     for (quint32 zf : {z1, z2})
         if (const Fixture *df = m_app->doc()->fixture(zf))
@@ -2603,9 +2613,18 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
                         za = int(df->address() + c);
             diag2(QStringLiteral("SK7 after 3 zoom clicks (%1)").arg(df->name()), zf, za);
         }
-    shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks"));
-    check(QStringLiteral("only AT2-3z zooms"), zoomOf(z2) != b0 && zoomOf(z1) == a0,
-          QStringLiteral("AT2-3z zoom %1 -> %2; AT1-3z %3 -> %4").arg(b0).arg(zoomOf(z2)).arg(a0).arg(zoomOf(z1)));
+    shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks counter-clockwise"));
+    const int b1 = zoomOf(z2);
+    check(QStringLiteral("counter-clockwise: only AT2-3z's zoom narrows (Z % falls, the channel rises)"),
+          b1 > b0 && zoomOf(z1) == a0,
+          QStringLiteral("AT2-3z zoom channel %1 -> %2, [%5]; AT1-3z %3 -> %4").arg(b0).arg(b1).arg(a0).arg(zoomOf(z1)).arg(stripLower(1)));
+    vpot(1, 3);
+    shot(QStringLiteral("vpot2-zoom-back"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    check(QStringLiteral("clockwise back: it widens"), zoomOf(z2) < b1,
+          QStringLiteral("AT2-3z zoom channel %1 -> %2, [%3]").arg(b1).arg(zoomOf(z2)).arg(stripLower(1)));
+    vpot(1, 3);
+    check(QStringLiteral("at the end the footer says \"as far as it goes that way\""),
+          footer().endsWith(QStringLiteral("as far as it goes that way.")), footer());
     press(QStringLiteral("vpot2-push1"), kVPotPush1 + 1);
     check(QStringLiteral("F (focus); footer \"X-Touch: V-Pot 2 turns AT2-3z's focus (push: …).\""),
           stripLower(1).startsWith(QStringLiteral("F")) && footer().startsWith(QStringLiteral("X-Touch: V-Pot 2 turns AT2-3z's focus (push: ")),

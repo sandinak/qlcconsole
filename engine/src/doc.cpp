@@ -101,6 +101,51 @@
 #include "markplanner.h"
 #include "lastlookeffect.h"
 
+#if defined(Q_OS_UNIX)
+#include <execinfo.h>
+#include <cxxabi.h>
+#endif
+
+/* WALK-ONLY TRACE (test/xbwalk-sparekeys, not for a train): with
+   QLC_TRACE_PALETTES set, each palette added, the doc cleared and loaded,
+   one line and a backtrace, to $QLC_SHOT_DIR/palette-trace.txt. */
+void qlcTracePalette(const QString &what);
+void qlcTracePalette(const QString &what)
+{
+    static const bool on = qEnvironmentVariableIsSet("QLC_TRACE_PALETTES");
+    if (!on)
+        return;
+    QStringList frames;
+#if defined(Q_OS_UNIX)
+    void *bt[40];
+    const int n = backtrace(bt, 40);
+    char **names = backtrace_symbols(bt, n);
+    for (int i = 1; i < n && names != nullptr && frames.size() < 16; ++i)
+    {
+        const QStringList parts = QString::fromLocal8Bit(names[i]).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (parts.size() < 4)
+            continue;
+        QByteArray sym = parts.at(3).toLatin1();
+        int status = 0;
+        char *dem = abi::__cxa_demangle(sym.constData(), nullptr, nullptr, &status);
+        QString name = status == 0 && dem != nullptr ? QString::fromLatin1(dem) : QString::fromLatin1(sym);
+        free(dem);
+        const int paren = name.indexOf(QLatin1Char('('));
+        if (paren > 0)
+            name.truncate(paren);
+        if (name.startsWith(QLatin1String("QMetaObject")) || name.startsWith(QLatin1String("void doActivate"))
+            || name.startsWith(QLatin1String("QObject::")) || name.contains(QLatin1String("qlcTracePalette")))
+            continue;
+        frames << name;
+    }
+    free(names);
+#endif
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    QFile f(dir.isEmpty() ? QStringLiteral("palette-trace.txt") : QDir(dir).filePath(QStringLiteral("palette-trace.txt")));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+        f.write((what + QStringLiteral("\n    ") + frames.join(QStringLiteral(" < ")) + QLatin1Char('\n')).toUtf8());
+}
+
  #include "audiocapture_qt6.h"
 
 #define AUTOSAVE_TIMEOUT    30 // seconds
@@ -397,6 +442,7 @@ Doc::~Doc()
 
 void Doc::clearContents()
 {
+    qlcTracePalette(QStringLiteral("CLEAR (doc had %1 palettes)").arg(m_palettes.size()));
     emit clearing();
 
     m_loadedFromWeb.store(false);
@@ -2387,6 +2433,9 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
     if (id == QLCPalette::invalidId())
         id = createPaletteId();
 
+    qlcTracePalette(QStringLiteral("addPalette id %1 \"%2\" %3 (status %4)%5").arg(id).arg(palette->name(),
+        QLCPalette::typeToString(palette->type())).arg(int(m_loadStatus))
+        .arg(m_palettes.contains(id) ? QStringLiteral(" REFUSED: id %1 is \"%2\"").arg(id).arg(m_palettes.value(id)->name()) : QString()));
     if (m_palettes.contains(id) == true || id == QLCPalette::invalidId())
     {
         qWarning() << Q_FUNC_INFO << "a palette with ID" << id << "already exists!";
@@ -3042,6 +3091,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     }
 
     m_loadStatus = Loaded;
+    qlcTracePalette(QStringLiteral("LOADED (%1 palettes)").arg(m_palettes.size()));
     QLCPalette::touchLooks();
     emit loaded();
 
