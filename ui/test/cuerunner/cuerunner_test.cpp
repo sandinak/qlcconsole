@@ -1686,6 +1686,8 @@ void CueRunner_Test::stopAllInDesignSaysStoppedAndTheWayOut()
     show();
     ShowTreeController *st = m_doc->showTree();
     CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 700);
+    runner.show();
     runner.goButton()->click();
     settle();
     runner.refresh();
@@ -1701,8 +1703,14 @@ void CueRunner_Test::stopAllInDesignSaysStoppedAndTheWayOut()
     QVERIFY(st->stopHeld());
     QVERIFY(runner.isRecoveryShown());
     QCOMPARE(runner.recovery(), CueRunner::RecoverStopDesign);
-    QVERIFY2(runner.recoveryText().startsWith("STOPPED ("), qPrintable(runner.recoveryText()));
-    QCOMPARE(runner.recoveryButton()->text(), QString("Show 1 One"));
+    QVERIFY2(runner.recoveryText().startsWith("STOPPED."), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Show Cue 1"));
+    // On the line itself in a small window, not behind "+1 More".
+    QTRY_VERIFY(runner.recoveryButton()->isVisible());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    runner.refresh();
+    if (!shots.isEmpty())
+        runner.grab().save(shots + QStringLiteral("/run-stopped-design-1024.png"));
     QCOMPARE(runner.recoveryButton()->focusPolicy(), Qt::NoFocus);
 
     // Shown to work on: the same light, no list started or moved on.

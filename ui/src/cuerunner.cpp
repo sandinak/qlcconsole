@@ -4542,16 +4542,19 @@ void CueRunner::onStopHeld(bool on)
             clearRecovery();
         return;
     }
-    // Operate and Rehearsal have onListStopped()'s line.
-    if (m_doc->mode() != Doc::Design)
+    // Operate and Rehearsal have onListStopped()'s line; a compact Run none.
+    if (m_doc->mode() != Doc::Design || m_recoverBar == nullptr)
         return;
     const ShowTreeController *st = m_doc->showTree();
     const quint32 cueId = stoppedCue();
     const CueList *list = cueId == ShowTree::invalidId() ? nullptr : st->listOfCue(cueId);
     setRecovery(RecoverStopDesign,
-                tr("STOPPED (%1). Click a cue in the Show Tree to show it, or GO to run the list.").arg(clockNow()),
-                list == nullptr ? QString() : tr("Show %1").arg(st->cueLabel(*list, list->indexOf(cueId))),
+                // Short: a longer line folds behind "+1 More" in a narrow window.
+                tr("STOPPED. Click a Show Tree cue, or GO."),
+                list == nullptr ? QString() : tr("Show Cue %1").arg(st->cueNumber(*list, list->indexOf(cueId))),
                 QString());
+    m_recoverText->setToolTip(tr("Everything was stopped at %1. Click a cue in the Show Tree to show it on stage "
+                                 "and work on it, or press GO to run the cue list.").arg(clockNow()));
 }
 
 void CueRunner::showStoppedCue()

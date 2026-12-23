@@ -3533,7 +3533,7 @@ Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
 stopped: the Show Tree's cue doesn't come back by itself. The Run tab says
 **STOPPED**, the footer *Stage: stopped*. Three ways on: click any cue in
 the Show Tree and it is on stage to work on (the one already selected
-too); **Show 2 Chorus** on that line does the same from the Run tab; **GO**
+too); **Show Cue 2** on that line does the same from the Run tab; **GO**
 runs the cue list. Only GO moves the list on. In Operate a click in the
 tree never reaches the stage.
 
