@@ -613,6 +613,20 @@ void ShowTreeSearch_Test::aClearedCueStaysUntilTheFilterGoesOff()
     QCOMPARE(cuesInView(view), QStringList({ "1.0.2" }));
 }
 
+void ShowTreeSearch_Test::aTaggedSubCueOpensItsCue()
+{
+    const Show s = SHOW();
+    m_doc->showTree()->addSubCue(s.c1, "First");
+    const quint32 sub = m_doc->showTree()->addSubCue(s.c1, "Flash");
+    NEEDSWORK_VIEW();
+    QVERIFY(st->setCuesNeedsWork({ sub }, true));
+    filter->click();
+    QCOMPARE(cuesInView(view).size(), 2);              // its cue, as where it is, and itself
+    QVERIFY(view.selectNode(s.c1));
+    view.needsWorkMove(1);
+    QCOMPARE(view.currentCueId(), sub);
+}
+
 void ShowTreeSearch_Test::needsWorkStepsThroughTheCues()
 {
     const Show s = SHOW();

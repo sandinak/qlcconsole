@@ -65,6 +65,8 @@ private slots:
     /** A tag cleared while the filter is on: the cue stays in its place, the
      *  count falls; it goes when the filter is turned off and on. */
     void aClearedCueStaysUntilTheFilterGoesOff();
+    /** A tagged sub-cue shows, in its cue, opened. */
+    void aTaggedSubCueOpensItsCue();
     /** ▲ ▼ select the next and previous one, round the end, and GO nothing. */
     void needsWorkStepsThroughTheCues();
     /** With a search: both must hold. Esc clears the search, not the filter. */

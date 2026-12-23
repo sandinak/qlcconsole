@@ -274,21 +274,23 @@ void ShowTreeView::narrowToNeedsWork()
 {
     for (const QTreeWidgetItem *item : needsWorkRows())
         m_needsWorkKept.insert(item->data(0, IdRole).toUInt());
+    // True: a listed row is in it, or is it.
     std::function<bool(QTreeWidgetItem *, bool)> pass = [&](QTreeWidgetItem *item, bool inKept) {
         const bool cue = item->data(0, KindRole).toInt() == CueNode;
         const bool named = m_needsWorkShown.contains(treeSearchKey(item));
-        const bool kept = inKept || named || (cue && m_needsWorkKept.contains(item->data(0, IdRole).toUInt()));
-        bool any = false;
+        const bool here = named || (cue && m_needsWorkKept.contains(item->data(0, IdRole).toUInt()));
+        bool below = false;
         for (int i = 0; i < item->childCount(); ++i)
-            any |= pass(item->child(i), inKept || (cue && kept));
-        // A song on the way to a cue that is left is open; a cue's own layers stay as they are.
-        if (any && !cue)
+            below |= pass(item->child(i), inKept || (cue && here));
+        // Open on the way to a listed cue (a sub-cue's cue too); a listed
+        // cue's own layers stay open or shut as they are.
+        if (below)
             item->setExpanded(true);
-        if (!kept && !any)
+        if (!here && !inKept && !below)
             item->setHidden(true);
         else if (named)
             item->setHidden(false);
-        return !item->isHidden();
+        return (here || below) && !item->isHidden();
     };
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
         pass(m_tree->topLevelItem(i), false);
