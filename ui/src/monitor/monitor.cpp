@@ -6925,7 +6925,7 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     }
     // Pick a fixture group.
     QStringList names; QList<quint32> ids;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g) { names << g->name(); ids << g->id(); }
     if (names.isEmpty())
     {

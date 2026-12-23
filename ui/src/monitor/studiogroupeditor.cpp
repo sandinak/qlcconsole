@@ -141,7 +141,7 @@ StudioGroupEditor::StudioGroupEditor(Doc *doc, quint32 groupId, QWidget *parent)
     QFormLayout *bindForm = new QFormLayout(bindBox);
     m_fgCombo = new QComboBox(bindBox);
     m_fgCombo->addItem(tr("(none)"), 0u);
-    foreach (FixtureGroup *fg, m_doc->fixtureGroups())
+    foreach (FixtureGroup *fg, m_doc->fixtureGroupsByName())
     {
         m_fgCombo->addItem(fg->name(), fg->id());
         if (fg->id() == g.boundFxGroup)

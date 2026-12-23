@@ -42,6 +42,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   redrew it.
 - **OK in Fixture Properties takes an address you have typed but not left,**
   or stays open and says why the fixture can't move there.
+- **Lists keep the sort you pick** (his bug, 2026-12-23: "everytime I start the fixture groups are unsorted"): click a column header on the Fixtures tab and the list is sorted that way at the next start. The same for the Function Manager, the fixture and function pickers, the import lists, a universe's device list, a slider's level list and a board's control table. It is kept on this computer, not in the show. And fixture groups are listed by name when the tab is sorted by address (they were in the order they were made), as they are in the group menus and pickers. `FixtureManager_Test::groupsAreByNameUnderTheAddressSort`, `::aClickedSortIsKeptForTheNextStart`.
 
 ## [0.6.1] - 2026-12-23
 

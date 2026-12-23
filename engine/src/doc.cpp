@@ -2223,6 +2223,15 @@ QList <FixtureGroup*> Doc::fixtureGroups() const
     return m_fixtureGroups.values();
 }
 
+QList <FixtureGroup*> Doc::fixtureGroupsByName() const
+{
+    QList <FixtureGroup*> groups = m_fixtureGroups.values();
+    std::stable_sort(groups.begin(), groups.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
+        return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+    });
+    return groups;
+}
+
 bool Doc::isFixtureGroupIdFree(quint32 id) const
 {
     if (id == FixtureGroup::invalidId() || id < m_fixtureGroupIdMark || m_fixtureGroups.contains(id))
