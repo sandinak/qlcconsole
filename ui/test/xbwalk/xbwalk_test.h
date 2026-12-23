@@ -75,6 +75,9 @@ private slots:
      *  first; the faders' gates and keys; one synthetic mover on U1 and one
      *  on U3 in 0.0.1 Setup, each turned by its V-Pot */
     void diag3OnTheBenchShow();
+    /** DIAG3 again on the less-edited copy (only target IPs moved to
+     *  TEST-NET; every patch kept) */
+    void diag3OnTheIpCopy();
 
 private:
     // The show (CoupDeGras-0.2's names, a small one).
@@ -140,6 +143,8 @@ private:
     /** DIAG3: palettes 11, 4, 5, inline or not, shared ids or names, and
      *  AT1-36-2's stage (U3 324-331) */
     void paletteDump(const QString &tag);
+    /** DIAG3 on @p file (in ~/qlc-walk-shows), lines tagged @p tag */
+    void diag3Run(const QString &file, const QString &tag);
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;
