@@ -2443,6 +2443,164 @@ QString XBWalk_Test::layerLooks(quint32 cueId, quint32 layerId) const
     return out.join(QStringLiteral(", "));
 }
 
+/* The owner, 12-23: Build, the X-Touch on, cue 0.0.1 Setup: page 1 strips 2-8
+   dark but selectable. Those are the cue's released layers (470d2309e). */
+void XBWalk_Test::releasedLayersOnTheBenchShow()
+{
+    beginStep(QStringLiteral("rl"));
+    const QString copy = QDir(g_realHome).filePath(QStringLiteral("qlc-walk-shows/")
+        + qEnvironmentVariable("QLC_WALK_SHOW", QStringLiteral("CoupDeGras-0.4-ipcopy.qlcc")));
+    if (!QFileInfo::exists(copy))
+    {
+        if (qEnvironmentVariableIsSet("QLC_WALK_NEEDS_SHOW"))
+            QFAIL(qPrintable(QStringLiteral("no show copy at %1").arg(copy)));
+        QSKIP("no copy of CoupDeGras-0.4 on this computer (~/qlc-walk-shows)");
+    }
+    Doc *doc = m_app->doc();
+    if (doc->mode() != Doc::Design)
+    {
+        doc->setMode(Doc::Design);
+        settle(300);
+    }
+    QTemporaryDir bench;
+    const QString show = bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
+    QVERIFY(QFile::copy(copy, show));
+    m_allDialogs.clear();
+    {
+        m_app->doc()->resetModified();
+        QAction recent(show);
+        m_app->slotRecentFileClicked(&recent);
+    }
+    QCOMPARE(QDir::cleanPath(m_app->fileName()), QDir::cleanPath(show));
+    settle(2500);
+    shot(QStringLiteral("opened"), QStringLiteral("opened CoupDeGras-0.4-XTbench.qlcc (File ▸ Open Recent)"));
+    m_summary << QStringLiteral("rl   opened a copy of CoupDeGras-0.4 (Art-Net on TEST-NET) by File ▸ Open Recent; boxes: %1")
+                     .arg(m_allDialogs.join(QStringLiteral(" | ")));
+    InputOutputMap *iom = doc->inputOutputMap();
+    quint32 u = 0xFFFFFFFF;
+    for (quint32 i = 0; i < iom->universesCount(); ++i)
+    {
+        InputPatch *ip = iom->inputPatch(i);
+        if (ip != nullptr && ip->plugin() != nullptr && ip->inputName() == kXtInt)
+            u = i;
+    }
+    check(QStringLiteral("the show's own X-Touch patch picks up the board"), u != 0xFFFFFFFF, QStringLiteral("universe %1").arg(int(u)));
+    QVERIFY(u != 0xFFFFFFFF);
+    m_u = u;
+    settle(1500);
+    BoardTransport *bt = doc->controlMap()->transport();
+    QVERIFY(bt->isBoard(m_u));
+    ShowTreeController *st = doc->showTree();
+    m_prodList = 0;
+    for (const auto &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (l.name == QLatin1String("Production Show") && m_prodList == 0)
+                m_prodList = l.id;
+    QVERIFY(m_prodList != 0);
+    const quint32 setup = cueIdOf(QStringLiteral("0.0.1"));
+    QVERIFY(setup != invalidId());
+    const ShowTree::Cue *cue = st->cue(setup);
+    QVERIFY(cue != nullptr);
+
+    // RL1: the cue's layers on page 1.
+    beginStep(QStringLiteral("RL1"));
+    press(QStringLiteral("audiotracks"), kAudioTrack);
+    QVERIFY(clickCue(setup));
+    bt->refreshAll();
+    settle(500);
+    shot(QStringLiteral("setup-page1"), QStringLiteral("Design, the X-Touch on: clicked 0.0.1 Setup"));
+    bool allLit = true;
+    QStringList rows;
+    int releasedStrip = -1;
+    quint32 releasedLayer = invalidId();
+    for (int i = 0; i < 8; ++i)
+    {
+        const quint32 lid = bt->stripLayer(m_u, i);
+        const ShowTree::Layer *l = lid != invalidId() ? cue->layer(lid) : nullptr;
+        const auto state = bt->stripState(m_u, i);
+        const QString name = lid != invalidId() ? bt->layerName(lid, setup) : QStringLiteral("-");
+        const bool rel = l != nullptr && l->release;
+        const bool curtain = l != nullptr && l->target.groups.isEmpty() && l->target.fixtures.isEmpty();
+        const int c = stripColour(i) & 7;
+        rows << QStringLiteral("%1 %2 (layer %3%4): %5, [%6] [%7] %8")
+                    .arg(i + 1).arg(name).arg(int(lid)).arg(rel ? QStringLiteral(", released") : QString())
+                    .arg(BoardTransport::stripStateName(state), stripName(i), stripLower(i), colourName(stripColour(i)));
+        if (lid == invalidId())
+            continue;
+        if (curtain || stripLower(i).contains(QLatin1String("NoDim")))
+            allLit = allLit && c == 5;              // a curtain: magenta NoDim
+        else
+            allLit = allLit && c != 0 && state != BoardTransport::StripState::Nothing;
+        if (rel && !curtain && releasedStrip < 0 && l->target.groups.contains(13))
+        {
+            releasedStrip = i;
+            releasedLayer = lid;
+        }
+    }
+    for (const QString &r : rows)
+        m_summary << QStringLiteral("RL1   strip %1").arg(r);
+    check(QStringLiteral("every page-1 strip lit, its name readable, except a no-dimmer curtain (magenta, NoDim)"), allLit, rows.join(QStringLiteral(" / ")));
+
+    // RL2: a released layer's fader moves its lights.
+    beginStep(QStringLiteral("RL2"));
+    if (releasedStrip < 0)                          // not USTs: the first released one
+        for (int i = 0; i < 8 && releasedStrip < 0; ++i)
+        {
+            const quint32 lid = bt->stripLayer(m_u, i);
+            const ShowTree::Layer *l = lid != invalidId() ? cue->layer(lid) : nullptr;
+            if (l != nullptr && l->release && !l->target.groups.isEmpty())
+            {
+                releasedStrip = i;
+                releasedLayer = lid;
+            }
+        }
+    QVERIFY2(releasedStrip >= 0, "no released layer with lights on page 1");
+    const ShowTree::Layer *rl = cue->layer(releasedLayer);
+    QList<quint32> fids;
+    for (quint32 gid : rl->target.groups)
+        if (FixtureGroup *g = doc->fixtureGroup(gid))
+            for (quint32 f : g->fixtureList())
+                if (!fids.contains(f))
+                    fids << f;
+    QVERIFY(!fids.isEmpty());
+    auto dmx = [&]() {
+        QStringList out;
+        QList<Universe *> ua = iom->claimUniverses();
+        for (int k = 0; k < qMin(3, int(fids.size())); ++k)
+        {
+            const Fixture *f = doc->fixture(fids.at(k));
+            QStringList v;
+            const QByteArray b = f != nullptr && int(f->universe()) < ua.size() ? ua.at(int(f->universe()))->preGMValues() : QByteArray();
+            for (quint32 c = 0; f != nullptr && c < f->channels(); ++c)
+                v << QString::number(int(f->address() + c) < b.size() ? int(uchar(b.at(int(f->address() + c)))) : -1);
+            out << QStringLiteral("%1 [%2]").arg(f != nullptr ? f->name() : QStringLiteral("?"), v.join(QLatin1Char(',')));
+        }
+        iom->releaseUniverses(false);
+        return out.join(QStringLiteral("; "));
+    };
+    const QString name = bt->layerName(releasedLayer, setup);
+    const QString before = dmx();
+    const int motorBefore = motor(releasedStrip);
+    touch(releasedStrip, true);
+    fader(releasedStrip, 40);
+    settle(400);
+    const QString low = dmx();
+    shot(QStringLiteral("fader-down"), QStringLiteral("strip %1 (%2, released) fader down").arg(releasedStrip + 1).arg(name));
+    fader(releasedStrip, 230);
+    settle(400);
+    const QString high = dmx();
+    touch(releasedStrip, false);
+    settle(300);
+    shot(QStringLiteral("fader-up"), QStringLiteral("strip %1 (%2, released) fader up").arg(releasedStrip + 1).arg(name));
+    m_summary << QStringLiteral("RL2   strip %1 %2 (released), motor %3: before %4 | fader 40: %5 | fader 230: %6")
+                     .arg(releasedStrip + 1).arg(name).arg(motorBefore).arg(before, low, high);
+    check(QStringLiteral("a fader on a released layer (%1) moves its lights (DMX)").arg(name), low != high,
+          QStringLiteral("40: %1 | 230: %2").arg(low, high));
+    check(QStringLiteral("the strip still lit after the ride"), (stripColour(releasedStrip) & 7) != 0,
+          colourName(stripColour(releasedStrip)));
+    doc->resetModified();
+}
+
 void XBWalk_Test::sparekeysOnTheBenchShow()
 {
     beginStep(QStringLiteral("bs"));

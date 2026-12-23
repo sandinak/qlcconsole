@@ -71,6 +71,7 @@ private slots:
     void sparekeysOnTheMovers();
     /** SK1-SK12 as the bench page has them, on a copy of CoupDeGras-0.4. */
     void sparekeysOnTheBenchShow();
+    void releasedLayersOnTheBenchShow();
     /** The X-Touch thread's DIAG3: the show copy again, no board input
      *  first; the faders' gates and keys; one synthetic mover on U1 and one
      *  on U3 in 0.0.1 Setup, each turned by its V-Pot */
