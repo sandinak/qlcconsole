@@ -16,6 +16,7 @@
 
 #include <QTreeWidget>
 #include <QHash>
+#include "rigmenus.h"
 
 class QTreeWidgetItem;
 class QMimeData;
@@ -121,6 +122,7 @@ private:
 
 private:
     Doc *m_doc;
+    GroupMembership m_groupsOf;     //!< the groups each fixture is in, as of the last reload()
     QHash<QString, QTreeWidgetItem*> m_folderMap; //!< rebuilt each reload()
     bool m_clearing = false;  //!< true while the Doc is clearing/tearing down
     QString m_filter;         //!< setFilterText(), re-applied after reload()

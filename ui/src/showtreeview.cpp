@@ -128,6 +128,7 @@
 #include "editkeys.h"
 #include "changejournal.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
 #include "creategroupsdialog.h"
 #include "headtypegroups.h"
 #include "whyonpanel.h"
@@ -13779,7 +13780,8 @@ void ShowTreeView::reloadLibrary()
         s->setFlags(Qt::ItemIsEnabled);
         return s;
     };
-    auto add = [this](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
+    const GroupMembership groupsOf(m_doc);
+    auto add = [this, &groupsOf](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
         QString text;
         QIcon icon;
         QList<quint32> leftOut;
@@ -13875,6 +13877,8 @@ void ShowTreeView::reloadLibrary()
         item->setData(0, IdRole, id);
         if (isPinned(kind, id))
             item->setText(0, QStringLiteral("★ ") + text);
+        if (kind == LibFixture)
+            item->setToolTip(0, groupsOf.names(id));
         if (kind == LibStage)
         {
             QStringList names;

@@ -21,6 +21,8 @@
 #define RIGMENUS_H
 
 #include <QCoreApplication>
+#include <QStringList>
+#include <QHash>
 #include <QString>
 #include <QList>
 #include <QPair>
@@ -67,15 +69,34 @@ public:
         std::function<void()> changed;              ///< after something changed
         std::function<void(quint32)> editLayout;    ///< Edit Head Layout…: default, its editor in a window
         std::function<void()> newInside;            ///< New Stage Group Inside: left out when empty
+        std::function<void(const QList<quint32> &)> selectGroups;   ///< its fixture group rows; none: their lights
+        std::function<void(const QList<quint32> &)> selectFixtures; ///< its lights; default, the show's selection
         bool onPlot = false;                ///< Ctrl+G works here, and Plot layers names a new group
     };
+
+    /** A group that holds some of the lights asked about. */
+    struct Held
+    {
+        bool stage = false;             ///< a Stage Group, not a Fixture Group
+        quint32 id = 0;
+        QString name;                   ///< a nested Stage Group's: "Band / Risers"
+        int in = 0;                     ///< how many of them it holds
+        int of = 0;                     ///< how many were asked about
+    };
+    /** The groups, of both kinds, that hold any of @p pick: Fixture Groups
+     *  first, each kind by name. Those picked themselves are left out. A
+     *  light on a truss is not in a group by that. */
+    static QList<Held> groupsHolding(Doc *doc, const Pick &pick, const MonitorGraphicsView *plot = nullptr);
+    /** The Stage Group a light is in, or 0; and its name with those around it */
+    static quint32 stageGroupOf(Doc *doc, quint32 fixture);
+    static QString stageGroupPath(Doc *doc, quint32 stageId);
 
     static QString title();
     static QString newFixtureGroupText();
     static QString newStageGroupText();
 
-    /** Group ▸ for lights, or lights and groups: a new one of either kind,
-     *  into one there is, and last out of the ones they are in. */
+    /** Group ▸ for lights, or lights and groups: which they are in, a new one
+     *  of either kind, into one there is, and last out of the ones they are in. */
     static void fill(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, QWidget *parent,
                      MonitorGraphicsView *plot = nullptr);
     /** Only the two that make a new one. */
@@ -103,6 +124,7 @@ public:
 
 private:
     static QString stageBlocked(MonitorGraphicsView *plot, const QList<Object> &objects);
+    static void fillHolding(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, MonitorGraphicsView *plot);
     static void fillFixtureAdd(QMenu *menu, Doc *doc, const Pick &pick, const QString &title, const Hooks &hooks);
     static void fillFixtureOut(QMenu *menu, Doc *doc, const QList<quint32> &fixtures, const QList<quint32> &groups,
                                const Hooks &hooks, QWidget *parent);
@@ -117,6 +139,29 @@ private:
                              const std::function<void()> &changed);
     static void fillMadeOfGroups(QMenu *menu, Doc *doc, quint32 groupId, const QString &blocked,
                                  const std::function<void()> &changed);
+};
+
+/** Which groups each light is in, of both kinds, for a list of lights: read
+ *  once, then asked for every row. The words are the same in every list. */
+class QLC_UI_EXPORT GroupMembership final
+{
+    Q_DECLARE_TR_FUNCTIONS(GroupMembership)
+
+public:
+    explicit GroupMembership(Doc *doc = nullptr);
+    int count(quint32 fixture) const;
+    /** "3", or a dash: the Groups column's */
+    QString countText(quint32 fixture) const;
+    /** "In 3 groups" and their names, a line each */
+    QString names(quint32 fixture) const;
+
+private:
+    struct In
+    {
+        QStringList fixtureGroups;
+        QString stageGroup;
+    };
+    QHash<quint32, In> m_in;
 };
 
 /** Fixture ▸ (6 Fixtures ▸, Its 12 Fixtures ▸): what the lights are and how

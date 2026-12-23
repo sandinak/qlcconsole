@@ -18,6 +18,9 @@
 */
 
 #include <QPainter>
+#include <QToolTip>
+#include <QLabel>
+#include <QSplitter>
 #include <QDir>
 #include <QToolButton>
 #include "../common/fixtureeditor.h"
@@ -1286,6 +1289,147 @@ void ContextMenus_Test::whatHoldsItHasItsUnlockEverywhere()
     props->setFixturePosition(m_fixtures.at(5), 0, 0, QVector3D(9000, 6000, 0));
     want = { "Unlock Position" };
     everywhere({ m_fixtures.at(5) }, same);
+}
+
+/* "when we select a fixture.. is there a way to see which groups it's in?"
+   (2026-12-23). First in Group ▸: the groups they are in, of both kinds, how
+   many of them each holds, and choosing one goes to it. The same words on
+   every tab are theSameSelectionHasTheSameMenuEverywhere's. */
+void ContextMenus_Test::whichGroupsTheLightsAreIn()
+{
+    m_doc->setMode(Doc::Design);
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureGroup *all = new FixtureGroup(m_doc);
+    all->setName("All");
+    QVERIFY(m_doc->addFixtureGroup(all));
+    for (quint32 fid : std::as_const(m_fixtures))
+        all->assignFixture(fid);
+    props->createGroup(901, "Band", MonitorProperties::defaultLayerId);
+    props->createGroup(902, "Drums", MonitorProperties::defaultLayerId, 901);
+    props->setFixtureGroup(m_fixtures.at(0), 902);
+    Fixture *spare = new Fixture(m_doc);
+    spare->setName("Spare");
+    spare->setChannels(1);
+    spare->setAddress(100);
+    QVERIFY(m_doc->addFixture(spare));
+
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    QList<quint32> shown;                           // the group rows chosen
+    auto group = [&](QMenu *menu, const QList<quint32> &fids) {
+        ContextMenu cm(menu);
+        ContextMenus::RigPlace place;
+        place.selectGroups = [&shown](const QList<quint32> &ids) { shown = ids; };
+        ContextMenus::fixture(cm, m_doc, fids, place);
+        cm.finish();
+        return menu->findChild<QMenu *>("ctxGroup");
+    };
+    auto words = [](const QMenu *m) {
+        QStringList out;
+        for (const QAction *a : m->actions())
+            out << (a->isSeparator() ? QStringLiteral("---") : a->text());
+        return out;
+    };
+    // In three: a list, each kind under its heading.
+    {
+        QMenu menu;
+        QMenu *g = group(&menu, { m_fixtures.at(0) });
+        QVERIFY(g != nullptr);
+        QMenu *in = g->actions().first()->menu();
+        QVERIFY(in != nullptr);
+        QCOMPARE(in->title(), QString("In 3 Groups"));
+        QCOMPARE(words(in), QStringList({ "Fixture Groups", "All", "Front", "---", "Stage Groups", "Band / Drums" }));
+        QVERIFY(!in->actions().at(0)->isEnabled());
+        in->actions().at(2)->trigger();
+        QCOMPARE(shown, QList<quint32>({ m_groupA }));
+        // A Stage Group has no row here: what is in it is selected.
+        in->actions().at(5)->trigger();
+        QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ m_fixtures.at(0) }));
+    }
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        // The Fixtures tab with its Groups column, the hover list and the menu beside it.
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1000, 460);
+        mgr.show();
+        QTreeWidget *tree = mgr.m_fixtures_tree;
+        QTreeWidgetItem *row = findRow(tree, [this](QTreeWidgetItem *it) {
+            return it->data(0, PROP_ID).isValid() && it->data(0, PROP_ID).toUInt() == m_fixtures.at(0)
+                   && !it->data(0, PROP_HEAD).isValid();
+        });
+        QVERIFY(row != nullptr);
+        for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
+            up->setExpanded(true);
+        selectOnly(tree, row);
+        mgr.m_splitter->setSizes({ 560, 440 });
+        QApplication::processEvents();
+        QMenu menu;
+        QMenu *g = group(&menu, { m_fixtures.at(0) });
+        QMenu *in = g->actions().first()->menu();
+        for (QMenu *m : { g, in })
+        {
+            m->ensurePolished();
+            m->resize(m->sizeHint());
+        }
+        g->setActiveAction(in->menuAction());
+        in->hide();
+        QWidget *list = mgr.m_splitter->widget(0);
+        QLabel tip(row->toolTip(mgr.m_fixtures_tree->groupsColumn()));
+        tip.setPalette(QToolTip::palette());
+        tip.setAutoFillBackground(true);
+        tip.setFrameStyle(QFrame::Box);
+        tip.setMargin(4);
+        tip.resize(tip.sizeHint());
+        const QRect cell = tree->visualItemRect(row);
+        const QPoint hover = tree->viewport()->mapTo(list, QPoint(
+            tree->columnViewportPosition(mgr.m_fixtures_tree->groupsColumn()) + 24, cell.bottom()));
+        const QPoint at(list->width() + 12, 40), beside = at + QPoint(g->width() - 4, 0);
+        const QSize size(beside.x() + in->width() + 12, list->height());
+        QPixmap shot(size * mgr.devicePixelRatio());
+        shot.setDevicePixelRatio(mgr.devicePixelRatio());
+        shot.fill(mgr.palette().color(QPalette::Window));
+        QPainter p(&shot);
+        p.drawPixmap(0, 0, list->grab());
+        p.drawPixmap(hover, tip.grab());
+        p.drawPixmap(at, g->grab());
+        p.drawPixmap(beside, in->grab());
+        p.end();
+        QVERIFY(shot.save(shots + "/in-which-groups.png"));
+    }
+    // Several lights: how many of them each holds, there and in Add to.
+    {
+        QMenu menu;
+        QMenu *g = group(&menu, { m_fixtures.at(1), m_fixtures.at(2), m_fixtures.at(3) });
+        QMenu *in = g->actions().first()->menu();
+        QVERIFY(in != nullptr);
+        QCOMPARE(in->title(), QString("In 3 Fixture Groups"));
+        QCOMPARE(words(in), QStringList({ "All", "Back (1 of 3)", "Front (2 of 3)" }));
+        const QMenu *add = g->findChild<QMenu *>("ctxAddToFixtureGroup");
+        QVERIFY(add != nullptr);
+        QStringList ticked;
+        for (const QAction *a : add->actions())
+            if (a->isChecked())
+                ticked << a->text();
+        QCOMPARE(ticked, QStringList("All"));
+        QVERIFY2(words(add).contains("Front (2 of 3)"), qPrintable(words(add).join(" | ")));
+    }
+    // In one: named, with no submenu. In none: said.
+    m_doc->deleteFixtureGroup(all->id());
+    {
+        QMenu menu;
+        QCOMPARE(group(&menu, { m_fixtures.at(4) })->actions().first()->text(), QString("In Fixture Group “Back”"));
+    }
+    {
+        QMenu menu;
+        const QAction *none = group(&menu, { spare->id() })->actions().first();
+        QCOMPARE(none->text(), QString("In No Group"));
+        QVERIFY(!none->isEnabled());
+    }
+    // The hover text of every list of lights.
+    const GroupMembership of(m_doc);
+    QCOMPARE(of.countText(m_fixtures.at(0)), QString("2"));
+    QCOMPARE(of.names(m_fixtures.at(0)), QString("In 2 groups:\n  Front\n  Band / Drums (Stage Group)"));
+    QCOMPARE(of.names(spare->id()), QString("Not in a group"));
 }
 
 /* "There's no way to select multiple fixtures and groups -> New Group" and

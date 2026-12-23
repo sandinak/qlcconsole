@@ -179,6 +179,7 @@ void FixtureGroupSource::reload()
 
     clear();
     m_folderMap.clear();
+    m_groupsOf = GroupMembership(m_doc);
 
     const Qt::ItemFlags leafFlags =
         Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;
@@ -325,8 +326,10 @@ void FixtureGroupSource::addFixtureLeaf(QTreeWidgetItem *parent, Fixture *f)
     QTreeWidgetItem *fi = new QTreeWidgetItem(parent);
     fi->setText(0, f->name());
     fi->setIcon(0, ItemIcons::fixtureIcon(f));
+    QString tip = m_groupsOf.names(f->id());
     if (f->outputRules() != Fixture::OutputRules())
-        fi->setToolTip(0, tr("Output rules: %1").arg(OutputRuleKeeper::describe(f->outputRules())));
+        tip += QLatin1Char('\n') + tr("Output rules: %1").arg(OutputRuleKeeper::describe(f->outputRules()));
+    fi->setToolTip(0, tip);
     fi->setData(0, IdRole, f->id());
     fi->setData(0, KindRole, FixtureNode);
     fi->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);

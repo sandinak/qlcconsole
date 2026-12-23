@@ -1061,7 +1061,7 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
 {
     QTreeWidgetItem *node = new QTreeWidgetItem(parent);
     setNodeLabel(node, d.name, lockBadge(d.kind, d.id));
-    node->setToolTip(0, d.name);
+    node->setToolTip(0, d.kind == QLatin1String("fixture") ? d.name + QLatin1Char('\n') + m_groupsOf.names(d.id) : d.name);
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
     node->setData(0, NodeTypeRole, int(NodeItem));
     node->setData(0, NodeIdRole, d.id);
@@ -1697,6 +1697,8 @@ void MonitorLayersPanel::reload()
         m_reloadAfterEdit = true;
         return;
     }
+
+    m_groupsOf = GroupMembership(m_doc);
 
     // Preserve the scroll position: without this, setCurrentItem(active) below
     // scrolls the tree back to the active layer after every reload — so moving

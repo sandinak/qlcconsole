@@ -342,10 +342,17 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
         m_usesTimer->setInterval(150);
         connect(m_usesTimer, &QTimer::timeout, this, [this]() {
             if (isVisible())
+            {
+                m_fixtures_tree->refreshGroupCounts();
                 m_fixtures_tree->refreshGroupUses();
+            }
             else
                 m_usesStale = true;
         });
+        // The Groups column: a light in or out of a group of either kind.
+        for (auto change : { &Doc::fixtureGroupAdded, &Doc::fixtureGroupRemoved, &Doc::fixtureGroupChanged })
+            connect(m_doc, change, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::stageGroupsChanged, m_usesTimer, qOverload<>(&QTimer::start));
         connect(usage, &FixtureGroupUsage::changed, m_usesTimer, qOverload<>(&QTimer::start));
         /* addSource() left the index stale with nobody told: read it, so the
            next edit says so (changed() comes once per read). */
@@ -666,6 +673,7 @@ void FixtureManager::initDataView()
                         FixtureTreeWidget::ShowGroups |
                         FixtureTreeWidget::ShowPower |
                         FixtureTreeWidget::BehavesAs |
+                        FixtureTreeWidget::GroupCount |
                         FixtureTreeWidget::GroupUses;
 
     m_fixtures_tree = new FixtureTreeWidget(m_doc, treeFlags, this);
@@ -870,6 +878,7 @@ void FixtureManager::showEvent(QShowEvent *event)
     if (m_usesStale && m_fixtures_tree != nullptr)
     {
         m_usesStale = false;
+        m_fixtures_tree->refreshGroupCounts();
         m_fixtures_tree->refreshGroupUses();
     }
     if (WledDiscovery *found = WledDiscovery::instance())

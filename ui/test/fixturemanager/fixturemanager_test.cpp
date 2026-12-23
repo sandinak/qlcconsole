@@ -1940,6 +1940,45 @@ void FixtureManager_Test::theUsedColumnCountsWhereAGroupIsUsed()
     QVERIFY(fx->text(col).isEmpty());
 }
 
+/* "perhaps a count that when you mouse over you can see the list ?"
+   (2026-12-23). */
+void FixtureManager_Test::theGroupsColumnCountsTheGroupsALightIsIn()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 3, 1, "Dim");
+    addGroup(m_doc, "Front", QString(), fids.mid(0, 2));
+    addGroup(m_doc, "All", QString(), fids.mid(0, 1));
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->createGroup(901, "Band", MonitorProperties::defaultLayerId);
+    props->setFixtureGroup(fids.at(0), 901);
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    FixtureTreeWidget *tree = mgr.m_fixtures_tree;
+    const int col = tree->groupsColumn();
+    QVERIFY(col > 0);
+    QCOMPARE(tree->headerItem()->text(col), QString("Groups"));
+    auto text = [&](quint32 fid, bool tip = false) {
+        for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
+            if ((*it)->data(0, PROP_ID).isValid() && (*it)->data(0, PROP_ID).toUInt() == fid)
+                return tip ? (*it)->toolTip(col) : (*it)->text(col);
+        return QString();
+    };
+    QCOMPARE(text(fids.at(0)), QString("3"));
+    QCOMPARE(text(fids.at(0), true), QString("In 3 groups:\n  All\n  Front\n  Band (Stage Group)"));
+    QCOMPARE(text(fids.at(1)), QString("1"));
+    QCOMPARE(text(fids.at(2)), kUnusedDash);
+    // Sorted by it: every row still has its own count.
+    tree->sortByColumn(col, Qt::DescendingOrder);
+    // It keeps up, with a group of either kind.
+    addGroup(m_doc, "Late", QString(), fids);
+    QTRY_COMPARE(text(fids.at(2)), QString("1"));
+    QCOMPARE(text(fids.at(0)), QString("4"));
+    props->setFixtureGroup(fids.at(2), 901);
+    QTRY_COMPARE(text(fids.at(2)), QString("2"));
+}
+
 void FixtureManager_Test::theUsedColumnTooltipListsByKind()
 {
     const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Dim");

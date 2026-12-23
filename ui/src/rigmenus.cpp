@@ -263,6 +263,138 @@ QString GroupMenu::stageBlocked(MonitorGraphicsView *plot, const QList<Object> &
                                : tr("Not on the plot yet: place them in the Lighting Studio first");
 }
 
+/* "DS1 (2 of 6)": it holds some of them. Nothing said when it is all. */
+static QString withShare(const QString &name, int in, int of)
+{
+    return in > 0 && in < of ? GroupMenu::tr("%1 (%2 of %3)").arg(name).arg(in).arg(of) : name;
+}
+
+quint32 GroupMenu::stageGroupOf(Doc *doc, quint32 fixture)
+{
+    // A structure's own parts are the structure: the group is the one around it.
+    const MonitorProperties *props = doc->monitorProperties();
+    quint32 gid = props->stageGroupOf(fixture);
+    for (int guard = 0; gid != 0 && props->hasGroup(gid) && guard < 64; ++guard)
+    {
+        if (props->group(gid).anchorKind.isEmpty())
+            return gid;
+        gid = props->group(gid).parentGroupId;
+    }
+    return 0;
+}
+
+QString GroupMenu::stageGroupPath(Doc *doc, quint32 stageId)
+{
+    const MonitorProperties *props = doc->monitorProperties();
+    QString path = props->group(stageId).name;
+    for (quint32 p = props->group(stageId).parentGroupId, guard = 0; p != 0 && props->hasGroup(p) && guard < 64;
+         p = props->group(p).parentGroupId, ++guard)
+        path = props->group(p).name + QStringLiteral(" / ") + path;
+    return path;
+}
+
+QList<GroupMenu::Held> GroupMenu::groupsHolding(Doc *doc, const Pick &pick, const MonitorGraphicsView *plot)
+{
+    QList<Held> held;
+    const QList<quint32> lights = lightsOf(doc, pick);
+    for (const FixtureGroup *g : doc->fixtureGroups())
+    {
+        if (g == nullptr || pick.groups.contains(g->id()))
+            continue;
+        const QList<quint32> has = g->fixtureList();
+        const int in = int(std::count_if(lights.begin(), lights.end(), [&has](quint32 f) { return has.contains(f); }));
+        if (in > 0)
+            held << Held { false, g->id(), g->name(), in, int(lights.size()) };
+    }
+    const QList<Object> objects = objectsOf(doc, pick);
+    QMap<quint32, int> stages;
+    for (const Object &o : objects)
+    {
+        const quint32 gid = o.first == QLatin1String("fixture") ? stageGroupOf(doc, o.second)
+                            : plot != nullptr ? plot->filedGroupOf(o.first, o.second) : 0;
+        if (gid != 0)
+            ++stages[gid];
+    }
+    for (auto it = stages.constBegin(); it != stages.constEnd(); ++it)
+        held << Held { true, it.key(), stageGroupPath(doc, it.key()), it.value(), int(objects.size()) };
+    std::sort(held.begin(), held.end(), [](const Held &a, const Held &b) {
+        return a.stage != b.stage ? b.stage : QString::localeAwareCompare(a.name, b.name) < 0;
+    });
+    return held;
+}
+
+/* Which groups they are in, first: a show has fifty, and finding the ticks in
+   Add to Fixture Group ▸ meant reading them all. Choosing one goes to it. */
+void GroupMenu::fillHolding(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks, MonitorGraphicsView *plot)
+{
+    const QList<Held> held = groupsHolding(doc, pick, plot);
+    if (held.isEmpty())
+    {
+        QAction *none = menu->addAction(tr("In No Group"));
+        none->setObjectName(QStringLiteral("ctxInGroups"));
+        none->setEnabled(false);
+        return;
+    }
+    QPointer<MonitorGraphicsView> view(plot);
+    auto wire = [&](QAction *a, const Held &h) {
+        a->setData(h.id);
+        a->setIcon(h.stage ? ItemIcons::stageGroupIcon() : ItemIcons::groupIcon(doc, doc->fixtureGroup(h.id)));
+        // Where the place has a row for it, that row; else the lights in it.
+        const bool row = !h.stage && hooks.selectGroups;
+        QString tip = row ? tr("Go to “%1”").arg(h.name) : tr("Select what is in “%1”").arg(h.name);
+        if (h.in < h.of)
+            tip += QLatin1Char('\n') + tr("%1 of the %2 selected are in it").arg(h.in).arg(h.of);
+        a->setToolTip(tip);
+        QObject::connect(a, &QAction::triggered, menu, [doc, h, hooks, view]() {
+            if (!h.stage && hooks.selectGroups)
+            {
+                hooks.selectGroups({ h.id });
+                return;
+            }
+            if (h.stage && hooks.onPlot && !view.isNull())
+            {
+                view->selectStageGroup(h.id);
+                return;
+            }
+            const FixtureGroup *g = h.stage ? nullptr : doc->fixtureGroup(h.id);
+            const QList<quint32> lights = h.stage ? doc->monitorProperties()->fixturesUnder(h.id)
+                                          : g != nullptr ? g->fixtureList() : QList<quint32>();
+            if (hooks.selectFixtures)
+                hooks.selectFixtures(lights);
+            else
+                doc->setProgrammerSelection(lights);
+        });
+    };
+    if (held.size() == 1)
+    {
+        const Held &h = held.first();
+        QAction *a = menu->addAction(withShare((h.stage ? tr("In Stage Group “%1”") : tr("In Fixture Group “%1”"))
+                                                   .arg(h.name), h.in, h.of));
+        a->setObjectName(QStringLiteral("ctxInGroups"));
+        wire(a, h);
+        return;
+    }
+    const int stages = int(std::count_if(held.begin(), held.end(), [](const Held &h) { return h.stage; }));
+    const bool both = stages > 0 && stages < held.size();
+    QMenu *in = menu->addMenu((both ? tr("In %1 Groups") : stages > 0 ? tr("In %1 Stage Groups")
+                                                                      : tr("In %1 Fixture Groups")).arg(held.size()));
+    in->setObjectName(QStringLiteral("ctxInGroups"));
+    in->setToolTipsVisible(true);
+    for (int i = 0; i < held.size(); ++i)
+    {
+        const Held &h = held.at(i);
+        if (both && (i == 0 || held.at(i - 1).stage != h.stage))
+        {
+            if (i > 0)
+                in->addSeparator();
+            in->addAction(h.stage ? tr("Stage Groups") : tr("Fixture Groups"))->setEnabled(false);
+        }
+        QAction *a = in->addAction(withShare(h.name, h.in, h.of));
+        a->setObjectName(QStringLiteral("ctxInGroup"));
+        wire(a, h);
+    }
+}
+
 void GroupMenu::fillFixtureAdd(QMenu *menu, Doc *doc, const Pick &pick, const QString &title, const Hooks &hooks)
 {
     const std::function<void()> changed = hooks.changed;
@@ -276,8 +408,9 @@ void GroupMenu::fillFixtureAdd(QMenu *menu, Doc *doc, const Pick &pick, const QS
         a->setObjectName(QStringLiteral("ctxAddToGroup"));
         const quint32 gid = g->id();
         const QList<quint32> has = g->fixtureList();
-        const bool allIn = !lights.isEmpty()
-            && std::all_of(lights.begin(), lights.end(), [&has](quint32 f) { return has.contains(f); });
+        const int in = int(std::count_if(lights.begin(), lights.end(), [&has](quint32 f) { return has.contains(f); }));
+        const bool allIn = !lights.isEmpty() && in == lights.size();
+        a->setText(withShare(g->name(), in, int(lights.size())));
         a->setCheckable(true);
         a->setChecked(allIn);
         // A group picked still goes in as a block; lights all there have nothing to add.
@@ -371,7 +504,9 @@ void GroupMenu::fill(QMenu *menu, Doc *doc, const Pick &pick, const Hooks &hooks
     const QList<quint32> lights = lightsOf(doc, pick);
     const QList<Object> objects = objectsOf(doc, pick);
 
-    // A new one, to light together or to move together; then one there is.
+    // The ones they are in; a new one, to light together or to move together; then one there is.
+    fillHolding(menu, doc, pick, hooks, plot);
+    menu->addSeparator();
     fillNew(menu, doc, pick, hooks, parent, plot);
     menu->addSeparator();
     if (!lights.isEmpty())
@@ -555,21 +690,18 @@ void GroupMenu::fillStageAdd(QMenu *menu, Doc *doc, MonitorGraphicsView *plot, c
     stage.removeAll(leaveOut);
     for (quint32 gid : stage)
     {
+        const int in = int(std::count_if(objects.begin(), objects.end(), [plot, gid](const Object &o) {
+            return plot->filedGroupOf(o.first, o.second) == gid;
+        }));
+        const bool allIn = in == objects.size();
         // Its place in Plot layers: "Band / Risers".
-        QString label = props->group(gid).name;
-        for (quint32 p = props->group(gid).parentGroupId, guard = 0; p != 0 && props->hasGroup(p) && guard < 64;
-             p = props->group(p).parentGroupId, ++guard)
-            label = props->group(p).name + QStringLiteral(" / ") + label;
-        QAction *a = into->addAction(label);
+        QAction *a = into->addAction(withShare(stageGroupPath(doc, gid), in, int(objects.size())));
         QObject::connect(a, &QAction::triggered, plot, [view, objects, gid, changed]() {
             if (!view.isNull() && view->addToGroup(objects, gid) > 0 && changed)
                 changed();
         });
         a->setObjectName(QStringLiteral("plotAddToGroup"));
         a->setData(gid);
-        const bool allIn = std::all_of(objects.begin(), objects.end(), [plot, gid](const Object &o) {
-            return plot->filedGroupOf(o.first, o.second) == gid;
-        });
         a->setCheckable(true);
         a->setChecked(allIn);
         const QString why = !blocked.isEmpty() ? blocked
@@ -672,6 +804,51 @@ void GroupMenu::fillMadeOfGroups(QMenu *menu, Doc *doc, quint32 groupId, const Q
                 changed();
         });
     }
+}
+
+/****************************************************************************
+ * The groups lights are in
+ ****************************************************************************/
+
+GroupMembership::GroupMembership(Doc *doc)
+{
+    if (doc == nullptr)
+        return;
+    for (const FixtureGroup *g : doc->fixtureGroups())
+        if (g != nullptr)
+            for (quint32 fid : g->fixtureList())
+                m_in[fid].fixtureGroups << g->name();
+    for (In &in : m_in)
+        std::sort(in.fixtureGroups.begin(), in.fixtureGroups.end(), [](const QString &a, const QString &b) {
+            return QString::localeAwareCompare(a, b) < 0;
+        });
+    for (const Fixture *f : doc->fixtures())
+        if (const quint32 stage = GroupMenu::stageGroupOf(doc, f->id()))
+            m_in[f->id()].stageGroup = GroupMenu::stageGroupPath(doc, stage);
+}
+
+int GroupMembership::count(quint32 fixture) const
+{
+    const In in = m_in.value(fixture);
+    return int(in.fixtureGroups.size()) + (in.stageGroup.isEmpty() ? 0 : 1);
+}
+
+QString GroupMembership::countText(quint32 fixture) const
+{
+    const int n = count(fixture);
+    return n == 0 ? QString::fromUtf8("\xe2\x80\x94") : QString::number(n);
+}
+
+QString GroupMembership::names(quint32 fixture) const
+{
+    const In in = m_in.value(fixture);
+    const int n = count(fixture);
+    QStringList lines(n == 0 ? tr("Not in a group") : n == 1 ? tr("In 1 group:") : tr("In %1 groups:").arg(n));
+    for (const QString &name : in.fixtureGroups)
+        lines << QStringLiteral("  ") + name;
+    if (!in.stageGroup.isEmpty())
+        lines << QStringLiteral("  ") + tr("%1 (Stage Group)").arg(in.stageGroup);
+    return lines.join(QLatin1Char('\n'));
 }
 
 /****************************************************************************

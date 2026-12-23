@@ -42,6 +42,7 @@
 #include <QDragMoveEvent>
 #include "qlceventpos.h"
 #include "monitorproperties.h"
+#include "rigmenus.h"
 
 class QTreeWidgetItem;
 class QToolButton;
@@ -230,6 +231,7 @@ public:
     enum NodeType { NodeLayer = 0, NodeGroup = 1, NodeItem = 2, NodeFixtureGroup = 3 };
 
 private:
+    GroupMembership m_groupsOf;     ///< the groups each light is in, as of the last reload()
 
     /** One placeable map item, gathered once per reload. */
     struct ItemDesc

@@ -48,6 +48,7 @@
 
 #include "patchlabelsdialog.h"
 #include "patchlistdialog.h"
+#include "rigmenus.h"
 #include "contextmenus.h"
 #include "app.h"
 #include "doc.h"
@@ -124,7 +125,7 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
 
     const QStringList cols = { tr("Patch"), tr("Fixture"), tr("Make / model"), tr("Mode"),
                                tr("Connection"), tr("Goes to"), tr("Mounted on"), tr("Owner"),
-                               tr("Gel") };
+                               tr("Gel"), tr("Groups") };
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("patchListTree"));
     m_tree->setColumnCount(cols.size());
@@ -181,6 +182,9 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
     connect(doc, &Doc::fixtureAdded, late, qOverload<>(&QTimer::start));
     connect(doc, &Doc::fixtureRemoved, late, qOverload<>(&QTimer::start));
     connect(doc, &Doc::fixtureChanged, late, qOverload<>(&QTimer::start));
+    for (auto change : { &Doc::fixtureGroupAdded, &Doc::fixtureGroupRemoved, &Doc::fixtureGroupChanged })
+        connect(doc, change, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::stageGroupsChanged, late, qOverload<>(&QTimer::start));
     connect(m_tree, &QWidget::customContextMenuRequested, this, &PatchListDialog::slotContextMenu);
     connect(btns, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(copyBtn, &QPushButton::clicked, this, &PatchListDialog::slotCopy);
@@ -290,6 +294,8 @@ void PatchListDialog::slotRefill()
         : tr("by %1, in address order within each").arg(PatchList::groupByName(by).toLower());
     m_summary->setText(QStringLiteral("%1, %2.").arg(counts, order));
 
+    // On screen only: how many groups each is in, their names on mouseover.
+    const GroupMembership in(m_doc);
     foreach (const PatchList::Section &s, list.sections(by))
     {
         QTreeWidgetItem *parent = nullptr;
@@ -325,6 +331,8 @@ void PatchListDialog::slotRefill()
                     r.host.isEmpty() ? tr("%1 to %2").arg(r.transport, ip)
                                      : tr("%1 to %2 (%3)").arg(r.transport, r.host, ip));
             }
+            item->setText(GroupsColumn, in.countText(r.id));
+            item->setToolTip(GroupsColumn, in.names(r.id));
             if (!r.output.isEmpty())
                 item->setToolTip(GoesToColumn, r.output);
             if (r.gel.isValid())

@@ -3105,6 +3105,12 @@ void MonitorGraphicsView::selectItemsInGroup(quint32 gid)
         gi->setSelected(true);
 }
 
+void MonitorGraphicsView::selectStageGroup(quint32 gid)
+{
+    selectItemsInGroup(gid);
+    emit mapSelectionChanged();
+}
+
 void MonitorGraphicsView::selectMapItem(const QString &kind, quint32 id)
 {
     QGraphicsItem *target = itemFor(kind, id);
@@ -3420,8 +3426,7 @@ void MonitorGraphicsView::selectGroupOf(const QString &kind, quint32 id)
     const quint32 g = selectableGroupOf(kind, id);
     if (g == 0)
         return;
-    selectItemsInGroup(g);
-    emit mapSelectionChanged();
+    selectStageGroup(g);
 }
 
 QString MonitorGraphicsView::similarKey(const QString &kind, quint32 id) const

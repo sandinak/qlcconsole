@@ -650,6 +650,8 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
     hooks.editLayout = place.editLayout;
     hooks.newInside = place.newStageInside;
     hooks.onPlot = place.onPlot;
+    hooks.selectGroups = place.selectGroups;
+    hooks.selectFixtures = place.selectFixtures;
     GroupMenu::Pick pick;
     pick.groups = groups;
     pick.fixtures = fixtures;

@@ -591,6 +591,10 @@ and `SelectionMenu` (Use in Cue ▸).
     in *Unlock ▸*, none adds nothing. It is in the top part, on every tab
     (`rig()`); the plot adds *Mounted on “Fountain 26”: Edit…*, as a mount is
     no lock. A *Lock* item never turns into an Unlock.
+11. **Group ▸ starts with the groups the lights are in** (`GroupMenu::fillHolding()`),
+   both kinds, with "(2 of 6)" on one that holds some of them. A list of lights
+   with columns has a **Groups** count, its names on mouseover; one without has
+   the names in the row's tooltip. All read `GroupMembership`.
 
 ### 6.3 A place's own
 

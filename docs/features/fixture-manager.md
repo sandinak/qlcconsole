@@ -924,6 +924,12 @@ See [Group masters](show-tree.md#group-masters).
 
 ## Where a group is used
 
+Each light has a **Groups** column: how many groups it is in, Fixture Groups
+and its Stage Group together. Point at the number for their names. The Patch
+List has the same column (on screen, not in what it exports), and a light in
+Build, in Plot Layers and in the Show Tree's Library shows the same names when
+you point at it. On a touchscreen, **Group ▸ In 3 Groups ▸** is that list.
+
 Each fixture-group row has a **Used** column: how many places in the show use
 that group. A group nothing uses reads as a dim dash, which makes the
 leftovers easy to find when you clean up a show.
@@ -2020,7 +2026,13 @@ channels*, or *2 types: 4 LM70, 2 PAR*). Then:
 - **Plot Symbol ▸**, **LED Layout…** (one light with several heads), **Gobo
   Wheels…**, **Channel Behaviour & Modifiers…** and, on the plot, **Number…**.
 
-**Group ▸** makes and changes groups. **New Fixture Group (Light
+**Group ▸** starts with the groups the lights are in, of both kinds: **In 3
+Groups ▸**, **In Fixture Group “DS1”** when it is one, or *In No Group*.
+Choosing one goes to its row, or selects what is in it where the list has no
+row for it. With several lights selected, **DS1 (2 of 6)** is a group that
+holds two of the six, there and in **Add to Fixture Group ▸**.
+
+It makes and changes groups too. **New Fixture Group (Light
 Together)…** opens the [new group window](#new-fixture-group-from-selection).
 **New Stage Group (Move Together)** files them together on the plot; it is
 greyed, with the reason, for lights that aren't on the plot or hang on

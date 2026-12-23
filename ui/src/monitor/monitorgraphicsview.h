@@ -804,6 +804,8 @@ public:
      *  nested sub-groups). Used by the Layers tree when a group folder is
      *  clicked. */
     void selectItemsInGroup(quint32 gid);
+    /** The same, chosen by hand: whoever follows the plot's selection does */
+    void selectStageGroup(quint32 gid);
 
     /** The plot group Select Group picks for an item: the folder it is filed
      *  in (for a truss or riser, the one around its own parts group); 0 when
