@@ -12,6 +12,14 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Fixed
+
+- **Plot Layers keeps closed folders closed.** With something selected on
+  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
+  something else opened folders you had just closed. They now stay closed; a
+  closed folder with something selected inside is outlined. Show in Plot
+  Layers still opens the way to the row.
+
 ## [0.6.1] - 2026-12-23
 
 0.6.1 is a fix release for shows in use. If you only read one line: with the

@@ -31930,6 +31930,121 @@ public:
 };
 } // namespace
 
+/* "as soon as I unlock stage .. the tree opened up .. again": every rebuild
+   opened whatever held the plot's selection. */
+void Monitor_Test::closedRowsInLayersStayClosed()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 fly = props->addLayer("Fly");
+    const quint32 folder = props->nextGroupId();
+    props->createGroup(folder, "F1", stage, 0);
+    Fixture *a = plainFixture(doc, "F1-L1", 0);
+    Fixture *b = plainFixture(doc, "F1-L2", 10);
+    Fixture *c = plainFixture(doc, "Fly Spot", 20);
+    plainFixture(doc, "Unplaced", 30);
+    auto group = [&](const char *name, const QList<Fixture *> &of) {
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (Fixture *f, of)
+            g->assignFixture(f->id());
+        return g->id();
+    };
+    group("F1-Leds", { a, b });
+    const quint32 across = group("Across", { a, c });
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        foreach (Fixture *f, QList<Fixture *>({ a, b, c }))
+        {
+            view.ensureFixtureOnPlot(f->id());
+            props->setFixtureLayer(f->id(), f == c ? fly : stage);
+            if (f != c)
+                props->setFixtureGroup(f->id(), folder);
+        }
+        MonitorLayersPanel panel(doc, &view);
+        panel.resize(320, 500);
+        panel.show();
+        panel.reload();
+        QCoreApplication::processEvents();
+
+        // Every row that can be closed, by the name it starts with.
+        const QStringList rows { "Stage", "Fly", "F1  ", "F1-Leds", "Fixture Groups", "Across", "Not on the plot" };
+        auto row = [&panel](const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->childCount() > 0 && ((*it)->text(0) + "  ").startsWith(name))
+                    return *it;
+            return nullptr;
+        };
+        auto closeAll = [&]() {
+            foreach (const QString &n, rows)
+            {
+                QVERIFY2(row(n) != nullptr, qPrintable(n));
+                row(n)->setExpanded(false);
+            }
+        };
+        auto opened = [&]() {
+            QStringList out;
+            foreach (const QString &n, rows)
+                if (row(n) == nullptr || row(n)->isExpanded())
+                    out << n;
+            return out.join(", ");
+        };
+        closeAll();
+        QCOMPARE(opened(), QString());
+
+        // Picked on the plot: nothing opens; the layer it is in shows it.
+        view.selectMapItem("fixture", a->id());
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Stage")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("Fly")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("F1  ")));      // inside Stage: not in sight
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QDir().mkpath(shots);
+            panel.grab().save(shots + "/layers-closed-holds-selection.png");
+        }
+
+        // Its padlock, on and off, with that still selected.
+        for (int i = 0; i < 2; ++i)
+        {
+            QToolButton *lock = panel.m_tree->itemWidget(row("Stage"), 1)->findChild<QToolButton *>("layerLock");
+            QVERIFY(lock != nullptr);
+            lock->click();
+            QCoreApplication::processEvents();
+            QCOMPARE(props->layer(stage).locked, i == 0);
+            QCOMPARE(opened(), QString());
+        }
+
+        // A refused drop, as the drag ends it.
+        props->setLayerLocked(fly, true);
+        emit panel.m_tree->dragStarted();
+        panel.handleTreeDrop({ row("F1  ") }, row("Fly"));
+        emit panel.m_tree->dragFinished();
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(view.selectedMapObjects().size() == 1);
+
+        // Fixture groups picked together, too.
+        panel.selectFixtureGroups({ across });
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Fixture Groups")));
+
+        // Asked to show it, it opens the way there, and no more.
+        QVERIFY(panel.revealItem("fixture", c->id()));
+        QVERIFY(row("Fly")->isExpanded() && !row("Stage")->isExpanded());
+    }
+}
+
 void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
 {
     QScopedPointer<Doc> owner(new Doc(this));
@@ -31995,18 +32110,20 @@ void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
         {
             names << rowName(row);
             QVERIFY2(rowName(topOf(row)) != QString("Fixture Groups"), qPrintable(rowName(row)));
-            for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-                QVERIFY(up->isExpanded());
         }
         QVERIFY(names.contains("FOH Wash") && names.contains("Floor 26"));
-        QVERIFY(rigRow->isExpanded());
         QTreeWidgetItem *acrossRow = layersRow(panel, "Across");
         QVERIFY(acrossRow != nullptr);
         QVERIFY2(!acrossRow->isExpanded(), "the fixture group listing them again was opened");
+        // Rig was closed: it stays so, and shows that it holds one of them.
+        QVERIFY2(!rigRow->isExpanded(), "a selection opened a layer that was closed");
+        QVERIFY(panel.m_tree->holdsHiddenSelection(rigRow));
         QTreeWidgetItem *first = nullptr;
         for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr && first == nullptr; ++it)
             if ((*it)->isSelected())
                 first = *it;
+        if (QTreeWidgetItem *closed = LayersTreeWidget::closedOver(first))
+            first = closed;
         QVERIFY(panel.m_tree->viewport()->rect().intersects(panel.m_tree->visualItemRect(first)));
         // ...and the list did not hand anything back to the plot.
         QCOMPARE(view.selectedMapObjects().size(), sel.size());
