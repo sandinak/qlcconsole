@@ -170,6 +170,7 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, stale);
     connect(m_doc, &Doc::functionChanged, this, stale);
     connect(this, &ShowTreeController::changed, this, stale);
+    connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkCueTimes);
     // Q198: views of the section starts (the timeline) hear when they move.
     connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkTimecodeAnchors);
     // What bake() planned for each cue stands on the rig: a change to it
@@ -8936,6 +8937,8 @@ void ShowTreeController::syncPreview()
         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
     }
 
+    replayWant(state, &want);
+
     // Start first, stop after: a scene both cues play is never let go of,
     // so it runs on (no re-fade, effects keep their phase). The preview's
     // scenes win on stage (Scene::setEditOverride: above the Auto faders,
@@ -8964,10 +8967,7 @@ void ShowTreeController::syncPreview()
         // start() is a no-op for a parent the function already has, and
         // brings back one something else stopped (Stop all, a mode change).
         if (Function *f = m_doc->function(fid))
-        {
-            setEditOverride(f, true);
-            f->start(timer, previewParent());
-        }
+            startPreviewed(f);
     }
     bool stoppedAny = false;
     for (quint32 fid : runningBefore)
@@ -8976,15 +8976,14 @@ void ShowTreeController::syncPreview()
             continue;
         if (Function *f = m_doc->function(fid))
         {
-            // Back to plain HTP/LTP first: if the real list holds it too, it
-            // plays on as the list's; if not, it fades into what's under it.
-            setEditOverride(f, false);
-            f->stop(previewParent());
+            stopPreviewed(f);
             stoppedAny = true;
         }
     }
     m_previewRunning = want;
     m_previewState = state;
+    if (m_timesCue != m_previewCue)
+        checkCueTimes();
 
     // A generated scene the preview let go of, that nothing plays any more,
     // goes at the next bake; it is still running for a tick, so sweep then.

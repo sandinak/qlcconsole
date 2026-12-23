@@ -971,7 +971,9 @@ They come on these keys the first time the board is plugged in here
 (this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
 FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
 mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
-its map. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
+its map. In Design the **Update Cue** key pressed **alone** is
+[Replay](show-tree.md): the cue you are editing plays again from the end of
+the cue before (the X-Touch's **REPLACE**). The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
 
 ### Riding a layer
@@ -1752,7 +1754,8 @@ rings stay dark). What differs:
   is patched). **RECORD** is **Record into Cue** and **SHIFT + REPLACE** is
   **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
-  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **REPLACE**
+  alone, in Design, is **Replay**: the cue you are editing plays again. **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the strips' groups (Cues; *--*
   for a strip with none) or tracks (Timeline) on the eight strips, six
@@ -3686,8 +3689,7 @@ Unplug the board first if it is plugged in.
     *Recorded 1 change into cue …*, the layer's Dimmer row shows the new
     level, **LOOP** goes dark; **Edit ▸ Undo** puts it back.
 13b. **Update needs LATCH.** Turn **V-Pot 1** a click, press **FF** alone.
-    *Expect:* nothing kept; the footer says *Update Cue takes two controls:
-    hold Shift and press FF*. Hold **LATCH** and press **FF**. *Expect:* the
+    *Expect:* nothing kept; the cue plays again (Replay). Hold **LATCH** and press **FF**. *Expect:* the
     footer says *Updated cue …*.
 13c. **Not in Operate.** Turn **V-Pot 1** a click, then switch to Operate.
     *Expect:* the stage goes back to the cue and the line (back in Design)
@@ -3824,8 +3826,8 @@ Unplug the board first if it is plugged in.
     Design, on the **Show Tree**, click a layer row under a cue. Turn **V-Pot
     1** two clicks. *Expect:* the layer brighter on stage, **RECORD** lit.
     Press **RECORD**. *Expect:* the footer says *Recorded 1 change into cue
-    …*. Turn a click again, press **REPLACE** alone. *Expect:* the footer says
-    it takes two controls. Hold **SHIFT** and press **REPLACE**. *Expect:*
+    …*. Turn a click again, press **REPLACE** alone. *Expect:* the cue plays
+    again from the end of the cue before (Replay). Hold **SHIFT** and press **REPLACE**. *Expect:*
     *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.

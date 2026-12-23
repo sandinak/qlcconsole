@@ -3679,6 +3679,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     }
 
     // Keys: undo/redo and delete, for this view only.
+    QShortcut *replay = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_R), this);
+    replay->setObjectName(QStringLiteral("stReplayKey"));
+    replay->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(replay, &QShortcut::activated, this, &ShowTreeView::pageReplayClicked);
+    // A board's: the same as the button.
+    connect(m_st, &ShowTreeController::replayAsked, this, &ShowTreeView::pageReplayClicked);
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     undo->setContext(Qt::WidgetWithChildrenShortcut);
     connect(undo, &QShortcut::activated, this, &ShowTreeView::slotUndo);
@@ -12128,9 +12134,19 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
     }
 
     /* ---- 2. What a layer does ---- */
-    // "Why is this on?" about the layer's first light.
+    {
+        const quint32 ownId = own != nullptr ? layerId : invalidId();
+        const Target carried = own != nullptr ? Target() : t;
+        QAction *again = menu.add(ContextMenu::Kind, tr("Replay This Layer"), [this, cueId, ownId, carried]() {
+            replayNode(cueId, ownId, carried);
+        }, QStringLiteral("stReplay"));
+        again->setEnabled(design);
+        again->setToolTip(replayTip(design, true));
+    }
+    // "Why is this on?" about the layer's first light: in Layer Tools where
+    // there is one (UX-80, the menu stays short).
     const QList<quint32> lit = t.isEmpty() || t.isOpaque() ? QList<quint32>() : m_st->targetFixtures(t);
-    if (!lit.isEmpty())
+    if (!lit.isEmpty() && own == nullptr)
     {
         const quint32 first = lit.first();
         menu.add(ContextMenu::Kind, WhyOnPanel::actionText(), [this, first]() {
@@ -12149,6 +12165,13 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
         /* How the layer is built (split, children, parts, detach) is one
            Layer Tools submenu: the menu stays short (UX-80). */
         QMenu *structure = menu.addMenu(ContextMenu::Kind, tr("Layer Tools"), QStringLiteral("stStructure"));
+        if (!lit.isEmpty())
+        {
+            const quint32 first = lit.first();
+            structure->addAction(WhyOnPanel::actionText(), this, [this, first]() {
+                WhyOnPanel::showFor(m_doc, first, 0xFFFFFFFF, this, QCursor::pos());
+            })->setObjectName(QStringLiteral("stWhyOn"));
+        }
         /* Focus this cue (docs/design/FOCUS_REFINE_DESIGN.md): this cue's own
            values from the stage, on the controller, starting on this layer. */
         QAction *refine = structure->addAction(tr("Focus This Cue…"), this, [this, cueId, layerId]() {
@@ -12487,6 +12510,16 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
 
         menu.add(ContextMenu::Open, tr("Open in Workbench"), [this]() { openSelectionInWorkbench(); },
                  QStringLiteral("stOpenWorkbenchMenu"));
+        // The one right-clicked, however many are selected.
+        if (cues.count() == 1)
+        {
+            const bool design = !m_doc->isLocked();
+            QAction *again = menu.add(ContextMenu::Kind, tr("Replay"), [this, cueId]() { replayNode(cueId); },
+                                      QStringLiteral("stReplay"));
+            again->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
+            again->setEnabled(design);
+            again->setToolTip(replayTip(design, false));
+        }
         if (list != nullptr && !list->isSubCues())
             learn(list->looks ? ControlMap::hit(cueId) : ControlMap::cue(cueId),
                   list->looks ? m_doc->controlMap()->placeOfHit(cueId) : ControlMap::inCue(cueId));

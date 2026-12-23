@@ -23,6 +23,7 @@
 #include <functional>
 #include <vector>
 #include <QStringList>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QHash>
 #include <QMap>
@@ -2152,6 +2153,36 @@ public:
     /** Play: the held preview comes back, over the run (the edit wins on
      *  the channels it plays), until the next GO. */
     void resumePreview();
+
+    /** Replay (Design): the stage goes back to the end of the cue before,
+     *  tracking included, and cue @a cueId -- the one in preview -- plays
+     *  from there with its fades, transitions and effects, as at a GO.
+     *  @a layerId: only that layer (and its child layers) is taken back and
+     *  played, the rest of the cue stays up; a layer carried in plays from
+     *  where it was set. A hit, or a list's first cue, starts from nothing.
+     *  A preview all the way: no list steps, and the machinery and the
+     *  hazards stay held as for any preview. False, with @a why, when there
+     *  is nothing to replay. In showtreereplay.cpp. */
+    bool replay(quint32 cueId, quint32 layerId = 0xFFFFFFFF, QString *why = nullptr);
+    /** A board asks for Replay (the Update Cue key pressed without Shift):
+     *  the cue in edit, by the Show Tree's own button when it is there
+     *  (replayAsked()). False, with @a why, in Operate or with no cue. */
+    bool askReplay(QString *why = nullptr);
+    /** Refire by itself (Design; on unless turned off, this computer's
+     *  setting): once a change stops for kAutoReplayMs, an effect that ends
+     *  (Once, N times) plays again from its start over the look that is up,
+     *  and a new fade time replays the cue in preview. A looping effect is
+     *  never started again: it takes the change as it runs. */
+    static bool autoReplay();
+    void setAutoReplay(bool on);
+    static constexpr int kAutoReplayMs = 500;
+    /** The runner's: effect look @a paletteId, playing now, was edited. */
+    void effectEdited(quint32 paletteId);
+    /** From the press until the cue's last fade is over. */
+    bool isReplaying() const { return m_replayStage != ReplayStage::None; }
+    /** How long the look before is on stage first, at least: a cue with no
+     *  fade is still seen to come in. */
+    static constexpr int kReplayBackMs = 400;
     bool previewHeld() const { return m_previewHeld; }
 
     /** Live / blind (docs/design/LIVE_BLIND.md): the user picked cue
@@ -2204,6 +2235,11 @@ public:
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
+    /** Replay pressed: cue (or hit) @a cueId, or its layer @a layerId
+     *  (invalid: all of it), goes back and plays again. */
+    void replayed(quint32 cueId, quint32 layerId);
+    void autoReplayChanged(bool on);
+    void replayAsked();
     /** editedCue() changed. */
     void editedCueChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
@@ -2241,6 +2277,48 @@ private:
     bool m_previewHeld = false;
     PreviewState m_previewState = PreviewState::Off;
     QList<quint32> m_previewRunning;
+    /** replay(): the look before is up, then the cue plays. */
+    enum class ReplayStage { None, Back, Forward };
+    ReplayStage m_replayStage = ReplayStage::None;
+    quint32 m_replayCue = 0xFFFFFFFF;
+    uint m_replayFadeIn = 0;
+    uint m_replayFadeOut = 0;
+    int m_replayFadeShape = 0;
+    uint m_replayBaseFadeOut = 0;       //!< the look before goes over its own cue's fade out
+    QList<quint32> m_replayBase;        //!< what is on stage before
+    QSet<quint32> m_replaySet;          //!< what plays from its start
+    QSet<quint32> m_replaySnapped;      //!< Scene::setSnap() on
+    QSet<quint32> m_replayFaded;        //!< started with the cue's fades
+    QElapsedTimer m_replayClock;
+    int m_replayForwardMs = 0;
+    bool m_replayOff = false;           //!< what replays was off at the last look
+    QTimer *m_replayTimer = nullptr;
+    /** Refire by itself: what changed since the last one. */
+    QTimer *m_settleTimer = nullptr;
+    QSet<quint32> m_settleEffects;      //!< effect looks edited
+    bool m_settleCue = false;           //!< the cue's times were
+    quint32 m_timesCue = 0xFFFFFFFF;    //!< whose m_times are
+    QHash<QString, QList<qint64>> m_times;
+    /** The fade times cue @a cueId and its layers' looks play with. */
+    QHash<QString, QList<qint64>> cueTimes(quint32 cueId) const;
+    /** The tree changed, or another cue is in preview: a time of the cue
+     *  that was there before and is another now asks for a replay. */
+    void checkCueTimes();
+    void armRefire();
+    void slotSettled();
+    /** The cue GO would leave to come to @a cueId (its last sub-cue, if it
+     *  has any; the parent, for a first sub-cue); invalid: none. */
+    quint32 cueBefore(quint32 cueId) const;
+    /** The functions cue @a cueId plays. */
+    QList<quint32> cueFunctions(quint32 cueId) const;
+    void slotReplayTick();
+    /** Done, or something else took the preview: back to a plain one. */
+    void endReplay();
+    /** syncPreview()'s: what it wants while a replay runs. */
+    void replayWant(PreviewState state, QList<quint32> *want);
+    /** syncPreview()'s: start and stop one of its functions. */
+    void startPreviewed(Function *f);
+    void stopPreviewed(Function *f);
     /** Hold (or let go of) the running lists' cues off stage, as
      *  runHeldOffStage() says (Universe::setFunctionsHeld,
      *  EffectScriptRunner::setScenesOffStage). UI thread; nothing per tick. */

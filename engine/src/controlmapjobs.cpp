@@ -283,6 +283,19 @@ bool ControlMap::pressJob(const Binding &b)
         const bool onShift = !isKey(b) && b.channel == shiftChannelOf(b.universe);
         const bool shift = isKey(b) ? (b.channel & quint32(Qt::ShiftModifier)) != 0
                                     : isShiftHeld(b.universe) && !onShift;
+        /* Update Cue's key pressed alone is Replay, in Design (the X-Touch's
+           REPLACE): that press did nothing, so no key changes its job. */
+        if (!shift && !onShift && !isKey(b) && type == UpdateCueTarget && m_doc->mode() == Doc::Design
+            && m_doc->showTree() != nullptr)
+        {
+            QString why;
+            const bool ok = m_doc->showTree()->askReplay(&why);
+            if (log != nullptr)
+                log->note(b.universe, ok ? tr("Replay") : tr("Replay refused: %1").arg(why));
+            if (!ok)
+                say(k, why);
+            return ok;
+        }
         if (!shift)
         {
             const bool hasShift = isKey(b) || shiftChannelOf(b.universe) != kNone;

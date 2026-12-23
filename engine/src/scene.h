@@ -586,6 +586,20 @@ public:
     void setEditOverride(bool on);
     bool editOverride() const;
 
+    /** The scene comes and goes at once: no fade of its own, of a look's or
+     *  of a transition, in or out, and its effects start and end with it (a
+     *  persistent one is not kept). For Replay in Design, which puts the
+     *  stage back to the look before a cue and then plays the cue
+     *  (ShowTreeController::replay()). Any thread; read as the scene starts
+     *  and as it stops. */
+    void setSnap(bool on) { m_snap = on; }
+    bool snap() const { return m_snap; }
+
+    /** The edit's preview (setEditOverride()) plays each look's own wait
+     *  too, as a GO does: Replay again. Read as the scene starts. */
+    void setPlayWaits(bool on) { m_playWaits = on; }
+    bool playWaits() const { return m_playWaits; }
+
     /** Put this scene's faders on top of the others at their priority, so
      *  it wins an LTP channel it shares with a scene that started after it.
      *  A cue list does this for its cue's members, in the cue's order, when
@@ -604,6 +618,8 @@ private:
     bool overrideWanted() const;
 
     std::atomic<bool> m_editOverride { false };
+    std::atomic<bool> m_snap { false };
+    std::atomic<bool> m_playWaits { false };
     bool m_editOverrideApplied = false;   //!< what the faders were built with
     /** Played by an override hit (its fadePriority() is
      *  Universe::HitOverride as its faders are built): they mix over what

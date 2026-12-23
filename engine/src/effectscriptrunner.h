@@ -107,6 +107,11 @@ public slots:
      *  palette has no running instance. */
     void updateEffectParams(quint32 paletteId);
 
+    /** Play effect @p paletteId again from its start, its scene staying up:
+     *  one that ends (Once, N times), playing only for an editor's preview.
+     *  False for any other. Main thread. */
+    bool refireForEdit(quint32 paletteId);
+
     /** Scenes held off stage (the Show Tree's preview over a running list,
      *  ShowTreeController::runHeldOffStage()): an effect playing only for
      *  them draws nothing until they are let go of. It keeps running, so

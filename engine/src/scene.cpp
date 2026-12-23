@@ -1559,8 +1559,9 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
     }
 
     /* Its look's own wait before it starts (0 for most). Not in Design's
-       preview: it shows what the cue ends up as, not its way there. */
-    const uint delayMs = m_editOverride ? 0 : fade.delayMs;
+       preview: it shows what the cue ends up as, not its way there --
+       but for a Replay, which is the way there. */
+    const uint delayMs = m_editOverride && !m_playWaits ? 0 : fade.delayMs;
     const uint wait = tempoType() == Beats ? beatsToTime(int(delayMs), timer->beatTimeDuration()) : delayMs;
     fc->setDelay(wait);
 
@@ -1578,6 +1579,11 @@ void Scene::processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteF
     // An override hit's channels are its values at once: its fader's mix
     // is the fade (from what plays under it, not from 0).
     if (m_hitOverrideApplied)
+    {
+        fc->setFadeTime(0);
+        fc->setDelay(0);
+    }
+    if (m_snap)
     {
         fc->setFadeTime(0);
         fc->setDelay(0);
@@ -1714,6 +1720,19 @@ QList<quint32> Scene::transitionFixtures() const
 
 void Scene::handleFadersEnd(MasterTimer *timer)
 {
+    if (m_snap)
+    {
+        {
+            QMutexLocker locker(&m_valueListMutex);
+            dismissAllFaders();
+            m_fadersMap.clear();
+            m_editOverrideApplied = false;
+            m_hitOverrideApplied = false;
+        }
+        setBlendFunctionID(Function::invalidId());
+        return;
+    }
+
     uint fadeout = overrideFadeOutSpeed() == defaultSpeed() ? fadeOutSpeed() : overrideFadeOutSpeed();
     if (tempoType() == Beats)
         fadeout = beatsToTime(fadeout, timer->beatTimeDuration());
