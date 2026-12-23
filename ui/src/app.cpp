@@ -4413,7 +4413,7 @@ void App::initMenuBar()
        are made as it opens, so the menu bar's item count does not grow. */
     m_footerMenu = viewMenu->addMenu(tr("Footer"));
     m_footerMenu->setObjectName(QStringLiteral("viewFooterMenu"));
-    m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows"));
+    m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows (also: right-click the footer)"));
     connect(m_footerMenu, &QMenu::aboutToShow, this, &App::populateFooterMenu);
     /* View ▸ Tips (docs/design/TIPS.md): this computer's switch, the same
        one as Settings ▸ General ▸ Tips (the owner chose both, 2026-12-18). */
@@ -4436,8 +4436,7 @@ void App::initMenuBar()
     viewMenu->addSeparator();
     level->addMoreLine(viewMenu);
 
-    /* Appearance -- theme, toolbar style, which chips the footer shows and
-       the speed masters' beat -- is in Settings ▸ Appearance (Q65); View is
+    /* Appearance -- theme, toolbar style and the speed masters' beat -- is in Settings ▸ Appearance (Q65); View is
        only what you look at. */
 
     /* ---- Fixtures: document-wide fixture actions ----
@@ -10342,40 +10341,7 @@ QMenu *App::footerChipMenu(const QPoint &globalPos, bool exec)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setObjectName(QStringLiteral("footerChipMenu"));
     menu->setToolTipsVisible(true);
-    const struct { FooterChip chip; const char *name; const char *label; } chips[] = {
-        { FooterGrandMaster,  "footerChipGrandMaster",  QT_TR_NOOP("Grand Master") },
-        { FooterSpeedMasters, "footerChipSpeedMasters", QT_TR_NOOP("Speed Masters") },
-        { FooterPower,        "footerChipPower",        QT_TR_NOOP("Power Estimate") },
-        { FooterLoad,         "footerChipLoad",         QT_TR_NOOP("Engine Load") } };
-    for (const auto &c : chips)
-    {
-        // Classic QLC+'s footer shows only the Grand Master (Q78): no tick
-        // for a chip it never shows.
-        if (m_classicChrome && c.chip != FooterGrandMaster)
-            continue;
-        QAction *a = menu->addAction(tr(c.label));
-        a->setObjectName(QString::fromLatin1(c.name));
-        a->setCheckable(true);
-        a->setChecked(footerChipShown(c.chip));
-        const ShowFeatures::Feature f = ShowFeatures::Feature(footerChipFeature(c.chip));
-        if (!ShowFeatures::isOn(f))
-        {
-            // Off for this show: the show's switch is the one to use.
-            a->setEnabled(false);
-            a->setToolTip(tr("%1 is off for this show: View ▸ Workspace ▸ Tabs & Features…")
-                              .arg(ShowFeatures::label(f)));
-        }
-        else
-            a->setToolTip(tr("Show or hide this chip on this computer (also Settings ▸ Appearance ▸ Footer)"));
-        const FooterChip chip = c.chip;
-        connect(a, &QAction::toggled, this, [this, chip](bool on) { setFooterChipShown(chip, on); });
-    }
-    menu->addSeparator();
-    QAction *features = menu->addAction(tr("Tabs && Features…"));
-    features->setObjectName(QStringLiteral("footerChipFeatures"));
-    features->setEnabled(m_chooseTabsAction != nullptr && m_chooseTabsAction->isEnabled());
-    features->setToolTip(tr("Turn a feature off or on for this show: its chip, menus and pages"));
-    connect(features, &QAction::triggered, this, &App::slotChooseTabs, Qt::QueuedConnection);
+    fillFooterMenu(menu);
     if (exec)
         menu->popup(globalPos);
     return menu;
@@ -10488,10 +10454,19 @@ void App::populateFooterMenu()
         return;
     m_footerMenu->clear();
     m_footerMenu->setToolTipsVisible(true);
-    const QColor ink = m_footerMenu->palette().color(QPalette::WindowText);
+    fillFooterMenu(m_footerMenu);
+}
+
+void App::fillFooterMenu(QMenu *menu)
+{
+    // Classic QLC+'s footer never shows these (Q78): no tick for them there.
+    static const QStringList notInClassic = { "speed", "load", "power", "next", "timecode" };
+    const QColor ink = menu->palette().color(QPalette::WindowText);
     for (const FooterIcons::Entry &e : FooterIcons::entries())
     {
-        QAction *a = m_footerMenu->addAction(FooterIcons::icon(e.glyph, ink), e.label);
+        if (m_classicChrome && notInClassic.contains(e.id))
+            continue;
+        QAction *a = menu->addAction(FooterIcons::icon(e.glyph, ink), e.label);
         a->setObjectName(QStringLiteral("footerShow_%1").arg(e.id));
         a->setCheckable(true);
         a->setChecked(footerShown(e.id));
@@ -10512,11 +10487,16 @@ void App::populateFooterMenu()
         const QString id = e.id;
         connect(a, &QAction::toggled, this, [this, id](bool on) { setFooterShown(id, on); });
     }
-    m_footerMenu->addSeparator();
-    QAction *reset = m_footerMenu->addAction(tr("Reset Footer"));
+    menu->addSeparator();
+    QAction *reset = menu->addAction(tr("Reset Footer"));
     reset->setObjectName(QStringLiteral("footerReset"));
     reset->setToolTip(tr("Show every chip as it ships"));
     connect(reset, &QAction::triggered, this, &App::resetFooter);
+    QAction *features = menu->addAction(tr("Tabs && Features…"));
+    features->setObjectName(QStringLiteral("footerChipFeatures"));
+    features->setEnabled(m_chooseTabsAction != nullptr && m_chooseTabsAction->isEnabled());
+    features->setToolTip(tr("Turn a feature off or on for this show: its chip, menus and pages"));
+    connect(features, &QAction::triggered, this, &App::slotChooseTabs, Qt::QueuedConnection);
 }
 
 void App::reloadFooterBeatOptions()
@@ -11740,7 +11720,7 @@ void App::initStatusBar()
         }
         connect(m_statusGrandMasterSlider, &QSlider::valueChanged,
                 this, &App::slotFooterGrandMasterMoved);
-        gmBox->setVisible(footerChipWanted(FooterGrandMaster));   // the footer's right-click, Settings ▸ Appearance
+        gmBox->setVisible(footerChipWanted(FooterGrandMaster));   // View ▸ Footer, the footer's right-click
         addFooterChip(sb, gmBox, QStringLiteral("gm"));
     }
     m_statusMastersHeldLabel = new QLabel(this);
@@ -11756,7 +11736,7 @@ void App::initStatusBar()
     if (m_doc != NULL)
     {
         m_statusSpeedMasters = new SpeedMastersFooter(m_doc, this);
-        m_statusSpeedMasters->setVisible(footerChipWanted(FooterSpeedMasters));   // the footer's right-click, Settings ▸ Appearance
+        m_statusSpeedMasters->setVisible(footerChipWanted(FooterSpeedMasters));   // View ▸ Footer, the footer's right-click
         addFooterChip(sb, m_statusSpeedMasters, QStringLiteral("speed"));
     }
 
@@ -11827,7 +11807,7 @@ void App::initStatusBar()
         "Click for the heaviest running functions."));
     m_statusLoadLabel->setCursor(Qt::PointingHandCursor);
     m_statusLoadLabel->installEventFilter(this);   // click → LoadBreakdown
-    m_statusLoadLabel->setVisible(footerChipWanted(FooterLoad));   // the footer's right-click, Settings ▸ Appearance
+    m_statusLoadLabel->setVisible(footerChipWanted(FooterLoad));   // View ▸ Footer, the footer's right-click
     addFooterChip(sb, m_statusLoadLabel, QStringLiteral("load"));
 
     // Estimated electrical load (Design mode) — the designed peak draw across the
@@ -12303,9 +12283,8 @@ bool App::eventFilter(QObject *watched, QEvent *event)
         }
         m_statusFitTimer->start();
     }
-    /* Right-click the footer (Q293): a tick for each optional chip, the one
-       setting Settings ▸ Appearance ▸ Footer shows too. A chip with a menu
-       of its own (Review, the venue) keeps its own. */
+    /* Right-click the footer (Q293): the same menu as View ▸ Footer. A chip
+       with a menu of its own (Review, the venue) keeps its own. */
     if (watched == statusBar() && event->type() == QEvent::ContextMenu)
     {
         footerChipMenu(static_cast<QContextMenuEvent *>(event)->globalPos());

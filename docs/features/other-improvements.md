@@ -59,7 +59,7 @@ goes when the two no longer share a fixture. See
 
 The footer is the one place that says whether the show is safe to run and
 what is holding the rig. Each chip has an icon; hover any chip for what it
-says in full. **View ▸ Footer** puts away a chip you don't need on this
+says in full. **View ▸ Footer**, or a right-click on the footer, puts away a chip you don't need on this
 computer; the chips that report a safety state are always shown (marked
 *always* below).
 
@@ -417,12 +417,11 @@ there carry over.
   Studio, Tree, Console, Desk), then icons alone. It re-measures when you
   resize, switch the Workspace view, or put a tab in its own window, and
   Run always stays on the bar. A tab's tooltip always has its full name.
-- **Footer**: whether it shows **the engine load** (off unless you turn
-  it on), **the power estimate** (only for a show with its power set up in
-  the Lighting Studio), **the grand master** and **the speed masters**, and how the
-  speed masters show their beat (**Speed master beat**: Blink, Bar across
+- **Footer**: how the speed masters show their beat (**Speed master beat**: Blink, Bar across
   each beat or No beat; **Show the beat**: Always, or Only while something
-  on it plays). See [Speed masters](effects.md#speed-masters).
+  on it plays). See [Speed masters](effects.md#speed-masters). Which chips
+  the footer shows is chosen by right-clicking it, or in **View ▸ Footer**
+  ([The footer, chip by chip](#the-footer-chip-by-chip)).
 - **Always show scroll bars**: draw every scroll bar all the time. macOS
   normally shows them only while you scroll (when **System Settings ▸
   Appearance ▸ Show scroll bars** is *Automatically* or *When scrolling*),

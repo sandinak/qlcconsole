@@ -264,7 +264,8 @@ The measurements, charts and method are on the
    | warning triangle | Hazards, move in black |
    | disk | Saved / unsaved |
 
-   **View ▸ Footer** lists every chip with its icon: untick one to put it
+   **View ▸ Footer**, or a right-click on the footer (the same menu), lists
+   every chip with its icon: untick one to put it
    away on this computer, **Reset Footer** brings them all back. The chips
    that report a safety state (Ready / Not ready, hazards, Edit Live, the
    Pad, overrides, test mode, a desk that is not patched) and the
@@ -620,14 +621,14 @@ while something holds the rig, **MTC** once a timecode source is picked,
 the **power estimate** for a show with its power set up, and **Load** if
 you turn it on.
 
-**Right-click the footer** to show or hide its chips: **Grand Master**,
-**Speed Masters**, **Power Estimate** and **Engine Load** (off at first).
-This is this computer's choice, the same one as **Settings ▸ Appearance ▸
-Footer**, so the two always agree. A chip whose feature is off for the show
+**Right-click the footer** to show or hide its chips; **View ▸ Footer** is
+the same menu. **Engine load** is off at first. The choice is this
+computer's, not the show's. A chip whose feature is off for the show
 is greyed there, with where to turn it back on; **Tabs & Features…** at
 the foot of the menu opens that page ([Features](#features)). Chips with a
-menu of their own (Review, the venue) keep it. In Classic QLC+ it offers
-only the Grand Master, the one of the four Classic's footer shows.
+menu of their own (Review, the venue) keep it. In Classic QLC+ the menu
+leaves out the chips Classic's footer never shows (speed masters, power
+estimate, engine load, next cue and timecode).
 
 **The footer** says whether the show is ready to run: **Ready**, or **Not
 ready (N)** in red — click it for the list (unpatched or clashing

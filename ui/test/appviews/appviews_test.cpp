@@ -1435,16 +1435,15 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
         QCOMPARE(theme->count(), 6);
         QCOMPARE(theme->currentData().toInt(), int(App::ThemeDefault));
         QCOMPARE(style->currentData().toInt(), int(App::TabIconAndText));
-        for (const char *name : { "settingsFooterLoad", "settingsFooterPower",
-                                  "settingsFooterGrandMaster", "settingsFooterSpeedMasters" })
-            QVERIFY2(look->findChild<QCheckBox *>(name) != nullptr, name);
-        QVERIFY(look->findChild<QCheckBox *>("settingsFooterGrandMaster")->isChecked());
+        // The chips are chosen in the footer's menu only: no second list here.
+        QGroupBox *footer = look->findChild<QGroupBox *>("settingsFooter");
+        QVERIFY(footer != nullptr);
+        QVERIFY(footer->findChildren<QCheckBox *>().isEmpty());
         // Toolbar style is here only, not on General.
         QVERIFY(tabs->widget(0)->findChild<QComboBox *>("settingsToolbarStyle") == nullptr);
 
         theme->setCurrentIndex(theme->findData(int(App::ThemeRedShift)));
         style->setCurrentIndex(style->findData(int(App::TabTextOnly)));
-        look->findChild<QCheckBox *>("settingsFooterGrandMaster")->setChecked(false);
         beat->setCurrentIndex(beat->findData(int(SpeedMasterButton::Bar)));
         when->setCurrentIndex(when->findData(int(SpeedMastersFooter::Always)));
         dlg.accept();
@@ -1455,9 +1454,7 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(settings.value("workspace/theme").toInt(), int(App::ThemeRedShift));
     QCOMPARE(m_app->tabLabelMode(), int(App::TabTextOnly));
     QCOMPARE(settings.value("workspace/tabLabelMode").toInt(), int(App::TabTextOnly));
-    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster) == false);
-    QCOMPARE(settings.value("workspace/showFooterGM").toBool(), false);
-    QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
+    QVERIFY(m_app->footerChipShown(App::FooterGrandMaster));    // OK leaves the chips alone
     QCOMPARE(SpeedMastersFooter::beatStyle(), SpeedMasterButton::Bar);
     QCOMPARE(SpeedMastersFooter::beatWhen(), SpeedMastersFooter::Always);
 
@@ -1472,9 +1469,9 @@ void AppViews_Test::settingsAppearanceHoldsHowTheWindowLooks()
     QCOMPARE(m_app->theme(), int(App::ThemeRedShift));
 }
 
-/* Findability (board Q65, commit 385edaab9): the footer chips moved from the
-   View menu to Settings ▸ Appearance ▸ Footer, but nothing tested that a
-   person could still find them there. Walk the real path -- the File menu's
+/* Findability (board Q65): the footer chips were once in Settings ▸
+   Appearance ▸ Footer; someone who looks there is told where they are now
+   (View ▸ Footer, or a right-click on the footer). Walk the real path -- the File menu's
    Settings… action, the Appearance tab, the Footer group box -- and open
    the dialog through the menu action itself, not the AppSettings
    constructor. A future rename or move of any of the three breaks this. */
@@ -1510,15 +1507,17 @@ void AppViews_Test::footerChipsAreFindableFromSettingsAppearance()
             QGroupBox *footer = appearance->findChild<QGroupBox *>(QStringLiteral("settingsFooter"));
             sawFooterGroup = (footer != nullptr && footer->title() == QString("Footer"));
             if (footer != nullptr)
-                for (const char *name : { "settingsFooterLoad", "settingsFooterPower",
-                                          "settingsFooterGrandMaster", "settingsFooterSpeedMasters" })
-                    QVERIFY2(footer->findChild<QCheckBox *>(name) != nullptr, name);
+            {
+                QLabel *hint = footer->findChild<QLabel *>(QStringLiteral("settingsFooterHint"));
+                QVERIFY(hint != nullptr);
+                QVERIFY2(hint->text().contains(QStringLiteral("View ▸ Footer")), qPrintable(hint->text()));
+            }
         }
         dlg->reject();
     });
     settingsAction->trigger();
     QVERIFY2(sawAppearanceTab, "Settings… opened on a tab named Appearance, second in the dialog");
-    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group with the chip checkboxes");
+    QVERIFY2(sawFooterGroup, "the Appearance tab has a Footer group that says where the chips are chosen");
 }
 
 void AppViews_Test::theViewMenuIsOnlyViews()
@@ -5491,10 +5490,11 @@ void AppViews_Test::classicCanStillTurnFeaturesBackOn()
     QVERIFY(menu != nullptr);
     QStringList names;
     for (QAction *a : menu->actions())
-        if (a->objectName().startsWith("footerChip") && a->objectName() != "footerChipFeatures")
-            names << a->objectName();
+        names << a->objectName();
     menu->close();
-    QCOMPARE(names, QStringList({ "footerChipGrandMaster" }));
+    QVERIFY(names.contains(QStringLiteral("footerShow_gm")));
+    for (const char *id : { "speed", "load", "power", "next", "timecode" })
+        QVERIFY2(!names.contains(QStringLiteral("footerShow_%1").arg(QLatin1String(id))), id);
 }
 
 void AppViews_Test::theFollowSpotAppearsOnceTheShowHasOne()
@@ -5569,11 +5569,7 @@ void AppViews_Test::rightClickingTheFooterTogglesAChip()
 
     QMenu *menu = rightClickFooter(m_app);
     QVERIFY(menu != nullptr);
-    QAction *gm = menu->findChild<QAction *>("footerChipGrandMaster");
-    if (gm == nullptr)
-        for (QAction *a : menu->actions())
-            if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
-                gm = a;
+    QAction *gm = menu->findChild<QAction *>("footerShow_gm");
     QVERIFY(gm != nullptr);
     QVERIFY(gm->isCheckable() && gm->isChecked() && gm->isEnabled());
     gm->trigger();
@@ -5581,31 +5577,40 @@ void AppViews_Test::rightClickingTheFooterTogglesAChip()
     QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
     QCOMPARE(QSettings().value("workspace/showFooterGM").toBool(), false);
     {
-        // Settings says the same, and setting it there is the footer's choice too.
-        AppSettings dlg(m_app);
-        QCheckBox *box = dlg.findChild<QCheckBox *>("settingsFooterGrandMaster");
-        QVERIFY(box != nullptr);
-        QVERIFY(!box->isChecked());
-        QVERIFY(box->isEnabled());
-        box->setChecked(true);
-        dlg.accept();
+        // View ▸ Footer is the same list, item for item, and says the same.
+        auto listed = [](QMenu *m) {
+            QStringList out;
+            for (QAction *a : m->actions())
+                out << QStringLiteral("%1|%2|%3|%4").arg(a->objectName(), a->text())
+                           .arg(a->isChecked()).arg(a->isEnabled());
+            return out;
+        };
+        QMenu *view = m_app->footerMenu();
+        emit view->aboutToShow();
+        menu = rightClickFooter(m_app);
+        QVERIFY(menu != nullptr);
+        QCOMPARE(listed(menu), listed(view));
+        menu->close();
+        QAction *there = view->findChild<QAction *>("footerShow_gm");
+        QVERIFY(there != nullptr && there->isEnabled() && !there->isChecked());
+        there->trigger();
     }
     QVERIFY(!m_app->m_statusGrandMasterBox->isHidden());
     menu = rightClickFooter(m_app);
     QVERIFY(menu != nullptr);
     for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
+        if (a->objectName() == QStringLiteral("footerShow_gm"))
             QVERIFY(a->isChecked());
     menu->close();
 
-    // Off for the show: greyed in both, saying where it is turned on.
+    // Off for the show: greyed, saying where it is turned on.
     QVERIFY(chooseFeatures(m_app, { { "Grand Master", false } }));
     QVERIFY(m_app->m_statusGrandMasterBox->isHidden());
     menu = rightClickFooter(m_app);
     QVERIFY(menu != nullptr);
     bool seen = false;
     for (QAction *a : menu->actions())
-        if (a->objectName() == QStringLiteral("footerChipGrandMaster"))
+        if (a->objectName() == QStringLiteral("footerShow_gm"))
         {
             seen = true;
             QVERIFY(!a->isEnabled());
@@ -5613,12 +5618,6 @@ void AppViews_Test::rightClickingTheFooterTogglesAChip()
         }
     QVERIFY(seen);
     menu->close();
-    {
-        AppSettings dlg(m_app);
-        QCheckBox *box = dlg.findChild<QCheckBox *>("settingsFooterGrandMaster");
-        QVERIFY(box != nullptr && !box->isEnabled());
-        dlg.reject();
-    }
 }
 
 void AppViews_Test::tabsAndFeaturesShots()

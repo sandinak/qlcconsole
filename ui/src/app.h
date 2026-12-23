@@ -544,9 +544,9 @@ public:
     static QList<QPair<int, QString> > themeChoices();
 
     /** The footer's optional chips, each shown or hidden for this computer
-     *  (QSettings workspace/showFooter*): set by a right-click on the footer
-     *  (footerChipMenu()) or in Settings ▸ Appearance -- one setting, so the
-     *  two never disagree. */
+     *  (QSettings workspace/showFooter*): set in View ▸ Footer or by
+     *  a right-click on the footer (footerChipMenu()), one menu
+     *  (fillFooterMenu()). */
     enum FooterChip { FooterLoad, FooterPower, FooterGrandMaster, FooterSpeedMasters };
     bool footerChipShown(FooterChip chip) const;
     void setFooterChipShown(FooterChip chip, bool on);
@@ -555,10 +555,10 @@ public:
     static int footerChipFeature(FooterChip chip);
     /** Shown on this computer and its feature on for the open show. */
     bool footerChipWanted(FooterChip chip) const;
-    /** The footer's right-click: a tick for each chip, and Tabs &
-     *  Features…. Opened at @p globalPos when @p exec. */
     /** The Load chip, clicked: the heaviest running functions (measured while open) */
     void showLoadBreakdown();
+    /** The footer's right-click: the same items as View ▸ Footer.
+     *  Opened at @p globalPos when @p exec. */
     class QMenu *footerChipMenu(const QPoint &globalPos, bool exec = true);
     /** The speed masters' beat (SpeedMastersFooter's settings) read again. */
     void reloadFooterBeatOptions();
@@ -578,6 +578,9 @@ public:
     class QMenu *footerMenu() const { return m_footerMenu; }
     /** (Re)make the submenu's items; as it opens, and a test. */
     void populateFooterMenu();
+    /** The one list of footer chips, put in @p menu: a tick for each, Reset
+     *  Footer and Tabs & Features…. */
+    void fillFooterMenu(class QMenu *menu);
     /** Fit the footer at once (a test; it is otherwise queued). */
     void fitFooterNow() { fitStatusBar(); }
 
@@ -1676,7 +1679,7 @@ private:
     double m_loadStallMs = 0.0;
     QLabel* m_statusPowerLabel = nullptr;
     // Whether the engine-load / power-estimate / GM-fader footer chips are
-    // shown at all, set in Settings ▸ Appearance and persisted
+    // shown at all, set in View ▸ Footer and persisted
     // (workspace/showFooterLoad, workspace/showFooterPower,
     // workspace/showFooterGM). Independent of whether a chip currently has
     // anything to show (e.g. Power only ever appears once an estimate exists).
