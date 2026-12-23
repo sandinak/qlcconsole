@@ -493,7 +493,8 @@ public:
      *  effect then scales that light's own level, not this scene's look
      *  it leaves out. Several when the scene plays in several cues (it
      *  tracks on): EffectInstance takes the last one that is running.
-     *  Set by the Show Tree's bake, never saved and not part of what the
+     *  Set by the Show Tree's bake, and again as a show is opened
+     *  (ShowTreeController::learnLayerScenes()); never saved and not part of what the
      *  scene plays (a child's new level doesn't make the parent a new
      *  scene, so its effect plays on); any thread (m_bindingsMutex). */
     void addBaseScene(quint32 fixtureId, quint32 sceneId);

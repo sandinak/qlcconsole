@@ -107,7 +107,11 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
     {
         if (rl.layerId != layer)
             continue;
-        if (rl.release || rl.target.isOpaque())
+        /* A layer released here still plays here (it is dropped from what
+           passes on, after this cue): its fader rides it as any other's.
+           Owner 12-23, Build, 0.0.1 Setup: strips 2-8, the cue's released
+           layers, were dark, the rest lit. */
+        if (rl.target.isOpaque())
             return StripState::Nothing;
         // Nothing a fader can ride: no fixture with a dimmer or colour emitters (a virtual dimmer).
         bool rideable = false;

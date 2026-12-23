@@ -394,6 +394,8 @@ public:
      *  scene plays (the bake's own match), so layerScene() -- and what
      *  asks it: whether a GO only tracks an effect through, Why is it on,
      *  the Workbench -- answers before the first edit as after it.
+     *  Where a layer's effect takes its lights' own levels from is worked
+     *  out again too (linkEffectBases(): it is never saved).
      *  Nothing is made or changed. Doc::loadXML() calls it with @a fresh
      *  once the whole show is read (a map learnt earlier in the load, by
      *  a listener asking layerScene(), is thrown away); layerScene() too,

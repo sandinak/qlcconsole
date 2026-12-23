@@ -155,6 +155,7 @@ private slots:
     void theInitIsSentOnPatchReplugAndWake();
     /** Rescan says when the computer sees no new controller. */
     void aRescanThatFindsNothingSaysSo();
+    void aReleasedLayerIsLitAndRidesInItsCue();
     /** While Identify listens, the board's keys do no job (no GO, no
      *  Back, no trigger); the desk's STOP still stops. */
     void identifyHoldsTheKeysJobs();
