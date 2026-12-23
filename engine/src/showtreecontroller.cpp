@@ -7857,14 +7857,18 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId)
 {
     if (!on)
         function = invalidId();
-    if (on == m_soloPlaying && function == m_soloFunction)
+    if (!on)
+        cueId = invalidId();
+    if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
         return;
     m_soloPlaying = on;
     m_soloFunction = function;
+    m_soloPlayingCue = cueId;
+    syncMachineryHold(m_previewState);      // before the layer starts
     syncRunHold();
 }
 
@@ -8067,7 +8071,10 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
         return;
     const bool own = m_doc->mode() == Doc::Design && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
-    if (!own)
+    // The Workbench's Solo stops the preview: its cue has the curtains then.
+    const bool solo = !own && m_soloPlaying && m_doc->mode() == Doc::Design && cue(m_soloPlayingCue) != nullptr
+                      && (!m_previewHeld || listsRunning().isEmpty());
+    if (!own && !solo)
     {
         /* Let go over a fade, never a jump: a GO's, the cue it plays; else
            (Operate, the preview stopped) the cue a list is playing under
@@ -8094,10 +8101,17 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
             glide = kMachineryGlideMs;
         m_machineryGlide = -1;
         m_machineryCue = invalidId();
-        keeper->releaseMachineryForEdit(uint(glide));
+        // Nothing playing for real: drawn on where the cue had them.
+        keeper->releaseMachineryForEdit(uint(glide), m_doc->mode() == Doc::Design && !m_previewHeld
+                                                         && listsRunning().isEmpty());
         return;
     }
-    m_machineryCue = m_previewCue;
+    m_machineryCue = own ? m_previewCue : m_soloPlayingCue;
+    keeper->holdMachineryForEdit(machineryLevels(m_machineryCue));
+}
+
+QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const
+{
     /* All of them in one walk back: each cue's levels (every look of it
        worked out) once, not once per held fixture -- a cue picked in
        Design on CoupDeGras spent nearly all of its 60 ms (dink, optimised;
@@ -8107,7 +8121,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     for (Fixture *fx : m_doc->fixtures())
         if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
             held << fx->id();
-    keeper->holdMachineryForEdit(trackedFixtureLevels(m_previewCue, held));
+    return trackedFixtureLevels(cueId, held);
 }
 
 QByteArray ShowTreeController::trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const

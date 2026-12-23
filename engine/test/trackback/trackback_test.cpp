@@ -1692,6 +1692,111 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
     QCOMPARE(at("Main drape curtain"), 0);
 }
 
+void TrackBack_Test::noPreviewControlClosesTheCurtain_data()
+{
+    QTest::addColumn<bool>("run");
+    QTest::newRow("the list has opened it") << true;
+    QTest::newRow("nothing has run: it is still shut") << false;
+}
+
+void TrackBack_Test::noPreviewControlClosesTheCurtain()
+{
+    QFETCH(bool, run);
+    Chaser *c = houseAndCurtainList(false, false, false);
+    QVERIFY(c != nullptr);
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    keeper->rebuild();
+    ShowTreeController *st = m_doc->showTree();
+    MasterTimer *timer = m_doc->masterTimer();
+    const Fixture *drape = fixtureNamed("Main drape curtain");
+    QVERIFY(drape != nullptr);
+    if (run)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            act(c, { Go, 0 });
+            land(c);
+        }
+        c->stop(FunctionParent::master());
+        settle(20);
+    }
+    const int real = run ? 255 : 0;
+    QCOMPARE(at("Main drape curtain"), real);
+    auto drawn = [&]() {
+        QByteArray v;
+        if (keeper->heldForEdit(drape->id(), &v) && !v.isEmpty())
+            return int(uchar(v.at(0)));
+        return at("Main drape curtain");
+    };
+    auto cueAt = [&](int step) { return st->cueOfStep(m_list, step); };
+    // Every control that plays less than the cue in context, one after
+    // another: the curtain is drawn open, and the real one never moves.
+    Scene *light = new Scene(m_doc);
+    light->setName("A light alone");
+    light->setValue(fixtureNamed("House 1")->id(), 0, 200);
+    QVERIFY(m_doc->addFunction(light));
+    const quint32 lightLayer = st->cueList(m_list)->cues.at(2).layers.first().id;
+    struct Try { const char *what; std::function<void()> press; };
+    const QList<Try> tries = {
+        { "a cue picked", [&]() { st->previewCue(cueAt(2)); } },
+        { "its layer page's Solo", [&]() { st->setPreviewSolo(cueAt(2), lightLayer); } },
+        { "Solo off", [&]() { st->setPreviewSolo(ShowTree::invalidId(), ShowTree::invalidId()); } },
+        { "the Workbench's Solo", [&]() {
+            // TreeCueStack::playSolo()
+            st->setSoloPlaying(true, light->id(), cueAt(2));
+            light->start(timer, FunctionParent::preview(5));
+            st->stopPreview();
+        } },
+        { "its Solo off", [&]() {
+            st->previewCue(cueAt(2));
+            st->setSoloPlaying(false);
+            light->stop(FunctionParent::preview(5));
+        } },
+        { "the next cue picked", [&]() { st->previewCue(cueAt(3)); } },
+        { "nothing picked", [&]() { st->stopPreview(); } },
+        { "a light's Test", [&]() { light->start(timer, FunctionParent::editorTest(1)); } },
+        { "the Test ended", [&]() { light->stop(FunctionParent::editorTest(1)); } },
+        { "Solo from a dark stage", [&]() {
+            st->setSoloPlaying(true, light->id(), cueAt(3));
+            light->start(timer, FunctionParent::preview(5));
+        } },
+        { "that Solo stopped", [&]() {
+            st->setSoloPlaying(false);
+            light->stop(FunctionParent::preview(5));
+        } },
+    };
+    for (const Try &t : tries)
+    {
+        t.press();
+        settle(8);
+        QVERIFY2(drawn() == 255, qPrintable(QStringLiteral("%1: drawn at %2").arg(t.what).arg(drawn())));
+        QVERIFY2(at("Main drape curtain") == real, t.what);
+    }
+    // A cue before it opens: drawn shut, the real one still.
+    st->previewCue(cueAt(0));
+    settle(8);
+    QCOMPARE(drawn(), real);        // no cue sets it by then: where it is
+    st->stopPreview();
+    settle(8);
+    // A curtain scene's own Test: seen on the plot, over as it ends.
+    Scene *half = new Scene(m_doc);
+    half->setName("Half");
+    half->setValue(drape->id(), 0, 128);
+    QVERIFY(m_doc->addFunction(half));
+    half->start(timer, FunctionParent::editorTest(1));
+    settle(8);
+    QCOMPARE(drawn(), 128);
+    QCOMPARE(at("Main drape curtain"), real);
+    half->stop(FunctionParent::editorTest(1));
+    settle(8);
+    QCOMPARE(drawn(), real);
+    // A GO is the show: drawn where it really is.
+    act(c, { Jump, 3 });
+    land(c);
+    QCOMPARE(at("Main drape curtain"), 255);
+    QVERIFY(!keeper->heldForEdit(drape->id()));
+}
+
 void TrackBack_Test::aBackNeverFiresAOneShotAgain()
 {
     QVERIFY(rig());

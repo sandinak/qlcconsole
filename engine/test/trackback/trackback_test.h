@@ -100,6 +100,10 @@ private slots:
     // Where the curtains are, and what a press would move, in words.
     void theCurtainSaysSinceWhenItIsHeld();
     void aJumpSaysWhichCurtainItMoves();
+    // Solo, Stop, another pick, a Test: none closes an open curtain, on the
+    // rig or on the plot.
+    void noPreviewControlClosesTheCurtain_data();
+    void noPreviewControlClosesTheCurtain();
     void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
     /** Park wins over cues, the edit hold and the stop's release. */
     void parkWinsOverHoldsAndCues();

@@ -1972,8 +1972,13 @@ public:
     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
-     *  (runHeldOffStage()). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
+     *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
+     *  (Solo isolates lights, it never moves a curtain). */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
+    /** Where cue @a cueId leaves each patched machine (curtains, drops,
+     *  relays): what it sets, else the last cue before it to. One that no
+     *  cue has set by then is left out. */
+    QHash<quint32, QByteArray> machineryLevels(quint32 cueId) const;
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
@@ -2081,6 +2086,7 @@ private:
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
+    quint32 m_soloPlayingCue = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
 
