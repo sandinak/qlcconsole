@@ -85,6 +85,10 @@ is already on works while the layer is locked, as nothing moves on stage; a
 light mounted on a riser or truss stays mounted. The same note says why when
 the group dropped on has gone, when a group is dropped into itself, or when
 a group is dropped on a Fixture Group, which takes only lights.
+Dragging a light out from under a Fixture Group takes it out of that group
+too, and only that one; when cues use the group it asks first and names them.
+A Fixture Group is listed where most of its lights are, and a light of it
+filed somewhere else says where.
 **Option-click** (Alt-click) a row's arrow to open or close everything in it.
 
 **The rulers count from the centre line.** Across the stage (Top and Front),

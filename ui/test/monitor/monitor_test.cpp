@@ -767,14 +767,14 @@ void Monitor_Test::layersShowAndHideFromTheRigOverviewInAnyMode()
             return QList<QToolButton *>();
         };
         QList<QToolButton *> b = layerButtons();
-        QCOMPARE(b.size(), 4);                  // collapse, eye, labels, lock
+        QCOMPARE(b.size(), 3);                  // eye, labels, lock
+        QVERIFY(b.at(0)->isEnabled());
         QVERIFY(b.at(1)->isEnabled());
-        QVERIFY(b.at(2)->isEnabled());
-        QVERIFY(!b.at(3)->isEnabled());
-        b.at(1)->click();                       // the eye: hidden
+        QVERIFY(!b.at(2)->isEnabled());
+        b.at(0)->click();                       // the eye: hidden
         QVERIFY(!props->layer(upper).visible);
-        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(1)->isChecked());
-        layerButtons().at(1)->click();          // and shown again
+        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(0)->isChecked());
+        layerButtons().at(0)->click();          // and shown again
         QVERIFY(props->layer(upper).visible);
 
         // The overview's own menu.
@@ -799,7 +799,7 @@ void Monitor_Test::layersShowAndHideFromTheRigOverviewInAnyMode()
         QVERIFY(!props->layer(upper).visible);
         QVERIFY(doc->isModified());
         // ... and the Studio's list says so.
-        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(1)->isChecked());
+        QTRY_VERIFY(!layerButtons().isEmpty() && !layerButtons().at(0)->isChecked());
 
         emit menu->aboutToShow();               // rebuilt: as the show is now
         QAction *all = nullptr;
@@ -37136,6 +37136,125 @@ void Monitor_Test::anAltClickOnTheArrowOpensTheWholeBranch()
     QVERIFY(!open("Stage"));
     click(Qt::AltModifier);
     QVERIFY(open("Stage") && open("Outer") && open("Inner"));
+}
+
+/* "trying to move flame .. added it to F1-Leds .. trying to move it out did
+   this .. the group is no longer a sub group". */
+void Monitor_Test::aLightDraggedOutOfAFixtureGroupLeavesIt()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 f1 = props->nextGroupId();
+    props->createGroup(f1, "F1", stage, 0);
+    const quint32 fountain = props->nextGroupId();
+    props->createGroup(fountain, "F1-SR Fountain", stage, f1);
+    QList<quint32> ids;
+    for (int i = 0; i < 6; ++i)
+        ids << plainFixture(doc, QString("F1-L%1").arg(i + 1), quint32(i * 4))->id();
+    const quint32 flame = plainFixture(doc, "F1-Flame", 40)->id();
+    auto group = [&](const char *name, const QList<quint32> &of) {
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (quint32 fid, of)
+            g->assignFixture(fid);
+        return g;
+    };
+    FixtureGroup *leds = group("F1-Leds", ids + QList<quint32>({ flame }));
+    FixtureGroup *both = group("All F1", ids + QList<quint32>({ flame }));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        foreach (quint32 fid, ids + QList<quint32>({ flame }))
+        {
+            view.ensureFixtureOnPlot(fid);
+            props->setFixtureLayer(fid, stage);
+            props->setFixtureGroup(fid, fountain);
+        }
+        MonitorLayersPanel panel(doc, &view);
+        panel.show();
+        panel.reload();
+        auto row = [&panel](int type, const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->data(0, Qt::UserRole).toInt() == type && rowName(*it) == name)
+                    return *it;
+            return nullptr;
+        };
+        auto light = [&](const QString &under, const QString &name) -> QTreeWidgetItem * {
+            QTreeWidgetItem *up = row(MonitorLayersPanel::NodeFixtureGroup, under);
+            for (int i = 0; up != nullptr && i < up->childCount(); ++i)
+                if (rowName(up->child(i)) == name)
+                    return up->child(i);
+            return nullptr;
+        };
+        auto drop = [&](const QList<QTreeWidgetItem *> &what, QTreeWidgetItem *on) {
+            QVERIFY(!what.contains(nullptr) && on != nullptr);
+            emit panel.m_tree->dragStarted();
+            panel.handleTreeDrop(what, on);
+            emit panel.m_tree->dragFinished();
+            QCoreApplication::processEvents();
+        };
+        // Out of F1-Leds, up into F1: out of that group, and of no other.
+        drop({ light("F1-Leds", "F1-Flame") }, row(MonitorLayersPanel::NodeGroup, "F1"));
+        QVERIFY(!leds->fixtureList().contains(flame));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QVERIFY(both->fixtureList().contains(flame));
+        QCOMPARE(props->fixtureGroup(flame), f1);
+        QVERIFY2(panel.m_hint->text().contains("no longer in “F1-Leds”"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(rowName(row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds")->parent()), QString("F1-SR Fountain"));
+        /* Still in All F1, which stays where its other lights are and shows
+           the flame, saying where that is. */
+        QCOMPARE(rowName(row(MonitorLayersPanel::NodeFixtureGroup, "All F1")->parent()), QString("F1-SR Fountain"));
+        QVERIFY(light("All F1", "F1-Flame") != nullptr);
+        QVERIFY2(light("All F1", "F1-Flame")->text(0).endsWith("in F1"), qPrintable(light("All F1", "F1-Flame")->text(0)));
+
+        // Every light of a group together: the group is moved, not emptied.
+        QList<QTreeWidgetItem *> all;
+        for (int i = 0; i < 6; ++i)
+            all << light("F1-Leds", QString("F1-L%1").arg(i + 1));
+        drop(all, row(MonitorLayersPanel::NodeGroup, "F1"));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QCOMPARE(props->fixtureGroup(ids.first()), f1);
+
+        // With a cue on the group it asks: Cancel moves nothing.
+        ShowTreeController *st = doc->showTree();
+        ShowTree::Target target;
+        target.groups = { leds->id() };
+        const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+        QVERIFY(st->addLayer(st->addCue(list, -1, "Bridge"), target, "Wash") != ShowTree::invalidId());
+        driveDialog([](QWidget *modal) {
+            QMessageBox *box = qobject_cast<QMessageBox *>(modal);
+            return box != nullptr && (box->text() + box->informativeText()).contains("Bridge");
+        }, false);
+        drop({ light("F1-Leds", "F1-L1") }, row(MonitorLayersPanel::NodeGroup, "F1-SR Fountain"));
+        QCOMPARE(leds->fixtureList().size(), 6);
+        QCOMPARE(props->fixtureGroup(ids.first()), f1);
+
+        // Saying no to taking it off its mount leaves it in the group too.
+        Truss *from = props->addTruss();
+        from->setName("T-1");
+        from->setLayerId(stage);
+        Truss *to = props->addTruss();
+        to->setName("T-2");
+        to->setLayerId(stage);
+        view.updateTrusses();
+        FixtureGroup *pair = group("Pair", { ids.at(0), ids.at(1), ids.at(2) });
+        view.attachFixtureToTruss(ids.first(), from->id());
+        props->setFixtureGroup(ids.first(), f1);
+        panel.reload();
+        int asked = 0;
+        MonitorGraphicsView::setMountMoveAsker([&asked](const QString &) { ++asked; return false; });
+        drop({ light("Pair", "F1-L1") }, layersRow(panel, "T-2"));
+        MonitorGraphicsView::setMountMoveAsker([](const QString &) { return true; });
+        QCOMPARE(asked, 1);
+        QCOMPARE(pair->fixtureList().size(), 3);
+        QCOMPARE(props->fixtureRigProps(ids.first()).trussId, from->id());
+    }
 }
 
 /* "if I drag F1-Leds on to F1 .. it doesn't do anything": a fixture group

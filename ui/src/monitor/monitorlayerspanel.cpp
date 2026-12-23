@@ -1055,13 +1055,16 @@ void MonitorLayersPanel::addLocalFixtureGroups(QTreeWidgetItem *host,
     {
         if (fg == nullptr)
             continue;
-        const QList<quint32> members = fg->fixtureList();
-        if (members.isEmpty())
-            continue;
-        bool allInside = true;
-        foreach (quint32 fid, members)
-            if (!fixtureSet.contains(fid)) { allInside = false; break; }
-        if (!allInside)
+        /* Listed where most of its lights are: one of them filed elsewhere
+           sent the whole group to the end of the layer ("the group is no
+           longer a sub group"). On a bar, tower or pipe it takes all of
+           them, so a group across the bars leaves each light on its own. */
+        const int hostType = host->data(0, NodeTypeRole).toInt();
+        const bool folder = hostType == NodeGroup || hostType == NodeLayer;
+        QList<quint32> members, elsewhere;
+        for (const QPair<QString, quint32> &m : fixtureGroupMembers(fg->id()))
+            (fixtureSet.contains(m.second) ? members : elsewhere) << m.second;
+        if (members.size() <= elsewhere.size() || (!folder && !elsewhere.isEmpty()))
             continue;   // spans a wider scope → not local here
 
         QTreeWidgetItem *fgNode = addFixtureGroupNode(host, fg);
@@ -1072,6 +1075,21 @@ void MonitorLayersPanel::addLocalFixtureGroups(QTreeWidgetItem *host,
         foreach (quint32 fid, members)
             if (!map.value(fid).contains(fgNode))
                 map[fid] << fgNode;
+        // The others show under it too, saying where they are.
+        foreach (quint32 fid, elsewhere)
+        {
+            const quint32 g = m_props->fixtureGroup(fid);
+            ItemDesc d;
+            d.kind = QStringLiteral("fixture");
+            d.id = fid;
+            d.name = m_doc->fixture(fid) != nullptr ? m_doc->fixture(fid)->name() : tr("Fixture %1").arg(fid);
+            d.layerId = m_props->fixtureLayer(fid);
+            d.groupId = g;
+            addItemLeaf(fgNode, d);
+            QTreeWidgetItem *leaf = fgNode->child(fgNode->childCount() - 1);
+            setNodeLabel(leaf, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 in %1")
+                         .arg(m_props->hasGroup(g) ? m_props->group(g).name : m_props->layer(d.layerId).name));
+        }
     }
 }
 
@@ -2231,7 +2249,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
             if (fids.isEmpty())
             {
                 const FixtureGroup *fg = m_doc->fixtureGroup(fgId);
-                sayDropRefused(tr("“%1” is a Fixture Group: only lights can be dropped into it, so nothing moved. "
+                sayAtDrop(tr("“%1” is a Fixture Group: only lights can be dropped into it, so nothing moved. "
                                   "To keep groups together, drop them on a Stage Group.")
                                    .arg(fg != nullptr ? fg->name() : QString()));
                 return;
@@ -2325,7 +2343,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // A drop that can't land says so (never a silent no-op).
     if (intoGroup && !m_props->hasGroup(containerId))
     {
-        sayDropRefused(tr("That group is gone, so nothing moved. The list is being redrawn: "
+        sayAtDrop(tr("That group is gone, so nothing moved. The list is being redrawn: "
                           "drop on the layer or group again."));
         return;
     }
@@ -2355,7 +2373,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     };
     if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked && !onlyFiled())
     {
-        sayDropRefused(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
+        sayAtDrop(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
                            .arg(m_props->layer(containerLayer).name));
         return;
     }
@@ -2383,39 +2401,75 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     {
         if (!intoGroup || g == containerId || !m_props->groupIsIn(containerId, g))
             continue;
-        sayDropRefused(tr("“%1” is inside “%2”, so nothing moved.")
+        sayAtDrop(tr("“%1” is inside “%2”, so nothing moved.")
                            .arg(m_props->group(containerId).name, m_props->group(g).name));
         return;
     }
 
+    // Dropping fixture(s) directly onto a truss/pipe/tower ITEM, or onto a
+    // truss-, tower- or pipe-anchored GROUP (an already-populated one),
+    // attaches them -- explicit attach, since 2D drop-to-bind was removed.
+    // A riser's group is mounted through the Face Editor; the direct-item
+    // path above covers a not-yet-grouped structure. Non-fixture leaves
+    // just reparent as usual.
+    const MonitorProperties::MonitorGroup g =
+        intoGroup ? m_props->group(containerId) : MonitorProperties::MonitorGroup();
+    QString attachKind = directAttachKind;
+    quint32 attachId = directAttachId;
+    if (attachKind.isEmpty() && intoGroup && g.anchorId != 0
+        && (g.anchorKind == QStringLiteral("truss") || g.anchorKind == QStringLiteral("tower")
+            || g.anchorKind == QStringLiteral("pipe")))
+    {
+        attachKind = g.anchorKind;
+        attachId = g.anchorId;
+    }
+
+    // Asked before anything changes, the fixture groups below included.
+    if (!attachKind.isEmpty())
+    {
+        QList<quint32> lights;
+        for (const QPair<QString, quint32> &lf : leaves)
+            if (lf.first == QStringLiteral("fixture"))
+                lights << lf.second;
+        if (!lights.isEmpty() && !m_view->confirmMountMove(lights, attachKind, attachId))
+            return;
+    }
+
+    /* A light dragged out of a fixture group's row comes out of that group:
+       it stayed in it, wherever it was put. Only the one it was dragged from,
+       as a light can be in several; and all of a group's lights together are
+       the group being moved. */
+    QHash<quint32, QList<quint32> > takenOut;
+    foreach (QTreeWidgetItem *d, dragged)
+    {
+        const QTreeWidgetItem *up = d->parent();
+        if (d->data(0, NodeTypeRole).toInt() == NodeItem && up != nullptr && !up->isSelected()
+            && up->data(0, NodeTypeRole).toInt() == NodeFixtureGroup)
+            takenOut[up->data(0, NodeIdRole).toUInt()] << d->data(0, NodeIdRole).toUInt();
+    }
+    QStringList out;
+    for (auto it = takenOut.constBegin(); it != takenOut.constEnd(); ++it)
+    {
+        FixtureGroup *fg = m_doc->fixtureGroup(it.key());
+        if (fg == nullptr || it.value().size() >= fixtureGroupMembers(it.key()).size())
+            continue;
+        // Asks first when cues use the group, naming them.
+        if (!ContextMenus::removeFromFixtureGroup(m_doc, fg, it.value(), this))
+            return;
+        m_doc->setModified();
+        const Fixture *one = m_doc->fixture(it.value().first());
+        out << (it.value().size() == 1 && one != nullptr
+                    ? tr("“%1” is no longer in “%2”. Drop it on that group to put it back.").arg(one->name(), fg->name())
+                    : tr("%1 lights are no longer in “%2”. Drop them on that group to put them back.")
+                          .arg(it.value().size()).arg(fg->name()));
+    }
+    if (!out.isEmpty())
+        sayAtDrop(out.join(QLatin1Char(' ')));
+
     if (!leaves.isEmpty())
     {
-        // Dropping fixture(s) directly onto a truss/pipe/tower ITEM, or onto a
-        // truss-, tower- or pipe-anchored GROUP (an already-populated one),
-        // attaches them -- explicit attach, since 2D drop-to-bind was removed.
-        // A riser's group is mounted through the Face Editor; the direct-item
-        // path above covers a not-yet-grouped structure. Non-fixture leaves
-        // just reparent as usual.
-        const MonitorProperties::MonitorGroup g =
-            intoGroup ? m_props->group(containerId) : MonitorProperties::MonitorGroup();
-        QString attachKind = directAttachKind;
-        quint32 attachId = directAttachId;
-        if (attachKind.isEmpty() && intoGroup && g.anchorId != 0
-            && (g.anchorKind == QStringLiteral("truss") || g.anchorKind == QStringLiteral("tower")
-                || g.anchorKind == QStringLiteral("pipe")))
-        {
-            attachKind = g.anchorKind;
-            attachId = g.anchorId;
-        }
-
         if (!attachKind.isEmpty())
         {
-            QList<quint32> lights;
-            for (const QPair<QString, quint32> &lf : leaves)
-                if (lf.first == QStringLiteral("fixture"))
-                    lights << lf.second;
-            if (!m_view->confirmMountMove(lights, attachKind, attachId))
-                return;
             QList<QPair<QString, quint32> > nonFixtures;
             for (const QPair<QString, quint32> &lf : leaves)
             {
@@ -2462,7 +2516,7 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // this drop event has fully unwound.
 }
 
-void MonitorLayersPanel::sayDropRefused(const QString &text)
+void MonitorLayersPanel::sayAtDrop(const QString &text)
 {
     /* Where it was dropped -- once the drag has ended, or it is put away with
        it -- and in the line under the tree, bold for a few seconds. */

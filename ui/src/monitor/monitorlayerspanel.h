@@ -300,9 +300,10 @@ private:
     /** Create a lighting Fixture Group (prompted name) from the given fixtures —
      *  the explicit "make a control group" action (distinct from map Folders). */
     void createFixtureGroupFrom(const QList<quint32> &fixtureIds);
-    /** Under @p host, add a 💡 node for every Fixture Group whose members are ALL
-     *  within @p fixtureSet (local to this context); records fid → node in @p map
-     *  so the caller can nest those fixtures. Works for a group's members OR a
+    /** Under @p host, add a 💡 node for every Fixture Group local to @p fixtureSet:
+     *  most of its members when @p host is a folder or layer (the others are
+     *  listed too, saying where they are), all of them on a bar or other mount.
+     *  Records fid → node in @p map so the caller can nest those fixtures. Works for a group's members OR a
      *  layer's loose fixtures. */
     void addLocalFixtureGroups(QTreeWidgetItem *host, const QSet<quint32> &fixtureSet,
                                QHash<quint32, QList<QTreeWidgetItem *> > &map);
@@ -341,7 +342,7 @@ private:
      *  group / item container). Reparents items and nests/moves groups. */
     void handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
     /** The hint line under the tree says why a drop was refused. */
-    void sayDropRefused(const QString &text);
+    void sayAtDrop(const QString &text);
     class QLabel *m_hint = nullptr;
     QString m_hintIdle;
 

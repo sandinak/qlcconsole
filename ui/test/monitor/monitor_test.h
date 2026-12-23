@@ -1167,6 +1167,7 @@ private slots:
      *  (wfaudit-silent-failures) */
     void aRefusedLayersDropSaysWhy();
     void anAltClickOnTheArrowOpensTheWholeBranch();
+    void aLightDraggedOutOfAFixtureGroupLeavesIt();
     void mountedLightsAreFiledInAGroup_data();
     void mountedLightsAreFiledInAGroup();
 
