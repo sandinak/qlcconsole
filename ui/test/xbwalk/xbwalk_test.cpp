@@ -2282,7 +2282,7 @@ void XBWalk_Test::faderDump(const QString &tag, quint32 uni, quint32 lo, quint32
                 const FadeChannel &fc = chs[k];
                 if (hi == 0xFFFFFFFF && !g->name().endsWith(QLatin1String("AT-W-ALL")))
                     break;
-                if ((k >= lo && k <= hi) || (fc.address() >= lo && fc.address() <= hi))
+                if (hi == 0xFFFFFFFF || (fc.addressInUniverse() >= lo && fc.addressInUniverse() <= hi))
                     keys << QStringLiteral("key %1 fx %6 ch %7 addr %2 inU %3 tgt %4 cur %5").arg(k).arg(fc.address())
                                 .arg(fc.addressInUniverse()).arg(fc.target()).arg(fc.current(0)).arg(int(fc.fixture())).arg(int(fc.channel()));
             }
@@ -2431,10 +2431,11 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     if (const Fixture *df = m_app->doc()->fixture(l2))
         diag2(QStringLiteral("SK2 before any V-Pot"), l2, int(df->address()));
     faderDump(QStringLiteral("SK1 AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
-    faderDump(QStringLiteral("SK1 U3 320-340"), 2, 2 * 512 + 320, 2 * 512 + 340);
+    faderDump(QStringLiteral("SK1 U3 320-340"), 2, 320, 340);
     vpot(1, 3);
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
     paletteDump(QStringLiteral("SK2 after 3 pan clicks"));
+    faderDump(QStringLiteral("SK2 after 3 pan clicks, U3 324-325"), 2, 324, 325);
     if (const Fixture *df = m_app->doc()->fixture(l2))
         diag2(QStringLiteral("SK2 after 3 pan clicks"), l2, int(df->address()));
     readBoard();
@@ -2794,7 +2795,7 @@ void XBWalk_Test::diag3Run(const QString &file, const QString &T)
     m_summary << QString(T + QStringLiteral(" DIAG3 after clicking 0.0.1 Setup (no board input): U3 324 %1, 325 %2; palette 11 270,135 would be ~128/123"))
         .arg(pre(2, 324)).arg(pre(2, 325));
     paletteDump(T + QStringLiteral(" clicked 0.0.1, no board"));
-    faderDump(T + QStringLiteral(" no-board"), 2, 2 * 512 + 320, 2 * 512 + 340);
+    faderDump(T + QStringLiteral(" no-board"), 2, 320, 340);
     faderDump(T + QStringLiteral(" AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
     m_summary << QString(T + QStringLiteral(" DIAG3 the doc's next palette id (createPaletteId, which takes it): %1")).arg(doc->createPaletteId());
 
@@ -2860,6 +2861,7 @@ void XBWalk_Test::diag3Run(const QString &file, const QString &T)
             .arg(f->name()).arg(f->universe()).arg(before).arg(after).arg(s + 1)
             .arg(after != before ? QStringLiteral("LIVE") : QStringLiteral("NOT LIVE"), m_app->statusBar()->currentMessage());
         diag(T + QStringLiteral(" %1").arg(f->name()), {fid});
+        faderDump(T + QStringLiteral(" after V-Pot, %1").arg(f->name()), f->universe(), f->address(), f->address() + 1);
         {
             BoardCueEdit *bce = doc->programmer() != nullptr ? doc->programmer()->boardCueEdit() : nullptr;
             RefineSession *rs = bce != nullptr ? bce->session() : nullptr;

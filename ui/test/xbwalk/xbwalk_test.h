@@ -138,7 +138,7 @@ private:
      *  every fader on its universe at @p addr (0-based in the universe) */
     void diag2(const QString &tag, quint32 fid, int addr);
     /** DIAG3: every fader on universe @p uni, its gate and holds, and its
-     *  channel keys and addresses between @p lo and @p hi (absolute) */
+     *  channels at addresses @p lo to @p hi in that universe (0xFFFFFFFF: all, AT-W-ALL only) */
     void faderDump(const QString &tag, quint32 uni, quint32 lo, quint32 hi);
     /** DIAG3: palettes 11, 4, 5, inline or not, shared ids or names, and
      *  AT1-36-2's stage (U3 324-331) */
