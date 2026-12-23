@@ -251,6 +251,86 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - Two shot-only tests failed on main and the gate never ran them: Lesson 1.4's picture pointed at the cue's Hold box, hidden since the Edit tab's **Next cue plays on** row took its place (the lesson's handout, student page, teacher guide and slides now say **Next cue plays on ▸ Auto-follow after 2**, and the picture marks that row); the lesson's typed steps now fail on a box that isn't on show. `effectRowLiveShots` (Fire Spread's layer page at 1024 px scrolled sideways by 10-13 px: an *applies to 0 of 2* note held its column at its one-line width beside the value's **Make reusable**; it now wraps, and the Front / Behind buttons elide at 80 px) runs its no-sideways-scroll check in every gate run, pictures only with `--shots`. A one-off effect's value no longer wraps a word or two a line beside **Make reusable** at 1024 px: with nothing to say about reach it takes that column too, and the link drops under it when beside it would need more than two lines (checked at 1024, 1280 and 1470). A callout's number in the help and course pictures never sits on other words on show: the next free place round its control is taken, and CourseShow_Test fails a picture where none is free.
 - Windows CI flakes of main's f87308028 run: courseshow_test (210-280 s against the 300 s a program) is two programs, courseshow_test and courseshowlevels_test; webaccess_test's exit 127 was its PIN-log message handler appending from two threads (heap corruption), now under a lock; a Windows test that dies without a FAIL! line prints its log's tail and the event log's crash record.
 
+## [0.6.1] - 2026-12-23
+
+0.6.1 is a fix release for shows in use. If you only read one line: with the
+Rig Overview open, 0.6.0 could use more and more memory and could crash on a
+show with WLED props, three fixture group bugs could change what a cue
+lights, and Refine and Quick Focus could move the wrong light when the one
+you picked was past universe 1. Update before your next show.
+
+Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
+fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
+it, but saving it there drops the note that keeps the deleted group's number
+from being used again.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
+### Added
+
+- **Course Lesson 2.8 (optional): Typing the show,** a short class on the
+  Show Tree's command line.
+- **Help pictures:** the Behringer X-Touch has its drawing, every board's
+  drawing shows its GO, Back, STOP and Grand Master, and power distribution
+  has pictures.
+
+### Changed
+
+- **Show Review stops a show whose hazard key can't be pressed.** A Hazard
+  hold, arm or kill set on a device that is unplugged, not patched in this
+  show or turned off is now an error that names the key and says why. It used
+  to pass as set up.
+- **The course can be worked through alone,** on a Mac, Windows or a
+  Chromebook, and its steps and pictures match 0.6. The classroom show opens
+  at the Standard level.
+
+### Fixed
+
+- **Refine and Quick Focus reach lights on every universe.** On universe 2 or
+  later, the light you picked stayed where its cue had it, and a light on
+  another universe could move instead. Venue Focus, the flash that shows which
+  light you picked, and the look a stopped timeline show holds had the same
+  fault. Cues, and lights on universe 1, were never affected.
+- **The Rig Overview no longer uses more and more memory, or crashes, on a
+  show with WLED props** such as staffs, wands and fountain rings. In a real
+  show it grew by about 10 MB a minute until the window was closed.
+- **A song lets go of its sound output when it stops.** Every play used to
+  keep some memory until you quit.
+- **A new fixture group never takes a deleted group's number.** Cues that
+  used the deleted group could light the new one.
+- **A light added to or taken out of a fixture group is right in every cue at
+  once.** Two layers of a cue could both drive it until the next edit in the
+  Show Tree. A change made in Operate reaches the cues when you go back to
+  Design.
+- **Rebuild Composite from Members** takes the lights of the right groups.
+- **Space in the Run tab's Cue # box is no longer a GO.** GO is the GO button,
+  or Space after you click the cue list. Enter still loads the number you
+  typed.
+- **The curtain line and number line stay under Stage.** Opening one show
+  after another could file them under one of your own plot layers, so hiding
+  that layer hid them. A show saved that way is put right when it opens, and
+  showing or hiding a line can be undone.
+- **The Show Tree command line:** `section` works on an empty cue list, and a
+  colour or level typed for several layers makes one palette, not one per
+  layer.
+- **The cue sheet and tracking sheet are readable in the dark theme,** and the
+  cue page's Tracking tab is no longer cut off.
+- **A board whose port name on a Mac has a slash in it is found** when you
+  plug it in.
+- **Show Review's "gobo slots with no picture" note** no longer comes and goes.
+
+### Developer notes
+
+- `ui/test/benchwalk` walks the bench steps for Record as a Cue and the rig
+  day through the whole app in the gate.
+- The gate pool has a watchdog and leaves out a Mac that is low on memory
+  (docs/dev/POOL_FAILURES.md).
+- This section replaces 0.6.0 entries that a merge had put back under
+  Unreleased; they are in the 0.6.0 section below.
+
 ## [0.6.0] - 2026-12-19
 
 0.6.0 is a spotters, boards and Shows-timeline release. If you only read
