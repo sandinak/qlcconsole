@@ -14,10 +14,27 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+- **Patch / Re-address says why Apply is off:** a conflict names the fixture
+  (or the venue, or the end of the universe) that is in the way, and **Use
+  Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
 - **An effect's Spread row names the way its wave really runs** (2026-12-23): on most effects Direction read backwards, so a Breathe set to Centre out ran from the ends to the middle. Every wave in a saved show keeps moving as it did, here and in 0.6.1, and now shows its true name (an old Reverse may read Forward); a new spread starts Forward. `SpreadLayer_Test::everyWaveRunsTheWayItsNameSays` plays every shipped effect and watches it.
+- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
 - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+- **Plot Layers keeps closed folders closed.** With something selected on
+  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
+  something else opened folders you had just closed. They now stay closed; a
+  closed folder with something selected inside is outlined. Show in Plot
+  Layers still opens the way to the row.
+- **A light picked in Plot Layers is only that light.** Picking the row of a
+  light filed in a fountain's group selected every light and part of the
+  fountain on the plot. A click on the plot still takes the whole fountain.
+- **The Fixtures list shows a new address at once.** A fixture moved in
+  Fixture Properties kept its old address in the list until something else
+  redrew it.
+- **OK in Fixture Properties takes an address you have typed but not left,**
+  or stays open and says why the fixture can't move there.
 
 ## [0.6.1] - 2026-12-23
 
