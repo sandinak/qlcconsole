@@ -176,10 +176,18 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
         for (const SurfaceLayout::LabelStrip &ls : layout.labelStrips())
         {
             QList<Key> row;
-            for (quint32 ch : ls.channels)
+            QHash<quint32, Key> above;      // a lower key's channel -> the key over it
+            for (int ci = 0; ci < ls.channels.size(); ++ci)
+            {
+                const quint32 ch = ls.channels.at(ci);
                 for (const Key &k : pg.keys)
                     if (k.channel == ch)
                         row << k;
+                if (ci < ls.upper.size())
+                    for (const Key &k : pg.keys)
+                        if (k.channel == ls.upper.at(ci))
+                            above.insert(ch, k);
+            }
             if (row.size() < 2)
                 continue;
             std::sort(row.begin(), row.end(), [](const Key &a, const Key &b) { return a.at.x() < b.at.x(); });
@@ -193,7 +201,7 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
             }
             int first = -1, last = -1;
             for (int i = 0; i < row.size(); ++i)
-                if (needsLabel(row.at(i)))
+                if (needsLabel(row.at(i)) || (above.contains(row.at(i).channel) && needsLabel(above.value(row.at(i).channel))))
                 {
                     if (first < 0)
                         first = i;
@@ -213,6 +221,8 @@ QList<SurfaceKeyLabels::Page> SurfaceKeyLabels::pagesOf(const SurfaceLayout &lay
             for (int i = first; i <= last; ++i)
             {
                 st.keys << row.at(i);
+                if (!ls.upper.isEmpty())
+                    st.upper << above.value(row.at(i).channel);
                 st.centresMm << (row.at(i).at.x() - x0) * mmPerUnit + st.pitchMm / 2;
             }
             st.lengthMm = (row.at(last).at.x() - x0) * mmPerUnit + st.pitchMm;
@@ -845,6 +855,8 @@ QList<SurfaceKeyLabels::Strip> SurfaceKeyLabels::stripsOf(const QList<Page> &pag
             QString key = st.name;
             for (const Key &k : st.keys)
                 key += QLatin1Char('\x1f') + stripText(k);
+            for (const Key &k : st.upper)
+                key += QLatin1Char('\x1e') + stripText(k);
             if (seen.contains(key))
                 continue;
             seen.insert(key);
@@ -884,6 +896,42 @@ QImage SurfaceKeyLabels::stripLabel(const Strip &strip, int tapeMm)
     f.setBold(true);
     f.setPixelSize(qMax(4, int(qMin(textH, 5.0) * pxMm)));
     const double cellW = qMax(4.0, strip.pitchMm - 1.6);
+    if (strip.twoLines())
+    {
+        /* Two rows on one strip (the X-Touch's SHIFT row, whose names' gap no
+           tape fits, over the CONTROL row's): ▲ the key above, ▼ this one,
+           one size along the strip. */
+        const double lineH = (tapeH - 0.6) / 2;
+        auto words = [](const QString &arrow, const Key &k) {
+            const QString t = stripText(k);
+            return t.isEmpty() ? QString() : arrow + QLatin1Char(' ') + t;
+        };
+        const QString up = QStringLiteral("\u25B2"), down = QStringLiteral("\u25BC");
+        double size2 = lineH;
+        for (int i = 0; i < strip.keys.size(); ++i)
+            for (const QString &t : { words(down, strip.keys.at(i)), words(up, strip.upper.value(i)) })
+            {
+                if (t.isEmpty())
+                    continue;
+                double used = 0;
+                fitLegend(t, QSizeF(cellW, lineH), size2, &used);
+                if (used > 0)
+                    size2 = qMin(size2, used);
+            }
+        f.setPixelSize(qMax(4, int(size2 * pxMm)));
+        for (int i = 0; i < strip.keys.size() && i < strip.centresMm.size(); ++i)
+        {
+            const double x = (strip.centresMm.at(i) - cellW / 2) * pxMm;
+            const QString top = words(up, strip.upper.value(i)), bottom = words(down, strip.keys.at(i));
+            if (!top.isEmpty())
+                drawFitted(p, QRectF(x, 0.15 * pxMm, cellW * pxMm, lineH * pxMm), top, f, Qt::AlignCenter, pxMm);
+            if (!bottom.isEmpty())
+                drawFitted(p, QRectF(x, (tapeH - lineH - 0.15) * pxMm, cellW * pxMm, lineH * pxMm), bottom, f,
+                           Qt::AlignCenter, pxMm);
+        }
+        p.end();
+        return img;
+    }
     // One size along the strip: the size the longest words need (no cell louder than the next).
     double sizeMm = f.pixelSize() / pxMm;
     for (const Key &k : strip.keys)
@@ -981,6 +1029,9 @@ QHash<QString, QStringList> SurfaceKeyLabels::stripWords(const QList<Strip> &str
         QStringList words;
         for (const Key &k : st.keys)
             words << k.face + QLatin1Char('=') + stripText(k);
+        for (const Key &k : st.upper)
+            if (!k.face.isEmpty())
+                words << k.face + QLatin1Char('=') + stripText(k);
         out.insert(st.name, words);
     }
     return out;
@@ -1767,7 +1818,11 @@ QStringList LabelStripOffer::changes(const QString &profile, const QString &mode
             wasByFace.insert(face, text);
         }
         bool changed = false;
-        for (const SurfaceKeyLabels::Key &k : st.keys)
+        QList<SurfaceKeyLabels::Key> all = st.keys;
+        for (const SurfaceKeyLabels::Key &k : st.upper)
+            if (!k.face.isEmpty())
+                all << k;
+        for (const SurfaceKeyLabels::Key &k : std::as_const(all))
         {
             const QString text = SurfaceKeyLabels::stripText(k);
             const QString before = wasByFace.value(k.face);
@@ -1782,7 +1837,7 @@ QStringList LabelStripOffer::changes(const QString &profile, const QString &mode
                 out << tr("%1: %2, was %3").arg(k.face, text, before);
         }
         // The strip's ends moved (a key at an end given or losing a job).
-        if (!changed && was.size() != st.keys.size())
+        if (!changed && was.size() != all.size())
             changed = true;
         if (changed && rows != nullptr)
             *rows << st.name;

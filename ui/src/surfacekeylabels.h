@@ -114,6 +114,10 @@ public:
         double bandMm = 0;          //!< the printed names' height; 0: not measured
         bool measured = false;      //!< the spacing was measured on the board, not taken off the drawing
         int tapeMm = 0;             //!< the tape its row takes (keys.json "tapeMm"); 0: the one chosen
+        /** The key above each (keys.json "upper"): a second line, ▲ its words
+         *  over ▼ this row's; empty: one line. A key with none has an empty face. */
+        QList<Key> upper;
+        bool twoLines() const { return !upper.isEmpty(); }
     };
     /** One control as the legend card draws it. */
     struct Cell

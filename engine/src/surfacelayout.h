@@ -270,6 +270,9 @@ public:
         double pitchMm = 0;
         double bandMm = 0;
         int tapeMm = 0;     ///< the tape the row takes (a narrow gap: 9); 0: the one chosen
+        /** The row above, key over key (its names' gap too small for a strip):
+         *  printed as a second line on this one, ▲ over ▼. Empty: one line. */
+        QList<quint32> upper;
     };
     const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */
