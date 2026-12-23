@@ -1,0 +1,576 @@
+diff --git a/engine/src/paletteops.cpp b/engine/src/paletteops.cpp
+index 5c2197bb9..41b6632d8 100644
+--- a/engine/src/paletteops.cpp
++++ b/engine/src/paletteops.cpp
+@@ -928,6 +928,12 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
+     if (!differs)
+         return false;
+ 
++    const auto say = [this, &paletteIds, &mergeKey]() {
++        m_gestureParams = mergeKey.isEmpty() ? QList<quint32>() : paletteIds;
++        emit changed();
++        m_gestureParams.clear();
++    };
++
+     // The same one palette, further on (an encoder's gesture): keep where it started.
+     const qint64 at = QDateTime::currentMSecsSinceEpoch();
+     if (!mergeKey.isEmpty() && st.after.size() == 1 && !m_undo.isEmpty() && m_undo.last().mergeKey == mergeKey
+@@ -938,7 +944,7 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
+         top.after[0] = st.after.first();
+         top.mergeAt = at;
+         m_doc->setModified();
+-        emit changed();
++        say();
+         return true;
+     }
+     st.mergeKey = mergeKey;
+@@ -952,7 +958,7 @@ bool PaletteOps::effectParamStep(const QString &label, const QList<quint32> &pal
+     if (ShowTreeController *tree = m_doc->showTree())
+         tree->clearRedo();
+     m_doc->setModified();
+-    emit changed();
++    say();
+     return true;
+ }
+ 
+diff --git a/engine/src/paletteops.h b/engine/src/paletteops.h
+index db0a76bca..5567ddd80 100644
+--- a/engine/src/paletteops.h
++++ b/engine/src/paletteops.h
+@@ -264,6 +264,11 @@ public:
+      *  changed: no step (false). */
+     bool effectParamStep(const QString &label, const QList<quint32> &paletteIds, const std::function<void()> &change,
+                          const QString &mergeKey = QString());
++    /** While changed() is said: the palettes whose parameters a gesture (a
++     *  board's fader, an encoder: a step with a merge key) has just moved.
++     *  Empty for any other change. Such a change comes many times a second
++     *  and only moves values: a view updates them, it doesn't rebuild. */
++    QList<quint32> gestureParams() const { return m_gestureParams; }
+ 
+     /************************************************************************
+      * Function steps (docs/design/WORKFLOW_DESIGN.md W1): the Workbench's edits to a
+@@ -360,6 +365,7 @@ private:
+ 
+     Doc *m_doc;
+     QStringList m_emptyFolders;
++    QList<quint32> m_gestureParams;     //!< gestureParams(), set while changed() is said
+     QList<Step> m_undo;
+     QList<Step> m_redo;
+     static const int kUndoLimit = 200;
+diff --git a/ui/src/effectparamslider.cpp b/ui/src/effectparamslider.cpp
+index c7cc56967..cb8a47a33 100644
+--- a/ui/src/effectparamslider.cpp
++++ b/ui/src/effectparamslider.cpp
+@@ -213,6 +213,15 @@ void EffectParamSlider::restore()
+         m_doc->effectScriptRunner()->updateEffectParams(m_paletteId);
+ }
+ 
++void EffectParamSlider::follow(double value)
++{
++    if (m_previewing || isSliderDown())
++        return;
++    const QSignalBlocker block(this);
++    setValue(positionOf(value));
++    m_value = value;
++}
++
+ void EffectParamSlider::commitNow()
+ {
+     m_settle->stop();
+diff --git a/ui/src/effectparamslider.h b/ui/src/effectparamslider.h
+index f2882f787..9b2edc15c 100644
+--- a/ui/src/effectparamslider.h
++++ b/ui/src/effectparamslider.h
+@@ -65,6 +65,9 @@ public:
+ 
+     /** Whether a value is playing that is not committed yet. */
+     bool previewing() const { return m_previewing; }
++    /** Set from elsewhere (a board's fader): the handle goes to @p value and
++     *  nothing plays or is kept. Not while it is being moved here. */
++    void follow(double value);
+     /** Commit what is playing now (tests; let go does it). */
+     void commitNow();
+ 
+diff --git a/ui/src/programmingoutline.cpp b/ui/src/programmingoutline.cpp
+index d3cc9c20f..62a5ae2d7 100644
+--- a/ui/src/programmingoutline.cpp
++++ b/ui/src/programmingoutline.cpp
+@@ -227,7 +227,12 @@ ProgrammingOutline::ProgrammingOutline(Doc *doc, QWidget *parent)
+         });
+         connect(m_doc, &Doc::cleared, this, [this]() { scheduleRebuild(); });
+         if (m_doc->paletteOps() != nullptr)
+-            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { scheduleRebuild(); });
++            connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() {
++                // A board's fader on an effect's setting: nothing these rows
++                // say (the Workbench reads its own again when it rests).
++                if (m_doc->paletteOps()->gestureParams().isEmpty())
++                    scheduleRebuild();
++            });
+         m_expanded = QSettings().value(settingsKey()).toMap();
+     }
+     connect(this, &QTreeWidget::itemSelectionChanged, this, &ProgrammingOutline::trackSelectionOrder);
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 1021f5460..bd1c8bfc2 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -1616,8 +1616,17 @@ protected:
+ class TwoLines final : public QObject
+ {
+ public:
++    /** @p l, its text and tooltip set whole: again after they change. */
+     static void apply(QLabel *l)
+     {
++        for (QObject *o : l->children())
++            if (TwoLines *t = dynamic_cast<TwoLines *>(o))
++            {
++                t->m_full = l->text();
++                t->m_tip = l->toolTip();
++                t->fit();
++                return;
++            }
+         new TwoLines(l);
+     }
+ 
+@@ -3774,7 +3783,29 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+     connect(m_doc, &Doc::functionNameChanged, this, functionsChanged);
+     // Palettes made, renamed, filed, deleted (here, typed or in the
+     // Programming tab) and the shared undo: the Library and the buttons.
++    m_gestureTimer = new QTimer(this);
++    m_gestureTimer->setSingleShot(true);
++    m_gestureTimer->setInterval(250);
++    connect(m_gestureTimer, &QTimer::timeout, this, [this]() {
++        if (!m_inspectorUpdating && !m_holdEffectRows)
++            updateInspector();
++    });
+     connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() {
++        /* A board's fader on an effect's setting comes many times a second:
++           the rows here follow it where they are. Rebuilt each time, the
++           page blinked, and lost its focus and any open list. */
++        const QList<quint32> moved = m_doc->paletteOps()->gestureParams();
++        if (!moved.isEmpty())
++        {
++            updateButtons();
++            if (m_inspectorUpdating || m_holdEffectRows || refreshEffectRows(moved))
++                return;
++            if (m_pages->currentWidget() == m_layerPage)
++                updateInspector();
++            else
++                m_gestureTimer->start();    // once, when it rests
++            return;
++        }
+         m_libraryTimer->start();
+         updateButtons();
+         // A palette back (or gone): the rows name it.
+@@ -7861,18 +7892,34 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
+     m_pages->setCurrentWidget(m_layerPage);
+ }
+ 
++/* An effect setting's line in attributeRows(). */
++static QString effectRowLine(const EffectRows::Row &r)
++{
++    return r.inactive.isEmpty() ? QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin)
++                                : QStringLiteral("%1 | %2 | %3 | %4").arg(r.label, r.text, r.origin, r.inactive);
++}
++
+ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, quint32 layerId, const Target &target,
+                                 const ResolvedLayer &rl, const QString &key)
+ {
+     const ResolvedValue &v = rl.values.value(key);
+     if (v.look.none)
+         return row;
+-    const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
+     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
+     const QLCPalette *fx = EffectRows::effectPalette(m_doc, v.look);
+     const quint32 fxId = fx == nullptr ? QLCPalette::invalidId() : fx->id();
+-    for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, v, originText(list, v), span))
+-    {
++    const QList<EffectRows::Row> all = EffectRows::rows(m_doc, rl, key, v, originText(list, v), span);
++    EffectBlock block;
++    block.layer = rl;
++    block.key = key;
++    block.carried = originText(list, v);
++    block.span = span;
++    block.palette = fxId;
++    block.rows = all;
++    for (const EffectRows::Row &r : all)
++    {
++        block.widgets << EffectRowWidgets();
++        EffectRowWidgets &cells = block.widgets.last();
+         QLabel *label = new QLabel(r.label, m_rowsHost);
+         AttributeSections::makeChild(label);        // the effect's children, inset under it
+         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
+@@ -7893,8 +7940,8 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+             continue;
+         }
+ 
+-        ClickableLabel *value = new ClickableLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
+-                                   m_rowsHost);
++        ClickableLabel *value = new ClickableLabel(QString(), m_rowsHost);
++        cells.value = value;
+         value->setObjectName(QStringLiteral("stRow:%1/%2").arg(key, r.id));
+         /* Runs: a click on the row offers Loop / Once / N times (the same
+            menu as the effect row's ⋯ ▸ Runs), where the look is editable. */
+@@ -7914,24 +7961,14 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+         }
+         value->setTextFormat(Qt::PlainText);
+         value->setWordWrap(true);
+-        value->setToolTip(r.tip);
+-        if (r.inherited)
+-        {
+-            QPalette pal = value->palette();
+-            pal.setBrush(QPalette::WindowText, grey);
+-            value->setPalette(pal);
+-            QFont f = value->font();
+-            f.setItalic(true);
+-            value->setFont(f);
+-        }
++        const bool isList = r.editable && fxId != QLCPalette::invalidId() && !r.def.enumValues.isEmpty();
++        showEffectRowValue(value, r, isList);
+         // Another of its settings decides it (UX-68): greyed, saying why.
+         if (!r.inactive.isEmpty())
+         {
+             label->setEnabled(false);
+             value->setEnabled(false);
+-            value->setText(QStringLiteral("%1 — %2").arg(r.text, r.inactive));
+         }
+-        TwoLines::apply(value);     // after its text is final: capped to two lines, the tooltip has it whole
+         m_rows->addWidget(label, row, 0);
+ 
+         /* A setting is set right on its row, live, as in the designer: a
+@@ -7949,10 +7986,10 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+                 combo->addItems(def.enumValues);
+                 combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), int(def.enumValues.size()) - 1));
+                 combo->setToolTip(r.tip);
+-                const int current = combo->currentIndex();
++                combo->setProperty("kept", combo->currentIndex());
+                 connect(combo, QOverload<int>::of(&QComboBox::activated), this,
+-                        [this, cueId, layerId, target, key, def, current](int i) {
+-                    if (i == current)
++                        [this, cueId, layerId, target, key, def, combo](int i) {
++                    if (i == combo->property("kept").toInt())
+                         return;                 // the same again: nothing to change (or fork)
+                     // after the click: the change rebuilds these rows
+                     QTimer::singleShot(0, this, [this, cueId, layerId, target, key, def, i]() {
+@@ -7960,9 +7997,6 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+                     });
+                 });
+                 live = combo;
+-                // The list says the value; the text beside it where it is from.
+-                if (r.inactive.isEmpty())
+-                    value->setText(r.origin);
+             }
+             else if (def.max > def.min)
+             {
+@@ -8013,6 +8047,7 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+             {
+                 live->setObjectName(QStringLiteral("stLive:%1/%2").arg(key, r.id));
+                 live->setEnabled(r.inactive.isEmpty());
++                cells.live = live;
+                 cell = new QWidget(m_rowsHost);
+                 QHBoxLayout *h = new QHBoxLayout(cell);
+                 h->setContentsMargins(0, 0, 0, 0);
+@@ -8030,22 +8065,115 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
+             more->setText(QStringLiteral("⋯"));
+             more->setToolTip(tr("Set %1 here: a value, a typed value, or back to its default").arg(r.label));
+             const EffectScript::ParamDef def = r.def;
+-            const double now = r.value;
+-            connect(more, &QToolButton::clicked, this, [this, cueId, layerId, target, key, def, now, more]() {
++            more->setProperty("now", r.value);
++            cells.more = more;
++            connect(more, &QToolButton::clicked, this, [this, cueId, layerId, target, key, def, more]() {
+                 QMenu menu(this);
+-                effectParamMenu(&menu, cueId, layerId, target, key, def, now);
++                effectParamMenu(&menu, cueId, layerId, target, key, def, more->property("now").toDouble());
+                 menu.exec(more->mapToGlobal(QPoint(0, more->height())));
+             });
+             m_rows->addWidget(more, row, 4);
+         }
+-        m_rowText << (r.inactive.isEmpty() ? QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin)
+-                                           : QStringLiteral("%1 | %2 | %3 | %4").arg(r.label, r.text, r.origin,
+-                                                                                r.inactive));
++        cells.text = int(m_rowText.count());
++        m_rowText << effectRowLine(r);
+         ++row;
+     }
++    m_effectBlocks << block;
+     return row;
+ }
+ 
++void ShowTreeView::showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list)
++{
++    value->setPalette(QPalette());
++    QFont f = value->font();
++    f.setItalic(r.inherited);
++    value->setFont(f);
++    if (r.inherited)
++    {
++        QPalette pal = value->palette();
++        pal.setBrush(QPalette::WindowText, palette().brush(QPalette::Disabled, QPalette::Text));
++        value->setPalette(pal);
++    }
++    // A list says the value; the text beside it where it is from.
++    const QString why = r.inactive.isEmpty() ? r.origin : r.inactive;
++    value->setText(list && r.inactive.isEmpty() ? r.origin
++                   : why.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, why));
++    value->setToolTip(r.tip);
++    TwoLines::apply(value);     // after its text is final: capped to two lines, the tooltip has it whole
++}
++
++bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
++{
++    if (m_pages->currentWidget() != m_layerPage)
++        return false;
++    // All of them first: a page half updated is then not rebuilt.
++    QList<QPair<int, QList<EffectRows::Row>>> fresh;
++    for (quint32 pid : palettes)
++    {
++        bool found = false;
++        for (int b = 0; b < m_effectBlocks.count(); ++b)
++        {
++            const EffectBlock &block = m_effectBlocks.at(b);
++            if (block.palette != pid)
++                continue;
++            found = true;
++            const QList<EffectRows::Row> now = EffectRows::rows(m_doc, block.layer, block.key,
++                                                          block.layer.values.value(block.key), block.carried,
++                                                          block.span);
++            if (now.count() != block.rows.count())
++                return false;
++            for (int i = 0; i < now.count(); ++i)
++            {
++                const EffectRows::Row &a = block.rows.at(i), &z = now.at(i);
++                if (a.id != z.id || a.editable != z.editable || a.inactive.isEmpty() != z.inactive.isEmpty())
++                    return false;
++                // The rest (what it runs on, its colours, its fork) has no
++                // value a fader moves: changed, it is another page.
++                if (!a.editable && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
++                                    || a.palettes != z.palettes))
++                    return false;
++            }
++            fresh << qMakePair(b, now);
++        }
++        if (!found)
++            return false;
++    }
++    for (const auto &f : std::as_const(fresh))
++    {
++        EffectBlock &block = m_effectBlocks[f.first];
++        for (int i = 0; i < f.second.count(); ++i)
++        {
++            const EffectRows::Row &r = f.second.at(i), was = block.rows.at(i);
++            const EffectRowWidgets &w = block.widgets.at(i);
++            if (!r.editable || w.value.isNull()
++                || (r.value == was.value && r.text == was.text && r.origin == was.origin && r.tip == was.tip
++                    && r.inactive == was.inactive))
++                continue;
++            QComboBox *combo = qobject_cast<QComboBox *>(w.live);
++            EffectParamSlider *slider = qobject_cast<EffectParamSlider *>(w.live);
++            if (slider != nullptr && slider->previewing())
++                continue;       // moved here right now: its own value stands
++            if (slider != nullptr)
++                slider->follow(r.value);
++            if (combo != nullptr)
++            {
++                // Never `activated`: only a pick here sets it.
++                combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), combo->count() - 1));
++                combo->setProperty("kept", combo->currentIndex());
++            }
++            if (w.live != nullptr)
++                w.live->setToolTip(r.tip);
++            if (w.more != nullptr)
++                w.more->setProperty("now", r.value);
++            showEffectRowValue(w.value, r, combo != nullptr);
++            if (w.text >= 0 && w.text < m_rowText.count())
++                m_rowText[w.text] = effectRowLine(r);
++        }
++        block.rows = f.second;
++    }
++    return true;
++}
++
+ EffectRows::Scope ShowTreeView::effectScope(quint32 paletteId) const
+ {
+     return m_effectEverywhere.contains(paletteId) && !m_st->isInlinePalette(paletteId)
+@@ -8350,6 +8478,7 @@ void ShowTreeView::clearAttributeRows()
+         m_rows->setRowStretch(r, 0);
+     m_bands->clear();
+     m_rowText.clear();
++    m_effectBlocks.clear();
+ }
+ 
+ QWidget *ShowTreeView::sectionTitleCell(int &row, const QString &key, QLabel *label, int &section)
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 1e2944f86..afad9b6e2 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -1336,6 +1336,13 @@ private:
+      *  row @a row; returns the next free row. */
+     int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
+                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
++    /** The value column of effect row @a r: its text, and grey italic when
++     *  it isn't this cue's own. A list beside it (@a list) says the value. */
++    void showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list);
++    /** A gesture moved settings of effects @a palettes: their rows here show
++     *  the new values where they are, the page is not rebuilt. False when
++     *  that isn't enough (another page, a row that comes, goes or greys). */
++    bool refreshEffectRows(const QList<quint32> &palettes);
+     /** The widget an effect row of kind scope / fork / Front and Behind /
+      *  Starts from shows in its value column (null: a plain row). */
+     QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
+@@ -1670,6 +1677,25 @@ private:
+     QGridLayout *m_rows;
+     QWidget *m_rowsHost;
+     QStringList m_rowText;
++    /** The layer page's effects as shown, for refreshEffectRows(). */
++    struct EffectRowWidgets
++    {
++        QPointer<QLabel> value;
++        QPointer<QWidget> live;         //!< the slider or the list
++        QPointer<QToolButton> more;
++        int text = -1;                  //!< its line in m_rowText
++    };
++    struct EffectBlock
++    {
++        ShowTree::ResolvedLayer layer;
++        QString key, carried;
++        QList<ShowTree::Target> span;
++        quint32 palette;
++        QList<EffectRows::Row> rows;
++        QList<EffectRowWidgets> widgets;    //!< one per row; empty where folded away
++    };
++    QList<EffectBlock> m_effectBlocks;
++    QTimer *m_gestureTimer = nullptr;   //!< a gesture at rest: the page again
+     /** Effect palettes whose settings the layer page changes Everywhere
+      *  (the rest: This cue, the default), as last chosen on its row. */
+     QSet<quint32> m_effectEverywhere;
+diff --git a/ui/src/workbench.cpp b/ui/src/workbench.cpp
+index 80c7e5368..ce6a2cc3f 100644
+--- a/ui/src/workbench.cpp
++++ b/ui/src/workbench.cpp
+@@ -277,11 +277,23 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
+         connect(m_doc->showTree(), &ShowTreeController::stageTakenForRun, this, &Workbench::holdForRun);
+     // Any step on the shared history (here, in the Show Tree): the scene as
+     // it now is becomes the baseline, and everything shows as it now is.
++    m_gestureTimer = new QTimer(this);
++    m_gestureTimer->setSingleShot(true);
++    m_gestureTimer->setInterval(250);
++    connect(m_gestureTimer, &QTimer::timeout, this, &Workbench::refreshAll);
+     if (PaletteOps *ops = m_doc->paletteOps())
+         connect(ops, &PaletteOps::changed, this, [this]() {
+             recaptureBaseline();
+             if (m_refreshQueued)
+                 return;
++            // A fader or an encoder on a look's setting: the stage follows
++            // each move, the rows and the editor's panes once it rests.
++            if (!m_doc->paletteOps()->gestureParams().isEmpty())
++            {
++                refreshPreview();
++                m_gestureTimer->start();
++                return;
++            }
+             m_refreshQueued = true;
+             QTimer::singleShot(0, this, [this]() {
+                 m_refreshQueued = false;
+diff --git a/ui/src/workbench.h b/ui/src/workbench.h
+index bb644115a..f19de2738 100644
+--- a/ui/src/workbench.h
++++ b/ui/src/workbench.h
+@@ -533,6 +533,7 @@ private:
+     QSharedPointer<Scene> m_editBaseline;
+     QStringList m_lastSyncedEffects;
+     bool m_refreshQueued = false;
++    class QTimer *m_gestureTimer = nullptr;     //!< a fader at rest: refreshAll()
+     class QTimer *m_restartTimer = nullptr;
+     int m_restartTries = 0;
+     // W3
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index e8f92921c..d4fb8eb0c 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -14632,6 +14632,74 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
+     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
+ }
+ 
++/* A board's fader on an effect's setting (his bench, 2026-12-23: "the edit
++   section for an effect blinks as if repaint"): the rows on the layer page
++   follow it where they are -- the page is not rebuilt at every step. */
++void ShowTreeView_Test::aBoardsFaderMovesTheEffectRowsInPlace()
++{
++    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
++    FixtureGroup *pars = group("Pars", 0, 2);
++    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
++    fx->setEffectParamValue("panRate", 1.0);
++    const quint32 fxId = fx->id();
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
++    const quint32 c1 = st->addCue(list, -1, "One");
++    Target t;
++    t.groups << pars->id();
++    const quint32 l1 = st->addLayer(c1, t);
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1280, 900);
++    view.show();
++    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
++    const QString key = st->keyForPalette(fxId);
++    QVERIFY(view.selectNode(l1, c1));
++
++    // The first move makes this cue's own copy: another effect, a new page.
++    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5));
++    QCoreApplication::processEvents();
++    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
++    QPointer<EffectParamSlider> pan = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
++    QPointer<EffectParamSlider> tilt = view.findChild<EffectParamSlider *>(QString("stLive:%1/tiltRate").arg(key));
++    QPointer<QLabel> text = view.findChild<QLabel *>(QString("stRow:%1/panRate").arg(key));
++    QPointer<QToolButton> more = view.findChild<QToolButton *>(QString("stMore:%1/panRate").arg(key));
++    QVERIFY(!pan.isNull() && !tilt.isNull() && !text.isNull() && !more.isNull());
++    const quint32 copy = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
++    const double tiltWas = tilt->valueAt(tilt->value());
++    const int undos = m_doc->paletteOps()->undoSteps().count();
++
++    // The rest of the gesture: the same widgets, at the new value, kept once.
++    for (int i = 1; i <= 20; ++i)
++    {
++        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5 + i * 0.05));
++        QCoreApplication::processEvents();
++        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
++        QVERIFY2(!pan.isNull() && !text.isNull() && !more.isNull(),
++                 qPrintable(QString("the page was rebuilt at step %1").arg(i)));
++    }
++    QVERIFY(qAbs(pan->valueAt(pan->value()) - 2.5) < 0.01);
++    QVERIFY(!pan->previewing());
++    QCOMPARE(tilt->valueAt(tilt->value()), tiltWas);
++    QVERIFY2(text->text().startsWith("2.5"), qPrintable(text->text()));
++    QCOMPARE(more->property("now").toDouble(), 2.5);
++    QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"), QString("Pan cycles per second | 2.5 | "));
++    QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.5);
++    QCOMPARE(m_doc->paletteOps()->undoSteps().count(), undos + 1);
++
++    // One not set before: its row says it is this cue's own now, in place.
++    QPointer<QLabel> tiltText = view.findChild<QLabel *>(QString("stRow:%1/tiltRate").arg(key));
++    QVERIFY(!tiltText.isNull() && tiltText->font().italic());
++    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "tiltRate", 1.25));
++    QVERIFY(!tiltText.isNull() && !tiltText->font().italic());
++    QVERIFY(tiltText->text().startsWith("1.25"));
++    QVERIFY(qAbs(tilt->valueAt(tilt->value()) - 1.25) < 0.01);
++
++    // Undo is no gesture: the page as it now is.
++    QVERIFY(st->undoShared());
++    QCoreApplication::processEvents();
++    QVERIFY(rowFor(view.attributeRows(), "Tilt cycles per second").endsWith("the script's default"));
++}
++
+ /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go
+    to this cue only (forked, as before) or Everywhere -- the palette itself,
+    every cue playing it -- chosen on the layer page, one undo step. */
+diff --git a/ui/test/showtreeview/showtreeview_test.h b/ui/test/showtreeview/showtreeview_test.h
+index b493747e6..beae41348 100644
+--- a/ui/test/showtreeview/showtreeview_test.h
++++ b/ui/test/showtreeview/showtreeview_test.h
+@@ -339,6 +339,7 @@ private slots:
+        order with their values; a fader's gesture forks a shared effect for
+        this cue, then merges into one step. Fails on f93db5b8 (no such). */
+     void anEffectSettingFromABoardIsThisCuesOwn();
++    void aBoardsFaderMovesTheEffectRowsInPlace();
+     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
+      *  folded back, reused effects named by effect + group, Fire Spread's
+      *  Front / Behind and Starts from. */
