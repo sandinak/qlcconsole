@@ -991,6 +991,16 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
         if (value > 0 && pressNavKey(universe, l, channel))
             return;
+        if (channel == l.transportKey(QStringLiteral("scrub")))
+        {
+            if (value > 0)
+                emit said(jogActs(universe)
+                              ? (level(universe) == Level::Effect
+                                     ? tr("%1: SCRUB lit: the jog swaps the effect for another of its kind.").arg(l.shortName())
+                                     : tr("%1: SCRUB lit: the jog steps cue to cue (%2: song to song).").arg(l.shortName(), shiftFace(l)))
+                              : tr("%1: SCRUB dark: the jog has nothing to do here.").arg(l.shortName()));
+            return;
+        }
         if (mode(universe) == ShowTree && channel == l.transportKey(QStringLiteral("jog")))
         {
             const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
@@ -1507,10 +1517,19 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         m_timeline.jumpMarker(1);
     else if (is("scrub"))
     {
+        // Dark while the jog can't move the playhead: the press says why, nothing toggles (lit = a press acts).
+        if (!jogActs(universe))
+        {
+            const bool follows = m_timeline.followsTimecode && m_timeline.followsTimecode();
+            emit said(follows ? tr("%1: SCRUB dark: the Timeline follows timecode, the jog does not move it.").arg(l.shortName())
+                              : tr("%1: SCRUB dark: the Timeline is running: pause it (%2 + PLAY) to use the jog.")
+                                    .arg(l.shortName(), shiftFace(l)));
+            return true;
+        }
         if (!m_fineJog.remove(universe))
             m_fineJog.insert(universe);
-        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB lit: the jog moves a frame a click.").arg(l.shortName())
-                                               : tr("%1: SCRUB dark: the jog moves faster the faster it turns.").arg(l.shortName()));
+        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB blinks: the jog moves a frame a click.").arg(l.shortName())
+                                               : tr("%1: SCRUB steady: the jog moves faster the faster it turns.").arg(l.shortName()));
     }
     else if (is("nudge"))
     {

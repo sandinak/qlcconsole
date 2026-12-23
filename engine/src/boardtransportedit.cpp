@@ -655,6 +655,12 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
             return true;
     if (!build && l.transportKey(QStringLiteral("jog")) == channel)
         return true;
+    // SCRUB, beside the jog: its light says whether the wheel does something here (a press says what).
+    if (l.transportKey(QStringLiteral("scrub")) == channel)
+    {
+        const ControlMap *cm = m_doc->controlMap();
+        return cm == nullptr || cm->bindingsOn(universe, channel).isEmpty();
+    }
     // ▲ ▼ ◀ ▶ go in and out of a layer (boardtransportlevels.cpp); Build: of the Workbench row.
     for (const char *k : { "up", "down", "left", "right" })
             if (l.transportKey(QLatin1String(k)) == channel)
@@ -758,6 +764,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     const bool build = mode(universe) == Build;
     if (is("jog"))
         return L::Dark;
+    if (is("scrub"))
+        return jogActs(universe) ? L::Live : L::Dark;
     if (build && (is("addScene") || is("addEfx")))
         return design && m_build.addNew && m_build.title && !m_build.title().isEmpty() ? L::Live : L::Dark;
     if (is("save"))

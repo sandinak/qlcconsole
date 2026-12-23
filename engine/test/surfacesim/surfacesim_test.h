@@ -349,6 +349,7 @@ private slots:
      *  the clicks are gathered into one seek; running in Operate or under
      *  timecode it does not move. */
     void theXTouchsJogMovesThePlayhead();
+    void scrubIsLitWhenTheJogDoesSomething();
     /** Shift + STOP is the emergency stop in every mode, Design and Operate,
      *  with a MUTE's flash held and a strip's group half picked (the flash
      *  and its lamp go); a lone STOP never is. */

@@ -305,6 +305,11 @@ public:
     bool anyClickOn() const { return !m_click.isEmpty(); }
     /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
     bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
+    /** Turning the jog does something now in this board's mode (SCRUB, the
+     *  key beside it, is lit then and dark when it is not, owner 12-23):
+     *  the Timeline's playhead, the Show Tree's cue to cue, an open
+     *  effect's swap. */
+    bool jogActs(quint32 universe) const;
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
     /** Speed mode's Listen (REC on the main clock's strip): tests stand in

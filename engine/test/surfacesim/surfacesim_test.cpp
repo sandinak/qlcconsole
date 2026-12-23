@@ -7011,6 +7011,100 @@ void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
     QVERIFY(!bt->owns(u, quint32(128 + kXtMarker)));
 }
 
+void SurfaceSim_Test::scrubIsLitWhenTheJogDoesSomething()
+{
+    /* Owner 12-23: "there's a light on the scrub wheel .. do we light and
+       unlight that based on it's being usable?" The jog has no light: SCRUB
+       beside it is lit while a turn would do something in the board's mode
+       and dark while it would not (fine jog still blinks it). */
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int scrubNote = 101, kXtBuild = 65;
+    const quint32 scrub = quint32(128 + scrubNote);
+    auto lampNow = [&]() { bt->refreshAll(); settle(); return xt.lamp(scrub); };
+
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    quint32 position = 1000;
+    bool follows = false;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    h.seek = [&position](quint32 ms) { position = ms; };
+    h.followsTimecode = [&follows]() { return follows; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); bt->clearEditHandler(); });
+
+    // Cues: the jog has no job, SCRUB dark.
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(!bt->jogActs(u));
+    QVERIFY(lampNow() <= 0);        // dark, or never the board's to light (free for the map)
+
+    // Timeline: the jog moves the playhead, lit; fine jog blinks it.
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QVERIFY(bt->jogActs(u));
+    QCOMPARE(lampNow(), 127);
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(bt->fineJog(u));
+    QCOMPARE(lampNow(), 1);
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(!bt->fineJog(u));
+    // Following timecode the playhead is never moved from a board: dark.
+    follows = true;
+    QVERIFY(!bt->jogActs(u));
+    QCOMPARE(lampNow(), 0);
+    follows = false;
+    // Running in Operate the jog waits for a pause: dark; paused, lit again.
+    tl.playing = true;
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!bt->jogActs(u));
+    QCOMPARE(lampNow(), 0);
+    tl.playing = false;
+    QCOMPARE(lampNow(), 127);
+    m_doc->setMode(Doc::Design);
+
+    // Show Tree: the jog steps cue to cue, lit while the list has another cue.
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 listId = list->id;
+    while (st->cueList(listId)->cues.size() > 1)
+        QVERIFY(st->removeCue(st->cueList(listId)->cues.last().id));
+    const quint32 c1 = st->cueList(listId)->cues.at(0).id;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler eh;
+    eh.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    eh.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    eh.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(eh);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c1);
+    settle();
+    QVERIFY(bt->owns(u, scrub));
+    QVERIFY(!bt->jogActs(u));       // one cue: nowhere to step
+    QCOMPARE(lampNow(), 0);
+    QVERIFY(st->addCue(listId, 0, QStringLiteral("Two")) != ShowTree::invalidId());
+    settle();
+    QVERIFY(bt->jogActs(u));
+    QCOMPARE(lampNow(), 127);
+    // A press says what the jog does here.
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("cue to cue")), qPrintable(lastSaid(said)));
+    QVERIFY(!bt->fineJog(u));
+
+    // Build, the Workbench's rows: the jog has no job, dark.
+    QVERIFY(xtKey(xt, kXtBuild));
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    QVERIFY(!bt->jogActs(u));
+    QCOMPARE(lampNow(), 0);
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("nothing to do")), qPrintable(lastSaid(said)));
+}
+
 void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

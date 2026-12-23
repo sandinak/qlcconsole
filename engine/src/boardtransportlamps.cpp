@@ -31,6 +31,7 @@
 
 #include "boardtransport.h"
 #include "programmercontroller.h"
+#include "showtreecontroller.h"
 #include "outputrulekeeper.h"
 #include "surfacelayout.h"
 #include "fixturegroup.h"
@@ -207,7 +208,11 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
         return m_timeline.toggleCycle ? L::Live : L::Dark;
     }
     if (is("scrub"))
+    {
+        if (!jogActs(universe))
+            return L::Dark;
         return m_fineJog.contains(universe) ? L::Engaged : L::Live;
+    }
     if (is("nudge"))
         return m_nudge.contains(universe) ? L::Engaged : L::Live;
     if (is("click"))
@@ -248,6 +253,48 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
         if (t > now + kSlackMs)
             return true;                // a marker ahead
     return show->totalDuration() > now + kSlackMs;     // none: to the end of the show
+}
+
+/* SCRUB sits beside the jog, which has no light of its own: lit while a
+   turn of the wheel would do something in the board's mode, dark while it
+   would not (owner 12-23: "do we light and unlight that based on it being
+   usable?"). */
+bool BoardTransport::jogActs(quint32 universe) const
+{
+    switch (mode(universe))
+    {
+        case Timeline:
+        {
+            if (!hasTimeline())
+                return false;
+            if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+                return false;       // never moved from a board
+            const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+            if (playing && m_doc->mode() == Doc::Operate)
+                return false;       // pause it first (jog())
+            return (m_timeline.position && m_timeline.seek) || m_timeline.scrub;
+        }
+        case ShowTree:
+        case Build:
+        {
+            if (level(universe) == Level::Effect)
+            {
+                // The jog swaps the open effect (jogEffect()): in Design, with another of its kind.
+                if (m_doc->mode() != Doc::Design || !m_edit.effectChoices || !m_edit.chooseEffect)
+                    return false;
+                const Open o = m_open.value(universe);
+                return m_edit.effectChoices(o.cue, o.layer, nullptr).size() >= 2;
+            }
+            if (mode(universe) == Build)
+                return false;       // the Workbench's rows: the jog has no job
+            // Cue to cue on the screen (jogCues()).
+            const ShowTreeController *st = m_doc->showTree();
+            const ShowTree::CueList *list = st != nullptr ? st->listOfCue(editCue()) : nullptr;
+            return list != nullptr && list->cues.size() > 1;
+        }
+        default:
+            return false;
+    }
 }
 
 void BoardTransport::lampKeys(quint32 universe, bool force)
