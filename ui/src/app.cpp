@@ -3519,8 +3519,13 @@ void App::initActions()
 {
     /* File actions */
     m_fileNewAction = new QAction(QIcon(":/filenew.png"), tr("&New"), this);
-    m_fileNewAction->setShortcut(QKeySequence("CTRL+N"));
-    connect(m_fileNewAction, SIGNAL(triggered(bool)), this, SLOT(slotFileNew()));
+    // ⌘N is the tab's own New (Edit ▸ New, slotNewThing()).
+    m_fileNewAction->setShortcut(newShowShortcut());
+    m_fileNewAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_fileNewAction->setAutoRepeat(false);
+    m_fileNewAction->setToolTip(tr("Close this show and start a new one (%1)")
+                                    .arg(newShowShortcut().toString(QKeySequence::NativeText)));
+    connect(m_fileNewAction, &QAction::triggered, this, &App::slotFileNewAsking);
 
     m_fileOpenAction = new QAction(QIcon(":/fileopen.png"), tr("&Open"), this);
     m_fileOpenAction->setShortcut(QKeySequence("CTRL+O"));
@@ -4257,60 +4262,22 @@ void App::initMenuBar()
                 m->redo();
         });
 
-        /* ⇧⌘N, New (here): named for what it would make where you are
-           ("New Cue After 0.0.3"). The key is each tab's own (Show Tree,
-           Build, Fixtures, the Lighting Studio -- broken out into a window too), as ⌘Z is: a
-           binding here would clash with the Virtual Console's ⇧⌘N. */
+        /* ⌘N: the tab's own New, named for what it would make where you are
+           ("New Cue After 0.0.3"). One key for the whole app, its own
+           windows too: no tab binds it itself (two on one key fire neither). */
         editMenu->addSeparator();
         QAction *newHere = editMenu->addAction(tr("New"));
         newHere->setObjectName(QStringLiteral("editNewHere"));
-        // Where it goes: the tab (or broken-out window) holding the focus,
-        // else the tab in front.
-        auto newHereHost = [current]() -> QWidget * {
-            for (QWidget *w = QApplication::focusWidget(); w != nullptr; w = w->parentWidget())
-                if (qobject_cast<ShowTreeView *>(w) != nullptr || qobject_cast<ProgrammingManager *>(w) != nullptr
-                    || qobject_cast<FixtureManager *>(w) != nullptr || qobject_cast<Monitor *>(w) != nullptr)
-                    return w;
-            QWidget *w = current();
-            if (w == nullptr)
-                return nullptr;
-            if (qobject_cast<ShowTreeView *>(w) != nullptr || qobject_cast<ProgrammingManager *>(w) != nullptr
-                || qobject_cast<FixtureManager *>(w) != nullptr || qobject_cast<Monitor *>(w) != nullptr)
-                return w;
-            if (ShowTreeView *v = w->findChild<ShowTreeView *>())
-                return v;
-            if (ProgrammingManager *pm = w->findChild<ProgrammingManager *>())
-                return pm;
-            if (FixtureManager *fm = w->findChild<FixtureManager *>())
-                return fm;
-            return w->findChild<Monitor *>();
-        };
-        connect(editMenu, &QMenu::aboutToShow, this, [newHere, newHereHost]() {
-            QWidget *host = newHereHost();
-            QString label;
-            if (ShowTreeView *v = qobject_cast<ShowTreeView *>(host))
-                label = v->newHereLabel();
-            else if (ProgrammingManager *pm = qobject_cast<ProgrammingManager *>(host))
-                label = pm->newHereLabel();
-            else if (FixtureManager *fm = qobject_cast<FixtureManager *>(host))
-                label = fm->newHereLabel();
-            else if (Monitor *m = qobject_cast<Monitor *>(host))
-                label = m->newHereLabel();
-            const QString key = QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N).toString(QKeySequence::NativeText);
-            newHere->setText(label.isEmpty() ? tr("New (%1)").arg(key) : tr("%1 (%2)").arg(label, key));
-            newHere->setEnabled(!label.isEmpty());
+        newHere->setShortcut(newThingShortcut());
+        newHere->setShortcutContext(Qt::ApplicationShortcut);
+        newHere->setAutoRepeat(false);
+        connect(editMenu, &QMenu::aboutToShow, this, [this, newHere]() {
+            // Never greyed: a disabled item's key would do nothing and not say why.
+            const NewThing thing = newThing();
+            newHere->setText(thing.label.isEmpty() ? tr("New") : thing.label);
+            newHere->setToolTip(thing.whyNot);
         });
-        connect(newHere, &QAction::triggered, this, [newHereHost]() {
-            QWidget *host = newHereHost();
-            if (ShowTreeView *v = qobject_cast<ShowTreeView *>(host))
-                v->newHere();
-            else if (ProgrammingManager *pm = qobject_cast<ProgrammingManager *>(host))
-                pm->newHere();
-            else if (FixtureManager *fm = qobject_cast<FixtureManager *>(host))
-                fm->newHere();
-            else if (Monitor *m = qobject_cast<Monitor *>(host))
-                m->newHere();
-        });
+        connect(newHere, &QAction::triggered, this, &App::slotNewThing);
     }
 
     /* ---- View: tools + jump to a workspace tab ---- */
@@ -4906,6 +4873,137 @@ void App::offerQlcPlusSettings()
     reloadRecentFiles();
     statusBar()->showMessage(tr("Brought over from QLC+ 4: %1")
                              .arg(LegacySettings::describe(plan).simplified()), 15000);
+}
+
+QKeySequence App::newThingShortcut()
+{
+    return QKeySequence(Qt::CTRL | Qt::Key_N);
+}
+
+QKeySequence App::newShowShortcut()
+{
+    return QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N);
+}
+
+App::NewThing App::newThing() const
+{
+    // The page with a New of its own that @a w is, or is in.
+    auto pageOf = [this](QWidget *w) -> QWidget * {
+        for (; w != nullptr; w = w->parentWidget())
+        {
+            if (qobject_cast<ShowTreeView *>(w) != nullptr || qobject_cast<ProgrammingManager *>(w) != nullptr
+                || qobject_cast<FixtureManager *>(w) != nullptr || qobject_cast<Monitor *>(w) != nullptr
+                || qobject_cast<InputOutputManager *>(w) != nullptr || qobject_cast<ShowManager *>(w) != nullptr
+                || qobject_cast<FunctionManager *>(w) != nullptr || qobject_cast<VirtualConsole *>(w) != nullptr)
+                return w;
+            // Another tab (Run, Simple Desk): that one, with nothing to make.
+            if (m_tab != nullptr && m_tab->indexOf(w) >= 0)
+                return w;
+        }
+        return nullptr;
+    };
+    QWidget *page = pageOf(QApplication::focusWidget());
+    if (page == nullptr)
+    {
+        // A tab in its own window with nothing focused in it; a window that
+        // is no tab (the Rig Overview) makes nothing, rather than something
+        // on a tab behind it.
+        QWidget *active = QApplication::activeWindow();
+        if (DetachedContext *own = qobject_cast<DetachedContext *>(active))
+            page = pageOf(own->centralWidget());
+        else if ((active == nullptr || active == this) && m_tab != nullptr)
+            page = m_tab->currentWidget();
+    }
+
+    NewThing thing;
+    const QString file = tr("New show is %1").arg(newShowShortcut().toString(QKeySequence::NativeText));
+    auto action = [&thing](QAction *a, const QString &label) {
+        if (a == nullptr || !a->isEnabled())
+            return;
+        thing.label = label;
+        thing.make = [a]() { a->trigger(); };
+    };
+    // Why a page that has a New makes nothing now.
+    QString off = m_doc->mode() == Doc::Operate ? tr("Nothing is added here in Operate: go to Design first.")
+                                                : tr("Nothing can be added here now.");
+    if (ShowTreeView *v = qobject_cast<ShowTreeView *>(page))
+    {
+        thing.label = v->newHereLabel();
+        thing.make = [v]() { v->newHere(); };
+    }
+    else if (ProgrammingManager *pm = qobject_cast<ProgrammingManager *>(page))
+    {
+        thing.label = pm->newHereLabel();
+        thing.make = [pm]() { pm->newHere(); };
+    }
+    else if (FixtureManager *fm = qobject_cast<FixtureManager *>(page))
+    {
+        thing.label = fm->newHereLabel();
+        thing.make = [fm]() { fm->newHere(); };
+    }
+    else if (Monitor *m = qobject_cast<Monitor *>(page))
+    {
+        thing.label = m->newHereLabel();
+        thing.make = [m]() { m->newHere(); };
+        if (m_doc->mode() == Doc::Design)
+            off = tr("The plot, or the layer you are on, is locked: unlock it to add a target position.");
+    }
+    else if (InputOutputManager *io = qobject_cast<InputOutputManager *>(page))
+        action(io->findChild<QAction *>(QStringLiteral("uniAddUniverse")), tr("New Universe"));
+    else if (ShowManager *sm = qobject_cast<ShowManager *>(page))
+    {
+        action(sm->findChild<QAction *>(QStringLiteral("addFunction")), tr("New Track or Function…"));
+        if (m_doc->mode() == Doc::Design)
+            off = tr("Make or choose a timeline first, then add tracks to it.");
+    }
+    else if (FunctionManager *fn = qobject_cast<FunctionManager *>(page))
+        action(fn->findChild<QAction *>(QStringLiteral("functionNewScene")), tr("New Scene"));
+    else if (VirtualConsole *vc = qobject_cast<VirtualConsole *>(page))
+    {
+        if (m_doc->mode() == Doc::Design)
+            action(vc->findChild<QAction *>(QStringLiteral("vcAddButton")), tr("New Button"));
+    }
+    else
+        off = tr("There is nothing to add here.");
+    if (thing.label.isEmpty())
+    {
+        thing.make = nullptr;
+        thing.whyNot = QStringLiteral("%1 %2.").arg(off, file);
+    }
+    return thing;
+}
+
+void App::slotNewThing()
+{
+    const NewThing thing = newThing();
+    if (thing.make)
+        thing.make();
+    else
+        statusBar()->showMessage(thing.whyNot, 8000);
+}
+
+void App::slotFileNewAsking()
+{
+    /* A show with unsaved changes is asked about by slotFileNew(). A saved
+       one was closed without a word: this key made the next cue once. */
+    const bool open = !fileName().isEmpty() || !m_doc->fixtures().isEmpty() || !m_doc->functions().isEmpty()
+                      || (m_doc->showTree() != nullptr && !m_doc->showTree()->productions().isEmpty());
+    if (open && !m_doc->isModified())
+    {
+        QMessageBox box(QMessageBox::Question, tr("New Show"),
+                        tr("Close this show and start a new one?\nIt has no unsaved changes."),
+                        QMessageBox::NoButton, this);
+        box.setObjectName(QStringLiteral("newShowBox"));
+        QPushButton *start = box.addButton(tr("New Show"), QMessageBox::AcceptRole);
+        QPushButton *keep = box.addButton(tr("Keep This Show"), QMessageBox::RejectRole);
+        start->setObjectName(QStringLiteral("newShowStart"));
+        box.setDefaultButton(keep);
+        box.setEscapeButton(keep);
+        box.exec();
+        if (box.clickedButton() != start)
+            return;
+    }
+    slotFileNew();
 }
 
 bool App::slotFileNew()

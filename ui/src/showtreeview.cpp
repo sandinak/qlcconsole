@@ -261,6 +261,13 @@ private:
 };
 }
 
+/* The app's ⌘N (App::newThing()), as the buttons and menus that make the
+   same cue or hit show it. */
+static QString newCueKey()
+{
+    return QKeySequence(Qt::CTRL | Qt::Key_N).toString(QKeySequence::NativeText);
+}
+
 /* Is a saved QSplitter state one for @p panes panes, with pane @p mustShow
    wider than nothing? (QSplitter::saveState(): a marker, a version, then the
    sizes.) */
@@ -1861,7 +1868,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_newProductionAction = bar->addWidget(m_newProduction);
     m_newList = button(tr("+ Cue List"), tr("A new Tracking cue list in the selected production (an imported chaser starts "
                                          "Non-tracking)"), "stNewList");
-    m_newCue = button(tr("+ Cue"), tr("A new cue after the selected one, numbered for you (never renumbers)"), "stNewCue");
+    m_newCue = button(tr("+ Cue"), tr("A new cue after the selected one, numbered for you (never renumbers) (%1)").arg(newCueKey()), "stNewCue");
     m_addLayer = button(tr("+ Layer"), tr("A layer on the groups or fixtures selected in the Library "
                                           "(or drag them onto a cue). Several selected: ONE layer on all "
                                           "of them; ⌥-click (or the arrow) for a layer each — as a drop "
@@ -3685,13 +3692,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     QShortcut *redo = new QShortcut(QKeySequence::Redo, this);
     redo->setContext(Qt::WidgetWithChildrenShortcut);
     connect(redo, &QShortcut::activated, this, &ShowTreeView::slotRedo);
-    // ⇧⌘N: the next thing the selection calls for (showtreenewhere.cpp) --
-    // here, the docked Workbench included. The Virtual Console's own ⇧⌘N
-    // (animation) is on another tab, never active with this one.
-    QShortcut *newHereSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newHereSc->setObjectName(QStringLiteral("stNewHere"));
-    newHereSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newHereSc, &QShortcut::activated, this, [this]() { newHere(); });
     for (const QKeySequence &key : { QKeySequence(Qt::Key_Delete), QKeySequence(Qt::Key_Backspace) })
     {
         QShortcut *sc = new QShortcut(key, m_tree);
@@ -5743,8 +5743,8 @@ void ShowTreeView::updateButtons()
     // In a Looks section, + Cue makes a look (R3).
     const bool looks = selectionInLooks();
     m_newCue->setText(looks ? tr("+ Hit") : tr("+ Cue"));
-    m_newCue->setToolTip(looks ? tr("A new hit after the selected one, in its folder")
-                               : tr("A new cue after the selected one, numbered for you (never renumbers)"));
+    m_newCue->setToolTip(looks ? tr("A new hit after the selected one, in its folder (%1)").arg(newCueKey())
+                               : tr("A new cue after the selected one, numbered for you (never renumbers) (%1)").arg(newCueKey()));
     m_newCue->setEnabled(kind == ListNode || kind == CueNode || kind == LayerNode
                          || kind == TrackedLayerNode || kind == LookFolderNode || kind == HitsNode);
     m_addLayer->setEnabled(currentCueId() != invalidId());
@@ -12330,15 +12330,14 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
     /* On a cue or layer all four creators apply: one New submenu (UX-80). */
     const bool onCueOrLayer = (kind == CueNode || kind == LayerNode || kind == TrackedLayerNode) && !inLooks;
     QMenu *newMenu = onCueOrLayer ? menu.addMenu(ContextMenu::Place, tr("New"), QStringLiteral("stNewMenu")) : nullptr;
-    auto addNew = [&](const QString &text, const std::function<void()> &fn, const QString &name = QString()) {
+    auto addNew = [&](const QString &text, const std::function<void()> &fn,
+                      const QString &name = QString()) -> QAction * {
         if (newMenu == nullptr)
-        {
-            menu.add(ContextMenu::Place, text, fn, name);
-            return;
-        }
+            return menu.add(ContextMenu::Place, text, fn, name);
         QAction *a = newMenu->addAction(text, this, fn);
         if (!name.isEmpty())
             a->setObjectName(name);
+        return a;
     };
     addNew(tr("+ Cue List…"), [this]() { slotNewCueList(); });
     {
@@ -12350,7 +12349,7 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                [this]() { newHit(); }, QStringLiteral("stNewLook"));
     }
     if (kind != ProductionNode && !inLooks)
-        addNew(tr("+ Cue"), [this]() { slotNewCue(); });
+        addNew(tr("+ Cue"), [this]() { slotNewCue(); })->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
     if ((kind == CueNode || kind == LayerNode || kind == TrackedLayerNode) && !inLooks)
         addNew(tr("+ Sub-cue"), [this]() { newSubCue(); }, QStringLiteral("stNewSubCueMenu"));
     if (inLooks && kind != CueNode && kind != LayerNode)

@@ -1898,13 +1898,9 @@ Five fixed; the rest, by the doc's numbers:
   to stay editable). Leftover: like every group edit, not on the ⌘Z
   history.
 
-- **⇧⌘N New here (2026-10-22, feat/new-next-thing): leftovers.** Built in
-  the Show Tree, Build (+ Workbench) and Fixtures, Edit ▸ New … names it.
-  Open: making a group in Fixtures isn't an undo step (New Group… never
-  was); a layer with nothing picked in the Library goes to the filter
-  rather than asking; the Palettes section and the Lighting Studio have
-  none yet; the Edit item shows the key in its text, not as a bound
-  shortcut (a binding there would clash with the VC's ⇧⌘N).
+- **⌘N New here (2026-10-22; ⌘N on every tab and ⇧⌘N New show since
+  2026-12-23): leftovers.** Run and Simple Desk have nothing to add yet;
+  making a group in Fixtures has no key (New Group…).
 
 - **W4 effect designer: follow-ons (2026-10-22)** (feat/w4-effect-designer,
   docs/design/WORKFLOW_DESIGN.md §3.3/§3.4):

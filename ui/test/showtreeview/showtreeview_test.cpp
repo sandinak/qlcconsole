@@ -575,10 +575,6 @@ void ShowTreeView_Test::newHereMakesTheNextThing()
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     view.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&view));
-    // The shortcut is the view's own.
-    QShortcut *sc = view.findChild<QShortcut *>("stNewHere");
-    QVERIFY(sc != nullptr);
-    QCOMPARE(sc->key(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     // The new row is renaming in place: type a name and commit it.
     auto name = [&](const QString &text) {
         QVERIFY(view.isRenaming());
@@ -646,71 +642,55 @@ void ShowTreeView_Test::newHereMakesTheNextThing()
     QVERIFY(st->cue(between) == nullptr);
     QCOMPARE(st->cueList(list)->cues.count(), 2);
 
-    // Groups picked in the Library, the focus there: a layer on them in the
-    // selected cue.
-    QVERIFY(view.selectNode(c1));
-    // (The Library is rebuilt after an edit: pick again each time.)
-    auto pickTowers = [&]() {
-        QTreeWidgetItem *towersRow = nullptr;
-        for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
-            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup
-                && (*it)->data(0, ShowTreeView::IdRole).toUInt() == towers->id())
-                towersRow = *it;
-        QVERIFY(towersRow != nullptr);
-        view.library()->clearSelection();
-        towersRow->setSelected(true);
-    };
-    QTest::qWait(10);
-    pickTowers();
-    view.library()->setFocus();
-    QTRY_VERIFY(view.library()->hasFocus());
-    QCOMPARE(view.newHereLabel(), QString("New Layer on Towers in 1.0.0 Preset"));
-    const quint32 layer = view.newHere();
-    QVERIFY(st->cue(c1)->layer(layer) != nullptr);
-    QCOMPARE(st->cue(c1)->layer(layer)->target.groups, QList<quint32>({ towers->id() }));
-    QCOMPARE(view.currentKind(), ShowTreeView::LayerNode);
-    QCOMPARE(view.currentId(), layer);
-    name("Sides");
-    QCOMPARE(st->cue(c1)->layer(layer)->name, QString("Sides"));
-    view.slotUndo();
-    view.slotUndo();                            // the layer, one step
-    QVERIFY(st->cue(c1)->layers.isEmpty());
-
-    // The focus back in the tree, on the cue: the Library doesn't count --
-    // the next cue.
-    QVERIFY(view.selectNode(c1));
-    view.tree()->setFocus();
-    QTRY_VERIFY(view.tree()->hasFocus());
-    QCOMPARE(view.newHereLabel(), QString("New Cue After 1.0.0"));
-
-    // A layer selected, groups picked in the Library: a new layer on them.
+    // Wherever the focus is, a cue: in the Library with groups picked there,
+    // or with a layer selected (+ Layer, or Return in the Library, is a layer).
     Target t;
     t.groups << towers->id();
     const quint32 own = st->addLayer(c1, t);
     QTest::qWait(10);
-    pickTowers();
     QVERIFY(view.selectNode(own, c1));
-    QCOMPARE(view.newHereLabel(), QString("New Layer on Towers in 1.0.0 Preset"));
-    const quint32 second = view.newHere();
-    QCOMPARE(st->cue(c1)->layers.count(), 2);
-    QCOMPARE(view.currentId(), second);
-    name("Again");
-    view.slotUndo();
-    view.slotUndo();
+    QCOMPARE(view.currentKind(), ShowTreeView::LayerNode);
+    for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup)
+            (*it)->setSelected(true);
+    view.library()->setFocus();
+    QTRY_VERIFY(view.library()->hasFocus());
+    QCOMPARE(view.newHereLabel(), QString("New Cue After 1.0.0"));
+    const quint32 fromLayer = view.newHere();
+    QCOMPARE(st->cueList(list)->indexOf(fromLayer), 1);
     QCOMPARE(st->cue(c1)->layers.count(), 1);
 
-    // ... nothing picked: the cue selected and the Library's filter, so
-    // Return makes the layer there. Nothing made yet.
-    view.library()->clearSelection();
-    QVERIFY(view.selectNode(own, c1));
-    QCOMPARE(view.newHereLabel(), QString::fromUtf8("New Layer in 1.0.0 Preset\u2026"));
-    QCOMPARE(view.newHere(), invalidId());
-    QCOMPARE(view.currentKind(), ShowTreeView::CueNode);
-    QCOMPARE(view.currentId(), c1);
-    QLineEdit *filter = view.findChild<QLineEdit *>("stLibraryFilter");
-    QVERIFY(filter != nullptr);
-    QTRY_VERIFY(filter->hasFocus());
-    QCOMPARE(st->cue(c1)->layers.count(), 1);
+    // Again while that one's name is still being typed: the name is kept,
+    // then the next cue is made after it.
+    QVERIFY(view.isRenaming());
+    QLineEdit *typing = nullptr;
+    for (QLineEdit *e : view.tree()->viewport()->findChildren<QLineEdit *>())
+        if (e->isVisible())
+            typing = e;
+    QVERIFY(typing != nullptr);
+    QTRY_VERIFY(typing->hasFocus());
+    typing->selectAll();
+    QTest::keyClicks(typing, "Bridge");
+    const int count = st->cueList(list)->cues.count();
+    view.newHere();
+    QTRY_COMPARE(st->cueList(list)->cues.count(), count + 1);
+    QCOMPARE(st->cue(fromLayer)->name, QString("Bridge"));
+    QCOMPARE(view.currentId(), st->cueList(list)->cues.at(2).id);
+    name("Next");
+
+    // The name field of the cue's page, typed in and not left yet: kept, on
+    // the cue it is about.
+    QVERIFY(view.selectNode(c1));
+    QLineEdit *field = view.findChild<QLineEdit *>("stCueName");
+    QVERIFY(field != nullptr);
+    field->setFocus();
+    QTRY_VERIFY(field->hasFocus());
+    field->selectAll();
+    QTest::keyClicks(field, "Doors");
+    const quint32 afterField = view.newHere();
+    QVERIFY(st->cue(afterField) != nullptr);
+    QCOMPARE(st->cue(c1)->name, QString("Doors"));
+    name("After doors");
 
     // A sub-cue: the next main cue after its cue, as + Cue makes it.
     const quint32 sub = st->addSubCue(c1, "Flash");

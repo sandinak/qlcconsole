@@ -461,13 +461,10 @@ void Monitor_Test::addTargetEditCancelled()
 
 void Monitor_Test::newHereMakesATargetAtTheView()
 {
-    // ⇧⌘N on the Studio: a target and its Aim palette, no dialog (the test
+    // ⌘N on the Studio: a target and its Aim palette, no dialog (the test
     // would hang on one), selected, one undo step.
     QWidget parent;
     Monitor mon(&parent, m_doc);
-    QShortcut *sc = mon.findChild<QShortcut *>(QStringLiteral("studioNewHere"));
-    QVERIFY(sc != nullptr);
-    QCOMPARE(sc->key(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     QCOMPARE(mon.newHereLabel(), QString("New Target Position"));
 
     // Earlier tests leave Aim palettes behind that a reused target id would meet.

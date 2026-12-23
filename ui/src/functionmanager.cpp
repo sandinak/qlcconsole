@@ -288,6 +288,7 @@ void FunctionManager::initActions()
     /* Manage actions */
     m_addSceneAction = new QAction(QIcon(":/scene.png"),
                                    tr("New &Scene"), this);
+    m_addSceneAction->setObjectName(QStringLiteral("functionNewScene"));   // App's ⌘N too
     m_addSceneAction->setShortcut(QKeySequence("CTRL+1"));
     m_addSceneAction->setToolTip(tr(
         "Creates a new scene — rename it to follow this show's naming "

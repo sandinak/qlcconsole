@@ -200,7 +200,7 @@
     "id": "UX-10",
     "theme": "Words",
     "title": "No shortcut typed into a label",
-    "rule": "A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫), New (⇧⌘N)).",
+    "rule": "A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫)).",
     "check": "test:menuwords_test",
     "checks": [
       "test:menuwords_test::everyMenuLabelIsTitleCase"

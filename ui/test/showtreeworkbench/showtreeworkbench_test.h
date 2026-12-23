@@ -79,7 +79,7 @@ private slots:
     /** A ▣ layer opens in the Workbench (↩ back to the cue); + EFX is one
      *  tree step with its function. */
     void opaqueLayersAndAddNew();
-    /** ⇧⌘N with the focus in the docked Workbench: a cue there makes the
+    /** ⌘N with the focus in the docked Workbench: a cue there makes the
      *  tree's next cue (the Workbench follows to it); a collection opened
      *  there gets a new scene layer -- each one undo step. */
     void newHereInTheDockedWorkbench();
