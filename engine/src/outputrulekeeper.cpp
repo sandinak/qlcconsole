@@ -1335,8 +1335,9 @@ bool OutputRuleKeeper::heldForEdit(quint32 fixtureId, QByteArray *drawn) const
             return true;
         }
     }
+    // The show on stage: where it really is, whatever an editor still plays.
     const Fixture *fx = m_machineIds.contains(fixtureId) ? m_doc->fixture(fixtureId) : nullptr;
-    if (fx == nullptr || !fx->isPatched())
+    if (fx == nullptr || !fx->isPatched() || m_doc->showTree() == nullptr || m_doc->showTree()->runHasStage())
         return false;
     const QByteArray now = machineLevels(fx);
     // What a preview would do with it now, over where a cue last had it.

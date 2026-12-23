@@ -1787,13 +1787,16 @@ void TrackBack_Test::noPreviewControlClosesTheCurtain()
     settle(8);
     QCOMPARE(drawn(), 128);
     QCOMPARE(at("Main drape curtain"), real);
-    half->stop(FunctionParent::editorTest(1));
-    settle(8);
-    QCOMPARE(drawn(), real);
-    // A GO is the show: drawn where it really is.
+    // A GO is the show: drawn where it really is, the Test still on or not.
+    // (It travels there: a motor let go of never jumps.)
     act(c, { Jump, 3 });
     land(c);
+    for (int i = 0; i < 100 && at("Main drape curtain") != 255; ++i)
+        settle(10);
     QCOMPARE(at("Main drape curtain"), 255);
+    QVERIFY(!keeper->heldForEdit(drape->id()));
+    half->stop(FunctionParent::editorTest(1));
+    settle(8);
     QVERIFY(!keeper->heldForEdit(drape->id()));
 }
 

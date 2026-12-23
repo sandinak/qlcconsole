@@ -8110,6 +8110,11 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     keeper->holdMachineryForEdit(machineryLevels(m_machineryCue));
 }
 
+bool ShowTreeController::runHasStage() const
+{
+    return m_doc->mode() == Doc::Operate || (m_previewHeld && !listsRunning().isEmpty());
+}
+
 QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const
 {
     /* All of them in one walk back: each cue's levels (every look of it

@@ -1979,6 +1979,9 @@ public:
      *  relays): what it sets, else the last cue before it to. One that no
      *  cue has set by then is left out. */
     QHash<quint32, QByteArray> machineryLevels(quint32 cueId) const;
+    /** The show is what is on stage, not an edit: Operate, or a list running
+     *  that took the stage back from the preview (a GO). */
+    bool runHasStage() const;
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
