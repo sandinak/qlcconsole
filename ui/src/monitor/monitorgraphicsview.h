@@ -403,7 +403,9 @@ public:
      *  STRUCTURE, per VIEW, and all-or-nothing: measure what fraction of the
      *  structure its own fixtures cover on screen, and above the threshold
      *  replace them with a count. All-or-nothing matters -- deciding fixture by
-     *  fixture would make them blink in and out as things move.
+     *  fixture would make them blink in and out as things move. Zoomed in is the
+     *  exception (fixturesPickableAtZoom()): each light with a spot of its own to
+     *  click is drawn, and the count is of the ones still hidden.
      *
      *  With "Fixtures on the rig" unchecked the badge always appears on any
      *  structure carrying fixtures, so the rig never silently loses them. */
@@ -413,7 +415,8 @@ public:
      *  Unioned, so overlapping fixtures are not counted twice. */
     double structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                           QList<quint32> *fixturesOut = nullptr,
-                                          double *stackFactorOut = nullptr) const;
+                                          double *stackFactorOut = nullptr,
+                                          QRegion *clickableOut = nullptr) const;
 
     /** Fixtures whose stored position lies outside the stage grid.
      *
@@ -1991,6 +1994,21 @@ private:
 
     /** Above this fraction, a structure's fixtures are replaced by a count. */
     static constexpr double kBuryThreshold = 0.40;
+
+    /** Zoomed in at least this far (1 = the whole stage), those with room to
+     *  be clicked are drawn after all. */
+    static constexpr double kShowLightsZoom = 1.5;
+    /** Which of @p fids, on a structure that takes clicks over @p structure
+     *  (screen pixels), can each be clicked at this zoom. */
+    QSet<quint32> fixturesPickableAtZoom(const QList<quint32> &fids,
+                                         const QRegion &structure) const;
+    /** The zoom changed: recount soon, if it could matter. */
+    void scheduleCountsForZoom();
+    QSet<quint32> m_shownByZoom;        ///< crowded, but drawn at this zoom
+    bool m_anyCrowded = false;          ///< a structure is over kBuryThreshold
+    bool m_keptWhileSelected = false;   ///< one is drawn only as it is selected
+    bool m_zoomCountsPending = false;
+    double m_countsZoom = 1.0;          ///< the zoom the counts were made at
 
     /** ...or this many fixtures deep on the same footprint. Eight strips up a
      *  step's face land on ONE spot from above: their union is a single strip,

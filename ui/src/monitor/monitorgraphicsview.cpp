@@ -343,6 +343,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
         connect(m_doc, &Doc::fixtureChanged, this, stale);
     }
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
+        // Lights kept out only while selected go back behind their count.
+        if (m_keptWhileSelected)
+            scheduleCountsForZoom();
         if (m_settingRevealSelection)
             return;
         if (!m_revealedFixtures.isEmpty())
@@ -411,6 +414,7 @@ void MonitorGraphicsView::wheelEvent(QWheelEvent *event)
     if (cur > 0.0 && target != cur)
     {
         scale(target / cur, target / cur);
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
     event->accept();
@@ -566,6 +570,7 @@ bool MonitorGraphicsView::viewportEvent(QEvent *event)
             if (cur > 0.0 && target != cur)
             {
                 scale(target / cur, target / cur);
+                scheduleCountsForZoom();
                 emit rulersChanged();
             }
             return true;
@@ -1311,6 +1316,7 @@ void MonitorGraphicsView::resetViewZoom()
     if (!qFuzzyCompare(viewScale(), 1.0))
     {
         resetTransform();
+        scheduleCountsForZoom();
         emit rulersChanged();
     }
 }
@@ -3921,7 +3927,8 @@ static QPointF centreOf(const QGraphicsItem *it)
 
 double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                                            QList<quint32> *fixturesOut,
-                                                           double *stackFactorOut) const
+                                                           double *stackFactorOut,
+                                                           QRegion *clickableOut) const
 {
     const QGraphicsItem *host = nullptr;
     QRectF hostRect;
@@ -3972,6 +3979,18 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     const double hostArea = hostRect.width() * hostRect.height();
     if (hostArea <= 0.0)
         return 0.0;
+    /* Where a click finds the structure itself, in SCREEN pixels: its own
+       outline, so the corners beside a fountain's round front don't count. */
+    if (clickableOut != nullptr)
+    {
+        const QTransform zoom = QTransform::fromScale(viewScale(), viewScale());
+        *clickableOut = QRegion(zoom.mapRect(hostRect).toAlignedRect());
+        const QList<QPolygonF> outline = host->mapToScene(host->shape()).toFillPolygons();
+        QRegion shape;
+        for (const QPolygonF &poly : outline)
+            shape += QRegion(zoom.map(poly).toPolygon());
+        *clickableOut &= shape;
+    }
 
     MonitorProperties *props = m_doc->monitorProperties();
     const QString key = QStringLiteral("%1:%2").arg(kind).arg(id);
@@ -4020,6 +4039,72 @@ double MonitorGraphicsView::structureCoverageByItsFixtures(const QString &kind, 
     return qBound(0.0, coveredArea / hostArea, 1.0);
 }
 
+/* "zoomed in they should show something .. how else could I select?" The share
+   of a structure its lights cover is the same at any zoom, so a fountain full
+   of LED strips stayed a number however close you went. Zoomed in, a light
+   comes out from behind the count once it has a spot of its own to click, and
+   none do unless the structure keeps one too ("so I can still click the
+   thing"). Lights piled on one spot never have one: they stay the count. */
+QSet<quint32> MonitorGraphicsView::fixturesPickableAtZoom(const QList<quint32> &fids,
+                                                          const QRegion &structure) const
+{
+    QSet<quint32> out;
+    const double zoom = viewScale();
+    if (zoom < kShowLightsZoom)
+        return out;
+
+    /* All in screen pixels. A fixture takes clicks a little outside its body
+       (clickMargin()), and a spot counts only this far clear of that. */
+    const int clear = 5;
+    const QTransform toScreen = QTransform::fromScale(zoom, zoom);
+    QHash<quint32, QRect> body, reach;
+    foreach (quint32 fid, fids)
+    {
+        const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+        if (item == nullptr)
+            continue;
+        const QRectF icon = item->iconRect();
+        const qreal grip = item->clickMargin();
+        body[fid] = toScreen.mapRect(item->mapRectToScene(icon)).toAlignedRect();
+        reach[fid] = toScreen.mapRect(item->mapRectToScene(icon.adjusted(-grip, -grip, grip, grip)))
+                         .toAlignedRect().adjusted(-clear, -clear, clear, clear);
+    }
+
+    QRegion left = structure;
+    for (auto it = body.constBegin(); it != body.constEnd(); ++it)
+    {
+        QRegion own(it.value());
+        for (auto other = reach.constBegin(); other != reach.constEnd(); ++other)
+            if (other.key() != it.key())
+                own -= other.value();
+        if (own.isEmpty())
+            continue;
+        out.insert(it.key());
+        left -= reach.value(it.key());
+    }
+    if (left.isEmpty())
+        out.clear();
+    return out;
+}
+
+void MonitorGraphicsView::scheduleCountsForZoom()
+{
+    /* A wheel or a pinch sends many steps: one recount for a run of them, and
+       none at all while nothing is crowded or the plot stays zoomed out. */
+    if (!m_anyCrowded || !m_showMountedFixtures || m_zoomCountsPending)
+        return;
+    if (viewScale() < kShowLightsZoom && m_countsZoom < kShowLightsZoom && !m_keptWhileSelected)
+        return;
+    m_zoomCountsPending = true;
+    QTimer::singleShot(40, this, [this]() {
+        m_zoomCountsPending = false;
+        refreshFixtureCountBadges();
+        for (auto it = m_fixtures.constBegin(); it != m_fixtures.constEnd(); ++it)
+            if (it.value() != nullptr)
+                it.value()->setVisible(fixtureItemShouldBeVisible(it.key()));
+    });
+}
+
 void MonitorGraphicsView::refreshFixtureCountBadges()
 {
     if (m_doc == nullptr || m_doc->monitorProperties() == nullptr)
@@ -4033,12 +4118,20 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
     m_buriedByOwnFixtures.clear();
     QSet<QString> wanted;
+    const QSet<quint32> wereShown = m_shownByZoom;
+    m_shownByZoom.clear();
+    m_anyCrowded = false;
+    m_keptWhileSelected = false;
+    m_countsZoom = viewScale();
 
     for (const QPair<QString, quint32> &sk : structures)
     {
         QList<quint32> fids;
         double stack = 0.0;
-        const double cover = structureCoverageByItsFixtures(sk.first, sk.second, &fids, &stack);
+        QRegion clickable;
+        const double cover = structureCoverageByItsFixtures(
+            sk.first, sk.second, &fids, &stack,
+            m_countsZoom >= kShowLightsZoom ? &clickable : nullptr);
         if (fids.isEmpty())
             continue;
 
@@ -4064,6 +4157,25 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
 
         if (m_showMountedFixtures)
         {
+            m_anyCrowded = true;
+            QSet<quint32> shown = fixturesPickableAtZoom(fids, clickable);
+            /* One picked while zoomed in stays out while it is selected, or
+               zooming back out to move it would hide it and drop it. */
+            foreach (quint32 fid, fids)
+            {
+                const MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
+                if (!shown.contains(fid) && wereShown.contains(fid)
+                    && item != nullptr && item->isSelected())
+                {
+                    shown.insert(fid);
+                    m_keptWhileSelected = true;
+                }
+            }
+            m_shownByZoom |= shown;
+            // The count is of what is still hidden.
+            fids.removeIf([&shown](quint32 fid) { return shown.contains(fid); });
+            if (fids.isEmpty())
+                continue;
             // Braces: foreach expands to an if/else, so a braceless if around
             // one is a dangling else.
             foreach (quint32 fid, fids)
@@ -4143,7 +4255,9 @@ void MonitorGraphicsView::refreshFixtureCountBadges()
             : (sk.first == QStringLiteral("pipe"))     ? (QGraphicsItem *)m_pipeItems.value(sk.second, nullptr)
             : (QGraphicsItem *)m_platformItems.value(sk.second, nullptr);
         badge->setPos(centreOf(hostItem));
-        badge->setVisible(true);
+        // Not over its own names while they are out (revealBuriedFixtures()).
+        badge->setVisible(m_revealedFixtures.isEmpty()
+                          || m_revealKind != sk.first || m_revealId != sk.second);
     }
 
     // Drop badges for structures that no longer need one.
@@ -11805,6 +11919,8 @@ void MonitorGraphicsView::revealBuriedFixtures(const QString &kind, quint32 id)
 {
     QList<quint32> fids;
     structureCoverageByItsFixtures(kind, id, &fids);
+    // Those on show already, zoomed in, need no name to be picked by.
+    fids.removeIf([this](quint32 fid) { return m_shownByZoom.contains(fid); });
     if (fids.isEmpty())
         return;
 

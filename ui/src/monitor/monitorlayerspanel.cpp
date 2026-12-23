@@ -2092,29 +2092,28 @@ bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
     return QWidget::eventFilter(obj, event);
 }
 
+void LayersTreeWidget::rememberDropLine(QTreeWidgetItem *at, bool above, bool below)
+{
+    m_dropLine = Beside();
+    if (at == nullptr || !(above || below))
+        return;
+    // Below an open row is above the first one in it.
+    const bool inside = below && at->isExpanded() && at->childCount() > 0;
+    m_dropLine.row = inside ? at->child(0) : at;
+    m_dropLine.below = below && !inside;
+}
+
 void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                                         QTreeWidgetItem *target)
 {
     if (!m_editable || dragged.isEmpty() || m_view == nullptr)
         return;
 
-    // Dragging a LAYER reorders it: drop it at the target's layer position.
+    // Dragging a LAYER reorders the layers: it goes where it is dropped.
+    const LayersTreeWidget::Beside line = m_tree->takeDropLine();
     if (dragged.first()->data(0, NodeTypeRole).toInt() == NodeLayer)
     {
-        const quint32 movedId = dragged.first()->data(0, NodeIdRole).toUInt();
-        // Which layer did we drop onto (walk an item/group up to its layer)?
-        QTreeWidgetItem *up = target;
-        while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
-            up = up->parent();
-        const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
-        int from = -1, to = -1;
-        for (int i = 0; i < ls.size(); i++)
-        {
-            if (ls.at(i).id == movedId) from = i;
-            if (up != nullptr && ls.at(i).id == up->data(0, NodeIdRole).toUInt()) to = i;
-        }
-        if (from >= 0 && to >= 0 && from != to)
-            reorderLayer(from, to - from);
+        dropLayer(dragged.first()->data(0, NodeIdRole).toUInt(), target, line);
         return;
     }
 
@@ -3094,18 +3093,59 @@ void MonitorLayersPanel::selectLayerNode(quint32 layerId)
 
 void MonitorLayersPanel::reorderLayer(int row, int delta)
 {
-    QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();   // sorted
     const int dst = row + delta;
-    if (row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
+    if (delta == 0 || row < 0 || row >= ls.size() || dst < 0 || dst >= ls.size())
         return;
+    moveLayer(ls.at(row).id, ls.at(dst).id, delta > 0);
+}
 
-    const quint32 movedId = ls.at(row).id;
-    const MonitorProperties::MonitorLayer tmp = ls[row];
-    ls[row] = ls[dst];
-    ls[dst] = tmp;
-    // Renumber every layer 0..n-1 in the new visual order — no ties possible.
+void MonitorLayersPanel::dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line)
+{
+    QTreeWidgetItem *up = on;
+    while (up != nullptr && up->data(0, NodeTypeRole).toInt() != NodeLayer)
+        up = up->parent();
+    const QList<MonitorProperties::MonitorLayer> ls = m_props->layers();
+    // Past the last layer: at the end.
+    const quint32 besideId = up != nullptr ? up->data(0, NodeIdRole).toUInt() : ls.last().id;
+    int from = -1, to = -1;
     for (int i = 0; i < ls.size(); i++)
-        m_props->setLayerOrder(ls.at(i).id, i);
+    {
+        if (ls.at(i).id == movedId) from = i;
+        if (ls.at(i).id == besideId) to = i;
+    }
+    if (from < 0 || to < 0 || from == to)
+        return;
+    /* On a line beside the layer's own row, or under the last row in it:
+       there. On the row, or among what is in the layer: past it, the way the
+       layer came. */
+    bool below = up == nullptr || from < to;
+    if (up != nullptr && line.row == up)
+        below = line.below;
+    else if (line.row != nullptr && line.below)
+    {
+        const QTreeWidgetItem *next = m_tree->itemBelow(line.row);
+        below = below || next == nullptr || next->parent() == nullptr;
+    }
+    moveLayer(movedId, besideId, below);
+}
+
+void MonitorLayersPanel::moveLayer(quint32 movedId, quint32 besideId, bool below)
+{
+    /* Taken out and put back in: the others keep their order. (It traded
+       places with the one it was dropped on, so a second drag undid part of
+       the first.) */
+    QList<quint32> ids;
+    foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+        if (l.id != movedId)
+            ids << l.id;
+    const int at = int(ids.indexOf(besideId));
+    if (at < 0)
+        return;
+    ids.insert(below ? at + 1 : at, movedId);
+    // Renumber every layer 0..n-1 in the new visual order — no ties possible.
+    for (int i = 0; i < ids.size(); i++)
+        m_props->setLayerOrder(ids.at(i), i);
     m_doc->setModified();
     reload();
     selectLayerNode(movedId);

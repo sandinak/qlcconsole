@@ -46,6 +46,10 @@ private slots:
      *  (a child's, an RGB bar's child Dimmer); from full with none. */
     void aLayersDimmerEffectScalesFromEachLightsOwnLevel();
     void aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow();
+    /** ...and so does what is taken out of the Show Tree: a detached cue
+     *  list or layer, a cloned cue; at once and in the show opened again. */
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree_data();
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree();
     /** A child with only a Colour keeps its parent's Dimmer under the
      *  parent's colour effect. */
     void aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect();
@@ -57,6 +61,10 @@ private:
     QByteArray frame();
     void go(Chaser *c);
     void stop(Chaser *c);
+    /** @a function played alone for a second or so: the output then. */
+    QByteArray played(quint32 function);
+    /** The show saved to @a path and opened again. */
+    bool reopen(const QString &path);
 
 private:
     Doc *m_doc = nullptr;

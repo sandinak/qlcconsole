@@ -436,92 +436,163 @@ void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
     stop(ch);
 }
 
+namespace
+{
+/* A cue whose layers' x0.25 dimmer effect runs over lights of other levels:
+   All (dimmers 0-2) at Full, its child One (dimmer 1) at 20%, a lower layer
+   Over (dimmer 2) at Half; the bars Blue at Full, Bar 1's child at Half. */
+struct ChildLevels
+{
+    quint32 production = 0, list = 0, cue = 0, parent = 0;
+    QString error;
+};
+
+ChildLevels childLevelsShow(Doc *doc, QTemporaryDir &dir)
+{
+    ChildLevels out;
+    QList<quint32> dims, bars;
+    smallRig(doc, dims, bars);
+    QLCPalette *quarter = scriptEffect(doc, dir, "Quarter", "{ dimmer: 0.25 }");
+    if (quarter == nullptr)
+    {
+        out.error = "no effect script";
+        return out;
+    }
+    // A show opened again names its script: found as one in the user's
+    // folder is.
+    doc->effectScriptRunner()->cache()->addDirectory(QDir(dir.path()));
+    FixtureGroup *all = groupOf(doc, "All", { dims[0], dims[1], dims[2] });
+    FixtureGroup *one = groupOf(doc, "One", { dims[1] });
+    FixtureGroup *over = groupOf(doc, "Over", { dims[2] });
+    FixtureGroup *row = groupOf(doc, "Bars", bars);
+    FixtureGroup *first = groupOf(doc, "Bar 1", { bars[0] });
+    const quint32 full = levelLook(doc, 255, "Full");
+    const quint32 low = levelLook(doc, 52, "20%");
+    const quint32 half = levelLook(doc, 128, "Half");
+    const quint32 blue = colourLook(doc, Qt::blue, "Blue");
+
+    ShowTreeController *st = doc->showTree();
+    out.production = st->addProduction("P");
+    out.list = st->addCueList(out.production, "L");
+    out.cue = st->addCue(out.list, -1, "One");
+    auto look = [&](quint32 layer, quint32 palette) {
+        if (layer == ShowTree::invalidId() || !st->setLayerLook(out.cue, layer, st->lookForPalette(palette)))
+            out.error = "a layer or its look was refused";
+    };
+    out.parent = st->addLayer(out.cue, groupTarget(all->id()));
+    look(out.parent, full);
+    look(out.parent, quarter->id());
+    look(st->addChildLayer(out.cue, out.parent, groupTarget(one->id())), low);
+    look(st->addLayer(out.cue, groupTarget(over->id())), half);
+    const quint32 bp = st->addLayer(out.cue, groupTarget(row->id()));
+    look(bp, blue);
+    look(bp, full);
+    look(bp, quarter->id());
+    look(st->addChildLayer(out.cue, bp, groupTarget(first->id())), half);
+    return out;
+}
+
+/* All's light, the child's 20%, the lower layer's Half, Bar 1 at Half, Bar 2:
+   each a quarter of its own level. */
+bool childLevelsRight(const QByteArray &f, const char *when)
+{
+    const int addr[] = { 0, 1, 2, 102, 105 }, want[] = { 64, 13, 32, 32, 64 };
+    bool ok = true;
+    QStringList got;
+    for (int i = 0; i < 5; ++i)
+    {
+        const int v = uchar(f.at(addr[i]));
+        got << QString::number(v);
+        ok = ok && qAbs(v - want[i]) <= 2;
+    }
+    if (!ok)
+        qWarning().noquote() << when << "got" << got.join(' ') << "want 64 13 32 32 64";
+    return ok;
+}
+}
+
+QByteArray ShowPlayback_Test::played(quint32 function)
+{
+    Function *f = m_doc->function(function);
+    if (f == nullptr)
+        return QByteArray(1024, char(1));
+    if (Chaser *ch = qobject_cast<Chaser *>(f))
+        go(ch);
+    else
+        f->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(25);
+    const QByteArray out = frame();
+    stopAll();
+    return out;
+}
+
+bool ShowPlayback_Test::reopen(const QString &path)
+{
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly))
+        return false;
+    QXmlStreamWriter w(&out);
+    w.writeStartDocument();
+    w.writeStartElement("Workspace");
+    const bool saved = m_doc->saveXML(&w);
+    w.writeEndElement();
+    w.writeEndDocument();
+    out.close();
+    return saved && loadShow(path);
+}
+
 /* The same in a show saved and opened again, with no edit since: where the
    effect takes each light's level is never in the file, so it is worked out
    as the show opens (a child at 20% breathed up to full until the first
    edit). A lower layer over some of the lights counts as a child does. */
 void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow()
 {
-    QList<quint32> dims, bars;
-    smallRig(m_doc, dims, bars);
     QTemporaryDir dir;
-    QLCPalette *quarter = scriptEffect(m_doc, dir, "Quarter", "{ dimmer: 0.25 }");
-    QVERIFY(quarter != nullptr);
-    FixtureGroup *all = groupOf(m_doc, "All", { dims[0], dims[1], dims[2] });
-    FixtureGroup *one = groupOf(m_doc, "One", { dims[1] });
-    FixtureGroup *over = groupOf(m_doc, "Over", { dims[2] });
-    FixtureGroup *row = groupOf(m_doc, "Bars", bars);
-    FixtureGroup *first = groupOf(m_doc, "Bar 1", { bars[0] });
-    const quint32 full = levelLook(m_doc, 255, "Full");
-    const quint32 low = levelLook(m_doc, 52, "20%");
-    const quint32 half = levelLook(m_doc, 128, "Half");
-    const quint32 blue = colourLook(m_doc, Qt::blue, "Blue");
+    const ChildLevels show = childLevelsShow(m_doc, dir);
+    QVERIFY2(show.error.isEmpty(), qPrintable(show.error));
+    QVERIFY(childLevelsRight(played(m_doc->showTree()->cueList(show.list)->chaser), "as made"));
+    QVERIFY(reopen(dir.filePath("reopened.qlcc")));
+    QVERIFY(childLevelsRight(played(m_doc->showTree()->cueList(show.list)->chaser), "reopened"));
+}
 
+/* ...and in what is taken out of the Show Tree, at once and in the show
+   opened again: a cue list detached to a plain chaser (its scenes handed
+   over, or copied where another list plays them too), a layer detached to a
+   plain scene, and a cue cloned in the Function Manager. */
+void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree_data()
+{
+    QTest::addColumn<QString>("how");
+    QTest::newRow("list") << "list";
+    QTest::newRow("list, scenes shared") << "shared";
+    QTest::newRow("layer") << "layer";
+    QTest::newRow("clone") << "clone";
+}
+
+void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevelOutOfTheTree()
+{
+    QFETCH(QString, how);
+    QTemporaryDir dir;
+    const ChildLevels show = childLevelsShow(m_doc, dir);
+    QVERIFY2(show.error.isEmpty(), qPrintable(show.error));
     ShowTreeController *st = m_doc->showTree();
-    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
-    const quint32 c1 = st->addCue(listId, -1, "One");
-    const quint32 parent = st->addLayer(c1, groupTarget(all->id()));
-    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(full)));
-    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(quarter->id())));
-    const quint32 child = st->addChildLayer(c1, parent, groupTarget(one->id()));
-    QVERIFY(child != ShowTree::invalidId());
-    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(low)));
-    const quint32 lower = st->addLayer(c1, groupTarget(over->id()));
-    QVERIFY(st->setLayerLook(c1, lower, st->lookForPalette(half)));
-    const quint32 bp = st->addLayer(c1, groupTarget(row->id()));
-    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(blue)));
-    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(full)));
-    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(quarter->id())));
-    const quint32 bc = st->addChildLayer(c1, bp, groupTarget(first->id()));
-    QVERIFY(bc != ShowTree::invalidId());
-    QVERIFY(st->setLayerLook(c1, bc, st->lookForPalette(half)));
-
-    auto play = [this, listId]() {
-        Chaser *ch = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(listId)->chaser));
-        if (ch == nullptr)
-            return QList<int>();
-        go(ch);
-        tick(25);
-        const QByteArray f = frame();
-        stop(ch);
-        QList<int> out;
-        for (int addr : { 0, 1, 2, 102, 105 })
-            out << int(uchar(f.at(addr)));
-        return out;
-    };
-    // All's light, the child's 20%, the lower layer's Half, Bar 1 at Half, Bar 2.
-    const QList<int> want{ 64, 13, 32, 32, 64 };
-    auto check = [&want](const QList<int> &got, const char *when) {
-        bool ok = got.count() == want.count();
-        QStringList g, w;
-        for (int v : got)
-            g << QString::number(v);
-        for (int i = 0; i < want.count(); ++i)
-        {
-            w << QString::number(want.at(i));
-            ok = ok && qAbs(got.at(i) - want.at(i)) <= 2;
-        }
-        if (!ok)
-            qWarning().noquote() << when << "got" << g.join(' ') << "want" << w.join(' ');
-        return ok;
-    };
-    QVERIFY(check(play(), "as made"));
-
-    const QString path = dir.filePath("reopened.qlcc");
-    QFile out(path);
-    QVERIFY(out.open(QIODevice::WriteOnly));
-    QXmlStreamWriter w(&out);
-    w.writeStartDocument();
-    w.writeStartElement("Workspace");
-    QVERIFY(m_doc->saveXML(&w));
-    w.writeEndElement();
-    w.writeEndDocument();
-    out.close();
-
-    // The show names its script: found again as one in the user's folder is.
-    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(dir.path()));
-    QVERIFY(loadShow(path));
-    QVERIFY(check(play(), "reopened"));
+    quint32 plays = st->cueList(show.list)->chaser;
+    if (how == "shared")
+        QVERIFY(st->duplicateCueList(show.list) != ShowTree::invalidId());
+    if (how == "list" || how == "shared")
+        QCOMPARE(st->detachList(show.list), plays);
+    else if (how == "layer")
+        QVERIFY(st->detachLayer(show.cue, show.parent) != Function::invalidId());
+    else
+    {
+        Function *copy = st->plainCopy(st->cueList(show.list)->cue(show.cue)->collection);
+        QVERIFY(copy != nullptr);
+        plays = copy->id();
+    }
+    const bool now = childLevelsRight(played(plays), "at once");
+    QVERIFY(reopen(dir.filePath("reopened.qlcc")));
+    const bool later = childLevelsRight(played(plays), "reopened");
+    QVERIFY(now);
+    QVERIFY(later);
 }
 
 /* ...and a child with only a Colour keeps its parent's Dimmer: a colour

@@ -545,6 +545,7 @@ private slots:
     void editingANetworkNodeRebuildsThePlot();
     void theNetworkReportOpensFromTheStudio();
     void aFixtureOnATowerIsListedUnderThatTower();
+    void aDraggedLayerGoesWhereItIsDropped();
     /** "pipes/booms still list their fixtures loose in Layers": a fixture on
      *  a pipe or boom is listed under it, as on a tower. */
     void aFixtureOnAPipeOrBoomIsListedUnderIt();
@@ -655,6 +656,7 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
