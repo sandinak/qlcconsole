@@ -2987,14 +2987,18 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
     settle();
     QVERIFY(!iom->blackout());
     BlackoutKeyGuard *guard = cm->blackoutGuard();
-    guard->setHoldMs(150);
+    /* Long for the tap: on a loaded machine its press and release came more
+       than 150 ms apart, a real hold (macOS CI, 2026-12-23). Waited out, so
+       a hold that ran on after the release would show. */
+    guard->setHoldMs(1000);
     QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
     m_doc->setMode(Doc::Operate);
     settle();
     QVERIFY(apc.tap(key(kBlackout)));
-    QTest::qWait(250);
+    QTest::qWait(1200);
     QVERIFY2(!iom->blackout(), "a single press in Operate made a blackout");
     QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the refusal was not said");
+    guard->setHoldMs(150);
     QVERIFY(apc.press(key(kBlackout)));
     QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
     QVERIFY(apc.release(key(kBlackout)));
