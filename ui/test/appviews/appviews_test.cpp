@@ -9058,7 +9058,8 @@ void AppViews_Test::cmdNMakesTheTabsOwnThing()
         QVERIFY(w != nullptr);
         QVERIFY(view->selectNode(cue));
         press(w);
-        QTRY_COMPARE(st->cueList(list)->cues.count(), ++cues);
+        ++cues;                     // (not in the macro: it looks again and again)
+        QTRY_COMPARE(st->cueList(list)->cues.count(), cues);
         tree->setFocus();           // its name, as it is
         QTRY_VERIFY(!view->isRenaming());
         QCoreApplication::processEvents();
@@ -9180,6 +9181,8 @@ void AppViews_Test::newShowAlwaysAsksFirst()
         QCOMPARE(asked, ++n);
         QCOMPARE(st->productions().count(), 1);
     }
+    m_app->activateWindow();        // the question took the activation with it
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
     answer(true);
     QTest::keyClick(m_app, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
     QCOMPARE(asked, ++n);

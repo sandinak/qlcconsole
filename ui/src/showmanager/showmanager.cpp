@@ -668,9 +668,10 @@ void ShowManager::initActions()
     /* The add actions' keys on the page too (bench 060b R2.1: they lived
        only in menus, so ⌘D did nothing while no menu was open). Only with
        the focus on the page, so the Show Tree's and the Studio's ⌘D stay
-       theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
-                        m_duplicateAction, m_selectAllAction })
+       theirs; event() claims them before the window's own. Add a track is
+       the app's ⌘N. */
+    for (QAction *a : { m_addSequenceAction, m_addAudioAction, m_addVideoAction, m_duplicateAction,
+                        m_selectAllAction })
     {
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         addAction(a);
