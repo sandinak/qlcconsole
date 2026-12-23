@@ -1866,7 +1866,7 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   On the Simple Desk the jet's channels are locked, with a padlock.
+   On the Simple Desk the jet's channels are locked and say **SAFE**, **ARMED** or **OUT NOW**.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.

@@ -4,21 +4,34 @@
 the picture and the review.** In 0.7 hazard channels stay locked on the Simple
 Desk, armed or not, and can only be turned off.
 
-![The Simple Desk at its real fader width](images/simple-desk-fire.png)
+![U03 of the owner's show, drawn by the app, with the FIRE buttons added](images/simple-desk-fire.png)
 
-## Layout
+## Layout (the owner's, 2026-12-23)
 
-- Simple Desk faders are narrow (43 px a channel), so nothing with words fits
-  on one. Wide faders with the words on them are for the Virtual Console.
-- **FIRE is in one line above the faders**, one button per unit with its words
-  beside it, shown only while something is armed, held or firing: "SL-LASER:
-  ARMED [FIRE] as cue 2", "CO₂ jet: HAZARD HOLD IS DOWN [FIRE] as cue 5",
-  "Hazer FIRING: let go to stop [ON]". Not on the faders: whole fixtures often
-  don't fit on the screen (owner, 2026-12-23), and FIRE must stay in reach.
-- The faders only change colour; a locked channel keeps its padlock.
-- Yellow = armed, or the hold is down; still off. Grey with a padlock =
-  locked. **Dark red with ON** = firing: a channel held by hand is already
-  bright red, so the two must not look alike.
+- Planned around a full universe in the fixture view, not one short unit:
+  a fader is 43 to 45 px wide and most of the row is off the screen.
+- **Built (PR 132):** the state beside the fixture's name and up each of its
+  faders: SAFE and KEPT OFF (green with hashes), ARMED and HOLD DOWN (yellow),
+  OUT NOW (dark red; a channel held by hand is a bright red).
+- **FIRE, not built:** a button with a flame above the X on every channel of
+  the unit, grey unless it is armed or its hold is down. Any of them fires the
+  whole unit, so one is in reach however far the row is scrolled.
+
+## Master lockout (not built)
+
+The owner: "we probably also need a master lockout at the board". Proposed:
+
+- **Lock Out Hazards** on the Run tab's Hazards box, and a key for it beside
+  Hazard hold, arm and kill in Control Surfaces ▸ Hazards.
+- On: every hazard off at once, as Hazard kill, and nothing arms, holds or
+  fires, from a cue, a phone, a board or FIRE, until it is turned off here.
+  Hazard kill alone can be armed again straight away.
+- It is kept on this computer, so a restart does not open it. Turning it off
+  leaves every hazard disarmed.
+- The footer says **Hazards: LOCKED OUT**; the faders say LOCKED OUT in the
+  same green with hashes.
+- The keeper has the gate already: `OutputRuleKeeper::setRehearsing()` parks
+  every hazard this way during a Rehearse run.
 
 ## How it works
 

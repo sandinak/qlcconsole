@@ -135,12 +135,32 @@ public:
     void showResetButton(bool show);
     bool hasResetButton();
 
+    /** Where a hazard stands, for its channels on the Simple Desk */
+    enum HazardMark
+    {
+        NoHazard,
+        HazardSafe,         //!< nothing arms or holds it: green, hatched
+        HazardKeptOff,      //!< turned off here and kept off: the same
+        HazardArmed,        //!< armed, still off: yellow
+        HazardHoldDown,     //!< its Hazard hold is down, still off: yellow
+        HazardOut           //!< firing now: dark red
+    };
+    /** "SAFE", "KEPT OFF", "ARMED", "HOLD DOWN", "OUT NOW" */
+    static QString hazardWord(HazardMark mark);
+    /** The style sheet of a hazard's channel */
+    static QString hazardStyle(HazardMark mark);
+
     /** A channel this console doesn't raise (a hazard's, on the Simple
-     *  Desk): greyed, its fader and its box shut, a padlock over its number
-     *  and @p reason on mouse-over; the button under it turns the unit off
-     *  (offRequest()). Empty: a channel as any other. */
-    void setLocked(const QString &reason);
+     *  Desk): its fader and its box shut, @p mark's word up the fader and
+     *  its colour behind, @p reason on mouse-over; the button under the
+     *  number turns the unit off (offRequest()). Empty: as any other. */
+    void setLocked(const QString &reason, HazardMark mark = HazardSafe);
     bool isLocked() const { return !m_lockReason.isEmpty(); }
+    HazardMark hazardMark() const { return isLocked() ? m_hazardMark : NoHazard; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private slots:
     void slotResetButtonClicked();
@@ -162,7 +182,8 @@ private:
     bool m_showResetButton;
     QString m_lockReason;
     QString m_openToolTip;          //!< the tooltip under a lock's
-    QLabel *m_lockMark = nullptr;   //!< the padlock
+    HazardMark m_hazardMark = HazardSafe;
+    QWidget *m_lockMark = nullptr;  //!< the word up the fader
     QToolButton *m_offButton = nullptr;
 
     /*************************************************************************

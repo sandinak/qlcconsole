@@ -26,6 +26,7 @@
 #include "consolechannel.h"
 #include "scene.h"
 
+class QLabel;
 class MasterTimer;
 class QHBoxLayout;
 class OutputMap;
@@ -70,6 +71,7 @@ signals:
 
 protected:
     void showEvent(QShowEvent* ev) override;
+    void resizeEvent(QResizeEvent *ev) override;
     void mouseDoubleClickEvent(QMouseEvent *ev) override;
 
 private:
@@ -129,8 +131,10 @@ public:
 
     /** Set the stylesheet of the ConsoleChannel at the given index */
     void setChannelStylesheet(quint32 ch, QString ss);
-    /** Lock every channel (ConsoleChannel::setLocked()), or none (empty) */
-    void setChannelsLocked(const QString &reason);
+    /** Lock every channel (ConsoleChannel::setLocked()), or none (empty);
+     *  the hazard's state is said beside the fixture's name too */
+    void setChannelsLocked(const QString &reason,
+                           ConsoleChannel::HazardMark mark = ConsoleChannel::HazardSafe);
 
     /** Reset all the channels stylesheet to the original value */
     void resetChannelsStylesheet();
@@ -146,7 +150,12 @@ private:
     /** Get a console channel instance for the given relative channel */
     ConsoleChannel *channel(quint32 ch) const;
 
+    /** The hazard's words beside the name: the long ones when they fit */
+    void placeHazardNote();
+
 private:
+    QLabel *m_hazardNote = nullptr;
+    ConsoleChannel::HazardMark m_hazardMark = ConsoleChannel::NoHazard;
     QList<ConsoleChannel*> m_channels;
     QString m_styleSheet;
 };

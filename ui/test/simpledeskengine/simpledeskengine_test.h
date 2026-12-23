@@ -48,6 +48,7 @@ private slots:
     /** Its channels: greyed, padlock, the reason, Off; both views */
     void aHazardsChannelsAreLocked();
     /** A curtain: moved by hand over a stop's hold; let go of, it stays */
+    void itOpensByFixtureWithAScrollBar();
     void aCurtainStaysWhereTheDeskLeftIt();
     /** STOP ALL is over the desk: all of it let go of, its playbacks
      *  stopped; a head and a curtain stay where they are */

@@ -86,12 +86,27 @@ are not saved in the show and end when another show opens.
 lift** goes back to the cue that is running; with nothing playing it, it stays
 where you left it, so letting go never drops or closes it by surprise.
 
-**Hazards are locked.** A flame, CO₂, confetti, haze or class 3R and up laser
-channel is grey with a padlock, armed or not, and its fader does nothing.
+**Hazards are locked.** The channels of a flame, CO₂, confetti, haze or class
+3R and up laser do nothing on the Simple Desk, armed or not. Each says where it
+stands, up its fader and beside the fixture's name:
+
+| Word | Looks | Means |
+|---|---|---|
+| **SAFE** | Green with hashes | Nothing arms or holds it |
+| **KEPT OFF** | Green with hashes | You turned it off here; it stays off until you let go |
+| **ARMED** | Yellow | Armed, still off: its cue can fire it |
+| **HOLD DOWN** | Yellow | Its Hazard hold is down, still off: its cue can fire it |
+| **OUT NOW** | Dark red | It is firing |
+
 Hold the mouse over it for the reason and what does fire it. No level is ever
 kept for one, so arming, holding, changing mode or opening the show cannot
-fire it. **Off** under the padlock turns one off at once, even while its cue
+fire it. **Off** under the fader turns one off at once, even while its cue
 runs, and it stays off after you let go until a GO fires it again.
+
+**Two views.** The Simple Desk opens in the fixture view: every fixture of the
+universe side by side, whole, with a scroll bar under them when they don't all
+fit. The button at the top left switches to pages of channels by address, as
+many as the window is wide, and back; your choice is kept on this computer.
 
 ## The footer, chip by chip
 

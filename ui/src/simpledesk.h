@@ -27,13 +27,14 @@
 #include <QList>
 #include <QHash>
 
+#include "consolechannel.h"
+
 class GrandMasterSlider;
 class SimpleDeskEngine;
 class QXmlStreamReader;
 class QXmlStreamWriter;
 class SpeedDialWidget;
 class PlaybackSlider;
-class ConsoleChannel;
 class FixtureConsole;
 class QToolButton;
 class SimpleDesk;
@@ -100,6 +101,8 @@ private:
     QSplitter *m_splitter;
     Doc *m_doc;
     bool m_docChanged;
+    /** The fixture view is to be built again when next shown */
+    bool m_fixtureViewStale = true;
 
     /*********************************************************************
      * Universe controls
@@ -131,8 +134,16 @@ private:
     void initUniversePager();
     void resetUniverseSliders();
     void initSliderView(bool fullMode);
+    /** The page view: as many faders as @p width takes, unless
+     *  simpledesk/channelsperpage sets it */
+    void fitChannelsPerPage(int width);
     /** The background of channel @p address when the desk isn't holding it */
     QString restStyle(uint address) const;
+    /** Its style now: a hazard's state, red while the desk holds it, else
+     *  restStyle() */
+    QString channelStyle(uint address) const;
+    /** Where the hazard on @p address stands (NoHazard for none) */
+    ConsoleChannel::HazardMark hazardMark(uint address) const;
     /** Lock @p cc if its channel is a hazard's (else open it) */
     void lockIfHazard(ConsoleChannel *cc, uint address);
     /** Set a channel moved by hand; false, and why said, for a hazard's */

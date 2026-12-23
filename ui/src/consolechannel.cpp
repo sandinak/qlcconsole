@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QPainter>
 #include <QContextMenuEvent>
 #include <QIntValidator>
 #include <QWidgetAction>
@@ -372,12 +373,86 @@ bool ConsoleChannel::hasResetButton()
     return m_resetButton != NULL ? true : false;
 }
 
-void ConsoleChannel::setLocked(const QString &reason)
+namespace
 {
-    if (reason == m_lockReason)
+/* A hazard's word, read bottom to top over its fader. Clicks go through. */
+class FaderWord final : public QWidget
+{
+public:
+    explicit FaderWord(QWidget *parent) : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("channelLock"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+    void setMark(ConsoleChannel::HazardMark mark)
+    {
+        m_mark = mark;
+        setAccessibleName(ConsoleChannel::hazardWord(mark));
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const QString word = ConsoleChannel::hazardWord(m_mark);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QFont f = font();
+        f.setBold(true);
+        f.setPixelSize(16);
+        // The room over the handle at 0, or all of a short fader.
+        const int room = height() - (height() > 90 ? 26 : 4);
+        while (f.pixelSize() > 8 && QFontMetrics(f).horizontalAdvance(word) + 14 > room)
+            f.setPixelSize(f.pixelSize() - 1);
+        const QFontMetrics fm(f);
+        const QSizeF pill(qMin(room, fm.horizontalAdvance(word) + 14), fm.height() + 2);
+        const bool dark = m_mark == ConsoleChannel::HazardOut;
+        p.translate(width() / 2.0, room / 2.0 + 2);
+        p.rotate(-90);
+        const QRectF r(-pill.width() / 2, -pill.height() / 2, pill.width(), pill.height());
+        p.setPen(QPen(dark ? QColor(Qt::white) : QColor(0x1c, 0x1c, 0x1c), 1));
+        p.setBrush(dark ? QColor(0x5c, 0, 0) : QColor(Qt::white));
+        p.drawRoundedRect(r, 3, 3);
+        p.setFont(f);
+        p.drawText(r, Qt::AlignCenter, word);
+    }
+
+private:
+    ConsoleChannel::HazardMark m_mark = ConsoleChannel::HazardSafe;
+};
+}
+
+QString ConsoleChannel::hazardWord(HazardMark mark)
+{
+    switch (mark)
+    {
+    case HazardSafe: return tr("SAFE");
+    case HazardKeptOff: return tr("KEPT OFF");
+    case HazardArmed: return tr("ARMED");
+    case HazardHoldDown: return tr("HOLD DOWN");
+    case HazardOut: return tr("OUT NOW");
+    case NoHazard: break;
+    }
+    return QString();
+}
+
+QString ConsoleChannel::hazardStyle(HazardMark mark)
+{
+    const bool armed = mark == HazardArmed || mark == HazardHoldDown;
+    const QString back = mark == HazardOut ? QStringLiteral("#a30f0f")
+                         : armed ? QStringLiteral("#ffc93c") : QStringLiteral("#8fc49a");
+    return QStringLiteral("QGroupBox { background-color: %1; border: 1px solid #5c5c5c; border-radius: 4px; } "
+                          "QLabel { color: %2; }")
+        .arg(back, mark == HazardOut ? QStringLiteral("white") : QStringLiteral("#1c1c1c"));
+}
+
+void ConsoleChannel::setLocked(const QString &reason, HazardMark mark)
+{
+    if (reason == m_lockReason && (reason.isEmpty() || mark == m_hazardMark))
         return;
     const bool was = isLocked();
     m_lockReason = reason;
+    m_hazardMark = mark;
     const bool lock = isLocked();
     if (lock && !was)
         m_openToolTip = toolTip();
@@ -389,12 +464,10 @@ void ConsoleChannel::setLocked(const QString &reason)
         m_presetButton->setEnabled(!lock);
     if (lock && m_lockMark == nullptr)
     {
-        m_lockMark = new QLabel(this);
-        m_lockMark->setObjectName(QStringLiteral("channelLock"));
-        m_lockMark->setAlignment(Qt::AlignCenter);
-        m_lockMark->setPixmap(QIcon(QStringLiteral(":/lock.png")).pixmap(16, 16));
+        m_lockMark = new FaderWord(this);
+        m_lockMark->setGeometry(m_slider->geometry());
+        m_slider->installEventFilter(this);
         QVBoxLayout *box = qobject_cast<QVBoxLayout *>(layout());
-        box->insertWidget(box->indexOf(m_label), m_lockMark);
         m_offButton = new QToolButton(this);
         m_offButton->setObjectName(QStringLiteral("channelOff"));
         m_offButton->setStyle(AppUtil::saneStyle());
@@ -405,12 +478,37 @@ void ConsoleChannel::setLocked(const QString &reason)
     }
     if (m_lockMark != nullptr)
     {
+        static_cast<FaderWord *>(m_lockMark)->setMark(mark);
         m_lockMark->setVisible(lock);
-        m_lockMark->setToolTip(reason);
+        m_lockMark->raise();
         m_offButton->setVisible(lock);
         m_offButton->setToolTip(tr("Turn this hazard off, all of it, and keep it off until a GO fires it "
                                    "again after you let go here"));
     }
+    update();
+}
+
+bool ConsoleChannel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_slider && m_lockMark != nullptr
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+        m_lockMark->setGeometry(m_slider->geometry());
+    return QGroupBox::eventFilter(watched, event);
+}
+
+void ConsoleChannel::paintEvent(QPaintEvent *event)
+{
+    QGroupBox::paintEvent(event);
+    // Safe is hatched as well as green: it reads without the colour, and
+    // apart from the pale green of every other fixture.
+    if (hazardMark() != HazardSafe && hazardMark() != HazardKeptOff)
+        return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setClipRect(rect().adjusted(2, 2, -2, -2));
+    p.setPen(QPen(QColor(0x2e, 0x7d, 0x46, 150), 4));
+    for (int y = -width(); y < height() + width(); y += 14)
+        p.drawLine(0, y + width(), width(), y);
 }
 
 void ConsoleChannel::slotResetButtonClicked()

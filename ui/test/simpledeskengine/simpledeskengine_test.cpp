@@ -40,6 +40,10 @@
 #include <QBuffer>
 #include <QSpinBox>
 #include <QSlider>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSettings>
+#include <QStyle>
 #include <QLabel>
 #include <QToolButton>
 #include <QDir>
@@ -339,6 +343,8 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     SimpleDesk desk(nullptr, m_doc);
     desk.resize(1200, 700);
     desk.show();
+    if (desk.m_viewModeButton->isChecked())
+        desk.m_viewModeButton->click();                 // by address first
     desk.slotUniversePageChanged(1);
     QCoreApplication::processEvents();                  // the new sliders shown
     ConsoleChannel *open = desk.m_universeSliders.at(0), *locked = desk.m_universeSliders.at(1);
@@ -346,7 +352,8 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     QVERIFY(open->findChild<QSpinBox *>()->isEnabled());
     QVERIFY(!locked->findChild<QSpinBox *>()->isEnabled());
     QVERIFY(!locked->findChild<QSlider *>()->isEnabled());
-    QVERIFY(locked->findChild<QLabel *>("channelLock")->isVisibleTo(&desk));
+    QVERIFY(locked->findChild<QWidget *>("channelLock")->isVisibleTo(&desk));
+    QCOMPARE(locked->hazardMark(), ConsoleChannel::HazardSafe);
     QVERIFY2(locked->toolTip().contains("CO2 jet is a hazard") && locked->toolTip().contains("Hazard hold"),
              qPrintable(locked->toolTip()));
     // A value that still finds its way in is refused, and nothing is kept.
@@ -373,10 +380,97 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     QVERIFY(console != nullptr && console->channel(0) != nullptr);
     QVERIFY(console->channel(0)->isLocked());
     QVERIFY(!desk.m_consoleList.value(light->id())->channel(0)->isLocked());
+    // Off here: kept off, said beside the name, and not in the red of a
+    // channel held up.
+    QLabel *note = console->findChild<QLabel *>("hazardNote");
+    QVERIFY(note != nullptr);
+    QTRY_VERIFY(note->isVisibleTo(&desk));
+    QCOMPARE(console->channel(0)->hazardMark(), ConsoleChannel::HazardKeptOff);
+    QVERIFY2(note->text().startsWith("KEPT OFF"), qPrintable(note->text()));
+    QVERIFY(note->geometry().right() <= console->width());
+    // Let go of: SAFE, then its Hold down, then SAFE again.
+    desk.releaseAll();
+    QTRY_COMPARE(console->channel(1)->hazardMark(), ConsoleChannel::HazardSafe);
+    QVERIFY2(note->text().startsWith("SAFE"), qPrintable(note->text()));
+    m_doc->outputRuleKeeper()->setHazardHold(true);
+    QTRY_COMPARE(console->channel(1)->hazardMark(), ConsoleChannel::HazardHoldDown);
+    QVERIFY2(note->text().startsWith("HOLD DOWN"), qPrintable(note->text()));
+    QVERIFY(console->channel(1)->isLocked());           // still not raised here
+    m_doc->outputRuleKeeper()->setHazardHold(false);
+    QTRY_COMPARE(console->channel(1)->hazardMark(), ConsoleChannel::HazardSafe);
     // Set back to a light by hand: open again.
     jet->setBehaviourSetting(Fixture::LightBehaviour);
     m_doc->outputRuleKeeper()->rebuild();
     QTRY_VERIFY(!desk.m_consoleList.value(jet->id())->channel(0)->isLocked());
+}
+
+/* Whole fixtures side by side is how the desk opens (owner, 2026-12-23),
+   with a scroll bar that stays on screen where they don't all fit; the
+   pages by address are one click away, and the choice is kept. */
+void SimpleDeskEngine_Test::itOpensByFixtureWithAScrollBar()
+{
+    QSettings().remove("simpledesk/fixtureview");
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(addPlain(m_doc, QString("Mover %1").arg(i + 1), quint32(i * 21), 21) != nullptr);
+    Fixture *fog = addPlain(m_doc, "Fog", 100, 1, Fixture::HazardRunningBehaviour);
+    QVERIFY(fog != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    {
+        SimpleDesk desk(nullptr, m_doc);
+        desk.resize(1200, 700);
+        desk.show();
+        QCoreApplication::processEvents();
+        QVERIFY(desk.m_viewModeButton->isChecked());
+        QCOMPARE(desk.m_consoleList.size(), 5);
+        QScrollBar *bar = desk.scrollArea->horizontalScrollBar();
+        QTRY_VERIFY(bar->isVisible() && bar->maximum() > 0);
+        QCOMPARE(bar->style()->styleHint(QStyle::SH_ScrollBar_Transient, nullptr, bar), 0);
+        QVERIFY(bar->height() >= 14);
+        // Another tab and back: the same faders, where they were scrolled
+        // to, at the levels now; a fixture added meanwhile is there.
+        bar->setValue(200);
+        ConsoleChannel *first = desk.m_consoleList.value(m_doc->fixtureForAddress(0))->channel(0);
+        desk.hide();
+        desk.m_engine->setValue(0, 77);
+        desk.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(desk.m_consoleList.value(m_doc->fixtureForAddress(0))->channel(0), first);
+        QCOMPARE(int(first->value()), 77);
+        QCOMPARE(desk.scrollArea->horizontalScrollBar()->value(), 200);
+        desk.releaseAll();
+        desk.hide();
+        QVERIFY(addPlain(m_doc, "Late", 200) != nullptr);
+        desk.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(desk.m_consoleList.size(), 6);
+        // One narrow hazard: its word fits beside its name.
+        FixtureConsole *console = desk.m_consoleList.value(fog->id());
+        QLabel *note = console->findChild<QLabel *>("hazardNote");
+        QVERIFY(note != nullptr);
+        QVERIFY2(note->text().startsWith("SAFE") && note->geometry().right() <= console->width(),
+                 qPrintable(note->text()));
+        m_doc->outputRuleKeeper()->armHazards();
+        QTRY_COMPARE(console->channel(0)->hazardMark(), ConsoleChannel::HazardArmed);
+        QVERIFY2(note->text().startsWith("ARMED") && note->geometry().right() <= console->width(),
+                 qPrintable(note->text()));
+        m_doc->outputRuleKeeper()->disarmHazards(QStringLiteral("a test"));
+        // Everything in the universe reset: still by fixture, no stray page.
+        desk.slotUniverseResetClicked();
+        for (ConsoleChannel *cc : std::as_const(desk.m_universeSliders))
+            QVERIFY(cc == nullptr);
+        // By address: as many faders as the window takes.
+        desk.m_viewModeButton->click();
+        QVERIFY(desk.m_consoleList.isEmpty());
+        QCOMPARE(int(desk.m_channelsPerPage), int(desk.m_universeSliders.size()));
+        QVERIFY(desk.m_channelsPerPage > 20 && desk.m_channelsPerPage < 30);
+        for (ConsoleChannel *cc : std::as_const(desk.m_universeSliders))
+            QVERIFY(cc != nullptr);
+    }
+    SimpleDesk again(nullptr, m_doc);
+    QVERIFY(!again.m_viewModeButton->isChecked());
+    QSettings().remove("simpledesk/fixtureview");
 }
 
 void SimpleDeskEngine_Test::aCurtainStaysWhereTheDeskLeftIt()
