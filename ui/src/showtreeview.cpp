@@ -14457,9 +14457,19 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
 
     // ---- The Library's own: pinning, sets ----
     const bool pinned = isPinned(kind, id);
-    menu.add(ContextMenu::Place, pinned ? tr("Unpin") : tr("Pin"), [this, kind, id, pinned]() {
-        setPinned(kind, id, !pinned);
-    });
+    // Everything selected, as the rest of the menu acts on.
+    QList<QPair<int, quint32> > pins;
+    for (QTreeWidgetItem *sel : m_library->selectedItems())
+    {
+        const QPair<int, quint32> pin(sel->data(0, KindRole).toInt(), sel->data(0, IdRole).toUInt());
+        if ((pin.first == LibGroup || pin.first == LibFixture || pin.first == LibPalette || pin.first == LibFunction
+             || pin.first == LibSet || pin.first == LibStage) && !pins.contains(pin))
+            pins << pin;
+    }
+    menu.add(ContextMenu::Place, pinned ? tr("Unpin") : tr("Pin"), [this, pins, pinned]() {
+        for (const QPair<int, quint32> &pin : pins)
+            setPinned(pin.first, pin.second, !pinned);
+    }, QStringLiteral("stPin"));
     if (kind == LibSet)
     {
         menu.add(ContextMenu::Kind, tr("Turn into a Fixture Group"), [this, id]() { convertSet(id); },
@@ -14531,10 +14541,6 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     }
     if (kind == LibFunction)
     {
-        const Function *f = m_doc->function(id);
-        if (f != nullptr && f->type() == Function::SceneType)
-            menu.add(ContextMenu::Place, tr("Adopt as a Hit"), [this, id]() { adoptAsLook(id); },
-                     QStringLiteral("stAdoptAsLook"));
         // Then the function's own menu, as in Build (ContextMenus::function).
         // On every function selected, as palettes and groups above: the
         // clicked one first (its name heads single-item labels).
@@ -14542,6 +14548,17 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         for (QTreeWidgetItem *sel : m_library->selectedItems())
             if (sel->data(0, KindRole).toInt() == LibFunction && !fids.contains(sel->data(0, IdRole).toUInt()))
                 fids << sel->data(0, IdRole).toUInt();
+        QList<quint32> scenes;
+        for (quint32 fid : std::as_const(fids))
+            if (const Function *f = m_doc->function(fid); f != nullptr && f->type() == Function::SceneType)
+                scenes << fid;
+        if (!scenes.isEmpty() && scenes.count() == fids.count())
+            menu.add(ContextMenu::Place, scenes.count() > 1 ? tr("Adopt %1 as Hits").arg(scenes.count())
+                                                            : tr("Adopt as a Hit"), [this, scenes]() {
+                for (quint32 fid : scenes)
+                    if (adoptAsLook(fid) == invalidId())
+                        break;                          // its hint says why
+            }, QStringLiteral("stAdoptAsLook"));
         ContextMenus::FunctionPlace place;
         place.parent = this;
         place.changed = [this]() { reloadLibrary(); };

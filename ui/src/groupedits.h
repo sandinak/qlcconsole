@@ -45,6 +45,8 @@ public:
     /** The line that says something and offers Undo: the app's notice line. */
     using Notice = std::function<void(const QString &text, const std::function<void()> &undo)>;
     static void setNotice(const Notice &notice);
+    /** Say @p text there, @p undo taking it back. */
+    static void tell(const QString &text, const std::function<void()> &undo);
 
     /** "This changes the lights in 3 cues: Act 1 · 2, …"; empty when no cue
      *  uses any of @a groupIds. */

@@ -72,6 +72,7 @@
 #include "showtreecontroller.h"
 #include "cuelistclip.h"
 #include "cuelistitem.h"
+#include "contextmenus.h"
 #include "paletteops.h"
 #include "showtreeview.h"
 #include "audioeditor.h"
@@ -2476,22 +2477,31 @@ void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
         const bool fits = editable && m_show != NULL && f->id() != m_show->id()
                           && f->contains(m_show->id()) == false;
         const bool trackFree = m_currentTrack == NULL || m_currentTrack->isLocked() == false;
-        QAction *here = mk(m_currentTrack != NULL
-                               ? tr("Add to Timeline at Playhead (%1)").arg(m_currentTrack->name())
-                               : tr("Add to Timeline at Playhead"),
-                           "addAtPlayhead");
+        // The timeline's own on top, then the function's menu, as everywhere.
+        ContextMenu cm(menu);
+        QAction *here = cm.add(ContextMenu::Place,
+                               m_currentTrack != NULL
+                                   ? tr("Add to Timeline at Playhead (%1)").arg(m_currentTrack->name())
+                                   : tr("Add to Timeline at Playhead"),
+                               std::function<void()>(), QStringLiteral("addAtPlayhead"));
         here->setEnabled(fits && trackFree);
         connect(here, &QAction::triggered, this, [this, fid]() {
             slotFunctionDropped(fid, m_showview->getTimeFromCursor(), m_currentTrack);
         });
-        QAction *fresh = mk(tr("Add on a New Track"), "addOnNewTrack");
+        QAction *fresh = cm.add(ContextMenu::Place, tr("Add on a New Track"), std::function<void()>(),
+                                QStringLiteral("addOnNewTrack"));
         fresh->setEnabled(fits);
         connect(fresh, &QAction::triggered, this, [this, fid]() {
             slotFunctionDropped(fid, m_showview->getTimeFromCursor(), NULL);
         });
-        menu->addSeparator();
-        QAction *open = mk(tr("Open in Editor"), "openInEditor");
-        connect(open, &QAction::triggered, this, [this, fid]() { openFunctionEditor(fid); });
+        ContextMenus::FunctionPlace place;
+        place.parent = this;
+        // What the Show Tree made is changed there; a locked show, nowhere.
+        place.editable = m_doc->isShowLocked() == false
+                         && (m_doc->showTree() == NULL || m_doc->showTree()->isGenerated(fid) == false);
+        place.open = [this](quint32 id) { openFunctionEditor(id); };
+        ContextMenus::function(cm, m_doc, { fid }, place);
+        cm.finish();
         return;
     }
 
