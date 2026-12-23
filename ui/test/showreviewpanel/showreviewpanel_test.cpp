@@ -921,8 +921,21 @@ void ShowReviewPanel_Test::alikeRowsShareAHeadingByCue()
     QVERIFY(st->setNumbering(pid, ShowTree::Numbering::ShowPartIteration));
     const quint32 list = st->addCueList(pid, "Main");
     const quint32 first = st->addCueNumbered(list, "1.0.1", "Opening");
+    FixtureGroup *wash = new FixtureGroup(m_doc);
+    wash->setName("Wash");
+    QVERIFY(m_doc->addFixtureGroup(wash));
+    QVERIFY(wash->assignFixture(dimmer(m_doc, "Wash 1", 40)->id()));
     for (int song = 2; song <= 5; ++song)
-        st->addCueNumbered(list, QString("%1.0.1").arg(song), QString("Song %1").arg(song));
+    {
+        // Each song written: its own wash, the specials never touched.
+        const quint32 top = st->addCueNumbered(list, QString("%1.0.1").arg(song), QString("Song %1").arg(song));
+        ShowTree::Target t;
+        t.groups = { wash->id() };
+        ShowTree::Look look;
+        look.key = ShowTree::KeyDimmer;
+        look.value = QString::number(100 + song);
+        QVERIFY(st->setLayerLook(top, st->addLayer(top, t), look));
+    }
     for (const char *name : { "Special SL", "Special SR" })
     {
         FixtureGroup *g = new FixtureGroup(m_doc);

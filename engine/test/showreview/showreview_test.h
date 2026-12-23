@@ -93,6 +93,7 @@ private slots:
     void cue01();
     void cue02();
     void songsFlowOrStartClean();
+    void aSongNotWrittenYetIsNoCarryOver();
     void anOldAcceptancePerAttributeStillCounts();
     void cue04();
     void cue05();

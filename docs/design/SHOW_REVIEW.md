@@ -464,7 +464,8 @@ across 2 songs."* [cue 12, layer]
 attribute), and it depends on the show's **Songs** choice (`<ShowReview
 Songs="flow|clean">`, absent: worked out). *Each starts clean*: anything
 carried over a song's top. *Flow*: only a dimmer that isn't at 0 or an effect
-that played right through a whole song no cue touched it in. Worked out: 3
+that played right through a whole song no cue touched it in; a song of empty cues isn't written yet and counts
+neither here nor in the guess. Worked out: 3
 song tops or more, fewer than half of them clean, is flow.
 
 **CUE-02 No block at the top of a song.** · W · cheap · v1 ✓

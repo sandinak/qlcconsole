@@ -160,7 +160,8 @@ public:
     /** What the show itself says of its songs. */
     struct SongGuess
     {
-        int tops = 0;       //!< songs after the first of their list
+        bool any = false;   //!< a list has more than one song
+        int tops = 0;       //!< songs after the first of their list, with something in them
         int clean = 0;      //!< of them, the ones nothing is carried into
         bool flow = false;  //!< the answer in use (the setting's, or the show's own)
         /** Fewer songs than this say nothing: each starts clean. */

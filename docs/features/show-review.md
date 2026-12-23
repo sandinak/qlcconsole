@@ -151,8 +151,8 @@ three answers:
 
 | Songs | What is listed |
 |---|---|
-| **Work it out from the show** (as it comes) | Show Review counts how many songs start with nothing carried over, and shows the count and the answer it came to. Three songs or more that carry something over most of the time **flow**; anything else **starts clean**. |
-| **Flow into each other** | Looks carrying into the next song are fine. **CUE-01** lists only light or an effect that played right through a whole song without any cue touching it: what looks forgotten. **CUE-02** is quiet. |
+| **Work it out from the show** (as it comes) | Show Review counts how many songs start with nothing carried over, and shows the count and the answer it came to. Three songs or more (songs with nothing in their cues yet aren't counted) that carry something over most of the time **flow**; anything else **starts clean**. |
+| **Flow into each other** | Looks carrying into the next song are fine. **CUE-01** lists only light or an effect that played right through a whole song without any cue touching it: what looks forgotten. A song whose cues are all empty isn't written yet and doesn't count, so the line comes only once it is. **CUE-02** is quiet. |
 | **Each starts clean** | **CUE-01** lists every look carried into a later song, **CUE-02** every song whose first cue lets something in. |
 
 The answer is saved with the show. Songs are the song sections of the

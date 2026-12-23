@@ -403,6 +403,23 @@ static int layersCarriedIn(const ResolvedCue &rc, const QHash<quint32, int> &sec
    the programmer did at the tops: a show whose songs mostly start with
    nothing carried in is one of clean starts, and the odd one out is worth a
    line; one that carries looks over most tops means to. */
+/** A cue with nothing in it: it changes nothing (CUE-04). */
+static bool isEmptyCue(const Cue &cue)
+{
+    return cue.layers.isEmpty() && cue.looks.isEmpty() && cue.includes.isEmpty()
+           && cue.reusable == invalidId() && !cue.focusCall;
+}
+
+/** Whether song @p s has anything in it yet: a song of empty cues is still to
+ *  be written, and says nothing of how the songs run or of what was left on. */
+static bool isWritten(const CueList &list, const QHash<quint32, int> &sectionOfCue, int s)
+{
+    for (const Cue &cue : list.cues)
+        if (!cue.skip && sectionOfCue.value(cue.id, -1) == s && !isEmptyCue(cue))
+            return true;
+    return false;
+}
+
 const ShowReview::SongGuess &ReviewContext::songs()
 {
     if (m_songsBuilt)
@@ -422,6 +439,9 @@ const ShowReview::SongGuess &ReviewContext::songs()
         {
             const int top = topOf(list, sections, s);
             if (top < 0)
+                continue;
+            m_songs.any = true;
+            if (!isWritten(list, sectionOfCue, s))
                 continue;
             ++m_songs.tops;
             if (layersCarriedIn(res.at(top), sectionOfCue, s) == 0)
@@ -462,7 +482,9 @@ static bool isSeen(Doc *doc, const QString &key, const Look &look)
 /* CUE-01: what one layer of one cue still has on in a later song, one line a
    layer (it was one an attribute). Where each song starts clean: anything
    carried over a top. Where songs flow: only what looks forgotten -- light or
-   an effect that played right through a whole song no cue touched it in. */
+   an effect that played right through a whole song no cue touched it in. A
+   song still to be written doesn't count: nothing was forgotten there yet (his
+   show, 2026-12-23: "haven't written the between parts yet"). */
 static void cue01(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const bool flow = ctx.songs().flow;
@@ -479,6 +501,9 @@ static void cue01(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (res.count() != list.cues.count())
             continue;
         const QHash<quint32, int> sectionOfCue = sectionsByCue(list, sections);
+        QList<bool> written;
+        for (int s = 0; s < sections.count(); ++s)
+            written << isWritten(list, sectionOfCue, s);
         // By the cue it is from (in list order), then the layer: attribute -> the last cue it is on in.
         struct Carried { const ResolvedLayer *layer = nullptr; QMap<QString, int> lastOf; bool seen = false; };
         QMap<QPair<int, QString>, Carried> carried;
@@ -493,8 +518,9 @@ static void cue01(ReviewContext &ctx, QList<ReviewFinding> &out)
                     const ResolvedValue &v = it.value();
                     if (!carriedIn(v, sectionOfCue, here))
                         continue;
-                    // A whole song between the two: it played through it.
-                    if (flow && here - sectionOfCue.value(v.fromCue) < 2)
+                    // A whole written song between the two: it played through it.
+                    const int from = sectionOfCue.value(v.fromCue);
+                    if (flow && !written.mid(from + 1, here - from - 1).contains(true))
                         continue;
                     Carried &c = carried[qMakePair(list.indexOf(v.fromCue), layer.target.signature())];
                     c.layer = &layer;
@@ -784,8 +810,7 @@ static void cue04(ReviewContext &ctx, QList<ReviewFinding> &out)
         for (int i = 0; i < list.cues.count(); ++i)
         {
             const Cue &cue = list.cues.at(i);
-            if (!cue.layers.isEmpty() || !cue.looks.isEmpty() || !cue.includes.isEmpty()
-                || cue.reusable != invalidId() || cue.focusCall)
+            if (!isEmptyCue(cue))
                 continue;
             const bool block = effectiveMode(list, cue) == CueMode::Block;
             // A cue called a blackout says what it is.

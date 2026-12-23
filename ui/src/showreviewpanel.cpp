@@ -717,12 +717,12 @@ void ShowReviewPanel::rebuild()
     m_tree->blockSignals(false);
 
     const ShowReview::SongGuess &guess = r.songs;
-    m_songsRow->setVisible(r.ran && guess.tops > 0);
+    m_songsRow->setVisible(r.ran && guess.any);
     m_songs->setItemText(0, m_doc->showReview()->songFlow() != ShowReview::WorkItOut ? tr("Work it out from the show")
                             : guess.flow ? tr("Flow into each other (worked out)") : tr("Each starts clean (worked out)"));
     m_songs->setCurrentIndex(m_songs->findData(int(m_doc->showReview()->songFlow())));
-    m_songsWhy->setText(guess.enough() ? tr("%1 of %2 songs start with nothing carried over.").arg(guess.clean).arg(guess.tops)
-                                       : tr("Too few songs to tell by."));
+    m_songsWhy->setText(guess.enough() ? tr("%1 of the %2 songs written start with nothing carried over.").arg(guess.clean).arg(guess.tops)
+                                       : tr("Too few songs written to tell by."));
 
     if (!r.ran)
         m_summary->setText(tr("Not checked yet."));

@@ -1674,6 +1674,37 @@ void ShowReview_Test::songsFlowOrStartClean()
     QVERIFY(!sr->lastResult().songs.flow);
 }
 
+/* "Haven't written the between parts yet" (his show, 2026-12-23): a look on
+   through songs of empty cues is not left on, until one of them is written. */
+void ShowReview_Test::aSongNotWrittenYetIsNoCarryOver()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowReview *sr = m_doc->showReview();
+    sr->setSongFlow(ShowReview::SongsFlow);
+    const quint32 pid = st->addProduction("Show");
+    QVERIFY(st->setNumbering(pid, Numbering::ShowPartIteration));
+    const quint32 lid = st->addCueList(pid, "Main");
+    QList<quint32> tops;
+    for (int song = 1; song <= 4; ++song)
+        tops << st->addCueNumbered(lid, QString("%1.0.1").arg(song), "Start");
+    auto light = [&](quint32 cue, FixtureGroup *g) {
+        Target t;
+        t.groups = { g->id() };
+        Look look;
+        look.key = KeyDimmer;
+        look.value = QStringLiteral("255");
+        return st->setLayerLook(cue, st->addLayer(cue, t), look);
+    };
+    QVERIFY(light(tops.at(0), group("Special", { par("Par 1", 0) })));
+    QVERIFY(quiet("CUE-01"));
+    QCOMPARE(sr->lastResult().songs.tops, 0);
+    QVERIFY(sr->lastResult().songs.any);
+    // Song 2 gets its own look and leaves the special alone: now it played through a song.
+    QVERIFY(light(tops.at(1), group("Wash", { par("Par 2", 10) })));
+    QCOMPARE(findings("CUE-01").count(), 1);
+    QVERIFY(findings("CUE-01").first().message.contains("Special"));
+}
+
 /* CUE-01 was one line an attribute until 2026-12-23: a show whose lines were
    all marked Not a Problem stays quiet, one answered in part asks again. */
 void ShowReview_Test::anOldAcceptancePerAttributeStillCounts()
