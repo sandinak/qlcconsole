@@ -35189,6 +35189,70 @@ void Monitor_Test::aBuiltAssemblySelectsAndMovesWhole()
     QCOMPARE(props->assemblyOf(gid), gid);
 }
 
+/* "every time I select F2-TW1 .. it selects all the leds": lights filed in a
+   fountain's group, picked by their rows in Plot Layers. */
+void Monitor_Test::aRowInAnAssemblyPicksOnlyItself()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    StudioSelRig rig;
+    QVERIFY(rig.build(doc));
+    const quint32 gid = addFountain(rig, doc);
+    QVERIFY(gid != 0 && props->group(gid).assembly);
+    MonitorGraphicsView *gv = rig.gv;
+    QList<quint32> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = plainFixture(doc, QString("F2-TW%1").arg(i + 1), quint32(200 + i * 4));
+        gv->ensureFixtureOnPlot(f->id());
+        props->setFixtureGroup(f->id(), gid);
+        props->setFixtureLayer(f->id(), props->group(gid).layerId);
+        lights << f->id();
+    }
+    const int parts = gv->itemsUnderGroup(gid).size();
+    QVERIFY(parts >= 6);
+    MonitorLayersPanel panel(doc, gv);
+    panel.resize(360, 900);
+    panel.show();
+    panel.reload();
+    QCoreApplication::processEvents();
+    auto click = [&](const QString &name, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTreeWidgetItem *row = layersRow(panel, name);
+        QVERIFY2(row != nullptr, qPrintable(name));
+        panel.m_tree->scrollToItem(row);
+        QTest::mouseClick(panel.m_tree->viewport(), Qt::LeftButton, mods,
+                          panel.m_tree->visualItemRect(row).center());
+        QTest::qWait(QApplication::doubleClickInterval() + 20);
+    };
+    auto item = [&](int i) -> QGraphicsItem * { return gv->m_fixtures.value(lights.at(i)); };
+
+    // Its row: that light, and it stays that light.
+    click("F2-TW1");
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    emit gv->scene()->selectionChanged();
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    QCOMPARE(panel.m_tree->selectedItems().size(), 1);
+    // By keyboard, which only changes the selection.
+    layersRow(panel, "F2-TW1")->setSelected(false);
+    layersRow(panel, "F2-TW2")->setSelected(true);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1) }));
+    // Two of them, and one with something outside the fountain.
+    click("F2-TW3", Qt::ControlModifier);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1), item(2) }));
+
+    // On the plot, a click on a wall still takes the whole fountain.
+    gv->scene()->clearSelection();
+    gv->leaveAssembly();
+    Scenery *inner = nullptr;
+    foreach (Scenery *sc, props->sceneries())
+        if (inner == nullptr || sc->height() > inner->height())
+            inner = sc;
+    QVERIFY(inner != nullptr);
+    gv->m_sceneryItems.value(inner->id())->setSelected(true);
+    QCOMPARE(rig.selected().size(), parts);
+}
+
 /* "selecting multiple things on the studio and right click lock doesn't do
    them all": a right-click inside the selection acts on all of it. */
 void Monitor_Test::aRightClickActsOnTheWholeSelection()

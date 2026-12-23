@@ -1135,6 +1135,7 @@ private slots:
     void shiftAddsAndALockHoldsInTheOneRule();
     void groupingOrLayeringOneMemberLeavesItsGroup();
     void aBuiltAssemblySelectsAndMovesWhole();
+    void aRowInAnAssemblyPicksOnlyItself();
     void aRightClickActsOnTheWholeSelection();
     void targetsDuplicateAndCopyPaste();
 
