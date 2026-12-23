@@ -395,7 +395,7 @@ void ShowDifferences_Test::aMissingModifierSurvivesChannelBehaviour()
 
     {
         ChannelsSelection sel(doc, nullptr, ChannelsSelection::ConfigurationMode);
-        sel.accept();
+        QVERIFY(QMetaObject::invokeMethod(&sel, "accept"));       // OK
     }
     QVERIFY(fx->channelModifier(0) != nullptr);
     QCOMPARE(fx->channelModifier(0)->name(), QString("LED-No Strobe"));
