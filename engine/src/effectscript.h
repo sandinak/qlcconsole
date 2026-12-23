@@ -102,6 +102,8 @@
 #include <QList>
 #include <QStringList>
 
+#include "spreadlayer.h"
+
 class EffectScript
 {
 public:
@@ -157,6 +159,12 @@ public:
      *  naming its own params the host spread stands in for (comma-separated;
      *  "" when it has none). */
     bool        takesHostSpread() const { return m_takesHostSpread; }
+    /** Which head of that spread it plays first, so the Look Editor can name
+     *  the way its wave runs: "last" (the default: it adds fixture.phase to
+     *  its time, so the largest is ahead), "first" (it takes it off) or
+     *  "none" (the phase is a place, not a moment). Declared as
+     *  `effect.spreadLeads = "first"`. */
+    SpreadLayer::Leads spreadLeads() const { return m_spreadLeads; }
 
     /** It spreads out from a point: each head gets "fromTarget", how far it
      *  stands (metres, on the floor) from the look's Aim target, centre
@@ -323,6 +331,7 @@ private:
     int         m_naturalDurationMs = 2000;
     QString     m_cycleParam;
     bool        m_takesHostSpread = false;
+    SpreadLayer::Leads m_spreadLeads = SpreadLayer::LargestPhase;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
     bool        m_wantsCueTime = false;

@@ -10,6 +10,7 @@
     effect.name         = "Sweep";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "cascade";
+    effect.spreadLeads = "first";   // the smallest phase is ahead: it is taken off the time
     effect.description  = "Synchronized pan or tilt scanner sweep with cascade";
     effect.author       = "QLC+";
     effect.fixtureTypes = ["moving"];

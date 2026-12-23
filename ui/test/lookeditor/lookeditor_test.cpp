@@ -72,6 +72,7 @@
 #include "monitorproperties.h"
 
 #include "speedmasters.h"
+#include "spreadlayer.h"
 #include "spreadpreview.h"
 #include "linespreadpreview.h"
 #include "linespread.h"
@@ -1323,8 +1324,17 @@ void LookEditor_Test::theHostSpreadStandsInForTheEffectsOwn()
     QTRY_COMPARE(ownRows(), 0);                     // rebuilt without them
     dir = ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection");
     QVERIFY(dir->isEnabled());
+    /* A new spread starts Forward, first head to last. The phaser plays the
+       largest phase first, so that is stored as the phases dealt backwards. */
+    QCOMPARE(dir->currentText(), QString("Forward"));
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::Reverse));
     dir->setCurrentIndex(2);                        // centre out
-    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), 2);
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::EndsIn));
+    // Named from the larger end, so stored the other way: the name stays.
+    dir->setCurrentIndex(0);
+    ed.m_effectDynWidget->findChild<QComboBox *>("spreadAxis")->setCurrentIndex(SpreadLayer::StageX);
+    QCOMPARE(dir->currentText(), QString("Forward"));
+    QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), int(SpreadLayer::Forward));
     QSpinBox *wings = ed.m_effectDynWidget->findChild<QSpinBox *>("spreadWings");
     wings->setValue(2);
     QCOMPARE(int(look->effectParamValues().value("__spreadWings")), 2);
@@ -1332,6 +1342,45 @@ void LookEditor_Test::theHostSpreadStandsInForTheEffectsOwn()
     amount = ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("spreadAmount");
     amount->setValue(0.0);
     QTRY_COMPARE(ownRows(), 2);                     // its own again
+}
+
+/* An older show's spread keeps playing as it was saved: opening it, or
+   changing its amount, never touches the stored direction. Only the name
+   beside it is the way it really runs. */
+void LookEditor_Test::anOldSpreadKeepsItsMotionAndShowsItsRealName()
+{
+    Doc doc(this);
+    const QDir scripts(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts");
+    doc.effectScriptRunner()->cache()->addDirectory(scripts);
+    struct Case { const char *script; int axis; int stored; const char *shows; };
+    const Case cases[] = {
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::Forward,   "Reverse" },
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::CentreOut, "Ends in" },
+        { "dimmer-phaser", SpreadLayer::Order,      SpreadLayer::EndsIn,    "Centre out" },
+        { "dimmer-phaser", SpreadLayer::StageX,     SpreadLayer::Forward,   "Forward" },
+        { "dimmer-phaser", SpreadLayer::FromTarget, SpreadLayer::Reverse,   "Forward" },   // the show the fault was found with
+        { "wave",          SpreadLayer::Order,      SpreadLayer::Forward,   "Forward" },
+        { "wave",          SpreadLayer::StageX,     SpreadLayer::Forward,   "Reverse" },
+        { "fan",           SpreadLayer::Order,      SpreadLayer::Reverse,   "Reverse" },
+    };
+    for (const Case &c : cases)
+    {
+        QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+        look->setScriptPath(QLatin1String(c.script));
+        look->setEffectParamValue(SpreadLayer::paramName("Amount"), 0.25);
+        look->setEffectParamValue(SpreadLayer::paramName("Axis"), c.axis);
+        look->setEffectParamValue(SpreadLayer::paramName("Direction"), c.stored);
+        QVERIFY(doc.addPalette(look));
+        LookEditor ed(&doc);
+        ed.setPalette(look->id());
+        QComboBox *dir = ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection");
+        QVERIFY2(dir != nullptr, c.script);
+        QCOMPARE(dir->currentText(), QString(c.shows));
+        QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), c.stored);
+        ed.m_effectDynWidget->findChild<QDoubleSpinBox *>("spreadAmount")->setValue(0.5);
+        QCOMPARE(look->effectParamValues().value("__spreadAmount"), 0.5);
+        QCOMPARE(int(look->effectParamValues().value("__spreadDirection")), c.stored);
+    }
 }
 
 /* wfaudit 2026-11-03: a Pan/Tilt look on a scene of pars used to edit
@@ -1418,12 +1467,13 @@ void LookEditor_Test::theSpreadIsPreviewed()
                 && ed.m_effectDynWidget->findChild<SpreadPreview *>()->isVisible());
     preview = ed.m_effectDynWidget->findChild<SpreadPreview *>();
     QCOMPARE(preview->dots().size(), 3);
-    QCOMPARE(preview->dots().at(0).phase, 0.0);
-    QVERIFY(qAbs(preview->dots().at(2).phase - 2.0 / 3) < 1e-9);
-
-    ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection")->setCurrentIndex(1);   // reverse
+    // Forward: the first head has the largest phase, so it plays first.
     QVERIFY(qAbs(preview->dots().at(0).phase - 2.0 / 3) < 1e-9);
     QCOMPARE(preview->dots().at(2).phase, 0.0);
+
+    ed.m_effectDynWidget->findChild<QComboBox *>("spreadDirection")->setCurrentIndex(1);   // reverse
+    QCOMPARE(preview->dots().at(0).phase, 0.0);
+    QVERIFY(qAbs(preview->dots().at(2).phase - 2.0 / 3) < 1e-9);
     preview->grab();                                     // it paints
 }
 

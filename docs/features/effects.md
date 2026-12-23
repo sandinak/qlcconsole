@@ -855,10 +855,19 @@ outline:
   **around the target** (from straight downstage of it, round towards
   stage right, a sweep). Heads at the same place share a phase (a column, a bar seen
   from the side). With no Aim look, the target axes use centre stage.
-- **Direction** — **forward**, **reverse**, **centre out**, **ends in**.
-- **Wings** — split the heads into mirrored parts, each running the
-  spread (2 wings: out from the middle seam both ways).
+- **Direction** — which way the wave runs. **Forward** goes the way the axis
+  is named: the first head to the last, stage left to right, front to back,
+  from the top down, out from the target. **Reverse** goes the other way,
+  **centre out** starts in the middle, **ends in** at both ends.
+- **Wings** — split the heads into mirrored parts, the first running the way
+  Direction says (2 wings: *forward* runs in from both ends to the middle
+  seam, *reverse* out from it).
 - **Blocks of** — neighbouring heads that share a phase.
+
+Up to 0.6.1 these names read backwards on many effects (a *centre out*
+Breathe ran from the ends to the middle). Shows made there keep moving
+exactly as they did; the row now shows the name for the way each one really
+runs, so an old *reverse* may read *forward*.
 
 With the spread on, the effect's own spread (and a phaser's reverse) is
 hidden — the Spread row stands in for them — and a **preview** under it

@@ -33,6 +33,24 @@ SpreadLayer::Settings SpreadLayer::fromParams(const QMap<QString, double> &param
     return s;
 }
 
+SpreadLayer::Direction SpreadLayer::turned(Direction d, Axis axis, int wings, Leads leads)
+{
+    if (leads == NoLead)
+        return d;
+    if (d == CentreOut || d == EndsIn)          // the ends have the larger phase in CentreOut
+        return leads == SmallestPhase ? d : d == CentreOut ? EndsIn : CentreOut;
+
+    /* Forward gives the larger phase to the larger key. The stage axes are
+       named from their larger end (+X is stage left, +Y the front, +Z up);
+       the others from their smaller. */
+    const bool fromLarge = axis == StageX || axis == StageY || axis == StageZ;
+    bool turn = (leads == LargestPhase) != fromLarge;
+    // Named from the large end, the first part is the last wing: mirrored when they're even.
+    if (fromLarge && wings > 1 && wings % 2 == 0)
+        turn = !turn;
+    return !turn ? d : d == Forward ? Reverse : Forward;
+}
+
 QVector<double> SpreadLayer::phases(const QVector<Point> &points, const Settings &s,
                                     const QVector3D *centre)
 {

@@ -40,6 +40,7 @@
     effect.name         = "Stage Shape";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "";
+    effect.spreadLeads = "none";   // the phase is a place, not a moment
     effect.description  = "Aim moving heads around the outline of a shape on stage";
     effect.notes        = "Position-only: centres on the scene's Target (Aim) "
                         + "look and aims each head at its own point on the shape's "

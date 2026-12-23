@@ -10,6 +10,7 @@
     effect.name        = "Fan";
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "invert";
+    effect.spreadLeads = "none";   // the phase is a place, not a moment
     effect.description = "Spread fixtures in a pan fan from joystick center";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["moving"];
