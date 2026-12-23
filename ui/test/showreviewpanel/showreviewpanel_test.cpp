@@ -303,6 +303,32 @@ void ShowReviewPanel_Test::howToFixShownUnderTheFinding()
     QCOMPARE(qobject_cast<QPushButton *>(panel.tree()->itemWidget(dup, 2))->text(), QStringLiteral("Go There"));
 }
 
+/* A row is as tall as its text, How to fix included, however narrow the panel
+   is (the tree cut the last lines off with an ellipsis). */
+void ShowReviewPanel_Test::rowsShowAllOfTheirText()
+{
+    ShowReviewPanel panel(m_doc);
+    panel.recheck();
+    panel.show();
+    for (int width : { 1000, 560 })
+    {
+        panel.resize(width, 520);
+        QApplication::processEvents();
+        const int column = panel.tree()->columnWidth(1);
+        for (const char *check : { "PAT-01", "FIX-14" })
+        {
+            QTreeWidgetItem *row = rowOf(panel.tree(), check);
+            QVERIFY(row != nullptr);
+            QVERIFY(row->text(1).contains("How to fix:"));
+            const int need = panel.tree()->fontMetrics().boundingRect(QRect(0, 0, column - 8, 10000),
+                                 Qt::TextWordWrap, row->text(1)).height();
+            const int has = panel.tree()->visualItemRect(row).height();
+            QVERIFY2(has >= need, qPrintable(QStringLiteral("%1 at %2 px: %3 of %4 px")
+                                                 .arg(check).arg(width).arg(has).arg(need)));
+        }
+    }
+}
+
 /* PAT-01: the later fixture moves to the first free fit; one undo step. */
 void ShowReviewPanel_Test::oneClickFixResolvesAndUndoes()
 {

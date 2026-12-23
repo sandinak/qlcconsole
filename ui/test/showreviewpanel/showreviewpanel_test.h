@@ -62,6 +62,7 @@ private slots:
     void warningMarksShareDetailAndAnswers();
     void threeStatesEverywhere();
     void howToFixShownUnderTheFinding();
+    void rowsShowAllOfTheirText();
     void oneClickFixResolvesAndUndoes();
     void oneClickWaitsForDesignInOperate();
     /** Hazard workflow H3 (board Q407 C): FIX-23 on a guessed hazard is a
