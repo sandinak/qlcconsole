@@ -2036,7 +2036,7 @@ void FixtureManager::initActions()
         "Add the selected fixtures and groups to an existing group (a group "
         "comes in as a block), or make a new group of them: click the "
         "dropdown arrow and pick \"New Fixture Group from Selection…\" at "
-        "the bottom of the list."));
+        "the top of the list."));
 
     m_unGroupAction = new QAction(QIcon(":/ungroup.png"),
                                 tr("Remove from Group"), this);
@@ -2124,21 +2124,20 @@ void FixtureManager::updateGroupMenu()
             a->deleteLater();
     }
 
-    // Put all known fixture groups to the menu. Creating a new one no longer
-    // lives here -- it's a right-click on the Fixture Groups root/a group
-    // folder instead (slotContextMenuRequested()) -- so every entry from
-    // here on is a real existing group with valid data().
+    /* First, a new group of what is picked -- fixtures and groups together,
+       each group a block -- the one entry with no data (slotGroupSelected()).
+       At the end it was below the screen in a show with many groups. */
+    QAction *made = m_groupMenu->addAction(ContextMenus::createGroupFromSelectionText());
+    made->setObjectName(QStringLiteral("groupMenuCreateFromSelection"));
+    if (m_doc->fixtureGroups().isEmpty() == false)
+        m_groupMenu->addSeparator();
+
+    // Then every fixture group, with valid data().
     foreach (FixtureGroup* grp, m_doc->fixtureGroups())
     {
         QAction* a = m_groupMenu->addAction(grp->name());
         a->setData((qulonglong) grp);
     }
-    /* A new group of what is picked -- fixtures and groups together, each
-       group a block -- the one entry with no data (slotGroupSelected()). */
-    if (m_doc->fixtureGroups().isEmpty() == false)
-        m_groupMenu->addSeparator();
-    QAction *made = m_groupMenu->addAction(ContextMenus::createGroupFromSelectionText());
-    made->setObjectName(QStringLiteral("groupMenuCreateFromSelection"));
 
     // Put the group menu to the group action
     m_groupAction->setMenu(m_groupMenu);
@@ -3223,8 +3222,8 @@ QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quin
 
 void FixtureManager::slotGroupSelected(QAction* action)
 {
-    // m_groupMenu (this action's origin): the existing groups, then
-    // New Fixture Group from Selection… (no data).
+    // m_groupMenu (this action's origin): New Fixture Group from Selection…
+    // (no data), then the existing groups.
     if (action->data().isValid() == false)
     {
         createGroupFromTreeSelection();

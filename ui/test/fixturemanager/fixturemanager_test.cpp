@@ -69,6 +69,8 @@
 #include "patchinventorydialog.h"
 #include "addfixture.h"
 #include "creategroupsdialog.h"
+#include "contextmenus.h"
+#include "rigmenus.h"
 #include "fixturegroupsource.h"
 #include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
@@ -1702,6 +1704,85 @@ void FixtureManager_Test::createGroupFromSelectionStartsInTheCurrentFolder()
     QCOMPARE(made.first()->path(), QString("Truss/Top"));
 }
 
+void FixtureManager_Test::theGroupSubmenuMakesANewGroup()
+{
+    QVERIFY(m_doc->inputOutputMap()->addUniverse());
+    const QList<quint32> four = addDimmers(m_doc, 4, 4, "Four");
+    QCOMPARE(four.size(), 4);
+    // The shared menu's words (GroupMenu), the same on every tab.
+    const QString create = GroupMenu::newFixtureGroupText();
+    const QString item = QStringLiteral("Group ▸ ") + create;
+    QVERIFY(m_doc->fixtureGroups().isEmpty());
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(900, 600);
+    mgr.show();
+    auto rows = [&mgr](const QList<quint32> &ids) {
+        QList<QTreeWidgetItem *> out;
+        for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it != nullptr; ++it)
+            if ((*it)->data(KColumnName, PROP_ID).isValid()
+                && !(*it)->data(KColumnName, PROP_HEAD).isValid()
+                && ids.contains((*it)->data(KColumnName, PROP_ID).toUInt())
+                && (*it)->parent() != nullptr
+                && (*it)->parent()->data(KColumnName, PROP_UNIVERSE).isValid())
+                out << *it;
+        return out;
+    };
+    // The first item of @p menu: Group ▸, or the groups' own submenu.
+    auto firstInGroup = [](const QStringList &texts, const QString &menu = QStringLiteral("Group")) {
+        for (const QString &t : texts)
+            if (t.startsWith(menu + QStringLiteral(" ▸ ")))
+                return t;
+        return QString();
+    };
+
+    // No groups in the show yet: one fixture, then several.
+    QCOMPARE(rows(four).size(), 4);
+    selectOnly(mgr.m_fixtures_tree, rows({ four[0] }));
+    QCOMPARE(firstInGroup(contextMenuTree(mgr)), item);
+    selectOnly(mgr.m_fixtures_tree, rows({ four[0], four[1] }));
+    QCOMPARE(firstInGroup(contextMenuTree(mgr)), item);
+
+    // Picked by keyboard in the open menu: both fixtures are in the new group.
+    whenModal<CreateGroupsDialog>([](CreateGroupsDialog *dlg) { dlg->accept(); });
+    QTimer::singleShot(0, &mgr, [&mgr]() {
+        QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (menu == nullptr)
+            return;
+        QMenu *sub = menu->findChild<QMenu *>(QStringLiteral("ctxGroup"));
+        QAction *a = sub != nullptr ? sub->actions().value(0) : nullptr;
+        if (a == nullptr)
+        {
+            menu->close();
+            return;
+        }
+        menu->setActiveAction(sub->menuAction());
+        sub->setActiveAction(a);
+        QTest::keyClick(sub, Qt::Key_Return);
+    });
+    mgr.slotContextMenuRequested(
+        mgr.m_fixtures_tree->visualItemRect(rows({ four[0] }).first()).center());
+    QCOMPARE(m_doc->fixtureGroups().size(), 1);
+    QList<quint32> in = m_doc->fixtureGroups().first()->fixtureList();
+    std::sort(in.begin(), in.end());
+    QCOMPARE(in, QList<quint32>({ four[0], four[1] }));
+
+    // With groups in the show it still comes first, above Add to Group.
+    FixtureGroup *a = m_doc->fixtureGroups().first();
+    FixtureGroup *b = addGroup(m_doc, "B", "", { four[2], four[3] });
+    mgr.updateView();
+    selectOnly(mgr.m_fixtures_tree, rows(four));
+    QStringList texts = contextMenuTree(mgr);
+    QCOMPARE(firstInGroup(texts), item);
+    QVERIFY2(texts.contains("Group ▸ Add to Fixture Group ▸ B"), qPrintable(texts.join(" | ")));
+
+    // Two groups: a new one of both. One group alone makes one too.
+    selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, a->id()), groupRow(mgr, b->id()) });
+    QCOMPARE(firstInGroup(contextMenuTree(mgr), "2 Groups"), QString("2 Groups ▸ ") + create);
+    selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, b->id()) });
+    QCOMPARE(firstInGroup(contextMenuTree(mgr), "Fixture Group “B”"), QString("Fixture Group “B” ▸ ") + create);
+}
+
 void FixtureManager_Test::groupToolsOnARealShow()
 {
     QString show = qEnvironmentVariable("FM_DH_SHOW");
@@ -2385,9 +2466,10 @@ void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
     mgr.updateGroupMenu();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(mgr.m_groupMenu != nullptr);
-    // The three groups, a separator and New Fixture Group from Selection…
+    // New Fixture Group from Selection…, a separator and the three groups
     const int perRefresh = 3 + 2;
     QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
+    QCOMPARE(mgr.m_groupMenu->actions().first()->text(), ContextMenus::createGroupFromSelectionText());
     // the menu's own menuAction() is a child too: count what a refresh adds
     const qsizetype once = mgr.m_groupMenu->findChildren<QAction *>(Qt::FindDirectChildrenOnly).size();
     for (int i = 0; i < 5; i++)

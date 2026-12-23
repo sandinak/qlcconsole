@@ -4244,19 +4244,32 @@ void ShowTreeController::learnLayerScenes(bool fresh) const
         return;
 
     for (const Production &prod : m_productions)
+    {
+        // As bake(): sub-cue lists first (linkEffectBases() is order-aware).
+        QList<const CueList *> order;
         for (const CueList &list : prod.lists)
+            if (list.isSubCues())
+                order << &list;
+        for (const CueList &list : prod.lists)
+            if (!list.isSubCues())
+                order << &list;
+        for (const CueList *lp : std::as_const(order))
         {
+            const CueList &list = *lp;
             const QList<ResolvedCue> resolved = this->resolved(list);
             for (int i = 0; i < list.cues.count() && i < resolved.count(); ++i)
             {
                 const Cue &cue = list.cues.at(i);
-                for (const ScenePlan &plan : planCue(list, resolved, i))
+                const QList<ScenePlan> plans = planCue(list, resolved, i);
+                QHash<int, quint32> sceneAt;
+                for (const ScenePlan &plan : plans)
                 {
                     const ResolvedLayer &rl = resolved.at(i).layers.at(plan.layer);
                     const QString sig = plan.signature() + (list.looks && cue.override ? overrideMark : QString());
                     const quint32 sid = bySignature.value(sig, Function::invalidId());
                     if (sid == Function::invalidId())
                         continue;
+                    sceneAt.insert(plan.layer, sid);
                     const QString lk = layerKey(cue.id, rl.target);
                     self->m_layerScenes.insert(lk, sid);
                     for (auto it = plan.spanMembers.constBegin(); it != plan.spanMembers.constEnd(); ++it)
@@ -4267,8 +4280,12 @@ void ShowTreeController::learnLayerScenes(bool fresh) const
                         self->m_spanMembers[lk].insert(it.key(), ts);
                     }
                 }
+                // Never saved, so a show just opened has none: without it a
+                // layer's effect scaled a child's lights from full.
+                self->linkEffectBases(plans, sceneAt);
             }
         }
+    }
 }
 
 QList<Target> ShowTreeController::spanMembers(quint32 cueId, const Target &target, const QString &key) const

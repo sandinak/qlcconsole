@@ -713,7 +713,7 @@ group in a sub-folder underneath it — gets its path updated to match.
   (Light Together)…** (one group: **Fixture Group “DS1” ▸**, several:
   **3 Groups ▸**), or the toolbar's
   **Add Fixture to Group** arrow ▸ **New Fixture Group from Selection…** at
-  the bottom — one group of the selection, a
+  the top — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
   before any is made (below). Fixtures and groups picked together (⌘-click)
   make one group: each group a block, each fixture whole. The Lighting
