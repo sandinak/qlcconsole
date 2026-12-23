@@ -1,0 +1,570 @@
+From a83647f88da412f163ae8b5d895e3cf6f5a28be1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 20:48:09 +0000
+Subject: [PATCH] A change replays by itself once it stops (Design)
+
+His ask, 2026-12-23: "when adjusting it refire once change has stopped".
+Half a second after an effect that ends (Once, or N times) was last
+changed, it plays again from its start over the cue as it stands; a new
+fade time replays the cue. A drag gives one refire, a looping effect
+none. Only what an editor plays, never a run's own effect. Off with
+Replay After a Change, in the arrow on Replay (this computer's setting).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvYK31148SCiVrEdcL
+---
+ CHANGELOG.md                                  |   1 +
+ docs/dev/TEST_MAP.md                          |   1 +
+ docs/features/show-tree.md                    |   7 +
+ engine/src/effectscriptrunner.cpp             |  21 +++
+ engine/src/effectscriptrunner.h               |   5 +
+ engine/src/showtreecontroller.cpp             |   3 +
+ engine/src/showtreecontroller.h               |  24 ++++
+ engine/src/showtreereplay.cpp                 | 121 ++++++++++++++++++
+ .../test/showplayback/showplayback_test.cpp   |  89 +++++++++++++
+ engine/test/showplayback/showplayback_test.h  |   1 +
+ ui/src/showtreeplay.cpp                       |  22 ++++
+ ui/src/showtreeview.h                         |   3 +
+ ui/src/workbench.cpp                          |   1 +
+ .../showtreeworkbench_test.cpp                |  34 ++++-
+ 14 files changed, 332 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 23fd8850..ef0d6dfc 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -39,6 +39,7 @@ from being used again.
+ 
+ ### Added
+ - **0.7: Replay a cue, a layer or a hit while editing** (his ask, 2026-12-23: "right click replay would be nice as well .. backs up to the end of the last cue and plays this one"): **Replay** beside Play on the cue's and the layer's page and in the Workbench, and in the right-click menu of a cue and a hit; a layer's has **Replay This Layer**. The stage goes back to the end of the cue before, tracking included, then what is picked plays with its fades, transitions and effects from their start; a layer alone with the rest of its cue up, a hit over its cue. A preview throughout: no list steps, the machinery and the hazards stay held, and it is greyed in Operate. Help: show-tree.md. `ShowPlayback_Test::replayPlaysTheCueAgainFromTheEndOfTheOneBefore`, `::replayPlaysOneLayerWithTheRestUp`, `::replayStartsAnEffectOver`, `::replayComesFromTheLastSubCueAndPastASkippedOne`, `::replayEndsWhenSomethingElseTakesThePreview`, `::replaySaysWhenThereIsNothingToReplay`, `ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench`.
++- **0.7: a change replays by itself** (his ask, 2026-12-23: "when adjusting it refire once change has stopped"): half a second after an effect that ends (Once, or N times) was last changed in Design, it plays again from its start over the cue as it stands; a new fade time replays the cue. A looping effect is never started again. Off with **Replay After a Change** in the arrow on Replay. `ShowPlayback_Test::aChangeReplaysOnceItStops`.
+ - **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+ - **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+ - **0.7: Mirror Ball, a new effect** (his ask 2026-12-20): the set shows what a turning mirror ball would throw onto it. Spots sweep across the step faces and risers, the fences, the tower bars and the washes as one picture, each light (each pixel) lit by where it really stands in the plan and how high it is. The look's first colour is the spots, its second the background, its third a second spot colour; white on deep blue with none. Settings: Ball At (In Front, Overhead, Upstage), Direction (Stage Left, Stage Right, Up, Down), Speed (turns a minute), Spot Size, Spots, Softness, Twinkle, Background, Spot Colours (One, Two, Rainbow), Seed. Effect scripts with `effect.floorPlace` now also get each head's height (`floorZ`, and `z0`/`z1` in `_floorBox`). Help: effects.md "Mirror Ball". `SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns`, `::mirrorBallLightsTheRigWhereItStands`, and the step bars' tick cost.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 0a316646..93d9ef0d 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3146,6 +3146,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A song's sound output goes when the song stops | Started and stopped on the master timer's thread, five plays each: stopped, played to its end, faded out: each play's output is deleted (before: none ever was) | **AudioOutputs_Test::eachPlaysOutputIsDeleted** (new, engine/test/audiooutputs) | none | covered | med | The sound card itself is faked. |
+ | Mnew | Rig Overview: pixel props' effects run on the GUI thread | 32 WLED wands drawn with four drawing threads: every wand's effect script ran, and on the GUI thread (before: on the drawing pool, leaking each frame's values); LanternPixels asked from another thread gives the flat look | **Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread** (new) | none | covered | high | Memory itself is not measured here. |
+ | Mnew | Replay plays a cue, a layer or a hit again from the end of the cue before | Dimmers on the real timer: the look before at once, tracking still, then the cue over its fade with no dip; a layer alone, a carried-in one from before the cue that set it, a hit; a persistent effect from its start; past a skipped cue, from the last sub-cue; another pick, a GO or a second press ends it; the page buttons, the right-click menus, the docked Workbench and its Solo; greyed in Operate | **ShowPlayback_Test::replay…** (six, engine/test/showplayback), **ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench** (ui/test/showtreeworkbench) | real lights: movers getting back in time | covered | high | The machinery and hazard holds are the preview's own, tested there |
++| Mnew | A change replays by itself once it stops | On the real timer: ten steps of an effect that runs once give no restart while they last and one after, the rest of the cue never moving; a looping one none; turned off none; three new fade times give one replay of the cue; a new name, look or cue none | **ShowPlayback_Test::aChangeReplaysOnceItStops** (engine/test/showplayback) | on the real X-Touch | covered | high | Effects an editor plays only, never a run's |
+ | M2645 | A write by rig address lands on its own light past universe 1 | A Futurelight DJScan250 on universe 3 at 324, written as absolute address 1348 with no fixture: the fader finds that light, its channel 0 (Pan, LTP, not intensity), universe 3, address 324, as the same channel by the light's id; a light on universe 1 as before | **FadeChannel_Test::anAbsoluteAddressPastTheFirstUniverseFindsItsFixture** (engine/test/fadechannel) | — | covered | high | show copy walk 2026-12-23: Refine/V-Pot writes on U3 never reached the stage; 0.6.0 too |
+ | M2602 | A deleted fixture group's number is never given again | In a session, and after save and open (NextFixtureGroup, only written once a group is deleted); a show without it keeps back what a scene, hidden ones too, still names; a new show starts at 0 | **Doc_Test::aDeletedGroupsNumberIsNotGivenAgain**, **::aGroupNumberASceneNamesIsNotGivenAgain** (engine/test/doc) | the other kinds of use (set, reusable, control, focus call) by reading | covered | high | Both fail on 0.6.0: a cue on the deleted group lit the new one |
+ | M2603 | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index d041db36..64b40a0e 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -2284,6 +2284,13 @@ undoing the delete brings them back.
+     moves on, curtains and other machinery stay where they are, and hazards
+     stay held. When every layer of the cue is carried in, it says there is
+     nothing to play: replay a layer.
++  - **It replays by itself after a change.** Half a second after you stop
++    changing an effect that ends (Once, or a number of times), that effect
++    plays again, over the rest of the cue. A new fade time replays the
++    whole cue. A drag gives one replay, when you stop. An effect that loops
++    is never started again: it takes the change as it runs. To turn this
++    off, open the arrow on **Replay** and clear **Replay After a Change**
++    (kept on this computer).
+   - **Solo** plays only the selected layer (and its child layers), as the
+     controller's walk does. Select another layer of the cue and that one
+     plays alone instead; on the cue's page the whole cue plays until you
+diff --git a/engine/src/effectscriptrunner.cpp b/engine/src/effectscriptrunner.cpp
+index 19cffd1a..299b6e59 100644
+--- a/engine/src/effectscriptrunner.cpp
++++ b/engine/src/effectscriptrunner.cpp
+@@ -863,9 +863,30 @@ void EffectScriptRunner::updateEffectParams(quint32 paletteId)
+         inst->reloadParamsFromPalette();
+         // An override held over a changed look: what it plays now.
+         syncFollowSizesLive(inst);
++        // One that ends is seen again once the change stops (Design).
++        if (inst->endsByRuns() && m_doc->showTree() != nullptr)
++            m_doc->showTree()->effectEdited(paletteId);
+     }
+ }
+ 
++bool EffectScriptRunner::refireForEdit(quint32 paletteId)
++{
++    EffectInstance *inst = instanceForPalette(paletteId);
++    if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
++        return false;
++    // Only what an editor plays: a run's own effect is not touched.
++    for (quint32 sid : inst->sceneIds())
++    {
++        const Function *f = m_doc->function(sid);
++        if (f != nullptr && f->startedOnlyByPreview())
++        {
++            inst->sceneStarted();
++            return true;
++        }
++    }
++    return false;
++}
++
+ bool EffectScriptRunner::isPlaying(quint32 paletteId) const
+ {
+     const EffectInstance *inst = instanceForPalette(paletteId);
+diff --git a/engine/src/effectscriptrunner.h b/engine/src/effectscriptrunner.h
+index a94d10ed..e7e292a5 100644
+--- a/engine/src/effectscriptrunner.h
++++ b/engine/src/effectscriptrunner.h
+@@ -107,6 +107,11 @@ public slots:
+      *  palette has no running instance. */
+     void updateEffectParams(quint32 paletteId);
+ 
++    /** Play effect @p paletteId again from its start, its scene staying up:
++     *  one that ends (Once, N times), playing only for an editor's preview.
++     *  False for any other. Main thread. */
++    bool refireForEdit(quint32 paletteId);
++
+     /** Scenes held off stage (the Show Tree's preview over a running list,
+      *  ShowTreeController::runHeldOffStage()): an effect playing only for
+      *  them draws nothing until they are let go of. It keeps running, so
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 6d419b7a..32f53141 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -168,6 +168,7 @@ ShowTreeController::ShowTreeController(Doc *doc)
+     connect(m_doc, &Doc::functionRemoved, this, stale);
+     connect(m_doc, &Doc::functionChanged, this, stale);
+     connect(this, &ShowTreeController::changed, this, stale);
++    connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkCueTimes);
+     // Q198: views of the section starts (the timeline) hear when they move.
+     connect(this, &ShowTreeController::changed, this, &ShowTreeController::checkTimecodeAnchors);
+     // What bake() planned for each cue stands on the rig: a change to it
+@@ -8440,6 +8441,8 @@ void ShowTreeController::syncPreview()
+     }
+     m_previewRunning = want;
+     m_previewState = state;
++    if (m_timesCue != m_previewCue)
++        checkCueTimes();
+ 
+     // A generated scene the preview let go of, that nothing plays any more,
+     // goes at the next bake; it is still running for a tick, so sweep then.
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index e7400b38..0a08d3cd 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2098,6 +2098,16 @@ public:
+      *  hazards stay held as for any preview. False, with @a why, when there
+      *  is nothing to replay. In showtreereplay.cpp. */
+     bool replay(quint32 cueId, quint32 layerId = 0xFFFFFFFF, QString *why = nullptr);
++    /** Refire by itself (Design; on unless turned off, this computer's
++     *  setting): once a change stops for kAutoReplayMs, an effect that ends
++     *  (Once, N times) plays again from its start over the look that is up,
++     *  and a new fade time replays the cue in preview. A looping effect is
++     *  never started again: it takes the change as it runs. */
++    static bool autoReplay();
++    void setAutoReplay(bool on);
++    static constexpr int kAutoReplayMs = 500;
++    /** The runner's: effect look @a paletteId, playing now, was edited. */
++    void effectEdited(quint32 paletteId);
+     /** From the press until the cue's last fade is over. */
+     bool isReplaying() const { return m_replayStage != ReplayStage::None; }
+     /** How long the look before is on stage first, at least: a cue with no
+@@ -2158,6 +2168,7 @@ signals:
+     /** Replay pressed: cue (or hit) @a cueId, or its layer @a layerId
+      *  (invalid: all of it), goes back and plays again. */
+     void replayed(quint32 cueId, quint32 layerId);
++    void autoReplayChanged(bool on);
+     /** editedCue() changed. */
+     void editedCueChanged();
+     /** A run took the stage (takeStageForRun()): whatever previews stops
+@@ -2213,6 +2224,19 @@ private:
+     int m_replayForwardMs = 0;
+     bool m_replayOff = false;           //!< what replays was off at the last look
+     QTimer *m_replayTimer = nullptr;
++    /** Refire by itself: what changed since the last one. */
++    QTimer *m_settleTimer = nullptr;
++    QSet<quint32> m_settleEffects;      //!< effect looks edited
++    bool m_settleCue = false;           //!< the cue's times were
++    quint32 m_timesCue = 0xFFFFFFFF;    //!< whose m_times are
++    QHash<QString, QList<qint64>> m_times;
++    /** The fade times cue @a cueId and its layers' looks play with. */
++    QHash<QString, QList<qint64>> cueTimes(quint32 cueId) const;
++    /** The tree changed, or another cue is in preview: a time of the cue
++     *  that was there before and is another now asks for a replay. */
++    void checkCueTimes();
++    void armRefire();
++    void slotSettled();
+     /** The cue GO would leave to come to @a cueId (its last sub-cue, if it
+      *  has any; the parent, for a first sub-cue); invalid: none. */
+     quint32 cueBefore(quint32 cueId) const;
+diff --git a/engine/src/showtreereplay.cpp b/engine/src/showtreereplay.cpp
+index 17183af2..300ae169 100644
+--- a/engine/src/showtreereplay.cpp
++++ b/engine/src/showtreereplay.cpp
+@@ -39,6 +39,7 @@
+  * Stop -- ends it.
+  */
+ 
++#include <QSettings>
+ #include <QTimer>
+ 
+ #include "effectscriptrunner.h"
+@@ -374,3 +375,123 @@ void ShowTreeController::endReplay()
+     m_replayBase.clear();
+     m_replayCue = invalidId();
+ }
++
++/*****************************************************************************
++ * Refire by itself, once a change stops
++ *****************************************************************************/
++
++namespace
++{
++const QString kAutoReplayKey = QStringLiteral("showtree/autoReplay");
++}
++
++bool ShowTreeController::autoReplay()
++{
++    return QSettings().value(kAutoReplayKey, true).toBool();
++}
++
++void ShowTreeController::setAutoReplay(bool on)
++{
++    if (on == autoReplay())
++        return;
++    QSettings().setValue(kAutoReplayKey, on);
++    if (!on && m_settleTimer != nullptr)
++    {
++        m_settleTimer->stop();
++        m_settleEffects.clear();
++        m_settleCue = false;
++    }
++    emit autoReplayChanged(on);
++}
++
++void ShowTreeController::effectEdited(quint32 paletteId)
++{
++    if (m_doc->isLocked())
++        return;
++    m_settleEffects.insert(paletteId);
++    armRefire();
++}
++
++QHash<QString, QList<qint64>> ShowTreeController::cueTimes(quint32 cueId) const
++{
++    QHash<QString, QList<qint64>> times;
++    const Cue *c = cue(cueId);
++    if (c == nullptr)
++        return times;
++    times.insert(QString(), { qint64(c->fadeIn), qint64(c->fadeOut) });
++    ResolvedCue rc;
++    if (!resolvedCue(cueId, &rc))
++        return times;
++    // By layer and palette: a look added, or changed for another, is an
++    // edit that shows at once, not a new time.
++    for (const ResolvedLayer &rl : std::as_const(rc.layers))
++    {
++        const QList<ShowTree::Look> looks = rl.playedLooks();
++        for (const ShowTree::Look &look : looks)
++            if (ShowTree::isEffectKey(look.key))
++                for (quint32 pid : look.palettes)
++                    times.insert(QStringLiteral("%1/%2").arg(rl.target.signature()).arg(pid),
++                                 { qint64(look.fadeIn), qint64(look.fadeOut) });
++    }
++    return times;
++}
++
++void ShowTreeController::checkCueTimes()
++{
++    const bool same = m_timesCue == m_previewCue;
++    if (same && m_previewCue == invalidId())
++        return;
++    const QHash<QString, QList<qint64>> now = cueTimes(m_previewCue);
++    if (same)
++    {
++        for (auto it = now.constBegin(); it != now.constEnd(); ++it)
++        {
++            const auto was = m_times.constFind(it.key());
++            if (was != m_times.constEnd() && was.value() != it.value())
++            {
++                m_settleCue = true;
++                armRefire();
++                break;
++            }
++        }
++    }
++    else
++    {
++        m_settleCue = false;
++        m_timesCue = m_previewCue;
++    }
++    m_times = now;
++}
++
++void ShowTreeController::armRefire()
++{
++    if (!autoReplay())
++    {
++        m_settleEffects.clear();
++        m_settleCue = false;
++        return;
++    }
++    if (m_settleTimer == nullptr)
++    {
++        m_settleTimer = new QTimer(this);
++        m_settleTimer->setSingleShot(true);
++        m_settleTimer->setInterval(kAutoReplayMs);
++        connect(m_settleTimer, &QTimer::timeout, this, &ShowTreeController::slotSettled);
++    }
++    m_settleTimer->start();     // again at every step of a drag: one refire
++}
++
++void ShowTreeController::slotSettled()
++{
++    const QSet<quint32> effects = m_settleEffects;
++    const bool times = m_settleCue;
++    m_settleEffects.clear();
++    m_settleCue = false;
++    if (m_doc->isLocked())
++        return;
++    if (times && m_previewState == PreviewState::Playing && replay(m_previewCue))
++        return;                 // its effects play from their start too
++    if (EffectScriptRunner *runner = m_doc->effectScriptRunner())
++        for (quint32 pid : effects)
++            runner->refireForEdit(pid);
++}
+diff --git a/engine/test/showplayback/showplayback_test.cpp b/engine/test/showplayback/showplayback_test.cpp
+index 06f9ce49..cabdbef4 100644
+--- a/engine/test/showplayback/showplayback_test.cpp
++++ b/engine/test/showplayback/showplayback_test.cpp
+@@ -42,6 +42,7 @@
+ #include "chaser.h"
+ #include "effectscriptcache.h"
+ #include "effectscriptrunner.h"
++#include "effectruns.h"
+ #include "doc.h"
+ #include "showtreecontroller.h"
+ #include "showtreemodel.h"
+@@ -816,6 +817,94 @@ void ShowPlayback_Test::replayStartsAnEffectOver()
+     st->stopPreview();
+ }
+ 
++/* "When adjusting it refire once change has stopped." */
++void ShowPlayback_Test::aChangeReplaysOnceItStops()
++{
++    const ReplayShow r = replayShow(m_doc);
++    ShowTreeController *st = m_doc->showTree();
++    QTemporaryDir dir;
++    // Up for the first 0.3 s of its run, then low.
++    QLCPalette *bump = scriptEffect(m_doc, dir, "Bump", "{ dimmer: arguments[1]._time < 0.3 ? 1 : 0.2 }");
++    QVERIFY(bump != nullptr);
++    bump->setEffectParamValue(EffectRuns::runsKey(), 1);
++    bump->setEffectParamValue(EffectRuns::lengthKey(), 600);
++    ShowTree::Cue two = *st->cue(r.c2);
++    two.fadeIn = two.fadeOut = 0;
++    QVERIFY(st->setCue(two));
++    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(bump->id())));
++    st->previewCue(r.c2);
++    tick(60);
++    QCOMPARE(int(uchar(frame().at(1))), 51);        // over, and holding
++
++    // How often B comes up in @a ticks, A (the cue's look) never leaving.
++    auto comesUp = [&](int ticks) {
++        int ups = 0;
++        bool up = uchar(frame().at(1)) > 200, still = true;
++        for (int i = 0; i < ticks; ++i)
++        {
++            tick();
++            const QByteArray f = frame();
++            const bool now = uchar(f.at(1)) > 200;
++            ups += now && !up ? 1 : 0;
++            up = now;
++            still = still && uchar(f.at(0)) == 255 && uchar(f.at(2)) == 52;
++        }
++        return still ? ups : -1;
++    };
++    auto drag = [&]() {
++        for (int i = 1; i <= 10; ++i)
++        {
++            bump->setEffectParamValue("size", i);
++            m_doc->effectScriptRunner()->updateEffectParams(bump->id());
++            if (comesUp(3) != 0)
++                return false;
++        }
++        return true;
++    };
++    QSignalSpy replayed(st, &ShowTreeController::replayed);
++    QVERIFY(ShowTreeController::autoReplay());
++    QVERIFY(drag());                                // nothing while it moves
++    QCOMPARE(comesUp(80), 1);                       // once, when it stops
++    QCOMPARE(int(uchar(frame().at(1))), 51);
++
++    // Turned off: only the button does.
++    st->setAutoReplay(false);
++    QVERIFY(drag());
++    QCOMPARE(comesUp(50), 0);
++    st->setAutoReplay(true);
++
++    // One that loops is never started again.
++    bump->setEffectParamValue(EffectRuns::runsKey(), 0);
++    m_doc->effectScriptRunner()->updateEffectParams(bump->id());
++    comesUp(50);
++    QVERIFY(drag());
++    QCOMPARE(comesUp(50), 0);
++    QCOMPARE(replayed.count(), 0);
++
++    // A new fade time: the cue, once.
++    for (uint ms : { 200u, 300u, 400u })
++    {
++        two = *st->cue(r.c2);
++        two.fadeIn = ms;
++        QVERIFY(st->setCue(two));
++        tick(3);
++    }
++    QCOMPARE(replayed.count(), 0);
++    tick(30);
++    QCOMPARE(replayed.count(), 1);
++    QCOMPARE(replayed.at(0).at(0).toUInt(), r.c2);
++    PLAYED_OUT();
++    // A name is not a time, nor is another look or cue.
++    two = *st->cue(r.c2);
++    two.name = "Second";
++    QVERIFY(st->setCue(two));
++    QVERIFY(st->setLayerLook(r.c2, r.layerB, st->lookForPalette(r.half)));
++    st->previewCue(r.c1);
++    tick(40);
++    QCOMPARE(replayed.count(), 1);
++    st->stopPreview();
++}
++
+ void ShowPlayback_Test::replayComesFromTheLastSubCueAndPastASkippedOne()
+ {
+     const ReplayShow r = replayShow(m_doc);
+diff --git a/engine/test/showplayback/showplayback_test.h b/engine/test/showplayback/showplayback_test.h
+index 05fe8a33..07a49ca7 100644
+--- a/engine/test/showplayback/showplayback_test.h
++++ b/engine/test/showplayback/showplayback_test.h
+@@ -58,6 +58,7 @@ private slots:
+     void replayPlaysTheCueAgainFromTheEndOfTheOneBefore();
+     void replayPlaysOneLayerWithTheRestUp();
+     void replayStartsAnEffectOver();
++    void aChangeReplaysOnceItStops();
+     void replayComesFromTheLastSubCueAndPastASkippedOne();
+     void replayEndsWhenSomethingElseTakesThePreview();
+     void replaySaysWhenThereIsNothingToReplay();
+diff --git a/ui/src/showtreeplay.cpp b/ui/src/showtreeplay.cpp
+index 48649bdc..11c6d803 100644
+--- a/ui/src/showtreeplay.cpp
++++ b/ui/src/showtreeplay.cpp
+@@ -244,6 +244,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
+     replay->setText(tr("Replay"));
+     replay->setToolButtonStyle(Qt::ToolButtonTextOnly);
+     connect(replay, &QToolButton::clicked, this, &ShowTreeView::pageReplayClicked);
++    addReplayMenu(replay, m_doc);
+     h->addWidget(replay);
+ 
+     QToolButton *solo = new QToolButton(tail);
+@@ -568,6 +569,27 @@ QString ShowTreeView::replayTip(bool design, bool layer)
+                       "effects");
+ }
+ 
++void ShowTreeView::addReplayMenu(QToolButton *button, Doc *doc)
++{
++    QMenu *menu = new QMenu(button);
++    menu->setToolTipsVisible(true);
++    QAction *byItself = menu->addAction(tr("Replay After a Change"));
++    byItself->setObjectName(QStringLiteral("replayAfterChange"));
++    byItself->setCheckable(true);
++    byItself->setToolTip(tr("Half a second after you stop changing an effect that ends (Once or a number of "
++                            "times), it plays again. A new fade time replays the cue. An effect that loops "
++                            "just carries on."));
++    connect(menu, &QMenu::aboutToShow, byItself, [byItself]() {
++        byItself->setChecked(ShowTreeController::autoReplay());
++    });
++    connect(byItself, &QAction::triggered, button, [doc](bool on) {
++        if (doc->showTree() != nullptr)
++            doc->showTree()->setAutoReplay(on);
++    });
++    button->setMenu(menu);
++    button->setPopupMode(QToolButton::MenuButtonPopup);
++}
++
+ void ShowTreeView::pageReplayClicked()
+ {
+     replayPicked(false);
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 5da6648f..d7c404c7 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -656,6 +656,9 @@ public:
+                     const ShowTree::Target &target = ShowTree::Target());
+     /** Replay's words, the same on every button and menu item. */
+     static QString replayTip(bool design, bool layer);
++    /** The arrow on a Replay button: whether a change replays by itself
++     *  (ShowTreeController::setAutoReplay()). */
++    static void addReplayMenu(QToolButton *button, Doc *doc);
+     /** A board's ◀ / ▶ / SEL (BoardTransport::EditHandler::openLayer): layer
+      *  @a layerId of cue @a cueId opened in the Workbench -- the cue's own,
+      *  or one carried in, found by its target (bench walk XB14, 12-20: ▶
+diff --git a/ui/src/workbench.cpp b/ui/src/workbench.cpp
+index 409264ff..6a20b69a 100644
+--- a/ui/src/workbench.cpp
++++ b/ui/src/workbench.cpp
+@@ -548,6 +548,7 @@ void Workbench::buildHeader(QWidget *column)
+     m_replayBtn->setText(tr("Replay"));
+     m_replayBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+     connect(m_replayBtn, &QToolButton::clicked, this, [this]() { replayPicked(); });
++    ShowTreeView::addReplayMenu(m_replayBtn, m_doc);
+     rigRow->addWidget(m_replayBtn);
+     // W3: a cue plays in context (what tracks in too) or Solo.
+     m_soloBtn = new QToolButton(head);
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index f5e454fa..a732f015 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -42,6 +42,7 @@
+ #include <QRegularExpression>
+ #include <QXmlStreamReader>
+ #include <QXmlStreamWriter>
++#include <QDoubleSpinBox>
+ #include <QtTest>
+ 
+ #include "../../../engine/test/common/stdprelude.h"
+@@ -1240,7 +1241,38 @@ void ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench()
+     QCOMPARE(settle(m_doc, 20).mid(0, 4), c2All);
+     QVERIFY(view.closeWorkbench());
+ 
+-    /* 5. Operate: greyed, saying why, in the menu too. */
++    /* 5. A new fade typed on the page replays the cue by itself, once;
++       turned off in the arrow on Replay, it does not. */
++    QVERIFY(view.selectNode(s.c2));
++    QSignalSpy replayed(st, &ShowTreeController::replayed);
++    QDoubleSpinBox *fade = view.findChild<QDoubleSpinBox *>("stCueFadeIn");
++    QVERIFY(fade != nullptr);
++    auto type = [&](const QString &text) {
++        fade->setFocus();
++        fade->selectAll();
++        QTest::keyClicks(fade, text, Qt::NoModifier, 60);
++        QTest::keyClick(fade, Qt::Key_Return);
++    };
++    type("0.25");
++    QCOMPARE(st->cue(s.c2)->fadeIn, 250u);
++    QCOMPARE(replayed.count(), 0);
++    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
++    QCOMPARE(replayed.count(), 1);
++    QCOMPARE(over(), c2All);
++    QCOMPARE(replayed.count(), 1);
++    QAction *byItself = cueReplay->menu()->findChild<QAction *>("replayAfterChange");
++    QVERIFY(byItself != nullptr);
++    emit cueReplay->menu()->aboutToShow();
++    QVERIFY(byItself->isChecked());
++    byItself->trigger();
++    QVERIFY(!ShowTreeController::autoReplay());
++    type("0");
++    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
++    QCOMPARE(st->cue(s.c2)->fadeIn, 0u);
++    QCOMPARE(replayed.count(), 1);
++    st->setAutoReplay(true);
++
++    /* 6. Operate: greyed, saying why, in the menu too. */
+     QVERIFY(view.selectNode(s.c2));
+     m_doc->setMode(Doc::Operate);
+     QCOMPARE(usable(cueReplay), QString("greyed"));
+-- 
+2.43.0
+
