@@ -49,6 +49,21 @@
 
 namespace
 {
+// Every STAGEREAD line also goes to $QLC_SHOT_DIR/stageread.txt (check-all --shots brings it back).
+QtMessageHandler g_prev = nullptr;
+void tee(QtMsgType t, const QMessageLogContext &c, const QString &m)
+{
+    if (m.startsWith(QLatin1String("STAGEREAD")) && qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+    {
+        QDir().mkpath(qEnvironmentVariable("QLC_SHOT_DIR"));
+        QFile f(QDir(qEnvironmentVariable("QLC_SHOT_DIR")).filePath(QStringLiteral("stageread.txt")));
+        if (f.open(QIODevice::Append | QIODevice::Text))
+            f.write((m + QLatin1Char('\n')).toUtf8());
+    }
+    if (g_prev != nullptr)
+        g_prev(t, c, m);
+}
+
 void closeModals()
 {
     QWidget *w = QApplication::activeModalWidget();
@@ -89,6 +104,7 @@ QString StageRead_Test::stage(quint32 uni, int addr, int n) const
 void StageRead_Test::initTestCase()
 {
     // No plugin at all: nothing leaves this computer.
+    g_prev = qInstallMessageHandler(tee);
     static QTemporaryDir none;
     qputenv("QLC_IOPLUGIN_DIR", none.path().toLocal8Bit());
     m_app = new App();
