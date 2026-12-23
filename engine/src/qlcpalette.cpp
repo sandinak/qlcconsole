@@ -1665,21 +1665,7 @@ bool QLCPalette::loader(QXmlStreamReader &xmlDoc, Doc *doc)
                 palette->setScriptPath(resolved);
             // else: keep the stored value; may still be a valid absolute path
         }
-        /* The show's own palette wins its id: one already there while a
-           show loads was left over from the one before (a Refined colour
-           made as it closed, show copy walk 12-23), and kept, it shadowed
-           the file's -- its light looked wrong, and a save wrote it in. */
-        if (doc->loadStatus() == Doc::Loading && doc->palette(palette->id()) != nullptr)
-        {
-            qWarning() << Q_FUNC_INFO << "palette" << palette->id() << doc->palette(palette->id())->name()
-                       << "was not the show's: replaced by" << palette->name();
-            doc->deletePalette(palette->id());
-        }
-        if (!doc->addPalette(palette, palette->id()))
-        {
-            delete palette;
-            return false;
-        }
+        doc->addPalette(palette, palette->id());
     }
     else
     {
