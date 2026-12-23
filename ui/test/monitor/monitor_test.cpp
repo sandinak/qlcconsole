@@ -31480,6 +31480,243 @@ void Monitor_Test::aLockedPlotRefusesADrag()
     delete doc;
 }
 
+/* Two clicks at @p from whose hand slips a few pixels while the button is
+   down, short of a drag: what a double-click really is. */
+static void slippedDoubleClick(QWidget *w, const QPoint &from)
+{
+    const QPoint slip(3, 2);
+    QVERIFY(slip.manhattanLength() < QApplication::startDragDistance());
+    QTest::mousePress(w, Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseMove(w, from + slip);
+    QTest::mouseRelease(w, Qt::LeftButton, Qt::NoModifier, from + slip);
+    QTest::mouseDClick(w, Qt::LeftButton, Qt::NoModifier, from + slip);
+    QCoreApplication::processEvents();
+}
+
+/* "double clicking a fixture is moving it": a pixel's slip was a drag, and
+   the drop snapped the light to the grid. */
+void Monitor_Test::aSlippedClickMovesNothing()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    Fixture *f = new Fixture(doc);
+    f->setName("Free Par");
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    const quint32 fid = f->id();
+    const QVector3D offGrid(10300.0f, 6200.0f, 0.0f);
+    StageTarget *mark = props->addStageTarget();
+    mark->setName("Mark");
+    mark->setPosition(QVector3D(4.3f, 3.2f, 0.0f));
+    {
+        QWidget parent;
+        parent.resize(1400, 900);
+        Monitor *mon = new Monitor(&parent, doc);
+        auto gone = qScopeGuard([mon]() { delete mon; });
+        mon->resize(1400, 900);
+        mon->showGraphicsView();
+        MonitorGraphicsView *gv = mon->m_graphicsView;
+        gv->setGridMetrics(1000.0);
+        gv->setGridSize(QSize(20, 12));
+        gv->setSnapDivisions(1);
+        props->setFixturePosition(fid, 0, 0, offGrid);
+        if (gv->fixtureItemForId(fid) == nullptr)
+            gv->addFixture(fid, QPointF(offGrid.x(), offGrid.y()));
+        gv->updateFixture(fid);
+        gv->updateTargets();
+        parent.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&parent));
+        MonitorFixtureItem *fi = gv->fixtureItemForId(fid);
+        QVERIFY(fi != nullptr && (fi->flags() & QGraphicsItem::ItemIsMovable));
+
+        // Its editor would wait for an answer: only that it is asked for.
+        QObject::disconnect(gv, &MonitorGraphicsView::fixtureDoubleClicked, mon, nullptr);
+        QSignalSpy opened(gv, &MonitorGraphicsView::fixtureDoubleClicked);
+
+        // Double-clicked, slipping: it opens, and stays where it is.
+        const QPointF itemAt = fi->pos();
+        const QVector3D storedAt = props->fixturePosition(fid, 0, 0);
+        doc->resetModified();
+        slippedDoubleClick(gv->viewport(), gv->mapFromScene(fi->iconCentreScene()));
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+        QVERIFY(!doc->isModified());
+        QVERIFY(!gv->canUndo());
+
+        // A target clicked, held perfectly still, was snapped too.
+        TargetItem *ti = gv->m_targetItems.value(mark->id());
+        QVERIFY(ti != nullptr);
+        const QPointF markAt = ti->pos();
+        QTest::mouseClick(gv->viewport(), Qt::LeftButton, Qt::NoModifier, gv->mapFromScene(markAt));
+        QCOMPARE(ti->pos(), markAt);
+        QCOMPARE(mark->position(), QVector3D(4.3f, 3.2f, 0.0f));
+        QVERIFY(!doc->isModified());
+
+        // A band drawn round the light selects it, and that is all.
+        gv->scene()->clearSelection();
+        const QPoint mid = gv->mapFromScene(fi->iconCentreScene());
+        const QPoint r(45, 45);
+        QTest::mousePress(gv->viewport(), Qt::LeftButton, Qt::NoModifier, mid - r);
+        QTest::mouseMove(gv->viewport(), mid);
+        QTest::mouseMove(gv->viewport(), mid + r);
+        QTest::mouseRelease(gv->viewport(), Qt::LeftButton, Qt::NoModifier, mid + r);
+        QVERIFY(fi->isSelected());
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+
+        // A real drag still moves it, onto the grid, and one Undo puts it back.
+        gv->scene()->clearSelection();
+        dragOnPlot(gv, fi, QPoint(80, 40));
+        QVERIFY(props->fixturePosition(fid, 0, 0) != storedAt);
+        QVERIFY(gv->canUndo());
+        gv->undoLastMove();
+        QVERIFY((props->fixturePosition(fid, 0, 0) - storedAt).length() < 1.0f);
+
+        // Dragged out and brought back near where it began: that is a drag.
+        gv->scene()->clearSelection();
+        const QPoint from = gv->mapFromScene(fi->iconCentreScene());
+        QTest::mousePress(gv->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(gv->viewport(), from + QPoint(40, 0));
+        QTest::mouseMove(gv->viewport(), from + QPoint(2, 1));
+        QTest::mouseRelease(gv->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(2, 1));
+        QVERIFY(gv->canUndo());
+    }
+
+    // The same in a structure's own editor: a light hung on a truss.
+    Truss *bar = props->addTruss();
+    bar->setOrigin(QVector3D(2.0f, 8.0f, 4.0f));
+    bar->setLength(6.0f);
+    FixtureRigProps rp;
+    rp.trussId = bar->id();
+    rp.trussOffset = 2.3f;
+    props->setFixtureRigProps(fid, rp);
+    {
+        StructureStudioView view(doc, StructureStudioView::TrussKind, bar->id());
+        view.resize(800, 600);
+        view.setLocked(false);
+        view.reload();
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QSignalSpy opened(&view, &StructureStudioView::fixtureActivated);
+        QSignalSpy editing(&view, &StructureStudioView::editAboutToStart);
+        const QPoint at = view.w2s(view.fixtureCentre(fid)).toPoint();
+        QCOMPARE(view.hitTestFixture(at), fid);
+        slippedDoubleClick(&view, at);
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(editing.count(), 0);
+        QCOMPARE(props->fixtureRigProps(fid).trussOffset, 2.3f);
+
+        // Past the drag distance it slides along, as before.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseMove(&view, at + QPoint(60, 0));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at + QPoint(60, 0));
+        QCOMPARE(editing.count(), 1);
+        QVERIFY(props->fixtureRigProps(fid).trussOffset != 2.3f);
+    }
+    delete doc;
+}
+
+/* In each view: a slip moves nothing, and one Undo takes back a real drag,
+   the light's height and its mount with it. Front and Side recorded no undo
+   at all, and a hung light's place on its truss was not put back in Top. */
+void Monitor_Test::undoPutsADraggedLightBackInEveryView_data()
+{
+    QTest::addColumn<int>("pov");
+    QTest::addColumn<bool>("hung");
+    QTest::newRow("top, free") << int(MonitorGraphicsView::PovTop) << false;
+    QTest::newRow("front, free") << int(MonitorGraphicsView::PovFront) << false;
+    QTest::newRow("side, free") << int(MonitorGraphicsView::PovSide) << false;
+    QTest::newRow("top, on a truss") << int(MonitorGraphicsView::PovTop) << true;
+    QTest::newRow("front, on a truss") << int(MonitorGraphicsView::PovFront) << true;
+    QTest::newRow("side, on a truss") << int(MonitorGraphicsView::PovSide) << true;
+}
+
+void Monitor_Test::undoPutsADraggedLightBackInEveryView()
+{
+    QFETCH(int, pov);
+    QFETCH(bool, hung);
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    Fixture *f = new Fixture(doc);
+    f->setName("Par");
+    f->setChannels(1);
+    QVERIFY(doc->addFixture(f));
+    const quint32 fid = f->id();
+    props->setFixturePosition(fid, 0, 0, QVector3D(10300.0f, 6200.0f, 3.3f));
+    if (hung)
+    {
+        // Runs across the view it is dragged in: up-downstage for Side.
+        Truss *bar = props->addTruss();
+        bar->setOrigin(QVector3D(8.0f, 4.0f, 4.0f));
+        bar->setLength(6.0f);
+        if (pov == int(MonitorGraphicsView::PovSide))
+            bar->setDirection(QPointF(0.0, 1.0));
+        FixtureRigProps rp;
+        rp.trussId = bar->id();
+        rp.trussOffset = 2.3f;
+        props->setFixtureRigProps(fid, rp);
+    }
+    {
+        QWidget parent;
+        parent.resize(1400, 900);
+        Monitor *mon = new Monitor(&parent, doc);
+        auto gone = qScopeGuard([mon]() { delete mon; });
+        mon->resize(1400, 900);
+        mon->showGraphicsView();
+        MonitorGraphicsView *gv = mon->m_graphicsView;
+        gv->setGridMetrics(1000.0);
+        gv->setGridSize(QSize(20, 12));
+        gv->setSnapDivisions(1);
+        if (gv->fixtureItemForId(fid) == nullptr)
+            gv->addFixture(fid, QPointF(10300.0, 6200.0));
+        gv->setViewPOV(MonitorGraphicsView::ViewPOV(pov));
+        gv->updateTrusses();
+        gv->updateFixture(fid);
+        parent.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&parent));
+        MonitorFixtureItem *fi = gv->fixtureItemForId(fid);
+        QVERIFY(fi != nullptr && (fi->flags() & QGraphicsItem::ItemIsMovable));
+        QObject::disconnect(gv, &MonitorGraphicsView::fixtureDoubleClicked, mon, nullptr);
+        QSignalSpy opened(gv, &MonitorGraphicsView::fixtureDoubleClicked);
+
+        const QPointF itemAt = fi->pos();
+        const QVector3D storedAt = props->fixturePosition(fid, 0, 0);
+        const QVector3D rigAt = props->fixtureRigPosition(fid);
+        const quint32 trussAt = props->fixtureRigProps(fid).trussId;
+        slippedDoubleClick(gv->viewport(), gv->mapFromScene(fi->iconCentreScene()));
+        QCOMPARE(opened.count(), 1);
+        QCOMPARE(fi->pos(), itemAt);
+        QCOMPARE(props->fixtureRigPosition(fid), rigAt);
+        QVERIFY(!gv->canUndo());
+
+        // Along the truss when it is on one (and a little down: its hang).
+        const QList<QPoint> drags = hung ? QList<QPoint>{ QPoint(60, 6), QPoint(60, 300) }
+                                         : QList<QPoint>{ QPoint(70, 45) };
+        foreach (const QPoint &by, drags)
+        {
+            gv->scene()->clearSelection();
+            dragOnPlot(gv, fi, by);
+            QVERIFY2((props->fixtureRigPosition(fid) - rigAt).length() > 0.1f, "the drag moved nothing");
+            if (by.y() == 300)
+                QCOMPARE(props->fixtureRigProps(fid).trussId, Truss::invalidId());   // pulled off
+            QVERIFY(gv->canUndo());
+            gv->undoLastMove();
+            const QVector3D back = props->fixtureRigPosition(fid);
+            QVERIFY2((back - rigAt).length() < 0.001f,
+                     qPrintable(QString("back at %1, %2, %3 m, not %4, %5, %6")
+                                .arg(back.x()).arg(back.y()).arg(back.z())
+                                .arg(rigAt.x()).arg(rigAt.y()).arg(rigAt.z())));
+            QCOMPARE(props->fixtureRigProps(fid).trussId, trussAt);
+            if (!hung)
+                QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+            QVERIFY2((fi->pos() - itemAt).manhattanLength() < 0.5, "drawn somewhere else");
+            QVERIFY(!gv->canUndo());        // one step, not two
+        }
+    }
+    delete doc;
+}
+
 void Monitor_Test::aLockedFolderHoldsItsMembersAndItsSubFolders()
 {
     Doc *doc = new Doc(this);

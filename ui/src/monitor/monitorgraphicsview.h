@@ -39,6 +39,7 @@
 #include "function.h"
 #include "structureduplicate.h"
 #include "stagetarget.h"
+#include "truss.h"
 #include "shapehandles.h"
 
 class ContextMenu;
@@ -1687,6 +1688,9 @@ private:
      *  sweep — otherwise every plain click would re-persist (and dirty) the
      *  current selection's positions for no reason. */
     QPoint m_pressViewPos;
+    /** The press has gone the drag distance with an item under it: only then
+     *  does anything move (see mouseMoveEvent()). */
+    bool m_dragBegun = false;
     quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone being dragged
     QPointF m_zoneDragStart;            //!< scene point where the drag took hold
 
@@ -1704,6 +1708,18 @@ private:
     /** Whether a drag on @p item may move it: its own movable rule. */
     static bool itemDraggable(const QGraphicsItem *item);
 
+    /** Where a fixture is, whatever holds it: its position in the top view, the
+     *  one stored (height too), its mount and its Layers group. */
+    struct FixturePlace {
+        QPointF real;
+        QVector3D stored;
+        FixtureRigProps mount;
+        quint32 group = 0;
+    };
+    /** Where @p fid is now. */
+    FixturePlace fixturePlace(quint32 fid, const MonitorFixtureItem *item) const;
+    /** Put it back there. */
+    void restoreFixturePlace(quint32 fid, const FixturePlace &was);
     /** Tagged undo entry — covers fixture moves, truss moves and stage-feature
      *  pastes so that Ctrl+Z replays operations in the order they were
      *  performed. */
@@ -1731,7 +1747,7 @@ private:
         int batch = 0;
         QList<QPair<QString, quint32> > itemKeys;     ///< type == ItemMove
         QList<QPointF>                  itemOrigins;  ///< type == ItemMove, parallel
-        QHash<quint32, QPointF>   fixturePositions; ///< type == FixtureMove
+        QHash<quint32, FixturePlace> fixturePlaces; ///< type == FixtureMove
         QHash<quint32, QVector3D> trussOrigins;     ///< type == TrussMove
         QHash<quint32, QPointF>   platformOrigins;  ///< type == PlatformMove (metres)
         QHash<quint32, QPointF>   targetPositions;  ///< type == TargetMove (metres)
@@ -1778,7 +1794,7 @@ private:
 
     /** Positions snapshot taken at move-start, committed to m_moveUndo on
      *  drop if anything actually moved. */
-    QHash<quint32, QPointF> m_pendingMoveUndo;
+    QHash<quint32, FixturePlace> m_pendingMoveUndo;
 
     /** Guards extendSelectionToGroups() against the re-entrant selectionChanged
      *  it triggers while adding group-mates to the selection. */
