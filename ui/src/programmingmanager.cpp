@@ -83,6 +83,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "treekeepview.h"
 #include "collectioneditor.h"
 #include "efxeditor.h"
 #include "rgbmatrixeditor.h"
@@ -901,6 +902,7 @@ QWidget *ProgrammingManager::buildEffectsSection()
         for (QTreeWidgetItemIterator it(m_effectsList); *it; ++it)
             if ((*it)->childCount() == 0)
                 (*it)->setHidden(!text.isEmpty() && !(*it)->text(0).contains(text, Qt::CaseInsensitive));
+        TreeKeepView::reveal(m_effectsList);    // stay on what is selected
     });
     // A click (or Return) opens it: an effect palette in the designer, a
     // classic effect in the Workbench with its own editor.

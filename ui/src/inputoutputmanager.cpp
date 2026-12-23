@@ -36,6 +36,8 @@
 #include <QComboBox>
 #include <QToolBar>
 #include "patchlock.h"
+#include "showsettingsdialog.h"
+#include <QToolButton>
 #include <QAction>
 #include <QTimer>
 #include <QDebug>
@@ -336,6 +338,7 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
         rescanBtn->setToolTip(tr("Re-enumerate input/output devices "
                                  "(use after plugging in a controller)"));
         rescanBtn->setObjectName(QStringLiteral("uniRescan"));
+        rescanBtn->setProperty("patchLockKeepDesign", true);
         connect(rescanBtn, SIGNAL(clicked()), this, SLOT(slotRescanPlugins()));
         m_splitter->widget(0)->layout()->addWidget(rescanBtn);
     }
@@ -396,7 +399,26 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
         m_splitter->restoreState(var.toByteArray());
 
     // Operate: the patch is locked (bar, greyed controls); gone in Design.
-    PatchLock::attach(this, m_doc);
+    PatchLock *lock = PatchLock::attach(this, m_doc);
+    // Lock, beside the page's own tabs: it holds for all of them.
+    QToolButton *lockButton = new QToolButton(m_ioTabs);
+    lockButton->setObjectName(QStringLiteral("connLock"));
+    lockButton->setDefaultAction(lock->lockAction());
+    lockButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    lockButton->setAutoRaise(true);
+    m_ioTabs->setCornerWidget(lockButton);
+    lockButton->setVisible(lock->lockAction()->isVisible());
+    connect(lock->lockAction(), &QAction::changed, lockButton, [lockButton]() {
+        lockButton->setVisible(lockButton->defaultAction()->isVisible());
+    });
+    connect(lock, &PatchLock::showLockChanged, this, [this, lock]() {
+        if (lock->isLocked())
+            return;
+        // Unlocked: what may have changed meanwhile (a board patched itself).
+        slotUndoAvailabilityChanged();
+        const int row = m_list->currentRow();
+        m_deleteUniverseAction->setEnabled(row >= 0 && quint32(row + 1) == m_ioMap->universesCount());
+    });
 
     /* QLC+'s universe editor is all editing: at Student the page shows,
        greyed, under a banner that says its level with the switch
@@ -730,6 +752,9 @@ void InputOutputManager::slotUndoPatch()
 
     PatchUndo *pu = m_ioMap->patchUndo();
     if (pu->canUndo() == false)
+        return;
+    // Edit ▸ Undo comes straight here, past the page's greyed controls.
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Undo patch change")))
         return;
 
     /* Confirmed even though the shortcut is reflexive -- BECAUSE it is.

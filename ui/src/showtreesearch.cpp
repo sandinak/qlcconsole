@@ -156,7 +156,9 @@ void ShowTreeView::applyTreeSearch()
         if (item->data(0, SearchMarkRole).toInt() != value)
             item->setData(0, SearchMarkRole, value);
     };
-    std::function<bool(QTreeWidgetItem *)> pass = [&](QTreeWidgetItem *item) {
+    /* What is in a match shows too, unmarked: a song found by its name lists
+       its cues. Not the production's: it holds the whole tree. */
+    std::function<bool(QTreeWidgetItem *, bool)> pass = [&](QTreeWidgetItem *item, bool inMatch) {
         const int kind = item->data(0, KindRole).toInt();
         bool match = false;
         if (isSource(kind))
@@ -185,16 +187,17 @@ void ShowTreeView::applyTreeSearch()
             m_searchHits << item;
         bool any = false;
         for (int i = 0; i < item->childCount(); ++i)
-            any |= pass(item->child(i));
+            any |= pass(item->child(i), inMatch || (match && kind != ProductionNode));
         const bool show = match || any;
-        item->setHidden(!show);
+        item->setHidden(!show && !inMatch);
         mark(item, match ? 1 : 0);
-        if (any)
+        // Open on what was found; a cue found by its own name stays shut.
+        if (any || (match && (kind == ListNode || kind == SectionNode || kind == LookFolderNode)))
             item->setExpanded(true);
         return show;
     };
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
-        pass(m_tree->topLevelItem(i));
+        pass(m_tree->topLevelItem(i), false);
 
     m_searchAt = m_searchHits.isEmpty() ? -1 : qBound(0, m_searchAt, int(m_searchHits.size()) - 1);
     if (m_searchAt >= 0)

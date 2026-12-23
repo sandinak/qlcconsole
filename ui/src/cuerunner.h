@@ -438,6 +438,7 @@ private:
     /** Board Q352/Q353, Full only: each hazard, its kind and whether it is
      *  armed, held or out now; hidden while the show has none. */
     QWidget *m_hazardBox = nullptr;
+    QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
     QLabel *m_hazardList = nullptr;
     QPushButton *m_hazardSetUp = nullptr;
     QPushButton *m_hazardSpotters = nullptr;

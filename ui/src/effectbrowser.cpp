@@ -598,6 +598,7 @@ QStringList EffectBrowser::tabNames() const
 void EffectBrowser::reload()
 {
     m_entries.clear();
+    m_hasTests = false;
     EffectScriptCache *cache = (m_doc != nullptr && m_doc->effectScriptRunner() != nullptr)
                                    ? m_doc->effectScriptRunner()->cache() : nullptr;
     QString category;
@@ -666,11 +667,26 @@ void EffectBrowser::reload()
             }
             e.fit = EffectFit::fit(need, m_targets);
         }
+        /* A test effect (Grid Probe, Step Test Pattern) checks a rig: it is
+           listed, greyed with why, only with Show All Effects, so it is not
+           picked for a show by mistake (bench 12-22). */
+        if (cache != nullptr && (kind == KindScript || e.isPreset)
+            && EffectScriptCache::isTestEffect(cache->scriptMeta(kind == KindScript ? name : lastScriptLabel)))
+        {
+            e.fit.fits = false;
+            e.fit.why = tr("A test effect for checking the rig, not for a show: "
+                           "listed with Show All Effects");
+            m_hasTests = true;
+        }
         if (e.isPreset)
             e.generator = lastScriptLabel;
         e.sortName = e.isPreset ? lastScriptLabel + QChar(1) + e.label : e.label;
         m_entries << e;
     }
+
+    // Show All Effects is how to reach the test effects, fixtures or none.
+    m_showAll->setVisible(m_targets.known() || m_hasTests);
+    m_showAll->parentWidget()->setVisible(m_targets.known() || m_hasTests);
 
     m_filling = true;
     const QString was = m_tabs->currentIndex() >= 0 ? m_tabs->tabText(m_tabs->currentIndex()) : QString();

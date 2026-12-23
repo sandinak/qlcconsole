@@ -254,6 +254,11 @@ private slots:
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces
      *  with plugged-in devices and the footer's one message, at three sizes. */
     void boardShots();
+    /** With QLC_SHOT_DIR: each board alone on a new show, as the website's
+     *  board pages show it: the first board patched here, so its GO, Back,
+     *  STOP and Grand Master are drawn on its keys, its strips given groups. */
+    void siteBoardShots_data();
+    void siteBoardShots();
 
 private:
     void dropDoc();

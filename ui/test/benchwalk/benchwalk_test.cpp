@@ -2153,10 +2153,19 @@ int main(int argc, char **argv)
     /* The I/O plugins: the real Art-Net output and the stub (a simulated
        board), and none of the host's own (its MIDI ports, its nodes). */
     QTemporaryDir plugins;
-#ifdef BENCHWALK_ARTNET
-    QFile::link(QStringLiteral(BENCHWALK_ARTNET), QDir(plugins.path()).filePath(QFileInfo(QStringLiteral(BENCHWALK_ARTNET)).fileName()));
+    // A link on Windows is a .lnk, which no plugin loader opens: copy them there.
+    const auto place = [&plugins](const QString &file) {
+        const QString to = QDir(plugins.path()).filePath(QFileInfo(file).fileName());
+#ifdef Q_OS_WIN
+        QFile::copy(file, to);
+#else
+        QFile::link(file, to);
 #endif
-    QFile::link(QStringLiteral(BENCHWALK_STUB), QDir(plugins.path()).filePath(QFileInfo(QStringLiteral(BENCHWALK_STUB)).fileName()));
+    };
+#ifdef BENCHWALK_ARTNET
+    place(QStringLiteral(BENCHWALK_ARTNET));
+#endif
+    place(QStringLiteral(BENCHWALK_STUB));
     qputenv("QLC_IOPLUGIN_DIR", plugins.path().toLocal8Bit());
     QApplication app(argc, argv);
     app.setAttribute(Qt::AA_Use96Dpi, true);

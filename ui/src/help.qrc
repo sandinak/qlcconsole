@@ -41,6 +41,7 @@
     <file alias="images/board-apc-mini-mk2.png">../../docs/images/board-apc-mini-mk2.png</file>
     <file alias="images/board-maizedmx.png">../../docs/images/board-maizedmx.png</file>
     <file alias="images/board-faderport-2.png">../../docs/images/board-faderport-2.png</file>
+    <file alias="images/board-x-touch.png">../../docs/images/board-x-touch.png</file>
     <file alias="images/board-lpd8-mk2.png">../../docs/images/board-lpd8-mk2.png</file>
     <file alias="images/board-icon-p1-m.png">../../docs/images/board-icon-p1-m.png</file>
     <file alias="images/board-pmj-black-1.png">../../docs/images/board-pmj-black-1.png</file>
@@ -66,6 +67,9 @@
     <file alias="images/focus-mode-keyboard-map.png">../../docs/images/focus-mode-keyboard-map.png</file>
     <file alias="images/focus-mode-save-status.png">../../docs/images/focus-mode-save-status.png</file>
     <file alias="images/footer.png">../../docs/images/footer.png</file>
+    <file alias="images/power-circuits.png">../../docs/images/power-circuits.png</file>
+    <file alias="images/power-footer.png">../../docs/images/power-footer.png</file>
+    <file alias="images/power-lens.png">../../docs/images/power-lens.png</file>
     <file alias="images/getting-started-main-window.png">../../docs/images/getting-started-main-window.png</file>
     <file alias="images/views-classic.png">../../docs/images/views-classic.png</file>
     <file alias="images/lighting-studio-fixture-mount-properties.png">../../docs/images/lighting-studio-fixture-mount-properties.png</file>

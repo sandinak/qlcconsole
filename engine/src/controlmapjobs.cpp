@@ -831,10 +831,12 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     if (!layout.isValid() || layout.jobSeeds().isEmpty())
         return out;
-    // The show's groups in the order they were made (their ids).
+    // The show's groups in the order they were made (their ids). One made of
+    // others is not another part of the rig: it takes no strip by itself.
     QList<quint32> groups;
     for (const FixtureGroup *g : m_doc->fixtureGroups())
-        groups << g->id();
+        if (g->follows().isEmpty())
+            groups << g->id();
     std::sort(groups.begin(), groups.end());
     DeskRecord *desk = m_doc->deskRecord();
     static const QHash<QString, TargetType> kinds = {

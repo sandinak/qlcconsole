@@ -45,6 +45,8 @@
 #include <QDrag>
 #include <QTimer>
 #include <QSignalBlocker>
+#include <QScopedValueRollback>
+#include <algorithm>
 #include <climits>
 
 #include "fixturegroupeditor.h"
@@ -237,6 +239,30 @@ FixtureGroupEditor::FixtureGroupEditor(FixtureGroup* grp, Doc* doc, QWidget* par
                                  "Grand Master (positions and colours are left alone)."));
     m_masterCheck->setChecked(m_grp->hasMaster());
     horizontalLayout->addWidget(m_masterCheck);
+
+    // Which way effects on it run: as its lights stand, or by its grid.
+    QLabel *viewLabel = new QLabel(tr("Effects run across:"), this);
+    QHBoxLayout *viewRow = new QHBoxLayout;
+    viewRow->addWidget(viewLabel);
+    m_viewCombo = new QComboBox(this);
+    m_viewCombo->setObjectName(QStringLiteral("fgEffectsAcross"));
+    m_viewCombo->setToolTip(GroupEdits::viewTip());
+    viewRow->addWidget(m_viewCombo);
+    viewRow->addStretch();
+    gridLayout->addLayout(viewRow, gridLayout->rowCount(), 0, 1, gridLayout->columnCount());
+    auto showView = [this]() {
+        const QSignalBlocker block(m_viewCombo);
+        m_viewCombo->clear();
+        for (FixtureGroup::PlotView v : GroupEdits::views(m_grp->plotView()))
+            m_viewCombo->addItem(GroupEdits::viewName(v), int(v));
+        m_viewCombo->setCurrentIndex(qMax(0, m_viewCombo->findData(int(m_grp->plotView()))));
+    };
+    showView();
+    connect(m_grp, &FixtureGroup::changed, m_viewCombo, showView);
+    connect(m_viewCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int at) {
+        m_grp->setPlotView(FixtureGroup::PlotView(m_viewCombo->itemData(at).toInt()));
+        m_doc->setModified();
+    });
     connect(m_masterCheck, &QCheckBox::toggled, this, [this](bool on) {
         m_grp->setMaster(on);
     });
@@ -676,6 +702,9 @@ void FixtureGroupEditor::slotRemoveFixtureClicked()
         pts << QLCPoint(m_column, m_row);
     if (pts.isEmpty())
         return;
+    if (std::any_of(pts.begin(), pts.end(), [this](const QLCPoint &p) { return m_grp->head(p).isValid(); })
+        && !GroupEdits::confirmTakingOut(m_doc, m_grp->id(), this))
+        return;
 
     beginEdit();
     bool removed = false;
@@ -683,7 +712,10 @@ void FixtureGroupEditor::slotRemoveFixtureClicked()
         if (m_grp->resignHead(p))
             removed = true;
     if (removed)
+    {
+        const QScopedValueRollback<bool> asked(m_removing, true);
         endEdit();
+    }
     else
         cancelEdit();
 }
@@ -1019,6 +1051,7 @@ void FixtureGroupEditor::pushUndo()
 void FixtureGroupEditor::beginEdit()
 {
     pushUndo();
+    m_adding.reset(new GroupEdits::Adding(m_doc, m_grp->id()));
     m_grp->blockSignals(true); // suppress the per-head changed() storm
 }
 
@@ -1029,10 +1062,32 @@ void FixtureGroupEditor::endEdit()
     if (m_doc != NULL)
         m_doc->setModified();
     updateTable();
+
+    const std::unique_ptr<GroupEdits::Adding> adding = std::move(m_adding);
+    /* A light dropped on another's cell takes its place: the one it put out
+       is asked about, as any other -- once the drop is over. */
+    if (m_doc != NULL && !m_undoStack.isEmpty())
+    {
+        const QList<GroupHead> now = m_grp->headList();
+        const QList<GroupHead> had = m_undoStack.last().heads.values();
+        const bool putOut = !m_removing
+            && std::any_of(had.begin(), had.end(), [&now](const GroupHead &gh) { return !now.contains(gh); });
+        if (putOut)
+        {
+            QTimer::singleShot(0, this, [this]() {
+                if (!GroupEdits::confirmTakingOut(m_doc, m_grp->id(), this))
+                    slotUndo();
+            });
+            return;
+        }
+    }
+    if (adding)
+        adding->said();
 }
 
 void FixtureGroupEditor::cancelEdit()
 {
+    m_adding.reset();
     m_grp->blockSignals(false);
     if (m_undoStack.isEmpty() == false)
         m_undoStack.removeLast();

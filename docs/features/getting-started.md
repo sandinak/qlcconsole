@@ -311,7 +311,7 @@ Operate**, or **-p**).
 
 | | Design | Operate |
 |---|---|---|
-| The patch (Fixtures, Connections) | Edit freely | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
+| The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
 | The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
 | Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
@@ -527,7 +527,10 @@ a button to go back. A tab broken out into its own window stays there
 when the view changes. If the new view hides that tab, closing its window
 puts it away instead of back on the tab bar. After **File ▸ Upgrade This
 Show…** gives a Classic QLC+ show a Show Tree, a line above the tabs
-offers the **qlcconsole** view, once.
+offers the **qlcconsole** view, once. So does saving a .qxw as a .qlcc in
+Classic QLC+. The first switch on a computer is followed by
+[five short steps](coming-from-qlc4.md#what-changed-in-five-steps) on what
+is different.
 
 A show whose Virtual Console plays Show Tree content (a **Cue Runner**, or
 a button, Cue List or slider on a Show Tree cue list or hit) says so in the
@@ -712,7 +715,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ Create Fixture Group from Selection…**, or lay a group out from the
+   **Selection ▸ New Fixture Group from Selection…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.

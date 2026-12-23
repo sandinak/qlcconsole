@@ -69,6 +69,7 @@
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
+#include "groupedits.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
 #include "whyonpanel.h"
@@ -360,7 +361,23 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
     // Operate: the patch is locked (bar, greyed controls); gone in Design.
     if (m_locateAction != NULL)
         m_locateAction->setProperty("patchLockKeep", true);   // flashes a light; edits nothing
-    PatchLock::attach(this, m_doc);
+    // Looking and checking stay while the show's own lock is on (not in Operate).
+    for (QAction *a : { m_propertiesAction, m_testAction, m_resetAction, m_exportAction })
+        if (a != NULL)
+            a->setProperty("patchLockKeepDesign", true);
+    PatchLock *lock = PatchLock::attach(this, m_doc);
+    if (m_toolbar != NULL)
+    {
+        QToolButton *lockButton = new QToolButton(m_toolbar);
+        lockButton->setObjectName(QStringLiteral("fixturesLock"));
+        lockButton->setDefaultAction(lock->lockAction());
+        lockButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);   // as Add beside it
+        QAction *w = m_toolbar->addWidget(lockButton);
+        auto follow = [lock, w]() { w->setVisible(lock->lockAction()->isVisible()); };
+        connect(lock->lockAction(), &QAction::changed, w, follow);
+        follow();
+    }
+    connect(lock, &PatchLock::showLockChanged, this, [this]() { slotModeChanged(m_doc->mode()); });
 }
 
 FixtureManager::~FixtureManager()
@@ -1490,6 +1507,8 @@ QList<quint32> FixtureManager::duplicate(const QList<quint32> &fixtures, const Q
     InputOutputMap::ShowOnlyMarks showOnlyMarks(m_doc->inputOutputMap());
     if (m_doc->mode() != Doc::Design)
         return QList<quint32>();
+    if (!fixtures.isEmpty() && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Duplicate fixtures")))
+        return QList<quint32>();
     QList<quint32> made;
     QList<quint32> madeGroups;
     /* A fixture: a new one like it -- definition, mode, power, rules --
@@ -2015,7 +2034,7 @@ void FixtureManager::initActions()
     m_groupAction->setToolTip(tr(
         "Add the selected fixtures and groups to an existing group (a group "
         "comes in as a block), or make a new group of them: click the "
-        "dropdown arrow and pick \"Create Fixture Group from Selection…\" at "
+        "dropdown arrow and pick \"New Fixture Group from Selection…\" at "
         "the bottom of the list."));
 
     m_unGroupAction = new QAction(QIcon(":/ungroup.png"),
@@ -2348,7 +2367,8 @@ void FixtureManager::addFixtureImpl(bool inventory, quint32 likeFixture, const Q
         }
     }
 
-    if (!inventory && !ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Add fixtures to the patch")))
+    if (inventory ? !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Add fixtures to the Inventory"))
+                  : !ShowSettingsDialog::confirmPatchChange(m_doc, this, tr("Add fixtures to the patch")))
         return;
     const QList<quint32> created =
         FixtureCreator::addFromDialog(this, m_doc, inventory, m_ctxUniverse, addToGroup,
@@ -2848,6 +2868,8 @@ bool FixtureManager::editDefinitionAndMode(QWidget *parent, Doc *doc, quint32 fi
     Fixture* fxi = (doc != NULL) ? doc->fixture(fid) : NULL;
     if (fxi == NULL)
         return false;
+    if (!ShowSettingsDialog::confirmPatchUnlock(doc, parent, tr("Change %1").arg(fxi->name())))
+        return false;
 
     QString manuf;
     QString model;
@@ -3176,14 +3198,13 @@ void FixtureManager::slotUnGroup()
         resignList << QPair <quint32,quint32> (grp, fxi);
     }
 
-    QListIterator <QPair<quint32,quint32> > it(resignList);
-    while (it.hasNext() == true)
-    {
-        QPair <quint32,quint32> pair(it.next());
-        FixtureGroup* grp = m_doc->fixtureGroup(pair.first);
-        Q_ASSERT(grp != NULL);
-        grp->resignFixture(pair.second);
-    }
+    // Group by group: one question for what a followed group brings back.
+    QMap<quint32, QList<quint32> > byGroup;
+    for (const auto &pair : std::as_const(resignList))
+        byGroup[pair.first] << pair.second;
+    for (auto it = byGroup.constBegin(); it != byGroup.constEnd(); ++it)
+        if (!ContextMenus::removeFromFixtureGroup(m_doc, m_doc->fixtureGroup(it.key()), it.value(), this))
+            return;
 }
 
 QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quint32> &fixtureIds,
@@ -3202,7 +3223,7 @@ QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quin
 void FixtureManager::slotGroupSelected(QAction* action)
 {
     // m_groupMenu (this action's origin): the existing groups, then
-    // Create Fixture Group from Selection… (no data).
+    // New Fixture Group from Selection… (no data).
     if (action->data().isValid() == false)
     {
         createGroupFromTreeSelection();
@@ -3475,12 +3496,14 @@ void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,
     if (target == NULL)
         return;
 
+    const GroupEdits::Adding adding(m_doc, target->id());
     // Silence the per-head changed() storm; one refresh happens at the end.
     target->blockSignals(true);
     CreateFixtureGroup::appendSelection(m_doc, target, fixtureIds, groupIds);
     target->blockSignals(false);
     target->notifyChanged(); // single refresh
     m_doc->setModified();
+    adding.said();
 }
 
 void FixtureManager::foundContextMenu(QTreeWidgetItem *clicked)
@@ -3892,8 +3915,27 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             if (selGroups.size() == 1)
             {
                 FixtureGroup *g = m_doc->fixtureGroup(selGroups.first());
-                if (g != NULL && g->headSubGroupMap().isEmpty() == false)
+                if (g != NULL && g->headSubGroupMap().isEmpty() == false && g->follows().isEmpty())
                     rebuildComposite = groups_()->addAction(tr("Rebuild Composite from Members"));
+                // Made of other groups: it follows them, until told not to.
+                if (g != NULL && !g->follows().isEmpty())
+                {
+                    QStringList names;
+                    for (quint32 gid : g->follows())
+                        if (const FixtureGroup *of = m_doc->fixtureGroup(gid))
+                            names << of->name();
+                    QAction *keep = groups_()->addAction(tr("Keep Up with %1").arg(names.join(QStringLiteral(", "))));
+                    keep->setObjectName(QStringLiteral("groupFollows"));
+                    keep->setCheckable(true);
+                    keep->setChecked(true);
+                    keep->setToolTip(tr("A light added to them, or taken out, is added or taken out here too. "
+                                        "Off: this group keeps the lights it has now"));
+                    const quint32 own = g->id();
+                    connect(keep, &QAction::triggered, this, [this, own]() {
+                        if (FixtureGroup *grp = m_doc->fixtureGroup(own))
+                            grp->setFollows(QList<quint32>());
+                    });
+                }
             }
         }
 
@@ -4258,8 +4300,9 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             if (FixtureGroup *g = m_doc->fixtureGroup(gid))
                 gnames << g->name();
         if (QMessageBox::question(this, tr("Remove Group"),
-                tr("Remove %n group(s) — %1 — keeping every fixture in them?",
-                   "", selGroups.size()).arg(gnames.join(", ")),
+                (tr("Remove %n group(s) — %1 — keeping every fixture in them?",
+                    "", selGroups.size()).arg(gnames.join(", "))
+                 + QStringLiteral("\n\n") + GroupEdits::cuesText(m_doc, selGroups)).trimmed(),
                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
             return;
 

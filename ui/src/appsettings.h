@@ -123,6 +123,7 @@ private:
     QLineEdit *m_rigNetworksEdit;
     QLabel *m_rigNetworksError;
     QCheckBox *m_rigOnlyCheck;
+    QCheckBox *m_wledMaxBriCheck;
     QPushButton *m_transmitAnywayButton;
 
     // Software Update (UpdateChecker): this machine's, not the show's

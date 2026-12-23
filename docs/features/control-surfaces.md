@@ -504,7 +504,9 @@ live in the **Desk Roles** tab of **Control ▸ Control Surfaces…** (see [the
 window](#the-control-surfaces-window)), and the **Hazards** tab next to it
 (also **Set Up Hazard Buttons…** in the Run tab's Hazards box). One row
 each: what the role is on now (*APC MINI · Note 82 · on Universe 1*), an
-**On** tick and **Learn…**.
+**On** tick, **Learn…** and **Clear**. **Clear** forgets the control, its
+device plugged in or not, and reads **Undo** until you leave the page;
+**On** only turns it off and keeps it.
 
 **Control ▸ Control Surfaces… has six tabs:** **Boards** (the list, and each
 board's map), **Control Map**, **Triggers and Jobs**, **Board Options**, **Desk Roles** and
@@ -592,11 +594,30 @@ no Desk chip while all is well. A **red** *Desk not patched: Patch It* shows
 when a learned role's device is here but this show's patch does not have it
 (the tooltip names it), and an **amber** one when a role is off, its device is
 not plugged in, two devices of one name can't be told apart or the Grand
-Master waits to pick up. A click on red patches the device to the first universe with a
+Master waits to pick up. For a device not plugged in it says which key is
+on it: *Desk: Hazard hold on APC MINI not connected*. If you no longer use
+that device for it, **Clear** the key and the warning goes. A click on red patches the device to the first universe with a
 free input (never one with passthrough on) and says so (*Patched APC MINI
 to Universe 3's input.*); the chip then reads *Undo* for a moment, and a
 click takes it off the patch again. Opening another show ends the Undo:
-it never changes a show you did not patch. A click on amber opens Control surfaces.
+it never changes a show you did not patch. A click on amber opens Control
+Surfaces on the tab with that key: **Desk Roles** or **Hazards**.
+
+**A hazard key nobody can press** is a warning of its own. While the show
+has a hazard it is for, a Hazard hold, arm or kill that is set but whose
+device is not plugged in or not patched, or that is turned off, puts a
+**red** *Hazard hold can't be pressed* in the footer before any other desk
+warning (a click opens **Hazards**), a red line with the reason in the Run
+tab's **Hazards** box, and an error in **Show Review** (FIX-22), which
+**Before the House Opens** counts too. If only the patch is missing it
+reads *Hazard keys not patched: Patch It*, and a click patches it.
+
+**Hazard keys on the X-Touch.** The board sets none by itself. The row
+**READ, WRITE, TRIM, TOUCH, LATCH, GROUP** has no job in any of its modes,
+so it is the place for them: **Hazard arm** on READ, **Hazard hold** on
+TRIM and **Hazard kill** on GROUP, with an unused key either side of the
+hold. Learn each on the **Hazards** tab. The page says when they share GO's board:
+that works, but a spotter who is not the operator is safer with a small board of their own.
 
 **Show Review** has a **This computer** section: each role, and whether
 it reaches the program now, and one line per board with console keys
@@ -1185,7 +1206,8 @@ Operate, as a show's trigger does.
     each row of printed names that differ* or *One label a key*. Some boards
     print their keys' names on the panel beside them; on the **X-Touch** the
     F1 to F8 row and the MIDI to USER row do other jobs here (Sub GO, ◀ Song …;
-    MIDI picks Cues, INPUTS the Timeline). A strip covers a row's printed names
+    MIDI picks Cues, INPUTS the Timeline), and the READ to GROUP row once you
+    give its keys jobs (the hazard keys, [below](#this-computers-desk)). A strip covers a row's printed names
     from the first key whose job is not its name to the last, a cell a key at
     the board's spacing, with a cut line at each end and a tick where one key
     ends. A key whose job is its name prints its name; a key with no job,
@@ -1651,6 +1673,8 @@ is sent to the board's port; put back, qlcconsole waits for the X-Touch to
 ask to connect (or about 1.5 s if it does not) before it sends its lights,
 motors and scribble strips, and sends them a few at a time.
 
+![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
+
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
 (on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;
@@ -1762,7 +1786,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
 | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
-| nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | off | *--* |
+| a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen). A layer released in a cue still plays in that cue, so its strip is lit and its fader rides it there |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
 | a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |

@@ -119,7 +119,9 @@ void CueListItem::refresh()
     // The labels now, not only at the next paint (a rename reads at once).
     QFont small = qApp->font();
     small.setPixelSize(10);
-    layoutLabels(QFontMetrics(small));
+    const QFontMetrics fm(small);
+    layoutLabels(fm);
+    layoutGoMarkers(fm);
     updateTooltip();
     update();
 }
@@ -264,6 +266,116 @@ int CueListItem::labelAt(const QPointF &p) const
         if (!m_labels.at(i).first.isEmpty() && m_labels.at(i).second.adjusted(-1, -1, 1, 1).contains(p))
             return i;
     return -1;
+}
+
+void CueListItem::layoutGoMarkers(const QFontMetrics &fm)
+{
+    /* The cues that wait for GO share the stretch between their neighbours,
+       spread evenly: where they stand says their order, not a time. */
+    m_goMarkers.clear();
+    if (!m_layout.timed())
+        return;
+    const QList<CueListClip::GoCue> &gos = m_layout.goCues;
+    const qreal top = kTickTop + 7;
+    const qreal height = fm.height() + 2;
+    const qreal pad = 4;            // a pill's text to its edge
+    const qreal clear = 6;          // a pill to a tick (half an anchor's diamond)
+    const QString go = tr("GO", "a cue that waits for GO, on the timeline");
+    qreal pinnedTo = 0;             // the right edge of those before the first timed cue
+    for (int i = 0; i < gos.count();)
+    {
+        const qint32 from = gos.at(i).from;
+        const qint32 to = gos.at(i).to;
+        int n = 1;
+        while (i + n < gos.count() && gos.at(i + n).from == from && gos.at(i + n).to == to)
+            ++n;
+
+        qreal left = from < 0 ? 0 : xOf(from);
+        qreal right = to < 0 ? qreal(m_width) : xOf(to);
+        QString head = go;
+        const bool pinned = from < 0 && right < 1;
+        if (pinned)
+        {
+            /* Before the first timed cue, where the clip starts: held at its
+               left edge with an arrow, in at most half the first gap. */
+            head = QStringLiteral("\u25c2 ") + go;
+            left = 0;
+            right = qreal(m_width);
+            for (const CueListClip::Tick &t : m_layout.ticks)
+                if (xOf(t.ms) > 1)
+                    right = qMin(right, xOf(t.ms) / 2);
+        }
+        else
+            left = qMax(left, pinnedTo);
+
+        const qreal room = qMax<qreal>(0, right - left - 2 * clear);
+        const qreal slot = room / n;
+        bool each = true;
+        for (int k = i; k < i + n; ++k)
+            each = each && fm.horizontalAdvance(head + QLatin1Char(' ') + gos.at(k).number) + 2 * pad + 2 <= slot;
+        if (each)
+        {
+            for (int k = 0; k < n; ++k)
+            {
+                GoMarker m;
+                m.text = tickLabel(fm, head + QLatin1Char(' ') + gos.at(i + k).number, gos.at(i + k).name,
+                                   slot - 2 * pad - 2);
+                m.cues << i + k;
+                const qreal w = fm.horizontalAdvance(m.text) + 2 * pad;
+                const qreal x = pinned ? left + clear + k * slot : left + clear + k * slot + (slot - w) / 2;
+                m.rect = QRectF(x, top, w, height);
+                m_goMarkers << m;
+            }
+        }
+        else
+        {
+            GoMarker m;
+            for (int k = 0; k < n; ++k)
+                m.cues << i + k;
+            QStringList texts;
+            if (n > 1)
+                texts << head + QStringLiteral(" \u00d7%1").arg(n);
+            texts << head << go;
+            for (const QString &text : texts)
+                if (m.text.isEmpty() && fm.horizontalAdvance(text) + 2 * pad <= room)
+                    m.text = text;
+            // No room for a word: a dot, never nothing.
+            const qreal w = m.text.isEmpty() ? 6 : fm.horizontalAdvance(m.text) + 2 * pad;
+            const qreal x = pinned ? left + clear : (left + qMax(left, right) - w) / 2;
+            m.rect = m.text.isEmpty() ? QRectF(x, top + (height - w) / 2, w, w) : QRectF(x, top, w, height);
+            m_goMarkers << m;
+        }
+        if (pinned)
+            pinnedTo = m_goMarkers.last().rect.right();
+        i += n;
+    }
+}
+
+int CueListItem::goMarkerAt(const QPointF &p) const
+{
+    for (int i = 0; i < m_goMarkers.count(); ++i)
+        if (m_goMarkers.at(i).rect.adjusted(-1, -1, 1, 1).contains(p))
+            return i;
+    return -1;
+}
+
+QString CueListItem::goMarkerTip(const GoMarker &marker) const
+{
+    QStringList lines;
+    for (int i : marker.cues)
+    {
+        if (i < 0 || i >= m_layout.goCues.count())
+            continue;
+        if (lines.count() == 12)
+        {
+            lines << tr("... and %n more", "", marker.cues.count() - 12);
+            break;
+        }
+        const CueListClip::GoCue &g = m_layout.goCues.at(i);
+        lines << (g.skip ? tr("Cue %1 %2 (skipped)") : tr("Cue %1 %2")).arg(g.number, g.name).simplified();
+    }
+    lines << tr("No time: waits for GO. Drawn in cue order, not at a time.");
+    return lines.join(QLatin1Char('\n'));
 }
 
 int CueListItem::bandEdgeAt(const QPointF &p) const
@@ -412,7 +524,8 @@ void CueListItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 void CueListItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
 {
     int tick = tickAt(event->pos());
-    if (tick < 0)
+    const int go = tick < 0 ? goMarkerAt(event->pos()) : -1;
+    if (tick < 0 && go < 0)
         tick = labelAt(event->pos());     // the label says it too
     const int band = tick < 0 ? bandEdgeAt(event->pos()) : -1;
     if (tick >= 0)
@@ -427,6 +540,8 @@ void CueListItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
             tip += QLatin1Char('\n') + tr("Drag to set its time in the Show Tree");
         setToolTip(tip);
     }
+    else if (go >= 0)
+        setToolTip(goMarkerTip(m_goMarkers.at(go)));
     else if (band >= 0)
         setToolTip(tr("%1 starts at %2").arg(m_layout.bands.at(band).title,
                                                CueListClip::formatTime(m_layout.bands.at(band).start))
@@ -506,6 +621,22 @@ void CueListItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *optio
         }
         else if (i < m_labels.count() && !m_labels.at(i).first.isEmpty())
             painter->drawText(QPointF(m_labels.at(i).second.left(), h - 3), m_labels.at(i).first);
+    }
+
+    // Cues that wait for GO: a pill, never a line, so it can't read as a time.
+    layoutGoMarkers(fm);
+    for (const GoMarker &m : m_goMarkers)
+    {
+        bool skipped = true;
+        for (int i : m.cues)
+            skipped = skipped && m_layout.goCues.at(i).skip;
+        const QColor c = skipped ? QColor(150, 150, 150) : QColor(190, 235, 255);
+        const qreal round = m.rect.height() / 2;
+        painter->setPen(QPen(c, 1));
+        painter->setBrush(m.text.isEmpty() ? c : QColor(16, 34, 44));
+        painter->drawRoundedRect(m.rect, round, round);
+        painter->setPen(c);
+        painter->drawText(m.rect, Qt::AlignCenter | Qt::TextSingleLine, m.text);
     }
 
     if (!m_layout.timed())

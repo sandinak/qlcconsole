@@ -290,6 +290,14 @@ static void pal05(ReviewContext &ctx, QList<ReviewFinding> &out)
                             fp += "e" + QByteArray::number(gid) + ',';
                         }
                     }
+                    // A Stage Group with no lights in it now, as in a room that has none of it.
+                    for (quint32 sid : l.target.sets)
+                        if (const GroupSet *gs = doc->showTree()->groupSet(sid);
+                            gs != nullptr && gs->stage != 0 && gs->fixtures.isEmpty())
+                        {
+                            gone << tr("Stage Group '%1' (no lights in it)").arg(gs->name);
+                            fp += "s" + QByteArray::number(sid) + ',';
+                        }
                     for (quint32 fid : l.target.fixtures)
                         if (doc->fixture(fid) == nullptr)
                         {

@@ -776,6 +776,49 @@ void LookEditor_Test::aWledPaletteIsPickedByNameWithItsStrip()
     }
 }
 
+/* Grid Probe and Step Test Pattern check a rig: not on any show's tabs
+   (bench 12-22, one was kept in a cue by mistake), listed greyed with why
+   under Show All Effects, with fixtures or without. */
+void LookEditor_Test::testEffectsOnlyWithShowAll()
+{
+    Doc doc(this);
+    doc.effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    const EffectScriptCache *cache = doc.effectScriptRunner()->cache();
+    QVERIFY(EffectScriptCache::isTestEffect(cache->scriptMeta("Grid Probe")));
+    QVERIFY(!EffectScriptCache::isTestEffect(cache->scriptMeta("Fire")));
+
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, &doc);
+    look->setName("New Effect");
+    QVERIFY(doc.addPalette(look));
+    LookEditor ed(&doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    QVERIFY(!browser->tabNames().contains("Tests"));
+    QVERIFY(browser->tabNames().contains("Nature"));
+    browser->search()->setText("probe");
+    for (int i = 0; i < browser->list()->count(); ++i)
+        QVERIFY(browser->list()->item(i)->text() != "Grid Probe");
+    browser->search()->clear();
+
+    QToolButton *all = browser->showAllButton();
+    QVERIFY(all->isVisibleTo(browser));           // the way to them, no fixtures known
+    all->setChecked(true);
+    QVERIFY(browser->tabNames().contains("Tests"));
+    browser->search()->setText("probe");
+    bool found = false;
+    for (int i = 0; i < browser->list()->count(); ++i)
+    {
+        const QListWidgetItem *it = browser->list()->item(i);
+        if (it->text() == "Grid Probe")
+        {
+            found = true;
+            QVERIFY(it->toolTip().contains("test effect"));
+        }
+    }
+    QVERIFY(found);
+}
+
 void LookEditor_Test::effectsArePickedFromABrowserWithWledsOwn()
 {
     Doc doc(this);

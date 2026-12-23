@@ -650,8 +650,8 @@ bool StructureStudioView::dragFixtureTo(quint32 fid, const QPointF &px)
     if (m_plane == Angled)
         return false;
 
-    /* A saved lock -- the truss/pipe/tower/platform this fixture rides, its
-       layer, its group, or the whole layout -- has to win here and not just
+    /* A saved lock -- its layer's, the whole layout's, a free light's own --
+       has to win here and not just
        at the mouse handler, or any other caller (and any other test) gets to
        ignore it too. See fixtureMovementLocked(). */
     if (fixtureMovementLocked(fid))
@@ -1290,7 +1290,12 @@ void StructureStudioView::drawRigDepthSorted(QPainter &p) const
     drawSocks(p);
     drawTowerFaces(p);
     if (m_kind == StageKind)
+    {
         drawStageFigures(p);
+        drawNumberLines(p);         // on the floor: covered like anything else there
+        if (stageLinesCovered())
+            drawStageMarks(p, MarksInRig);
+    }
     m_collecting = false;
     flushOps(p);
 }
@@ -1341,10 +1346,13 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
     }
 
     /* Runs of fixtures, each gathered into a context of its own, then put back
-       together in this order. A lantern or omni light is a run of one, drawn
-       here on the GUI thread while the others are drawn on the pool. */
+       together in this order. A lantern, an omni light or a prop on a pixel
+       path is a run of one, drawn here on the GUI thread while the others are
+       drawn on the pool: its LEDs come from LanternPixels, whose effect
+       scripts run on the GUI thread only. */
     struct Run { int from, to; bool here; };
     QVector<Run> runs;
+    const MonitorProperties *props = m_doc->monitorProperties();
     const int perRun = qMax(4, int(fids.size() / (threads * 4)));
     for (int i = 0; i < fids.size(); )
     {
@@ -1353,7 +1361,8 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
         if (fx != nullptr)
         {
             const FixtureVisualTraits traits = classifyFixture(fx);
-            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni);
+            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni
+                    || (fx->heads() <= 1 && props->fixtureRigProps(fx->id()).pixelPath != 0));
         }
         if (here)
         {
@@ -2401,11 +2410,20 @@ void StructureStudioView::drawOperatorMark(QPainter &p) const
     p.restore();
 }
 
-void StructureStudioView::drawStageMarks(QPainter &p) const
+bool StructureStudioView::stageLinesCovered() const
+{
+    // In plan they lie over everything, as on the plot; over a light map too.
+    return m_plane == Angled && m_kind == StageKind && !s_stageLinesThrough && !m_lightMapOn;
+}
+
+void StructureStudioView::drawStageMarks(QPainter &p, MarkPass pass) const
 {
     MonitorProperties *props = m_doc->monitorProperties();
-    m_stageMarkLabels.clear();
-    m_stageMarkRects.clear();
+    if (pass != MarksInRig)
+    {
+        m_stageMarkLabels.clear();
+        m_stageMarkRects.clear();
+    }
     if (m_kind != StageKind || (m_plane != Top && m_plane != Angled) || props == nullptr
         || props->stageMarks() == MonitorProperties::NoStageMarks)
         return;
@@ -2413,13 +2431,55 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     /* Lines on the stage floor: at the height of the deck at the front of
        the stage (just upstage of the edge, so on it), all of them -- a
        reference plane, not a line that drops off a rounded apron's corners. */
-    const float deckZ = props->platformHeightAt(float(props->stageCentre().x()),
-                                                float(props->downstageEdgeY() - 0.01)) + 0.005f;
+    const float deckZ = props->stageFloorZ() + 0.005f;
     auto floorAt = [deckZ](double x, double y) {
         return QVector3D(float(x), float(y), deckZ);
     };
+    /* Lines in the rig are lifted this far toward the eye: clear of the deck
+       they lie on, and of a curtain hung on its own line. */
+    const double clear = 0.03;
+    double lift = clear;
     auto floorLine = [&](double ax, double ay, double bx, double by) {
-        p.drawLine(w2s(floorAt(ax, ay)), w2s(floorAt(bx, by)));
+        const QPointF a = w2s(floorAt(ax, ay)), b = w2s(floorAt(bx, by));
+        if (pass == MarksOver)
+        {
+            p.drawLine(a, b);
+            return;
+        }
+        /* The same dashes in both passes, so the faint line lies exactly
+           under the one the rig covers. */
+        const QPen pen = p.pen();
+        QColor faint = pen.color();
+        faint.setAlphaF(0.3f);
+        const double len = QLineF(a, b).length();
+        const double za = viewDepth(floorAt(ax, ay)) + lift, zb = viewDepth(floorAt(bx, by)) + lift;
+        auto piece = [&](double from, double to) {
+            const QPointF s = a + (b - a) * from, e = a + (b - a) * to;
+            if (!QRectF(rect()).intersects(QRectF(s, e).normalized().adjusted(-2, -2, 2, 2)))
+                return;
+            if (pass == MarksInRig)
+            {
+                emitLine(s, e, za + (zb - za) * from, za + (zb - za) * to, pen.color(), pen.widthF(), p);
+                return;
+            }
+            p.setPen(QPen(faint, pen.widthF(), Qt::SolidLine, Qt::FlatCap));
+            p.drawLine(s, e);
+        };
+        const QList<qreal> dashes = pen.dashPattern();
+        if (pen.style() == Qt::SolidLine || dashes.isEmpty() || len < 1.0)
+            piece(0.0, 1.0);
+        else
+        {
+            double at = 0.0;
+            for (int i = 0; at < len; ++i)
+            {
+                const double step = qMax(1.0, double(dashes.at(i % dashes.size())) * pen.widthF());
+                if (i % 2 == 0)
+                    piece(at / len, qMin(1.0, (at + step) / len));
+                at += step;
+            }
+        }
+        p.setPen(pen);
     };
     QFont f = p.font();
     f.setPointSizeF(9.0);
@@ -2430,6 +2490,8 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
         return r;
     };
     auto label = [&](const QString &text, const QPointF &at, const QColor &c) {
+        if (pass == MarksInRig)
+            return;
         const QRectF r = labelRect(text, at);
         m_stageMarkLabels << text;
         m_stageMarkRects << r;
@@ -2450,7 +2512,7 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     const QColor upstageColour = roomInk(QColor(150, 210, 160));  // the plot's pale green
     const double unit = props->gridUnitMetres();
     const double cx = props->stageCentre().x();
-    const double dsY = props->downstageEdgeY();
+    const double dsY = props->stageFrontY();
     const double x0 = 0.0, x1 = props->gridSize().x() * unit;
 
     if (props->stageMarkShown(MonitorProperties::CentreLineFlag))
@@ -2530,7 +2592,10 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     {
         const double y = cy;
         p.setPen(QPen(curtainColour, 1.4, Qt::DashDotLine));
+        if (const Scenery *drape = props->curtainLineScenery())
+            lift = clear + double(drape->thickness());
         floorLine(x0, y, x1, y);
+        lift = clear;
         const QPointF at = w2s(floorAt(x0, y));
         label(tr("Curtain line"), at + QPointF(fm.horizontalAdvance(tr("Curtain line")) / 2.0 + 6, -10),
               curtainColour);
@@ -2570,7 +2635,10 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
            from up and down stage. Its words on the stage side of it. */
         const double y = props->upstageLineY();
         p.setPen(QPen(upstageColour, 1.4, Qt::DashDotDotLine));
+        if (const Scenery *drape = props->upstageLineScenery())
+            lift = clear + double(drape->thickness());
         floorLine(x0, y, x1, y);
+        lift = clear;
         const QPointF at = w2s(floorAt(x0, y));
         label(tr("Upstage line"), at + QPointF(fm.horizontalAdvance(tr("Upstage line")) / 2.0 + 6, 10),
               upstageColour);
@@ -2598,11 +2666,115 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
         }
         if (reach > 0)
         {
-            label(tr("SR"), w2s(floorAt(cx - reach * unit, y)) + QPointF(12, -26), numberColour);
-            label(tr("SL"), w2s(floorAt(cx + reach * unit, y)) + QPointF(-12, -26), numberColour);
+            label(tr("SR"), w2s(floorAt(cx - reach * unit, y)) + QPointF(-15, 0), numberColour);
+            label(tr("SL"), w2s(floorAt(cx + reach * unit, y)) + QPointF(15, 0), numberColour);
         }
     }
     p.restore();
+}
+
+void StructureStudioView::drawNumberLines(QPainter &p) const
+{
+    m_numberLineLabels.clear();
+    if (m_kind != StageKind || (m_plane != Top && m_plane != Angled))
+        return;
+    const MonitorProperties *props = m_doc->monitorProperties();
+    p.save();
+    const QColor ink = roomInk(QColor(240, 210, 110));     // spike-tape yellow, as on the plot
+    QFont f = p.font();
+    f.setPointSizeF(9.0);
+    p.setFont(f);
+    const QFontMetricsF fm(f);
+    foreach (const MonitorProperties::MonitorImage &line, props->images())
+    {
+        if (!line.numberLine || !layerShown(line.layerId))
+            continue;
+        const double cx = line.originX + line.width / 2.0, cy = line.originY + line.height / 2.0;
+        const double rad = qDegreesToRadians(double(line.rotation));
+        const double c = std::cos(rad), s = std::sin(rad);
+        // Along the strip and across it (+ downstage), from its middle.
+        auto place = [&](double along, double over) {
+            const float x = float(cx + along * c - over * s), y = float(cy + along * s + over * c);
+            return QVector3D(x, y, props->platformHeightAt(x, y) + 0.01f);
+        };
+        /* Laid on the deck under it: in lengths, so a strip run off a deck's
+           edge drops to the floor there instead of hanging in the air. */
+        const double half = line.width / 2.0, deep = line.height / 2.0;
+        const int lengths = qBound(1, int(std::ceil(line.width / 0.5)), 200);
+        for (int i = 0; i < lengths; ++i)
+        {
+            const double a = -half + line.width * i / lengths, b = -half + line.width * (i + 1) / lengths;
+            // Each length level at its own middle's height.
+            const float z = place((a + b) / 2.0, 0.0).z();
+            QPolygonF quad;
+            QVector<double> zs;
+            for (const QPointF &q : { QPointF(a, -deep), QPointF(b, -deep), QPointF(b, deep), QPointF(a, deep) })
+            {
+                QVector3D w = place(q.x(), q.y());
+                w.setZ(z);
+                quad << w2s(w);
+                zs << viewDepth(w) + 0.02;
+            }
+            emitPoly(quad, zs.first(), QColor(ink.red(), ink.green(), ink.blue(), 46), QColor(), 0.0, p, zs);
+        }
+        const int marks = line.numberLineMarks();
+        const double unitPx = QLineF(w2s(place(0.0, 0.0)), w2s(place(double(line.spacing), 0.0))).length();
+        const int stride = MonitorProperties::numberLineStride(unitPx);
+        for (int k = -marks; k <= marks; ++k)
+        {
+            const double at = k * double(line.spacing);
+            const bool numbered = (k % stride) == 0;
+            const QVector3D foot = place(at, deep), head = place(at, numbered ? -deep : 0.0);
+            emitLine(w2s(foot), w2s(head), viewDepth(foot) + 0.03, viewDepth(head) + 0.03,
+                     ink, numbered ? 1.6 : 1.0, p);
+            if (!numbered)
+                continue;
+            const QString text = MonitorProperties::numberLineLabel(k);
+            m_numberLineLabels << text;
+            if (m_collecting)
+            {
+                emitStrokeText(w2s(head) + QPointF(0.0, -3.0), viewDepth(head) + 0.03, text, ink, p);
+                continue;
+            }
+            p.setPen(ink);
+            p.drawText(w2s(head) + QPointF(-fm.horizontalAdvance(text) / 2.0, -3.0), text);
+        }
+    }
+    p.restore();
+}
+
+void StructureStudioView::emitStrokeText(const QPointF &at, double depth, const QString &text,
+                                         const QColor &ink, QPainter &p) const
+{
+    /* Each character on a 4 x 8 pixel cell, y down from its top: a list of
+       strokes, x y x y. A number line only ever says CL and numbers. */
+    static const QHash<QChar, QVector<QPointF> > glyphs = [] {
+        QHash<QChar, QVector<QPointF> > g;
+        auto add = [&g](char c, std::initializer_list<QPointF> path) { g.insert(QLatin1Char(c), path); };
+        add('0', { {1, 0}, {3, 0}, {4, 1.5}, {4, 6.5}, {3, 8}, {1, 8}, {0, 6.5}, {0, 1.5}, {1, 0} });
+        add('1', { {0.8, 1.6}, {2.4, 0}, {2.4, 8} });
+        add('2', { {0, 1.5}, {1, 0}, {3, 0}, {4, 1.5}, {4, 3}, {0, 8}, {4, 8} });
+        add('3', { {0, 0}, {4, 0}, {2, 3.3}, {3.3, 3.6}, {4, 5}, {4, 6.5}, {3, 8}, {1, 8}, {0, 7} });
+        add('4', { {3, 8}, {3, 0}, {0, 5.5}, {4.2, 5.5} });
+        add('5', { {4, 0}, {0.4, 0}, {0, 3.6}, {3, 3.4}, {4, 4.8}, {4, 6.5}, {3, 8}, {1, 8}, {0, 7} });
+        add('6', { {3.6, 0.3}, {1.5, 0.8}, {0, 4}, {0, 6.5}, {1, 8}, {3, 8}, {4, 6.5}, {4, 5}, {3, 3.6}, {1, 3.6}, {0, 4.8} });
+        add('7', { {0, 0}, {4, 0}, {1.4, 8} });
+        add('8', { {2, 3.7}, {0.4, 2.6}, {0.4, 1}, {1.2, 0}, {2.8, 0}, {3.6, 1}, {3.6, 2.6}, {2, 3.7},
+                   {0, 5.2}, {0, 6.8}, {1, 8}, {3, 8}, {4, 6.8}, {4, 5.2}, {2, 3.7} });
+        add('9', { {0.4, 7.7}, {2.5, 7.2}, {4, 4}, {4, 1.5}, {3, 0}, {1, 0}, {0, 1.5}, {0, 3}, {1, 4.4}, {3, 4.4}, {4, 3.2} });
+        add('C', { {4, 1.2}, {3, 0}, {1.2, 0}, {0, 1.6}, {0, 6.4}, {1.2, 8}, {3, 8}, {4, 6.8} });
+        add('L', { {0.2, 0}, {0.2, 8}, {3.8, 8} });
+        return g;
+    }();
+    const double advance = 6.2;
+    QPointF pen = at + QPointF(-(advance * text.size() - 2.2) / 2.0, -8.0);
+    for (const QChar c : text)
+    {
+        const QVector<QPointF> path = glyphs.value(c);
+        for (int i = 0; i + 1 < path.size(); ++i)
+            emitLine(pen + path.at(i), pen + path.at(i + 1), depth, depth, ink, 1.2, p);
+        pen.rx() += advance;
+    }
 }
 
 QList<QPair<QString, QRectF> > StructureStudioView::targetReadouts(const QFont &base) const
@@ -2648,7 +2820,27 @@ QList<QPair<QString, QRectF> > StructureStudioView::targetReadouts(const QFont &
         const QString text = props->stagePositionText(at);
         QRectF r(0, 0, fm.horizontalAdvance(text) + 6.0, fm.height() + 2.0);
         r.moveCenter(w2s(at) + QPointF(0, fm.height()));     // just in front of the feet
-        out << qMakePair(text, r);
+        /* Two at one spot read the same: once is enough. Near one another,
+           the later goes under the one it would cover, as on the plot. */
+        bool said = false;
+        for (bool moved = true; moved && !said; )
+        {
+            moved = false;
+            for (const QPair<QString, QRectF> &other : std::as_const(out))
+            {
+                if (!r.intersects(other.second))
+                    continue;
+                if (other.first == text)
+                {
+                    said = true;
+                    break;
+                }
+                r.moveTop(other.second.bottom() + 1.0);
+                moved = true;
+            }
+        }
+        if (!said)
+            out << qMakePair(text, r);
     }
     return out;
 }
@@ -3504,11 +3696,11 @@ bool StructureStudioView::boomResizeLocked(const Pipe *pipe) const
         return false;
     if (props->layoutLocked() || pipe->locked())
         return true;
-    if (props->layer(pipe->layerId()).locked || props->groupChainLocked(pipe->groupId()))
+    if (props->layer(pipe->layerId()).locked)
         return true;
     if (const Stand *st = props->stand(pipe->standId()))
     {
-        if (st->locked() || props->layer(st->layerId()).locked || props->groupChainLocked(st->groupId()))
+        if (st->locked() || props->layer(st->layerId()).locked)
             return true;
     }
     return false;
@@ -3523,39 +3715,9 @@ bool StructureStudioView::fixtureMovementLocked(quint32 fid) const
         return true;
     if (props->layer(props->fixtureLayer(fid)).locked)
         return true;
-    if (props->groupChainLocked(props->fixtureGroup(fid)))
-        return true;
-
-    // The thing it's actually bolted to -- a truss lock has to reach the
-    // fixture riding it, the same way it already reaches the truss itself
-    // on the main plot.
-    const FixtureRigProps rp = props->fixtureRigProps(fid);
-    if (rp.trussId != Truss::invalidId())
-    {
-        if (Truss *t = props->truss(rp.trussId))
-            return t->locked();
-    }
-    if (rp.onPipe())
-    {
-        if (Pipe *p = props->pipe(rp.pipeId))
-            return p->locked();
-    }
-    if (rp.onTower())
-    {
-        if (Tower *t = props->tower(rp.towerId))
-            return t->locked();
-    }
-    if (rp.onRiser())
-    {
-        if (StagePlatform *pl = props->platform(rp.riserPlatformId))
-            return pl->locked();
-    }
-    if (rp.onDeck())
-    {
-        if (StagePlatform *pl = props->platform(rp.deckPlatformId))
-            return pl->locked();
-    }
-    return false;
+    /* A feature's lock holds IT on the stage, not the lights on it: its
+       editor is where those are moved. A light on nothing has its own. */
+    return props->fixtureLocked(fid);
 }
 
 void StructureStudioView::drawSolidBox(QPainter &p, const QVector3D corner[8],
@@ -4883,6 +5045,22 @@ void StructureStudioView::setLineOfSightBeams(bool on)
 bool StructureStudioView::lineOfSightBeams()
 {
     return s_lineOfSightBeams;
+}
+
+bool StructureStudioView::s_stageLinesThrough = false;
+
+void StructureStudioView::setStageLinesThrough(bool on)
+{
+    if (s_stageLinesThrough == on)
+        return;
+    s_stageLinesThrough = on;
+    for (StructureStudioView *v : std::as_const(s_views))
+        v->update();
+}
+
+bool StructureStudioView::stageLinesThrough()
+{
+    return s_stageLinesThrough;
 }
 
 quint64 StructureStudioView::throwScene() const
@@ -11456,7 +11634,10 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     }
     if (m_lightMapOn)
         drawLightMap(p);  // over the rig, under the marks: read like a plot's overlay
-    drawStageMarks(p);   // on top: a reference is read through the rig
+    if (m_plane != Angled)
+        drawNumberLines(p);  // on the floor, under the reference lines
+    // On top, or the rig covers them and only their labels and a faint line are.
+    drawStageMarks(p, stageLinesCovered() ? MarksFaint : MarksOver);
     drawHazards(p);      // the hazards' state and effect, over the rig
     drawOperatorMark(p);
     drawTargetPositions(p);

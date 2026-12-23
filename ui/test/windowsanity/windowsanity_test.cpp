@@ -384,6 +384,8 @@ QList<Row> windows()
                 [](App *a) { studio(a)->slotEditPipe(g_pipe); })
          << row("monitor/monitor.cpp#House Floor", QStringLiteral("House Floor"),
                 [](App *a) { studio(a)->slotEditHouseArea(g_house); })
+         << row("monitor/monitor.cpp#Number Line", QStringLiteral("Number Line"),
+                [](App *a) { studio(a)->slotAddNumberLine(); })
          << row("monitor/monitor.cpp#Manage Trusses", QStringLiteral("Manage Trusses"),
                 [](App *a) { studio(a)->slotManageTrusses(); })
          << row("NetworkReportDialog", QStringLiteral("Network Report"),

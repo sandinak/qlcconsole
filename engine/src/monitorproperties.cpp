@@ -19,6 +19,7 @@
 
 #include <QDateTime>
 #include <QSet>
+#include <QScopeGuard>
 #include <QXmlStreamReader>
 #include <type_traits>
 #include <QXmlStreamWriter>
@@ -344,6 +345,7 @@ bool MonitorProperties::restoreSnapshot(const QByteArray &snap, const Doc *mainD
     foreach (quint32 fid, fids)
         emit rigPropsChanged(fid);
     emit stageTargetsChanged();
+    emit stageGroupsChanged();
     emit stageLinesChanged(false);      // the plot as it was, its lines with it
     return ok;
 }
@@ -380,8 +382,6 @@ void MonitorProperties::setStageMarks(int marks)
     m_stageMarks = marks & 0x3F;
     if (m_stageMarks & (CentreMarkFlag | CentreLineFlag))
         m_centreParts = m_stageMarks & (CentreMarkFlag | CentreLineFlag);
-    if (m_stageMarks != NoStageMarks && !m_loadingXml)
-        ensureStageLayer();
     syncApron();
 }
 
@@ -392,12 +392,19 @@ void MonitorProperties::setStageMarkVisible(StageMark mark, bool on)
 
 bool MonitorProperties::stageMarkShown(StageMark mark) const
 {
-    return stageMarkVisible(mark) && (!hasStageLayer() || layer(m_stageLayerId).visible);
+    return stageMarkVisible(mark) && (mark != ApronFlag || layer(apronLayerId()).visible);
 }
 
 QList<MonitorProperties::StagePiece> MonitorProperties::stagePieces()
 {
     return QList<StagePiece>() << CentrePiece << CurtainPiece << NumberPiece << ApronPiece << UpstagePiece;
+}
+
+QList<MonitorProperties::StagePiece> MonitorProperties::stageLines()
+{
+    QList<StagePiece> lines = stagePieces();
+    lines.removeAll(ApronPiece);
+    return lines;
 }
 
 QString MonitorProperties::stagePieceName(StagePiece piece)
@@ -454,23 +461,60 @@ void MonitorProperties::setStagePieceLocked(StagePiece piece, bool on)
 
 bool MonitorProperties::stagePieceShown(StagePiece piece) const
 {
-    return stagePieceVisible(piece) && (!hasStageLayer() || layer(m_stageLayerId).visible);
+    return stagePieceVisible(piece) && (piece != ApronPiece || layer(apronLayerId()).visible);
 }
 
 bool MonitorProperties::stagePieceMovable(StagePiece piece) const
 {
     return stagePieceShown(piece) && !stagePieceLocked(piece)
-           && (!hasStageLayer() || !layer(m_stageLayerId).locked);
+           && (piece != ApronPiece || !layer(apronLayerId()).locked);
 }
 
-quint32 MonitorProperties::ensureStageLayer()
+namespace
 {
-    if (hasStageLayer())
-        return m_stageLayerId;
-    m_stageLayerId = addLayer(tr("Stage"));
-    if (StagePlatform *apron = apronPlatform())
-        apron->setLayerId(m_stageLayerId);
-    return m_stageLayerId;
+    /** One of the names the app itself gave the stage pieces' layer. */
+    bool isStageLayerName(const QString &name)
+    {
+        return name == QLatin1String("Stage") || name == QLatin1String("Stage Lines")
+               || name == MonitorProperties::tr("Stage") || name == MonitorProperties::tr("Stage Lines");
+    }
+}
+
+quint32 MonitorProperties::apronLayerId() const
+{
+    const StagePlatform *deck = mainDeck();
+    return (deck != nullptr && m_layers.contains(deck->layerId())) ? deck->layerId() : quint32(defaultLayerId);
+}
+
+void MonitorProperties::takeStagePiecesOffLayer(quint32 layerId)
+{
+    /* The layer is the app's own, or -- the bug 0.6.1 put right -- one of
+       the show's ("Fly") the pieces were filed under. Either way the plot
+       opens looking as it did: a piece that was on but hidden with the
+       layer is off, one the layer held is locked. The show's own layer is
+       left alone; the app's goes once it is known to be empty
+       (dropOldStageLayer()). */
+    m_oldStageLayerId = defaultLayerId;
+    if (layerId == defaultLayerId || !m_layers.contains(layerId))
+        return;
+    const MonitorLayer was = layer(layerId);
+    if (!was.visible)
+        m_stageMarks = NoStageMarks;
+    if (was.locked)
+    {
+        foreach (StagePiece piece, stagePieces())
+            setStagePieceLocked(piece, true);
+    }
+    if (isStageLayerName(was.name))
+        m_oldStageLayerId = layerId;
+}
+
+void MonitorProperties::dropOldStageLayer(const PowerDistribution *pd, const NetworkTopology *nt)
+{
+    const quint32 id = m_oldStageLayerId;
+    m_oldStageLayerId = defaultLayerId;
+    if (id != defaultLayerId && m_layers.contains(id) && !layerInUse(id, pd, nt))
+        removeLayer(id);
 }
 
 namespace
@@ -685,6 +729,7 @@ bool MonitorProperties::syncApron()
     const QColor finish = (deck != nullptr && deck->hasFinish()) ? deck->finish() : QColor();
     const float curve = apronFrontCurve();
     const float y0 = curtainLineY();
+    const quint32 onLayer = apronLayerId();
 
     bool changed = false;
     if (apron == nullptr)
@@ -705,7 +750,7 @@ bool MonitorProperties::syncApron()
         || differs(apron->depth(), depth) || differs(apron->height(), height)
         || differs(apron->frontCurve(), qMin(curve, qMin(width / 2.0f, depth)))
         || apron->color() != colour || apron->hasFinish() != (finish.isValid())
-        || (finish.isValid() && apron->finish() != finish) || apron->layerId() != m_stageLayerId
+        || (finish.isValid() && apron->finish() != finish) || apron->layerId() != onLayer
         || differs(apron->rotation(), 0.0f))
     {
         apron->setOriginX(x0);
@@ -717,10 +762,10 @@ bool MonitorProperties::syncApron()
         apron->setColor(colour);
         apron->setFinish(finish);       // painted as the deck it extends
         apron->setRotation(0.0f);
-        apron->setLayerId(m_stageLayerId);
+        apron->setLayerId(onLayer);
         changed = true;
     }
-    const bool locked = hasStageLayer() && layer(m_stageLayerId).locked;
+    const bool locked = layer(onLayer).locked;
     if (apron->locked() != locked)
         apron->setLocked(locked);
     return changed;
@@ -748,12 +793,13 @@ void MonitorProperties::saveStagePieces(QXmlStreamWriter *doc) const
     /* Only once used -- a piece shown, moved, set or locked -- so a show
        that never used them saves as it always has. */
     const bool used = m_stageMarks != NoStageMarks || m_curtainLineSet || m_numberLineSet || m_upstageLineSet
-                      || !m_apronAuto || m_apronHeightSet || m_stagePieceLocks != 0 || hasStageLayer();
+                      || !m_apronAuto || m_apronHeightSet || m_stagePieceLocks != 0;
     if (!used)
         return;
     doc->writeStartElement(KXMLQLCMonitorStagePieces);
-    if (hasStageLayer())
-        doc->writeAttribute(QStringLiteral("Layer"), QString::number(m_stageLayerId));
+    /* On no layer. Said as 0, not left out: 0.6 then makes a layer of its own
+       for them (0.6.0 took the show's first layer when it was left out). */
+    doc->writeAttribute(QStringLiteral("Layer"), QStringLiteral("0"));
     foreach (StagePiece piece, stagePieces())
     {
         /* The upstage line came later: written only once used, so a show
@@ -809,9 +855,6 @@ void MonitorProperties::saveStagePieces(QXmlStreamWriter *doc) const
 
 void MonitorProperties::loadStagePieces(QXmlStreamReader &root)
 {
-    const QXmlStreamAttributes top = root.attributes();
-    if (top.hasAttribute(QStringLiteral("Layer")))
-        m_stageLayerId = top.value(QStringLiteral("Layer")).toUInt();
     int marks = NoStageMarks;
     auto number = [](const QXmlStreamAttributes &a, const QString &name) {
         return QLocale::c().toFloat(a.value(name).toString());
@@ -1018,7 +1061,39 @@ void MonitorProperties::setUpstageLineAuto()
 
 float MonitorProperties::numberLineY() const
 {
-    return m_numberLineSet ? m_numberLineY : downstageEdgeY();
+    return m_numberLineSet ? m_numberLineY : stageFrontY();
+}
+
+/** The furthest downstage of the curtain line and the face of any proscenium
+ *  across the centre line. */
+static float stageFrameY(const MonitorProperties *props)
+{
+    float y = props->curtainLineY();
+    const float cx = props->stageCentre().x();
+    foreach (const Scenery *sc, props->sceneries())
+        if (sc != nullptr && sc->kind() == Scenery::Proscenium && sc->outline() == Scenery::SheetOutline
+            && acrossStage(sc->rotation()) && std::fabs(sc->originX() - cx) <= sc->width() / 2.0f)
+            y = qMax(y, sc->originY() + sc->thickness() / 2.0f);
+    return y;
+}
+
+float MonitorProperties::stageFrontY() const
+{
+    const float edge = downstageEdgeY(), frame = stageFrameY(this);
+    return (edge > frame + 0.01f) ? edge : frame + 0.3048f;
+}
+
+float MonitorProperties::stageFloorZ() const
+{
+    const float cx = stageCentre().x();
+    const float edge = downstageEdgeY();
+    const QList<StagePlatform *> decks = stageDecks();
+    /* A deck under half the stage wide, behind the curtain, is a riser on
+       the stage and not the stage itself. */
+    if (!decks.isEmpty() && edge <= stageFrameY(this) + 0.01f
+        && decks.last()->width() < 0.5f * m_gridSize.x() * float(gridUnitMetres()))
+        return platformHeightAt(cx, stageFrontY());
+    return platformHeightAt(cx, edge - 0.01f);
 }
 
 void MonitorProperties::setNumberLineY(float metres)
@@ -1200,7 +1275,7 @@ void MonitorProperties::reset()
     m_stageMarks = NoStageMarks;
     m_centreParts = CentreMarkFlag;
     m_stagePieceLocks = 0;
-    m_stageLayerId = defaultLayerId;
+    m_oldStageLayerId = defaultLayerId;
     m_itemLocksOwn = true;
     m_apronAuto = true;
     m_apronDepth = 0.0f;
@@ -1678,9 +1753,117 @@ quint32 MonitorProperties::fixtureLayer(quint32 fid) const
     return m_fixtureItems[fid].m_baseItem.m_layerId;
 }
 
+QList<quint32> MonitorProperties::fixturesUnder(quint32 gid) const
+{
+    QList<quint32> out;
+    for (auto it = m_fixtureItems.constBegin(); it != m_fixtureItems.constEnd(); ++it)
+        if (groupHolds(gid, it.value().m_baseItem.m_groupId))
+            out << it.key();
+    return out;
+}
+
+MonitorProperties::Placed MonitorProperties::placedIn(const QList<quint32> &fids) const
+{
+    Placed out;
+    for (quint32 fid : fids)
+        out.insert(fid, qMakePair(fixtureFrameGroup(fid), fixtureRigPosition(fid)));
+    return out;
+}
+
+void MonitorProperties::keepPlaces(const Placed &before)
+{
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+    {
+        const quint32 fid = it.key();
+        const quint32 frame = fixtureFrameGroup(fid);
+        // What it is mounted on places it, whatever group it is in.
+        if (frame == it.value().first || fixtureRigProps(fid).isMounted())
+            continue;
+        const QVector3D at = it.value().second;     // metres
+        if (frame != 0)
+            m_rigProps[fid].groupLocal = worldToGroupLocal(frame, at);
+        else
+            m_fixtureItems[fid].m_baseItem.m_position = QVector3D(at.x() * 1000.0f, at.y() * 1000.0f, at.z());
+    }
+}
+
 void MonitorProperties::setFixtureGroup(quint32 fid, quint32 groupId)
 {
+    if (fixtureGroup(fid) == groupId && m_fixtureItems.contains(fid))
+        return;
+    const Placed before = m_fixtureItems.contains(fid) ? placedIn({ fid }) : Placed();
     m_fixtureItems[fid].m_baseItem.m_groupId = groupId;
+    keepPlaces(before);
+    emit stageGroupsChanged();
+}
+
+bool MonitorProperties::groupHolds(quint32 gid, quint32 inner) const
+{
+    QSet<quint32> seen;     // a damaged file's groups can go round
+    while (inner != 0 && !seen.contains(inner))
+    {
+        if (inner == gid)
+            return true;
+        seen.insert(inner);
+        inner = m_groups.value(inner).parentGroupId;
+    }
+    return false;
+}
+
+quint32 MonitorProperties::stageGroupOf(quint32 fid) const
+{
+    const quint32 own = fixtureGroup(fid);
+    const FixtureRigProps rp = fixtureRigProps(fid);
+    auto on = [](const auto *feature) { return feature != nullptr ? feature->groupId() : 0u; };
+    quint32 host = 0;
+    switch (rp.primaryMount())
+    {
+        case FixtureRigProps::HangerMount:
+            // What the hanger itself hangs off.
+            if (const Hanger *hg = hanger(rp.hangerId))
+                host = hg->parentKind() == Hanger::OnTruss ? on(truss(hg->parentId())) : on(tower(hg->parentId()));
+            break;
+        case FixtureRigProps::TrussMount: host = on(truss(rp.trussId)); break;
+        case FixtureRigProps::PipeMount:  host = on(pipe(rp.pipeId)); break;
+        case FixtureRigProps::TowerMount: host = on(tower(rp.towerId)); break;
+        case FixtureRigProps::DeckMount:  host = on(platform(rp.deckPlatformId)); break;
+        case FixtureRigProps::RiserMount: host = on(platform(rp.riserPlatformId)); break;
+        case FixtureRigProps::NoMount: break;
+    }
+    if (host == 0 || !hasGroup(host) || groupHolds(host, own))
+        return own;
+    return host;
+}
+
+QList<quint32> MonitorProperties::fixturesInStageGroup(quint32 gid) const
+{
+    QList<quint32> out;
+    if (gid == 0 || !hasGroup(gid))
+        return out;
+    QSet<quint32> all;
+    for (auto it = m_fixtureItems.constBegin(); it != m_fixtureItems.constEnd(); ++it)
+        all.insert(it.key());
+    for (auto it = m_rigProps.constBegin(); it != m_rigProps.constEnd(); ++it)
+        all.insert(it.key());
+    for (quint32 fid : std::as_const(all))
+        if (groupHolds(gid, stageGroupOf(fid)))
+            out << fid;
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool MonitorProperties::seenFromFront(const QList<quint32> &fids) const
+{
+    float y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (quint32 fid : fids)
+    {
+        const QVector3D p = fixtureRigPosition(fid);
+        if (p.isNull())
+            continue;
+        y0 = qMin(y0, p.y()); y1 = qMax(y1, p.y());
+        z0 = qMin(z0, p.z()); z1 = qMax(z1, p.z());
+    }
+    return (z1 - z0) >= (y1 - y0);
 }
 
 quint32 MonitorProperties::fixtureGroup(quint32 fid) const
@@ -1883,15 +2066,15 @@ quint32 MonitorProperties::placementLayerId() const
     if (!layer(m_activeLayerId).locked)
         return m_activeLayerId;
     foreach (const MonitorLayer &l, layers())
-        if (!l.locked && l.id != m_stageLayerId)
+        if (!l.locked)
             return l.id;
     return m_activeLayerId;
 }
 
 void MonitorProperties::removeLayer(quint32 id)
 {
-    if (id == defaultLayerId || id == m_stageLayerId)
-        return; // Default is permanent, and so is the stage pieces' layer
+    if (id == defaultLayerId)
+        return; // Default is permanent
     m_layers.remove(id);
     if (m_activeLayerId == id)
         m_activeLayerId = defaultLayerId;
@@ -1950,6 +2133,7 @@ void MonitorProperties::createGroup(quint32 id, const QString &name,
     g.layerId       = layerId;
     g.parentGroupId = parentGroupId;
     m_groups.insert(id, g);
+    emit stageGroupsChanged();
 }
 
 void MonitorProperties::ensureGroup(quint32 id, quint32 layerId)
@@ -1961,13 +2145,20 @@ void MonitorProperties::ensureGroup(quint32 id, quint32 layerId)
 
 void MonitorProperties::removeGroup(quint32 id)
 {
+    if (!m_groups.contains(id))
+        return;
+    const Placed before = m_groups.value(id).hasFrame ? placedIn(fixturesUnder(id)) : Placed();
     m_groups.remove(id);
+    keepPlaces(before);
+    emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupName(quint32 id, const QString &name)
 {
-    if (m_groups.contains(id))
-        m_groups[id].name = name;
+    if (!m_groups.contains(id) || m_groups.value(id).name == name)
+        return;
+    m_groups[id].name = name;
+    emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupLayer(quint32 id, quint32 layerId)
@@ -1978,8 +2169,12 @@ void MonitorProperties::setGroupLayer(quint32 id, quint32 layerId)
 
 void MonitorProperties::setGroupParent(quint32 id, quint32 parentGroupId)
 {
-    if (m_groups.contains(id))
-        m_groups[id].parentGroupId = parentGroupId;
+    if (!m_groups.contains(id) || m_groups.value(id).parentGroupId == parentGroupId)
+        return;
+    const Placed before = placedIn(fixturesUnder(id));
+    m_groups[id].parentGroupId = parentGroupId;
+    keepPlaces(before);
+    emit stageGroupsChanged();
 }
 
 void MonitorProperties::setGroupAnchor(quint32 id, const QString &kind, quint32 anchorId)
@@ -2019,23 +2214,132 @@ quint32 MonitorProperties::assemblyOf(quint32 gid) const
     return 0;
 }
 
-void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
-{
-    if (m_groups.contains(gid))
-        m_groups[gid].locked = locked;
-}
-
-bool MonitorProperties::groupChainLocked(quint32 gid) const
+bool MonitorProperties::groupIsIn(quint32 gid, quint32 top) const
 {
     int guard = 0;   // cycle safety
-    while (gid != 0 && m_groups.contains(gid) && guard++ < 64)
+    while (gid != 0 && top != 0 && guard++ < 64)
     {
-        const MonitorGroup &g = m_groups[gid];
-        if (g.locked)
+        if (gid == top)
             return true;
-        gid = g.parentGroupId;
+        if (!m_groups.contains(gid))
+            return false;
+        gid = m_groups[gid].parentGroupId;
     }
     return false;
+}
+
+void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
+{
+    if (!m_groups.contains(gid))
+        return;
+    foreach (Truss *t, m_trusses)            if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (StagePlatform *p, m_platforms)  if (groupIsIn(p->groupId(), gid)) p->setLocked(locked);
+    foreach (Pipe *p, m_pipes)               if (groupIsIn(p->groupId(), gid)) p->setLocked(locked);
+    foreach (Stand *s, m_stands)             if (groupIsIn(s->groupId(), gid)) s->setLocked(locked);
+    foreach (Tower *t, m_towers)             if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (Scenery *s, m_sceneries)        if (groupIsIn(s->groupId(), gid)) s->setLocked(locked);
+    foreach (StageTarget *t, m_stageTargets) if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (MonitorImage img, m_images)
+        if (img.locked != locked && groupIsIn(img.groupId, gid))
+        {
+            img.locked = locked;
+            setImage(img);
+        }
+    foreach (quint32 fid, m_fixtureItems.keys())
+        if (groupIsIn(fixtureGroup(fid), gid))
+            setFixtureLocked(fid, locked);
+}
+
+QString MonitorProperties::groupContents(quint32 gid)
+{
+    if (!m_groups.contains(gid))
+        return QString();
+    QSet<quint32> fountains;            // each is one thing: not its base and walls
+    foreach (const StagePlatform *p, m_platforms)
+        if (groupIsIn(p->groupId(), gid))
+        {
+            const Fountain::Parts f = Fountain::ofBase(this, p->id());
+            if (f.isValid())
+                fountains.insert(f.groupId);
+        }
+    QSet<QString> kinds;
+    auto found = [&](quint32 itemGroup, const QString &kind) {
+        if (!groupIsIn(itemGroup, gid))
+            return;
+        for (quint32 g : fountains)
+            if (groupIsIn(itemGroup, g))
+            {
+                kinds.insert(QStringLiteral("fountain"));
+                return;
+            }
+        kinds.insert(kind);
+    };
+    const QString tower = QStringLiteral("tower"), boom = QStringLiteral("boom"),
+                  truss = QStringLiteral("truss"), other = QStringLiteral("other");
+    foreach (const Truss *t, m_trusses)
+        if (t->parentTrussId() == Truss::invalidId())
+            found(t->groupId(), t->type() == Truss::Vertical ? tower : truss);
+    foreach (const Tower *t, m_towers)             found(t->groupId(), tower);
+    foreach (const Stand *s, m_stands)             found(s->groupId(), boom);
+    foreach (const Pipe *p, m_pipes)
+        if (p->isVertical())
+            found(p->groupId(), boom);
+        else if (p->parentPipeId() == Pipe::invalidId() && p->parentTrussId() == Truss::invalidId())
+            found(p->groupId(), other);
+    foreach (const StagePlatform *p, m_platforms)  found(p->groupId(), QStringLiteral("platform"));
+    foreach (const Scenery *s, m_sceneries)        found(s->groupId(), QStringLiteral("scenery"));
+    foreach (const StageTarget *t, m_stageTargets) found(t->groupId(), other);
+    foreach (const MonitorImage &img, m_images)    found(img.groupId, other);
+    const QString only = kinds.size() == 1 ? *kinds.constBegin() : QString();
+    return only == other ? QString() : only;
+}
+
+MonitorProperties::GroupLocks MonitorProperties::groupLocks(quint32 gid) const
+{
+    GroupLocks out;
+    if (!m_groups.contains(gid))
+        return out;
+    // An assembly's parts are the one thing they make: locked when all are.
+    QHash<quint32, bool> assemblies;
+    auto count = [&](quint32 itemGroup, bool locked) {
+        if (!groupIsIn(itemGroup, gid))
+            return;
+        if (const quint32 a = assemblyOf(itemGroup))
+        {
+            assemblies.insert(a, assemblies.value(a, true) && locked);
+            return;
+        }
+        out.total++;
+        out.locked += locked ? 1 : 0;
+    };
+    foreach (const Truss *t, m_trusses)            count(t->groupId(), t->locked());
+    foreach (const StagePlatform *p, m_platforms)  count(p->groupId(), p->locked());
+    foreach (const Pipe *p, m_pipes)               count(p->groupId(), p->locked());
+    foreach (const Stand *s, m_stands)             count(s->groupId(), s->locked());
+    foreach (const Tower *t, m_towers)             count(t->groupId(), t->locked());
+    foreach (const Scenery *s, m_sceneries)        count(s->groupId(), s->locked());
+    foreach (const StageTarget *t, m_stageTargets) count(t->groupId(), t->locked());
+    foreach (const MonitorImage &img, m_images)    count(img.groupId, img.locked);
+    foreach (quint32 fid, m_fixtureItems.keys())
+        if (!m_rigProps.value(fid).isMounted())
+            count(fixtureGroup(fid), fixtureLocked(fid));
+    out.total += assemblies.size();
+    foreach (bool held, assemblies)
+        out.locked += held ? 1 : 0;
+    return out;
+}
+
+void MonitorProperties::setFixtureLocked(quint32 fid, bool locked)
+{
+    if (fixtureLocked(fid) == locked || m_rigProps.value(fid).isMounted())
+        return;
+    m_rigProps[fid].locked = locked;
+}
+
+bool MonitorProperties::fixtureLocked(quint32 fid) const
+{
+    const FixtureRigProps rp = m_rigProps.value(fid);
+    return rp.locked && !rp.isMounted();
 }
 
 void MonitorProperties::setGroupHasFrame(quint32 id, bool on)
@@ -2528,6 +2832,16 @@ quint32 MonitorProperties::nextStandId() const
 
 int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology *nt)
 {
+    /* A group's own lock (saved by 0.6) goes to what is in it -- last, once
+       the locks that only repeated a layer's have been cleared below. */
+    auto groupLocksToMembers = qScopeGuard([this]() {
+        foreach (quint32 gid, m_groups.keys())
+            if (m_groups.value(gid).locked)
+            {
+                m_groups[gid].locked = false;
+                setGroupLocked(gid, true);
+            }
+    });
     if (m_itemLocksOwn)
         return 0;
     m_itemLocksOwn = true;
@@ -2564,7 +2878,7 @@ int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology
     quint32 L = defaultLayerId;
     bool found = false;
     foreach (const MonitorLayer &l, layers())
-        if (l.id != defaultLayerId && l.id != m_stageLayerId && l.name == QStringLiteral("Locked"))
+        if (l.id != defaultLayerId && l.name == QStringLiteral("Locked"))
         {
             L = l.id;
             found = true;
@@ -2752,29 +3066,34 @@ int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology
     }
 
     // Nothing left on it: it goes. Otherwise it is a layer like any other.
+    if (!layerInUse(L, pd, nt))
+        removeLayer(L);
+    return moved;
+}
+
+bool MonitorProperties::layerInUse(quint32 id, const PowerDistribution *pd, const NetworkTopology *nt) const
+{
     bool used = false;
-    foreach (Truss *t, m_trusses)            used = used || t->layerId() == L;
-    foreach (StagePlatform *p, m_platforms)  used = used || p->layerId() == L;
-    foreach (Pipe *p, m_pipes)               used = used || p->layerId() == L;
-    foreach (Stand *s, m_stands)             used = used || s->layerId() == L;
-    foreach (Tower *t, m_towers)             used = used || t->layerId() == L;
-    foreach (StageTarget *t, m_stageTargets) used = used || t->layerId() == L;
-    foreach (Scenery *s, m_sceneries)        used = used || s->layerId() == L;
-    foreach (Hanger *h, m_hangers)           used = used || h->layerId() == L;
-    foreach (const MonitorImage &img, m_images) used = used || img.layerId == L;
-    foreach (const MonitorGroup &g, m_groups)   used = used || g.layerId == L;
-    foreach (quint32 fid, m_fixtureItems.keys()) used = used || fixtureLayer(fid) == L;
+    foreach (Truss *t, m_trusses)            used = used || t->layerId() == id;
+    foreach (StagePlatform *p, m_platforms)  used = used || p->layerId() == id;
+    foreach (Pipe *p, m_pipes)               used = used || p->layerId() == id;
+    foreach (Stand *s, m_stands)             used = used || s->layerId() == id;
+    foreach (Tower *t, m_towers)             used = used || t->layerId() == id;
+    foreach (StageTarget *t, m_stageTargets) used = used || t->layerId() == id;
+    foreach (Scenery *s, m_sceneries)        used = used || s->layerId() == id;
+    foreach (Hanger *h, m_hangers)           used = used || h->layerId() == id;
+    foreach (const MonitorImage &img, m_images) used = used || img.layerId == id;
+    foreach (const MonitorGroup &g, m_groups)   used = used || g.layerId == id;
+    foreach (quint32 fid, m_fixtureItems.keys()) used = used || fixtureLayer(fid) == id;
     if (pd != nullptr)
     {
-        foreach (const PowerSource &ps, pd->sources()) used = used || ps.layerId == L;
+        foreach (const PowerSource &ps, pd->sources()) used = used || ps.layerId == id;
     }
     if (nt != nullptr)
     {
-        foreach (const NetworkNode &n, nt->nodes()) used = used || n.layerId == L;
+        foreach (const NetworkNode &n, nt->nodes()) used = used || n.layerId == id;
     }
-    if (!used)
-        removeLayer(L);
-    return moved;
+    return used;
 }
 
 quint32 MonitorProperties::nextSceneryId() const
@@ -3417,6 +3736,27 @@ quint32 MonitorProperties::addImage(const QString &source)
     return img.id;
 }
 
+int MonitorProperties::MonitorImage::numberLineMarks() const
+{
+    return spacing > 0.0f ? qBound(0, int(std::floor(width / 2.0f / spacing + 1e-3f)), 500) : 0;
+}
+
+quint32 MonitorProperties::addNumberLine(float y)
+{
+    MonitorImage img;
+    img.id = nextImageId();
+    img.numberLine = true;
+    img.name = tr("Number Line");
+    img.layerId = placementLayerId();
+    img.spacing = gridUnitMetres();
+    img.width = qMax(1, numberLineReach()) * 2 * img.spacing;
+    img.height = 0.3048f;
+    img.originX = float(stageCentre().x()) - img.width / 2.0f;
+    img.originY = y - img.height / 2.0f;
+    m_images.insert(img.id, img);
+    return img.id;
+}
+
 void MonitorProperties::setImage(const MonitorImage &img)
 {
     m_images.insert(img.id, img);
@@ -3711,8 +4051,8 @@ QString MonitorProperties::mountDescription(const FixtureRigProps &rp, quint32 f
         StagePlatform *pl = platform(rp.deckPlatformId);
         return tr("On deck %1").arg(pl ? pl->name() : QString());
     }
-    if (fixtureFrameGroup(fid) != 0)
-        return tr("Studio group");
+    if (const quint32 g = fixtureFrameGroup(fid))
+        return tr("Stage Group %1").arg(group(g).name);
     return tr("free / on the floor");
 }
 
@@ -3729,6 +4069,8 @@ FixtureRigProps MonitorProperties::fixtureRigProps(quint32 fid) const
 void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &props)
 {
     m_rigProps[fid] = props;
+    if (props.isMounted())
+        m_rigProps[fid].locked = false;     // its feature holds it now
     Fixture::invalidateGuesses(this);       // a symbol, a laser class: Behaves as
 
     /* A mount implies a place on the plot.
@@ -3981,6 +4323,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
     // The apron's deck is made once the platforms and the stage are in.
     QScopedValueRollback<bool> loading(m_loadingXml, true);
     bool stagePiecesRead = false;
+    quint32 stagePiecesLayer = defaultLayerId;     // a show from 0.6
 
     setDisplayMode(DisplayMode(attrs.value(KXMLQLCMonitorDisplay).toString().toInt()));
     if (attrs.hasAttribute(KXMLQLCMonitorShowLabels))
@@ -4096,6 +4439,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
         }
         else if (root.name() == KXMLQLCMonitorStagePieces)
         {
+            stagePiecesLayer = tAttrs.value(QStringLiteral("Layer")).toUInt();
             loadStagePieces(root);
             stagePiecesRead = true;
         }
@@ -4370,10 +4714,14 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (HouseArea::loadXML(root, a) && !hasHouseArea(a.id))
                 setHouseArea(a);
         }
-        else if (root.name() == QStringLiteral("MonitorImage"))
+        else if (root.name() == QStringLiteral("MonitorImage")
+                 || root.name() == QStringLiteral("FloorNumberLine"))
         {
             QXmlStreamAttributes a = root.attributes();
             MonitorImage img;
+            img.numberLine = root.name() == QStringLiteral("FloorNumberLine");
+            if (const float every = a.value(QStringLiteral("Spacing")).toFloat(); every > 0.0f)
+                img.spacing = every;
             img.id      = a.value(QStringLiteral("ID")).toUInt();
             img.name    = a.value(QStringLiteral("Name")).toString();
             // Saved relative to the show when it's in the show's folder.
@@ -4391,7 +4739,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             img.groupId = a.value(QStringLiteral("GroupId")).toUInt();
             img.locked  = a.value(QStringLiteral("Locked")).toInt() != 0;
             if (img.name.isEmpty())
-                img.name = QStringLiteral("Image %1").arg(img.id + 1);
+                img.name = img.numberLine ? tr("Number Line") : QStringLiteral("Image %1").arg(img.id + 1);
             m_images.insert(img.id, img);
             root.skipCurrentElement();
         }
@@ -4653,6 +5001,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                 rp.sprinkleSpans = PixelPath::sprinkleSpansFromString(a.value("SprSpans").toString());
             if (a.hasAttribute("StrAnchors"))
                 rp.stringAnchors = PixelPath::stringAnchorsFromString(a.value("StrAnchors").toString());
+            rp.locked = a.value("Locked").toInt() != 0;
             if (a.hasAttribute("Deck"))
             {
                 rp.deckPlatformId   = a.value("Deck").toUInt();
@@ -4720,13 +5069,10 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
        curtain line to the front. */
     if (!stagePiecesRead && (m_stageMarks & CurtainLineFlag))
         m_stageMarks |= ApronFlag;
-    if (!hasStageLayer())
-        m_stageLayerId = defaultLayerId;
     if (m_platforms.contains(m_apronPlatformId))
         m_apronPlatformId = 0xFFFFFFFF;     // a platform of the show's own: not the apron
     m_loadingXml = false;
-    if (m_stageMarks != NoStageMarks)
-        ensureStageLayer();
+    takeStagePiecesOffLayer(stagePiecesLayer);
     syncApron();
 
     // MIGRATION: the old single global background image is now a placeable Floor
@@ -5376,8 +5722,6 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
             doc->writeAttribute(QStringLiteral("AnchorKind"), g.anchorKind);
             doc->writeAttribute(QStringLiteral("AnchorId"),   QString::number(g.anchorId));
         }
-        if (g.locked)
-            doc->writeAttribute(QStringLiteral("Locked"), QStringLiteral("1"));
         if (g.assembly)
             doc->writeAttribute(QStringLiteral("Assembly"), QStringLiteral("1"));
         if (g.hasFrame)
@@ -5400,12 +5744,22 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
     // Placeable images
     foreach (const MonitorImage &img, m_images)
     {
-        doc->writeStartElement(QStringLiteral("MonitorImage"));
+        /* An element of its own for a number line: 0.6 skips it, where a
+           picture with no file would be drawn as "image not found". */
+        doc->writeStartElement(img.numberLine ? QStringLiteral("FloorNumberLine")
+                                              : QStringLiteral("MonitorImage"));
         doc->writeAttribute(QStringLiteral("ID"),     QString::number(img.id));
         doc->writeAttribute(QStringLiteral("Name"),   img.name);
-        doc->writeAttribute(QStringLiteral("Source"), mainDocument != NULL
-                              ? mainDocument->normalizeComponentPath(img.source) : img.source);
-        doc->writeAttribute(QStringLiteral("Plane"),  QString::number(img.plane));
+        if (img.numberLine)
+        {
+            doc->writeAttribute(QStringLiteral("Spacing"), QString::number(double(img.spacing), 'f', 4));
+        }
+        else
+        {
+            doc->writeAttribute(QStringLiteral("Source"), mainDocument != NULL
+                                  ? mainDocument->normalizeComponentPath(img.source) : img.source);
+            doc->writeAttribute(QStringLiteral("Plane"),  QString::number(img.plane));
+        }
         doc->writeAttribute(QStringLiteral("X"),      QString::number(double(img.originX), 'f', 3));
         doc->writeAttribute(QStringLiteral("Y"),      QString::number(double(img.originY), 'f', 3));
         doc->writeAttribute(QStringLiteral("Z"),      QString::number(double(img.originZ), 'f', 3));
@@ -5670,6 +6024,8 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
             doc->writeAttribute(QStringLiteral("SprSpans"), PixelPath::sprinkleSpansToString(rp.sprinkleSpans));
         if (!rp.stringAnchors.isEmpty())
             doc->writeAttribute(QStringLiteral("StrAnchors"), PixelPath::stringAnchorsToString(rp.stringAnchors));
+        if (rp.locked && !rp.isMounted())
+            doc->writeAttribute(QStringLiteral("Locked"), QStringLiteral("1"));
         if (rp.onDeck())
         {
             doc->writeAttribute(QStringLiteral("Deck"),  QString::number(rp.deckPlatformId));

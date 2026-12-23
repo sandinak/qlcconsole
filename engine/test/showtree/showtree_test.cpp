@@ -64,6 +64,7 @@
 #include "aimsolver.h"
 #include "showreview.h"
 #include "truss.h"
+#include "stageplatform.h"
 #include "showembedding.h"
 #include <QTemporaryDir>
 
@@ -5681,16 +5682,33 @@ void ShowTree_Test::namesNeedNoQuotes()
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(called("Warm amber") != nullptr);
 
-    // Group sets: the name is what stands before the groups.
+    // set: a fixture group of the groups, the name what stands before them.
+    auto grouped = [this](const QString &name) -> FixtureGroup * {
+        for (FixtureGroup *g : m_doc->fixtureGroups())
+            if (g->name() == name)
+                return g;
+        return nullptr;
+    };
     r = cmd.run("set Side towers SL SR", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->groupSets().count(), 1);
-    QCOMPARE(st->groupSets().first().name, QString("Side towers"));
-    QCOMPARE(st->groupSets().first().groups.count(), 2);
+    QCOMPARE(st->groupSets().count(), 0);
+    QVERIFY(grouped("Side towers") != nullptr);
+    QCOMPARE(grouped("Side towers")->follows().count(), 2);
+    const int both = grouped("Side towers")->fixtureList().count();
     r = cmd.run("set side towers SL", ctx);                 // there: its members again
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->groupSets().count(), 1);
-    QCOMPARE(st->groupSets().first().groups.count(), 1);
+    QCOMPARE(grouped("Side towers")->follows().count(), 1);
+    QVERIFY(grouped("Side towers")->fixtureList().count() < both);
+    r = cmd.run("set side towers SL", ctx);
+    QVERIFY(!r.ok);
+    // A group with lights of its own is never remade by a slip.
+    r = cmd.run("set SR SL", ctx);
+    QVERIFY(!r.ok);
+    // An older show's set still answers to its name, and gets members again.
+    const quint32 old = st->addGroupSet("Old wings", { grouped("SL")->id() });
+    r = cmd.run("set Old wings SL SR", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->groupSet(old)->groups.count(), 2);
 
     // Tab still offers what can follow the name.
     QCOMPARE(cmd.complete("cue + Big chorus blo", ctx), QString("cue + Big chorus block "));
@@ -7629,6 +7647,258 @@ void ShowTree_Test::colourGelsAndWhitesTypedByNumber()
     QVERIFY(!r.ok);
 }
 
+/* A fountain filed as one Stage Group: a cue on it lights its lights -- in
+   the group inside it and mounted on its deck too -- and never asks for the
+   flame, the hazer, the pump's relay, the drop or the motor beside them.
+   Each fires or moves on real hardware. */
+void ShowTree_Test::aStageGroupInACueIsItsLightsOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(26, "Fountain SR", 0, 0);
+    mp->createGroup(27, "Jets", 0, 26);
+    StagePlatform *deck = mp->addPlatform();
+    deck->setGroupId(26);
+
+    const QList<quint32> extra = m_fixtures;
+    // Filed in it, in the group inside it, mounted on it but filed nowhere.
+    mp->setFixtureGroup(extra[0], 26);
+    mp->setFixtureGroup(extra[1], 27);
+    FixtureRigProps rp;
+    rp.deckPlatformId = deck->id();
+    mp->setFixtureRigProps(extra[2], rp);
+    const Fixture::Behaviour never[] = { Fixture::HazardBurstBehaviour, Fixture::HazardRunningBehaviour,
+                                         Fixture::SwitchBehaviour, Fixture::OneShotBehaviour,
+                                         Fixture::MachineryBehaviour };
+    for (int i = 0; i < 5; ++i)
+    {
+        mp->setFixtureGroup(extra[3 + i], i % 2 == 0 ? 26 : 27);
+        m_doc->fixture(extra[3 + i])->setBehaviourSetting(never[i]);
+    }
+
+    QList<quint32> leftOut;
+    QCOMPARE(st->stageLights(26, &leftOut), extra.mid(0, 3));
+    QCOMPARE(leftOut, extra.mid(3));
+
+    const quint32 pick = st->pickStageGroup(26);
+    QVERIFY(pick != invalidId());
+    QCOMPARE(st->pickStageGroup(26), pick);         // one per group
+    Target t;
+    t.sets << pick;
+    QCOMPARE(st->targetLabel(t), QString("Fountain SR"));
+    QCOMPARE(st->targetFixtures(t), extra.mid(0, 3));
+
+    // What the cue plays: nothing but those three.
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    auto lit = [&]() {
+        QSet<quint32> out;
+        const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+        for (quint32 fid : coll->functions())
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                for (quint32 f : s->fixtures())
+                    out.insert(f);
+        QList<quint32> l = out.values();
+        std::sort(l.begin(), l.end());
+        return l;
+    };
+    QCOMPARE(lit(), extra.mid(0, 3));
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    go(chaser);
+    const QHash<quint32, uchar> out = settle();
+    for (quint32 i = 0; i < 8; ++i)
+        QCOMPARE(int(out.value(i)), i < 3 ? 255 : 0);       // on the wire
+    stopAll();
+
+    // Said to be a hazard afterwards: out of the cue, with no edit to it.
+    m_doc->fixture(extra[1])->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QTRY_COMPARE(lit(), QList<quint32>({ extra[0], extra[2] }));
+
+    // Nothing but a hazard in it: no layer to make.
+    mp->createGroup(40, "Flames", 0, 0);
+    mp->setFixtureGroup(extra[3], 40);
+    QCOMPARE(st->pickStageGroup(40), invalidId());
+}
+
+/* A light filed in the group later is in the cue, one taken out leaves it;
+   moving things about changes nothing; a group dissolved leaves the cue the
+   lights it had. A light hung on another feature is that one's. */
+void ShowTree_Test::aStageGroupInACueFollowsThePlot()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Risers", 0, 0);
+    mp->createGroup(6, "Truss 1", 0, 0);
+    Truss *truss = mp->addTruss();
+    truss->setGroupId(6);
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 5);
+    Target t;
+    t.sets << st->pickStageGroup(5);
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+
+    QSignalSpy changed(st, &ShowTreeController::changed);
+    mp->setFixturePosition(m_fixtures[0], 0, 0, QVector3D(4000, 0, 0));
+    QTest::qWait(20);
+    QCOMPARE(changed.count(), 0);
+
+    mp->setFixtureGroup(m_fixtures[2], 5);
+    QTRY_COMPARE(st->targetFixtures(t), m_fixtures.mid(0, 3));
+    QCOMPARE(changed.count(), 1);
+    mp->setFixtureGroup(m_fixtures[0], 0);
+    QTRY_COMPARE(st->targetFixtures(t), m_fixtures.mid(1, 2));
+
+    // Hung on the truss, still filed with the risers: it is the truss's.
+    FixtureRigProps rp;
+    rp.trussId = truss->id();
+    mp->setFixtureRigProps(m_fixtures[1], rp);
+    QCOMPARE(mp->stageGroupOf(m_fixtures[1]), quint32(6));
+    QTRY_COMPARE(st->targetFixtures(t), QList<quint32>({ m_fixtures[2] }));
+
+    mp->removeGroup(5);
+    QTest::qWait(20);
+    QCOMPARE(st->targetFixtures(t), QList<quint32>({ m_fixtures[2] }));
+    QCOMPARE(st->targetLabel(t), QString("Risers"));
+}
+
+/* 0.6 has no Stage Groups in cues. What it reads is a set of the same
+   lights, so the layer, its looks and what tracks from it play there. */
+void ShowTree_Test::aStageGroupIsSavedAsASetAnOlderBuildPlays()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Risers", 0, 0);
+    mp->createGroup(6, "Unused", 0, 0);
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 5);
+    mp->setFixtureGroup(m_fixtures[2], 6);
+    // Deeper than it is high: seen from above, for good.
+    mp->setFixturePosition(m_fixtures[0], 0, 0, QVector3D(1000, 0, 1000));
+    mp->setFixturePosition(m_fixtures[1], 0, 0, QVector3D(2000, 3000, 1000));
+    const quint32 pick = st->pickStageGroup(5);
+    QVERIFY(st->pickStageGroup(6) != invalidId());      // looked at, not used
+    Target t;
+    t.sets << pick;
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
+    st->saveXML(&w);
+    QVERIFY2(xml.contains(QString("<GroupSet ID=\"%1\" Name=\"Risers\" Fixtures=\"%2,%3\" Stage=\"5\" View=\"Above\"")
+                              .arg(pick).arg(m_fixtures[0]).arg(m_fixtures[1]).toUtf8()), xml.constData());
+    QVERIFY(!xml.contains("Unused"));
+
+    QXmlStreamReader r(QByteArray("<GroupSet ID=\"9\" Name=\"Risers\" Fixtures=\"1,2\" Stage=\"5\" View=\"Above\"/>"));
+    QVERIFY(r.readNextStartElement());
+    GroupSet back;
+    QVERIFY(ShowTree::loadXML(r, back));
+    QCOMPARE(back.stage, quint32(5));
+    QCOMPARE(int(back.view), int(FixtureGroup::PlotAbove));
+    QCOMPARE(back.fixtures, QList<quint32>({ 1, 2 }));
+
+    // Its scene lays an effect out from above, and says so in the file.
+    const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+    Scene *scene = qobject_cast<Scene *>(m_doc->function(coll->functions().first()));
+    QCOMPARE(int(scene->plotView()), int(FixtureGroup::PlotAbove));
+}
+
+/* A Stage Group is typed by its name like any lights. Where a Fixture Group
+   has the name too, and other lights, the line asks and does nothing. */
+void ShowTree_Test::aStageGroupTypedByName()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Fountain SR", 0, 0);
+    mp->createGroup(6, "Risers", 0, 0);
+    mp->createGroup(7, "Drapes", 0, 0);                    // no lights: not a name for any
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 6);
+    FixtureGroup *fountain = group("Fountain SR", { m_fixtures[2], m_fixtures[3] });
+    dimmer(128, "Half");
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.list = st->addCueList(st->addProduction("P"), "L");
+    ctx.cue = st->addCue(ctx.list, -1, "One");
+    auto layers = [&]() { return st->cue(ctx.cue)->layers; };
+
+    ShowTreeCommand::Result r = cmd.run("risers dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().count(), 1);
+    QCOMPARE(st->groupSet(layers().first().target.sets.value(0))->stage, quint32(6));
+    r = cmd.run("Drapes dimmer Half", ctx);
+    QVERIFY(!r.ok);
+
+    r = cmd.run("Fountain SR dimmer Half", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("Fixture Group") && r.message.contains("stage \"Fountain SR\""), qPrintable(r.message));
+    QCOMPARE(layers().count(), 1);
+    r = cmd.run("stage \"Fountain SR\" dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().count(), 2);
+    QCOMPARE(st->targetFixtures(layers().last().target), QList<quint32>({ m_fixtures[0] }));
+    r = cmd.run("fixture Fountain SR dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().last().target.groups, QList<quint32>({ fountain->id() }));
+
+    // The same lights in both: nothing to ask.
+    mp->setFixtureGroup(m_fixtures[0], 0);
+    mp->setFixtureGroup(m_fixtures[2], 5);
+    mp->setFixtureGroup(m_fixtures[3], 5);
+    r = cmd.run("Fountain SR dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+}
+
+/* An older show's set made a fixture group: every cue that used it uses the
+   group, tracking on as it did, in one undo step. Not where a cue already
+   has a layer on that group. */
+void ShowTree_Test::aSetIsTurnedIntoAFixtureGroup()
+{
+    FixtureGroup *sl = group("SL", { m_fixtures[0], m_fixtures[1] });
+    FixtureGroup *sr = group("SR", { m_fixtures[2], m_fixtures[3] });
+    FixtureGroup *all = group("Towers", { m_fixtures[0], m_fixtures[1], m_fixtures[2], m_fixtures[3] });
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 set = st->addGroupSet("Towers", { sl->id(), sr->id() });
+    Target t;
+    t.sets << set;
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    auto inTwo = [&]() { ResolvedCue rc; st->resolvedCue(c2, &rc); return rc; };
+    QCOMPARE(inTwo().layers.count(), 1);                   // tracked in
+    QCOMPARE(st->orderedUses(t, true, true), QStringList());
+
+    Target to;
+    to.groups << all->id();
+    const quint32 also = st->addLayer(c2, to);
+    QString why;
+    QVERIFY(!st->replaceGroupSet(set, all->id(), &why));
+    QVERIFY2(why.contains("Two") && why.contains("Towers"), qPrintable(why));
+    QVERIFY(st->groupSet(set) != nullptr);
+    st->removeLayer(c2, also);
+
+    QVERIFY2(st->replaceGroupSet(set, all->id(), &why), qPrintable(why));
+    QVERIFY(st->groupSet(set) == nullptr);
+    QCOMPARE(st->cue(c1)->layers.first().target, to);
+    QCOMPARE(inTwo().layers.count(), 1);
+    QCOMPARE(inTwo().layers.first().target, to);
+    QVERIFY(st->undo());
+    QVERIFY(st->groupSet(set) != nullptr);
+    QCOMPARE(st->cue(c1)->layers.first().target, t);
+    QVERIFY(st->redo());
+    QCOMPARE(st->cue(c1)->layers.first().target, to);
+}
+
 /* A group set is one target of all its members (one scene, each member a
    group of its own, so it keeps its head layout); the set is the layer's
    identity, so changing its members keeps the layer (and what tracks). */
@@ -7724,6 +7994,80 @@ void ShowTree_Test::groupSetsAreOneTargetAndKeepTracking()
     QVERIFY(st->groupSet(towers) == nullptr);
     QVERIFY(st->undo());
     QVERIFY(st->groupSet(towers) != nullptr);
+}
+
+/* All at full, SL over it at half: a light added to SL plays at half, not
+   both, with no edit to the Show Tree in between. */
+void ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt()
+{
+    FixtureGroup *all = group("All", { m_fixtures[0], m_fixtures[1], m_fixtures[2] });
+    FixtureGroup *sl = group("SL", { m_fixtures[1] });
+    FixtureGroup *spare = group("Spare", { m_fixtures[4] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(all->id())), st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sl->id())), st->lookForPalette(half)));
+    auto leftOut = [&]() {
+        const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+        for (quint32 fid : coll->functions())
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                if (s->fixtureGroups().contains(all->id()))
+                {
+                    QList<quint32> out = s->excludedFixtures(full);
+                    std::sort(out.begin(), out.end());
+                    return out;
+                }
+        return QList<quint32>();
+    };
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    st->previewCue(c1);
+    QCOMPARE(int(settle()[2]), 255);
+
+    // The same lights, or a group no cue is on: nothing is baked.
+    QCoreApplication::processEvents();
+    const quint32 played = st->cue(c1)->collection;
+    QSignalSpy changed(st, &ShowTreeController::changed);
+    sl->setName("Stage Left");
+    QVERIFY(spare->assignFixture(m_fixtures[5]));
+    QCoreApplication::processEvents();
+    QCOMPARE(changed.count(), 0);
+
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(st->cue(c1)->collection, played);
+    QHash<quint32, uchar> v = settle();
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 127);
+    st->stopPreview();
+
+    // Taken out again: All lights it.
+    sl->resignFixture(m_fixtures[2]);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+
+    // A running show is left as it is; the cues follow back in Design.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(sl->assignFixture(m_fixtures[2]));
+    QTest::qWait(20);
+    QCOMPARE(leftOut(), QList<quint32>({ m_fixtures[1] }));
+    m_doc->setMode(Doc::Design);
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[1], m_fixtures[2] }));
+
+    // The group deleted: nothing is left out for it.
+    QVERIFY(m_doc->deleteFixtureGroup(sl->id()));
+    QTRY_COMPARE(leftOut(), QList<quint32>());
+
+    // A venue put on or taken off is no edit: the show stays unmodified.
+    FixtureGroup *sr = group("SR", { m_fixtures[0] });
+    QVERIFY(st->setLayerLook(c1, st->addLayer(c1, groupTarget(sr->id())), st->lookForPalette(half)));
+    QCoreApplication::processEvents();
+    QVERIFY(sr->assignFixture(m_fixtures[1]));
+    m_doc->resetModified();
+    QTRY_COMPARE(leftOut(), QList<quint32>({ m_fixtures[0], m_fixtures[1] }));
+    QVERIFY(!m_doc->isModified());
 }
 
 /* §3.5: "Steps: White, Base with a child US: Red. US gets Red and inherits

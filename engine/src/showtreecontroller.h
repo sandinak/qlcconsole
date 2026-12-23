@@ -42,6 +42,7 @@ class QTimer;
 class Scene;
 class Function;
 class Doc;
+class FixtureGroup;
 
 #define KXMLQLCShowTree QStringLiteral("ShowTree")
 
@@ -340,6 +341,51 @@ public:
     bool renameGroupSet(quint32 setId, const QString &name);
     /** Refused (@a why names the cues) while a layer uses it. */
     bool removeGroupSet(quint32 setId, QString *why = nullptr);
+    /** The cues and reusables with a layer on set @a setId, for people. */
+    QStringList usersOfSet(quint32 setId) const;
+
+    /** Set @a setId made fixture group @a groupId everywhere the show uses
+     *  it -- layers, what they carry on from, reusables -- and the set
+     *  taken out, in one undo step (the group stays in the show on undo).
+     *  Refused (@a why) where a cue has a layer on that group already. */
+    bool replaceGroupSet(quint32 setId, quint32 groupId, QString *why = nullptr);
+    /** The cues, for people, where a layer on @a target runs an effect
+     *  (@a effects) or fans its lights (@a fans): in them, lighting the
+     *  same lights in another order looks different. */
+    QStringList orderedUses(const ShowTree::Target &target, bool effects, bool fans) const;
+
+    /** A Stage Group that cues use, whose lights are now others than theirs. */
+    struct StageChange
+    {
+        quint32 set = 0;                ///< the pick (a GroupSet with a stage)
+        QString name;
+        QStringList uses;               ///< usersOfSet()
+        QList<quint32> before;          ///< the lights the cues have
+        QList<quint32> arrived, left;   ///< of the show's fixtures
+    };
+    enum StageAnswer
+    {
+        FollowThem,         ///< the cues change with the plot
+        KeepOldLights,      ///< those cues get a fixture group of the lights they had
+        AskLater            ///< not now (a drag is on): ask again shortly
+    };
+    /** Asked before a change on the plot reaches the cues, in Design (the
+     *  one place, whichever plot action it was). None set: they follow. */
+    void setStageAsker(const std::function<StageAnswer(const QList<StageChange> &)> &asker) { m_stageAsker = asker; }
+
+    /** What a cue lights when it picks Stage Group @a stageGroupId (a
+     *  MonitorProperties group): the lights in it, in the groups inside it
+     *  and on its features. Never a hazard, machinery, a one-shot or a
+     *  switch: @a leftOut gets those, for the layer to say. */
+    QList<quint32> stageLights(quint32 stageGroupId, QList<quint32> *leftOut = nullptr) const;
+    /** The id to put in Target::sets for a layer on that Stage Group, made
+     *  when there is none; invalid when it has no lights. It follows the
+     *  plot: its lights arrive and leave with the group's. */
+    quint32 pickStageGroup(quint32 stageGroupId);
+    /** Which way an effect on @a target is laid out over a picked Stage
+     *  Group; NoPlotView when it picks none. */
+    FixtureGroup::PlotView stagePickView(const ShowTree::Target &target) const;
+
     /** @a target with its sets replaced by their members (groups, then
      *  fixtures), once each, in order: what a generated scene plays. */
     ShowTree::Target expandTarget(const ShowTree::Target &target) const;
@@ -1707,6 +1753,12 @@ public:
     bool undo();
     bool redo();
     void clearUndo();
+    /** Fixture group @a groupId was made (@a before empty), or changed from
+     *  @a before (groupXml()): with the last undo step, or as a step of its
+     *  own called @a ownStep. Undone, a group made since stays if something
+     *  outside the tree has taken it up. */
+    void noteGroupStep(quint32 groupId, const QByteArray &before, const QString &ownStep = QString());
+    static QByteArray groupXml(FixtureGroup *group);
     /** Something outside the tree that the last undo step also changed --
      *  the VC buttons an import re-pointed (W0): @a apply(true) once the
      *  step is undone, @a apply(false) once it is redone, so it stays one
@@ -1872,6 +1924,8 @@ private:
     {
         int layer = -1;                     //!< in the resolved cue's layers
         ShowTree::Target target;            //!< sets expanded
+        /** How an effect is laid out over a Stage Group's lights. */
+        FixtureGroup::PlotView view = FixtureGroup::NoPlotView;
         QList<quint32> palettes;
         QHash<quint32, QList<quint32> > excluded;
         QHash<quint32, QList<quint32> > spanGroups;
@@ -1918,6 +1972,18 @@ private:
     QByteArray m_formationSignature;
     QByteArray formationSignature() const;
     QList<ShowTree::GroupSet> m_planGroupSets;
+
+    /** The lights of @a group, wherever they are in its grid. */
+    static QByteArray groupLights(const FixtureGroup *group);
+    /** Whether a cue's layer is on the group, by itself or in a set. */
+    bool isGroupInCues(quint32 groupId) const;
+    /** Group @a groupId came, went or changed: bake once if its lights did
+     *  and a cue is on it (in Design; from Operate, when Design is back). */
+    void followGroupLights(quint32 groupId);
+    void bakeForGroups();
+    QHash<quint32, QByteArray> m_groupLights;
+    bool m_groupBakeDue = false;
+    QTimer *m_groupBakeTimer = nullptr;
     int m_lastBakePlanned = 0;
     /** What an expanded target lights: its fixtures, and per fixture the
      *  heads (units) -- kept while the rig stays the same (m_planWorld). */
@@ -2227,6 +2293,16 @@ private:
     quint32 m_soloFunction = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
+    /** Brings every picked Stage Group up to the plot; true if one differs. */
+    bool refreshStagePicks();
+    /** Bakes again when one did (Design only). */
+    void followStageGroups();
+    /** What followStageGroups() is about to change in cues. */
+    QList<StageChange> pendingStageChanges() const;
+    void keepStageLights(const StageChange &change);
+    std::function<StageAnswer(const QList<StageChange> &)> m_stageAsker;
+    bool m_askingStage = false;
+    QTimer *m_stagePickTimer = nullptr;
 
     /************************************************************************
      * Import (§7)
@@ -2529,6 +2605,9 @@ private:
 
     /** Named palettes a command made: reusable once it succeeds. */
     QList<quint32> m_batchNamed;
+    /** Fixture groups made or changed in the batch (noteGroupStep): one
+     *  undoes (true) or redoes (false) each. */
+    QList<std::function<void(bool undone)>> m_batchGroups;
     int m_batchDepth = 0;
     QString m_batchLabel;
     QByteArray m_batchBefore;

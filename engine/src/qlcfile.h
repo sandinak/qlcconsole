@@ -159,7 +159,8 @@ public:
      * for code that has to name them itself (the engine, the fixture
      * editor): on macOS the domain, "qlcplus.org" (the
      * org.qlcplus.qlcconsole plist); elsewhere the name, "qlcplus".
-     * QSettings(settingsOrganisation(), "qlcconsole") is the app's own.
+     * QSettings(settingsOrganisation(), appSettingsName()) is the app's own
+     * ("qlcconsole", or a bench build's "qlcconsole-xtbench").
      */
     static QString settingsOrganisation();
 
@@ -235,6 +236,26 @@ public:
      *  data folder. It was a fixed name in the shared /tmp, where another
      *  user could plant a link first. */
     static QString showDebugLogPath();
+
+    /*********************************************************************
+     * A bench build (docs/dev/BENCH_APP.md)
+     *********************************************************************/
+    /** QSettings' application name for a build with @a benchSuffix:
+     *  @a appName, or "appName-suffix" for a bench build */
+    static QString settingsName(const QString &appName, const QString &benchSuffix);
+
+    /** The user data folder (under the home folder) for a build with
+     *  @a benchSuffix: @a userDataDir, or "userDataDir-suffix" */
+    static QString userDataDirName(const QString &userDataDir, const QString &benchSuffix);
+
+    /** True in a bench build (built with QLC_BENCH_SUFFIX) */
+    static bool isBenchBuild();
+
+    /** This build's QSettings application name (QLC_SETTINGS_NAME) */
+    static QString appSettingsName();
+
+    /** A bench build's name ("X-Touch bench"); empty in a normal build */
+    static QString benchName();
 
     /** @brief Return a OS dependent prefix used for local file URLs.
       *        Linux and macOS needs "file://", while Windows needs "file:///" */

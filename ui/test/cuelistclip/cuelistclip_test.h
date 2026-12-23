@@ -61,6 +61,14 @@ private slots:
      *  a rename at once); narrow, the name is cut first, then only the
      *  number; the tooltip over the label has it whole. */
     void aCueReadsItsNumberAndName();
+    /** A cue with no time is a GO pill on the clip, between its neighbours
+     *  in cue order and inside its own section: one each where there is
+     *  room, else one for them all; it is no tick, a drag on it sets no
+     *  time, and its tooltip says it waits for GO. */
+    void goCuesStandBetweenTheirNeighbours();
+    /** GO cues before the first timed cue (where the clip starts) are held
+     *  at its left edge with an arrow; ones after the last are in its tail. */
+    void goCuesBeforeTheFirstTimeAreHeldAtTheEdge();
     /** Playing the Show fires the list's cues at their times, in order,
      *  through the one GO path (RouteTimecode). */
     void playingTheShowFiresTheCuesAtTheirTimes();

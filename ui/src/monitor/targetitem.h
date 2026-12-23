@@ -73,6 +73,12 @@ public:
     QString positionReadout() const;
     /** Is the readout on screen? A line target's shows only while selected. */
     bool readoutShown() const;
+    /** Move the name by @p offset (item coordinates) from its usual place,
+     *  clear of another target's. */
+    void setNameOffset(const QPointF &offset);
+    /** Two marks this close (scene px) are at one spot. */
+    static qreal oneSpot() { return kRadius / 2.0; }
+    QPointF nameOffset() const;
     /** Push the readout down @p dy screen px, under another it would cover. */
     void setReadoutStackOffset(qreal dy);
     qreal readoutStackOffset() const;

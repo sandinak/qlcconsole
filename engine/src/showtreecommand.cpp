@@ -223,9 +223,9 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "lights the rest of it, and doesn't light what it sets.",
             { "US in Steps colour Red", "US in Steps dimmer 0" }, { "layer" });
         add("set", "build", "set \"name\" <groups>…",
-            "Makes a group set -- one name for several groups, reusable in any cue (e.g. Towers = SL + "
-            "SR) -- or gives an existing set its members again. Spread across a set, lights are "
-            "numbered by where they stand, not by group.",
+            "Makes a fixture group of several groups (Towers = SL + SR) to use in any cue. It keeps up "
+            "with them: a light added to SL is in Towers too. Typed again, it gets its members again. "
+            "Effects run across it as the lights stand on the stage.",
             { "set \"Towers\" SL SR" }, { "layer" });
         add("function", "build", "function <name> [, <name>…]",
             "Functions played as they are (an EFX, an RGB Matrix, a scene with channel values): a layer "
@@ -707,9 +707,69 @@ QStringList ShowTreeCommand::setNames() const
 {
     QStringList out;
     for (const GroupSet &gs : m_st->groupSets())
-        if (!gs.name.isEmpty() && !out.contains(gs.name, Qt::CaseInsensitive))
+        if (gs.stage == 0 && !gs.name.isEmpty() && !out.contains(gs.name, Qt::CaseInsensitive))
             out << gs.name;
     return out;
+}
+
+QHash<QString, quint32> ShowTreeCommand::stageGroups() const
+{
+    QHash<QString, quint32> out;
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+        for (const MonitorProperties::MonitorGroup &g : mp->groups())
+        {
+            // Two of one name (a house left and right "Truss"): the first.
+            const QString n = g.name.trimmed().toLower();
+            if (!n.isEmpty() && (!out.contains(n) || out.value(n) > g.id) && !m_st->stageLights(g.id).isEmpty())
+                out.insert(n, g.id);
+        }
+    return out;
+}
+
+QStringList ShowTreeCommand::stageGroupNames() const
+{
+    QStringList out;
+    const QHash<QString, quint32> ids = stageGroups();
+    for (quint32 id : ids)
+        out << m_doc->monitorProperties()->group(id).name.trimmed();
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+FixtureGroup *ShowTreeCommand::makeGroup(FixtureGroup *grp, const QString &name, const Target &of)
+{
+    FixtureGroup *made = nullptr;
+    if (grp == nullptr)
+    {
+        made = new FixtureGroup(m_doc);
+        made->setName(name);
+        if (!m_doc->addFixtureGroup(made))
+        {
+            delete made;
+            return nullptr;
+        }
+        grp = made;
+    }
+    grp->setFollows(of.groups);
+    const QList<quint32> want = m_st->targetFixtures(of);
+    for (quint32 f : grp->fixtureList())
+        if (!want.contains(f))
+            grp->resignFixture(f);
+    for (quint32 f : want)
+        if (!grp->fixtureList().contains(f))
+            grp->assignFixture(f);
+    if (grp->fixtureList().isEmpty())
+    {
+        if (made != nullptr)
+            m_doc->deleteFixtureGroup(made->id());
+        return nullptr;
+    }
+    // A new one runs its effects as its lights stand; laid out by hand since, it keeps that.
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (made != nullptr && mp != nullptr
+        && std::any_of(want.begin(), want.end(), [mp](quint32 f) { return mp->containsFixture(f); }))
+        made->setPlotView(mp->seenFromFront(want) ? FixtureGroup::PlotFront : FixtureGroup::PlotAbove);
+    return grp;
 }
 
 QStringList ShowTreeCommand::stageTargetNames() const
@@ -745,6 +805,9 @@ QStringList ShowTreeCommand::targetNames() const
     for (const Fixture *f : m_doc->fixtures())
         if (!f->name().isEmpty() && !out.contains(f->name(), Qt::CaseInsensitive))
             out << f->name();
+    for (const QString &n : stageGroupNames())
+        if (!out.contains(n, Qt::CaseInsensitive))
+            out << n;
     const QHash<QString, quint32> shorts = groupShortNames();
     for (auto it = shorts.constBegin(); it != shorts.constEnd(); ++it)
         if (const FixtureGroup *g = m_doc->fixtureGroup(it.value()))
@@ -773,8 +836,10 @@ QHash<QString, quint32> ShowTreeCommand::groupShortNames() const
     auto taken = [](const QString &n, QHash<QString, quint32> &shorts) { shorts.remove(n.toLower()); };
     for (const FixtureGroup *g : m_doc->fixtureGroups())
         taken(g->name(), out);
-    for (const GroupSet &gs : m_st->groupSets())
-        taken(gs.name, out);
+    for (const QString &n : setNames())
+        taken(n, out);
+    for (const QString &n : stageGroupNames())
+        taken(n, out);
     for (const Fixture *f : m_doc->fixtures())
         taken(f->name(), out);
     return out;
@@ -1579,6 +1644,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     if (!buildMode)
         m_st->beginBatch(r.src);
     QString buildError;
+    quint32 groupMade = FixtureGroup::invalidId();      // by `set`, one undo step with the line
+    QByteArray groupBefore;
+    QString bothKinds;      // a typed name a Fixture Group and a Stage Group both have
 
     // [<name>] rename <new name>, at the reader: the words after `section`
     // or `list`. False: not that form (the reader is where it was).
@@ -1727,6 +1795,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     auto targets = [&]() {
         QList<Target> out;
         QStringList names = targetNames();
+        const QHash<QString, quint32> stages = stageGroups();
+        // "stage Fountain SR", "fixture Fountain SR": which of the two is meant.
+        const QString stageWord = QStringLiteral("stage "), fixtureWord = QStringLiteral("fixture ");
+        for (const QString &n : stageGroupNames())
+            names << stageWord + n;
+        for (const FixtureGroup *g : m_doc->fixtureGroups())
+            if (stages.contains(g->name().trimmed().toLower()))
+                names << fixtureWord + g->name();
         // A named layer of the selected cue, by its name: its groups.
         QHash<QString, Target> layerNames;
         if (const Cue *c = m_st->cue(ctx.cue))
@@ -1737,7 +1813,36 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     layerNames.insert(l.name.toLower(), l.target);
                 }
         Target t;
-        auto addName = [&](const QString &n) {
+        auto addStage = [&](quint32 stageGroup) {
+            if (buildMode)
+            {
+                // A scene lists its lights: those the Stage Group has now.
+                for (quint32 f : m_st->stageLights(stageGroup))
+                    if (!t.fixtures.contains(f))
+                        t.fixtures << f;
+                return;
+            }
+            const quint32 pick = m_st->pickStageGroup(stageGroup);
+            if (pick != invalidId() && !t.sets.contains(pick))
+                t.sets << pick;
+        };
+        const QStringList plain = targetNames();
+        auto addName = [&](QString n) {
+            bool kindSaid = false;
+            if (!plain.contains(n, Qt::CaseInsensitive))
+            {
+                if (n.startsWith(stageWord, Qt::CaseInsensitive)
+                    && stages.contains(n.mid(stageWord.length()).toLower()))
+                {
+                    addStage(stages.value(n.mid(stageWord.length()).toLower()));
+                    return;
+                }
+                if (n.startsWith(fixtureWord, Qt::CaseInsensitive))
+                {
+                    n = n.mid(fixtureWord.length());
+                    kindSaid = true;
+                }
+            }
             if (layerNames.contains(n.toLower()))
             {
                 const Target lt = layerNames.value(n.toLower());
@@ -1757,6 +1862,14 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             for (const FixtureGroup *g : m_doc->fixtureGroups())
                 if (g->name().compare(n, Qt::CaseInsensitive) == 0)
                 {
+                    // Both kinds have it: asked, unless they are the same lights.
+                    if (!kindSaid && stages.contains(n.trimmed().toLower()))
+                    {
+                        const QList<quint32> theirs = m_st->stageLights(stages.value(n.trimmed().toLower()));
+                        const QList<quint32> ours = g->fixtureList();
+                        if (QSet<quint32>(theirs.begin(), theirs.end()) != QSet<quint32>(ours.begin(), ours.end()))
+                            bothKinds = g->name();
+                    }
                     if (!t.groups.contains(g->id()))
                         t.groups << g->id();
                     return;
@@ -1776,12 +1889,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 }
             }
             for (const GroupSet &gs : m_st->groupSets())
-                if (gs.name.compare(n, Qt::CaseInsensitive) == 0)
+                if (gs.stage == 0 && gs.name.compare(n, Qt::CaseInsensitive) == 0)
                 {
                     if (!t.sets.contains(gs.id))
                         t.sets << gs.id;
                     return;
                 }
+            if (stages.contains(n.toLower()))
+            {
+                addStage(stages.value(n.toLower()));
+                return;
+            }
             for (const Fixture *f : m_doc->fixtures())
                 if (f->name().compare(n, Qt::CaseInsensitive) == 0)
                 {
@@ -1805,7 +1923,15 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             }
             if (!comma)
                 r.plus();
-            const QString n = r.name(names);
+            QString n = r.name(names);
+            if (n.isEmpty())
+            {
+                // stage "Fountain SR"
+                const QString which = r.word().toLower() + QLatin1Char(' ');
+                if (which == stageWord || which == fixtureWord)
+                    if (const QString q = r.quoted(); !q.isNull() && names.contains(which + q, Qt::CaseInsensitive))
+                        n = which + q;
+            }
             if (n.isEmpty())
             {
                 r.i = save;
@@ -2401,9 +2527,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         return why->isEmpty() ? out : QList<quint32>();
     };
 
+    auto sameGroups = [](const QList<quint32> &a, const QList<quint32> &b) {
+        return QSet<quint32>(a.begin(), a.end()) == QSet<quint32>(b.begin(), b.end());
+    };
     if (w0 == QLatin1String("set"))
     {
-        // Make set (§1): set "Towers" SL SR -- or, a set of that name
+        // set "Towers" SL SR: a fixture group of them, which keeps up with
+        // them -- or, one of that name made so (or an older show's set)
         // already there, its members again. Usable by name from then on.
         r.word();
         QString nm = r.quoted();
@@ -2448,10 +2578,16 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         }
         quint32 have = invalidId();
         for (const GroupSet &gs : m_st->groupSets())
-            if (gs.name.compare(nm, Qt::CaseInsensitive) == 0)
+            if (gs.stage == 0 && gs.name.compare(nm, Qt::CaseInsensitive) == 0)
                 have = gs.id;
+        FixtureGroup *grp = nullptr;
+        for (FixtureGroup *g : m_doc->fixtureGroups())
+            if (grp == nullptr && g->name().compare(nm, Qt::CaseInsensitive) == 0)
+                grp = g;
         if (nm.trimmed().isEmpty() || (all.groups.isEmpty() && all.fixtures.isEmpty()))
             error = tr("set \"name\" <groups> -- e.g. set \"Towers\" SL SR");
+        else if (!bothKinds.isEmpty())
+            ;       // said below
         else if (!r.atEnd())
             error = tr("Don't know “%1”.").arg(r.peek());
         else if (have != invalidId())
@@ -2459,8 +2595,26 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             if (!m_st->setGroupSetMembers(have, all.groups, all.fixtures))
                 error = tr("%1 already has those members.").arg(nm);
         }
-        else if (m_st->addGroupSet(nm, all.groups, all.fixtures) == invalidId())
-            error = tr("Couldn't make the set.");
+        else if (grp != nullptr && grp->follows().isEmpty())
+            error = tr("There is a fixture group “%1” already, with lights of its own. Use another name.").arg(grp->name());
+        else if (grp != nullptr && all.groups.contains(grp->id()))
+            error = tr("%1 can't be made of itself.").arg(grp->name());
+        else if (grp != nullptr && sameGroups(all.groups, grp->follows())
+                 && std::all_of(all.fixtures.begin(), all.fixtures.end(),
+                                [grp](quint32 f) { return grp->fixtureList().contains(f); }))
+            error = tr("%1 already has those members.").arg(nm);
+        else
+        {
+            groupBefore = ShowTreeController::groupXml(grp);
+            const FixtureGroup *made = makeGroup(grp, nm.trimmed(), all);
+            if (made == nullptr)
+                error = tr("Couldn't make the fixture group.");
+            else
+                groupMade = made->id();
+            if (made != nullptr)
+                res.message = grp != nullptr ? tr("fixture group “%1” has those members now").arg(made->name())
+                                             : tr("made fixture group “%1”").arg(made->name());
+        }
     }
     else if (w0 == QLatin1String("name") || w0 == QLatin1String("rename"))
     {
@@ -4201,8 +4355,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         }
     }
 
+    if (!bothKinds.isEmpty())
+        error = tr("“%1” is a Fixture Group and a Stage Group, with different lights. "
+                   "Type fixture \"%1\" or stage \"%1\".").arg(bothKinds);
     if (!buildMode)
         m_st->endBatch(error.isEmpty());
+    if (groupMade != FixtureGroup::invalidId())
+        m_st->noteGroupStep(groupMade, groupBefore, r.src);
     if (!error.isEmpty())
     {
         res.message = error;

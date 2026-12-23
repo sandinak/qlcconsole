@@ -92,6 +92,7 @@ private slots:
     void fillHeadGeometryRoundTrips();
     /** A fill found again by its group's name; kept for a deleted group */
     void aFillFindsItsGroupByName();
+    void aFillGoesIntoAFollowedGroupOnce();
     /** The sidecar patch keeps its uid, network and parameters */
     void sidecarPatchKeepsUidAndNetwork();
     /** A first output added; a universe added after apply */
@@ -189,6 +190,7 @@ private slots:
     /** A real touring show and a real room's show (QLC_VENUE_REAL_SHOW,
      *  QLC_VENUE_REAL_ROOM; skipped without them), copied into a temp dir:
      *  the import's counts into $QLC_SHOT_DIR/venue-import-report.txt */
+    void houseLightsKeepTheirStageGroup();
     void aRealShowIntoAVenue();
 
 private:

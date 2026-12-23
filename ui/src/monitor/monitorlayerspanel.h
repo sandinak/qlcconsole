@@ -72,6 +72,12 @@ public:
     /** A row's name is being typed in. */
     bool isEditing() const { return state() == QAbstractItemView::EditingState; }
 
+    /** Where a drop at @p at lands: on it, or -- with the line above or below
+     *  a group's row -- beside it, in what that group is in. ("I tried to
+     *  move Fountain SR up a level": every drop between rows went into the
+     *  group nearest the pointer, the one it was already in.) */
+    QTreeWidgetItem *betweenRows(QTreeWidgetItem *at, bool above, bool below) const;
+
     /** Where the vertical scroll bar lies over the list (macOS overlay
      *  scroll bars), how far it reaches in: the room the row buttons keep
      *  clear on the right (scrollRoom()), so the bar never covers a layer's
@@ -110,7 +116,9 @@ protected:
     void dropEvent(QDropEvent *e) override
     {
         // Do the model change via the signal, but DON'T let the base move rows.
-        emit itemsDropped(selectedItems(), itemAt(qlcEventPos(e)));
+        QTreeWidgetItem *at = itemAt(qlcEventPos(e));
+        const DropIndicatorPosition line = dropIndicatorPosition();
+        emit itemsDropped(selectedItems(), betweenRows(at, line == AboveItem, line == BelowItem));
         e->setDropAction(Qt::CopyAction);   // never a Move → Qt won't remove rows
         e->accept();
     }
@@ -152,6 +160,7 @@ class MonitorLayersPanel final : public QWidget
 
 public:
     MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent = nullptr);
+    ~MonitorLayersPanel() override;
 
     /** Rebuild the tree from MonitorProperties. Call whenever layers, groups or
      *  items may have changed (e.g. after a workspace load or a group op). */
@@ -210,9 +219,11 @@ private slots:
     void slotContextMenu(const QPoint &pos);
     void updateEditableState();
 
-private:
+public:
     /** Node kinds stashed in a tree item's data. */
     enum NodeType { NodeLayer = 0, NodeGroup = 1, NodeItem = 2, NodeFixtureGroup = 3 };
+
+private:
 
     /** One placeable map item, gathered once per reload. */
     struct ItemDesc
@@ -232,13 +243,17 @@ private:
      *  layer/group node, so reload() can restore collapse state afterward
      *  instead of hard-expanding everything -- see m_collapsedKeys. */
     void collectCollapsedNodes(QTreeWidgetItem *item, QSet<QString> &out) const;
+    /** Open and close the rows as collectCollapsedNodes() recorded them. */
+    void restoreCollapsedNodes(const QSet<QString> &collapsed);
     /** True if the layer/group node identified by (type, id) was collapsed
      *  before the reload() currently in progress captured m_collapsedKeys. */
     bool wasNodeCollapsed(NodeType type, quint32 id) const;
     /** Expand or collapse a node and all of its descendants. */
     static void setSubtreeExpanded(QTreeWidgetItem *node, bool expanded);
     /** Hide tree rows that don't match @p text (matches keep their ancestors
-     *  visible); empty shows everything. Applies "Selected only" too. */
+     *  and what they hold visible); empty shows everything, opened and closed
+     *  as before the search. The selected row stays in view. Applies
+     *  "Selected only" too. */
     void filterTree(const QString &text);
     /** The search box and "Selected only", together, on the rows as built. */
     void applyFilters();
@@ -276,6 +291,8 @@ private:
     /** The plot objects a fixture group stands for: its fixtures on the plot. */
     QList<QPair<QString, quint32> > fixtureGroupMembers(quint32 fgId) const;
     /** A Fixture Group row (no children). */
+    /** How many of @p fg's lights are mounted, and the features' names. */
+    int featuresOf(const class FixtureGroup *fg, QStringList *names) const;
     QTreeWidgetItem *addFixtureGroupNode(QTreeWidgetItem *host, class FixtureGroup *fg);
     /** Fixture Groups listed by this reload, so the ones local nowhere -- a
      *  group across several trusses -- can be given a home at the end. */
@@ -375,6 +392,10 @@ private:
      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
      *  single reload() call, not persisted across app runs. */
     QSet<QString> m_collapsedKeys;
+
+    /** The same keys, as they were when the search began (m_searching). */
+    QSet<QString> m_collapsedBeforeSearch;
+    bool m_searching = false;
 };
 
 /** @} */

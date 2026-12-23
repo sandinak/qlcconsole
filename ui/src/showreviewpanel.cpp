@@ -50,6 +50,7 @@
 #include "fixture.h"
 #include "doc.h"
 #include "showlevel.h"
+#include "showsettingsdialog.h"
 
 /* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
    a hazard or safety one -- those are fixed one finding at a time. */
@@ -1438,6 +1439,12 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
         m_summary->setText(m_said);
         return 0;
     }
+    const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
+        return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
+               || f.check == QLatin1String("FIX-23");
+    });
+    if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Fix the patch")))
+        return 0;
     QStringList said;
     QList<std::function<void()>> undos;
     int fixed = 0;

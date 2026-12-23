@@ -232,6 +232,8 @@ private slots:
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no
      *  Timeline open INPUTS is refused and MIDI stays lit. */
     void theXTouchsModeKeysPickTheRunModeAndLightIt();
+    /** READ, TRIM and GROUP: free in every mode, learned as the hazard keys. */
+    void theXTouchsAutomationRowTakesTheHazardKeys();
     void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
     void theXTouchIsAskedAndAnsweredInMackieControl();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
@@ -276,6 +278,8 @@ private slots:
     /** The layout says what its display can show: "display": {"kind":
      *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
      *  (text markers only, no colour SysEx). */
+    void aLayerWithNothingToRideIsLitAndSaysWhy();
+    void aReleasedLayerIsLitAndRidesInItsCue();
     void onlyAColourBoardIsSentStripColours();
     /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
      *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶

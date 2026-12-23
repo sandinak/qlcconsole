@@ -604,6 +604,8 @@ protected slots:
     void slotTowerRemoveRequested(quint32 tid);
     void slotSceneryRemoveRequested(quint32 sid);
     void slotAddImage();
+    /** Add Scenery > Number Line: one of the show's own, on a layer. */
+    void slotAddNumberLine();
     /** Add No-light Zone: a floor area that must stay dark (Show Review PWR-11). */
     void slotAddNoLightZone();
     void slotEditNoLightZone(quint32 zoneId);
@@ -624,6 +626,9 @@ protected:
     /** After a house area changes: the plot, the decks standing on it and
      *  the Rig Overview. */
     void houseAreasChanged();
+    /** A number line's dialog, following its fields on the plot; false when
+     *  refused (nothing changed). */
+    bool editNumberLine(quint32 imageId);
 
 protected slots:
 
@@ -725,6 +730,9 @@ protected slots:
      *  Properties dialog and the Lighting Studio inspector so they cannot
      *  describe the same fixture differently. */
     QString mountDescription(const struct FixtureRigProps &rp, quint32 fid) const;
+    /** Asks before @p fids leave another feature for this one
+     *  (MonitorGraphicsView::confirmMountMove()). */
+    bool confirmMountOnStructure(const QList<quint32> &fids, int kind, quint32 id, quint32 boomId);
     /** Mount one fixture on the structure (clears its other mounts). */
     void mountFixtureOnStructure(quint32 fid, int kind, quint32 id, quint32 boomId);
     /** The pipe id to hang fixtures on for a stand/pipe kind (invalid if none). */
@@ -966,6 +974,7 @@ private:
         int     stepCount = 2;
         float   stepRise = 0.2f, stepRun = 0.2f, stepWidth = 1.0f;
         int     climb = 0;
+        int     assembly = -1;      ///< index into m_assemblyClipboard (a fountain's base)
         bool    propBox = false;
         int     topMaterial = 0;
         bool    solid = true, stackable = false;
@@ -982,14 +991,26 @@ private:
         QByteArray xml;
     };
 
-    /** A fixture hung on a copied truss: pasted as a new fixture on the
-     *  truss's copy (unpatched -- the copy's address is a patching choice). */
+    /** A copied feature lights can be on: its id, and its place in the
+     *  clipboard list its kind is kept in. */
+    struct CopiedFeature
+    {
+        QString kind;
+        quint32 id;
+        int     index;
+    };
+
+    /** A light on a copied feature: pasted as a new fixture on the
+     *  feature's copy (unpatched -- the copy's address is a patching choice). */
     struct FixtureClip
     {
-        int                truss;      ///< index into m_trussClipboard
+        quint32            source = 0; ///< the original
+        QString            kind;       ///< truss, platform, tower or pipe
+        int                feature = -1;    ///< index into that kind's clipboard
+        int                assembly = -1;   ///< index into m_assemblyClipboard
         QByteArray         xml;        ///< the fixture (definition, mode, rules…)
         FixturePreviewItem item;       ///< plot position, rotation, gel, layer
-        FixtureRigProps    rig;        ///< its mount on the truss
+        FixtureRigProps    rig;        ///< its mount on the feature
         bool               patched = false;    ///< the original's patch, when copied:
         quint32            universe = 0;       ///< where the copies' addresses follow on
         quint32            address = 0;
@@ -1006,8 +1027,12 @@ private:
     {
         enum Kind { SceneryKind, TowerKind, PipeKind, StandKind } kind;
         QByteArray xml;
+        int assembly = -1;      ///< index into m_assemblyClipboard (a fountain's wall)
+        QPointF origin;         ///< metres: Paste Here's reference
     };
     QList<StructureClip> m_structureClipboard;
+    QStringList m_assemblyClipboard;        ///< names of the fountains copied
+    QList<QByteArray> m_groupClipboard;     ///< fixture groups wholly on what was copied
     /** How many times the current clipboard has been pasted; each paste
      *  cascades a little further so repeats don't stack exactly. Reset on copy. */
     int                 m_pasteCount = 0;

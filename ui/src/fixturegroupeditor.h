@@ -25,12 +25,15 @@
 #include <QPoint>
 #include <QMap>
 #include <QSize>
+#include <memory>
 
 #include "ui_fixturegroupeditor.h"
 #include "qlcpoint.h"
 #include "grouphead.h"
+#include "groupedits.h"
 
 class FixtureGroup;
+class QComboBox;
 class QRubberBand;
 class QTimer;
 class Doc;
@@ -144,6 +147,10 @@ private:
         QMap<QLCPoint, quint32> subGroups;
     };
     QList<GroupState> m_undoStack;
+    QComboBox *m_viewCombo = nullptr;     //! "Effects run across"
+    /** The edit under way (beginEdit): what it added is said at its end. */
+    std::unique_ptr<GroupEdits::Adding> m_adding;
+    bool m_removing = false;              //! Remove asked already
 };
 
 /** @} */

@@ -1407,7 +1407,11 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
        within that. */
     QList<quint32> stageKey;
     stageKey << grpIds << 0xFFFFFFFFu << fxIds;
-    if (!grpIds.isEmpty() && stageKey == m_stageKey
+    // How the scene itself is laid out: a Stage Group's lights, on the plot.
+    const FixtureGroup::PlotView sceneView = scene ? scene->plotView() : FixtureGroup::NoPlotView;
+    if (sceneView != FixtureGroup::NoPlotView)
+        stageKey << 0xFFFFFFFFu << quint32(sceneView);
+    if ((!grpIds.isEmpty() || sceneView != FixtureGroup::NoPlotView) && stageKey == m_stageKey
         && m_stageAge.isValid() && m_stageAge.elapsed() < 1000)
     {
         gridCols = m_stageCols;
@@ -1425,6 +1429,8 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
         int width = 0, height = 0;
     };
     QList<GroupLayout> layouts;
+    // One group whose grid follows the plot: seen the way it says.
+    FixtureGroup::PlotView view = FixtureGroup::NoPlotView;
     for (quint32 gid : grpIds)
     {
         FixtureGroup *grp = m_doc->fixtureGroup(gid);
@@ -1439,23 +1445,50 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
             if (allowed.contains(it.value().fxi))
                 gl.heads.insert(it.key(), it.value());
         if (!gl.heads.isEmpty())
+        {
             layouts << gl;
+            view = layouts.size() == 1 ? grp->plotView() : FixtureGroup::PlotAuto;
+        }
     }
 
     int maxRows = 0;
     for (const GroupLayout &gl : layouts)
         maxRows = qMax(maxRows, gl.height);
 
-    /* Two or more groups: one grid laid out AS THE RIG STANDS, every head at
-       the place on stage the rig view paints it (RigHeads), to scale -- across
-       is across the stage (stage X, smaller on the left, as the group wizard
-       lays groups out), up is height, or upstage when they all stand at one
-       height. Laid side by side, each group in its own layout, a sine over
+    /* A Stage Group picked in a cue: its lights, in no fixture group, laid
+       out as the rig stands from the side the pick says. */
+    if (sceneView != FixtureGroup::NoPlotView)
+    {
+        QSet<quint32> inGroup;
+        for (const GroupLayout &gl : layouts)
+            for (const GroupHead &gh : gl.heads)
+                inGroup.insert(gh.fxi);
+        GroupLayout loose;
+        for (quint32 fid : fxIds)
+        {
+            const Fixture *fxi = m_doc->fixture(fid);
+            if (fxi == nullptr || inGroup.contains(fid))
+                continue;
+            for (int h = 0; h < qMax(1, fxi->heads()); ++h)
+                loose.heads.insert(QLCPoint(loose.width++, 0), GroupHead(fid, h));
+        }
+        loose.height = 1;
+        if (!loose.heads.isEmpty())
+            layouts << loose;
+        view = sceneView;
+    }
+
+    /* Two or more groups, or one whose effects follow the plot: one grid
+       laid out AS THE RIG STANDS, every head at the place on stage the rig
+       view paints it (RigHeads), to scale -- across is across the stage
+       (stage X, smaller on the left, as the group wizard lays groups out),
+       up is height, or upstage when they all stand at one height. Laid side
+       by side, each group in its own layout, a sine over
        towers, the bars between them and the step tops ran down the towers,
        then the bars, then the steps, with "up" meaning something different
        in each. Heads closer together than a cell share it; heads not on the
        stage go after the rest, in a strip of their own. */
-    if (layouts.size() > 1)
+    if (layouts.size() > 1 || view != FixtureGroup::NoPlotView)
     {
         struct Spot
         {
@@ -1505,7 +1538,8 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
         }
         if (placed > 0)
         {
-            const bool byHeight = (z1 - z0) >= (y1 - y0);
+            const bool byHeight = view == FixtureGroup::PlotFront
+                                  || (view != FixtureGroup::PlotAbove && (z1 - z0) >= (y1 - y0));
             const double v0 = byHeight ? z0 : y0, v1 = byHeight ? z1 : y1;
 
             /* The cell: the rig's own pixel pitch -- the median spacing of
@@ -1545,7 +1579,11 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
                 {
                     const double v = byHeight ? sp.at.z() : sp.at.y();
                     const int col = qBound(0, int(qRound((sp.at.x() - x0) / cellM)), cols - 1);
-                    const int row = qBound(0, int(qRound((v1 - v) / cellM)), rows - 1);   // top first
+                    /* Top first. From above the top is upstage (y = 0), as in
+                       the group's own grid; PlotAuto by depth has downstage
+                       on top, as several groups on a look always had. */
+                    const double down = view == FixtureGroup::PlotAbove ? v - v0 : v1 - v;
+                    const int row = qBound(0, int(qRound(down / cellM)), rows - 1);
                     cells.append({sp.fid, sp.head, col, row});
                 }
                 else
