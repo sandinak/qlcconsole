@@ -95,6 +95,8 @@ MonitorInventoryPanel::MonitorInventoryPanel(Doc *doc, MonitorGraphicsView *view
     , m_doc(doc)
     , m_view(view)
 {
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);      // the keys stay here after a drag from it
     QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
 

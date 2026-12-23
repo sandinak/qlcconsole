@@ -1844,6 +1844,7 @@ props, images and nodes:
   paste or edit: a whole drag at once (everything it moved — structures,
   scenery, targets, nodes, fixtures — and a deck brings its fixtures back
   with it), or everything one dialog did when you pressed OK.
+  Lights put in or taken out of a group, and groups moved in Plot Layers, too.
 - **Copy and paste** (Ctrl/⌘+C, Ctrl/⌘+V; **Copy Selected**, **Paste Here**,
   **Duplicate Selected**) — trusses, decks, targets, scenery (walls, drapes, the
   cyc), towers, booms and stands. A truss brings the

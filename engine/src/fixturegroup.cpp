@@ -63,6 +63,7 @@ void FixtureGroup::copyFrom(const FixtureGroup* grp)
     m_owner = grp->owner();
     m_size = grp->size();
     m_heads = grp->headsMap();
+    m_headSubGroup = grp->headSubGroupMap();
     m_master = grp->hasMaster();
     m_masterLevel = grp->masterLevel();
 }

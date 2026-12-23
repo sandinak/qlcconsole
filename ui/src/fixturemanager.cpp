@@ -66,6 +66,7 @@
 #include "addchannelsgroup.h"
 #include <functional>
 #include "fixturemanager.h"
+#include "groupundo.h"
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
@@ -3163,6 +3164,7 @@ void FixtureManager::slotUnGroup()
         resignList << QPair <quint32,quint32> (grp, fxi);
     }
 
+    GroupUndo step(m_doc);
     QListIterator <QPair<quint32,quint32> > it(resignList);
     while (it.hasNext() == true)
     {
@@ -3171,6 +3173,7 @@ void FixtureManager::slotUnGroup()
         Q_ASSERT(grp != NULL);
         grp->resignFixture(pair.second);
     }
+    step.done();
 }
 
 QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quint32> &fixtureIds,
@@ -3462,11 +3465,13 @@ void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,
     if (target == NULL)
         return;
 
+    GroupUndo step(m_doc);
     // Silence the per-head changed() storm; one refresh happens at the end.
     target->blockSignals(true);
     CreateFixtureGroup::appendSelection(m_doc, target, fixtureIds, groupIds);
     target->blockSignals(false);
     target->notifyChanged(); // single refresh
+    step.done();
     m_doc->setModified();
 }
 

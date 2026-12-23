@@ -29,6 +29,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A light picked in Plot Layers is only that light.** Picking the row of a
   light filed in a fountain's group selected every light and part of the
   fountain on the plot. A click on the plot still takes the whole fountain.
+- **⌘Z takes back a group change.** Putting a light in a fixture group or a
+  plot group, taking it out, or moving a group had no undo. Each is now one
+  step, and ⌘Z and ⇧⌘Z also work with the keys in Plot Layers or the
+  Inventory.
 - **The Fixtures list shows a new address at once.** A fixture moved in
   Fixture Properties kept its old address in the list until something else
   redrew it.

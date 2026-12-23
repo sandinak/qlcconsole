@@ -73,6 +73,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "blockingview.h"
 #include "contextmenus.h"
 #include "monitorgraphicsview.h"
+#include "groupundo.h"
 #include "hanger.h"
 #include "monitorproperties.h"
 #include "truss.h"
@@ -354,6 +355,11 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
     // Floor width so the splitter can never render the panel at zero px.
     setMinimumWidth(200);
 
+    /* ⌘Z and ⇧⌘Z here too: the keys stay with this list after a drag in it
+       ("moving a fixture into a group can't be undone with cmd z"). */
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);
+
     QVBoxLayout *vbox = new QVBoxLayout(this);
     vbox->setContentsMargins(4, 4, 4, 4);
     vbox->setSpacing(4);
@@ -516,8 +522,13 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
         m_reloadAfterEdit = false;
         QTimer::singleShot(0, this, &MonitorLayersPanel::reload);
     });
-    connect(m_tree, &LayersTreeWidget::itemsDropped,
-            this, &MonitorLayersPanel::handleTreeDrop);
+    // Filed, off a mount and in what it was dropped on: one undo.
+    connect(m_tree, &LayersTreeWidget::itemsDropped, this,
+            [this](const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target) {
+        if (m_view == nullptr)
+            return;
+        m_view->asOneUndo([&]() { m_view->withRigUndo([&]() { handleTreeDrop(dragged, target); }); });
+    });
     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
     connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
@@ -1629,7 +1640,7 @@ void MonitorLayersPanel::addFolder(quint32 layerId, quint32 parentGroupId)
     if (!m_editable || !m_props->hasLayer(layerId))
         return;
     const quint32 gid = m_props->nextGroupId();
-    m_props->createGroup(gid, tr("New Group"), layerId, parentGroupId);
+    m_view->withRigUndo([&]() { m_props->createGroup(gid, tr("New Group"), layerId, parentGroupId); });
     m_doc->setModified();
     reload();
     editGroupName(gid);
@@ -2118,8 +2129,10 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 FixtureGroup *fg = m_doc->fixtureGroup(fgId);
                 if (fg == nullptr || fids.isEmpty())
                     return;
+                GroupUndo step(m_doc);
                 foreach (quint32 fid, fids)
                     fg->assignFixture(fid);
+                step.done();
                 m_doc->setModified();
                 reload();
             });
@@ -2750,9 +2763,10 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
             menu.addAction(n > 1 ? tr("Dissolve %1 Groups").arg(n)
                                  : g.hasFrame ? tr("Ungroup") : tr("Dissolve Group"),
                            this, [this, folders]() {
-                if (m_view)
+                m_view->withRigUndo([this, folders]() {
                     for (quint32 f : folders)
                         m_view->ungroupById(f);
+                });
             });
             QAction *sub = menu.addAction(tr("New Group Inside"), this, [this, id]() {
                 addFolder(m_props->group(id).layerId, id);

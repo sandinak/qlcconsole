@@ -31966,6 +31966,121 @@ public:
 
 /* "as soon as I unlock stage .. the tree opened up .. again": every rebuild
    opened whatever held the plot's selection. */
+/* "moving a fixture into a group can't be undone with cmd z": every change
+   to either kind of group is one ⌘Z, with the keys in the list. */
+void Monitor_Test::oneUndoPerGroupChange()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 a = props->nextGroupId();
+    props->createGroup(a, "Side A", 0, 0);
+    const quint32 b = props->nextGroupId();
+    props->createGroup(b, "Side B", 0, 0);
+    FixtureGroup *leds = new FixtureGroup(doc), *tops = new FixtureGroup(doc);
+    leds->setName("Leds");
+    tops->setName("Tops");
+    doc->addFixtureGroup(leds);
+    doc->addFixtureGroup(tops);
+    QList<Fixture *> fx;
+    for (const QString &name : { QString("L1"), QString("L2"), QString("L3"), QString("Flame"), QString("T1") })
+        fx << plainFixture(doc, name, quint32(fx.size() * 4));
+    Fixture *l1 = fx.at(0), *l3 = fx.at(2), *flame = fx.at(3), *t1 = fx.at(4);
+    {
+        QWidget host;
+        Monitor mon(&host, doc);
+        MonitorGraphicsView *view = mon.m_graphicsView;
+        view->setLayoutLocked(false);
+        foreach (Fixture *f, fx)
+        {
+            view->ensureFixtureOnPlot(f->id());
+            props->setFixtureGroup(f->id(), f == t1 ? b : a);
+        }
+        for (int i = 0; i < 3; ++i)
+            leds->assignFixture(fx.at(i)->id());
+        tops->assignFixture(t1->id());
+        MonitorLayersPanel panel(doc, view);
+        panel.resize(320, 500);
+        panel.show();
+        panel.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&panel));
+        view->clearUndoHistory();
+
+        auto row = [&panel](const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->text(0).startsWith(name))
+                    return *it;
+            return nullptr;
+        };
+        auto state = [&]() {
+            QCoreApplication::processEvents();
+            panel.reload();
+            QStringList out;
+            foreach (Fixture *f, fx)
+                out << QString("%1 %2 %3 %4").arg(f->name()).arg(props->fixtureGroup(f->id()))
+                           .arg(leds->fixtureList().contains(f->id())).arg(tops->fixtureList().contains(f->id()));
+            foreach (const MonitorProperties::MonitorGroup &g, props->groups())
+                out << QString("%1 in %2").arg(g.name).arg(g.parentGroupId);
+            out.sort();
+            return out;
+        };
+        auto undone = [&](const QStringList &was) {
+            panel.m_tree->setFocus();
+            QTest::keySequence(panel.m_tree, QKeySequence::Undo);
+            QCOMPARE(state(), was);
+            QVERIFY(!view->canUndo());
+        };
+        auto drop = [&](const QString &what, const QString &where, const std::function<bool()> &done) {
+            const QStringList was = state();
+            QTreeWidgetItem *from = row(what), *on = row(where);
+            QVERIFY(from != nullptr && on != nullptr);
+            emit panel.m_tree->dragStarted();
+            emit panel.m_tree->itemsDropped({ from }, on);
+            emit panel.m_tree->dragFinished();
+            state();
+            QVERIFY2(done(), qPrintable(what + " on " + where));
+            undone(was);
+        };
+        // Into a fixture group.
+        drop("Flame", "Leds", [&]() { return leds->fixtureList().contains(flame->id()); });
+        // Out of a folder, into another, a whole fixture group, and a folder into another.
+        drop("Flame", "Default", [&]() { return props->fixtureGroup(flame->id()) == 0; });
+        drop("Flame", "Side B", [&]() { return props->fixtureGroup(flame->id()) == b; });
+        drop("Leds", "Side B", [&]() { return props->fixtureGroup(l3->id()) == b && leds->fixtureList().size() == 3; });
+        drop("Side B", "Side A", [&]() { return props->group(b).parentGroupId == a; });
+
+        // Off a fixture group by the plot's menu, and done again.
+        const QStringList was = state();
+        QMenu menu;
+        view->populateOrganiseMenu(&menu, { qMakePair(QString("fixture"), l1->id()) });
+        QAction *off = nullptr;
+        foreach (QAction *act, menu.findChildren<QAction *>())
+            if (act->text().contains("Remove from Fixture Group"))
+                off = act;
+        QVERIFY(off != nullptr);
+        off->trigger();
+        const QStringList without = state();
+        QCOMPARE(leds->fixtureList().size(), 2);
+        undone(was);
+        QTest::keySequence(panel.m_tree, QKeySequence::Redo);
+        QCOMPARE(state(), without);
+        undone(was);
+
+        // A folder dissolved, and a new one.
+        view->selectMapItem("fixture", flame->id());
+        QVERIFY(view->ungroupSelectedItems() > 0);
+        QVERIFY(!props->hasGroup(a));
+        undone(was);
+        panel.addFolder(0, 0);
+        QCOMPARE(props->groups().size(), 3);
+        panel.m_tree->setCurrentItem(nullptr);
+        QCoreApplication::processEvents();
+        view->undoLastMove();
+        QCOMPARE(state(), was);
+    }
+}
+
 void Monitor_Test::closedRowsInLayersStayClosed()
 {
     QScopedPointer<Doc> owner(new Doc(this));

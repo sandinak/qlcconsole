@@ -1161,6 +1161,12 @@ protected:
     void applySnapToAllItems();
 
 public:
+    /** Do @p change to the rig as one undo step. */
+    void withRigUndo(const std::function<void()> &change);
+    /** Run @p change; whatever steps it records are undone together. */
+    void asOneUndo(const std::function<void()> &change);
+    /** Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z in @p w are this view's undo and redo. */
+    void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
     /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
@@ -1758,6 +1764,7 @@ private:
     QList<UndoEntry> m_moveRedo;
     bool m_redoing = false;       ///< in redoLast(): a push keeps m_moveRedo
     int m_undoBatch = 0;          ///< last batch number handed out
+    int  m_rigUndoDepth = 0;      ///< withRigUndo() inside withRigUndo(): one step
     int m_openUndoBatch = 0;      ///< the drag in progress's batch, 0 = none
     bool m_quietMoves = false;    ///< quietMoves()
     /** Record an undo entry (in the open batch, if any), keeping the last 50. */

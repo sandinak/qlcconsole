@@ -66,6 +66,7 @@
 #include "selectionmenu.h"
 #include "programmingmanager.h"
 #include "contextmenus.h"
+#include "groupundo.h"
 #include "itemlock.h"
 #include "stagemarklabel.h"
 #include "stagepieceitem.h"
@@ -247,13 +248,8 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
             this, [this]() { emit rulersChanged(); });
 
     // Cmd/Ctrl+Z undoes the last move, paste or edit.
-    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, this);
-    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
     // Cmd/Ctrl+Shift+Z does again what was undone, where it can.
-    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, this);
-    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+    addUndoKeys(this);
 
     // Cmd/Ctrl+A selects everything that can be selected.
     QShortcut *allSc = new QShortcut(QKeySequence::SelectAll, this);
@@ -2940,6 +2936,41 @@ int MonitorGraphicsView::rotateSelectedItems(double deg, const QPointF *about)
     return turned;
 }
 
+void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
+{
+    if (m_rigUndoDepth > 0)
+    {
+        change();           // part of the step around it
+        return;
+    }
+    const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
+    {
+        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
+        change();
+    }
+    if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
+        pushRigUndo(before);
+}
+
+void MonitorGraphicsView::asOneUndo(const std::function<void()> &change)
+{
+    if (m_openUndoBatch != 0)
+    {
+        change();
+        return;
+    }
+    const int batch = m_openUndoBatch = ++m_undoBatch;
+    {
+        auto closeBatch = qScopeGuard([this]() { m_openUndoBatch = 0; });
+        change();
+    }
+    // One step on its own is not a batch: it can be redone.
+    const int n = int(std::count_if(m_moveUndo.constBegin(), m_moveUndo.constEnd(),
+                                    [batch](const UndoEntry &e) { return e.batch == batch; }));
+    if (n == 1 && m_moveUndo.last().batch == batch)
+        m_moveUndo.last().batch = 0;
+}
+
 int MonitorGraphicsView::ungroupSelectedItems()
 {
     // Dissolve the OUTERMOST group of every selected grouped item by one level:
@@ -2956,11 +2987,13 @@ int MonitorGraphicsView::ungroupSelectedItems()
         return 0;
 
     int n = 0;
-    foreach (quint32 top, tops)
-    {
-        n += itemsInGroup(top).size();
-        ungroupById(top);
-    }
+    withRigUndo([&]() {
+        foreach (quint32 top, tops)
+        {
+            n += itemsInGroup(top).size();
+            ungroupById(top);
+        }
+    });
     return n;
 }
 
@@ -10289,7 +10322,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 openStudioGroupForGroup(anchorGroup);
                 emit mapStructureChanged();
             }, QStringLiteral("plotFixtureLayout"));
-            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
+            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { withRigUndo([&]() { ungroupById(anchorGroup); }); },
                    QStringLiteral("plotUngroup"));
         }
 
@@ -10548,9 +10581,11 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
                     break;
                 }
         auto removeFrom = [this, fixtures](quint32 fgId) {
+            GroupUndo step(m_doc);
             if (FixtureGroup *fg = m_doc->fixtureGroup(fgId))
                 for (quint32 fid : fixtures)
                     fg->resignFixture(fid);
+            step.done();
             m_doc->setModified();
             emit mapStructureChanged();
         };
@@ -10609,9 +10644,11 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
                                                    tr("Layer %1").arg(p->layers().count()), &ok).trimmed();
         if (!ok || name.isEmpty())
             return;
-        const quint32 lid = p->addLayer(name);
-        p->setActiveLayerId(lid);
-        reparentToLayer(objects, lid);
+        withRigUndo([&]() {
+            const quint32 lid = p->addLayer(name);
+            p->setActiveLayerId(lid);
+            reparentToLayer(objects, lid);
+        });
         m_doc->setModified();
         emit mapStructureChanged();
     });
@@ -13102,6 +13139,16 @@ void MonitorGraphicsView::pushUndo(UndoEntry e)
     emit undoChanged();
 }
 
+void MonitorGraphicsView::addUndoKeys(QWidget *w)
+{
+    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, w);
+    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
+    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, w);
+    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+}
+
 void MonitorGraphicsView::undoLastMove()
 {
     if (m_moveUndo.isEmpty())
@@ -13137,6 +13184,7 @@ void MonitorGraphicsView::redoLast()
         QScopedValueRollback<bool> redoing(m_redoing, true);
         QScopedValueRollback<bool> quiet(m_quietMoves, true);
         next.redo();
+        emit mapStructureChanged();
         // Done again: its undo is the next Ctrl+Z.
         pushUndo(next);
     }
@@ -13189,6 +13237,7 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
     if (entry.type == UndoEntry::Callback)
     {
         entry.callback();
+        emit mapStructureChanged();     // a fixture group's lights are listed in Layers
         return;
     }
     if (entry.type == UndoEntry::RigEdit)
