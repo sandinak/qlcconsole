@@ -1006,9 +1006,9 @@ opened — over the web while in Operate too). So:
 - **What counts as the show** in Operate: a GO from anywhere (the Run tab,
   the pad, the phone, QLab, a Stream Deck, the Show Tree, a VC cue list or
   a VC step button, the Show tab's Play), the cue's hits and effects; and,
-  set or moved in Operate, a **Simple Desk** channel (your own hand on it,
-  which is how you test a fogger before doors), a **Park**, a **Mark** or
-  a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
+  set or moved in Operate, a **Park** or a **Mark**; in Rehearsal, a
+  **Simple Desk** channel too (your own hand on it, which is how you test a
+  fogger before doors) or a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
   sliders, the XY pad, a VC button's flash, a Control Map MIDI or OSC
   binding and the web page's function command — moved or pressed by you:
   a position or level the console sets itself (loading the show, a page
@@ -1276,9 +1276,8 @@ is doing — and stays off parked, whatever an older show saved for it.
 A hazard fires only when **the spotter** — or the laser safety officer —
 lets it, on controls of their own, never the operator's GO. And then
 **only at the level its cue sets**: nothing else ever reaches a hazard's
-channels — not the Simple Desk (its channels are
-[locked there](other-improvements.md#simple-desk-wins); it can only turn one
-off), Edit Live, a Virtual Console slider, the
+channels — not the Simple Desk (only [by hand, in Rehearsal, while it is
+armed](other-improvements.md#hazards-on-the-simple-desk)), Edit Live, a Virtual Console slider, the
 web page, input passthrough, an override hit, Focus or Highlight, the
 programmer, a fixture sharing its address, or a function left running.
 A cue that sets it to 0 puts it at 0. An effect on a hazard — an EFX,
@@ -1382,7 +1381,8 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
@@ -1444,8 +1444,18 @@ time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
-**The controls** are three of this computer's desk roles — **Hazard
-hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
+**The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
+master switch at the board. Every hazard goes off at once, and nothing arms,
+holds or fires one, from a cue, a phone, a board or the Simple Desk, until
+somebody presses **LOCKED OUT: Unlock** here. After a Hazard kill anyone can
+arm again; after a lockout they can't. The footer says **Hazards: LOCKED
+OUT**. It stays on when qlcconsole is closed and opened again, on this
+computer, for any show. Unlocked, every hazard is disarmed: arm it on purpose.
+It stops what qlcconsole sends. It is no substitute for a laser's own key,
+the gas valve or the power switch when somebody works on the unit.
+
+**The controls** are four of this computer's desk roles — **Hazard
+hold**, **Hazard arm**, **Hazard kill** and **Hazard lockout** — on the **Hazards** tab of
 **Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
 Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
@@ -1455,7 +1465,7 @@ it about a second and letting go**; the others with a press. Limits:
   show's own GO, Back or emergency stop) or another hazard role (the Hold
   on the Kill's button would lose the Kill);
 - never a computer key;
-- the Hold and the Arm only on a device plugged into this computer (USB,
+- the Hold, the Arm and the Lockout only on a device plugged into this computer (USB,
   a MIDI cable): an input over the network or the air (OSC, Art-Net,
   sACN, the web, an ENTTEC Wing, a CoreMIDI network session, Bluetooth
   MIDI) never says it was lost. A spotter's phone is the one network
@@ -1866,7 +1876,7 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   On the Simple Desk the jet's channels are locked and say **SAFE**, **ARMED** or **OUT NOW**.
+   On the Simple Desk the jet's channels say **SAFE**, **HOLD DOWN** or **ACTIVE**, and don't move.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.
@@ -1878,6 +1888,9 @@ APC64 — any MIDI button box):
     cue sets it.
 11. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
+12. Press **Lock Out Hazards** with the hazer on: it is off at once and the
+    footer reads **Hazards: LOCKED OUT**. Hazard arm does nothing. Quit and
+    open qlcconsole: still locked out. Unlock: disarmed.
 
 **Hardware check, any board, in full.** For the bench: any MIDI button box
 (three buttons), plugged in by USB, and a show with a Burst hazard and a

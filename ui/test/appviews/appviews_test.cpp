@@ -5067,7 +5067,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5265,7 +5265,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);

@@ -383,14 +383,16 @@ void FixtureConsole::setChannelStylesheet(quint32 ch, QString ss)
         cc->setChannelStyleSheet(ss);
 }
 
-void FixtureConsole::setChannelsLocked(const QString &reason, ConsoleChannel::HazardMark mark)
+void FixtureConsole::setChannelsLocked(const QString &reason, ConsoleChannel::HazardMark mark,
+                                       ConsoleChannel::LockKind kind)
 {
     for (ConsoleChannel *cc : std::as_const(m_channels))
     {
-        cc->setLocked(reason, mark);
+        cc->setLocked(reason, mark, kind);
         connect(cc, &ConsoleChannel::offRequest, this, &FixtureConsole::offRequest, Qt::UniqueConnection);
     }
     m_hazardMark = reason.isEmpty() ? ConsoleChannel::NoHazard : mark;
+    m_lockKind = kind;
     if (m_hazardMark != ConsoleChannel::NoHazard && m_hazardNote == nullptr)
     {
         m_hazardNote = new QLabel(this);
@@ -408,14 +410,17 @@ void FixtureConsole::placeHazardNote()
 {
     if (m_hazardNote == nullptr || m_hazardMark == ConsoleChannel::NoHazard)
         return;
+    const bool look = m_lockKind == ConsoleChannel::LookOnly;
+    const bool hand = m_lockKind == ConsoleChannel::ByHand;
     QString more;
     switch (m_hazardMark)
     {
     case ConsoleChannel::HazardSafe: more = tr("SAFE: hazard, locked here"); break;
+    case ConsoleChannel::HazardLockedOut: more = tr("LOCKED OUT: nothing fires it"); break;
     case ConsoleChannel::HazardKeptOff: more = tr("KEPT OFF here until you let go"); break;
-    case ConsoleChannel::HazardArmed: more = tr("ARMED: its cue can fire it"); break;
-    case ConsoleChannel::HazardHoldDown: more = tr("HOLD DOWN: its cue can fire it"); break;
-    case ConsoleChannel::HazardOut: more = tr("OUT NOW: Off stops it"); break;
+    case ConsoleChannel::HazardArmed: more = hand ? tr("ARMED: these sliders work") : tr("ARMED: its cue can fire it"); break;
+    case ConsoleChannel::HazardHoldDown: more = hand ? tr("HOLD DOWN: these sliders work") : tr("HOLD DOWN: its cue can fire it"); break;
+    case ConsoleChannel::HazardOut: more = look ? tr("ACTIVE now") : tr("ACTIVE: Off stops it"); break;
     case ConsoleChannel::NoHazard: break;
     }
     const bool armed = m_hazardMark == ConsoleChannel::HazardArmed

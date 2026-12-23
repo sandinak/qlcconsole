@@ -144,12 +144,27 @@ private:
     QString channelStyle(uint address) const;
     /** Where the hazard on @p address stands (NoHazard for none) */
     ConsoleChannel::HazardMark hazardMark(uint address) const;
-    /** Lock @p cc if its channel is a hazard's (else open it) */
-    void lockIfHazard(ConsoleChannel *cc, uint address);
+    /** What a hand may do with channel @p address now: shut in Operate,
+     *  and a hazard's unless it is armed (held) in Rehearsal. @p reason:
+     *  why, empty for a channel like any other. */
+    ConsoleChannel::LockKind lockOf(uint address, QString *reason) const;
+    /** Lock @p cc as lockOf() says (else open it) */
+    void lockChannel(ConsoleChannel *cc, uint address);
+    /** Every control of the tab as the mode has it: Operate looks only */
+    void refreshLookOnly();
+    /** Asked once a unit in each Rehearsal, before the first slider of a
+     *  hazard is raised by hand: true once answered yes */
+    bool handWarned(quint32 fixtureId);
     /** Set a channel moved by hand; false, and why said, for a hazard's */
     bool setOrRefuse(quint32 address, uchar value);
     /** Every channel shown: locked or not, held or not, as it is now */
     void refreshChannelMarks();
+
+signals:
+    /** Something to say in the footer: Operate let go of what was held */
+    void said(const QString &line);
+
+private:
     void initChannelGroupsView();
 
 private slots:
@@ -169,6 +184,9 @@ private slots:
 
 private:
     QFrame *m_universeGroup;
+    QLabel *m_lookOnlyNote = nullptr;       //!< Operate: why nothing moves
+    QSet<quint32> m_handWarned;             //!< handWarned()
+    bool m_handAsking = false;
     QComboBox *m_universesCombo;
     QToolButton *m_viewModeButton;
     QToolButton *m_universePageUpButton;

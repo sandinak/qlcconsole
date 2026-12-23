@@ -11609,6 +11609,10 @@ void App::initStatusBar()
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
             statusBar()->showMessage(why, 8000);
         });
+        if (SimpleDesk *desk = SimpleDesk::instance())
+            connect(desk, &SimpleDesk::said, this, [this](const QString &line) {
+                statusBar()->showMessage(line, 15000);
+            });
         /* A show opened with hazards its cues fire: said once, so a hazer
            that stays dark is never a surprise (053p review). */
         connect(m_doc, &Doc::loaded, this, [this]() {
@@ -14027,6 +14031,8 @@ void App::updateHazardFooter()
     QString colour = st == OutputRuleKeeper::HazardsDisarmed
                          ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
                          : QStringLiteral("#d32f2f");
+    if (k->hazardsLockedOut())
+        colour = QStringLiteral("#43a047");     // safe, whatever is held
     QString extra;
     switch (look)
     {
@@ -14046,6 +14052,9 @@ void App::updateHazardFooter()
     const QString full = k->hazardChipText();
     if (full != text)
         tip << full << QString();
+    if (k->hazardsLockedOut())
+        tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
+                  "on the Run tab.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
@@ -14056,7 +14065,7 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": out now") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE") : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())

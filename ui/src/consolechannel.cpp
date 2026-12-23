@@ -375,14 +375,15 @@ bool ConsoleChannel::hasResetButton()
 
 namespace
 {
-/* A hazard's word, read bottom to top over its fader. Clicks go through. */
+/* A hazard's word, read bottom to top in a strip beside its fader. */
 class FaderWord final : public QWidget
 {
 public:
     explicit FaderWord(QWidget *parent) : QWidget(parent)
     {
         setObjectName(QStringLiteral("channelLock"));
-        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFixedWidth(14);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     }
     void setMark(ConsoleChannel::HazardMark mark)
     {
@@ -399,20 +400,19 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         QFont f = font();
         f.setBold(true);
-        f.setPixelSize(16);
-        // The room over the handle at 0, or all of a short fader.
-        const int room = height() - (height() > 90 ? 26 : 4);
-        while (f.pixelSize() > 8 && QFontMetrics(f).horizontalAdvance(word) + 14 > room)
+        f.setPixelSize(12);
+        const int room = height() - 2;
+        while (f.pixelSize() > 7 && QFontMetrics(f).horizontalAdvance(word) + 8 > room)
             f.setPixelSize(f.pixelSize() - 1);
-        const QFontMetrics fm(f);
-        const QSizeF pill(qMin(room, fm.horizontalAdvance(word) + 14), fm.height() + 2);
-        const bool dark = m_mark == ConsoleChannel::HazardOut;
-        p.translate(width() / 2.0, room / 2.0 + 2);
+        const QSizeF tag(qMin(room, QFontMetrics(f).horizontalAdvance(word) + 8), width() - 1);
+        const bool out = m_mark == ConsoleChannel::HazardOut;
+        p.translate(width() / 2.0, height() / 2.0);
         p.rotate(-90);
-        const QRectF r(-pill.width() / 2, -pill.height() / 2, pill.width(), pill.height());
-        p.setPen(QPen(dark ? QColor(Qt::white) : QColor(0x1c, 0x1c, 0x1c), 1));
-        p.setBrush(dark ? QColor(0x5c, 0, 0) : QColor(Qt::white));
+        const QRectF r(-tag.width() / 2, -tag.height() / 2, tag.width(), tag.height());
+        p.setPen(Qt::NoPen);
+        p.setBrush(out ? QColor(0x5c, 0, 0) : QColor(Qt::white));
         p.drawRoundedRect(r, 3, 3);
+        p.setPen(out ? QColor(Qt::white) : QColor(0x1c, 0x1c, 0x1c));
         p.setFont(f);
         p.drawText(r, Qt::AlignCenter, word);
     }
@@ -430,7 +430,8 @@ QString ConsoleChannel::hazardWord(HazardMark mark)
     case HazardKeptOff: return tr("KEPT OFF");
     case HazardArmed: return tr("ARMED");
     case HazardHoldDown: return tr("HOLD DOWN");
-    case HazardOut: return tr("OUT NOW");
+    case HazardOut: return tr("ACTIVE");
+    case HazardLockedOut: return tr("LOCKED OUT");
     case NoHazard: break;
     }
     return QString();
@@ -446,28 +447,40 @@ QString ConsoleChannel::hazardStyle(HazardMark mark)
         .arg(back, mark == HazardOut ? QStringLiteral("white") : QStringLiteral("#1c1c1c"));
 }
 
-void ConsoleChannel::setLocked(const QString &reason, HazardMark mark)
+void ConsoleChannel::setLocked(const QString &reason, HazardMark mark, LockKind kind)
 {
-    if (reason == m_lockReason && (reason.isEmpty() || mark == m_hazardMark))
+    if (reason == m_lockReason && (reason.isEmpty() || (mark == m_hazardMark && kind == m_lockKind)))
         return;
-    const bool was = isLocked();
+    const bool was = !m_lockReason.isEmpty();
     m_lockReason = reason;
     m_hazardMark = mark;
-    const bool lock = isLocked();
-    if (lock && !was)
+    m_lockKind = kind;
+    if (!reason.isEmpty() && !was)
         m_openToolTip = toolTip();
-    setToolTip(lock ? reason : m_openToolTip);
+    setToolTip(reason.isEmpty() ? m_openToolTip : reason);
     // Shut, not hidden: what goes out is still read here.
+    const bool lock = isLocked();
     m_spin->setEnabled(!lock);
     m_slider->setEnabled(!lock);
     if (m_presetButton != NULL)
         m_presetButton->setEnabled(!lock);
-    if (lock && m_lockMark == nullptr)
+    const bool look = lock && kind == LookOnly;
+    if (m_resetButton != NULL)
+        m_resetButton->setEnabled(!look);
+    const bool marked = hazardMark() != NoHazard;
+    if (marked && m_lockMark == nullptr)
     {
-        m_lockMark = new FaderWord(this);
-        m_lockMark->setGeometry(m_slider->geometry());
-        m_slider->installEventFilter(this);
         QVBoxLayout *box = qobject_cast<QVBoxLayout *>(layout());
+        // The word has a strip of its own beside the fader, never on it.
+        m_lockMark = new FaderWord(this);
+        const int at = box->indexOf(m_slider);
+        box->removeWidget(m_slider);
+        QHBoxLayout *row = new QHBoxLayout();
+        row->setSpacing(1);
+        row->setContentsMargins(2, 0, 1, 0);
+        row->addWidget(m_lockMark);
+        row->addWidget(m_slider);
+        box->insertLayout(at, row);
         m_offButton = new QToolButton(this);
         m_offButton->setObjectName(QStringLiteral("channelOff"));
         m_offButton->setStyle(AppUtil::saneStyle());
@@ -475,13 +488,15 @@ void ConsoleChannel::setLocked(const QString &reason, HazardMark mark)
         m_offButton->setFocusPolicy(Qt::NoFocus);
         box->insertWidget(box->indexOf(m_label) + 1, m_offButton, 0, Qt::AlignHCenter);
         connect(m_offButton, &QToolButton::clicked, this, [this]() { emit offRequest(m_fixture, m_chIndex); });
+        // Turning a mouse wheel to scroll never raises one (eventFilter()).
+        m_slider->installEventFilter(this);
+        m_spin->installEventFilter(this);
     }
     if (m_lockMark != nullptr)
     {
         static_cast<FaderWord *>(m_lockMark)->setMark(mark);
-        m_lockMark->setVisible(lock);
-        m_lockMark->raise();
-        m_offButton->setVisible(lock);
+        m_lockMark->setVisible(marked);
+        m_offButton->setVisible(marked && !look);
         m_offButton->setToolTip(tr("Turn this hazard off, all of it, and keep it off until a GO fires it "
                                    "again after you let go here"));
     }
@@ -490,18 +505,20 @@ void ConsoleChannel::setLocked(const QString &reason, HazardMark mark)
 
 bool ConsoleChannel::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_slider && m_lockMark != nullptr
-        && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
-        m_lockMark->setGeometry(m_slider->geometry());
+    if (event->type() == QEvent::Wheel && hazardMark() != NoHazard)
+    {
+        event->ignore();        // the page scrolls instead
+        return true;
+    }
     return QGroupBox::eventFilter(watched, event);
 }
 
 void ConsoleChannel::paintEvent(QPaintEvent *event)
 {
     QGroupBox::paintEvent(event);
-    // Safe is hatched as well as green: it reads without the colour, and
+    // Safe (or locked out) is hatched as well as green: it reads without the colour, and
     // apart from the pale green of every other fixture.
-    if (hazardMark() != HazardSafe && hazardMark() != HazardKeptOff)
+    if (hazardMark() != HazardSafe && hazardMark() != HazardKeptOff && hazardMark() != HazardLockedOut)
         return;
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);

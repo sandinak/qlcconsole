@@ -59,15 +59,21 @@ goes when the two no longer share a fixture. See
 
 A channel you set on the **Simple Desk** is yours until you let go of it.
 It goes over cues, effects, previews, Solo, tracked looks, a Park and the
-hold on a curtain or lift, in Design and in Operate, on stage **and** in
+hold on a curtain or lift, in Design and in Rehearsal, on stage **and** in
 the plot, the Rig Overview and the Lighting Studio.
+
+**In Operate it only shows.** The Simple Desk is for finding out what is wrong
+with a light, not for running a show. In Operate its faders follow what is
+going out and can't be moved. Going into Operate lets go of everything it
+held, and says how many channels that was. Click **Rehearsal** in the footer
+to work them.
 
 From the top, what wins a channel:
 
 1. **STOP ALL**: one press lets go of everything the Simple Desk holds and
    stops its playbacks. Heads and curtains stay where they are.
-2. **Safety**: a [hazard](fixture-manager.md#hazards-and-arming) fires only
-   from its cue, and a [Show-only](fixture-manager.md#output-rules) fixture
+2. **Safety**: a [hazard](fixture-manager.md#hazards-and-arming) needs its
+   arm or its hold, and a [Show-only](fixture-manager.md#output-rules) fixture
    is held in Design.
 3. **Simple Desk**.
 4. **Park**.
@@ -86,27 +92,42 @@ are not saved in the show and end when another show opens.
 lift** goes back to the cue that is running; with nothing playing it, it stays
 where you left it, so letting go never drops or closes it by surprise.
 
-**Hazards are locked.** The channels of a flame, CO₂, confetti, haze or class
-3R and up laser do nothing on the Simple Desk, armed or not. Each says where it
-stands, up its fader and beside the fixture's name:
+**Two views.** The Simple Desk opens in the fixture view: every fixture of the
+universe side by side, whole, with a scroll bar under them when they don't all
+fit. The button at the top left switches to pages of channels by address, as
+many as the window is wide, and back; your choice is kept on this computer.
+
+### Hazards on the Simple Desk
+
+A flame, CO₂, confetti, haze or class 3R and up laser says where it stands,
+beside each of its faders and beside the fixture's name:
 
 | Word | Looks | Means |
 |---|---|---|
 | **SAFE** | Green with hashes | Nothing arms or holds it |
 | **KEPT OFF** | Green with hashes | You turned it off here; it stays off until you let go |
-| **ARMED** | Yellow | Armed, still off: its cue can fire it |
-| **HOLD DOWN** | Yellow | Its Hazard hold is down, still off: its cue can fire it |
-| **OUT NOW** | Dark red | It is firing |
+| **LOCKED OUT** | Green with hashes | The [lockout](fixture-manager.md#hazards-and-arming) is on |
+| **ARMED** | Yellow | A laser, haze or fog is armed, still off |
+| **HOLD DOWN** | Yellow | A flame, CO₂ or confetti's Hazard hold is down, still off |
+| **ACTIVE** | Dark red | It is firing |
 
-Hold the mouse over it for the reason and what does fire it. No level is ever
-kept for one, so arming, holding, changing mode or opening the show cannot
-fire it. **Off** under the fader turns one off at once, even while its cue
-runs, and it stays off after you let go until a GO fires it again.
+**By hand, in Rehearsal only.** To check that a unit answers, go to
+**Rehearsal** and have its spotter arm it, as for a cue. Its faders now work.
+A flame, a CO₂ jet or confetti needs its **Hazard hold** kept down as well.
+The first time you raise one the app names the unit and warns you that the
+real one will fire; answer, then raise the fader. Clear the area first: if you
+only want to see the DMX change, unplug the unit or shut off its gas, because
+qlcconsole can't tell.
 
-**Two views.** The Simple Desk opens in the fixture view: every fixture of the
-universe side by side, whole, with a scroll bar under them when they don't all
-fit. The button at the top left switches to pages of channels by address, as
-many as the window is wide, and back; your choice is kept on this computer.
+It goes off at once, and never comes back on by itself, when you let go of it,
+let go of the hold, disarm, press Hazard kill or STOP ALL, lock hazards out,
+turn on Blind or leave Rehearsal. While you have it, its cue doesn't drive it;
+let go of, it stays off until a GO fires it. A burst also ends at its limit.
+Its faders don't answer the mouse wheel, a board or the web.
+
+**Off** under a fader turns a firing hazard off in Design and Rehearsal, even
+while its cue runs. In Design and Operate its faders are locked, armed or not.
+In Operate use **Hazard kill**.
 
 ## The footer, chip by chip
 

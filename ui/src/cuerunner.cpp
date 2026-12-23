@@ -1196,6 +1196,16 @@ void CueRunner::refreshHazards()
     m_hazardDead->setVisible(!dead.isEmpty());
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
+    const bool lockedOut = k != nullptr && k->hazardsLockedOut();
+    m_hazardLockout->setChecked(lockedOut);
+    m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
+    m_hazardLockout->setStyleSheet(lockedOut ? QStringLiteral("QPushButton { background: #2e7d46; color: #ffffff; "
+                                                              "font-weight: bold; }") : QString());
+    m_hazardLockout->setToolTip(lockedOut
+        ? tr("No cue, phone, board or slider fires a hazard. Press to unlock: every hazard is then disarmed, "
+             "and armed again only on purpose.")
+        : tr("Turn every hazard off and keep all of them off: no cue, phone, board or slider fires one until "
+             "you unlock it here. It stays on when the app is closed and opened."));
     QStringList callLines;
     OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
     if (k != nullptr)
@@ -1963,6 +1973,16 @@ void CueRunner::buildFullLayout()
             ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
         });
         QVBoxLayout *hb = new QVBoxLayout();
+        /* The master lockout: this computer's, over every cue, phone and
+           board. Its word says which way it stands, not the colour alone. */
+        m_hazardLockout = new QPushButton(m_hazardBox);
+        m_hazardLockout->setObjectName(QStringLiteral("crHazardLockout"));
+        m_hazardLockout->setCheckable(true);
+        connect(m_hazardLockout, &QPushButton::clicked, this, [this](bool on) {
+            if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+                k->setHazardLockout(on);
+        });
+        hb->addWidget(m_hazardLockout);
         hb->addWidget(m_hazardSpotters);
         hb->addWidget(m_hazardSetUp);
         hb->addStretch(1);

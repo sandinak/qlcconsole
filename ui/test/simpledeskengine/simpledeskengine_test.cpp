@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <thread>
 #include <QtTest>
 
 #include <QSignalSpy>
@@ -46,6 +47,10 @@
 #include <QStyle>
 #include <QLabel>
 #include <QToolButton>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QWheelEvent>
+#include <QScopeGuard>
 #include <QDir>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -230,6 +235,13 @@ void writeDesk(Doc *doc, SimpleDeskEngine *eng)
     doc->inputOutputMap()->releaseUniverses(false);
 }
 
+/** As the output's own thread does it: a playback's signals are queued */
+void writeOnTimer(Doc *doc, SimpleDeskEngine *eng)
+{
+    std::thread([doc, eng]() { writeDesk(doc, eng); }).join();
+    QCoreApplication::processEvents();
+}
+
 int outAt(Doc *doc, int address)
 {
     return uchar(doc->inputOutputMap()->universes().at(0)->postGMValues()->at(address));
@@ -274,9 +286,9 @@ void SimpleDeskEngine_Test::aHazardIsNeverRaised()
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
     SimpleDeskEngine eng(m_doc);
-    for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
+    for (const bool rehearsal : { false, true })
     {
-        m_doc->setMode(mode);
+        rehearsal ? m_doc->setRehearsalMode(true) : m_doc->setMode(Doc::Design);
         for (const bool armed : { false, true })
         {
             armed ? k->armHazards() : k->disarmHazards(QStringLiteral("a test"));
@@ -402,6 +414,204 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     jet->setBehaviourSetting(Fixture::LightBehaviour);
     m_doc->outputRuleKeeper()->rebuild();
     QTRY_VERIFY(!desk.m_consoleList.value(jet->id())->channel(0)->isLocked());
+}
+
+/* Operate is for running the show (owner, 2026-12-23): the desk shows what
+   goes out, takes nothing, and lets go of all it held. */
+void SimpleDeskEngine_Test::operateOnlyLooks()
+{
+    Fixture *front = addPlain(m_doc, "Front", 0);
+    Fixture *jet = addPlain(m_doc, "CO2 jet", 1, 2, Fixture::HazardBurstBehaviour);
+    QVERIFY(front != nullptr && jet != nullptr && addPlain(m_doc, "Back", 5) != nullptr);
+    m_doc->outputRuleKeeper()->rebuild();
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk desk(nullptr, m_doc);
+    desk.resize(1200, 700);
+    desk.show();
+    SimpleDeskEngine *eng = desk.m_engine;
+    QSignalSpy said(&desk, &SimpleDesk::said);
+    ConsoleChannel *fader = desk.m_consoleList.value(front->id())->channel(0);
+    QLabel *note = desk.findChild<QLabel *>("simpleDeskLookOnly");
+    QVERIFY(note != nullptr && !note->isVisible());
+
+    // Rehearsal: by hand, as in Design. A playback runs too.
+    m_doc->setRehearsalMode(true);
+    fader->setValue(200);
+    QCOMPARE(int(eng->value(0)), 200);
+    QVERIFY(eng->setValue(7, 90));
+    Cue cue("One");
+    cue.setValue(5, 255);
+    eng->cueStack(0)->appendCue(cue);
+    eng->cueStack(0)->nextCue();
+    writeOnTimer(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 0), 200);
+    QVERIFY(eng->cueStack(0)->isRunning());
+    writeOnTimer(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 5), 255);
+
+    // Operate: all of it let go of, and said.
+    m_doc->setRehearsalMode(false);
+    QVERIFY(m_doc->isLocked() && eng->lookOnly());
+    QVERIFY(eng->heldChannels().isEmpty());
+    QVERIFY(!eng->cueStack(0)->isRunning());
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.first().first().toString().contains("2 channel"), qPrintable(said.first().first().toString()));
+    writeOnTimer(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 0), 0);
+    QVERIFY(note->isVisible());
+    QVERIFY(fader->isLocked() && !fader->findChild<QSlider *>()->isEnabled());
+    QCOMPARE(fader->hazardMark(), ConsoleChannel::NoHazard);
+
+    // Nothing gets in: a fader, the web's way, a cue, a playback, a reset.
+    QString why;
+    QVERIFY(!eng->setByHand(0, 255, &why));
+    QVERIFY2(why.contains("Rehearsal"), qPrintable(why));
+    fader->setValue(255);
+    desk.setAbsoluteChannelValue(0, 255);
+    eng->setCue(cue);
+    QVERIFY(eng->heldChannels().isEmpty());
+    eng->cueStack(0)->nextCue();
+    writeOnTimer(m_doc, eng);
+    QVERIFY(!eng->cueStack(0)->isRunning());
+    QCOMPARE(outAt(m_doc, 5), 0);
+    // What goes out, a cue's, is shown and not touched.
+    {
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        QSharedPointer<GenericFader> show = ua.at(0)->requestFader();
+        FadeChannel level(m_doc, front->id(), 0);
+        level.setStart(123);
+        level.setCurrent(123);
+        level.setTarget(123);
+        level.setReady(true);
+        show->add(level);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+    }
+    desk.resetChannel(0);
+    desk.resetUniverse();
+    writeOnTimer(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 0), 123);
+    QTRY_COMPARE(int(fader->value()), 123);
+    // A hazard: its word, and no Off button (Hazard kill is for that).
+    ConsoleChannel *hot = desk.m_consoleList.value(jet->id())->channel(0);
+    QCOMPARE(hot->hazardMark(), ConsoleChannel::HazardSafe);
+    QVERIFY(!hot->findChild<QToolButton *>("channelOff")->isVisible());
+
+    // Rehearsal again: open.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!note->isVisible());
+    QTRY_VERIFY(!fader->isLocked());
+    QVERIFY(eng->setValue(0, 10));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(eng->hasChannel(0));            // out of Operate lets go of nothing
+}
+
+/* An armed hazard's own faders work in Rehearsal, after a warning that
+   names it (owner, 2026-12-23); from nowhere else, and never left up. */
+void SimpleDeskEngine_Test::anArmedHazardByHand()
+{
+    Fixture *laser = addPlain(m_doc, "SL laser", 0, 3, Fixture::HazardRunningBehaviour);
+    Fixture *jet = addPlain(m_doc, "CO2 jet", 5, 2, Fixture::HazardBurstBehaviour);
+    QVERIFY(laser != nullptr && jet != nullptr);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk desk(nullptr, m_doc);
+    desk.resize(1200, 700);
+    desk.show();
+    SimpleDeskEngine *eng = desk.m_engine;
+    ConsoleChannel *red = desk.m_consoleList.value(laser->id())->channel(1);
+    QSlider *slider = red->findChild<QSlider *>();
+    k->armHazards();
+    QTRY_COMPARE(red->hazardMark(), ConsoleChannel::HazardArmed);
+    QVERIFY(red->isLocked());                       // Design: armed or not
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    QTRY_VERIFY(!red->isLocked());
+    QCOMPARE(red->hazardMark(), ConsoleChannel::HazardArmed);
+    // A Burst has no arm: SAFE until its hold is down.
+    QCOMPARE(desk.m_consoleList.value(jet->id())->channel(0)->hazardMark(), ConsoleChannel::HazardSafe);
+    // The word is beside the fader, never on it.
+    QWidget *word = red->findChild<QWidget *>("channelLock");
+    QVERIFY(word->isVisible());
+    QCoreApplication::processEvents();
+    QVERIFY(!word->geometry().intersects(slider->geometry()));
+
+    // The first raise asks, and nothing goes out until it is answered.
+    slider->setValue(200);
+    QVERIFY(eng->heldChannels().isEmpty());
+    QTRY_VERIFY(desk.findChild<QMessageBox *>("hazardByHand") != nullptr
+                && desk.findChild<QMessageBox *>("hazardByHand")->isVisible());
+    QMessageBox *box = desk.findChild<QMessageBox *>("hazardByHand");
+    QVERIFY(box->text().contains("SL laser"));
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+    box->button(QMessageBox::Cancel)->click();
+    QTRY_VERIFY(desk.findChild<QMessageBox *>("hazardByHand") == nullptr);
+    slider->setValue(200);                          // said no: asked again
+    QTRY_VERIFY(desk.findChild<QPushButton *>("hazardByHandYes") != nullptr
+                && desk.findChild<QPushButton *>("hazardByHandYes")->isVisible());
+    desk.findChild<QPushButton *>("hazardByHandYes")->click();
+    QTRY_VERIFY(desk.findChild<QMessageBox *>("hazardByHand") == nullptr);
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+
+    slider->setValue(200);
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 200);
+    QCOMPARE(outAt(m_doc, 0), 0);
+    QTRY_COMPARE(red->hazardMark(), ConsoleChannel::HazardOut);
+    QCOMPARE(ConsoleChannel::hazardWord(red->hazardMark()), QString("ACTIVE"));
+    QCOMPARE(int(red->value()), 200);
+    QCOMPARE(eng->heldChannels(), QList<uint>() << 0 << 1 << 2);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        desk.grab().save(QDir(shots).filePath("simple-desk-hazard-active.png"));
+    }
+    // The web's way in still raises nothing, and a wheel moves nothing.
+    desk.setAbsoluteChannelValue(2, 255);
+    QCOMPARE(int(eng->value(2)), 0);
+    QWheelEvent wheel(QPointF(5, 5), slider->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, 120), Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(slider, &wheel);
+    QCOMPARE(int(eng->value(1)), 200);
+    // The X lets go of the whole unit.
+    desk.resetChannel(0);
+    QVERIFY(eng->heldChannels().isEmpty());
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+    // Off keeps it off; its fader shut until let go of.
+    slider->setValue(150);
+    QCOMPARE(int(eng->value(1)), 150);
+    red->findChild<QToolButton *>("channelOff")->click();
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+    QTRY_COMPARE(red->hazardMark(), ConsoleChannel::HazardKeptOff);
+    QVERIFY(red->isLocked());
+    desk.resetChannel(2);                           // any of its Xs
+    QTRY_VERIFY(!red->isLocked());
+    // Operate: dark at once, and look only.
+    slider->setValue(180);
+    m_doc->setRehearsalMode(false);
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+    QVERIFY(eng->heldChannels().isEmpty());
+    // Rehearsal again, still armed: nothing comes back, and it asks again.
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    writeDesk(m_doc, eng);
+    QCOMPARE(outAt(m_doc, 1), 0);
+    slider->setValue(60);
+    QVERIFY(eng->heldChannels().isEmpty());
+    // Locked out: said in green, and shut.
+    k->setHazardLockout(true);
+    QTRY_COMPARE(red->hazardMark(), ConsoleChannel::HazardLockedOut);
+    QVERIFY(red->isLocked());
+    k->setHazardLockout(false);
+    m_doc->setMode(Doc::Design);
 }
 
 /* Whole fixtures side by side is how the desk opens (owner, 2026-12-23),

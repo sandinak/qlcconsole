@@ -406,6 +406,11 @@ private slots:
     /** The Simple Desk at 0 on a hazard's channel: off the same frame,
      *  armed or not, and off after it lets go, until the next GO */
     void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
     void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a

@@ -20,6 +20,7 @@
 #include <QRandomGenerator>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QSettings>
 #include <QTimer>
 #include <chrono>
 #include <QThread>
@@ -65,6 +66,8 @@
 
 
 #define KXMLQLCOutputRuleOnAtOpen QStringLiteral("OnAtOpen")
+/** This computer's, never the show's (setHazardLockout()) */
+#define SETTINGS_HAZARD_LOCKOUT "hazards/lockout"
 
 OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     : QObject(doc)
@@ -287,7 +290,60 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         h.gate.killsDone = &m_killsDone;
         h.armGate.killsAsked = &m_killsAsked;
         h.armGate.killsDone = &m_killsDone;
+        h.gate.lockout = &m_lockedOut;
+        h.armGate.lockout = &m_lockedOut;
+        // The hand's: the same hold or arm, the hand's own grant.
+        h.handGate = h.gate;
+        h.handGate.grant = &h.handGen;
+        h.handGate.epoch = &h.letGoGen;
+        h.handGate.deadline = nullptr;
+        h.handArmGate = h.armGate;
+        h.handArmGate.grant = &m_handGrant;
+        h.handArmGate.epoch = &m_handStep;
     }
+    for (FaderGate &g : m_handCommon)
+    {
+        g.flag = &m_handOpen;
+        g.grant = &m_handGrant;
+        g.epoch = &m_handStep;
+        g.killsAsked = &m_killsAsked;
+        g.killsDone = &m_killsDone;
+        g.lockout = &m_lockedOut;
+    }
+    m_handCommon[1].deadline = &m_handDeadline;
+    m_lockedOut.store(QSettings().value(QStringLiteral(SETTINGS_HAZARD_LOCKOUT), false).toBool());
+    /* The hand's levels go with whatever closed them: said by every one of
+       these, on the main thread, before anything can open them again. */
+    connect(this, &OutputRuleKeeper::hazardsChanged, this, &OutputRuleKeeper::checkHands);
+    connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) { updateHandOpen(); });
+    connect(doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateHandOpen(); });
+    m_handOpen.store(doc->isRehearsalMode());
+    /* Blind keeps the last frame on the rig, where no Kill, let-go hold or
+       limit reaches it: a hazard goes to safe in that frame as it begins,
+       whether a hand or its cue has it on. Blind over, a cue's comes back
+       only if it is still armed (or held) then; a hand's never. */
+    connect(doc->inputOutputMap(), &InputOutputMap::outputInhibiting, this, [this]() {
+        const QMap<uint, uchar> up = handLevels();
+        QSet<quint32> ids;
+        for (auto it = up.constBegin(); it != up.constEnd(); ++it)
+            ids.insert(hazardAt(it.key()));
+        dropHands(ids, tr("Blind"));
+    });
+    connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool blind) {
+        if (!blind)
+            return;
+        QMap<int, QList<int> > cut;
+        {
+            QMutexLocker locker(&m_hazardMutex);
+            for (const Hazard &h : std::as_const(m_hazards))
+                for (quint32 c = 0; c < h.channels; ++c)
+                    cut[int((h.base + c) >> 9)] << int((h.base + c) & 0x1ff);
+        }
+        const QList<Universe *> ua = m_doc->inputOutputMap()->universesSnapshot();
+        for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
+            if (it.key() < ua.size() && ua.at(it.key()) != nullptr)
+                ua.at(it.key())->cutChannels(it.value());
+    });
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
        and fires for as long as the cue that fires the hazard is live. */
@@ -1339,6 +1395,32 @@ bool OutputRuleKeeper::heldForEdit(quint32 fixtureId, QByteArray *drawn) const
  * The Simple Desk
  ****************************************************************************/
 
+bool OutputRuleKeeper::retakeDeskLocked()
+{
+    QSet<quint32> off = m_deskZero;
+    for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+        off.insert(it.key());
+    if (off == m_deskOff)
+        return false;
+    for (quint32 id : (off | m_deskOff))
+    {
+        if (off.contains(id) && m_deskOff.contains(id))
+            continue;
+        // Taken or let go of: nothing reached by now fires it.
+        m_deskOffSerial.insert(id, m_reachSerial);
+        // Its burst is over: no span, no press carries it on.
+        for (auto r = m_reach.begin(); r != m_reach.end(); ++r)
+        {
+            r.value().granted.remove(id);
+            r.value().spanCarry.remove(id);
+            r.value().press.remove(id);
+        }
+        m_press.remove(id);
+    }
+    m_deskOff = off;
+    return true;
+}
+
 void OutputRuleKeeper::setDeskLevels(const QMap<uint, uchar> &levels, bool repatched)
 {
     if (levels == m_deskLevels && !repatched)
@@ -1358,26 +1440,10 @@ void OutputRuleKeeper::setDeskLevels(const QMap<uint, uchar> &levels, bool repat
             if (it != levels.constEnd() && it.key() < h.base + h.channels)
                 off.insert(id);
         }
-        if (off != m_deskOff)
-        {
-            hazards = true;
-            for (quint32 id : (off | m_deskOff))
-            {
-                if (off.contains(id) && m_deskOff.contains(id))
-                    continue;
-                // Taken or let go of: nothing reached by now fires it.
-                m_deskOffSerial.insert(id, m_reachSerial);
-                // Its burst is over: no span, no press carries it on.
-                for (auto r = m_reach.begin(); r != m_reach.end(); ++r)
-                {
-                    r.value().granted.remove(id);
-                    r.value().spanCarry.remove(id);
-                    r.value().press.remove(id);
-                }
-                m_press.remove(id);
-            }
-            m_deskOff = off;
-        }
+        m_deskZero = off;
+        for (quint32 id : std::as_const(off))
+            hazards = m_hand.remove(id) > 0 || hazards;     // held at 0: the hand's levels go
+        hazards = retakeDeskLocked() || hazards;
     }
     if (hazards)
     {
@@ -1472,15 +1538,275 @@ quint32 OutputRuleKeeper::hazardAt(quint32 abs) const
 
 QString OutputRuleKeeper::hazardDeskReason(quint32 fixtureId) const
 {
+    bool burst = true;
+    QString name;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        const auto it = m_hazards.constFind(fixtureId);
+        if (it == m_hazards.constEnd())
+            return QString();
+        burst = it.value().burst;
+        name = it.value().name;
+    }
+    if (hazardsLockedOut())
+        return tr("%1 is a hazard, and hazards are locked out: nothing raises it until Hazard lockout is "
+                  "turned off on the Run tab.").arg(name);
+    const QString how = burst
+        ? tr("Its cue fires it, while its spotter holds Hazard hold.")
+        : tr("Its cue turns it on, once its spotter has armed it with Hazard arm.");
+    const QString hand = burst
+        ? tr("In Rehearsal these sliders work too, while Hazard hold is held.")
+        : tr("In Rehearsal these sliders work too, once it is armed.");
+    return tr("Locked: %1 is a hazard.").arg(name) + QLatin1Char(' ') + how + QLatin1Char(' ') + hand;
+}
+
+/*****************************************************************************
+ * A hazard by hand, on the Simple Desk
+ *****************************************************************************/
+
+bool OutputRuleKeeper::holdsOn(bool burst, quint32 mask) const
+{
+    if (mask == 0)
+        return false;
+    static const std::atomic<quint32> same { 1 };
+    for (int i = 0; i < kHolds; ++i)
+    {
+        if (!(mask & (1u << i)))
+            continue;
+        // The gate itself, whatever it was granted for.
+        FaderGate g = burst ? m_holds[i].gate : m_holds[i].armGate;
+        g.grant = &same;
+        g.epoch = &same;
+        g.deadline = nullptr;
+        if (!g.open())
+            return false;
+    }
+    return true;
+}
+
+bool OutputRuleKeeper::handGatesOpen(bool burst, quint32 mask) const
+{
+    if (mask == 0 || !m_handCommon[burst ? 1 : 0].open())
+        return false;
+    for (int i = 0; i < kHolds; ++i)
+        if ((mask & (1u << i)) && !(burst ? m_holds[i].handGate : m_holds[i].handArmGate).open())
+            return false;
+    return true;
+}
+
+quint64 OutputRuleKeeper::pressCount(quint32 mask) const
+{
+    quint64 n = 0;
+    for (int i = 0; i < kHolds; ++i)
+        if (mask & (1u << i))
+            n += m_holds[i].letGoGen.load(std::memory_order_acquire);
+    return n;
+}
+
+uint OutputRuleKeeper::handLimitMs(quint32 fixtureId) const
+{
+    const uint any = burstLimitMs(ShowTree::invalidId());
     QMutexLocker locker(&m_hazardMutex);
-    const auto it = m_hazards.constFind(fixtureId);
-    if (it == m_hazards.constEnd())
-        return QString();
-    const QString how = it.value().burst
-        ? tr("Only a cue fires it, while its spotter holds Hazard hold.")
-        : tr("Only a cue turns it on, once its spotter has armed it with Hazard arm.");
-    return tr("Locked: %1 is a hazard. Simple Desk can turn it off, never on.").arg(it.value().name)
-           + QLatin1Char(' ') + how;
+    const uint type = m_hazards.value(fixtureId).typeLimitMs;
+    return type > 0 ? qMin(any, type) : any;
+}
+
+bool OutputRuleKeeper::handMayRaise(quint32 fixtureId, QString *why) const
+{
+    auto no = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    Hazard h;
+    bool zero = false;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        const auto it = m_hazards.constFind(fixtureId);
+        if (it == m_hazards.constEnd())
+            return false;
+        h = it.value();
+        zero = m_deskZero.contains(fixtureId);
+    }
+    if (m_shutDown || m_lockedOut.load(std::memory_order_acquire))
+        return no(hazardDeskReason(fixtureId));
+    if (!m_doc->isRehearsalMode())
+        return no(hazardDeskReason(fixtureId));
+    if (h.parked)
+        return no(tr("%1 is parked: it stays off.").arg(h.name));
+    if (m_rehearsing.load(std::memory_order_acquire))
+        return no(tr("Hazards are parked while Rehearse runs."));
+    if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited())
+        return no(tr("Blind is on: a hazard is never worked by hand in Blind."));
+    if (zero)
+        return no(tr("%1 is kept off here. Let go of it first (the X under its slider).").arg(h.name));
+    if (!holdsOn(h.burst, h.holds))
+        return no(hazardDeskReason(fixtureId));
+    if (h.burst)
+    {
+        const HandBurst b = m_handBursts.value(fixtureId);
+        const uint limit = handLimitMs(fixtureId);
+        if (b.press == pressCount(h.holds) && b.usedMs >= qint64(limit))
+            return no(tr("%1 reached its %2 limit. Let go of Hazard hold and press it again.")
+                          .arg(h.name, limitText(limit)));
+    }
+    return true;
+}
+
+bool OutputRuleKeeper::setHandLevel(quint32 abs, uchar value, QString *why)
+{
+    // Whatever closed since goes first: nothing old is let out with this.
+    checkHands();
+    const quint32 id = hazardAt(abs);
+    /* Read before what is checked: a stop, a disarm or a let-go from another
+       thread after this leaves what is granted below out of date, shut. */
+    const quint32 step = m_handStep.load(std::memory_order_acquire);
+    quint32 gen[kHolds];
+    for (int i = 0; i < kHolds; ++i)
+        gen[i] = m_holds[i].letGoGen.load(std::memory_order_acquire);
+    if (id == Fixture::invalidId() || !handMayRaise(id, why))
+        return false;
+    // Its cue's levels stay on the channels the hand does not touch.
+    const QByteArray out = hazardOutput(id);
+    quint32 mask = 0;
+    bool taken = false;
+    bool burst = true;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        const Hazard h = m_hazards.value(id);
+        mask = h.holds;
+        burst = h.burst;
+        QByteArray v = m_hand.contains(id) ? m_hand.value(id) : out;
+        if (v.size() != int(h.channels))
+            v.resize(int(h.channels), char(0));
+        v[int(abs - h.base)] = char(value);
+        m_hand.insert(id, v);
+        taken = retakeDeskLocked();
+    }
+    if (burst)
+        for (int i = 0; i < kHolds; ++i)
+            if (mask & (1u << i))
+                m_holds[i].handGen.store(gen[i], std::memory_order_release);
+    m_handGrant.store(step, std::memory_order_release);
+    updateHandClock();
+    // Taken: the cue's grant for it goes. Then only the level moves.
+    if (taken)
+        grantHazards(Function::invalidId());
+    else
+        applyHazards();
+    logHazardOutputs(tr("by hand on the Simple Desk"));
+    emitHazardsChanged();
+    return true;
+}
+
+QMap<uint, uchar> OutputRuleKeeper::handLevels() const
+{
+    QMap<uint, uchar> out;
+    QMutexLocker locker(&m_hazardMutex);
+    for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+        for (int i = 0; i < it.value().size(); ++i)
+            out.insert(m_hazards.value(it.key()).base + quint32(i), uchar(it.value().at(i)));
+    return out;
+}
+
+void OutputRuleKeeper::releaseHand(quint32 fixtureId)
+{
+    dropHands({ fixtureId }, tr("let go of on the Simple Desk"));
+}
+
+void OutputRuleKeeper::dropHands(const QSet<quint32> &ids, const QString &why)
+{
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        bool any = false;
+        for (quint32 id : ids)
+            any = m_hand.remove(id) > 0 || any;
+        if (!any)
+            return;
+        retakeDeskLocked();
+    }
+    updateHandClock();
+    // Its cue does not take it back: off until a later GO fires it.
+    grantHazards(Function::invalidId());
+    logHazardOutputs(why);
+}
+
+void OutputRuleKeeper::checkHands()
+{
+    QSet<quint32> gone;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+        {
+            const Hazard h = m_hazards.value(it.key());
+            if (h.parked || !handGatesOpen(h.burst, h.holds))
+                gone.insert(it.key());
+        }
+    }
+    if (!gone.isEmpty())
+        dropHands(gone, tr("disarmed or let go of"));
+}
+
+void OutputRuleKeeper::updateHandOpen()
+{
+    m_handOpen.store(m_doc->isRehearsalMode(), std::memory_order_release);
+    checkHands();
+}
+
+void OutputRuleKeeper::updateHandClock()
+{
+    const qint64 now = FaderGate::nowMs();
+    QHash<quint32, quint32> up;         // Burst hazards up by hand -> their holds
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (auto it = m_hand.constBegin(); it != m_hand.constEnd(); ++it)
+        {
+            const Hazard h = m_hazards.value(it.key());
+            const QByteArray v = it.value();
+            if (h.burst && std::any_of(v.cbegin(), v.cend(), [](char c) { return c != 0; }))
+                up.insert(it.key(), h.holds);
+        }
+    }
+    for (auto it = m_handBursts.begin(); it != m_handBursts.end(); ++it)
+        if (it.value().upSince >= 0 && !up.contains(it.key()))
+        {
+            it.value().usedMs += now - it.value().upSince;
+            it.value().upSince = -1;
+        }
+    qint64 next = -1;
+    for (auto it = up.constBegin(); it != up.constEnd(); ++it)
+    {
+        HandBurst &b = m_handBursts[it.key()];
+        // Every hold let go of and pressed again starts it afresh.
+        const quint64 press = pressCount(it.value());
+        if (b.press != press)
+        {
+            b = HandBurst();
+            b.press = press;
+        }
+        if (b.upSince < 0)
+            b.upSince = now;
+        const qint64 due = b.upSince + qint64(handLimitMs(it.key())) - b.usedMs;
+        next = next < 0 ? due : qMin(next, due);
+    }
+    m_handDeadline.store(next, std::memory_order_release);
+    if (m_handTimer == nullptr)
+    {
+        m_handTimer = new QTimer(this);
+        m_handTimer->setTimerType(Qt::PreciseTimer);
+        m_handTimer->setSingleShot(true);
+        // At the limit the output has shut it: every Burst up by hand goes.
+        connect(m_handTimer, &QTimer::timeout, this, [this]() {
+            if (const qint64 due = m_handDeadline.load(); due >= 0 && FaderGate::nowMs() < due)
+                m_handTimer->start(int(due - FaderGate::nowMs()) + 1);
+            else
+                checkHands();
+        });
+    }
+    if (next >= 0)
+        m_handTimer->start(int(qBound(qint64(0), next - now + 1, qint64(INT_MAX))));
+    else
+        m_handTimer->stop();
 }
 
 bool OutputRuleKeeper::stageMachineryHeld() const
@@ -1644,6 +1970,13 @@ void OutputRuleKeeper::layHazards()
         }
         m_hazards = hazards;
         m_hazardOrder = order;
+        // The rig changed under the hand: what it had up goes.
+        if (changed && !m_hand.isEmpty())
+        {
+            m_hand.clear();
+            m_handStep.fetch_add(1, std::memory_order_acq_rel);
+            retakeDeskLocked();
+        }
     }
     {
         // Every universe told again (one added since has none of it).
@@ -1702,6 +2035,8 @@ void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
             m_hazardOrder.removeAll(fixtureId);
             changed = true;
         }
+        if (changed && m_hand.remove(fixtureId) > 0)
+            retakeDeskLocked();
     }
     if (!changed)
         return;
@@ -1733,6 +2068,8 @@ void OutputRuleKeeper::applyHazards()
     QList<OutputLayer::Level> safe;
     // Each kind's levels by the set of holds they need (H1).
     QMap<quint32, QList<OutputLayer::Level> > burst, running;
+    // The hand's (setHandLevel()): its cue lays nothing meanwhile.
+    QMap<quint32, QList<OutputLayer::Level> > handBurst, handRunning;
     QSet<quint32> passHeld;
     {
         QMutexLocker locker(&m_hazardMutex);
@@ -1745,8 +2082,14 @@ void OutputRuleKeeper::applyHazards()
                 safe << OutputLayer::Level { id, i, uchar(0) };
                 passHeld.insert(h.base + i);
             }
-            if (h.parked || m_deskOff.contains(id))
-                continue;           // Park wins, and the Simple Desk's off: at 0
+            if (h.parked)
+                continue;           // Park wins: at 0
+            if (const auto hand = m_hand.constFind(id); hand != m_hand.constEnd())
+                for (quint32 i = 0; i < h.channels && int(i) < hand.value().size(); ++i)
+                    (h.burst ? handBurst : handRunning)[h.holds]
+                        << OutputLayer::Level { id, i, uchar(hand.value().at(int(i))) };
+            if (m_deskOff.contains(id))
+                continue;           // the Simple Desk's: off, or by hand
             const QHash<quint32, QByteArray> &grant = h.burst ? m_burstGrant : m_runningGrant;
             auto g = grant.constFind(id);
             if (g == grant.constEnd())
@@ -1809,9 +2152,14 @@ void OutputRuleKeeper::applyHazards()
         gateSet(true, it.key());
     for (auto it = running.constBegin(); it != running.constEnd(); ++it)
         gateSet(false, it.key());
+    for (auto it = handBurst.constBegin(); it != handBurst.constEnd(); ++it)
+        gateSet(true, it.key(), true);
+    for (auto it = handRunning.constBegin(); it != handRunning.constEnd(); ++it)
+        gateSet(false, it.key(), true);
     for (const std::unique_ptr<GateSet> &g : m_gateSets)
     {
-        const QList<OutputLayer::Level> want = (g->burst ? burst : running).value(g->mask);
+        const QList<OutputLayer::Level> want = (g->hand ? (g->burst ? handBurst : handRunning)
+                                                         : (g->burst ? burst : running)).value(g->mask);
         if (want == g->last)
             continue;
         if (want.isEmpty())
@@ -1822,14 +2170,15 @@ void OutputRuleKeeper::applyHazards()
     }
 }
 
-OutputRuleKeeper::GateSet *OutputRuleKeeper::gateSet(bool burst, quint32 mask)
+OutputRuleKeeper::GateSet *OutputRuleKeeper::gateSet(bool burst, quint32 mask, bool hand)
 {
     for (const std::unique_ptr<GateSet> &g : m_gateSets)
-        if (g->burst == burst && g->mask == mask)
+        if (g->burst == burst && g->mask == mask && g->hand == hand)
             return g.get();
     std::unique_ptr<GateSet> g(new GateSet);
     g->burst = burst;
     g->mask = mask;
+    g->hand = hand;
     /* The first hold's (arm's) gate, and every other one's beside it: the
        layer writes only while each of them is open. A set always has at
        least one hold (hazardOf() never lays an empty one): never a gate
@@ -1839,8 +2188,12 @@ OutputRuleKeeper::GateSet *OutputRuleKeeper::gateSet(bool burst, quint32 mask)
     {
         if (!(mask & (1u << i)))
             continue;
-        const FaderGate &one = burst ? m_holds[i].gate : m_holds[i].armGate;
-        if (n == 0)
+        // The hand's own gate goes first: every hold is beside it.
+        const FaderGate &one = hand ? (burst ? m_holds[i].handGate : m_holds[i].handArmGate)
+                                    : (burst ? m_holds[i].gate : m_holds[i].armGate);
+        if (hand)
+            g->others[n] = &one;
+        else if (n == 0)
             g->gate = one;
         else
             g->others[n - 1] = &one;
@@ -1848,14 +2201,18 @@ OutputRuleKeeper::GateSet *OutputRuleKeeper::gateSet(bool burst, quint32 mask)
     }
     if (n == 0)
         g->gate = *closedFaderGate();
-    g->gate.also = n > 1 ? g->others : nullptr;
-    g->gate.alsoCount = qMax(0, n - 1);
+    else if (hand)
+        g->gate = m_handCommon[burst ? 1 : 0];
+    const int beside = hand ? n : qMax(0, n - 1);
+    g->gate.also = beside > 0 ? g->others : nullptr;
+    g->gate.alsoCount = beside;
     QStringList who;
     for (int i = 0; i < kHolds; ++i)
         if (mask & (1u << i))
             who << QString::number(i);
     g->layer.reset(new OutputLayer(m_doc, Universe::Safety, FadeChannel::Override | FadeChannel::PastGM,
-                                   QStringLiteral("Hazard fired by its cue: %1, holds %2")
+                                   (hand ? QStringLiteral("Hazard by hand on the Simple Desk: %1, holds %2")
+                                         : QStringLiteral("Hazard fired by its cue: %1, holds %2"))
                                        .arg(burst ? QStringLiteral("Burst") : QStringLiteral("Running"),
                                             who.join(QLatin1Char('+')))));
     g->layer->setOnTop(true);
@@ -1897,12 +2254,16 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
 {
     QMutexLocker locker(&m_hazardMutex);
     auto it = m_hazards.constFind(fixtureId);
-    if (it == m_hazards.constEnd() || it.value().parked || m_deskOff.contains(fixtureId))
+    if (it == m_hazards.constEnd() || it.value().parked)
         return QByteArray();
     const bool burst = it.value().burst;
-    if (!gatesOpen(burst, it.value().holds))
+    const auto hand = m_hand.constFind(fixtureId);
+    if (hand == m_hand.constEnd() && m_deskOff.contains(fixtureId))
         return QByteArray();
-    const QByteArray v = (burst ? m_burstGrant : m_runningGrant).value(fixtureId);
+    if (hand != m_hand.constEnd() ? !handGatesOpen(burst, it.value().holds) : !gatesOpen(burst, it.value().holds))
+        return QByteArray();
+    const QByteArray v = hand != m_hand.constEnd() ? hand.value()
+                                                   : (burst ? m_burstGrant : m_runningGrant).value(fixtureId);
     for (char c : v)
         if (c != 0)
             return v;
@@ -3645,13 +4006,15 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed, quint64 phone)
     {
         if (!armed)
             return false;           // the desk disarms with its Kill
-        if (m_rehearsing.load(std::memory_order_acquire))
-            return false;           // Rehearse: nothing arms
+        if (nothingFires())
+            return false;           // Rehearse, or locked out: nothing arms
         armHazards();
         return true;
     }
-    if (armed && m_rehearsing.load(std::memory_order_acquire))
-        return false;               // Rehearse: nothing arms
+    if (armed && nothingFires())
+        return false;               // Rehearse, or locked out: nothing arms
+    if (armed)
+        checkHands();               // what an arm lost took away, before this one
     const int hold = holdOfSpotter(id);
     if (hold <= 0 || hold == kNeverHold)
         return false;
@@ -4300,6 +4663,9 @@ void OutputRuleKeeper::applyHazardHold(int hold, bool down)
     }
     else
     {
+        // Locked out: this press never counts, let go of after it or not.
+        if (m_lockedOut.load(std::memory_order_acquire))
+            hl.needsRelease.store(true, std::memory_order_relaxed);
         // A Hold that was down through a disarm counts once let go of.
         if (hl.needsRelease.load(std::memory_order_relaxed))
             return;
@@ -4625,8 +4991,8 @@ void OutputRuleKeeper::updateHazardCall()
                 next.insert(id, cue);
         }
     };
-    // Rehearse: no call (a standing one is withdrawn below).
-    if (m_rehearsing.load(std::memory_order_acquire))
+    // Rehearse, or locked out: no call (a standing one is withdrawn below).
+    if (nothingFires())
         anyBurst = false;
     if (anyBurst && st != nullptr && sc != nullptr)
         for (const ShowTree::Production &p : st->productions())
@@ -5020,6 +5386,35 @@ void OutputRuleKeeper::setRehearsing(bool on)
     emitHazardsChanged();
 }
 
+void OutputRuleKeeper::setHazardLockout(bool on)
+{
+    if (m_lockedOut.load(std::memory_order_acquire) == on)
+        return;
+    QSettings().setValue(QStringLiteral(SETTINGS_HAZARD_LOCKOUT), on);
+    if (on)
+    {
+        // Every gate shut by it at once, then all of it taken back.
+        m_lockedOut.store(true, std::memory_order_seq_cst);
+        killHazards();
+        logHazard(tr("Locked out: nothing arms, holds or fires until Hazard lockout is turned off here"));
+    }
+    else
+    {
+        disarmHazards(tr("the lockout ended"));
+        // A hold down through it counts only once let go of.
+        for (HoldLine &h : m_holds)
+        {
+            h.held.store(false, std::memory_order_release);
+            if (h.down)
+                h.needsRelease.store(true, std::memory_order_relaxed);
+        }
+        m_lockedOut.store(false, std::memory_order_seq_cst);
+        logHazard(tr("Lockout off: hazards disarmed; arm them again on purpose"));
+    }
+    scheduleHazardCall();
+    emitHazardsChanged();
+}
+
 void OutputRuleKeeper::armHazards()
 {
     if (m_rehearsing.load(std::memory_order_acquire))
@@ -5027,6 +5422,13 @@ void OutputRuleKeeper::armHazards()
         logHazard(tr("Arm refused: Rehearse"));
         return;
     }
+    if (m_lockedOut.load(std::memory_order_acquire))
+    {
+        logHazard(tr("Arm refused: hazards are locked out"));
+        return;
+    }
+    if (thread() == QThread::currentThread())
+        checkHands();
     if (m_hazardArmed.exchange(true, std::memory_order_acq_rel))
         return;
     QStringList running;
@@ -5085,7 +5487,7 @@ void OutputRuleKeeper::killHazards(const QString &from)
     bool any = false;
     {
         QMutexLocker locker(&m_hazardMutex);
-        any = wasArmed || !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
+        any = wasArmed || !m_hand.isEmpty() || !m_reach.isEmpty() || !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty();
     }
     /* Counted again now every hold and arm is let go (F4): a step reached
        in between -- a stale "held" read -- grants nothing. */
@@ -5129,13 +5531,16 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
     bool granted = false;
     {
         QMutexLocker locker(&m_hazardMutex);
-        granted = !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty() || !m_reach.isEmpty();
+        granted = !m_burstGrant.isEmpty() || !m_runningGrant.isEmpty() || !m_reach.isEmpty() || !m_hand.isEmpty();
+        m_hand.clear();
+        retakeDeskLocked();
         m_reach.clear();
         m_granting.clear();
         m_burstGrant.clear();
         m_runningGrant.clear();
     }
     m_hazardStep.fetch_add(1, std::memory_order_acq_rel);
+    m_handStep.fetch_add(1, std::memory_order_acq_rel);
     // The hold no longer matters: the next standby call starts afresh.
     resetHoldCalls();
     if (!armed && !held && !granted)
@@ -5154,6 +5559,7 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
     }
     for (HoldLine &h : m_holds)
         h.shown = false;
+    updateHandClock();
     applyHazards();
     logHazardOutputs(why);
     logHazard(tr("Disarmed: %1").arg(why));
@@ -5163,11 +5569,14 @@ void OutputRuleKeeper::disarmHazards(const QString &why)
 void OutputRuleKeeper::revokeHazards()
 {
     m_hazardStep.fetch_add(1, std::memory_order_acq_rel);
+    m_handStep.fetch_add(1, std::memory_order_acq_rel);
     resetHoldCalls();
     {
         QMutexLocker locker(&m_hazardMutex);
-        if (m_reach.isEmpty() && m_burstGrant.isEmpty() && m_runningGrant.isEmpty())
+        if (m_reach.isEmpty() && m_burstGrant.isEmpty() && m_runningGrant.isEmpty() && m_hand.isEmpty())
             return;
+        m_hand.clear();
+        retakeDeskLocked();
         m_reach.clear();
         m_granting.clear();
         m_burstGrant.clear();
@@ -5182,6 +5591,7 @@ void OutputRuleKeeper::revokeHazards()
         }, Qt::QueuedConnection);
         return;
     }
+    updateHandClock();
     applyHazards();
     logHazardOutputs(tr("taken back"));
     emitHazardsChanged();
@@ -5249,8 +5659,8 @@ void OutputRuleKeeper::shutdownHazards()
 
 void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
 {
-    // Rehearse: no step is a run's; nothing is reached or granted.
-    if (m_rehearsing.load(std::memory_order_acquire))
+    // Rehearse, or locked out: nothing is reached or granted.
+    if (nothingFires())
         return;
     const quint32 chaserId = chaser->id();
     Reach r;
@@ -5798,6 +6208,8 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
     // A Kill taken, not yet finished: every hazard shut, said (F2).
     if (killPending())
         state = tr("KILL PENDING");
+    if (hazardsLockedOut())
+        return tr("Hazards: %1").arg(tr("LOCKED OUT"));
     QString text = tr("Hazards: %1").arg(state);
     const QString call = hazardCallText(compact);
     if (!call.isEmpty())
@@ -5828,9 +6240,9 @@ void OutputRuleKeeper::noteHandOnHazard(quint32 fixtureId)
         return;
     m_handSaidAt.insert(fixtureId, now);
     emit handHeldOnHazard(burst
-        ? tr("%1 is a hazard (Burst): a slider or the desk never drives it. Only a cue fires it, at the "
+        ? tr("%1 is a hazard (Burst): a slider never drives it from here. Only a cue fires it, at the "
              "cue's level, while the spotter holds Hazard hold.").arg(name)
-        : tr("%1 is a hazard (Running): a slider or the desk never drives it. Only a cue fires it, at "
+        : tr("%1 is a hazard (Running): a slider never drives it from here. Only a cue fires it, at "
              "the cue's level, once the spotter has armed it (Hazard arm).").arg(name));
 }
 

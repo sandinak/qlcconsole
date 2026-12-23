@@ -441,6 +441,7 @@ private:
     QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
     QLabel *m_hazardList = nullptr;
     QPushButton *m_hazardSetUp = nullptr;
+    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;

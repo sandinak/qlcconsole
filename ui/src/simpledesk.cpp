@@ -21,8 +21,11 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QInputDialog>
+#include <QMessageBox>
+#include <QPointer>
 #include <QToolButton>
 #include <QToolTip>
+#include <QTimer>
 #include <QHeaderView>
 #include <QPushButton>
 #include <QScrollArea>
@@ -52,6 +55,7 @@
 #include "cuestack.h"
 #include "apputil.h"
 #include "showstatus.h"
+#include "statecolours.h"
 #include "capturemanager.h"
 #include "cue.h"
 #include "doc.h"
@@ -106,6 +110,12 @@ SimpleDesk::SimpleDesk(QWidget* parent, Doc* doc)
             Qt::QueuedConnection);
     // Its channels here too: held ones let go of from the footer, a fixture
     // that is a hazard from now on.
+    // Operate: looked at only, and what it let go of said.
+    connect(m_engine, &SimpleDeskEngine::letGoForOperate, this, [this](int channels) {
+        emit said(tr("Operate: Simple Desk let go of %n channel(s). It only shows levels here.", "", channels));
+    });
+    connect(doc, &Doc::modeChanged, this, &SimpleDesk::refreshLookOnly);
+    connect(doc, &Doc::rehearsalModeChanged, this, &SimpleDesk::refreshLookOnly);
     connect(m_engine, &SimpleDeskEngine::heldChannelsChanged, this, &SimpleDesk::refreshChannelMarks,
             Qt::QueuedConnection);
     if (doc->outputRuleKeeper() != nullptr)
@@ -157,6 +167,7 @@ SimpleDesk::SimpleDesk(QWidget* parent, Doc* doc)
     initCueStack();
 
     slotSelectPlayback(0);
+    refreshLookOnly();
 
     connect(m_doc, SIGNAL(fixtureAdded(quint32)),
             this, SLOT(slotDocChanged()));
@@ -205,6 +216,7 @@ void SimpleDesk::clearContents()
     resetUniverseSliders();
     resetPlaybackSliders();
     m_engine->clearContents();
+    m_handWarned.clear();
     slotSelectPlayback(0);
 }
 
@@ -299,6 +311,15 @@ void SimpleDesk::initTopSide()
     initUniversesCombo();
     connect(m_universesCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(slotUniversesComboChanged(int)));
+
+    m_lookOnlyNote = new QLabel(tr("Operate: look only. These are the live levels; change them in Rehearsal or "
+                                   "Design."), this);
+    m_lookOnlyNote->setObjectName(QStringLiteral("simpleDeskLookOnly"));
+    m_lookOnlyNote->setWordWrap(true);
+    m_lookOnlyNote->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 3px 8px; }")
+                                      .arg(StateColours::chipStyle(StateColours::Warn)));
+    m_lookOnlyNote->hide();
+    lay->addWidget(m_lookOnlyNote);
 
     m_universeGroup = new QFrame(this);
     //m_universeGroup->setTitle(tr("Universe"));
@@ -501,25 +522,92 @@ ConsoleChannel::HazardMark SimpleDesk::hazardMark(uint address) const
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (hazard == Fixture::invalidId() || k == nullptr)
         return ConsoleChannel::NoHazard;
+    if (k->hazardsLockedOut())
+        return ConsoleChannel::HazardLockedOut;
     if (k->hazardLive(hazard))
         return ConsoleChannel::HazardOut;
     // Off turns off the whole unit: any of its channels held here is it.
-    if (const Fixture *fx = m_doc->fixture(hazard))
-        for (quint32 c = 0; c < fx->channels(); ++c)
-            if (m_engine->hasChannel(fx->universeAddress() + c))
-                return ConsoleChannel::HazardKeptOff;
-    if (k->holdHeldFor(hazard))
-        return ConsoleChannel::HazardHoldDown;
+    if (m_engine->keepsOff(hazard))
+        return ConsoleChannel::HazardKeptOff;
+    // Each by what lets it fire: a Burst its hold alone, a Running one its arm.
+    if (k->isBurstHazard(hazard))
+        return k->holdHeldFor(hazard) ? ConsoleChannel::HazardHoldDown : ConsoleChannel::HazardSafe;
     return k->armedFor(hazard) ? ConsoleChannel::HazardArmed : ConsoleChannel::HazardSafe;
 }
 
-void SimpleDesk::lockIfHazard(ConsoleChannel *cc, uint address)
+ConsoleChannel::LockKind SimpleDesk::lockOf(uint address, QString *reason) const
 {
-    const quint32 hazard = m_engine->refusedHazard(address);
-    const bool lock = hazard != Fixture::invalidId() && m_doc->outputRuleKeeper() != nullptr;
-    cc->setLocked(lock ? m_doc->outputRuleKeeper()->hazardDeskReason(hazard) : QString(), hazardMark(address));
-    if (lock)
-        connect(cc, &ConsoleChannel::offRequest, this, &SimpleDesk::slotChannelOffClicked, Qt::UniqueConnection);
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 hazard = k != nullptr ? m_engine->refusedHazard(address) : Fixture::invalidId();
+    if (m_engine->lookOnly())
+    {
+        *reason = tr("Operate: Simple Desk only shows what goes out. Change it in Rehearsal or Design.");
+        return ConsoleChannel::LookOnly;
+    }
+    reason->clear();
+    if (hazard == Fixture::invalidId())
+        return ConsoleChannel::ByHand;
+    if (k->handMayRaise(hazard, reason))
+    {
+        const Fixture *fx = m_doc->fixture(hazard);
+        *reason = tr("%1 is live to your hand: this slider fires the real unit if it is connected. Hazard "
+                     "kill, or Off, stops it.").arg(fx != nullptr ? fx->name() : QString());
+        return ConsoleChannel::ByHand;
+    }
+    return ConsoleChannel::OffOnly;
+}
+
+void SimpleDesk::lockChannel(ConsoleChannel *cc, uint address)
+{
+    QString reason;
+    const ConsoleChannel::LockKind kind = lockOf(address, &reason);
+    cc->setLocked(reason, hazardMark(address), kind);
+    connect(cc, &ConsoleChannel::offRequest, this, &SimpleDesk::slotChannelOffClicked, Qt::UniqueConnection);
+}
+
+void SimpleDesk::refreshLookOnly()
+{
+    const bool look = m_engine->lookOnly();
+    if (!m_doc->isRehearsalMode())
+        m_handWarned.clear();
+    m_lookOnlyNote->setVisible(look);
+    m_universeResetButton->setEnabled(!look);
+    m_grandMasterSlider->setEnabled(!look);
+    m_playbackGroup->setEnabled(!look);
+    m_cueStackGroup->setEnabled(!look);
+    if (m_chGroupsArea != NULL && m_chGroupsArea->widget() != NULL)
+        m_chGroupsArea->widget()->setEnabled(!look);
+    refreshChannelMarks();
+}
+
+bool SimpleDesk::handWarned(quint32 fixtureId)
+{
+    if (m_handWarned.contains(fixtureId))
+        return true;
+    if (m_handAsking)
+        return false;
+    m_handAsking = true;
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    const QString name = fx != nullptr ? fx->name() : QString();
+    /* Not from inside the slider's own move, and the slider back at 0 first:
+       nothing goes out until it is raised again after the answer. */
+    QMessageBox *box = new QMessageBox(QMessageBox::Warning, tr("Real hazard"),
+                                       tr("%1 will fire for real if it is connected.").arg(name),
+                                       QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("hazardByHand"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setInformativeText(tr("These sliders send its DMX now. To test without the unit, unplug it first. "
+                               "Otherwise check that nobody is in front of it.\n\nHazard kill stops it at once."));
+    QPushButton *yes = box->addButton(tr("Use the Sliders"), QMessageBox::AcceptRole);
+    yes->setObjectName(QStringLiteral("hazardByHandYes"));
+    box->setDefaultButton(box->addButton(QMessageBox::Cancel));
+    connect(box, &QMessageBox::finished, this, [this, box, yes, fixtureId]() {
+        m_handAsking = false;
+        if (box->clickedButton() == yes && m_doc->isRehearsalMode())
+            m_handWarned.insert(fixtureId);
+    });
+    QTimer::singleShot(0, box, [box]() { box->open(); });
+    return false;
 }
 
 void SimpleDesk::refreshChannelMarks()
@@ -531,10 +619,10 @@ void SimpleDesk::refreshChannelMarks()
             const QVariant var = cc != nullptr ? cc->property(PROP_ADDRESS) : QVariant();
             if (!var.isValid())
                 continue;
-            lockIfHazard(cc, var.toUInt());
+            lockChannel(cc, var.toUInt());
             if (m_engine->hasChannel(var.toUInt()))
                 cc->setValue(m_engine->value(var.toUInt()), false);
-            else if (cc->isLocked() && cc->value() != 0 && !m_doc->outputRuleKeeper()->hazardLive(
+            else if (cc->hazardMark() != ConsoleChannel::NoHazard && cc->value() != 0 && !m_doc->outputRuleKeeper()->hazardLive(
                                                                m_engine->refusedHazard(var.toUInt())))
                 cc->setValue(0, false);
             cc->setChannelStyleSheet(channelStyle(var.toUInt()));
@@ -547,16 +635,18 @@ void SimpleDesk::refreshChannelMarks()
         if (fx == nullptr || it.value() == nullptr)
             continue;
         const quint32 hazard = m_engine->refusedHazard(fx->universeAddress());
-        it.value()->setChannelsLocked(hazard != Fixture::invalidId() && m_doc->outputRuleKeeper() != nullptr
-                                      ? m_doc->outputRuleKeeper()->hazardDeskReason(hazard) : QString(),
-                                      hazardMark(fx->universeAddress()));
+        QString reason;
+        const ConsoleChannel::LockKind kind = lockOf(fx->universeAddress(), &reason);
+        it.value()->setChannelsLocked(reason, hazardMark(fx->universeAddress()), kind);
         const bool live = hazard != Fixture::invalidId() && m_doc->outputRuleKeeper() != nullptr
                           && m_doc->outputRuleKeeper()->hazardLive(hazard);
         for (quint32 c = 0; c < fx->channels(); ++c)
         {
             const uint abs = fx->universeAddress() + c;
             it.value()->setChannelStylesheet(c, channelStyle(abs));
-            if (hazard != Fixture::invalidId() && !live && !m_engine->hasChannel(abs))
+            if (hazard != Fixture::invalidId() && m_engine->hasChannel(abs))
+                it.value()->setValue(c, m_engine->value(abs), false);
+            else if (hazard != Fixture::invalidId() && !live)
                 it.value()->setValue(c, OutputRuleKeeper::safeValue(fx, c), false);
         }
     }
@@ -621,7 +711,7 @@ void SimpleDesk::resetUniverse()
     // force a engine reset
     m_engine->resetUniverse(m_currentUniverse);
     // simulate a user click on the reset button
-    // to avoid messing up with multithread calls
+    // to avoid messing up with multithread calls (shut in Operate: no click)
     m_universeResetButton->click();
 }
 
@@ -816,10 +906,12 @@ void SimpleDesk::initSliderView(bool fullMode)
             }
             fixturesLayout->addWidget(console);
             const quint32 hazard = m_engine->refusedHazard(absoluteAddr);
+            QString reason;
+            const ConsoleChannel::LockKind kind = lockOf(absoluteAddr, &reason);
+            if (!reason.isEmpty())
+                console->setChannelsLocked(reason, hazardMark(absoluteAddr), kind);
             if (hazard != Fixture::invalidId())
             {
-                console->setChannelsLocked(m_doc->outputRuleKeeper()->hazardDeskReason(hazard),
-                                           hazardMark(absoluteAddr));
                 const bool live = m_doc->outputRuleKeeper()->hazardLive(hazard);
                 for (quint32 i = 0; i < fixture->channels(); i++)
                 {
@@ -872,6 +964,7 @@ void SimpleDesk::initChannelGroupsView()
         GroupsConsole* console = new GroupsConsole(m_chGroupsArea, m_doc, chGrpIDs, QList<uchar>());
         m_chGroupsArea->setWidget(console);
         m_chGroupsArea->setWidgetResizable(true);
+        console->setEnabled(!m_engine->lookOnly());
         m_tabs->addTab(m_chGroupsArea, tr("Channel groups"));
         connect(console, SIGNAL(groupValueChanged(quint32,uchar)),
                 this, SLOT(slotGroupValueChanged(quint32,uchar)));
@@ -1031,8 +1124,8 @@ void SimpleDesk::slotUniversePageChanged(int page)
             slider->setEnabled(true);
             slider->setProperty(PROP_ADDRESS, absoluteAddr + i);
             slider->setLabel(QString::number(start + i + 1));
-            lockIfHazard(slider, absoluteAddr + i);
-            if (slider->isLocked())
+            lockChannel(slider, absoluteAddr + i);
+            if (slider->hazardMark() != ConsoleChannel::NoHazard)
                 slider->setChannelStyleSheet(channelStyle(absoluteAddr + i));
             //qDebug() << "Set slider value[" << (absoluteAddr + i) << "] = " << m_engine->value(absoluteAddr + i);
             if (m_engine->hasChannel(absoluteAddr + i))
@@ -1250,16 +1343,20 @@ void SimpleDesk::slotUniverseSliderValueChanged(quint32 fid, quint32 chan, uchar
 
 bool SimpleDesk::setOrRefuse(quint32 address, uchar value)
 {
-    if (m_engine->setValue(address, value))
-        return true;
-    // A hazard: said beside the channel and in the footer, and its fader
-    // back to what goes out. (Its fader is shut; a page not yet redrawn.)
-    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 hazard = k != nullptr ? m_engine->refusedHazard(address) : Fixture::invalidId();
+    QString why;
+    if (hazard != Fixture::invalidId() && value > 0 && k->handMayRaise(hazard) && !handWarned(hazard))
     {
-        const quint32 hazard = m_engine->refusedHazard(address);
-        QToolTip::showText(QCursor::pos(), k->hazardDeskReason(hazard), this);
-        k->noteHandOnHazard(hazard);
+        refreshChannelMarks();
+        return false;
     }
+    if (m_engine->setByHand(address, value, &why))
+        return true;
+    // Said beside the channel, and its fader back to what goes out. (Its
+    // fader is shut; a page not yet redrawn.)
+    if (!why.isEmpty())
+        QToolTip::showText(QCursor::pos(), why, this);
     refreshChannelMarks();
     return false;
 }
@@ -1444,7 +1541,7 @@ void SimpleDesk::slotPlaybackStarted()
     CueStack* cueStack = m_engine->cueStack(pb);
     Q_ASSERT(cueStack != NULL);
 
-    if (!cueStack->isRunning())
+    if (!cueStack->isRunning() && !m_engine->lookOnly())
         cueStack->nextCue();
 }
 
@@ -1465,7 +1562,7 @@ void SimpleDesk::slotPlaybackFlashing(bool enabled)
     CueStack* cueStack = m_engine->cueStack(pb);
     Q_ASSERT(cueStack != NULL);
 
-    cueStack->setFlashing(enabled);
+    cueStack->setFlashing(enabled && !m_engine->lookOnly());
 }
 
 void SimpleDesk::slotPlaybackValueChanged(uchar value)
@@ -1480,7 +1577,7 @@ void SimpleDesk::slotPlaybackValueChanged(uchar value)
 void SimpleDesk::slotGroupValueChanged(quint32 groupID, uchar value)
 {
     ChannelsGroup *group = m_doc->channelsGroup(groupID);
-    if (group == NULL)
+    if (group == NULL || m_engine->lookOnly())
         return;
     quint32 start = (m_universePageSpin->value() - 1) * m_channelsPerPage;
 

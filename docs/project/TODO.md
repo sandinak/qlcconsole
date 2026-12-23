@@ -209,12 +209,10 @@ a depth line before it is built.
   3R and up is dangerous at any intensity, so every channel that can make it
   emit is held at its safe value. Until then the app holds 0 on every
   channel, which a few lasers' manuals do not promise is dark.
-- **Fire an armed hazard by hand from the Simple Desk** (owner, 2026-12-23):
-  press and hold a button on the unit, never the fader, with a master
-  lockout at the board. Until it is built hazards stay locked there. The
-  picture and the safety review are in
-  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md); the owner OKs both
-  before it is built.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed

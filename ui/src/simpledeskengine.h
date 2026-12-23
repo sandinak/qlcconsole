@@ -21,6 +21,7 @@
 #ifndef SIMPLEDESKENGINE_H
 #define SIMPLEDESKENGINE_H
 
+#include <atomic>
 #include <QObject>
 #include "qlcui_export.h"
 #include <QMutex>
@@ -85,6 +86,18 @@ public:
         DropFader
     };
 
+    /** Operate (not Rehearsal): the desk shows what goes out and changes
+     *  nothing (owner, 2026-12-23). Going there lets go of all it holds
+     *  (letGoForOperate()). */
+    bool lookOnly() const;
+
+    /** A channel moved by hand on the desk's own fader: as setValue(), and
+     *  an armed hazard's too, in Rehearsal (OutputRuleKeeper::
+     *  setHandLevel()). False, and @p why, when it may not be. */
+    bool setByHand(uint channel, uchar value, QString *why = nullptr);
+    /** Whether the desk keeps hazard @p fixtureId off (its Off button) */
+    bool keepsOff(quint32 fixtureId) const;
+
     /** Set the value of a single channel: over everything that plays, until
      *  let go of (Universe::Desk). False, and nothing set, for a value above
      *  0 on a hazard's channel, armed or not: see refusedHazard(). */
@@ -129,6 +142,15 @@ private:
     /** Let go of @p channel; @p stays: left at the desk's value until
      *  something else drives it, else back to its default */
     void letGo(uint channel, bool stays);
+    /** The mode changed: into Operate, everything held is let go of */
+    void checkMode();
+    /** lookOnly(), for the output's thread */
+    std::atomic<bool> m_shut{false};
+    /** m_hand read again from the output rules */
+    void readHand();
+    /** What the hand has up on armed hazards (OutputRuleKeeper::
+     *  handLevels()): held here, never one of m_values (m_mutex) */
+    QMap <uint,uchar> m_hand;
     /** A map of channel absolute addresses and their values.
       * Note that only channels overridden by Simple Desk are here */
     QMap <uint,uchar> m_values;
@@ -153,6 +175,9 @@ public:
     CueStack* cueStack(uint stack);
 
 signals:
+    /** Operate began: it let go of @p channels channels */
+    void letGoForOperate(int channels);
+
     /** Which channels the desk holds has changed: one taken, released, or
      *  a universe's or a cue's worth at once. */
     void heldChannelsChanged();

@@ -1,76 +1,64 @@
-# Firing an armed hazard from the Simple Desk (proposal)
+# Working an armed hazard by hand, and the lockout
 
-**Proposed 2026-12-23; nothing here is built, and it isn't until the owner OKs
-the picture and the review.** In 0.7 hazard channels stay locked on the Simple
-Desk, armed or not, and can only be turned off.
+**Built for 0.7 (PR 132), as the owner decided on 2026-12-23.** An earlier
+version had a FIRE button per unit. The owner dropped it: what "fire" sends is
+a set of values that must all land together (a laser's intensity and its
+red), which the app can't guess and the faders already are.
 
-![U03 of the owner's show, drawn by the app, with the FIRE buttons added](images/simple-desk-fire.png)
+## The rules
 
-## Layout (the owner's, 2026-12-23)
+| Mode | Lights | Hazards |
+|---|---|---|
+| Design | Faders work | Locked, armed or not; Off works |
+| Rehearsal | Faders work | Faders work while armed; a burst also needs its Hazard hold down |
+| Operate | Shown, no changes | Shown, no changes; Hazard kill stops one |
 
-- Planned around a full universe in the fixture view, not one short unit:
-  a fader is 43 to 45 px wide and most of the row is off the screen.
-- **Built (PR 132):** the state beside the fixture's name and up each of its
-  faders: SAFE and KEPT OFF (green with hashes), ARMED and HOLD DOWN (yellow),
-  OUT NOW (dark red; a channel held by hand is a bright red).
-- **FIRE, not built:** a button with a flame above the X on every channel of
-  the unit, grey unless it is armed or its hold is down. Any of them fires the
-  whole unit, so one is in reach however far the row is scrolled.
-
-## Master lockout (not built)
-
-The owner: "we probably also need a master lockout at the board". Proposed:
-
-- **Lock Out Hazards** on the Run tab's Hazards box, and a key for it beside
-  Hazard hold, arm and kill in Control Surfaces ▸ Hazards.
-- On: every hazard off at once, as Hazard kill, and nothing arms, holds or
-  fires, from a cue, a phone, a board or FIRE, until it is turned off here.
-  Hazard kill alone can be armed again straight away.
-- It is kept on this computer, so a restart does not open it. Turning it off
-  leaves every hazard disarmed.
-- The footer says **Hazards: LOCKED OUT**; the faders say LOCKED OUT in the
-  same green with hashes.
-- The keeper has the gate already: `OutputRuleKeeper::setRehearsing()` parks
-  every hazard this way during a Rehearse run.
+- The desk is for troubleshooting. Going into Operate lets go of all it holds.
+- The first raise of a unit in each Rehearsal asks first, and names the unit:
+  the app can't tell a DMX test from a live one.
+- The state is a word **beside** the fader, never on it: SAFE, KEPT OFF and
+  LOCKED OUT (green with hashes), ARMED and HOLD DOWN (yellow), ACTIVE (dark
+  red). A channel held by hand is a bright red.
 
 ## How it works
 
-1. The spotter arms (laser, haze, fog) or keeps **Hazard hold** down (flame,
-   CO₂, confetti), exactly as for a cue.
-2. Press and hold FIRE. Run says OUT NOW.
-3. Let go and it is off, and stays off, even under a running cue, until the
-   next GO that fires it.
+`OutputRuleKeeper::setHandLevel()` is the only way in. It takes the **whole
+unit** from its cue, starting at what the cue has out, so a channel nobody
+touches doesn't change. The levels go out through fire layers of their own,
+behind the same gates as a cue's plus one that is open only in Rehearsal. The
+output's thread reads the gates each frame, so a closed one is dark in that
+frame, whatever the main thread is doing. Then `checkHands()` drops the level,
+and `letGoGen` keeps a gate opened again before that from showing it.
 
-The fader never fires anything. It fires at the levels a cue in the show
-already uses for that unit (the cue on stage, else the next that uses it, else
-the last), pan and tilt included; no such cue, no button. Many units arm in
-the middle of one channel and fire on another, so one fader at full is wrong.
+Let go of, the unit stays off until a GO after that fires it.
 
 ## What stops it
 
 | What happens | Result |
 |---|---|
-| The button is let go, or the pointer leaves it | Off at once |
-| Hazard hold let go, or disarmed | Off at once |
-| Hazard kill, STOP ALL or Blackout | Off at once |
-| The Burst limit runs out | Off; needs a new press of both |
-| Another window in front; page, tab or mode changed | Off at once |
-| The window freezes while held | Off within 0.25 s: the output wants the button to keep reporting |
+| Its X, or Off | Off at once |
+| Hazard hold let go, disarmed, a phone gone quiet | Off at once |
+| Hazard kill, STOP ALL, the lockout | Off at once |
+| Operate, Design, a Rehearse run, Blind | Off at once |
+| Parked, patched elsewhere, its kind changed | Off at once |
+| The Burst limit runs out | Off; the time is per press, so pumping the fader doesn't stretch it |
 | The app or the computer stops | Not covered: the unit's own key or stop button |
 
-## Risks and guards
+## What can't raise one
 
-| Risk | Guard |
-|---|---|
-| Arming fires something already up | No level is stored; a press counts only if it starts after the arm or the hold |
-| Pressed by accident | Two separate actions; Space, Enter and shortcuts don't press it |
-| Fired from elsewhere | The mouse on this computer's Simple Desk only: no web, MIDI, OSC, command line or playback |
-| Class 3B or 4 with no safety officer named | Stays locked, as for a cue |
-| A Rehearse run, or Blind | Stays locked |
+The web, a board's page, a desk cue or playback, the mouse wheel, a reset, a
+saved value: nothing but the fader on this computer's Simple Desk.
 
-## Still to decide
+## The lockout
 
-- Whether it works in Design. Recommended: Rehearsal and Operate only.
+`OutputRuleKeeper::setHazardLockout()`: the Run tab's **Lock Out Hazards** and
+the **Hazard lockout** key. It kills everything and holds every gate shut,
+over arms, holds, phones and cues. Kept in this computer's settings, not in
+the show. Off, everything is disarmed, and a hold that was down the whole time
+counts only once it is let go of and pressed again.
 
-Every row above gets its own test at the output, for a flame and a laser, then
-one check on a real unit with the gas shut off or the laser in its case.
+## Left
+
+- Definitions that mark which channels and values are dangerous. Until then
+  the whole unit is locked, its timer and pan included.
+- One check on a real unit, gas shut off or the laser in its case.

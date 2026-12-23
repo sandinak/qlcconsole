@@ -134,7 +134,8 @@ public:
     /** Lock every channel (ConsoleChannel::setLocked()), or none (empty);
      *  the hazard's state is said beside the fixture's name too */
     void setChannelsLocked(const QString &reason,
-                           ConsoleChannel::HazardMark mark = ConsoleChannel::HazardSafe);
+                           ConsoleChannel::HazardMark mark = ConsoleChannel::HazardSafe,
+                           ConsoleChannel::LockKind kind = ConsoleChannel::OffOnly);
 
     /** Reset all the channels stylesheet to the original value */
     void resetChannelsStylesheet();
@@ -156,6 +157,7 @@ private:
 private:
     QLabel *m_hazardNote = nullptr;
     ConsoleChannel::HazardMark m_hazardMark = ConsoleChannel::NoHazard;
+    ConsoleChannel::LockKind m_lockKind = ConsoleChannel::OffOnly;
     QList<ConsoleChannel*> m_channels;
     QString m_styleSheet;
 };
