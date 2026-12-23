@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QAction>
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
@@ -83,6 +84,18 @@ void PaletteReopen_Test::settle(int ms)
     }
 }
 
+/* As a person opens a show: File ▸ Open Recent (App::slotRecentFileClicked:
+   the save question, the autosave check, clearDocument(), loadShowFile()).
+   The open show is marked saved first, so the save question does not
+   stop the open. */
+void PaletteReopen_Test::openAsAPerson(const QString &path)
+{
+    m_app->doc()->resetModified();
+    QAction recent(path);
+    m_app->slotRecentFileClicked(&recent);
+    settle(2500);
+}
+
 QString PaletteReopen_Test::showCopy() const
 {
     const struct passwd *pw = getpwuid(getuid());
@@ -146,9 +159,8 @@ void PaletteReopen_Test::anInlinePaletteThenOpenAnotherShow()
     QTemporaryDir dir;
     const QString b = dir.filePath(QStringLiteral("B.qlcc"));
     QVERIFY(QFile::copy(showCopy(), b));
-    QCOMPARE(m_app->loadXML(b), QFile::NoError);
-    settle(2500);
-    report(QStringLiteral("A then File > Open B (the show copy): want 4 Color \"Blue\", 5 Dimmer \"Base\", 11 PanTilt \"Base\""));
+    openAsAPerson(b);
+    report(QStringLiteral("A then Open Recent B (the show copy): want 4 Color \"Blue\", 5 Dimmer \"Base\", 11 PanTilt \"Base\""));
 }
 
 /* Show A is the show copy: Refine 0.0.1 Setup's AT-W-ALL layer, AT1-36-2,
@@ -162,10 +174,9 @@ void PaletteReopen_Test::aRefineKeepThenOpenTheShowAgain()
     QTemporaryDir dir;
     const QString a = dir.filePath(QStringLiteral("A.qlcc"));
     QVERIFY(QFile::copy(showCopy(), a));
-    QCOMPARE(m_app->loadXML(a), QFile::NoError);
-    settle(2500);
+    openAsAPerson(a);
     doc->setMode(Doc::Design);
-    report(QStringLiteral("A: the show copy opened"));
+    report(QStringLiteral("A: the show copy opened (Open Recent)"));
     ShowTreeController *st = doc->showTree();
     quint32 setup = ShowTree::invalidId();
     for (const auto &p : st->productions())
@@ -193,9 +204,8 @@ void PaletteReopen_Test::aRefineKeepThenOpenTheShowAgain()
     // Save A (with the refined palettes), then open B: a fresh copy.
     const QString b = dir.filePath(QStringLiteral("B.qlcc"));
     QVERIFY(QFile::copy(showCopy(), b));
-    QCOMPARE(m_app->loadXML(b), QFile::NoError);
-    settle(2500);
-    report(QStringLiteral("A then File > Open B (a fresh copy): want no Refined, 93 palettes"));
+    openAsAPerson(b);
+    report(QStringLiteral("A then Open Recent B (a fresh copy): want no Refined, 93 palettes"));
 }
 
 QTEST_MAIN(PaletteReopen_Test)

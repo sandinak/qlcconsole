@@ -41,6 +41,7 @@ private slots:
 
 private:
     void settle(int ms);
+    void openAsAPerson(const QString &path);
     QString showCopy() const;
     void report(const QString &tag);
 
