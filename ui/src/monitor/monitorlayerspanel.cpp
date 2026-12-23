@@ -172,20 +172,54 @@ static const int NodeIdRole   = Qt::UserRole + 1;   // layer / group / item id
 static const int NodeKindRole = Qt::UserRole + 2;   // item kind (QString)
 static const int NodeBadgeRole = Qt::UserRole + 3;  // trailing "what kind of grouping" badge
 static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: what holds the object
-static const int NodeDimRole   = Qt::UserRole + 5;  // true: on a locked layer, drawn dimmed
+static const int NodeLockRole  = Qt::UserRole + 5;  // LockMark: the padlock in the lock column
 
 /* What holds a row still, shown apart from the row's own switch (a0).
 
-   A lock that is the row's own is the padlock as always: amber on the
-   layer's switch, a plain 🔒 after an object's name. The plot's lock over a
-   layer is the padlock faded, with a small up-arrow: "held from above". The
-   row's own switch stays as it is under that, so lifting the lock above
-   leaves exactly what was there.
+   Every padlock is in one column, under the layers' lock switches ("might be
+   nice if they were inline in the column vs adjacent the title"), drawn by
+   the delegate: bright when the row is locked on its own, muted when its
+   layer's lock holds it. The plot's lock over a layer is the padlock faded
+   on the layer's switch, with a small up-arrow: "held from above". The row's
+   own switch stays as it is under that, so lifting the lock above leaves
+   exactly what was there. */
+enum LockMark { NoLock = 0, OwnLock = 1, LayerLock = 2 };
 
-   A LAYER's lock is one padlock, on the layer's row: a padlock always marks
-   the thing to unlock. The rows on it are dimmed instead (NodeDimRole), and
-   their tooltip names the layer. */
-const char kLockBadge[] = "  \xF0\x9F\x94\x92";         // 🔒
+/** A padlock in a 16 x 16 square at @p at, shackle closed or swung out. */
+static void drawPadlock(QPainter *p, const QPointF &at, bool locked, const QColor &ink)
+{
+    p->save();
+    p->translate(at);
+    p->setRenderHint(QPainter::Antialiasing);
+    // One layer, so a see-through ink is not darker where the parts overlap.
+    p->setOpacity(p->opacity() * ink.alphaF());
+    const QColor solid(ink.red(), ink.green(), ink.blue());
+    // The shackle: over the body, or beside it with one foot still in it.
+    const qreal x = locked ? 5.0 : 9.0;
+    QPainterPath arch;
+    arch.moveTo(x, 7.5);
+    arch.lineTo(x, 4.5);
+    arch.arcTo(QRectF(x, 1.5, 6.0, 6.0), 180.0, -180.0);
+    arch.lineTo(x + 6.0, locked ? 7.5 : 6.0);
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(solid, 1.8, Qt::SolidLine, Qt::FlatCap));
+    p->drawPath(arch);
+    p->setPen(Qt::NoPen);
+    p->setBrush(solid);
+    p->drawRoundedRect(QRectF(locked ? 3.0 : 1.0, 7.5, 10.0, 7.5), 1.5, 1.5);
+    p->restore();
+}
+
+/** The ink of a row's padlock on @p palette: amber for its own lock, the
+ *  list's text colour, muted, for its layer's. */
+static QColor lockMarkInk(const QPalette &palette, int mark)
+{
+    if (mark == OwnLock)
+        return palette.color(QPalette::Base).lightnessF() < 0.5 ? QColor(236, 172, 60) : QColor(178, 118, 16);
+    QColor ink = palette.color(QPalette::Text);
+    ink.setAlphaF(0.42f);
+    return ink;
+}
 
 /** A lock switch's own face: a white padlock, shackle closed, or swung out
  *  beside the body when open. The two emoji padlocks read the same at
@@ -199,20 +233,7 @@ static QIcon padlockIcon(bool locked)
         pm.setDevicePixelRatio(dpr);
         pm.fill(Qt::transparent);
         QPainter p(&pm);
-        p.setRenderHint(QPainter::Antialiasing);
-        const QColor ink(255, 255, 255, locked ? 255 : 210);
-        // The shackle: over the body, or beside it with one foot still in it.
-        const qreal x = locked ? 5.0 : 9.0;
-        QPainterPath arch;
-        arch.moveTo(x, 8.0);
-        arch.lineTo(x, 4.5);
-        arch.arcTo(QRectF(x, 1.5, 6.0, 6.0), 180.0, -180.0);
-        arch.lineTo(x + 6.0, locked ? 8.0 : 6.0);
-        p.setPen(QPen(ink, 1.8, Qt::SolidLine, Qt::RoundCap));
-        p.drawPath(arch);
-        p.setPen(Qt::NoPen);
-        p.setBrush(ink);
-        p.drawRoundedRect(QRectF(locked ? 3.0 : 1.0, 7.5, 10.0, 7.5), 1.5, 1.5);
+        drawPadlock(&p, QPointF(0, 0), locked, QColor(255, 255, 255, locked ? 255 : 210));
         p.end();
         icon.addPixmap(pm);
     }
@@ -331,24 +352,45 @@ public:
         le->selectAll();
     }
 
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::paint(painter, option, index);
+        const int mark = index.data(NodeLockRole).toInt();
+        const int right = lockRight(option, index);
+        if (mark == NoLock || right < 0)
+            return;
+        const QRectF box(right - kLockSwitch, option.rect.top(), kLockSwitch, option.rect.height());
+        drawPadlock(painter, box.center() - QPointF(8.0, 8.0), true, lockMarkInk(option.palette, mark));
+    }
+
 protected:
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
     {
         QStyledItemDelegate::initStyleOption(option, index);
-        // A row greyed for another reason (off stage, hidden) keeps that.
-        if (index.data(NodeDimRole).toBool() && !index.data(Qt::ForegroundRole).isValid())
-            option->palette.setColor(QPalette::Text, MonitorLayersPanel::lockedRowInk(option->palette));
+        // A long name stops short of the padlock.
+        const int right = lockRight(*option, index);
+        if (index.data(NodeLockRole).toInt() == NoLock || right < 0 || option->rect.isEmpty())
+            return;
+        const int icon = option->icon.isNull() ? 0 : option->decorationSize.width() + 8;
+        const int room = right - kLockSwitch - option->rect.left() - icon - 8;
+        option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight, qMax(0, room));
     }
+
+private:
+    /** Where the layers' lock switches end, or -1 when not asked for column 0. */
+    static int lockRight(const QStyleOptionViewItem &option, const QModelIndex &index)
+    {
+        const LayersTreeWidget *tree = qobject_cast<const LayersTreeWidget *>(option.widget);
+        return tree != nullptr && index.column() == 0 ? tree->rowWidgetRight() : -1;
+    }
+
+    static constexpr int kLockSwitch = 20;   // a lock switch's width
 };
 
-QColor MonitorLayersPanel::lockedRowInk(const QPalette &palette)
+int LayersTreeWidget::rowWidgetRight() const
 {
-    const QColor text = palette.color(QPalette::Active, QPalette::Text);
-    const QColor base = palette.color(QPalette::Active, QPalette::Base);
-    const qreal keep = 0.65;
-    return QColor::fromRgbF(text.redF() * keep + base.redF() * (1.0 - keep),
-                            text.greenF() * keep + base.greenF() * (1.0 - keep),
-                            text.blueF() * keep + base.blueF() * (1.0 - keep));
+    // As padRowWidget() lays the switches out: against the column's end.
+    return header()->sectionViewportPosition(1) + header()->sectionSize(1) - 2 - m_scrollRoom;
 }
 
 MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent)
@@ -1050,19 +1092,18 @@ void MonitorLayersPanel::createFixtureGroupFrom(const QList<quint32> &fixtureIds
         reload();
 }
 
-QString MonitorLayersPanel::lockBadge(const QString &kind, quint32 id) const
+int MonitorLayersPanel::lockMark(const QString &kind, quint32 id) const
 {
-    /* After the name: 🔒 when it is locked on its own. A layer's lock is shown
-       on the layer's row, and the plot's on every layer row: neither is
-       repeated on each object. */
+    /* Its own lock is bright, its layer's muted. The plot's lock is shown on
+       the layer rows, not repeated on every object. */
     if (m_view == nullptr)
-        return QString();
+        return NoLock;
     const int h = m_view->itemHolds(kind, id);
     // A fountain's own row has its padlock: not again on each part of it.
     const bool part = m_props->assemblyOf(m_view->objectGroupId(kind, id)) != 0;
-    if ((h & ItemLock::HeldOwn) && !(h & ItemLock::HeldLayer) && !part)
-        return QString::fromUtf8(kLockBadge);
-    return QString();
+    if ((h & ItemLock::HeldOwn) && !part)
+        return OwnLock;
+    return (h & ItemLock::HeldLayer) ? LayerLock : NoLock;
 }
 
 QString MonitorLayersPanel::holdText(const QString &kind, quint32 id) const
@@ -1100,14 +1141,14 @@ void MonitorLayersPanel::annotateHolds()
 {
     /* Every object row (and a truss, riser, tower or pipe shown as its
        folder) says in its tooltip what holds it, and keeps the flags for
-       anything that asks (NodeHoldRole). Everything on a locked layer is
-       dimmed, the groups too, and says which layer. */
+       anything that asks (NodeHoldRole). Everything on a locked layer has
+       a padlock in the lock column, the groups too, and says which layer. */
     for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
     {
         QTreeWidgetItem *row = *it;
         const QString lockedLayer = lockedLayerOver(row);
         if (!lockedLayer.isEmpty())
-            row->setData(0, NodeDimRole, true);
+            row->setData(0, NodeLockRole, int(LayerLock));
         const int type = row->data(0, NodeTypeRole).toInt();
         QString kind;
         quint32 id = 0;
@@ -1124,13 +1165,19 @@ void MonitorLayersPanel::annotateHolds()
         }
         if (kind.isEmpty() || kind == QStringLiteral("stage") || m_view == nullptr)
         {
-            // A group, or the apron: nothing of its own to list.
+            // A group, or the apron (which has a lock switch of its own).
+            if (kind == QStringLiteral("stage"))
+                row->setData(0, NodeLockRole, int(NoLock));
+            else if (type == NodeGroup && m_view != nullptr
+                     && m_view->groupLocks(row->data(0, NodeIdRole).toUInt()).all())
+                row->setData(0, NodeLockRole, int(OwnLock));
             if (!lockedLayer.isEmpty())
                 row->setToolTip(0, row->toolTip(0) + QLatin1Char('\n')
                                    + tr("Locked by layer “%1”").arg(lockedLayer));
             continue;
         }
         row->setData(0, NodeHoldRole, m_view->itemHolds(kind, id));
+        row->setData(0, NodeLockRole, lockMark(kind, id));
         const QString why = holdText(kind, id);
         if (!why.isEmpty())
             row->setToolTip(0, row->toolTip(0) + QLatin1Char('\n') + why);
@@ -1140,7 +1187,7 @@ void MonitorLayersPanel::annotateHolds()
 void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
 {
     QTreeWidgetItem *node = new QTreeWidgetItem(parent);
-    setNodeLabel(node, d.name, lockBadge(d.kind, d.id));
+    setNodeLabel(node, d.name, QString());
     node->setToolTip(0, d.name);
     node->setFirstColumnSpanned(true);   // full-width name (no eye/lock column)
     node->setData(0, NodeTypeRole, int(NodeItem));
@@ -1209,7 +1256,10 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     eye->setChecked(shown);
     eye->setToolTip(shown ? tr("Shown — click to hide") : tr("Hidden — click to show"));
     style(eye, shown, QString::fromUtf8(shown ? kEyeShown : kEyeHidden), "rgb(42,120,60)", "rgb(120,46,46)");
+    // Under the layers' own eye and lock switches, whatever their width.
+    h->addStretch(1);
     h->addWidget(eye);
+    h->addSpacing(23);                    // under the layers' label switch
     QToolButton *lock = new QToolButton(row);
     lock->setObjectName(QStringLiteral("stagePieceLock"));
     lock->setCheckable(true);
@@ -1232,12 +1282,32 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
                 + (locked ? tr("Locked on its own as well. Click to unlock it on its own.")
                           : tr("Its own lock is off. Click to lock it on its own as well.")));
         }
-        // By its layer's lock: that has the one padlock, on the layer's row.
         else if (stage.locked)
-            lock->hide();
+        {
+            // Its layer's: the same padlock as the other rows on that layer.
+            const QColor ink = lockMarkInk(m_tree->palette(), locked ? OwnLock : LayerLock);
+            QIcon icon;
+            for (const qreal dpr : { 1.0, 2.0 })
+            {
+                QPixmap pm(QSize(16, 16) * dpr);
+                pm.setDevicePixelRatio(dpr);
+                pm.fill(Qt::transparent);
+                QPainter p(&pm);
+                drawPadlock(&p, QPointF(0, 0), true, ink);
+                p.end();
+                icon.addPixmap(pm);
+            }
+            lock->setIcon(icon);
+            lock->setProperty("lockHold", QStringLiteral("held"));
+            lock->setToolTip(tr("Locked by layer “%1”").arg(stage.name) + QLatin1Char('\n')
+                + (locked ? tr("Locked on its own as well. Click to unlock it on its own.")
+                          : tr("Its own lock is off. Click to lock it on its own as well.")));
+            lock->setStyleSheet(QStringLiteral(
+                "QToolButton{border:none;border-radius:4px;background:transparent;}"
+                "QToolButton:hover{border:1px solid rgba(128,128,128,0.6);}"));
+        }
     }
     h->addWidget(lock);
-    h->addStretch(1);
     m_tree->padRowWidget(row);
     m_tree->setItemWidget(node, 1, row);
 
@@ -1355,17 +1425,17 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
     QTreeWidgetItem *node = new QTreeWidgetItem(parent);
     if (anchored && anchorKind == QStringLiteral("truss"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on truss"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on truss"));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
     else if (anchored && anchorKind == QStringLiteral("platform"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on riser"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on riser"));
         node->setIcon(0, swatchIcon(anchorColor));      // riser colour swatch
     }
     else if (anchored && anchorKind == QStringLiteral("tower"))
     {
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + tr("  \xc2\xb7 on tower"));
+        setNodeLabel(node, anchorName, tr("  \xc2\xb7 on tower"));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
     else if (anchored && anchorKind == QStringLiteral("pipe"))
@@ -1373,7 +1443,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         // A standing, vertical pipe is a boom; anything else a pipe.
         const Pipe *pp = m_props->pipe(anchorId);
         const bool boom = pp != nullptr && pp->isVertical();
-        setNodeLabel(node, anchorName, lockBadge(anchorKind, anchorId) + (boom ? tr("  \xc2\xb7 on boom") : tr("  \xc2\xb7 on pipe")));
+        setNodeLabel(node, anchorName, (boom ? tr("  \xc2\xb7 on boom") : tr("  \xc2\xb7 on pipe")));
         node->setIcon(0, kindIcon(anchorKind, anchorColor));
     }
     else
@@ -1383,11 +1453,8 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         const MonitorProperties::GroupLocks locks = m_view != nullptr ? m_view->groupLocks(groupId)
                                                                       : m_props->groupLocks(groupId);
         QString badge;
-        // On a locked layer the layer's row has the one padlock.
-        const bool layerLocked = !lockedLayerOver(node).isEmpty();
-        if (locks.all() && !layerLocked)
-            badge = QString::fromUtf8(kLockBadge);
-        else if (locks.some() && !layerLocked)
+        // All of it: a padlock in the lock column (annotateHolds()).
+        if (locks.some() && !locks.all())
             badge = QStringLiteral("  ") + tr("%1 of %2 locked").arg(locks.locked).arg(locks.total);
         if (!g.assembly)
             badge += tr("  \xc2\xb7 stage group");
@@ -1437,7 +1504,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         if (bt == nullptr || bt->isChildBar() == false)
             continue;
         QTreeWidgetItem *bn = new QTreeWidgetItem(node);
-        setNodeLabel(bn, d.name, lockBadge(d.kind, d.id) + tr("  \xc2\xb7 bar"));
+        setNodeLabel(bn, d.name, tr("  \xc2\xb7 bar"));
         bn->setIcon(0, kindIcon(QStringLiteral("truss"), QColor()));
         bn->setToolTip(0, bn->text(0));
         bn->setFirstColumnSpanned(true);
@@ -1485,7 +1552,7 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
             || fixtureHost.key(key, UINT_MAX) == UINT_MAX)
             continue;
         QTreeWidgetItem *tn = new QTreeWidgetItem(node);
-        setNodeLabel(tn, d.name, lockBadge(d.kind, d.id));
+        setNodeLabel(tn, d.name, QString());
         tn->setIcon(0, kindIcon(d.kind, d.color));
         tn->setToolTip(0, tn->text(0));
         tn->setFirstColumnSpanned(true);

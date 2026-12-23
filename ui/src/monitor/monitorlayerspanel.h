@@ -45,7 +45,6 @@
 
 class QTreeWidgetItem;
 class QToolButton;
-class QPalette;
 class QPoint;
 class QEvent;
 class Doc;
@@ -89,6 +88,9 @@ public:
     int scrollRoom() const { return m_scrollRoom; }
     /** A row's buttons, padded clear of the bar. */
     void padRowWidget(QWidget *row) const;
+    /** Where those buttons end, in the viewport: the right edge of the lock
+     *  column, the last of them. */
+    int rowWidgetRight() const;
 
 signals:
     /** Emitted on drop: the dragged rows and the row they were dropped onto
@@ -160,10 +162,6 @@ class MonitorLayersPanel final : public QWidget
     Q_OBJECT
 
 public:
-    /** The text colour of a row on a locked layer: the list's own, weaker
-     *  but still read easily, in a light or a dark look. */
-    static QColor lockedRowInk(const QPalette &palette);
-
     MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent = nullptr);
     ~MonitorLayersPanel() override;
 
@@ -272,14 +270,14 @@ private:
     quint32 handFolderOf(QTreeWidgetItem *row, const QString &kind, quint32 id) const;
     /** "kind:id" of what @p kind / @p id is mounted on, or empty. */
     QString mountParentKey(const QString &kind, quint32 id) const;
-    /** A row's lock badge: 🔒 when the object is locked on its own. Nothing
-     *  while its layer is locked: the layer's row has the padlock then. */
-    QString lockBadge(const QString &kind, quint32 id) const;
+    /** The padlock a row has in the lock column (NodeLockRole): its own
+     *  lock's, bright; its layer's, muted; or none. */
+    int lockMark(const QString &kind, quint32 id) const;
     /** What holds @p kind / @p id still, a line each (own, folder, layer,
      *  plot); empty when nothing does. */
     QString holdText(const QString &kind, quint32 id) const;
     /** After a rebuild: each object row's tooltip says what holds it, and
-     *  NodeHoldRole keeps the flags. Every row on a locked layer is dimmed. */
+     *  NodeHoldRole keeps the flags, NodeLockRole its padlock. */
     void annotateHolds();
     /** The locked layer @p row is on (its name), or empty: not a layer's own
      *  row, and not when the layer is open. */

@@ -1810,11 +1810,12 @@ outline. A row's own lock is the padlock as always.
 2. **Locked by the plot, and on its own:** amber under the hold. Click a
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
-3. **An object locked on its own:** 🔒 after its name.
-4. **On a locked layer:** the layer's row has the only padlock, and
-   everything on that layer is **dimmed**, its groups too. So a padlock
-   always marks the thing to unlock. The apron's lock is drawn held from
-   above while the plot holds it.
+3. **An object locked on its own:** a bright padlock in the lock column,
+   under the layers' own lock buttons.
+4. **On a locked layer:** a muted padlock in the same column on everything
+   the layer holds, groups too. What is locked on its own as well keeps the
+   bright one. The apron's lock button follows the same rule, and is drawn
+   held from above while the plot holds it.
 
 Each object's tooltip lists everything holding it, nearest first:
 **Locked on its own**, **Locked by layer “Rig”**, **Held by the plot

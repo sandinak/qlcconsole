@@ -105,9 +105,10 @@ whether it is the thing's own, its Stage Group's, its layer's or the plot's:
   window only, after asking. Dragging on the plot stays held.
 - **Unlocking a layer or a Stage Group unlocks everything in it**, one undo
   step.
-- **A padlock marks the thing to unlock.** In Plot Layers a locked layer has
-  one, on its own row; what is on it is dimmed, with the layer's name in the
-  tooltip (`MonitorLayersPanel::annotateHolds()`), never a padlock each.
+- **Padlocks are in one column** of Plot Layers, under the layers' lock
+  buttons: bright for a thing's own lock, muted for its layer's, never after
+  the name (`MonitorLayersPanel::annotateHolds()`). Dimming the rows instead
+  was tried and turned down: it didn't read as locked.
 - The patch lock (connections and fixtures) and Operate are other
   protections; Edit Anyway is not a way round them.
 
