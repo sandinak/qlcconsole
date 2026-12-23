@@ -4481,8 +4481,7 @@ void CueRunner::onCueTaken(int command, quint32 chaserId, int fromStep, int step
     if (command == ShowControl::Go || command == ShowControl::Load)
     {
         // The way forward taken: what a Stop or a Back offered is done with.
-        if (m_recovery == RecoverStop || m_recovery == RecoverBack || m_recovery == RecoverStopAll
-            || (m_recovery == RecoverStopDesign && command == ShowControl::Go))
+        if (m_recovery == RecoverStop || m_recovery == RecoverBack || m_recovery == RecoverStopAll)
             clearRecovery();
         return;
     }
