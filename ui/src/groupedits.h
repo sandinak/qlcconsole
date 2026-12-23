@@ -19,12 +19,14 @@
 #define GROUPEDITS_H
 
 #include <functional>
+#include <memory>
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QString>
 #include <QList>
 
 #include "fixturegroup.h"
+#include "groupundo.h"
 
 class QWidget;
 class Doc;
@@ -54,17 +56,19 @@ public:
      *  question when no cue uses it. */
     static bool confirmTakingOut(Doc *doc, quint32 groupId, QWidget *parent);
 
-    /** Around adding lights to a group: said() after, once. */
+    /** Around adding lights to a group: said() after, once. A step of the
+     *  rig's undo too, unless @a step is false (the caller has its own). */
     class Adding
     {
     public:
-        Adding(Doc *doc, quint32 groupId);
+        Adding(Doc *doc, quint32 groupId, bool step = true);
         /** Say which cues got the lights that came in, with Undo. Nothing
          *  when none did, or no cue uses the group. */
         void said() const;
 
     private:
         Doc *m_doc;
+        std::unique_ptr<GroupUndo> m_step;
         quint32 m_group;
         QByteArray m_before;
         QList<quint32> m_had;

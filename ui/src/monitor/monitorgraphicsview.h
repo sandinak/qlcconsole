@@ -962,6 +962,8 @@ public:
     void mountInFountain(quint32 fid, quint32 baseId);
     /** Do @p change to the rig as one undo step. */
     void withRigUndo(const std::function<void()> &change);
+    /** Run @p change; whatever steps it records are undone together. */
+    void asOneUndo(const std::function<void()> &change);
     /** Lock / Unlock Stage Group “name” for the outermost one @p gid is in. */
     void addGroupLockAction(QMenu *menu, quint32 gid);
     /** Lock or unlock the object itself; its layer is left as it is. */
@@ -1230,6 +1232,8 @@ protected:
     void applySnapToAllItems();
 
 public:
+    /** Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z in @p w are this view's undo and redo. */
+    void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
     /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only

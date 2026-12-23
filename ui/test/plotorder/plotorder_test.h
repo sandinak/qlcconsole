@@ -55,6 +55,7 @@ private slots:
     /** The fountain, with a real mouse: a drop on a line goes there and never
      *  into the fixture group beside it. */
     void mouseDragsInAGroup();
+    void oneUndoPerGroupChange();
     /** A light under a deck stays under the grid's; one clear of it doesn't. */
     /** plotThings() has each kind's own height as its item sets it, on the
      *  plan and in Front: ordering puts it back to that. */

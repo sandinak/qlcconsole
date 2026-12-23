@@ -80,8 +80,9 @@ bool GroupEdits::confirmTakingOut(Doc *doc, quint32 groupId, QWidget *parent)
     return box.clickedButton() == take;
 }
 
-GroupEdits::Adding::Adding(Doc *doc, quint32 groupId)
+GroupEdits::Adding::Adding(Doc *doc, quint32 groupId, bool step)
     : m_doc(doc)
+    , m_step(step ? new GroupUndo(doc) : nullptr)
     , m_group(groupId)
 {
     if (FixtureGroup *grp = doc->fixtureGroup(groupId))
@@ -93,6 +94,8 @@ GroupEdits::Adding::Adding(Doc *doc, quint32 groupId)
 
 void GroupEdits::Adding::said() const
 {
+    if (m_step)
+        m_step->done();
     FixtureGroup *grp = m_doc->fixtureGroup(m_group);
     if (grp == nullptr || !s_notice)
         return;

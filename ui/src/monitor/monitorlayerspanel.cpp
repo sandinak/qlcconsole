@@ -550,17 +550,27 @@ void MonitorLayersPanel::slotDropped(const QList<QTreeWidgetItem *> &dragged, QT
     bool sameplace = !beside.isEmpty();
     foreach (QTreeWidgetItem *row, dragged)
         sameplace = sameplace && row->parent() == line.row->parent();
-    m_view->withRigUndo([&]() {
-        bool in = sameplace;
-        if (!sameplace)
-            in = handleTreeDrop(dragged, target);
-        if (!in)
-            return;
-        if (!beside.isEmpty())
-            beginListOrder();
-        placeRows(moved, beside, line.below);
-        m_doc->setModified();
+    /* All of it one undo: in or out of a fixture group, off a mount, filed
+       and placed. No rebuild until it is done, and in a drag not before that
+       ends: the rows are still in use. */
+    const bool dragging = m_suppressReload;
+    m_suppressReload = true;
+    m_view->asOneUndo([&]() {
+        m_view->withRigUndo([&]() {
+            bool in = sameplace;
+            if (!sameplace)
+                in = handleTreeDrop(dragged, target);
+            if (!in)
+                return;
+            if (!beside.isEmpty())
+                beginListOrder();
+            placeRows(moved, beside, line.below);
+            m_doc->setModified();
+        });
     });
+    m_suppressReload = dragging;
+    if (!dragging)
+        QMetaObject::invokeMethod(this, &MonitorLayersPanel::reload, Qt::QueuedConnection);
     m_view->scheduleDrawOrder();
 }
 
@@ -639,6 +649,11 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
 
     // Floor width so the splitter can never render the panel at zero px.
     setMinimumWidth(200);
+
+    /* ⌘Z and ⇧⌘Z here too: the keys stay with this list after a drag in it
+       ("moving a fixture into a group can't be undone with cmd z"). */
+    if (m_view != nullptr)
+        m_view->addUndoKeys(this);
 
     QVBoxLayout *vbox = new QVBoxLayout(this);
     vbox->setContentsMargins(4, 4, 4, 4);
@@ -1992,7 +2007,7 @@ void MonitorLayersPanel::addFolder(quint32 layerId, quint32 parentGroupId)
     if (!m_editable || !m_props->hasLayer(layerId))
         return;
     const quint32 gid = m_props->nextGroupId();
-    m_props->createGroup(gid, tr("New Stage Group"), layerId, parentGroupId);
+    m_view->withRigUndo([&]() { m_props->createGroup(gid, tr("New Stage Group"), layerId, parentGroupId); });
     m_doc->setModified();
     reload();
     editGroupName(gid);
@@ -2494,19 +2509,14 @@ bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                                    .arg(fg != nullptr ? fg->name() : QString()));
                 return false;
             }
-            // Defer: assignFixture reloads the tree, deleting the rows Qt's drag
-            // machinery is still unwinding.
-            QTimer::singleShot(0, this, [this, fgId, fids]() {
-                FixtureGroup *fg = m_doc->fixtureGroup(fgId);
-                if (fg == nullptr || fids.isEmpty())
-                    return;
-                const GroupEdits::Adding adding(m_doc, fgId);
-                foreach (quint32 fid, fids)
-                    fg->assignFixture(fid);
-                m_doc->setModified();
-                reload();
-                adding.said();
-            });
+            FixtureGroup *fg = m_doc->fixtureGroup(fgId);
+            if (fg == nullptr)
+                return false;
+            const GroupEdits::Adding adding(m_doc, fgId);
+            foreach (quint32 fid, fids)
+                fg->assignFixture(fid);
+            m_doc->setModified();
+            adding.said();
             return true;
         }
     }

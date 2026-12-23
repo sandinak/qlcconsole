@@ -47,6 +47,7 @@
 #include "doc.h"
 
 #include "plotorder_test.h"
+#include "contextmenus.h"
 
 void PlotOrder_Test::initTestCase()
 {
@@ -436,6 +437,85 @@ void PlotOrder_Test::mouseDragsInAGroup()
     mouseDrag("SR Fountain", "F1", 0);
     QCOMPARE(m_props->group(gid).parentGroupId, quint32(0));
     QVERIFY(!row("SR Fountain")->isExpanded());
+}
+
+/* "moving a fixture into a group can't be undone with cmd z": every change
+   to either kind of group is one ⌘Z, with the keys in the list or the plot. */
+void PlotOrder_Test::oneUndoPerGroupChange()
+{
+    const quint32 a = m_props->nextGroupId();
+    m_props->createGroup(a, "Side A", 0, 0);
+    const quint32 b = m_props->nextGroupId();
+    m_props->createGroup(b, "Side B", 0, 0);
+    FixtureGroup *leds = new FixtureGroup(m_doc), *tops = new FixtureGroup(m_doc);
+    leds->setName("Leds");
+    tops->setName("Tops");
+    m_doc->addFixtureGroup(leds);
+    m_doc->addFixtureGroup(tops);
+    Fixture *l1 = light("L1", 2, 3, 0), *l2 = light("L2", 3, 3, 0), *l3 = light("L3", 4, 3, 0),
+            *flame = light("Flame", 5, 3, 0), *t1 = light("T1", 7, 3, 0);
+    for (Fixture *f : { l1, l2, l3, flame })
+        m_props->setFixtureGroup(f->id(), a);
+    m_props->setFixtureGroup(t1->id(), b);
+    for (Fixture *f : { l1, l2, l3 })
+        leds->assignFixture(f->id());
+    tops->assignFixture(t1->id());
+    m_panel->show();
+    m_panel->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_panel));
+    settle();
+    m_view->clearUndoHistory();
+
+    auto state = [&]() {
+        settle();
+        QStringList out;
+        for (Fixture *f : { l1, l2, l3, flame, t1 })
+            out << QString("%1 %2 %3 %4").arg(f->name()).arg(m_props->fixtureGroup(f->id()))
+                       .arg(leds->fixtureList().contains(f->id())).arg(tops->fixtureList().contains(f->id()));
+        out << QString::number(m_props->group(a).parentGroupId) << QString::number(m_props->group(b).parentGroupId);
+        for (QTreeWidgetItemIterator it(m_panel->m_tree); *it != nullptr; ++it)
+            out << (*it)->text(0);
+        return out;
+    };
+    auto drop = [&](const QString &what, const QString &where, const std::function<bool()> &done) {
+        const QStringList was = state();
+        QTreeWidgetItem *from = row(what), *on = row(where);
+        QVERIFY(from != nullptr && on != nullptr);
+        m_panel->m_tree->setFocus();
+        emit m_panel->m_tree->dragStarted();
+        emit m_panel->m_tree->itemsDropped({ from }, on);
+        emit m_panel->m_tree->dragFinished();
+        settle();
+        QVERIFY(done());
+        QTest::keySequence(m_panel->m_tree, QKeySequence::Undo);
+        QCOMPARE(state(), was);
+        QVERIFY(!m_view->canUndo());
+    };
+    // Into a fixture group, from one to another, and out of one into a Stage Group.
+    drop("Flame", "Leds", [&]() { return leds->fixtureList().contains(flame->id()); });
+    drop("L1", "Tops", [&]() { return tops->fixtureList().contains(l1->id()); });
+    drop("L1", "Side B", [&]() {
+        return !leds->fixtureList().contains(l1->id()) && m_props->fixtureGroup(l1->id()) == b; });
+    // Out of a Stage Group, between two, a whole fixture group, and one into another.
+    drop("Flame", "Default", [&]() { return m_props->fixtureGroup(flame->id()) == 0; });
+    drop("Flame", "Side B", [&]() { return m_props->fixtureGroup(flame->id()) == b; });
+    drop("Leds", "Side B", [&]() {
+        return m_props->fixtureGroup(l3->id()) == b && leds->fixtureList().size() == 3; });
+    drop("Side B", "Side A", [&]() { return m_props->group(b).parentGroupId == a; });
+
+    // From a menu, with the keys on the plot; and done again.
+    const QStringList was = state();
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, leds, { l1->id(), l2->id() }, nullptr));
+    const QStringList without = state();
+    QCOMPARE(leds->fixtureList(), QList<quint32>({ l3->id() }));
+    m_mon->activateWindow();
+    m_view->undoLastMove();
+    QCOMPARE(state(), was);
+    m_panel->activateWindow();
+    QTest::keySequence(m_panel->m_tree, QKeySequence::Redo);
+    QCOMPARE(state(), without);
+    QTest::keySequence(m_panel->m_tree, QKeySequence::Undo);
+    QCOMPARE(state(), was);
 }
 
 void PlotOrder_Test::aLineBetweenRowsNeverMounts()
