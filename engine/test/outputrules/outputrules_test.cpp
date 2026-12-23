@@ -1894,6 +1894,13 @@ void OutputRules_Test::blackoutByKindOfThing()
     QLCFixtureMode *mode = new QLCFixtureMode(def);
     mode->setName(QStringLiteral("1ch"));
     mode->insertChannel(ch, 0);
+    if (type == QLCFixtureDef::Laser)
+    {
+        // One that counts as a light: a hazard needs its GO (HazardArming_Test).
+        QLCPhysical ph;
+        ph.setLaserClass(QLCPhysical::LaserClass2);
+        mode->setPhysical(ph);
+    }
     def->addMode(mode);
     QVERIFY(m_doc->fixtureDefCache()->addFixtureDef(def));
     Fixture *f = new Fixture(m_doc);
