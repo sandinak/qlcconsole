@@ -1,0 +1,842 @@
+From bc2454d03a79be9fa2c5f9cc7165f9246b6fcedc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 23:11:39 +0000
+Subject: [PATCH] Run: a Remotes row says which boards, controllers, crew
+ phones and pages are there
+
+Each control surface, game controller and crew station, the phone Run page
+and the focus remote as a chip: HERE, STANDING BY, NOT HERE or DROPPED.
+Hidden while the show has none; it never holds GO. The web server now
+publishes the focus remote's count, and both counts go to 0 when it stops.
+Roadmap: Assign Spotter by right-click, for 0.8.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ CHANGELOG.md                                  |   1 +
+ docs/dev/TEST_MAP.md                          |   1 +
+ docs/features/show-tree.md                    |  15 +++
+ engine/src/showwebaccess.cpp                  |   9 ++
+ engine/src/showwebaccess.h                    |   4 +
+ ui/src/CMakeLists.txt                         |   1 +
+ ui/src/cuerunner.cpp                          | 120 +++++++++++++++--
+ ui/src/cuerunner.h                            |   7 +
+ ui/src/inputdevicenotices.cpp                 |  24 +++-
+ ui/src/inputdevicenotices.h                   |  11 +-
+ ui/src/remotestatus.cpp                       | 125 ++++++++++++++++++
+ ui/src/remotestatus.h                         |  87 ++++++++++++
+ .../hazardarmingshow_test.cpp                 |  31 +++++
+ .../inputdevicenotices_test.cpp               |  36 +++++
+ .../inputdevicenotices_test.h                 |   1 +
+ webaccess/src/webaccess.cpp                   |   6 +
+ webaccess/src/webaccessfocus.cpp              |   4 +
+ 17 files changed, 466 insertions(+), 17 deletions(-)
+ create mode 100644 ui/src/remotestatus.cpp
+ create mode 100644 ui/src/remotestatus.h
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3bbf383d3..032fde995 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -73,6 +73,7 @@ from being used again.
+ - **0.7: the order in Plot Layers decides what the plot draws on top** (his ask 2026-12-23: "the ordering of plot layers .. and then the ordering in the layer .. all should count"): seen from above, the top of the list is on top, for the layers and for the groups and things in each, and a click takes what is on top. Drag a row to the line between two others (in a locked layer too), or use the arrows for a layer; one undo step. What hangs on something draws over it, and what nobody ordered goes by kind, lights over trusses over decks. A selected light comes to the front while it is selected. Front, Side and the Rig Overview draw as before. A show from before opens looking the same, with **Draw the Plot in This Order** above the list; that or any drag starts it, with the layers in the order they were left. 0.6 opens the show and drops the order when it saves (`<DrawOrder>`). Dropping a light on the line beside a truss's row no longer hangs it on the truss, and a dragged layer goes where it is dropped instead of trading places. Help: lighting-studio.md "What draws on top". `PlotOrder_Test`.
+ - **0.7: a line between two rows in Plot Layers always means between them** (his "goes into the group even when the line is between the group and tw1" and "I can't move TW1 down", 2026-12-23): beside a closed fixture group too, inside a fountain and in a locked layer. Only a drop on the group's own row adds to it. A folder you drag stays closed, and an open group stays open.
+ - **0.7: cues and layers that fire a hazard say so on their row** (his ask 2026-12-23: "how is that indicated on the cue?"): a red **H** and the spotters it needs (*H Spotter 1 + Spotter 2*), or *H no spotter* when it can never fire; the tooltip names the hazard and the reason. `ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters`.
++- **0.7: every other remote's status on the Run tab** (his ask 2026-12-23: "and any other remote control status as well during the run"): a **Remotes** row under the hazards with a chip for each control surface, game controller and crew station, the phone Run page (with Companion) and the focus remote: **HERE**, **STANDING BY**, **NOT HERE** or **DROPPED** (red for a surface or controller, amber for a phone). Hidden while the show has none; it never holds GO. `InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped`, `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: each spotter's status on the Run tab** (his ask 2026-12-23: "run tab SHOULD show spotter status"): one row in the Hazards box with a chip a spotter (**SAFE**, **ARMED**, **ACTIVE**, **NO PHONE**, and **DROPPED** in red when a phone that was there goes), and a hazard one of two has armed reads *DISARMED — Spotter 1 armed, waiting for Spotter 2*. What the next cue can't fire, and whom it waits for, is said before the GO. A hazard that is out reads **ACTIVE** (was *OUT NOW*). `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: Show Settings ▸ Hazards is two sections, Spotters and Hazards** (his ask 2026-12-23: "a spotters section .. and a hazards section that assigns spotters"): each spotter's row shows their hazards and gives or takes one there, with their phone, **QR**, **Rename** and **Remove** beside it; each hazard's row ticks its spotters. Hazard types fold away until one is set. **Show Settings opens within the screen on every page** (on his Mac it was taller than the screen, its title bar off the top). `DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters`, `::showSettingsOpensWithinTheScreen`.
+ - **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 825e04ce3..e295a43a9 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3216,4 +3216,5 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | One of two spotters armed | Footer DISARMED · waiting for the other, no yellow ring; both armed: ARMED | **HazardArming_Test::armedOnlyOnceEverySpotterHasArmed** (engine/test/hazardarming), **HazardViz_Test::oneArmOfTwoIsNotYellow** (ui/test/hazardviz) | two real phones | partial | high | |
+ | Mnew | A hazard on Show Tree rows | The cue's and the layer's row show H and its spotters, "no spotter" once nobody is on its list; a wash's rows show nothing | **ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters** (ui/test/showtreeview) | none | covered | medium | |
+ | Mnew | Spotter status on Run | A chip a spotter; armed and waiting said by name; a phone that goes says DROPPED | **HazardArmingShow_Test::theRunTabShowsTheStandbyCall** (ui/test/hazardarmingshow) | two real phones | partial | high | |
++| Mnew | Remotes status on Run | Surfaces, controllers, crew stations, Run page and focus remote: here, not here, dropped; one unpatched or another desk's is not listed | **InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped** (ui/test/inputdevicenotices), **HazardArmingShow_Test::theRunTabShowsTheStandbyCall** (ui/test/hazardarmingshow) | unplug a real board and close a crew phone | partial | medium | |
+ | Mnew | Show Settings fits the screen | Every page opens no larger than the screen; the Hazards page shows whole at 1100x700 | **DeskSetup_Test::showSettingsOpensWithinTheScreen**, **::theShowSettingsHazardsTabGivesEachHazardItsSpotters** (ui/test/desksetup) | none | covered | medium | |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index 29687a755..018f838ae 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -3354,6 +3354,21 @@ At a glance:
+ | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
+ | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
+ | Beside the list | The group masters' faders, and what is **Parked** |
++| Under the list | **Hazards**, with each spotter's status ([Hazards](fixture-manager.md#hazards-and-arming)), and **Remotes** |
++
++**Remotes (0.7)** says who else is working the show, a chip each, and
++whether they are there. The row is not there at all while the show has none.
++
++| Chip | Whom |
++|---|---|
++| A control surface or game controller | **HERE**, **NOT HERE** (not plugged in since the show opened) or **DROPPED** in red: it was here and has gone, so its keys and faders do nothing |
++| A [crew station](show-control.md#crew-calls) | **HERE**, **STANDING BY** (they answered the next cue's call), **NOT HERE** (amber when the next cue calls them) or **DROPPED** in amber |
++| **Run page** | The phones, tablets and Companion on the Run page, with how many. **DROPPED** in amber when the last one goes while **Phone GO** is on |
++| **Focus remote** | Only while a phone has that page open |
++
++None of them holds GO: that is only ever your call. An OSC, Art-Net or MIDI Show
++Control sender is not listed: those never say whether
++anyone is there.
+ 
+ **Readable at a glance (0.7).** Above the list two panes say what matters
+ from across the booth: **ON STAGE**, the cue the audience sees now in large
+diff --git a/engine/src/showwebaccess.cpp b/engine/src/showwebaccess.cpp
+index 2a10f5bab..885575b06 100644
+--- a/engine/src/showwebaccess.cpp
++++ b/engine/src/showwebaccess.cpp
+@@ -643,3 +643,12 @@ void ShowWebAccess::setRunClients(int count)
+     m_runClients = count;
+     emit statusChanged();
+ }
++
++void ShowWebAccess::setFocusClients(int count)
++{
++    count = qMax(0, count);
++    if (count == m_focusClients)
++        return;
++    m_focusClients = count;
++    emit statusChanged();
++}
+diff --git a/engine/src/showwebaccess.h b/engine/src/showwebaccess.h
+index 8e2e21680..e50ab9448 100644
+--- a/engine/src/showwebaccess.h
++++ b/engine/src/showwebaccess.h
+@@ -279,6 +279,9 @@ public:
+      *  statusChanged() on a change. */
+     int runClients() const { return m_runClients; }
+     void setRunClients(int count);
++    /** The same for the phone focus remote's page. */
++    int focusClients() const { return m_focusClients; }
++    void setFocusClients(int count);
+ 
+ signals:
+     void settingsChanged();
+@@ -315,6 +318,7 @@ private:
+     QString m_url;
+     QString m_message;
+     int m_runClients = 0;
++    int m_focusClients = 0;
+     bool m_fallbackSaid = false;
+ };
+ 
+diff --git a/ui/src/CMakeLists.txt b/ui/src/CMakeLists.txt
+index 1e8e79a6b..888f8ae67 100644
+--- a/ui/src/CMakeLists.txt
++++ b/ui/src/CMakeLists.txt
+@@ -253,6 +253,7 @@ add_library(${module_name}
+     controlsurfaceboards.cpp controlsurfaceboards.h
+     deskchip.cpp deskchip.h
+     newboarddialog.cpp newboarddialog.h
++    remotestatus.cpp remotestatus.h
+     surfacechips.cpp surfacechips.h
+     footericons.cpp footericons.h
+     footerbar.cpp footerbar.h
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index b92cdba42..86e4ce7d7 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -82,6 +82,7 @@
+ #include "controlsurfaceswindow.h"
+ #include "showsettingsdialog.h"
+ #include "showoperate.h"
++#include "showwebaccess.h"
+ #include "deskrecord.h"
+ #include "fixture.h"
+ #include "outputrulekeeper.h"
+@@ -241,6 +242,7 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
+     buildLayout();
+     // Another show, other spotters: nobody has dropped yet.
+     connect(m_doc, &Doc::cleared, this, [this]() { m_spottersSeen.clear(); refreshHazards(); });
++    connect(m_doc, &Doc::cleared, this, [this]() { m_remotes.forget(); refreshRemotes(); });
+ 
+     m_timer->setInterval(100);
+     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
+@@ -1137,17 +1139,28 @@ void CueRunner::fitStateColumn()
+         m_tree->header()->resizeSection(ColState, width);
+ }
+ 
++/* "Spotter 1 ARMED" on its colour, as rich text; never a space inside, so
++   it wraps whole. */
++static QString statusChip(const QString &name, const QString &word, const QColor &fill, const QColor &on)
++{
++    const QString nbsp = QStringLiteral("&nbsp;");
++    return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
++        .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), nbsp),
++             word.toHtmlEscaped().replace(QLatin1Char(' '), nbsp));
++}
++
++/* Black or white, whichever reads on @p fill. */
++static QColor inkOn(const QColor &fill)
++{
++    return StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill) ? QColor(Qt::white)
++                                                                                            : QColor(Qt::black);
++}
++
+ QString CueRunner::spotterChips(const QSet<quint32> &needed)
+ {
+     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+     if (k == nullptr || k->spotterPeople().isEmpty())
+         return QString();
+-    // Never a space inside a chip: it wraps whole.
+-    auto chip = [](const QString &name, const QString &word, const QColor &fill, const QColor &on) {
+-        return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
+-            .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")),
+-                 word.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")));
+-    };
+     const QColor safe = HazardViz::safeFill(), armed = HazardViz::armedFill(), dark = HazardViz::onSafeOrArmed();
+     const QColor risk = StateColours::fill(StateColours::Risk), onRisk = StateColours::onFill(StateColours::Risk);
+     const QColor warn = StateColours::fill(StateColours::Warn), onWarn = StateColours::onFill(StateColours::Warn);
+@@ -1157,7 +1170,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
+         if (!k->isBurstHazard(id) && k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
+         {
+             const bool on = k->isSpotterArmed(OutputRuleKeeper::kBoardOperator);
+-            out << chip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
++            out << statusChip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
+                         on ? armed : safe, dark);
+             break;
+         }
+@@ -1184,8 +1197,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
+                 else
+                 {
+                     fill = palette().color(QPalette::Mid);
+-                    on = StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill)
+-                             ? QColor(Qt::white) : QColor(Qt::black);
++                    on = inkOn(fill);
+                 }
+                 break;
+             case SpotterStatus::Armed:
+@@ -1197,11 +1209,48 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
+             case SpotterStatus::Safe:
+             case SpotterStatus::StateCount: break;
+         }
+-        out << chip(p.name, word, fill, on);
++        out << statusChip(p.name, word, fill, on);
+     }
+     return out.join(QStringLiteral("&nbsp; "));
+ }
+ 
++void CueRunner::refreshRemotes()
++{
++    if (m_remoteBox == nullptr)
++        return;
++    QStringList out;
++    for (const RemoteStatus::Remote &r : m_remotes.read(m_doc))
++    {
++        QColor fill, on;
++        switch (r.state)
++        {
++            case RemoteStatus::Here:
++            case RemoteStatus::StandingBy:
++                fill = HazardViz::safeFill();
++                on = HazardViz::onSafeOrArmed();
++                break;
++            case RemoteStatus::NotHere:
++                fill = palette().color(QPalette::Mid);
++                on = inkOn(fill);
++                break;
++            case RemoteStatus::Wanted:
++            case RemoteStatus::DroppedPhone:
++                fill = StateColours::fill(StateColours::Warn);
++                on = StateColours::onFill(StateColours::Warn);
++                break;
++            case RemoteStatus::DroppedDevice:
++                fill = StateColours::fill(StateColours::Risk);
++                on = StateColours::onFill(StateColours::Risk);
++                break;
++        }
++        out << statusChip(r.name, RemoteStatus::word(r), fill, on);
++    }
++    const QString text = out.join(QStringLiteral("&nbsp; "));
++    if (m_remoteRow->text() != text)
++        m_remoteRow->setText(text);
++    m_remoteBox->setVisible(!out.isEmpty());
++}
++
+ void CueRunner::refreshHazards()
+ {
+     if (m_hazardBox == nullptr)
+@@ -2118,6 +2167,54 @@ void CueRunner::buildFullLayout()
+         refreshHazards();
+     }
+ 
++    /* Every other remote, beside the spotters (the owner, 2026-12-23: "and
++       any other remote control status as well during the run"). */
++    {
++        m_remoteBox = new QWidget(this);
++        m_remoteBox->setObjectName(QStringLiteral("crRemoteBox"));
++        QHBoxLayout *rh = new QHBoxLayout(m_remoteBox);
++        rh->setContentsMargins(0, 0, 0, 0);
++        QLabel *title = new QLabel(tr("Remotes"), m_remoteBox);
++        QFont tf = title->font();
++        tf.setBold(true);
++        title->setFont(tf);
++        rh->addWidget(title, 0, Qt::AlignTop);
++        m_remoteRow = new QLabel(m_remoteBox);
++        m_remoteRow->setObjectName(QStringLiteral("crRemotes"));
++        m_remoteRow->setTextFormat(Qt::RichText);
++        m_remoteRow->setWordWrap(true);
++        QFont rf = m_remoteRow->font();     // read across the booth, as the spotters'
++        if (rf.pointSizeF() > 0)
++            rf.setPointSizeF(rf.pointSizeF() * 1.2);
++        else if (rf.pixelSize() > 0)
++            rf.setPixelSize(qRound(rf.pixelSize() * 1.2));
++        m_remoteRow->setFont(rf);
++        m_remoteBox->setToolTip(tr("What works this show besides this window: control surfaces and game controllers, "
++                                   "crew stations' phones, the phone Run page (Companion too) and the focus remote. "
++                                   "DROPPED: it was here and has gone. Red: a surface or controller, its keys do "
++                                   "nothing. Amber: a phone. None of them holds GO."));
++        rh->addWidget(m_remoteRow, 1);
++        v->addWidget(m_remoteBox);
++        if (InputOutputMap *iom = m_doc->inputOutputMap())
++        {
++            connect(iom, &InputOutputMap::inputDeviceDisconnected, m_remoteBox, [this]() { refreshRemotes(); });
++            connect(iom, &InputOutputMap::inputDeviceConnected, m_remoteBox, [this]() { refreshRemotes(); });
++            connect(iom, &InputOutputMap::offlinePatchesChanged, m_remoteBox, [this]() { refreshRemotes(); });
++            connect(iom, &InputOutputMap::inputPatchChanged, m_remoteBox, [this]() { refreshRemotes(); });
++            connect(iom, &InputOutputMap::inputSlotChanged, m_remoteBox, [this]() { refreshRemotes(); });
++        }
++        if (CrewCalls *crew = m_doc->crewCalls())
++        {
++            connect(crew, &CrewCalls::stationsChanged, m_remoteBox, [this]() { refreshRemotes(); });
++            connect(crew, &CrewCalls::liveChanged, m_remoteBox, [this]() { refreshRemotes(); });
++        }
++        if (ShowWebAccess *web = m_doc->webAccess())
++            connect(web, &ShowWebAccess::statusChanged, m_remoteBox, [this]() { refreshRemotes(); });
++        if (ShowOperate *op = m_doc->operateSettings())
++            connect(op, &ShowOperate::settingsChanged, m_remoteBox, [this]() { refreshRemotes(); });
++        refreshRemotes();
++    }
++
+     /* Teaching show: what each GO, Back and hit just did, in crew words
+        (GoLog). Not there at all in any other show. */
+     {
+@@ -2644,6 +2741,8 @@ void CueRunner::setRunnerSize(Size size)
+     m_hazardList = nullptr;
+     m_hazardCall = nullptr;
+     m_spotterRow = nullptr;
++    m_remoteBox = nullptr;
++    m_remoteRow = nullptr;
+     m_followBox = nullptr;
+     m_timecode = nullptr;
+     m_mode = nullptr;
+@@ -4324,6 +4423,7 @@ void CueRunner::refresh()
+     refreshLoadButton();
+     updateStates();
+     refreshHazards();       // a cue edited: what the next one fires
++    refreshRemotes();       // and whom it calls
+     refreshResume();
+     refreshGoHeld();
+ }
+diff --git a/ui/src/cuerunner.h b/ui/src/cuerunner.h
+index b3ebe6aa8..3baf1917b 100644
+--- a/ui/src/cuerunner.h
++++ b/ui/src/cuerunner.h
+@@ -26,6 +26,7 @@
+ #include <QWidget>
+ 
+ #include "showcontrol.h"
++#include "remotestatus.h"
+ #include "qlcui_export.h"
+ 
+ class QTreeWidgetItem;
+@@ -452,6 +453,12 @@ private:
+     QLabel *m_spotterRow = nullptr;
+     QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
+     quint32 m_hazardNextCue = 0xFFFFFFFF;
++    /** Every other remote (RemoteStatus): boards, game controllers, crew
++     *  stations, phone pages; its box hidden until the show has one. */
++    QWidget *m_remoteBox = nullptr;
++    QLabel *m_remoteRow = nullptr;
++    RemoteStatus m_remotes;
++    void refreshRemotes();
+     /** The spotters' chips, as rich text; empty with no named spotter.
+      *  @p needed: whom the next cue waits for. */
+     QString spotterChips(const QSet<quint32> &needed);
+diff --git a/ui/src/inputdevicenotices.cpp b/ui/src/inputdevicenotices.cpp
+index b754fc0f8..c8c5ac254 100644
+--- a/ui/src/inputdevicenotices.cpp
++++ b/ui/src/inputdevicenotices.cpp
+@@ -24,6 +24,7 @@
+ #include "controlowners.h"
+ #include "inputoutputmap.h"
+ #include "ioplugincache.h"
++#include "qlcinputprofile.h"
+ #include "qlcioplugin.h"
+ #include "inputpatch.h"
+ #include "showstatus.h"
+@@ -77,10 +78,10 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
+     schedule();
+ }
+ 
+-QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
++QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
+ {
+     QList<Device> list;
+-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
++    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
+     if (iom == nullptr)
+         return list;
+ 
+@@ -105,6 +106,8 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
+             d.plugin = ip->pluginName();
+             d.name = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
+             d.connected = true;
++            d.profile = ip->profileName();
++            d.otherPort = ip->profile() != nullptr && ip->profile()->isOtherPortOf(ip->inputName());
+             d.slotCount = slotNames.count();
+             d.slotPosition = uni->inputSlotLive() + 1;
+             d.slotDevices = slotNames;
+@@ -117,7 +120,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
+                 continue;
+             /* Its plugin not installed here is another matter (the
+                readiness entry for kept patches says so). */
+-            QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(rec.plugin);
++            QLCIOPlugin *plugin = doc->ioPluginCache()->plugin(rec.plugin);
+             if (plugin == nullptr || plugin->linesAreHardware() == false)
+                 continue;
+             Device d;
+@@ -125,6 +128,9 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
+             d.plugin = rec.plugin;
+             d.name = rec.uid;
+             d.connected = false;
++            d.profile = rec.profile;
++            if (const QLCInputProfile *p = iom->profile(rec.profile))
++                d.otherPort = p->isOtherPortOf(rec.uid);
+             d.slotCount = slotNames.count();
+             d.slotDevices = slotNames;
+             d.sameNameHere = plugin->inputs().contains(rec.uid);
+@@ -454,13 +460,19 @@ void InputDeviceNotices::watchSticks(QLCIOPlugin *plugin)
+             this, SLOT(slotSticksCentred(quint32,int)), Qt::UniqueConnection);
+ }
+ 
+-QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
++QString InputDeviceNotices::plainName(const QString &device)
+ {
+-    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
+-    QString name = int(input) < inputs.size() ? inputs.at(int(input)).trimmed() : QString();
++    QString name = device.trimmed();
+     const int paren = name.lastIndexOf(QLatin1String(" ("));
+     if (paren > 0 && name.endsWith(QLatin1Char(')')))
+         name.truncate(paren);
++    return name;
++}
++
++QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
++{
++    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
++    const QString name = plainName(int(input) < inputs.size() ? inputs.at(int(input)) : QString());
+     return name.isEmpty() ? tr("The controller") : name;
+ }
+ 
+diff --git a/ui/src/inputdevicenotices.h b/ui/src/inputdevicenotices.h
+index 34505fd39..d39f3df58 100644
+--- a/ui/src/inputdevicenotices.h
++++ b/ui/src/inputdevicenotices.h
+@@ -74,6 +74,10 @@ public:
+          *  one a replugged spare goes to). */
+         bool sameNameHere = false;
+         bool spareHere = false;
++        QString profile;            ///< its input profile, empty for none
++        /** Another port of a board that has its own universe (X-Touch EXT,
++         *  its DIN jacks): never a device of its own on a list. */
++        bool otherPort = false;
+     };
+     /** What is said for @p d gone: @p disconnected (it was here), else
+      *  not connected (the show opened without it); in a whole sentence. */
+@@ -81,7 +85,12 @@ public:
+ 
+     /** Every input patched to a device (a plugin whose lines are hardware):
+      *  the open ones, and the ones kept offline whose plugin is here. */
+-    QList<Device> devices() const;
++    QList<Device> devices() const { return devicesOf(m_doc); }
++    static QList<Device> devicesOf(const Doc *doc);
++
++    /** @p device without the address in brackets: "DualSense Wireless
++     *  Controller (aa-bb)" is "DualSense Wireless Controller". */
++    static QString plainName(const QString &device);
+ 
+     /** A show was opened or cleared: forget what was said. The next notice
+      *  names what is missing, not what is there. */
+diff --git a/ui/src/remotestatus.cpp b/ui/src/remotestatus.cpp
+new file mode 100644
+index 000000000..7b5da853f
+--- /dev/null
++++ b/ui/src/remotestatus.cpp
+@@ -0,0 +1,125 @@
++/*
++  Q Light Controller Plus
++  remotestatus.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QSet>
++
++#include "inputdevicenotices.h"
++#include "showtreecontroller.h"
++#include "surfacelayout.h"
++#include "showwebaccess.h"
++#include "remotestatus.h"
++#include "showoperate.h"
++#include "crewcalls.h"
++#include "doc.h"
++
++QList<RemoteStatus::Remote> RemoteStatus::read(const Doc *doc)
++{
++    QList<Remote> out;
++    if (doc == nullptr)
++        return out;
++
++    // Boards and game controllers: one line a device, whatever universes it is on.
++    QSet<QString> patched;
++    for (const InputDeviceNotices::Device &d : InputDeviceNotices::devicesOf(doc))
++    {
++        const QString key = QStringLiteral("dev\n%1\n%2").arg(d.plugin, d.name);
++        if (patched.contains(key) || d.otherPort)
++            continue;
++        const SurfaceLayout layout = SurfaceLayout::forProfile(d.profile);
++        Remote r;
++        r.name = layout.isValid() ? layout.shortName() : InputDeviceNotices::plainName(d.name);
++        if (d.connected)
++            m_seen.insert(key, r.name);
++        else if (m_seen.contains(key))
++            r.state = DroppedDevice;
++        else
++            r.state = NotHere;
++        patched.insert(key);
++        out << r;
++    }
++    // Taken out of the show: it did not drop.
++    for (auto it = m_seen.begin(); it != m_seen.end();)
++        it = it.key().startsWith(QLatin1String("dev\n")) && !patched.contains(it.key()) ? m_seen.erase(it) : ++it;
++
++    if (const CrewCalls *crew = doc->crewCalls())
++    {
++        const quint32 next = crew->nextCue();
++        const ShowTree::Cue *cue = doc->showTree() != nullptr ? doc->showTree()->cue(next) : nullptr;
++        for (const CrewStation &s : crew->stations())
++        {
++            const QString key = QStringLiteral("crew%1").arg(s.id);
++            bool called = false;
++            if (cue != nullptr)
++                for (const ShowTree::CrewCall &c : cue->calls)
++                    called = called || c.station == s.id;
++            Remote r;
++            r.name = s.name;
++            if (crew->hasPhone(s.id))
++            {
++                m_seen.insert(key, s.name);
++                r.state = called && crew->acknowledged(s.id, next) ? StandingBy : Here;
++            }
++            else
++                r.state = m_seen.contains(key) ? DroppedPhone : called ? Wanted : NotHere;
++            out << r;
++        }
++    }
++
++    if (const ShowWebAccess *web = doc->webAccess())
++    {
++        const QString key = QStringLiteral("run");
++        Remote run;
++        run.name = tr("Run page");
++        run.count = web->runClients();
++        if (run.count > 0)
++        {
++            m_seen.insert(key, run.name);
++            out << run;
++        }
++        else if (m_seen.contains(key) && doc->operateSettings() != nullptr && doc->operateSettings()->remoteGo())
++        {
++            // It could GO: whoever holds it may still think so.
++            run.state = DroppedPhone;
++            out << run;
++        }
++        // A tool for focusing, not for the run: said only while it is there.
++        if (web->focusClients() > 0)
++        {
++            Remote focus;
++            focus.name = tr("Focus remote");
++            focus.count = web->focusClients();
++            out << focus;
++        }
++    }
++    return out;
++}
++
++QString RemoteStatus::word(const Remote &r)
++{
++    switch (r.state)
++    {
++        case Here: return r.count > 1 ? tr("%1 HERE").arg(r.count) : tr("HERE");
++        case StandingBy: return tr("STANDING BY");
++        case NotHere:
++        case Wanted: return tr("NOT HERE");
++        case DroppedPhone:
++        case DroppedDevice: return tr("DROPPED");
++    }
++    return QString();
++}
+diff --git a/ui/src/remotestatus.h b/ui/src/remotestatus.h
+new file mode 100644
+index 000000000..c42e62251
+--- /dev/null
++++ b/ui/src/remotestatus.h
+@@ -0,0 +1,87 @@
++/*
++  Q Light Controller Plus
++  remotestatus.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef REMOTESTATUS_H
++#define REMOTESTATUS_H
++
++#include <QCoreApplication>
++#include <QString>
++#include <QHash>
++#include <QList>
++
++#include "qlcui_export.h"
++
++class Doc;
++
++/** @addtogroup ui UI
++ * @{
++ */
++
++/**
++ * Everything but a hazard spotter's phone that works the show from outside
++ * this window, and whether it is there now, for the Run tab's Remotes row
++ * (the owner, 2026-12-23: "any other remote control status as well during
++ * the run"): the control surfaces and game controllers this show is patched
++ * to (InputDeviceNotices), the crew stations' phones (CrewCalls), the phone
++ * Run page with Companion, and the phone focus remote (ShowWebAccess).
++ *
++ * A protocol's input (OSC, Art-Net, MSC, timecode) never says whether
++ * anyone is there, so it is not listed.
++ */
++class QLC_UI_EXPORT RemoteStatus
++{
++    Q_DECLARE_TR_FUNCTIONS(RemoteStatus)
++
++public:
++    enum State
++    {
++        Here,           ///< connected
++        StandingBy,     ///< a crew station that stood by for the next cue
++        NotHere,        ///< not connected since the show opened
++        Wanted,         ///< not connected, and the next cue calls it
++        DroppedPhone,   ///< a phone that was here and has gone: it holds nothing
++        DroppedDevice   ///< a board or controller that was here and has gone
++    };
++
++    struct Remote
++    {
++        QString name;
++        State state = Here;
++        /** How many are connected (the web pages; else 1) */
++        int count = 1;
++    };
++
++    /** Each remote as it is now. Remembers which have been here, so one that
++     *  goes says so until it is back, or taken out of the show. */
++    QList<Remote> read(const Doc *doc);
++
++    /** Another show: nobody has been here yet. */
++    void forget() { m_seen.clear(); }
++
++    /** "HERE", "DROPPED"... */
++    static QString word(const Remote &r);
++
++private:
++    /** What has been here ("dev\nMIDI\nX-Touch INT", "crew3", "run"): its name */
++    QHash<QString, QString> m_seen;
++};
++
++/** @} */
++
++#endif
+diff --git a/ui/test/hazardarmingshow/hazardarmingshow_test.cpp b/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
+index 682d498a7..dd832095f 100644
+--- a/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
++++ b/ui/test/hazardarmingshow/hazardarmingshow_test.cpp
+@@ -43,6 +43,9 @@
+ #include "fixturerest.h"
+ #include "deskrecord.h"
+ #include "outputrulekeeper.h"
++#include "showwebaccess.h"
++#include "showoperate.h"
++#include "crewcalls.h"
+ #include "showcontrol.h"
+ #include "cuerunner.h"
+ #include "chaser.h"
+@@ -605,6 +608,34 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
+     QVERIFY2(spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
+     shots(QStringLiteral("run-spotter-dropped"));
+     QVERIFY(k->setSpotterArmed(one, false));
++
++    /* The other remotes' row: nothing with none; a crew station, the Run
++       page and the focus remote as they come and go. */
++    QWidget *box = m_app->findChild<QWidget *>(QStringLiteral("crRemoteBox"));
++    QLabel *remotes = m_app->findChild<QLabel *>(QStringLiteral("crRemotes"));
++    QVERIFY(box != nullptr && remotes != nullptr);
++    QVERIFY2(!box->isVisible(), qPrintable(remotes->text()));
++    auto says = [remotes](const char *text) { return remotes->text().contains(QLatin1String(text)); };
++    const quint32 fly = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
++    QVERIFY(box->isVisible());
++    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>NOT&nbsp;HERE"), qPrintable(remotes->text()));
++    doc->crewCalls()->setPhones({ fly });
++    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>HERE"), qPrintable(remotes->text()));
++    doc->webAccess()->setRunClients(2);
++    doc->webAccess()->setFocusClients(1);
++    QVERIFY2(says("Run&nbsp;page&nbsp;<b>2&nbsp;HERE") && says("Focus&nbsp;remote&nbsp;<b>HERE"), qPrintable(remotes->text()));
++    doc->crewCalls()->setPhones({});
++    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
++    shots(QStringLiteral("run-remotes"));
++    // The last Run page gone: said while a phone may GO, else it just leaves.
++    doc->webAccess()->setFocusClients(0);
++    doc->webAccess()->setRunClients(0);
++    QVERIFY2(!says("Focus") && !says("Run&nbsp;page"), qPrintable(remotes->text()));
++    doc->operateSettings()->setRemoteGo(true);
++    QVERIFY2(says("Run&nbsp;page&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
++    doc->operateSettings()->setRemoteGo(false);
++    QVERIFY(doc->crewCalls()->removeStation(fly));
++    QVERIFY(!box->isVisible());
+     doc->masterTimer()->stopAllFunctions();
+     doc->setMode(Doc::Design);
+     settle(100);
+diff --git a/ui/test/inputdevicenotices/inputdevicenotices_test.cpp b/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
+index 89aad0913..19253eb64 100644
+--- a/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
++++ b/ui/test/inputdevicenotices/inputdevicenotices_test.cpp
+@@ -27,6 +27,7 @@
+ 
+ #include "inputdevicenotices_test.h"
+ #include "inputdevicenotices.h"
++#include "remotestatus.h"
+ #include "inputoutputpatcheditor.h"
+ #include "showtreecontroller.h"
+ #include "virtualconsole.h"
+@@ -327,6 +328,41 @@ void InputDeviceNotices_Test::absentWhenTheShowOpensIsSaid()
+     QCOMPARE(said.at(0).at(1).toBool(), true);
+ }
+ 
++void InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped()
++{
++    /* The Run tab's Remotes row: a controller here, gone (DROPPED), back,
++       and one that was never here (not dropped); one unpatched leaves
++       the row. */
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
++    RemoteStatus remotes;
++    QList<RemoteStatus::Remote> now = remotes.read(m_doc);
++    QCOMPARE(now.count(), 1);
++    QCOMPARE(now.first().name, QStringLiteral("DualSense Wireless Controller"));
++    QCOMPARE(now.first().state, RemoteStatus::Here);
++    // The same pad on another universe too: one remote.
++    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 1));
++    QCOMPARE(remotes.read(m_doc).count(), 1);
++    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
++
++    rescanned(m_stub, QStringList() << "Keyboard");
++    now = remotes.read(m_doc);
++    QCOMPARE(now.count(), 1);
++    QCOMPARE(now.first().state, RemoteStatus::DroppedDevice);
++    QCOMPARE(RemoteStatus::word(now.first()), QStringLiteral("DROPPED"));
++    // A show opened without it: not here, but it did not drop.
++    RemoteStatus opened;
++    QCOMPARE(opened.read(m_doc).first().state, RemoteStatus::NotHere);
++
++    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
++    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
++    QCOMPARE(remotes.read(m_doc).first().state, RemoteStatus::Here);
++    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
++    iom->forgetOfflinePatches(1);
++    QVERIFY(remotes.read(m_doc).isEmpty());
++}
++
+ void InputDeviceNotices_Test::onlyDeviceInputsCount()
+ {
+     // A protocol's input (Art-Net, OSC) is not a device that comes and goes.
+diff --git a/ui/test/inputdevicenotices/inputdevicenotices_test.h b/ui/test/inputdevicenotices/inputdevicenotices_test.h
+index 60393bfda..e81a9db5a 100644
+--- a/ui/test/inputdevicenotices/inputdevicenotices_test.h
++++ b/ui/test/inputdevicenotices/inputdevicenotices_test.h
+@@ -43,6 +43,7 @@ private slots:
+     void aReconnectIsSaidAndClearsTheFooter();
+     void aFlapIsNotSaid();
+     void absentWhenTheShowOpensIsSaid();
++    void theRunTabsRemotesSayWhatDropped();
+     void onlyDeviceInputsCount();
+     void theDefaultSettleIsTwoAndAHalfSeconds();
+     void aControllerSlotSaysWhichIsInUse();
+diff --git a/webaccess/src/webaccess.cpp b/webaccess/src/webaccess.cpp
+index 091ad50e3..652336568 100644
+--- a/webaccess/src/webaccess.cpp
++++ b/webaccess/src/webaccess.cpp
+@@ -90,6 +90,12 @@ WebAccess::~WebAccess()
+     // The page list goes before the spotter page's teardown: it asks nothing of it.
+     if (m_spotter != nullptr)
+         m_spotter->setPhoneIds(nullptr);
++    // The server is off: no page is there (the Run tab's Remotes).
++    if (m_doc->webAccess() != nullptr)
++    {
++        m_doc->webAccess()->setRunClients(0);
++        m_doc->webAccess()->setFocusClients(0);
++    }
+ }
+ 
+ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
+diff --git a/webaccess/src/webaccessfocus.cpp b/webaccess/src/webaccessfocus.cpp
+index 2b7db7788..d095b881e 100644
+--- a/webaccess/src/webaccessfocus.cpp
++++ b/webaccess/src/webaccessfocus.cpp
+@@ -27,6 +27,7 @@
+ #include "teachingsettings.h"
+ #include "focussession.h"
+ #include "showoperate.h"
++#include "showwebaccess.h"
+ #include "gamepadrole.h"
+ #include "fixture.h"
+ #include "inputoutputmap.h"
+@@ -72,6 +73,9 @@ FocusSession *WebAccessFocus::session() const
+ void WebAccessFocus::setClients(int count)
+ {
+     m_clients = count;
++    // The Run tab says it is there.
++    if (m_doc->webAccess() != nullptr)
++        m_doc->webAccess()->setFocusClients(count);
+     if (m_clients > 0 && !m_poll.isActive())
+     {
+         m_last.clear();
+-- 
+2.43.0
+
