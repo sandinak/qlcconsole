@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <pwd.h>
 #include <unistd.h>
+#include <QAction>
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
@@ -2349,7 +2350,13 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         m_summary << QStringLiteral("bs   DIAG before File > Open: %1 palettes; 4/5/11 and Refined: %2")
             .arg(doc->palettes().size()).arg(before.isEmpty() ? QStringLiteral("none") : before.join(QStringLiteral("; ")));
     }
-    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    // As a person opens it: File > Open Recent (the save question, clearDocument(), the load).
+    {
+        m_app->doc()->resetModified();
+        QAction recent(show);
+        m_app->slotRecentFileClicked(&recent);
+    }
+    QCOMPARE(QDir::cleanPath(m_app->fileName()), QDir::cleanPath(show));
     {
         QStringList after;
         for (const QLCPalette *p : doc->palettes())
@@ -2783,7 +2790,13 @@ void XBWalk_Test::diag3Run(const QString &file, const QString &T)
     QTemporaryDir bench;
     const QString show = bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
     QVERIFY(QFile::copy(copy, show));
-    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    // As a person opens it: File > Open Recent (the save question, clearDocument(), the load).
+    {
+        m_app->doc()->resetModified();
+        QAction recent(show);
+        m_app->slotRecentFileClicked(&recent);
+    }
+    QCOMPARE(QDir::cleanPath(m_app->fileName()), QDir::cleanPath(show));
     settle(2500);
     InputOutputMap *iom = doc->inputOutputMap();
     m_u = 0xFFFFFFFF;
