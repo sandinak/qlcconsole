@@ -198,7 +198,7 @@ void ShowTreeSectionsUi_Test::theSectionPageNamesAndBlocks()
     block->setChecked(true);
     QCOMPARE(st->cue(ids[4])->mode, CueMode::Block);
 
-    // + Cue (and New here, ⇧⌘N) with the section selected: at its end,
+    // + Cue (and New here, ⌘N) with the section selected: at its end,
     // numbered in it.
     view.tree()->setCurrentItem(sectionRows(view.tree()).at(0));
     QCOMPARE(view.newHereLabel(), QString("New Cue After 0.0.1"));

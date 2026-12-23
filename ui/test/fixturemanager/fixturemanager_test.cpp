@@ -20,6 +20,8 @@
 #include <QDir>
 #include <QTreeWidgetItemIterator>
 #include <QScrollBar>
+#include <QHeaderView>
+#include <QSettings>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QMenu>
@@ -124,6 +126,91 @@ void FixtureManager_Test::init()
 void FixtureManager_Test::cleanup()
 {
     delete m_doc;
+}
+
+/* "everytime I start the fixture groups are unsorted" (2026-12-23): the tab
+   opens sorted by address, groups have none, so they came in the order they
+   were made. */
+void FixtureManager_Test::groupsAreByNameUnderTheAddressSort()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    const QList<QPair<QString, QString> > made = {
+        { "Wash", "" }, { "Apron", "" }, { "Movers", "" }, { "Zip", "Floor" }, { "Bars", "Floor" } };
+    for (const auto &m : made)
+    {
+        FixtureGroup *grp = new FixtureGroup(m_doc);
+        grp->setName(m.first);
+        grp->setPath(m.second);
+        QVERIFY(m_doc->addFixtureGroup(grp));
+    }
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.m_fixtures_tree->updateTree();
+    QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);    // by address
+    const QList<QTreeWidgetItem *> roots =
+        mgr.m_fixtures_tree->findItems(QStringLiteral("Fixture Groups"), Qt::MatchExactly);
+    QCOMPARE(roots.size(), 1);
+    auto names = [](const QTreeWidgetItem *parent) {
+        QStringList out;
+        for (int i = 0; i < parent->childCount(); i++)
+            out << parent->child(i)->text(0);
+        return out;
+    };
+    QCOMPARE(names(roots.first()), QStringList({ "Apron", "Floor", "Movers", "Wash" }));
+    QCOMPARE(names(roots.first()->child(1)), QStringList({ "Bars", "Zip" }));
+
+    // The toolbar's Add Fixture to Group… list reads the same way.
+    QStringList menu;
+    foreach (QAction *a, mgr.m_groupMenu->actions())
+        if (a->data().isValid() && !a->isSeparator() && a->data().toULongLong() != 0)
+            menu << a->text();
+    QCOMPARE(menu, QStringList({ "Apron", "Bars", "Movers", "Wash", "Zip" }));
+}
+
+void FixtureManager_Test::aClickedSortIsKeptForTheNextStart()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    auto click = [](FixtureManager &mgr, int column) {
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QTest::mouseClick(h->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          QPoint(h->sectionViewportPosition(column) + h->sectionSize(column) / 2,
+                                 h->height() / 2));
+    };
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        // A sort the program does is not the person's choice.
+        mgr.m_fixtures_tree->sortByColumn(1, Qt::DescendingOrder);
+        QVERIFY(!QSettings().contains(QStringLiteral("listsort/fixtures/column")));
+        click(mgr, 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+    }
+    Qt::SortOrder left;
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QCOMPARE(h->sortIndicatorSection(), 0);
+        const Qt::SortOrder was = h->sortIndicatorOrder();
+        click(mgr, 0);                                        // the other way round
+        left = h->sortIndicatorOrder();
+        QVERIFY(left != was);
+    }
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorOrder(), left);
+    }
+    // A column the list does not have: the list's own sort.
+    QSettings().setValue(QStringLiteral("listsort/fixtures/column"), 99);
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);
+    }
+    QSettings().remove(QStringLiteral("listsort"));
+    QVERIFY(!m_doc->isModified());                            // never the show's
 }
 
 void FixtureManager_Test::aRefusedCircuitDropSaysWhy()
@@ -2044,57 +2131,25 @@ void FixtureManager_Test::usedColumnShots()
     }
 }
 
-void FixtureManager_Test::newHereMakesAGroupInTheFolder()
+/* ⌘N in Fixtures is a fixture, whatever row is selected; not in Operate. */
+void FixtureManager_Test::newHereIsAddFixture()
 {
     const QList<quint32> fids = addDimmers(m_doc, 3, 1, "Dim");
     FixtureGroup *front = addGroup(m_doc, "Front", "Movers", fids.mid(0, 2));
-
     FixtureManager mgr(nullptr, m_doc);
-    mgr.resize(1000, 700);
-    mgr.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
-    mgr.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&mgr));
-    QShortcut *sc = mgr.findChild<QShortcut *>("fmNewHere");
-    QVERIFY(sc != nullptr);
-    QCOMPARE(sc->key(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
-
-    // A group selected: a new one beside it, in its folder.
-    QTreeWidgetItem *row = groupRow(mgr, front->id());
-    QVERIFY(row != nullptr);
-    mgr.m_fixtures_tree->setCurrentItem(row);
-    QCOMPARE(mgr.newHereLabel(), QString("New Group in Movers"));
-    const quint32 gid = mgr.newHere();
-    FixtureGroup *made = m_doc->fixtureGroup(gid);
-    QVERIFY(made != nullptr);
-    QCOMPARE(made->name(), QString("New Group"));
-    QCOMPARE(made->path(), QString("Movers"));
-    QCOMPARE(made->size(), QSize(4, 4));
-    QCOMPARE(selectedGroups(mgr), QSet<quint32>({ gid }));
-    QVERIFY(mgr.m_groupEditor != nullptr);
-    QLineEdit *name = mgr.m_groupEditor->findChild<QLineEdit *>("m_nameEdit");
-    QVERIFY(name != nullptr);
-    QTRY_VERIFY(name->hasFocus());
-    QCOMPARE(name->selectedText(), QString("New Group"));
-
-    // Again, from the new one: the next free name.
-    QCOMPARE(m_doc->fixtureGroup(mgr.newHere())->name(), QString("New Group 2"));
-
-    // A fixture in a group: that group's folder. A loose one: nothing.
-    QTreeWidgetItem *inGroup = groupRow(mgr, front->id())->child(0);
-    QVERIFY(inGroup != nullptr);
-    mgr.m_fixtures_tree->setCurrentItem(inGroup);
-    QCOMPARE(mgr.newHereLabel(), QString("New Group in Movers"));
-    QTreeWidgetItem *loose = nullptr;
-    for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it != nullptr; ++it)
-        if ((*it)->data(KColumnName, PROP_ID).isValid()
-            && (*it)->data(KColumnName, PROP_ID).toString().toUInt() == fids.at(2)
-            && ((*it)->parent() == nullptr || !(*it)->parent()->data(KColumnName, PROP_GROUP).isValid()))
-            loose = *it;
-    QVERIFY(loose != nullptr);
-    mgr.m_fixtures_tree->setCurrentItem(loose);
+    // Shown beside Add Fixture…; the key itself is the app's.
+    QCOMPARE(mgr.m_addAction->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_N));
+    QCOMPARE(mgr.m_addAction->shortcutContext(), Qt::WidgetShortcut);
+    QCOMPARE(mgr.newHereLabel(), QString::fromUtf8("New Fixture\u2026"));
+    mgr.m_fixtures_tree->setCurrentItem(groupRow(mgr, front->id()));
+    QCOMPARE(mgr.newHereLabel(), QString::fromUtf8("New Fixture\u2026"));
+    // It is Add Fixture… itself (without its dialog here).
+    mgr.m_addAction->disconnect(&mgr);
+    QSignalSpy add(mgr.m_addAction, &QAction::triggered);
+    mgr.newHere();
+    QCOMPARE(add.count(), 1);
+    mgr.m_addAction->setEnabled(false);
     QCOMPARE(mgr.newHereLabel(), QString());
-    QCOMPARE(mgr.newHere(), FixtureGroup::invalidId());
 }
 
 /* Duplicate, a new group and a group renamed in its editor: each one step
@@ -2169,12 +2224,19 @@ void FixtureManager_Test::duplicateNewGroupAndRenameAreUndoSteps()
     QCOMPARE(m_doc->fixtures().count(), fixturesBefore);
     QCOMPARE(m_doc->fixtureGroups().count(), groupsBefore);
 
-    // A new group (⇧⌘N): one step, done again by redo.
-    QTreeWidgetItem *row = groupRow(mgr, front->id());
+    // A new group, as New Group… makes it: one step, done again by redo.
+    FixtureGroup *fresh = new FixtureGroup(m_doc);
+    fresh->setName("New Group");
+    fresh->setSize(QSize(4, 4));
+    fresh->setPath("Movers");
+    QVERIFY(m_doc->addFixtureGroup(fresh));
+    const quint32 gid = fresh->id();
+    FixtureManager::recordMade(m_doc, QList<quint32>(), { gid });
+    mgr.updateView();
+    QTreeWidgetItem *row = groupRow(mgr, gid);
     QVERIFY(row != nullptr);
+    mgr.m_fixtures_tree->clearSelection();
     mgr.m_fixtures_tree->setCurrentItem(row);
-    const quint32 gid = mgr.newHere();
-    QVERIFY(m_doc->fixtureGroup(gid) != nullptr);
     // Its name typed in the editor and the field left: a step of its own.
     QVERIFY(mgr.m_groupEditor != nullptr);
     QLineEdit *name = mgr.m_groupEditor->findChild<QLineEdit *>("m_nameEdit");

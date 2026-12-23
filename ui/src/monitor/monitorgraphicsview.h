@@ -22,6 +22,8 @@
 
 #include <climits>
 #include <QElapsedTimer>
+#include "monitorproperties.h"
+#include "plotstack.h"
 #include "../qlcui_export.h"
 #include <QGraphicsView>
 #include <QTimer>
@@ -39,6 +41,7 @@
 #include "function.h"
 #include "structureduplicate.h"
 #include "stagetarget.h"
+#include "truss.h"
 #include "shapehandles.h"
 
 class ContextMenu;
@@ -683,6 +686,18 @@ public:
      *  or global-lock toggle, and at the end of each item-rebuild path. */
     void refreshItemLayerState();
 
+    /** Everything on the plot and in Plot Layers, "kind:id" ("group:3" for a
+     *  group), as the list orders it: top first (PlotStack). */
+    QStringList plotOrder() const;
+    /** Draw what the list has on top on top, and so take its clicks -- in the
+     *  Top view of a show whose list order draws. scheduleDrawOrder() does it
+     *  once, soon, after whatever is changing the plot now. */
+    void applyDrawOrder();
+    void scheduleDrawOrder();
+    /** Have an older show, drawn by kind until now, draw by its list,
+     *  its layers in the order they were left. */
+    void orderPlotByList();
+
     /** Assign every currently-selected map item (fixture / truss / platform /
      *  target / power source) to the given organizational layer, then refresh.
      *  Returns the number of items reassigned. */
@@ -1173,6 +1188,12 @@ protected:
     void applySnapToAllItems();
 
 public:
+    /** Do @p change to the rig as one undo step. */
+    void withRigUndo(const std::function<void()> &change);
+    /** Run @p change; whatever steps it records are undone together. */
+    void asOneUndo(const std::function<void()> &change);
+    /** Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z in @p w are this view's undo and redo. */
+    void addUndoKeys(QWidget *w);
     /** Undo the last fixture move (Cmd/Ctrl+Z). */
     void undoLastMove();
     /** Redo the last step undone, when it can be (Cmd/Ctrl+Shift+Z): only
@@ -1586,6 +1607,18 @@ private:
     QHash<int, class StagePieceItem *> m_stagePieceItems;
     /** The apron's own deck, drawn as a deck but picked as the apron piece. */
     PlatformItem *m_apronDeckItem = nullptr;
+
+    /** A thing Plot Layers lists, with what draws it here (last) and what is
+     *  picked over that, and its kind's own z. */
+    struct PlotThing : PlotStack::Thing
+    {
+        double z = 0.0;
+        QList<QGraphicsItem *> items;
+    };
+    QList<PlotThing> plotThings() const;
+    bool m_drawOrderQueued = false;
+    bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
+    int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
@@ -1707,6 +1740,9 @@ private:
      *  sweep — otherwise every plain click would re-persist (and dirty) the
      *  current selection's positions for no reason. */
     QPoint m_pressViewPos;
+    /** The press has gone the drag distance with an item under it: only then
+     *  does anything move (see mouseMoveEvent()). */
+    bool m_dragBegun = false;
     quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone (or house area) being dragged
     bool m_zoneDragHouse = false;       //!< m_zoneDragId is a house area
     QList<class ZoneItem*> m_houseItems;
@@ -1726,6 +1762,18 @@ private:
     /** Whether a drag on @p item may move it: its own movable rule. */
     static bool itemDraggable(const QGraphicsItem *item);
 
+    /** Where a fixture is, whatever holds it: its position in the top view, the
+     *  one stored (height too), its mount and its Layers group. */
+    struct FixturePlace {
+        QPointF real;
+        QVector3D stored;
+        FixtureRigProps mount;
+        quint32 group = 0;
+    };
+    /** Where @p fid is now. */
+    FixturePlace fixturePlace(quint32 fid, const MonitorFixtureItem *item) const;
+    /** Put it back there. */
+    void restoreFixturePlace(quint32 fid, const FixturePlace &was);
     /** Tagged undo entry — covers fixture moves, truss moves and stage-feature
      *  pastes so that Ctrl+Z replays operations in the order they were
      *  performed. */
@@ -1753,7 +1801,7 @@ private:
         int batch = 0;
         QList<QPair<QString, quint32> > itemKeys;     ///< type == ItemMove
         QList<QPointF>                  itemOrigins;  ///< type == ItemMove, parallel
-        QHash<quint32, QPointF>   fixturePositions; ///< type == FixtureMove
+        QHash<quint32, FixturePlace> fixturePlaces; ///< type == FixtureMove
         QHash<quint32, QVector3D> trussOrigins;     ///< type == TrussMove
         QHash<quint32, QPointF>   platformOrigins;  ///< type == PlatformMove (metres)
         QHash<quint32, QPointF>   targetPositions;  ///< type == TargetMove (metres)
@@ -1800,7 +1848,7 @@ private:
 
     /** Positions snapshot taken at move-start, committed to m_moveUndo on
      *  drop if anything actually moved. */
-    QHash<quint32, QPointF> m_pendingMoveUndo;
+    QHash<quint32, FixturePlace> m_pendingMoveUndo;
 
     /** Guards extendSelectionToGroups() against the re-entrant selectionChanged
      *  it triggers while adding group-mates to the selection. */

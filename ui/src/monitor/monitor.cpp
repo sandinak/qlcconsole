@@ -347,12 +347,6 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
 
     m_props = m_doc->monitorProperties();
 
-    /* ⇧⌘N: a new target at the pointer (Edit ▸ New names it). */
-    QShortcut *newHereSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newHereSc->setObjectName(QStringLiteral("studioNewHere"));
-    newHereSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newHereSc, &QShortcut::activated, this, [this]() { newHere(); });
-
     /* Master layout for toolbar and scroll area */
     new QVBoxLayout(this);
 
@@ -6967,7 +6961,7 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     }
     // Pick a fixture group.
     QStringList names; QList<quint32> ids;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g) { names << g->name(); ids << g->id(); }
     if (names.isEmpty())
     {

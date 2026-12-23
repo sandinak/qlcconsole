@@ -65,7 +65,9 @@
 #include "channelsselection.h"
 #include "addchannelsgroup.h"
 #include <functional>
+#include "sortmemory.h"
 #include "fixturemanager.h"
+#include "groupundo.h"
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
@@ -194,11 +196,6 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
         if (Monitor *mon = Monitor::instance())
             mon->redo();
     });
-    /* ⇧⌘N: a new group beside the group (or in the folder) selected. */
-    QShortcut *newHereSc = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
-    newHereSc->setObjectName(QStringLiteral("fmNewHere"));
-    newHereSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(newHereSc, &QShortcut::activated, this, [this]() { newHere(); });
 
     new QVBoxLayout(this);
     layout()->setContentsMargins(0, 0, 0, 0);
@@ -686,7 +683,8 @@ void FixtureManager::initDataView()
     m_fixtures_tree->setIconSize(QSize(32, 32));
     m_fixtures_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_fixtures_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_fixtures_tree->sortByColumn(KColumnAddress, Qt::AscendingOrder);
+    // By address until a header is clicked; then as it was left, every start.
+    SortMemory::remember(m_fixtures_tree, QStringLiteral("fixtures"), KColumnAddress);
     // Allow dragging fixtures out onto the group editor's layout grid, and
     // dragging fixture groups onto folders within the tree.
     m_fixtures_tree->setDragEnabled(true);
@@ -1939,6 +1937,11 @@ void FixtureManager::initActions()
     // Fixture actions
     m_addAction = new QAction(QIcon(":/edit_add.png"),
                               tr("Add Fixture…"), this);
+    // Shown beside it; the key itself is the app's ⌘N (App::newThing()).
+    m_addAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
+    m_addAction->setShortcutContext(Qt::WidgetShortcut);
+    m_addAction->setToolTip(tr("Add fixtures to the rig (%1)")
+                                .arg(m_addAction->shortcut().toString(QKeySequence::NativeText)));
     connect(m_addAction, &QAction::triggered, this, &FixtureManager::addFixture);
 
     m_addInventoryAction = new QAction(QIcon(":/edit_add.png"),
@@ -2113,7 +2116,7 @@ void FixtureManager::updateGroupMenu()
         m_groupMenu->addSeparator();
 
     // Then every fixture group, with valid data().
-    foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+    foreach (FixtureGroup* grp, m_doc->fixtureGroupsByName())
     {
         QAction* a = m_groupMenu->addAction(grp->name());
         a->setData((qulonglong) grp);
@@ -3175,6 +3178,7 @@ void FixtureManager::slotUnGroup()
         resignList << QPair <quint32,quint32> (grp, fxi);
     }
 
+    GroupUndo step(m_doc);
     QListIterator <QPair<quint32,quint32> > it(resignList);
     while (it.hasNext() == true)
     {
@@ -3183,6 +3187,7 @@ void FixtureManager::slotUnGroup()
         Q_ASSERT(grp != NULL);
         grp->resignFixture(pair.second);
     }
+    step.done();
 }
 
 QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quint32> &fixtureIds,
@@ -3474,11 +3479,13 @@ void FixtureManager::copySelectionIntoGroup(FixtureGroup* target,
     if (target == NULL)
         return;
 
+    GroupUndo step(m_doc);
     // Silence the per-head changed() storm; one refresh happens at the end.
     target->blockSignals(true);
     CreateFixtureGroup::appendSelection(m_doc, target, fixtureIds, groupIds);
     target->blockSignals(false);
     target->notifyChanged(); // single refresh
+    step.done();
     m_doc->setModified();
 }
 
@@ -3860,7 +3867,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             }
             return groupMenu;
         };
-        const QList<FixtureGroup*> groups = m_doc->fixtureGroups();
+        const QList<FixtureGroup*> groups = m_doc->fixtureGroupsByName();
         bool canRebuild = false;
         if (selGroups.size() == 1)
         {
@@ -4728,80 +4735,15 @@ bool FixtureManager::applyMoveToFolder(QWidget *parent, Doc *doc, const QList<qu
     return true;
 }
 
-bool FixtureManager::newGroupFolder(QString *path) const
-{
-    QTreeWidgetItem *item = m_fixtures_tree->currentItem();
-    // A fixture (or a head) inside a group: that group.
-    while (item != NULL && !item->data(KColumnName, PROP_GROUP).isValid()
-           && !item->data(KColumnName, PROP_FOLDER).isValid()
-           && item->parent() != NULL)
-        item = item->parent();
-    if (item == NULL)
-        return false;
-    const QVariant folder = item->data(KColumnName, PROP_FOLDER);
-    if (folder.isValid())
-    {
-        *path = folder.toString();
-        return true;
-    }
-    const QVariant gv = item->data(KColumnName, PROP_GROUP);
-    FixtureGroup *grp = gv.isValid() ? m_doc->fixtureGroup(gv.toUInt()) : NULL;
-    if (grp == NULL)
-        return false;
-    *path = grp->path();
-    return true;
-}
-
 QString FixtureManager::newHereLabel() const
 {
-    QString path;
-    if (!newGroupFolder(&path))
-        return QString();
-    return path.isEmpty() ? tr("New Group") : tr("New Group in %1").arg(path);
+    return m_addAction != NULL && m_addAction->isEnabled() ? tr("New Fixture…") : QString();
 }
 
-quint32 FixtureManager::newHere()
+void FixtureManager::newHere()
 {
-    QString path;
-    if (!newGroupFolder(&path))
-        return FixtureGroup::invalidId();
-    QStringList taken;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
-        taken << g->name();
-    QString name = tr("New Group");
-    for (int n = 2; taken.contains(name); ++n)
-        name = tr("New Group %1").arg(n);
-    // As New Group… makes one on a folder: an empty 4×4 grid to drop into.
-    FixtureGroup *grp = new FixtureGroup(m_doc);
-    grp->setName(name);
-    grp->setSize(QSize(4, 4));
-    grp->setPath(path);
-    if (!m_doc->addFixtureGroup(grp))
-    {
-        delete grp;
-        return FixtureGroup::invalidId();
-    }
-    recordMade(m_doc, QList<quint32>(), { grp->id() });
-    updateGroupMenu();
-    updateView();
-    QTreeWidgetItem *item = m_fixtures_tree->groupItem(grp->id());
-    if (item != NULL)
-    {
-        for (QTreeWidgetItem *p = item->parent(); p != NULL; p = p->parent())
-            p->setExpanded(true);
-        m_fixtures_tree->clearSelection();
-        m_fixtures_tree->setCurrentItem(item);
-        m_fixtures_tree->scrollToItem(item);
-        slotSelectionChanged();
-    }
-    // Its name, in the editor, ready to type.
-    if (m_groupEditor != NULL)
-        if (QLineEdit *edit = m_groupEditor->findChild<QLineEdit *>(QStringLiteral("m_nameEdit")))
-        {
-            edit->setFocus(Qt::ShortcutFocusReason);
-            edit->selectAll();
-        }
-    return grp->id();
+    if (m_addAction != NULL)
+        m_addAction->trigger();
 }
 
 void FixtureManager::revealRows(const QList<quint32> &fixtures, const QList<quint32> &groups)

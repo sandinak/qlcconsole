@@ -688,10 +688,10 @@ folder. Each loads in the Workbench, ready to name (F2) and fill.
 
 ### New here
 
-**⇧⌘N** makes the next thing for where you are in Build. The **Edit** menu
-names it first, for example *New Scene in Act 1 (⇧⌘N)*.
+**⌘N** makes the next thing for where you are in Build. The **Edit** menu
+names it first, for example *New Scene in Act 1 (⌘N)*.
 
-| Where | ⇧⌘N makes |
+| Where | ⌘N makes |
 |---|---|
 | Scenes: a folder, or a scene in one | A new scene in that folder (nothing selected: at the top level), loaded, its name open to type |
 | The Workbench, a collection loaded | A new empty scene as a layer, as **+ Scene ▸ New Empty Scene** |

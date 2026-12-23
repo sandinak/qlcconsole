@@ -1015,6 +1015,9 @@ private slots:
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();
+    void aSlippedClickMovesNothing();
+    void undoPutsADraggedLightBackInEveryView_data();
+    void undoPutsADraggedLightBackInEveryView();
     /** A drag on anything held still -- the plot locked, or its layer --
      *  moves, hides, deletes and stores nothing, in plan or elevation: a
      *  locked riser in a tight deck used to be snapped, pushed off its
@@ -1045,6 +1048,7 @@ private slots:
     /** Picked on the plot, picked in Plot layers: one row per object (where
      *  it is, not each fixture group listing it besides), only the branches
      *  holding them opened, the first scrolled into view */
+    void oneUndoPerGroupChange();
     void closedRowsInLayersStayClosed();
     void plotSelectionOpensOnlyItsBranchesInLayers();
     /** Plot layers' "Selected only" (off by default): the selection and

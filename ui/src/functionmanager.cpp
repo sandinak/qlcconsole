@@ -49,6 +49,7 @@
 #include "functionselection.h"
 #include "collectioneditor.h"
 #include "audioplugincache.h"
+#include "sortmemory.h"
 #include "functionmanager.h"
 #include "contextmenus.h"
 #include "rgbmatrixeditor.h"
@@ -288,6 +289,7 @@ void FunctionManager::initActions()
     /* Manage actions */
     m_addSceneAction = new QAction(QIcon(":/scene.png"),
                                    tr("New &Scene"), this);
+    m_addSceneAction->setObjectName(QStringLiteral("functionNewScene"));   // App's ⌘N too
     m_addSceneAction->setShortcut(QKeySequence("CTRL+1"));
     m_addSceneAction->setToolTip(tr(
         "Creates a new scene — rename it to follow this show's naming "
@@ -1085,7 +1087,7 @@ void FunctionManager::initTree()
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setSortingEnabled(true);
-    m_tree->sortByColumn(COL_NAME, Qt::AscendingOrder);
+    SortMemory::remember(m_tree, QStringLiteral("functions"), COL_NAME);
     m_tree->setDragEnabled(true);
     m_tree->setAcceptDrops(true);
     m_tree->setDragDropMode(QAbstractItemView::InternalMove);

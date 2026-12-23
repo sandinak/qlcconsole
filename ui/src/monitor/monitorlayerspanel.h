@@ -81,6 +81,11 @@ public:
     /** A row's name is being typed in. */
     bool isEditing() const { return state() == QAbstractItemView::EditingState; }
 
+    /** Where a drop at @p at lands: on it, or -- with the line above or below
+     *  a group's row -- beside it, in what that group is in. ("I tried to
+     *  move Fountain SR up a level": every drop between rows went into the
+     *  group nearest the pointer, the one it was already in.) */
+    QTreeWidgetItem *betweenRows(QTreeWidgetItem *at, bool above, bool below) const;
     /** Keep the line of the drop being handed over, for takeDropLine(). */
     void rememberDropLine(QTreeWidgetItem *at, bool above, bool below);
     Beside takeDropLine() { const Beside b = m_dropLine; m_dropLine = Beside(); return b; }
@@ -136,7 +141,7 @@ protected:
         QTreeWidgetItem *at = itemAt(qlcEventPos(e));
         const DropIndicatorPosition line = dropIndicatorPosition();
         rememberDropLine(at, line == AboveItem, line == BelowItem);
-        emit itemsDropped(selectedItems(), at);
+        emit itemsDropped(selectedItems(), betweenRows(at, line == AboveItem, line == BelowItem));
         e->setDropAction(Qt::CopyAction);   // never a Move → Qt won't remove rows
         e->accept();
     }
@@ -237,9 +242,11 @@ private slots:
     void slotContextMenu(const QPoint &pos);
     void updateEditableState();
 
-private:
+public:
     /** Node kinds stashed in a tree item's data. */
     enum NodeType { NodeLayer = 0, NodeGroup = 1, NodeItem = 2, NodeFixtureGroup = 3 };
+
+private:
 
     /** One placeable map item, gathered once per reload. */
     struct ItemDesc
@@ -331,7 +338,25 @@ private:
 
     /** Perform a drag-to-reparent drop of @p dragged onto @p target (layer /
      *  group / item container). Reparents items and nests/moves groups. */
-    void handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** False: refused, nothing changed. */
+    bool handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** A drop on the tree: where it goes (handleTreeDrop()), and between
+     *  which rows, one undo step. */
+    void slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** Layer @p movedId dropped on or beside @p on. */
+    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
+    /** Put layer @p movedId right above or below @p besideId. */
+    void moveLayer(quint32 movedId, quint32 besideId, bool below);
+    int  rowOfLayer(quint32 id) const;
+    /** Put the things @p moved (orderKeys()) right above or below the row
+     *  @p beside stands for; none: leave them to go by kind. */
+    void placeRows(const QStringList &moved, const QStringList &beside, bool below);
+    /** The rows of every layer in the order the plot draws them. */
+    void sortByDrawOrder();
+    /** An older show's list starts to count. */
+    void beginListOrder();
+    QString hintText() const;
+    class QPushButton *m_orderBtn = nullptr;
     /** The hint line under the tree says why a drop was refused. */
     void sayDropRefused(const QString &text);
     class QLabel *m_hint = nullptr;
@@ -352,11 +377,6 @@ private:
     void setObjectLocked(const QString &kind, quint32 id, bool locked);
     /** True if this kind supports a per-item position lock. */
     bool kindLockable(const QString &kind) const;
-    /** Layer @p movedId dropped on @p on (null: below them all), or on the
-     *  line @p line. */
-    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
-    /** Put layer @p movedId right above or below @p besideId. */
-    void moveLayer(quint32 movedId, quint32 besideId, bool below);
     /** Move the layer at @p row by @p delta places in the list. */
     void reorderLayer(int row, int delta);
     /** Select and scroll to the top-level layer node with the given id. */
@@ -407,6 +427,9 @@ private:
      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
      *  single reload() call, not persisted across app runs. */
     QSet<QString> m_collapsedKeys;
+    /** The same, from when a drag began, for the reload that ends it. */
+    QSet<QString> m_dragKeys;
+    bool m_dragged = false;
 };
 
 /** @} */

@@ -7,14 +7,15 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
 | Keys | Does |
 |---|---|
 | **F1** | Help on what you're looking at (the tab, window or editor in front); in the Show Tree's command line, its syntax lines |
-| ⌘N / ⌘O / ⌘S | New / Open / Save workspace |
+| ⌘N | **New, for the tab you are on**: see [What the New key adds](#what-the-new-key-adds). **Edit** names it first. It never starts a new show |
+| ⇧⌘N | **New show** (File ▸ New), on every tab. It asks before it closes the show that is open, a saved one too |
+| ⌘O / ⌘S | Open / Save workspace |
 | ⇧⌘S | Save As (Ctrl+Shift+S on Windows and Linux too) |
 | ⌘, | **Settings…** (autosave, appearance, …): in the qlcconsole menu on a Mac, File elsewhere |
 | ⌘F12 | Switch between **Design** and **Operate** |
 | **Esc** | **Back out** of an editor to what was showing before: a palette opened from a list, a group's layout, the effect bench, a ▣ layer, the Workbench docked in the Show Tree, the Show Tree's Look Editor. What you changed stays changed. In a rename or another inline edit, Esc cancels just that edit; in a dialog it closes the dialog. Plain Esc stops nothing |
 | ⌘⇧Esc on a Mac; **Ctrl+Shift+Backspace** on Windows and Linux | **Stop ALL Functions**: ALL OFF, as the desk's stop and the pad's (its arrow: fade 1/5/10/30 s and stop). Never greyed. Not Ctrl+Shift+Esc on Windows: that opens the Task Manager |
 | ⌥⌘D | **Dump** the current DMX values into a function (Control ▸ Dump DMX Values to a Function; Ctrl+Alt+D on Windows and Linux). ⌘D is **Duplicate**, in every list ([Edit keys](#edit-keys-the-same-in-every-list)) |
-| ⇧⌘N | **New here**: the next thing for where you are. In the Show Tree a production, a cue list, the next cue, a layer or a hit; in Build a scene in the folder, a step or a scene layer in the Workbench, an effect; in Fixtures a group in the folder. **Edit** names it first ([Show Tree](show-tree.md#new-here), [Build](build.md#new-here)). The Virtual Console keeps ⇧⌘N for an animation widget |
 | ⌘↩ / ⌘⇧↩ | **GO** / **Back** on the main cue list ([Show control](show-control.md#whats-next-and-go-from-anywhere)); with a [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) waiting, ⌘↩ begins its calls instead |
 | ⌥⌘↩ / ⌥⌘⇧↩ | **Sub GO** / **Sub Back**: the next / previous [sub-cue](show-control.md#sub-cues) of the cue playing |
 | ⇧⌘1 … ⇧⌘9, ⇧⌘0 | Bring forward the view's tabs, numbered as they are on screen (⇧⌘0 the tenth). qlcconsole: Connections, Fixtures, Lighting Studio, Show Tree, Shows (labelled Timeline), Virtual Console, **Run** (Simple Desk is not in this view; open it from Window) ([the Run tab](show-tree.md#the-run-tab)). Classic QLC+: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs. Everything: Connections, Fixtures, Lighting Studio, Functions, Build, Show Tree, Timeline, Virtual Console, Simple Desk, Run. They renumber when the [view](getting-started.md#views) changes; a tab the view hides has no number in the Window menu, and choosing it switches to Everything |
@@ -37,6 +38,27 @@ it forward — Shift-click again, or use the right-click menu, which works
 either way; **Window ▸ Put Back in Main Window** returns
 it. **Settings ▸ Appearance ▸ Shift-click a tab to open it in a window**
 turns the Shift-click off, if it gets in the way.
+
+### What the New key adds
+
+**⌘N** (**Ctrl+N** on Windows and Linux) adds what the tab in front is for,
+wherever in the tab you are:
+
+| Tab | ⌘N adds |
+|---|---|
+| Connections | A universe |
+| Fixtures | A fixture (**Add Fixture…**) |
+| Lighting Studio | A target position, at the pointer |
+| Show Tree | A cue after the selected one ([New here](show-tree.md#new-here)) |
+| Timeline | A track, or a function on one (**Add a track…**) |
+| Virtual Console | A button |
+| Build | A scene, a palette or an effect, by the section ([New here](build.md#new-here)) |
+| Functions | A scene |
+| Run, Simple Desk | Nothing: the line at the bottom of the window says so |
+
+In Operate, and where something is locked, the tabs that can't add then say
+so at the bottom of the window. ⌘N was New show up to 0.6, and ⇧⌘N was New
+here.
 
 ## Edit keys: the same in every list
 
@@ -96,6 +118,7 @@ F2 renames a layer or group in its list. **⌘W closes it as Cancel**, putting b
 everything it did.
 
 **In Plot layers:** Return or F2 renames a row, Esc cancels; drag a
+row to the line between two others to change what draws on top; drag a
 fixture's row onto a hanger, bar, tower or boom to hang it there. ⌫ takes
 the selected items off the plot (a layer row: the layer goes, its items to
 Default), ⌘D duplicates them, ⌘F goes to the search, Esc lets go of the
@@ -143,7 +166,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | ⌘→ / ⌘← | Expand / collapse every row |
 | ⌘Z / ⇧⌘Z | Undo / redo the last change, here or in the Show Tree (one history) |
 | ⌘F | To Build's search (palettes, effects and scenes) |
-| ⇧⌘N | New here: a scene in the selected folder; in the Workbench a scene layer (collection) or the next step (chaser); in Effects a new effect ([New here](build.md#new-here)) |
+| ⌘N | New here: a scene in the selected folder; in the Workbench a scene layer (collection) or the next step (chaser); in Effects a new effect ([New here](build.md#new-here)) |
 | Click a row (outline) | Load it in the Workbench |
 | Double-click a palette / a group | The palette in the Look Editor / the group's head layout |
 | **Return** (navigator / Workbench rows) | To the Workbench's layers / to the editor pane |
@@ -170,7 +193,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **⌘F** | To **Search this tree…** above the tree: type, ↑ ↓ move through the matches, Return selects one, Esc puts the tree back ([Searching the tree](show-tree.md#searching-the-tree)) |
 | **⌘F** in the Library, or **/** in the tree | To the Library's filter; type, then Return adds the first match |
 | **Return** / **F2** (in the tree) | Rename the row in place ([Renaming](show-tree.md#renaming)) |
-| **⇧⌘N** | New here: a production, a cue list, the next cue after the selected one, a layer on the Library's groups, a hit ([New here](show-tree.md#new-here)) |
+| **⌘N** | A new cue after the selected one (a layer or a sub-cue selected too), a cue list in a production, a hit in the Hits ([New here](show-tree.md#new-here)) |
 | **⌘C** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / paste after (into) the selected cue / duplicate |
 | ⌥-click **+ Layer** | A layer for each group selected in the Library |
 | Drag cues up or down (before / after a row) | Move them there, renumbered for their place; with **⌥**, include it ([Reordering and numbering](show-tree.md#reordering-and-numbering)) |
@@ -199,7 +222,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 
 | Keys | Does |
 |---|---|
-| ⌘N | Add a universe (Universes tab) |
+| ⌘N | Add a universe |
 | ⌫ / Delete | Delete the selected universe (Universes tab; asks first) |
 | ⌘Z | Undo the last patch change (**Undo Patch Change**; Devices or Universes) |
 | Double-click a universe | Its connection window: protocol, interface, port, input and feedback ([Editing a connection](connections.md#editing-a-connection)) |
