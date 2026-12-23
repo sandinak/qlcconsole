@@ -136,6 +136,9 @@ signals:
     /** A laser class was picked: the Physical tab holds it */
     void laserClassPicked(int laserClass);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     struct Row
     {

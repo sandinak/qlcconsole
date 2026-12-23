@@ -1263,7 +1263,8 @@ make something come out, and at which values.
    set its **Laser class** from its label; with 3R or above, or none
    given, it can't be *Not a hazard*.
 2. **Taken from**: the manual and page, or the label.
-3. Each channel has a row with a suggestion. Tick **Can cause output** for
+3. Each channel has a row with a suggestion; the reason is the tip on its
+   name (the **Why** column in a wide window). Tick **Can cause output** for
    any channel that can make something come out, by itself or with the
    others: intensity, laser colour, strobe, macros, sound mode, a hazer's
    fan and smoke, a fogger's timer. Not a heater, a prism, pan or tilt.

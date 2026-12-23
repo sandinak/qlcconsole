@@ -26,6 +26,7 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QHelpEvent>
+#include <QResizeEvent>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
@@ -429,7 +430,7 @@ EditHazard::EditHazard(QLCFixtureDef *def, QWidget *parent)
 
     m_table = new QTableWidget(0, ColCount, this);
     m_table->setObjectName(QStringLiteral("hazardChannels"));
-    m_table->setHorizontalHeaderLabels({ tr("#"), tr("Channel"), tr("Can cause output"), tr("At values"),
+    m_table->setHorizontalHeaderLabels({ tr("#"), tr("Channel"), tr("Can cause\noutput"), tr("At values"),
                                          tr("0 to 255"), tr("Confirmed"), tr("Why") });
     m_table->verticalHeader()->hide();
     m_table->verticalHeader()->setDefaultSectionSize(36);
@@ -443,6 +444,7 @@ EditHazard::EditHazard(QLCFixtureDef *def, QWidget *parent)
     // Long where a definition's own words are: the bar keeps its room.
     m_table->horizontalHeader()->setSectionResizeMode(ColWhy, QHeaderView::Interactive);
     m_table->setColumnWidth(ColWhy, 220);
+    m_table->viewport()->installEventFilter(this);
     lay->addWidget(m_table, 1);
 
     m_legend = new QLabel(this);
@@ -616,6 +618,15 @@ void EditHazard::buildTable()
     }
 }
 
+bool EditHazard::eventFilter(QObject *watched, QEvent *event)
+{
+    // A narrow window has no room for the words and a bar wide enough to
+    // drag on: the words are then the tip on the channel's name.
+    if (watched == m_table->viewport() && event->type() == QEvent::Resize)
+        m_table->setColumnHidden(ColWhy, m_table->viewport()->width() < 800);
+    return QWidget::eventFilter(watched, event);
+}
+
 void EditHazard::showRow(int row)
 {
     const Row &r = m_rows.at(row);
@@ -632,6 +643,7 @@ void EditHazard::showRow(int row)
     const bool done = r.channel.reviewed && !r.channel.zeroUnknown;
     why->setText(r.why);
     why->setToolTip(r.why);
+    m_table->item(row, ColChannel)->setToolTip(r.why);
     QTableWidgetItem *mark = m_table->item(row, ColDone);
     mark->setText(done ? QStringLiteral("✓") : tr("Not yet"));
     mark->setToolTip(done ? tr("A person confirmed it") : tr("Not confirmed: locked at every value"));

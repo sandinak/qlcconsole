@@ -151,6 +151,13 @@ void FixtureEditorCheck_Test::theHazardTabAsksAndConfirms()
     tab.resize(960, 560);
     tab.show();
     QSignalSpy edited(&tab, &EditHazard::edited);
+
+    // The bar is wide enough to drag on in the editor's window as it opens
+    tab.resize(611, 689);
+    tab.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tab));
+    QVERIFY2(tab.m_rows.at(0).bar->width() >= 130, qPrintable(QString::number(tab.m_rows.at(0).bar->width())));
+    QVERIFY(!tab.m_table->item(0, 1)->toolTip().isEmpty());
     // A laser with no class: already a hazard, and it can't be said not to be.
     QCOMPARE(tab.m_kindCombo->currentText(), QStringLiteral("Hazard — Running"));
     QVERIFY(!qobject_cast<QStandardItemModel *>(tab.m_kindCombo->model())->item(0)->isEnabled());
