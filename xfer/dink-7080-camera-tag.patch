@@ -1,0 +1,1469 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 1a9dfbe3..1abc6ed8 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **0.7: a camera tag says what the rig view is showing** (the owner's ask, 2026-12-23: "we have the cue at the first .. but the view is something else"): a small camera in the corner of the Rig Overview and the plot names it: **PREVIEW · 1.1.2 Solo Start**, a soloed layer, **LIVE** and the running cue or the Timeline, **BLIND**, or *Nothing playing*. In Design the footer's **Next:** goes grey while the pictures show another cue, and says which on mouse-over; in Operate it never does. The Student stage's line says LIVE only when that is what it shows, and the footer's stage chip no longer says LIVE under a Workbench Solo. `ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView`, `MainBar_Test::theFootersNextIsGreyWhenAnotherCueIsOnView`.
+ - **0.7: the cue page at Standard keeps its lights in reach** (the depth plan, decided 2026-12-19: Use it first, Tune it folded, UX-86): at the Standard level the cue page's **Edit** tab is number and name, **Layers** and cue looks, **Fade in**, **Fade out** and **Next cue plays on**, then one closed **More Cue Settings (N) ▸** row for text colour, reuse, blocking, controls here and the hit override, as at Student; **Timing** stays its own tab. **Advanced** shows the page as built. Closed, the fold counts what this cue sets there (**More Cue Settings (2) ▸**; nothing set, no number, at Student too), each such row's name is marked **●**, and a right-click on it offers **Reset to Default** (text colour, blocking, override, Skip, Fast, Don't move in black; one undo step). And a show saved at Student now opens with the Student cue page and stage pane at once (they came only after a level change). Help: show-tree.md. `ShowTreeView_Test::theStudentCuePageIsNameLightsTiming`, `::theFoldCountsWhatTheCueSets`, `Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages`.
+ - **0.7: the video and the rig together on the Timeline** (his ask, 2026-12-20: "in timeline .. can we show both the video and the rig view?"): **Rig** on the viewer's bar puts the Rig Overview's live picture to the right of the video, above the tracks, side by side (drag the bar between them); **View** (45°, Top, Front), **Fit** and **Rig Overview ⇱** under it, **×** hides it. A show with no video: a track's right-click ▸ **Show Rig Above the Tracks**. The viewer in its own window leaves the rig in the tab. Saved with the show (on show, width). Drawn only while seen. Help: shows.md "The rig beside the viewer". `TimelineViewer_Test::theRigSitsBesideTheViewer`, `::theRigWithoutTheViewer`, `::theRigIsSavedWithTheShow`.
+ - **0.7: Mirror Ball, a new effect** (his ask 2026-12-20): the set shows what a turning mirror ball would throw onto it. Spots sweep across the step faces and risers, the fences, the tower bars and the washes as one picture, each light (each pixel) lit by where it really stands in the plan and how high it is. The look's first colour is the spots, its second the background, its third a second spot colour; white on deep blue with none. Settings: Ball At (In Front, Overhead, Upstage), Direction (Stage Left, Stage Right, Up, Down), Speed (turns a minute), Spot Size, Spots, Softness, Twinkle, Background, Spot Colours (One, Two, Rainbow), Seed. Effect scripts with `effect.floorPlace` now also get each head's height (`floorZ`, and `z0`/`z1` in `_floorBox`). Help: effects.md "Mirror Ball". `SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns`, `::mirrorBallLightsTheRigWhereItStands`, and the step bars' tick cost.
+diff --git a/docs/design/LIVE_BLIND.md b/docs/design/LIVE_BLIND.md
+index 2823dd2f..e9abcb67 100644
+--- a/docs/design/LIVE_BLIND.md
++++ b/docs/design/LIVE_BLIND.md
+@@ -52,6 +52,27 @@ targets the cue on show uses (Live: what plays and Build's loaded scene;
+ Blind: the cue in edit), all of them when nothing is on show or with
+ **Show ▸ All targets** (item 10).
+ 
++## The camera tag
++
++2026-12-23, Branson: "misleading in design .. we have the cue at the first ..
++but the view is something else .. put a camera type bug on the rig view
++saying what is actually being visualized".
++
++- `OnView::now()` (`ui/src/onview.*`) is the one place that puts what the rig
++  pictures show in words, read from what runs, not from what is selected. The
++  Rig Overview's and the plot's corner tag, the Student stage's line (the
++  Timeline's rig too) and the footer's grey Next all ask it.
++- In order: Operate's Blind view; the Workbench's Solo; the Show Tree's
++  preview (its solo and muted layers, a hit over its cue, a replay); Build's
++  or a Test's preview; what runs (the Timeline, cue lists, then hits and
++  buttons). A list held off the picture under a preview is not named.
++- The word before it: PREVIEW, LIVE, or BLIND / HELD when the picture shows
++  it and the lights don't.
++- The footer's Next stays and is greyed in Design while
++  something else is on view, with why in its tooltip. Not when that cue is
++  the one on view, nor when its own list is what runs. Never in Operate or
++  Rehearsal: there it is what GO plays.
++
+ ## Where it is
+ 
+ - **View ▸ Blind**, moved from the Control menu (the menus keep their
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 21ca42d3..3b356653 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3145,3 +3145,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
+ | Mnew | A song's sound output goes when the song stops | Started and stopped on the master timer's thread, five plays each: stopped, played to its end, faded out: each play's output is deleted (before: none ever was) | **AudioOutputs_Test::eachPlaysOutputIsDeleted** (new, engine/test/audiooutputs) | none | covered | med | The sound card itself is faked. |
+ | Mnew | Rig Overview: pixel props' effects run on the GUI thread | 32 WLED wands drawn with four drawing threads: every wand's effect script ran, and on the GUI thread (before: on the drawing pool, leaking each frame's values); LanternPixels asked from another thread gives the flat look | **Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread** (new) | none | covered | high | Memory itself is not measured here. |
++| Mnew | The camera tag and the footer's grey Next | The tag names what the rig pictures show: a cue, one soloed layer, a muted layer, a hit, the Workbench's Solo, a running list, a button beside it, the Timeline and its time, Blind in Design and in Operate, nothing; Next greys in Design only while another cue is on view, still readable, with why in its tooltip, and never in Operate | **ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView**, **MainBar_Test::theFootersNextIsGreyWhenAnotherCueIsOnView** (ui/test) | none | covered | med | |
+diff --git a/docs/features/lighting-studio.md b/docs/features/lighting-studio.md
+index 601020a5..c9e584ac 100644
+--- a/docs/features/lighting-studio.md
++++ b/docs/features/lighting-studio.md
+@@ -280,6 +280,11 @@ and a click on a ruler doesn't pick what is under it.
+ 
+ ### Angled — the free 3D view
+ 
++The camera in its bottom left corner says what the picture shows: the cue
++you are editing (**PREVIEW**), what is running (**LIVE**) or a **BLIND**
++view. The plot has the same tag. See
++[The camera tag](show-tree.md).
++
+ ![Rig Overview: the whole rig in a free 45° 3D view](../images/lighting-studio-rig-overview-3d.png)
+ 
+ Drag to swing the camera, shift-drag to pan, wheel to zoom; **Fit** puts
+diff --git a/docs/features/show-control.md b/docs/features/show-control.md
+index 3b2be869..a3dabfd0 100644
+--- a/docs/features/show-control.md
++++ b/docs/features/show-control.md
+@@ -41,6 +41,8 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
+ - The footer's **Next:** says what the main cue list's GO plays next — its
+   cue number and name. It is status only: click it for the **Run** tab,
+   where GO, Back, Stop and LOAD are.
++- In Design the footer's **Next:** is grey while the rig pictures show
++  another cue; point at it to see which. Never in Operate.
+ - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
+   **Control** → GO / Back (Main Cue List).
+ - **Back** on the first cue a list plays (or the first one not skipped)
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index fead6b17..4c1ebe03 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -2332,6 +2332,21 @@ reach the stage on GO"*, in blue — blind is blue everywhere.
+   lit in Design (see
+   [Power distribution](other-improvements.md#power-distribution)).
+ 
++**The camera tag.** A small camera in the bottom left corner of the Rig
++Overview and of the Lighting Studio's plot names what that picture is
++showing, whatever the rest of the window says:
++
++- **PREVIEW · 1.1.2 Solo Start**: the cue, layer or hit you are editing. It
++  also says *Solo: Towers in 1.1.2…* and *…without USTs*.
++- **LIVE · 1.1.2 Solo Start**: what is running for real: a cue list, the
++  Timeline (with its time), a hit or a button.
++- **BLIND · …**: on the screens only; the lights don't show it.
++- **Nothing playing**: nothing is on.
++
++In Design the footer's **Next:** is what GO would play, which is often not
++the cue you are looking at. It turns grey while the rig pictures show
++something else; point at it to see what. In Operate it is never grey.
++
+ **The stage chip.** One item in the footer, right of centre, always says
+ what is lighting the stage, so a glance tells you whether the cue list is
+ doing it:
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 10abdf4a..74b44b5a 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -8157,10 +8157,11 @@ QStringList ShowTreeController::listsRunning() const
+     return names;
+ }
+ 
+-void ShowTreeController::setSoloPlaying(bool on, quint32 function)
++void ShowTreeController::setSoloPlaying(bool on, quint32 function, const QString &name)
+ {
+     if (!on)
+         function = invalidId();
++    m_soloName = on ? name : QString();
+     if (on == m_soloPlaying && function == m_soloFunction)
+         return;
+     m_soloPlaying = on;
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index 89f78e98..012c6a16 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2025,6 +2025,8 @@ public:
+     void setPreviewSolo(quint32 cueId, quint32 layerId);
+     /** The layer soloed (invalid: none, the whole cue plays). */
+     quint32 previewSoloLayer() const { return m_soloLayer; }
++    /** The cue its layer is soloed in (previewSoloLayer()). */
++    quint32 previewSoloCue() const { return m_soloCue; }
+     /** Mute, Solo's opposite (the board's MUTE in Show Tree mode): while
+      *  cue @a cueId previews, layer @a layerId of it -- and its child
+      *  layers -- is left out, so the cue is seen without it (@a on), or
+@@ -2048,8 +2050,13 @@ public:
+     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
+      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
+      *  a list running for real is kept off stage as for the preview
+-     *  (runHeldOffStage()). */
+-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
++     *  (runHeldOffStage()). @a name: the layer's, as the row says it. */
++    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, const QString &name = QString());
++    /** The Workbench's Solo has the stage, the scene it plays (invalid: no
++     *  layer picked) and that layer's name, for what is on view. */
++    bool soloPlaying() const { return m_soloPlaying; }
++    quint32 soloFunction() const { return m_soloFunction; }
++    QString soloName() const { return m_soloName; }
+     /** Design, while the preview or a Solo has the stage over a cue list
+      *  running for real: what is in edit is ALL that shows. The run keeps
+      *  going, unseen (its faders write nothing, its effects draw nothing),
+@@ -2191,6 +2198,7 @@ private:
+     QSet<quint32> m_runMuted;
+     bool m_soloPlaying = false;
+     quint32 m_soloFunction = 0xFFFFFFFF;
++    QString m_soloName;
+     /** Sweeps, by a bake, the generated scenes the preview let go of. */
+     QTimer *m_sweepTimer = nullptr;
+ 
+diff --git a/ui/src/CMakeLists.txt b/ui/src/CMakeLists.txt
+index 5aee45a6..d32b488d 100644
+--- a/ui/src/CMakeLists.txt
++++ b/ui/src/CMakeLists.txt
+@@ -294,6 +294,7 @@ add_library(${module_name}
+     readylight.cpp readylight.h
+     valuenudge.cpp valuenudge.h
+     stagepane.cpp stagepane.h
++    onview.cpp onview.h
+     cuelistfollow.cpp cuelistfollow.h
+     groupmasterstrip.cpp groupmasterstrip.h
+     teachingtips.cpp teachingtips.h
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 35d8122d..516d60fb 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -27,6 +27,7 @@
+ #include <QTranslator>
+ #include <QContextMenuEvent>
+ #include "operatelock.h"
++#include "onview.h"
+ #include <QMenu>
+ #include <QActionGroup>
+ #include <QActionEvent>
+@@ -6118,6 +6119,7 @@ void App::blindMotionTick()
+ 
+ void App::updateBlindLook()
+ {
++    OnView::setBlindView(m_blindView);
+     // The rig views' targets: the cue in edit while the Blind view is on.
+     if (Monitor *mon = Monitor::instance())
+     {
+@@ -6272,6 +6274,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
+                       "select nothing.").arg(running.join(QStringLiteral(", "))))
+               + tr(" Click to jump to the cue in the Show Tree.");
+     }
++    else if (design && tree != nullptr && tree->soloPlaying())
++    {
++        // The Workbench's Solo: a running list is held off the stage under it.
++        stage = Stage::BuildLook;
++        text = tr("Stage: %1").arg(OnView::now(m_doc).what);
++        tip = tr("Solo: only the layer selected in the Workbench is what the lights show now. "
++                 "Click for the Show Tree.") + runningTip;
++    }
+     else if (buildLook)
+     {
+         stage = Stage::BuildLook;
+@@ -12814,7 +12824,18 @@ void App::slotUpdateStandby()
+     if (m_statusStandby->text() != shown)
+         m_statusStandby->setText(shown);
+     const QString base = m_statusStandby->property("baseTip").toString();
+-    const QString tip = shown == text ? base : text + QStringLiteral("\n\n") + base;
++    QString tip = shown == text ? base : text + QStringLiteral("\n\n") + base;
++    /* Design, and the rig pictures show another cue (the one selected in
++       the Show Tree): grey, and why (the owner's ask, 2026-12-23). Never in Operate.
++       A mid grey, which FooterChips brings to 4.5:1 on the footer it is on:
++       the Muted role is too near the plain words on a dark theme. */
++    const QString other = OnView::whyNextIsNot(m_doc);
++    if (!other.isEmpty())
++        tip = other + QStringLiteral("\n\n") + tip;
++    FooterChips::setStyle(m_statusStandby, other.isEmpty()
++        ? QString::fromLatin1(kPlainButtonSheet)
++        : QStringLiteral("QToolButton { color: %1; padding: 0 4px; border: none; }")
++              .arg(QColor(Qt::darkGray).name()));
+     if (m_statusStandby->toolTip() != tip)
+         m_statusStandby->setToolTip(tip);
+     m_statusStandby->show();
+diff --git a/ui/src/monitor/monitorgraphicsview.cpp b/ui/src/monitor/monitorgraphicsview.cpp
+index c5295f40..ac7c9198 100644
+--- a/ui/src/monitor/monitorgraphicsview.cpp
++++ b/ui/src/monitor/monitorgraphicsview.cpp
+@@ -61,6 +61,7 @@
+ #include <cmath>
+ #include "monitorgraphicsview.h"
+ #include "hazardviz.h"
++#include "onview.h"
+ #include "outputrulekeeper.h"
+ #include "blockingview.h"
+ #include "selectionmenu.h"
+@@ -157,6 +158,10 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
+     m_hazardViz = new HazardViz(m_doc, this);
+     connect(m_hazardViz, &HazardViz::changed, this, [this]() { viewport()->update(); });
+ 
++    // What the lights on the plot show now, in its corner (it scrolls under it).
++    m_onView = new OnViewTag(m_doc, this);
++    m_onView->setMargins(8, 8);
++
+     // Select-together grouping: whenever the selection changes, pull in the
+     // group-mates of any selected grouped item. Also re-emitted for the toolbar
+     // Group/Ungroup enabled state. Kept a DIRECT (synchronous) connection so
+diff --git a/ui/src/monitor/monitorgraphicsview.h b/ui/src/monitor/monitorgraphicsview.h
+index 2af182d6..7983f0eb 100644
+--- a/ui/src/monitor/monitorgraphicsview.h
++++ b/ui/src/monitor/monitorgraphicsview.h
+@@ -1112,6 +1112,7 @@ public:
+ 
+ private:
+     class HazardViz *m_hazardViz = nullptr;
++    class OnViewTag *m_onView = nullptr;    //!< the camera tag (OnView::now())
+     /** Viewport size the grid was last fitted to. The scale is derived from
+      *  the widget's dimensions, so any size we have NOT fitted to is a scale
+      *  that does not match the window -- which is what "opens zoomed in" was.
+diff --git a/ui/src/monitor/structurestudioview.cpp b/ui/src/monitor/structurestudioview.cpp
+index 31319ff2..9868b1c8 100644
+--- a/ui/src/monitor/structurestudioview.cpp
++++ b/ui/src/monitor/structurestudioview.cpp
+@@ -37,6 +37,7 @@
+ 
+ #include "structurestudioview.h"
+ #include "hazardviz.h"
++#include "onview.h"
+ #include "outputrulekeeper.h"
+ #include "candleremote.h"
+ #include "whyonpanel.h"
+@@ -107,6 +108,12 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
+         m_valueFrame = true;        // a moving plume: the light frame, one full one after
+         update();
+     });
++    if (kind == StageKind)
++    {
++        m_onView = new OnViewTag(doc, this);
++        m_onView->setFollowsOutput(m_liveValues);
++        placeOnViewTag();
++    }
+     setMouseTracking(true);
+     setFocusPolicy(Qt::StrongFocus);
+     setAcceptDrops(true);   // fixtures dragged in from the source tree
+@@ -234,9 +241,19 @@ void StructureStudioView::setPlane(Plane p)
+     m_plane = m_fromBehind ? Front : p;
+     m_zoomed = false;   // re-frame: this is a deliberate view change
+     refit();
++    placeOnViewTag();
+     update();
+ }
+ 
++void StructureStudioView::placeOnViewTag()
++{
++    if (m_onView == nullptr)
++        return;
++    const bool rulers = m_plane != Angled;
++    m_onView->setMargins(rulers ? 42 : 10, m_lightMapOn ? 64 : rulers ? 30 : 10);   // over the light map's legend
++    m_onView->setVisible(m_decorations && m_onViewShown);
++}
++
+ void StructureStudioView::reload()
+ {
+     m_zoomed = false;   // re-frame: this is a deliberate view change
+@@ -512,6 +529,8 @@ void StructureStudioView::setLiveValues(bool on)
+     if (m_liveValues == on)
+         return;
+     m_liveValues = on;
++    if (m_onView != nullptr)
++        m_onView->setFollowsOutput(on);
+ 
+     /* Repaint on a TIMER rather than on Fixture::valuesChanged(). This view
+        paints the whole rig in one go, so a per-signal repaint would redraw
+diff --git a/ui/src/monitor/structurestudioview.h b/ui/src/monitor/structurestudioview.h
+index 45d3db6e..3ca9d83a 100644
+--- a/ui/src/monitor/structurestudioview.h
++++ b/ui/src/monitor/structurestudioview.h
+@@ -503,7 +503,7 @@ public:
+     /** The rulers, axis labels, stage-side words, plane badge, dimension
+      *  lines and cursor readout: on by default. A small look-only picture
+      *  (MountInSituView) turns them off. */
+-    void setDecorations(bool on) { m_decorations = on; update(); }
++    void setDecorations(bool on) { m_decorations = on; placeOnViewTag(); update(); }
+     bool decorations() const { return m_decorations; }
+     /** Every fixture's name beside it, in any kind of view. The editors for
+      *  one structure always write them; the whole-rig views (the Rig
+@@ -512,6 +512,10 @@ public:
+     bool showNames() const { return m_showNames; }
+     /** The hazards' states and effects drawn here (a HazardViz, per view). */
+     class HazardViz *hazardViz() const { return m_hazards; }
++    /** What the picture shows, in its corner (the whole-stage view only). */
++    class OnViewTag *onViewTag() const { return m_onView; }
++    /** Off where something beside the picture says it already. */
++    void setOnViewTagShown(bool on) { m_onViewShown = on; placeOnViewTag(); }
+     QHash<quint32, int> hazardsDrawn() const { return m_hazardDrawn; }
+     /** Where a world point is drawn, in this view's pixels. */
+     QPointF worldToScreen(const QVector3D &w) const { return w2s(w); }
+@@ -1729,6 +1733,10 @@ private:
+     bool     m_decorations = true;
+     bool     m_showNames = false;
+     class HazardViz *m_hazards = nullptr;
++    class OnViewTag *m_onView = nullptr;
++    bool m_onViewShown = true;
++    /** The tag clear of the rulers of the flat views, and only with them. */
++    void placeOnViewTag();
+     /** The hazard fixtures: their state ring (yellow: the next cue fires
+      *  it; red: out now) and their effect, over the rig. */
+     void drawHazards(QPainter &p) const;
+diff --git a/ui/src/monitor/structurestudioview_lightmap.cpp b/ui/src/monitor/structurestudioview_lightmap.cpp
+index dd278b17..e9a953cd 100644
+--- a/ui/src/monitor/structurestudioview_lightmap.cpp
++++ b/ui/src/monitor/structurestudioview_lightmap.cpp
+@@ -94,6 +94,7 @@ void StructureStudioView::setLightMap(bool on)
+     if (m_lightMapOn == on)
+         return;
+     m_lightMapOn = on;
++    placeOnViewTag();
+     if (!on)
+     {
+         if (m_lightCancel)
+diff --git a/ui/src/onview.cpp b/ui/src/onview.cpp
+new file mode 100644
+index 00000000..f8a12b6f
+--- /dev/null
++++ b/ui/src/onview.cpp
+@@ -0,0 +1,468 @@
++/*
++  Q Light Controller Plus
++  onview.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QAbstractScrollArea>
++#include <QCoreApplication>
++#include <QEvent>
++#include <QPainter>
++#include <QPainterPath>
++#include <QTimer>
++#include <type_traits>
++#include <utility>
++
++#include "onview.h"
++#include "showtreecontroller.h"
++#include "teachingsettings.h"
++#include "inputoutputmap.h"
++#include "showcontrol.h"
++#include "chaserstep.h"
++#include "collection.h"
++#include "function.h"
++#include "apputil.h"
++#include "chaser.h"
++#include "show.h"
++#include "doc.h"
++
++using namespace ShowTree;
++
++namespace
++{
++bool s_blindView = false;
++
++const QString kDot = QStringLiteral(" \u00b7 ");
++
++QString tr(const char *text)
++{
++    return QCoreApplication::translate("OnView", text);
++}
++
++QString labelOf(const ShowTreeController *st, quint32 cueId)
++{
++    const CueList *l = st->listOfCue(cueId);
++    return l == nullptr ? QString() : st->cueLabel(*l, l->indexOf(cueId));
++}
++
++/* Two things the controller is getting on branches of their own: the cue a
++   previewed hit is shown over (previewUnderCue(), PR 118) and Replay
++   (isReplaying()). Said as soon as the controller has them, whichever
++   branch lands first; until then a hit plays alone and nothing replays.
++   Plain calls once both are in. */
++template <class T, class = void> struct HasUnderCue : std::false_type {};
++template <class T> struct HasUnderCue<T, std::void_t<decltype(std::declval<const T &>().previewUnderCue())>>
++    : std::true_type {};
++template <class T, class = void> struct HasReplay : std::false_type {};
++template <class T> struct HasReplay<T, std::void_t<decltype(std::declval<const T &>().isReplaying())>>
++    : std::true_type {};
++
++template <class T> bool replaying(const T *st)
++{
++    if constexpr (HasReplay<T>::value)
++        return st->isReplaying();
++    else
++        return st == nullptr;
++}
++
++template <class T> quint32 underCue(const T *st)
++{
++    if constexpr (HasUnderCue<T>::value)
++        return st->previewUnderCue();
++    else
++        return st == nullptr ? 0 : invalidId();
++}
++
++QString layerLabel(const ShowTreeController *st, quint32 cueId, quint32 layerId)
++{
++    if (const Cue *c = st->cue(cueId))
++        for (const Layer &l : c->layers)
++            if (l.id == layerId)
++                return st->targetLabel(l.target);
++    // A layer it includes or tracks: named where it was made.
++    for (const Production &p : st->productions())
++        for (const CueList &cl : p.lists)
++            for (const Cue &c : cl.cues)
++                for (const Layer &l : c.layers)
++                    if (l.id == layerId)
++                        return st->targetLabel(l.target);
++    return tr("one layer");
++}
++
++/* The Show Tree's cue (a hit) or cue list whose function @a f is; empty: f
++   isn't the tree's. */
++QString treeName(const ShowTreeController *st, const Function *f)
++{
++    for (const Production &p : st->productions())
++        for (const CueList &l : p.lists)
++        {
++            if (l.chaser == f->id())
++                return l.name;
++            for (int i = 0; i < l.cues.count(); ++i)
++                if (l.cues.at(i).collection == f->id())
++                    return st->cueLabel(l, i);
++        }
++    return QString();
++}
++
++QString timelineName(const Show *show)
++{
++    const quint32 s = show->runningTime() / 1000;
++    return tr("Timeline %1 %2:%3").arg(show->name()).arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
++}
++
++QString joined(const QStringList &names)
++{
++    if (names.size() > 2)
++        return tr("%1 + %2 more").arg(names.first()).arg(names.size() - 1);
++    return names.join(QStringLiteral(" + "));
++}
++
++/* What runs on its own (not inside something else that runs): */
++struct Tops
++{
++    QStringList timelines;
++    QStringList edits;      //!< started only as a preview (Build, a Test)
++    QStringList others;     //!< a hit, a button, a function
++};
++
++Tops topsRunning(const Doc *doc, const ShowTreeController *st, const QSet<quint32> &known)
++{
++    Tops t;
++    for (Function *f : doc->functions())
++    {
++        // One told to stop ends at the next tick: gone already.
++        if (f == nullptr || !f->isRunning() || f->stopped() || known.contains(f->id()) || f->startedAsChild())
++            continue;
++        if (const Show *show = qobject_cast<const Show *>(f))
++        {
++            t.timelines << timelineName(show);
++            continue;
++        }
++        const QString named = treeName(st, f);
++        (f->startedOnlyByPreview() ? t.edits : t.others) << (named.isEmpty() ? f->name() : named);
++    }
++    t.timelines.sort();
++    t.edits.sort();
++    t.others.sort();
++    return t;
++}
++}   // namespace
++
++QString OnView::State::text() const
++{
++    return lead.isEmpty() ? what : lead + kDot + what;
++}
++
++void OnView::setBlindView(bool on)
++{
++    s_blindView = on;
++}
++
++OnView::State OnView::now(const Doc *doc)
++{
++    State s;
++    s.what = tr("Nothing playing");
++    const ShowTreeController *st = doc != nullptr ? doc->showTree() : nullptr;
++    if (st == nullptr)
++        return s;
++
++    if (s_blindView && doc->isLocked())
++    {
++        s.kind = BlindCue;
++        s.lead = tr("BLIND");
++        s.role = StateColours::Blind;
++        s.cue = st->editedCue();
++        s.what = s.cue == invalidId() ? tr("no cue selected") : labelOf(st, s.cue);
++        return s;
++    }
++
++    typedef ShowTreeController::PreviewState PS;
++    QSet<quint32> known;        // said already, or held off the picture
++    QStringList names;
++    const bool treeCue = st->previewState() == PS::Playing || st->previewState() == PS::Dark;
++    if (st->soloPlaying())
++    {
++        // The Workbench's Solo: that layer's scene, and nothing of the cue.
++        s.kind = Preview;
++        const Function *f = doc->function(st->soloFunction());
++        QString layer;
++        if (f != nullptr)
++            layer = st->soloName().isEmpty() ? f->name() : st->soloName();
++        names << (f == nullptr ? tr("Solo: no layer selected") : tr("Solo: %1").arg(layer));
++        known.insert(st->soloFunction());
++    }
++    else if (treeCue)
++    {
++        s.kind = Preview;
++        s.cue = st->previewedCue();
++        QString name = labelOf(st, s.cue);
++        const quint32 under = underCue(st);
++        if (st->previewSoloLayer() != invalidId() && st->previewSoloCue() == s.cue)
++            name = tr("Solo: %1 in %2").arg(layerLabel(st, s.cue, st->previewSoloLayer()), name);
++        else if (under != invalidId())
++            name = tr("%1 over %2").arg(name, labelOf(st, under));
++        const QSet<quint32> muted = st->previewMuteCue() == s.cue ? st->previewMutedLayers() : QSet<quint32>();
++        if (muted.size() == 1)
++            name = tr("%1 without %2").arg(name, layerLabel(st, s.cue, *muted.constBegin()));
++        else if (!muted.isEmpty())
++            name = tr("%1 without %2 layers").arg(name).arg(muted.size());
++        if (st->previewState() == PS::Dark)
++            name = tr("%1 (plays nothing)").arg(name);
++        names << name;
++        for (quint32 id : st->previewFunctions())
++            known.insert(id);
++    }
++
++    // The cue lists running for real: the current production's first.
++    QStringList cues;
++    QList<const Production *> order;
++    for (const Production &p : st->productions())
++        p.id == doc->currentProduction() ? order.prepend(&p) : order.append(&p);
++    for (const Production *p : std::as_const(order))
++        for (const CueList &l : p->lists)
++        {
++            const Function *f = l.isSubCues() ? nullptr : doc->function(l.chaser);
++            if (f == nullptr || !f->isRunning())
++                continue;
++            known.insert(l.chaser);
++            if (s.kind == Preview)
++                continue;       // held off the picture while an edit is on it
++            const quint32 c = st->runningCue(l.id);
++            if (cues.isEmpty())
++                s.cue = c;
++            cues << (c == invalidId() ? l.name : labelOf(st, c));
++        }
++
++    const Tops tops = topsRunning(doc, st, known);
++    if (!tops.edits.isEmpty())
++    {
++        // Build's Workbench, or an editor's Test, over whatever runs -- or
++        // beside the cue previewed.
++        if (s.kind != Preview)
++            s.cue = invalidId();
++        s.kind = Preview;
++        names << tops.edits;
++    }
++    names << tops.timelines << cues << tops.others;
++    if (doc->hasProgrammerValues())
++        names << tr("Programmer");
++    if (names.isEmpty())
++        s.what = doc->isLocked() ? tr("nothing playing") : tr("Nothing playing");
++    else
++    {
++        s.what = joined(names);
++        if (s.kind == Nothing)
++            s.kind = Running;
++    }
++
++    // Whether the lights do what the picture shows.
++    const InputOutputMap *io = doc->inputOutputMap();
++    const TeachingSettings *teach = doc->teachingSettings();
++    if (s.kind == Nothing && !doc->isLocked())
++        ;       // "Nothing playing" says it all
++    else if (io != nullptr && io->outputInhibited())
++    {
++        s.lead = tr("BLIND");
++        s.role = StateColours::Blind;
++    }
++    else if (teach != nullptr && teach->holdsOutput())
++    {
++        s.lead = tr("HELD");
++        s.role = StateColours::Warn;
++    }
++    else if (s.kind == Preview)
++    {
++        s.lead = treeCue && replaying(st) ? tr("REPLAY") : tr("PREVIEW");
++        s.role = StateColours::Standby;
++    }
++    else
++    {
++        s.lead = tr("LIVE");
++        s.role = StateColours::Live;
++    }
++    if (io != nullptr && io->blackout())
++        s.what += kDot + tr("Blackout is on");
++    return s;
++}
++
++QString OnView::whyNextIsNot(const Doc *doc)
++{
++    // Operate and Rehearsal: the footer's cue is what GO plays, never in doubt.
++    if (doc == nullptr || doc->mode() != Doc::Design || doc->showControl() == nullptr)
++        return QString();
++    const ShowControl *sc = doc->showControl();
++    const Chaser *list = sc->cueList(QString());
++    const State s = now(doc);
++    if (list == nullptr || s.kind == Nothing)
++        return QString();
++    if (s.kind == Running && list->isRunning())
++        return QString();       // that list is what shows: its next is next
++    const int next = sc->standbyStep(list);
++    if (next >= 0 && next < list->steps().count() && sc->standbySubCue(list) < 0)
++        if (const Cue *c = doc->showTree()->cue(s.cue))
++            if (c->collection == list->steps().at(next).fid)
++                return QString();       // the very cue on view
++    return tr("Grey: the rig pictures show something else now (%1). GO still plays this.").arg(s.what);
++}
++
++/****************************************************************************
++ * The tag
++ ****************************************************************************/
++
++namespace
++{
++const QColor kBacking(18, 20, 26, 225);
++constexpr int kPad = 6;
++constexpr int kCamera = 17;
++}
++
++OnViewTag::OnViewTag(Doc *doc, QWidget *picture)
++    : QWidget(picture)
++    , m_doc(doc)
++    , m_picture(picture)
++    , m_timer(new QTimer(this))
++{
++    setObjectName(QStringLiteral("onViewTag"));
++    setAttribute(Qt::WA_TransparentForMouseEvents);
++    setFocusPolicy(Qt::NoFocus);
++    QFont f = font();
++    f.setPixelSize(12);
++    setFont(f);
++    m_timer->setInterval(250);
++    connect(m_timer, &QTimer::timeout, this, &OnViewTag::refresh);
++    // At once on a pick; the rest at the next tick.
++    if (ShowTreeController *st = m_doc->showTree())
++    {
++        connect(st, &ShowTreeController::previewChanged, this, &OnViewTag::refresh);
++        connect(st, &ShowTreeController::editedCueChanged, this, &OnViewTag::refresh);
++    }
++    picture->installEventFilter(this);
++    if (QAbstractScrollArea *scroll = qobject_cast<QAbstractScrollArea *>(picture))
++        scroll->viewport()->installEventFilter(this);
++    refresh();
++}
++
++void OnViewTag::setMargins(int left, int bottom)
++{
++    if (left == m_left && bottom == m_bottom)
++        return;
++    m_left = left;
++    m_bottom = bottom;
++    place();
++}
++
++void OnViewTag::setFollowsOutput(bool on)
++{
++    m_follows = on;
++    m_text.clear();
++    refresh();
++}
++
++QFont OnViewTag::leadFont() const
++{
++    QFont f = font();
++    f.setBold(true);
++    return f;
++}
++
++void OnViewTag::refresh()
++{
++    if (!m_text.isEmpty() && !isVisible())
++        return;         // showEvent() catches up
++    OnView::State s;
++    if (m_follows)
++        s = OnView::now(m_doc);
++    else
++        s.what = tr("Live is off: the lights' own colours, no cue");
++    const QColor ink = AppUtil::readableColor(StateColours::fill(s.role), kBacking.toRgb(), kBacking.toRgb());
++    if (s.text() == m_text && ink == m_ink)
++        return;
++    m_text = s.text();
++    m_lead = s.lead;
++    m_what = s.what;
++    m_ink = ink;
++    setAccessibleName(tr("On view: %1").arg(m_text));
++    place();
++    update();
++}
++
++void OnViewTag::place()
++{
++    // The plot scrolls under its scroll bars: the corner of what shows.
++    const QAbstractScrollArea *scroll = qobject_cast<const QAbstractScrollArea *>(m_picture);
++    const QRect area = scroll != nullptr ? scroll->viewport()->geometry() : m_picture->rect();
++    const int lead = m_lead.isEmpty() ? 0 : QFontMetrics(leadFont()).horizontalAdvance(m_lead) + kPad;
++    const int want = kPad + kCamera + kPad + lead + fontMetrics().horizontalAdvance(m_what) + kPad + 2;
++    // Never over the middle of the picture, where the stage is.
++    const int most = qMax(120, area.width() / 2 - m_left - 30);
++    const int h = fontMetrics().height() + 6;
++    setGeometry(area.left() + m_left, area.bottom() + 1 - h - m_bottom, qMin(want, most), h);
++}
++
++void OnViewTag::paintEvent(QPaintEvent *)
++{
++    QPainter p(this);
++    p.setRenderHint(QPainter::Antialiasing);
++    p.setPen(Qt::NoPen);
++    p.setBrush(kBacking);
++    p.drawRoundedRect(rect(), 4, 4);
++
++    // A video camera, side on: its body and its lens.
++    p.setBrush(m_ink);
++    const qreal cy = height() / 2.0;
++    p.drawRoundedRect(QRectF(kPad, cy - 4.5, 11, 9), 2, 2);
++    QPainterPath lens;
++    lens.moveTo(kPad + 12, cy);
++    lens.lineTo(kPad + 17, cy - 4);
++    lens.lineTo(kPad + 17, cy + 4);
++    lens.closeSubpath();
++    p.drawPath(lens);
++
++    int x = kPad + kCamera + kPad;
++    if (!m_lead.isEmpty())
++    {
++        p.setFont(leadFont());
++        p.setPen(m_ink);
++        p.drawText(QRect(x, 0, width() - x, height()), Qt::AlignVCenter | Qt::AlignLeft, m_lead);
++        x += p.fontMetrics().horizontalAdvance(m_lead) + kPad;
++    }
++    p.setFont(font());
++    p.setPen(QColor(225, 228, 235));
++    const int room = width() - x - kPad;
++    p.drawText(QRect(x, 0, room, height()), Qt::AlignVCenter | Qt::AlignLeft,
++               fontMetrics().elidedText(m_what, Qt::ElideRight, room));
++}
++
++void OnViewTag::showEvent(QShowEvent *ev)
++{
++    QWidget::showEvent(ev);
++    refresh();
++    m_timer->start();
++}
++
++void OnViewTag::hideEvent(QHideEvent *ev)
++{
++    m_timer->stop();
++    QWidget::hideEvent(ev);
++}
++
++bool OnViewTag::eventFilter(QObject *watched, QEvent *ev)
++{
++    if (watched != this && ev->type() == QEvent::Resize)
++        place();
++    return QWidget::eventFilter(watched, ev);
++}
+diff --git a/ui/src/onview.h b/ui/src/onview.h
+new file mode 100644
+index 00000000..d29cbffc
+--- /dev/null
++++ b/ui/src/onview.h
+@@ -0,0 +1,125 @@
++/*
++  Q Light Controller Plus
++  onview.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef ONVIEW_H
++#define ONVIEW_H
++
++#include <QString>
++#include <QWidget>
++
++#include "qlcui_export.h"
++#include "statecolours.h"
++
++class Doc;
++class QTimer;
++
++/** @addtogroup ui UI
++ * @{
++ */
++
++/**
++ * What the rig pictures (the Rig Overview, the plot, the Student stage) show
++ * now, in words: a cue in edit, one soloed layer, a cue list's cue, the
++ * Timeline, a Blind view... (docs/design/LIVE_BLIND.md, "The camera tag").
++ * One place says it, read from what runs, so the tag, the Student stage's
++ * chip and the footer's greyed Next agree. UI thread.
++ */
++namespace OnView
++{
++    enum Kind
++    {
++        Nothing,        //!< nothing plays: a dark rig
++        Preview,        //!< an edit: the Show Tree's cue, a Solo, Build's look
++        Running,        //!< what runs for real: a cue list, the Timeline, a button
++        BlindCue        //!< Operate's Blind view: the cue in edit, not the stage
++    };
++
++    struct State
++    {
++        Kind kind = Nothing;
++        QString lead;                       //!< "PREVIEW", "LIVE", "BLIND", "HELD"; empty for nothing
++        QString what;                       //!< "1.1.2 Solo Start"
++        quint32 cue = 0xFFFFFFFF;           //!< the Show Tree cue it is, when it is one
++        StateColours::Role role = StateColours::Muted;
++        /** "PREVIEW \u00b7 1.1.2 Solo Start" */
++        QLC_UI_EXPORT QString text() const;
++    };
++
++    QLC_UI_EXPORT State now(const Doc *doc);
++
++    /** Operate's Blind view is on (App::setBlindView()): the pictures draw
++     *  the cue in edit, not what the stage plays. */
++    QLC_UI_EXPORT void setBlindView(bool on);
++
++    /** Why the footer's "Next" is not what the pictures show (Design, and
++     *  something else is on view), a sentence for its tooltip; empty when it
++     *  is, when nothing is on view, and always in Operate and Rehearsal. */
++    QLC_UI_EXPORT QString whyNextIsNot(const Doc *doc);
++}
++
++/**
++ * The camera tag in the bottom left corner of a rig picture: OnView::now()
++ * after a small camera. Clicks go through it. It asks a few times a second
++ * while it is on screen, and costs the picture no repaint of its own.
++ */
++class QLC_UI_EXPORT OnViewTag final : public QWidget
++{
++    Q_OBJECT
++
++public:
++    /** On @a picture, whose resizes it follows. */
++    OnViewTag(Doc *doc, QWidget *picture);
++
++    /** The corner it sits in: @a area of the picture, kept clear by @a left
++     *  and @a bottom (rulers). */
++    void setMargins(int left, int bottom);
++    /** The picture does not follow the output (the Rig Overview's Live is
++     *  off): said instead of a cue that isn't drawn. */
++    void setFollowsOutput(bool on);
++
++    QString text() const { return m_text; }
++
++public slots:
++    void refresh();
++
++protected:
++    void paintEvent(QPaintEvent *ev) override;
++    void showEvent(QShowEvent *ev) override;
++    void hideEvent(QHideEvent *ev) override;
++    bool eventFilter(QObject *watched, QEvent *ev) override;
++
++private:
++    void place();
++    QFont leadFont() const;
++
++    Doc *m_doc;
++    QWidget *m_picture;
++    QTimer *m_timer;
++    QString m_text;
++    QString m_lead;
++    QString m_what;
++    QColor m_ink;
++    int m_left = 10;
++    int m_bottom = 10;
++    bool m_follows = true;
++};
++
++/** @} */
++
++#endif
+diff --git a/ui/src/showmanager/showmanager.cpp b/ui/src/showmanager/showmanager.cpp
+index f1929708..78cc335d 100644
+--- a/ui/src/showmanager/showmanager.cpp
++++ b/ui/src/showmanager/showmanager.cpp
+@@ -5618,13 +5618,6 @@ void ShowManager::setRigShown(bool shown)
+             if (Monitor *mon = Monitor::instance())
+                 mon->showStageOverview();
+         });
+-        // The chip says the timeline's show while it plays.
+-        m_rigPane->setLiveSource([this](bool *playing) -> QString {
+-            if (m_show == NULL || !m_show->isRunning())
+-                return QString();
+-            *playing = true;
+-            return tr("LIVE · Timeline: %1").arg(m_show->name());
+-        });
+     }
+     if (m_rigShown != shown && !shown && m_rigPane != nullptr && m_rigPane->isVisible()
+         && m_viewerDock->isVisible())
+diff --git a/ui/src/stagepane.cpp b/ui/src/stagepane.cpp
+index faad5d56..ac8dcc68 100644
+--- a/ui/src/stagepane.cpp
++++ b/ui/src/stagepane.cpp
+@@ -28,14 +28,12 @@
+ 
+ #include "stagepane.h"
+ #include "structurestudioview.h"
+-#include "showtreecontroller.h"
++#include "onview.h"
+ #include "inputoutputmap.h"
+ #include "statecolours.h"
+ #include "showlevel.h"
+ #include "doc.h"
+ 
+-using namespace ShowTree;
+-
+ StagePane::StagePane(Doc *doc, QWidget *parent)
+     : QWidget(parent)
+     , m_doc(doc)
+@@ -58,6 +56,7 @@ StagePane::StagePane(Doc *doc, QWidget *parent)
+     m_view->setStandOnCentreStage(true);
+     m_view->setLocked(true);
+     m_view->setLiveValues(true);
++    m_view->setOnViewTagShown(false);       // the line above the picture says it
+     m_view->setMinimumSize(160, 120);
+     v->addWidget(m_view, 1);
+ 
+@@ -155,12 +154,6 @@ bool StagePane::wantedAtThisLevel()
+     return lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
+ }
+ 
+-void StagePane::setLiveSource(const std::function<QString(bool *)> &source)
+-{
+-    m_liveSource = source;
+-    refresh();
+-}
+-
+ void StagePane::setCloseable(bool closeable)
+ {
+     m_close->setVisible(closeable);
+@@ -174,21 +167,7 @@ void StagePane::setPlaneFromMenu(int plane)
+ 
+ QString StagePane::liveText() const
+ {
+-    ShowTreeController *st = m_doc->showTree();
+-    if (st == nullptr)
+-        return QString();
+-    for (const Production &p : st->productions())
+-        for (const CueList &l : p.lists)
+-        {
+-            const quint32 c = st->runningCue(l.id);
+-            if (c != invalidId())
+-                return tr("LIVE · %1").arg(st->cueLabel(l, l.indexOf(c)));
+-        }
+-    const quint32 pv = st->previewedCue();
+-    if (pv != invalidId())
+-        if (const CueList *l = st->listOfCue(pv))
+-            return tr("PREVIEW · %1").arg(st->cueLabel(*l, l->indexOf(pv)));
+-    return tr("Nothing playing");
++    return OnView::now(m_doc).text();
+ }
+ 
+ QString StagePane::blockedText() const
+@@ -200,17 +179,12 @@ QString StagePane::blockedText() const
+ 
+ void StagePane::refresh()
+ {
+-    bool playing = false;
+-    QString live = m_liveSource ? m_liveSource(&playing) : QString();
+-    if (live.isEmpty())
+-    {
+-        live = liveText();
+-        playing = live.startsWith(tr("LIVE")) || live.startsWith(tr("PREVIEW"));
+-    }
++    const OnView::State s = OnView::now(m_doc);
++    const QString live = s.text();
+     if (m_live->text() != live)
+         m_live->setText(live);
+     const QString chip = QStringLiteral("QLabel { %1 border-radius: 3px; padding: 1px 6px; }")
+-                             .arg(playing ? StateColours::chipStyle(StateColours::Live)
++                             .arg(s.kind != OnView::Nothing ? StateColours::chipStyle(s.role)
+                                           : StateColours::outlineStyle(StateColours::Muted)
+                                                 + StateColours::textStyle(StateColours::Muted));
+     if (m_live->styleSheet() != chip)
+diff --git a/ui/src/stagepane.h b/ui/src/stagepane.h
+index 9e92889d..fb1a7186 100644
+--- a/ui/src/stagepane.h
++++ b/ui/src/stagepane.h
+@@ -22,7 +22,6 @@
+ 
+ #include <QPointer>
+ #include <QWidget>
+-#include <functional>
+ 
+ #include "qlcui_export.h"
+ 
+@@ -63,14 +62,10 @@ public:
+     static bool wantedAtThisLevel();
+ 
+     StructureStudioView *view() const { return m_view; }
++    /** What the picture shows: the camera tag's words (OnView::now()). */
+     QString liveText() const;
+     QString blockedText() const;
+ 
+-    /** What is live, said by the host first (the Timeline: its show
+-     *  playing). @a source sets @a playing and returns the chip's text,
+-     *  or an empty string for the pane's own (the Show Tree's cues). */
+-    void setLiveSource(const std::function<QString(bool *playing)> &source);
+-
+     /** A × on its bar (closeRequested()): for a host where it is shown on
+      *  request, as the Timeline's. Off by default. */
+     void setCloseable(bool closeable);
+@@ -102,7 +97,6 @@ private:
+     QToolButton *m_fit = nullptr;
+     QToolButton *m_popOut = nullptr;
+     QToolButton *m_close = nullptr;
+-    std::function<QString(bool *)> m_liveSource;
+     QTimer *m_timer = nullptr;
+ };
+ 
+diff --git a/ui/src/treecuestack.cpp b/ui/src/treecuestack.cpp
+index 879eae6a..2e38edb6 100644
+--- a/ui/src/treecuestack.cpp
++++ b/ui/src/treecuestack.cpp
+@@ -1127,7 +1127,10 @@ void TreeCueStack::playSolo()
+     // and with no layer (an empty hit, nothing picked yet), nothing does.
+     if (st() != nullptr)
+     {
+-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId());
++        const int focus = focusIndex();
++        const QList<Layer> ls = layers();
++        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(),
++                             focus >= 0 && focus < ls.size() ? ls.at(focus).label.trimmed() : QString());
+         m_soloStage = true;
+     }
+     if (f != nullptr && sid == m_soloScene && f->isRunning())
+diff --git a/ui/test/mainbar/mainbar_test.cpp b/ui/test/mainbar/mainbar_test.cpp
+index 8bbcf6f7..ea3c7d0c 100644
+--- a/ui/test/mainbar/mainbar_test.cpp
++++ b/ui/test/mainbar/mainbar_test.cpp
+@@ -44,7 +44,12 @@
+ #include <memory>
+ 
+ #include "mainbar_test.h"
++#include "showfunction.h"
+ #include "showtreecontroller.h"
++#include "track.h"
++#include "structurestudioview.h"
++#include "onview.h"
++#include "monitor.h"
+ #include "blindeffects.h"
+ #include "functionparent.h"
+ #include "showcontrol.h"
+@@ -91,6 +96,7 @@
+ #include "vcframe.h"
+ #include "showsettingsdialog.h"
+ #include "showoperate.h"
++#include "show.h"
+ 
+ /* The mode button follows the mode: a click switches only when it is not
+    there already (what the two halves did by their names). */
+@@ -1738,6 +1744,124 @@ void MainBar_Test::theFooterNamesTheCurrentProduction()
+     QVERIFY2(footer->text().startsWith(QString("Next:")), qPrintable(footer->text()));
+ }
+ 
++/* The owner, 2026-12-23: "misleading in design .. we have the cue at the
++   first .. but the view is something else". Read off the pixels: the
++   footer's Next greys and comes back, and the Rig Overview's corner has
++   the tag. */
++void MainBar_Test::theFootersNextIsGreyWhenAnotherCueIsOnView()
++{
++    Doc *doc = m_app->doc();
++    ShowTreeController *st = doc->showTree();
++    ShowControls *sc = m_app->m_showControls;
++    const quint32 prod = st->addProduction("Grey P");
++    auto tidy = qScopeGuard([this, doc, st, prod]() {
++        doc->showControl()->execute({ ShowControl::Stop, QString(), QString() });
++        st->stopPreview();
++        st->setCurrentProduction(ShowTree::invalidId());
++        st->removeProduction(prod);
++        removeAddedFunctionsAndFixtures();
++    });
++    const quint32 list = st->addCueList(prod, "Act 1", ShowTree::ListMode::Tracking);
++    const quint32 setup = st->addCue(list, -1, "Setup");
++    const quint32 solo = st->addCue(list, 0, "Solo Start");
++    QVERIFY(st->setCurrentProduction(prod));
++
++    QToolButton *footer = m_app->m_statusStandby;
++    auto words = [this, footer]() {     // how strongly its words read
++        m_app->slotUpdateStandby();
++        QCoreApplication::processEvents();
++        double best = 0;
++        background(footer->grab().toImage(), &best);
++        return best;
++    };
++    st->stopPreview();
++    const double plain = words();
++    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
++
++    st->pickCue(solo);
++    const double grey = words();
++    QVERIFY2(grey < plain * 0.6, qPrintable(QString("%1 %2").arg(grey).arg(plain)));
++    QVERIFY2(grey >= 4.4, qPrintable(QString::number(grey)));       // still readable
++    QVERIFY2(footer->text().contains("Setup"), qPrintable(footer->text()));
++    QVERIFY2(footer->toolTip().startsWith("Grey:") && footer->toolTip().contains("Solo Start"),
++             qPrintable(footer->toolTip()));
++
++    // The rig pictures' corners say the same cue, over the picture.
++    Monitor *mon = Monitor::instance();
++    QVERIFY(mon != nullptr);
++    mon->showStageOverview();
++    QCoreApplication::processEvents();
++    StructureStudioView *rig = mon->stageOverviewView();
++    QVERIFY(rig != nullptr && rig->onViewTag() != nullptr);
++    OnViewTag *corner = rig->onViewTag();
++    QVERIFY(corner->isVisible());
++    QVERIFY2(corner->text().startsWith("PREVIEW") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
++    QVERIFY(rig->rect().contains(corner->geometry()));
++    QVERIFY(corner->geometry().right() < rig->width() / 2);
++    double read = 0;
++    background(rig->grab(corner->geometry()).toImage(), &read);
++    QVERIFY2(read >= 4.5, qPrintable(QString::number(read)));
++    OnViewTag *plot = mon->findChild<OnViewTag *>();
++    QVERIFY(plot != nullptr);
++    plot->refresh();
++    // Its Live turned off, the picture follows no cue: it says so.
++    rig->setLiveValues(false);
++    QVERIFY2(corner->text().startsWith("Live is off"), qPrintable(corner->text()));
++    rig->setLiveValues(true);
++    QVERIFY(corner->text().contains("Solo Start"));
++
++    // The cue GO plays next picked: plain again, and so with none picked.
++    st->pickCue(setup);
++    QVERIFY(words() > plain * 0.95);
++    QVERIFY(!footer->toolTip().startsWith("Grey:"));
++
++    // Operate: never grey, whatever is selected or seen blind.
++    st->pickCue(solo);
++    goMode(sc, Doc::Operate);
++    QCOMPARE(doc->mode(), Doc::Operate);
++    st->previewCue(solo);
++    QVERIFY(words() > plain * 0.95);
++    sc->blindButton()->click();
++    QVERIFY(m_app->blindView());
++    corner->refresh();
++    QVERIFY2(corner->text().startsWith("BLIND") && corner->text().contains("Solo Start"), qPrintable(corner->text()));
++    words();
++    QVERIFY(!footer->toolTip().startsWith("Grey:"));
++    sc->blindButton()->click();
++    goMode(sc, Doc::Design);
++    rig->window()->close();
++
++    // The Timeline playing: its show, and where it is.
++    st->stopPreview();
++    Show *song = new Show(doc);
++    song->setName("Song 1");
++    doc->addFunction(song);
++    m_addedFunctions << song->id();
++    // A minute long: an empty show ends as it starts.
++    Scene *wash = new Scene(doc);
++    wash->setName("Wash");
++    doc->addFunction(wash);
++    m_addedFunctions << wash->id();
++    Track *track = new Track(wash->id(), song);
++    song->addTrack(track);
++    ShowFunction *item = track->createShowFunction(wash->id());
++    item->setStartTime(0);
++    item->setDuration(60000);
++    song->start(doc->masterTimer(), FunctionParent::master());
++    QTRY_VERIFY_WITH_TIMEOUT(OnView::now(doc).text().startsWith("LIVE \u00b7 Timeline Song 1 0:0"), 5000);
++    song->stop(FunctionParent::master());
++    QTRY_COMPARE_WITH_TIMEOUT(OnView::now(doc).text(), QString("Nothing playing"), 5000);
++
++    // Pictures of it, when asked for.
++    const QString dir = QString::fromLocal8Bit(qgetenv("QLC_SHOT_DIR"));
++    if (!dir.isEmpty())
++    {
++        st->pickCue(solo);
++        words();
++        m_app->grab().save(dir + "/footer-next-grey.png");
++    }
++}
++
+ void MainBar_Test::theFooterGrandMasterDimsTheRig()
+ {
+     auto tidy = qScopeGuard([this]() {
+diff --git a/ui/test/mainbar/mainbar_test.h b/ui/test/mainbar/mainbar_test.h
+index 81d8c5e7..39ff4a46 100644
+--- a/ui/test/mainbar/mainbar_test.h
++++ b/ui/test/mainbar/mainbar_test.h
+@@ -108,6 +108,7 @@ private slots:
+     void theFootersNextIsStatusOnly();
+     /** With a Show Tree production current, the footer says whose GO it is */
+     void theFooterNamesTheCurrentProduction();
++    void theFootersNextIsGreyWhenAnotherCueIsOnView();
+     /** The footer's Grand Master: moving it sets the GM and dims the rig */
+     void theFooterGrandMasterDimsTheRig();
+     /** Q89: the power estimate only for a show with its power set up */
+diff --git a/ui/test/monitor/monitor_test.cpp b/ui/test/monitor/monitor_test.cpp
+index 47985dca..358e5efe 100644
+--- a/ui/test/monitor/monitor_test.cpp
++++ b/ui/test/monitor/monitor_test.cpp
+@@ -1322,6 +1322,7 @@ void Monitor_Test::theApronIsDeckInTheRigOverview()
+     {
+         StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+         view.resize(640, 480);
++        view.setOnViewTagShown(false);  // its words are not the picture
+         view.setPlane(plane);
+         auto shot = [&view]() {
+             QImage img(view.size(), QImage::Format_ARGB32);
+@@ -26553,6 +26554,7 @@ static void washStopsOnTheRiser(QObject *parent, bool front)
+ 
+     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+     v.resize(1100, 600);
++    v.setOnViewTagShown(false);  // its words are not the picture
+     v.reload();
+     v.setPlane(StructureStudioView::Angled);
+     v.setAngledView(front ? 0.0 : 90.0, 0.0);       // level: an elevation
+@@ -26677,6 +26679,7 @@ void Monitor_Test::aBeamClearOfTheRisersIsLeftAlone()
+ 
+     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+     v.resize(900, 600);
++    v.setOnViewTagShown(false);  // its words are not the picture
+     v.reload();
+     v.setPlane(StructureStudioView::Angled);
+     v.setAngledView(90.0, 0.0);
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index b6b6b012..c0c29b5a 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -51,6 +51,7 @@
+ #include "programmingoutline.h"
+ #include "showtreeview.h"
+ #include "treecuestack.h"
++#include "onview.h"
+ #include "workbench.h"
+ #include "workbenchstack.h"
+ #include "lookeditor.h"
+@@ -1650,6 +1651,129 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
+     chaser->stop(FunctionParent::master());
+ }
+ 
++/* The owner, 2026-12-23: a cue picked in the Show Tree was on view while the
++   footer named the list's first cue. The camera tag names what the rig
++   pictures show, in every way there is to put something there. */
++void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
++{
++    const Show s = SHOW();
++    ShowTreeController *st = m_doc->showTree();
++    ShowControl *sc = m_doc->showControl();
++    auto tag = [this]() { return OnView::now(m_doc).text(); };
++    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
++    QVERIFY(chaser != nullptr);
++    sc->setMainCueList(chaser->id());
++    const QString one = st->cueLabel(*st->cueList(s.list), 0);
++    const QString two = st->cueLabel(*st->cueList(s.list), 1);
++    QVERIFY(one.contains("One") && two.contains("Two"));
++
++    // Nothing picked, nothing running.
++    QCOMPARE(tag(), QString("Nothing playing"));
++    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
++
++    // A cue picked: it, and the footer's Next (One) is not it.
++    st->pickCue(s.c2);
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
++    QVERIFY2(OnView::whyNextIsNot(m_doc).contains(two), qPrintable(OnView::whyNextIsNot(m_doc)));
++    // A hit fired over it is on the picture too.
++    const quint32 fired = st->addHit(HitScope::Cue, s.c2, "Bump");
++    const quint32 bumped = st->addLayer(fired, st->cue(s.c2)->layers.first().target);
++    QVERIFY(st->setLayerLook(fired, bumped, st->lookForPalette(s.full)));
++    Function *bump = m_doc->function(st->cue(fired)->collection);
++    QVERIFY(bump != nullptr);
++    bump->start(m_doc->masterTimer(), FunctionParent::master());
++    settle(m_doc, 2);
++    QVERIFY2(tag().startsWith("PREVIEW \u00b7 " + two + " + ") && tag().contains("Bump"), qPrintable(tag()));
++    bump->stop(FunctionParent::master());
++    settle(m_doc, 3);
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
++    // The very cue GO plays next: nothing to doubt.
++    st->pickCue(s.c1);
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + one);
++    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
++
++    // One layer alone, and the cue without one.
++    st->setPreviewSolo(s.c1, s.towersLayer1);
++    QCOMPARE(tag(), "PREVIEW \u00b7 Solo: Towers in " + one);
++    st->setPreviewSolo(invalidId(), invalidId());
++    st->setPreviewMute(s.c1, s.ustsLayer1, true);
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + one + " without USTs");
++    st->clearPreviewMutes();
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + one);
++
++    // Blind in Design: the picture shows it, the lights don't.
++    m_doc->inputOutputMap()->setOutputInhibited(true);
++    QCOMPARE(tag(), "BLIND \u00b7 " + one);
++    m_doc->inputOutputMap()->setOutputInhibited(false);
++
++    // GO takes the stage; a pick takes the picture back, over the run.
++    sc->go(chaser, 0);
++    settle(m_doc, 4);
++    QTRY_COMPARE(tag(), "LIVE \u00b7 " + one);
++    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
++    st->pickCue(s.c2);
++    settle(m_doc, 2);
++    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
++    QVERIFY(chaser->isRunning());
++    st->stopPreview();
++    settle(m_doc, 2);
++    QCOMPARE(tag(), "LIVE \u00b7 " + one);
++
++    // A button's scene beside it is on the picture too.
++    Scene *extra = new Scene(m_doc);
++    extra->setName("Work lights");
++    extra->setValue(m_fixtures[4], 0, 200);
++    m_doc->addFunction(extra);
++    extra->start(m_doc->masterTimer(), FunctionParent::master());
++    settle(m_doc, 2);
++    QCOMPARE(tag(), "LIVE \u00b7 " + one + " + Work lights");
++    extra->stop(FunctionParent::master());
++    chaser->stop(FunctionParent::master());
++    settle(m_doc, 3);
++    QCOMPARE(tag(), QString("Nothing playing"));
++
++    // A hit picked: by its name, not as the cue it hangs from.
++    const quint32 hit = st->addHit(HitScope::Cue, s.c2, "Stab");
++    QVERIFY(hit != invalidId());
++    st->pickCue(hit);
++    QVERIFY2(tag().startsWith("PREVIEW \u00b7 Stab"), qPrintable(tag()));
++    st->stopPreview();
++    settle(m_doc, 2);
++
++    // The Workbench's own Solo: that layer, though no cue previews.
++    {
++        ShowTreeView view(nullptr, m_doc);
++        view.resize(1400, 800);
++        view.show();
++        QVERIFY(QTest::qWaitForWindowExposed(&view));
++        QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
++        view.dockedWorkbench()->m_soloBtn->click();
++        QVERIFY(view.dockedWorkbench()->isSolo());
++        settle(m_doc, 4);
++        QCOMPARE(tag(), QString("PREVIEW \u00b7 Solo: Towers"));
++        view.dockedWorkbench()->m_soloBtn->click();
++        settle(m_doc, 4);
++        QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
++    }
++
++    // Operate: the stage, whatever is selected; Blind there is the cue in
++    // edit. The footer's Next is never in doubt.
++    m_doc->setMode(Doc::Operate);
++    st->previewCue(s.c2);
++    settle(m_doc, 2);
++    QCOMPARE(tag(), QString("LIVE \u00b7 nothing playing"));
++    sc->go(chaser, 0);
++    settle(m_doc, 4);
++    QTRY_COMPARE(tag(), "LIVE \u00b7 " + one);
++    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
++    OnView::setBlindView(true);
++    QCOMPARE(tag(), "BLIND \u00b7 " + two);
++    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
++    OnView::setBlindView(false);
++    chaser->stop(FunctionParent::master());
++    m_doc->setMode(Doc::Design);
++}
++
+ void ShowTreeWorkbench_Test::theWorkbenchRecordsAsACue()
+ {
+     const Show s = SHOW();
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.h b/ui/test/showtreeworkbench/showtreeworkbench_test.h
+index f4af9d73..4d50e00f 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.h
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.h
+@@ -120,6 +120,7 @@ private slots:
+      *  rig and in the rig views' model at the next frame, not the run's
+      *  look left standing under them; the run comes back on leaving. */
+     void theEditIsAllThatShowsOverARunningList();
++    void theCameraTagSaysWhatIsOnView();
+     /** UX-61 / F-04, bench D8: Build's Workbench has Record as a Cue only
+      *  while a look worth recording is loaded, never on a cue; a click
+      *  makes the cue and selects it in the Show Tree. WBP_SHOTS=<dir> also
