@@ -8136,6 +8136,18 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
 
 QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
 {
+    if (readCached())
+    {
+        const auto it = m_readLevels.constFind(cueId);
+        if (it != m_readLevels.constEnd())
+            return it.value();
+        const int depth = m_readCacheDepth;
+        m_readCacheDepth = 0;       // worked out as ever, then kept
+        const QHash<quint32, QByteArray> levels = cueLevels(cueId);
+        m_readCacheDepth = depth;
+        m_readLevels.insert(cueId, levels);
+        return levels;
+    }
     ++m_cueLevelsWorkedOut;
     // Blind draws the cue where its blocking stands the targets.
     const quint32 blocking = cueBlocking(cueId);
@@ -8168,6 +8180,18 @@ QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId, const QS
 
 QHash<quint32, ShowTreeController::VirtualDimmer> ShowTreeController::cueVirtualDimmers(quint32 cueId) const
 {
+    if (readCached())
+    {
+        const auto it = m_readDimmers.constFind(cueId);
+        if (it != m_readDimmers.constEnd())
+            return it.value();
+        const int depth = m_readCacheDepth;
+        m_readCacheDepth = 0;
+        const QHash<quint32, VirtualDimmer> out = cueVirtualDimmers(cueId);
+        m_readCacheDepth = depth;
+        m_readDimmers.insert(cueId, out);
+        return out;
+    }
     const quint32 blocking = cueBlocking(cueId);
     BlockingScope scope(blocking == invalidId() ? 0 : blocking);
     QHash<quint32, QByteArray> levels;

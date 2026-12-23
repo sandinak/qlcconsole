@@ -10575,6 +10575,16 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QCOMPARE(xt.lamp(128 + kAux), 127);         // lit: it has a job here
 
     // Position: Spot 2's V-Pot turns Spot 2's pan, Spot 1 stays where it is.
+    /* A refresh reads the cue once, however many strips and lamps ask
+       (show copy walk 12-23: on the February show each one resolved the
+       whole list again, 760 ms a turn, and "P 51%" was gone before it
+       was shown). */
+    {
+        const int lists = st->listsResolved(), levels = st->cueLevelsWorkedOut();
+        bt->refresh(u);
+        QVERIFY2(st->listsResolved() - lists <= 1, qPrintable(QString::number(st->listsResolved() - lists)));
+        QVERIFY2(st->cueLevelsWorkedOut() - levels <= 1, qPrintable(QString::number(st->cueLevelsWorkedOut() - levels)));
+    }
     QVERIFY(turn(s2, 5));
     settle();
     QVERIFY2(pending(spots.at(1), 0) > 0, qPrintable(QString::number(pending(spots.at(1), 0))));

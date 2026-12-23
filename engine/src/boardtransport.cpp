@@ -1600,6 +1600,11 @@ void BoardTransport::refresh(quint32 universe)
 {
     if (!isBoard(universe))
         return;
+    /* Everything below reads the cue (its layers, each light's level),
+       strip by strip and lamp by lamp: worked out once for all of them
+       (show copy walk 12-23: 760 ms a refresh on the February show).
+       Nothing here changes the tree (checkOpenLevel() keeps a jog's swap). */
+    const ShowTreeController::ReadCache once(m_doc->showTree());
     checkOpenLevel(universe);
     stripLights(universe);
     stripNames(universe);

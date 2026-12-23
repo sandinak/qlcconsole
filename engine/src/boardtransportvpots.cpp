@@ -401,7 +401,8 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
                                                                        lightPartName(part).toLower(), after));
     else
         emit said(tr("%1: %2 %3 %4.").arg(l.shortName(), f->name(), lightPartName(part).toLower(), after));
-    refresh(universe);
+    // Once for the turn and the edit's own change, however many detents came in together.
+    queueRefresh();
     return true;
 }
 
