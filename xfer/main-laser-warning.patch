@@ -1,0 +1,311 @@
+From 4cae68ced0a44e32b315c2e04cc333a3c83cc768 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 21:21:55 +0000
+Subject: [PATCH] Show Review: a laser that may not be held off (FIX-26)
+
+A laser with no class counts as a plain light, and one whose definition
+names no off value at 0 may still fire while the app holds it at 0. Both
+are warnings now. Nothing on the output changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hyGdnSq2dgXjjMcj4m
+---
+ CHANGELOG.md                               |  1 +
+ docs/dev/TEST_MAP.md                       |  1 +
+ docs/features/show-review.md               |  7 ++
+ engine/src/fixturerest.cpp                 | 28 ++++++++
+ engine/src/fixturerest.h                   |  5 ++
+ engine/src/showreviewchecks.cpp            | 33 ++++++++++
+ engine/src/showreviewfixes.cpp             |  1 +
+ engine/test/showreview/showreview_test.cpp | 77 +++++++++++++++++++++-
+ engine/test/showreview/showreview_test.h   |  2 +
+ 9 files changed, 154 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c1181fea..c9423fc6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Changed
++- **Show Review warns about a laser that may not be held off** (his OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes.
+ - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+ - **Patch / Re-address says why Apply is off:** a conflict names the fixture
+   (or the venue, or the end of the universe) that is in the way, and **Use
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index dc9f7479..f30acb34 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3005,3 +3005,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2692 | Patch / conflicts | A Patch row in conflict names what holds the address (fixture, venue, past 512), the line by Apply says it too, and Use Next Free clears every conflict around the show, the venue and the other rows | **PatchInventoryDialog_Test::aConflictNamesWhatHoldsTheAddress**, **PatchInventoryDialog_Test::aConflictWithTheVenueOrTheEndIsNamed**, **PatchInventoryDialog_Test::nextFreeClearsEveryConflict** | covered | none | high | Not in 0.6.1 (only "CONFLICT") |
+ | M2693 | Fixture Manager / list | A fixture moved to another address, universe or back to the inventory is listed there without a rebuild by hand, sorted, still selected | **FixtureTreeWidget_Test::anAddressChangedIsListed** | covered | none | high | Fails on 0.6.1 (031 kept) |
+ | M2694 | Fixture Properties / DMX | OK takes a typed address, or stays open with why it can't; a removed fixture's addresses are free at once | **PatchInventoryDialog_Test::okInFixturePropertiesTakesATypedAddress**, **PatchInventoryDialog_Test::aRemovedFixturesAddressesAreFree** | covered | none | high | 0.6.1's OK closed on a refusal |
++| Mnew | Show Review: a laser that may not be held off (FIX-26) | A laser with no class, or with no off value named at 0, is a warning; quiet for class 1 and 2, and for a classed one with an off value; the library's lasers read the same way | **ShowReview_Test::aLaserThatMayNotBeHeldOff** (engine/test/showreview) | none | covered | high | |
+diff --git a/docs/features/show-review.md b/docs/features/show-review.md
+index df6e3875..01253135 100644
+--- a/docs/features/show-review.md
++++ b/docs/features/show-review.md
+@@ -236,6 +236,13 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
+   laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
+   previews, edits and Locate can fire it. Accept it with the note naming
+   who approved it.
++- **FIX-26** A laser that may not be held off (a warning), for either
++  reason: it has no **Laser class** in Fixture Properties, so it counts as a
++  plain light and any cue, slider or preview can fire it; or its definition
++  names no off value at 0, which is what the app holds an unarmed laser at.
++  Set the class from its label (3a or IIIa is 3R). For the second, look at the
++  real unit with every channel at 0, on its key switch until you have, then
++  accept it. A class 1 or 2 laser isn't listed.
+ - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
+   while every spotter on its list holds (arms) it
+   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
+diff --git a/engine/src/fixturerest.cpp b/engine/src/fixturerest.cpp
+index 157cd3c6..731f1808 100644
+--- a/engine/src/fixturerest.cpp
++++ b/engine/src/fixturerest.cpp
+@@ -10,12 +10,14 @@
+ */
+ 
+ #include <QList>
++#include <QRegularExpression>
+ #include <QTimer>
+ 
+ #include "inputoutputmap.h"
+ #include "qlcfixturedef.h"
+ #include "qlcfixturemode.h"
+ #include "qlcchannel.h"
++#include "qlccapability.h"
+ #include "fixturerest.h"
+ #include "outputrulekeeper.h"
+ #include "scenery.h"
+@@ -47,6 +49,32 @@ bool FixtureRest::isLaser(const Fixture *fx)
+         && fx->fixtureDef()->type() == QLCFixtureDef::Laser;
+ }
+ 
++bool FixtureRest::laserDarkAtZero(const Fixture *fx)
++{
++    if (fx == nullptr || fx->fixtureMode() == nullptr)
++        return false;
++    static const QRegularExpression dark(
++        QStringLiteral("\\b(black ?out|closed|no beam|no light|(laser|beam|light|output) (shut )?off|shut off)\\b"),
++        QRegularExpression::CaseInsensitiveOption);
++    static const QRegularExpression led(QStringLiteral("\\bled"), QRegularExpression::CaseInsensitiveOption);
++    static const QRegularExpression source(QStringLiteral("laser|colou?r|mode"), QRegularExpression::CaseInsensitiveOption);
++    for (const QLCChannel *ch : fx->fixtureMode()->channels())
++    {
++        // Another lamp in the same housing says nothing of the laser.
++        if (ch == nullptr || ch->name().contains(led) || ch->controlByte() != QLCChannel::MSB)
++            continue;
++        const QLCCapability *zero = ch->searchCapability(uchar(0));
++        const QString says = zero != nullptr ? zero->name().trimmed() : QString();
++        if (says.contains(dark) && !says.contains(led))
++            return true;
++        if (says.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0 && ch->name().contains(source))
++            return true;
++        if (ch->group() == QLCChannel::Intensity)
++            return true;
++    }
++    return false;
++}
++
+ bool FixtureRest::isAtmosphereChannel(const QLCChannel *ch)
+ {
+     if (ch == nullptr)
+diff --git a/engine/src/fixturerest.h b/engine/src/fixturerest.h
+index 6b0f024b..9a322359 100644
+--- a/engine/src/fixturerest.h
++++ b/engine/src/fixturerest.h
+@@ -40,6 +40,11 @@ namespace FixtureRest
+     /** A laser: never fired to find it, and off when nothing drives it. */
+     QLC_ENGINE_EXPORT bool isLaser(const Fixture *fx);
+ 
++    /** Whether laser @p fx's definition says 0 on every channel is dark: a
++     *  dimmer, or a range at 0 named as off ("Laser off", "Blackout"). An
++     *  unarmed laser is held at 0, so one that doesn't may still fire. */
++    QLC_ENGINE_EXPORT bool laserDarkAtZero(const Fixture *fx);
++
+     /** A channel that runs a fog or haze output on any fixture (a moving
+      *  head or an effect light with a fog channel): named so. */
+     QLC_ENGINE_EXPORT bool isAtmosphereChannel(const QLCChannel *ch);
+diff --git a/engine/src/showreviewchecks.cpp b/engine/src/showreviewchecks.cpp
+index ff020fd5..0a9496d0 100644
+--- a/engine/src/showreviewchecks.cpp
++++ b/engine/src/showreviewchecks.cpp
+@@ -1110,6 +1110,34 @@ static void fix21(ReviewContext &ctx, QList<ReviewFinding> &out)
+     }
+ }
+ 
++/* Owner, 2026-12-23: a laser nothing holds, or that being held at 0 may not
++   put out. A class 1 or 2 one is a light, and is not listed. */
++static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
++{
++    for (Fixture *fx : ctx.doc()->fixtures())
++    {
++        if (!FixtureRest::isLaser(fx))
++            continue;
++        const QLCPhysical::LaserClass cls = FixtureRest::laserClass(fx);
++        const bool unclassed = cls == QLCPhysical::NoLaserClass;
++        const bool loose = unclassed && !FixtureRest::isHazard(fx);
++        const bool lit = (unclassed || QLCPhysical::isHazardousLaserClass(cls)) && !FixtureRest::laserDarkAtZero(fx);
++        if (!loose && !lit)
++            continue;
++        QStringList text;
++        if (loose)
++            text << tr("%1 has no laser class, so it counts as a plain light: any cue, slider or preview "
++                       "can fire it. Set its Laser class from its label.").arg(fx->name());
++        if (lit)
++            text << tr("%1's definition doesn't say that 0 turns its beam off, so it may still fire when the "
++                       "app holds it off. Check the real unit with every channel at 0, and use its key switch "
++                       "until you have.").arg(fx->name());
++        out << ReviewContext::make(QStringLiteral("FIX-26"), ReviewFinding::Warning, text.join(QLatin1Char(' ')),
++            fixtureKeys({ fx->id() }), QByteArray(loose ? "class" : "") + (lit ? "off" : ""),
++            QStringLiteral("fixtures"), variantIds({ fx->id() }));
++    }
++}
++
+ /* Board Q352/Q353: the hazards some scene sets above off (a cue's, a VC
+    button's, any): the ones the spotter has to let fire. */
+ static QList<quint32> hazardsCued(Doc *doc)
+@@ -2145,6 +2173,11 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
+           tr("A laser of class 3R, 3B or 4 (or of unknown class) is a hazard: it is never fired by an "
+              "edit, a preview or Locate. Treated as a Light, any of those can fire it. Accept it "
+              "only with the note naming who approved it (the venue's laser safety officer)."), fix21 },
++        { QStringLiteral("FIX-26"), tr("A laser that may not be held off"), S::Fixtures,
++          tr("The app keeps a laser off by holding every channel at 0, and only once it has a class of 3R "
++             "or more (3a and IIIa on older US labels). One with no Laser class is a plain light to the "
++             "app. One whose definition names no off value at 0 may still fire while it is held. Set the "
++             "class in Fixture Properties, and look at the real unit with everything at 0."), fix26 },
+         { QStringLiteral("FIX-22"), tr("Hazard cues with no spotter's control"), S::Fixtures,
+           tr("A hazard fires only as the spotter lets it: a Burst (flame, CO2, confetti) while their "
+              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "
+diff --git a/engine/src/showreviewfixes.cpp b/engine/src/showreviewfixes.cpp
+index 596c7006..7862b3cc 100644
+--- a/engine/src/showreviewfixes.cpp
++++ b/engine/src/showreviewfixes.cpp
+@@ -66,6 +66,7 @@ const QHash<QString, Row> &rows()
+     { "FIX-19", { F::GoThere, tr("Load the missing gobo into %f in Gobo Wheels, or choose another slot in the cues that use it.") } },
+     { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally."), kSafety } },
+     { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you."), kSafety } },
++    { "FIX-26", { F::GoThere, tr("Set %f's Laser class in its Fixture Properties, as its label says. If its definition names no off value, look at the real unit with every channel at 0 and accept this once you have seen it dark. Safety: never changed for you."), kSafety } },
+     { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
+     { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you."), kSafety } },
+     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
+diff --git a/engine/test/showreview/showreview_test.cpp b/engine/test/showreview/showreview_test.cpp
+index a146a272..6bf1def5 100644
+--- a/engine/test/showreview/showreview_test.cpp
++++ b/engine/test/showreview/showreview_test.cpp
+@@ -29,6 +29,7 @@
+ #include <QRegularExpression>
+ 
+ #include "showreview_test.h"
++#include "../common/resource_paths.h"
+ #include "showreviewcli.h"
+ #include "audioplugincache.h"
+ #include "teachingsettings.h"
+@@ -341,7 +342,7 @@ void ShowReview_Test::howToFixCoversEveryCheck()
+         f.jump.clear();
+         QVERIFY2(ShowReview::fixKind(f) != ReviewFinding::GoThere || ShowReview::hasHowToFix(c.id), qPrintable(c.id));
+     }
+-    for (const char *safety : { "FIX-21", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
++    for (const char *safety : { "FIX-21", "FIX-26", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
+     {
+         ReviewFinding f;
+         f.check = QString::fromLatin1(safety);
+@@ -1203,6 +1204,80 @@ void ShowReview_Test::fix20fix21()
+     QVERIFY(quiet("FIX-21"));
+ }
+ 
++void ShowReview_Test::aLaserThatMayNotBeHeldOff()
++{
++    const QDir lib(QStringLiteral(INTERNAL_FIXTUREDIR));
++    auto add = [&](const QString &file, const QString &mode, quint32 address) -> Fixture * {
++        QLCFixtureDef *def = new QLCFixtureDef;
++        if (def->loadXML(lib.filePath(file)) != QFile::NoError || def->mode(mode) == nullptr)
++            return nullptr;
++        m_doc->fixtureDefCache()->addFixtureDef(def);
++        Fixture *fx = new Fixture(m_doc);
++        fx->setName(def->model());
++        fx->setFixtureDefinition(def, def->mode(mode));
++        fx->setUniverse(0);
++        fx->setAddress(address);
++        return m_doc->addFixture(fx) ? fx : nullptr;
++    };
++    auto setClass = [&](Fixture *fx, int cls) {
++        FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(fx->id());
++        rp.laserClass = cls;
++        m_doc->monitorProperties()->setFixtureRigProps(fx->id(), rp);
++    };
++    par("Par 1", 0);
++    QVERIFY(quiet("FIX-26"));
++
++    // "Laser off" at 0: only its class is missing.
++    Fixture *cs = add("Laserworld/Laserworld-CS-1000RGB.qxf", "CS-1000RGB", 20);
++    QVERIFY(cs != nullptr);
++    QVERIFY(FixtureRest::laserDarkAtZero(cs));
++    QVERIFY(fires("FIX-26"));
++    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
++    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
++    QVERIFY(!findings("FIX-26").first().message.contains("beam off"));
++    setClass(cs, 4);
++    QVERIFY(quiet("FIX-26"));
++    setClass(cs, 1);
++    QVERIFY(quiet("FIX-26"));
++
++    // Its maker's manual lists no off value: said with a class too.
++    Fixture *dual = add("Chauvet/Chauvet-Scorpion-Dual.qxf", "10-Channel", 60);
++    QVERIFY(dual != nullptr);
++    QVERIFY(!FixtureRest::laserDarkAtZero(dual));
++    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
++    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
++    setClass(dual, 3);
++    QCOMPARE(findings("FIX-26").size(), 1);
++    QVERIFY(!findings("FIX-26").first().message.contains("no laser class"));
++    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
++    setClass(dual, 2);
++    QVERIFY(quiet("FIX-26"));
++
++    // The library's: which have no off value the app can see.
++    QStringList none;
++    for (const QString &maker : lib.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
++        for (const QFileInfo &fi : QDir(lib.filePath(maker)).entryInfoList({ "*.qxf" }, QDir::Files))
++        {
++            QLCFixtureDef def;
++            if (def.loadXML(fi.filePath()) != QFile::NoError || def.type() != QLCFixtureDef::Laser)
++                continue;
++            for (QLCFixtureMode *mode : def.modes())
++            {
++                Fixture fx(m_doc);
++                fx.setFixtureDefinition(&def, mode);
++                if (!FixtureRest::laserDarkAtZero(&fx))
++                    none << fi.completeBaseName() + ": " + mode->name();
++                fx.setFixtureDefinition(nullptr, nullptr);
++            }
++        }
++    none.sort();
++    qInfo().noquote() << none.join("\n");
++    for (const char *must : { "Chauvet-Scorpion-Dual: 10-Channel", "Chauvet-Scorpion-Dual-RGB: 10-Channel",
++                              "Laserworld-PRO-730RGB: Normal", "Ghost-Green-30: 4 Channel" })
++        QVERIFY2(none.contains(QLatin1String(must)), must);
++    QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
++}
++
+ void ShowReview_Test::fix22fix23()
+ {
+     par("Par 1", 0);
+diff --git a/engine/test/showreview/showreview_test.h b/engine/test/showreview/showreview_test.h
+index d9cabd70..8f59cda4 100644
+--- a/engine/test/showreview/showreview_test.h
++++ b/engine/test/showreview/showreview_test.h
+@@ -71,6 +71,8 @@ private slots:
+     /** Board Q351: Behaves as set by hand (FIX-20) and a 3R+ laser as a
+      *  Light (FIX-21) */
+     void fix20fix21();
++    /** A laser with no class, or with no off value at 0 (FIX-26) */
++    void aLaserThatMayNotBeHeldOff();
+     /** Board Q352/Q353: hazard cues with no spotter's control (FIX-22, an
+      *  error); every hazard and switch with its kind (FIX-23, notes) */
+     void fix22fix23();
+-- 
+2.43.0
+
