@@ -489,6 +489,10 @@ private slots:
      *  list going on by itself after a held GO. */
     void aGoStillFiresInDesignAndOperate();
     void anAutoFollowAfterAHeldGoStillFires();
+    /** Blackout cuts one that fires, on a dimmer channel or any other */
+    void blackoutCutsABurstOnAnyChannel_data();
+    void blackoutCutsABurstOnAnyChannel();
+    void blackoutCutsARunningHazardUntilTheNextGo();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();
 
