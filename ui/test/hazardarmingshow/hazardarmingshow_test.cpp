@@ -544,8 +544,9 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     shots(QStringLiteral("hazard-call-ready"));
     go();                                   // the CO2 hit, held
     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · OUT NOW")), qPrintable(rows->text()));
-    QVERIFY(!call->isVisible());
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · ACTIVE")), qPrintable(rows->text()));
+    // Its call is over. What the cue after it still waits for is all that's said.
+    QVERIFY2(!call->text().contains(QStringLiteral("CO2 jet")), qPrintable(call->text()));
     // Let go mid-cue: cut for the rest of it.
     k->setHazardHold(false);
     settle(50);
@@ -573,6 +574,37 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     k->setHazardHold(false);
     settle(50);
     QCOMPARE(call->text(), standby);
+    /* Two spotters on phones for the hazer: who has armed and whom it waits
+       for, and each spotter's own state in one row. */
+    chaser->stop(FunctionParent::master());
+    settle(100);
+    doc->setMode(Doc::Design);
+    quint32 hazer = Fixture::invalidId();
+    for (const Fixture *fx : doc->fixtures())
+        if (k->hazards().contains(fx->id()) && !k->isBurstHazard(fx->id()))
+            hazer = fx->id();
+    QVERIFY(hazer != Fixture::invalidId());
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    doc->setMode(Doc::Operate);
+    QLabel *spotters = m_app->findChild<QLabel *>(QStringLiteral("crSpotters"));
+    QVERIFY(spotters != nullptr);
+    k->setSpotterPhones({ one, two });
+    settle(50);
+    QVERIFY(spotters->isVisible());
+    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter&nbsp;1")) && spotters->text().contains(QStringLiteral("Spotter&nbsp;2"))
+                 && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
+    QVERIFY(k->setSpotterArmed(one, true));
+    settle(50);
+    QVERIFY2(rows->text().contains(QStringLiteral("DISARMED — Spotter 1 armed, waiting for Spotter 2")),
+             qPrintable(rows->text()));
+    // A phone that was here and is gone: said, not just absent.
+    k->setSpotterPhones({ one });
+    settle(50);
+    QVERIFY2(spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
+    shots(QStringLiteral("run-spotter-dropped"));
+    QVERIFY(k->setSpotterArmed(one, false));
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(100);
