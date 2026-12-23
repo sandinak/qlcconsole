@@ -2289,10 +2289,24 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     check(QStringLiteral("RIGHT or LEFT until the SEL under AT-Spots blinks"), toLayer(QStringLiteral("AT-Spots"), QStringLiteral("to")),
           QStringLiteral("open %1").arg(bt->layerName(openLayer())));
     press(QStringLiteral("down"), kDown);
-    check(QStringLiteral("LY; 2 strips: AT1-3z, AT2-3z"),
-          display() == QLatin1String("LY") && stripName(0) == QLatin1String("AT1-3z") && stripName(1) == QLatin1String("AT2-3z")
+    // The show's AT-Spots group, as it is (Wash 5 and AT2-3z in 0.4).
+    QStringList spotsNames;
+    for (const FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == QLatin1String("AT-Spots"))
+            for (quint32 fid : g->fixtureList())
+                if (const Fixture *f = doc->fixture(fid))
+                    spotsNames << f->name();
+    QStringList spotsStrips;
+    for (int i = 0; i < spotsNames.size(); ++i)
+        spotsStrips << stripName(i);
+    QStringList spotsWant;
+    for (const QString &n : spotsNames)
+        spotsWant << n.left(6);
+    m_summary << QStringLiteral("SK7   the AT-Spots group: %1").arg(spotsNames.join(QStringLiteral(", ")));
+    check(QStringLiteral("LY; a strip for each light of the AT-Spots group"),
+          display() == QLatin1String("LY") && spotsNames.size() == 2 && spotsStrips == spotsWant
               && bt->stripFixture(m_u, 2) == invalidId(),
-          QStringLiteral("%1 [%2]").arg(display(), strips(4)));
+          QStringLiteral("%1 [%2], the group: %3").arg(display(), strips(4), spotsNames.join(QStringLiteral(", "))));
     const quint32 z1 = bt->stripFixture(m_u, 0), z2 = bt->stripFixture(m_u, 1);
     press(QStringLiteral("buses"), kBuses);
     check(QStringLiteral("BUSES blinks, AUX lit"), lamp(kBuses) == 1 && lamp(kAux) == 127,
@@ -2363,15 +2377,21 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
           bt->layerName(openLayer()));
     const quint32 aLayer = openLayer();
     const QString aBefore = layerLooks(announcer, aLayer);
-    QString preBefore;
-    quint32 preLayer = invalidId();
-    for (const Layer &l : st->cue(preshow)->layers)
-        if (layerLooks(preshow, l.id).contains(QStringLiteral("Breathe")))
-        {
-            preLayer = l.id;
-            preBefore = layerLooks(preshow, l.id);
-        }
-    m_summary << QStringLiteral("SK8   0.0.3's AT-W-ALL: %1; 0.0.2 Preshow's Breathe layer: %2").arg(aBefore, preBefore);
+    // The other cues that play Breathe (0.0.2 Preshow, through its old-style
+    // collection) play the palette itself: the jog must not change it.
+    auto breatheText = [doc]() {
+        for (const QLCPalette *p : doc->palettes())
+            if (p->name() == QLatin1String("Breathe"))
+            {
+                QStringList v;
+                for (const QVariant &x : p->values())
+                    v << x.toString();
+                return QStringLiteral("%1: %2").arg(p->id()).arg(v.join(QLatin1Char(',')));
+            }
+        return QString();
+    };
+    const QString preBefore = breatheText();
+    m_summary << QStringLiteral("SK8   0.0.3's AT-W-ALL: %1; the Breathe palette: %2").arg(aBefore, preBefore);
     check(QStringLiteral("AT-W-ALL has the Breathe effect"), aBefore.contains(QStringLiteral("Breathe")), aBefore);
     press(QStringLiteral("outputs"), kOutputs);
     check(QStringLiteral("FX, OUTPUTS lit"), display() == QLatin1String("FX") && lamp(kOutputs) != 0,
@@ -2434,8 +2454,9 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     check(QStringLiteral("the Workbench shows it as AT-W-ALL's Dimmer effect"),
           m11.hasMatch() && wb.join(QLatin1Char('|')).contains(m11.captured(1)), wb.join(QStringLiteral(" / ")));
     check(QStringLiteral("kept"), layerLooks(announcer, aLayer) == picked && picked != aBefore, picked);
-    check(QStringLiteral("0.0.2 Preshow still plays Breathe"), preLayer != invalidId() && layerLooks(preshow, preLayer) == preBefore,
-          QStringLiteral("%1 -> %2").arg(preBefore, layerLooks(preshow, preLayer)));
+    check(QStringLiteral("0.0.2 Preshow still plays Breathe (the palette is unchanged)"),
+          !preBefore.isEmpty() && breatheText() == preBefore,
+          QStringLiteral("%1 -> %2").arg(preBefore, breatheText()));
     shot(QStringLiteral("workbench"), QStringLiteral("the Workbench after ENTER"));
 
     // SK12
