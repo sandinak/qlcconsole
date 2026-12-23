@@ -1,9 +1,8 @@
-# Firing an armed hazard from the Simple Desk (parked)
+# Firing an armed hazard from the Simple Desk (proposal)
 
-**Parked on 2026-12-23 until after the February 2027 show; nothing here is
-built.** In 0.7 hazard channels stay locked on the Simple Desk, armed or not,
-and can only be turned off. This page is where to start when it is picked up:
-the owner OKs the picture and the review before any code.
+**Proposed 2026-12-23; nothing here is built, and it isn't until the owner OKs
+the picture and the review.** In 0.7 hazard channels stay locked on the Simple
+Desk, armed or not, and can only be turned off.
 
 ![The Simple Desk at its real fader width](images/simple-desk-fire.png)
 

@@ -210,9 +210,8 @@ a depth line before it is built.
   emit is held at its safe value. Until then the app holds 0 on every
   channel, which a few lasers' manuals do not promise is dark.
 - **Fire an armed hazard by hand from the Simple Desk** (owner, 2026-12-23):
-  press and hold a button on the unit, never the fader. Parked until after
-  the February show; until then hazards stay locked there. The picture at the
-  real fader width and the safety review are in
+  press and hold a button on the unit, never the fader. Until it is
+  built hazards stay locked there. The picture at the real fader width and the safety review are in
   [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md); the owner OKs both
   before it is built.
 
