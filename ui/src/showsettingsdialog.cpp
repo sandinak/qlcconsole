@@ -32,6 +32,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QScreen>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QScrollArea>
 #include <QShortcut>
@@ -278,6 +280,28 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     connect(m_teaching, &QCheckBox::toggled, this, &ShowSettingsDialog::updateEnabled);
     updatePinText();
     updateEnabled();
+    fitToScreen();
+}
+
+/** Opens as large as its tallest page needs, and never larger than the
+ *  screen it opens on (WindowPlacement then keeps it on that screen). */
+void ShowSettingsDialog::fitToScreen()
+{
+    const QWidget *anchor = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
+    const QScreen *on = anchor != nullptr ? anchor->screen() : screen();
+    if (on == nullptr)
+        return;
+    // Room for the title bar, and for the main window to be seen behind it.
+    const QSize room = on->availableGeometry().size() - QSize(40, 60);
+    const int width = qMin(room.width(), qMax(sizeHint().width(), fontMetrics().averageCharWidth() * 150));
+    int page = 0;
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (const QScrollArea *area = qobject_cast<const QScrollArea *>(m_tabs->widget(i)))
+            if (const QWidget *w = area->widget(); w != nullptr && w->layout() != nullptr)
+                page = qMax(page, w->layout()->totalHeightForWidth(width - 60));
+    // The tab bar, the buttons and the margins around the page.
+    const int around = sizeHint().height() - m_tabs->sizeHint().height() + m_tabs->tabBar()->sizeHint().height() + 24;
+    resize(width, qMin(room.height(), qMax(sizeHint().height(), page + around)));
 }
 
 static bool s_testMode = false;

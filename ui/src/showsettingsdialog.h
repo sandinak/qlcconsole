@@ -192,6 +192,7 @@ private slots:
     void updateEnabled();
 
 private:
+    void fitToScreen();
     void updatePinText();
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */

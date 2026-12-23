@@ -86,6 +86,8 @@
 #include "qlcpalette.h"
 #include <QApplication>
 #include <QListWidget>
+#include <QMenu>
+#include <QScreen>
 #include <QToolButton>
 #include <QScopeGuard>
 #include <QShortcut>
@@ -1671,6 +1673,24 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
 }
 
+void DeskSetup_Test::showSettingsOpensWithinTheScreen()
+{
+    // On every page: no taller or wider than the screen, title bar and all (it was, 2026-12-23).
+    for (const ShowSettingsDialog::Page page : { ShowSettingsDialog::General, ShowSettingsDialog::Hazards,
+                                                 ShowSettingsDialog::Crew })
+    {
+        ShowSettingsDialog dlg(m_doc, nullptr, page);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        const QSize room = dlg.screen()->availableGeometry().size();
+        QVERIFY2(dlg.height() <= room.height() - 40 && dlg.width() <= room.width(),
+                 qPrintable(QStringLiteral("%1x%2 on %3x%4").arg(dlg.width()).arg(dlg.height())
+                                .arg(room.width()).arg(room.height())));
+        // Large enough to use, not the few rows a scroll area asks for.
+        QVERIFY(dlg.height() >= qMin(500, room.height() - 60));
+    }
+}
+
 void DeskSetup_Test::returnInABoxKeepsShowSettingsOpen()
 {
     ShowSettingsDialog::setTestMode(true);
@@ -2137,6 +2157,36 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(srItem->text(), QStringLiteral("SR pyro"));
     srItem->setText(QStringLiteral("SR flame"));
     QTRY_VERIFY(page->needsLabel(jetId)->text().contains(QStringLiteral("SR flame")));
+    /* From the spotter's side: their row shows their hazards, + Hazard gives
+       them another and a hazard's ✕ takes it off; the hazard's row follows. */
+    auto ofSpotter = [page](quint32 spotter, quint32 fixture) {
+        return page->findChild<QToolButton *>(QStringLiteral("hazardOfSpotter_%1_%2").arg(spotter).arg(fixture));
+    };
+    QVERIFY(ofSpotter(sl, jetId) != nullptr);
+    QVERIFY(ofSpotter(sl, flameId) == nullptr);
+    QToolButton *give = page->findChild<QToolButton *>(QStringLiteral("hazardAddTo%1").arg(sl));
+    QVERIFY(give != nullptr && give->menu() != nullptr);
+    QCOMPARE(give->menu()->actions().size(), 2);        // the flame and the hazer: not the jet, theirs already
+    for (QAction *a : give->menu()->actions())
+        if (a->text() == QStringLiteral("Flame bar 1"))
+        {
+            a->trigger();
+            break;
+        }
+    QTRY_VERIFY(page->chip(flameId, sl)->isChecked());
+    QTRY_VERIFY(ofSpotter(sl, flameId) != nullptr);
+    ofSpotter(sl, flameId)->click();
+    QTRY_VERIFY(!page->chip(flameId, sl)->isChecked());
+    // Renamed on their row, too.
+    QLineEdit *rowName = page->findChild<QLineEdit *>(QStringLiteral("hazardSpotterRowName%1").arg(sr));
+    QVERIFY(rowName != nullptr);
+    QCOMPARE(rowName->text(), QStringLiteral("SR flame"));
+    // On a laptop's screen (1280x800) the whole page shows, unscrolled.
+    dlg.resize(1100, 700);
+    QCoreApplication::processEvents();
+    if (QScrollArea *whole = dlg.findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll")))
+        QTRY_VERIFY2(whole->verticalScrollBar()->maximum() == 0,
+                     qPrintable(QStringLiteral("%1 px past the window").arg(whole->verticalScrollBar()->maximum())));
     // The flame left with nobody: said, in words and in bold red.
     page->chip(flameId, OutputRuleKeeper::kBoardOperator)->click();
     QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));
