@@ -2743,27 +2743,28 @@ menu of the palette set there under them: **Edit Palette**, **Used By ▸**,
 
 ### New here
 
-**⇧⌘N** makes the next thing for where you are. The **Edit** menu says what
-that is before you press it, for example *New Cue After 0.0.3 (⇧⌘N)*.
+**⌘N** makes the next thing for where you are. The **Edit** menu says what
+that is before you press it, for example *New Cue After 0.0.3 (⌘N)*.
 
-| Selected | ⇧⌘N makes |
+| Selected | ⌘N makes |
 |---|---|
 | Nothing, and no production yet | A production, **Show** |
 | Nothing, or a production | A cue list in it (the current production when nothing is selected) |
 | A cue list | A cue at its end |
-| A cue | The next cue after it, numbered as **+ Cue** numbers it: after 0.0.3 comes 0.0.4, or a point cue between when 0.0.4 is taken |
+| A cue, or a layer in it | The next cue after it, numbered as **+ Cue** numbers it: after 0.0.3 comes 0.0.4, or a point cue between when 0.0.4 is taken |
 | A sub-cue | The next main cue after its cue, as **+ Cue** does (**+ Sub-cue** makes another sub-cue) |
-| Groups, fixtures or sets in the Library, with the Library focused | A layer on them in the selected cue |
-| A layer | A new layer in its cue, on what the Library has selected. With nothing picked there, ⇧⌘N selects the cue and goes to the Library's filter: find the groups, then **Return** makes the layer |
 | A hit, or Hits | The next hit |
 
 The new row is selected with its name open to type, as **F2** opens it.
-**Return** keeps the name, **Esc** keeps the default. Making it is one undo
+**Return** keeps the name, **Esc** keeps the default. **⌘N** while the name
+is open keeps it and makes the next one: ⌘N, a name, ⌘N, a name. The key
+works wherever in the tab you are, the Library and the cue's page too; a
+layer is **+ Layer**, or **Return** in the Library. Making it is one undo
 step and the name is another.
 
 With the [Workbench docked](#working-on-a-cue-in-the-workbench) and the
 focus in it, a cue there follows the same rules. A collection or chaser you
-opened there with **▣ Open** gets the Workbench's own ⇧⌘N, as in
+opened there with **▣ Open** gets the Workbench's own ⌘N, as in
 [Build](build.md#new-here).
 
 **Moving cues.** Drag cues up or down in their list: before a row (its upper
@@ -2948,7 +2949,7 @@ called them looks; they open as they were.)
   production or its Hits section → **+ Hit**, a **Hits** row → **+ Hit**
   (another for that place), empty space under the tree → **+ Hit for
   everywhere**. The header's **+ Hit** (with a hit or a Hits row
-  selected), ⇧⌘N and `hit "Stab"` (the production's Hits) work too. The
+  selected), ⌘N and `hit "Stab"` (the production's Hits) work too. The
   first hit of a production makes its Hits section. Name it on its page.
 - **Move it** to change when it fires: drag it onto a cue, a cue
   list, a production, a **Hits** row or another place's hit;
@@ -3693,7 +3694,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **⇧** held as you drop groups on a layer | A child layer on them (⌥⇧: one each) |
 | Double-click a cue, look or layer · **✎ Workbench** · `wb` | Open it in the Workbench, in place of the page ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)); **↩ Show Tree** comes back |
 | **Return** / **F2** (in the tree) | Rename the row in place; Return keeps, Esc leaves it |
-| **⇧⌘N** | New here: a production, cue list, the next cue, a layer or a hit, by what is selected ([New here](#new-here)) |
+| **⌘N** | New here: the next cue, or a production, cue list or hit, by what is selected ([New here](#new-here)) |
 | **⌘C** / **⌘X** / **⌘V** / **⌘D** (in the tree) | Copy cues or layers / cut layers / paste after (into) the selected cue, or after the selected layer (a cut moves) / duplicate |
 | Drag a layer row onto a cue, a hit or another layer row | Move it there (before a row in its upper half, after it in its lower); **⌥** copies |
 | **⌘/** (in the tree), or the tick on a cue row | Skip the selected cues, or put them back ([Skipping cues](#skipping-cues)) |

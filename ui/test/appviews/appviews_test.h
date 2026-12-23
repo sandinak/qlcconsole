@@ -374,6 +374,13 @@ private slots:
      *  video and New audio have no key; a text field there keeps Cmd/Ctrl+A
      *  for Select All, and the Show Tree keeps its Cmd/Ctrl+D. */
     void theShowsPagesAddKeysActThereOnly();
+    /** Cmd/Ctrl+N on every tab makes that tab's own thing (cue, fixture,
+     *  universe, track, scene, button, target position), wherever the focus
+     *  is; Run and Simple Desk say there is nothing; never a new show. */
+    void cmdNMakesTheTabsOwnThing();
+    /** Shift+Cmd/Ctrl+N is File ▸ New on every tab, and asks before it
+     *  closes a show, a saved one too. */
+    void newShowAlwaysAsksFirst();
     /** On the Timeline page a real Cmd/Ctrl+A selects every clip, with the
      *  timeline focused and from the Functions list beside it. */
     void cmdASelectsEveryClipOnTheTimeline();

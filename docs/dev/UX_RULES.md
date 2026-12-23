@@ -146,7 +146,7 @@ A label ends in the single character "…" exactly when a dialog (including a co
 
 ### UX-10 No shortcut typed into a label
 
-A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫), New (⇧⌘N)).
+A shortcut is set on the action so Qt shows it in its own column; it is never part of the text, except on macOS, whose native menu has no column for a second or unbound key (Undo (⌘Z / ⌥⌫)).
 
 - **Why:** 2026-11-02 menu canon §3.2.
 - **Check:** `menuwords_test::everyMenuLabelIsTitleCase` (enforced)

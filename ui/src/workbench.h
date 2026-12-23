@@ -102,7 +102,7 @@ public:
     /** Unload: nothing loaded, ↩ forgotten. */
     void clear();
 
-    /** ⇧⌘N on what is loaded: a chaser, a new empty scene as a step after
+    /** ⌘N on what is loaded: a chaser, a new empty scene as a step after
      *  the step walked to (walked to); a collection (or a chaser step's), a
      *  new empty scene as a layer (+ Scene ▸ New empty scene). One undo
      *  step; the new row selected, renaming in place. Its id (invalid:
