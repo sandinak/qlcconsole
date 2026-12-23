@@ -179,6 +179,11 @@ public slots:
     /** Cancel: every change that worked at once is taken back first */
     void reject() override;
 
+protected:
+    /** Return in a box finishes what is typed there: only a button is
+     *  pressed by it, never OK from elsewhere */
+    void keyPressEvent(QKeyEvent *e) override;
+
 private slots:
     void slotSetPin();
     void slotRemovePin();

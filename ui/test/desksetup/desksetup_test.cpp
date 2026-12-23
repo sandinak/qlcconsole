@@ -1671,6 +1671,56 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
 }
 
+void DeskSetup_Test::returnInABoxKeepsShowSettingsOpen()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    dlg.activateWindow();
+    auto type = [&](const char *name, const QString &text, int key) {
+        QLineEdit *box = dlg.findChild<QLineEdit *>(QString::fromLatin1(name));
+        QVERIFY2(box != nullptr, name);
+        box->setFocus();
+        QTRY_VERIFY2(box->hasFocus(), name);
+        box->selectAll();
+        QTest::keyClicks(box, text);
+        QTest::keyClick(box, Qt::Key(key));
+        QVERIFY2(dlg.isVisible(), name);
+    };
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Return);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    QCOMPARE(k->spotterPeople().first().name, QStringLiteral("SL spotter"));
+    // Refused (taken): still open, so its reason is read.
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Enter);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    dlg.tabs()->setCurrentIndex(2);
+    type("crewStationName", QStringLiteral("House"), Qt::Key_Return);
+    QCOMPARE(m_doc->crewCalls()->stations().size(), 1);
+    dlg.tabs()->setCurrentIndex(0);
+    if (QCheckBox *teaching = dlg.findChild<QCheckBox *>(QStringLiteral("showSettingsTeaching")))
+        teaching->setChecked(true);
+    QLineEdit *lesson = dlg.findChild<QLineEdit *>(QStringLiteral("showSettingsLesson"));
+    QVERIFY(lesson != nullptr);
+    if (lesson->isEnabled())
+        type("showSettingsLesson", QStringLiteral("2.8"), Qt::Key_Return);
+    // On OK itself, Return is OK.
+    QDialogButtonBox *btns = dlg.findChild<QDialogButtonBox *>();
+    QVERIFY(btns != nullptr);
+    QPushButton *ok = btns->button(QDialogButtonBox::Ok);
+    ok->setFocus();
+    QTRY_VERIFY(ok->hasFocus());
+    QTest::keyClick(ok, Qt::Key_Return);
+    QVERIFY(!dlg.isVisible());
+}
+
 void DeskSetup_Test::aStationOrSpotterAddedHasItsQrAtOnce()
 {
     ShowSettingsDialog::setTestMode(true);

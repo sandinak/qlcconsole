@@ -27,6 +27,7 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QMessageBox>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QComboBox>
@@ -524,6 +525,21 @@ void ShowSettingsDialog::accept()
         m_steps.clear();
         QDialog::accept();
     }
+}
+
+void ShowSettingsDialog::keyPressEvent(QKeyEvent *e)
+{
+    /* Return in a text box comes here after the box has had it (a new
+       spotter's name is added by then), and QDialog would press OK: the
+       window closed on a name just typed, or one refused, its reason
+       unread (the owner, 2026-12-23). */
+    if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)
+        && qobject_cast<QPushButton *>(focusWidget()) == nullptr)
+    {
+        e->accept();
+        return;
+    }
+    QDialog::keyPressEvent(e);
 }
 
 void ShowSettingsDialog::reject()
