@@ -48,6 +48,12 @@ nz_check_profile() {
     if out=$($NOTARYTOOL history --keychain-profile "$NOTARY_PROFILE" 2>&1); then
         return 0
     fi
+    # A locked screen hides the profile ("No Keychain password item found").
+    if ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
+        echo "ERROR: this Mac's screen is locked, so notarytool can't read its profile '$NOTARY_PROFILE'."
+        echo "  Unlock the Mac's screen first (and keep it unlocked until notarizing ends), then run this again."
+        return 1
+    fi
     echo "ERROR: the notarytool keychain profile '$NOTARY_PROFILE' does not work:"
     printf '%s\n' "$out" | tail -n 3 | sed 's/^/  /'
     echo "  It has vanished before and come back once the Mac was docked and its"
