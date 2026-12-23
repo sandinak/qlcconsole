@@ -1522,8 +1522,13 @@ private:
         QToolButton *onStage = nullptr;
         QToolButton *screens = nullptr;
         QToolButton *stage = nullptr;
+        QWidget *hits = nullptr;
+        QLayout *hitsFlow = nullptr;
     };
     QList<ContextBar> m_contextBars;
+    /** The cue in edit's hits, a button each on the context bars. */
+    void updateHitButtons();
+    QStringList m_hitButtonsSig;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar

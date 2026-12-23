@@ -85,6 +85,10 @@ public slots:
      *  none (a collection's scenes are looked through), 0 at least one is
      *  still running, 1 every one has finished. Main thread. */
     int oneShotState(quint32 fid) const;
+    /** Whether function @p fid has an effect that ends by itself (Runs Once,
+     *  N times), running or not (a collection's scenes are looked through). */
+    bool hasOneShot(quint32 fid) const;
+
     /** Start the finished Once / N-times effects of @p fid again -- a toggle
      *  button pressed after its breath ended. Returns true when any restarted. */
     bool restartOneShots(quint32 fid);
@@ -244,6 +248,8 @@ private:
 
     Doc *m_doc;
     EffectScriptCache m_cache;
+    /** hasOneShot(): whether a script runs once by itself, by its path. */
+    mutable QHash<QString, bool> m_oneShotScripts;
     EffectPresetCache m_presetCache;
 
     QTimer m_tickTimer;

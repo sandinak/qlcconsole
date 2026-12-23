@@ -24,6 +24,7 @@
 #include <vector>
 #include <QStringList>
 #include <QObject>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -2238,6 +2239,39 @@ public:
      *  previewChanged() when one starts or ends. */
     QList<quint32> firedHits() const { return m_firedHits; }
 
+    /** The preview has the stage (Design, not Screens only, no GO took it). */
+    bool isPreviewOnStage() const;
+    /** What Fire Hit takes in turn. In Design, over the cue in preview: its
+     *  hits (a sub-cue's: its cue's), else its song's, its list's, the
+     *  production's, the Hits Everywhere; a hit in preview: that one. In
+     *  Operate and after a GO: the armed hits (armedTier()). */
+    QList<quint32> hitsToFire() const;
+    /** The one a press fires now, and taken: the next press has the one
+     *  after it. Another cue in edit, or a Replay, starts at H1 again. */
+    quint32 nextHitToFire() const;
+    void hitTurnTaken();
+    void restartHitTurn();
+    /** Why there is none, in words. */
+    QString noHitText() const;
+    /** Hit @a hitId played while something is held (Fire Hit's key, the
+     *  hit's button on the cue page): over the cue in preview, else for
+     *  real. The release lets go -- a Runs Once effect plays to its end
+     *  first, and a tap stays long enough to be seen (kHitTapMs). */
+    bool pressHit(quint32 hitId);
+    void releaseHit(quint32 hitId);
+    /** Hit @a hitId, on already, was let go of: it plays to its end. */
+    void playOutHit(quint32 hitId);
+    bool isHitPlayingOut(quint32 hitId) const { return m_releasedHits.contains(hitId); }
+    bool isHitOn(quint32 hitId) const;
+    /** A tap of a Momentary key plays @a hitId to its end: it has an effect
+     *  that runs once (or N times) and stops nothing dangerous late
+     *  (owner 2026-12-23; hitStopsAtRelease()). */
+    bool hitPlaysToEnd(quint32 hitId) const;
+    /** @a hitId reaches a hazard, a laser, fog, machinery or a switch:
+     *  letting go of its key always stops it at once. */
+    bool hitStopsAtRelease(quint32 hitId) const;
+    static constexpr int kHitTapMs = 200;
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2282,6 +2316,18 @@ private:
     bool m_refireHeld = false;
     void refireStep();
     QTimer *m_refireTimer = nullptr;
+    /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
+    QList<quint32> m_turnHits;
+    quint32 m_turnCue = 0xFFFFFFFF;
+    int m_turn = 0;
+    int hitTurnIn(const QList<quint32> &hits) const;
+    /** When each pressed hit was pressed (ms on m_pressClock), until it is let go of. */
+    QHash<quint32, qint64> m_pressedHits;
+    QSet<quint32> m_releasedHits;       ///< released, on until its effect or kHitTapMs is over
+    QElapsedTimer m_pressClock;
+    QTimer *m_releaseTimer = nullptr;
+    void releaseStep();
+    void letGoOfHit(quint32 hitId);
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** setPreviewSolo(): the cue and its layer soloed. */

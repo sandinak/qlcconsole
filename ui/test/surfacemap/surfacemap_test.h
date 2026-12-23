@@ -62,6 +62,12 @@ private slots:
      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
     void theXTouchsExtPortIsNotASecondBoard();
     void aHitAssignedToTheXTouchsDropFiresInDesign();
+    /** DROP is Fire Hit from the start: the cue in edit's hits, H1 then H2,
+     *  while held; another cue starts at its own H1. */
+    void theXTouchsDropFiresTheCuesHitsInTurn();
+    /** A tap of a Momentary key plays a Runs Once hit to its end; one that
+     *  reaches a hazard stops the moment the key is let go of. */
+    void aTappedHitThatRunsOncePlaysToItsEnd();
     void theUnpluggedChipKeepsTheFootersHeight();
     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
      *  jobs GO / Back / STOP / GM, and what is pressed lights. */

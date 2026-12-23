@@ -3184,6 +3184,13 @@ called them looks; they open as they were.)
   is still playing turns the hit off. To end the hit after its breath has
   finished, press again during the next breath. Flash and hits without a
   one-shot are unchanged (see [Effects](effects.md)).
+- **Play it in Design.** The cue's page has a **HITS** row, a button for each
+  of its hits (*1.1.2.H1 Ahhh*). Hold one and the hit plays over the cue you
+  are viewing, as a preview: machinery and hazards stay as they are. After a
+  GO it fires for real. The button and the hit's row are lit while it is on,
+  and an effect that runs once plays to its end on a click. **Fire Hit** on a
+  board (the X-Touch's **DROP**) does the same, H1 then H2
+  ([its job](control-surfaces.md)).
 - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
   each hit **armed right now**, the narrowest place first: the live
   cue's hits, then the list's, the production's, and hits for

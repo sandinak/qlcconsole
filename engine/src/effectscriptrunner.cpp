@@ -10,6 +10,8 @@
 #include "effectscriptrunner.h"
 #include "showtreecontroller.h"
 #include "effectinstance.h"
+#include "effectruns.h"
+#include "effectscript.h"
 
 #include "doc.h"
 #include "scene.h"
@@ -269,6 +271,41 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
             }
     }
     return state;
+}
+
+bool EffectScriptRunner::hasOneShot(quint32 fid) const
+{
+    QList<quint32> scenes;
+    sceneIdsOf(m_doc, fid, &scenes);
+    for (quint32 s : std::as_const(scenes))
+    {
+        const Scene *scene = qobject_cast<const Scene *>(m_doc->function(s));
+        if (scene == nullptr)
+            continue;
+        const QList<quint32> palettes = scene->palettes();
+        for (quint32 pid : palettes)
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || p->type() != QLCPalette::Effect)
+                continue;
+            const QMap<QString, double> values = p->effectParamValues();
+            bool oneShot = false;       // the script's own say, when the look has none
+            if (!values.contains(EffectRuns::runsKey()))
+            {
+                const QString path = p->scriptPath();
+                auto known = m_oneShotScripts.constFind(path);
+                if (known == m_oneShotScripts.constEnd())
+                {
+                    EffectScript script;
+                    known = m_oneShotScripts.insert(path, script.load(path) && script.isOneShot());
+                }
+                oneShot = known.value();
+            }
+            if (!EffectRuns::resolve(values, oneShot, false).loops())
+                return true;
+        }
+    }
+    return false;
 }
 
 bool EffectScriptRunner::restartOneShots(quint32 fid)

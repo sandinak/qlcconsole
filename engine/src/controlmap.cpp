@@ -176,6 +176,9 @@ ControlMap::ControlMap(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, &ControlMap::slotFunctionRemoved);
     // Where a key may fire follows the mode and the show's cue lists.
     connect(m_doc, &Doc::modeChanged, this, &ControlMap::armingChanged);
+    // A hit fired in Design, another cue in preview: the hits' keys' lights.
+    if (m_doc->showTree() != nullptr)
+        connect(m_doc->showTree(), &ShowTreeController::previewChanged, this, &ControlMap::slotLampsMayHaveChanged);
     // A chord key held across Design and Operate: its release may go elsewhere (a page's).
     connect(m_doc, &Doc::modeChanged, this, [this]() { dropChordKeys(UINT_MAX); });
     if (m_doc->showTree() != nullptr)
@@ -1227,6 +1230,7 @@ bool ControlMap::targetExists(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return true;
         case SpotterStatusTarget:
             return spotterIndex(target.id) >= 0;
@@ -1331,6 +1335,8 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Update Cue");
         case DesignOperateTarget:
             return tr("Design / Operate");
+        case FireHitTarget:
+            return tr("Fire Hit");
         case SpotterStatusTarget:
         {
             const int i = spotterIndex(target.id);
@@ -1389,6 +1395,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
         case CycleTimelineTarget:
             return { Toggle };
         case FlashGroupTarget:
+        case FireHitTarget:
             return { Momentary };
         case SubGoTarget:
         case FadeStopTarget:
@@ -1437,6 +1444,7 @@ QString ControlMap::typeToString(TargetType type)
         case RecordCueTarget: return QStringLiteral("RecordCue");
         case UpdateCueTarget: return QStringLiteral("UpdateCue");
         case DesignOperateTarget: return QStringLiteral("DesignOperate");
+        case FireHitTarget: return QStringLiteral("FireHit");
     }
     return QString();
 }
@@ -1450,7 +1458,7 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
                                       GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
                                       CycleTimelineTarget, SpotterStatusTarget, RecordCueTarget,
-                                      UpdateCueTarget, DesignOperateTarget };
+                                      UpdateCueTarget, DesignOperateTarget, FireHitTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -2146,6 +2154,12 @@ bool ControlMap::press(const Binding &b, bool placeLive)
                         m_heldStarted.insert(fid);
                         actOnFunction(fid, 1, what, hit);
                     }
+                    else if (hit != 0xFFFFFFFF && m_doc->showTree()->isHitPlayingOut(hit))
+                    {
+                        // Tapped and still playing to its end: held again.
+                        m_heldStarted.insert(fid);
+                        m_doc->showTree()->pressHit(hit);
+                    }
                     break;
             }
             return may;
@@ -2185,6 +2199,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -2194,7 +2209,7 @@ void ControlMap::release(const Binding &b)
 {
     /* A held Blackout key's release lets go of its arming, whatever its mode
        (Q369); a Sub GO's lets go of the Flash hit it fired, whatever its mode. */
-    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget)
+    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget || b.target.type == FireHitTarget)
     {
         releaseJob(b);
         return;
@@ -2213,6 +2228,13 @@ void ControlMap::release(const Binding &b)
                waits for the next tick, so it is not running yet. It is let go
                of all the same (it stayed on before). */
             Function *f = m_doc->function(fid);
+            // An effect that runs once plays to its end, however short the press.
+            if (b.target.type == HitTarget && m_doc->showTree() != nullptr
+                && m_doc->showTree()->hitPlaysToEnd(b.target.id))
+            {
+                m_doc->showTree()->playOutHit(b.target.id);
+                break;
+            }
             if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
                 m_doc->showTree()->releaseFiredHit(b.target.id);
             if (f != nullptr && !f->isRunning())
@@ -2246,6 +2268,7 @@ void ControlMap::release(const Binding &b)
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             releaseJob(b);
             break;
     }
@@ -4212,6 +4235,7 @@ bool ControlMap::isArmed(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -4245,6 +4269,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -4302,6 +4327,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case RecordCueTarget:
         case UpdateCueTarget:
         case DesignOperateTarget:
+        case FireHitTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;

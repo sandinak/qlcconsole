@@ -12878,6 +12878,54 @@ void ShowTreeView_Test::lookChipsFoldFromTheRight()
     QCOMPARE(kinds, QStringList({ "colour", "colour" }));
 }
 
+void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(100, "Low"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(50, "Lower"))));
+    const quint32 h1 = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    const quint32 h2 = st->addHit(ShowTree::HitScope::Cue, c1, QString());
+    st->setLayerLook(h1, st->addLayer(h1, tgt), st->lookForPalette(dimmer(255, "Full")));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto button = [&view](quint32 hit) -> QToolButton * {
+        for (QToolButton *b : view.findChildren<QToolButton *>(QStringLiteral("stHit%1").arg(hit)))
+            if (b->isVisible())
+                return b;
+        return nullptr;
+    };
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+    QTRY_VERIFY(button(h1) != nullptr);
+    QVERIFY(button(h2) != nullptr);
+    QVERIFY2(button(h1)->text().endsWith("H1 Ahhh"), qPrintable(button(h1)->text()));
+    QVERIFY2(button(h2)->text().endsWith("H2"), qPrintable(button(h2)->text()));
+    settleDmx(m_doc);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    const Function *f = m_doc->function(st->lookFunction(h1));
+    QVERIFY(f != nullptr);
+    QTest::mousePress(button(h1), Qt::LeftButton);
+    settleDmx(m_doc);
+    QVERIFY(f->isRunning());
+    QVERIFY(f->startedOnlyByPreview());
+    QVERIFY(!button(h1)->styleSheet().isEmpty());       // it says it is on
+    if (!shots.isEmpty())
+        view.grab().save(shots + QStringLiteral("/hit-buttons.png"));
+    QTest::mouseRelease(button(h1), Qt::LeftButton);
+    QTRY_VERIFY((settleDmx(m_doc), !f->isRunning()));
+    QTRY_VERIFY(button(h1)->styleSheet().isEmpty());
+    // A cue with none shows no row.
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c2));
+    QTRY_VERIFY(button(h1) == nullptr);
+    QVERIFY(button(h2) == nullptr);
+}
+
 void ShowTreeView_Test::theLiveCueHasABar()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
