@@ -71,6 +71,10 @@ private slots:
     void sparekeysOnTheMovers();
     /** SK1-SK12 as the bench page has them, on a copy of CoupDeGras-0.4. */
     void sparekeysOnTheBenchShow();
+    /** The X-Touch thread's DIAG3: the show copy again, no board input
+     *  first; the faders' gates and keys; one synthetic mover on U1 and one
+     *  on U3 in 0.0.1 Setup, each turned by its V-Pot */
+    void diag3OnTheBenchShow();
 
 private:
     // The show (CoupDeGras-0.2's names, a small one).
@@ -130,6 +134,9 @@ private:
      *  the light's Position look and cue position, its output rules, and
      *  every fader on its universe at @p addr (0-based in the universe) */
     void diag2(const QString &tag, quint32 fid, int addr);
+    /** DIAG3: every fader on universe @p uni, its gate and holds, and its
+     *  channel keys and addresses between @p lo and @p hi (absolute) */
+    void faderDump(const QString &tag, quint32 uni, quint32 lo, quint32 hi);
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;

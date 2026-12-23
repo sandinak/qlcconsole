@@ -2206,6 +2206,43 @@ void XBWalk_Test::diag2(const QString &tag, quint32 fid, int addr)
         .arg(zoom.isEmpty() ? QStringLiteral("none") : zoom.join(QStringLiteral("; ")));
 }
 
+void XBWalk_Test::faderDump(const QString &tag, quint32 uni, quint32 lo, quint32 hi)
+{
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    QList<Universe *> ua = iom->claimUniverses();
+    Universe *u = int(uni) < ua.size() ? ua.at(int(uni)) : nullptr;
+    QStringList out;
+    if (u != nullptr)
+    {
+        out << QStringLiteral("universe index %1: passthrough %2, %3 output patches").arg(uni).arg(u->passthrough()).arg(u->outputPatchesCount());
+        int i = 0;
+        for (const QSharedPointer<GenericFader> &g : u->faders())
+        {
+            if (g.isNull())
+                continue;
+            const FaderGate *gate = g->gate();
+            QStringList keys;
+            const QHash<quint32, FadeChannel> chs = g->channels();
+            QList<quint32> ks = chs.keys();
+            std::sort(ks.begin(), ks.end());
+            for (quint32 k : ks)
+            {
+                const FadeChannel &fc = chs[k];
+                if ((k >= lo && k <= hi) || (fc.address() >= lo && fc.address() <= hi))
+                    keys << QStringLiteral("key %1 addr %2 inU %3 tgt %4 cur %5").arg(k).arg(fc.address())
+                                .arg(fc.addressInUniverse()).arg(fc.target()).arg(fc.current(0));
+            }
+            out << QStringLiteral("#%1 \"%2\" prio %3 enabled %4 holdsShowOnly %5 gate %6; %7 channels; in %8-%9: %10")
+                .arg(i++).arg(g->name()).arg(g->priority()).arg(g->isEnabled()).arg(g->holdsShowOnly())
+                .arg(gate == nullptr ? QStringLiteral("none") : (gate->open() ? QStringLiteral("open") : QStringLiteral("CLOSED")))
+                .arg(chs.size()).arg(lo).arg(hi).arg(keys.isEmpty() ? QStringLiteral("none") : keys.join(QStringLiteral("; ")));
+        }
+    }
+    iom->releaseUniverses(false);
+    for (const QString &x : out)
+        m_summary << tag + QStringLiteral(" DIAG3 ") + x;
+}
+
 QString XBWalk_Test::layerLooks(quint32 cueId, quint32 layerId) const
 {
     const Cue *c = m_app->doc()->showTree()->cue(cueId);
@@ -2629,6 +2666,136 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
           QStringLiteral("%1, OUTPUTS %2").arg(display()).arg(lamp(kOutputs)));
     check(QStringLiteral("footer \"X-Touch: back to AT-W-ALL's lights.\""), footer() == QStringLiteral("X-Touch: back to AT-W-ALL's lights."),
           footer());
+}
+
+void XBWalk_Test::diag3OnTheBenchShow()
+{
+    beginStep(QStringLiteral("D3"));
+    const QString copy = QDir(g_realHome).filePath(QStringLiteral("qlc-walk-shows/CoupDeGras-0.4-walkcopy.qlcc"));
+    if (!QFileInfo::exists(copy))
+        QSKIP("no copy of CoupDeGras-0.4 on this computer (~/qlc-walk-shows)");
+    Doc *doc = m_app->doc();
+    if (doc->mode() != Doc::Design)
+    {
+        doc->setMode(Doc::Design);
+        settle(300);
+    }
+    QTemporaryDir bench;
+    const QString show = bench.filePath(QStringLiteral("CoupDeGras-0.4-XTbench.qlcc"));
+    QVERIFY(QFile::copy(copy, show));
+    QCOMPARE(m_app->loadXML(show), QFile::NoError);
+    settle(2500);
+    InputOutputMap *iom = doc->inputOutputMap();
+    m_u = 0xFFFFFFFF;
+    for (quint32 i = 0; i < iom->universesCount(); ++i)
+    {
+        InputPatch *ip = iom->inputPatch(i);
+        if (ip != nullptr && ip->plugin() != nullptr && ip->inputName() == kXtInt)
+            m_u = i;
+    }
+    QVERIFY(m_u != 0xFFFFFFFF);
+    settle(1500);
+    BoardTransport *bt = doc->controlMap()->transport();
+    ShowTreeController *st = doc->showTree();
+    m_prodList = 0;
+    for (const auto &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (l.name == QLatin1String("Production Show") && m_prodList == 0)
+                m_prodList = l.id;
+    const quint32 setup = cueIdOf(QStringLiteral("0.0.1"));
+    QVERIFY(setup != invalidId());
+    auto pre = [this](quint32 uni, quint32 a) {
+        InputOutputMap *m = m_app->doc()->inputOutputMap();
+        QList<Universe *> ua = m->claimUniverses();
+        const QByteArray v = int(uni) < ua.size() ? ua.at(int(uni))->preGMValues() : QByteArray();
+        m->releaseUniverses(false);
+        return int(a) < v.size() ? int(uchar(v.at(int(a)))) : -1;
+    };
+    m_summary << QStringLiteral("D3 DIAG3 Preview in Design (showtree/previewWhere): \"%1\" (default stage); mode %2")
+        .arg(QSettings().value(QStringLiteral("showtree/previewWhere"), QStringLiteral("(unset)")).toString(),
+             doc->mode() == Doc::Design ? QStringLiteral("Design") : QStringLiteral("Operate"));
+    quint32 first = 0;
+    m_summary << QStringLiteral("D3 DIAG3 isOnNotOurs(U3, 324, 15): %1; (U3, 78, 21): %2; fixtureForAddress(1348) %3, (1117) %4")
+        .arg(doc->isOnNotOurs(2, 324, 15, &first)).arg(doc->isOnNotOurs(2, 78, 21))
+        .arg(int(doc->fixtureForAddress(2 * 512 + 324))).arg(int(doc->fixtureForAddress(2 * 512 + 93)));
+    for (quint32 fid : {quint32(180), quint32(142)})
+        if (const Fixture *f = doc->fixture(fid))
+            m_summary << QStringLiteral("D3 DIAG3 fixture %1 %2: universe index %3, address %4")
+                .arg(fid).arg(f->name()).arg(f->universe()).arg(f->address());
+
+    // No board input: click 0.0.1 Setup in Design, as a mouse would.
+    m_summary << QStringLiteral("D3 DIAG3 after loading, before any click: U3 324 %1, 325 %2 (defaults 128/32)").arg(pre(2, 324)).arg(pre(2, 325));
+    QVERIFY(clickCue(setup));
+    settle(1500);
+    shot(QStringLiteral("click-setup-no-board"), QStringLiteral("clicked 0.0.1 Setup, no board input"));
+    m_summary << QStringLiteral("D3 DIAG3 after clicking 0.0.1 Setup (no board input): U3 324 %1, 325 %2; palette 11 270,135 would be ~128/123")
+        .arg(pre(2, 324)).arg(pre(2, 325));
+    faderDump(QStringLiteral("D3 no-board"), 2, 2 * 512 + 320, 2 * 512 + 340);
+
+    // The bisect: one synthetic mover on U1 and one on U3, in a layer of 0.0.1.
+    QLCFixtureDef *def = moverDef(true);
+    def->setModel(QStringLiteral("Bisect Mover"));
+    doc->fixtureDefCache()->addFixtureDef(def);
+    auto freeAt = [doc](quint32 uni, quint32 n) {
+        for (quint32 a = 0; a + n <= 512; ++a)
+        {
+            bool ok = true;
+            for (quint32 c = 0; c < n && ok; ++c)
+                ok = doc->fixtureForAddress(uni * 512 + a + c) == Fixture::invalidId();
+            if (ok)
+                return int(a);
+        }
+        return -1;
+    };
+    QList<quint32> bis;
+    for (quint32 uni : {quint32(0), quint32(2)})
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Bisect U%1").arg(uni + 1));
+        f->setFixtureDefinition(def, def->modes().first());
+        const int a = freeAt(uni, f->channels());
+        QVERIFY(a >= 0);
+        f->setUniverse(uni);
+        f->setAddress(quint32(a));
+        QVERIFY(doc->addFixture(f));
+        bis << f->id();
+        m_summary << QStringLiteral("D3 DIAG3 added %1: universe index %2, address %3, %4 channels").arg(f->name()).arg(uni).arg(a).arg(f->channels());
+    }
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName(QStringLiteral("Bisect"));
+    doc->addFixtureGroup(g);
+    for (quint32 id : bis)
+        g->assignFixture(id);
+    Target t;
+    t.groups << g->id();
+    const quint32 bl = st->addLayer(setup, t, QStringLiteral("Bisect"));
+    QVERIFY(bl != invalidId());
+    ShowTreeView::instance()->dropPalettes(setup, bl, { 11, 4, 5 });
+    settle(800);
+    auto openLayer = [bt]() { return bt->m_edit.openLayerId ? bt->m_edit.openLayerId() : invalidId(); };
+    press(QStringLiteral("audiotracks"), kAudioTrack);
+    QVERIFY(clickCue(setup));
+    for (int i = 0; i < 20 && bt->layerName(openLayer()) != QLatin1String("Bisect"); ++i)
+        press(QStringLiteral("r%1").arg(i + 1), kRight);
+    m_summary << QStringLiteral("D3 DIAG3 open layer: %1").arg(bt->layerName(openLayer()));
+    press(QStringLiteral("down"), kDown);
+    m_summary << QStringLiteral("D3 DIAG3 strips: %1 | %2").arg(stripName(0), stripName(1));
+    for (int s = 0; s < 2; ++s)
+    {
+        const quint32 fid = bt->stripFixture(m_u, s);
+        const Fixture *f = doc->fixture(fid);
+        if (f == nullptr)
+            continue;
+        const int before = lightValue(fid, QLCChannel::Pan);
+        vpot(s, 3);
+        settle(400);
+        const int after = lightValue(fid, QLCChannel::Pan);
+        m_summary << QStringLiteral("D3 DIAG3 %1 (universe index %2): pan %3 -> %4 after 3 clicks of V-Pot %5: %6; footer \"%7\"")
+            .arg(f->name()).arg(f->universe()).arg(before).arg(after).arg(s + 1)
+            .arg(after != before ? QStringLiteral("LIVE") : QStringLiteral("NOT LIVE"), m_app->statusBar()->currentMessage());
+        diag(QStringLiteral("D3 %1").arg(f->name()), {fid});
+    }
+    press(QStringLiteral("undo"), kUndo);
 }
 
 int main(int argc, char **argv)
