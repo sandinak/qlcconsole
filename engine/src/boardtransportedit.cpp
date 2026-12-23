@@ -193,8 +193,11 @@ QList<quint32> BoardTransport::editLayers() const
     if (st == nullptr || !st->resolvedCue(editCue(), &rc))
         return out;
     QList<quint32> resolved;
+    /* A child layer (a light's own value kept from inside its layer, §3.5)
+       stays inside its parent: ▼ reaches it there, it is no strip of its own
+       (bench walk XB16, 12-21: "Washes | Wash 1 | Fronts"). */
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId != kNone && !resolved.contains(rl.layerId))
+        if (rl.layerId != kNone && rl.depth == 0 && !resolved.contains(rl.layerId))
             resolved << rl.layerId;
     /* In the tree's order (bench, evoms 6711: "not in the same order as the
        layers under a cue"): the cue's own layers as the tree lists them,
@@ -420,6 +423,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     LayerRides *rides = cm != nullptr ? cm->layerRides() : nullptr;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
+    // The jog's effect swap, not kept yet: ENTER keeps it, UNDO / CANCEL put it back.
+    if (effectPickKey(universe, l, channel))
+        return true;
     if (is("save"))
     {
         QString why;
@@ -504,13 +510,32 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         else
             refused << why;
     }
+    // A refusal that gave no reason still says it was not stored (bench 12-21: "Store: " alone).
+    for (QString &why : refused)
+        if (why.trimmed().isEmpty())
+            why = tr("Not stored.");
     if (notes.isEmpty() && refused.isEmpty())
-        emit said(tr("%1: nothing to store.").arg(l.shortName()));
+    {
+        /* Nothing moved: said on the footer and in the Board Log, and ENTER's
+           lamp blinks once so the press is seen (bench XB18, 12-21). */
+        emit said(tr("%1: nothing to store: move a fader first.").arg(l.shortName()));
+        note(universe, tr("Store: nothing to store"));
+        flashEnter(universe);
+    }
     else
+    {
         emit said(tr("%1: %2").arg(l.shortName(), (notes + refused).join(QLatin1Char(' '))));
-    note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+        note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+    }
     refresh(universe);
     return true;
+}
+
+void BoardTransport::flashEnter(quint32 universe)
+{
+    m_enterFlashAt.insert(universe, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    lampKeys(universe);
+    QTimer::singleShot(kEnterFlashMs + 20, this, [this, universe]() { lampKeys(universe); });
 }
 
 void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps)
@@ -616,6 +641,9 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
 {
     const bool build = mode(universe) == Build;
     const SurfaceLayout::Strips &s = l.strips();
+    // Inside a layer each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+    if (ownsVPots(universe, l, channel))
+        return true;
     if (s.faders.contains(channel) || s.sel.contains(channel) || s.mute.contains(channel)
         || s.solo.contains(channel) || s.rec.contains(channel))
         return true;
@@ -686,6 +714,12 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return say(tr("+ Scene"), tr("SHIFT: a new scene layer in the Workbench"));
     if (in == Build && is("addEfx"))
         return say(tr("+ EFX"), tr("SHIFT: a new EFX layer in the Workbench"));
+    if (is("attrColour"))
+        return say(tr("Colour"), tr("Inside a layer: each light's V-Pot turns its colour, part by part (again: position)"));
+    if (is("attrEffect"))
+        return say(tr("Effect"), tr("The open layer's effect on the faders; the jog swaps it for another (again: back)"));
+    if (is("attrBeam"))
+        return say(tr("Beam"), tr("Inside a layer: each light's V-Pot turns its zoom, focus and gobo (again: position)"));
     if (in == Build && is("jog"))
         return QString();
     if (is("jog"))
@@ -729,21 +763,36 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     if (is("save"))
         return m_edit.save ? L::Live : L::Dark;
     if (is("cancel"))
-        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending()) ? L::Live : L::Dark;
-    // A fader change not stored yet: UNDO puts it back first.
-    if (is("undo") && design && pending)
+        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
+                       || effectPickPending(universe)
+                   ? L::Live : L::Dark;
+    // A fader change not stored yet: UNDO puts it back first (the jog's effect swap too).
+    if (is("undo") && design && (pending || effectPickPending(universe)))
         return L::Live;
     if (is("undo") && build)
         return design && m_build.undoText && !m_build.undoText().isEmpty() ? L::Live : L::Dark;
     if (is("undo"))
         return design && st != nullptr && !st->undoSteps().isEmpty() ? L::Live : L::Dark;
     if (is("enter"))
-        return design && pending ? L::Engaged : L::Dark;
+    {
+        if (design && (pending || effectPickPending(universe)))
+            return L::Engaged;
+        // ENTER with nothing to store: lit for a moment (flashEnter()).
+        const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        return m_enterFlashAt.contains(universe) && t - m_enterFlashAt.value(universe) < kEnterFlashMs
+                   ? L::On : L::Dark;
+    }
     for (const char *k : { "up", "down", "left", "right" })
         if (is(k))
             return navLamp(universe, l, channel);
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
+    // The colour / beam keys: engaged while the V-Pots turn that (boardtransportvpots.cpp).
+    if (is("attrEffect"))
+        return level(universe) == Level::Effect ? L::Engaged : L::Live;
+    if (is("attrColour") || is("attrBeam"))
+        return level(universe) == Level::Layer && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
+                   ? L::Engaged : L::Live;
     if (level(universe) != Level::Cue && !s.rec.contains(channel))
         return fixtureKeyLamp(universe, l, channel);
     for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })

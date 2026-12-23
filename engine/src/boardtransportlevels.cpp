@@ -53,6 +53,7 @@
 #include "showtreemodel.h"
 #include "surfacelayout.h"
 #include "boardcueedit.h"
+#include "refinesession.h"
 #include "controlmap.h"
 #include "qlcchannel.h"
 #include "editlive.h"
@@ -223,6 +224,15 @@ BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int st
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     if (bce != nullptr && bce->pendingFixtureLevel(fid, nullptr))
         return StripState::Changed;
+    // Anything else of it changed and not stored (its V-Pot: pan, a colour part, zoom...): green too.
+    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == m_open.value(universe).cue)
+    {
+        const Fixture *f = m_doc->fixture(fid);
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        for (quint32 c = 0; f != nullptr && c < f->channels(); ++c)
+            if (w.contains(qMakePair(int(f->universe()), int(f->address() + c))))
+                return StripState::Changed;
+    }
     // Its level tracked in (D15: the layer is this cue's own, its Dimmer may not be).
     ResolvedLayer rl;
     if (resolvedLayer(m_doc->showTree(), m_open.value(universe).cue, m_open.value(universe).layer, &rl))
@@ -288,7 +298,9 @@ QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) 
             continue;
         quint32 from = kNone;
         const StripState state = fixtureState(universe, i, &from);
-        *levels << stripMarker(state, f != nullptr ? fixtureLevel(universe, fid) : -1, from);
+        // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
+        *levels << (vpotPartShown(universe, i) ? vpotPartText(universe, i)
+                                               : stripMarker(state, f != nullptr ? fixtureLevel(universe, fid) : -1, from));
     }
     return names;
 }
@@ -368,16 +380,32 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
                 const Fixture *f = m_doc->fixture(fid);
                 emit said(tr("%1: move fader %2 to %3% to pick it up.").arg(l.shortName()).arg(strip + 1)
                               .arg(qRound(now * 100.0 / 255.0)) + (f != nullptr && !colour ? QStringLiteral(" (%1)").arg(f->name()) : QString()));
+                // In the Board Log too: a fader that did nothing says why (bench 12-21).
+                note(universe, tr("Fader %1 waits for pick-up at %2%").arg(strip + 1).arg(qRound(now * 100.0 / 255.0)));
             }
             return;
         }
         m_pickedUp.insert(fk);
     }
-    const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l](const QString &text) {
+    const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l, universe, strip](const QString &text) {
         emit said(tr("%1: %2").arg(l.shortName(), text));
+        // Once per word, not once per fader step.
+        const QString line = tr("Fader %1: %2").arg(strip + 1).arg(text);
+        if (m_faderNote.value(universe) != line)
+        {
+            m_faderNote.insert(universe, line);
+            note(universe, line);
+        }
     });
     if (colour)
-        bce->setColourPart(fid, part, int(value));
+    {
+        // A new mix: the parts not moved start where their faders show them (bench 12-21).
+        QList<int> shown;
+        if (!bce->pendingColourPart(fid, part, nullptr))
+            for (int i = 0; i < 6; ++i)
+                shown << colourValue(universe, i, false);
+        bce->setColourPart(fid, part, int(value), shown);
+    }
     else
         bce->setFixtureLevel(fid, int(value));
     disconnect(c);
@@ -495,6 +523,7 @@ void BoardTransport::leaveLayer(quint32 universe, const SurfaceLayout &l, const 
 {
     if (!m_open.contains(universe))
         return;
+    endEffectPick(universe, true);
     const Open o = m_open.take(universe);
     m_layerOffset.insert(universe, o.cueOffset);
     const bool build = mode(universe) == Build;
@@ -518,6 +547,7 @@ void BoardTransport::checkOpenLevel(quint32 universe)
     // Another cue, another mode, the layer gone: back to the cue's layers, said in the Board Log.
     if (m_open.contains(universe) && level(universe) == Level::Cue)
     {
+        endEffectPick(universe, true);
         const Open o = m_open.take(universe);
         m_layerOffset.insert(universe, mode(universe) == Build || o.cue == editCue() ? o.cueOffset : 0);
         note(universe, tr("Back to the cue's layers (the cue or its layers changed)"));
@@ -755,26 +785,44 @@ QList<int> BoardTransport::colourParts(quint32 universe, bool anyLevel) const
 
 int BoardTransport::colourValue(quint32 universe, int part, bool withPending) const
 {
+    // What the first light with that part has.
+    for (quint32 fid : colourFixtures(universe))
+    {
+        const int v = lightColourValue(universe, fid, part, withPending);
+        if (v >= 0)
+            return v;
+    }
+    return -1;
+}
+
+int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending) const
+{
     static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
                                   QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
     if (part < 0 || part > 5)
         return -1;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
-    for (quint32 fid : colourFixtures(universe))
+    int pending = 0;
+    if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
+        return pending;
+    const Fixture *f = m_doc->fixture(fid);
+    const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
+    if (ch == QLCChannel::invalid() || st == nullptr)
+        return -1;
+    /* A light with no dimmer: its colour as the look holds it, before
+       its virtual dimmer scales it (CO is the colour, LY its level;
+       bench 12-21: the faders showed the dimmed output, and a touch
+       mixed from the look's colour, jumping Red and Blue). */
+    if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
     {
-        int pending = 0;
-        if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
-            return pending;
-        const Fixture *f = m_doc->fixture(fid);
-        const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
-        if (ch == QLCChannel::invalid() || st == nullptr)
-            continue;
-        // What the cue gives the first light with that part (its exception too).
-        const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
-        return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+        const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
+        if (v.contains(fid))
+            return int(v.value(fid).full.value(ch, 0));
     }
-    return -1;
+    // What the cue gives the light (its exception too).
+    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
+    return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
 }
 
 BoardTransport::StripState BoardTransport::colourState(quint32 universe, int strip, quint32 *fromCue) const
@@ -906,6 +954,8 @@ void BoardTransport::moveEffectFader(quint32 universe, const SurfaceLayout &l, i
     if (i >= all.size() || !m_edit.setEffectSetting)
         return;
     const EffectSetting &set = all.at(i);
+    // A setting moved on the jog's new effect: that effect is kept, as ENTER would.
+    endEffectPick(universe, true);
     // Picked up first, as a light's fader: the setting never jumps.
     const int now = effectPosition(set);
     if (!m_pickedUp.contains(fk))
@@ -958,6 +1008,7 @@ void BoardTransport::enterEffect(quint32 universe, const SurfaceLayout &l)
 
 void BoardTransport::leaveEffect(quint32 universe, const SurfaceLayout &l)
 {
+    endEffectPick(universe, true);      // the jog's swap stays (UNDO still takes it back)
     Open &o = m_open[universe];
     o.effect = false;
     m_layerOffset.insert(universe, o.lightOffset);

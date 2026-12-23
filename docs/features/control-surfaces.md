@@ -1699,8 +1699,10 @@ rings stay dark). What differs:
   **SP** on the display. A scribble strip shows six characters: a value
   with a number drops its spaces to keep its end (**T0.0.3** for a layer
   tracked in from 0.0.3), and a note after **·** is left to the screen.
-  The other view keys (**AUX**, **BUSES**,
-  **OUTPUTS**) are free to assign for now.
+  The other view keys (**AUX**, **BUSES**, **OUTPUTS**) are colour, beam
+  and effect inside a layer in Show Tree and Build mode
+  ([below](#show-tree-mode-audio-track)); in Cues and the Timeline they are
+  free to assign.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
   (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
@@ -1787,6 +1789,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen), *LetGo* (released in this cue) |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
+| a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |
 
 **Riding a tracked layer** sets it in the cue you are on: **ENTER** (or
 **REC**) makes an own layer of that cue with just the level, its colour and
@@ -1822,15 +1825,22 @@ lights 1-8*, and the strips name the lights over their levels. A fader
 sets that light's level in this cue: picked up where the light is, then
 pending (green, a star) until **ENTER** keeps it as that light's own value
 (an exception under the layer, one undo step) or **CANCEL** lets it go.
-The V-Pots stay on the whole layer. **SEL** on a strip selects that light
+A light with no dimmer (an RGB wash, a tube) has its level all the same:
+the fader dims its colour, and **ENTER** keeps that level as its own
+Dimmer, its colour untouched. A hand resting on a fader changes nothing;
+**ENTER** with nothing moved says *nothing to store* and its lamp blinks
+once. Each strip's V-Pot turns that light's position, colour or beam (below). **SEL** on a strip selects that light
 (on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
 again goes back up; so does **▲**, another cue or another mode. A layer
 only tracked in can't be gone into: ride it and **ENTER** to make it this
 cue's own first. (**▶** and **SEL** open it like any other layer; **▼** then says so.) **▼** again (inside a layer of colour lights) puts its
 **colour** on the faders, part by part in the Look Editor's order: Red,
 Green, Blue, then White, Amber and UV where the lights have them (the
-display says **CO**). With a light selected (**◀** / **▶**) the faders mix
-that light's colour, else the whole layer's; **ENTER** keeps the mix as one
+display says **CO**). The faders show the colour itself, before the
+light's level dims it (blue at full reads 100% on a light at 47%). With a
+light selected (**◀** / **▶**) the faders mix
+that light's colour, else the whole layer's; the parts you don't move stay
+as they show; **ENTER** keeps the mix as one
 colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
 to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
@@ -1849,6 +1859,41 @@ pad while they run, and a pad armed to run cues keeps **A** and **B** for
 that. The pad needs the **Focus** job (on unless you turned it off under
 **Test Controller and Jobs…**).
 
+No pad? The **V-Pots** aim too. At a layer's lights each light's own
+V-Pot moves it (below). Elsewhere (at the cue's layers, in its colour or
+effect) they are the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
+inside a layer they move the light picked with **◀** / **▶** or its
+**SEL**, else the whole layer, a degree a click. Turned quickly they speed
+up (up to eight times), so a light crosses the stage in a few turns;
+pushed in while turned they go a tenth of a degree a click and never speed
+up. **ENTER** keeps it, **CANCEL** lets it go. The first time you aim from
+the board with no pad, a tip suggests one.
+
+**Each light's V-Pot (0.7).** At a layer's lights (the display says
+**LY**) the faders are the lights' levels and each strip's **V-Pot** is
+that light's attributes:
+
+| Key | The V-Pot turns | A push on it steps to |
+|---|---|---|
+| (none: the default) | its **pan** | **tilt**, and back |
+| **AUX** (blinks) | its **colour**: **Red** | Green, Blue, then White, Amber, UV where it has them |
+| **BUSES** (blinks) | its **beam**: **Zoom** | Focus, then Gobo where it has them and the show has gobo palettes (it steps through those) |
+
+The key again puts the V-Pots back on pan and tilt, and so does **▲** out
+of the layer. At the cue's layers **AUX** or **BUSES** goes into the open
+layer first, as **▼** does; in its colour or effect they come back up to
+the lights. While the V-Pots are on colour or beam that key blinks (the
+others stay lit) and the strips' lower line shows each V-Pot's part and
+value (*R 40%*, *Z 25%*, or a gobo's own name); on pan and tilt it shows the part for a moment after a turn or a
+push, then the level again. A turn is pending like a fader's ride (the
+strip goes green): **ENTER** keeps it as that light's own value, **CANCEL**
+lets it go, **UNDO** puts it back. A light with nothing of that kind (no
+pan on a wash, no zoom on a par) says so on the footer, and so does a zoom
+or focus already as far as it goes that way (*zoom 100%: as far as it goes
+that way*: turn it back). Pan and tilt speed
+up when turned quickly, as above; colour moves 2% a click, zoom a degree.
+For a whole colour at once, **▼** still puts the colour on the faders.
+
 **An effect's settings (0.7).** On a layer with an effect, **▼** past its
 lights (and its colour, where it has one) puts the **effect's settings** on
 the faders, in the order the layer page lists them (Speed, Size, Offset...;
@@ -1860,6 +1905,25 @@ sets it at once in this cue, as a change on the layer page does: a shared
 effect is copied for this cue first, so other cues keep theirs; one undo
 step a move. A setting carried in from an earlier cue reads **T** and the
 cue, in blue. **▲** goes back.
+
+**OUTPUTS: the effect, and the jog swaps it (0.7).** **OUTPUTS** goes
+straight to the open layer's effect settings from wherever you are (the
+cue's layers, the lights, the colour), and its lamp blinks there;
+**OUTPUTS** again goes back up to the lights. On the effect's settings the
+**jog** swaps the layer's effect for the next (or previous) effect of the
+same kind, the way the Look Editor lists them: a pan and tilt effect steps
+through the pan and tilt effects and their presets by name, a colour
+effect through the colour effects. Each one plays on stage at once and the
+footer names it with its place in the list (*Figure 8 (4 of 12) on stage:
+ENTER keeps it, UNDO puts Phaser back*, the effect it was by the show's
+name); the faders become the new effect's settings, with the speed
+it keeps time with and its spread carried over. **ENTER** keeps it (its
+lamp is lit until you do), **UNDO** or **CANCEL** puts back the one it was.
+However far you spin, it is one undo step, and it is this cue's own: a
+shared effect stays as it is in the other cues. Moving a setting's fader,
+**▲** or **OUTPUTS** keeps the effect on stage too (**UNDO** still takes it
+back). A layer with no effect has nothing to swap: give it one in the
+Show Tree first.
 
 **Editing is Design only.** In Operate the strips still name the layers,
 but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing

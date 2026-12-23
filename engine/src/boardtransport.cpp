@@ -985,6 +985,9 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             moveLayerFader(universe, l, f, value);
             return;
         }
+        // Inside a layer: each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+        if (vpotInput(universe, l, channel, value))
+            return;
         // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
         if (value > 0 && pressNavKey(universe, l, channel))
             return;
@@ -1597,6 +1600,11 @@ void BoardTransport::refresh(quint32 universe)
 {
     if (!isBoard(universe))
         return;
+    /* Everything below reads the cue (its layers, each light's level),
+       strip by strip and lamp by lamp: worked out once for all of them
+       (show copy walk 12-23: 760 ms a refresh on the February show).
+       Nothing here changes the tree (checkOpenLevel() keeps a jog's swap). */
+    const ShowTreeController::ReadCache once(m_doc->showTree());
     checkOpenLevel(universe);
     stripLights(universe);
     stripNames(universe);
@@ -2139,7 +2147,12 @@ void BoardTransport::stripNames(quint32 universe)
         {
             const StripState state = stripState(universe, i);
             const bool selected = stripSelected(universe, i);
-            codes << xtouchColour(state, selected);
+            /* In the colour (CO) a part's strip is lit in its own colour (red,
+               green, blue...): the owner's ask at bench XB19, 12-21; a change
+               not stored is the lower line's star. */
+            const int part = level(universe) == Level::Colour && state != StripState::Spare
+                                 ? colourParts(universe).value(i, -1) : -1;
+            codes << (part >= 0 ? xtouchPartColour(part) : xtouchColour(state, selected));
             states << stripStateName(state) + (selected ? QStringLiteral(" (SEL)") : QString());
         }
         colours = xtouchStripColours(codes);

@@ -2172,6 +2172,23 @@ public:
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** While one lives (on the thread that made it), resolvedCue(),
+     *  cueLevels(cueId) and cueVirtualDimmers() each work a cue out once and
+     *  answer again from that: for a reader that asks the same many times
+     *  over and changes nothing in between (a board's refresh: on a show
+     *  the February one's size every strip's lamp and line resolved the
+     *  whole list again, 760 ms a turn, show copy walk 12-23). Nests. */
+    class QLC_ENGINE_EXPORT ReadCache
+    {
+    public:
+        explicit ReadCache(const ShowTreeController *st);
+        ~ReadCache();
+        ReadCache(const ReadCache &) = delete;
+        ReadCache &operator=(const ReadCache &) = delete;
+    private:
+        const ShowTreeController *m_st;
+    };
+
     /** cueLevels() of @a fixtures only: the same bytes for each of them,
      *  none for any other. A scene of the cue that sets none of them is
      *  never worked out, so asking about a few (the curtains, the hazards)
@@ -2263,6 +2280,13 @@ private:
     mutable int m_cueLevelsWorkedOut = 0;
     mutable int m_sceneLevelsWorkedOut = 0;
     mutable int m_listsResolved = 0;
+    /** ReadCache: how deep, on which thread, and what it has worked out */
+    mutable int m_readCacheDepth = 0;
+    mutable const void *m_readCacheThread = nullptr;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_readResolved;
+    mutable QHash<quint32, QHash<quint32, QByteArray>> m_readLevels;
+    mutable QHash<quint32, QHash<quint32, VirtualDimmer>> m_readDimmers;
+    bool readCached() const;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

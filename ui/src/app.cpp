@@ -169,6 +169,7 @@
 #include "fixture.h"
 #include "qlcchannel.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "controllerkeepalive.h"
 #include "padrun.h"
 #include "refinepanel.h"
@@ -1150,6 +1151,15 @@ void App::init()
             h.setEffectSetting = [doc](quint32 cueId, quint32 layerId, const QString &key, const QString &param,
                                        double value) {
                 return EffectRowsBoard::set(doc, cueId, layerId, key, param, value);
+            };
+            h.effectChoices = [doc](quint32 cueId, quint32 layerId, int *current) {
+                return EffectRowsBoard::choices(doc, cueId, layerId, current);
+            };
+            h.chooseEffect = [doc](quint32 cueId, quint32 layerId, int index) {
+                return EffectRowsBoard::choose(doc, cueId, layerId, index);
+            };
+            h.effectName = [doc](quint32 cueId, quint32 layerId) {
+                return EffectRowsBoard::effectName(doc, cueId, layerId);
             };
             bt->setEditHandler(h);
         }
@@ -14502,6 +14512,12 @@ void App::initTips()
                 Tips::instance()->trigger(Tips::gamepadAims());
         });
     }
+    // The same from a light's own V-Pot inside a layer (BoardTransport's, not the bank's).
+    if (m_doc->programmer() != nullptr && m_doc->programmer()->boardCueEdit() != nullptr)
+        connect(m_doc->programmer()->boardCueEdit(), &BoardCueEdit::aimedFromBoard, this, [this]() {
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
 
     /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
        Student level (its right-click menu, which Show Me opens). */
