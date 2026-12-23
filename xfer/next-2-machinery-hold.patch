@@ -1,4 +1,4 @@
-From 5b5225e7a7fb8c7347f34d64b846e826bfb32948 Mon Sep 17 00:00:00 2001
+From 924046389f0d3ce43e500dac2378814d289238e7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 23 Dec 2026 20:47:49 +0000
 Subject: [PATCH] Curtains hold until a command moves them, and Solo leaves
@@ -36,13 +36,13 @@ Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
  ui/src/cuerunner.cpp                          |  77 +++-
  ui/src/cuerunner.h                            |   8 +
  ui/src/treecuestack.cpp                       |   2 +-
- ui/test/cuerunner/cuerunner_test.cpp          |  37 ++
+ ui/test/cuerunner/cuerunner_test.cpp          |  38 ++
  ui/test/cuerunner/cuerunner_test.h            |   2 +
  .../showtreeworkbench_test.cpp                |  41 ++
  .../showtreeworkbench_test.h                  |   2 +
  webaccess/src/webaccessrun.cpp                |  13 +
  webaccess/src/webaccessrunpage.cpp            |   9 +-
- 35 files changed, 1412 insertions(+), 36 deletions(-)
+ 35 files changed, 1413 insertions(+), 36 deletions(-)
  create mode 100644 engine/src/stagemachines.cpp
  create mode 100644 engine/src/stagemachines.h
 
@@ -2089,17 +2089,17 @@ index f5805797e..497825f33 100644
      }
      if (f != nullptr && sid == m_soloScene && f->isRunning())
 diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
-index f9abfb437..d512292c3 100644
+index f9abfb437..888b2d67b 100644
 --- a/ui/test/cuerunner/cuerunner_test.cpp
 +++ b/ui/test/cuerunner/cuerunner_test.cpp
-@@ -1355,6 +1355,43 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
+@@ -1355,6 +1355,44 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
      QCOMPARE(int(v[0]), 255);
  }
  
 +void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
 +{
-+    // B is a traveller: cue 2 opens it (its first sub-cue all the way), and
-+    // cue 3 tracks it half open.
++    // B is a traveller: cue 2 opens it half way (a GO plays the cue's own
++    // look, not its first sub-cue), and cue 3 tracks it there.
 +    m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
 +    show();
 +    CueRunner runner(m_doc, CueRunner::Full);
@@ -2113,24 +2113,25 @@ index f9abfb437..d512292c3 100644
 +    runner.refresh();
 +    panel.refresh();
 +    QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
-+    const QString warned = "NEXT 2 Two — moves Dim 2: closed to open · A → Full; B in → Full";
++    const QString warned = "NEXT 2 Two — moves Dim 2: closed to 50% open · A → Full; B in → Half";
 +    QCOMPARE(runner.nextText(), warned);
 +    QCOMPARE(panel.nextText(), warned);
 +    QCOMPARE(back->toolTip(), plainTip);
 +
 +    go->click();
-+    settle();
++    QCOMPARE(int(settle()[1]), 127);            // as warned
 +    runner.refresh();
-+    const QString shuts = "Back moves Dim 2: open to closed";
-+    QCOMPARE(runner.machinesText(), QString("Dim 2: open, set in this cue"));
-+    QCOMPARE(runner.movesText(), "GO moves Dim 2: open to 50% open · " + shuts);
++    const QString shuts = "Back moves Dim 2: 50% open to closed";
++    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, set in this cue"));
++    QCOMPARE(runner.movesText(), shuts);
 +    QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
-+    QCOMPARE(runner.nextText(), QString("NEXT 3 Three — moves Dim 2: open to 50% open · B → Half"));
++    QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
++             qPrintable(runner.nextText()));
 +
 +    go->click();
 +    settle();
 +    runner.refresh();
-+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
++    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open, held since 2"), qPrintable(runner.machinesText()));
 +}
 +
  void CueRunner_Test::goSubGoBackAndWhatChanges()

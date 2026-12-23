@@ -1,0 +1,212 @@
+From 79a84be1abd137b8f29f62bb1a4e16509a648e24 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 20:56:03 +0000
+Subject: [PATCH] Highlight, Flash and Locate leave curtains, kabukis and
+ relays alone
+
+They find a light: none of them is a command to move machinery.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
+---
+ CHANGELOG.md                                 |  2 ++
+ docs/dev/TEST_MAP.md                         |  1 +
+ docs/features/fixture-manager.md             |  4 +--
+ engine/src/highlighteffect.cpp               |  4 +++
+ engine/src/programmerflasher.cpp             |  4 +++
+ engine/test/outputrules/outputrules_test.cpp | 28 ++++++++++++++++++++
+ engine/test/outputrules/outputrules_test.h   |  2 ++
+ ui/src/contextmenus.cpp                      |  4 +--
+ ui/src/monitor/monitor.cpp                   |  3 +++
+ ui/test/monitor/monitor_test.cpp             | 10 +++++++
+ 10 files changed, 58 insertions(+), 4 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3fcbb55fc..9e2434835 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -14,6 +14,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ 
+ ### Added
+ - **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
++- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
++  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
+ - **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
+ - **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
+ - **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 850364124..0b95525e5 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3149,3 +3149,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Only a command moves a curtain | An open curtain stays open, Design and Operate, under a scene's Test and preview, a chaser's Test that plays it, the scene editor's source and the programmer, the light in the same scene following; a button's chaser closes it, let go it stays, a jump opens it again | **TrackBack_Test::onlyACommandMovesACurtain** (engine/test/trackback) | none | covered | high | Fails with Universe::writeFader()'s offMachines off. Not covered: an effect drawn by a preview |
+ | Mnew | A curtain says where it is held, and what a press moves | Closed, open "set in this cue", then "held since" the cue that opened it; moved by a button: its place, no cue; list stopped: held. GO from stopped, a loaded cue, the next GO and Back each name the move before it, and nothing when it stays; a light is no machine. On the Run tab, NEXT and Back's hover, and NEXT on a small Cue Runner | **TrackBack_Test::theCurtainSaysSinceWhenItIsHeld**, **::aJumpSaysWhichCurtainItMoves** (engine/test/trackback), **CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf** (ui/test/cuerunner) | the footer's hover, Why is this on? and the phone page's look | covered | high | New |
+ | Mnew | No preview control closes the curtain | With the list having opened it, and with nothing run (the real one shut): a cue picked, its page's Solo on and off, the Workbench's Solo on and off, the next cue, nothing picked, a light's Test and its end, Solo from a dark stage: drawn open every time, the real one never moves; a curtain scene's own Test is drawn, then over; a GO draws it where it is. In the window: Solo, Solo on the curtain's own layer, Solo off, Stop | **TrackBack_Test::noPreviewControlClosesTheCurtain** (engine/test/trackback), **ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone** (ui/test/showtreeworkbench) | Blind in Operate on a later cue | covered | high | New |
++| Mnew | Finding a light moves no machinery | Highlight, the programmer's Flash and Locate send nothing to a fixture that behaves as Machinery, One-shot or Switch, in Design and Operate; Locate says why | **OutputRules_Test::aHighlightOrAFlashMovesNoMachinery** (engine/test/outputrules), **Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe** (ui/test/monitor) | none | covered | high | |
+diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
+index cc34b0a52..8dddb419f 100644
+--- a/docs/features/fixture-manager.md
++++ b/docs/features/fixture-manager.md
+@@ -1155,8 +1155,8 @@ over the cue's fade. **Blind** changes only what is drawn.
+ 
+ **Only a deliberate command moves them.** A GO, a Virtual Console button or
+ fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
+-editor's sliders and the programmer don't: the lights in the same scene
+-follow, the curtain stays where it is. You set this once, on the fixture;
++editor's sliders, the programmer, **Highlight**, **Flash** and **Locate**
++don't: the lights in the same scene follow, the curtain stays where it is. You set this once, on the fixture;
+ the scene only says where the curtain goes. Changing the curtain's own value
+ in a look the show is playing right now does move it, as **Edit Live** does.
+ 
+diff --git a/engine/src/highlighteffect.cpp b/engine/src/highlighteffect.cpp
+index 35b3ebf92..278e82daa 100644
+--- a/engine/src/highlighteffect.cpp
++++ b/engine/src/highlighteffect.cpp
+@@ -11,6 +11,7 @@
+ #include "qlcchannel.h"
+ #include "qlcfixturemode.h"
+ #include "fadechannel.h"
++#include "fixturerest.h"
+ 
+ HighlightEffect::HighlightEffect(Doc *doc)
+     : QObject(doc)
+@@ -43,6 +44,9 @@ HighlightEffect::buildEntries(const QList<quint32>& fixtureIds) const
+         Fixture *fxi = m_doc->fixture(fid);
+         if (!fxi || !fxi->fixtureMode() || !fxi->isPatched())
+             continue;
++        // Asking which light this is never moves a curtain, a kabuki or a relay.
++        if (FixtureRest::freezesOnStop(fxi))
++            continue;
+ 
+         FixEntry entry;
+         entry.fixtureId = fid;
+diff --git a/engine/src/programmerflasher.cpp b/engine/src/programmerflasher.cpp
+index 0ef9b5012..fff67da5d 100644
+--- a/engine/src/programmerflasher.cpp
++++ b/engine/src/programmerflasher.cpp
+@@ -11,6 +11,7 @@
+ #include "fadechannel.h"
+ #include "doc.h"
+ #include "fixture.h"
++#include "fixturerest.h"
+ #include "mastertimer.h"
+ #include "qlcchannel.h"
+ #include "universe.h"
+@@ -37,6 +38,9 @@ void ProgrammerFlasher::flashFixture(quint32 fixtureId, int durationMs)
+     Fixture *fxi = m_doc->fixture(fixtureId);
+     if (fxi == nullptr || !fxi->isPatched())
+         return;
++    // Finding a light never moves a curtain, a kabuki or a relay.
++    if (FixtureRest::freezesOnStop(fxi))
++        return;
+ 
+     // Resolve intensity channels. Prefer the fixture's master intensity
+     // channel if it has one (for moving heads etc.); otherwise walk
+diff --git a/engine/test/outputrules/outputrules_test.cpp b/engine/test/outputrules/outputrules_test.cpp
+index 8925e64fe..e58b891eb 100644
+--- a/engine/test/outputrules/outputrules_test.cpp
++++ b/engine/test/outputrules/outputrules_test.cpp
+@@ -462,6 +462,34 @@ void OutputRules_Test::theGrandMasterAndBlackoutApplyToAFlash()
+     checkGrandMasterAndBlackout(Stage, 255);
+ }
+ 
++void OutputRules_Test::aHighlightOrAFlashMovesNoMachinery()
++{
++    Fixture *f = m_doc->fixture(m_doc->fixtureForAddress(Stage));
++    QVERIFY(f != nullptr);
++    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
++    {
++        m_doc->setMode(mode);
++        for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
++                               int(Fixture::SwitchBehaviour), int(Fixture::LightBehaviour) })
++        {
++            f->setBehaviourSetting(behaviour);
++            const int found = behaviour == Fixture::LightBehaviour ? 255 : 0;
++            {
++                HighlightEffect highlight(m_doc);
++                highlight.setFixtures({ f->id() });
++                QCOMPARE(frame(Stage), found);
++            }
++            QCOMPARE(frame(Stage), 0);
++            {
++                ProgrammerFlasher flash(m_doc);
++                flash.flashFixture(f->id(), 600000);
++                QCOMPARE(tickFrame(Stage), found);
++            }
++            QCOMPARE(tickFrame(Stage), 0);
++        }
++    }
++}
++
+ void OutputRules_Test::theGrandMasterAndBlackoutApplyToFocus()
+ {
+     const quint32 stage = m_doc->fixtureForAddress(Stage);
+diff --git a/engine/test/outputrules/outputrules_test.h b/engine/test/outputrules/outputrules_test.h
+index cb9a39a93..04b374108 100644
+--- a/engine/test/outputrules/outputrules_test.h
++++ b/engine/test/outputrules/outputrules_test.h
+@@ -58,6 +58,8 @@ private slots:
+      *  Master: it scales them, and Blackout takes them to zero */
+     void theGrandMasterAndBlackoutApplyToAHighlight();
+     void theGrandMasterAndBlackoutApplyToAFlash();
++    // Asking which light it is never moves a curtain, a kabuki or a relay.
++    void aHighlightOrAFlashMovesNoMachinery();
+     void theGrandMasterAndBlackoutApplyToFocus();
+     /** The ladder, two at a time on one light; let go of the top one and
+      *  the next one shows: Park over Focus and Flash */
+diff --git a/ui/src/contextmenus.cpp b/ui/src/contextmenus.cpp
+index cf36ace79..9612d65d2 100644
+--- a/ui/src/contextmenus.cpp
++++ b/ui/src/contextmenus.cpp
+@@ -535,11 +535,11 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
+             la->setEnabled(false);
+             la->setToolTip(members.size() == 1
+                 ? refusal
+-                : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans or lasers"));
++                : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans, lasers or stage machinery"));
+         }
+         else if (refused > 0)
+             la->setToolTip(ContextMenu::tr("Flash it on the rig to find it. Its hazers, foggers, "
+-                                           "fans and lasers are left alone"));
++                                           "fans, lasers and stage machinery are left alone"));
+     }
+     /* Why is this on: about the light, or a group's first light. */
+     quint32 whyFid = 0xFFFFFFFF;
+diff --git a/ui/src/monitor/monitor.cpp b/ui/src/monitor/monitor.cpp
+index 45ee8e3ab..417725f6d 100644
+--- a/ui/src/monitor/monitor.cpp
++++ b/ui/src/monitor/monitor.cpp
+@@ -11575,6 +11575,9 @@ QString Monitor::locateRefusal(const Fixture *fxi)
+         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
+     if (FixtureRest::isLaser(fxi))
+         return tr("Locate doesn't fire a laser");
++    // A curtain, a kabuki or a relay moves only on a command.
++    if (fxi != nullptr && FixtureRest::freezesOnStop(fxi))
++        return tr("Locate doesn't move a curtain, machinery or a relay: only a command does");
+     if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
+         return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
+     return QString();
+diff --git a/ui/test/monitor/monitor_test.cpp b/ui/test/monitor/monitor_test.cpp
+index 47985dca1..d3d64fc82 100644
+--- a/ui/test/monitor/monitor_test.cpp
++++ b/ui/test/monitor/monitor_test.cpp
+@@ -22614,6 +22614,16 @@ void Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe()
+     QVERIFY(Monitor::locateRefusal(hazer).contains("hazer"));
+     QVERIFY(Monitor::locateRefusal(laser).contains("laser"));
+     QVERIFY(Monitor::locateRefusal(strobe).isEmpty());
++    // Nor a curtain or a relay: they move only on a command.
++    for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
++                           int(Fixture::SwitchBehaviour) })
++    {
++        strobe->setBehaviourSetting(behaviour);
++        QVERIFY(Monitor::locateRefusal(strobe).contains("curtain"));
++        rig.mon->locateFixture(strobe->id());
++        QVERIFY(!rig.mon->m_locateSessions.contains(strobe->id()));
++    }
++    strobe->setBehaviourSetting(Fixture::LightBehaviour);
+ 
+     rig.mon->locateFixtures({ hazer->id(), laser->id(), strobe->id() });
+     QVERIFY(!rig.mon->m_locateSessions.contains(hazer->id()));
+-- 
+2.43.0
+
