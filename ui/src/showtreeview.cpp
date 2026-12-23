@@ -3721,6 +3721,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(vc, &VenueCorrections::houseRigChanged, this, [this]() { buildTree(); });
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
+    connect(m_doc->showControl(), &ShowControl::wentToStart, this, &ShowTreeView::listWentToStart);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
     // Settings ▸ Show Tree ▸ Preview in Design: where a pick plays to start
     // with ("auto" follows the run from the live timer).
@@ -5532,7 +5533,10 @@ void ShowTreeView::slotTreeSelectionChanged()
     const bool isPick = isVisible() && picked != invalidId() && picked != m_lastPickedCue;
     m_lastPickedCue = picked;
     if (isPick)
+    {
         m_previewStopped = false;       // another cue picked plays (Stop was for the one before)
+        m_st->startListAt(picked);      // Design: and a stopped list starts there on GO
+    }
     bool pickNow = false;
     if (isPick && !isWorkbenchDocked())
     {
@@ -5548,6 +5552,22 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (isPick && isWorkbenchDocked())
         if (Workbench *bench = dockedWorkbench())
             bench->playPicked();
+}
+
+void ShowTreeView::listWentToStart(quint32 chaserId)
+{
+    // Shift + Back in Design moves the tree too; a list playing plays on.
+    const Function *f = m_doc->function(chaserId);
+    quint32 listId = invalidId();
+    if (m_doc->mode() == Doc::Operate || f == nullptr || f->isRunning()
+        || m_st->productionOfChaser(chaserId, &listId) == invalidId())
+        return;
+    const quint32 first = m_st->cueOfStep(listId, m_doc->showControl()->standbyStep(qobject_cast<const Chaser *>(f)));
+    if (first == invalidId())
+        return;
+    if (m_st->stopHeld())
+        m_lastPickedCue = first;        // after Stop All it only moves: the stage stays off
+    selectNode(first);
 }
 
 void ShowTreeView::pickCurrentCue()

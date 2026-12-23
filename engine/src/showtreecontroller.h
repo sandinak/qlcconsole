@@ -301,6 +301,9 @@ public:
     /** The cue (or sub-cue) step @a step (and sub-cue @a subStep, -1:
      *  none) of a list's chaser plays (invalid: none). */
     quint32 cueOfStep(quint32 listId, int step, int subStep = -1) const;
+    /** Design: cue (or sub-cue) @a cueId was picked in the tree, so its
+     *  stopped list starts there on GO (ShowControl::pickPlace()). */
+    void startListAt(quint32 cueId);
     /** Cue @a cueId resolved as it plays (tracked, included, its own; a
      *  sub-cue from its cue). False: no such cue. */
     bool resolvedCue(quint32 cueId, ShowTree::ResolvedCue *out) const;

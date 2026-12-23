@@ -647,7 +647,7 @@ private:
     bool isFaderOnProfile(quint32 universe, quint32 channel, bool *known) const;
     QString controlName(quint32 universe, quint32 channel) const;
     void stopPressed(quint64 k, uchar value);
-    void goPressed(bool back);
+    void goPressed(bool back, bool toStart = false);
     /** A hazard role's control: Hold down / up, Arm, Kill. */
     void hazardInput(Role role, quint64 k, quint32 universe, quint32 channel, uchar value);
     /** Hazard roles live at the last rebind(): one lost disarms them. */

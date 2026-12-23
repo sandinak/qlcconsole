@@ -2193,7 +2193,7 @@ bool DeskRecord::sayRoleElsewhere(quint32 universe, quint32 channel, uchar value
     return false;
 }
 
-void DeskRecord::goPressed(bool back)
+void DeskRecord::goPressed(bool back, bool toStart)
 {
     ControlMap *cm = m_doc->controlMap();
     ShowTreeController *st = m_doc->showTree();
@@ -2205,10 +2205,11 @@ void DeskRecord::goPressed(bool back)
     }
     ShowControl::Request r;
     r.chaser = list->chaser;
-    r.command = back ? ShowControl::Back : ShowControl::Go;
+    r.command = toStart ? ShowControl::ToStart : back ? ShowControl::Back : ShowControl::Go;
     // The one run path, with its double-GO guard (Q317: one press, no arm).
     if (m_doc->showControl()->run(r, ShowControl::RouteControlMap))
-        emit fired(back ? tr("Back: %1").arg(list->name) : tr("GO %1").arg(list->name));
+        emit fired(toStart ? tr("%1: back to the beginning. GO plays its first cue.").arg(list->name)
+                   : back ? tr("Back: %1").arg(list->name) : tr("GO %1").arg(list->name));
 }
 
 bool DeskRecord::bareStopIsDump(quint32 universe, quint32 channel, uchar value)
@@ -3197,7 +3198,8 @@ void DeskRecord::handleInput(quint32 universe, quint32 channel, uchar value)
                 emit fired(tr("Stop released"));
                 break;
             }
-            goPressed(role == Back);
+            // Shift + Back: to the beginning; nothing plays until GO.
+            goPressed(role == Back, role == Back && shiftHeld(universe));
             break;
         case HazardHold:
         case HazardArm:

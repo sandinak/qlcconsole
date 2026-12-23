@@ -650,7 +650,7 @@ void ShowManager::initActions()
                                  tr("St&op"), this);
     m_stopAction->setShortcut(QKeySequence("CTRL+SPACE"));
     connect(m_stopAction, SIGNAL(triggered(bool)),
-            this, SLOT(slotStopPlayback()));
+            this, SLOT(slotStopInPlace()));
 
     // The play chip: Play when stopped, Stop while it plays (Space too).
     // updatePlayStopChip() keeps its word and icon on the real state.
@@ -908,7 +908,7 @@ void ShowManager::initToolbar()
     manualLay->setContentsMargins(6, 2, 6, 2);
 
     // Play/Stop is the primary (single-click) action and says what a press
-    // does; the dropdown's Stop also goes back to 0 from a stopped show.
+    // does; To Start beside it is the way back to 0.
     m_playStopButton = new QToolButton(m_transportManualWidget);
     m_playStopButton->setObjectName(QStringLiteral("transportPlay"));
     m_playStopButton->setDefaultAction(m_playAction);
@@ -2991,11 +2991,10 @@ void ShowManager::slotStopPlayback()
     m_timeLabel->setText("00:00:00.00");
 }
 
-/* A board's STOP only stops (bench X13): the playhead stays where it
-   stopped, and a second STOP does nothing more -- the board's REW goes to
-   the start (jumpToMarker(-1)). The screen's own Stop still goes back to
-   the start when pressed on a stopped show. */
-void ShowManager::boardStop()
+/* Stop only stops, a board's (bench X13) and the screen's: the playhead
+   stays where it stopped, and a second Stop does nothing more. To Start, or
+   the board's REW, goes to the start. */
+void ShowManager::slotStopInPlace()
 {
     m_lastBeat = -1;
     if (countingIn())
@@ -3889,7 +3888,7 @@ void ShowManager::registerBoardTransport()
     h.playPause = [this]() { slotStartPlayback(); };
     h.pause = [this]() { boardPause(); };
     h.countingIn = [this]() { return countingIn(); };
-    h.stop = [this]() { boardStop(); };
+    h.stop = [this]() { slotStopInPlace(); };
     h.jumpMarker = [this](int dir) { jumpToMarker(dir, true); };
     h.addMarker = [this]() {
         if (m_show == NULL)

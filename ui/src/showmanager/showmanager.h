@@ -643,13 +643,14 @@ protected slots:
      * Playback
      *********************************************************************/
 protected slots:
-    /** The one stop: the show and everything it runs (songs included). A
-     *  stopped show goes back to the start. Every Stop calls it: the play
-     *  chip while it runs, Space, the ▾ menu, the show's end (a board's STOP is boardStop()). */
+    /** Stops the show and everything it runs (songs included): the play chip
+     *  and Space while it runs, leaving the tab, the show's end. On a show
+     *  already stopped, as at its end, the playhead goes back to the start. */
     void slotStopPlayback();
-    /** A board's STOP: stops a running show (or a count-in) and nothing
-     *  else; a stopped show's playhead stays (REW goes to the start). */
-    void boardStop();
+    /** Stop (the ▾ menu, its key, a board's STOP): stops a running show (or
+     *  a count-in) and nothing else; a stopped show's playhead stays (To
+     *  Start or REW goes to the start). */
+    void slotStopInPlace();
     /** A board's STOP in Operate: a running show is paused (the look holds)
      *  and nothing else -- never claimed, never resumed. */
     void boardPause();

@@ -123,6 +123,7 @@ private slots:
     void theEditIsAllThatShowsOverARunningList();
     void stopAllStaysStoppedUntilACueIsClicked_data();
     void stopAllStaysStoppedUntilACueIsClicked();
+    void stopThenGoStaysOnTheCueInTheTree();
     void stopAllStaysStoppedWithThePreviewOnAuto();
     void stopAllStaysStoppedInSolo();
     void inRehearsalAClickStaysOffTheStage_data();

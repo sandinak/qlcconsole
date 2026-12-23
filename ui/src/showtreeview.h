@@ -1318,6 +1318,8 @@ private slots:
     /** A cue the user picked (docs/design/LIVE_BLIND.md): the latest
      *  action wins over a run's hold. */
     void pickCurrentCue();
+    /** Shift + Back: the list's first cue selected (Design, list stopped). */
+    void listWentToStart(quint32 chaserId);
     void slotPreviewChanged();
     void slotTreeContextMenu(const QPoint &pos);
     void slotLibraryContextMenu(const QPoint &pos);

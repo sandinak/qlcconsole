@@ -310,6 +310,8 @@ public:
 public slots:
     void go();
     void back();
+    /** Shift + Back: the list's first cue is next; nothing plays. */
+    void toStart();
     void subGo();
     void subBack();
     void pauseResume();

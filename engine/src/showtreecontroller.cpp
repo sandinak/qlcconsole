@@ -6693,9 +6693,10 @@ void ShowTreeController::bake()
                 ShowControl *sc = m_doc->showControl();
                 if (sc != nullptr && sameSteps(chaser->steps(), steps))
                 {
-                    const int loaded = sc->loadedStep(chaser->id());
-                    if (loaded >= 0)
-                        sc->moveLoaded(chaser->id(), ChaserRunner::followStep(have, steps, loaded));
+                    QList<int> held = sc->heldSteps(chaser->id());
+                    for (int &at : held)
+                        at = at >= 0 ? ChaserRunner::followStep(have, steps, at) : -1;
+                    sc->moveHeldSteps(chaser->id(), held);
                 }
             }
         }

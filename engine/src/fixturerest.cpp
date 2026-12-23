@@ -26,6 +26,7 @@
 #include "mastertimer.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showcontrol.h"
 #include "showtreecontroller.h"
 
 bool FixtureRest::makesAtmosphere(const Fixture *fx)
@@ -466,6 +467,9 @@ void FixtureRest::stopAll(Doc *doc, int fadeMs)
     // And every curtain where it is, mid-move too, before its cue lets go.
     if (OutputRuleKeeper *rules = doc->outputRuleKeeper())
         rules->holdStageMachinery();
+    // Design and Rehearsal: each cue list keeps its place, as with Stop.
+    if (doc->showControl() != nullptr)
+        doc->showControl()->keepPlaces();
     MasterTimer *mt = doc->masterTimer();
     // Both return once every function has stopped; their faders may still
     // be fading out (a scene's own fade out, or this one).

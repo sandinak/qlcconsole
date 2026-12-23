@@ -3522,11 +3522,22 @@ whenever the footer hears of a problem; click it for the page. If it drops
 while the show runs it pulses three times and says why once (*Stage at
 risk: Universe 2 reaches no node*), not again until it has been ready.
 
+**Stop stops in place.** After **Stop List** (or a board's, a pad's or the
+phone's stop) the cue it stopped on is **NEXT**: **GO** brings it back, and
+the GO after that moves on. In Design, a cue you click in the Show Tree while
+the list is stopped is next instead. **Shift** + click **Back** goes to the
+beginning: the list's first cue is next, and nothing plays until GO (a list
+that is playing plays on). On a board, hold **Shift** and press **Back**
+(**REW** on an X-Touch). Entering Operate, a show starts at its first cue,
+not at the cue you last worked on in Design or Rehearsal; a list stopped in
+Operate keeps its place if you go to Design and back. **STOP ALL** in Operate
+starts afresh, and offers the cue it stopped (below).
+
 **The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
 one line in the message row says what happened and when (*Stopped at 2
 Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
-**Load 2 as Standby**, which loads it and plays nothing until GO, and
-**Dismiss**. A blackout says *BLACKOUT: every light at zero.* with
+**Dismiss**. After **Stop List** GO brings the cue back; after the other two
+**Load 2 as Standby** loads it, and plays nothing until GO. A blackout says *BLACKOUT: every light at zero.* with
 **Blackout Off** until it is let go, wherever that is done.
 
 **Out of STOP ALL in Design.** One press stops everything and it stays

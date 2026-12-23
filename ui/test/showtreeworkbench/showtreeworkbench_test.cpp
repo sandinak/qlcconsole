@@ -1765,6 +1765,71 @@ void ShowTreeWorkbench_Test::stopAllStaysStoppedUntilACueIsClicked()
     view.hide();
 }
 
+/* Owner, 2026-12-23: "every time I hit stop and play it cycles to the top of
+   the tree". The cue picked in the tree, or the one the list stopped on, is
+   where GO starts; Shift + Back selects the first cue. */
+void ShowTreeWorkbench_Test::stopThenGoStaysOnTheCueInTheTree()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+    auto run = [&](ShowControl::Command command) {
+        QVERIFY(sc->execute({ command, QString(), QString(), chaser->id() }));
+        for (int i = 0; i < 4; ++i)
+        {
+            settle(m_doc, 2);
+            QCoreApplication::processEvents();
+        }
+    };
+
+    // Picked, never run: GO plays it, not the first.
+    QVERIFY(view.selectNode(s.c2));
+    run(ShowControl::Go);
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    run(ShowControl::Stop);
+    QVERIFY(!chaser->isRunning());
+    QCOMPARE(view.currentCueId(), s.c2);
+    run(ShowControl::Go);
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    QCOMPARE(view.currentCueId(), s.c2);
+
+    // Picked while the list plays: Stop leaves the pick next.
+    QVERIFY(view.selectNode(s.c1));
+    run(ShowControl::Stop);
+    QCOMPARE(sc->standbyStep(chaser), 0);
+    QVERIFY(view.selectNode(s.c2));
+    QCOMPARE(sc->standbyStep(chaser), 1);
+
+    // A cue put in before it: the same cue is still next.
+    const quint32 added = st->addCue(s.list, 0, "Between");
+    QVERIFY(added != ShowTree::invalidId());
+    QCOMPARE(st->cueOfStep(s.list, sc->standbyStep(chaser)), s.c2);
+
+    run(ShowControl::ToStart);
+    QCOMPARE(view.currentCueId(), s.c1);
+    QCOMPARE(sc->standbyStep(chaser), 0);
+    QVERIFY(!chaser->isRunning());
+
+    // After STOP ALL it only moves: the stage stays off.
+    QVERIFY(view.selectNode(s.c2));
+    QVERIFY(sc->allOff(ShowControl::RouteKey));
+    settle(m_doc, 4);
+    run(ShowControl::ToStart);
+    QCOMPARE(view.currentCueId(), s.c1);
+    QCOMPARE(settle(m_doc, 4).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+
+    // Operate: a pick in the tree is no place to start.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.selectNode(s.c2));
+    QCOMPARE(sc->standbyStep(chaser), 0);
+    view.hide();
+}
+
 /* The other two that start the cue by themselves: the preview on Auto comes
    back on stage as the list stops, and the Workbench's Solo plays its layer. */
 void ShowTreeWorkbench_Test::stopAllStaysStoppedWithThePreviewOnAuto()
@@ -2674,7 +2739,8 @@ void ShowTreeWorkbench_Test::recordAsACueAfterADockedCue()
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
     QVERIFY(chaser != nullptr);
     sc->setMainCueList(chaser->id());
-    QVERIFY(sc->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey));
+    // By its number: in Design a GO alone starts at the cue picked.
+    QVERIFY(sc->run({ ShowControl::Go, st->cueNumber(*st->cueList(s.list), 0), QString() }, ShowControl::RouteKey));
     settle(m_doc);
     QCoreApplication::processEvents();
     rig.tabs.setCurrentWidget(rig.pm);
@@ -2740,7 +2806,8 @@ void ShowTreeWorkbench_Test::recordAsACueBesideADockedCue()
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
     QVERIFY(chaser != nullptr);
     sc->setMainCueList(chaser->id());
-    QVERIFY(sc->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey));
+    // By its number: in Design a GO alone starts at the cue picked.
+    QVERIFY(sc->run({ ShowControl::Go, st->cueNumber(*st->cueList(s.list), 0), QString() }, ShowControl::RouteKey));
     settle(m_doc);
     QCoreApplication::processEvents();
     StageWatch watch(m_doc, rig, s.list);

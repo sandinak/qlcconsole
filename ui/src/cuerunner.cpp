@@ -46,6 +46,7 @@
 #include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QGuiApplication>
 #include <QApplication>
 #include <QTime>
 #include <QLocale>
@@ -999,7 +1000,8 @@ void CueRunner::makeButtons()
                                        "QToolButton:disabled { background: #5d7f5f; color: #c8d6c9; }"));
     m_subGo = makeButton(tr("Sub GO"), tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing"), "crSubGo");
     m_subBack = makeButton(tr("Sub Back"), tr("Sub Back (⌥⌘⇧↩): the previous sub-cue"), "crSubBack");
-    m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)"), "crBack");
+    m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped). Shift + click: back to the "
+                                     "beginning, the list's first cue is next and nothing plays until GO"), "crBack");
     m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
     // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
     m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
@@ -1016,7 +1018,14 @@ void CueRunner::makeButtons()
         m_doc->showControl()->subGoRelease(m_size == Full ? ShowControl::RouteRunTab : ShowControl::RouteVcRunner);
     });
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
-    connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
+    connect(m_back, &QToolButton::clicked, this, [this]() {
+        if (QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier))
+            toStart();
+        else if (canBack(chaser()))
+            back();
+        else
+            emit said(tr("Nothing is playing to go back from. Shift + Back goes to the beginning."));
+    });
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);
     connect(m_stop, &QToolButton::clicked, this, &CueRunner::stopPressed);
     // Not a widget: it outlives a rebuild (setSize), so made once.
@@ -2834,6 +2843,11 @@ void CueRunner::back()
     execute(ShowControl::Back);
 }
 
+void CueRunner::toStart()
+{
+    execute(ShowControl::ToStart);
+}
+
 void CueRunner::subGo()
 {
     execute(ShowControl::SubGo);
@@ -3601,6 +3615,10 @@ void CueRunner::updateStates()
     const int standby = ch == nullptr ? -1 : sc->standbyStep(ch);
     const bool loaded = ch != nullptr && sc->loadedStep(ch->id()) >= 0;
     const int loadedSub = loaded ? sc->loadedSubCue(ch->id()) : -1;
+    // "GO brings it back" only while it does (another cue loaded, the beginning).
+    if (m_recovery == RecoverStop && !m_recoverCue.isEmpty() && standby >= 0
+        && (loaded || ch->stepCue(standby) != m_recoverCue))
+        clearRecovery();
     const int subNext = running && ch->isSubGoStep(cur) ? ch->nextSubCueIndex() : -1;
 
     // The fade of what plays: the sub-cue's own when it has sub-cues.
@@ -3826,7 +3844,8 @@ void CueRunner::updateStates()
             m_subBack->setVisible(showSubs);
         }
     }
-    m_back->setEnabled(canBack(ch));        // = running
+    // Stopped partway down: Shift + Back still has somewhere to go.
+    m_back->setEnabled(canBack(ch) || (standby >= 0 && standby != ch->firstPlayableStep()));
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
     m_stop->setEnabled(running);
@@ -3838,7 +3857,7 @@ void CueRunner::updateStates()
         flags |= FlagGo;
     if (m_subGo->isEnabled())
         flags |= FlagSubGo;
-    if (m_back->isEnabled())
+    if (canBack(ch))
         flags |= FlagBack;
     if (m_subBack->isEnabled())
         flags |= FlagSubBack;
@@ -4513,8 +4532,12 @@ void CueRunner::onListStopped(quint32 chaserId)
     else
         text = all ? tr("Stopped everything at %1 (%2).").arg(what, clockNow())
                    : tr("Stopped at %1 (%2).").arg(what, clockNow());
-    setRecovery(all ? RecoverStopAll : RecoverStop, text,
-                cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+    // Stop stops in place: its cue is next already. Stop All offers it.
+    if (!all && !cue.isEmpty())
+        setRecovery(RecoverStop, tr("%1 GO brings it back.").arg(text), QString(), cue);
+    else
+        setRecovery(all ? RecoverStopAll : RecoverStop, text,
+                    cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
 }
 
 quint32 CueRunner::stoppedCue() const
