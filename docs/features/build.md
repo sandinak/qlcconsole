@@ -1068,7 +1068,7 @@ names the effect, with **Change Effect…** to open the browser again:
   With none on, everything is listed; turn some on to list only those,
   from every tab. A **mine** mark shows an effect you saved on this
   computer; the palette mark shows one of the show's effect palettes.
-- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last). Recent is remembered between sessions.
+- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last, and only with **Show All Effects** on). Recent is remembered between sessions.
 - **The list fits the look's fixtures.** Once the look has fixtures or
   groups, the browser lists only the effects that run on them, in the tabs
   and in search: WLED's own effects, and the "WLED …" ports of them, only where a WLED device is among them,

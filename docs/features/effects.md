@@ -1331,7 +1331,7 @@ is checked end to end, through to DMX, on all four kinds of fixture.
 
 ## Diagnostics
 
-These are the browser's **Tests** tab, last.
+These are the browser's **Tests** tab, last. They check a rig, not a show, so the tab shows only with **Show All Effects** on (greyed, with why), and a board's jog never steps onto them.
 
 | Effect | What it does |
 |---|---|
