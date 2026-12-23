@@ -654,11 +654,11 @@ QTreeWidgetItem *libraryGroup(ShowTreeView *view, quint32 gid)
         if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup
             && (*it)->data(0, ShowTreeView::IdRole).toUInt() == gid)
         {
-            // The one under All ▸ Groups (a group may also be in Recent).
+            // The one under All ▸ Fixture Groups (a group may also be in Recent).
             QStringList path;
             for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
                 path.prepend(p->text(0));
-            if (path.contains(QStringLiteral("Groups")))
+            if (path.contains(QStringLiteral("Fixture Groups")))
                 return *it;
         }
     return nullptr;
@@ -720,7 +720,7 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     for (int i = 0; i < groups.size(); ++i)
     {
         QTreeWidgetItem *g = libraryGroup(view, groups.at(i)->id());
-        QVERIFY2(g != nullptr, qPrintable(QString("group %1 is not under the Library's Groups").arg(groups.at(i)->name())));
+        QVERIFY2(g != nullptr, qPrintable(QString("group %1 is not under the Library's Fixture Groups").arg(groups.at(i)->name())));
         clickRow(view->library(), g, i == 0 ? Qt::NoModifier : Qt::ControlModifier);
         picked << libraryPath(g);
     }
@@ -728,7 +728,7 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     for (QTreeWidgetItem *s : view->library()->selectedItems())
         selected << s->text(0);
     SEE("2", selected.size() == groups.size(),
-        QString("in the Library open All ▸ Groups and click %1").arg(groups.size() == 1 ? QString("the group")
+        QString("in the Library open All ▸ Fixture Groups and click %1").arg(groups.size() == 1 ? QString("the group")
                                                                      : QString("the first group, ⌘-click the others")),
         QString("clicked %1; selected: %2").arg(picked.join(", "), selected.join(", ")));
     walk.shot("library-groups");

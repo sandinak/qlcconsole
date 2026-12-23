@@ -626,7 +626,7 @@ Use your own group and palette names in place of Towers, USTs, Blue and Red.
    `01-Opener` (a leading number numbers its cues: the first is 1.0.0). A
    new list is **Tracking**.
 2. **+ Cue** → **1.0.0**. Type the name `Preshow`.
-3. Drag **Towers** from the Library (All → Groups) onto the dashed area of
+3. Drag **Towers** from the Library (All → Fixture Groups) onto the dashed area of
    the cue page: that makes a layer. Drag **Blue** and a dimmer palette onto
    the layer's row.
 4. **+ Cue** → **1.0.1** `Verse`. Towers is there already, grey: *tracked
