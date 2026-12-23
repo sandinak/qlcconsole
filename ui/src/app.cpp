@@ -12042,7 +12042,7 @@ void App::initStatusBar()
         if (desk == nullptr)
             return;
         const QList<uint> held = desk->heldChannels();
-        connect(deskMenu->addAction(tr("Let Go of All %1").arg(held.size())), &QAction::triggered, this, []() {
+        connect(deskMenu->addAction(tr("Let Go of All")), &QAction::triggered, this, []() {
             if (SimpleDesk::instance() != nullptr)
                 SimpleDesk::instance()->releaseAll();
         });

@@ -339,6 +339,7 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     desk.resize(1200, 700);
     desk.show();
     desk.slotUniversePageChanged(1);
+    QCoreApplication::processEvents();                  // the new sliders shown
     ConsoleChannel *open = desk.m_universeSliders.at(0), *locked = desk.m_universeSliders.at(1);
     QVERIFY(!open->isLocked() && locked->isLocked());
     QVERIFY(open->findChild<QSpinBox *>()->isEnabled());
@@ -350,6 +351,7 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     // A value that still finds its way in is refused, and nothing is kept.
     locked->setValue(200);
     QVERIFY(!desk.m_engine->hasChannel(1));
+    QCOMPARE(int(locked->value()), 0);
     desk.setAbsoluteChannelValue(1, 255);               // the web page's way in
     QVERIFY(!desk.m_engine->hasChannel(1));
     // Off is one click, and holds it off until let go of.

@@ -256,7 +256,7 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
     QVERIFY(layer(c2, open->id()) && layer(c2, full->id()));
     {
         // His curtain cue: a Mix, fading in over 2 s.
-        Cue timed = *st->cue(c1);
+        ShowTree::Cue timed = *st->cue(c1);
         timed.fadeIn = 2000;
         QVERIFY(st->setCue(timed));
     }

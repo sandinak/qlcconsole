@@ -501,6 +501,11 @@ void SimpleDesk::refreshChannelMarks()
             if (!var.isValid())
                 continue;
             lockIfHazard(cc, var.toUInt());
+            if (m_engine->hasChannel(var.toUInt()))
+                cc->setValue(m_engine->value(var.toUInt()), false);
+            else if (cc->isLocked() && cc->value() != 0 && !m_doc->outputRuleKeeper()->hazardLive(
+                                                               m_engine->refusedHazard(var.toUInt())))
+                cc->setValue(0, false);
             cc->setChannelStyleSheet(m_engine->hasChannel(var.toUInt()) ? ssOverride : restStyle(var.toUInt()));
         }
         return;
