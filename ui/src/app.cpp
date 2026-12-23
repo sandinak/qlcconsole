@@ -100,6 +100,7 @@
 #include "systemtuning.h"
 #include "ioplugincache.h"
 #include "patchundo.h"
+#include "padpairinghelp.h"
 #include "inputpatch.h"
 #include "virtualconsole.h"
 #include "fixturemanager.h"
@@ -8139,7 +8140,17 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
 {
     if (m_viewNotice == nullptr)
         return;
-    showViewNotice(text);
+    /* A pad we know how to pair: How to Connect… beside it. The line stays
+       (what stopped working is still true) until the pad is back. */
+    const InputDeviceNotices::Device pad = warning && m_inputNotices != nullptr
+                                           ? m_inputNotices->noticePad() : InputDeviceNotices::Device();
+    if (!pad.padKind.isEmpty())
+        showViewNotice(text, InputDeviceNotices::howToLabel(), [this, text, pad]() {
+            showInputDeviceNotice(text, true);
+            PadPairingHelp::open(m_doc, this, pad.universe, pad.name, pad.padKind);
+        });
+    else
+        showViewNotice(text);
     if (warning)
     {
         m_viewNotice->setStyleSheet(QStringLiteral(

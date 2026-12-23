@@ -99,6 +99,10 @@ public:
     /** A further fix for @p key's items, offered beside the first (a
      *  broken file: repair it, or delete it). */
     void addAction(const QString &key, const QString &label, const Action &action);
+    /** @p key's action labelled @p label opens no place the level hides (a
+     *  how-to): it runs at every level, whatever setActionLevel() says of
+     *  the others. */
+    void setActionAnyLevel(const QString &key, const QString &label);
     /** The first action's label for @p key, empty when it has none. */
     QString actionLabel(const QString &key) const;
     /** Every action's label for @p key, in order. */
@@ -142,6 +146,7 @@ private:
     QMap<QString, Entry> m_entries;
     QMap<QString, QList<QPair<QString, Action> > > m_actions;
     QMap<QString, QString> m_actionLevels;
+    QMap<QString, QStringList> m_anyLevel;      ///< setActionAnyLevel()
 };
 
 #endif

@@ -66,6 +66,16 @@ private slots:
     void namesThisComputersStopWhenItsDeviceGoes();
     /** A repatch says the desk roles stay with their device, not move. */
     void repatchSaysTheDeskStaysWithItsDevice();
+    /** A missing DualSense: the notice carries the pad for its How to
+     *  Connect… button, and the footer's fixes offer it, at every level. A
+     *  missing MIDI board has none. */
+    void aMissingPadOffersHowToConnect();
+    /** Which pad, from its name or its profile; its steps name its own
+     *  buttons, for each computer. */
+    void pairingStepsNameThePadsButtons();
+    /** The window says, live, when the pad is here; a different pad here
+     *  can be used with one click. Pictures into QLC_SHOT_DIR. */
+    void thePairingWindowFollowsThePad();
 
 private:
     Doc *m_doc = nullptr;

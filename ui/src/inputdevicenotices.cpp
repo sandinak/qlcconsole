@@ -30,6 +30,7 @@
 #include "universe.h"
 #include "controlmap.h"
 #include "controlsurfaceswindow.h"
+#include "padpairinghelp.h"
 #include "surfaceautopatch.h"
 #include "programmercontroller.h"
 #include "venuecorrections.h"
@@ -68,6 +69,17 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     if (cm != nullptr)
         connect(cm, &ControlMap::stateDumpIgnored, this, &InputDeviceNotices::slotStateDumpIgnored);
+    setFooterActions(false);
+    schedule();
+}
+
+QString InputDeviceNotices::howToLabel()
+{
+    return tr("How to Connect…");
+}
+
+void InputDeviceNotices::setFooterActions(bool pad) const
+{
     /* The footer's "not connected" line says which board; its fix is that
        board's row in Control ▸ Control Surfaces… (what the show has on it, how
        it is patched, Patch It…). Over the main window, never the details
@@ -82,13 +94,32 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
             main = main->parentWidget();
         ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
     });
-    schedule();
+    if (!pad)
+        return;
+    // How that pad is woken or paired; a board's line picked: plug it in.
+    ShowStatus::instance()->addAction(STATUS_KEY, howToLabel(), [show](QWidget *parent, const QVariantList &items) {
+        if (show.isNull() || items.isEmpty())
+            return;
+        const QList<Device> away = devicesOf(show.data());
+        const Device *pick = nullptr;
+        for (const Device &d : away)
+            if (!d.connected && items.contains(QVariant(d.universe)) && (pick == nullptr || (pick->padKind.isEmpty() && !d.padKind.isEmpty())))
+                pick = &d;
+        if (pick != nullptr)
+            PadPairingHelp::open(show.data(), parent, pick->universe, pick->name, pick->padKind);
+    });
+    ShowStatus::instance()->setActionAnyLevel(STATUS_KEY, howToLabel());
 }
 
 QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
 {
+    return devicesOf(m_doc);
+}
+
+QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(Doc *doc)
+{
     QList<Device> list;
-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
     if (iom == nullptr)
         return list;
 
@@ -125,7 +156,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
                 continue;
             /* Its plugin not installed here is another matter (the
                readiness entry for kept patches says so). */
-            QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(rec.plugin);
+            QLCIOPlugin *plugin = doc->ioPluginCache()->plugin(rec.plugin);
             if (plugin == nullptr || plugin->linesAreHardware() == false)
                 continue;
             Device d;
@@ -136,7 +167,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.slotCount = slotNames.count();
             d.slotDevices = slotNames;
             d.sameNameHere = plugin->inputs().contains(rec.uid);
-            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(m_doc, rec.uid);
+            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(doc, rec.uid);
             // One that no universe has: only that one may take over (round-8 review).
             d.spareHere = d.sameNameHere && iom->hasFreeInputDevice(plugin, rec.uid);
             if (d.spareHere && uni->hasInputSlot() == false)
@@ -145,6 +176,12 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
                 d.spareHere = advised.contains(key) == false;
                 advised.insert(key);
             }
+            /* Which pad to say how to connect: this one, or the first of its
+               slot's list we know. */
+            d.padKind = PadPairingHelp::kindOf(rec.uid, rec.profile);
+            foreach (const Universe::InputSlotDevice &sd, uni->inputSlot())
+                if (d.padKind.isEmpty())
+                    d.padKind = PadPairingHelp::kindOf(sd.uid, sd.profile);
             list << d;
         }
     }
@@ -320,6 +357,7 @@ void InputDeviceNotices::settleNow()
     QStringList said;
     bool warning = false;
     QMap<quint32, Device> next;
+    m_noticePad = Device();
 
     foreach (const Device &d, now)
     {
@@ -332,6 +370,7 @@ void InputDeviceNotices::settleNow()
            session has been seen here, so it is never otherDesk.) */
         if (d.connected == false && d.otherDesk)
             continue;
+        const int before = said.count();
         if (d.connected == false && d.slotCount > 1)
         {
             // A controller slot with none of its devices here.
@@ -373,6 +412,8 @@ void InputDeviceNotices::settleNow()
             said << tr("%1 '%2' connected — universe %3")
                         .arg(kindName(d.plugin), d.name).arg(d.universe + 1);
         }
+        if (d.connected == false && said.count() > before && m_noticePad.padKind.isEmpty())
+            m_noticePad = d;
     }
     m_said = next;
     m_resayMissing = false;
@@ -424,11 +465,13 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
     QStringList items;
     QVariantList universes;     // each line's board, for the action (its row in Control Surfaces)
     QString first;
+    bool pad = false;
     foreach (const Device &d, now)
     {
         if (d.connected || d.otherDesk)
             continue;
         universes << d.universe;
+        pad = pad || !d.padKind.isEmpty();
         // The footer's plain line: waiting for its own device, when one of that name is here.
         const QString line = d.sameNameHere
             ? tr("%1 '%2' not connected — universe %3 waits for its own device")
@@ -439,6 +482,7 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
         items << withJobs(line, d.universe);
     }
 
+    setFooterActions(pad);
     if (items.isEmpty())
     {
         ShowStatus::instance()->clearStatus(STATUS_KEY);

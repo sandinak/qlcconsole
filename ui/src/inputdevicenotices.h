@@ -79,6 +79,9 @@ public:
          *  venue's own board; SurfaceAutoPatch::belongsElsewhere()). Not said, not in the
          *  footer: nothing is missing here. */
         bool otherDesk = false;
+        /** Not connected, and a game controller whose pairing we can tell:
+         *  "dualsense", "dualshock4", "xbox" (PadPairingHelp::kindOf()). */
+        QString padKind;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */
@@ -87,6 +90,14 @@ public:
     /** Every input patched to a device (a plugin whose lines are hardware):
      *  the open ones, and the ones kept offline whose plugin is here. */
     QList<Device> devices() const;
+    static QList<Device> devicesOf(Doc *doc);
+
+    /** The pad the last amber notice() said is missing, for its How to
+     *  Connect… button; padKind is empty when it said none (a MIDI board).
+     *  Read while notice() is handled. */
+    Device noticePad() const { return m_noticePad; }
+    /** "How to Connect…". */
+    static QString howToLabel();
 
     /** A show was opened or cleared: forget what was said. The next notice
      *  names what is missing, not what is there. */
@@ -164,6 +175,9 @@ private slots:
 private:
     void schedule();
     void updateStatus(const QList<Device> &now) const;
+    /** The footer's fixes for a missing device: How to Connect… is among
+     *  them while a pad we know how to pair is away. */
+    void setFooterActions(bool pad) const;
     /** @p text, then what stops working with universe @p universe's device. */
     QString withJobs(const QString &text, quint32 universe) const;
 
@@ -171,6 +185,7 @@ private:
     QTimer *m_settle;
     /** What was last said, by universe. */
     QMap<quint32, Device> m_said;
+    Device m_noticePad;
     /** Offers made ("universe\nplugin\ndevice") while they stand. */
     QSet<QString> m_offered;
     /** Controllers whose stick drift was said ("plugin\ndevice"). */

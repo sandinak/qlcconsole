@@ -101,6 +101,12 @@ void ShowStatus::addAction(const QString &key, const QString &label, const Actio
         m_actions[key] << qMakePair(label, action);
 }
 
+void ShowStatus::setActionAnyLevel(const QString &key, const QString &label)
+{
+    if (!m_anyLevel.value(key).contains(label))
+        m_anyLevel[key] << label;
+}
+
 QString ShowStatus::actionLabel(const QString &key) const
 {
     const QList<QPair<QString, Action> > list = m_actions.value(key);
@@ -153,7 +159,7 @@ bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantLi
         return false;
     /* A fix that opens a place the level hides is never a dead end, and
        never a way round the level: the notice says it, with the switch. */
-    if (!actionShown(key))
+    if (!actionShown(key) && !m_anyLevel.value(key).contains(list.at(index).first))
     {
         if (s_levelOffer)
             s_levelOffer(m_actionLevels.value(key));
