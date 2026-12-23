@@ -78,7 +78,6 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "markeffect.h"
-#include "cueoutput.h"
 #include "markplanner.h"
 #include "capturemanager.h"
 #include "inputoutputmap.h"
@@ -2386,7 +2385,7 @@ void ProgrammerController::markFixtures(const QList<quint32> &fixtureIds)
         return;
 
     // Capture each fixture's current pre-Grand-Master output, EXCLUDING the
-    // dimmers (CueOutput::lightChannels()) so the mark holds only where the beam points / its colour,
+    // master intensity so the mark holds only where the beam points / its colour,
     // and the fixture stays as dark as the show leaves it.
     QList<Universe*> universes = m_doc->inputOutputMap()->claimUniverses();
 
@@ -2398,14 +2397,12 @@ void ProgrammerController::markFixtures(const QList<quint32> &fixtureIds)
             continue;
 
         const int uni = (int)fxi->universe();
-        QSet<quint32> light;
-        for (const CueOutput::LightChannel &l : CueOutput::lightChannels(fxi))
-            light.insert(l.channel);
+        const quint32 masterCh = fxi->masterIntensityChannel();
         QHash<quint32, uchar> values;
         const quint32 nCh = fxi->channels();
         for (quint32 c = 0; c < nCh; c++)
         {
-            if (light.contains(c))
+            if (c == masterCh)
                 continue;   // never hold intensity — a mark is dark
             const int absAddr = (int)fxi->address() + (int)c;
             if (absAddr >= UNIVERSE_SIZE)
