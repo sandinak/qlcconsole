@@ -1694,6 +1694,11 @@ motors and scribble strips, and sends them a few at a time.
 
 ![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
 
+The drawing is to scale: each key, knob and fader is where it is on the board.
+A key's job is written under it, where the board prints the key's name, and a
+key with no job shows the printed name there. Click the key or its name to give
+it a job.
+
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
 (on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;

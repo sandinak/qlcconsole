@@ -3644,7 +3644,7 @@ void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblin
 
 /* The X-Touch's drawing: nine faders (eight strips and the master), nine
    encoders (eight V-Pots and the jog), the board's published size (452 x 301
-   mm) within 2 %, every key of the Mackie set, the master on the right. */
+   mm) within 2 %, every key of the Mackie set, the master right of the strips. */
 void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
 {
     const QJsonObject root = layoutJson(QStringLiteral("Behringer-X-Touch.layout.json"));
@@ -3670,7 +3670,7 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
             QVERIFY2(qAbs(c.rect.height() * l.unitMm() - 100.0) < 1.0, qPrintable(c.face));
         }
     QCOMPARE(faders, 9);
-    // The master is the last fader, right of everything else, with its own touch sensor.
+    // The master is the last fader, right of the strips, with its own touch sensor.
     const quint32 master = (8u << 12) | 513u;
     QCOMPARE(l.roleChannel(QStringLiteral("gm")), master);
     QCOMPARE(l.controls().at(l.indexOf(master)).touch, 240u);
@@ -3684,9 +3684,10 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
     QCOMPARE(l.roleChannel(QStringLiteral("stop")), 128u + 93);
     for (const SurfaceLayout::Control &c : l.controls())
         if (c.channel != master && c.channel != 240u)
-            QVERIFY2(c.isFader() ? c.rect.x() < l.controls().at(l.indexOf(master)).rect.x()
-                                  : c.rect.right() < l.controls().at(l.indexOf(master)).rect.left() + 0.5,
-                     qPrintable(c.face));
+            QVERIFY2(!c.isFader() || c.rect.x() < l.controls().at(l.indexOf(master)).rect.x(), qPrintable(c.face));
+    // The transport is right of the master, as on the board (his photo, 2026-12-23).
+    for (quint32 ch : { 198u, 212u, 219u, 60u })
+        QVERIFY(l.controls().at(l.indexOf(ch)).rect.left() > l.controls().at(l.indexOf(master)).rect.right());
     // The Mackie set: every note 40-101 is a key on it, once.
     for (int note = 40; note <= 101; ++note)
         QVERIFY2(l.indexOf(128u + note) >= 0, qPrintable(QString::number(note)));

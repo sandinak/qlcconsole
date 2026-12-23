@@ -117,6 +117,7 @@ private slots:
      *  says on it that X10 + X9 together stop, alone it does not. */
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
+    void theXTouchIsDrawnToScale();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();

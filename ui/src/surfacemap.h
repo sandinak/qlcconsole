@@ -230,6 +230,7 @@ private:
     QPointF origin() const;
     void paintCell(QPainter &p, int i);
     void paintPrinted(QPainter &p);
+    void paintKeyName(QPainter &p, const SurfaceLayout::Control &c, const QString &words, bool hasJob);
     void paintSub(QPainter &p, const SurfaceLayout::Control &c, const QRectF &r);
     /** Free board beside a key (right of it, else under it) that holds \a need, clear of every other control. */
     QRectF freeBeside(const SurfaceLayout::Control &c, const QRectF &r, const QSizeF &need) const;
