@@ -24,6 +24,7 @@
 #include <QMap>
 #include <QSet>
 #include <QStringList>
+#include <functional>
 #include "qlcui_export.h"
 
 class QLCIOPlugin;
@@ -44,7 +45,8 @@ class Doc;
  * A Bluetooth pad going to sleep and waking again, or reconnecting, can go
  * and come back within a second or two: nothing is said until the state has
  * held for settleTime(), and a device that came back by then is not
- * mentioned at all.
+ * mentioned at all -- the first time. Drops are counted (kDropWindowMs):
+ * from the second it is a cable or a hub, and said even when it is back.
  */
 class QLC_UI_EXPORT InputDeviceNotices : public QObject
 {
@@ -92,6 +94,16 @@ public:
      *  names what is missing, not what is there. */
     void reset();
 
+    /** How long a drop counts towards "dropped off USB twice in 2 minutes" (ms). */
+    static constexpr qint64 kDropWindowMs = 600000;
+    /** Drops of different devices this close went together: a hub (ms). */
+    static constexpr qint64 kTogetherMs = 3000;
+    /** "dropped off USB twice in 2 minutes" for drops at @p times (ms,
+     *  oldest first); @p usb false: "disconnected ...". */
+    static QString dropsText(const QList<qint64> &times, bool usb);
+    /** The clock drops are timed by (tests; ms since the epoch). */
+    void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
+
     /** How long a change has to hold before it is said (ms). */
     int settleTime() const;
     void setSettleTime(int ms);
@@ -123,6 +135,10 @@ public:
 signals:
     /** Show @p text; @p warning (a device went): amber, and it stays. */
     void notice(const QString &text, bool warning);
+    /** The warning @p text no longer matters and needs nobody to see it: a
+     *  device the show opened without is here, a game controller that went
+     *  to sleep once is awake, a silent board spoke. */
+    void resolved(const QString &text);
     /** A game controller is here that nothing has, and universe @p universe
      *  waits for one that is not: @p text says so, @p button offers to use
      *  it (InputOutputMap::addInputSlotDevice(), adopt()). Once per pad
@@ -162,6 +178,27 @@ private slots:
     void slotSticksCentred(quint32 input, int held);
 
 private:
+    /** The drops of one device on one universe that still count. */
+    struct Drops
+    {
+        QString plugin;
+        QString device;
+        quint32 universe = 0;
+        bool usb = false;
+        QList<qint64> times;
+        bool said = true;       ///< the last one is in a notice
+    };
+    void slotDropped(quint32 universe, const QString &plugin, const QString &device);
+    void slotSilent(quint32 universe, const QString &device);
+    void slotHeard(quint32 universe, bool gone);
+    void updateSilent() const;
+    /** Forget the drops too old to count. */
+    void pruneDrops(qint64 now);
+    /** What to look at: the hub shared with what went with @p d, or its own
+     *  cable; empty for neither (one drop on its own, no USB device). */
+    QString dropAdvice(const Drops &d) const;
+    qint64 now() const;
+
     void schedule();
     void updateStatus(const QList<Device> &now) const;
     /** @p text, then what stops working with universe @p universe's device. */
@@ -179,6 +216,17 @@ private:
      *  settle says again what is still missing, so the standing amber line
      *  (and what stops working with it) is never lost to the wake line. */
     bool m_resayMissing = false;
+
+    std::function<qint64()> m_clock;
+    QMap<QString, Drops> m_drops;       ///< "universe\ndevice"
+    /** A wake's own disconnects are not drops until then. */
+    qint64 m_noDropsUntil = 0;
+    /** The last warning about devices away, while it stands for one; and
+     *  whether it was a drop somebody should know of (resolved()). */
+    QString m_awayText;
+    bool m_awayDropped = false;
+    QMap<quint32, QString> m_silent;    ///< boards back but silent: the device
+    QMap<quint32, QString> m_silentText;///< ... and what was said of each
 };
 
 #endif

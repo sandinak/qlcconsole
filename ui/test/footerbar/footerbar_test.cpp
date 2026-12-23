@@ -20,9 +20,12 @@
 #include <QImage>
 #include <QLabel>
 #include <QMainWindow>
+#include <QSignalSpy>
+#include <QToolButton>
 #include <QtTest>
 
 #include "footerbar.h"
+#include "messagelog.h"
 #include "footerbar_test.h"
 
 namespace
@@ -36,6 +39,7 @@ struct Window
 
     Window()
     {
+        MessageLog::instance()->clear();
         bar = new FooterBar(&mw);
         mw.setStatusBar(bar);
         mw.setCentralWidget(new QWidget(&mw));
@@ -155,6 +159,125 @@ void FooterBar_Test::aLongMessageIsElided()
     QVERIFY(msg->text() != longText);
     QVERIFY(msg->text().endsWith(QChar(0x2026)));
     QCOMPARE(msg->toolTip(), longText);
+}
+
+namespace
+{
+const QString kRefused = QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer.");
+}
+
+void FooterBar_Test::aProblemStaysBesideLaterMessages()
+{
+    Window w;
+    w.bar->showProblem(kRefused, 50);
+    QTRY_VERIFY(w.bar->currentMessage().isEmpty());     // its own seconds are over
+    QVERIFY(w.bar->problemLabel()->isVisible());
+    QVERIFY(w.bar->problemLabel()->text().contains(kRefused));
+    QVERIFY(!w.bar->missedChip()->isVisible());         // it is on screen
+
+    w.bar->showMessage(QStringLiteral("X-Touch ready on universe 3"), 4000);
+    QCoreApplication::processEvents();
+    QVERIFY(w.bar->problemLabel()->isVisible());
+    QVERIFY(w.bar->problemLabel()->text().contains(kRefused));
+    QLabel *msg = w.shownMessages().value(0);
+    QVERIFY(msg != nullptr);
+    QCOMPARE(msg->text(), QStringLiteral("X-Touch ready on universe 3"));
+    QVERIFY(!msg->geometry().intersects(w.bar->problemLabel()->geometry()));
+    QVERIFY(!msg->geometry().intersects(inBar(w.permanent, w.bar)));
+
+    // Both too long: the problem keeps half.
+    w.bar->showMessage(QString(400, QLatin1Char('W')));
+    QCoreApplication::processEvents();
+    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("Lanterns")));
+    QVERIFY(!w.shownMessages().isEmpty());
+}
+
+void FooterBar_Test::aProblemFoldsAndIsCountedUntilSeen()
+{
+    Window w;
+    w.bar->setProblemTime(80);
+    w.bar->showProblem(kRefused, 5000);
+    QTRY_VERIFY(!w.bar->problemLabel()->isVisible());
+    QVERIFY(w.shownMessages().isEmpty());       // the chips are back
+    QVERIFY(w.normal->isVisible());
+    QVERIFY(w.bar->missedChip()->isVisible());
+    QVERIFY(w.bar->missedChip()->text().endsWith(QStringLiteral("1")));
+    QCOMPARE(w.bar->missedChip()->focusPolicy(), Qt::NoFocus);      // Space is GO
+    w.bar->showMessage(QStringLiteral("GO Act 1"));
+    QVERIFY(w.bar->missedChip()->isVisible());
+
+    QSignalSpy recent(w.bar, &FooterBar::recentRequested);
+    w.bar->missedChip()->click();
+    QCOMPARE(recent.count(), 1);
+    MessageLog::instance()->markAllSeen();      // what the list does as it opens
+    QVERIFY(!w.bar->missedChip()->isVisible());
+
+    // ×: seen, nothing left to count.
+    w.bar->setProblemTime(60000);
+    w.bar->showProblem(kRefused);
+    QToolButton *close = w.bar->findChild<QToolButton *>(QStringLiteral("footerProblemClose"));
+    QVERIFY(close != nullptr && close->isVisible());
+    close->click();
+    QVERIFY(!w.bar->problemLabel()->isVisible());
+    QVERIFY(!w.bar->missedChip()->isVisible());
+    QCOMPARE(MessageLog::instance()->unseenProblems(), 0);
+}
+
+void FooterBar_Test::repeatsAreCountedAndANewerProblemKeepsTheFirst()
+{
+    Window w;
+    w.bar->showProblem(kRefused);
+    w.bar->showProblem(kRefused);
+    QCOMPARE(MessageLog::instance()->entries().size(), 1);
+    QCOMPARE(MessageLog::instance()->entries().first().count, 2);
+    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("2 times")));
+    w.bar->showProblem(QStringLiteral("Not fired: Hit: Stab."));
+    QVERIFY(w.bar->problemLabel()->text().contains(QStringLiteral("Stab")));
+    QVERIFY(w.bar->missedChip()->isVisible());
+    QVERIFY(w.bar->missedChip()->text().endsWith(QStringLiteral("1")));
+    // Seen in the list: it goes from the footer too.
+    MessageLog::instance()->markAllSeen();
+    QVERIFY(!w.bar->problemLabel()->isVisible());
+    QVERIFY(!w.bar->missedChip()->isVisible());
+}
+
+void FooterBar_Test::aProblemShownElsewhereIsCountedOnceItIsNot()
+{
+    Window w;
+    const qint64 id = MessageLog::instance()->add(QStringLiteral("MIDI device 'X-Touch INT' disconnected"), true);
+    w.bar->setShownElsewhere(id);
+    QVERIFY(!w.bar->missedChip()->isVisible());
+    w.bar->setShownElsewhere(0);
+    QVERIFY(w.bar->missedChip()->isVisible());
+}
+
+void FooterBar_Test::aMenuHintIsNotAMessage()
+{
+    Window w;
+    w.bar->showMessage(QStringLiteral("GO Act 1"));
+    w.bar->showTip(QString());                  // a menu item with no hint
+    QCOMPARE(w.bar->currentMessage(), QStringLiteral("GO Act 1"));
+    w.bar->showTip(QStringLiteral("Opens the Build tab"));
+    QCOMPARE(w.shownMessages().value(0)->text(), QStringLiteral("Opens the Build tab"));
+    w.bar->showTip(QString());
+    QVERIFY(w.shownMessages().isEmpty());
+    QCOMPARE(MessageLog::instance()->entries().size(), 1);
+}
+
+void FooterBar_Test::messagesAreKept()
+{
+    Window w;
+    MessageLog *log = MessageLog::instance();
+    w.bar->showProblem(kRefused);
+    for (int i = 0; i < MessageLog::kSize + 20; ++i)
+        w.bar->showMessage(QStringLiteral("Message %1").arg(i));
+    QCOMPARE(log->entries().size(), int(MessageLog::kSize));
+    QCOMPARE(log->entries().last().text, QStringLiteral("Message %1").arg(MessageLog::kSize + 19));
+    QCOMPARE(log->entries().first().text, kRefused);    // nobody has seen it
+    const MessageLog::Entry e = log->entries().last();
+    QVERIFY(e.msecs > 0);
+    QVERIFY(MessageLog::line(e).contains(QLatin1Char(':')));
+    QVERIFY(MessageLog::line(e).endsWith(e.text));
 }
 
 QTEST_MAIN(FooterBar_Test)

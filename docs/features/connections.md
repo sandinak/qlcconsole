@@ -499,7 +499,8 @@ show was opened without it:
   is back. Saving keeps the patch exactly as it was.
 - **When it comes back** — on whichever line it now appears — the input is
   patched to it again by itself, within a moment of the computer seeing it,
-  and the notice says **Controller '…' connected — universe 2**, then goes.
+  and the notice says **Controller '…' connected — universe 2. It was gone
+  for 30 s.**, then goes.
   Quick focus, the follow spot and focus calls carry on with it without a
   restart: Quick focus takes it back by itself and says **Controller back**
   (see [Controller or keyboard](lighting-studio.md#controller-or-keyboard)).
@@ -518,7 +519,19 @@ show was opened without it:
   it is this computer's too, and said when it goes, as above (see
   [A board from another desk](control-surfaces.md#unplugged-boards)).
 - **A quick drop is not news.** A pad that drops out and is back within
-  a couple of seconds (Bluetooth waking, reconnecting) is not mentioned.
+  a couple of seconds (Bluetooth waking, reconnecting) is not mentioned,
+  once.
+- **Two drops in ten minutes are.** The line reads **MIDI device 'X-Touch
+  INT' dropped off USB twice in 2 minutes and is back — universe 3. Check
+  its cable and the USB hub it is on.** in amber, even when the device is
+  back. When another device went at the same moment, it names it: the two
+  share a hub, or its cable. After the computer slept nothing is counted;
+  every USB device goes then.
+- **A board that is back but silent** is said ten seconds later: **'X-Touch
+  INT' is back but has sent nothing since. Press a key on it…**, with the
+  jobs it has. The readiness footer lists it until anything arrives from the
+  board. A board nobody has touched says nothing either, so a key press is
+  the test: if the warning stays, switch the board off and on again.
 - **Two of the same pad** are told apart by their serial number, where the
   pad reports one.
 

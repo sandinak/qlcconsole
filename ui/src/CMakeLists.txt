@@ -254,6 +254,7 @@ add_library(${module_name}
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
+    messagelog.cpp messagelog.h
     boardlogdialog.cpp boardlogdialog.h
     editlivechip.cpp editlivechip.h
     surfacemap.cpp surfacemap.h

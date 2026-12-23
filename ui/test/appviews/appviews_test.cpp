@@ -137,6 +137,10 @@
 #include "timecodesource.h"
 #include "pmjoverlay.h"
 #include "controlmap.h"
+#include "boardtransport.h"
+#include "footerbar.h"
+#include "messagelog.h"
+#include "showstatusdialog.h"
 #include "deskrecord.h"
 #include "qlcinputprofile.h"
 #undef protected
@@ -3323,6 +3327,64 @@ void AppViews_Test::pmjGoLampLitWhenReady()
                                            ControlSurface::Role(ControlSurface::RoleType::Page, 2), 127);
     QCOMPARE(lastSent(looks), blink);
     QCOMPARE(lastSent(groups), lit);
+}
+
+void AppViews_Test::aProblemOutlivesABoardComingBack()
+{
+    MessageLog *log = MessageLog::instance();
+    log->clear();
+    m_app->hideViewNotice();
+    m_app->statusBar()->clearMessage();
+    FooterBar *bar = qobject_cast<FooterBar *>(m_app->statusBar());
+    QVERIFY(bar != nullptr);
+    const QString refused = QStringLiteral("X-Touch: Lanterns is not a Show Tree cue's layer.");
+    const QString silent = QStringLiteral("'X-Touch INT' is back but has sent nothing since.");
+    BoardTransport *board = m_app->doc()->controlMap()->transport();
+    emit board->refused(refused);
+    emit board->said(refused);                  // as every refusal: one line, one entry
+    QCOMPARE(log->entries().size(), 1);
+    emit m_app->m_inputNotices->notice(silent, true);
+    QVERIFY(!m_app->m_viewNotice->isHidden());
+    QVERIFY(!bar->missedChip()->isVisibleTo(bar));      // both are on screen
+
+    // The board is back: routine lines in both places.
+    emit board->said(QStringLiteral("X-Touch: Cues"));
+    m_app->showViewNotice(QStringLiteral("X-Touch ready on universe 3"));
+    QVERIFY(bar->problemLabel()->isVisibleTo(bar));
+    QVERIFY(bar->problemLabel()->toolTip().contains(refused));
+    QVERIFY(bar->missedChip()->isVisibleTo(bar));
+    QVERIFY(bar->missedChip()->text().endsWith(QLatin1Char('1')));
+    // On the bar's own row, clear of the words (once the layout has run).
+    QTRY_VERIFY(bar->missedChip()->geometry().left() > bar->problemLabel()->geometry().right());
+    QVERIFY(bar->rect().contains(bar->missedChip()->geometry()));
+    QVERIFY(bar->missedChip()->width() > 10);
+    QVERIFY(!bar->missedChip()->geometry().intersects(bar->messageLabel()->geometry()));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        m_app->grab().save(QDir(shots).filePath(QStringLiteral("footer-problem.png")));
+
+    // Click: every message with its time; seen, and the window holds nothing up.
+    bar->missedChip()->click();
+    ShowStatusDialog *dlg = m_app->findChild<ShowStatusDialog *>();
+    QVERIFY(dlg != nullptr && dlg->isVisible());
+    QVERIFY(!dlg->isModal());
+    QCOMPARE(dlg->messages()->count(), 4);
+    QVERIFY(dlg->messages()->item(0)->text().contains(QStringLiteral("X-Touch ready on universe 3")));
+    QVERIFY(dlg->messages()->item(3)->text().contains(refused));
+    QVERIFY(!dlg->messages()->item(3)->icon().isNull());
+    QVERIFY(!bar->missedChip()->isVisibleTo(bar));
+    QVERIFY(!bar->problemLabel()->isVisibleTo(bar));
+    if (!shots.isEmpty())
+        dlg->grab().save(QDir(shots).filePath(QStringLiteral("recent-messages.png")));
+    dlg->close();
+
+    // A board that answers takes its own warning away.
+    emit m_app->m_inputNotices->notice(silent, true);
+    emit m_app->m_inputNotices->resolved(silent);
+    QVERIFY(m_app->m_viewNotice->isHidden());
+    QCOMPARE(log->unseenProblems(), 0);
+    log->clear();
 }
 
 void AppViews_Test::aPmjFaderOrEncoderInOperateEditsNothing()

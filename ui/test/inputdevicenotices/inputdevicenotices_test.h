@@ -66,6 +66,18 @@ private slots:
     void namesThisComputersStopWhenItsDeviceGoes();
     /** A repatch says the desk roles stay with their device, not move. */
     void repatchSaysTheDeskStaysWithItsDevice();
+    /** Two drops are a cable or a hub: "dropped off USB twice in 2 minutes",
+     *  amber, even when it is back; the first drop alone is as before. */
+    void aSecondDropIsCountedAndNamesTheHub();
+    /** Two devices that go together: the hub they share. */
+    void devicesThatDropTogetherShareAHub();
+    /** A computer's sleep takes every USB device: no drop. */
+    void aSleepIsNoDrop();
+    /** A board back but silent stands in the readiness footer until it
+     *  sends something. */
+    void aBoardBackButSilentStaysUntilItSpeaks();
+    /** One missing as the show opened, and connected since: nobody need see it. */
+    void aLateDeviceResolvesItsWarning();
 
 private:
     Doc *m_doc = nullptr;

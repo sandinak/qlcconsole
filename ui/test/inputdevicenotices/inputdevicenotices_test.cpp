@@ -28,6 +28,8 @@
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
 #include "surfaceautopatch.h"
+#include "surfaceboardlog.h"
+#include "surfacesetup.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
 #include "virtualconsole.h"
@@ -120,6 +122,7 @@ void InputDeviceNotices_Test::cleanup()
     m_stub->m_linesAreHardware = false;
     m_stub->m_lineNames.clear();
     m_stub->m_lineDeviceKind.clear();
+    m_stub->m_usbIds.clear();
     ShowStatus::instance()->clearStatus(QStringLiteral("input.devices"));
 }
 
@@ -712,6 +715,141 @@ void InputDeviceNotices_Test::repatchSaysTheDeskStaysWithItsDevice()
              QString("Universe 2's controls move from '%1' to 'Keyboard': Emergency Stop, Grand Master, "
                      "GO of Main. '%1' will do none of them. This computer's STOP stops working until "
                      "'%1' is patched again.").arg(kPad));
+}
+
+void InputDeviceNotices_Test::aSecondDropIsCountedAndNamesTheHub()
+{
+    m_stub->m_usbIds.insert(1, QStringLiteral("1397:00b4"));
+    m_doc->inputOutputMap()->setInputPatch(1, m_stub->name(), QString(), 1);
+    qint64 clock = 1000000;
+    InputDeviceNotices notices(m_doc);
+    notices.setClock([&clock]() { return clock; });
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    clock += 30000;
+    notices.settleNow();
+    QCOMPARE(said.count(), 2);
+    QCOMPARE(said.at(1).at(0).toString(),
+             QString("Input device '%1' connected — universe 2. It was gone for 30 s.").arg(kPad));
+    QCOMPARE(resolved.count(), 0);              // a drop somebody should know of
+
+    // Off and straight on again, 84 s after the first: said though it is back.
+    clock += 54000;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QCOMPARE(said.count(), 3);
+    QCOMPARE(said.at(2).at(0).toString(),
+             QString("Input device '%1' dropped off USB twice in 2 minutes and is back — universe 2. "
+                     "Check its cable and the USB hub it is on.").arg(kPad));
+    QCOMPARE(said.at(2).at(1).toBool(), true);
+
+    // A third, and gone: the footer's count and what is missing.
+    clock += 60000;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QVERIFY2(said.last().at(0).toString().startsWith(
+                 QString("Input device '%1' dropped off USB 3 times in 3 minutes — universe 2").arg(kPad)),
+             qPrintable(said.last().at(0).toString()));
+    QVERIFY(!footerEntry().key.isEmpty());
+
+    // Long after, one drop is one drop.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    clock += InputDeviceNotices::kDropWindowMs + 1;
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(said.last().at(0).toString(),
+             QString("Input device '%1' disconnected — universe 2").arg(kPad));
+}
+
+void InputDeviceNotices_Test::devicesThatDropTogetherShareAHub()
+{
+    const QString board = QStringLiteral("X-Touch INT");
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_stub->m_lineNames = QStringList() << "Keyboard" << kPad << board;
+    m_stub->m_usbIds.insert(2, QStringLiteral("1397:00b4"));
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 2));
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);
+    const QString text = said.at(0).at(0).toString();
+    QVERIFY2(text.contains(QString("'%1' went with it: check the USB hub they share").arg(kPad)), qPrintable(text));
+    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(2);
+}
+
+void InputDeviceNotices_Test::aSleepIsNoDrop()
+{
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    notices.noteWake(40000);
+    for (int i = 0; i < 3; ++i)
+    {
+        rescanned(m_stub, QStringList() << "Keyboard");
+        rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    }
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);                  // "Slept 40 s, finding devices…"
+}
+
+void InputDeviceNotices_Test::aBoardBackButSilentStaysUntilItSpeaks()
+{
+    DeskJobs jobs(m_doc);
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    log->setListenMs(60);
+    log->watchPlugin(m_stub);
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+    auto silent = []() {
+        foreach (const ShowStatus::Entry &e, ShowStatus::instance()->allEntries())
+            if (e.key == QLatin1String("input.silent"))
+                return e;
+        return ShowStatus::Entry();
+    };
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_COMPARE(said.count(), 1);
+    const QString text = said.at(0).at(0).toString();
+    QVERIFY2(text.startsWith(QString("'%1' is back but has sent nothing since.").arg(kPad)), qPrintable(text));
+    QVERIFY2(text.contains("On it: Emergency Stop"), qPrintable(text));
+    QCOMPARE(said.at(0).at(1).toBool(), true);
+    QCOMPARE(silent().severity, ShowStatus::Warning);
+    notices.settleNow();
+    QVERIFY(!silent().key.isEmpty());           // stands
+
+    emit m_stub->valueChanged(UINT_MAX, 1, 200, 255, QString());
+    QTRY_VERIFY(silent().key.isEmpty());
+    QCOMPARE(resolved.count(), 1);
+    QCOMPARE(resolved.at(0).at(0).toString(), text);
+    QCOMPARE(said.last().at(0).toString(), QString("'%1' is answering again").arg(kPad));
+    log->setListenMs(SurfaceBoardLog::kListenMs);
+}
+
+void InputDeviceNotices_Test::aLateDeviceResolvesItsWarning()
+{
+    rescanned(m_stub, QStringList() << "Keyboard");
+    InputDeviceNotices notices(m_doc);
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    QSignalSpy resolved(&notices, &InputDeviceNotices::resolved);
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    notices.settleNow();
+    QCOMPARE(resolved.count(), 1);
+    QCOMPARE(resolved.at(0).at(0), said.at(0).at(0));
 }
 
 QTEST_MAIN(InputDeviceNotices_Test)

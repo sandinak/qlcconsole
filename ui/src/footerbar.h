@@ -25,6 +25,9 @@
 #include "qlcui_export.h"
 
 class QLabel;
+class QToolButton;
+class QMainWindow;
+class QTimer;
 
 /**
  * The main window's footer: a QStatusBar whose message (showMessage())
@@ -37,6 +40,12 @@ class QLabel;
  * another chip's words), and under any left-hand chip that was shown
  * again while the message stood. Here a message is one label at a time:
  * a new one replaces the last, and nothing else is drawn under or over it.
+ *
+ * A problem (showProblem(): a press refused, a device gone) is another
+ * matter: it stands in amber beside whatever is said after it, until its ×
+ * or until problemTime() is up, when it folds into a small "⚠ 1" at the
+ * right that stays until it is clicked. So a show's footer is never
+ * covered for long, and a problem never goes unread (MessageLog).
  */
 class QLC_UI_EXPORT FooterBar final : public QStatusBar
 {
@@ -53,7 +62,36 @@ public:
      *  the window wider than it is (viewlayout: 1073 px in a 900 px window). */
     QSize minimumSizeHint() const override;
 
+    /** Show @p text as a problem (above), and as a message for @p ms too:
+     *  currentMessage() and messageChanged() are as for any other. */
+    void showProblem(const QString &text, int ms = 0);
+    /** showProblem() on @p window's footer; a plain message on another bar. */
+    static void problem(QMainWindow *window, const QString &text, int ms = 0);
+    /** How long a problem stands in full before it folds (ms). */
+    int problemTime() const { return m_problemMs; }
+    void setProblemTime(int ms) { m_problemMs = ms; }
+    static constexpr int kDesignMs = 60000;
+    static constexpr int kOperateMs = 20000;    ///< its chips are the show's
+
+    /** A menu item's hint (QStatusTipEvent). Leaving the menu takes away
+     *  the hint only, never a message that came meanwhile, and a hint is
+     *  no message to keep. */
+    void showTip(const QString &tip);
+
+    /** Problem @p id (MessageLog) is on screen somewhere else (the line
+     *  above the tabs): not counted here while it is. 0: none. */
+    void setShownElsewhere(qint64 id);
+
+    /** The standing problem's label; the "⚠ 1" (hidden with none). */
+    QLabel *problemLabel() const { return m_problem; }
+    QToolButton *missedChip() const { return m_missed; }
+
+signals:
+    /** The problem or the "⚠ 1" was clicked: show Recent messages. */
+    void recentRequested();
+
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool event(QEvent *event) override;
@@ -61,11 +99,23 @@ protected:
 private:
     void showText(const QString &text);
     void place();
+    /** Take the standing problem down: seen, or counted on the chip. */
+    void foldProblem(bool seen);
+    void updateMissed();
     /** The permanent chips (addPermanentWidget()), shown or not. */
     QList<QWidget *> permanentChips() const;
 
     QLabel *m_label = nullptr;
     QString m_text;
+    QString m_tip;                      ///< the menu hint shown now
+
+    QLabel *m_problem = nullptr;
+    QToolButton *m_dismiss = nullptr;
+    QToolButton *m_missed = nullptr;
+    QTimer *m_foldTimer = nullptr;
+    int m_problemMs = kDesignMs;
+    qint64 m_problemId = 0;             ///< the one standing (MessageLog); 0 none
+    qint64 m_elsewhereId = 0;
 };
 
 #endif

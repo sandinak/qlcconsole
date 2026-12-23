@@ -46,6 +46,7 @@
 
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
+#include "messagelog.h"
 #include "footerbar.h"
 #include "tipchip.h"
 #include "conversiontour.h"
@@ -149,6 +150,7 @@
 #include "measurementunits.h"
 #include "effectscriptrunner.h"
 #include <QPointer>
+#include <QStatusTipEvent>
 #include <thread>
 #include <QRegularExpression>
 #include <memory>
@@ -488,6 +490,7 @@ void App::installSettingsTitle()
 App::~App()
 {
     QSettings settings;
+    disconnect(MessageLog::instance(), nullptr, this, nullptr);
 
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
@@ -771,7 +774,10 @@ void App::init()
             if (act)
                 act();
         });
-        connect(close, &QToolButton::clicked, this, &App::hideViewNotice);
+        connect(close, &QToolButton::clicked, this, [this]() {
+            MessageLog::instance()->markSeen(m_noticeProblem);
+            hideViewNotice();
+        });
         notice->hide();
         m_viewNotice = notice;
         centralLayout->addWidget(notice);
@@ -1163,7 +1169,7 @@ void App::init()
     w = new VirtualConsole(m_tab, m_doc);
     // A show's Grand Master on a button is dropped as it loads (Q368): said in the footer.
     connect(static_cast<VirtualConsole *>(w), &VirtualConsole::grandMasterDropped, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 12000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 12000); });
     addTab(w, QIcon(":/virtualconsole.png"), tr("Virtual Console"));
     w = new SimpleDesk(m_tab, m_doc);
     addTab(w, QIcon(":/slidermatrix.png"), tr("Simple Desk"));
@@ -1276,6 +1282,18 @@ void App::init()
         });
     connect(m_inputNotices, &InputDeviceNotices::notice,
             this, &App::showInputDeviceNotice);
+    // It is all right again before anyone saw it: nothing left to see.
+    connect(m_inputNotices, &InputDeviceNotices::resolved, this, [this](const QString &text) {
+        const QList<MessageLog::Entry> said = MessageLog::instance()->entries();
+        for (const MessageLog::Entry &e : said)
+            if (e.problem && !e.seen && e.text == text)
+            {
+                const bool standing = e.id == m_noticeProblem;
+                MessageLog::instance()->markSeen(e.id);
+                if (standing)
+                    hideViewNotice();
+            }
+    });
     // Lights added to a fixture group cues use: said, with Undo.
     GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
         if (!app.isNull())
@@ -1656,6 +1674,18 @@ void App::disableTimerResolutionThrottling()
 }
 #endif
 
+bool App::event(QEvent *event)
+{
+    // A menu item's hint: the footer's, and no message (FooterBar::showTip()).
+    if (event->type() == QEvent::StatusTip)
+        if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        {
+            bar->showTip(static_cast<QStatusTipEvent *>(event)->tip());
+            return true;
+        }
+    return QMainWindow::event(event);
+}
+
 void App::closeEvent(QCloseEvent* e)
 {
     if (m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
@@ -1725,10 +1755,10 @@ bool App::noteStuckControllersAtQuit()
     qWarning() << Q_FUNC_INFO << stuck << "game controller(s) still stuck being opened:"
                << "the app may not finish quitting until the computer restarts";
 #if defined(Q_OS_MACOS)
-    statusBar()->showMessage(tr("A game controller is still stuck in macOS: qlcconsole may not "
+    FooterBar::problem(this, tr("A game controller is still stuck in macOS: qlcconsole may not "
                                 "finish quitting until you restart this Mac."));
 #else
-    statusBar()->showMessage(tr("A game controller is still stuck in the system: qlcconsole may "
+    FooterBar::problem(this, tr("A game controller is still stuck in the system: qlcconsole may "
                                 "not finish quitting until you restart this computer."));
 #endif
     return true;
@@ -2533,16 +2563,19 @@ void App::initDoc()
     m_pmjOverlay = new PMJOverlay(m_doc, m_controlSurfaceEngine, this, this);
     // A MIDI/OSC press that was held back (CS1) says so on screen.
     connect(m_doc->controlMap(), &ControlMap::blocked, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
     // This computer's desk: a press that did nothing says why ("FaderPort: Shift+Stop stops.").
     connect(m_doc->deskRecord(), &DeskRecord::refused, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 4000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     // A page set refused in Operate (a page key would take a console key mid-show).
     connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
-            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
+            [this](const QString &why) { FooterBar::problem(this, why, 8000); });
+    // A press on it that did nothing: kept until it is seen (its said() follows).
+    connect(m_doc->controlMap()->transport(), &BoardTransport::refused, this,
+            [this](const QString &why) { FooterBar::problem(this, why, 4000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
@@ -3408,6 +3441,9 @@ void App::slotModeToggle()
 
 void App::slotModeChanged(Doc::Mode mode)
 {
+    // In a show the footer's chips are the show's: a problem folds sooner.
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        bar->setProblemTime(mode == Doc::Operate ? FooterBar::kOperateMs : FooterBar::kDesignMs);
     // Re-check on every mode change: going to Operate is exactly when "can this
     // rig actually output?" matters, and it's the last moment before someone
     // starts running cues.
@@ -3445,7 +3481,7 @@ void App::slotModeChanged(Doc::Mode mode)
     {
         const QStringList open = m_doc->deskRecord()->unguardedStops();
         if (!open.isEmpty())
-            statusBar()->showMessage(open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
+            FooterBar::problem(this, open.join(QStringLiteral("   ")), SurfaceChips::kStopWarnMs);
     }
 
     if (mode == Doc::Operate)
@@ -8064,6 +8100,8 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     if (m_viewNotice == nullptr)
         return;
     m_viewNotice->setStyleSheet(QString());     // showInputDeviceNotice() may have tinted it
+    MessageLog::instance()->add(text, false);
+    setNoticeProblem(0);        // a warning it takes the place of is the footer's to count
     m_viewNoticeText->setText(text);
     m_viewNoticeAction = action;
     m_viewNoticeButton->setText(buttonText);
@@ -8124,6 +8162,7 @@ void App::hideViewNotice()
     m_viewNotice->setProperty("wanted", false);
     m_viewNotice->setProperty("folded", false);
     m_viewNotice->hide();
+    setNoticeProblem(0);
     m_viewNoticeAction = nullptr;
     m_viewNoticeAction2 = nullptr;
     // A notice that waited for this one (noticeWebEditsRebuilt()).
@@ -8139,9 +8178,11 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
 {
     if (m_viewNotice == nullptr)
         return;
+    const qint64 problem = warning ? MessageLog::instance()->add(text, true) : 0;
     showViewNotice(text);
     if (warning)
     {
+        setNoticeProblem(problem);
         m_viewNotice->setStyleSheet(QStringLiteral(
             "QFrame#viewNotice { background:#f5a623; }"
             " QFrame#viewNotice QLabel, QFrame#viewNotice QToolButton { color:#000000; }"));
@@ -8153,6 +8194,13 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
                 && m_viewNoticeText->text() == text)
             hideViewNotice();
     });
+}
+
+void App::setNoticeProblem(qint64 id)
+{
+    m_noticeProblem = id;
+    if (FooterBar *bar = qobject_cast<FooterBar *>(statusBar()))
+        bar->setShownElsewhere(id);
 }
 
 bool App::offerOperateAfterGo(bool held)
@@ -11416,6 +11464,17 @@ void App::initStatusBar()
            old bar first and saw the central area stop short of nothing (a
            false "stuck mid-drag" self-heal at start-up, viewlayout). */
         delete old;
+        /* Every message is kept with its time (Show readiness ▸ Recent
+           messages), and on disk beside the boards' logs: a problem too
+           quick to read could not be found afterwards (2026-12-23). */
+        connect(MessageLog::instance(), &MessageLog::added, this, [this](const QString &text, bool problem) {
+            if (problem)
+                qWarning().noquote() << "[Message]" << text;
+            SurfaceSetup *ss = m_doc != nullptr ? m_doc->surfaceSetup() : nullptr;
+            if (ss != nullptr)
+                ss->boardLog()->logMessage(text, problem);
+        });
+        connect(static_cast<FooterBar *>(statusBar()), &FooterBar::recentRequested, this, &App::showStatusDetails);
     }
     QStatusBar* sb = statusBar();
     m_statusFitTimer = new QTimer(this);
@@ -11600,7 +11659,7 @@ void App::initStatusBar()
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardLogged, this, &App::updateHazardFooter);
         // A slider or the Simple Desk on a hazard: why it stays dark.
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
-            statusBar()->showMessage(why, 8000);
+            FooterBar::problem(this, why, 8000);
         });
         /* A show opened with hazards its cues fire: said once, so a hazer
            that stays dark is never a surprise (053p review). */
@@ -11904,6 +11963,8 @@ void App::initStatusBar()
         connect(ShowManager::instance(), SIGNAL(followTimecodeChanged(bool)),
                 this, SLOT(slotFollowTimecodeChanged(bool)));
         // A transport press the timeline refused (following MTC): why, here.
+        connect(ShowManager::instance(), &ShowManager::refused, this,
+                [this](const QString &why) { FooterBar::problem(this, why, 6000); });
         connect(ShowManager::instance(), &ShowManager::said, this,
                 [this](const QString &why) { statusBar()->showMessage(why, 6000); });
         slotFollowTimecodeChanged(ShowManager::instance()->followTimecode());
@@ -13787,8 +13848,12 @@ void App::updateStatusBar()
         }
         else
         {
-            m_statusModeLabel->setToolTip(rl != nullptr ? rl->line() : QString());
-            m_statusModeLabel->setCursor(Qt::ArrowCursor);
+            QStringList lines;
+            if (rl != nullptr && !rl->line().isEmpty())
+                lines << rl->line();
+            lines << tr("Click for the recent messages");
+            m_statusModeLabel->setToolTip(lines.join("\n"));
+            m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             if (m_statusMessage.isEmpty())
             {
                 setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
@@ -14428,10 +14493,20 @@ void App::showRigNetworkSettings()
 
 void App::showStatusDetails()
 {
-    if (ShowStatus::instance()->allEntries().isEmpty())
+    if (ShowStatus::instance()->allEntries().isEmpty() && MessageLog::instance()->entries().isEmpty())
         return;
-    ShowStatusDialog dlg(this);
-    dlg.exec();
+    /* Not modal: opened to read what was said in the middle of a show, it
+       must not hold up GO. */
+    if (m_statusDetails == nullptr)
+    {
+        m_statusDetails = new ShowStatusDialog(this);
+        m_statusDetails->setAttribute(Qt::WA_DeleteOnClose);
+        connect(m_statusDetails, &QObject::destroyed, this, [this]() { m_statusDetails = nullptr; });
+    }
+    m_statusDetails->show();
+    m_statusDetails->raise();
+    m_statusDetails->activateWindow();
+    MessageLog::instance()->markAllSeen();
 }
 
 bool App::rigHasOutputs() const
