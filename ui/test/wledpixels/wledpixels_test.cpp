@@ -42,6 +42,7 @@
 #define private public
 #define protected public
 #include "addfixture.h"
+#include "patchinventorydialog.h"
 #undef protected
 #undef private
 #include "monitorproperties.h"
@@ -949,6 +950,72 @@ void WledPixels_Test::addFixtureOffersDdpForAWledModelOnly()
     QVERIFY(fx->isPatched());
     QCOMPARE(doc.inputOutputMap()->outputPatch(fx->universe())->pluginName(), QString("DDP"));
     QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+}
+
+void WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp()
+{
+    Doc doc(this);
+    doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*ddp*"));
+    QVERIFY(doc.ioPluginCache()->plugin("DDP") != nullptr);
+    InputOutputMap *io = doc.inputOutputMap();
+    Fixture *par = new Fixture(&doc);
+    par->setName("Par");
+    par->setChannels(6);
+    QVERIFY(doc.addFixture(par));               // universe 1, channel 1
+
+    // 400 RGB LEDs by DDP, not patched yet, and a DMX dimmer beside it.
+    Fixture *fx = pixelWled(&doc, 400, false, "10.99.0.53", 0, Fixture::DdpTransport);
+    QVERIFY(fx != nullptr);
+    fx->setPatched(false);
+    QVERIFY(doc.addFixture(fx));
+    QCOMPARE(PatchPlanner::ddpUniverses(fx), 3);
+    QCOMPARE(PatchPlanner::ddpUniverses(par), 0);
+    Fixture *dim = new Fixture(&doc);
+    dim->setName("Dimmer");
+    dim->setChannels(4);
+    dim->setPatched(false);
+    QVERIFY(doc.addFixture(dim));
+
+    // The plan: its own three universes from channel 1, nothing packed in.
+    PatchPlanner planner(&doc);
+    const QList<PatchPlanner::Assignment> plan = planner.plan({ fx->id(), dim->id() });
+    QCOMPARE(plan.size(), 2);
+    PatchPlanner::Assignment forWled, forDim;
+    for (const PatchPlanner::Assignment &a : plan)
+        (a.fixtureId == fx->id() ? forWled : forDim) = a;
+    QCOMPARE(forWled.address, quint32(0));
+    QVERIFY(forWled.universe >= 1);
+    QVERIFY2(forWled.note.contains("by DDP"), qPrintable(forWled.note));
+    QVERIFY2(forDim.universe < forWled.universe || forDim.universe >= forWled.universe + 3,
+             qPrintable(QString("the dimmer was put on universe %1").arg(forDim.universe + 1)));
+
+    // The dialog: no conflict for a run past 512, and it says where it goes.
+    {
+        PatchInventoryDialog dlg(&doc, { fx->id(), dim->id() });
+        dlg.refreshConflicts();
+        const QString summary = dlg.m_summary->text();
+        QVERIFY2(summary.contains("0 conflict(s)"), qPrintable(summary));
+        QVERIFY2(summary.contains("10.99.0.53 as DDP"), qPrintable(summary));
+        QVERIFY(dlg.m_apply->isEnabled());
+        dlg.accept();
+    }
+
+    // Applied: patched there, and each universe out as DDP at its place.
+    QVERIFY(fx->isPatched());
+    QCOMPARE(fx->address(), quint32(0));
+    QCOMPARE(fx->universe(), forWled.universe);
+    QVERIFY(io->universesCount() >= fx->universe() + 3);
+    const int offsets[] = { 0, 512, 1024 };
+    for (quint32 k = 0; k < 3; ++k)
+    {
+        OutputPatch *op = io->outputPatch(fx->universe() + k);
+        QVERIFY(op != nullptr);
+        QCOMPARE(op->pluginName(), QString("DDP"));
+        QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.99.0.53"));
+        QCOMPARE(op->getPluginParameters().value("ddpOffset").toInt(), offsets[k]);
+    }
+    QCOMPARE(PatchPlanner::wledRoute(&doc, fx), PatchPlanner::WledRouted);
+    QVERIFY(dim->isPatched());
 }
 
 void WledPixels_Test::aLookGoesOutAsOneDdpRunAcrossTwoUniverses()

@@ -387,6 +387,10 @@ Network says so, as above). The footer finds one
 whose universes don't go out through the DDP output ("is sent its LEDs by
 DDP, but U03 goes out as Art-Net: it needs the DDP output"), or not at the
 place in its run they hold; **Give It Its Own Universe** puts them right.
+The **Patch dialog** does the same for one that isn't patched yet: it gives
+it a run of free universes of its own from channel 1 (a run past 512
+channels is no conflict there), says "universes 4-6 → 10.0.0.53 as DDP"
+before Apply, and Apply aims each one out through the DDP output.
 Changing a pixel WLED from Art-Net/sACN to DDP in Fixture Properties lays
 it out again with no gaps and moves its universes to the DDP output.
 

@@ -54,6 +54,7 @@ private slots:
     /** The real DDP output: a scene lighting LED 181 blue reaches the
      *  device at byte 542 of one frame, past the universe boundary with no
      *  gap, in a packet with PUSH. */
+    void thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp();
     void aLookGoesOutAsOneDdpRunAcrossTwoUniverses();
     void aRealOlaProbeSeesTheChase();
     void shotsOfAddFixtureAndFixOnDevice();

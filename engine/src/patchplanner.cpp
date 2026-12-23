@@ -288,6 +288,46 @@ QList<PatchPlanner::Assignment> PatchPlanner::plan(const QList<quint32> &fixture
         a.address = 0;
         a.newUniverse = false;
 
+        /* A WLED as its LEDs by DDP: a run of universes of its own, from
+           channel 1 -- the first run of free ones (as for a lantern's IP),
+           else new ones after the last -- however many its LEDs take. */
+        if (const int k = ddpUniverses(fx))
+        {
+            quint32 first = UINT_MAX;
+            for (quint32 u = 0; u + quint32(k) <= existing && first == UINT_MAX; ++u)
+            {
+                bool free = true;
+                for (int i = 0; i < k && free; ++i)
+                    free = freeUnis.contains(u + quint32(i));
+                if (free)
+                    first = u;
+            }
+            if (first == UINT_MAX)
+            {
+                first = nextNew;
+                nextNew += quint32(k);
+            }
+            for (int i = 0; i < k; ++i)
+            {
+                const quint32 u = first + quint32(i);
+                freeUnis.removeAll(u);
+                used[u] = QBitArray(UNI_SIZE, true);    // nothing else packs in
+                networkUnis.insert(u);
+            }
+            a.universe = first;
+            a.address = 0;
+            a.newUniverse = (first >= existing);
+            if (fx->ipAddress().isEmpty())
+                a.note = QStringLiteral("network fixture has no IP set; its universes cannot be "
+                                        "pointed at it until one is");
+            else
+                a.note = k > 1 ? QStringLiteral("its LEDs go to %1 by DDP, over universes %2-%3")
+                                     .arg(fx->ipAddress()).arg(first + 1).arg(first + quint32(k))
+                               : QStringLiteral("its LEDs go to %1 by DDP").arg(fx->ipAddress());
+            planned.insert(fid, a);
+            continue;
+        }
+
         if (n == 0 || n > UNI_SIZE)
         {
             a.note = QStringLiteral("%1 channels do not fit in a universe").arg(n);
@@ -888,6 +928,7 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         return 0;
     }
 
+    QList<quint32> ddpIds;                  // WLEDs as their LEDs by DDP, patched above
     foreach (const Assignment &a, todo)
     {
         Fixture *fx = m_doc->fixture(a.fixtureId);
@@ -907,6 +948,13 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
 
         if (fx->connection() != Fixture::Network)
             continue;
+
+        // As its LEDs by DDP: its universes are aimed below, all at once.
+        if (ddpUniverses(fx) > 0)
+        {
+            ddpIds << a.fixtureId;
+            continue;
+        }
 
         /* WLED by its own API: the universe goes out through the WLED plugin,
            aimed at the lantern, reading its channels where they are. */
@@ -996,6 +1044,24 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
        box after it). One undo for all of them. */
     m_nodeOutputsUndo = nullptr;
     m_nodeOutputsSet = setOutputs(outputs, &m_nodeOutputsUndo);
+    /* A DDP WLED's universes, each out through the DDP output to it at its
+       place in the run -- as the footer's Give It Its Own Universe does --
+       in the same undo step. */
+    if (!ddpIds.isEmpty())
+    {
+        std::function<void()> ddpUndo;
+        const int aimed = routeWledPixels(ddpIds, problems, &ddpUndo);
+        if (aimed > 0 && ddpUndo)
+        {
+            const std::function<void()> outputsUndo = m_nodeOutputsUndo;
+            m_nodeOutputsUndo = [ddpUndo, outputsUndo]() {
+                ddpUndo();
+                if (outputsUndo)
+                    outputsUndo();
+            };
+            m_nodeOutputsSet += aimed;
+        }
+    }
     if (problems != NULL)
         for (const NodeOutputPlan &out : outputs)
             if (out.what != NodeOutputSets && !out.fixture.isEmpty() && !out.problem.isEmpty())
@@ -1080,6 +1146,11 @@ int PatchPlanner::networkUniverseNumber(Doc *doc, quint32 universe, QString *plu
         return pp.value(QStringLiteral("outputUni"), int(universe)).toInt();
     }
     return -1;
+}
+
+int PatchPlanner::ddpUniverses(const Fixture *fx)
+{
+    return WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx) ? qMax(1, pixelUniverses(fx)) : 0;
 }
 
 PatchPlanner::DdpPart PatchPlanner::ddpPart(const Fixture *fx, int k)
