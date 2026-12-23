@@ -1393,8 +1393,8 @@ void WledConfigCheck::setUpNow(const QList<quint32> &fixtureIds, const QString &
             r->deleteLater();
             if (r->error() != QNetworkReply::NoError)
             {
-                noteWrite(ip, prefix + tr("%1 was not set up: it did not answer (%2). It is set up when "
-                                 "you patch it again, or with Fix on Device once it answers.")
+                noteWrite(ip, prefix + tr("%1 was not set up: it did not answer (%2). Fix on Device "
+                                 "sets it up once it answers.")
                                   .arg(WledDeviceWrite::deviceName(ip), r->errorString()), false, true);
                 return;
             }
