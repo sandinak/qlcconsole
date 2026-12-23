@@ -178,6 +178,7 @@ private slots:
     void aRowRemovedNeverLetsABurstRun();
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
+    void anUnclassedLaserIsDarkUntilArmed();
     /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
     void confirmsUndoRestoresExactly();
     /* The third review of 947ac54ae (each fails there). */

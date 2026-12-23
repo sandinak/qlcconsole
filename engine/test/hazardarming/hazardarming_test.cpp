@@ -4188,6 +4188,30 @@ void HazardArming_Test::theLsoComesFromAnyUnit()
     QCOMPARE(K::newTypeFor(plain).kind, int(Fixture::HazardRunningBehaviour));
 }
 
+/* The owner's rule (2026-12-23, "lock unclassed lasers"): a laser whose
+   definition gives no class is a hazard, held dark until armed, and Behaves
+   as can't make it a light. (Train check for PR 132 + 140 + 141.) */
+void HazardArming_Test::anUnclassedLaserIsDarkUntilArmed()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *beam = typedUnit(m_doc, QStringLiteral("Unlabelled beam"), QStringLiteral("No Label Laser"), 60,
+                              QLCFixtureDef::Laser);
+    QCOMPARE(FixtureRest::behaviour(beam), Fixture::HazardRunningBehaviour);
+    beam->setBehaviourSetting(Fixture::LightBehaviour);     // Behaves as: Light
+    QCOMPARE(FixtureRest::behaviour(beam), Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    QVERIFY(k->hazards().contains(beam->id()));
+    QVERIFY(!k->hazardsArmed());
+    Scene *sc = new Scene(m_doc);
+    sc->setValue(beam->id(), 0, 255);
+    m_doc->addFunction(sc);
+    sc->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    QCOMPARE(at("Unlabelled beam"), 0);
+    sc->stop(FunctionParent::master());
+    tick(2);
+}
+
 void HazardArming_Test::confirmsUndoRestoresExactly()
 {
     K *k = m_doc->outputRuleKeeper();
