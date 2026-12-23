@@ -22014,7 +22014,8 @@ void Monitor_Test::zoomedInAFountainShowsItsLights()
         QTRY_COMPARE(count(), 2);
         QCOMPARE(drawn(), 9);
         view.revealBuriedFixtures(QStringLiteral("platform"), base->id());
-        QCOMPARE(view.revealedFixtures(), pile);
+        const QList<quint32> named = view.revealedFixtures();     // in no set order
+        QCOMPARE(QSet<quint32>(named.begin(), named.end()), QSet<quint32>(pile.begin(), pile.end()));
 
         // "Fixtures on the rig" off is the person's own choice, at any zoom.
         view.setMountedFixturesVisible(false);
@@ -33755,6 +33756,7 @@ void Monitor_Test::placingOnALockedLayerAsksWhere()
     const quint32 def = MonitorProperties::defaultLayerId;
     const quint32 rig = props->addLayer("Rig");
     const quint32 marks = props->addLayer("Marks");
+    props->setLayersOrder({ def, rig, marks });         // a new layer goes on top
     props->setActiveLayerId(def);
     QWidget parent;
     Monitor mon(&parent, doc);

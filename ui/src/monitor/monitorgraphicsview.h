@@ -22,6 +22,8 @@
 
 #include <climits>
 #include <QElapsedTimer>
+#include "monitorproperties.h"
+#include "plotstack.h"
 #include "../qlcui_export.h"
 #include <QGraphicsView>
 #include <QTimer>
@@ -683,6 +685,18 @@ public:
      *  or global-lock toggle, and at the end of each item-rebuild path. */
     void refreshItemLayerState();
 
+    /** Everything on the plot and in Plot Layers, "kind:id" ("group:3" for a
+     *  group), as the list orders it: top first (PlotStack). */
+    QStringList plotOrder() const;
+    /** Draw what the list has on top on top, and so take its clicks -- in the
+     *  Top view of a show whose list order draws. scheduleDrawOrder() does it
+     *  once, soon, after whatever is changing the plot now. */
+    void applyDrawOrder();
+    void scheduleDrawOrder();
+    /** Have an older show, drawn by kind until now, draw by its list,
+     *  its layers in the order they were left. */
+    void orderPlotByList();
+
     /** Assign every currently-selected map item (fixture / truss / platform /
      *  target / power source) to the given organizational layer, then refresh.
      *  Returns the number of items reassigned. */
@@ -1209,6 +1223,8 @@ public:
     void setRigRestorer(std::function<void(const QByteArray &)> fn) { m_rigRestorer = fn; }
     /** Who takes one (Monitor::rigSnapshot()), for edits made here. */
     void setRigSnapshotter(std::function<QByteArray()> fn) { m_rigSnapshotter = fn; }
+    /** Do @p change to the rig as one undo step. */
+    void withRigUndo(const std::function<void()> &change);
     /** Is there anything for Ctrl+Z to undo? */
     bool canUndo() const { return !m_moveUndo.isEmpty(); }
     /** Is there a step undone that Ctrl+Shift+Z can do again? */
@@ -1586,6 +1602,18 @@ private:
     QHash<int, class StagePieceItem *> m_stagePieceItems;
     /** The apron's own deck, drawn as a deck but picked as the apron piece. */
     PlatformItem *m_apronDeckItem = nullptr;
+
+    /** A thing Plot Layers lists, with what draws it here (last) and what is
+     *  picked over that, and its kind's own z. */
+    struct PlotThing : PlotStack::Thing
+    {
+        double z = 0.0;
+        QList<QGraphicsItem *> items;
+    };
+    QList<PlotThing> plotThings() const;
+    bool m_drawOrderQueued = false;
+    bool m_drawnByList = false;     ///< the z values are applyDrawOrder()'s
+    int  m_rigUndoDepth = 0;        ///< withRigUndo() inside withRigUndo(): one step
     PlatformItem *newPlatformItem(class StagePlatform *p);
     /** A stage piece being dragged: the rig before it, and how far the
      *  piece's line was from the pointer when it was taken hold of. */
