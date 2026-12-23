@@ -2138,10 +2138,13 @@ void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
         changed = true;
     p->setGroupId(gid);
 
-    // Mounting is a strong signal — force the mounted fixtures into the group.
+    /* Lights mounted on it that are in no group join it. One filed in a group
+       by hand stays there, as on a truss: it was put back under the riser each
+       time the show was opened. */
     foreach (quint32 fid, mounted)
     {
-        if (props->fixtureGroup(fid) != gid)
+        const quint32 in = props->fixtureGroup(fid);
+        if (in != gid && (in == 0 || !props->hasGroup(in) || !props->group(in).anchorKind.isEmpty()))
         {
             props->setFixtureGroup(fid, gid);
             changed = true;
@@ -3204,6 +3207,12 @@ QGraphicsItem *MonitorGraphicsView::itemFor(const QString &kind, quint32 id) con
         return (spi != nullptr && spi->isVisible()) ? spi : nullptr;
     }
     return nullptr;
+}
+
+quint32 MonitorGraphicsView::objectLayer(const QString &kind, quint32 id) const
+{
+    QGraphicsItem *gi = itemFor(kind, id);
+    return gi != nullptr ? itemLayerId(gi) : UINT_MAX;
 }
 
 void MonitorGraphicsView::reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId)

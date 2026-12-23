@@ -95,7 +95,8 @@ last change, a selected bar's ring rotates it (⇧ snaps to 15°), Return or
 F2 renames a layer or group in its list. **⌘W closes it as Cancel**, putting back
 everything it did.
 
-**In Plot layers:** Return or F2 renames a row, Esc cancels; drag a
+**In Plot layers:** Return or F2 renames a row, Esc cancels; ⌥-click a
+row's arrow opens or closes everything in it; drag a
 fixture's row onto a hanger, bar, tower or boom to hang it there. ⌫ takes
 the selected items off the plot (a layer row: the layer goes, its items to
 Default), ⌘D duplicates them, ⌘F goes to the search, Esc lets go of the

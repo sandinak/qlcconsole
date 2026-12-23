@@ -981,6 +981,9 @@ public:
      *  never changed. */
     void ensureFixtureOnPlot(quint32 fid);
 
+    /** The plot layer @p kind / @p id is on; UINT_MAX when it is not drawn. */
+    quint32 objectLayer(const QString &kind, quint32 id) const;
+
     /** Reparent a set of (kind,id) items to a layer (loose, ungrouped). */
     void reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId);
 

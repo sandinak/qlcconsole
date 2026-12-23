@@ -40,6 +40,9 @@
 #include "itemlock.h"
 #include <QPixmap>
 #include <QTimer>
+#include <QMouseEvent>
+#include <QToolTip>
+#include <QCursor>
 #include <QStyledItemDelegate>
 
 // Draw a small rounded colour swatch icon (used for platforms).
@@ -208,6 +211,42 @@ void LayersTreeWidget::drawRow(QPainter *p, const QStyleOptionViewItem &opt, con
         p->drawRect(opt.rect.adjusted(0, 0, -1, -1));
         p->restore();
     }
+}
+
+QTreeWidgetItem *LayersTreeWidget::arrowAt(const QPoint &pos) const
+{
+    QTreeWidgetItem *item = itemAt(pos);
+    if (item == nullptr || item->childCount() == 0)
+        return nullptr;
+    const int x = visualItemRect(item).left();
+    return pos.x() < x && pos.x() >= x - indentation() ? item : nullptr;
+}
+
+/* Option-click (Alt-click) on a row's arrow opens or closes everything in it,
+   as in the Finder: each layer had a button for it beside the arrow ("why do
+   we need a collapse/uncollapse button when the arrow is right there?"). */
+void LayersTreeWidget::mousePressEvent(QMouseEvent *e)
+{
+    QTreeWidgetItem *item = e->button() == Qt::LeftButton && (e->modifiers() & Qt::AltModifier)
+                                ? arrowAt(qlcEventPos(e)) : nullptr;
+    m_arrowPressed = item != nullptr;
+    if (item == nullptr)
+    {
+        QTreeWidget::mousePressEvent(e);
+        return;
+    }
+    MonitorLayersPanel::setSubtreeExpanded(item, !item->isExpanded());
+    e->accept();
+}
+
+void LayersTreeWidget::mouseReleaseEvent(QMouseEvent *e)
+{
+    // The other half of that click: some styles open a row on the release.
+    if (m_arrowPressed)
+        e->accept();
+    else
+        QTreeWidget::mouseReleaseEvent(e);
+    m_arrowPressed = false;
 }
 
 void LayersTreeWidget::changeEvent(QEvent *e)
@@ -1589,7 +1628,14 @@ quint32 MonitorLayersPanel::handFolderOf(QTreeWidgetItem *row, const QString &ki
         const Pipe *p = m_props->pipe(id);
         return p != nullptr ? p->groupId() : 0;
     }
-    return 0;       // fixtures and hangers nest as they always have
+    /* A light filed in a group by hand is listed there, still mounted: it was
+       pulled back under its riser, as if the drop had done nothing. */
+    if (kind == QLatin1String("fixture"))
+    {
+        const quint32 g = m_props->fixtureGroup(id);
+        return m_props->group(g).anchorKind.isEmpty() ? g : 0;
+    }
+    return 0;       // hangers nest as they always have
 }
 
 void MonitorLayersPanel::nestByMounts(QTreeWidgetItem *layerNode)
@@ -1822,28 +1868,6 @@ void MonitorLayersPanel::reload()
                 "QToolButton:disabled{background:rgba(90,90,94,0.25);}")
                 .arg(QLatin1String(on ? onBg : offBg)));
         };
-
-        // Collapse / expand just this layer's subtree (neutral, not a state
-        // toggle) — leftmost so it reads as the row's disclosure control.
-        QToolButton *coll = new QToolButton(row);
-        coll->setFixedSize(20, 20);
-        coll->setToolTip(tr("Collapse / expand this layer"));
-        {
-            QFont f = coll->font(); f.setBold(true); coll->setFont(f);
-            coll->setStyleSheet(
-                "QToolButton{border:none;border-radius:4px;background:rgba(90,90,94,0.35);}"
-                "QToolButton:hover{border:1px solid rgba(255,255,255,0.4);}");
-        }
-        // ▾ / ▸: narrow enough for the 20 px button in any font (⊟ / ⊞ came
-        // out as "…" on a Mac whose font drew them wider).
-        coll->setText(wasNodeCollapsed(NodeLayer, lyr.id) ? QStringLiteral("▸") : QStringLiteral("▾"));
-        h->addWidget(coll);
-        connect(coll, &QToolButton::clicked, this, [layerNode, coll]() {
-            const bool nowExpanded = !layerNode->isExpanded();
-            setSubtreeExpanded(layerNode, nowExpanded);
-            coll->setText(nowExpanded ? QStringLiteral("▾")
-                                      : QStringLiteral("▸"));
-        });
 
         QToolButton *eye = new QToolButton(row);
         eye->setObjectName(QStringLiteral("layerEye"));
@@ -2204,6 +2228,14 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 if (d->data(0, NodeTypeRole).toInt() == NodeItem
                     && d->data(0, NodeKindRole).toString() == QStringLiteral("fixture"))
                     fids << d->data(0, NodeIdRole).toUInt();
+            if (fids.isEmpty())
+            {
+                const FixtureGroup *fg = m_doc->fixtureGroup(fgId);
+                sayDropRefused(tr("“%1” is a Fixture Group: only lights can be dropped into it, so nothing moved. "
+                                  "To keep groups together, drop them on a Stage Group.")
+                                   .arg(fg != nullptr ? fg->name() : QString()));
+                return;
+            }
             // Defer: assignFixture reloads the tree, deleting the rows Qt's drag
             // machinery is still unwinding.
             QTimer::singleShot(0, this, [this, fgId, fids]() {
@@ -2297,7 +2329,31 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                           "drop on the layer or group again."));
         return;
     }
-    if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked)
+    /* Locked is "can't move". Filing what is already on the layer into one of
+       its groups moves nothing ("if I drag F1-Leds on to F1 .. it doesn't do
+       anything"): only something from another layer, or a mount, is held. */
+    auto onlyFiled = [&]() {
+        const QString anchor = intoGroup ? m_props->group(containerId).anchorKind : QString();
+        if (!directAttachKind.isEmpty() || !anchor.isEmpty())
+            return false;
+        foreach (QTreeWidgetItem *d, dragged)
+        {
+            const int type = d->data(0, NodeTypeRole).toInt();
+            const quint32 id = d->data(0, NodeIdRole).toUInt();
+            if (type == NodeGroup && m_props->group(id).layerId != containerLayer)
+                return false;
+            if (type == NodeFixtureGroup)
+            {
+                for (const QPair<QString, quint32> &m : fixtureGroupMembers(id))
+                    if (m_props->fixtureLayer(m.second) != containerLayer)
+                        return false;
+            }
+            if (type == NodeItem && m_view->objectLayer(d->data(0, NodeKindRole).toString(), id) != containerLayer)
+                return false;
+        }
+        return true;
+    };
+    if (m_props->hasLayer(containerLayer) && m_props->layer(containerLayer).locked && !onlyFiled())
     {
         sayDropRefused(tr("Layer \u201c%1\u201d is locked, so nothing moved. Unlock it in Layers first.")
                            .arg(m_props->layer(containerLayer).name));
@@ -2322,6 +2378,14 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                     leaves << m;
         }
         // dragged layer nodes are ignored (use the up/down buttons to reorder)
+    }
+    foreach (quint32 g, groups)
+    {
+        if (!intoGroup || g == containerId || !m_props->groupIsIn(containerId, g))
+            continue;
+        sayDropRefused(tr("“%1” is inside “%2”, so nothing moved.")
+                           .arg(m_props->group(containerId).name, m_props->group(g).name));
+        return;
     }
 
     if (!leaves.isEmpty())
@@ -2372,13 +2436,12 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 else           m_view->reparentToLayer(nonFixtures, containerLayer);
             }
         }
-        else if (intoGroup)
-        {
-            m_view->reparentToGroup(leaves, containerId);
-        }
         else
         {
-            m_view->reparentToLayer(leaves, containerLayer);
+            m_view->withRigUndo([&]() {
+                if (intoGroup) m_view->reparentToGroup(leaves, containerId);
+                else           m_view->reparentToLayer(leaves, containerLayer);
+            });
         }
     }
     if (!groups.isEmpty())
@@ -2401,7 +2464,12 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
 
 void MonitorLayersPanel::sayDropRefused(const QString &text)
 {
-    // The line under the tree, bold for a few seconds, then what it was.
+    /* Where it was dropped -- once the drag has ended, or it is put away with
+       it -- and in the line under the tree, bold for a few seconds. */
+    const QPoint at = QCursor::pos();
+    QTimer::singleShot(0, m_tree, [this, text, at]() {
+        QToolTip::showText(at, text, m_tree->viewport(), QRect(), 8000);
+    });
     if (m_hint == nullptr)
         return;
     m_hint->setEnabled(true);

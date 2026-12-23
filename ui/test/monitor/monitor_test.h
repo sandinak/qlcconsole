@@ -1166,6 +1166,9 @@ private slots:
     /** A Plot Layers drop onto a locked layer, or a vanished group, says why
      *  (wfaudit-silent-failures) */
     void aRefusedLayersDropSaysWhy();
+    void anAltClickOnTheArrowOpensTheWholeBranch();
+    void mountedLightsAreFiledInAGroup_data();
+    void mountedLightsAreFiledInAGroup();
 
     /** The pan turn (PanTurn): Fixture Properties' row and its three
      *  actions, each one undo step; Cancel puts it back; a 360 has none. */

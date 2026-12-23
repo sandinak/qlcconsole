@@ -67,6 +67,7 @@ public:
 private:
     int m_scrollRoom = 0;           ///< how far the bar lies over the list
     QSet<QTreeWidgetItem *> m_holdSelection;    ///< closed rows over a selected one, for one paint
+    bool m_arrowPressed = false;    ///< this press opened or closed a whole branch
 
 public:
 
@@ -97,6 +98,8 @@ public:
     void scrollToShown(QTreeWidgetItem *item);
     /** @p item is closed over something selected, and drawn so. */
     bool holdsHiddenSelection(QTreeWidgetItem *item) const;
+    /** The row whose open/close arrow is at @p pos, or null. */
+    QTreeWidgetItem *arrowAt(const QPoint &pos) const;
 
 signals:
     /** Emitted on drop: the dragged rows and the row they were dropped onto
@@ -116,6 +119,8 @@ protected:
     void changeEvent(QEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
     void drawRow(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
     /** After every relayout: the bar may have come, gone or moved. */
     void updateGeometries() override;
 
@@ -261,6 +266,7 @@ private:
      *  before the reload() currently in progress captured m_collapsedKeys. */
     bool wasNodeCollapsed(NodeType type, quint32 id) const;
     /** Expand or collapse a node and all of its descendants. */
+    friend class LayersTreeWidget;      // Option-click on an arrow
     static void setSubtreeExpanded(QTreeWidgetItem *node, bool expanded);
     /** Hide tree rows that don't match @p text (matches keep their ancestors
      *  and what they hold visible); empty shows everything, opened and closed

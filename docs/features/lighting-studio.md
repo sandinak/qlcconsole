@@ -78,9 +78,14 @@ only: Front and Side always draw upright (the button is greyed there), and
 your turn returns when you pick Top again. The button is lit while the turn
 is not 0°; right-click it and choose **Reset to 0°** to clear it.
 
-Dragging onto a locked layer in Plot layers doesn't move anything: the hint
-under the list names the locked layer. The same line says so when the group
-dropped on has gone.
+Dragging something from another layer onto a locked layer in Plot layers
+doesn't move anything: a note where you dropped it, and the line under the
+list, name the locked layer. Dropping something into a group on the layer it
+is already on works while the layer is locked, as nothing moves on stage; a
+light mounted on a riser or truss stays mounted. The same note says why when
+the group dropped on has gone, when a group is dropped into itself, or when
+a group is dropped on a Fixture Group, which takes only lights.
+**Option-click** (Alt-click) a row's arrow to open or close everything in it.
 
 **The rulers count from the centre line.** Across the stage (Top and Front),
 the ruler reads **0 at the centre line**, marked with a teal **CL** tick,

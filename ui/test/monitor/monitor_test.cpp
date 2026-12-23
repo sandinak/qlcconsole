@@ -57,6 +57,7 @@
 #include <QPaintEngine>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QToolTip>
 #include <QMenu>
 #include <QCheckBox>
 #include <QScopeGuard>
@@ -37099,6 +37100,165 @@ void Monitor_Test::targetsDuplicateAndCopyPaste()
     QCOMPARE(props->stageTargets().size(), mid);
 }
 
+
+void Monitor_Test::anAltClickOnTheArrowOpensTheWholeBranch()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    MonitorProperties *props = owner->monitorProperties();
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 outer = props->nextGroupId();
+    props->createGroup(outer, "Outer", stage, 0);
+    const quint32 inner = props->nextGroupId();
+    props->createGroup(inner, "Inner", stage, outer);
+    const quint32 last = props->nextGroupId();
+    props->createGroup(last, "Last", stage, inner);
+    MonitorGraphicsView view(owner.data());
+    MonitorLayersPanel panel(owner.data(), &view);
+    panel.resize(320, 500);
+    panel.show();
+    panel.reload();
+    QCoreApplication::processEvents();
+    LayersTreeWidget *tree = panel.m_tree;
+    auto open = [&](const char *n) { return layersRow(panel, n)->isExpanded(); };
+    auto click = [&](Qt::KeyboardModifiers mods) {
+        const QRect r = tree->visualItemRect(layersRow(panel, "Stage"));
+        const QPoint at(r.left() - tree->indentation() / 2, r.center().y());
+        QVERIFY(tree->arrowAt(at) == layersRow(panel, "Stage"));
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, mods, at);
+        QTest::qWait(QApplication::doubleClickInterval() + 20);     // each its own click
+    };
+    QVERIFY(open("Stage") && open("Outer") && open("Inner"));
+    click(Qt::AltModifier);
+    QVERIFY(!open("Stage") && !open("Outer") && !open("Inner"));
+    click(Qt::NoModifier);                                          // the arrow alone: one level
+    QVERIFY(open("Stage") && !open("Outer") && !open("Inner"));
+    click(Qt::NoModifier);
+    QVERIFY(!open("Stage"));
+    click(Qt::AltModifier);
+    QVERIFY(open("Stage") && open("Outer") && open("Inner"));
+}
+
+/* "if I drag F1-Leds on to F1 .. it doesn't do anything": a fixture group
+   whose lights are mounted, dropped on a Stage Group beside it, and on a new
+   one on another layer. It lists them; they stay where they are, mounted. */
+void Monitor_Test::mountedLightsAreFiledInAGroup_data()
+{
+    QTest::addColumn<bool>("riser");
+    QTest::addColumn<bool>("otherLayer");
+    QTest::addColumn<bool>("locked");
+    QTest::newRow("deck, same layer") << false << false << false;
+    QTest::newRow("deck, same layer, locked") << false << false << true;
+    QTest::newRow("riser, same layer") << true << false << false;
+    QTest::newRow("riser, same layer, locked") << true << false << true;
+    QTest::newRow("riser, new group in a new layer") << true << true << false;
+    QTest::newRow("riser, another layer, locked") << true << true << true;
+}
+
+void Monitor_Test::mountedLightsAreFiledInAGroup()
+{
+    QFETCH(bool, riser);
+    QFETCH(bool, otherLayer);
+    QFETCH(bool, locked);
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    props->setGridUnits(MonitorProperties::Meters);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 fresh = props->addLayer("New");
+    StagePlatform *base = props->addPlatform();
+    base->setName("Fountain 26 base");
+    base->setLayerId(stage);
+    const quint32 f1 = props->nextGroupId();
+    props->createGroup(f1, "F1", otherLayer ? fresh : stage, 0);
+    FixtureGroup *leds = new FixtureGroup(doc);
+    leds->setName("F1-Leds");
+    doc->addFixtureGroup(leds);
+    QList<quint32> ids;
+    for (int i = 0; i < 6; ++i)
+        ids << plainFixture(doc, QString("F1-L%1").arg(i + 1), quint32(i * 4))->id();
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        view.updatePlatforms();
+        foreach (quint32 fid, ids)
+        {
+            view.ensureFixtureOnPlot(fid);
+            props->setFixtureLayer(fid, stage);
+            FixtureRigProps rp = props->fixtureRigProps(fid);
+            (riser ? rp.riserPlatformId : rp.deckPlatformId) = base->id();
+            props->setFixtureRigProps(fid, rp);
+            leds->assignFixture(fid);
+        }
+        view.ensureGroupRegistry();
+        QVector<QVector3D> at;
+        foreach (quint32 fid, ids)
+            at << props->fixtureRigPosition(fid);
+        props->setLayerLocked(otherLayer ? fresh : stage, locked);
+
+        MonitorLayersPanel panel(doc, &view);
+        panel.show();
+        panel.reload();
+        auto row = [&panel](int type, const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->data(0, Qt::UserRole).toInt() == type && rowName(*it) == name)
+                    return *it;
+            return nullptr;
+        };
+        QTreeWidgetItem *from = row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds");
+        QTreeWidgetItem *to = row(MonitorLayersPanel::NodeGroup, "F1");
+        QVERIFY(from != nullptr && to != nullptr);
+        const quint32 was = props->fixtureGroup(ids.first());
+        panel.handleTreeDrop({ from }, to);
+        QCoreApplication::processEvents();
+        // Off a locked layer's own filing, only a drop from elsewhere is held.
+        const bool held = otherLayer && locked;
+        if (held)
+        {
+            QCOMPARE(props->fixtureGroup(ids.first()), was);
+            QVERIFY(panel.m_hint->text().contains("locked"));
+            QTRY_VERIFY(QToolTip::text().contains("locked"));       // where it was dropped, too
+            QToolTip::hideText();
+            return;
+        }
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (int i = 0; i < ids.size(); ++i)
+            {
+                const FixtureRigProps rp = props->fixtureRigProps(ids.at(i));
+                QCOMPARE(props->fixtureGroup(ids.at(i)), f1);
+                QCOMPARE(props->fixtureLayer(ids.at(i)), otherLayer ? fresh : stage);
+                QCOMPARE(riser ? rp.riserPlatformId : rp.deckPlatformId, base->id());
+                QVERIFY((props->fixtureRigPosition(ids.at(i)) - at.at(i)).length() < 0.001f);
+            }
+            QTreeWidgetItem *now = row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds");
+            QVERIFY(now != nullptr && now->parent() != nullptr);
+            QCOMPARE(rowName(now->parent()), QString("F1"));
+            QCOMPARE(now->childCount(), 6);
+            view.ensureGroupRegistry();     // as when the show is opened again
+            panel.reload();
+        }
+
+        // On a Fixture Group's row, and a group into itself: it says why not.
+        FixtureGroup *other = new FixtureGroup(doc);
+        other->setName("Others");
+        doc->addFixtureGroup(other);
+        other->assignFixture(ids.first());
+        panel.reload();
+        panel.handleTreeDrop({ row(MonitorLayersPanel::NodeFixtureGroup, "F1-Leds") },
+                             row(MonitorLayersPanel::NodeFixtureGroup, "Others"));
+        QVERIFY2(panel.m_hint->text().contains("only lights"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(other->fixtureList().size(), 1);
+        const quint32 inner = props->nextGroupId();
+        props->createGroup(inner, "Inner", props->group(f1).layerId, f1);
+        panel.reload();
+        panel.handleTreeDrop({ row(MonitorLayersPanel::NodeGroup, "F1") }, row(MonitorLayersPanel::NodeGroup, "Inner"));
+        QVERIFY2(panel.m_hint->text().contains("is inside"), qPrintable(panel.m_hint->text()));
+        QCOMPARE(props->group(f1).parentGroupId, 0u);
+    }
+}
 
 void Monitor_Test::aRefusedLayersDropSaysWhy()
 {
