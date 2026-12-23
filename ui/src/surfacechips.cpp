@@ -109,6 +109,18 @@ QString SurfaceChips::chipText() const
     return m_boards.size() == 1 ? m_boards.first().name : tr("%1 Surfaces").arg(m_boards.size());
 }
 
+QString SurfaceChips::sharedWithText() const
+{
+    QStringList names;
+    for (const Board &b : m_boards)
+        for (const QString &n : b.daws)
+            if (!names.contains(n))
+                names << n;
+    if (names.isEmpty())
+        return QString();
+    return QStringLiteral(" · ") + (names.size() == 1 ? names.first() : tr("%1 +%2").arg(names.first()).arg(names.size() - 1));
+}
+
 QString SurfaceChips::hoverText() const
 {
     QStringList lines;
@@ -489,6 +501,7 @@ void SurfaceChips::rebuild()
         {
             b.conflict = true;
             b.problems << daw;
+            b.daws = ss->dawNames(u);
         }
         if (!collisionsRead)      // only with a board to say it of
         {
@@ -563,10 +576,12 @@ void SurfaceChips::rebuild()
     b->setProperty("surfaceState", m_state == Missing ? QStringLiteral("missing")
                                    : m_state == Conflict ? QStringLiteral("conflict") : QStringLiteral("ok"));
     b->setProperty("notConnected", m_state == Missing && !stopRed);
-    b->setText(m_state == Normal ? chipText() : warningGlyph() + QLatin1Char(' ') + chipText());
+    // Another app may drive a board: named on the chip, not only on hover.
+    const QString words = chipText() + sharedWithText();
+    b->setText(m_state == Normal ? words : warningGlyph() + QLatin1Char(' ') + words);
     b->setToolTip(hoverText());
-    b->setAccessibleName(m_state == Normal ? tr("Control surfaces: %1").arg(chipText())
-                         : tr("Control surfaces: %1, needs attention").arg(chipText()));
+    b->setAccessibleName(m_state == Normal ? tr("Control surfaces: %1").arg(words)
+                         : tr("Control surfaces: %1, needs attention").arg(words));
     const QString base = QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px 0 4px; border: none; ");
     const bool blinkLit = m_stopWarnLit;
     QString style;

@@ -28,6 +28,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <climits>
+#include <algorithm>
 
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -43,6 +44,8 @@
 #include "inputpatch.h"
 #include "qlcioplugin.h"
 #include "deskrecord.h"
+#include "controlmap.h"
+#include "boardtransport.h"
 #include "doc.h"
 
 namespace
@@ -174,7 +177,10 @@ SurfaceSetup::SurfaceSetup(Doc *doc)
     connect(iom, &InputOutputMap::profileChanged, this,
             [this](quint32 universe, const QString &) { slotPatchChanged(universe); });
     connect(iom, &InputOutputMap::inputDeviceConnected, this,
-            [this](quint32 universe, const QString &, const QString &) { slotPatchChanged(universe); });
+            [this](quint32 universe, const QString &, const QString &) {
+                m_strangerSaid.remove(universe);
+                slotPatchChanged(universe);
+            });
     // Its feedback line given (an auto-set-up pairs it just after the input): its lights.
     connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 universe) { lampsAgain(universe); });
     // A show loaded with its boards present: every board is told its lights.
@@ -726,6 +732,60 @@ void SurfaceSetup::slotSysEx(quint32 universe, const QByteArray &sysEx)
 {
     if (OpenDeckLink *l = m_links.value(universe))
         l->deliver(sysEx);
+    // A Mackie Control board's connection query answers a device query: whose?
+    if (sysEx.size() > 6 && sysEx.startsWith(QByteArray::fromHex("F00000661401")))
+        noteTaken(universe);
+}
+
+/* CoreMIDI (and ALSA) lets several programs open one board and tells none of
+   them about the others. A Mackie Control board does: a DAW starting, or
+   finding the board, sends it a device query, and the board's answer goes to
+   every program listening. An answer this app did not ask for is another
+   program connecting. */
+void SurfaceSetup::noteTaken(quint32 universe)
+{
+    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+    BoardTransport *transport = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+    if (ip == nullptr || dawProtocolOf(ip->profileName()).isEmpty() || transport == nullptr
+        || transport->askedLately(universe) || m_dawTaken.contains(universe))
+        return;
+    checkDaws();        // the DAW may have started since the last look
+    if (!m_daws.isEmpty())
+    {
+        m_dawTaken.insert(universe);
+        checkDaws();    // the same DAWs, said for certain
+        emit boardTaken(universe, m_dawWarnings.value(universe), true);
+        return;
+    }
+    // No DAW known here. Said once, not kept: when it lets go can't be seen.
+    if (m_strangerSaid.contains(universe))
+        return;
+    m_strangerSaid.insert(universe);
+    const SurfaceLayout l = SurfaceLayout::forProfile(ip->profileName());
+    const QString text = tr("%1: another app connected to this board. If its lights or faders are wrong, "
+                            "quit that app and choose Send to Board Again on the board's menu.")
+                             .arg(l.isValid() ? l.shortName() : ip->profileName());
+    m_boardLog->note(universe, text);
+    emit boardTaken(universe, text, false);
+}
+
+void SurfaceSetup::giveBoardsBack(const QStringList &quit, const QSet<quint32> &taken)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString names = quit.join(QStringLiteral(", "));
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || ip->plugin() == nullptr || dawProtocolOf(ip->profileName()).isEmpty())
+            continue;
+        if (BoardTransport *transport = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr)
+            transport->hello(u);
+        if (!sendToBoardAgain(u, tr("%1 quit").arg(names)) || !taken.contains(u))
+            continue;
+        const SurfaceLayout l = SurfaceLayout::forProfile(ip->profileName());
+        emit boardGivenBack(u, tr("%1: %2 quit, so the board was sent its lights and faders again.")
+                                   .arg(l.isValid() ? l.shortName() : ip->profileName(), names));
+    }
 }
 
 OpenDeckLink *SurfaceSetup::link(quint32 universe)
@@ -1232,7 +1292,24 @@ void SurfaceSetup::checkDaws()
     {
         // Nothing read, no timer, while no such board is set up.
         ++m_dawChecks;
-        daws = dawsIn(m_processLister ? m_processLister() : runningProcessNames());
+        const QStringList running = m_processLister ? m_processLister() : runningProcessNames();
+        // A list that could not be read says nothing: no DAW quit.
+        daws = running.isEmpty() ? m_daws : dawsIn(running);
+        QStringList quit;
+        for (const Daw &was : std::as_const(m_daws))
+            if (std::none_of(daws.constBegin(), daws.constEnd(), [&was](const Daw &d) { return d.name == was.name; }))
+                quit << was.name;
+        m_daws = daws;
+        if (!quit.isEmpty())
+        {
+            /* It leaves its own lamps, names and fader positions on the
+               boards (Logic Pro clears them as it goes): ours again, once
+               the last of its messages is through. One still running is
+               not known to have a board. */
+            const QSet<quint32> taken = m_dawTaken;
+            m_dawTaken.clear();
+            QTimer::singleShot(m_giveBackMs, this, [this, quit, taken]() { giveBoardsBack(quit, taken); });
+        }
         if (m_dawTimer == nullptr)
         {
             m_dawTimer = new QTimer(this);
@@ -1250,26 +1327,35 @@ void SurfaceSetup::checkDaws()
     for (quint32 u : std::as_const(all))
     {
         QString text;
+        QStringList names;
         if (boards.contains(u) && !daws.isEmpty())
         {
+            const bool taken = m_dawTaken.contains(u);
+            for (const Daw &d : std::as_const(daws))
+                names << d.name;
             const SurfaceLayout l = SurfaceLayout::forProfile(boards.value(u));
             const QString board = l.isValid() ? l.shortName() : boards.value(u);
             if (daws.size() == 1)
-                text = tr("%1: %2 is running and may also drive this board. Quit it, or %3.")
+                text = (taken ? tr("%1: %2 is using this board too, so its lights and faders may be wrong. "
+                                   "Quit it, or %3.")
+                              : tr("%1: %2 is running and may also drive this board. Quit it, or %3."))
                            .arg(board, daws.first().name, daws.first().remedy);
             else
             {
-                QStringList names;
-                for (const Daw &d : std::as_const(daws))
-                    names << d.name;
-                text = tr("%1: %2 are running and may also drive this board. Quit them, or remove the "
-                          "board in each one's control surface settings.")
+                text = (taken ? tr("%1: one of %2 is using this board too, so its lights and faders may be "
+                                   "wrong. Quit them, or remove the board in each one's control surface settings.")
+                              : tr("%1: %2 are running and may also drive this board. Quit them, or remove the "
+                                   "board in each one's control surface settings."))
                            .arg(board, names.join(QStringLiteral(", ")));
             }
         }
         if (text == m_dawWarnings.value(u))
             continue;
         const bool had = m_dawWarnings.contains(u);
+        if (names.isEmpty())
+            m_dawNames.remove(u);
+        else
+            m_dawNames.insert(u, names);
         if (text.isEmpty())
             m_dawWarnings.remove(u);
         else

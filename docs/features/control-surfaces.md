@@ -2833,12 +2833,24 @@ DAW in the background: the DAW sends its own fader and lamp values, so the
 board is slow and the motors fight. While such a board is set up, the app
 looks every few seconds for Logic Pro, MainStage, Ableton Live, Pro Tools,
 Cubase, Nuendo, Studio One, Reaper, Bitwig Studio and Digital Performer
-(macOS, Windows, Linux). One running turns the surfaces chip **yellow**; its
-tooltip and the Board Log say which, for example *P1-M: Logic Pro is
+(macOS, Windows, Linux). One running turns the surfaces chip **yellow** with
+its name on it (*⚠ P1-M · Logic Pro*); the
+tooltip and the Board Log say the rest, for example *P1-M: Logic Pro is
 running and may also drive this board. Quit it, or remove the board in
-Logic Pro's Control Surfaces Setup.* When it quits the chip is as before
-and the log says so; then **▾ ▸ the board ▸ Send to Board Again** puts the board's
-lamps and motors back. With no such board set up nothing is looked for.
+Logic Pro's Control Surfaces Setup.*
+
+An X-Touch, or another board that answers a Mackie Control host, also shows
+when the DAW really connects to it: a line above the footer says *X-Touch:
+Logic Pro is using this board too, so its lights and faders may be wrong*,
+and so do the tooltip and the log. A DAW that was open on the board before
+qlcconsole started can't be told from one that only runs, so then the chip
+says *may*. An app that is not on the list is said once, without a name.
+
+When the DAW quits, the chip is as before and the board is sent its lights,
+names and motor faders again within a few seconds, by itself. A DAW still
+open can leave the board wrong after you close its project: quit it, or
+remove the board there, then **▾ ▸ the board ▸ Send to Board Again**. With no
+such board set up nothing is looked for.
 
 The **Board Log** keeps the last 500 MIDI messages in and out of each
 board, newest last: the time to the millisecond, **IN** or **OUT**, the

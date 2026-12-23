@@ -21,6 +21,7 @@
 #define BOARDTRANSPORT_H
 
 #include <functional>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QHash>
 #include <QSet>
@@ -339,6 +340,16 @@ public:
     /** A SysEx from @p universe's board: a Mackie Control connection query
      *  is answered, its confirmation has the board's lights sent again. */
     void handleSysEx(quint32 universe, const QByteArray &sysEx);
+    /** Ask @p universe's board whether it is there (the Mackie Control
+     *  device query; nothing for another board): it answers with its
+     *  connection query, and its lights are sent once it confirms. */
+    void hello(quint32 universe) { mcuHello(universe); }
+    /** This app has asked @p universe's board whether it is there, or its
+     *  cable went in, in the last few seconds (kAskedMs): a connection query
+     *  from it now is its answer to that. One at any other time answers
+     *  another program (SurfaceSetup::boardTaken()). */
+    bool askedLately(quint32 universe) const;
+    void setAskedMs(int ms) { m_askedMs = ms; }
     /** A Mackie seven-segment character (the timecode and assignment
      *  displays' CC value, 0-127; @p dot lights its point). */
     static uchar mcuSegment(QChar c, bool dot = false);
@@ -583,6 +594,8 @@ private:
     QSet<quint32> m_shift;              ///< universes whose Shift is held
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on
     QHash<quint64, int> m_sent;         ///< the last value sent to a control
+    QHash<quint32, QElapsedTimer> m_asked;  ///< since the board was last asked for (askedLately())
+    int m_askedMs = 10000;
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
     QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)
     QSet<quint32> m_nudge;

@@ -75,6 +75,9 @@ public:
     QToolButton *menuButton() const { return m_menuButton; }
     /** Its words without the warning sign: the board's name, or "N Surfaces". */
     QString chipText() const;
+    /** " · Logic Pro": the app that may drive a board here too
+     *  (SurfaceSetup::dawNames()), after the chip's words; empty when none. */
+    QString sharedWithText() const;
     State state() const { return m_state; }
     /** The sign ahead of the words while the state is not Normal. */
     static QString warningGlyph() { return QStringLiteral("\u26A0"); }
@@ -136,6 +139,7 @@ private:
         QStringList problems;   ///< what is wrong, in words
         bool missing = false;
         bool conflict = false;
+        QStringList daws;       ///< apps that may drive it too ("Logic Pro")
     };
     void popupMenu();
     void fillPages(QMenu *into, quint32 universe);

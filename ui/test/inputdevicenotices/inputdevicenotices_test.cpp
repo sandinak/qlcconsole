@@ -27,6 +27,7 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
+#include "surfacesetup.h"
 #include "surfaceautopatch.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
@@ -597,6 +598,22 @@ void InputDeviceNotices_Test::aDeviceStillMissingAfterAWakeIsSaidAgain()
     // Only once: the next settle with nothing changed says nothing.
     notices.settleNow();
     QCOMPARE(said.count(), 3);
+}
+
+void InputDeviceNotices_Test::anotherAppOnABoardIsSaid()
+{
+    InputDeviceNotices notices(m_doc);
+    notices.setSettleTime(60000);
+    notices.settleNow();
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    SurfaceSetup *ss = m_doc->surfaceSetup();
+    emit ss->boardTaken(1, QStringLiteral("X-Touch: Logic Pro is using this board too"), true);
+    emit ss->boardTaken(1, QStringLiteral("X-Touch: another app connected"), false);
+    emit ss->boardGivenBack(1, QStringLiteral("X-Touch: Logic Pro quit"));
+    QCOMPARE(said.count(), 3);
+    QCOMPARE(said.at(0), QVariantList({ QStringLiteral("X-Touch: Logic Pro is using this board too"), true }));
+    QCOMPARE(said.at(1).at(1).toBool(), false);
+    QCOMPARE(said.at(2), QVariantList({ QStringLiteral("X-Touch: Logic Pro quit"), false }));
 }
 
 void InputDeviceNotices_Test::anIgnoredStopDumpIsSaid()

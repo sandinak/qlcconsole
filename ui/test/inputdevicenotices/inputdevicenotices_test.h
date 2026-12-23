@@ -61,6 +61,9 @@ private slots:
     /** The stop's first value after a replug, ignored as the desk's state
      *  dump, is said in the notices; a double tap after it is not ignored. */
     void anIgnoredStopDumpIsSaid();
+    /** Another app on a board (SurfaceSetup::boardTaken()): amber when it is
+     *  known, plain when not, and plain when the board is ours again. */
+    void anotherAppOnABoardIsSaid();
     /** This computer's STOP on the unplugged device is named, though the
      *  unplug made it not live before the notice; again after a wake. */
     void namesThisComputersStopWhenItsDeviceGoes();
