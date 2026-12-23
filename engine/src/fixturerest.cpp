@@ -460,7 +460,8 @@ bool restsOff(const Fixture *fx)
 
 uchar FixtureRest::restValue(const Fixture *fx, quint32 channel)
 {
-    return restValueOf(fx, channel, fx != nullptr && restsOff(fx), declaredHazard(fx));
+    const bool off = fx != nullptr && restsOff(fx);
+    return restValueOf(fx, channel, off, off ? declaredHazard(fx) : HazardMarks());
 }
 
 int FixtureRest::putAllAtRest(Doc *doc)

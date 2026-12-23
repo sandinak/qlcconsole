@@ -83,7 +83,10 @@ of them is taken for both.
 ## Older versions
 
 0.6 skips a tag it doesn't know in `<FixtureDefinition>`, logs a line and loads
-the rest: read in the code of 0.6; its own loader is being run on a marked file.
+the rest. Run on 2026-12-23 with the published 0.6.1 (Linux): a show with a
+marked definition inside and its two lasers saved as below opens, and its
+`--review` lists both as Running hazards that never fire unarmed. The same show
+without them says nothing of the lasers.
 
 - **A show saved in 0.7:** each fixture its definition makes a hazard is saved
   as `<BehavesAs From="Definition">HazardRunning</BehavesAs>`. 0.6 reads the

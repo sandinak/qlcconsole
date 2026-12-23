@@ -36,7 +36,6 @@
 #include "fixturefields.h"
 #include "qlcphysical.h"
 #include "fixturerest.h"
-#include <QInputDialog>
 #include "wledfixture.h"
 #include "rigowner.h"
 #include "fixturegroup.h"
