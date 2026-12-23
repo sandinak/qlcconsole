@@ -24,7 +24,9 @@ Students can:
 2. make an **effect palette** (+ Palette → Effect, the designer, Save in
    This Show) in
    the song's folder and put it on a layer;
-3. give an effect **its own colour**.
+3. give an effect **its own colour**;
+4. say what a wave, a sparkle and moving heads each do when GO comes
+   early.
 
 ## Before class
 
@@ -88,6 +90,10 @@ On the projector:
    **based on Sparkle** line: a show's own effects stay traceable to the
    effect they came from. Runs defaults to Loop; leave it.
 3. Leave the drop, its own colour and the wave for the students.
+4. If there is a minute left, ask: *"The singer comes in early. What should
+   a wave do that's halfway across the stage?"* Let them argue it. Then the
+   rule: **a wave finishes, a sparkle fades, heads go where the next cue
+   wants them.** The next cue always starts on GO.
 
 ## 3. Hands-on (20 min)
 
@@ -137,6 +143,14 @@ pin one LED they can count on the real string. Do it on a copy: it
 changes the rig. See
 [Free string (anchors)](https://github.com/sandinak/qlcconsole/blob/main/docs/features/lighting-studio.md#free-string-anchors).
 
+GO comes early (handout): the same Breathe in two cues, the second called
+before the first wave is over, once with **‹Setting›** on **‹Finish›** and
+once on **‹Start Over›**. The point to draw out: the operator follows the
+performers, so the light has to look right when the call is early. Six
+seconds is slow on purpose; a shorter Length is hard to interrupt. If a
+group sees no difference, they pressed GO after the wave had ended. See
+[When the next cue comes early](https://github.com/sandinak/qlcconsole/blob/main/docs/features/effects.md#when-the-next-cue-comes-early).
+
 From the handout: the Truss Wave on a **speed master** (the Look
 Editor's **Speed: Main Speed**); the footer shows **Main Speed 120**.
 
@@ -166,7 +180,10 @@ for a dance break.
   inside the effect only: the sparkle glints white while the steps stay
   in the chorus colour. 4 — the song's effects sit with its colours in
   one place, and a name by job (*Step Sparkle*, *Truss Wave*) says where
-  it's used and stays true if the effect is changed.
+  it's used and stays true if the effect is changed. 5 — finish: run out
+  to the last light while the next cue starts. If it stopped dead or
+  started over, the audience would see the mistake. A good answer may
+  prefer the cut for a hard musical stop, with that reason.
 - **Part 1 question:** the steps and the truss boxes move (scenery, the
   energy); the step tops stay still, so the movement has something to
   read against.

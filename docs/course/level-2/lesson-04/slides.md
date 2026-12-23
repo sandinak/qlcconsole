@@ -58,10 +58,17 @@ teacher says. It can be turned into a deck as it is.*
 - Drop on the cue: every layer moves, each at its own level.
 - Color Chase goes box by box.
 
-## 9. Your turn
+## 9. When GO comes early
+
+- A wave finishes while the next cue starts.
+- A sparkle, a chase or fire fades out.
+- Moving heads go to the next cue's position.
+- *Ask:* "Why shouldn't the next cue wait for the wave?"
+
+## 10. Your turn
 
 - Handout Part 2, steps 1–16.
 
-## 10. Exit ticket
+## 11. Exit ticket
 
-- Four questions on paper.
+- Five questions on paper.

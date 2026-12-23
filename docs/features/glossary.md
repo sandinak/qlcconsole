@@ -84,6 +84,7 @@ app's.
 | **Child layer** | A layer on part of its parent (one member of a set, a group inside it): it sets only what it sets. |
 | **Base look / nested look** | A look before any effect, painting fixtures directly / a colour or dimmer look under an effect, feeding it. [How a look stacks](effects.md#how-a-look-stacks) |
 | **Effect** | A pattern that moves through the lights: a chase, a sparkle, a rainbow. [Effects](effects.md) |
+| **Finish (a wave)** | On an early GO, the wave already traveling runs out to its last light while the next cue starts. [When the next cue comes early](effects.md#when-the-next-cue-comes-early) |
 | **Speed master** | A tempo effects run on, so one tap moves them together. [Speed masters](effects.md#speed-masters) |
 | **Workbench / editor pane** | The editor for a scene or a cue as layers / its right-hand part, where the selected row is edited. [The Workbench](build.md#the-workbench) |
 | **Outline** | Build ▸ Scenes: the tree of scene folders, scenes, collections and chasers. [The outline](build.md#the-outline) |
