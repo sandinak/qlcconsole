@@ -1,0 +1,988 @@
+From 2c756b4a6216e2bd000de270b99b2a14ab4c7979 Mon Sep 17 00:00:00 2001
+From: Branson Matheson <branson@sandsite.org>
+Date: Wed, 23 Dec 2026 20:48:06 +0000
+Subject: [PATCH] A hit fired in Design shows over the cue in edit; Assign to
+ Control says so at once
+
+---
+ CHANGELOG.md                               |   2 +
+ docs/dev/TEST_MAP.md                       |   1 +
+ docs/features/control-surfaces.md          |  20 ++-
+ docs/features/other-improvements.md        |   3 +-
+ engine/src/boardtransport.cpp              |  30 ++++
+ engine/src/boardtransport.h                |   4 +
+ engine/src/controlmap.cpp                  |  67 +++++++-
+ engine/src/controlmap.h                    |   4 +-
+ engine/src/showtreecontroller.cpp          |   6 +
+ engine/src/showtreecontroller.h            |  39 +++++
+ engine/src/showtreehits.cpp                | 170 +++++++++++++++++++++
+ ui/src/controllearndialog.cpp              |  41 ++++-
+ ui/src/controllearndialog.h                |   2 +
+ ui/src/showtreeview.cpp                    |  14 +-
+ ui/src/showtreeview.h                      |   2 +
+ ui/test/controlmapui/controlmapui_test.cpp |   2 +-
+ ui/test/showtreeview/showtreeview_test.cpp |  14 ++
+ ui/test/surfacemap/surfacemap_test.cpp     | 169 ++++++++++++++++++++
+ ui/test/surfacemap/surfacemap_test.h       |   1 +
+ 19 files changed, 575 insertions(+), 16 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 23fd8850..f2adb877 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -16,6 +16,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+ 
+ ### Fixed
++- **A hit fired from a key in Design shows on stage** (dink, 2026-12-23: DROP on the X-Touch "doesn't light and doesn't fire"): the preview of the cue in edit covered the hit, and with the hit itself picked its key was dark and did nothing. The hit now plays over the cue in preview (no machinery, no hazards), its row in the Show Tree is marked while it is on, and the key goes from ready to running. A quick tap on a Momentary hit no longer leaves it on.
++- **Assign to Control says what you are assigning as soon as you press the control** (his "the list should update when it assigns", 2026-12-23): Who Has It names the hit, *not saved until you press Assign Drop*, the button is named after the control, a hit with no name goes by its number, and the X-Touch's SAVE, UNDO, CANCEL and ENTER say they are the board's in its Show Tree and Build modes.
+ - **A hit selected in Design shows over its cue** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and only the hit comes and goes. A hit that isn't under a cue shows over the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
+ - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+ 
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 0a316646..16f6bd41 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3156,3 +3156,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2631 | Cues follow a group's lights | A light joining or leaving a group a cue is on, or the group deleted, bakes the cues once in Design, and back in Design after Operate; a rename or an unused group bakes nothing; an unmodified show stays so (a venue put on) | **ShowTree_Test::aLightAddedToAGroupLeavesTheLayerUnderIt** (engine/test/showtree) | the plot and Fixtures tab gestures that change the group | covered | high | Fails on 0.6.0: both layers drove the light |
+ | M2687 | Fixtures tab: Group ▸ makes a new group | First item in the right-click Group ▸ for one fixture, several, or several groups, in a show with no groups too; picking it makes the group; one group alone still gets Add to Group. The toolbar list has it first | **FixtureManager_Test::theGroupSubmenuMakesANewGroup**, **::theGroupMenuKeepsOneActionPerGroup** (ui/test/fixturemanager) | none | covered | med | |
+ | Mnew | A hit picked in Design shows over its cue | The cue under it stays up with what it tracks; picking the cue again takes only the hit away; Solo shows the hit alone; an override hit replaces; a hit with no cue is over the last cue up, or what a list plays after a GO; Blind draws the same; a held curtain is drawn where the cue tracks it (hit and sub-cue) and its output never moves | **ShowTree_Test::aPickedHitShowsOverItsCue**, **TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt** | the look on the rig by eye | covered | high | Physical curtain, by reading and on a simulated rig only |
++| Mnew | A hit's key in Design (the X-Touch's DROP) | Assign to Control names the hit and the key before OK, and the owner after; in Cues, Show Tree and Build modes a press plays the hit over the cue in preview (output, lamp ready / running, preview only), the release and a tap within one tick let go; the hit itself picked plays from its start; a Toggle left on goes with its cue; after a GO it fires for real | **SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign** (ui/test/surfacemap) | none | covered | high | dink 7080: output stayed at the cue's level |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index 04ff3370..b1c922ea 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -2306,6 +2306,14 @@ The window is your desk as a list:
+   (the show's and this computer's) still stops, and this computer's Grand
+   Master still follows its fader. Clicking a row only finds it: the press
+   on the device chooses.
++- **The row says so as soon as you press.** Who Has It changes from *Free*
++  to what you are assigning, *Hit: Stab* *(not saved until you press
++  Assign Drop)*, and the button reads **Assign Drop** (the control you
++  pressed). Nothing is kept until you press it. Open the window again and
++  the row reads *Hit: Stab* *(this one)*.
++- **A key the board uses in another mode says which.** The X-Touch's SAVE,
++  UNDO, CANCEL and ENTER are free in Cues mode, and the board's own in its
++  Show Tree and Build modes, where a trigger on them doesn't fire.
+ - **A GO, a Back or a hit is refused on a fader**, said in the window and
+   on the fader's row (*a fader: a GO or a hit takes a button*).
+ - **A latching button is flagged** on its row (*latching: set it to
+@@ -2335,11 +2343,19 @@ changed later in the **Works** column of the Control Map table:
+ 
+ This is the hits' own rule: a trigger in cue 2.3 is armed exactly when a
+ hit living under cue 2.3 is. In **Design** a place is also armed while you
+-are looking at it: the cue selected in the Show Tree, the song's header (or
+-a cue of the song) selected, the Run tab's list standing by in the song,
++are looking at it: the cue (a sub-cue of it, or one of its hits) selected in
++the Show Tree, the song's header (or a cue of the song) selected, the Run tab's list standing by in the song,
+ or the list selected there or chosen in the Run tab. The Operate / Design
+ rules above still apply on top.
+ 
++**What a hit does in Design.** While the cue you picked is in preview, a
++hit's key plays the hit **over that cue**, as a preview too: machinery stays
++where it is and hazards stay off. With the hit itself picked, a press plays
++it again from its start. Its row in the Show Tree has the **▶** and the bar
++of a live cue while it is on, and its key goes from ready to running (on the
++X-Touch: from steady to blinking). Picking another cue lets go of it. Once a
++GO has taken the stage, the key fires the hit for real, as in Operate.
++
+ **A bank of pads per song.** A song (a section of a list, under a
+ numbering scheme or started by hand: [Songs and
+ sections](show-tree.md#songs-and-sections)) is offered in **Works**
+diff --git a/docs/features/other-improvements.md b/docs/features/other-improvements.md
+index 9cff502a..c208e517 100644
+--- a/docs/features/other-improvements.md
++++ b/docs/features/other-improvements.md
+@@ -753,7 +753,8 @@ go exactly as its MIDI trigger would.
+     as on a VC button).
+   - **What is selected in the Show Tree**: a selected hit arms its key; a
+     cue (or one of its layers) its own and its hits'; a cue list its own,
+-    its cues' and the hits under them.
++    its cues' and the hits under them. A hit plays over the cue in
++    preview ([What a hit does in Design](control-surfaces.md#where-a-trigger-works)).
+   - A scene's or an effect's key (learned in Build) fires in Operate only.
+   - In Design the menu reads **Trigger: Key · F5 · Armed…**, and the
+     Control Map table says **Armed**, while a key may fire.
+diff --git a/engine/src/boardtransport.cpp b/engine/src/boardtransport.cpp
+index 22f562df..1f1de1b6 100644
+--- a/engine/src/boardtransport.cpp
++++ b/engine/src/boardtransport.cpp
+@@ -706,6 +706,36 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
+     return QString();
+ }
+ 
++QString BoardTransport::otherModesText(quint32 universe, quint32 channel) const
++{
++    if (universe == ControlMap::KeyboardUniverse || !isBoard(universe) || owns(universe, channel))
++        return QString();
++    const SurfaceLayout l = layoutOf(universe);
++    bool named = false;
++    for (const char *k : { "save", "undo", "cancel", "enter" })
++        named |= l.transportKey(QLatin1String(k)) == channel;
++    if (!named)
++        return QString();
++    const QStringList has = l.modeKeys().values();
++    QStringList modes;
++    QString what;
++    const QList<QPair<Mode, QString>> edit = { { ShowTree, QStringLiteral("showtree") }, { Build, QStringLiteral("build") } };
++    for (const QPair<Mode, QString> &m : edit)
++    {
++        if (m.first == mode(universe) || !has.contains(m.second))
++            continue;
++        const QString words = jobWords(universe, channel, m.first, true);
++        if (words.isEmpty())
++            continue;
++        what = words;
++        modes << (m.first == Build ? tr("Build") : tr("Show Tree"));
++    }
++    if (modes.isEmpty())
++        return QString();
++    return modes.size() == 1 ? tr("the board's %1 in its %2 mode").arg(what, modes.first())
++                             : tr("the board's %1 in its %2 and %3 modes").arg(what, modes.at(0), modes.at(1));
++}
++
+ bool BoardTransport::owns(quint32 universe, quint32 channel) const
+ {
+     if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index 6d56207f..b7ae2b15 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -315,6 +315,10 @@ public:
+      *  Cues is a show job, said by the map as any other). @p brief: the
+      *  few letters a key on the drawing has room for ("Mute 1", "Play"). */
+     QString jobWords(quint32 universe, quint32 channel, Mode in, bool brief = false) const;
++    /** "Save in its Show Tree and Build modes": what @p channel does in the
++     *  board's modes it is not in now, where a trigger on it would not
++     *  fire; empty when it is no mode's key, or this object's now. */
++    QString otherModesText(quint32 universe, quint32 channel) const;
+     /** Whether @p channel of @p universe is this object's now: ControlMap
+      *  and DeskRecord neither fire nor light it. */
+     bool owns(quint32 universe, quint32 channel) const;
+diff --git a/engine/src/controlmap.cpp b/engine/src/controlmap.cpp
+index d789781b..54cc92b7 100644
+--- a/engine/src/controlmap.cpp
++++ b/engine/src/controlmap.cpp
+@@ -1275,6 +1275,12 @@ QString ControlMap::targetName(const Target &target) const
+             const ShowTree::Cue *c = st->cue(target.id);
+             if (c == nullptr)
+                 break;
++            // One nobody named: by its place in its folder, never a bare "Hit:".
++            if (c->name.trimmed().isEmpty())
++            {
++                const ShowTree::CueList *l = st->listOfCue(target.id);
++                return tr("Hit %1 (no name)").arg(l == nullptr ? 1 : l->indexOf(target.id) + 1);
++            }
+             return tr("Hit: %1").arg(c->name);
+         }
+         case EmergencyStopTarget:
+@@ -2110,19 +2116,20 @@ bool ControlMap::press(const Binding &b, bool placeLive)
+             const quint32 fid = b.target.type == FunctionTarget ? b.target.id : feedbackFunction(b);
+             const QString what = targetName(b.target);
+             Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
++            const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
+             // What is running can always be let go; only a start is held back.
+             const bool running = f != nullptr && f->isRunning();
+             switch (b.mode)
+             {
+                 case Toggle:
+                     if (may || running)
+-                        actOnFunction(fid, -1, what);
++                        actOnFunction(fid, -1, what, hit);
+                     else
+                         notFired();
+                     break;
+                 case StartOnly:
+                     if (may)
+-                        actOnFunction(fid, 1, what);
++                        actOnFunction(fid, 1, what, hit);
+                     else
+                         notFired();
+                     break;
+@@ -2135,7 +2142,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
+                     else if (f != nullptr && !f->isRunning())
+                     {
+                         m_heldStarted.insert(fid);
+-                        actOnFunction(fid, 1, what);
++                        actOnFunction(fid, 1, what, hit);
+                     }
+                     break;
+             }
+@@ -2198,7 +2205,17 @@ void ControlMap::release(const Binding &b)
+         case HitTarget:
+         {
+             const quint32 fid = b.target.type == FunctionTarget ? b.target.id : feedbackFunction(b);
+-            if (m_heldStarted.remove(fid))
++            if (!m_heldStarted.remove(fid))
++                break;
++            /* A tap whose press and release arrive together: its start still
++               waits for the next tick, so it is not running yet. It is let go
++               of all the same (it stayed on before). */
++            Function *f = m_doc->function(fid);
++            if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
++                m_doc->showTree()->releaseFiredHit(b.target.id);
++            if (f != nullptr && !f->isRunning())
++                f->stop(FunctionParent::controlMap());
++            else
+                 actOnFunction(fid, 0, targetName(b.target));
+             break;
+         }
+@@ -2232,7 +2249,7 @@ void ControlMap::release(const Binding &b)
+     }
+ }
+ 
+-void ControlMap::actOnFunction(quint32 fid, int how, const QString &what)
++void ControlMap::actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId)
+ {
+     Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
+     if (f == nullptr)
+@@ -2240,6 +2257,14 @@ void ControlMap::actOnFunction(quint32 fid, int how, const QString &what)
+     const bool start = how < 0 ? !f->isRunning() : how > 0;
+     if (start && !f->isRunning())
+     {
++        /* A hit fired in Design while a cue is in edit on stage: over that
++           cue, as a preview. For real it would play underneath, unseen. */
++        ShowTreeController *st = m_doc->showTree();
++        if (hitId != 0xFFFFFFFF && st != nullptr && st->fireHitOverPreview(hitId))
++        {
++            emit fired(tr("%1 is on, over the cue in preview").arg(what));
++            return;
++        }
+         f->start(m_doc->masterTimer(), FunctionParent::controlMap());
+         emit fired(tr("Started %1").arg(what));
+     }
+@@ -2438,10 +2463,24 @@ bool ControlMap::isPlaceLive(const Place &place) const
+     if (m_doc->mode() == Doc::Operate)
+         return false;
+     // Design: also while it is what you are looking at (CONTROL_SCOPES §6.4).
++    // A hit of it picked is looking at it too: its own key was dark, and fired nothing.
++    for (const Target &t : m_selected)
++        if (t.type == HitTarget)
++        {
++            quint32 of = 0xFFFFFFFF;
++            QString song;
++            const ShowTree::HitScope hs = st->hitScope(t.id, &of, &song);
++            if (of == 0xFFFFFFFF || of != place.id)
++                continue;
++            if ((place.scope == CuePlace && hs == ShowTree::HitScope::Cue)
++                || (place.scope == ListPlace && hs == ShowTree::HitScope::List)
++                || (place.scope == SectionPlace && hs == ShowTree::HitScope::Section && song == place.song))
++                return true;
++        }
+     switch (place.scope)
+     {
+         case CuePlace:
+-            return m_selected.contains(cue(place.id));
++            return isCueSelected(place.id);
+         case ListPlace:
+             return place.id == runList() || m_selected.contains(cueList(place.id));
+         case SectionPlace:
+@@ -2460,6 +2499,20 @@ bool ControlMap::isPlaceLive(const Place &place) const
+     return false;
+ }
+ 
++bool ControlMap::isCueSelected(quint32 cueId) const
++{
++    if (m_selected.contains(cue(cueId)))
++        return true;
++    // A sub-cue of it: the cue's hits are on over its sub-cues too, as in a run.
++    const ShowTreeController *st = m_doc->showTree();
++    for (const Target &t : m_selected)
++        if (t.type == CueTarget && st != nullptr)
++            if (const ShowTree::CueList *l = st->listOfCue(t.id))
++                if (l->isSubCues() && l->subOf == cueId)
++                    return true;
++    return false;
++}
++
+ bool ControlMap::placeRuns(const Place &place) const
+ {
+     ShowTreeController *st = m_doc->showTree();
+@@ -4119,7 +4172,7 @@ bool ControlMap::isArmed(const Target &target) const
+                 case ShowTree::HitScope::List:
+                     return listArmed(place);
+                 case ShowTree::HitScope::Cue:
+-                    return m_selected.contains(cue(place)) || listArmed(listOf(place));
++                    return isCueSelected(place) || listArmed(listOf(place));
+                 case ShowTree::HitScope::Section:
+                 {
+                     if (!ShowTree::songPlaces())
+diff --git a/engine/src/controlmap.h b/engine/src/controlmap.h
+index 1227dbe7..0c1b3e1a 100644
+--- a/engine/src/controlmap.h
++++ b/engine/src/controlmap.h
+@@ -1251,6 +1251,8 @@ private:
+     /** Whether @a place is live by what plays (the hits' rule), not by what
+      *  is selected in Design. */
+     bool placeRuns(const Place &place) const;
++    /** Design: cue @a cueId, or a sub-cue of it, is selected in the Show Tree. */
++    bool isCueSelected(quint32 cueId) const;
+     /** A hit binding on control @a k whose place is live but which may not
+      *  fire (its own place is not live). Null: none. */
+     const Binding *refusedHitOn(quint64 k) const;
+@@ -1311,7 +1313,7 @@ private:
+      *  learnSawLatching() read. */
+     void observeLearn(quint64 k, uchar value);
+     /** Starts, stops or toggles (start: 1, stop: 0, toggle: -1) a function. */
+-    void actOnFunction(quint32 fid, int how, const QString &what);
++    void actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId = 0xFFFFFFFF);
+     void goList(const Binding &b, bool stop);
+     /** The cue list @a b GOes: for a cue, its step and sub-cue in it
+      *  (@a subCue -1: a main cue). Null: it has none (or a sub-cue the
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 6d419b7a..287e01cd 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -8287,6 +8287,8 @@ void ShowTreeController::syncRunHold()
+         }
+         for (quint32 fid : std::as_const(m_previewRunning))
+             hold.remove(fid);
++        for (quint32 fid : std::as_const(m_firedLooks))
++            hold.remove(fid);
+         hold.remove(m_soloFunction);
+     }
+ 
+@@ -8446,6 +8448,9 @@ void ShowTreeController::syncPreview()
+     if (stoppedAny)
+         m_sweepTimer->start();
+ 
++    // A hit fired over it goes with the cue it was fired over.
++    syncFiredHits();
++
+     // What runs for real underneath: off stage while this has it.
+     syncRunHold();
+ 
+@@ -8612,6 +8617,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
+ void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
+ {
+     noteListRuntime(fid);
++    firedHitStopped(fid);
+     // A list stopping changes what the header says; the hold stays until
+     // the next cue selected or Play (a Stop all never brings a preview
+     // back on stage by itself).
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index e7400b38..24cbf02e 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2152,6 +2152,21 @@ public:
+      *  tests) */
+     int listsResolved() const { return m_listsResolved; }
+ 
++    /** A key or a board fires hit @a hitId in Design while the preview has
++     *  the stage: the hit plays over the cue in edit, as a preview too --
++     *  the machinery stays where it is, hazards stay off. (Started for real
++     *  it would run underneath, where the edit hides it.) The hit in preview
++     *  itself plays again from its start. False: no preview is on stage, so
++     *  the caller fires it for real. Let go of by stopping its function
++     *  (lookFunction()), or by the preview moving to another cue. */
++    bool fireHitOverPreview(quint32 hitId);
++    /** The key that fired @a hitId is let go of (its caller stops the hit's
++     *  function): a hit still waiting to play again doesn't stay on. */
++    void releaseFiredHit(quint32 hitId);
++    /** The hits fired over the preview now, the newest last.
++     *  previewChanged() when one starts or ends. */
++    QList<quint32> firedHits() const { return m_firedHits; }
++
+ signals:
+     /** The preview started, stopped or moved to another cue. */
+     void previewChanged();
+@@ -2176,6 +2191,30 @@ private:
+      *  change, the list starting or stopping). */
+     void syncPreview();
+ 
++    /** fireHitOverPreview(): its own parent, so letting go of the hit never
++     *  stops what the preview plays. */
++    static FunctionParent firedHitParent();
++    /** Start @a hitId over the preview (its functions are not running). */
++    void startFiredHit(quint32 hitId);
++    /** Bring the fired hits in line with the preview: over another cue, or
++     *  over none, they are let go of. */
++    void syncFiredHits();
++    /** Function @a fid stopped: a fired hit's, or one of its looks. */
++    void firedHitStopped(quint32 fid);
++    /** Let go of the edit's hold on the fired looks nothing in edit plays
++     *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
++    void releaseFiredLooks(quint32 stopped);
++    QList<quint32> m_firedHits;
++    /** The scenes the fired hits put above the show (setEditOverride). */
++    QSet<quint32> m_firedLooks;
++    /** The cue the hits were fired over. */
++    quint32 m_firedOver = 0xFFFFFFFF;
++    /** The hit in preview, stopping to play again; and what waits for it. */
++    quint32 m_refireHit = 0xFFFFFFFF;
++    bool m_refireHeld = false;
++    void refireStep();
++    QTimer *m_refireTimer = nullptr;
++
+     quint32 m_previewCue = 0xFFFFFFFF;
+     /** The cue (never a hit) last up in Design: what a hit picked next
+      *  plays over (cueUnderHit()). Invalid once a run took the stage. */
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index ae8f577b..4059617e 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -20,8 +20,13 @@
+ #include "showtreecontroller.h"
+ #include "showcontrol.h"
+ #include "chaser.h"
++#include "collection.h"
++#include "mastertimer.h"
++#include "scene.h"
+ #include "doc.h"
+ 
++#include <QTimer>
++
+ using namespace ShowTree;
+ 
+ /* Scoped hits (Q154, Q157; 0.3.1). A hit's place is where it lives in the
+@@ -791,3 +796,168 @@ void ShowTreeController::followSongHits(const QList<Production> &old, QList<Prod
+         }
+     }
+ }
++
++/****************************************************************************
++ * A hit fired in Design, over the cue in edit
++ ****************************************************************************/
++
++FunctionParent ShowTreeController::firedHitParent()
++{
++    return FunctionParent::preview(0x4);
++}
++
++bool ShowTreeController::fireHitOverPreview(quint32 hitId)
++{
++    if (m_doc->isLocked() || m_previewHeld
++        || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
++        return false;
++    const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId)));
++    if (coll == nullptr || m_doc->masterTimer() == nullptr)
++        return false;
++    m_firedOver = m_previewCue;
++    if (m_refireHit == hitId)
++    {
++        m_refireHeld = true;        // pressed again while it stops: once is enough
++        return true;
++    }
++    /* The hit picked is in preview already: starting it once more would show
++       nothing. It is let go of first, and plays from its start as soon as it
++       has stopped (a tick or two). */
++    bool shown = false;
++    if (hitId == m_previewCue && !isReplaying())
++        for (quint32 fid : coll->functions())
++            if (m_previewRunning.contains(fid))
++                if (Function *f = m_doc->function(fid))
++                {
++                    f->stop(previewParent());
++                    shown = true;
++                }
++    if (!shown)
++    {
++        startFiredHit(hitId);
++        return true;
++    }
++    m_refireHit = hitId;
++    m_refireHeld = true;
++    if (m_refireTimer == nullptr)
++    {
++        m_refireTimer = new QTimer(this);
++        m_refireTimer->setInterval(10);
++        connect(m_refireTimer, &QTimer::timeout, this, &ShowTreeController::refireStep);
++    }
++    m_refireTimer->start();
++    return true;
++}
++
++void ShowTreeController::refireStep()
++{
++    const quint32 hit = m_refireHit;
++    if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(lookFunction(hit))))
++        for (quint32 fid : c->functions())
++            if (const Function *f = m_doc->function(fid))
++                if (f->isRunning() && f->stopped())
++                    return;             // not out yet
++    m_refireTimer->stop();
++    m_refireHit = invalidId();
++    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
++    if (own && m_refireHeld)
++        startFiredHit(hit);             // on while the key is held: its lamp, its row
++    syncPreview();                      // and the preview's own hold on it, back
++}
++
++void ShowTreeController::releaseFiredHit(quint32 hitId)
++{
++    if (m_refireHit == hitId)
++        m_refireHeld = false;
++}
++
++void ShowTreeController::startFiredHit(quint32 hitId)
++{
++    Collection *coll = qobject_cast<Collection *>(m_doc->function(lookFunction(hitId)));
++    if (coll == nullptr)
++        return;
++    // Above the show as the cue in edit is, or the edit would cover it.
++    for (quint32 fid : coll->functions())
++        if (Scene *s = qobject_cast<Scene *>(m_doc->function(fid)))
++        {
++            s->setEditOverride(true);
++            m_firedLooks.insert(fid);
++        }
++    m_firedHits.removeAll(hitId);
++    m_firedHits << hitId;
++    coll->start(m_doc->masterTimer(), firedHitParent());
++    syncRunHold();
++    emit previewChanged();
++}
++
++void ShowTreeController::syncFiredHits()
++{
++    if (m_firedHits.isEmpty())
++        return;
++    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == m_firedOver
++                     && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark);
++    const QList<quint32> fired = m_firedHits;
++    for (quint32 hitId : fired)
++    {
++        Function *f = m_doc->function(lookFunction(hitId));
++        if (own && f != nullptr)
++            continue;
++        m_firedHits.removeAll(hitId);
++        if (f != nullptr)
++            f->stop(firedHitParent());
++    }
++    if (m_firedHits.isEmpty())
++        releaseFiredLooks(invalidId());
++}
++
++void ShowTreeController::firedHitStopped(quint32 fid)
++{
++    if (m_firedHits.isEmpty() && m_firedLooks.isEmpty())
++        return;
++    bool ended = false;
++    const QList<quint32> fired = m_firedHits;
++    for (quint32 hitId : fired)
++        if (lookFunction(hitId) == fid)
++        {
++            // Fired again since: it is on.
++            const Function *f = m_doc->function(fid);
++            if (f != nullptr && f->sources().contains(firedHitParent()))
++                continue;
++            m_firedHits.removeAll(hitId);
++            ended = true;
++        }
++    releaseFiredLooks(fid);
++    if (ended)
++        emit previewChanged();
++}
++
++void ShowTreeController::releaseFiredLooks(quint32 stopped)
++{
++    QSet<quint32> still;        // what the preview and the hits left on play
++    for (quint32 fid : std::as_const(m_previewRunning))
++        still.insert(fid);
++    for (quint32 hitId : std::as_const(m_firedHits))
++        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId))))
++            for (quint32 fid : coll->functions())
++                still.insert(fid);
++    const QSet<quint32> looks = m_firedLooks;
++    for (quint32 fid : looks)
++    {
++        Scene *s = qobject_cast<Scene *>(m_doc->function(fid));
++        if (still.contains(fid))
++        {
++            // The preview's own from here on, or a hit's still on.
++            if (m_previewRunning.contains(fid) && m_firedHits.isEmpty())
++                m_firedLooks.remove(fid);
++            continue;
++        }
++        /* One of a hit just let go of keeps its place until it has stopped:
++           its fade out shows over the cue in edit. One the show plays too
++           goes back to it now. */
++        if (s != nullptr && s->isRunning() && fid != stopped && s->startedOnlyByPreview())
++            continue;
++        if (s != nullptr)
++            s->setEditOverride(false);
++        m_firedLooks.remove(fid);
++    }
++}
+diff --git a/ui/src/controllearndialog.cpp b/ui/src/controllearndialog.cpp
+index a43a80f8..29987575 100644
+--- a/ui/src/controllearndialog.cpp
++++ b/ui/src/controllearndialog.cpp
+@@ -37,6 +37,7 @@
+ #include "showfeatures.h"
+ #include "controlcollisionbox.h"
+ #include "controllearndialog.h"
++#include "boardtransport.h"
+ #include "padrun.h"
+ #include "inputoutputmap.h"
+ #include "keytriggers.h"
+@@ -438,9 +439,25 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
+     // A hit may hold RT and a board control at once (Q440): "mine" is the one on this control's kind.
+     const ControlMap::Binding *mine = cm->bindingIn(m_target, u == ControlMap::PadUniverse);
+     const bool isMine = mine != nullptr && mine->universe == u && mine->channel == c;
+-    QString who = others.isEmpty() && isMine ? tr("This one, now") : ControlOwners::ownersText(others);
+-    if (isMine && !others.isEmpty())
+-        who = tr("This one, and %1").arg(who);
++    /* The control chosen here says so at once, by the trigger's own name (an
++       owner pressed DROP, read "Free" and took it that nothing had happened):
++       it is not kept until OK. A control that is refused keeps its owner's. */
++    const bool chosen = hasControl() && u == m_universe && c == m_channel && !m_collision->isRefusing();
++    const QString name = cm->targetName(m_target);
++    QString me;
++    if (chosen && !isMine)
++        me = tr("%1 (not saved until you press %2)").arg(name, okWords());
++    else if (isMine)
++        me = tr("%1 (this one)").arg(name);
++    QString who = me.isEmpty()       ? ControlOwners::ownersText(others)
++                  : others.isEmpty() ? me
++                                     : tr("%1, and %2").arg(me, ControlOwners::ownersText(others));
++    // The board's own in another mode (SAVE, UNDO, CANCEL, ENTER): said, so "Free" is not a surprise later.
++    const BoardTransport *bt = u == ControlMap::KeyboardUniverse || u == ControlMap::PadUniverse ? nullptr
++                                                                                                 : cm->transport();
++    const QString elsewhere = bt == nullptr ? QString() : bt->otherModesText(u, c);
++    if (!elsewhere.isEmpty())
++        who = tr("%1 · %2").arg(who, elsewhere);
+     bool fixed = false;
+     for (const ControlOwners::Owner &o : others)
+         fixed |= !o.movable;
+@@ -957,10 +974,28 @@ void ControlLearnDialog::slotMoveHere()
+     accept();
+ }
+ 
++QString ControlLearnDialog::okWords() const
++{
++    if (!hasControl())
++        return tr("Assign");
++    // The control without its universe, which its row says.
++    const QString full = m_doc->controlMap()->controlName(m_universe, m_channel);
++    const int dot = int(full.indexOf(QStringLiteral(" · ")));
++    const QString name = dot < 0 ? full : full.mid(dot + 3);
++    if (name.size() > 24)
++        return tr("Assign");
++    return m_universe == ControlMap::KeyboardUniverse ? tr("Assign Key %1").arg(name) : tr("Assign %1").arg(name);
++}
++
+ void ControlLearnDialog::updateText()
+ {
+     ControlMap *cm = m_doc->controlMap();
+     m_ok->setEnabled(hasControl() && !m_collision->isRefusing() && partnerRefusal().isEmpty());
++    // What it does, by the control's name: "Assign Drop".
++    m_ok->setText(okWords().replace(QLatin1Char('&'), QStringLiteral("&&")));
++    if (hasControl())
++        if (QTreeWidgetItem *row = rowOf(m_universe, m_channel))
++            updateRow(row);
+     /* The pad's RT (Q439): a pull acts as RT always does -- it starts the
+        hit, the next lets it go -- so there is no mode to choose. */
+     const bool pad = m_universe == ControlMap::PadUniverse;
+diff --git a/ui/src/controllearndialog.h b/ui/src/controllearndialog.h
+index fb487afb..089e7eee 100644
+--- a/ui/src/controllearndialog.h
++++ b/ui/src/controllearndialog.h
+@@ -154,6 +154,8 @@ private slots:
+ 
+ private:
+     void updateText();
++    /** The OK button: "Assign Drop", "Assign" while nothing is chosen. */
++    QString okWords() const;
+     /** The list: every control with an owner and every patched profile's
+      *  controls, each with who has it. */
+     void buildList();
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 612a97ad..1d3a0abf 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -5677,6 +5677,7 @@ void ShowTreeView::slotPreviewChanged()
+         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
+                                     && !isWorkbenchDocked());
+     updatePageRig();
++    markLiveRows();         // a hit fired over the cue in edit: its row at once
+ }
+ 
+ void ShowTreeView::updateButtons()
+@@ -16512,6 +16513,12 @@ void ShowTreeView::noteTreeTouched()
+ }
+ 
+ void ShowTreeView::refreshLiveCues()
++{
++    applyPreviewWhere(false);
++    markLiveRows();
++}
++
++void ShowTreeView::markLiveRows()
+ {
+     QSet<quint32> live;
+     for (const Production &p : m_st->productions())
+@@ -16520,8 +16527,13 @@ void ShowTreeView::refreshLiveCues()
+             const quint32 c = m_st->runningCue(l.id);
+             if (c != invalidId())
+                 live.insert(c);
++            // A hit that is on now, fired in Design or Operate, wears it too.
++            if (l.looks)
++                for (const Cue &h : l.cues)
++                    if (const Function *f = m_doc->function(h.collection))
++                        if (f->isRunning())
++                            live.insert(h.id);
+         }
+-    applyPreviewWhere(false);
+     if (live == m_liveCues)
+         return;
+     const QSet<quint32> fresh = live - m_liveCues;
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 5da6648f..cb37afad 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -233,6 +233,8 @@ public:
+      *  the tree scrolls to it -- never selecting it -- unless the tree was
+      *  touched in the last kRevealQuietMs. */
+     void refreshLiveCues();
++    /** The live rows alone: the cues that run, and the hits that are on. */
++    void markLiveRows();
+     /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
+     void noteTreeTouched();
+     static constexpr int kRevealQuietMs = 10000;
+diff --git a/ui/test/controlmapui/controlmapui_test.cpp b/ui/test/controlmapui/controlmapui_test.cpp
+index 286326de..472e7b2b 100644
+--- a/ui/test/controlmapui/controlmapui_test.cpp
++++ b/ui/test/controlmapui/controlmapui_test.cpp
+@@ -5065,7 +5065,7 @@ void ControlMapUi_Test::ownerShownBeforePress()
+              qPrintable(scene60->text(1)));
+     QVERIFY2(vc61->text(1).contains("House lights") && vc61->text(1).contains("Virtual Console"),
+              qPrintable(vc61->text(1)));
+-    QVERIFY2(mine->text(1).startsWith("This one"), qPrintable(mine->text(1)));
++    QVERIFY2(mine->text(1).contains("(this one)"), qPrintable(mine->text(1)));
+     QVERIFY(mine->font(0).bold());
+     // In universe and channel order.
+     QVERIFY(list->indexOfTopLevelItem(scene60) < list->indexOfTopLevelItem(vc61));
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 4707f572..d2e05bdb 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -12687,6 +12687,20 @@ void ShowTreeView_Test::theLiveCueHasABar()
+     ch->stop(FunctionParent::master());
+     settleDmx(m_doc);
+     QTRY_VERIFY_WITH_TIMEOUT(view.liveCues().isEmpty(), 2000);
++    // A hit fired over the cue in edit (dink, 2026-12-23: "I see no indication it did"): its row too, at once.
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
++    QVERIFY(st->setTargetLook(hit, tgt, st->lookForPalette(dimmer(200, "Hit"))));
++    st->pickCue(c1);
++    settleDmx(m_doc);
++    view.refreshLiveCues();
++    QVERIFY(!view.isLiveCue(hit));
++    QVERIFY(st->fireHitOverPreview(hit));
++    settleDmx(m_doc);
++    view.refreshLiveCues();
++    QVERIFY(view.isLiveCue(hit));
++    m_doc->function(st->lookFunction(hit))->stop(FunctionParent::controlMap());
++    settleDmx(m_doc);
++    QTRY_VERIFY_WITH_TIMEOUT(!view.isLiveCue(hit), 2000);
+ }
+ 
+ /* B: a click on a Looks chip opens a value popover with what a designer
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index 11ecce8e..96a97a88 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -17,6 +17,7 @@
+   limitations under the License.
+ */
+ 
++#include <QDialogButtonBox>
+ #include <QApplication>
+ #include <QScrollArea>
+ #include <QScrollBar>
+@@ -63,7 +64,11 @@
+ #include "show.h"
+ #include "boardtransport.h"
+ #include "deskrecord.h"
++#include "collection.h"
+ #include "controlmap.h"
++#include "mastertimer.h"
++#include "qlcpalette.h"
++#include "controllearndialog.h"
+ #include "outputrulekeeper.h"
+ #include "spotterstatus.h"
+ #include "virtualconsole.h"
+@@ -5570,4 +5575,168 @@ void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
+     delete dlg;
+ }
+ 
++namespace
++{
++    /** Ticks of the show, the UI taking its events between them. */
++    void runTicks(Doc *doc, int n = 4)
++    {
++        for (int i = 0; i < n; ++i)
++        {
++            settle();
++            doc->masterTimer()->timerTick();
++        }
++        settle();
++    }
++}
++
++void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
++{
++    /* Dink, 2026-12-23: a hit assigned to the X-Touch's DROP; the window said
++       "Free" until OK, and the key then showed nothing on stage: the hit
++       played under the cue in preview, which covered it. */
++    m_stub->m_hasFeedback = true;
++    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
++    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
++                       profile("Behringer-X-Touch.qxi"));
++    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
++    settle();
++    const JobShow show = jobShow(m_doc);
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 cue = show.cues.at(0);
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QString());
++    ShowTree::Target front;
++    front.groups << show.front->id();
++    auto lookAt = [&](quint32 in, int level) {
++        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
++        p->setValue(level);
++        m_doc->addPalette(p);
++        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
++    };
++    lookAt(hit, 255);
++    lookAt(cue, 64);
++    ControlMap *cm = m_doc->controlMap();
++    const ControlMap::Target target = ControlMap::hit(hit);
++    // An unnamed hit has something to be called by.
++    const QString name = cm->targetName(target);
++    QVERIFY2(name.contains(QLatin1Char('1')), qPrintable(name));
++    {
++        ControlLearnDialog d(m_doc, target);
++        d.show();
++        QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
++        QVERIFY(!ok->isEnabled());
++        QCOMPARE(d.rowOf(3, 215)->text(1), QStringLiteral("Free"));
++        // The board's own in its edit modes: said on a key that is free now.
++        QVERIFY2(d.rowOf(3, 209)->text(1).startsWith("Free · the board's "), qPrintable(d.rowOf(3, 209)->text(1)));
++        QVERIFY(d.rowOf(3, 209)->text(1).contains("Show Tree and Build"));
++        QVERIFY(xint.press(QStringLiteral("Drop")));
++        settle();
++        QVERIFY(xint.release(QStringLiteral("Drop")));
++        settle();
++        QCOMPARE(d.channel(), quint32(215));
++        QVERIFY(cm->binding(target) == nullptr);        // nothing is kept before OK
++        // The row and the button say so the moment it is pressed.
++        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (not saved until you press Assign Drop)"));
++        QCOMPARE(ok->text(), QStringLiteral("Assign Drop"));
++        QVERIFY(ok->isEnabled());
++        d.setMode(ControlMap::Momentary);
++        d.accept();
++    }
++    QVERIFY(cm->binding(target) != nullptr);
++    QCOMPARE(cm->binding(target)->channel, quint32(215));
++    {
++        ControlLearnDialog d(m_doc, target);
++        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (this one)"));
++    }
++    settle();
++    st->pickCue(cue);
++    cm->setSelectedTargets({ ControlMap::cue(cue) });
++    runTicks(m_doc);
++    QCOMPARE(outAt(m_doc, 0), 64);
++    const Function *f = m_doc->function(st->lookFunction(hit));
++    QVERIFY(f != nullptr);
++    BoardTransport *bt = cm->transport();
++    for (BoardTransport::Mode m : { BoardTransport::Cues, BoardTransport::ShowTree, BoardTransport::Build })
++    {
++        QVERIFY(bt->mode(3) == m || bt->setMode(3, m));
++        settle();
++        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
++        QVERIFY(xint.press(QStringLiteral("Drop")));
++        runTicks(m_doc);
++        QVERIFY(f->isRunning());
++        QVERIFY(f->startedOnlyByPreview());     // no machinery, no hazard
++        QCOMPARE(outAt(m_doc, 0), 255);
++        QCOMPARE(st->firedHits(), QList<quint32>() << hit);
++        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampRunning));
++        QVERIFY(xint.release(QStringLiteral("Drop")));
++        runTicks(m_doc);
++        QVERIFY(!f->isRunning());
++        QVERIFY(st->firedHits().isEmpty());
++        QCOMPARE(outAt(m_doc, 0), 64);
++        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
++    }
++    // A tap whose press and release arrive before the show's next tick.
++    QVERIFY(xint.press(QStringLiteral("Drop")));
++    QVERIFY(xint.release(QStringLiteral("Drop")));
++    runTicks(m_doc);
++    QVERIFY(!f->isRunning());
++    QCOMPARE(outAt(m_doc, 0), 64);
++    // The hit itself picked: a press plays it from its start, and it stays in preview.
++    st->pickCue(hit);
++    cm->setSelectedTargets({ target });
++    runTicks(m_doc);
++    QCOMPARE(outAt(m_doc, 0), 255);
++    const quint32 look = qobject_cast<const Collection *>(f)->functions().first();
++    QSignalSpy again(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
++    auto starts = [&]() {
++        int n = 0;
++        for (const QList<QVariant> &a : again)
++            n += a.first().toUInt() == look ? 1 : 0;
++        return n;
++    };
++    QVERIFY(xint.press(QStringLiteral("Drop")));
++    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 1 && f->isRunning()));
++    runTicks(m_doc);
++    QCOMPARE(outAt(m_doc, 0), 255);
++    QVERIFY(xint.release(QStringLiteral("Drop")));
++    runTicks(m_doc);
++    QVERIFY(!f->isRunning());
++    QCOMPARE(outAt(m_doc, 0), 255);
++    // A tap on it never leaves it held on.
++    QVERIFY(xint.press(QStringLiteral("Drop")));
++    QVERIFY(xint.release(QStringLiteral("Drop")));
++    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 2));
++    runTicks(m_doc);
++    QVERIFY(!f->isRunning());
++    // Left on (a Toggle), it goes with the cue it was fired over.
++    cm->setMode(target, ControlMap::Toggle);
++    st->pickCue(cue);
++    cm->setSelectedTargets({ ControlMap::cue(cue) });
++    runTicks(m_doc);
++    QVERIFY(xint.press(QStringLiteral("Drop")));
++    QVERIFY(xint.release(QStringLiteral("Drop")));
++    runTicks(m_doc);
++    QVERIFY(f->isRunning());
++    st->pickCue(show.cues.at(1));
++    runTicks(m_doc);
++    QVERIFY(!f->isRunning());
++    QVERIFY(st->firedHits().isEmpty());
++    const Scene *s = qobject_cast<const Scene *>(m_doc->function(look));
++    QVERIFY(s != nullptr && !s->editOverride());
++    // With the cue run by GO the hit fires for real, as before.
++    st->pickCue(cue);
++    ShowControl::Request r;
++    r.command = ShowControl::Go;
++    r.chaser = st->cueList(show.list)->chaser;
++    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteKey));
++    runTicks(m_doc, 8);
++    QCOMPARE(st->previewState(), ShowTreeController::PreviewState::Held);
++    cm->setSelectedTargets({ ControlMap::cue(cue) });
++    QVERIFY(xint.press(QStringLiteral("Drop")));
++    QVERIFY(xint.release(QStringLiteral("Drop")));
++    runTicks(m_doc, 6);
++    QVERIFY(f->isRunning());
++    QVERIFY(!f->startedOnlyByPreview());
++    QCOMPARE(outAt(m_doc, 0), 255);
++}
++
+ QTEST_MAIN(SurfaceMap_Test)
+diff --git a/ui/test/surfacemap/surfacemap_test.h b/ui/test/surfacemap/surfacemap_test.h
+index 79138245..c996417e 100644
+--- a/ui/test/surfacemap/surfacemap_test.h
++++ b/ui/test/surfacemap/surfacemap_test.h
+@@ -61,6 +61,7 @@ private slots:
+     /** The X-Touch's INT and EXT both patched with its profile (his show on
+      *  dink): one board in Boards and one chip, EXT's patch left as it is. */
+     void theXTouchsExtPortIsNotASecondBoard();
++    void aHitAssignedToTheXTouchsDropFiresInDesign();
+     void theUnpluggedChipKeepsTheFootersHeight();
+     /** The FaderPort 2 is drawn: its fader, knob and transport keys, its
+      *  jobs GO / Back / STOP / GM, and what is pressed lights. */
+-- 
+2.43.0
+
