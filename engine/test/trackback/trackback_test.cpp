@@ -1789,7 +1789,14 @@ void TrackBack_Test::noPreviewControlClosesTheCurtain()
     QCOMPARE(at("Main drape curtain"), real);
     // A GO is the show: drawn where it really is, the Test still on or not.
     // (It travels there: a motor let go of never jumps.)
-    act(c, { Jump, 3 });
+    {
+        ShowControl::Request load;
+        load.command = ShowControl::Load;
+        load.chaser = c->id();
+        load.cue = c->stepCue(3);
+        QVERIFY(m_doc->showControl()->execute(load));
+    }
+    act(c, { Go, 0 });
     land(c);
     for (int i = 0; i < 100 && at("Main drape curtain") != 255; ++i)
         settle(10);
