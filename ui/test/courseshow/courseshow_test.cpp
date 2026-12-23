@@ -5837,7 +5837,7 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     if (kLevelTwoLessons < 4)
         QSKIP("not written yet");
     // Lesson 2.4's extension, "GO comes early": Step Wave (a Breathe, Once,
-    // 6 s, centre out) in two cues, the second GO four seconds in. The first
+    // 6 s, stage left to right) in two cues, the second GO four seconds in. The first
     // wave runs out while the second starts; on Start over it is cut off.
     QVERIFY(open(levelTwoFinish(4)));
     Doc *doc = m_app->doc();
@@ -5885,9 +5885,11 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     QVERIFY(amount != nullptr);
     amount->setValue(1.0);
     settle(200);            // the panel is made again with the spread on
-    QComboBox *direction = qobject_cast<QComboBox *>(shown("spreadDirection"));
-    QVERIFY(direction != nullptr && direction->isEnabled());
-    direction->setCurrentIndex(direction->findText(QStringLiteral("Centre out")));
+    QComboBox *axis = qobject_cast<QComboBox *>(shown("spreadAxis"));
+    QVERIFY(axis != nullptr && axis->isEnabled());
+    const int across = axis->findText(QStringLiteral("Stage left to right"));
+    QVERIFY(across >= 0);
+    axis->setCurrentIndex(across);
     tab(1);
     QComboBox *runs = qobject_cast<QComboBox *>(shown("effectRuns"));
     QVERIFY(runs != nullptr);
@@ -5916,8 +5918,26 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
         QVERIFY2(said.startsWith(QStringLiteral("%1 → layer Steps in %2").arg(QLatin1String(look), one)), qPrintable(said));
     }
     const int cues = listNamed(doc, "01-Everybody Scream")->cues.count();
+    // It asks (a tracking list): Duplicate, so the copy starts the wave too.
+    bool asked = false;
+    QTimer answer;
+    connect(&answer, &QTimer::timeout, this, [&asked]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box == nullptr || box->objectName() != QLatin1String("stDuplicateAsk"))
+            return;
+        for (QAbstractButton *b : box->buttons())
+            if (b->text() == QLatin1String("Duplicate"))
+            {
+                asked = true;
+                b->click();
+                return;
+            }
+    });
+    answer.start(50);
     QVERIFY(treeMenu(view, treeCue(view, one), { QStringLiteral("Duplicate") }));
     settle(200);
+    answer.stop();
+    QVERIFY(asked);
     QCOMPARE(int(listNamed(doc, "01-Everybody Scream")->cues.count()), cues + 1);
 
     // Played: how far any step's light falls in the 0.4 s after an early GO,
@@ -5960,7 +5980,7 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
         }
         qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest fall in 0.4 s" << *fall
                           << "| now" << run->nowText();
-        const bool second = !run->nowText().contains(one);
+        const bool second = run->nowText().contains(QStringLiteral("Wave 1")) && !run->nowText().contains(one);
         press(run, "crStop");
         QTest::qWait(500);
         return top > 150 && second;
