@@ -205,6 +205,8 @@ void EffectInstance::reloadParamsFromPalette(bool restart)
 void EffectInstance::startFadeOut(uint ms)
 {
     m_splitRelease = false;
+    m_letGoOn.clear();
+    m_letGoMs = 0;
     m_waitEndMs = -1;
     m_upKeys.clear();
     if (m_depthFade)
@@ -234,8 +236,34 @@ void EffectInstance::startFadeOut(uint downMs, uint upMs, const QSet<quint64> &u
     m_depthUpMs = qMax(1u, upMs);
 }
 
+void EffectInstance::letGoOn(const QHash<quint64, PaletteFade> &fades)
+{
+    if (!m_depthFade || !m_fadingOut || fades.isEmpty())
+        return;
+    if (!m_splitRelease)
+        m_depthUpMs = m_depthMs;            // the rest, all on the one ramp
+    m_splitRelease = true;
+    m_letGoOn = fades;
+    m_letGoMs = 0;
+    for (const PaletteFade &f : fades)
+        m_letGoMs = qMax(m_letGoMs, uint(qMax(0, f.fadeInMs)) + f.delayMs);
+}
+
 float EffectInstance::depthFor(quint32 fixtureId, quint32 channel) const
 {
+    if (m_splitRelease && !m_letGoOn.isEmpty())
+    {
+        const auto own = m_letGoOn.constFind(upKey(fixtureId, channel));
+        if (own != m_letGoOn.constEnd())
+        {
+            const qint64 el = depthClockMs() - m_depthStartMs - qint64(own->delayMs);
+            if (el < 0)
+                return m_depthFrom;
+            if (own->fadeInMs <= 0 || el >= own->fadeInMs)
+                return 0.0f;
+            return m_depthFrom * (1.0f - float(FadeShape::at(own->shape, qreal(el) / qreal(own->fadeInMs))));
+        }
+    }
     if (m_splitRelease && m_upKeys.contains(upKey(fixtureId, channel)))
         return upDepth();
     return depth();
@@ -247,7 +275,7 @@ bool EffectInstance::fadeOutDone() const
         return false;
     if (m_depthFade)
         return depthClockMs() - m_depthStartMs
-               >= qint64(m_splitRelease ? qMax(m_depthMs, m_depthUpMs) : m_depthMs);
+               >= qint64(m_splitRelease ? qMax(qMax(m_depthMs, m_depthUpMs), m_letGoMs) : m_depthMs);
     return (nowMs() - m_fadeOutStartMs) >= qint64(m_fadeOutMs);
 }
 

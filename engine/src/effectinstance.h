@@ -36,6 +36,7 @@
 #include <QVector>
 
 #include "effectscript.h"
+#include "palettefade.h"
 #include "freerotation.h"
 #include "colourmix.h"
 #include "headlayout.h"
@@ -193,6 +194,10 @@ public:
      *  the rest over @p downMs, each from where it is. Depth fades only. */
     void startFadeOut(uint downMs, uint upMs, const QSet<quint64> &upKeys);
     void cancelFadeOut()       { m_letGoAsTail = false; m_fadingOut = false; m_splitRelease = false; }
+    /** After startFadeOut(): these channels (upKey()) let go each on a time,
+     *  wait and curve of its own -- the pan and tilt of a head the next cue
+     *  points, on that position's fade in. */
+    void letGoOn(const QHash<quint64, PaletteFade> &fades);
     /** The key of a fixture's channel in startFadeOut()'s @p upKeys. */
     static quint64 upKey(quint32 fixtureId, quint32 channel)
         { return (quint64(fixtureId) << 32) | channel; }
@@ -226,7 +231,8 @@ public:
     bool hasDepthFade() const { return m_depthFade; }
     /** Its depth is still on its way in or out. */
     bool depthMoving() const
-        { return m_depthFade && (depth() != m_depthTo || (m_splitRelease && upDepth() != m_depthTo)); }
+        { return m_depthFade && (depth() != m_depthTo || (m_splitRelease && upDepth() != m_depthTo)
+                                 || (m_splitRelease && depthClockMs() - m_depthStartMs < qint64(m_letGoMs))); }
     /** The depth fade's clock, ms (tests: pinned with setDepthClock()). */
     qint64 depthClockMs() const { return m_depthTestMs >= 0 ? m_depthTestMs : m_depthClock.elapsed(); }
     /** Pin the depth fade's clock at @p ms (tests); -1: its own again. */
@@ -795,6 +801,8 @@ private:
     bool             m_splitRelease = false;
     uint             m_depthUpMs = 0;
     QSet<quint64>    m_upKeys;
+    QHash<quint64, PaletteFade> m_letGoOn;  //!< letGoOn(), in a split release
+    uint             m_letGoMs = 0;         //!< ...till the last of them is over
     float rampDepth(uint ms) const;
     float upDepth() const;
 
