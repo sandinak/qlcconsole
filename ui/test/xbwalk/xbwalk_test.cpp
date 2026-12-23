@@ -2318,7 +2318,9 @@ QString XBWalk_Test::layerLooks(quint32 cueId, quint32 layerId) const
 void XBWalk_Test::sparekeysOnTheBenchShow()
 {
     beginStep(QStringLiteral("bs"));
-    const QString copy = QDir(g_realHome).filePath(QStringLiteral("qlc-walk-shows/CoupDeGras-0.4-walkcopy.qlcc"));
+    // QLC_WALK_SHOW: another copy in ~/qlc-walk-shows (the less-edited one: only its targets on TEST-NET).
+    const QString copy = QDir(g_realHome).filePath(QStringLiteral("qlc-walk-shows/")
+        + qEnvironmentVariable("QLC_WALK_SHOW", QStringLiteral("CoupDeGras-0.4-walkcopy.qlcc")));
     if (!QFileInfo::exists(copy))
     {
         // QLC_WALK_NEEDS_SHOW=1 (the bench walk's run): not there is a failure.
@@ -2426,6 +2428,10 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     int p0 = lightValue(l2, QLCChannel::Pan);
     paletteDump(QStringLiteral("SK1 (before any V-Pot)"));
     diag(QStringLiteral("SK2 before"), {l2});
+    if (const Fixture *df = m_app->doc()->fixture(l2))
+        diag2(QStringLiteral("SK2 before any V-Pot"), l2, int(df->address()));
+    faderDump(QStringLiteral("SK1 AT-W-ALL keys"), 2, 0, 0xFFFFFFFF);
+    faderDump(QStringLiteral("SK1 U3 320-340"), 2, 2 * 512 + 320, 2 * 512 + 340);
     vpot(1, 3);
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
     paletteDump(QStringLiteral("SK2 after 3 pan clicks"));
