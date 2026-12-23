@@ -2559,6 +2559,8 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
                 pick.stop();
             }
         });
+        const bool answering = m_dialogs->isActive();
+        m_dialogs->stop();      // the open dialog is this step's, not a box to close
         pick.start();
         m_app->slotFileOpen();
         pick.stop();
