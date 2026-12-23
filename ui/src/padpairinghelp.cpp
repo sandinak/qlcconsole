@@ -29,6 +29,7 @@
 #include "doc.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
+#include "statecolours.h"
 
 namespace
 {
@@ -304,6 +305,7 @@ PadPairingHelp::PadPairingHelp(Doc *doc, quint32 universe, const QString &device
     }
 
     connect(m_use, &QPushButton::clicked, this, &PadPairingHelp::useIt);
+    connect(StateColours::instance(), &StateColours::changed, this, &PadPairingHelp::updateStatus);
     if (InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr)
     {
         connect(iom, &InputOutputMap::inputDeviceConnected, this, &PadPairingHelp::updateStatus);
@@ -346,8 +348,8 @@ void PadPairingHelp::updateStatus()
     }
     m_status->setText(text);
     m_status->setProperty("connected", here);
-    m_status->setStyleSheet(here ? QStringLiteral("QLabel { background:#2e7d32; color:#ffffff; padding:6px; }")
-                                 : QStringLiteral("QLabel { background:#f5a623; color:#000000; padding:6px; }"));
+    m_status->setStyleSheet(QStringLiteral("QLabel { %1 padding: 6px; }")
+        .arg(StateColours::chipStyle(here ? StateColours::Live : StateColours::Warn)));
     m_use->setVisible(!m_offerDevice.isEmpty());
     m_use->setToolTip(tr("Use it for universe %1, and remember it with the show").arg(m_universe + 1));
 }
