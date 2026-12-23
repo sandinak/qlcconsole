@@ -26,7 +26,7 @@ it, highest first.
 
 | | What | Takes the light, or shares it? | Let go of it with |
 |---|---|---|---|
-| 1 | **Simple Desk** | Takes it | Reset the channel, or click the footer's count of held channels |
+| 1 | **Simple Desk** | Takes it | Click **Simple Desk holds N** in the footer |
 | 2 | **Park** | Takes it | **Unpark** |
 | 3 | **Quick Focus**, **Refine** and focus calls | Takes it | Leave it |
 | 4 | **Flash** and **Locate** (which light is which?) | Takes it | It ends by itself |
@@ -94,14 +94,15 @@ What a thing is decides who may reach it at all.
 | | Design | Rehearsal | Operate |
 |---|---|---|---|
 | **A light**, or a laser of **class 1 or 2** | Everything, a cue you click too | Everything, a cue you click too | Everything but a cue you click: that waits for GO |
-| **Curtain, drape, turntable**, a **kabuki drop**, a **relay** | GO, a hit or a button you press, a slider, the Simple Desk, Highlight. Never a cue you click | The same | The same |
+| **Curtain, drape, turntable**, a **kabuki drop**, a **relay** | GO, a hit or a button you press, a slider, the Simple Desk. Never a cue you click, or Highlight | The same | The same |
 | Anything set to **Show only** | Nothing | GO, a hit or a button you press, a slider, the Simple Desk | The same as Rehearsal |
 | **Laser, class 3R and up** (3a on an older US label), or class **Unknown**; **fog** and **haze** | A cue's GO, once the spotter has **armed** it | The same | The same |
 | **Flame, sparks, confetti and CO₂ cannons** | A cue's GO, while the spotter **holds** | The same | The same |
 
 For the last two rows nothing else gets through in any mode: not the Simple
 Desk, a slider, an override hit, an effect, Highlight or the programmer. The
-Simple Desk shows a padlock on those channels and says why. A
+Simple Desk shows a padlock on those channels, says why, and has an **Off**
+button. A
 [cue's GO](fixture-manager.md#hazards-and-arming) is the only way.
 
 - **Off always wins.** The spotter's **Hazard kill**, STOP ALL, a Park and

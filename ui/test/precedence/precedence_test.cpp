@@ -709,6 +709,9 @@ void Precedence_Test::kindsOfThing()
             for (int i = 0; i < fx.size(); ++i)
             {
                 const QString name = kinds.at(i).name;
+                // Highlight leaves machinery alone: that rule has its own test.
+                if (a.name == "Highlight" && machines.contains(name))
+                    continue;
                 bool reaches = true;
                 if (hazards.contains(name))
                     reaches = false;                        // not armed: nothing does

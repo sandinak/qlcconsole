@@ -1365,8 +1365,19 @@ void Doc::slotClearLastLookOnStart(quint32 fid)
     // Per-channel (per-fixture) yield: a newly started cue drops only the held
     // channels on the fixtures it drives; the rest of the last look keeps
     // holding. A full new state covering every held fixture clears it entirely.
-    if (m_lastLook != NULL && m_lastLook->isActive())
-        m_lastLook->releaseFixtures(functionFixtures(fid));
+    if (m_lastLook == NULL || !m_lastLook->isActive())
+        return;
+    QList<quint32> drives = functionFixtures(fid);
+    /* A scene of looks (a Show Tree layer) drives its groups' fixtures, which
+       functionFixtures() doesn't list. Only the scene that started: a cue
+       list drives the cue it plays, not all of them, and each of the cue's
+       scenes says so itself. */
+    if (const Scene *scene = qobject_cast<const Scene *>(function(fid)))
+    {
+        foreach (quint32 paletteId, scene->palettes())
+            drives << scene->writtenFixtures(paletteId);
+    }
+    m_lastLook->releaseFixtures(drives);
 }
 
 Doc::Mode Doc::mode() const
