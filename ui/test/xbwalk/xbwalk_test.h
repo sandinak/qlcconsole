@@ -123,6 +123,9 @@ private:
     int lightValue(quint32 fid, int type) const;
     int lightChannel(quint32 fid, const std::function<bool(const QLCChannel *)> &is) const;
     QString layerLooks(quint32 cueId, quint32 layerId) const;
+    /** For the X-Touch thread: a light's channels, the session's pending
+     *  writes and the universe's pre/post-GM values, into the summary */
+    void diag(const QString &tag, const QList<quint32> &fids);
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;

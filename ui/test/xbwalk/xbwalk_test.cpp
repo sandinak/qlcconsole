@@ -24,6 +24,7 @@
    board would read it. */
 
 #include <QAbstractButton>
+#include <algorithm>
 #include <pwd.h>
 #include <unistd.h>
 #include <QApplication>
@@ -90,6 +91,7 @@
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "boardcueedit.h"
+#include "refinesession.h"
 #include "programmercontroller.h"
 #include "fixture.h"
 #include "doc.h"
@@ -1723,6 +1725,7 @@ void XBWalk_Test::sparekeysOnTheMovers()
     beginStep(QStringLiteral("sk02"));
     const int pan[4] = { spotValue(0, "Pan"), spotValue(1, "Pan"), spotValue(2, "Pan"), spotValue(3, "Pan") };
     vpot(1, 3);
+    diag(QStringLiteral("sk02 movers after 3 pan clicks"), {bt->stripFixture(m_u, 1)});
     readBoard();
     const QString lowerNow = stripLower(1);
     const int colourNow = stripColour(1);
@@ -2059,6 +2062,52 @@ int XBWalk_Test::lightChannel(quint32 fid, const std::function<bool(const QLCCha
     return -2;
 }
 
+void XBWalk_Test::diag(const QString &tag, const QList<quint32> &fids)
+{
+    Doc *doc = m_app->doc();
+    BoardCueEdit *bce = doc->programmer() != nullptr ? doc->programmer()->boardCueEdit() : nullptr;
+    RefineSession *rs = bce != nullptr ? bce->session() : nullptr;
+    const QHash<QPair<int, int>, uchar> w = rs != nullptr ? rs->pendingWrites() : QHash<QPair<int, int>, uchar>();
+    m_summary << QStringLiteral("%1 DIAG mode %2; session %3, cue %4, blind %5; %6 pending writes")
+        .arg(tag, doc->mode() == Doc::Design ? QStringLiteral("Design") : QStringLiteral("Operate"))
+        .arg(rs != nullptr && rs->isActive() ? QStringLiteral("active") : QStringLiteral("inactive"))
+        .arg(rs != nullptr ? rs->cueId() : 0).arg(rs != nullptr && rs->isBlind() ? QStringLiteral("yes") : QStringLiteral("no"))
+        .arg(w.size());
+    InputOutputMap *iom = doc->inputOutputMap();
+    for (quint32 fid : fids)
+    {
+        const Fixture *f = doc->fixture(fid);
+        if (f == nullptr)
+            continue;
+        QList<Universe *> ua = iom->claimUniverses();
+        Universe *u = int(f->universe()) < ua.size() ? ua.at(int(f->universe())) : nullptr;
+        const QByteArray pre = u != nullptr ? u->preGMValues() : QByteArray();
+        const QByteArray post = (u != nullptr && u->postGMValues() != nullptr) ? *u->postGMValues() : QByteArray();
+        const int patches = u != nullptr ? u->outputPatchesCount() : -1;
+        const bool pass = u != nullptr && u->passthrough();
+        iom->releaseUniverses(false);
+        m_summary << QStringLiteral("%1 DIAG %2 (id %3): universe %4 (%5 output patches%6), address %7 (0-based), mode %8")
+            .arg(tag, f->name()).arg(fid).arg(f->universe() + 1).arg(patches)
+            .arg(pass ? QStringLiteral(", passthrough") : QString()).arg(f->address())
+            .arg(f->fixtureMode() != nullptr ? f->fixtureMode()->name() : QStringLiteral("-"));
+        for (quint32 c = 0; c < f->channels(); ++c)
+        {
+            const QLCChannel *ch = f->channel(c);
+            const int a = int(f->address() + c);
+            const QPair<int, int> k(int(f->universe()), a);
+            m_summary << QStringLiteral("%1 DIAG   ch %2 %3: pending %4, preGM %5, postGM %6")
+                .arg(tag).arg(c).arg(ch != nullptr ? ch->name() : QStringLiteral("?"))
+                .arg(w.contains(k) ? QString::number(w.value(k)) : QStringLiteral("-"))
+                .arg(a < pre.size() ? int(uchar(pre.at(a))) : -1).arg(a < post.size() ? int(uchar(post.at(a))) : -1);
+        }
+    }
+    QStringList other;
+    for (auto it = w.constBegin(); it != w.constEnd(); ++it)
+        other << QStringLiteral("u%1/%2=%3").arg(it.key().first + 1).arg(it.key().second).arg(it.value());
+    std::sort(other.begin(), other.end());
+    m_summary << QStringLiteral("%1 DIAG all pending: %2").arg(tag, other.join(QLatin1Char(' ')));
+}
+
 QString XBWalk_Test::layerLooks(quint32 cueId, quint32 layerId) const
 {
     const Cue *c = m_app->doc()->showTree()->cue(cueId);
@@ -2186,7 +2235,9 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     beginStep(QStringLiteral("SK2"));
     QList<int> was = othersNow(QLCChannel::Pan);
     int p0 = lightValue(l2, QLCChannel::Pan);
+    diag(QStringLiteral("SK2 before"), {l2});
     vpot(1, 3);
+    diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
     readBoard();
     const QString low2 = stripLower(1);
     const int col2 = stripColour(1);
@@ -2230,6 +2281,7 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     was = othersNow(QLCChannel::Red);
     p0 = lightValue(l2, QLCChannel::Red);
     vpot(1, 3);
+    diag(QStringLiteral("SK4 after 3 red clicks"), {l2});
     shot(QStringLiteral("vpot2-red"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
     check(QStringLiteral("only that light gets redder"), lightValue(l2, QLCChannel::Red) > p0 && othersSame(QLCChannel::Red, was),
           QStringLiteral("red %1 -> %2").arg(p0).arg(lightValue(l2, QLCChannel::Red)));
@@ -2322,6 +2374,7 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         return c->group() == QLCChannel::Gobo && c->controlByte() == QLCChannel::MSB; }); };
     int a0 = zoomOf(z1), b0 = zoomOf(z2);
     vpot(1, 3);
+    diag(QStringLiteral("SK7 after 3 zoom clicks"), {z1, z2});
     shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks"));
     check(QStringLiteral("only AT2-3z zooms"), zoomOf(z2) != b0 && zoomOf(z1) == a0,
           QStringLiteral("AT2-3z zoom %1 -> %2; AT1-3z %3 -> %4").arg(b0).arg(zoomOf(z2)).arg(a0).arg(zoomOf(z1)));
