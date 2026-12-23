@@ -1786,7 +1786,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
 | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
-| a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen), *LetGo* (released in this cue) |
+| a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen). A layer released in a cue still plays in that cue, so its strip is lit and its fader rides it there |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
 | a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |

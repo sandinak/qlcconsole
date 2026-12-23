@@ -94,7 +94,7 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
     // Show Tree and Build: the strip's layer, as the cue resolves it.
     const quint32 layer = stripLayer(universe, strip);
     if (layer == kNone)
-        // Build: a scene's, a member's, an effect's row has no fader job ("--").
+        // Build: a scene's, a member's, an effect's row has no fader job ("NoFdr").
         return m == Build && buildLayerOn(universe, strip, nullptr) ? StripState::Nothing : StripState::Spare;
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     if (rides != nullptr && rides->isPending(layer))
@@ -107,7 +107,11 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
     {
         if (rl.layerId != layer)
             continue;
-        if (rl.release || rl.target.isOpaque())
+        /* A layer released here still plays here (D7: it is dropped from
+           what passes on, after this cue): its fader rides it as any
+           other's. Owner 12-23, Build ▸ 0.0.1 Setup: strips 2-8, the
+           cue's released layers, were dark, the rest lit. */
+        if (rl.target.isOpaque())
             return StripState::Nothing;
         // Nothing a fader can ride: no fixture with a dimmer or colour emitters (a virtual dimmer).
         bool rideable = false;
@@ -145,7 +149,7 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Assigning: return tr("push");
         case StripState::Muted: return tr("MUTE");
         case StripState::Free: break;
-        case StripState::Nothing: return QStringLiteral("--");
+        case StripState::Nothing: return tr("NoDim");
         case StripState::Tracked:
         {
             // "T 0.0.3": the cue the value comes from (7 characters on a Mackie strip).
@@ -159,6 +163,13 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
     return QString();
 }
 
+QString BoardTransport::nothingText(quint32 universe, int strip) const
+{
+    if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone)
+        return tr("NoFdr");
+    return tr("NoDim");
+}
+
 uchar BoardTransport::xtouchColour(StripState s, bool selected)
 {
     uchar c = 0;
@@ -168,7 +179,7 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Tracked: c = 4; break;     // blue
         case StripState::Changed: c = 2; break;     // green
         case StripState::Assigning: c = 3; break;   // yellow
-        case StripState::Nothing: c = 0; break;     // off: no job here, not an error
+        case StripState::Nothing: c = 5; break;     // magenta: a layer is here, not its fader's (off read as broken, 12-22)
         case StripState::Free: c = 6; break;        // cyan: free to give a group
         case StripState::Muted: c = 1; break;       // red: its group dark
         case StripState::Spare: c = 0; break;       // off

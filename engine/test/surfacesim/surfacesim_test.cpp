@@ -6015,13 +6015,71 @@ void SurfaceSim_Test::aLayerWithNothingToRideIsLitAndSaysWhy()
     QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral(">NoDim"));
     QCOMPARE(xtStripColours(m_stub).value(c), 5);
 
-    // Released in cue 1: the strip says that instead.
+    // Released in cue 1: still nothing to ride, for the same reason.
     QVERIFY(st->setLayerRelease(c1, layer, true));
     settle();
     bt->refreshAll();
     settle();
     QCOMPARE(bt->stripState(u, c), S::Nothing);
-    QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral(">LetGo"));
+    QCOMPARE(xtStripLine(m_stub, 1).value(c), QStringLiteral(">NoDim"));
+}
+
+void SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue()
+{
+    /* The owner, 12-23 (Build ▸ 0.0.1 Setup on dink): the cue's released
+       layers -- Spots, USTs, Steps, AT-W-ALL... -- were dark on the
+       X-Touch, the rest lit. A layer released in a cue plays in that cue
+       (D7: it is dropped after it), so its strip is lit, shows its level
+       and its fader rides it. */
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    // The cue's first layer (All, its dimmer): lit, as before.
+    const int c = 0;
+    const quint32 layer = bt->stripLayer(u, c);
+    QVERIFY(layer != ShowTree::invalidId());
+    QCOMPARE(bt->stripState(u, c), S::Own);
+
+    QVERIFY(st->setLayerRelease(c1, layer, true));
+    QVERIFY(st->cue(c1)->layer(layer)->release);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripLayer(u, c), layer);
+    QCOMPARE(bt->stripState(u, c), S::Own);
+    QCOMPARE(xtStripColours(m_stub).value(c), 7);       // white, as any own layer
+    QVERIFY2(xtStripLine(m_stub, 1).value(c).endsWith(QLatin1Char('%')),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // Its fader rides it: the board's move is a pick-up, not "nothing to ride".
+    QSignalSpy said(bt, &BoardTransport::said);
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * c), 64));
+    settle();
+    QVERIFY2(!lastSaid(said).contains(QStringLiteral("no dimmer")) && !lastSaid(said).contains(QStringLiteral("not in this cue")),
+             qPrintable(lastSaid(said)));
+    QVERIFY(m_doc->controlMap()->layerRides()->ride(layer, 64, UINT_MAX, 0));
+    settle();
+    QVERIFY(m_doc->controlMap()->layerRides()->hasRides());
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, c), S::Changed);
 }
 
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
