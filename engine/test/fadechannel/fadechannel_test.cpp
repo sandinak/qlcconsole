@@ -70,6 +70,51 @@ void FadeChannel_Test::addressInUniverse()
     QCOMPARE(fc2.addressInUniverse(), QLCChannel::invalid());
 }
 
+void FadeChannel_Test::anAbsoluteAddressPastTheFirstUniverseFindsItsFixture()
+{
+    /* An absolute address (no fixture: Refine, Focus, a held last look,
+       Simple Desk) on a light in universe 3 is that light's own channel in
+       universe 3 -- not channel 1024-and-more of it, read back as universe 5. */
+    Doc doc(this);
+    QDir dir(INTERNAL_FIXTUREDIR);
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtFixture));
+    QVERIFY(doc.fixtureDefCache()->loadMap(dir) == true);
+    QLCFixtureDef *def = doc.fixtureDefCache()->fixtureDef("Futurelight", "DJScan250");
+    QVERIFY(def != NULL);
+    Fixture *fxi = new Fixture(&doc);
+    fxi->setUniverse(2);
+    fxi->setAddress(324);
+    fxi->setFixtureDefinition(def, def->modes().first());
+    QVERIFY(doc.addFixture(fxi));
+    QCOMPARE(fxi->channel(0)->group(), QLCChannel::Pan);
+
+    FadeChannel fc(&doc, Fixture::invalidId(), 2 * UNIVERSE_SIZE + 324);
+    QCOMPARE(fc.fixture(), fxi->id());
+    QCOMPARE(fc.channel(), quint32(0));
+    QCOMPARE(fc.universe(), quint32(2));
+    QCOMPARE(fc.addressInUniverse(), quint32(324));
+    // Its pan: LTP, as the fixture's own channel is.
+    QCOMPARE(fc.flags() & FadeChannel::LTP, (int)FadeChannel::LTP);
+    QCOMPARE(fc.flags() & FadeChannel::Intensity, 0);
+
+    // The same light by its id says the same.
+    FadeChannel own(&doc, fxi->id(), 0);
+    QCOMPARE(own.universe(), fc.universe());
+    QCOMPARE(own.addressInUniverse(), fc.addressInUniverse());
+
+    // In the first universe it always worked (address and absolute are one).
+    Fixture *first = new Fixture(&doc);
+    first->setAddress(40);
+    first->setFixtureDefinition(def, def->modes().first());
+    QVERIFY(doc.addFixture(first));
+    FadeChannel f0(&doc, Fixture::invalidId(), 41);
+    QCOMPARE(f0.fixture(), first->id());
+    QCOMPARE(f0.channel(), quint32(1));
+    QCOMPARE(f0.universe(), quint32(0));
+    QCOMPARE(f0.addressInUniverse(), quint32(41));
+}
+
 void FadeChannel_Test::comparison()
 {
     Doc doc(this);
