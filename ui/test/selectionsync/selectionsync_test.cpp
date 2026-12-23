@@ -92,19 +92,6 @@ QStringList menuTree(QMenu *m, const QString &prefix = QString())
     return out;
 }
 
-QAction *actionNamed(QMenu *m, const QString &text)
-{
-    for (QAction *a : m->actions())
-    {
-        if (a->text() == text)
-            return a;
-        if (a->menu() != nullptr)
-            if (QAction *in = actionNamed(a->menu(), text))
-                return in;
-    }
-    return nullptr;
-}
-
 QTreeWidgetItem *fixtureRow(FixtureManager &mgr, quint32 fid)
 {
     for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it != nullptr; ++it)
