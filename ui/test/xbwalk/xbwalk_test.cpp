@@ -37,6 +37,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -2510,7 +2511,13 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
                 {
                     seen = d->windowTitle();
                     d->selectFile(show);
-                    d->accept();
+                    // Its Open button, as a person clicks it.
+                    QDialogButtonBox *box = d->findChild<QDialogButtonBox *>();
+                    QPushButton *open = box != nullptr ? box->button(QDialogButtonBox::Open) : nullptr;
+                    if (open != nullptr && open->isEnabled())
+                        open->click();
+                    else
+                        QMetaObject::invokeMethod(d, "accept", Qt::QueuedConnection);
                     pick.stop();
                     return;
                 }
