@@ -2284,8 +2284,7 @@ void FixtureManager::populateFixturesMenu(QMenu *menu)
 
 void FixtureManager::slotPatchList()
 {
-    PatchListDialog dlg(m_doc, this);
-    dlg.exec();
+    PatchListDialog::open(m_doc, this);
 }
 
 void FixtureManager::addFixture()

@@ -3021,8 +3021,7 @@ void Monitor::initGraphicsToolbar()
     plotAct->setToolTip(tr("Print the plot, or save it as a PDF, with a title block, a key of the "
                            "fixtures with counts, and a scale bar"));
     printMenu->addAction(tr("Patch List…"), this, [this]() {
-        PatchListDialog dlg(m_doc, this);
-        dlg.exec();
+        PatchListDialog::open(m_doc, this);
     });
     printMenu->addAction(tr("Network Report…"), this, &Monitor::slotNetworkReport);
 

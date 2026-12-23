@@ -183,7 +183,8 @@ void ContextMenu::finish()
     {
         if (it.value().isEmpty())
             continue;
-        if (any)
+        // What fileAsPlace() filed is of the same section as the place's own here.
+        if (any && m_menu->actions().last()->property(sectionProperty()) != QVariant(it.key()))
             m_menu->addSeparator();
         for (QAction *a : it.value())
             m_menu->addAction(a);

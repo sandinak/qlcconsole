@@ -618,7 +618,28 @@ submenus, greying and reasons included, in every place for nine selections.
 `removalsAreAtTheBottomInRed` reads the drawn pixels. `oneGroupMakesANewGroup`
 is rules 7 and 8, and every menu the suite opens is checked for rule 7.
 
-### 6.6 Left
+### 6.6 The rows inside editors
 
-The Head Layout editor, the collection and chaser editors' step menus, the
-Patch List's rows and the Run tab's cue rows are menus of their own.
+Second part, 2026-12-23. A row that stands for a light or a function has that
+thing's shared menu, under what its list does with it:
+
+| Place | On top | Shared menu | At the bottom |
+|---|---|---|---|
+| Patch List | Print Label…, Print Labels for the List Shown…, Copy the List | lights | |
+| Head Layout grid | Move ▸, Move Block ▸ | lights | Remove Head from Group |
+| Collection's members | | function | Remove from Collection |
+| Chaser's steps | Skip This Step, Use This Step | function (not a sequence's: they are all its bound scene) | Remove Step |
+
+The Patch List is no longer modal, since its menu goes to other tabs.
+
+A Timeline clip is a function placed on a track, so it keeps a menu of its
+own (`ShowManager::fillContextMenu`): one for every kind of clip. A sequence's
+clip used to have only its cue items, with no Duplicate, Rename, Move to
+Track or Delete. It acts on every clip picked. Read-only (Operate, or a locked
+track), nothing in it moves or locks a clip.
+
+### 6.7 Left
+
+The Run tab's cue rows have no right-click menu, and get none: a click there
+is during a show. The Timeline's markers and track headers, and an old Library
+Set with others selected, keep menus of their own.

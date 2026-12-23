@@ -56,6 +56,9 @@
 #include "monitorgraphicsview.h"
 #include "creategroupsdialog.h"
 #include "fixturegroupeditor.h"
+#include "collectioneditor.h"
+#include "chasereditor.h"
+#include "patchlistdialog.h"
 #undef private
 #undef protected
 
@@ -81,6 +84,8 @@
 #include "monitorproperties.h"
 #include "stagetarget.h"
 #include "collection.h"
+#include "chaser.h"
+#include "chaserstep.h"
 #include "scene.h"
 #include "efx.h"
 #include "doc.h"
@@ -654,6 +659,36 @@ void ContextMenus_Test::theSameSelectionHasTheSameMenuEverywhere()
             VERIFY_CANON(&menu);
             note("Show Tree, Library", &menu);
         }
+    }
+
+    if (groups.isEmpty())
+    {
+        PatchListDialog list(m_doc);
+        list.selectFixtures(fids);
+        QScopedPointer<QMenu> menu(list.contextMenu());
+        VERIFY_CANON(menu.data());
+        note("Patch List", menu.data());
+    }
+    if (groups.isEmpty() && lights.size() < 3)      // all of them in Front
+    {
+        FixtureGroup *front = m_doc->fixtureGroup(m_groupA);
+        FixtureGroupEditor grid(front, m_doc, nullptr);
+        QLCPoint clicked;
+        grid.m_table->clearSelection();
+        const QMap<QLCPoint, GroupHead> heads = front->headsMap();
+        for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+            if (fids.contains(it.value().fxi))
+            {
+                grid.m_table->item(it.key().y(), it.key().x())->setSelected(true);
+                if (it.value().fxi == fids.first())
+                    clicked = it.key();
+            }
+        QMenu menu;
+        grid.fillCellMenu(&menu, clicked);
+        VERIFY_CANON(&menu);
+        note("Head Layout", &menu);
+        // It picks among its own group's lights only.
+        seen.last().second.replaceInStrings("All Similar (3)", "All Similar (8)");
     }
 
     QVERIFY(seen.size() >= 2);
@@ -2919,6 +2954,120 @@ void ContextMenus_Test::migratedMenuShots()
             return fm.m_tree->viewport()->mapTo(&fm, r.center());
         }, QStringLiteral("functions-tab-menu"));
     }
+}
+
+/* A member of a collection and a step of a chaser is a function: its menu
+   is the function's, under what its list does with it, and taking it out of
+   the list is at the bottom. Everything picked is acted on. */
+void ContextMenus_Test::stepsAndMembersHaveTheFunctionMenu()
+{
+    m_doc->setMode(Doc::Design);
+    QList<quint32> ids;
+    for (const char *name : { "Warm", "Cold", "Dark" })
+    {
+        Scene *s = new Scene(m_doc);
+        s->setName(name);
+        QVERIFY(m_doc->addFunction(s));
+        ids << s->id();
+    }
+    Collection *c = new Collection(m_doc);
+    Chaser *ch = new Chaser(m_doc);
+    for (quint32 id : ids)
+    {
+        c->addFunction(id);
+        ch->addStep(ChaserStep(id));
+    }
+    QVERIFY(m_doc->addFunction(c));
+    QVERIFY(m_doc->addFunction(ch));
+
+    auto canon = [this](const QList<quint32> &fids) {
+        QMenu menu;
+        {
+            ContextMenu cm(&menu);
+            ContextMenus::function(cm, m_doc, fids, ContextMenus::FunctionPlace());
+        }
+        return ContextMenu::kindBlock(&menu);
+    };
+
+    CollectionEditor members(nullptr, c, m_doc);
+    QTreeWidget *mt = members.m_tree;
+    selectOnly(mt, mt->topLevelItem(0));
+    {
+        QMenu menu;
+        members.fillMemberMenu(&menu);
+        VERIFY_CANON(&menu);
+        QCOMPARE(ContextMenu::kindBlock(&menu), canon({ ids.at(0) }));
+        QCOMPARE(ContextMenu::contextItems(&menu), QStringList({ "Remove from Collection" }));
+    }
+    mt->topLevelItem(2)->setSelected(true);
+    {
+        QMenu menu;
+        members.fillMemberMenu(&menu);
+        VERIFY_CANON(&menu);
+        QCOMPARE(ContextMenu::kindBlock(&menu), canon({ ids.at(0), ids.at(2) }));
+        QAction *out = menu.findChild<QAction *>("collectionRemove");
+        QVERIFY(out != nullptr);
+        QCOMPARE(out->text(), QString("Remove 2 Functions from Collection"));
+        out->trigger();
+        QCOMPARE(c->functions(), QList<quint32>({ ids.at(1) }));
+    }
+
+    ChaserEditor steps(nullptr, ch, m_doc);
+    QTreeWidget *st = steps.m_tree;
+    selectOnly(st, st->topLevelItem(1));
+    st->topLevelItem(2)->setSelected(true);
+    {
+        QMenu menu;
+        steps.fillStepMenu(&menu, st->topLevelItem(2));
+        VERIFY_CANON(&menu);
+        QCOMPARE(ContextMenu::kindBlock(&menu), canon({ ids.at(2), ids.at(1) }));
+        QCOMPARE(ContextMenu::contextItems(&menu),
+                 QStringList({ "Skip 2 Steps", "Use 2 Steps", "Remove 2 Steps" }));
+        menu.findChild<QAction *>("chaserSkipSteps")->trigger();
+        QVERIFY(!ch->isStepSkipped(0) && ch->isStepSkipped(1) && ch->isStepSkipped(2));
+    }
+    // Deleting a step's function from here: its row goes with it.
+    m_doc->deleteFunction(ids.at(0));
+    QCOMPARE(ch->stepsCount(), 2);
+    {
+        steps.updateTree(true);
+        selectOnly(st, st->topLevelItem(0));
+        st->topLevelItem(1)->setSelected(true);
+        QMenu menu;
+        steps.fillStepMenu(&menu, st->topLevelItem(0));
+        menu.findChild<QAction *>("chaserRemoveSteps")->trigger();
+        QCOMPARE(ch->stepsCount(), 0);
+    }
+}
+
+/* The Head Layout grid: the lights picked move as one block; a way that is
+   blocked is greyed with the reason. */
+void ContextMenus_Test::theHeadLayoutMovesWhatIsPicked()
+{
+    m_doc->setMode(Doc::Design);
+    FixtureGroup *g = m_doc->fixtureGroup(m_groupA);
+    QMap<QLCPoint, GroupHead> before = g->headsMap();
+    QVERIFY(before.size() >= 2);
+    FixtureGroupEditor grid(g, m_doc, nullptr);
+    grid.m_table->clearSelection();
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+        grid.m_table->item(it.key().y(), it.key().x())->setSelected(true);
+    QMenu menu;
+    grid.fillCellMenu(&menu, before.firstKey());
+    QMenu *move = menu.findChild<QMenu *>("headLayoutMove");
+    QVERIFY(move != nullptr);
+    QCOMPARE(move->title(), QString("Move %1 Fixtures").arg(g->fixtureList().size()));
+    QAction *up = move->actions().at(0), *down = move->actions().at(1);
+    QVERIFY(!up->isEnabled());                      // already on the top row
+    QCOMPARE(up->toolTip(), QString("Another head, or the edge, is in the way"));
+    QVERIFY(down->isEnabled());
+    down->trigger();
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+        QCOMPARE(g->head(QLCPoint(it.key().x(), it.key().y() + 1)).fxi, it.value().fxi);
+    QVERIFY(menu.findChild<QAction *>("headLayoutRemove") != nullptr);
+    QMenu none;
+    grid.fillCellMenu(&none, before.firstKey());    // that cell is empty now
+    QVERIFY(none.isEmpty());
 }
 
 void ContextMenus_Test::everyMenuKeepsTheLaws()

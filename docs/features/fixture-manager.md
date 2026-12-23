@@ -538,6 +538,11 @@ In **Connections**, right-click a universe and choose **Patch List for
 U13…** to open this list with only the fixtures patched on that universe (a
 line beside the filters says so, and **All Universes** shows them all again).
 
+Right-click a row, or several, for its labels, **Copy the List**, and
+[the menu lights have everywhere](#lights-and-groups): their properties,
+groups, cues and patch. The list stays open beside the app and follows what
+changes in the show.
+
 What Show and Owner leave out is left out of the copy, the exports, the PDF
 and the labels too, and they follow the grouping.
 
@@ -654,9 +659,11 @@ channel makeup.
   collide with anything outside the moving set.
 - Shift+click/drag extends a rectangular marquee selection; ⌘-click toggles
   one cell at a time.
-- Right-click a cell for **"Move `<fixture>` up/down/left/right"** (shifts
-  every head of that one fixture as a unit) or, on a pasted block,
-  **"Move sub-group up/down/left/right"**.
+- Right-click a cell for **Move “`<fixture>`” ▸ Up / Down / Left / Right**
+  (every head of the fixture as a unit; with cells of several fixtures
+  picked, **Move 3 Fixtures ▸**) or, on a pasted block, **Move Block ▸**. A
+  way with something in it is greyed. **Remove Head from Group** is last. In
+  between is [the menu lights have everywhere](#lights-and-groups).
 - ⌘Z undoes the last edit (50-deep history).
 
 ## Fixture-group folders
@@ -951,7 +958,7 @@ source group's id. This is what lets the editor:
 
 - **Color-code** the pasted block distinctly from the rest of the grid, so
   you can see at a glance which heads came from which source group.
-- **Move the whole block as one unit** via "Move sub-group…", instead of
+- **Move the whole block as one unit** (right-click ▸ **Move Block ▸**), instead of
   dragging every head separately.
 - **Rebuild a composite from its members** — re-pull each source group's
   *current* layout (even if it's since been edited) and re-block them side
@@ -1983,7 +1990,8 @@ The same two parts hold elsewhere:
 #### Lights and groups
 
 The same selection has the same menu in the Fixtures tab, the Lighting Studio
-(the plot and Plot Layers), Build and the Show Tree's Library:
+(the plot and Plot Layers), Build, the Show Tree's Library, the Patch List and
+the Head Layout grid (these two list lights only):
 
 | | Lights | A group, of either kind |
 |---|---|---|

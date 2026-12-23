@@ -61,6 +61,11 @@ public:
 
     PatchListDialog(Doc *doc, QWidget *parent = NULL);
 
+    /** Shows it beside the app (not modal: its rows' menu goes to the plot,
+     *  the Workbench and the cues), closed by itself. @p universe as
+     *  setUniverse(). */
+    static void open(Doc *doc, QWidget *parent, int universe = -1);
+
     /** Every fixture in the show. */
     const PatchList &list() const { return m_list; }
     /** What the dialog shows: list() filtered. */
@@ -117,7 +122,12 @@ private:
     /** Highlight @p item's Patch cell: amber, italic, "— not patched". */
     static void markUnpatched(QTreeWidgetItem *item);
 
+    /** Pick these fixtures' rows, and no others. */
+    void selectFixtures(const QList<quint32> &ids);
+    void reload();
+
 private:
+    Doc *m_doc;
     PatchList m_list;
     QString m_title;
     QList<PatchList::Row> m_shown;     //!< the fixture rows, in the order shown

@@ -551,10 +551,15 @@ void FixtureManager_Test::populatingAndMovingAFixtureGroupBlockThroughRealUi()
     QCOMPARE(targetGrp->headSubGroup(QLCPoint(1, 0)), FixtureGroup::subGroupTagFor(blockGrp->id()));
     QCOMPARE(targetGrp->headSubGroup(QLCPoint(2, 0)), FixtureGroup::subGroupTagFor(blockGrp->id()));
 
-    // 7. Move the block as a unit. Real alternate UI path for the same
-    //    result as a drag: the right-click "Move sub-group" action reaches
-    //    exactly this function.
-    editor->moveSubGroup(FixtureGroup::subGroupTagFor(blockGrp->id()), 0, 1);
+    // 7. Move the block as a unit, by its right-click's Move Block ▸ Down.
+    {
+        QMenu menu;
+        editor->fillCellMenu(&menu, QLCPoint(1, 0));
+        QMenu *block = menu.findChild<QMenu *>("headLayoutMoveBlock");
+        QVERIFY(block != nullptr);
+        QCOMPARE(block->actions().at(1)->text(), QString("Down"));
+        block->actions().at(1)->trigger();
+    }
 
     const QMap<QLCPoint, GroupHead> afterMove = targetGrp->headsMap();
     QVERIFY2(afterMove.value(QLCPoint(1, 1)).fxi == blockFxA->id(),

@@ -627,9 +627,12 @@ protected slots:
     /** Edit ▸ Duplicate enabled only while canDuplicate() */
     void updateDuplicateAction();
     void duplicateTrack(Track *track);
-    void duplicateItem(ShowItem *item);
+    /** The clips again, right after themselves, spaced as they are. */
+    void duplicateItems(const QList<ShowItem *> &items);
+    /** The track @p sf is on, or null. */
+    Track *trackOf(ShowFunction *sf) const;
     void renameItem(ShowItem *item);
-    void moveItemToTrack(ShowItem *item, Track *dest);
+    void moveItemsToTrack(const QList<ShowItem *> &items, Track *dest);
 
     /** Select every clip on the timeline (Edit ▸ Select All, Cmd+A on the
      *  page; a text field keeps its own). */

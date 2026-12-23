@@ -254,7 +254,7 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⌘G | Snap to grid |
 | ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |
 | ⌥-scroll | Zoom in / out about the pointer (Alt-scroll on Windows and Linux); a trackpad pinch does the same |
-| ⌘T | Item start time and duration |
+| ⌘T | Start time and duration of the clip |
 | ⌘K | Lock item |
 | ⌘Z | Undo |
 | ⌘L | Change the item's colour |

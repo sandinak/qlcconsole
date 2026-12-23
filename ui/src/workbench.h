@@ -93,6 +93,9 @@ public:
     void load(quint32 functionId);
     /** Open function @a functionId from what is loaded: ↩ comes back. */
     void open(quint32 functionId);
+    /** Open @p functionId from @p editor, once the caller returns: in the
+     *  Workbench @p editor is in (↩ comes back to it), else in Build's. */
+    static void openFrom(QWidget *editor, quint32 functionId);
     /** Load any back end (the Workbench owns it); @a keepHistory: ↩ comes
      *  back to what was loaded. */
     void setStack(WorkbenchStack *stack, bool keepHistory = false);
