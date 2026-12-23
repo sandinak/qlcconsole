@@ -2503,33 +2503,69 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         // As a person does: File > Open, the dialog, the path typed in, Open.
         m_app->doc()->resetModified();
         QString seen;
+        QStringList steps;
         QTimer pick;
-        pick.setInterval(100);
+        pick.setInterval(150);
+        int ticks = 0;
+        QPointer<QFileDialog> clicked;
         connect(&pick, &QTimer::timeout, this, [&]() {
-            for (QWidget *w : QApplication::topLevelWidgets())
-                if (QFileDialog *d = qobject_cast<QFileDialog *>(w); d != nullptr && d->isVisible())
+            ++ticks;
+            QWidget *m = QApplication::activeModalWidget();
+            QFileDialog *d = qobject_cast<QFileDialog *>(m);
+            if (d == nullptr)
+                for (QWidget *w : QApplication::topLevelWidgets())
+                    if (QFileDialog *f = qobject_cast<QFileDialog *>(w); f != nullptr && f->isVisible())
+                        d = f;
+            if (d != nullptr)
+            {
+                if (clicked == d)
                 {
-                    seen = d->windowTitle();
-                    d->selectFile(show);
-                    // Its Open button, as a person clicks it.
-                    QDialogButtonBox *box = d->findChild<QDialogButtonBox *>();
-                    QPushButton *open = box != nullptr ? box->button(QDialogButtonBox::Open) : nullptr;
-                    if (open != nullptr && open->isEnabled())
-                        open->click();
-                    else
+                    if (ticks % 7 == 0)     // still up a second later: Open by its own slot
+                    {
+                        steps << QStringLiteral("still up after Open (path box \"%1\"): accept()")
+                                     .arg(d->selectedFiles().join(QLatin1Char(',')));
                         QMetaObject::invokeMethod(d, "accept", Qt::QueuedConnection);
-                    pick.stop();
+                    }
                     return;
                 }
+                seen = d->windowTitle();
+                d->selectFile(show);
+                QDialogButtonBox *box = d->findChild<QDialogButtonBox *>();
+                QPushButton *open = box != nullptr ? box->button(QDialogButtonBox::Open) : nullptr;
+                steps << QStringLiteral("the dialog \"%1\" (%2), its Open button %3")
+                             .arg(seen, d->testOption(QFileDialog::DontUseNativeDialog) ? QStringLiteral("Qt's") : QStringLiteral("native allowed"),
+                                  open == nullptr ? QStringLiteral("not found") : open->isEnabled() ? QStringLiteral("clicked") : QStringLiteral("disabled"));
+                clicked = d;
+                if (open != nullptr && open->isEnabled())
+                    open->click();
+                else
+                    QMetaObject::invokeMethod(d, "accept", Qt::QueuedConnection);
+                return;
+            }
+            if (m != nullptr)
+            {
+                QString t = m->windowTitle();
+                if (QMessageBox *mb = qobject_cast<QMessageBox *>(m))
+                    t += QStringLiteral(": ") + mb->text();
+                steps << QStringLiteral("a box first: %1 \"%2\" (closed)").arg(QString::fromLatin1(m->metaObject()->className()), t);
+                answerDialogs();
+            }
+            if (ticks > 200)        // 30 s: give up, say so
+            {
+                steps << QStringLiteral("not done in 30 s: the modal (%1) rejected")
+                             .arg(m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"));
+                if (QDialog *md = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    md->reject();
+                pick.stop();
+            }
         });
-        const bool answering = m_dialogs->isActive();
-        m_dialogs->stop();      // the open dialog is this step's, not a box to close
         pick.start();
         m_app->slotFileOpen();
         pick.stop();
         if (answering)
             m_dialogs->start();
-        m_summary << QStringLiteral("setup   File > Open: the dialog \"%1\"; %2 chosen").arg(seen, show);
+        m_summary << QStringLiteral("setup   File > Open: %1; %2 chosen").arg(steps.join(QStringLiteral("; ")), show);
+        qInfo().noquote() << "[XBWalk] File > Open:" << steps.join(QStringLiteral("; "));
         check(QStringLiteral("File ▸ Open of ~/Bench/CoupDeGras-0.4-XTbench.qlcc opens it"),
               QDir::cleanPath(m_app->fileName()) == QDir::cleanPath(show), m_app->fileName());
         settle(500);
