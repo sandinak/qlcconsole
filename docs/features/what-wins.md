@@ -81,10 +81,11 @@ When the steps have settled, the winner goes through these, in order:
 Blackout takes a parked light out too, and so does Blind. In Operate, Blind
 changes the picture only: the stage plays on.
 
-**STOP ALL** stops cues, hits, effects, scenes and the timeline, and lets go
-of the Simple Desk and the Virtual Console's sliders. Curtains stay where they are, until the next GO. It
-doesn't unpark a light, turn off **Highlight**, or let go of a **Hold at
-end**: the footer's **Overrides** chip does those three.
+**STOP ALL** stops cues, hits, effects, scenes and the timeline, turns off
+**Highlight**, and lets go of the Simple Desk, the Virtual Console's sliders
+and **Hold at end**. Curtains stay where they are, until the next GO. A
+parked light stays parked. **Fade and stop** leaves Highlight and Hold at end
+on: the footer's **Overrides** chip clears those.
 
 ## Lights, curtains, lasers and flames
 
