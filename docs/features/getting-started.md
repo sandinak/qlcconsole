@@ -844,8 +844,9 @@ Steps, towers and booms usually come in sets that should all be the same:
   clear them all.
 - **Control ▸ Hold at End** — when a show (the Shows timeline) stops or
   ends in Operate, its last look stays on the rig until the next cue
-  takes over, instead of going dark. Untick it to let a held look go (the
-  held channels go dark).
+  takes over, instead of going dark. Untick it, or press **Stop All**, to
+  let a held look go (the held channels go dark; after **Stop All** a
+  curtain or kabuki it holds stays where it is).
 - **Control ▸ Exit Timeline Control** (Operate, while a show runs) hands
   the rig to the Virtual Console while the timeline's playhead keeps
   following timecode; untick it and the timeline takes over again from

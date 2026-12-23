@@ -979,6 +979,16 @@ void OutputRuleKeeper::emergencyStop()
         // The gates of whatever is still running, worked out as a tick would.
         if (m_doc->masterTimer() != nullptr)
             m_doc->masterTimer()->refreshPreviewGates();
+        /* What holds lights up with nothing playing: Highlight and Hold at
+           end. After the gates: that waited for the tick in progress, and a
+           timeline ending in a later one takes no new look (Show::postRun()).
+           A curtain the look holds stays held: the stop's own hold goes at
+           the next GO, and one on a relay would drop there. A parked
+           fixture stays too: Park is there to outlast a stop. */
+        if (m_doc->programmer() != nullptr)
+            m_doc->programmer()->setHighlightActive(false);
+        if (m_doc->lastLook() != nullptr)
+            m_doc->lastLook()->keepOnly(stageMachineryHeldIds());
         // The Show Tree's cue in edit stays off too, until it is asked for.
         if (m_doc->showTree() != nullptr)
             m_doc->showTree()->holdForStop();
@@ -1006,6 +1016,17 @@ bool OutputRuleKeeper::emergencyStopped() const
 {
     const quint32 stop = m_stopEpoch.load(std::memory_order_relaxed);
     return stop != 0 && stop == GenericFader::liveEpoch();
+}
+
+quint32 OutputRuleKeeper::lastEmergencyStop() const
+{
+    return m_stopEpoch.load(std::memory_order_relaxed);
+}
+
+QSet<quint32> OutputRuleKeeper::stageMachineryHeldIds() const
+{
+    QMutexLocker locker(&m_machineMutex);
+    return QSet<quint32>(m_machineHeld.keyBegin(), m_machineHeld.keyEnd());
 }
 
 void OutputRuleKeeper::noteGo()

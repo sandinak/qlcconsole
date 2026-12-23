@@ -2367,7 +2367,151 @@ void OutputRules_Test::emergencyStopDropsALastLookCapturedBeforeIt()
     QCoreApplication::processEvents();
     frame(Flame);
     QCOMPARE(sent(Flame), 0);
-    QCOMPARE(sent(Stage), 90);          // the rest of the look stays
+    QCOMPARE(sent(Stage), 0);           // and the look goes with the rest
+    QVERIFY(!m_doc->lastLook()->isActive());
+}
+
+void OutputRules_Test::stopAllLetsGoOfHighlightAndHoldAtEnd()
+{
+    // A timeline running in Operate, and a light found with Highlight.
+    Fixture *found = addDimmer("Found", Flame, 0);
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_doc->lastLookEnabled());
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 120);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    auto play = [&]() {
+        show->start(m_doc->masterTimer(), FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Flame);
+    };
+
+    // Its own stop keeps the look (Hold at end): the rule STOP ALL is not.
+    play();
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Stage), 120);
+    QVERIFY(m_doc->lastLook()->isActive());
+
+    // STOP ALL lets go of that held look, and of Highlight.
+    m_doc->setProgrammerSelection({ found->id() });
+    m_doc->programmer()->setHighlightActive(true);
+    tickFrame(Flame);
+    QCOMPARE(sent(Flame), 255);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Flame), 0);
+    QCOMPARE(sent(Stage), 0);
+    QVERIFY(!m_doc->programmer()->isHighlightActive());
+    QVERIFY(!m_doc->lastLook()->isActive());
+
+    // Pressed while the timeline runs: it takes no look on its way out.
+    play();
+    QCOMPARE(sent(Stage), 120);
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QVERIFY(!show->isRunning());
+    QCOMPARE(sent(Stage), 0);
+    QVERIFY(!m_doc->lastLook()->isActive());
+
+    // Played again and stopped on its own, it holds its look as ever.
+    play();
+    show->stop(FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(sent(Stage), 120);
+    m_doc->lastLook()->clear();
+    m_doc->clearProgrammerSelection();
+}
+
+void OutputRules_Test::stopAllKeepsACurtainAHoldAtEndHolds_data()
+{
+    QTest::addColumn<bool>("running");
+    QTest::newRow("held after the timeline ended") << false;
+    QTest::newRow("the timeline still running") << true;
+}
+
+void OutputRules_Test::stopAllKeepsACurtainAHoldAtEndHolds()
+{
+    // A curtain on a relay (an intensity channel: nothing under it, it drops).
+    QFETCH(bool, running);
+    Fixture *curtain = addDimmer("Curtain", Flame, 0);
+    curtain->setBehaviourSetting(int(Fixture::MachineryBehaviour));
+    m_doc->outputRuleKeeper()->rebuild();
+    m_doc->setMode(Doc::Operate);
+    Scene *look = new Scene(m_doc);
+    look->setValue(m_doc->fixtureForAddress(Stage), 0, 120);
+    look->setValue(curtain->id(), 0, 255);
+    m_doc->addFunction(look);
+    Show *show = new Show(m_doc);
+    m_doc->addFunction(show);
+    Track *t = new Track(look->id(), show);
+    show->addTrack(t);
+    ShowFunction *sf = new ShowFunction(show->getLatestShowFunctionId());
+    sf->setFunctionID(look->id());
+    sf->setStartTime(0);
+    sf->setDuration(100000);
+    t->addShowFunction(sf);
+    show->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    if (!running)
+    {
+        show->stop(FunctionParent::master());
+        for (int i = 0; i < 5; i++)
+            tickFrame(Flame);
+    }
+    QCOMPARE(sent(Flame), 255);
+    QCOMPARE(sent(Stage), 120);
+
+    QVERIFY(m_doc->showControl()->allOff(ShowControl::RouteKey));
+    for (int i = 0; i < 5; i++)
+    {
+        tickFrame(Flame);
+        QCOMPARE(sent(Flame), 255);
+    }
+    QCOMPARE(sent(Stage), 0);
+
+    // The next GO lets go of the stop's own hold; its cue has no curtain.
+    Scene *stage = new Scene(m_doc);
+    stage->setValue(m_doc->fixtureForAddress(Stage), 0, 60);
+    m_doc->addFunction(stage);
+    Chaser *c = new Chaser(m_doc);
+    ChaserStep cs(stage->id());
+    cs.hold = 100000;
+    c->addStep(cs);
+    m_doc->addFunction(c);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = c->id();
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteRunTab));
+    int low = 255;
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 3000 && (m_doc->outputRuleKeeper()->stageMachineryHeld() || clock.elapsed() < 300))
+    {
+        tickFrame(Flame);
+        low = qMin(low, sent(Flame));
+        QTest::qWait(10);
+    }
+    QVERIFY(!m_doc->outputRuleKeeper()->stageMachineryHeld());
+    for (int i = 0; i < 5; i++)
+        tickFrame(Flame);
+    QCOMPARE(qMin(low, sent(Flame)), 255);
+    QCOMPARE(sent(Stage), 60);
     m_doc->lastLook()->clear();
 }
 

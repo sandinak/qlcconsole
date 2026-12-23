@@ -210,6 +210,9 @@ private slots:
     /** C1, the other order: a look captured before the stop loses its
      *  Show-only channels at the stop */
     void emergencyStopDropsALastLookCapturedBeforeIt();
+    void stopAllLetsGoOfHighlightAndHoldAtEnd();
+    void stopAllKeepsACurtainAHoldAtEndHolds_data();
+    void stopAllKeepsACurtainAHoldAtEndHolds();
     /** L2: the step button steps the root of a nested list */
     void aVcStepButtonStepsTheRootOfANestedList();
     /** L3: universe and address changed: marked at once, rebuilt once */

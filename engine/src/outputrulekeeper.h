@@ -281,6 +281,13 @@ public:
      *  GO after it (noteGo()), a switch of mode or another show. It holds
      *  nothing itself -- the rules do (E4: no release). */
     bool emergencyStopped() const;
+
+    /** The last emergency stop, as a number that is another one after each
+     *  (0: none yet). Any thread. */
+    quint32 lastEmergencyStop() const;
+    /** The fixtures a stop holds where they are (holdStageMachinery()).
+     *  Any thread. */
+    QSet<quint32> stageMachineryHeldIds() const;
     /** A GO was carried out (ShowControl, a VC cue list, the Show tab).
      *  The first one after a stop lets the stage machinery it held go
      *  (holdStageMachinery()); an automatic GO (a StampScope) does not. */
