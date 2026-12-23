@@ -3046,6 +3046,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
+    m_showTree->linkPlainEffectBases();
 
     /* An object's lock is its own again, beside its layer's: a show from
        when it only mirrored the layer is put right, and its "Locked" layer
