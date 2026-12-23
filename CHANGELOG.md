@@ -12,6 +12,14 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Fixed
+
+- **Zoomed in, a crowded piece shows its lights.** When a fountain's or a
+  truss's lights cover most of it, the plot shows a blue count instead. Zoom
+  in and each light with room to click is now drawn and can be picked, and the
+  count is only of lights still hidden, such as several piled on one spot. The
+  piece itself stays clickable, and the count is back when you zoom out.
+
 ## [0.6.1] - 2026-12-23
 
 0.6.1 is a fix release for shows in use. If you only read one line: with the

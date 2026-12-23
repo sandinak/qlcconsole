@@ -651,6 +651,7 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
