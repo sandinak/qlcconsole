@@ -539,6 +539,7 @@ void ShowTreeView::pagePlayClicked()
         m_previewStopped = false;
         m_lastPickedCue = cueId;
         m_st->pickCue(cueId);       // the latest action wins (a hold by GO lets go)
+        m_st->resumePreview();      // in Rehearsal only Play does
     }
     syncPreview();
 }

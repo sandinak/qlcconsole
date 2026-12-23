@@ -3535,7 +3535,9 @@ stopped: the Show Tree's cue doesn't come back by itself. The Run tab says
 the Show Tree and it is on stage to work on (the one already selected
 too); **Show Cue 2** on that line does the same from the Run tab; **GO**
 runs the cue list. Only GO moves the list on. In Operate a click in the
-tree never reaches the stage.
+tree never reaches the stage. In Rehearsal it doesn't either: press
+**Play** to see the cue you are working on, until the next GO or the next
+cue you click.
 
 **The stage beside the list (Student).** At the Student level the Run tab
 shows the stage beside the list, and the Show Tree under the cue page: the

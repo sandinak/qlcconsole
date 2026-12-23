@@ -1043,7 +1043,7 @@ bool TreeCueStack::ownPreviewHeld() const
     if (st() == nullptr || !m_playing)
         return false;
     if (m_solo)
-        return st()->stopHeld() || (st()->previewHeld() && !st()->listsRunning().isEmpty());
+        return st()->previewStaysHeld();
     return st()->previewState() == ShowTreeController::PreviewState::Held && st()->previewedCue() == m_cue;
 }
 
@@ -1055,8 +1055,10 @@ void TreeCueStack::releaseRunHold()
 
 QString TreeCueStack::ownPreviewText() const
 {
-    if (m_solo && st() != nullptr && st()->stopHeld())
+    if (m_solo && st() != nullptr && st()->stopHeld() && !st()->picksStayOffStage())
         return tr("■ Stopped (STOP ALL). Press Play to solo the layer again.");
+    if (m_solo && ownPreviewHeld() && st()->listsRunning().isEmpty())
+        return tr("■ Rehearsal: the show has the stage. Press Play to solo the layer.");
     if (m_solo && ownPreviewHeld())
         return tr("■ Solo held — %1 running. Play to preview it instead.")
                    .arg(st()->listsRunning().join(QStringLiteral(", ")));
@@ -1121,7 +1123,7 @@ void TreeCueStack::playSolo()
 {
     // RC8: held by a running show until Play, as the cue in context is.
     // After a STOP ALL too, until a pick, Play or a GO.
-    if (st() != nullptr && (st()->stopHeld() || (st()->previewHeld() && !st()->listsRunning().isEmpty())))
+    if (st() != nullptr && st()->previewStaysHeld())
     {
         stopSolo();
         return;

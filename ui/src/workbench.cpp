@@ -537,6 +537,12 @@ void Workbench::buildHeader(QWidget *column)
                 m_stack->releaseRunHold();
             m_heldByRun = false;
             startPreview();
+            // Rehearsal: loading a cue holds it, Play is what shows it.
+            if (m_doc->isRehearsalMode() && m_stack != nullptr && m_stack->ownPreviewHeld())
+            {
+                m_stack->releaseRunHold();
+                m_stack->startOwnPreview();
+            }
         }
         updateOnRig();
     });
@@ -2952,7 +2958,8 @@ void Workbench::playPicked()
 {
     // Held by a GO, or everything stopped (STOP ALL): a cue clicked shows.
     const bool stopped = m_doc->showTree() != nullptr && m_doc->showTree()->stopHeld();
-    if (m_doc->isLocked() || (!m_heldByRun && !stopped))
+    // Rehearsal: a click there stays off the stage, only Play shows.
+    if (m_doc->isLocked() || m_doc->isRehearsalMode() || (!m_heldByRun && !stopped))
         return;
     m_previewHeld = false;
     m_heldByRun = false;

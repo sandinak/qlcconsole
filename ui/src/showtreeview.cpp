@@ -5523,6 +5523,8 @@ void ShowTreeView::slotTreeSelectionChanged()
     }
     updateInspector();
     updateButtons();
+    // Rehearsal: a click never puts anything on stage, a soloed layer neither.
+    m_st->holdPicksOffStage(currentCueId());
     // Another cue selected is a pick: the latest action wins (a hold by a
     // GO lets go). The same one again -- a rebuild, a page put back -- is
     // not.
@@ -5714,8 +5716,10 @@ QString ShowTreeView::previewText() const
             return tr("Live: editing is blind, changes reach the stage on GO");
         case ShowTreeController::PreviewState::Held:
         {
-            if (m_st->stopHeld())
+            if (m_st->stopHeld() && !m_st->picksStayOffStage())
                 return tr("■ Stopped (STOP ALL). Click the cue or press Play to show %1.").arg(cue);
+            if (m_st->picksStayOffStage() && m_st->listsRunning().isEmpty())
+                return tr("■ Rehearsal: the show has the stage. Press Play to show %1.").arg(cue);
             // RC8: GO took the stage; selecting stays off it until Play.
             const QStringList running = m_st->listsRunning();
             if (running.isEmpty())

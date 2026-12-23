@@ -1835,6 +1835,111 @@ void ShowTreeWorkbench_Test::stopAllStaysStoppedInSolo()
     view.hide();
 }
 
+/* Rehearsal: the show has the stage, a cue clicked never takes it (his rule
+   2026-12-23, "in design only"); Play shows it. */
+void ShowTreeWorkbench_Test::inRehearsalAClickStaysOffTheStage_data()
+{
+    QTest::addColumn<bool>("docked");
+    QTest::addColumn<bool>("running");
+    QTest::newRow("the page, no list running") << false << false;
+    QTest::newRow("the page, the list running") << false << true;
+    QTest::newRow("docked, no list running") << true << false;
+    QTest::newRow("docked, the list running") << true << true;
+}
+
+void ShowTreeWorkbench_Test::inRehearsalAClickStaysOffTheStage()
+{
+    QFETCH(bool, docked);
+    QFETCH(bool, running);
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const QList<int> one({ 255, 255, 128, 128 });
+    const QList<int> two({ 51, 51, 128, 128 });
+    const QList<int> show = running ? one : QList<int>({ 0, 0, 0, 0 });
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto clickCue = [&view](quint32 cueId, quint32 layerId = 0xFFFFFFFF) {
+        QTreeWidgetItem *item = layerId == 0xFFFFFFFF ? view.findItem(cueId, 0xFFFFFFFF)
+                                                      : view.findItem(layerId, cueId);
+        QVERIFY(item != nullptr);
+        view.m_tree->scrollToItem(item);
+        const QRect r = view.m_tree->visualItemRect(item);
+        QVERIFY(r.isValid());
+        QTest::mouseClick(view.m_tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          QPoint(r.left() + 20, r.center().y()));
+    };
+    auto frames = [this]() {
+        for (int i = 0; i < 4; ++i)
+        {
+            settle(m_doc, 2);
+            QCoreApplication::processEvents();
+        }
+        return settle(m_doc, 2).mid(0, 4);
+    };
+    auto play = [&]() {
+        QToolButton *b = docked ? view.dockedWorkbench()->m_playBtn
+                                : view.findChild<QToolButton *>("stCuePlay");
+        QVERIFY(b != nullptr);
+        QCOMPARE(b->text(), QString("Play"));
+        b->click();
+    };
+    if (docked)
+        QVERIFY(view.openInWorkbench(s.c1));
+
+    m_doc->setRehearsalMode(true);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+    if (running)
+        m_doc->showControl()->go(chaser, 0);
+    QCOMPARE(frames(), show);
+
+    clickCue(s.c2);
+    QCOMPARE(frames(), show);
+    clickCue(s.c2);                         // the one selected already
+    QCOMPARE(frames(), show);
+    clickCue(s.c1);
+    QCOMPARE(frames(), show);
+    clickCue(s.c2);
+
+    // Asked for: Play shows it; the next cue clicked gives the stage back.
+    play();
+    QCOMPARE(frames(), two);
+    clickCue(s.c1);
+    QCOMPARE(frames(), show);
+    clickCue(s.c2);
+    QCOMPARE(frames(), show);
+
+    // Solo waits for Play too, and a layer clicked is a click.
+    if (docked)
+    {
+        Workbench *bench = view.dockedWorkbench();
+        clickCue(s.c2, s.towersLayer2);
+        bench->m_soloBtn->click();
+        QVERIFY(bench->isSolo());
+        QCOMPARE(frames(), show);
+        play();
+        QCOMPARE(frames(), QList<int>({ 51, 51, 0, 0 }));
+        clickCue(s.c1);
+        QCOMPARE(frames(), show);
+        bench = view.dockedWorkbench();
+        if (bench->isSolo())
+            bench->m_soloBtn->click();
+        QCOMPARE(frames(), show);
+    }
+
+    // Design: a click shows, as ever.
+    m_doc->setMode(Doc::Design);
+    if (chaser->isRunning())
+        chaser->stop(FunctionParent::master());
+    frames();
+    clickCue(s.c1);
+    clickCue(s.c2);
+    QCOMPARE(frames(), two);
+    view.hide();
+}
+
 void ShowTreeWorkbench_Test::theWorkbenchRecordsAsACue()
 {
     const Show s = SHOW();

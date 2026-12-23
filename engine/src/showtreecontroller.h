@@ -2162,6 +2162,18 @@ public:
      *  changing. Nothing in Operate, where nothing previews. Call it once
      *  the functions were told to stop. UI thread. */
     void holdForStop();
+    /** Rehearsal mode: the show has the stage, as in Operate, and a cue
+     *  clicked never takes it (his rule 2026-12-23, "in design only"). Play
+     *  (resumePreview()) still shows the cue in edit; the next cue clicked
+     *  ends that and the show is on stage again. */
+    bool picksStayOffStage() const;
+    /** Rehearsal: cue @a cueId selected, not the one shown by Play -- or
+     *  with a Solo playing -- the preview is held again. */
+    void holdPicksOffStage(quint32 cueId);
+    /** What is held stays held whatever is selected: until a pick, Play or
+     *  GO after STOP ALL; until Play in Rehearsal; while a list runs after
+     *  its GO. */
+    bool previewStaysHeld() const;
     /** Stopped, and nothing asked for the stage since (holdForStop()). */
     bool stopHeld() const { return m_stopHeld; }
 

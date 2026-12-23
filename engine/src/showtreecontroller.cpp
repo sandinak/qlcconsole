@@ -8449,12 +8449,18 @@ void ShowTreeController::previewCue(quint32 cueId)
     }
     // Again for the same cue is fine: it changes nothing. After STOP ALL it
     // stays off the stage until a pick, Play or a GO (holdForStop()).
-    m_previewCue = cueId;
-    setEditedCue(cueId);
+    if (picksStayOffStage())
+    {
+        // Rehearsal: another cue is looked at, not played, until Play.
+        if (cueId != m_previewCue)
+            m_previewHeld = true;
+    }
     // Held by a run: selecting stays off stage while a list runs; with
     // none running any more, a cue selected plays again.
-    if (m_previewHeld && listsRunning().isEmpty())
+    else if (m_previewHeld && listsRunning().isEmpty())
         m_previewHeld = false;
+    m_previewCue = cueId;
+    setEditedCue(cueId);
     syncPreview();
 }
 
@@ -8462,12 +8468,33 @@ void ShowTreeController::pickCue(quint32 cueId)
 {
     // The latest action wins: a pick after GO takes the stage back (over
     // the run, which keeps going underneath) until the next GO.
-    if (cue(cueId) != nullptr)
+    if (cue(cueId) != nullptr && !picksStayOffStage())
     {
         m_previewHeld = false;
         releaseStopHold();
     }
     previewCue(cueId);
+}
+
+bool ShowTreeController::picksStayOffStage() const
+{
+    return m_doc->isRehearsalMode();
+}
+
+void ShowTreeController::holdPicksOffStage(quint32 cueId)
+{
+    if (!picksStayOffStage() || m_previewHeld)
+        return;
+    if (cueId == m_previewCue && !m_soloPlaying && m_soloLayer == invalidId())
+        return;
+    m_previewHeld = true;
+    syncPreview();
+    emit previewChanged();      // a Workbench Solo is no state of the preview's
+}
+
+bool ShowTreeController::previewStaysHeld() const
+{
+    return m_stopHeld || (m_previewHeld && (picksStayOffStage() || !listsRunning().isEmpty()));
 }
 
 void ShowTreeController::setEditedCue(quint32 cueId)
@@ -9122,6 +9149,9 @@ void ShowTreeController::slotModeChanged()
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
     releaseStopHold();
+    // Into Rehearsal too: the show has the stage until Play.
+    if (picksStayOffStage())
+        m_previewHeld = true;
     if (m_doc->mode() == Doc::Design)
     {
         for (quint32 fid : m_previewRunning)
