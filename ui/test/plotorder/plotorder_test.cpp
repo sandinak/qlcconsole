@@ -19,6 +19,9 @@
 #include <QtTest>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMimeData>
+#include <QDropEvent>
+#include <QDragEnterEvent>
 #include <QPushButton>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -153,9 +156,39 @@ void PlotOrder_Test::mouseDrag(const QString &name, const QString &onto, int par
     auto inWindow = [&](const QPoint &p) { return tree->viewport()->mapTo(m_panel, p); };
     const QRect a = tree->visualItemRect(from), b = tree->visualItemRect(at);
     QVERIFY(!a.isEmpty() && !b.isEmpty());
-    const QPoint start = inWindow(QPoint(a.left() + 30, a.center().y()));
+    // Two presses on one spot would be a double-click.
+    static int nth = 0;
+    const QPoint start = inWindow(QPoint(a.left() + 90 + (++nth % 4) * 15, a.center().y()));
     const int y = part == 0 ? b.top() + 1 : part == 1 ? b.center().y() : b.bottom() - 1;
     const QPoint end = inWindow(QPoint(b.left() + 30, y));
+    /* The offscreen platform has no drags (QOffscreenDrag drops nothing): there
+       the list gets the events a drag sends it, on the row the mouse picked.
+       With a real screen (QLC_TEST_REAL_SCREEN=1) it is the drag itself. */
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+    {
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, start);
+        QCOMPARE(tree->selectedItems(), QList<QTreeWidgetItem *>() << from);
+        emit m_panel->m_tree->dragStarted();
+        tree->setDragDropMode(QAbstractItemView::DragDrop);     // the events have no source
+        QScopedPointer<QMimeData> mime(tree->model()->mimeData(tree->selectionModel()->selectedIndexes()));
+        const QPointF p = tree->viewport()->mapFrom(m_panel, end);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+        const QPointF moveAt = p;
+#else
+        const QPoint moveAt = p.toPoint();
+#endif
+        const Qt::DropActions can = Qt::CopyAction | Qt::MoveAction;
+        QDragEnterEvent enter(moveAt, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &enter);
+        QDragMoveEvent over(moveAt, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &over);
+        QDropEvent drop(p, can, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &drop);
+        tree->setDragDropMode(QAbstractItemView::InternalMove);
+        emit m_panel->m_tree->dragFinished();
+        settle();
+        return;
+    }
     // The drag runs its own loop once it starts: the rest is waiting for it.
     int step = 0;
     QTimer drive;
@@ -327,10 +360,7 @@ void PlotOrder_Test::mouseDragsInAGroup()
     m_props->createGroup(f1, "F1", layer, 0);
     const quint32 gid = m_props->nextGroupId();
     m_props->createGroup(gid, "SR Fountain", layer, f1);
-    MonitorProperties::MonitorGroup g = m_props->group(gid);
-    g.hasFrame = framed;
-    g.assembly = assembly;
-    m_props->setGroup(g);
+    m_props->setGroupAssembly(gid, assembly);
     QHash<QString, Fixture *> fx;
     FixtureGroup *leds = new FixtureGroup(m_doc);
     leds->setName("Leds");
@@ -345,6 +375,7 @@ void PlotOrder_Test::mouseDragsInAGroup()
     }
     const quint32 base = deck("Base", 2, 2, 6, 3, 0.2, layer);
     m_props->platform(base)->setGroupId(gid);
+    m_props->setGroupHasFrame(gid, framed);
     m_props->setLayerLocked(layer, true);       // as his was
     m_panel->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_panel));
@@ -399,6 +430,12 @@ void PlotOrder_Test::mouseDragsInAGroup()
     mouseDrag("Flame", "TW1", 2);
     QCOMPARE(leds->fixtureList().size(), 2);
     QCOMPARE(rowsIn("SR Fountain"), QStringList({ "Leds", "TW1", "Flame", "TW2", "Base" }));
+    // A closed folder stays closed when it is what was dragged.
+    row("SR Fountain")->setExpanded(false);
+    settle();
+    mouseDrag("SR Fountain", "F1", 0);
+    QCOMPARE(m_props->group(gid).parentGroupId, quint32(0));
+    QVERIFY(!row("SR Fountain")->isExpanded());
 }
 
 void PlotOrder_Test::aLineBetweenRowsNeverMounts()

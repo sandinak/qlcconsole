@@ -441,6 +441,9 @@ private:
      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
      *  single reload() call, not persisted across app runs. */
     QSet<QString> m_collapsedKeys;
+    /** The same, from when a drag began, for the reload that ends it. */
+    QSet<QString> m_dragKeys;
+    bool m_dragged = false;
 
     /** The same keys, as they were when the search began (m_searching). */
     QSet<QString> m_collapsedBeforeSearch;

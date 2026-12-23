@@ -2079,6 +2079,9 @@ one. A click takes whatever is drawn on top, too.
 - **Drag a row to the line between two others** to put it there, or a layer's
   row above or below another layer's (or use the two arrows above the list).
   One undo step. It works in a locked layer, as nothing moves on stage.
+- **The line is always between the two rows**, beside a fixture group's row
+  too. To put a light in a group, drop it on the group's own row: the row
+  lights up and there is no line.
 - **What hangs on something** is listed under it and draws over it: a truss's
   lights are always over the truss.
 - **Things you haven't ordered** go by what they are: targets, lights, power,

@@ -805,7 +805,16 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
     connect(m_tree, &LayersTreeWidget::itemsDropped,
             this, &MonitorLayersPanel::slotDropped);
     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
-    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
+    connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() {
+        m_suppressReload = true;
+        /* Qt may take the dragged rows out of the list as the drag ends (the
+           drop's copy action is not what every window system reports back):
+           a closed folder came back open, an open group closed. */
+        m_dragKeys.clear();
+        for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+            collectCollapsedNodes(m_tree->topLevelItem(i), m_dragKeys);
+        m_dragged = true;
+    });
     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
         m_suppressReload = false;
         reload();
@@ -2056,6 +2065,9 @@ void MonitorLayersPanel::reload()
     m_collapsedKeys.clear();
     for (int i = 0; i < m_tree->topLevelItemCount(); i++)
         collectCollapsedNodes(m_tree->topLevelItem(i), m_collapsedKeys);
+    if (m_dragged)
+        m_collapsedKeys = m_dragKeys;       // as they were when the drag began
+    m_dragged = false;
 
     m_reloading = true;
     m_tree->clear();
@@ -2480,7 +2492,7 @@ bool MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
                 sayAtDrop(tr("“%1” is a Fixture Group: only lights can be dropped into it, so nothing moved. "
                                   "To keep groups together, drop them on a Stage Group.")
                                    .arg(fg != nullptr ? fg->name() : QString()));
-                return;
+                return false;
             }
             // Defer: assignFixture reloads the tree, deleting the rows Qt's drag
             // machinery is still unwinding.
