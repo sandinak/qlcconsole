@@ -1,0 +1,147 @@
+From 9bdb448475043f46d90dc498d28d61f0f7fda122 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 20:09:29 +0000
+Subject: [PATCH] Show Review: a long finding's row shows all of its text
+
+The tree asked for the row's height without a width, so the last lines of a
+long finding, How to fix included, were cut off with an ellipsis. Rows are
+now as tall as their wrapped text at any width of the panel.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hxTPumDn2YCxipArKM
+---
+ CHANGELOG.md                                  |  1 +
+ docs/dev/TEST_MAP.md                          |  1 +
+ ui/src/showreviewpanel.cpp                    | 30 +++++++++++++++++++
+ .../showreviewpanel/showreviewpanel_test.cpp  | 26 ++++++++++++++++
+ .../showreviewpanel/showreviewpanel_test.h    |  1 +
+ 5 files changed, 59 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c1181fea..ee526e24 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -19,6 +19,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **Show Review: a long finding shows all of its text** (seen in a picture of the panel, 2026-12-23): the end of the row, **How to fix** included, was cut off with an ellipsis. Rows are now as tall as their text at any width of the panel. `ShowReviewPanel_Test::rowsShowAllOfTheirText`.
+ - **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+ - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+ - **Plot Layers keeps closed folders closed.** With something selected on
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index dc9f7479..27d9f261 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3005,3 +3005,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2692 | Patch / conflicts | A Patch row in conflict names what holds the address (fixture, venue, past 512), the line by Apply says it too, and Use Next Free clears every conflict around the show, the venue and the other rows | **PatchInventoryDialog_Test::aConflictNamesWhatHoldsTheAddress**, **PatchInventoryDialog_Test::aConflictWithTheVenueOrTheEndIsNamed**, **PatchInventoryDialog_Test::nextFreeClearsEveryConflict** | covered | none | high | Not in 0.6.1 (only "CONFLICT") |
+ | M2693 | Fixture Manager / list | A fixture moved to another address, universe or back to the inventory is listed there without a rebuild by hand, sorted, still selected | **FixtureTreeWidget_Test::anAddressChangedIsListed** | covered | none | high | Fails on 0.6.1 (031 kept) |
+ | M2694 | Fixture Properties / DMX | OK takes a typed address, or stays open with why it can't; a removed fixture's addresses are free at once | **PatchInventoryDialog_Test::okInFixturePropertiesTakesATypedAddress**, **PatchInventoryDialog_Test::aRemovedFixturesAddressesAreFree** | covered | none | high | 0.6.1's OK closed on a refusal |
++| Mnew | Show Review: a row shows all of its text | A finding's row is as tall as its wrapped text, How to fix included, with the panel 1000 and 560 px wide | **ShowReviewPanel_Test::rowsShowAllOfTheirText** (ui/test/showreviewpanel) | none | covered | medium | Fails on 0.6.1 |
+diff --git a/ui/src/showreviewpanel.cpp b/ui/src/showreviewpanel.cpp
+index 3b0843d2..070f1418 100644
+--- a/ui/src/showreviewpanel.cpp
++++ b/ui/src/showreviewpanel.cpp
+@@ -18,6 +18,7 @@
+ #include <QDialogButtonBox>
+ #include <QInputDialog>
+ #include <QMessageBox>
++#include <QStyledItemDelegate>
+ #include <QTreeWidget>
+ #include <QPushButton>
+ #include <QVBoxLayout>
+@@ -73,6 +74,28 @@ QPointer<ShowReviewPanel> ShowReviewPanel::s_shared;
+ Doc *ShowReviewPanel::s_doc = nullptr;
+ QPointer<QWidget> ShowReviewPanel::s_parent;
+ 
++namespace
++{
++/** A row as tall as its text wrapped to its column: a tree asks for the
++ *  height without a width, so a long finding lost its last lines ("How to
++ *  fix") to an ellipsis. */
++class WrappedRow final : public QStyledItemDelegate
++{
++public:
++    explicit WrappedRow(QTreeWidget *tree) : QStyledItemDelegate(tree), m_tree(tree) { }
++    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
++    {
++        QStyleOptionViewItem o(option);
++        if (index.column() == 1)
++            o.rect = QRect(0, 0, m_tree->columnWidth(1), 10000);     // no height: Qt takes it as no width
++        return QStyledItemDelegate::sizeHint(o, index);
++    }
++
++private:
++    QTreeWidget *m_tree;
++};
++}
++
+ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
+     : QDialog(parent)
+     , m_doc(doc)
+@@ -127,6 +150,13 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
+     m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+     m_tree->setColumnWidth(0, 110);
+     m_tree->setColumnWidth(2, 96);
++    WrappedRow *wrapped = new WrappedRow(m_tree);
++    m_tree->setItemDelegate(wrapped);
++    // Another width wraps to other heights.
++    connect(m_tree->header(), &QHeaderView::sectionResized, wrapped, [wrapped](int column) {
++        if (column == 1)
++            emit wrapped->sizeHintChanged(QModelIndex());       // the tree lays out again, later
++    });
+     lay->addWidget(m_tree, 1);
+     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ShowReviewPanel::updateButtons);
+     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *, int) { fixOrSay(); });
+diff --git a/ui/test/showreviewpanel/showreviewpanel_test.cpp b/ui/test/showreviewpanel/showreviewpanel_test.cpp
+index cf8c808f..659e9c2a 100644
+--- a/ui/test/showreviewpanel/showreviewpanel_test.cpp
++++ b/ui/test/showreviewpanel/showreviewpanel_test.cpp
+@@ -303,6 +303,32 @@ void ShowReviewPanel_Test::howToFixShownUnderTheFinding()
+     QCOMPARE(qobject_cast<QPushButton *>(panel.tree()->itemWidget(dup, 2))->text(), QStringLiteral("Go There"));
+ }
+ 
++/* A row is as tall as its text, How to fix included, however narrow the panel
++   is (the tree cut the last lines off with an ellipsis). */
++void ShowReviewPanel_Test::rowsShowAllOfTheirText()
++{
++    ShowReviewPanel panel(m_doc);
++    panel.recheck();
++    panel.show();
++    for (int width : { 1000, 560 })
++    {
++        panel.resize(width, 520);
++        QApplication::processEvents();
++        const int column = panel.tree()->columnWidth(1);
++        for (const char *check : { "PAT-01", "FIX-14" })
++        {
++            QTreeWidgetItem *row = rowOf(panel.tree(), check);
++            QVERIFY(row != nullptr);
++            QVERIFY(row->text(1).contains("How to fix:"));
++            const int need = panel.tree()->fontMetrics().boundingRect(QRect(0, 0, column - 8, 10000),
++                                 Qt::TextWordWrap, row->text(1)).height();
++            const int has = panel.tree()->visualItemRect(row).height();
++            QVERIFY2(has >= need, qPrintable(QStringLiteral("%1 at %2 px: %3 of %4 px")
++                                                 .arg(check).arg(width).arg(has).arg(need)));
++        }
++    }
++}
++
+ /* PAT-01: the later fixture moves to the first free fit; one undo step. */
+ void ShowReviewPanel_Test::oneClickFixResolvesAndUndoes()
+ {
+diff --git a/ui/test/showreviewpanel/showreviewpanel_test.h b/ui/test/showreviewpanel/showreviewpanel_test.h
+index 8bd52386..4f58cead 100644
+--- a/ui/test/showreviewpanel/showreviewpanel_test.h
++++ b/ui/test/showreviewpanel/showreviewpanel_test.h
+@@ -62,6 +62,7 @@ private slots:
+     void warningMarksShareDetailAndAnswers();
+     void threeStatesEverywhere();
+     void howToFixShownUnderTheFinding();
++    void rowsShowAllOfTheirText();
+     void oneClickFixResolvesAndUndoes();
+     void oneClickWaitsForDesignInOperate();
+     /** Hazard workflow H3 (board Q407 C): FIX-23 on a guessed hazard is a
+-- 
+2.43.0
+
