@@ -43,6 +43,10 @@ Fixture…** and **New from Template…**. **File ▸ New** opens on this tab.
    shows up before anything is patched to it. Patched fixtures nest under
    whichever universe they're on.
 
+Click a column header to sort by it, and again to turn the sort over. The
+tab opens sorted that way next time, on this computer. It starts by address;
+fixture groups, which have none, are then listed by name.
+
 Two more appear at the very top **only when the show has the problem**:
 
 - **Duplicate names (N)** (amber) — one row per name that more than one
