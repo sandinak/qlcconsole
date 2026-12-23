@@ -337,7 +337,8 @@ PTouchJob::PTouchJob(const QList<QImage> &labels, int tapeMm)
     setObjectName(QStringLiteral("PTouchJob"));
 }
 
-PTouchJob *PTouchJob::start(const QList<QImage> &labels, int tapeMm)
+PTouchJob *PTouchJob::start(const QList<QImage> &labels, int tapeMm,
+                            const std::function<void(PTouchJob *)> &listen)
 {
     if (isPrinting())
         return nullptr;
@@ -349,6 +350,8 @@ PTouchJob *PTouchJob::start(const QList<QImage> &labels, int tapeMm)
         job->requestInterruption();
         job->wait(5000);
     });
+    if (listen)
+        listen(job);
     job->QThread::start();
     return job;
 }
@@ -432,17 +435,19 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
     ask.exec();
     if (ask.clickedButton() != go)
         return Cancelled;
-    PTouchJob *job = PTouchJob::start(labels, tapeMm);
-    if (job == nullptr)
-        return Cancelled;
     if (status != nullptr)
     {
         status->setText(PTouch::tr("Printing on the P-touch…"));
         status->show();
-        // Gone with the dialog: the job goes on without it.
-        QObject::connect(job, &PTouchJob::printed, status, [status](bool ok, const QString &message) {
-            status->setText(ok ? PTouch::tr("Printed.") : message);
-        });
     }
+    PTouchJob *job = PTouchJob::start(labels, tapeMm, [status](PTouchJob *job) {
+        // Gone with the dialog: the job goes on without it.
+        if (status != nullptr)
+            QObject::connect(job, &PTouchJob::printed, status, [status](bool ok, const QString &message) {
+                status->setText(ok ? PTouch::tr("Printed.") : message);
+            });
+    });
+    if (job == nullptr && status != nullptr)
+        status->setText(PTouch::tr("The P-touch is still printing."));
     return Printing;
 }

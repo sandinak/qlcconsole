@@ -124,8 +124,11 @@ class QLC_UI_EXPORT PTouchJob final : public QThread
     Q_OBJECT
 
 public:
-    /** Starts printing. One at a time: null when a job is still running. */
-    static PTouchJob *start(const QList<QImage> &labels, int tapeMm);
+    /** Starts printing. One at a time: null when a job is still running.
+     *  @p listen gets the job before it runs, to connect to printed(): a
+     *  printer in use is said at once, before a later connect. */
+    static PTouchJob *start(const QList<QImage> &labels, int tapeMm,
+                            const std::function<void(PTouchJob *)> &listen = nullptr);
     static bool isPrinting();
 
 signals:
