@@ -1811,15 +1811,15 @@ outline. A row's own lock is the padlock as always.
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
 3. **An object locked on its own:** 🔒 after its name.
-4. **Held by its layer** (or the plot): the apron's lock is drawn held
-   from above while its deck's layer or the plot holds it. An object row
-   shows **↑🔒** after its name when its own lock is off but its layer or a
-   group holds it.
+4. **On a locked layer:** the layer's row has the only padlock, and
+   everything on that layer is **dimmed**, its groups too. So a padlock
+   always marks the thing to unlock. The apron's lock is drawn held from
+   above while the plot holds it.
 
 Each object's tooltip lists everything holding it, nearest first:
-**Locked on its own**, **Held by layer "Rig"'s lock**, **Held by the plot
+**Locked on its own**, **Locked by layer “Rig”**, **Held by the plot
 lock**. A mounted light's says **Mounted on “Truss 1”: moved in its editor**. The plot's lock isn't repeated
-as a ↑🔒 on every object: the layer rows show it. On the plot, an object's
+on every object: the layer rows show it. On the plot, an object's
 right-click menu says **Held by the plot lock — Edit Plot to move** while the
 plot is locked.
 

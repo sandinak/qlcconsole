@@ -172,17 +172,20 @@ static const int NodeIdRole   = Qt::UserRole + 1;   // layer / group / item id
 static const int NodeKindRole = Qt::UserRole + 2;   // item kind (QString)
 static const int NodeBadgeRole = Qt::UserRole + 3;  // trailing "what kind of grouping" badge
 static const int NodeHoldRole  = Qt::UserRole + 4;  // ItemLock::Hold flags: what holds the object
+static const int NodeDimRole   = Qt::UserRole + 5;  // true: on a locked layer, drawn dimmed
 
 /* What holds a row still, shown apart from the row's own switch (a0).
 
    A lock that is the row's own is the padlock as always: amber on the
-   layer's switch, a plain 🔒 after an object's name. A lock that comes from
-   ABOVE -- the plot's over a layer, a layer's or a folder's over an object --
-   is the padlock faded, with a small up-arrow: "held from above". The row's
-   own switch stays as it is under that, so lifting the lock above leaves
-   exactly what was there. */
+   layer's switch, a plain 🔒 after an object's name. The plot's lock over a
+   layer is the padlock faded, with a small up-arrow: "held from above". The
+   row's own switch stays as it is under that, so lifting the lock above
+   leaves exactly what was there.
+
+   A LAYER's lock is one padlock, on the layer's row: a padlock always marks
+   the thing to unlock. The rows on it are dimmed instead (NodeDimRole), and
+   their tooltip names the layer. */
 const char kLockBadge[] = "  \xF0\x9F\x94\x92";         // 🔒
-static const char *kHeldBadge = "  \xE2\x86\x91\xF0\x9F\x94\x92";   // ↑🔒
 
 /** A lock switch's own face: a white padlock, shackle closed, or swung out
  *  beside the body when open. The two emoji padlocks read the same at
@@ -327,7 +330,26 @@ public:
                                  index.data(NodeBadgeRole).toString()));
         le->selectAll();
     }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        // A row greyed for another reason (off stage, hidden) keeps that.
+        if (index.data(NodeDimRole).toBool() && !index.data(Qt::ForegroundRole).isValid())
+            option->palette.setColor(QPalette::Text, MonitorLayersPanel::lockedRowInk(option->palette));
+    }
 };
+
+QColor MonitorLayersPanel::lockedRowInk(const QPalette &palette)
+{
+    const QColor text = palette.color(QPalette::Active, QPalette::Text);
+    const QColor base = palette.color(QPalette::Active, QPalette::Base);
+    const qreal keep = 0.65;
+    return QColor::fromRgbF(text.redF() * keep + base.redF() * (1.0 - keep),
+                            text.greenF() * keep + base.greenF() * (1.0 - keep),
+                            text.blueF() * keep + base.blueF() * (1.0 - keep));
+}
 
 MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent)
     : QWidget(parent)
@@ -1030,18 +1052,16 @@ void MonitorLayersPanel::createFixtureGroupFrom(const QList<quint32> &fixtureIds
 
 QString MonitorLayersPanel::lockBadge(const QString &kind, quint32 id) const
 {
-    /* After the name: 🔒 when it is locked on its own; ↑🔒 when its own lock
-       is off but its folder or its layer holds it. The plot's lock is shown
-       on the layer rows, not repeated on every object. */
+    /* After the name: 🔒 when it is locked on its own. A layer's lock is shown
+       on the layer's row, and the plot's on every layer row: neither is
+       repeated on each object. */
     if (m_view == nullptr)
         return QString();
     const int h = m_view->itemHolds(kind, id);
     // A fountain's own row has its padlock: not again on each part of it.
     const bool part = m_props->assemblyOf(m_view->objectGroupId(kind, id)) != 0;
-    if ((h & ItemLock::HeldOwn) && !part)
+    if ((h & ItemLock::HeldOwn) && !(h & ItemLock::HeldLayer) && !part)
         return QString::fromUtf8(kLockBadge);
-    if (h & ItemLock::HeldLayer)
-        return QString::fromUtf8(kHeldBadge);
     return QString();
 }
 
@@ -1058,21 +1078,36 @@ QString MonitorLayersPanel::holdText(const QString &kind, quint32 id) const
     if (h & ItemLock::HeldMount)
         lines << tr("Mounted on “%1”: moved in its editor").arg(m_view->featureName(id));
     if (h & ItemLock::HeldLayer)
-        lines << tr("Held by layer “%1”'s lock")
+        lines << tr("Locked by layer “%1”")
                  .arg(m_props->layer(m_view->objectLayerId(kind, id)).name);
     if (h & ItemLock::HeldPlot)
         lines << tr("Held by the plot lock (Plot Locked)");
     return lines.join(QLatin1Char('\n'));
 }
 
+QString MonitorLayersPanel::lockedLayerOver(const QTreeWidgetItem *row) const
+{
+    const QTreeWidgetItem *top = row;
+    while (top->parent() != nullptr)
+        top = top->parent();
+    if (top == row || top->data(0, NodeTypeRole).toInt() != NodeLayer)
+        return QString();
+    const MonitorProperties::MonitorLayer layer = m_props->layer(top->data(0, NodeIdRole).toUInt());
+    return layer.locked ? layer.name : QString();
+}
+
 void MonitorLayersPanel::annotateHolds()
 {
     /* Every object row (and a truss, riser, tower or pipe shown as its
        folder) says in its tooltip what holds it, and keeps the flags for
-       anything that asks (NodeHoldRole). */
+       anything that asks (NodeHoldRole). Everything on a locked layer is
+       dimmed, the groups too, and says which layer. */
     for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it)
     {
         QTreeWidgetItem *row = *it;
+        const QString lockedLayer = lockedLayerOver(row);
+        if (!lockedLayer.isEmpty())
+            row->setData(0, NodeDimRole, true);
         const int type = row->data(0, NodeTypeRole).toInt();
         QString kind;
         quint32 id = 0;
@@ -1088,7 +1123,13 @@ void MonitorLayersPanel::annotateHolds()
             id = g.anchorId;
         }
         if (kind.isEmpty() || kind == QStringLiteral("stage") || m_view == nullptr)
+        {
+            // A group, or the apron: nothing of its own to list.
+            if (!lockedLayer.isEmpty())
+                row->setToolTip(0, row->toolTip(0) + QLatin1Char('\n')
+                                   + tr("Locked by layer “%1”").arg(lockedLayer));
             continue;
+        }
         row->setData(0, NodeHoldRole, m_view->itemHolds(kind, id));
         const QString why = holdText(kind, id);
         if (!why.isEmpty())
@@ -1180,19 +1221,20 @@ void MonitorLayersPanel::addStagePieceToggles(QTreeWidgetItem *node, MonitorProp
     lock->setProperty("lockHold", locked ? QStringLiteral("own") : QString());
     lock->setProperty("ownLocked", locked);
     {
-        // Held from above by its layer's lock or the plot's.
+        // Held from above by the plot's lock: drawn as the layer rows are.
         const MonitorProperties::MonitorLayer stage = m_props->layer(m_props->apronLayerId());
-        const bool plot = m_view != nullptr && m_view->layoutLocked();
-        if (stage.locked || plot)
+        if (m_view != nullptr && m_view->layoutLocked())
         {
-            QString by = plot && stage.locked
+            const QString by = stage.locked
                 ? tr("Held by the plot lock and the “%1” layer's lock.").arg(stage.name)
-                : plot ? tr("Held by the plot lock.")
-                       : tr("Held by the “%1” layer's lock.").arg(stage.name);
+                : tr("Held by the plot lock.");
             styleHeldLock(lock, locked, by + QLatin1Char('\n')
                 + (locked ? tr("Locked on its own as well. Click to unlock it on its own.")
                           : tr("Its own lock is off. Click to lock it on its own as well.")));
         }
+        // By its layer's lock: that has the one padlock, on the layer's row.
+        else if (stage.locked)
+            lock->hide();
     }
     h->addWidget(lock);
     h->addStretch(1);
@@ -1341,9 +1383,11 @@ void MonitorLayersPanel::buildGroupNode(QTreeWidgetItem *parent, quint32 groupId
         const MonitorProperties::GroupLocks locks = m_view != nullptr ? m_view->groupLocks(groupId)
                                                                       : m_props->groupLocks(groupId);
         QString badge;
-        if (locks.all())
+        // On a locked layer the layer's row has the one padlock.
+        const bool layerLocked = !lockedLayerOver(node).isEmpty();
+        if (locks.all() && !layerLocked)
             badge = QString::fromUtf8(kLockBadge);
-        else if (locks.some())
+        else if (locks.some() && !layerLocked)
             badge = QStringLiteral("  ") + tr("%1 of %2 locked").arg(locks.locked).arg(locks.total);
         if (!g.assembly)
             badge += tr("  \xc2\xb7 stage group");

@@ -2763,12 +2763,11 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         panel.reload();
 
         const QString ownBadge = QString::fromUtf8("\xF0\x9F\x94\x92");
-        const QString heldBadge = QString::fromUtf8("\xE2\x86\x91\xF0\x9F\x94\x92");
         auto row = [&](Truss *t) { return objectRow(&panel, "truss", t->id()); };
 
         // Layer open: one locked on its own, the other free.
         QVERIFY(row(mine) != nullptr && row(open) != nullptr);
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
+        QVERIFY2(row(mine)->text(0).endsWith(ownBadge),
                  qPrintable(row(mine)->text(0)));
         QVERIFY2(!row(open)->text(0).contains(ownBadge), qPrintable(row(open)->text(0)));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn));
@@ -2783,8 +2782,8 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         view.addFixture(fx->id(), QPointF(2000, 2000));
         props->setFixtureLayer(fx->id(), lyr);
 
-        // The layer locked: the open one is held by its layer (↑🔒), the other
-        // still shows its own lock -- and says the layer holds it as well.
+        // The layer locked: its own row has the padlock, no row on it has one.
+        // The tooltip says what holds each, its own lock too.
         props->setLayerLocked(lyr, true);
         view.refreshItemLayerState();
         doc->resetModified();
@@ -2795,18 +2794,17 @@ void Monitor_Test::anObjectHeldByItsLayerVsItsOwnLock()
         QCOMPARE(fx->name(), QString("Spot"));
         QVERIFY(!doc->isModified());
         QVERIFY(objectRow(&panel, "fixture", fx->id()) != nullptr);
-        QVERIFY(objectRow(&panel, "fixture", fx->id())->text(0).endsWith(heldBadge));
-        QVERIFY2(row(open)->text(0).endsWith(heldBadge), qPrintable(row(open)->text(0)));
-        QVERIFY2(row(mine)->text(0).endsWith(ownBadge) && !row(mine)->text(0).contains(heldBadge),
-                 qPrintable(row(mine)->text(0)));
+        QVERIFY(!objectRow(&panel, "fixture", fx->id())->text(0).contains(ownBadge));
+        QVERIFY2(!row(open)->text(0).contains(ownBadge), qPrintable(row(open)->text(0)));
+        QVERIFY2(!row(mine)->text(0).contains(ownBadge), qPrintable(row(mine)->text(0)));
         QCOMPARE(row(open)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldLayer));
         QCOMPARE(row(mine)->data(0, Qt::UserRole + 4).toInt(), int(ItemLock::HeldOwn | ItemLock::HeldLayer));
         QCOMPARE(ItemLock::primaryHold(row(mine)->data(0, Qt::UserRole + 4).toInt()), ItemLock::HeldOwn);
-        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")),
+        QVERIFY2(row(open)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")),
                  qPrintable(row(open)->toolTip(0)));
         QVERIFY(!row(open)->toolTip(0).contains("Locked on its own"));
         QVERIFY(row(mine)->toolTip(0).contains("Locked on its own"));
-        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Held by layer “Rig”'s lock")));
+        QVERIFY(row(mine)->toolTip(0).contains(QString::fromUtf8("Locked by layer “Rig”")));
         QVERIFY(!open->locked());                       // its own lock untouched
 
         // The plot locked as well: named in the tooltip; no badge on every row.
@@ -20833,6 +20831,151 @@ void Monitor_Test::aLockedLightAndStageLineEditAnyway()
         QVERIFY(off);
     }
     delete doc;
+}
+
+/* "when locking a layre the lock symbol next to everything seems like alot":
+   a locked layer has one padlock, on its own row. What is on it is dimmed and
+   says so in its tooltip; a padlock on a row means that row's own lock. */
+void Monitor_Test::aLockedLayerShowsOnePadlock()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(40, 20, 30));
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 rig = props->addLayer("Trusses");
+    auto light = [&](const QString &name, quint32 layer) {
+        Fixture *f = new Fixture(doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(quint32(doc->fixtures().size()));
+        if (!doc->addFixture(f))
+            return Fixture::invalidId();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(3000.0f, 3000.0f, 0.0f));
+        props->setFixtureLayer(f->id(), layer);
+        return f->id();
+    };
+    auto deckOn = [&](const QString &name, quint32 layer, float x) {
+        StagePlatform *p = props->addPlatform();
+        p->setName(name);
+        p->setOriginX(x);
+        p->setOriginY(0.0f);
+        p->setWidth(6.0f);
+        p->setDepth(6.0f);
+        p->setHeight(1.0f);
+        p->setLayerId(layer);
+        return p;
+    };
+    deckOn("Main Deck", stage, 0.0f);
+    StagePlatform *ownDeck = deckOn("Choir Riser", stage, 6.5f);
+    ownDeck->setLocked(true);
+    light("Floor Par 1", stage);
+    light("Floor Par 2", stage);
+    QList<Truss *> trusses;
+    for (const char *name : { "Upstage Truss", "Midstage Truss", "Downstage Truss" })
+    {
+        Truss *t = props->addTruss();
+        t->setName(name);
+        t->setLayerId(rig);
+        trusses << t;
+    }
+    trusses.at(2)->setLocked(true);                 // on its own as well
+    const quint32 spot = light("Wash 1", rig);
+    light("Wash 2", rig);
+    props->createGroup(700, "Spare Lights", rig);
+    props->setFixtureGroup(light("Spare 1", rig), 700);
+
+    QWidget parent;
+    parent.resize(1500, 800);
+    parent.show();
+    Monitor mon(&parent, doc);
+    mon.showGraphicsView();
+    MonitorLayersPanel *panel = mon.m_layersPanel;
+    const QString padlock = QString::fromUtf8("\xF0\x9F\x94\x92");
+    const int dimRole = Qt::UserRole + 5;
+    auto inLayer = [&](quint32 layer) {
+        QList<QTreeWidgetItem *> rows;
+        for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
+        {
+            QTreeWidgetItem *top = *it;
+            while (top->parent() != nullptr)
+                top = top->parent();
+            if (top != *it && top->data(0, Qt::UserRole + 1).toUInt() == layer)
+                rows << *it;
+        }
+        return rows;
+    };
+
+    // Nothing locked but the two things locked on their own: a padlock each.
+    panel->reload();
+    int padlocks = 0;
+    for (QTreeWidgetItem *row : inLayer(rig) + inLayer(stage))
+    {
+        padlocks += row->text(0).contains(padlock) ? 1 : 0;
+        QVERIFY2(!row->data(0, dimRole).toBool(), qPrintable(row->text(0)));
+    }
+    QCOMPARE(padlocks, 2);
+
+    props->setLayerLocked(rig, true);
+    mon.m_graphicsView->refreshItemLayerState();
+    panel->reload();
+    if (const QString shots = qEnvironmentVariable("QLC_SHOT_DIR"); !shots.isEmpty())
+    {
+        mon.resize(1500, 800);
+        mon.show();
+        panel->show();
+        panel->m_tree->expandAll();
+        QTest::qWait(100);
+        panel->grab().save(shots + "/locked-layer-rows.png");
+    }
+
+    // The locked layer: its own switch, and no padlock below it.
+    QVERIFY(layerLockButton(panel, rig)->isChecked());
+    const QList<QTreeWidgetItem *> held = inLayer(rig);
+    QVERIFY(held.size() >= 7);
+    for (QTreeWidgetItem *row : held)
+    {
+        QVERIFY2(!row->text(0).contains(padlock), qPrintable(row->text(0)));
+        QVERIFY2(row->data(0, dimRole).toBool(), qPrintable(row->text(0)));
+        QCOMPARE(row->toolTip(0).count(QString::fromUtf8("Locked by layer “Trusses”")), 1);
+    }
+    // What is locked on its own under it still says so.
+    QVERIFY(objectRow(panel, "truss", trusses.at(2)->id())->toolTip(0).contains("Locked on its own"));
+
+    // The other layer is as it was.
+    for (QTreeWidgetItem *row : inLayer(stage))
+        QVERIFY2(!row->data(0, dimRole).toBool(), qPrintable(row->text(0)));
+    QVERIFY(objectRow(panel, "platform", ownDeck->id())->text(0).contains(padlock));
+
+    /* Dimmed as painted: weaker than an open row, but still readable (4.5:1
+       on the list's background), in the light and the dark look. */
+    auto luminance = [](const QColor &c) {
+        auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&](const QColor &a, const QColor &b) {
+        const double x = luminance(a), y = luminance(b);
+        return (qMax(x, y) + 0.05) / (qMin(x, y) + 0.05);
+    };
+    for (const bool dark : { false, true })
+    {
+        QPalette pal;
+        pal.setColor(QPalette::Text, dark ? QColor(230, 230, 230) : QColor(20, 20, 20));
+        pal.setColor(QPalette::Base, dark ? QColor(37, 37, 40) : QColor(255, 255, 255));
+        const QColor ink = MonitorLayersPanel::lockedRowInk(pal);
+        const double c = contrast(ink, pal.color(QPalette::Base));
+        QVERIFY2(c >= 4.5, qPrintable(QString::number(c)));
+        QVERIFY(c < contrast(pal.color(QPalette::Text), pal.color(QPalette::Base)) * 0.8);
+    }
+
+    // Unlocked again: nothing dimmed, and the lights are still named as they were.
+    layerLockButton(panel, rig)->click();
+    panel->reload();
+    for (QTreeWidgetItem *row : inLayer(rig))
+        QVERIFY2(!row->data(0, dimRole).toBool() && !row->text(0).contains(padlock), qPrintable(row->text(0)));
+    QCOMPARE(doc->fixture(spot)->name(), QString("Wash 1"));
 }
 
 /* "if I lock FOuntains .. they all lock .. if I unlock fountains .. the base

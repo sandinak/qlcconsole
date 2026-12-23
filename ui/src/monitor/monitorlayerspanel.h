@@ -45,6 +45,7 @@
 
 class QTreeWidgetItem;
 class QToolButton;
+class QPalette;
 class QPoint;
 class QEvent;
 class Doc;
@@ -159,6 +160,10 @@ class MonitorLayersPanel final : public QWidget
     Q_OBJECT
 
 public:
+    /** The text colour of a row on a locked layer: the list's own, weaker
+     *  but still read easily, in a light or a dark look. */
+    static QColor lockedRowInk(const QPalette &palette);
+
     MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWidget *parent = nullptr);
     ~MonitorLayersPanel() override;
 
@@ -267,15 +272,18 @@ private:
     quint32 handFolderOf(QTreeWidgetItem *row, const QString &kind, quint32 id) const;
     /** "kind:id" of what @p kind / @p id is mounted on, or empty. */
     QString mountParentKey(const QString &kind, quint32 id) const;
-    /** A row's lock badge: 🔒 when the object is locked on its own, ↑🔒
-     *  when only its folder or layer holds it (ItemLock::Hold). */
+    /** A row's lock badge: 🔒 when the object is locked on its own. Nothing
+     *  while its layer is locked: the layer's row has the padlock then. */
     QString lockBadge(const QString &kind, quint32 id) const;
     /** What holds @p kind / @p id still, a line each (own, folder, layer,
      *  plot); empty when nothing does. */
     QString holdText(const QString &kind, quint32 id) const;
     /** After a rebuild: each object row's tooltip says what holds it, and
-     *  NodeHoldRole keeps the flags. */
+     *  NodeHoldRole keeps the flags. Every row on a locked layer is dimmed. */
     void annotateHolds();
+    /** The locked layer @p row is on (its name), or empty: not a layer's own
+     *  row, and not when the layer is open. */
+    QString lockedLayerOver(const QTreeWidgetItem *row) const;
     /** A new empty folder on @p layerId (inside @p parentGroupId when not 0),
      *  its name ready to type. */
     void addFolder(quint32 layerId, quint32 parentGroupId);

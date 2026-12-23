@@ -584,6 +584,7 @@ private slots:
     void aLockedThingIsPickedAndOpens();
     void aLockedEditorSaysSoAndEditsAnyway();
     void aLockedLightAndStageLineEditAnyway();
+    void aLockedLayerShowsOnePadlock();
     void unlockingALayerUnlocksEverythingOnIt();
     void turnAndAlignLeaveWhatIsLocked();
     void aBeamPastTheEndOfTheCycStillWashesIt();
