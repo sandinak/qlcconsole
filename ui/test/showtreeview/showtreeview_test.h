@@ -178,6 +178,7 @@ private slots:
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();
     void renameSelectsTheWords();
+    void renameLeavesAnUnnamedCuesNumber();
     void palettesInTheLibrary();
     void aPaletteDeletedFromTheLibraryComesBackWithUndo();
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();

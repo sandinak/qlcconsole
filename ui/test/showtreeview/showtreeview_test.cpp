@@ -6721,6 +6721,88 @@ void ShowTreeView_Test::renameSelectsTheWords()
     QTest::keyClick(ed, Qt::Key_Escape);
 }
 
+/* "when I enter on a cue it should only select the name (or empty space if
+   not named yet) and require backspace or click to select the id". */
+void ShowTreeView_Test::renameLeavesAnUnnamedCuesNumber()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Songs");
+    const quint32 numbered = st->addCueNumbered(list, "2.5", "");
+    const quint32 digits = st->addCueNumbered(list, "3", "2nd Verse");
+    const quint32 plain = st->addCue(list, -1, "");
+    const QString own = st->cue(plain)->number;     // the number it was given
+    QVERIFY(!own.isEmpty());
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&view));
+
+    auto open = [&view](quint32 id, int key, const QString &text) -> QLineEdit * {
+        if (!view.selectNode(id))
+            return nullptr;
+        view.tree()->setFocus();
+        QTest::keyClick(view.tree(), Qt::Key(key));
+        QTest::qWait(50);                   // the late re-select has run too
+        for (QLineEdit *e : view.tree()->viewport()->findChildren<QLineEdit *>())
+            if (e->isVisible() && e->text() == text)
+                return e;
+        return nullptr;
+    };
+
+    for (int key : { int(Qt::Key_Return), int(Qt::Key_Enter), int(Qt::Key_F2) })
+    {
+        QLineEdit *ed = open(numbered, key, "2.5 ");
+        QVERIFY(ed != nullptr);
+        QCOMPARE(ed->selectedText(), QString());
+        QCOMPARE(ed->cursorPosition(), 4);
+        // Return again changes nothing: still no name, the same number.
+        QTest::keyClick(ed, Qt::Key_Return);
+        QTest::qWait(50);
+        QCOMPARE(st->cue(numbered)->number, QString("2.5"));
+        QCOMPARE(st->cue(numbered)->name, QString());
+    }
+
+    // Typing names it; the number stays.
+    QLineEdit *ed = open(numbered, Qt::Key_Return, "2.5 ");
+    QVERIFY(ed != nullptr);
+    QTest::keyClicks(ed, "Fog");
+    QTest::keyClick(ed, Qt::Key_Return);
+    QTRY_COMPARE(st->cue(numbered)->name, QString("Fog"));
+    QCOMPARE(st->cue(numbered)->number, QString("2.5"));
+
+    // Named now: only the name. Backspace takes it, the next ones reach the number.
+    ed = open(numbered, Qt::Key_Return, "2.5 Fog");
+    QVERIFY(ed != nullptr);
+    QCOMPARE(ed->selectedText(), QString("Fog"));
+    QTest::keyClick(ed, Qt::Key_Backspace);
+    QCOMPARE(ed->text(), QString("2.5 "));
+    QTest::keyClick(ed, Qt::Key_Backspace);
+    QTest::keyClick(ed, Qt::Key_Backspace);
+    QCOMPARE(ed->text(), QString("2."));
+    QTest::keyClicks(ed, "6 Fog");
+    QTest::keyClick(ed, Qt::Key_Return);
+    QTRY_COMPARE(st->cue(numbered)->number, QString("2.6"));
+    QCOMPARE(st->cue(numbered)->name, QString("Fog"));
+
+    // A name that starts with a digit is all name.
+    ed = open(digits, Qt::Key_Return, "3 2nd Verse");
+    QVERIFY(ed != nullptr);
+    QCOMPARE(ed->selectedText(), QString("2nd Verse"));
+    QTest::keyClick(ed, Qt::Key_Escape);
+    QTest::qWait(50);                       // Esc redraws the tree a moment later
+
+    // A cue just added, numbered by the app.
+    ed = open(plain, Qt::Key_Return, own + ' ');
+    QVERIFY(ed != nullptr);
+    QCOMPARE(ed->selectedText(), QString());
+    QTest::keyClicks(ed, "Haze");
+    QTest::keyClick(ed, Qt::Key_Return);
+    QTRY_COMPARE(st->cue(plain)->name, QString("Haze"));
+    QCOMPARE(st->cue(plain)->number, own);
+}
+
 void ShowTreeView_Test::palettesInTheLibrary()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
