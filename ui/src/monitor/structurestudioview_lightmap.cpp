@@ -94,6 +94,7 @@ void StructureStudioView::setLightMap(bool on)
     if (m_lightMapOn == on)
         return;
     m_lightMapOn = on;
+    placeOnViewTag();
     if (!on)
     {
         if (m_lightCancel)

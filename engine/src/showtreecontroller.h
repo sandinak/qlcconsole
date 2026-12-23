@@ -2037,6 +2037,8 @@ public:
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
+    /** The cue its layer is soloed in (previewSoloLayer()). */
+    quint32 previewSoloCue() const { return m_soloCue; }
     /** Mute, Solo's opposite (the board's MUTE in Show Tree mode): while
      *  cue @a cueId previews, layer @a layerId of it -- and its child
      *  layers -- is left out, so the cue is seen without it (@a on), or
@@ -2061,8 +2063,10 @@ public:
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
      *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
-     *  (Solo isolates lights, it never moves a curtain). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
+     *  (Solo isolates lights, it never moves a curtain). @a name: the
+     *  layer's, as the row says it. */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF,
+                        const QString &name = QString());
     /** Where cue @a cueId leaves each patched machine (curtains, drops,
      *  relays): what it sets, else the last cue before it to. One that no
      *  cue has set by then is left out. */
@@ -2070,6 +2074,11 @@ public:
     /** The show is what is on stage, not an edit: Operate, or a list running
      *  that took the stage back from the preview (a GO). */
     bool runHasStage() const;
+    /** The Workbench's Solo has the stage, the scene it plays (invalid: no
+     *  layer picked) and that layer's name, for what is on view. */
+    bool soloPlaying() const { return m_soloPlaying; }
+    quint32 soloFunction() const { return m_soloFunction; }
+    QString soloName() const { return m_soloName; }
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
@@ -2170,6 +2179,21 @@ public:
      *  tests) */
     int listsResolved() const { return m_listsResolved; }
 
+    /** A key or a board fires hit @a hitId in Design while the preview has
+     *  the stage: the hit plays over the cue in edit, as a preview too --
+     *  the machinery stays where it is, hazards stay off. (Started for real
+     *  it would run underneath, where the edit hides it.) The hit in preview
+     *  itself plays again from its start. False: no preview is on stage, so
+     *  the caller fires it for real. Let go of by stopping its function
+     *  (lookFunction()), or by the preview moving to another cue. */
+    bool fireHitOverPreview(quint32 hitId);
+    /** The key that fired @a hitId is let go of (its caller stops the hit's
+     *  function): a hit still waiting to play again doesn't stay on. */
+    void releaseFiredHit(quint32 hitId);
+    /** The hits fired over the preview now, the newest last.
+     *  previewChanged() when one starts or ends. */
+    QList<quint32> firedHits() const { return m_firedHits; }
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2194,6 +2218,30 @@ private:
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
+
+    /** fireHitOverPreview(): its own parent, so letting go of the hit never
+     *  stops what the preview plays. */
+    static FunctionParent firedHitParent();
+    /** Start @a hitId over the preview (its functions are not running). */
+    void startFiredHit(quint32 hitId);
+    /** Bring the fired hits in line with the preview: over another cue, or
+     *  over none, they are let go of. */
+    void syncFiredHits();
+    /** Function @a fid stopped: a fired hit's, or one of its looks. */
+    void firedHitStopped(quint32 fid);
+    /** Let go of the edit's hold on the fired looks nothing in edit plays
+     *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
+    void releaseFiredLooks(quint32 stopped);
+    QList<quint32> m_firedHits;
+    /** The scenes the fired hits put above the show (setEditOverride). */
+    QSet<quint32> m_firedLooks;
+    /** The cue the hits were fired over. */
+    quint32 m_firedOver = 0xFFFFFFFF;
+    /** The hit in preview, stopping to play again; and what waits for it. */
+    quint32 m_refireHit = 0xFFFFFFFF;
+    bool m_refireHeld = false;
+    void refireStep();
+    QTimer *m_refireTimer = nullptr;
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** The cue (never a hit) last up in Design: what a hit picked next
@@ -2288,6 +2336,7 @@ private:
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
     quint32 m_soloPlayingCue = 0xFFFFFFFF;
+    QString m_soloName;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
 

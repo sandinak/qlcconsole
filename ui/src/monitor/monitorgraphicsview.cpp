@@ -62,6 +62,7 @@
 #include <cmath>
 #include "monitorgraphicsview.h"
 #include "hazardviz.h"
+#include "onview.h"
 #include "outputrulekeeper.h"
 #include "blockingview.h"
 #include "selectionmenu.h"
@@ -158,6 +159,10 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     // The hazards' state and effect, polled only while the plot is shown.
     m_hazardViz = new HazardViz(m_doc, this);
     connect(m_hazardViz, &HazardViz::changed, this, [this]() { viewport()->update(); });
+
+    // What the lights on the plot show now, in its corner (it scrolls under it).
+    m_onView = new OnViewTag(m_doc, this);
+    m_onView->setMargins(8, 8);
 
     // Select-together grouping: whenever the selection changes, pull in the
     // group-mates of any selected grouped item. Also re-emitted for the toolbar

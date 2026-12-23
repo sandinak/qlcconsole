@@ -3743,6 +3743,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_holdEffectRows = false;
         m_heldTreeChange = false;
         m_effectEverywhere.clear();
+        setNeedsWorkOnly(false);        // its cues are gone; the next show opens whole
     });
     // Auto fixtures shown as their closest look, or not: the Library's and
     // the layers' icons.
@@ -4010,6 +4011,7 @@ bool ShowTreeView::startRename()
     const int kind = item->data(0, KindRole).toInt();
     const quint32 id = item->data(0, IdRole).toUInt();
     QString text;
+    int cueWords = -1;      // where a numbered cue's name starts in the text
     if (kind == ProductionNode)
     {
         const Production *p = m_st->production(id);
@@ -4047,7 +4049,9 @@ bool ShowTreeView::startRename()
         else
         {
             const QString number = c->number.isEmpty() ? QString::number(l->indexOf(id) + 1) : c->number;
-            text = c->name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c->name);
+            // No name yet: the number and a space, the name to go after it.
+            text = QStringLiteral("%1 %2").arg(number, c->name);
+            cueWords = int(number.length()) + 1;
         }
     }
     else if (kind == LayerNode)
@@ -4069,9 +4073,11 @@ bool ShowTreeView::startRename()
     m_tree->editItem(item, 0);
     // The words selected, not the number: "Chorus" in "1.2.0 Chorus" (or a
     // "01-02.03-Chorus" style name). Clicking into the number edits it too.
-    // No number: all of it.
+    // A cue with no name: nothing selected, the cursor after its number, so
+    // typing never replaces the number. No number: all of it.
     const QString numbered = text;
-    auto selectWords = [this, numbered]() {
+    const int start = cueWords >= 0 ? cueWords : wordsStart(numbered);
+    auto selectWords = [this, numbered, start]() {
         const QList<QLineEdit *> eds = m_tree->viewport()->findChildren<QLineEdit *>();
         QLineEdit *ed = nullptr;
         for (QLineEdit *e : eds)
@@ -4079,9 +4085,13 @@ bool ShowTreeView::startRename()
                 ed = e;
         if (ed == nullptr || ed->text() != numbered)
             return;
-        const int start = wordsStart(numbered);
         if (start > 0 && start < numbered.length())
             ed->setSelection(start, int(numbered.length()) - start);
+        else if (start > 0)
+        {
+            ed->deselect();
+            ed->setCursorPosition(start);
+        }
         else
             ed->selectAll();
     };
@@ -5358,6 +5368,7 @@ void ShowTreeView::buildTree()
     fitTreeColumns();          // the info column follows what is in it
     if (m_searching)
         applyTreeSearch();     // a rebuilt tree is narrowed again (the same text)
+    updateNeedsWorkBar();
     m_reloading = false;
 }
 
@@ -5414,6 +5425,8 @@ void ShowTreeView::slotTreeSelectionChanged()
 {
     if (m_reloading)
         return;
+    if (m_needsWorkOnly && noteNeedsWorkSelection())
+        applyTreeSearch();
     clearCommandError();
     // What is selected arms its computer keys in Design (the Control Map):
     // a list, a cue (a layer's row: its cue), a hit.
@@ -5677,6 +5690,7 @@ void ShowTreeView::slotPreviewChanged()
         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
                                     && !isWorkbenchDocked());
     updatePageRig();
+    markLiveRows();         // a hit fired over the cue in edit: its row at once
 }
 
 void ShowTreeView::updateButtons()
@@ -10821,7 +10835,8 @@ void ShowTreeView::keyPressEvent(QKeyEvent *ev)
 
 bool ShowTreeView::backOutOneLevel()
 {
-    if (m_searching)
+    // Not the Needs work filter: its bar has Show All.
+    if (m_searching && !m_treeSearch->text().isEmpty())
     {
         clearTreeSearch();
         return true;
@@ -16512,6 +16527,12 @@ void ShowTreeView::noteTreeTouched()
 
 void ShowTreeView::refreshLiveCues()
 {
+    applyPreviewWhere(false);
+    markLiveRows();
+}
+
+void ShowTreeView::markLiveRows()
+{
     QSet<quint32> live;
     for (const Production &p : m_st->productions())
         for (const CueList &l : p.lists)
@@ -16519,8 +16540,13 @@ void ShowTreeView::refreshLiveCues()
             const quint32 c = m_st->runningCue(l.id);
             if (c != invalidId())
                 live.insert(c);
+            // A hit that is on now, fired in Design or Operate, wears it too.
+            if (l.looks)
+                for (const Cue &h : l.cues)
+                    if (const Function *f = m_doc->function(h.collection))
+                        if (f->isRunning())
+                            live.insert(h.id);
         }
-    applyPreviewWhere(false);
     if (live == m_liveCues)
         return;
     const QSet<quint32> fresh = live - m_liveCues;

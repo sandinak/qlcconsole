@@ -17,6 +17,7 @@
 
 #include <QSet>
 
+#include "programmercontroller.h"
 #include "showtreecontroller.h"
 #include "inputoutputmap.h"
 #include "stagemachines.h"
@@ -214,6 +215,8 @@ QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
 {
     const QByteArray now = levelsNow(fixture);
     const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
+    if (m_doc->programmer()->isFixtureParked(fixture->id()))
+        return tr("%1, parked").arg(where);
     if (list == nullptr)
         return tr("%1, held").arg(where);
 
@@ -319,6 +322,8 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
     {
         if (back && FixtureRest::behaviour(fx) == Fixture::OneShotBehaviour)
             continue;
+        if (m_doc->programmer()->isFixtureParked(fx->id()))
+            continue;               // no GO moves it
         QList<quint32> htp;
         const QByteArray now = levelsNow(fx, &htp);
         QByteArray then = now;

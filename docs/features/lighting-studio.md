@@ -280,6 +280,11 @@ and a click on a ruler doesn't pick what is under it.
 
 ### Angled — the free 3D view
 
+The camera in its bottom left corner says what the picture shows: the cue
+you are editing (**PREVIEW**), what is running (**LIVE**) or a **BLIND**
+view. The plot has the same tag. See
+[The camera tag](show-tree.md).
+
 ![Rig Overview: the whole rig in a free 45° 3D view](../images/lighting-studio-rig-overview-3d.png)
 
 Drag to swing the camera, shift-drag to pan, wheel to zoom; **Fit** puts

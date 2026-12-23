@@ -298,6 +298,7 @@ add_library(${module_name}
     readylight.cpp readylight.h
     valuenudge.cpp valuenudge.h
     stagepane.cpp stagepane.h
+    onview.cpp onview.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h

@@ -1319,6 +1319,7 @@ void Monitor_Test::theApronIsDeckInTheRigOverview()
     {
         StructureStudioView view(doc, StructureStudioView::StageKind, 0);
         view.resize(640, 480);
+        view.setOnViewTagShown(false);  // its words are not the picture
         view.setPlane(plane);
         auto shot = [&view]() {
             QImage img(view.size(), QImage::Format_ARGB32);
@@ -26561,6 +26562,7 @@ static void washStopsOnTheRiser(QObject *parent, bool front)
 
     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
     v.resize(1100, 600);
+    v.setOnViewTagShown(false);  // its words are not the picture
     v.reload();
     v.setPlane(StructureStudioView::Angled);
     v.setAngledView(front ? 0.0 : 90.0, 0.0);       // level: an elevation
@@ -26685,6 +26687,7 @@ void Monitor_Test::aBeamClearOfTheRisersIsLeftAlone()
 
     StructureStudioView v(doc, StructureStudioView::StageKind, 0);
     v.resize(900, 600);
+    v.setOnViewTagShown(false);  // its words are not the picture
     v.reload();
     v.setPlane(StructureStudioView::Angled);
     v.setAngledView(90.0, 0.0);

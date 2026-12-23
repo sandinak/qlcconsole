@@ -1251,6 +1251,8 @@ private:
     /** Whether @a place is live by what plays (the hits' rule), not by what
      *  is selected in Design. */
     bool placeRuns(const Place &place) const;
+    /** Design: cue @a cueId, or a sub-cue of it, is selected in the Show Tree. */
+    bool isCueSelected(quint32 cueId) const;
     /** A hit binding on control @a k whose place is live but which may not
      *  fire (its own place is not live). Null: none. */
     const Binding *refusedHitOn(quint64 k) const;
@@ -1311,7 +1313,7 @@ private:
      *  learnSawLatching() read. */
     void observeLearn(quint64 k, uchar value);
     /** Starts, stops or toggles (start: 1, stop: 0, toggle: -1) a function. */
-    void actOnFunction(quint32 fid, int how, const QString &what);
+    void actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId = 0xFFFFFFFF);
     void goList(const Binding &b, bool stop);
     /** The cue list @a b GOes: for a cue, its step and sub-cue in it
      *  (@a subCue -1: a main cue). Null: it has none (or a sub-cue the

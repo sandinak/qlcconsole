@@ -8203,12 +8203,13 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId, const QString &name)
 {
     if (!on)
         function = invalidId();
     if (!on)
         cueId = invalidId();
+    m_soloName = on ? name : QString();
     if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
         return;
     m_soloPlaying = on;
@@ -8291,6 +8292,8 @@ void ShowTreeController::syncRunHold()
             }
         }
         for (quint32 fid : std::as_const(m_previewRunning))
+            hold.remove(fid);
+        for (quint32 fid : std::as_const(m_firedLooks))
             hold.remove(fid);
         hold.remove(m_soloFunction);
     }
@@ -8452,6 +8455,9 @@ void ShowTreeController::syncPreview()
     // goes at the next bake; it is still running for a tick, so sweep then.
     if (stoppedAny)
         m_sweepTimer->start();
+
+    // A hit fired over it goes with the cue it was fired over.
+    syncFiredHits();
 
     // What runs for real underneath: off stage while this has it.
     syncRunHold();
@@ -8634,6 +8640,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
 void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
 {
     noteListRuntime(fid);
+    firedHitStopped(fid);
     // A list stopping changes what the header says; the hold stays until
     // the next cue selected or Play (a Stop all never brings a preview
     // back on stage by itself).

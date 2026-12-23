@@ -1686,6 +1686,12 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
     // Cue 1 loaded: said before the press, and the press does it.
     QVERIFY(load(0));
     QVERIFY2(machines->goMoves(c).contains(shuts), qPrintable(machines->goMoves(c)));
+    // Parked, no GO moves it: no warning, and it says so.
+    m_doc->programmer()->parkFixtures({ drape });
+    QVERIFY(!machines->goMoves(c).contains("drape"));
+    QVERIFY(machines->held(drape).endsWith("parked"));
+    m_doc->programmer()->unparkFixtures({ drape });
+    QVERIFY(machines->goMoves(c).contains(shuts));
     sc->moveLoaded(c->id(), -1);
     act(c, { Jump, 0 });
     land(c);
