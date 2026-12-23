@@ -33176,6 +33176,121 @@ public:
 };
 } // namespace
 
+/* "as soon as I unlock stage .. the tree opened up .. again": every rebuild
+   opened whatever held the plot's selection. */
+void Monitor_Test::closedRowsInLayersStayClosed()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    Doc *doc = owner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setLayoutLocked(false);
+    const quint32 stage = props->addLayer("Stage");
+    const quint32 fly = props->addLayer("Fly");
+    const quint32 folder = props->nextGroupId();
+    props->createGroup(folder, "F1", stage, 0);
+    Fixture *a = plainFixture(doc, "F1-L1", 0);
+    Fixture *b = plainFixture(doc, "F1-L2", 10);
+    Fixture *c = plainFixture(doc, "Fly Spot", 20);
+    plainFixture(doc, "Unplaced", 30);
+    auto group = [&](const char *name, const QList<Fixture *> &of) {
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (Fixture *f, of)
+            g->assignFixture(f->id());
+        return g->id();
+    };
+    const quint32 leds = group("F1-Leds", { a, b });
+    group("Across", { a, c });
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(12, 8));
+        foreach (Fixture *f, QList<Fixture *>({ a, b, c }))
+        {
+            view.ensureFixtureOnPlot(f->id());
+            props->setFixtureLayer(f->id(), f == c ? fly : stage);
+            if (f != c)
+                props->setFixtureGroup(f->id(), folder);
+        }
+        MonitorLayersPanel panel(doc, &view);
+        panel.resize(320, 500);
+        panel.show();
+        panel.reload();
+        QCoreApplication::processEvents();
+
+        // Every row that can be closed, by the name it starts with.
+        const QStringList rows { "Stage", "Fly", "F1  ", "F1-Leds" };
+        auto row = [&panel](const QString &name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr; ++it)
+                if ((*it)->childCount() > 0 && ((*it)->text(0) + "  ").startsWith(name))
+                    return *it;
+            return nullptr;
+        };
+        auto closeAll = [&]() {
+            foreach (const QString &n, rows)
+            {
+                QVERIFY2(row(n) != nullptr, qPrintable(n));
+                row(n)->setExpanded(false);
+            }
+        };
+        auto opened = [&]() {
+            QStringList out;
+            foreach (const QString &n, rows)
+                if (row(n) == nullptr || row(n)->isExpanded())
+                    out << n;
+            return out.join(", ");
+        };
+        closeAll();
+        QCOMPARE(opened(), QString());
+
+        // Picked on the plot: nothing opens; the layer it is in shows it.
+        view.selectMapItem("fixture", a->id());
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Stage")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("Fly")));
+        QVERIFY(!panel.m_tree->holdsHiddenSelection(row("F1  ")));      // inside Stage: not in sight
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QDir().mkpath(shots);
+            panel.grab().save(shots + "/layers-closed-holds-selection.png");
+        }
+
+        // Its padlock, on and off, with that still selected.
+        for (int i = 0; i < 2; ++i)
+        {
+            QToolButton *lock = panel.m_tree->itemWidget(row("Stage"), 1)->findChild<QToolButton *>("layerLock");
+            QVERIFY(lock != nullptr);
+            lock->click();
+            QCoreApplication::processEvents();
+            QCOMPARE(props->layer(stage).locked, i == 0);
+            QCOMPARE(opened(), QString());
+        }
+
+        // A refused drop, as the drag ends it.
+        props->setLayerLocked(fly, true);
+        emit panel.m_tree->dragStarted();
+        panel.handleTreeDrop({ row("F1  ") }, row("Fly"));
+        emit panel.m_tree->dragFinished();
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(view.selectedMapObjects().size() == 1);
+
+        // Fixture groups picked together, too.
+        panel.selectFixtureGroups({ leds });
+        QCoreApplication::processEvents();
+        QCOMPARE(opened(), QString());
+        QVERIFY(panel.m_tree->holdsHiddenSelection(row("Stage")));
+
+        // Asked to show it, it opens the way there, and no more.
+        QVERIFY(panel.revealItem("fixture", c->id()));
+        QVERIFY(row("Fly")->isExpanded() && !row("Stage")->isExpanded());
+    }
+}
+
 void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
 {
     QScopedPointer<Doc> owner(new Doc(this));
@@ -33240,16 +33355,18 @@ void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
         foreach (QTreeWidgetItem *row, sel)
         {
             names << rowName(row);
-            for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-                QVERIFY(up->isExpanded());
         }
         QVERIFY(names.contains("FOH Wash") && names.contains("Floor 26"));
-        QVERIFY(rigRow->isExpanded());
         QVERIFY2(layersRow(panel, "Across") == nullptr, "a group across layers is the Inventory's");
+        // Rig was closed: it stays so, and shows that it holds one of them.
+        QVERIFY2(!rigRow->isExpanded(), "a selection opened a layer that was closed");
+        QVERIFY(panel.m_tree->holdsHiddenSelection(rigRow));
         QTreeWidgetItem *first = nullptr;
         for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr && first == nullptr; ++it)
             if ((*it)->isSelected())
                 first = *it;
+        if (QTreeWidgetItem *closed = LayersTreeWidget::closedOver(first))
+            first = closed;
         QVERIFY(panel.m_tree->viewport()->rect().intersects(panel.m_tree->visualItemRect(first)));
         // ...and the list did not hand anything back to the plot.
         QCOMPARE(view.selectedMapObjects().size(), sel.size());
@@ -36392,6 +36509,70 @@ void Monitor_Test::aBuiltAssemblySelectsAndMovesWhole()
     QCOMPARE(props->assemblyOf(gid), 0u);
     Fountain::repair(doc, props);
     QCOMPARE(props->assemblyOf(gid), gid);
+}
+
+/* "every time I select F2-TW1 .. it selects all the leds": lights filed in a
+   fountain's group, picked by their rows in Plot Layers. */
+void Monitor_Test::aRowInAnAssemblyPicksOnlyItself()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    StudioSelRig rig;
+    QVERIFY(rig.build(doc));
+    const quint32 gid = addFountain(rig, doc);
+    QVERIFY(gid != 0 && props->group(gid).assembly);
+    MonitorGraphicsView *gv = rig.gv;
+    QList<quint32> lights;
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = plainFixture(doc, QString("F2-TW%1").arg(i + 1), quint32(200 + i * 4));
+        gv->ensureFixtureOnPlot(f->id());
+        props->setFixtureGroup(f->id(), gid);
+        props->setFixtureLayer(f->id(), props->group(gid).layerId);
+        lights << f->id();
+    }
+    const int parts = gv->itemsUnderGroup(gid).size();
+    QVERIFY(parts >= 6);
+    MonitorLayersPanel panel(doc, gv);
+    panel.resize(360, 900);
+    panel.show();
+    panel.reload();
+    QCoreApplication::processEvents();
+    auto click = [&](const QString &name, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTreeWidgetItem *row = layersRow(panel, name);
+        QVERIFY2(row != nullptr, qPrintable(name));
+        panel.m_tree->scrollToItem(row);
+        QTest::mouseClick(panel.m_tree->viewport(), Qt::LeftButton, mods,
+                          panel.m_tree->visualItemRect(row).center());
+        QTest::qWait(QApplication::doubleClickInterval() + 20);
+    };
+    auto item = [&](int i) -> QGraphicsItem * { return gv->m_fixtures.value(lights.at(i)); };
+
+    // Its row: that light, and it stays that light.
+    click("F2-TW1");
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    emit gv->scene()->selectionChanged();
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(0) }));
+    QCOMPARE(panel.m_tree->selectedItems().size(), 1);
+    // By keyboard, which only changes the selection.
+    layersRow(panel, "F2-TW1")->setSelected(false);
+    layersRow(panel, "F2-TW2")->setSelected(true);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1) }));
+    // Two of them, and one with something outside the fountain.
+    click("F2-TW3", Qt::ControlModifier);
+    QCOMPARE(rig.selected(), QSet<QGraphicsItem *>({ item(1), item(2) }));
+
+    // On the plot, a click on a wall still takes the whole fountain.
+    gv->scene()->clearSelection();
+    gv->leaveAssembly();
+    Scenery *inner = nullptr;
+    foreach (Scenery *sc, props->sceneries())
+        if (inner == nullptr || sc->height() > inner->height())
+            inner = sc;
+    QVERIFY(inner != nullptr);
+    gv->m_sceneryItems.value(inner->id())->setSelected(true);
+    QCOMPARE(rig.selected().size(), parts);
 }
 
 /* "selecting multiple things on the studio and right click lock doesn't do

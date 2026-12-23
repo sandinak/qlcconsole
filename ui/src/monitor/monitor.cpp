@@ -14423,6 +14423,9 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
     RigViewLock lock(this, &dlg, m_graphicsView, [&dlg, &fids, &next](quint32 fid) {
         if (fids.count() == 1 && fids.first() == fid)
             return;                       // the one it is editing: nothing to switch
+        if (FixtureFields *fields = dlg.findChild<FixtureFields *>())
+            if (!fields->commitDmx())
+                return;                   // as OK: stays open, saying why
         next = fid;
         dlg.accept();                     // as OK: its edits are one undo step
     });
@@ -16168,7 +16171,11 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
 
     QDialogButtonBox *btns = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // An address typed and not yet taken is taken, or OK says why it can't be.
+    connect(btns, &QDialogButtonBox::accepted, &dlg, [fields, &dlg]() {
+        if (fields->commitDmx())
+            dlg.accept();
+    });
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     /* Its definition and mode -- the one thing this does not change -- in
        the stock dialog, from here: Fixture Properties is THE fixture dialog

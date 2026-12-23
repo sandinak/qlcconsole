@@ -149,13 +149,18 @@ opens on a proposal, which you review and edit before anything changes:
 3. **The proposal** — one row per fixture; edit any mode, universe or
    address.
 4. **What Apply will do**, and any conflicts.
-5. **Apply** — off while there are conflicts.
+5. **Apply** — off while there are conflicts; the line beside it says why.
 
 - One row per fixture: model, **Mode** (the mode decides the DMX
   footprint, so it's chosen here — a generic dimmer gets a channel count),
   channels, **Connection**, **Universe**, **Address**, **Via** (the node port
   that will feed it) and **Status** (ok / new universe / moves from U.A /
   CONFLICT). Conflicts are flagged live and Apply stays off while any remain.
+- **A conflict names what is in the way**: "28 is used by Fountain 24 relay",
+  a channel the venue reserves, or an address that runs past 512. **Use Next
+  Free** beside Apply moves what is in conflict to the next address with room
+  for it in the same universe; nothing is patched until Apply. To take the
+  address itself, move or remove the fixture that has it first.
 - A fixture that a scene sets channel-by-channel keeps its mode: the scene
   stores channel numbers, so another mode would put its values on the wrong
   channels.

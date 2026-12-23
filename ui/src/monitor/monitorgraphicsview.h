@@ -1384,6 +1384,9 @@ private:
     /** The assembly a double-click went into: a click on its parts picks
      *  one part until Escape or a click outside it. 0: none. */
     quint32 m_enteredAssembly = 0;
+    /** The rows picked are taken as they are: no assembly added around them. */
+    bool m_exactPick = false;
+    void enterPickedAssembly();
     void leaveAssembly();
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */

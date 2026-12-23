@@ -64,6 +64,7 @@ public:
 
 private:
     int m_scrollRoom = 0;           ///< how far the bar lies over the list
+    QSet<QTreeWidgetItem *> m_holdSelection;    ///< closed rows over a selected one, for one paint
 
 public:
 
@@ -87,6 +88,14 @@ public:
     /** A row's buttons, padded clear of the bar. */
     void padRowWidget(QWidget *row) const;
 
+    /** The outermost closed row @p item is inside, or null: it is in sight. */
+    static QTreeWidgetItem *closedOver(QTreeWidgetItem *item);
+    /** Scroll to @p item, or to the closed row it is inside: scrollToItem()
+     *  would open that. */
+    void scrollToShown(QTreeWidgetItem *item);
+    /** @p item is closed over something selected, and drawn so. */
+    bool holdsHiddenSelection(QTreeWidgetItem *item) const;
+
 signals:
     /** Emitted on drop: the dragged rows and the row they were dropped onto
      *  (nullptr if dropped on empty space). */
@@ -106,6 +115,8 @@ signals:
 
 protected:
     void changeEvent(QEvent *e) override;
+    void paintEvent(QPaintEvent *e) override;
+    void drawRow(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const override;
     /** After every relayout: the bar may have come, gone or moved. */
     void updateGeometries() override;
 
@@ -202,8 +213,9 @@ public:
     void focusSearch();
 
     /** Mirror the plot's selection: select exactly the rows for @p objects
-     *  (kind, id), open their folders and scroll to the first -- without
-     *  handing the selection back to the plot. */
+     *  (kind, id) and scroll to the first -- without handing the selection
+     *  back to the plot. A closed folder stays closed and shows that it holds
+     *  something selected; "Show in Plot Layers" (revealItem()) opens it. */
     void followMapSelection(const QList<QPair<QString, quint32> > &objects);
 
     /** Select the rows of the fixture groups @p ids (the first row of each, as

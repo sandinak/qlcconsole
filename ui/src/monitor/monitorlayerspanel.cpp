@@ -153,6 +153,63 @@ void LayersTreeWidget::updateGeometries()
     reserveScrollBarRoom();
 }
 
+QTreeWidgetItem *LayersTreeWidget::closedOver(QTreeWidgetItem *item)
+{
+    QTreeWidgetItem *closed = nullptr;
+    for (QTreeWidgetItem *up = item != nullptr ? item->parent() : nullptr; up != nullptr; up = up->parent())
+        if (!up->isExpanded())
+            closed = up;            // the outermost: the one row that is in sight
+    return closed;
+}
+
+void LayersTreeWidget::scrollToShown(QTreeWidgetItem *item)
+{
+    if (QTreeWidgetItem *closed = closedOver(item))
+        item = closed;
+    if (item != nullptr)
+        scrollToItem(item);
+}
+
+bool LayersTreeWidget::holdsHiddenSelection(QTreeWidgetItem *item) const
+{
+    foreach (QTreeWidgetItem *sel, selectedItems())
+        if (closedOver(sel) == item)
+            return true;
+    return false;
+}
+
+void LayersTreeWidget::paintEvent(QPaintEvent *e)
+{
+    // Once a paint, not once a row: a big rig can have hundreds selected.
+    m_holdSelection.clear();
+    foreach (QTreeWidgetItem *sel, selectedItems())
+        if (QTreeWidgetItem *closed = closedOver(sel))
+            m_holdSelection.insert(closed);
+    QTreeWidget::paintEvent(e);
+}
+
+void LayersTreeWidget::drawRow(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const
+{
+    QTreeWidgetItem *item = itemFromIndex(index);
+    const bool holds = !item->isSelected() && m_holdSelection.contains(item);
+    QColor c = palette().color(QPalette::Highlight);
+    if (holds)
+    {
+        c.setAlpha(70);
+        p->fillRect(opt.rect, c);
+    }
+    QTreeWidget::drawRow(p, opt, index);
+    if (holds)
+    {
+        c.setAlpha(255);
+        p->save();
+        p->setPen(c);
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(opt.rect.adjusted(0, 0, -1, -1));
+        p->restore();
+    }
+}
+
 void LayersTreeWidget::changeEvent(QEvent *e)
 {
     QTreeWidget::changeEvent(e);
@@ -1789,7 +1846,7 @@ void MonitorLayersPanel::reload()
         }
         // ▾ / ▸: narrow enough for the 20 px button in any font (⊟ / ⊞ came
         // out as "…" on a Mac whose font drew them wider).
-        coll->setText(QStringLiteral("▾"));   // ▾ (layers build expanded)
+        coll->setText(wasNodeCollapsed(NodeLayer, lyr.id) ? QStringLiteral("▸") : QStringLiteral("▾"));
         h->addWidget(coll);
         connect(coll, &QToolButton::clicked, this, [layerNode, coll]() {
             const bool nowExpanded = !layerNode->isExpanded();
@@ -2001,7 +2058,10 @@ void MonitorLayersPanel::reload()
             (*it)->setExpanded(true);
     }
 
-    // What is selected on the plot is selected here again after the rebuild.
+    /* What is selected on the plot is selected here again after the rebuild.
+       It opens nothing: with a light selected, a click on a layer's padlock
+       or a drop opened everything just closed ("as soon as I unlock stage ..
+       the tree opened up .. again"). */
     if (m_view != nullptr)
         followMapSelection(m_view->selectedMapObjects());
 
@@ -3048,16 +3108,16 @@ void MonitorLayersPanel::selectFixtureGroups(const QList<quint32> &ids)
         const quint32 fgId = row->data(0, NodeIdRole).toUInt();
         if (!want.remove(fgId))
             continue;                   // not wanted, or already selected elsewhere
-        for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-            up->setExpanded(true);
         row->setSelected(true);
         if (first == nullptr)
             first = row;
     }
     if (first != nullptr)
     {
-        m_tree->setCurrentItem(first, 0, QItemSelectionModel::NoUpdate);
-        m_tree->scrollToItem(first);
+        // Scrolling to a row opens what it is in: go to what is in sight.
+        QTreeWidgetItem *closed = LayersTreeWidget::closedOver(first);
+        m_tree->setCurrentItem(closed != nullptr ? closed : first, 0, QItemSelectionModel::NoUpdate);
+        m_tree->scrollToShown(first);
     }
     if (m_view != nullptr)
     {
@@ -3132,9 +3192,9 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
     foreach (const QString &key, order)
     {
         QTreeWidgetItem *row = best.value(key);
-        // Open only the branches that hold it.
-        for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
-            up->setExpanded(true);
+        /* What was closed stays closed, drawn as holding something selected
+           (LayersTreeWidget::drawRow()). Show in Plot Layers opens the way
+           to a row: revealItem(). */
         row->setSelected(true);
         if (first == nullptr)
             first = row;
@@ -3142,7 +3202,7 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
     if (m_selectedOnlyBtn != nullptr && m_selectedOnlyBtn->isChecked())
         applyFilters();
     if (first != nullptr)
-        m_tree->scrollToItem(first);
+        m_tree->scrollToShown(first);
     m_syncingSelection = false;
     updateButtons();
 }
