@@ -22,6 +22,19 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **A light picked in Plot Layers is only that light.** Picking the row of a
   light filed in a fountain's group selected every light and part of the
   fountain on the plot. A click on the plot still takes the whole fountain.
+### Changed
+
+- **Patch / Re-address says why Apply is off:** a conflict names the fixture
+  (or the venue, or the end of the universe) that is in the way, and **Use
+  Next Free** moves what is in conflict to the next free address.
+
+### Fixed
+
+- **The Fixtures list shows a new address at once.** A fixture moved in
+  Fixture Properties kept its old address in the list until something else
+  redrew it.
+- **OK in Fixture Properties takes an address you have typed but not left,**
+  or stays open and says why the fixture can't move there.
 
 ## [0.6.1] - 2026-12-23
 
