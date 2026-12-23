@@ -462,6 +462,34 @@ void OutputRules_Test::theGrandMasterAndBlackoutApplyToAFlash()
     checkGrandMasterAndBlackout(Stage, 255);
 }
 
+void OutputRules_Test::aHighlightOrAFlashMovesNoMachinery()
+{
+    Fixture *f = m_doc->fixture(m_doc->fixtureForAddress(Stage));
+    QVERIFY(f != nullptr);
+    for (Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        for (int behaviour : { int(Fixture::MachineryBehaviour), int(Fixture::OneShotBehaviour),
+                               int(Fixture::SwitchBehaviour), int(Fixture::LightBehaviour) })
+        {
+            f->setBehaviourSetting(behaviour);
+            const int found = behaviour == Fixture::LightBehaviour ? 255 : 0;
+            {
+                HighlightEffect highlight(m_doc);
+                highlight.setFixtures({ f->id() });
+                QCOMPARE(frame(Stage), found);
+            }
+            QCOMPARE(frame(Stage), 0);
+            {
+                ProgrammerFlasher flash(m_doc);
+                flash.flashFixture(f->id(), 600000);
+                QCOMPARE(tickFrame(Stage), found);
+            }
+            QCOMPARE(tickFrame(Stage), 0);
+        }
+    }
+}
+
 void OutputRules_Test::theGrandMasterAndBlackoutApplyToFocus()
 {
     const quint32 stage = m_doc->fixtureForAddress(Stage);

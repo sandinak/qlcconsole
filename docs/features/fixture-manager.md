@@ -1134,8 +1134,8 @@ over the cue's fade. **Blind** changes only what is drawn.
 
 **Only a deliberate command moves them.** A GO, a Virtual Console button or
 fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
-editor's sliders and the programmer don't: the lights in the same scene
-follow, the curtain stays where it is. You set this once, on the fixture;
+editor's sliders, the programmer, **Highlight**, **Flash** and **Locate**
+don't: the lights in the same scene follow, the curtain stays where it is. You set this once, on the fixture;
 the scene only says where the curtain goes. Changing the curtain's own value
 in a look the show is playing right now does move it, as **Edit Live** does.
 

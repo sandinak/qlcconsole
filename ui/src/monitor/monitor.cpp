@@ -11369,6 +11369,9 @@ QString Monitor::locateRefusal(const Fixture *fxi)
         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
     if (FixtureRest::isLaser(fxi))
         return tr("Locate doesn't fire a laser");
+    // A curtain, a kabuki or a relay moves only on a command.
+    if (fxi != nullptr && FixtureRest::freezesOnStop(fxi))
+        return tr("Locate doesn't move a curtain, machinery or a relay: only a command does");
     if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
         return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
     return QString();
