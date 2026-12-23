@@ -29,7 +29,6 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
-#include "padpairinghelp.h"
 #include "surfaceautopatch.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
@@ -38,6 +37,7 @@
 #include "deskrecord.h"
 #include "inputoutputmap.h"
 #include "inputpatch.h"
+#include "padpairinghelp.h"
 #include "ioplugincache.h"
 #include "iopluginstub.h"
 #include "showstatus.h"
@@ -723,14 +723,18 @@ void InputDeviceNotices_Test::aMissingPadOffersHowToConnect()
     const QString key = QStringLiteral("input.devices");
     const QString howTo = InputDeviceNotices::howToLabel();
     InputDeviceNotices notices(m_doc);
+    // As the app reads it: while the notice is said.
+    InputDeviceNotices::Device pad;
+    connect(&notices, &InputDeviceNotices::notice, this, [&](const QString &, bool) { pad = notices.noticePad(); });
     notices.settleNow();
     QVERIFY(!ss->actionLabels(key).contains(howTo));
 
     rescanned(m_stub, QStringList() << "Keyboard");
     notices.settleNow();
-    QCOMPARE(notices.noticePad().padKind, QString("dualsense"));
-    QCOMPARE(notices.noticePad().name, kPad);
-    QCOMPARE(notices.noticePad().universe, quint32(1));
+    QCOMPARE(pad.padKind, QString("dualsense"));
+    QVERIFY(notices.noticePad().padKind.isEmpty());     // not left for another line
+    QCOMPARE(pad.name, kPad);
+    QCOMPARE(pad.universe, quint32(1));
     QCOMPARE(ss->actionLabels(key).last(), howTo);
 
     // The student with the dead pad gets it too: it opens no hidden place.
@@ -759,7 +763,7 @@ void InputDeviceNotices_Test::aMissingPadOffersHowToConnect()
     // Back: no button left behind.
     rescanned(m_stub, QStringList() << "Keyboard" << kPad);
     notices.settleNow();
-    QVERIFY(notices.noticePad().padKind.isEmpty());
+    QVERIFY(pad.padKind.isEmpty());
     QVERIFY(!ss->actionLabels(key).contains(howTo));
 
     // A board is no pad: no pairing offered.
@@ -771,7 +775,7 @@ void InputDeviceNotices_Test::aMissingPadOffersHowToConnect()
     rescanned(m_stub, QStringList() << "Keyboard");
     notices.settleNow();
     QVERIFY(!footerEntry().key.isEmpty());
-    QVERIFY(notices.noticePad().padKind.isEmpty());
+    QVERIFY(pad.padKind.isEmpty());
     QVERIFY(!ss->actionLabels(key).contains(howTo));
 }
 

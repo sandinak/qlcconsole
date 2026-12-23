@@ -94,7 +94,7 @@ public:
 
     /** The pad the last amber notice() said is missing, for its How to
      *  Connect… button; padKind is empty when it said none (a MIDI board).
-     *  Read while notice() is handled. */
+     *  Set only while notice() is handled. */
     Device noticePad() const { return m_noticePad; }
     /** "How to Connect…". */
     static QString howToLabel();
@@ -175,8 +175,8 @@ private slots:
 private:
     void schedule();
     void updateStatus(const QList<Device> &now) const;
-    /** The footer's fixes for a missing device: How to Connect… is among
-     *  them while a pad we know how to pair is away. */
+    /** How to Connect… among the footer's fixes for a missing device while
+     *  a pad we know how to pair is away. */
     void setFooterActions(bool pad) const;
     /** @p text, then what stops working with universe @p universe's device. */
     QString withJobs(const QString &text, quint32 universe) const;

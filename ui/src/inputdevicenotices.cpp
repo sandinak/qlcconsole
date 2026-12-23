@@ -69,17 +69,6 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     if (cm != nullptr)
         connect(cm, &ControlMap::stateDumpIgnored, this, &InputDeviceNotices::slotStateDumpIgnored);
-    setFooterActions(false);
-    schedule();
-}
-
-QString InputDeviceNotices::howToLabel()
-{
-    return tr("How to Connect…");
-}
-
-void InputDeviceNotices::setFooterActions(bool pad) const
-{
     /* The footer's "not connected" line says which board; its fix is that
        board's row in Control ▸ Control Surfaces… (what the show has on it, how
        it is patched, Patch It…). Over the main window, never the details
@@ -94,21 +83,7 @@ void InputDeviceNotices::setFooterActions(bool pad) const
             main = main->parentWidget();
         ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
     });
-    if (!pad)
-        return;
-    // How that pad is woken or paired; a board's line picked: plug it in.
-    ShowStatus::instance()->addAction(STATUS_KEY, howToLabel(), [show](QWidget *parent, const QVariantList &items) {
-        if (show.isNull() || items.isEmpty())
-            return;
-        const QList<Device> away = devicesOf(show.data());
-        const Device *pick = nullptr;
-        for (const Device &d : away)
-            if (!d.connected && items.contains(QVariant(d.universe)) && (pick == nullptr || (pick->padKind.isEmpty() && !d.padKind.isEmpty())))
-                pick = &d;
-        if (pick != nullptr)
-            PadPairingHelp::open(show.data(), parent, pick->universe, pick->name, pick->padKind);
-    });
-    ShowStatus::instance()->setActionAnyLevel(STATUS_KEY, howToLabel());
+    schedule();
 }
 
 QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
@@ -421,6 +396,8 @@ void InputDeviceNotices::settleNow()
     updateStatus(now);
     if (said.isEmpty() == false)
         emit notice(said.join(QStringLiteral(" · ")), warning);
+    // This notice's only: the next amber line may be about something else.
+    m_noticePad = Device();
 
     /* A pad here that nothing has, while a universe waits for one that is
        not: offer it (one click, and remembered with the show). */
@@ -458,6 +435,32 @@ bool InputDeviceNotices::adopt(quint32 universe, const QString &plugin, const QS
         return false;
     m_doc->setModified();
     return true;
+}
+
+QString InputDeviceNotices::howToLabel()
+{
+    return tr("How to Connect…");
+}
+
+void InputDeviceNotices::setFooterActions(bool pad) const
+{
+    ShowStatus::instance()->removeAction(STATUS_KEY, howToLabel());
+    if (!pad)
+        return;
+    QPointer<Doc> show(m_doc);
+    // How that pad is woken or paired; a board's line picked: plug it in.
+    ShowStatus::instance()->addAction(STATUS_KEY, howToLabel(), [show](QWidget *parent, const QVariantList &items) {
+        if (show.isNull() || items.isEmpty())
+            return;
+        const QList<Device> away = devicesOf(show.data());
+        const Device *pick = nullptr;
+        for (const Device &d : away)
+            if (!d.connected && items.contains(QVariant(d.universe)) && (pick == nullptr || (pick->padKind.isEmpty() && !d.padKind.isEmpty())))
+                pick = &d;
+        if (pick != nullptr)
+            PadPairingHelp::open(show.data(), parent, pick->universe, pick->name, pick->padKind);
+    });
+    ShowStatus::instance()->setActionAnyLevel(STATUS_KEY, howToLabel());
 }
 
 void InputDeviceNotices::updateStatus(const QList<Device> &now) const

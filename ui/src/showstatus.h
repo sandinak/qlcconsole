@@ -99,6 +99,8 @@ public:
     /** A further fix for @p key's items, offered beside the first (a
      *  broken file: repair it, or delete it). */
     void addAction(const QString &key, const QString &label, const Action &action);
+    /** Take back what addAction() added as @p label. */
+    void removeAction(const QString &key, const QString &label);
     /** @p key's action labelled @p label opens no place the level hides (a
      *  how-to): it runs at every level, whatever setActionLevel() says of
      *  the others. */

@@ -101,6 +101,12 @@ void ShowStatus::addAction(const QString &key, const QString &label, const Actio
         m_actions[key] << qMakePair(label, action);
 }
 
+void ShowStatus::removeAction(const QString &key, const QString &label)
+{
+    if (m_actions.contains(key))
+        m_actions[key].removeIf([&label](const QPair<QString, Action> &a) { return a.first == label; });
+}
+
 void ShowStatus::setActionAnyLevel(const QString &key, const QString &label)
 {
     if (!m_anyLevel.value(key).contains(label))
