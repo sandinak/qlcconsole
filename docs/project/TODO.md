@@ -193,6 +193,9 @@ a depth line before it is built.
      channel console, the Look Editor, Test), a channel with both reads as
      Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
      know about a modifier such as "LED-No Strobe" to dim a light.
+   - **The light's own strobe when it shares the dimmer's channel.** The 0.7
+     Strobe effect (PR #125) uses a light's own strobe only on a Shutter
+     channel; one like the LM70 is flashed by level. Use its strobe range.
    - **Nine stock definitions too unclear to fix from the file alone**, listed
      in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
      maker's manual.
