@@ -45,6 +45,7 @@ private slots:
     /** A layer's dimmer effect scales each light from its own level
      *  (a child's, an RGB bar's child Dimmer); from full with none. */
     void aLayersDimmerEffectScalesFromEachLightsOwnLevel();
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow();
     /** A child with only a Colour keeps its parent's Dimmer under the
      *  parent's colour effect. */
     void aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect();
