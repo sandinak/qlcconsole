@@ -27,13 +27,14 @@
 #include <QList>
 #include <QHash>
 
+#include "consolechannel.h"
+
 class GrandMasterSlider;
 class SimpleDeskEngine;
 class QXmlStreamReader;
 class QXmlStreamWriter;
 class SpeedDialWidget;
 class PlaybackSlider;
-class ConsoleChannel;
 class FixtureConsole;
 class QToolButton;
 class SimpleDesk;
@@ -100,6 +101,8 @@ private:
     QSplitter *m_splitter;
     Doc *m_doc;
     bool m_docChanged;
+    /** The fixture view is to be built again when next shown */
+    bool m_fixtureViewStale = true;
 
     /*********************************************************************
      * Universe controls
@@ -118,6 +121,12 @@ public:
     void releaseUniverse(int index);
     /** The footer's "simpledesk.held" entry, from what the desk holds. */
     void publishHeld();
+    /** What the desk holds, for the footer's chip: "Simple Desk holds 3" */
+    QList<uint> heldChannels() const;
+    /** "U4:1 Main drape 2 curtain, Open: 100%" */
+    QString heldText(uint address) const;
+    /** Let go of all of it, in every universe */
+    void releaseAll();
 
 private:
     void initUniversesCombo();
@@ -125,6 +134,37 @@ private:
     void initUniversePager();
     void resetUniverseSliders();
     void initSliderView(bool fullMode);
+    /** The page view: as many faders as @p width takes, unless
+     *  simpledesk/channelsperpage sets it */
+    void fitChannelsPerPage(int width);
+    /** The background of channel @p address when the desk isn't holding it */
+    QString restStyle(uint address) const;
+    /** Its style now: a hazard's state, red while the desk holds it, else
+     *  restStyle() */
+    QString channelStyle(uint address) const;
+    /** Where the hazard on @p address stands (NoHazard for none) */
+    ConsoleChannel::HazardMark hazardMark(uint address) const;
+    /** What a hand may do with channel @p address now: shut in Operate,
+     *  and a hazard's unless it is armed (held) in Rehearsal. @p reason:
+     *  why, empty for a channel like any other. */
+    ConsoleChannel::LockKind lockOf(uint address, QString *reason) const;
+    /** Lock @p cc as lockOf() says (else open it) */
+    void lockChannel(ConsoleChannel *cc, uint address);
+    /** Every control of the tab as the mode has it: Operate looks only */
+    void refreshLookOnly();
+    /** Asked once a unit in each Rehearsal, before the first slider of a
+     *  hazard is raised by hand: true once answered yes */
+    bool handWarned(quint32 fixtureId);
+    /** Set a channel moved by hand; false, and why said, for a hazard's */
+    bool setOrRefuse(quint32 address, uchar value);
+    /** Every channel shown: locked or not, held or not, as it is now */
+    void refreshChannelMarks();
+
+signals:
+    /** Something to say in the footer: Operate let go of what was held */
+    void said(const QString &line);
+
+private:
     void initChannelGroupsView();
 
 private slots:
@@ -137,11 +177,16 @@ private slots:
     void slotChannelResetClicked(quint32 fxID, quint32 channel);
     void slotAliasChanged();
     void slotUniverseSliderValueChanged(quint32, quint32, uchar value);
+    /** The Off button of a hazard's channel */
+    void slotChannelOffClicked(quint32 fxID, quint32 channel);
     void slotUpdateUniverseSliders();
     void slotUniverseWritten(quint32 idx, const QByteArray& universeData);
 
 private:
     QFrame *m_universeGroup;
+    QLabel *m_lookOnlyNote = nullptr;       //!< Operate: why nothing moves
+    QSet<quint32> m_handWarned;             //!< handWarned()
+    bool m_handAsking = false;
     QComboBox *m_universesCombo;
     QToolButton *m_viewModeButton;
     QToolButton *m_universePageUpButton;

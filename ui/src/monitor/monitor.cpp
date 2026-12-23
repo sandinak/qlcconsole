@@ -14679,7 +14679,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     laserClassCb->addItem(tr("Not set"), 0);
     laserClassCb->addItem(tr("Class 1"), 1);
     laserClassCb->addItem(tr("Class 2"), 2);
-    laserClassCb->addItem(tr("Class 3R"), 3);
+    laserClassCb->addItem(tr("Class 3R (3a, IIIa on older US labels)"), 3);
     laserClassCb->addItem(tr("Class 3B"), 4);
     laserClassCb->addItem(tr("Class 4"), 5);
     laserClassCb->setToolTip(tr("The laser's power class, as its label says (Not set: its definition's). "

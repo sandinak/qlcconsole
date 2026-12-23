@@ -135,12 +135,50 @@ public:
     void showResetButton(bool show);
     bool hasResetButton();
 
+    /** Where a hazard stands, for its channels on the Simple Desk */
+    enum HazardMark
+    {
+        NoHazard,
+        HazardSafe,         //!< nothing arms or holds it: green, hatched
+        HazardKeptOff,      //!< turned off here and kept off: the same
+        HazardArmed,        //!< armed, still off: yellow
+        HazardHoldDown,     //!< its Hazard hold is down, still off: yellow
+        HazardOut,          //!< its levels go out now: dark red
+        HazardLockedOut     //!< Hazard lockout is on: as safe
+    };
+    /** "SAFE", "KEPT OFF", "ARMED", "HOLD DOWN", "ACTIVE", "LOCKED OUT" */
+    static QString hazardWord(HazardMark mark);
+    /** The style sheet of a hazard's channel */
+    static QString hazardStyle(HazardMark mark);
+
+    /** What a hand may do with a channel said why of (setLocked()) */
+    enum LockKind
+    {
+        OffOnly,            //!< shut; the button under the number turns it off
+        LookOnly,           //!< shut, and nothing to press: it shows its level
+        ByHand              //!< open: an armed hazard's, worked by hand
+    };
+    /** A channel this console doesn't raise (a hazard's, on the Simple
+     *  Desk; every one in Operate): its fader and its box shut, @p mark's
+     *  word beside the fader and its colour behind, @p reason on
+     *  mouse-over. ByHand: marked the same, and open. An empty @p reason:
+     *  as any other. */
+    void setLocked(const QString &reason, HazardMark mark = HazardSafe, LockKind kind = OffOnly);
+    bool isLocked() const { return !m_lockReason.isEmpty() && m_lockKind != ByHand; }
+    HazardMark hazardMark() const { return m_lockReason.isEmpty() ? NoHazard : m_hazardMark; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+
 private slots:
     void slotResetButtonClicked();
 
 signals:
     void checked(quint32 fxi, quint32 channelIndex, bool state);
     void resetRequest(quint32 fxi, quint32 channelIndex);
+    /** The Off button of a locked channel */
+    void offRequest(quint32 fxi, quint32 channelIndex);
 
 private:
     QToolButton* m_presetButton;
@@ -151,6 +189,12 @@ private:
     QToolButton* m_resetButton;
 
     bool m_showResetButton;
+    QString m_lockReason;
+    QString m_openToolTip;          //!< the tooltip under a lock's
+    HazardMark m_hazardMark = HazardSafe;
+    LockKind m_lockKind = OffOnly;
+    QWidget *m_lockMark = nullptr;  //!< the word beside the fader
+    QToolButton *m_offButton = nullptr;
 
     /*************************************************************************
      * Menu

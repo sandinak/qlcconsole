@@ -4465,7 +4465,9 @@ void StructureStudioView::drawOneStructure(QPainter &p, Kind kind, quint32 id) c
             && m_doc->outputRuleKeeper()->heldForEdit(sc->driverFixture()))
         {
             const QVector3D top = sc->pointAt(0.0, sc->bottom() + sc->height(), 0.0);
-            emitLabel(w2s(top) + QPointF(-40.0, -4.0), viewDepth(top) - 0.01, tr("held while editing"),
+            emitLabel(w2s(top) + QPointF(-40.0, -4.0), viewDepth(top) - 0.01,
+                      m_doc->outputRuleKeeper()->deskMovesMachine(sc->driverFixture()) ? tr("set on Simple Desk")
+                                                                                      : tr("held while editing"),
                       QColor(255, 196, 80), p);
         }
         const bool gathered = sc->hasState() && (pieces.size() > 1);

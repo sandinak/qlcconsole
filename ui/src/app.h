@@ -879,6 +879,7 @@ public:
     /** The footer chip "Testing channels: N held" (Connections' Test mode);
      *  hidden while Test is off. */
     QToolButton *testChannelsChip() const { return m_statusTestChip; }
+    QToolButton *simpleDeskChip() const { return m_statusSimpleDeskChip; }
     /** The footer's chip for this computer's desk (DeskChip). */
     class DeskChip *deskChip() const { return m_statusDeskChip; }
     class SurfaceChips *surfaceChips() const { return m_statusSurfaceChips; }
@@ -1626,6 +1627,10 @@ private:
     /** "Testing channels: N held": Test mode on Connections' DMX map is on
      *  (hidden otherwise); a click turns it off. */
     class QToolButton* m_statusTestChip = nullptr;
+    /** "Simple Desk holds 3": shown while it holds any channel. Its menu
+     *  lists each one and lets go of it, or of all. */
+    class QToolButton* m_statusSimpleDeskChip = nullptr;
+    void updateSimpleDeskChip();
     /** Add @p chip to the footer with its icon (FooterBadge) before it. */
     void addFooterChip(class QStatusBar *sb, QWidget *chip, const QString &id, bool permanent = false,
                        bool withBadge = true);

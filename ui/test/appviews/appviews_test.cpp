@@ -5065,7 +5065,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5263,7 +5263,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);
@@ -5297,7 +5297,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);

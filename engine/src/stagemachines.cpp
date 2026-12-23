@@ -19,6 +19,7 @@
 
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
+#include "outputrulekeeper.h"
 #include "inputoutputmap.h"
 #include "stagemachines.h"
 #include "fixturegroup.h"
@@ -215,6 +216,9 @@ QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
 {
     const QByteArray now = levelsNow(fixture);
     const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
+    // The desk is over a Park.
+    if (m_doc->outputRuleKeeper()->deskMovesMachine(fixture->id()))
+        return tr("%1, set on Simple Desk").arg(where);
     if (m_doc->programmer()->isFixtureParked(fixture->id()))
         return tr("%1, parked").arg(where);
     if (list == nullptr)
@@ -341,6 +345,11 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
         for (auto c = set.constBegin(); c != set.constEnd(); ++c)
             if (int(c.key()) < then.size())
                 then[int(c.key())] = char(c.value());
+        // The Simple Desk is over the cue: what it holds stays.
+        const QMap<quint32, uchar> desk = m_doc->outputRuleKeeper()->deskMachineLevels(fx->id());
+        for (auto c = desk.constBegin(); c != desk.constEnd(); ++c)
+            if (int(c.key()) < then.size())
+                then[int(c.key())] = char(c.value());
         const QString from = poseText(fx, now), to = poseText(fx, then);
         if (from != to)
         {
@@ -349,7 +358,7 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
         }
         /* Set by a later cue only: a jump back over it puts it where the list
            found it when it started (the runner's to know). */
-        if (jump && set.isEmpty() && list->isRunning())
+        if (jump && set.isEmpty() && desk.isEmpty() && list->isRunning())
             for (int k = step + 1; k <= list->currentStepIndex(); ++k)
                 if (setByStep(list, k).contains(fx->id()))
                 {

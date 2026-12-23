@@ -546,6 +546,324 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     m_doc->setMode(Doc::Design);
 }
 
+void HazardArming_Test::theSimpleDeskTurnsARunningHazardOff()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const uint abs = named("Hazer")->universeAddress();
+    QCOMPARE(k->hazardAt(abs), hazer);
+    QCOMPARE(k->hazardAt(named("Stage wash")->universeAddress()), Fixture::invalidId());
+    QVERIFY(k->hazardDeskReason(hazer).contains(QStringLiteral("Hazard arm")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->hazardLive(hazer));
+
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(hazer));
+    // A light the desk holds is no business of the hazard's.
+    k->setDeskLevels({ { abs, 0 }, { named("Stage wash")->universeAddress(), 255 } });
+    // Held off: a GO that sets it does nothing.
+    go();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 2);
+    QCOMPARE(at("Hazer"), 0);
+    // Let go of, still armed: off, not back on by itself.
+    k->setDeskLevels({});
+    waitForCheck();
+    QVERIFY(k->hazardsArmed());
+    QCOMPARE(at("Hazer"), 0);
+    // Armed again changes nothing either.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    if (!k->hazardsArmed())
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    // The next GO that sets it (Low haze) turns it on.
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 50);
+    m_doc->setMode(Doc::Design);
+}
+
+/* By hand on the Simple Desk (owner, 2026-12-23): only in Rehearsal, only
+   while armed, and what closes it takes the level away for good. */
+void HazardArming_Test::byHandARunningHazardIsNeverLeftUp()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const uint abs = named("Hazer")->universeAddress();
+    QString why;
+    // Design, armed or not; Operate, armed or not; Rehearsal, not armed.
+    QVERIFY(!k->setHandLevel(abs, 200, &why) && !why.isEmpty());
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 200));
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 200));
+    k->killHazards();
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!k->setHandLevel(abs, 200));
+    QVERIFY(!k->setHandLevel(named("Stage wash")->universeAddress(), 200));    // no hazard: not here
+    k->armHazards();
+    QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(why));
+    tick(1);
+    QCOMPARE(at("Hazer"), 200);
+    QVERIFY(k->hazardLive(hazer));
+    QVERIFY(k->setHandLevel(abs, 90));
+    tick(1);
+    QCOMPARE(at("Hazer"), 90);
+
+    k->releaseHand(hazer);
+
+    // Each way out: dark by the next frame, before the main thread's event
+    // loop turns, and arming again brings nothing back.
+    const QList<QPair<QString, std::function<void()> > > ways = {
+        { "Kill", [k]() { k->killHazards(); } },
+        { "disarmed", [k]() { k->disarmHazards(QStringLiteral("a test")); } },
+        { "disarmed from another thread", [k]() {
+              std::thread([k]() { k->disarmHazards(QStringLiteral("a test")); }).join(); } },
+        { "the emergency stop", [k]() { k->emergencyStop(); } },
+        { "Operate", [this]() { m_doc->setRehearsalMode(false); } },
+        { "Design", [this]() { m_doc->setMode(Doc::Design); } },
+        { "Rehearse", [k]() { k->setRehearsing(true); } },
+        { "the lockout", [k]() { k->setHazardLockout(true); } },
+        { "Blind", [this]() { m_doc->inputOutputMap()->setOutputInhibited(true); } },
+        { "parked", [this, hazer]() { m_doc->programmer()->parkFixtures({ hazer }); } },
+        { "moved", [this]() { named("Hazer")->setAddress(20); } },
+        { "let go of", [k, hazer]() { k->releaseHand(hazer); } },
+        { "Off on the desk", [k, abs]() { k->setDeskLevels({ { abs, 0 } }); } },
+    };
+    for (const auto &way : ways)
+    {
+        k->setDeskLevels({});
+        k->setRehearsing(false);
+        k->setHazardLockout(false);
+        m_doc->inputOutputMap()->setOutputInhibited(false);
+        m_doc->programmer()->unparkFixtures({ hazer });
+        named("Hazer")->setAddress(abs);
+        k->rebuild();
+        m_doc->setRehearsalMode(true);
+        k->armHazards();
+        tick(1);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+        QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(way.first + ": " + why));
+        tick(1);
+        QVERIFY2(at("Hazer") == 200, qPrintable(way.first));
+        way.second();
+        tick(1);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+        QCoreApplication::processEvents();
+        QVERIFY2(k->handLevels().isEmpty(), qPrintable(way.first));
+        // Everything open again: nothing waited up.
+        k->setRehearsing(false);
+        k->setHazardLockout(false);
+        m_doc->inputOutputMap()->setOutputInhibited(false);
+        m_doc->setRehearsalMode(true);
+        k->armHazards();
+        tick(2);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+    }
+    m_doc->setMode(Doc::Design);
+}
+
+/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
+   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
+void HazardArming_Test::blindNeverFreezesAHazardOn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    Universe *u = iom->universesSnapshot().at(0);
+    iom->setOutputInhibited(true);
+    const QByteArray rig = u->heldBaseFrame();
+    const int hazer = int(named("Hazer")->address());
+    QCOMPARE(int(uchar(rig.at(hazer))), 0);
+    // The rest of the frame is the look from before Blind.
+    bool lit = false;
+    for (int c = 0; c < rig.size(); ++c)
+        lit = lit || rig.at(c) != 0;
+    QVERIFY(lit);
+    tick(3);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
+    iom->setOutputInhibited(true);
+    k->killHazards();
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* The hand has it: its cue does not, nor when let go of, until a GO. */
+void HazardArming_Test::byHandOverItsCue()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("Hazer")->universeAddress();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->setHandLevel(abs, 40));
+    tick(1);
+    QCOMPARE(at("Hazer"), 40);
+    go();                                   // tracks on: still the hand's
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 40);
+    k->releaseHand(named("Hazer")->id());
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    go();                                   // Low haze: its cue's again
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 50);
+    // Kept off on the desk: not raised by hand until let go of there.
+    k->setDeskLevels({ { abs, 0 } });
+    QVERIFY(!k->setHandLevel(abs, 200));
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A Burst by hand: only while its hold is down, and to its limit. */
+void HazardArming_Test::byHandABurstNeedsItsHold()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("CO2 jet")->universeAddress();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 255));                    // armed is not held
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->setHandLevel(abs, 255));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    // Let go of on the input's thread: dark by the next frame; held again
+    // before the level is taken away, it does not come back.
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    tick(2);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->handLevels().isEmpty());
+    // Its limit, however the fader is pumped under one press.
+    k->m_handBursts[named("CO2 jet")->id()].press = k->pressCount(1);
+    k->m_handBursts[named("CO2 jet")->id()].usedMs = k->handLimitMs(named("CO2 jet")->id()) - 150;
+    QVERIFY(k->setHandLevel(abs, 255));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    std::this_thread::sleep_for(std::chrono::milliseconds(170));
+    tick(1);                                                // the output's own thread
+    QCOMPARE(at("CO2 jet"), 0);
+    QTRY_VERIFY(k->handLevels().isEmpty());
+    QString why;
+    QVERIFY(!k->setHandLevel(abs, 255, &why));
+    QVERIFY2(why.contains(QStringLiteral("limit")), qPrintable(why));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->setHandLevel(abs, 255));                     // a new press: afresh
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+/* The master lockout: over every arm, hold, cue and key, kept on this
+   computer, and off it leaves everything disarmed. */
+void HazardArming_Test::theLockoutStopsEverything()
+{
+    auto clean = qScopeGuard([]() { QSettings().remove(QStringLiteral("hazards/lockout")); });
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardLockout, QStringLiteral("4-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(m_pmj->tap(QStringLiteral("4-Down")));          // locked out
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(k->hazardsLockedOut() && !k->hazardsArmed());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: LOCKED OUT"));
+    QVERIFY(k->hazardDeskReason(named("Hazer")->id()).contains(QStringLiteral("locked out")));
+    // The Arm key, a hold, a phone's arm, a GO: nothing.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->setSpotterArmed(K::kBoardOperator, true));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(!k->hazardHeld());
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Kept on this computer: another start of the app reads it.
+    {
+        Doc other(nullptr);
+        QVERIFY(other.outputRuleKeeper()->hazardsLockedOut());
+    }
+    // Off: disarmed, the hold still down counts only once let go of.
+    QVERIFY(m_pmj->tap(QStringLiteral("4-Down")));
+    QVERIFY(!k->hazardsLockedOut() && !k->hazardsArmed() && !k->hazardHeld());
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->hazardHeld());
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theSimpleDeskEndsABurst()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("CO2 jet")->universeAddress();
+    QVERIFY(k->hazardDeskReason(named("CO2 jet")->id()).contains(QStringLiteral("Hazard hold")));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // after its standby call
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Let go of with the Hold still down: over, its span with it.
+    k->setDeskLevels({});
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    go();                                   // the cue that tracks it on
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);             // a burst needs a new press
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::unarmedRunningWaitsForTheNextCue()
 {
     QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
@@ -1039,43 +1357,6 @@ void HazardArming_Test::theHoldIsLearnedFromAPressHeld()
     QVERIFY(m_pmj->tap(QStringLiteral("1-Down"), 1100));
     QVERIFY(desk->isSet(D::HazardHold));
     QCOMPARE(desk->binding(D::HazardHold).channel, m_pmj->channelOf(QStringLiteral("1-Down")));
-}
-
-/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
-   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
-void HazardArming_Test::blindNeverFreezesAHazardOn()
-{
-    K *k = m_doc->outputRuleKeeper();
-    InputOutputMap *iom = m_doc->inputOutputMap();
-    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
-    m_doc->setMode(Doc::Operate);
-    k->armHazards();
-    go();
-    waitForCheck();
-    go();                                   // the hazer to full, by its cue
-    waitForCheck();
-    QCOMPARE(at("Hazer"), 255);
-    Universe *u = iom->universesSnapshot().at(0);
-    iom->setOutputInhibited(true);
-    const QByteArray rig = u->heldBaseFrame();
-    const int hazer = int(named("Hazer")->address());
-    QCOMPARE(int(uchar(rig.at(hazer))), 0);
-    // The rest of the frame is the look from before Blind.
-    bool lit = false;
-    for (int c = 0; c < rig.size(); ++c)
-        lit = lit || rig.at(c) != 0;
-    QVERIFY(lit);
-    tick(3);
-    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
-    iom->setOutputInhibited(false);
-    tick(3);
-    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
-    iom->setOutputInhibited(true);
-    k->killHazards();
-    iom->setOutputInhibited(false);
-    tick(3);
-    QCOMPARE(at("Hazer"), 0);
-    m_doc->setMode(Doc::Design);
 }
 
 void HazardArming_Test::aGoInBlindGrantsNothing()
