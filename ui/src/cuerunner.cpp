@@ -4109,10 +4109,10 @@ void CueRunner::refreshHitsNow()
         QStringList over;
         for (quint32 h : hits)
             if (h != armed && st->isHitArmed(h) && st->hitOverrides(armed, h) && st->cue(h) != nullptr)
-                over << st->cue(h)->name;
+                over << st->hitName(h);
         if (!over.isEmpty() && st->cue(armed) != nullptr)
             lines << tr("%1: %2 \u21b3 overrides %3").arg(b->caption().isEmpty() ? tr("button") : b->caption(),
-                                                         st->cue(armed)->name, over.join(QStringLiteral(", ")));
+                                                         st->hitName(armed), over.join(QStringLiteral(", ")));
     }
     m_hitsNow->setText(lines.join(QStringLiteral("\n")));
     m_hitsNow->setVisible(!lines.isEmpty());

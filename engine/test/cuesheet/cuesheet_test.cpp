@@ -323,7 +323,7 @@ void CueSheet_Test::subCuesHitsAndTimes()
     // The table says so, too.
     const QList<QStringList> t = sheet.cueTable();
     QVERIFY(column(t, 7).at(2).startsWith("SKIPPED"));
-    QCOMPARE(column(t, 8).at(3), QString("Flash"));
+    QCOMPARE(column(t, 8).at(3), QString("H1 Flash"));
 }
 
 void CueSheet_Test::trackingMarksWhatChanges()

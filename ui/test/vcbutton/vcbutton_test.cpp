@@ -1645,7 +1645,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
     QCOMPARE(rows.count(), 4);
     QCOMPARE(rows.at(0).when, QString("Always"));
     QVERIFY(rows.at(1).note.contains("overrides Blackout, Red"));
-    QVERIFY(rows.at(1).note.contains("shares its place with Pop"));
+    QVERIFY(rows.at(1).note.contains("shares its place with H2 Pop"));
     QVERIFY(st->hitOverrides(strobe, red));
     QVERIFY(!st->hitOverrides(red, strobe));
     QVERIFY(st->sameHitPlace(strobe, pop));

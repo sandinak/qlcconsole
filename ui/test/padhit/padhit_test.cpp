@@ -309,13 +309,13 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
     QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
     pull("Thunder's turn", hit("H2 Thunder (2 of 2)"));
     QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder off (2 of 2)"));
-    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("Thunder off (2 of 2)"));
+    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("H2 Thunder off (2 of 2)"));
 
     // The cue moves on: Ballad's one hit, no "1 of 1".
     go();
     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
     QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
-    surfaces("Ballad", hit("H1 Breathe"), hit("Breathe"));
+    surfaces("Ballad", hit("H1 Breathe"), hit("H1 Breathe"));
 
     /* At 1024 wide the Grand Master stays in the footer. Where the footer
        has no room for both (it depends on the platform's font: macOS has
@@ -343,7 +343,7 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
     chord(false);
     surfaces("disarmed", QString(), hit("H1 Breathe"));
     chord(true);
-    surfaces("armed again", hit("H1 Breathe"), hit("Breathe"));
+    surfaces("armed again", hit("H1 Breathe"), hit("H1 Breathe"));
 
     // Finale: no hit -- nothing, not "none".
     go();
