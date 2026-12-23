@@ -493,6 +493,7 @@ private slots:
 
     /** The Studio's Inventory panel lists staged fixtures that are not on the plot yet. */
     void inventoryPanelListsEveryFixtureNotOnThePlot();
+    void theInventoryFollowsThePlotBeingRefilled();
     /** Dragging a staged fixture onto the plot places it where it was dropped. */
     void droppingAnInventoryFixtureOnThePlotPlacesIt();
     /** ...and dropping it onto a truss mounts it there, as a dragged fixture would. */

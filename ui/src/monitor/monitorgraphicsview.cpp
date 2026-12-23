@@ -4782,6 +4782,7 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         updateFixture(fid);
         rebuildEmissionOverlay();         // its beam swings with it
     });
+    emit plottedFixturesChanged();
 }
 
 bool MonitorGraphicsView::removeFixture(quint32 id)
@@ -4805,6 +4806,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
     m_fixtures.take(id);
     m_doc->monitorProperties()->removeFixture(id);
     delete item;
+    emit plottedFixturesChanged();
 
     return true;
 }
@@ -4812,6 +4814,7 @@ bool MonitorGraphicsView::removeFixture(quint32 id)
 void MonitorGraphicsView::clearFixtures()
 {
     QScopedValueRollback<bool> rb(m_itemsRebuilding); m_itemsRebuilding = true;
+    const bool hadAny = !m_fixtures.isEmpty();
     foreach (MonitorFixtureItem *item, m_fixtures)
         delete item;
     m_fixtures.clear();
@@ -4820,6 +4823,8 @@ void MonitorGraphicsView::clearFixtures()
     m_stringDragFid = UINT_MAX;
     if (m_stringHandles != nullptr)
         m_stringHandles->hide();
+    if (hadAny)
+        emit plottedFixturesChanged();
 }
 
 void MonitorGraphicsView::updateImages()

@@ -17056,6 +17056,40 @@ void Monitor_Test::inventoryPanelListsEveryFixtureNotOnThePlot()
     QCOMPARE(inventoryLeaves(panel), 0);
 }
 
+/* Reported 2026-12-23: placed lights were still listed. A show opening empties
+ * the plot, then fills it; a dialog in between let the list be made while the
+ * plot was empty, and nothing made it again. */
+void Monitor_Test::theInventoryFollowsThePlotBeingRefilled()
+{
+    FixtureCleanup cleanup(m_doc);
+    Fixture *placed = stagedFixture(m_doc, "AT1-3z", &cleanup);
+    Fixture *waiting = stagedFixture(m_doc, "Spare", &cleanup);
+    QVERIFY(placed != nullptr && waiting != nullptr);
+
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    MonitorInventoryPanel *panel = rig.mon->m_inventoryPanel;
+    rig.gv->addFixture(placed->id(), QPointF(0, 0));
+    m_doc->monitorProperties()->setFixturePosition(placed->id(), 0, 0, QVector3D(0, 0, 0));
+    QTRY_COMPARE(inventoryLeaves(panel), 1);
+
+    // The list made while the plot is empty: both wait.
+    rig.gv->clearFixtures();
+    QTRY_COMPARE(inventoryLeaves(panel), 2);
+
+    // The plot filled again: the list follows without being asked.
+    rig.mon->fillGraphicsView();
+    QVERIFY(rig.gv->fixturesID().contains(placed->id()));
+    QStringList names;
+    QTRY_COMPARE(inventoryLeaves(panel), 1);
+    inventoryLeaves(panel, &names);
+    QCOMPARE(names, QStringList() << QStringLiteral("Spare"));
+
+    // Taken off the plot by any path: it waits again.
+    QVERIFY(rig.gv->removeFixture(placed->id()));
+    QTRY_COMPARE(inventoryLeaves(panel), 2);
+}
+
 void Monitor_Test::addFixtureAddsToTheInventoryAndPlacesAtTheClick()
 {
     FixtureCleanup cleanup(m_doc);

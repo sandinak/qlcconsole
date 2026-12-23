@@ -1411,6 +1411,10 @@ signals:
     /** A layer was shown, hidden or locked: what the plot shows changed. */
     void layerStateChanged();
 
+    /** Fixtures were put on the plot or taken off it, whoever did it: a drop,
+     *  a paste, a show opening, undo. Once per fixture, so coalesce. */
+    void plottedFixturesChanged();
+
     /** Something was pushed onto, or undone from, the undo stack. */
     void undoChanged();
     /** How many fixtures are sitting outside the stage grid (0 = none). */
