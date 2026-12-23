@@ -42,6 +42,7 @@
 #include "function.h"
 #include "fixture.h"
 #include "teachingsettings.h"
+#include "stagemachines.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -1046,6 +1047,17 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.text = tr("Nothing sets it now: it kept the last value it was given");
         winnerText = l.text;
         a.lines << l;
+        // A curtain or a lift: meant to stay, and the cue that put it there.
+        const QString held = fxi == nullptr || intensityCh ? QString() : doc->stageMachines()->held(fxi->id());
+        if (!held.isEmpty())
+        {
+            Line h;
+            h.kind = Kind::Nothing;
+            h.verdict = Verdict::Info;
+            h.text = tr("It stays put until a cue or a person moves it (%1)").arg(held);
+            winnerText = h.text;
+            a.lines << h;
+        }
     }
 
     // The stages after the faders, in the order the universe applies them.
