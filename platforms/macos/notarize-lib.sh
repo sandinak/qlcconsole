@@ -43,13 +43,20 @@ NZ_RESUBMITS="${NZ_RESUBMITS:-1}"
 
 # The profile has gone from the keychain three times (twice it came back by
 # itself once ender was docked again): say so in words, before an upload.
+# Is this Mac's screen locked? NZ_SCREEN_LOCKED=1 or 0 overrides it.
+nz_screen_locked() {
+    case "${NZ_SCREEN_LOCKED:-}" in 1) return 0;; 0) return 1;; esac
+    ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'
+}
+
 nz_check_profile() {
     local out
     if out=$($NOTARYTOOL history --keychain-profile "$NOTARY_PROFILE" 2>&1); then
         return 0
     fi
     # A locked screen hides the profile ("No Keychain password item found").
-    if ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
+    # NZ_SCREEN_LOCKED=1/0 stands in for the real screen (the self-test).
+    if nz_screen_locked; then
         echo "ERROR: this Mac's screen is locked, so notarytool can't read its profile '$NOTARY_PROFILE'."
         echo "  Unlock the Mac's screen first (and keep it unlocked until notarizing ends), then run this again."
         return 1
@@ -181,8 +188,11 @@ FAKE
     out=$(NOTARYTOOL="$tmp/fake" NZ_POLL=0 SCRATCH="$tmp" nz_notarize /dev/null app 2>&1)
     [ $? -ne 0 ] && printf '%s' "$out" | grep -q "the log" && ok "a rejection fails with Apple's log" || no "a rejection fails with Apple's log: $out"
     export FAKE_DIR="$tmp/s4"; mkdir -p "$FAKE_DIR"; touch "$FAKE_DIR/noprofile"
-    out=$(NOTARYTOOL="$tmp/fake" nz_check_profile 2>&1)
+    out=$(NZ_SCREEN_LOCKED=0 NOTARYTOOL="$tmp/fake" nz_check_profile 2>&1)
     [ $? -ne 0 ] && printf '%s' "$out" | grep -q "store-credentials" && ok "a missing profile says how to restore it" || no "a missing profile says how to restore it"
+    out=$(NZ_SCREEN_LOCKED=1 NOTARYTOOL="$tmp/fake" nz_check_profile 2>&1)
+    [ $? -ne 0 ] && printf '%s' "$out" | grep -q "screen is locked" && ! printf '%s' "$out" | grep -q "store-credentials" \
+        && ok "on a locked screen it says to unlock it" || no "on a locked screen it says to unlock it: $out"
     export FAKE_DIR="$tmp/s5"; mkdir -p "$FAKE_DIR"
     out=$(NOTARYTOOL="$tmp/fake" NZ_POLL=0 NZ_MAX_ERRORS=1 SCRATCH="$tmp" nz_notarize /dev/null app 2>&1)
     [ $? -ne 0 ] && printf '%s' "$out" | grep -q "NZ_SUBMISSION_APP=1111" && ok "giving up names the id to finish with" || no "giving up names the id to finish with: $out"
