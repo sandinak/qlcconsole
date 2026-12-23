@@ -26,6 +26,7 @@
 #include <QWidget>
 
 #include "showcontrol.h"
+#include "remotestatus.h"
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
@@ -445,6 +446,12 @@ private:
     QLabel *m_spotterRow = nullptr;
     QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
     quint32 m_hazardNextCue = 0xFFFFFFFF;
+    /** Every other remote (RemoteStatus): boards, game controllers, crew
+     *  stations, phone pages; its box hidden until the show has one. */
+    QWidget *m_remoteBox = nullptr;
+    QLabel *m_remoteRow = nullptr;
+    RemoteStatus m_remotes;
+    void refreshRemotes();
     /** The spotters' chips, as rich text; empty with no named spotter.
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);

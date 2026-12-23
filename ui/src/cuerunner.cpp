@@ -81,6 +81,7 @@
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "showwebaccess.h"
 #include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
@@ -240,6 +241,7 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     buildLayout();
     // Another show, other spotters: nobody has dropped yet.
     connect(m_doc, &Doc::cleared, this, [this]() { m_spottersSeen.clear(); refreshHazards(); });
+    connect(m_doc, &Doc::cleared, this, [this]() { m_remotes.forget(); refreshRemotes(); });
 
     m_timer->setInterval(100);
     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
@@ -1136,17 +1138,28 @@ void CueRunner::fitStateColumn()
         m_tree->header()->resizeSection(ColState, width);
 }
 
+/* "Spotter 1 ARMED" on its colour, as rich text; never a space inside, so
+   it wraps whole. */
+static QString statusChip(const QString &name, const QString &word, const QColor &fill, const QColor &on)
+{
+    const QString nbsp = QStringLiteral("&nbsp;");
+    return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
+        .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), nbsp),
+             word.toHtmlEscaped().replace(QLatin1Char(' '), nbsp));
+}
+
+/* Black or white, whichever reads on @p fill. */
+static QColor inkOn(const QColor &fill)
+{
+    return StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill) ? QColor(Qt::white)
+                                                                                            : QColor(Qt::black);
+}
+
 QString CueRunner::spotterChips(const QSet<quint32> &needed)
 {
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (k == nullptr || k->spotterPeople().isEmpty())
         return QString();
-    // Never a space inside a chip: it wraps whole.
-    auto chip = [](const QString &name, const QString &word, const QColor &fill, const QColor &on) {
-        return QStringLiteral("<span style=\"background-color:%1; color:%2;\">&nbsp;%3&nbsp;<b>%4</b>&nbsp;</span>")
-            .arg(fill.name(), on.name(), name.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")),
-                 word.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;")));
-    };
     const QColor safe = HazardViz::safeFill(), armed = HazardViz::armedFill(), dark = HazardViz::onSafeOrArmed();
     const QColor risk = StateColours::fill(StateColours::Risk), onRisk = StateColours::onFill(StateColours::Risk);
     const QColor warn = StateColours::fill(StateColours::Warn), onWarn = StateColours::onFill(StateColours::Warn);
@@ -1156,7 +1169,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
         if (!k->isBurstHazard(id) && k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
         {
             const bool on = k->isSpotterArmed(OutputRuleKeeper::kBoardOperator);
-            out << chip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
+            out << statusChip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
                         on ? armed : safe, dark);
             break;
         }
@@ -1183,8 +1196,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
                 else
                 {
                     fill = palette().color(QPalette::Mid);
-                    on = StateColours::contrast(Qt::white, fill) > StateColours::contrast(Qt::black, fill)
-                             ? QColor(Qt::white) : QColor(Qt::black);
+                    on = inkOn(fill);
                 }
                 break;
             case SpotterStatus::Armed:
@@ -1196,9 +1208,46 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
             case SpotterStatus::Safe:
             case SpotterStatus::StateCount: break;
         }
-        out << chip(p.name, word, fill, on);
+        out << statusChip(p.name, word, fill, on);
     }
     return out.join(QStringLiteral("&nbsp; "));
+}
+
+void CueRunner::refreshRemotes()
+{
+    if (m_remoteBox == nullptr)
+        return;
+    QStringList out;
+    for (const RemoteStatus::Remote &r : m_remotes.read(m_doc))
+    {
+        QColor fill, on;
+        switch (r.state)
+        {
+            case RemoteStatus::Here:
+            case RemoteStatus::StandingBy:
+                fill = HazardViz::safeFill();
+                on = HazardViz::onSafeOrArmed();
+                break;
+            case RemoteStatus::NotHere:
+                fill = palette().color(QPalette::Mid);
+                on = inkOn(fill);
+                break;
+            case RemoteStatus::Wanted:
+            case RemoteStatus::DroppedPhone:
+                fill = StateColours::fill(StateColours::Warn);
+                on = StateColours::onFill(StateColours::Warn);
+                break;
+            case RemoteStatus::DroppedDevice:
+                fill = StateColours::fill(StateColours::Risk);
+                on = StateColours::onFill(StateColours::Risk);
+                break;
+        }
+        out << statusChip(r.name, RemoteStatus::word(r), fill, on);
+    }
+    const QString text = out.join(QStringLiteral("&nbsp; "));
+    if (m_remoteRow->text() != text)
+        m_remoteRow->setText(text);
+    m_remoteBox->setVisible(!out.isEmpty());
 }
 
 void CueRunner::refreshHazards()
@@ -2114,6 +2163,54 @@ void CueRunner::buildFullLayout()
         refreshHazards();
     }
 
+    /* Every other remote, beside the spotters (the owner, 2026-12-23: "and
+       any other remote control status as well during the run"). */
+    {
+        m_remoteBox = new QWidget(this);
+        m_remoteBox->setObjectName(QStringLiteral("crRemoteBox"));
+        QHBoxLayout *rh = new QHBoxLayout(m_remoteBox);
+        rh->setContentsMargins(0, 0, 0, 0);
+        QLabel *title = new QLabel(tr("Remotes"), m_remoteBox);
+        QFont tf = title->font();
+        tf.setBold(true);
+        title->setFont(tf);
+        rh->addWidget(title, 0, Qt::AlignTop);
+        m_remoteRow = new QLabel(m_remoteBox);
+        m_remoteRow->setObjectName(QStringLiteral("crRemotes"));
+        m_remoteRow->setTextFormat(Qt::RichText);
+        m_remoteRow->setWordWrap(true);
+        QFont rf = m_remoteRow->font();     // read across the booth, as the spotters'
+        if (rf.pointSizeF() > 0)
+            rf.setPointSizeF(rf.pointSizeF() * 1.2);
+        else if (rf.pixelSize() > 0)
+            rf.setPixelSize(qRound(rf.pixelSize() * 1.2));
+        m_remoteRow->setFont(rf);
+        m_remoteBox->setToolTip(tr("What works this show besides this window: control surfaces and game controllers, "
+                                   "crew stations' phones, the phone Run page (Companion too) and the focus remote. "
+                                   "DROPPED: it was here and has gone. Red: a surface or controller, its keys do "
+                                   "nothing. Amber: a phone. None of them holds GO."));
+        rh->addWidget(m_remoteRow, 1);
+        v->addWidget(m_remoteBox);
+        if (InputOutputMap *iom = m_doc->inputOutputMap())
+        {
+            connect(iom, &InputOutputMap::inputDeviceDisconnected, m_remoteBox, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputDeviceConnected, m_remoteBox, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::offlinePatchesChanged, m_remoteBox, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputPatchChanged, m_remoteBox, [this]() { refreshRemotes(); });
+            connect(iom, &InputOutputMap::inputSlotChanged, m_remoteBox, [this]() { refreshRemotes(); });
+        }
+        if (CrewCalls *crew = m_doc->crewCalls())
+        {
+            connect(crew, &CrewCalls::stationsChanged, m_remoteBox, [this]() { refreshRemotes(); });
+            connect(crew, &CrewCalls::liveChanged, m_remoteBox, [this]() { refreshRemotes(); });
+        }
+        if (ShowWebAccess *web = m_doc->webAccess())
+            connect(web, &ShowWebAccess::statusChanged, m_remoteBox, [this]() { refreshRemotes(); });
+        if (ShowOperate *op = m_doc->operateSettings())
+            connect(op, &ShowOperate::settingsChanged, m_remoteBox, [this]() { refreshRemotes(); });
+        refreshRemotes();
+    }
+
     /* Teaching show: what each GO, Back and hit just did, in crew words
        (GoLog). Not there at all in any other show. */
     {
@@ -2640,6 +2737,8 @@ void CueRunner::setRunnerSize(Size size)
     m_hazardList = nullptr;
     m_hazardCall = nullptr;
     m_spotterRow = nullptr;
+    m_remoteBox = nullptr;
+    m_remoteRow = nullptr;
     m_followBox = nullptr;
     m_timecode = nullptr;
     m_mode = nullptr;
@@ -4283,6 +4382,7 @@ void CueRunner::refresh()
     refreshLoadButton();
     updateStates();
     refreshHazards();       // a cue edited: what the next one fires
+    refreshRemotes();       // and whom it calls
     refreshResume();
     refreshGoHeld();
 }

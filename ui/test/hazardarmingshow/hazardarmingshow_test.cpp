@@ -43,6 +43,9 @@
 #include "fixturerest.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
+#include "showwebaccess.h"
+#include "showoperate.h"
+#include "crewcalls.h"
 #include "showcontrol.h"
 #include "cuerunner.h"
 #include "chaser.h"
@@ -605,6 +608,34 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QVERIFY2(spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
     shots(QStringLiteral("run-spotter-dropped"));
     QVERIFY(k->setSpotterArmed(one, false));
+
+    /* The other remotes' row: nothing with none; a crew station, the Run
+       page and the focus remote as they come and go. */
+    QWidget *box = m_app->findChild<QWidget *>(QStringLiteral("crRemoteBox"));
+    QLabel *remotes = m_app->findChild<QLabel *>(QStringLiteral("crRemotes"));
+    QVERIFY(box != nullptr && remotes != nullptr);
+    QVERIFY2(!box->isVisible(), qPrintable(remotes->text()));
+    auto says = [remotes](const char *text) { return remotes->text().contains(QLatin1String(text)); };
+    const quint32 fly = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
+    QVERIFY(box->isVisible());
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>NOT&nbsp;HERE"), qPrintable(remotes->text()));
+    doc->crewCalls()->setPhones({ fly });
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    doc->webAccess()->setRunClients(2);
+    doc->webAccess()->setFocusClients(1);
+    QVERIFY2(says("Run&nbsp;page&nbsp;<b>2&nbsp;HERE") && says("Focus&nbsp;remote&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    doc->crewCalls()->setPhones({});
+    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    shots(QStringLiteral("run-remotes"));
+    // The last Run page gone: said while a phone may GO, else it just leaves.
+    doc->webAccess()->setFocusClients(0);
+    doc->webAccess()->setRunClients(0);
+    QVERIFY2(!says("Focus") && !says("Run&nbsp;page"), qPrintable(remotes->text()));
+    doc->operateSettings()->setRemoteGo(true);
+    QVERIFY2(says("Run&nbsp;page&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    doc->operateSettings()->setRemoteGo(false);
+    QVERIFY(doc->crewCalls()->removeStation(fly));
+    QVERIFY(!box->isVisible());
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(100);

@@ -251,6 +251,7 @@ add_library(${module_name}
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
+    remotestatus.cpp remotestatus.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
