@@ -18,6 +18,7 @@
 */
 
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QFileInfo>
 #include <QtTest>
 
@@ -40,6 +41,7 @@
 #include "fixture.h"
 #include "chaser.h"
 #include "effectscriptcache.h"
+#include "effectscriptrunner.h"
 #include "doc.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -432,6 +434,94 @@ void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
     QVERIFY2(closeTo(at(1), 13), qPrintable(got));
     QVERIFY2(closeTo(at(102), 32), qPrintable(got));
     stop(ch);
+}
+
+/* The same in a show saved and opened again, with no edit since: where the
+   effect takes each light's level is never in the file, so it is worked out
+   as the show opens (a child at 20% breathed up to full until the first
+   edit). A lower layer over some of the lights counts as a child does. */
+void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow()
+{
+    QList<quint32> dims, bars;
+    smallRig(m_doc, dims, bars);
+    QTemporaryDir dir;
+    QLCPalette *quarter = scriptEffect(m_doc, dir, "Quarter", "{ dimmer: 0.25 }");
+    QVERIFY(quarter != nullptr);
+    FixtureGroup *all = groupOf(m_doc, "All", { dims[0], dims[1], dims[2] });
+    FixtureGroup *one = groupOf(m_doc, "One", { dims[1] });
+    FixtureGroup *over = groupOf(m_doc, "Over", { dims[2] });
+    FixtureGroup *row = groupOf(m_doc, "Bars", bars);
+    FixtureGroup *first = groupOf(m_doc, "Bar 1", { bars[0] });
+    const quint32 full = levelLook(m_doc, 255, "Full");
+    const quint32 low = levelLook(m_doc, 52, "20%");
+    const quint32 half = levelLook(m_doc, 128, "Half");
+    const quint32 blue = colourLook(m_doc, Qt::blue, "Blue");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 parent = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(quarter->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(one->id()));
+    QVERIFY(child != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(low)));
+    const quint32 lower = st->addLayer(c1, groupTarget(over->id()));
+    QVERIFY(st->setLayerLook(c1, lower, st->lookForPalette(half)));
+    const quint32 bp = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(quarter->id())));
+    const quint32 bc = st->addChildLayer(c1, bp, groupTarget(first->id()));
+    QVERIFY(bc != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, bc, st->lookForPalette(half)));
+
+    auto play = [this, listId]() {
+        Chaser *ch = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(listId)->chaser));
+        if (ch == nullptr)
+            return QList<int>();
+        go(ch);
+        tick(25);
+        const QByteArray f = frame();
+        stop(ch);
+        QList<int> out;
+        for (int addr : { 0, 1, 2, 102, 105 })
+            out << int(uchar(f.at(addr)));
+        return out;
+    };
+    // All's light, the child's 20%, the lower layer's Half, Bar 1 at Half, Bar 2.
+    const QList<int> want{ 64, 13, 32, 32, 64 };
+    auto check = [&want](const QList<int> &got, const char *when) {
+        bool ok = got.count() == want.count();
+        QStringList g, w;
+        for (int v : got)
+            g << QString::number(v);
+        for (int i = 0; i < want.count(); ++i)
+        {
+            w << QString::number(want.at(i));
+            ok = ok && qAbs(got.at(i) - want.at(i)) <= 2;
+        }
+        if (!ok)
+            qWarning().noquote() << when << "got" << g.join(' ') << "want" << w.join(' ');
+        return ok;
+    };
+    QVERIFY(check(play(), "as made"));
+
+    const QString path = dir.filePath("reopened.qlcc");
+    QFile out(path);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    QXmlStreamWriter w(&out);
+    w.writeStartDocument();
+    w.writeStartElement("Workspace");
+    QVERIFY(m_doc->saveXML(&w));
+    w.writeEndElement();
+    w.writeEndDocument();
+    out.close();
+
+    // The show names its script: found again as one in the user's folder is.
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(dir.path()));
+    QVERIFY(loadShow(path));
+    QVERIFY(check(play(), "reopened"));
 }
 
 /* ...and a child with only a Colour keeps its parent's Dimmer: a colour
