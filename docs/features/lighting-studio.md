@@ -606,8 +606,9 @@ Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
 - **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
   Side views and turns them as one ([Edit a Stage Group in the
   Studio](other-improvements.md#edit-a-stage-group-in-the-studio)).
-- **Ungroup** (Ctrl/⌘+Shift+G, on the plot's menu) dissolves a whole group.
-  What was in it stays, one level out.
+- **Delete Stage Group (Keep What's in It)** (Ctrl/⌘+Shift+G, on the
+  plot's menu and the group's own) takes the group away. What was in it stays
+  where it is, one level out. An empty group's says just **Delete Stage Group**.
 
 Each is one undo step. A locked group, a locked layer or a locked plot
 greys what it stops, and the item says why (**Stage Group “Band” is locked:
@@ -1912,7 +1913,7 @@ props, images and nodes:
 - **A group is selected as a group**: click its row in **Plot Layers**, or
   right-click a member ▸ **Select Group “name”**. Drag any of it and all
   of it moves; click one member again (no drag) to pick it out.
-- **Group ▸ New Stage Group** and **Ungroup** make and split
+- **Group ▸ New Stage Group** and **Delete Stage Group** make and undo
   [Stage Groups](#grouping-stage-features). A new group of one member
   and something else moves that member into the new group (the rest of its
   group stays); a whole group selected nests inside the new one.
@@ -1939,7 +1940,7 @@ props, images and nodes:
 - **Group ▸** (right-click the plot, any object, or a structure's Studio
   canvas) files things in Stage Groups, which Plot layers lists and which select and move as one from a row or **Select Group**.
   See [Grouping stage features](#grouping-stage-features).
-  **Ungroup** (Ctrl/⌘+Shift+G) dissolves a whole group.
+  **Delete Stage Group** (Ctrl/⌘+Shift+G) takes a group away and keeps what is in it.
 - **Align Fixtures ▸** (two or more selected) and **Distribute Fixtures
   ▸** (three or more) are on the plot's right-click menu. They work on
   what the plot draws: **Same X** and **Same Y** line up the fixtures'
@@ -2073,11 +2074,11 @@ a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
 
 Right-click a layer for **New Stage Group** (named in place) or **New Plot
-Layer**; right-click a Stage Group for **Lock**, **Dissolve Stage Group**, or
+Layer**; right-click a Stage Group for **Lock**, **Delete Stage Group**, or
 **Stage Group “Band” ▸** with **New Stage Group (Move Together)** (one around
 it) and **New Stage Group Inside**. **To move a group up a level**, drag its row to the
 line just above the group it is in (or below it, when that one is closed), or
-onto the layer's own row. Dissolving a group leaves what was in it, one level
+onto the layer's own row. Deleting a group leaves what was in it, one level
 up. Both undo in one step. **Move to Plot Layer** on a
 truss, tower or riser that carries things moves it with everything on it.
 

@@ -586,10 +586,47 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     rig.gv->undoLastMove();
     QCOMPARE(props->platform(c->id())->groupId(), band);
 
-    // Ungroup still dissolves the whole of it (Ctrl+Shift+G).
+    // Ctrl+Shift+G takes the whole group away and keeps what is in it: one
+    // undo step, and not while it is locked.
     rig.gv->selectMapItem(QStringLiteral("platform"), a->id());
+    rig.gv->setGroupLocked(band, true);
+    QCOMPARE(rig.gv->ungroupSelectedItems(), 0);
+    QVERIFY(props->hasGroup(band));
+    rig.gv->setGroupLocked(band, false);
     QVERIFY(rig.gv->ungroupSelectedItems() > 0);
     QCOMPARE(props->platform(a->id())->groupId(), 0u);
+    rig.gv->undoLastMove();
+    QCOMPARE(props->platform(a->id())->groupId(), band);
+
+    // An empty one has a plain Delete on its row, and it goes.
+    const quint32 bare = props->nextGroupId();
+    props->createGroup(bare, QStringLiteral("F1-TLWashes"), a->layerId());
+    {
+        MonitorLayersPanel *panel = rig.mon->m_layersPanel;
+        panel->reload();
+        QTreeWidgetItem *row = nullptr;
+        for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
+            if ((*it)->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeGroup
+                && (*it)->data(0, Qt::UserRole + 1).toUInt() == bare)
+                row = *it;
+        QVERIFY(row != nullptr);
+        QMenu menu;
+        panel->buildContextMenu(&menu, row);
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            menu.ensurePolished();
+            menu.resize(menu.sizeHint());
+            QVERIFY(menu.grab().save(shots + "/delete-empty-stage-group.png"));
+        }
+        QAction *del = menu.findChild<QAction *>(QStringLiteral("ctxDeleteStageGroup"));
+        QVERIFY(del != nullptr);
+        QCOMPARE(del->text(), QString("Delete Stage Group"));
+        QCOMPARE(menu.actions().last(), del);
+        QVERIFY2(del->isEnabled(), qPrintable(del->toolTip()));
+        del->trigger();
+    }
+    QVERIFY(!props->hasGroup(bare));
 }
 
 /* The plot offers one kind of group for where things are. The Studio Group of
@@ -681,7 +718,7 @@ void StudioEdit_Test::aStageGroupIsEditedInTheStudio()
     QStringList items;
     for (QAction *a : m.actions())
         items << a->text().remove('&');
-    QVERIFY2(items.contains("Stage Group “Pod”") && items.contains("Rename") && items.last() == "Dissolve Stage Group"
+    QVERIFY2(items.contains("Stage Group “Pod”") && items.contains("Rename") && items.last() == "Delete Stage Group (Keep What's in It)"
              && !items.join('|').contains("Studio Group"), qPrintable(items.join('|')));
     QVERIFY(m.findChild<QAction *>(QStringLiteral("layersEditInStudio")) != nullptr);
 }
@@ -995,7 +1032,7 @@ void StudioEdit_Test::aPlotEditAsksBeforeItChangesACue()
     QCOMPARE(props->fixtureGroup(fx[2]), 0u);
 }
 
-/* The empty plot's menu: Group ▸ where Group Selected was, Ungroup kept --
+/* The empty plot's menu: Group ▸ where Group Selected was, Delete Stage Group last --
    as many items at the top as before. */
 void StudioEdit_Test::theCanvasMenuHasGroupInPlaceOfGroupSelected()
 {
@@ -1015,7 +1052,9 @@ void StudioEdit_Test::theCanvasMenuHasGroupInPlaceOfGroupSelected()
     }
     QVERIFY(!top.contains(QStringLiteral("Group Selected")));
     QVERIFY(top.contains(QStringLiteral("Group")));
-    QVERIFY(top.contains(QStringLiteral("Ungroup")));
+    QVERIFY(!top.contains(QStringLiteral("Ungroup")));
+    QVERIFY(top.contains(QStringLiteral("Delete Stage Group (Keep What's in It)")));
+    QVERIFY(!menu.findChild<QAction *>(QStringLiteral("plotDeleteStageGroup"))->isEnabled());     // in no group
     QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
     QMenu *group = submenuNamed(&menu, QStringLiteral("plotGroup"));
     QVERIFY(group != nullptr && group->menuAction()->isEnabled());

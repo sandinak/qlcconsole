@@ -158,7 +158,9 @@ namespace ContextMenus
      *  or stop following it. False: cancelled, nothing done. */
     QLC_UI_EXPORT bool removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const QList<quint32> &fixtures,
                                               QWidget *parent);
-    QLC_UI_EXPORT QString dissolveText(int count);
+    /** Delete Stage Group, or Delete 2 Stage Groups. With things in them it
+     *  says they are kept: the group goes, what is in it moves up a level. */
+    QLC_UI_EXPORT QString deleteStageGroupsText(int count, bool empty);
     QLC_UI_EXPORT QString moveToFolderText(int groups = 1);
     QLC_UI_EXPORT QString renameText(bool dialog);
     QLC_UI_EXPORT QString deleteGroupsText(int count);
@@ -236,7 +238,7 @@ namespace ContextMenus
         /** Number… (Unit # / Channel in plot order): only where the plot is */
         bool offerNumber = false;
         bool offerRename = true;
-        /** Delete Fixture Group… / Dissolve Stage Group */
+        /** Delete Fixture Group… / Delete Stage Group */
         bool offerDelete = true;
     };
 

@@ -2008,7 +2008,7 @@ the Head Layout grid (these two list lights only):
 | What it does | **Locate**, **Why is this on?** (one light), **Patch…**, **Output Rules…**, **Park Here** | **Locate**, **Output Rules…**, **Park Here** |
 | Select more | **Select ▸** | **Select ▸** |
 | Name | **Rename** (one light) | **Rename** (one group) |
-| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Dissolve Stage Group** (what is in it stays) |
+| Last | | **Delete Fixture Group…** (it asks, and the lights stay) or **Delete Stage Group (Keep What's in It)** (one undo step, so it doesn't ask) |
 
 The words follow what is selected: one light reads **Fixture**, several
 **6 Fixtures**, several groups **3 Groups** and **Their 30 Fixtures**.

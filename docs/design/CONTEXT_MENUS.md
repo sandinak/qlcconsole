@@ -555,7 +555,7 @@ and `SelectionMenu` (Use in Cue ▸).
 | Kind | Locate, Why is this on? (one), Patch…, Output Rules…, Park Here | Locate, Output Rules…, Park Here | the same |
 | Selection | Select ▸ | Select ▸ | Select ▸ |
 | Edit | Rename | Rename | Rename (greyed) |
-| Remove | | Delete Fixture Group… / Dissolve Stage Group | Delete 3 Fixture Groups… |
+| Remove | | Delete Fixture Group… / Delete Stage Group (Keep What's in It) | Delete 3 Fixture Groups… |
 
 ### 6.2 Rules
 
@@ -595,6 +595,10 @@ and `SelectionMenu` (Use in Cue ▸).
    both kinds, with "(2 of 6)" on one that holds some of them. A list of lights
    with columns has a **Groups** count, its names on mouseover; one without has
    the names in the row's tooltip. All read `GroupMembership`.
+12. **A group goes with Delete, never Ungroup or Dissolve** (his show
+    2026-12-23, on an empty group: "no delete"). When something is in it the
+    item says it is kept: `ContextMenus::deleteStageGroupsText()`, the same on
+    a group's row in every tab and on the plot.
 
 ### 6.3 A place's own
 

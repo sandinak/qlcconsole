@@ -3041,27 +3041,42 @@ int MonitorGraphicsView::rotateSelectedItems(double deg, const QPointF *about)
     return turned;
 }
 
-int MonitorGraphicsView::ungroupSelectedItems()
+QList<quint32> MonitorGraphicsView::selectedTopGroups() const
 {
-    // Dissolve the OUTERMOST group of every selected grouped item by one level:
-    // its direct child groups and items are promoted to the group's parent
-    // (0 = directly under the layer for a top-level group).
-    QSet<quint32> tops;
+    QList<quint32> tops;
     foreach (QGraphicsItem *gi, m_scene->selectedItems())
     {
         const quint32 g = itemGroupId(gi);
-        if (g != 0)
-            tops.insert(topLevelGroup(g));
+        const quint32 top = g != 0 ? topLevelGroup(g) : 0;
+        if (top != 0 && !tops.contains(top))
+            tops << top;
     }
-    if (tops.isEmpty())
-        return 0;
+    return tops;
+}
 
-    int n = 0;
-    foreach (quint32 top, tops)
+int MonitorGraphicsView::ungroupSelectedItems()
+{
+    // Delete the OUTERMOST group of every selected grouped item, one level:
+    // its direct child groups and items are promoted to the group's parent
+    // (0 = directly under the layer for a top-level group).
+    const QList<quint32> tops = selectedTopGroups();
+    for (quint32 top : tops)
     {
-        n += itemsInGroup(top).size();
-        ungroupById(top);
+        const QString why = groupTargetBlocked(top);        // as its row's menu greys it
+        if (!why.isEmpty())
+        {
+            emit dragRefused(why);
+            return 0;
+        }
     }
+    int n = 0;
+    withRigUndo([this, &tops, &n]() {
+        for (quint32 top : tops)
+        {
+            n += itemsInGroup(top).size();
+            ungroupById(top);
+        }
+    });
     return n;
 }
 
@@ -10546,7 +10561,9 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 openStudioGroupForGroup(anchorGroup);
                 emit mapStructureChanged();
             }, QStringLiteral("plotFixtureLayout"));
-            cm.addRemoval(tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
+            cm.addRemoval(tr("Delete Its Group (Keep What's in It)"), [this, anchorGroup]() {
+                withRigUndo([this, anchorGroup]() { ungroupById(anchorGroup); });
+            },
                           QStringLiteral("plotUngroup"));
         }
 

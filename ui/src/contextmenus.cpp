@@ -378,10 +378,12 @@ QString ContextMenus::selectAllSimilarText(int count)
                      : ContextMenu::tr("Select All Similar");
 }
 
-QString ContextMenus::dissolveText(int count)
+QString ContextMenus::deleteStageGroupsText(int count, bool empty)
 {
-    return count > 1 ? ContextMenu::tr("Dissolve %1 Stage Groups").arg(count)
-                     : ContextMenu::tr("Dissolve Stage Group");
+    if (count > 1)
+        return (empty ? ContextMenu::tr("Delete %1 Stage Groups")
+                      : ContextMenu::tr("Delete %1 Stage Groups (Keep What's in Them)")).arg(count);
+    return empty ? ContextMenu::tr("Delete Stage Group") : ContextMenu::tr("Delete Stage Group (Keep What's in It)");
 }
 
 QString ContextMenus::moveToFolderText(int groups)
@@ -858,7 +860,11 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
     if (!stages.isEmpty() && plot != nullptr)
     {
         QPointer<MonitorGraphicsView> view(plot);
-        QAction *a = menu.add(ContextMenu::Remove, dissolveText(int(stages.size())), [view, stages, changed]() {
+        bool empty = true;
+        for (quint32 gid : std::as_const(stages))
+            empty = empty && props->childGroups(gid).isEmpty() && plot->objectsInGroup(gid).isEmpty();
+        QAction *a = menu.add(ContextMenu::Remove, deleteStageGroupsText(int(stages.size()), empty),
+                              [view, stages, changed]() {
             if (view.isNull())
                 return;
             view->withRigUndo([view, stages]() {
@@ -867,12 +873,13 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             });
             if (changed)
                 changed();
-        }, QStringLiteral("ctxDissolveStageGroup"));
+        }, QStringLiteral("ctxDeleteStageGroup"));
         QString why = !mixed.isEmpty() ? mixed : operate;
         for (quint32 gid : std::as_const(stages))
             if (why.isEmpty())
                 why = plot->groupTargetBlocked(gid);
-        FocusMenu::setAvailable(a, why, ContextMenu::tr("Its lights stay in the show, and where they are"));
+        FocusMenu::setAvailable(a, why, empty ? ContextMenu::tr("There is nothing in it")
+                                             : ContextMenu::tr("What is in it stays where it is, one level up"));
     }
     if (!groups.isEmpty())
     {

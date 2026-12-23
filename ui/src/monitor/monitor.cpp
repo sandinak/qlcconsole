@@ -2970,8 +2970,8 @@ void Monitor::initGraphicsToolbar()
     connect(m_groupAction, SIGNAL(triggered()), this, SLOT(slotGroupItems()));
     moreMenu->addAction(m_groupAction);
 
-    m_ungroupAction = new QAction(QIcon(":/ungroup.png"), tr("Ungroup"), this);
-    m_ungroupAction->setToolTip(tr("Ungroup the selected group (Ctrl+Shift+G)"));
+    m_ungroupAction = new QAction(QIcon(":/ungroup.png"), ContextMenus::deleteStageGroupsText(1, false), this);
+    m_ungroupAction->setToolTip(tr("The group the selection is in goes; what is in it stays where it is (Ctrl+Shift+G)"));
     m_ungroupAction->setEnabled(false);
     connect(m_ungroupAction, SIGNAL(triggered()), this, SLOT(slotUngroupItems()));
     moreMenu->addAction(m_ungroupAction);
@@ -11262,10 +11262,17 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
         m_graphicsView->fillGroupMenu(groupMenu, picked);
         groupMenu->menuAction()->setEnabled(!picked.isEmpty());
     }
-    QAction *ungroupAct = cm.add(ContextMenu::Organise, tr("Ungroup"), [this]() { slotUngroupItems(); });
+    // The words of a group's own row; what is in the group stays.
+    const QList<quint32> inGroups = m_graphicsView != NULL ? m_graphicsView->selectedTopGroups() : QList<quint32>();
+    QAction *ungroupAct = cm.add(ContextMenu::Remove, ContextMenus::deleteStageGroupsText(int(inGroups.size()), false),
+                                 [this]() { slotUngroupItems(); }, QStringLiteral("plotDeleteStageGroup"));
     ungroupAct->setIcon(QIcon(":/ungroup.png"));
     ungroupAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
-    ungroupAct->setEnabled(m_graphicsView != NULL && m_graphicsView->selectionHasGroup());
+    QString whyNot = inGroups.isEmpty() ? tr("Nothing selected is in a Stage Group") : QString();
+    for (quint32 gid : inGroups)
+        if (whyNot.isEmpty())
+            whyNot = m_graphicsView->groupTargetBlocked(gid);
+    FocusMenu::setAvailable(ungroupAct, whyNot, tr("What is in it stays where it is, one level up"));
     QAction *rotateAct = cm.add(ContextMenu::Organise, tr("Rotate…"), [this]() { slotRotateSelection(); });
     rotateAct->setToolTip(tr("Or [ and ] to turn the selection"));
     rotateAct->setEnabled(m_graphicsView != NULL && !m_graphicsView->scene()->selectedItems().isEmpty());

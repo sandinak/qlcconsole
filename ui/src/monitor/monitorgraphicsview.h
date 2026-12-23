@@ -713,8 +713,10 @@ public:
      *  items select and move together. */
     int groupSelectedItems();
 
-    /** Ungroup every group represented in the current selection; returns the
-     *  number of items ungrouped. */
+    /** The outermost group of each thing selected, once each. */
+    QList<quint32> selectedTopGroups() const;
+    /** Delete those groups and keep what is in them, one undo step; returns
+     *  the number of items let out. A locked one stays, and says why. */
     int ungroupSelectedItems();
 
     /** Turn the selection about the vertical by @p deg (+X toward +Y, the

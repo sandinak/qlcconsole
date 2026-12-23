@@ -98,7 +98,7 @@
 static const QStringList kCanonItems = {
     "ctxFixtureProperties", "ctxGroupItself", "ctxFixtures", "ctxGroup", "useInCueMenu", "ctxLocate",
     "whyOnAction", "ctxPatch", "outputRulesAction", "ctxParkHere", "ctxUnpark", "ctxSelect", "ctxRename",
-    "ctxDissolveStageGroup", "ctxDeleteGroup"
+    "ctxDeleteStageGroup", "ctxDeleteGroup"
 };
 
 static QString nameOf(const QAction *a)
@@ -490,13 +490,13 @@ void ContextMenus_Test::theSameSelectionHasTheSameMenuEverywhere_data()
     QTest::newRow("a fixture group") << QList<int>() << QStringList({ "F:Front" })
                                      << group("Fixture Group “Front”", "Its 3 Fixtures", "Delete Fixture Group…");
     QTest::newRow("a stage group") << QList<int>() << QStringList({ "S:Band" })
-                                   << group("Stage Group “Band”", "Its 2 Fixtures", "Dissolve Stage Group");
+                                   << group("Stage Group “Band”", "Its 2 Fixtures", "Delete Stage Group (Keep What's in It)");
     QTest::newRow("two fixture groups") << QList<int>() << QStringList({ "F:Front", "F:Back" })
                                         << group("2 Groups", "Their 6 Fixtures", "Delete 2 Fixture Groups…");
     QTest::newRow("two stage groups") << QList<int>() << QStringList({ "S:Band", "S:Wings" })
-                                      << group("2 Groups", "Their 4 Fixtures", "Dissolve 2 Stage Groups");
+                                      << group("2 Groups", "Their 4 Fixtures", "Delete 2 Stage Groups (Keep What's in Them)");
     QTest::newRow("both kinds of group") << QList<int>() << QStringList({ "F:Front", "S:Wings" })
-        << (group("2 Groups", "Their 5 Fixtures", "Dissolve Stage Group") << "Delete Fixture Group…");
+        << (group("2 Groups", "Their 5 Fixtures", "Delete Stage Group (Keep What's in It)") << "Delete Fixture Group…");
     QTest::newRow("a group and a light") << QList<int>({ 4 }) << QStringList({ "F:Front" })
         << QStringList({ "4 Fixtures", "Group", "Use in Cue", "Locate", "Output Rules…", "Park Here", "Select",
                          "Rename" });

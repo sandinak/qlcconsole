@@ -22273,14 +22273,14 @@ void Monitor_Test::aGroupMovesUpALevelOutOfItsGroup()
     gv->undoLastMove();
     QCOMPARE(props->group(gid).parentGroupId, outer);
 
-    // Dissolve Group 27: the fountain stays whole, a level up.
+    // Delete Group 27: the fountain stays whole, a level up.
     fresh();
     {
         QMenu menu;
         panel.buildContextMenu(&menu, rowOf("Group 27"));
         QAction *gone = nullptr;
         for (QAction *a : menu.actions())
-            if (a->text() == QLatin1String("Dissolve Stage Group"))
+            if (a->text() == QLatin1String("Delete Stage Group (Keep What's in It)"))
                 gone = a;
         QVERIFY(gone != nullptr);
         gone->trigger();

@@ -1733,10 +1733,11 @@ void FixtureManager_Test::theGroupSubmenuMakesANewGroup()
                 out << *it;
         return out;
     };
-    // The first item of @p menu: Group ▸, or the groups' own submenu.
+    // The first thing @p menu (Group ▸, or the groups' own submenu) does,
+    // under the groups the lights are in.
     auto firstInGroup = [](const QStringList &texts, const QString &menu = QStringLiteral("Group")) {
         for (const QString &t : texts)
-            if (t.startsWith(menu + QStringLiteral(" ▸ ")))
+            if (t.startsWith(menu + QStringLiteral(" ▸ ")) && !t.startsWith(menu + QStringLiteral(" ▸ In ")))
                 return t;
         return QString();
     };
@@ -1755,7 +1756,10 @@ void FixtureManager_Test::theGroupSubmenuMakesANewGroup()
         if (menu == nullptr)
             return;
         QMenu *sub = menu->findChild<QMenu *>(QStringLiteral("ctxGroup"));
-        QAction *a = sub != nullptr ? sub->actions().value(0) : nullptr;
+        QAction *a = nullptr;
+        for (QAction *it : sub != nullptr ? sub->actions() : QList<QAction *>())
+            if (it->text() == GroupMenu::newFixtureGroupText())
+                a = it;
         if (a == nullptr)
         {
             menu->close();
@@ -1779,7 +1783,7 @@ void FixtureManager_Test::theGroupSubmenuMakesANewGroup()
     selectOnly(mgr.m_fixtures_tree, rows(four));
     QStringList texts = contextMenuTree(mgr);
     QCOMPARE(firstInGroup(texts), item);
-    QVERIFY2(texts.contains("Group ▸ Add to Fixture Group ▸ B"), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Group ▸ Add to Fixture Group ▸ B (2 of 4)"), qPrintable(texts.join(" | ")));
 
     // Two groups: a new one of both. One group alone makes one too.
     selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, a->id()), groupRow(mgr, b->id()) });
