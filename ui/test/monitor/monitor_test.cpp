@@ -3065,9 +3065,9 @@ void Monitor_Test::secondaryChannelsStillReadLit()
 }
 
 /* "No individual fixtures show up in the side bar": the rendered rows name a
-   placed fixture and every one that is not on the plot -- a staged WLED
-   staff, a patched one never placed -- and each unplaced row can be dragged
-   onto the plot. */
+   placed fixture; every one that is not on the plot -- a staged WLED staff, a
+   patched one never placed -- is in the Inventory, not here (the owner,
+   2026-12-23), and the search here says so and goes there. */
 void Monitor_Test::theSideListNamesEveryFixture()
 {
     QScopedPointer<Doc> doc(new Doc(nullptr));
@@ -3105,22 +3105,34 @@ void Monitor_Test::theSideListNamesEveryFixture()
     for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
         rows.insert((*it)->text(0), *it);
     QVERIFY2(rows.contains("Placed Staff"), "the placed fixture has its row");
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        QCOMPARE(tree->topLevelItem(i)->data(0, Qt::UserRole).toInt(), int(MonitorLayersPanel::NodeLayer));
+    MonitorInventoryPanel *inventory = mon.m_inventoryPanel;
+    inventory->reload();
+    QStringList waiting;
+    for (QTreeWidgetItemIterator it(inventory->tree()); *it != nullptr; ++it)
+        if ((*it)->data(0, Qt::UserRole).isValid())
+            waiting << (*it)->text(0).section("  [", 0, 0);
     for (const char *n : { "Office Staff", "OfficeStaff" })
     {
-        QVERIFY2(rows.contains(n), n);
-        QVERIFY(rows.value(n)->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
+        QVERIFY2(!rows.contains(n), n);
+        QVERIFY2(waiting.contains(n), n);
     }
-    QCOMPARE(rows.value("Office Staff")->data(0, LayersTreeWidget::UnplacedFidRole).toUInt(), staged->id());
-    QVERIFY(!rows.value("Placed Staff")->data(0, LayersTreeWidget::UnplacedFidRole).isValid());
-    // Findable by name.
-    QLineEdit *search = panel->m_search;
-    if (search != nullptr)
-    {
-        search->setText("Office");
-        QApplication::processEvents();
-        QVERIFY(!rows.value("Office Staff")->isHidden());
-        QVERIFY(rows.value("Placed Staff")->isHidden());
-    }
+    // Findable by name from here: the search says where they are.
+    QLabel *elsewhere = panel->findChild<QLabel *>("layersInInventory");
+    QVERIFY(elsewhere != nullptr);
+    QVERIFY(elsewhere->isHidden());
+    mon.m_inventoryAction->setChecked(false);
+    panel->m_search->setText("Office");
+    QVERIFY(rows.value("Placed Staff")->isHidden());
+    QVERIFY(!elsewhere->isHidden());
+    QVERIFY2(elsewhere->text().contains("Office Staff, OfficeStaff"), qPrintable(elsewhere->text()));
+    emit elsewhere->linkActivated("show");
+    QVERIFY(mon.m_inventoryAction->isChecked() && !inventory->isHidden());
+    QCOMPARE(inventory->m_filter->text(), QString("Office"));
+    panel->m_search->clear();
+    QVERIFY(elsewhere->isHidden());
+    mon.m_inventoryAction->setChecked(false);
 }
 
 QTEST_MAIN(Monitor_Test)
@@ -17604,7 +17616,7 @@ void Monitor_Test::addToInventoryFromTheStudioShowsTheNewFixture()
     rig.mon->m_inventoryAction->setChecked(false);
 }
 
-void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
+void Monitor_Test::theInventoryListsWhatAddToInventoryMade()
 {
     FixtureCleanup cleanup(m_doc);
     InventoryRig rig;
@@ -17612,22 +17624,9 @@ void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
     QSet<quint32> before;
     foreach (Fixture *f, m_doc->fixtures())
         before << f->id();
-    QTreeWidget *tree = rig.mon->m_layersPanel->findChild<QTreeWidget *>();
-    QVERIFY(tree != nullptr);
-    rig.mon->m_layersPanel->reload();
-
-    // The folder's own count, and the names listed under it.
-    auto folder = [tree]() -> QTreeWidgetItem * {
-        for (int i = 0; i < tree->topLevelItemCount(); ++i)
-            if (tree->topLevelItem(i)->text(0).startsWith("Not on the plot"))
-                return tree->topLevelItem(i);
-        return nullptr;
-    };
-    auto listed = [folder]() {
+    auto listed = [&rig]() {
         QStringList names;
-        QTreeWidgetItem *node = folder();
-        for (int i = 0; node != nullptr && i < node->childCount(); ++i)
-            names << node->child(i)->text(0);
+        inventoryLeaves(rig.mon->m_inventoryPanel, &names);
         return names;
     };
     const int had = listed().size();
@@ -17659,7 +17658,6 @@ void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
     QCOMPARE(cleanup.ids.size(), 5);
     QCOMPARE(listed().size(), had + 5);
     QVERIFY(listed().contains("Par #2"));
-    QCOMPARE(folder()->text(0), QString("Not on the plot (%1)").arg(had + 5));
 
     // One deleted (from the Fixtures tab, say) is not listed any more.
     const quint32 gone = cleanup.ids.takeLast();
@@ -17669,6 +17667,159 @@ void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
     QCOMPARE(listed().size(), had + 4);
     QVERIFY(!listed().contains(name));
     rig.mon->m_inventoryAction->setChecked(false);
+}
+
+namespace
+{
+QTreeWidgetItem *layersRow(MonitorLayersPanel &panel, const QString &name);     // below
+}
+
+/* The owner, 2026-12-23: "FGs and Not on plot .. would think those should be on
+ * the other side in inventory?" */
+void Monitor_Test::aFixtureGroupAcrossLayersIsInTheInventory()
+{
+    QScopedPointer<Doc> doc(new Doc(this));
+    MonitorProperties *props = doc->monitorProperties();
+    const quint32 towers = props->addLayer("Towers");
+    const quint32 trusses = props->addLayer("Trusses");
+    auto light = [&](const char *name, quint32 addr, quint32 layer) {
+        Fixture *f = new Fixture(doc.data());
+        f->setName(name);
+        f->setChannels(1);
+        f->setAddress(addr);
+        doc->addFixture(f);
+        if (layer != 0)
+        {
+            props->setFixturePosition(f->id(), 0, 0, QVector3D(2000 + 1000 * addr, 3000, 0));
+            props->setFixtureLayer(f->id(), layer);
+        }
+        return f->id();
+    };
+    const quint32 l1 = light("Lantern 1", 0, towers);
+    const quint32 l2 = light("Lantern 2", 1, trusses);
+    const quint32 par = light("Par", 2, towers);
+    const quint32 spare = light("LM70 #1", 3, 0);
+    auto group = [&](const char *name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(doc.data());
+        g->setName(name);
+        doc->addFixtureGroup(g);
+        foreach (quint32 id, ids)
+            g->assignFixture(id);
+        return g;
+    };
+    FixtureGroup *lanterns = group("Lanterns", { l1, l2 });
+    FixtureGroup *local = group("Tower Pars", { par });
+
+    InventoryRig rig;
+    QVERIFY(rig.build(doc.data()));
+    MonitorLayersPanel *layers = rig.mon->m_layersPanel;
+    MonitorInventoryPanel *inventory = rig.mon->m_inventoryPanel;
+    auto row = [inventory](const QString &name) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(inventory->tree()); *it != nullptr; ++it)
+            if ((*it)->text(0) == name)
+                return *it;
+        return nullptr;
+    };
+    auto pickedOnPlot = [&rig]() {
+        QSet<quint32> ids;
+        for (const QPair<QString, quint32> &o : rig.gv->selectedMapObjects())
+            ids.insert(o.second);
+        return ids;
+    };
+    layers->reload();
+    QTRY_COMPARE(inventoryLeaves(inventory), 1);    // once the plot is filled
+    QVERIFY(row("Lanterns") != nullptr);
+
+    // Plot layers: layers, and nothing else. The local group keeps its row there.
+    for (int i = 0; i < layers->m_tree->topLevelItemCount(); ++i)
+        QCOMPARE(layers->m_tree->topLevelItem(i)->data(0, Qt::UserRole).toInt(),
+                 int(MonitorLayersPanel::NodeLayer));
+    QVERIFY(layersRow(*layers, "Lanterns") == nullptr);
+    QVERIFY(layersRow(*layers, "Tower Pars") != nullptr);
+    QVERIFY(row("Tower Pars") == nullptr);
+    QCOMPARE(row("Lanterns")->parent()->text(0), QString("Fixture Groups (1)"));
+    QCOMPARE(row("Lanterns")->childCount(), 2);
+    // A light of a group is not one waiting to be placed.
+    QStringList waiting;
+    QCOMPARE(inventoryLeaves(inventory, &waiting), 1);
+    QCOMPARE(waiting, QStringList() << "LM70 #1");
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        rig.parent.resize(1400, 700);
+        rig.mon->resize(1400, 700);
+        rig.mon->m_inventoryAction->setChecked(true);
+        rig.parent.show();
+        row("Lanterns")->setExpanded(true);
+        row("Lanterns")->setSelected(true);
+        layers->m_search->setText("Lan");
+        QTest::qWait(200);
+        QVERIFY(rig.parent.grab().save(shots + "/inventory-groups.png"));
+        layers->m_search->clear();
+        inventory->tree()->clearSelection();
+    }
+
+    // Picked here, picked on the plot; picked elsewhere, not here any more.
+    row("Lanterns")->setSelected(true);
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ l1, l2 }));
+    rig.gv->selectMapItem("fixture", par);
+    QVERIFY(!row("Lanterns")->isSelected());
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ par }));
+    layers->selectFixtureGroups({ lanterns->id(), local->id() });
+    QVERIFY(row("Lanterns")->isSelected());
+    QCOMPARE(pickedOnPlot(), QSet<quint32>({ l1, l2, par }));
+
+    // The row's menu is a fixture group's, and its Rename types over it here.
+    {
+        QMenu menu;
+        inventory->buildContextMenu(&menu, row("Lanterns"));
+        QAction *rename = menu.findChild<QAction *>("ctxRename");
+        QVERIFY(rename != nullptr);
+        QMenu inLayers;
+        layers->buildContextMenu(&inLayers, layersRow(*layers, "Tower Pars"));
+        QVERIFY(inLayers.findChild<QAction *>("ctxRename") != nullptr);
+        // One waiting has no plot menu.
+        QMenu none;
+        inventory->buildContextMenu(&none, row("LM70 #1"));
+        QVERIFY(none.isEmpty());
+    }
+    row("Lanterns")->setText(0, "House Lanterns");
+    QCOMPARE(lanterns->name(), QString("House Lanterns"));
+    QTRY_VERIFY(row("House Lanterns") != nullptr);
+
+    // The search in Plot layers finds it over here.
+    layers->m_search->setText("house lan");
+    QVERIFY(layers->findChild<QLabel *>("layersInInventory")->text().contains("House Lanterns"));
+    layers->m_search->clear();
+
+    // A waiting light dropped on the group joins it.
+    inventory->tree()->clearSelection();
+    row("LM70 #1")->setSelected(true);
+    emit inventory->tree()->droppedOnGroup(lanterns->id(), true);
+    QTRY_VERIFY(lanterns->fixtureList().contains(spare));
+    QVERIFY(!rig.gv->fixturesID().contains(spare));
+
+    // Dropped on a layer: a light still waiting is refused and says so...
+    QTreeWidgetItem *trussRow = layersRow(*layers, "Trusses");
+    layers->m_tree->clearSelection();
+    layersRow(*layers, "Par")->setSelected(true);       // not what is dragged
+    const QPointF at = layers->m_tree->visualItemRect(trussRow).center();
+    auto drop = [&](const QList<quint32> &ids) {
+        QScopedPointer<QMimeData> mime(InventoryTree::fixtureMime(ids));
+        QDropEvent e(at, Qt::CopyAction, mime.data(), Qt::LeftButton, Qt::NoModifier);
+        layers->m_tree->dropEvent(&e);
+    };
+    drop({ spare });
+    QVERIFY2(layers->m_hint->text().contains("Not on the plot yet"), qPrintable(layers->m_hint->text()));
+    // ...and the group's lights go there: all on one layer, it is in the list.
+    drop({ l1, l2 });
+    QCOMPARE(props->fixtureLayer(l1), trusses);
+    QCOMPARE(props->fixtureLayer(l2), trusses);
+    QCOMPARE(props->fixtureLayer(par), towers);
+    QTRY_VERIFY(layersRow(*layers, "House Lanterns") != nullptr);
+    QTRY_VERIFY(row("House Lanterns") == nullptr);
+    QVERIFY(row("Fixture Groups (1)") == nullptr);
 }
 
 void Monitor_Test::aDropOnALockedPlotIsRefused()
@@ -33089,15 +33240,12 @@ void Monitor_Test::plotSelectionOpensOnlyItsBranchesInLayers()
         foreach (QTreeWidgetItem *row, sel)
         {
             names << rowName(row);
-            QVERIFY2(rowName(topOf(row)) != QString("Fixture Groups"), qPrintable(rowName(row)));
             for (QTreeWidgetItem *up = row->parent(); up != nullptr; up = up->parent())
                 QVERIFY(up->isExpanded());
         }
         QVERIFY(names.contains("FOH Wash") && names.contains("Floor 26"));
         QVERIFY(rigRow->isExpanded());
-        QTreeWidgetItem *acrossRow = layersRow(panel, "Across");
-        QVERIFY(acrossRow != nullptr);
-        QVERIFY2(!acrossRow->isExpanded(), "the fixture group listing them again was opened");
+        QVERIFY2(layersRow(panel, "Across") == nullptr, "a group across layers is the Inventory's");
         QTreeWidgetItem *first = nullptr;
         for (QTreeWidgetItemIterator it(panel.m_tree); *it != nullptr && first == nullptr; ++it)
             if ((*it)->isSelected())

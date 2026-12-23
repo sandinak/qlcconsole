@@ -389,6 +389,20 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
     connect(m_search, &QLineEdit::textChanged, this, &MonitorLayersPanel::filterTree);
     vbox->addWidget(m_search);
 
+    /* What the search finds in the Inventory instead: fixtures waiting to be
+       placed, and fixture groups across layers. */
+    m_elsewhere = new QLabel(this);
+    m_elsewhere->setObjectName(QStringLiteral("layersInInventory"));
+    m_elsewhere->setWordWrap(true);
+    m_elsewhere->setTextFormat(Qt::RichText);
+    m_elsewhere->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    m_elsewhere->hide();
+    connect(m_elsewhere, &QLabel::linkActivated, this, [this]() {
+        emit showInInventoryRequested(m_search->text().trimmed());
+    });
+    connect(m_search, &QLineEdit::textChanged, this, &MonitorLayersPanel::searchChanged);
+    vbox->addWidget(m_elsewhere);
+
     m_tree = new LayersTreeWidget(this);
     m_tree->setHeaderHidden(true);
     m_tree->setColumnCount(2);
@@ -464,6 +478,8 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
     });
     connect(m_tree, &LayersTreeWidget::itemsDropped,
             this, &MonitorLayersPanel::handleTreeDrop);
+    connect(m_tree, &LayersTreeWidget::fixturesDropped,
+            this, &MonitorLayersPanel::handleFixtureDrop);
     // Suppress rebuilds during the drag; rebuild once, safely, after it ends.
     connect(m_tree, &LayersTreeWidget::dragStarted, this, [this]() { m_suppressReload = true; });
     connect(m_tree, &LayersTreeWidget::dragFinished, this, [this]() {
@@ -539,7 +555,7 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
         });
 
     /* A fixture added or deleted anywhere (Add to Inventory, the Fixtures
-       tab): "Not on the plot" lists it, or no longer does. Once for a batch;
+       tab): its row, and its groups', come or go. Once for a batch;
        not while a show is read (the plot reloads this list after). Through
        the Doc, so nothing is left to run once it is gone. */
     if (m_doc != nullptr)
@@ -1941,14 +1957,16 @@ void MonitorLayersPanel::reload()
 
     /* Fixture Groups local to no one structure -- a group made across T-1 to
        T-4 -- were in no row at all. Under their layer when all their fixtures
-       are on it, else under "Fixture Groups" at the end; their fixtures
-       listed under them as well as where they hang. */
+       are on it, their fixtures listed under them as well as where they hang.
+       One across layers is on no layer: the Inventory panel lists it (every
+       group with a light on the plot that is not in m_listedFixtureGroups),
+       beside the fixtures waiting to be placed, so this list is what is on
+       the plot, layer by layer, and nothing else. */
     {
         QHash<quint32, ItemDesc> fixtureDesc;
         foreach (const ItemDesc &d, items)
             if (d.kind == QStringLiteral("fixture"))
                 fixtureDesc.insert(d.id, d);
-        QTreeWidgetItem *across = nullptr;
         foreach (FixtureGroup *fg, m_doc->fixtureGroups())
         {
             if (fg == nullptr || m_listedFixtureGroups.contains(fg->id()))
@@ -1961,64 +1979,12 @@ void MonitorLayersPanel::reload()
                     members << fixtureDesc.value(fid);
                     layers.insert(fixtureDesc.value(fid).layerId);
                 }
-            if (members.isEmpty())
-                continue;           // nothing of it on the plot
             QTreeWidgetItem *host = (layers.size() == 1) ? layerNodes.value(*layers.constBegin()) : nullptr;
             if (host == nullptr)
-            {
-                if (across == nullptr)
-                {
-                    across = new QTreeWidgetItem(m_tree);
-                    across->setText(0, tr("Fixture Groups"));
-                    across->setToolTip(0, tr("Fixture groups whose fixtures are on more than one layer"));
-                    across->setFirstColumnSpanned(true);
-                    across->setFlags(Qt::ItemIsEnabled);
-                    // Not a layer: no type would read as 0, which IS a layer.
-                    across->setData(0, NodeTypeRole, -1);
-                    across->setExpanded(true);
-                }
-                host = across;
-            }
+                continue;           // nothing of it on the plot, or across layers
             QTreeWidgetItem *fgNode = addFixtureGroupNode(host, fg);
             foreach (const ItemDesc &d, members)
                 addItemLeaf(fgNode, d);
-        }
-    }
-
-    /* Every fixture that is not on the plot yet, staged or patched, listed by
-       name so it can be found and dragged on. (The rows above are the placed
-       ones: only what has a place could be listed, so a fixture waiting to be
-       placed was in no row of this list at all.) */
-    {
-        QList<Fixture *> waiting;
-        const QList<quint32> placed = m_props->fixtureItemsID();
-        foreach (Fixture *fx, m_doc->fixtures())
-            if (fx != nullptr && !placed.contains(fx->id()) && !Scenery::isCurtainFixture(fx))
-                waiting << fx;
-        if (!waiting.isEmpty())
-        {
-            std::sort(waiting.begin(), waiting.end(), [](Fixture *a, Fixture *b) {
-                return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
-            });
-            QTreeWidgetItem *node = new QTreeWidgetItem(m_tree);
-            node->setText(0, tr("Not on the plot (%1)").arg(waiting.size()));
-            node->setToolTip(0, tr("Fixtures waiting to be placed, staged or patched: drag one onto the plot"));
-            node->setFirstColumnSpanned(true);
-            node->setFlags(Qt::ItemIsEnabled);
-            node->setData(0, NodeTypeRole, -1);
-            foreach (Fixture *fx, waiting)
-            {
-                QTreeWidgetItem *leaf = new QTreeWidgetItem(node);
-                leaf->setText(0, fx->name());
-                leaf->setIcon(0, ItemIcons::fixtureIcon(fx));
-                leaf->setFirstColumnSpanned(true);
-                leaf->setData(0, NodeTypeRole, -1);
-                leaf->setData(0, LayersTreeWidget::UnplacedFidRole, fx->id());
-                leaf->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable
-                               | (m_editable ? Qt::ItemIsDragEnabled : Qt::NoItemFlags));
-                leaf->setToolTip(0, tr("Drag onto the plot -- onto a truss, riser or tower to mount it"));
-            }
-            node->setExpanded(true);
         }
     }
 
@@ -2063,6 +2029,7 @@ void MonitorLayersPanel::reload()
 
     // Re-apply the search and "Selected only" to the freshly-rebuilt rows.
     applyFilters();
+    emit reloaded();
 }
 
 bool MonitorLayersPanel::eventFilter(QObject *obj, QEvent *event)
@@ -2329,6 +2296,61 @@ void MonitorLayersPanel::handleTreeDrop(const QList<QTreeWidgetItem *> &dragged,
     // drag machinery is still using (use-after-free / crash). The reparent calls
     // emit mapStructureChanged, which is wired as a QUEUED reload that runs once
     // this drop event has fully unwound.
+}
+
+void MonitorLayersPanel::handleFixtureDrop(const QList<quint32> &fixtureIds, QTreeWidgetItem *target)
+{
+    if (!m_editable || fixtureIds.isEmpty())
+        return;
+    /* Fixtures from the Inventory: a group's lights go where their own rows
+       would. One still waiting has no place to give it a layer. */
+    const QList<quint32> placed = m_props->fixtureItemsID();
+    QList<QTreeWidgetItem *> rows;
+    foreach (quint32 fid, fixtureIds)
+    {
+        if (!placed.contains(fid))
+            continue;
+        QTreeWidgetItem *row = new QTreeWidgetItem;
+        row->setData(0, NodeTypeRole, int(NodeItem));
+        row->setData(0, NodeKindRole, QStringLiteral("fixture"));
+        row->setData(0, NodeIdRole, fid);
+        rows << row;
+    }
+    if (rows.isEmpty())
+    {
+        sayDropRefused(tr("Not on the plot yet, so it has no layer. Drag it onto the plot itself."));
+        return;
+    }
+    handleTreeDrop(rows, target);
+    qDeleteAll(rows);
+}
+
+void MonitorLayersPanel::setInventoryMatches(const QStringList &names)
+{
+    if (names.isEmpty())
+    {
+        m_elsewhere->hide();
+        m_elsewhere->clear();
+        return;
+    }
+    const QString what = names.size() <= 3 ? names.join(QStringLiteral(", ")).toHtmlEscaped()
+                                           : tr("%1 matches").arg(names.size());
+    m_elsewhere->setText(tr("In the Inventory: %1 \u00b7 <a href=\"show\">Show</a>").arg(what));
+    m_elsewhere->show();
+}
+
+QString MonitorLayersPanel::searchText() const
+{
+    return m_search->text().trimmed();
+}
+
+QList<quint32> MonitorLayersPanel::selectedFixtureIds() const
+{
+    QList<quint32> ids;
+    for (const QPair<QString, quint32> &o : selectedObjects())
+        if (o.first == QLatin1String("fixture"))
+            ids << o.second;
+    return ids;
 }
 
 void MonitorLayersPanel::sayDropRefused(const QString &text)
@@ -2841,14 +2863,22 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
 void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item,
                                                const QList<QPair<QString, quint32> > &selection)
 {
-    const quint32 id = item->data(0, NodeIdRole).toUInt();
+    QList<quint32> groups, fixtures;
+    pickedGroupsAndFixtures(&groups, &fixtures);
+    fillFixtureGroupMenu(out, item->data(0, NodeIdRole).toUInt(), groups, fixtures, selection,
+                         [this, item]() { m_tree->editItem(item, 0); }, item);
+}
+
+void MonitorLayersPanel::fillFixtureGroupMenu(QMenu *out, quint32 id, QList<quint32> groups,
+                                              QList<quint32> fixtures,
+                                              const QList<QPair<QString, quint32> > &selection,
+                                              const std::function<void()> &rename, QTreeWidgetItem *item)
+{
     FixtureGroup *fg = m_doc->fixtureGroup(id);
     if (fg == nullptr)
         return;
     ContextMenu menu(out);
 
-    QList<quint32> groups, fixtures;
-    pickedGroupsAndFixtures(&groups, &fixtures);
     if (!groups.contains(id))
     {
         groups = { id };
@@ -2871,7 +2901,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     place.parent = this;
     place.editable = m_editable;
     place.changed = [this]() { reload(); };
-    place.renameInPlace = [this, item](quint32) { m_tree->editItem(item, 0); };
+    place.renameInPlace = [rename](quint32) { rename(); };
     // Offered whenever, off when there is nothing like it.
     place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
     place.similarCount = qMax(1, int(same.size()));
@@ -2927,7 +2957,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
                 })->setObjectName(QStringLiteral("featureLock"));
             }
         }
-        for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
+        for (QTreeWidgetItem *up = item != nullptr ? item->parent() : nullptr; up != nullptr; up = up->parent())
         {
             if (up->data(0, NodeTypeRole).toInt() != MonitorLayersPanel::NodeGroup)
                 continue;
@@ -3030,7 +3060,16 @@ void MonitorLayersPanel::selectFixtureGroups(const QList<quint32> &ids)
         m_tree->scrollToItem(first);
     }
     if (m_view != nullptr)
-        m_view->selectMapItems(selectedObjects());
+    {
+        QList<QPair<QString, quint32> > objects = selectedObjects();
+        foreach (quint32 fgId, want)
+            for (const QPair<QString, quint32> &m : fixtureGroupMembers(fgId))
+                if (!objects.contains(m))
+                    objects << m;
+        m_view->selectMapItems(objects);
+    }
+    // The ones across layers have their rows in the Inventory.
+    emit inventoryGroupsPicked(QList<quint32>(want.begin(), want.end()));
     m_syncingSelection = false;
     updateButtons();
 }
@@ -3054,8 +3093,6 @@ void MonitorLayersPanel::followMapSelection(const QList<QPair<QString, quint32> 
             const int t = up->data(0, NodeTypeRole).toInt();
             if (t == NodeFixtureGroup)
                 r += 1;
-            else if (t != NodeLayer && t != NodeGroup && t != NodeItem)
-                r += 10;                // the "Fixture Groups" section
         }
         return r;
     };
