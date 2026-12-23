@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Changed
+- **No Raspberry Pi download.** The README and the guide say to build from source on a Pi. **Dev:** `make pi` builds the Pi package on the Pi 5 and checks it (`platforms/linux/check-pi-deb.sh`) with each release, for internal use; `make attach` refuses it.
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 - **Patch / Re-address says why Apply is off:** a conflict names the fixture
   (or the venue, or the end of the universe) that is in the way, and **Use
