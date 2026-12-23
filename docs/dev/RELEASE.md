@@ -83,6 +83,10 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
   notarized and never published: a copy over ssh carries no quarantine flag,
   so Gatekeeper never looks at it. `make install-test HOSTS=…` installs the
   current `~/qlcconsole.app` again (another Mac, after a reboot).
+- `make bench-rc HOSTS=…` — a **bench build** of HEAD installed BESIDE the
+  real app, as `/Applications/qlcconsole X-Touch bench.app`, with its own
+  settings, user folder, bundle id and name (`-DQLC_BENCH_SUFFIX`;
+  [BENCH_APP.md](BENCH_APP.md)). It never touches `qlcconsole.app`.
 - `make dmg` — `platforms/macos/make-release.sh`: `package-local.sh` +
   `sign-notarize.sh` on a committed HEAD, then `dist/SHA256SUMS` and a
   Gatekeeper check. It **replaces `~/qlcconsole.app`**, keeping the old one

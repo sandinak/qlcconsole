@@ -39,6 +39,7 @@
 #include "qlcfixturedef.h"
 #include "fixturegroup.h"
 #include "showreview.h"
+#include "showoperate.h"
 #include "collection.h"
 #include "qlcpalette.h"
 #include "cuesheet.h"
@@ -805,10 +806,10 @@ void appendChangeOperations(QList<OperationRegistry::Operation> &ops)
     {
         Op op;
         op.name = QStringLiteral("make_group_set");
-        op.title = R::tr("Make a group set");
-        op.description = R::tr("One name for several groups, reusable in any cue (Towers = SL + SR); an "
-                               "existing set gets these members again.");
-        QJsonObject name = stringProperty(R::tr("The set's name"));
+        op.title = R::tr("Make a fixture group of groups");
+        op.description = R::tr("A fixture group made of several groups, for any cue (Towers = SL + SR). It "
+                               "keeps up with them; made so before, it gets these members again.");
+        QJsonObject name = stringProperty(R::tr("The new group's name"));
         name.insert(QStringLiteral("minLength"), 1);
         op.schema = strictSchema({ { QStringLiteral("name"), name },
                                    { QStringLiteral("groups"), namesProperty(R::tr("Its groups")) } },
@@ -817,7 +818,7 @@ void appendChangeOperations(QList<OperationRegistry::Operation> &ops)
             return QStringLiteral("set \"%1\" %2").arg(arg(a, "name"), targetsText(a, "groups"));
         };
         op.describe = [](const QJsonObject &a) {
-            return R::tr("Set \"%1\" = %2").arg(arg(a, "name"), strings(a, "groups").join(QStringLiteral(" + ")));
+            return R::tr("Fixture group \"%1\" = %2").arg(arg(a, "name"), strings(a, "groups").join(QStringLiteral(" + ")));
         };
         add(op);
     }
@@ -1137,6 +1138,9 @@ void appendConfigOperations(QList<OperationRegistry::Operation> &ops, bool readO
             return R::tr("The show has no Show Tree");
         if (a.contains(QLatin1String("apply")) && !a.value(QLatin1String("apply")).toBool(true))
             return QString();       // a preview: nothing is refused for its choices
+        if (doc->operateSettings()->lockPatch())
+            return R::tr("This show's connections and fixtures are locked. Unlock them on the "
+                         "Fixtures or Connections tab first.");
         return configValidate(doc, a);
     };
     op.parse = parseConfigWords;

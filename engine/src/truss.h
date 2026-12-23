@@ -467,6 +467,11 @@ struct FixtureRigProps
      *  not laid out yet: drawn from its own place (PixelPath::freeStringAnchors()). */
     QVector<StringAnchor> stringAnchors;
 
+    /** A free light held where it stands (Lock Position). Only for a light on
+     *  no feature: a mounted one has no lock of its own, since it is held by
+     *  what it is on (isMounted()). */
+    bool             locked = false;
+
     /** Deck mount: a fixture standing ON TOP of a stage platform ("floor
      *  mounted"). Unlike a riser FACE mount it keeps its free XY position; only
      *  its Z is derived — the platform's top height plus @c deckHeightOffset
@@ -622,6 +627,14 @@ struct FixtureRigProps
                      DeckMount, RiserMount, HangerMount };
 
     bool onHanger() const { return hangerId != UINT_MAX; }
+    /** On a feature -- a truss, pipe, tower, hanger, riser or deck. It goes
+     *  where that goes, and is moved on it in that feature's editor, never by
+     *  a drag on the plot. */
+    bool isMounted() const
+    {
+        return trussId != Truss::invalidId() || onPipe() || onTower() || onHanger()
+               || onRiser() || onDeck();
+    }
 
     /** Which structure this fixture is on, in the SAME precedence
      *  MonitorProperties::fixtureRigPosition() uses to derive its position.

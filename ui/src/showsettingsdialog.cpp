@@ -180,7 +180,8 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
 
     QLabel *note = new QLabel(tr("One PIN for the show. It keeps curious hands off: going back to "
                                  "Design from Operate asks for it (if ticked), and so does turning "
-                                 "Teaching mode off or letting real output through. It is not a lock "
+                                 "Teaching mode off, letting real output through or unlocking the "
+                                 "show's connections and fixtures. It is not a lock "
                                  "against someone who can edit the show file. Keep a copy without "
                                  "the PIN."), pbox);
     note->setWordWrap(true);
@@ -722,8 +723,43 @@ int &ShowSettingsDialog::patchQuestions()
     return count;
 }
 
+bool ShowSettingsDialog::unlockPatch(Doc *doc, QWidget *parent)
+{
+    ShowOperate *op = doc != nullptr ? doc->operateSettings() : nullptr;
+    if (op == nullptr || !op->lockPatch())
+        return true;
+    if (op->hasPin()
+        && !askForPin(parent, op->pinHash(), tr("Enter the PIN to unlock the show's connections and fixtures.")))
+        return false;
+    op->setLockPatch(false);
+    return true;
+}
+
+bool ShowSettingsDialog::confirmPatchUnlock(Doc *doc, QWidget *parent, const QString &what)
+{
+    if (doc == nullptr || doc->operateSettings() == nullptr || !doc->operateSettings()->lockPatch())
+        return true;
+    if (s_testMode)
+    {
+        patchQuestions()++;
+        QStringList &answers = testAnswers();
+        return !answers.isEmpty() && answers.takeFirst() == QLatin1String("yes") && unlockPatch(doc, parent);
+    }
+    QMessageBox box(QMessageBox::Question, tr("Connections and fixtures are locked"),
+                    tr("This show's connections and fixtures are locked, so they don't change by mistake.\n\n"
+                       "%1? They stay unlocked until you lock them again.").arg(what),
+                    QMessageBox::Yes | QMessageBox::Cancel, parent);
+    box.setObjectName(QStringLiteral("patchLockedBox"));
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.button(QMessageBox::Yes)->setText(tr("Unlock and Change"));
+    return box.exec() == QMessageBox::Yes && unlockPatch(doc, parent);
+}
+
 bool ShowSettingsDialog::confirmPatchChange(Doc *doc, QWidget *parent, const QString &what)
 {
+    // Locked: unlocking it for this is the answer, a Teaching show's too.
+    if (doc != nullptr && doc->operateSettings() != nullptr && doc->operateSettings()->lockPatch())
+        return confirmPatchUnlock(doc, parent, what);
     if (doc == nullptr || doc->teachingSettings() == nullptr || !doc->teachingSettings()->enabled())
         return true;
     if (s_testMode)

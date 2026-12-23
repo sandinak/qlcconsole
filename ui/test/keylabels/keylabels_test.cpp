@@ -440,7 +440,15 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
 {
     const SurfaceLayout layout = SurfaceLayout::forProfile(kXTouch);
     QVERIFY(layout.isValid());
-    QCOMPARE(layout.labelStrips().size(), 2);
+    // READ to GROUP can take one too, once its keys have jobs.
+    QCOMPARE(layout.labelStrips().size(), 3);
+    const QList<KL::Strip> hazard = stripsOf(layout, [](quint32 ch) {
+        return ch == 202 ? QStringLiteral("Hazard arm") : ch == 204 ? QStringLiteral("Hazard hold")
+             : ch == 207 ? QStringLiteral("Hazard kill") : xTouchJob(ch);
+    });
+    QCOMPARE(hazard.size(), 3);
+    QCOMPARE(hazard.at(2).name, QStringLiteral("READ to GROUP"));
+    QCOMPARE(hazard.at(2).keys.size(), 6);
     const QList<KL::Strip> strips = stripsOf(layout, xTouchJob);
     QCOMPARE(strips.size(), 2);
 

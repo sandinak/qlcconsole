@@ -46,6 +46,8 @@ private slots:
     /** Esc clears the field, shows every row and puts the open rows back, the
      *  selection kept. */
     void escPutsTheTreeBack();
+    void aMatchShowsWhatItHolds();
+    void clearingStaysOnTheSelection();
     /** No match: the tree says so. */
     void noMatchSays();
     /** A rebuild during a search (an edit elsewhere) keeps the search. */

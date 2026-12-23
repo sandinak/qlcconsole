@@ -74,6 +74,7 @@ private slots:
     void aTrussSockIsSavedWithItsColourAndStretch();
     void aTowersFacesAreSavedWithTheirSidesAndPrint();
     void studioFrameDerivation();
+    void aLightStaysPutWhenItsFrameGroupChanges();
     /** A target kind changes where light is aimed -- a drum kit is not a
      *  vocalist, and one global subject height made them the same. */
     void targetKindsAndAimPoint();
@@ -100,6 +101,7 @@ private slots:
     /** Locks are per object AND per layer: an object's own lock is its own,
      *  saved as such, and survives its layer being locked and unlocked. */
     void anObjectsLockIsItsOwn();
+    void aGroupsLockIsItsMembers();
     /** A show from when an object's lock only mirrored its layer: the
      *  mirrored locks are cleared and the "Locked" layer the old load made
      *  is taken apart -- its objects stay locked, go back to the layer their
@@ -189,7 +191,7 @@ private slots:
     void stageLinesAreSetFromTheFrontAndTheCurtainLine();
     /** Q147: the apron is its own piece: from the curtain line, as deep as
      *  set (or to the deck's front on Auto), its front curve at its front,
-     *  its own deck on the Stage layer, saved with it; and what hangs
+     *  its own deck on the main deck's layer, saved with it; and what hangs
      *  downstage of the curtain line written in crew terms. */
     void theApronIsMeasuredFromTheCurtainLine();
     /** Q147 regression: a riser butted against the deck's front is never
@@ -200,9 +202,12 @@ private slots:
      *  NumberLineY, TargetPositions) loads as the same stage pieces, at the
      *  same places, and saves them the new way; an older show has none. */
     void stageMarksMigrateToStagePieces();
-    /** Q147: each piece is shown and locked on its own and with the Stage
-     *  layer, which is made when one is shown and can't be removed. */
-    void stagePiecesAreShownAndLockedOnTheirOwnAndByLayer();
+    /** The lines any stage has are shown and locked on their own and sit on
+     *  no layer; the apron, being deck, goes with the main deck's. */
+    void stageLinesAreOnNoLayer();
+    void stagePiecesComeOffTheirOldLayer();
+    void aNumberLineCanBeAdded();
+    void theAutoNumberLineIsInFrontOfTheCurtain();
     /** The upstage line (docs/design/VENUE_ROLES_DATUM.md section 2.2): Auto
      *  is the most upstage cyc, traveler or scrim across the centre line,
      *  else a back wall's downstage face, else the deck's upstage edge, else

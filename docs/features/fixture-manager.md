@@ -114,6 +114,24 @@ any of its targets are unpatched.
   it") with a **Design** button (it asks for the show's PIN when one is
   set), and every editing control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
+- **Lock** (0.7) keeps a finished patch from being changed by mistake, in
+  Design too. Press **Lock** in the Fixtures toolbar, or at the top right of
+  the Connections tab: both tabs wear a lock and a bar, "This show's
+  connections and fixtures are locked. Unlock to change them". **Unlock** in
+  the bar opens both again, and they stay open until you press **Lock**
+  again. It asks for the show's PIN when one is set (File ▸ Show Settings…).
+  - Held: adding, removing, patching, renaming and grouping on the two tabs,
+    every connection setting, imports that bring fixtures or connections, and
+    the web page's connection settings. A change that starts on another tab
+    (patching from the Lighting Studio, a fix in Show Review) asks
+    **Unlock and Change** or **Cancel** first.
+  - Not held: cues, looks and palettes, positions in the Lighting Studio,
+    playback and live output, and a board that reconnects. On the two tabs,
+    looking and checking still work: Fixture Properties, Test, Reset, Export,
+    Locate, Rescan.
+  - The lock is saved in the show file, so it goes with the show to another
+    computer, and student handouts of a locked show are locked too. An older
+    build opens the show without the lock.
 - Adding is Design mode only, like Add Fixture.
 
 ### Patching: the Patch dialog
@@ -339,9 +357,12 @@ device, is never changed. One **Undo** takes it back out.
 
 Then set the WLED itself with **Fix on Device…**: DMX mode Multi RGB (or
 Multi RGBW), the start universe and address, Art-Net or E1.31, **Receive
-realtime streams** on, every segment (not the main segment only), full
-brightness (not dimmed again by its own), and a realtime timeout of
-2.5 s. It reads the device first, shows the changes, and writes them on one
+realtime streams** on, every segment (not the main segment only), and a
+realtime timeout of 2.5 s. The WLED's own brightness still scales what the
+show sends, as its owner set it (often to keep a strip inside its power
+supply); turn on **Fix on Device sets WLED pixels to full brightness** in
+Settings ▸ Network and Fix on Device also turns on its **Force max
+brightness**, so levels go out as sent (brighter, and more current). It reads the device first, shows the changes, and writes them on one
 **Yes**, then reads them back.
 
 **A WLED as its LEDs by DDP.** Connection **Network (WLED pixels, DDP)**
@@ -361,10 +382,15 @@ once. A look that holds is sent again once a second, no more, so the WLED
 doesn't time out back to its own effects and Wi-Fi is spared. **Fix on
 Device…** only asks that it listens (**Receive realtime streams** on), that
 its DMX start address is 1 (WLED moves what DDP sends by it), every
-segment, full brightness and the realtime timeout. The footer finds one
+segment and the realtime timeout (full brightness only when Settings ▸
+Network says so, as above). The footer finds one
 whose universes don't go out through the DDP output ("is sent its LEDs by
 DDP, but U03 goes out as Art-Net: it needs the DDP output"), or not at the
 place in its run they hold; **Give It Its Own Universe** puts them right.
+The **Patch dialog** does the same for one that isn't patched yet: it gives
+it a run of free universes of its own from channel 1 (a run past 512
+channels is no conflict there), says "universes 4-6 → 10.0.0.53 as DDP"
+before Apply, and Apply aims each one out through the DDP output.
 Changing a pixel WLED from Art-Net/sACN to DDP in Fixture Properties lays
 it out again with no gaps and moves its universes to the DDP output.
 
@@ -664,7 +690,7 @@ of its kind, ready to group or file in one go:
   compared.
 
 Then **Move N Fixture Groups to Folder ▸ New Folder…** files them together,
-or **Create Fixture Group from Selection…** makes one group of them, each
+or **New Fixture Group from Selection…** makes one group of them, each
 as a block. Groups made from a selection start in the folder it was made in.
 None of these are on the Undo (⌘Z) history, which covers the rig and the
 patch; moving them back is the same menu.
@@ -690,9 +716,9 @@ group in a sub-folder underneath it — gets its path updated to match.
   Studio's Plot Layers and Build ▸ Groups & fixtures offer the same item and
   open the same window, a mix of fixtures and groups too.
 
-### Create Fixture Group from Selection
+### New Fixture Group from Selection
 
-One menu item, **Create Fixture Group from Selection…**, for one group
+One menu item, **New Fixture Group from Selection…**, for one group
 or many. Take eight bars, each with 16 RGB pixels and 4 white strobe
 cells. It offers:
 
@@ -717,15 +743,41 @@ cells. It offers:
   in one of the groups isn't added twice). It's what **Add to Group** does
   into an empty group. Untick it to lay every fixture out afresh instead.
 - **Fixtures placed in the Lighting Studio**: laid out from where they
-  really stand — **From the front** (as the audience sees it — step fronts
-  become one picture), **From above** (the plan) or **Automatic**, with
-  **"Close up the gaps"** (on by default: each keeps its place relative to
-  the others, empty rows and columns dropped; off is the rig to scale).
+  really stand, the way **Effects run across** says ([below](#effects-run-across)),
+  with **"Close up the gaps"** (on by default: each keeps its place relative
+  to the others, empty rows and columns dropped; off is the rig to scale).
 - **Otherwise**: the heads fill a **Grid** row by row, the fixtures in
   their order on the 2D plot (top row first, left to right; ones not on
   the plot after, as picked). The grid is suggested from the plot (a row
   of fixtures per band of the plot), else a near-square of the head
   count; change it there, or resize the group later.
+
+#### Effects run across
+
+One setting on a fixture group says which way a chase, a wave or a matrix
+goes over its lights. It is under the group's grid in the Fixture Manager,
+and in this window:
+
+| Effects run across | What an effect follows |
+|---|---|
+| **The stage, from the front** | where the lights are, as the audience sees them: left to right, and up |
+| **The stage, from above** | where they are on the plan: left to right, and upstage |
+| **This group's own grid** | the rows and columns you lay out here, wherever the lights are |
+
+With either stage choice, effects keep up when a light moves on the plot. A
+new group starts with the front or the plan, whichever its lights spread
+over; a group from an earlier show keeps its own grid. A group made from an
+older set, or from a cue layer of several groups, also shows **The stage, as
+they ran before**: its effects look as they did. Pick another and that one
+goes away.
+
+#### Changing a group that cues use
+
+**Taking lights out asks first** and names the cues: *This changes the lights
+in 2 cues: Main · 1 Opener, Main · 2 Blues.* **Adding lights goes ahead and says so** at
+the bottom of the window: *“Par 9” added to “SL”. It is in 12 cues, they
+change too*, with **Undo**. Cues that use a group which keeps up with this
+one are counted too. A group no cue uses changes without a word.
 
 **What a head type is.** Fixture definitions don't name their heads'
 types, so it is read from each head's channels: its colours ("RGB",
@@ -843,7 +895,7 @@ to start with — as your default for the model.
 It's offered when making a group from mixed fixtures on the Lighting
 Studio plot's fixture menu, and on a fixture group's row in the Studio's
 Plot layers list. (In the Fixture Manager, option 2 of
-[Create Fixture Group from Selection](#create-fixture-group-from-selection) does the
+[New Fixture Group from Selection](#new-fixture-group-from-selection) does the
 same job.)
 
 ### Lay Out from the Stage
@@ -874,14 +926,14 @@ A place is counted once, however many times it names the group:
 - **Show Tree cues**: a cue with a layer on the group, directly or through a
   group set it is in. Two layers of one cue on the group are one use.
 - **Looks**: a look in a Looks section with a layer on it.
-- **Group sets**: each set that has it as a member.
+- **Old sets**: each group set from a show made before 0.7 that has it as a member.
 - **Group master**: the group's own master, if it has one.
 - **Control surface**: each fader or flash button a board has on the group.
 - **Virtual Console**: each slider that is the group's master or an effect
   control on it.
 - **Focus calls**: each call that names it.
 - **In groups**: each group that holds it as a sub-group.
-- **Stage groups**: a stage group bound to it (Lay Out from the Stage).
+- **Stage Groups**: a Stage Group bound to it in the Studio (Seed or Adopt).
 
 Hover the count for the list, by kind, with the first ten places and "and N
 more"; **double-click the count** for the whole list in a small window. The
@@ -1884,7 +1936,7 @@ Every right-click menu has two parts:
 
 1. **On top: what only this place offers.** On a cue's look row that is
    **Set to ▸**, **None (off here)** and **Clear (inherit)**; on the plot,
-   **Remove from Truss**, the mount and the locks; in the Library, **Pin**.
+   **Unmount**, **Mount on** and the locks; in the Library, **Pin**.
    The list's own view (**Expand All**, **Group by Type**) is here too.
 2. **Under one separator: the thing's own menu.** It is the same, in the
    same order and with the same words, wherever the thing is right-clicked.
@@ -1929,7 +1981,7 @@ The same two parts hold elsewhere:
 | Editor | **Edit Head Layout…** | **Fixture Properties…** (several at once too) |
 | What it does | **Locate**, **Why is this on?** (its first light), **Gobo Wheels…** (all its members), **Output Rules…**, [Split by Head Type…](#split-by-head-type), [Lay Out from the Stage…](#lay-out-from-the-stage) | **Locate**, **Why is this on?**, **Patch…** ("Patch N Fixtures…"), [LED Layout…](#led-layout), **Gobo Wheels…** (several of one kind too), **Output Rules…**, **Split by Head Type…** |
 | More like it | **Select All Similar** | **Select All Similar** |
-| Filing | **Create Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **Create Fixture Group from Selection…** |
+| Filing | **New Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **New Fixture Group from Selection…** |
 | Name | **Rename** (in place) or **Rename…** | **Rename** (in place) or **Rename…** |
 | Last | **Delete Fixture Group…**: it asks first, and the fixtures stay | |
 
@@ -1967,8 +2019,7 @@ A place leaves out only what makes no sense there:
   Layer ▸) on top, so it has no Move to Folder ▸. It
   adds **Remove from “Truss”** for a group listed under a truss, tower or
   boom.
-- **The Library** adds Pin and **Make Set…** on top, its own way of
-  grouping, so it has no Create Fixture Group.
+- **The Library** adds Pin on top.
 
 The rest of what the Fixtures tab offers depends on the row clicked:
 

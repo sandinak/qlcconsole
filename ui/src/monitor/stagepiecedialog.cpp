@@ -134,7 +134,8 @@ StagePieceDialog::StagePieceDialog(MonitorProperties *props, int piece, QWidget 
         case MP::NumberPiece:
             m_value = addDistance(form, tr("Downstage of the curtain line:"), QStringLiteral("numberLineY"),
                                   tr("How far downstage of the curtain line the number line is. Negative "
-                                     "is upstage of it. Auto puts it at the front of the stage."),
+                                     "is upstage of it. Auto puts it at the front of the stage, in front of the "
+                                     "curtain and the proscenium."),
                                   &m_auto, &m_words);
             connect(m_auto, &QCheckBox::toggled, this, [this](bool on) {
                 if (m_syncing) return;

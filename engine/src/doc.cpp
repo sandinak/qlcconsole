@@ -91,6 +91,7 @@
 #include "qlcpalette.h"
 #include "qlcphysical.h"
 #include "fixturegroup.h"
+#include "fixturegroupusage.h"
 #include "programmercontroller.h"
 #include "padrun.h"
 #include "inputpatch.h"
@@ -528,6 +529,7 @@ void Doc::clearContents()
     m_startupFunctionId = Function::invalidId();
     m_latestFixtureId = 0;
     m_latestFixtureGroupId = 0;
+    m_fixtureGroupIdMark = 0;
     m_latestChannelsGroupId = 0;
     m_latestPaletteId = 0;
     m_addresses.clear();
@@ -2239,6 +2241,15 @@ bool Doc::deleteFixtureGroup(quint32 id)
         FixtureGroup* grp = m_fixtureGroups.take(id);
         Q_ASSERT(grp != NULL);
 
+        // Its lights stay in the groups made of it.
+        const QList<FixtureGroup *> left = m_fixtureGroups.values();
+        for (FixtureGroup *other : left)
+            other->stopFollowing(id);
+
+        // Its number is not given to another group.
+        if (id + 1 != FixtureGroup::invalidId())
+            m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, id + 1);
+
         emit fixtureGroupRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed a fixture group"));
         setModified();
@@ -2263,13 +2274,20 @@ QList <FixtureGroup*> Doc::fixtureGroups() const
     return m_fixtureGroups.values();
 }
 
+bool Doc::isFixtureGroupIdFree(quint32 id) const
+{
+    if (id == FixtureGroup::invalidId() || id < m_fixtureGroupIdMark || m_fixtureGroups.contains(id))
+        return false;
+    return m_programmer == NULL || !m_programmer->groupUsage()->isNamed(id);
+}
+
 quint32 Doc::createFixtureGroupId()
 {
     /* This results in an endless loop if there are UINT_MAX-1 fixture groups. That,
        however, seems a bit unlikely. Are there even 4294967295-1 fixtures in
        total in the whole world? */
-    while (m_fixtureGroups.contains(m_latestFixtureGroupId) == true ||
-           m_latestFixtureGroupId == FixtureGroup::invalidId())
+    m_latestFixtureGroupId = qMax(m_latestFixtureGroupId, m_fixtureGroupIdMark);
+    while (isFixtureGroupIdFree(m_latestFixtureGroupId) == false)
     {
         m_latestFixtureGroupId++;
     }
@@ -2281,6 +2299,15 @@ void Doc::slotFixtureGroupChanged(quint32 id)
 {
     setModified();
     emit fixtureGroupChanged(id);
+
+    /* Groups made of it keep up, and it with the groups it is made of. Not
+       while loading: the file has their heads, and not every group is here. */
+    if (m_loadStatus == Loading)
+        return;
+    const QList<FixtureGroup *> groups = m_fixtureGroups.values();
+    for (FixtureGroup *grp : groups)
+        if (grp->id() == id || grp->follows().contains(id))
+            grp->syncFollowed();
 }
 
 /*********************************************************************
@@ -2729,6 +2756,8 @@ MonitorProperties *Doc::monitorProperties()
         });
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
+        connect(m_monitorProps, &MonitorProperties::stageGroupsChanged, this, &Doc::stageGroupsChanged);
+        connect(m_monitorProps, &MonitorProperties::rigPropsChanged, this, [this](quint32) { emit stageGroupsChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the
            MasterTimer): the scenes that stay up re-aim, here. */
         connect(m_monitorProps, &MonitorProperties::liveBlockingChanged,
@@ -2831,6 +2860,11 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         if (sID != Function::invalidId())
             setStartupFunction(sID);
     }
+
+    bool markRead = false;
+    const quint32 groupIdMark = doc.attributes().value(KXMLQLCNextFixtureGroup).toString().toUInt(&markRead);
+    if (markRead && groupIdMark != FixtureGroup::invalidId())
+        m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
 
     while (doc.readNextStartElement())
     {
@@ -3017,7 +3051,11 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        when it only mirrored the layer is put right, and its "Locked" layer
        taken apart (MonitorProperties::migrateLegacyLocks()). */
     if (m_monitorProps != NULL)
+    {
         m_monitorProps->migrateLegacyLocks(powerDistribution(), networkTopology());
+        // The stage pieces' own layer, from before Show > Stage Lines.
+        m_monitorProps->dropOldStageLayer(powerDistribution(), networkTopology());
+    }
 
     /* A timecode source naming no universe of this show is as good as none:
        "any", as before it was saved. */
@@ -3075,6 +3113,9 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
 
     if (startupFunction() != Function::invalidId())
         doc->writeAttribute(KXMLQLCStartupFunction, QString::number(startupFunction()));
+    // Only once a group has been deleted: other shows save as they did.
+    if (m_fixtureGroupIdMark != 0 && !forStockQlc)
+        doc->writeAttribute(KXMLQLCNextFixtureGroup, QString::number(m_fixtureGroupIdMark));
 
     // First, so a loading show holds real output before its patch opens.
     m_teaching->saveXML(doc);

@@ -1,0 +1,190 @@
+# The Every feature page on qlcconsole.org (/features/every-feature/).
+# "## Group" starts a group; then one feature per line:
+#   Name | help file#heading | one line [| 0.6]
+# The help file is docs/features/<file>; the build stops if its heading
+# doesn't exist, so a line can't point at a section that moved. A last
+# field "0.6" marks the feature new in 0.6.0 (its CHANGELOG). Keep each
+# line short: the guide has the detail.
+
+## The Show Tree and cue lists
+Cue lists that track | show-tree.md#tracking | A cue carries on what it doesn't change; grey rows say where a value came from.
+Block, Cue-only and base cues | show-tree.md#blocking | Start a cue from nothing, or keep its changes to itself.
+Layers | show-tree.md#adding-layers | A cue is groups doing one job each, so "the towers in blue" is one thing to change.
+Split, merge and child layers | show-tree.md#split-and-merge-layers | Reshape a cue's layers without retyping it.
+Group sets | show-tree.md#group-sets | Several groups that move together, set once.
+Colour rings and gobos by name | show-tree.md#colour-rings | Pick a colour on a ring, or a gobo by its name.
+Formation palettes and line aims | show-tree.md#line-aims | Spread a group along a line on the stage.
+Update a tracked value where it was set | show-tree.md#changing-a-tracked-value | Change a value at its source, as Update does on a desk.
+Record and duplicate | show-tree.md#record-and-duplicate | Record what's on stage as a new cue.
+Skip, needs work and fast cues | show-tree.md#skipping-cues | Mark a cue to skip, to fix later, or to play at once.
+Cue numbers and reordering | show-tree.md#reordering-and-numbering | Renumber and move cues; numbers stay as typed.
+Songs and sections | show-tree.md#songs-and-sections | A song is a cue list; numbers read Show.Part.Iteration. | 0.6
+Tidy repeats and "= tracked" | show-tree.md#values-set-again-to-what-tracks-in | Find values a cue sets again to what already tracks in. | 0.6
+Search this tree | show-tree.md#searching-the-tree | Find a cue, layer or list by name. | 0.6
+The programmer strip | show-tree.md#the-programmer-strip | Build's programmer, on the Show Tree.
+The command line | show-tree.md#the-command-line | Type "Towers colour Blue dimmer 45".
+Hits for busking | show-tree.md#hits-busking | A look fired by hand over the running list.
+Sub-cues and Sub GO | show-control.md#sub-cues | A cue in steps, each on Sub GO.
+Productions | show-tree.md#productions | Several productions in one show file.
+Upgrade an old show to a Show Tree | show-tree.md#upgrade-this-show | File ▸ Upgrade This Show… turns a QLC+ show into cue lists.
+Turn a chaser into a cue list | show-tree.md#from-a-chaser-you-already-have | Keep the chaser; gain cue numbers and tracking.
+AI Assist | ai-assist.md | Ask about the open show in plain words; it proposes, you decide. Off until you turn it on.
+Outside AI tools (MCP) | ai-assist.md#outside-ai-tools-mcp | An AI tool on this computer, such as Claude Code, can ask about the open show.
+
+## Build, looks and effects
+The Workbench | build.md#the-workbench | A scene, collection or chaser as layers you drop palettes and groups on.
+Busking or cued | build.md#busking-or-cued | Build for a cue list or for live busking.
+The inline Look Editor | build.md#the-inline-look-editor | Colour, intensity, position and beam beside the layers.
+Palettes that follow their name | build.md#the-name-follows-the-value | A palette's name follows its value until you rename it.
+Transitions | build.md#transitions | A look arriving fixture by fixture.
+Filing into folders | build.md#filing-into-folders | Palettes and functions in folders.
+Encoder banks | build.md#encoder-banks-a-midi-controller-turns-the-selection | A MIDI controller's knobs turn the selection.
+The effect browser | build.md#the-effect-browser | Find effects by what they do: "breathe", "circle". | 0.6
+The effect designer | effects.md#the-effect-designer | Shape and Timing tabs; set live for one cue or everywhere. | 0.6
+Colour, dimmer and position effects | effects.md#colour | Spell, Fire and Lightning spreads, Free Spin and more.
+Pixels, grids and matrices | effects.md#pixels-and-grids | Effects across LED bars and matrices.
+Pictures and GIFs on a matrix | effects.md#pictures-and-gifs | Play an image or GIF across a pixel grid.
+On the beat | effects.md#on-the-beat | Effects that keep time with the music.
+Speed masters | effects.md#speed-masters | One tap tempo for a group of effects.
+Effect controls on the Virtual Console | effects.md#effect-controls-on-the-virtual-console | Faders and buttons for an effect's size and speed.
+How a look stacks, and the stack checker | effects.md#the-stack-checker | See which layer wins each channel.
+Write your own effect | effects.md#writing-your-own | Scripted RGB Matrix effects.
+WLED effects | build.md#wled-effects | Play a WLED device's own effects from the Workbench.
+
+## The plot, the stage and the 3D view
+The Lighting Studio (the 2D plot) | lighting-studio.md#the-four-planes | Top, Front and Side views of the rig as it hangs.
+The Rig Overview (3D) | lighting-studio.md#angled--the-free-3d-view | The show from the house: beams, haze, gobos and live LED colour.
+Saved camera views | lighting-studio.md#saved-views | Go back to a view in one click. | 0.6
+Stage marks | lighting-studio.md#stage-marks-centre-line-curtain-line-number-line | Centre line, curtain line and number line, in crew terms.
+Trusses, towers, risers and steps | lighting-studio.md#stage-structures | Build the stage, then mount fixtures on it.
+Scenery, drapes and the cyc | lighting-studio.md#scenery-cyc-walls-and-drapes | Walls and drapes that block light as they would.
+Fountains | lighting-studio.md#fountains | Fountains drawn on the plot.
+Pixel paths and sprinkle loops | lighting-studio.md#pixel-paths | LED strips laid along a path.
+Hangers, the wand and free strings | lighting-studio.md#hangers | Fixtures hung from anything.
+People on the stage | lighting-studio.md#people-on-the-stage | Performers drawn on their marks.
+Plot symbols and Label Fields | lighting-studio.md#plot-symbols | Paperwork symbols and the labels you pick. | 0.6
+Locks and Plot layers | lighting-studio.md#plot-layers | Lock an object or a whole layer.
+Number in plot order | lighting-studio.md#number-in-plot-order | Number fixtures as they hang. | 0.6
+Print the plot | plot-drawing.md | A drawn plot on paper or PDF. | 0.6
+Beams, footprint and coverage | lighting-studio.md#beams-footprint-and-coverage | Where each beam lands, and how bright.
+Frost, colour temperature and strobe in the beam | lighting-studio.md#frost-colour-temperature-shutter-and-strobe | The 3D view draws them as the light does. | 0.6
+Line of sight | lighting-studio.md#line-of-sight | What the audience can see.
+Heads at their real speed | lighting-studio.md#heads-travel-at-their-real-speed | Movers move as fast as the real ones.
+Stage targets | stage-targets.md#target-kinds | Aim movers at places, not pan and tilt values.
+Area and line targets | stage-targets.md#line-targets | Spread a group across an area or along a line.
+Blocking | stage-targets.md#blocking | Where each performer stands, number by number.
+Not on Stage for a cue | stage-targets.md#placing-a-target-in-a-blocking | Take a performer off the stage for a number.
+Props someone holds, and candles | stage-targets.md#props-someone-holds | A target that moves with its performer.
+The Aim Solver | stage-targets.md#the-aim-solver | Works out pan and tilt for a target.
+Reachability | stage-targets.md#reachability | Which lights can reach a target.
+
+## Focus and venues
+Quick focus | lighting-studio.md#quick-focus | The rig, a head at a time, into the show's calibration.
+Venue focus calls | focus-calls.md#setting-up-the-calls | The show's focus calls in order, saved for this venue.
+Focus this cue | refine.md | Change a cue's position, zoom or colour from the stage.
+Voice and the pad's light bar | focus-calls.md#telling-the-operator-where-they-are | The laptop names each light aloud.
+Scramble practice | focus-calls.md#practice-scramble-and-focus-back | Focus back against the clock.
+The focus report | focus-calls.md#the-focus-report | HTML, PDF or CSV paperwork.
+A venue focus cue | focus-calls.md#a-venue-focus-cue-pre-show | Focus as a pre-show cue.
+The venue chip | venues.md#the-venue-chip | Which room the show is set up for.
+Tour, House or Rental | venues.md#owner-tour-house-or-rental | Each fixture belongs to someone.
+The clash check | venues.md#the-clash-check | Checked before a venue is applied.
+House lights in any room | venues.md#roles-house-lights-and-stage-light-in-any-room | Cues that use whatever house rig the room has.
+
+## Patch, connect and the rig's paperwork
+Inventory before patching | fixture-manager.md#inventory-design-the-rig-before-patching | Stock the rig and place it before it has addresses.
+The Patch dialog | fixture-manager.md#patching-the-patch-dialog | Address a selection in one go.
+The patch list | fixture-manager.md#the-patch-list | Group, filter, and export to CSV, Excel and PDF.
+Print Labels | fixture-manager.md#the-patch-list | Tape labels for a Brother label printer or a sheet.
+Fixture-group folders | fixture-manager.md#fixture-group-folders | Groups filed in folders.
+Head-layout grid editor | fixture-manager.md#the-head-layout-grid-editor | Lay out a group's heads on a grid.
+Lay Out from the Stage | fixture-manager.md#lay-out-from-the-stage | A group's layout read from the plot.
+Group master | fixture-manager.md#group-master | One level for a whole group.
+Used count on groups | fixture-manager.md#where-a-group-is-used | How many places use each group.
+Output rules | fixture-manager.md#output-rules | Relays, Ignore Blackout, Ignore the Grand Master.
+Park | fixture-manager.md#park | Hold a fixture where it is.
+Connections | connections.md#editing-a-connection | One device tree for every interface, node and universe, with live DMX.
+Patches follow the network | connections.md#patches-follow-the-network | A show opened on another machine finds its outputs.
+Setting up a new Art-Net node | connections.md#setting-up-a-new-art-net-node | Address a node from the app.
+Only transmit on the rig network | connections.md#only-transmit-on-the-rig-network | Keep DMX off the house Wi-Fi.
+WLED output and backup lanterns | connections.md#wled-output | A WLED set up for the show when you patch it.
+Fixture definitions and updates | definition-updates.md | Out-of-date definitions found and updated safely.
+The fixture editor | fixture-manager.md#the-fixture-editor | Make or change a definition.
+Missing definitions and the show cache | fixture-manager.md#missing-definitions-and-the-show-cache | A show opens on a computer without its definitions.
+Cloud storage safety | other-improvements.md#cloud-storage | Startup never waits on a show's online-only files in a synced folder.
+DMX Monitor | getting-started.md#the-dmx-monitor | Every channel's value, live.
+DMX and power overlays | other-improvements.md#dmx--power-overlay-lenses | Colour the plot by universe or circuit.
+Power distribution | other-improvements.md#power-distribution | Circuits, breakers and what each cue draws.
+Import an Eos show | coming-from-eos.md#importing-an-eos-show | Patch, groups, palettes, cue lists and subs from a USITT ASCII export.
+Import into a show | getting-started.md#importing-into-a-show | Bring fixtures and looks in from another show.
+
+## Running the show
+The Run tab | show-tree.md#the-run-tab | GO, Back, Sub GO, Pause, Stop and what the next cue does.
+Design and Operate | getting-started.md#design-and-operate | A running show can't be edited by accident.
+Blind, Park, Highlight and Flash | other-improvements.md#blind--park--highlight--flash | Edit without the stage following, or find a light.
+Edit Live | edit-live.md | Trim the running cue from a board; Store keeps only what moved. | 0.6
+Two GOs at once | show-control.md#two-gos-at-once | Two GOs a moment apart play one cue.
+After a crash | show-control.md#after-a-crash | The Run tab offers the cue the show was on.
+The readiness footer | other-improvements.md#readiness-footer | Ready only when nothing is unpatched, clashing or unrouted.
+The Overrides chip | other-improvements.md#overrides-chip | What is overriding the show right now.
+Why is this light on? | troubleshooting.md#why-is-this-light-on | Plain sentences about any light.
+Walk the show | show-control.md#walk-the-show-from-the-stage | In Operate, follow the running cue from the stage. | 0.6
+A calling script per cue list | show-tree.md#the-calling-script | The script one click from its list. | 0.6
+OSC and MIDI Show Control | show-control.md#osc--qlabs-network-cue | QLab fires cues by number.
+QLab out | show-control.md#qlab-out--sending-a-go-on | Send a GO on to QLab.
+MIDI timecode | shows.md#cues-at-a-timecode | A cue list that GOs at its cues' times, from the band's timecode.
+Stream Deck (Companion) | show-control.md#stream-deck-companion | GO, Back and status on Stream Deck keys.
+The phone Run page | other-improvements.md#the-run-page-phone-and-tablet | GO from a phone or tablet.
+Crew calls on phones | show-control.md#crew-calls | Standby and GO calls for the curtain, house lights, spot and fly rail. | 0.6
+Before the House Opens | dress-rehearsal.md | One page that checks the show is ready.
+Show Review | show-review.md | Every finding with how to fix it, often in one click. | 0.6
+Updates never during a show | updates.md#never-during-a-show | An update waits while the app is in Operate or anything runs.
+
+## Songs on the Timeline
+The Timeline | shows.md#the-words | Lights laid on tracks against time.
+A song's own tempo | shows.md#a-songs-own-tempo | Drop a song; its tempo map and bars are found. | 0.6
+Sections and markers | shows.md#the-song-and-its-sections | Name the verse and chorus on the song itself. | 0.6
+Cue lists on a track | shows.md#cue-lists-on-a-track | See and set a list's cue times against the song. | 0.6
+The transport bar and count-in | shows.md#the-transport-bar | To Start, Play, Stop and a count-in at the song's tempo. | 0.6
+Video while you build | shows.md#the-viewer | The video frame under the playhead. | 0.6
+Track modes | shows.md#track-modes-build-train-operate | Build, Train or Operate for each audio or video track. | 0.6
+Rehearse | shows.md#rehearse | Call the show to the song and get a score per cue. | 0.6
+Following timecode | shows.md#following-timecode | Play the Timeline from incoming timecode.
+
+## Hazards and spotters
+Behaves as | fixture-manager.md#behaves-as | Every fixture is a light, machinery or a hazard. | 0.6
+Burst and Running hazards | fixture-manager.md#hazard-types | Flame and CO₂ fire only while held; haze only once armed. | 0.6
+Spotters on phones | fixture-manager.md#spotters-on-phones-one-tick | Each spotter holds a hazard from their phone, paired by a QR code. | 0.6
+Show only output rule | fixture-manager.md#output-rules | Lasers, foggers and relays fire only from a running show.
+Spotter status on a board | control-surfaces.md#spotter-status-on-a-board | Each spotter's state on a board's lamps. | 0.6
+
+## Boards, pads and remotes
+Boards that set themselves up | control-surfaces.md#a-board-is-set-up-when-you-plug-it-in | Plug in a known board: GO, Back, STOP and the Grand Master are on its keys.
+The Control Surfaces window | control-surfaces.md#the-control-surfaces-window | Every board, desk and pad in one window. | 0.6
+The surface map and key labels | control-surfaces.md#the-surface-map | The board drawn as built; click a key to change its job. | 0.6
+Which board for which job | control-surfaces.md#which-board-for-which-job | Each board rated for each job.
+A stop is never one control | control-surfaces.md#a-stop-is-never-one-control | No stop on a key a hand can brush.
+Pages | control-surfaces.md#pages | More jobs on the same faders.
+The Board Log and Lamp Test | control-surfaces.md#a-boards-menu-and-its-board-log | Every message in and out, decoded. | 0.6
+Assign to Control | control-surfaces.md#assign-to-control | Put a hit on a pad's trigger or a board key. | 0.6
+Record into a cue from a board | control-surfaces.md#record-into-a-cue-from-a-board | Store from the board while a layer is open. | 0.6
+The Control Map | control-surfaces.md#the-control-map | Every MIDI and OSC trigger in one table.
+Pad Run | show-control.md#go-from-the-game-controller-pad-run | Run cues from an Xbox or PlayStation pad, with a safety.
+Controller jobs | gamepad-remote.md#controller-jobs-more-than-one-controller | One pad runs cues while another focuses.
+The controller test | gamepad-remote.md#the-controller-test | See what a pad really sends.
+Steam Deck, phone or tablet remote | gamepad-remote.md#the-two-pages | A Wi-Fi remote with the same rules.
+The follow spot | stage-targets.md#moving-a-follow-spot | A moving head walked across the stage with the pad's sticks.
+
+## Teaching and the workspace
+Three views | getting-started.md#views | Classic QLC+, qlcconsole or Everything.
+Levels | getting-started.md#levels | Student, Standard and Advanced trim the app to the course. | 0.6
+Teaching mode | teaching.md#turn-it-on | Holds real output and show control out of a class show.
+Rehearse with a score | teaching.md#rehearse-calling-practice-with-a-score | Calling practice, scored.
+The GO log | teaching.md#what-just-happened-the-go-log | What each GO did.
+Glossary popovers | teaching.md#glossary-popovers | Words explained where they appear.
+Student handout | teaching.md#make-student-handout | Make and reset a class's starting show.
+Windows lab install | windows-lab.md#two-ways-to-install | Per user or MSI, with a lab PC checklist.
+Saving for QLC+ 4 | getting-started.md#saving-for-qlc-4 | Hand a show back to QLC+ 4.
+The web editor | /edit/ | Open, patch and edit a show in a browser, for Chromebooks that can't run the app. | 0.6
+Keyboard shortcuts | shortcuts.md | Every key, the same in every list.
+Settings ▸ Performance | system-tuning.md#settings--performance | Tune the computer for the show.

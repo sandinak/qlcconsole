@@ -472,6 +472,12 @@ public:
     LayoutSpan layoutSpan(quint32 paletteId) const;
     QHash<quint32, LayoutSpan> layoutSpans() const;
 
+    /** An effect runs across all this scene lights as the rig stands on the
+     *  plot, seen this way: a cue's layer on a Stage Group, whose lights
+     *  are in no fixture group. Set before it runs. NoPlotView unless set. */
+    void setPlotView(FixtureGroup::PlotView view) { m_plotView.store(int(view)); }
+    FixtureGroup::PlotView plotView() const { return FixtureGroup::PlotView(m_plotView.load()); }
+
     /** The fixtures look @a paletteId lays out over, once each and in look
      *  order: its span's (else the scene's own) groups' members, then its
      *  fixtures, less the ones it leaves out. */
@@ -504,6 +510,7 @@ private:
     /** Both guarded by m_bindingsMutex. */
     QHash<quint32, QList<quint32> > m_excluded;
     QHash<quint32, LayoutSpan> m_layoutSpans;
+    std::atomic<int> m_plotView{int(FixtureGroup::NoPlotView)};
     /** addBaseScene(); m_bindingsMutex. */
     QHash<quint32, QList<quint32> > m_baseScenes;
 

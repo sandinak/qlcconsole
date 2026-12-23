@@ -35,6 +35,7 @@
 
 #include "updatechecker.h"
 #include "qlcconfig.h"
+#include "qlcfile.h"
 
 #define SETTINGS_CHECK        QStringLiteral("updates/check")
 #define SETTINGS_CHANNEL      QStringLiteral("updates/channel")
@@ -348,6 +349,10 @@ QHash<QString, QString> UpdateChecker::parseSha256Sums(const QByteArray &text)
 
 bool UpdateChecker::isDisabledByPolicy()
 {
+    // A bench build is never updated: a release in its place would be the
+    // real app again, sharing the real app's settings (docs/dev/BENCH_APP.md).
+    if (QLCFile::isBenchBuild())
+        return true;
     const QByteArray env = qgetenv("QLCCONSOLE_NO_UPDATES").trimmed().toLower();
     if (env.isEmpty() == false && env != "0" && env != "false" && env != "no")
         return true;

@@ -902,6 +902,9 @@ WLED's IP (**P** is D, **Target** the WLED).
 - A look that holds is sent again **once a second**, no more: Wi-Fi is
   spared, and the WLED doesn't time out back to its own effects.
 - The rig network gate holds it like every other network output.
+- DDP is one way: a device never answers on it, so its row in the tree
+  says "sent by DDP, which doesn't answer back" rather than "not heard
+  from", and it isn't counted as a silent node.
 
 The DDP output is checked against a stand-in device here; try it on your
 own WLED before relying on it for a show.

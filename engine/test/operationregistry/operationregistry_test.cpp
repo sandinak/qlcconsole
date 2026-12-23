@@ -853,6 +853,43 @@ void OperationRegistry_Test::planFailingPartWayChangesNothing()
     QCOMPARE(m_doc->palettes().count(), palettes);   // the level's one-off palette went too
 }
 
+/* A fixture group a plan makes is the plan's: undone and redone with it, and
+   gone when a later step fails. */
+void OperationRegistry_Test::planTakesItsFixtureGroupBack()
+{
+    const ShowTreeCommand::Context ctx = smallShow();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    R reg(m_doc, &cmd);
+    const QByteArray before = treeXml();
+    const QString undoBefore = st->sharedUndoText();
+    const int groups = m_doc->fixtureGroups().count();
+    const R::Call make { "make_group_set", QJsonObject { { "name", "All" }, { "groups", QJsonArray { "Towers" } } } };
+    auto light = [](const char *who) {
+        return R::Call { "set_intensity", QJsonObject { { "targets", QJsonArray { who } }, { "level", 70 } } };
+    };
+
+    R::Result r = reg.runPlan({ make, light("All"), light("Nobody") }, ctx, "test");
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.startsWith("Step 3"), qPrintable(r.message));
+    QCOMPARE(m_doc->fixtureGroups().count(), groups);
+    QCOMPARE(treeXml(), before);
+    QCOMPARE(st->sharedUndoText(), undoBefore);
+
+    r = reg.runPlan({ make, light("All") }, ctx, "test");
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_doc->fixtureGroups().count(), groups + 1);
+    QCOMPARE(st->sharedUndoText(), QStringLiteral("test"));
+    const QByteArray after = treeXml();
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->fixtureGroups().count(), groups);
+    QCOMPARE(treeXml(), before);
+    QCOMPARE(st->sharedUndoText(), undoBefore);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->fixtureGroups().count(), groups + 1);
+    QCOMPARE(treeXml(), after);
+}
+
 void OperationRegistry_Test::planRefusals()
 {
     const ShowTreeCommand::Context ctx = smallShow();

@@ -64,6 +64,7 @@
 #include <QRadioButton>
 #include <QAbstractSpinBox>
 #include <QStyle>
+#include <QToolTip>
 
 #include "programmingmanager.h"
 #include "fixturemanager.h"
@@ -108,6 +109,9 @@
 #include "gamepadrole.h"
 #include "helpshots.h"
 #include "qlcpalette.h"
+#include "powerdistribution.h"
+#include "powerdistributiondialog.h"
+#include "powerdistributionwidget.h"
 #include "fixture.h"
 #include "scene.h"
 #include "app.h"
@@ -1344,14 +1348,14 @@ QList<HelpShots::Shot> HelpShots::shots()
         /* A stage with an apron built on in front of it, and the FOH
            electric out over the audience, for this picture only: the demo
            is a bare floor. */
-        const float u = mon->m_props->gridUnitMetres();
-        const QVector3D grid = mon->m_props->gridSize();
+        // In metres, whatever unit the plot's grid is in.
+        const QVector3D floor = mon->m_props->gridSize() * mon->m_props->gridUnitMetres();
         StagePlatform *deck = mon->m_props->addPlatform();
         deck->setName(QStringLiteral("Deck"));
-        deck->setOriginX(1.0f * u);
-        deck->setOriginY(0.5f * u);
-        deck->setWidth((grid.x() - 2.0f) * u);
-        deck->setDepth((grid.z() - 3.0f) * u);
+        deck->setOriginX(1.0f);
+        deck->setOriginY(0.5f);
+        deck->setWidth(floor.x() - 2.0f);
+        deck->setDepth(floor.z() - 3.0f);
         deck->setHeight(0.9f);
         deck->setColor(QColor(40, 44, 52));
         mon->setProperty("helpShotDeck", deck->id());
@@ -1360,13 +1364,13 @@ QList<HelpShots::Shot> HelpShots::shots()
         mon->m_props->setStageMarks(MonitorProperties::CentreMarkFlag | MonitorProperties::CentreLineFlag
                                     | MonitorProperties::CurtainLineFlag
                                     | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-        mon->m_props->setApronDepth(mon->m_props->autoApronDepth() + 1.5f * u);
-        mon->m_props->setApronFrontCurve(0.5f * u);
+        mon->m_props->setApronDepth(mon->m_props->autoApronDepth() + 1.5f);
+        mon->m_props->setApronFrontCurve(0.5f);
         Truss *foh = mon->m_props->addTruss();
         foh->setName(QStringLiteral("FOH"));
         foh->setType(Truss::Horizontal);
-        foh->setOrigin(QVector3D(3.0f * u, (grid.z() - 0.4f) * u, 6.0f));
-        foh->setLength((grid.x() - 6.0f) * u);
+        foh->setOrigin(QVector3D(3.0f, floor.z() - 0.4f, 6.0f));
+        foh->setLength(floor.x() - 6.0f);
         mon->setProperty("helpShotFoh", foh->id());
         mon->m_graphicsView->updateTrusses();
         mon->m_graphicsView->updatePlatforms();
@@ -1552,8 +1556,10 @@ QList<HelpShots::Shot> HelpShots::shots()
         if (mon == NULL || mon->m_layersPanel == NULL)
             return f;
         MonitorProperties *p = mon->m_props;
-        // The Stage layer locked on its own, the DS truss too; then the plot.
-        p->setLayerLocked(p->stageLayerId(), true);
+        // A layer locked on its own (for this picture only), the DS truss too; then the plot.
+        const quint32 fly = p->addLayer(QStringLiteral("Fly"));
+        mon->setProperty("helpShotLayer", fly);
+        p->setLayerLocked(fly, true);
         quint32 ds = Truss::invalidId();
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
@@ -1577,7 +1583,7 @@ QList<HelpShots::Shot> HelpShots::shots()
             QTreeWidgetItem *row = tree->topLevelItem(i);
             QWidget *w = tree->itemWidget(row, 1);
             QToolButton *b = w != NULL ? w->findChild<QToolButton *>(QStringLiteral("layerLock")) : NULL;
-            if (row->data(0, Qt::UserRole + 1).toUInt() == p->stageLayerId())
+            if (row->data(0, Qt::UserRole + 1).toUInt() == fly)
                 stageLock = b;
             else if (freeLock == NULL)
                 freeLock = b;
@@ -1603,7 +1609,9 @@ QList<HelpShots::Shot> HelpShots::shots()
             return;
         MonitorProperties *p = mon->m_props;
         mon->m_lockAction->setChecked(false);
-        p->setLayerLocked(p->stageLayerId(), false);
+        if (mon->property("helpShotLayer").isValid())
+            p->removeLayer(mon->property("helpShotLayer").toUInt());
+        mon->setProperty("helpShotLayer", QVariant());
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
                 mon->m_graphicsView->setItemLocked(QStringLiteral("truss"), t->id(), false);
@@ -2439,6 +2447,149 @@ QList<HelpShots::Shot> HelpShots::shots()
             pm->setSection(ProgrammingManager::ScenesSection);
         }
         doc->resetModified();
+        settle();
+    } };
+
+    /* Power: the demo rig on two 20 A wall outlets, one each side of the
+       stage, each fixture on the outlet of its own side (as it would be
+       cabled), with a look up so the estimate has levels to read. */
+    auto powerRig = [=]() {
+        PowerDistribution *pd = doc->powerDistribution();
+        pd->reset();
+        const struct { const char *name; double x; } sides[] = {
+            { "SR", 2.4 },
+            { "SL", 11.6 } };
+        for (const auto &side : sides)
+        {
+            PowerSource src;
+            src.name = QString::fromLatin1(side.name);
+            src.type = PowerSource::WallSocket;
+            src.voltage = 120.0;
+            src.placed = true;
+            src.posX = side.x;
+            src.posY = 6.6;
+            PowerCircuit c;
+            c.name = QStringLiteral("20 A");
+            c.ratedAmps = 20.0;
+            c.deratePercent = 80;
+            src.circuits << c;
+            pd->sources() << src;
+        }
+        MonitorProperties *props = doc->monitorProperties();
+        for (Fixture *fx : doc->fixtures())
+        {
+            const QVector3D at = props->fixturePosition(fx->id(), 0, 0);
+            pd->assignFixture(fx->id(), at.x() < 7000.0f ? 0 : 1, 0);
+        }
+        window();
+        openScene(QStringLiteral("05 Stage Shape"), QString());   // the rig lit
+        if (pm != NULL)
+            pm->recomputePower();
+        settle();
+    };
+    auto endPower = [=]() {
+        doc->powerDistribution()->reset();
+        if (pm != NULL)
+            pm->recomputePower();
+        doc->resetModified();
+        settle();
+    };
+
+    // The circuits editor: each outlet's load against its breaker.
+    list << Shot{ QStringLiteral("power-circuits"), [=]() {
+        powerRig();
+        Frame f;
+        PowerDistributionDialog *d = new PowerDistributionDialog(doc, app);
+        d->setObjectName(QStringLiteral("helpShotPower"));
+        d->show();
+        settle();
+        d->resize(1240, 520);
+        settle();
+        // The outlets and their loads, the fixtures folded away; the first
+        // outlet picked, so its properties show.
+        if (QSplitter *split = d->findChild<QSplitter *>())
+            split->setSizes(QList<int>() << 900 << 420);
+        if (QTreeWidget *tree = d->findChild<PowerCircuitTree *>())
+        {
+            tree->collapseAll();
+            if (tree->topLevelItemCount() > 0)
+                tree->setCurrentItem(tree->topLevelItem(0));
+        }
+        settle();
+        f.grab = d;
+        return f;
+    }, [=]() {
+        if (QWidget *d = app->findChild<QWidget *>(QStringLiteral("helpShotPower")))
+            d->deleteLater();
+        endPower();
+    } };
+
+    // The footer's figure and the breakdown its tooltip gives.
+    list << Shot{ QStringLiteral("power-footer"), [=]() {
+        powerRig();
+        Frame f;
+        QLabel *chip = app->m_statusPowerLabel;
+        if (chip == NULL || !chip->isVisible() || chip->toolTip().isEmpty())
+        {
+            fprintf(stderr, "[HELPSHOT] no power figure in the footer\n");
+            return f;
+        }
+        QLabel *tip = new QLabel(chip->toolTip());
+        tip->setObjectName(QStringLiteral("helpShotPowerTip"));
+        tip->setWindowFlags(Qt::ToolTip);
+        tip->setPalette(QToolTip::palette());
+        tip->setFont(QToolTip::font());
+        tip->setForegroundRole(QPalette::ToolTipText);
+        tip->setBackgroundRole(QPalette::ToolTipBase);
+        tip->setAutoFillBackground(true);
+        tip->setMargin(6);
+        tip->setFrameShape(QFrame::Box);
+        tip->setWordWrap(true);
+        tip->setFixedWidth(560);
+        tip->adjustSize();
+        tip->show();
+        settle();
+        const QPoint chipAt = chip->mapTo(app, QPoint(0, 0));
+        const QSize ts = tip->size();
+        const QPoint at(qMax(0, chipAt.x() + chip->width() - ts.width()), chipAt.y() - ts.height() - 4);
+        f.grab = app;
+        f.overlay = tip;
+        f.overlayAt = at;
+        const int left = qMax(0, qMin(at.x(), chipAt.x()) - 16);
+        f.crop = QRect(left, at.y() - 12, app->width() - left, app->height() - (at.y() - 12));
+        return f;
+    }, [=]() {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->objectName() == QLatin1String("helpShotPowerTip"))
+                w->deleteLater();
+        endPower();
+    } };
+
+    // The plot's Power lens: every fixture in its outlet's colour.
+    list << Shot{ QStringLiteral("power-lens"), [=]() {
+        powerRig();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        if (mon == NULL || mon->m_overlayCombo == NULL)
+            return f;
+        mon->m_graphicsView->updatePowerSources();
+        const int idx = mon->m_overlayCombo->findData(int(Monitor::ViewPower));
+        mon->m_overlayCombo->setCurrentIndex(idx);
+        mon->slotMapViewChanged(idx);
+        settle();
+        f.grab = app;
+        return f;
+    }, [=]() {
+        if (Monitor *mon = Monitor::instance())
+            if (mon->m_overlayCombo != NULL)
+            {
+                const int idx = mon->m_overlayCombo->findData(int(Monitor::ViewNormal));
+                mon->m_overlayCombo->setCurrentIndex(idx);
+                mon->slotMapViewChanged(idx);
+            }
+        endPower();
+        if (Monitor *mon = Monitor::instance())
+            mon->m_graphicsView->updatePowerSources();
         settle();
     } };
 

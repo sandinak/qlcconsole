@@ -121,7 +121,7 @@ Two panes, left to right:
   **Move to Folder ▸** (a folder in use, or **New Folder…**), **Rename**
   and **Delete Fixture Group…**; on a fixture **Fixture Properties…**,
   **Locate**, **Why is this on?**, **Patch…**, **Output Rules…**, **Select
-  All Similar** and **Create Fixture Group from Selection…** (filed in the
+  All Similar** and **New Fixture Group from Selection…** (filed in the
   folder it was made in). The section you pick is the one the tab opens on next
   time.
 - **Right — [the Workbench](#the-workbench)**: what is loaded, its layers,
@@ -154,7 +154,7 @@ Where you leave them is remembered.
 The bottom of the navigator is **the Library**: the Show Tree's very
 widget, lent to Build while this tab shows and handed back when you go to
 the Show Tree. It is one list, not a copy: the same groups, fixtures,
-group sets, palettes and functions, the same **Recent**, the same filter
+Stage Groups, palettes and functions, the same **Recent**, the same filter
 and the same **+ Palette**. A palette you used in Build is Recent in the
 Show Tree and the other way round.
 
@@ -518,7 +518,7 @@ reads it.
     layer, so this is greyed with the reason.
   - **Add to Current Layer** — the selection added to the layer selected
     in the Workbench (whole groups as groups). One Undo.
-  - then the menu's own selection items, such as **Create Fixture Group
+  - then the menu's own selection items, such as **New Fixture Group
     from Selection…** on the plot and in Fixtures & Groups.
 
   The plot's old **New Layer from Selection…**, which makes a layer of the
@@ -656,7 +656,8 @@ layers) says what a drop will do before you let go.
 | a colour or dimmer row | an effect row | makes it that effect's own |
 | a palette (Build ▸ Palettes) | a scene, or a row in it | adds it: a base look, or above the look it was dropped on, or the effect's own if dropped on an effect |
 | a group or fixture | a scene | a dynamic or fixed target |
-| a group set (the Show Tree's, e.g. *Towers*) | a scene | adds its groups (*SL*, *SR*) as targets; the scene holds the groups, not the set |
+| a Stage Group (e.g. *Fountain SR*) | a scene | adds the lights it has now; the scene doesn't follow the plot |
+| an older show's group set (e.g. *Towers*) | a scene | adds its groups (*SL*, *SR*) as targets; the scene holds the groups, not the set |
 | a scene, collection or chaser | a folder; empty space | files it there; takes it out of its folder |
 | a scene, collection or chaser | the Workbench's layers | adds it to the collection loaded, as a layer |
 | scenes (or any function) | a chaser's row | appends them as its steps, in the order dragged |
@@ -1067,7 +1068,7 @@ names the effect, with **Change Effect…** to open the browser again:
   With none on, everything is listed; turn some on to list only those,
   from every tab. A **mine** mark shows an effect you saved on this
   computer; the palette mark shows one of the show's effect palettes.
-- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last). Recent is remembered between sessions.
+- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last, and only with **Show All Effects** on). Recent is remembered between sessions.
 - **The list fits the look's fixtures.** Once the look has fixtures or
   groups, the browser lists only the effects that run on them, in the tabs
   and in search: WLED's own effects, and the "WLED …" ports of them, only where a WLED device is among them,

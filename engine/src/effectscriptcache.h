@@ -96,6 +96,11 @@ public:
     static QString browserTab(const ScriptMeta &meta);
     /** The browser's tabs in the order it shows them. */
     static QStringList browserTabOrder();
+    /** A test effect (the Tests tab: Grid Probe, Step Test Pattern): for
+     *  checking a rig, not for a show. The browser lists one only with Show
+     *  All Effects, and anything that steps through effects on its own
+     *  (a board's jog) skips it. */
+    static bool isTestEffect(const ScriptMeta &meta);
 
     // --- Standard search directories ---
     static QDir systemScriptsDirectory();

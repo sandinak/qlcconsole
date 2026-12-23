@@ -3326,9 +3326,8 @@ void CourseShow_Test::lessonFocusAndCalibration()
         m_app->resize(1280, 800);
     }
 
-    /* Part A: the stage marks, by the names the handout uses -- rows on
-       the Stage layer in Plot layers, each turned on with its eye -- and
-       Show ▸ Target positions, on already. */
+    /* Part A: the stage marks, by the names the handout uses -- ticks in
+       Show ▸ Stage Lines -- and Show ▸ Target positions, on already. */
     Monitor *studio = Monitor::instance();
     QVERIFY(studio != nullptr);
     QVERIFY(studio->m_layersPanel != nullptr);
@@ -3341,15 +3340,18 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CentrePiece), QStringLiteral("Centre line / DSC mark"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CurtainPiece), QStringLiteral("Curtain line"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::NumberPiece), QStringLiteral("Number line"));
-    for (int piece : { int(MonitorProperties::CentrePiece), int(MonitorProperties::CurtainPiece),
-                       int(MonitorProperties::NumberPiece) })
+    QMenu *lines = studio->findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    for (const char *name : { "Centre Line / DSC Mark", "Curtain Line", "Number Line" })
     {
-        QWidget *row = studio->findChild<QWidget *>(QStringLiteral("stagePieceToggles%1").arg(piece));
-        QVERIFY2(row != nullptr, qPrintable(QString::number(piece)));
-        QToolButton *eye = row->findChild<QToolButton *>(QStringLiteral("stagePieceEye"));
-        QVERIFY(eye != nullptr);
-        if (!eye->isChecked())
-            eye->click();
+        QAction *line = nullptr;
+        for (QAction *a : lines->actions())
+            if (a->text() == QLatin1String(name))
+                line = a;
+        QVERIFY2(line != nullptr, name);
+        if (!line->isChecked())
+            line->trigger();
         settle(50);
     }
     settle(50);
@@ -3365,11 +3367,11 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QVERIFY(target.contains("Center") && target.contains("Soloist DS"));
     // As the handout reads them off the plot, and as a call says them.
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position()),
-             QString::fromUtf8("SL 1' \302\267 DS 1' 1\""));
+             QString::fromUtf8("SL 1' \302\267 US 3' 3\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Center"])->position()),
-             QString::fromUtf8("SL 1' \302\267 US 6' \302\267 \342\206\221 1' 4\""));
+             QString::fromUtf8("SL 1' \302\267 US 10' 4\" \302\267 \342\206\221 1' 4\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position(),
-                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, DS 1"));
+                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, US 3"));
     qInfo().noquote() << "[3.6] apron" << props->apronDepth() << "m";
     if (!dir.isEmpty())
     {
@@ -4857,25 +4859,14 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
         LESSON_STEP(sr != nullptr && sl != nullptr, "no Trusses SR / SL");
         sr->setSelected(true);
         sl->setSelected(true);
-        answerNextInputDialog(QStringLiteral("Truss Sides"));
-        // Right-click one of them (the selection stays).
-        bool chose = false;
-        QTimer::singleShot(100, [&chose]() {
-            for (QWidget *w : QApplication::topLevelWidgets())
-                if (QMenu *m = qobject_cast<QMenu *>(w))
-                    if (m->isVisible())
-                        for (QAction *a : m->actions())
-                            if (a->text() == QStringLiteral("Make Set…"))
-                            {
-                                chose = true;
-                                m->close();
-                                a->trigger();
-                                return;
-                            }
-        });
-        emit lib->customContextMenuRequested(lib->visualItemRect(sl).center());
+        /* The lesson, and its show files, are for 0.6, where this is Make Set…;
+           0.7 plays such a set and makes no new ones by hand. The lesson moves
+           to a fixture group with the 0.7 release. */
+        LESSON_STEP(st->addGroupSet(QStringLiteral("Truss Sides"),
+                                    { sr->data(0, ShowTreeView::IdRole).toUInt(),
+                                      sl->data(0, ShowTreeView::IdRole).toUInt() }) != ShowTree::invalidId(),
+                    "make the set");
         settle(200);
-        LESSON_STEP(chose, "Make set…");
         QTreeWidgetItem *set = libraryRow(lib, "Truss Sides");
         qInfo().noquote() << "[2.3] the set in the Library:" << (set ? set->text(0) : QString("none"));
         LESSON_STEP(set != nullptr, "no Truss Sides in the Library");
@@ -7723,8 +7714,8 @@ void CourseShow_Test::levelThreePictures()
 const QList<QPair<QString, QStringList>> kTypingParts = {
     { "2 Lesson 1.1, typed", {
         "production \"Spring Show\"",
-        "list \"Spring Show\"",
-        "cue 1.0.1 \"Pose\"",
+        "list \"01-Everybody Scream\"",
+        "cue + \"Pose\"",
         "TrussC-RGB colour Blue dimmer Full",
         "cue + \"Verse\"",
         "StepTops colour \"Warm White\" dimmer 75",
@@ -7737,14 +7728,14 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Bridge\" block",
         "Lanterns colour Amber dimmer Half" } },
     { "5 Timing", {
-        "cue 1.0.1",
+        "cue 1.0.0",
         "fade 3",
-        "cue 1.0.3",
+        "cue 1.0.2",
         "fade in 0 out 2",
-        "cue 1.0.4",
+        "cue 1.0.3",
         "hold 4" } },
     { "6 Your own values", {
-        "cue 1.0.5",
+        "cue 1.0.4",
         "cue + \"Dance Break\" block",
         "Steps, StepTops colour #ff6600 dimmer 30",
         "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
@@ -7760,15 +7751,15 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
 /* What the class's lines make: Lesson 1.1's three cues, then the Scream,
    Bridge, Dance Break and Solo. */
 const QStringList kTypingResult = {
-    "Spring Show (current) / Spring Show (Tracking)",
-    "1.0.1 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
-    "1.0.2 Verse: StepTops [Colour Warm White, Dimmer 75%]",
-    "1.0.3 Chorus: Steps [Colour Magenta, Dimmer Full]",
-    "1.0.4 Scream: TrussC-RGB [Colour Red]; Steps []",
-    "1.0.5 Bridge: Lanterns [Colour Amber, Dimmer Half]",
-    "1.0.6 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
+    "Spring Show (current) / 01-Everybody Scream (Tracking)",
+    "1.0.0 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
+    "1.0.1 Verse: StepTops [Colour Warm White, Dimmer 75%]",
+    "1.0.2 Chorus: Steps [Colour Magenta, Dimmer Full]",
+    "1.0.3 Scream: TrussC-RGB [Colour Red]; Steps []",
+    "1.0.4 Bridge: Lanterns [Colour Amber, Dimmer Half]",
+    "1.0.5 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
         "StepTops [Colour Orange Red #ff6600, Dimmer 30%]; TrussW-RGB + TrussC-RGB [Colour Cyan, Dimmer Full]",
-    "1.0.7 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
+    "1.0.6 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
 };
 
 void CourseShow_Test::lessonTypingTheShow()
@@ -7854,7 +7845,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY2(picture(QStringLiteral("typo")), qPrintable(s_shotWhy));
         QTest::keyClick(line, Qt::Key_Return);
         settle(50);
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         line->clear();
         QTest::keyClick(line, Qt::Key_Up);
         settle(20);
@@ -7863,7 +7854,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
         QVERIFY(run(QStringLiteral("redo")));
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
     }
@@ -7872,14 +7863,14 @@ void CourseShow_Test::lessonTypingTheShow()
     QCOMPARE(describe(doc), kTypingResult);
     QVERIFY(picture(QStringLiteral("finished")));
     auto cue = [doc, st](const char *number) { return st->cue(cueNumbered(doc, number)); };
-    QCOMPARE(cue("1.0.1")->fadeIn, 3000u);
-    QCOMPARE(cue("1.0.1")->fadeOut, 3000u);
-    QCOMPARE(cue("1.0.3")->fadeIn, 0u);
-    QCOMPARE(cue("1.0.3")->fadeOut, 2000u);
-    QCOMPARE(cue("1.0.4")->hold, 4000u);
-    for (const char *n : { "1.0.5", "1.0.6", "1.0.7" })
+    QCOMPARE(cue("1.0.0")->fadeIn, 3000u);
+    QCOMPARE(cue("1.0.0")->fadeOut, 3000u);
+    QCOMPARE(cue("1.0.2")->fadeIn, 0u);
+    QCOMPARE(cue("1.0.2")->fadeOut, 2000u);
+    QCOMPARE(cue("1.0.3")->hold, 4000u);
+    for (const char *n : { "1.0.4", "1.0.5", "1.0.6" })
         QVERIFY2(cue(n)->mode == ShowTree::CueMode::Block, n);
-    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.4 releases Steps")));
+    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.3 releases Steps")));
     // One palette for each typed value, though two layers took it.
     int orange = 0, thirty = 0;
     for (QLCPalette *p : doc->palettes())

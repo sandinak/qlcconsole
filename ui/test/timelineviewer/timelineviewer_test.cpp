@@ -36,6 +36,8 @@
 #include <QMenuBar>
 #include <QScreen>
 #include <QSplitter>
+#include <QSettings>
+#include <QToolBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -63,6 +65,7 @@
 #include "videoprovider.h"
 #include "showfunction.h"
 #include "viewerdock.h"
+#include "functionstreewidget.h"
 #include "stagepane.h"
 #include "structurestudioview.h"
 #include "track.h"
@@ -1363,6 +1366,77 @@ void TimelineViewer_Test::theRigIsSavedWithTheShow()
     QVERIFY(sm()->rigPane()->isVisible());
 }
 
+void TimelineViewer_Test::theViewMenuTurnsEachPartOnAndOff()
+{
+    const int none = menuItems(m_app);
+    // A show with no video: nothing above the tracks.
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Lights only"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(lights->id()));
+    settle();
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(!sm()->rigShown());
+
+    // On the Timeline's toolbar, by Edit: View, with its three parts.
+    QToolButton *view = sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"));
+    QVERIFY(view != nullptr);
+    QCOMPARE(view->text(), QStringLiteral("View"));
+    QVERIFY(view->menu() != nullptr);
+    QStringList items;
+    for (QAction *a : view->menu()->actions())
+        if (!a->isSeparator())
+            items << a->text();
+    QCOMPARE(items, QStringList({ QStringLiteral("Video"), QStringLiteral("Rig"), QStringLiteral("Functions List") }));
+    QAction *video = view->menu()->findChild<QAction *>(QStringLiteral("viewVideo"));
+    QAction *rig = view->menu()->findChild<QAction *>(QStringLiteral("viewRig"));
+    QAction *funcs = view->menu()->findChild<QAction *>(QStringLiteral("viewFunctions"));
+    QVERIFY(video != nullptr && rig != nullptr && funcs != nullptr);
+    emit view->menu()->aboutToShow();
+    QVERIFY(!video->isChecked());
+    QVERIFY(!rig->isChecked());
+    QVERIFY(funcs->isChecked());
+
+    // Rig: on, above the tracks, alone.
+    rig->trigger();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(sm()->rigPane()->isVisible());
+    // Video: the viewer beside it, saying there is none here.
+    video->trigger();
+    settle();
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->rigPane()->mapTo(m_app, QPoint(0, 0)).x()
+            >= sm()->viewerDock()->mapTo(m_app, QPoint(sm()->viewerDock()->width(), 0)).x() - 1);
+    // Ticked as they are, also after the viewer's own × and the rig's.
+    emit view->menu()->aboutToShow();
+    QVERIFY(video->isChecked() && rig->isChecked());
+    sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerHide"))->click();
+    sm()->rigPane()->findChild<QToolButton *>(QStringLiteral("stagePaneClose"))->click();
+    settle();
+    emit view->menu()->aboutToShow();
+    QVERIFY(!video->isChecked() && !rig->isChecked());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+
+    // Functions List: off and on, kept per computer.
+    QVERIFY(sm()->m_funcTree->isVisible());
+    funcs->trigger();
+    settle();
+    QVERIFY(!sm()->m_funcTree->isVisible());
+    QVERIFY(!sm()->functionsListShown());
+    QCOMPARE(QSettings().value(QStringLiteral("showmanager/functionsList")).toBool(), false);
+    emit view->menu()->aboutToShow();
+    QVERIFY(!funcs->isChecked());
+    funcs->trigger();
+    settle();
+    QVERIFY(sm()->m_funcTree->isVisible());
+    QCOMPARE(QSettings().value(QStringLiteral("showmanager/functionsList")).toBool(), true);
+
+    QCOMPARE(menuItems(m_app), none);           // no new menu bar item
+}
+
 bool TimelineViewer_Test::activateMain()
 {
     m_app->raise();
@@ -2122,6 +2196,21 @@ void TimelineViewer_Test::rigShots()
         sm()->setViewerShown(true);
         settle();
     }
+    // The toolbar's View menu, open.
+    m_app->resize(QSize(1280, 800));
+    settle();
+    QToolButton *view = sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"));
+    QVERIFY(view != nullptr);
+    QMenu *menu = view->menu();
+    QTimer::singleShot(300, menu, [menu, dir]() {
+        menu->grab().save(QDir(dir).filePath(QStringLiteral("view-menu.png")));
+        menu->window()->grab().save(QDir(dir).filePath(QStringLiteral("view-menu-window.png")));
+        menu->close();
+    });
+    QTimer::singleShot(200, this, [this, dir]() {
+        m_app->grab().save(QDir(dir).filePath(QStringLiteral("view-menu-app.png")));
+    });
+    view->showMenu();
 }
 
 QTEST_MAIN(TimelineViewer_Test)

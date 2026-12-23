@@ -157,6 +157,49 @@ static QList<quint32> plotOrder(Doc *doc, const QList<quint32> &fixtureIds)
     return ordered;
 }
 
+/* The groups selected, each keeping its own layout, and the fixtures
+   selected, where they all stand on the stage. A head in two of them goes in
+   once, with the first. */
+static void layOutBlocks(Doc *doc, FixtureGroup &probe, const QList<quint32> &looseIds,
+                         const HeadTypeGroups::Options &opt)
+{
+    QList<CreateFixtureGroup::StageBlock> blocks;
+    QSet<quint64> seen;
+    auto take = [&blocks, &seen](CreateFixtureGroup::StageBlock b) {
+        for (auto it = b.heads.begin(); it != b.heads.end();)
+        {
+            const quint64 key = (quint64(it.value().fxi) << 32) | quint32(it.value().head);
+            if (seen.contains(key))
+                it = b.heads.erase(it);
+            else
+            {
+                seen.insert(key);
+                ++it;
+            }
+        }
+        if (!b.heads.isEmpty())
+            blocks << b;
+    };
+    foreach (quint32 gid, opt.groupIds)
+    {
+        const FixtureGroup *src = doc->fixtureGroup(gid);
+        if (src == nullptr)
+            continue;
+        CreateFixtureGroup::StageBlock b;
+        b.tag = FixtureGroup::subGroupTagFor(gid);
+        b.heads = src->headsMap();
+        b.fixtures = src->fixtureList();
+        take(b);
+    }
+    int vertical = opt.view == CreateFixtureGroup::ViewFront ? 1
+                 : opt.view == CreateFixtureGroup::ViewTop   ? 0 : -1;
+    int looseVertical = vertical;
+    foreach (const CreateFixtureGroup::StageBlock &b,
+             CreateFixtureGroup::headTypeBlocks(doc, looseIds, QString(), &looseVertical, opt.view))
+        take(b);
+    CreateFixtureGroup::layoutBlocksByStage(doc, blocks, &probe, vertical, opt.closeGaps);
+}
+
 /* Lay @p p out: as the fixtures stand on the stage when any of them is
    placed there, else each fixture's heads of the type as a row (its own LED
    grid, for a panel) one under the other -- or, for fixtures of a single head
@@ -177,13 +220,19 @@ static void layOut(Doc *doc, HeadTypeGroups::Planned &p, const HeadTypeGroups::O
     }
 
     /* One group is made as Group > Create Group from Selection always made
-       it: the groups selected as blocks, one under the other, the fixtures
-       in a row below; else on the stage as below; else the heads fill a
+       it: the groups selected as blocks -- where they stand on the stage,
+       else one under the other, the fixtures in a row below; else on the
+       stage as below; else the heads fill a
        grid, row by row, in the fixtures' order on the 2D plot. */
     if (opt.split == HeadTypeGroups::OneGroup && !opt.groupIds.isEmpty() && opt.groupsAsBlocks)
     {
         p.asBlocks = true;
-        CreateFixtureGroup::appendSelection(doc, &probe, looseIds, opt.groupIds);
+        if (opt.follow)
+            p.follows = opt.groupIds;
+        if (p.onStage)
+            layOutBlocks(doc, probe, looseIds, opt);
+        else
+            CreateFixtureGroup::appendSelection(doc, &probe, looseIds, opt.groupIds);
     }
     else if (opt.split == HeadTypeGroups::OneGroup && !p.onStage)
     {
@@ -381,6 +430,9 @@ QList<FixtureGroup *> HeadTypeGroups::create(Doc *doc, const QList<Planned> &gro
             delete grp;
             continue;
         }
+        // Its lights arrive and leave with the groups it is made of.
+        if (!p.follows.isEmpty())
+            grp->setFollows(p.follows);
         made << grp;
     }
     if (!made.isEmpty())

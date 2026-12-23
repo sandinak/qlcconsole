@@ -34,6 +34,7 @@ add_library(${module_name}
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
+    groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
     layoutdiagnostics.cpp layoutdiagnostics.h
@@ -300,6 +301,7 @@ add_library(${module_name}
     teachingtips.cpp teachingtips.h
     tips.cpp tips.h
     tipchip.cpp tipchip.h
+    conversiontour.cpp conversiontour.h
     tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
     onlinefixturelibrary.cpp onlinefixturelibrary.h

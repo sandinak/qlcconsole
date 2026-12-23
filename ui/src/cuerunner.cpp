@@ -1185,6 +1185,15 @@ void CueRunner::refreshHazards()
     const DeskRecord *desk = m_doc->deskRecord();
     const bool anySet = desk != nullptr && (desk->isSet(DeskRecord::HazardHold) || desk->isSet(DeskRecord::HazardArm)
                                             || desk->isSet(DeskRecord::HazardKill));
+    QStringList dead;
+    if (desk != nullptr)
+        for (DeskRecord::Role r : desk->deadHazardRoles())
+            dead << tr("⚠ %1 can't be pressed: %2").arg(DeskRecord::roleName(r), desk->stateText(r));
+    m_hazardDead->setText(dead.join(QLatin1Char('\n')));
+    if (!dead.isEmpty())    // the theme's own, asked again each time
+        m_hazardDead->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 2px 8px; }")
+                                        .arg(StateColours::chipStyle(StateColours::Risk)));
+    m_hazardDead->setVisible(!dead.isEmpty());
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
     QStringList callLines;
@@ -1930,6 +1939,13 @@ void CueRunner::buildFullLayout()
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
         hv->addLayout(callRow);
+        /* A key this computer has for the hazards that can't be pressed: said
+           before the list, or it looks set up (the owner, 2026-12-22). */
+        m_hazardDead = new QLabel(m_hazardBox);
+        m_hazardDead->setObjectName(QStringLiteral("crHazardDead"));
+        m_hazardDead->setWordWrap(true);
+        m_hazardDead->hide();
+        hv->addWidget(m_hazardDead);
         m_hazardList = new QLabel(m_hazardBox);
         m_hazardList->setObjectName(QStringLiteral("crHazards"));
         m_hazardList->setWordWrap(true);

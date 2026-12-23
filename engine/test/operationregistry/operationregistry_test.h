@@ -62,6 +62,7 @@ private slots:
     void effectFadesByWords();
     void planIsOneUndoStep();
     void planFailingPartWayChangesNothing();
+    void planTakesItsFixtureGroupBack();
     void planRefusals();
 
     // 0.4 leftovers: the playing words

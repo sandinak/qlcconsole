@@ -250,9 +250,11 @@ public:
      * (DSC) and, optionally, the whole centre line; the curtain line; the
      * number line, ticked in the show's unit either side of centre; and the
      * apron, the deck downstage of the curtain line, built as its own piece.
-     * They are objects on the plot -- the stage pieces, on their own Stage
-     * layer in Plot layers -- each shown or hidden and locked on its own as
-     * well as with the layer. Per show, saved with it only when used: an
+     * They are objects on the plot -- the stage pieces -- each shown or
+     * hidden and locked on its own. What any stage already has is switched
+     * from Show > Stage Lines and sits on no layer; a layer is for what a
+     * person adds. The apron is real deck: it stays in Plot layers, on the
+     * main deck's layer. Per show, saved with it only when used: an
      * older show loads with all of them off. Positions are world metres
      * along Y (downstage +), like every other position on the plot.
      ********************************************************************/
@@ -270,7 +272,7 @@ public:
     void setStageMarks(int marks);
     inline bool stageMarkVisible(StageMark mark) const { return (m_stageMarks & mark) != 0; }
     void setStageMarkVisible(StageMark mark, bool on);
-    /** Drawn: turned on, and the Stage layer shown. */
+    /** Drawn: turned on (the apron: and its layer shown). */
     bool stageMarkShown(StageMark mark) const;
 
     /** The stage pieces as the plot and Plot layers list them. The centre
@@ -279,26 +281,27 @@ public:
     enum StagePiece { CentrePiece = 0, CurtainPiece = 1, NumberPiece = 2, ApronPiece = 3, UpstagePiece = 4 };
     static QList<StagePiece> stagePieces();
     static QString stagePieceName(StagePiece piece);
-    /** Shown or hidden on its own (the layer's eye aside). Showing the
-     *  centre piece brings back the parts it had when it was hidden (the DSC
-     *  mark, the first time). Showing any piece makes the Stage layer. */
+    /** The pieces that are lines (all but the apron): Show > Stage Lines. */
+    static QList<StagePiece> stageLines();
+    /** Shown or hidden on its own. Showing the centre piece brings back the
+     *  parts it had when it was hidden (the DSC mark, the first time). */
     bool stagePieceVisible(StagePiece piece) const;
     void setStagePieceVisible(StagePiece piece, bool on);
     /** Locked on its own: not dragged on the plot. */
     bool stagePieceLocked(StagePiece piece) const { return (m_stagePieceLocks & (1 << int(piece))) != 0; }
     void setStagePieceLocked(StagePiece piece, bool on);
-    /** Drawn: visible, and the Stage layer shown. */
+    /** Drawn: visible (the apron: and its layer shown). */
     bool stagePieceShown(StagePiece piece) const;
-    /** Can be dragged: shown, and neither it nor the Stage layer locked. */
+    /** Can be dragged: shown, and not locked (the apron: nor its layer). */
     bool stagePieceMovable(StagePiece piece) const;
 
-    /** The layer the stage pieces (and the apron's deck) are on: made the
-     *  first time one is shown or Plot layers lists them, and kept with the
-     *  show; it can be hidden and locked like any layer but not removed.
-     *  0 (the Default layer's id) until it is made. */
-    quint32 stageLayerId() const { return m_stageLayerId; }
-    bool hasStageLayer() const { return m_stageLayerId != defaultLayerId && m_layers.contains(m_stageLayerId); }
-    quint32 ensureStageLayer();
+    /** The layer the apron is on: the main deck's, as it is that deck
+     *  carried on (Default with no deck). */
+    quint32 apronLayerId() const;
+    /** Up to 0.6 the pieces had a layer of their own ("Stage" or "Stage
+     *  Lines"). loadXML() takes them off it; run once a workspace has
+     *  loaded, this removes the layer when nothing else is on it. */
+    void dropOldStageLayer(const class PowerDistribution *pd, const class NetworkTopology *nt);
 
     /** The one grid unit in metres: a foot or a metre. The number line is
      *  ticked in it. */
@@ -308,6 +311,14 @@ public:
      *  metres along Y: the front of the deck (deckFrontY()), or of the apron
      *  piece when that is shown and reaches further downstage. */
     float downstageEdgeY() const;
+    /** The front of the stage for its marks (the Auto number line, the centre
+     *  mark): the downstage edge, unless that is at or behind the curtain
+     *  line or a proscenium's face -- risers alone, set behind the drape --
+     *  when it is a foot in front of them. */
+    float stageFrontY() const;
+    /** The height the stage's lines are drawn at: the deck at its edge, or
+     *  the floor when all that is there is a riser behind the curtain. */
+    float stageFloorZ() const;
     /** The front of the deck at the centre line, the apron piece left out:
      *  the biggest square-on platform across the centre line, carried on
      *  downstage by any platform butted against its front across the centre,
@@ -418,7 +429,7 @@ public:
     bool setApronHeight(float metres);
     /** Back to the main deck's height. */
     void setApronHeightAuto();
-    /** The apron's deck: a platform on the Stage layer, made, kept to the
+    /** The apron's deck: a platform on the main deck's layer, made, kept to the
      *  curtain line and resized by syncApron(), and saved with the apron,
      *  not as a platform of its own. Made the first time the apron is
      *  shown; hiding it is only how it looks (board Q155-2): the deck stays,
@@ -506,7 +517,9 @@ private:
     int m_stageMarks = NoStageMarks;
     int m_centreParts = CentreMarkFlag;     ///< what the centre piece shows when shown again
     int m_stagePieceLocks = 0;              ///< 1 << StagePiece
-    quint32 m_stageLayerId = 0;             ///< 0: not made yet
+    quint32 m_oldStageLayerId = 0;          ///< the app's own, from 0.6: dropOldStageLayer()
+    /** Take the stage pieces off the layer a show from 0.6 has them on. */
+    void takeStagePiecesOffLayer(quint32 layerId);
     bool m_apronAuto = true;
     float m_apronDepth = 0.0f;              ///< set depth, metres
     float m_apronFrontCurve = 0.0f;         ///< set front curve, metres
@@ -616,8 +629,28 @@ public:
     quint32 fixtureLayer(quint32 fid) const;
 
     /** Get/Set the 2D-map group of a whole Fixture (base item; 0 = ungrouped). */
+    /** File @a fid in Stage Group @a groupId (0: none). It stays where it
+     *  is on the stage, whether or not either group has been arranged in the
+     *  Studio (MonitorGroup::hasFrame). The same for setGroupParent() and
+     *  removeGroup(). */
     void setFixtureGroup(quint32 fid, quint32 groupId);
     quint32 fixtureGroup(quint32 fid) const;
+
+    /** The Stage Group @p fid belongs to for lighting: the group of the
+     *  feature it is mounted on, unless its own is inside that one (the
+     *  jets of a fountain); its own when it is on nothing. A light hung on
+     *  a truss can keep the group it was filed in, and would be in two. */
+    quint32 stageGroupOf(quint32 fid) const;
+    /** @p gid is @p inner, or holds it at any depth. */
+    bool groupHolds(quint32 gid, quint32 inner) const;
+    /** Every fixture on the plot in Stage Group @p gid, in the groups
+     *  inside it and on its features, by id. All of them, lights or not. */
+    QList<quint32> fixturesInStageGroup(quint32 gid) const;
+    /** Whether @p fids are better seen from the front (they spread at least
+     *  as far in height as in depth) than from above: what "Automatic"
+     *  comes to, worked out once and kept, so a venue's trims can't turn an
+     *  effect. */
+    bool seenFromFront(const QList<quint32> &fids) const;
 
     /** The plot's own numbering of a whole Fixture (base item; 0 = none): its
      *  Unit # and its control Channel / ID, and what it is for. */
@@ -729,7 +762,8 @@ public:
      *  own, each goes back to the layer its folder, mount or fixtures are on
      *  where that says, and the layer goes when nothing is left on it (else
      *  it stays, as an ordinary unlocked layer). Returns how many objects
-     *  went back to another layer. */
+     *  went back to another layer. Any show: a group's own lock (0.6) becomes
+     *  a lock on each thing in it (setGroupLocked()). */
     int migrateLegacyLocks(class PowerDistribution *pd, class NetworkTopology *nt);
     /** False for a show loaded from before own locks came back, until
      *  migrateLegacyLocks() has run. */
@@ -759,13 +793,16 @@ public:
     /** Where a NEW object lands: the active layer -- unless it is locked,
      *  where a new object could not be touched (not selected, not moved,
      *  not edited) the moment it was placed; then the first unlocked layer
-     *  in list order, never the stage pieces' own. All locked: the active. */
+     *  in list order. All locked: the active. */
     quint32 placementLayerId() const;
 
     /** Next unused layer id. */
     quint32 nextLayerId() const;
 
 private:
+    /** Anything at all on it: an object, a folder, a fixture. */
+    bool layerInUse(quint32 id, const class PowerDistribution *pd, const class NetworkTopology *nt) const;
+
     /** Ensure the Default layer (id 0) exists. Called by ctor/reset/load. */
     void ensureDefaultLayer();
 
@@ -792,8 +829,9 @@ public:
          *  a plain folder (e.g. a manually-created group). */
         QString anchorKind;         ///< "" / "truss" / "platform"
         quint32 anchorId = 0;
-        /** Per-group position lock: freezes every member's position (like a
-         *  per-item lock — still selectable, just not draggable). */
+        /** Read from a show saved while a group had a lock of its own (0.6):
+         *  migrateLegacyLocks() hands it to what is in the group, and it is
+         *  never saved. Whether a group is locked is groupLocks(). */
         bool    locked = false;
         /** Studio frame. When hasFrame is true the group is a first-class
          *  studio object: a rigid body with its own local coordinate frame.
@@ -826,12 +864,35 @@ public:
     bool groupIsAssembly(quint32 gid) const
     { return m_groups.contains(gid) && m_groups.value(gid).assembly; }
 
-    /** Set a group's position-lock flag (no-op if the group is unknown). */
+    /** A group's lock is a shortcut for everything in it, at every level:
+     *  each feature and each free light gets (or loses) its own lock. A
+     *  mounted light has none; it is held by what it is on. */
     void setGroupLocked(quint32 gid, bool locked);
+    /** How many of the things in a group are locked. A built assembly (a
+     *  fountain) counts as one, locked when all its parts are; mounted
+     *  lights are not counted. */
+    struct GroupLocks
+    {
+        int locked = 0;
+        int total = 0;
+        bool all() const { return total > 0 && locked == total; }
+        bool some() const { return locked > 0; }
+    };
+    GroupLocks groupLocks(quint32 gid) const;
+    /** What a group is made of, for its icon: "truss", "tower", "boom",
+     *  "platform", "scenery" or "fountain" when that is all there is, at
+     *  every level; empty when mixed or anything else. The lights in it, and
+     *  bars hung on a truss or boom, don't count. */
+    QString groupContents(quint32 gid);
+    /** True if @p gid is @p top or a group somewhere inside it. */
+    bool groupIsIn(quint32 gid, quint32 top) const;
+    /** Lock a free light where it stands, or let it go. No-op for a mounted
+     *  light. */
+    void setFixtureLocked(quint32 fid, bool locked);
+    /** A free light's own lock; always false for a mounted one. */
+    bool fixtureLocked(quint32 fid) const;
     /** The nearest group at or above @p gid that is a built assembly; 0 if none. */
     quint32 assemblyOf(quint32 gid) const;
-    /** True if @p gid or any of its ancestor groups is position-locked. */
-    bool groupChainLocked(quint32 gid) const;
 
     /** All groups (unordered). */
     QList<MonitorGroup> groups() const { return m_groups.values(); }
@@ -1270,6 +1331,15 @@ public:
         quint32 layerId = 0;
         quint32 groupId = 0;
         bool    locked = false;
+        /** A number line added to the stage (a show choir's floor strip): no
+         *  picture but a strip on the floor, marked every @ref spacing metres
+         *  either side of its middle, @ref width long and @ref height deep.
+         *  Not the plot's own number line (NumberPiece), which any stage has.
+         *  Saved as a FloorNumberLine element. */
+        bool    numberLine = false;
+        float   spacing = 0.3048f;
+        /** A number line's marks either side of its middle. */
+        int     numberLineMarks() const;
     };
 
     /** All defined images. */
@@ -1279,6 +1349,9 @@ public:
     bool hasImage(quint32 id) const { return m_images.contains(id); }
     /** Create a new image object from @p source; returns its new id. */
     quint32 addImage(const QString &source);
+    /** Add a number line to the stage: centred on the centre line, as wide as
+     *  the stage, its middle at @p y metres. Returns its id. */
+    quint32 addNumberLine(float y);
     /** Insert or replace an image (keyed by img.id). */
     void setImage(const MonitorImage &img);
     /** Remove the image with the given id. */
@@ -1438,6 +1511,10 @@ signals:
      *  a target that stands on that light is redrawn on it. */
     void fixturePositionChanged(quint32 fid);
 
+    /** What is in a Stage Group, or a group's name or place, may have
+     *  changed (also said by an undo putting the plot back). */
+    void stageGroupsChanged();
+
     /** Emitted when a stage target is added, removed, moved or edited, so
      *  whatever aims at targets (the look panel's "can't reach" check) can
      *  re-evaluate. StageTarget's own setters are signal-less (they are also
@@ -1492,6 +1569,14 @@ public:
 
 private:
     QMap<quint32, FixtureRigProps> m_rigProps;
+
+    /** Fixture -> the arranged group placing it, and where it is (metres). */
+    typedef QMap<quint32, QPair<quint32, QVector3D> > Placed;
+    /** Every fixture filed in @a gid, at any level. */
+    QList<quint32> fixturesUnder(quint32 gid) const;
+    Placed placedIn(const QList<quint32> &fids) const;
+    /** Those placed by another group now stay where @a before says. */
+    void keepPlaces(const Placed &before);
     QHash<quint32, RigCalibration> m_calibrationBase;
     QHash<quint32, int> m_showTurn;
 

@@ -810,7 +810,7 @@ void ShowTreeView_Test::aFixtureInNoGroupIsInTheLibraryAndMakesALayer()
     staged->setPatched(false);
     QVERIFY(m_doc->addFixture(staged));
     ShowTreeView view(nullptr, m_doc);
-    QTreeWidgetItem *loose = libraryItem(view.library(), "Ungrouped");
+    QTreeWidgetItem *loose = libraryItem(view.library(), "Not in a Group");
     QVERIFY(loose != nullptr);
     QStringList rows;
     for (int i = 0; i < loose->childCount(); ++i)
@@ -837,7 +837,7 @@ void ShowTreeView_Test::aFixtureInNoGroupIsInTheLibraryAndMakesALayer()
     // Put in a group, it leaves the list.
     group("Rest", 2, 4);
     QCoreApplication::processEvents();
-    QVERIFY(libraryItem(view.library(), "Ungrouped") == nullptr);
+    QVERIFY(libraryItem(view.library(), "Not in a Group") == nullptr);
 }
 
 void ShowTreeView_Test::aGroupedFixtureIsUnderItsGroupAndMakesALayer()
@@ -898,7 +898,7 @@ void ShowTreeView_Test::libraryFixturesShots()
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QDir().mkpath(dir);
     QTreeWidgetItem *all = libraryItem(view.library(), "All");
-    QTreeWidgetItem *loose = libraryItem(view.library(), "Ungrouped");
+    QTreeWidgetItem *loose = libraryItem(view.library(), "Not in a Group");
     QVERIFY(all != nullptr && loose != nullptr);
     all->setExpanded(true);
     for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
@@ -1368,7 +1368,7 @@ void ShowTreeView_Test::theLibraryShowsGroupsInTheirFolders()
     QTreeWidget *lib = view.library();
 
     // Nested as in the Fixture Manager: folders first, then groups.
-    QTreeWidgetItem *groups = libraryItem(lib, "Groups");
+    QTreeWidgetItem *groups = libraryItem(lib, "Fixture Groups");
     QVERIFY(groups != nullptr);
     QStringList top;
     for (int i = 0; i < groups->childCount(); ++i)
@@ -4412,6 +4412,8 @@ static QString treeState(Doc *doc)
     std::sort(fids.begin(), fids.end());
     for (quint32 id : fids)
         out += QStringLiteral("\nF %1 %2 %3").arg(id).arg(doc->function(id)->name(), doc->function(id)->path());
+    for (FixtureGroup *g : doc->fixtureGroups())        // by id
+        out += QStringLiteral("\nG ") + QString::fromUtf8(ShowTreeController::groupXml(g));
     return out;
 }
 
@@ -4727,16 +4729,14 @@ void ShowTreeView_Test::groupSetsInTheLibrary()
     QTreeWidgetItem *a = libraryItem(lib, "SL (2)");
     QTreeWidgetItem *b = libraryItem(lib, "SR (2)");
     QVERIFY(a != nullptr && b != nullptr);
-    QCOMPARE(view.makeSetFromLibrary("Towers"), invalidId());      // nothing selected
-    a->setSelected(true);
-    b->setSelected(true);
-    const quint32 towers = view.makeSetFromLibrary("Towers");
+    // An older show's set: listed with the fixture groups, marked.
+    const quint32 towers = st->addGroupSet("Towers", { sl->id(), sr->id() });
     QVERIFY(towers != invalidId());
     QCOMPARE(st->groupSet(towers)->groups, QList<quint32>({ sl->id(), sr->id() }));
-    QTRY_VERIFY(libraryItem(lib, "Towers (SL + SR)") != nullptr);
+    QTRY_VERIFY(libraryItem(lib, "Towers (old set: SL + SR)") != nullptr);
     bool inAll = false;
     for (QTreeWidgetItemIterator it(lib); *it; ++it)
-        if ((*it)->text(0) == "Towers (SL + SR)" && (*it)->parent()->text(0) == "Group sets")
+        if ((*it)->text(0) == "Towers (old set: SL + SR)" && (*it)->parent()->text(0) == "Fixture Groups")
             inAll = true;
     QVERIFY(inAll);
     QVERIFY(st->undo());
@@ -4763,15 +4763,152 @@ void ShowTreeView_Test::groupSetsInTheLibrary()
     QVERIFY(st->undo());
     QCOMPARE(st->cue(c2)->layers.count(), 0);
 
-    // The command line: a set by name, and made there.
+    // The command line: a fixture group of groups, made there, in one undo step.
     QVERIFY(view.selectNode(c2));
     QVERIFY2(view.runCommand("set \"Wings\" SL SR"), qPrintable(view.commandMessage()));
-    QCOMPARE(st->groupSets().count(), 2);
-    QVERIFY2(view.runCommand("Wings dimmer 50"), qPrintable(view.commandMessage()));
-    QCOMPARE(st->cue(c2)->layers.first().target.sets.count(), 1);
-    QVERIFY(st->undo());
-    QVERIFY(st->undo());
     QCOMPARE(st->groupSets().count(), 1);
+    QCOMPARE(m_doc->fixtureGroups().count(), 3);
+    QVERIFY2(view.runCommand("Wings dimmer 50"), qPrintable(view.commandMessage()));
+    QCOMPARE(st->cue(c2)->layers.first().target.groups.count(), 1);
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QCOMPARE(m_doc->fixtureGroups().count(), 2);
+    QVERIFY(st->redo());
+    QCOMPARE(m_doc->fixtureGroups().count(), 3);
+    QVERIFY(st->redo());
+    QCOMPARE(m_doc->fixtureGroup(st->cue(c2)->layers.first().target.groups.first())->name(), QString("Wings"));
+}
+
+/* The Library lists the plot's Stage Groups with lights in them under a
+   heading of their own, nested as they are there; one dropped on a cue is a
+   layer on its lights. No heading for a show with none. */
+void ShowTreeView_Test::stageGroupsInTheLibrary()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = st->addCue(st->addCueList(st->addProduction("P"), "L"), -1, "One");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTreeWidget *lib = view.library();
+    QVERIFY(libraryItem(lib, "Fixture Groups") != nullptr || m_doc->fixtureGroups().isEmpty());
+    QVERIFY(libraryItem(lib, "Stage Groups") == nullptr);
+
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Fountain SR", 0, 0);
+    mp->createGroup(6, "Jets", 0, 5);
+    mp->createGroup(7, "Drapes", 0, 0);         // no lights
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 6);
+    mp->setFixtureGroup(m_fixtures[2], 5);
+    m_doc->fixture(m_fixtures[2])->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QTRY_VERIFY(rowOf(lib, ShowTreeView::LibStage, 5) != nullptr);
+    QTreeWidgetItem *row = rowOf(lib, ShowTreeView::LibStage, 5);
+    QCOMPARE(row->parent()->text(0), QString("Stage Groups"));
+    QVERIFY(rowOf(lib, ShowTreeView::LibStage, 6)->parent() == row);
+    QVERIFY(rowOf(lib, ShowTreeView::LibStage, 7) == nullptr);
+    QVERIFY2(row->toolTip(0).contains(m_doc->fixture(m_fixtures[2])->name()), qPrintable(row->toolTip(0)));
+
+    QVERIFY(view.selectNode(cue));
+    lib->clearSelection();
+    for (QTreeWidgetItem *p = row->parent(); p != nullptr; p = p->parent())
+        p->setExpanded(true);
+    row->setSelected(true);
+    QVERIFY(view.addLayersFromLibrary(false));
+    QCOMPARE(st->cue(cue)->layers.count(), 1);
+    QCOMPARE(st->targetFixtures(st->cue(cue)->layers.first().target), m_fixtures.mid(0, 2));
+    QCOMPARE(st->targetLabel(st->cue(cue)->layers.first().target), QString("Fountain SR"));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        FixtureGroup *sl = group("SL", 3, 1), *sr = group("SR", 4, 1);
+        st->addGroupSet("Towers", { sl->id(), sr->id() });
+        QTest::qWait(400);
+        lib->collapseAll();
+        libraryItem(lib, "All")->setExpanded(true);
+        libraryItem(lib, "Fixture Groups")->setExpanded(true);
+        libraryItem(lib, "Stage Groups")->setExpanded(true);
+        rowOf(lib, ShowTreeView::LibStage, 5)->setExpanded(true);
+        lib->setMinimumWidth(300);
+        QTest::qWait(100);
+        QVERIFY(lib->grab().save(shots + "/library-two-kinds.png"));
+    }
+}
+
+/* An older show's set becomes a fixture group that keeps up with its groups,
+   in the cue that used it; a layer of separate picks becomes one group, one
+   that is there already offered first. The lights and looks stay. */
+void ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup()
+{
+    FixtureGroup *sl = group("SL", 0, 2);
+    FixtureGroup *sr = group("SR", 2, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One"), c2 = st->addCue(list, 0, "Two");
+    const quint32 set = st->addGroupSet("Towers", { sl->id(), sr->id() });
+    Target t;
+    t.sets << set;
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    ShowTreeView view(nullptr, m_doc);
+
+    QVERIFY(view.convertSet(set));          // nothing runs across it: nothing to ask
+    QVERIFY(st->groupSet(set) == nullptr);
+    const Target now = st->cue(c1)->layers.first().target;
+    QCOMPARE(now.groups.count(), 1);
+    FixtureGroup *towers = m_doc->fixtureGroup(now.groups.first());
+    QCOMPARE(towers->name(), QString("Towers"));
+    QCOMPARE(towers->follows(), QList<quint32>({ sl->id(), sr->id() }));
+    QCOMPARE(int(towers->plotView()), int(FixtureGroup::PlotAuto));
+    QCOMPARE(st->cue(c1)->layers.first().looks.count(), 1);
+
+    // SL + SR picked apart in Two: Towers has exactly these lights.
+    Target two;
+    two.groups << sl->id() << sr->id();
+    const quint32 l2 = st->addLayer(c2, two);
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(colour(Qt::red, "Red"))));
+    {
+        ModalCloser closer([](QWidget *w) {
+            QMessageBox *box = qobject_cast<QMessageBox *>(w);
+            if (box == nullptr || !box->text().contains("Towers"))
+                return false;
+            box->defaultButton()->click();
+            return true;
+        });
+        QVERIFY(view.collapseLayer(c2, l2));
+    }
+    QCOMPARE(st->cue(c2)->layers.first().target.groups, QList<quint32>({ towers->id() }));
+    QCOMPARE(st->cue(c2)->layers.first().looks.count(), 1);
+    QCOMPARE(m_doc->fixtureGroups().count(), 3);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c2)->layers.first().target, two);
+
+    // With a loose light too there is none like it: made, in the window.
+    two.fixtures << m_fixtures[4];
+    QVERIFY(st->setLayerTarget(c2, l2, two, "test"));
+    {
+        ModalCloser closer([](QWidget *w) {
+            QDialog *d = qobject_cast<QDialog *>(w);
+            if (d == nullptr)
+                return false;
+            d->accept();
+            return true;
+        });
+        QVERIFY(view.collapseLayer(c2, l2));
+    }
+    QCOMPARE(m_doc->fixtureGroups().count(), 4);
+    QVERIFY(st->undo());                    // one step: the layer, and the group made for it
+    QCOMPARE(m_doc->fixtureGroups().count(), 3);
+    QCOMPARE(st->cue(c2)->layers.first().target, two);
+    QVERIFY(st->redo());
+    QCOMPARE(m_doc->fixtureGroups().count(), 4);
+    const Target one = st->cue(c2)->layers.first().target;
+    QCOMPARE(one.groups.count(), 1);
+    QVERIFY(one.fixtures.isEmpty());
+    const QList<quint32> lit = st->targetFixtures(one);
+    QCOMPARE(QSet<quint32>(lit.begin(), lit.end()),
+             QSet<quint32>(m_fixtures.begin(), m_fixtures.begin() + 5));
 }
 
 /* §3.5 by mouse: ⇧-drop a group that is part of a layer onto it -- a child
@@ -5758,7 +5895,7 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     lib->clearSelection();
     QTreeWidgetItem *u = nullptr;
     for (QTreeWidgetItemIterator it(lib); *it; ++it)
-        if ((*it)->text(0) == "USTs (2)" && (*it)->parent()->text(0) == "Groups")
+        if ((*it)->text(0) == "USTs (2)" && (*it)->parent()->text(0) == "Fixture Groups")
             u = *it;
     QVERIFY(u != nullptr);
     u->setSelected(true);
@@ -5786,7 +5923,7 @@ void ShowTreeView_Test::libraryTreeEditorAndAddingWithoutDragging()
     lib->clearSelection();
     u = nullptr;                                // the Library was rebuilt
     for (QTreeWidgetItemIterator it(lib); *it; ++it)
-        if ((*it)->text(0) == "USTs (2)" && (*it)->parent()->text(0) == "Groups")
+        if ((*it)->text(0) == "USTs (2)" && (*it)->parent()->text(0) == "Fixture Groups")
             u = *it;
     QVERIFY(u != nullptr);
     u->setSelected(true);
@@ -9912,7 +10049,7 @@ void ShowTreeView_Test::libraryGroupToolsSelectSimilarAndMove()
     lib->scrollToItem(a);
     a->setSelected(true);
 
-    // Through the menu: Select all similar, Make set right after it, then
+    // Through the menu: Select all similar, a group from them, then
     // Move to folder.
     QStringList names;
     QTimer driver;
@@ -9935,18 +10072,17 @@ void ShowTreeView_Test::libraryGroupToolsSelectSimilarAndMove()
     QTRY_VERIFY(!driver.isActive());
     const int similarAt = names.indexOf("selectAllSimilar");
     QVERIFY2(similarAt >= 0, qPrintable(names.join(", ")));
-    // The Library's own Make Set… on top; the group's own menu below it.
-    QVERIFY2(names.indexOf("stMakeSet") >= 0 && names.indexOf("stMakeSet") < names.indexOf("ctxEditHeadLayout"),
-             qPrintable(names.join(", ")));
+    // No Make Set…: a set is a fixture group now (Selection ▸, one picked).
+    QVERIFY2(!names.contains("stMakeSet") && names.contains("selectionMenu"), qPrintable(names.join(", ")));
     QCOMPARE(names.value(similarAt + 1), QString("ctxMoveToFolder"));
     // Output Rules… for the groups' members (relays, house lights).
     QVERIFY2(names.contains("outputRulesAction"), qPrintable(names.join(", ")));
     QTRY_COMPARE(selectedGroups(), QSet<quint32>({ sl->id(), sr->id() }));
-    QVERIFY(view.findChild<QLabel *>("stDropHint")->text().contains("Make set"));
+    QVERIFY(view.findChild<QLabel *>("stDropHint")->text().contains("New Fixture Group"));
     QVERIFY(!selectedGroups().contains(mid->id()) && !selectedGroups().contains(other->id()));
 
     // ...and the set from them.
-    const quint32 towers = view.makeSetFromLibrary("Towers");
+    const quint32 towers = st->addGroupSet("Towers", view.selectedLibraryGroups());
     QVERIFY(towers != invalidId());
     QCOMPARE(QSet<quint32>(st->groupSet(towers)->groups.begin(), st->groupSet(towers)->groups.end()),
              QSet<quint32>({ sl->id(), sr->id() }));
@@ -10047,7 +10183,7 @@ void ShowTreeView_Test::libraryGroupToolsOnARealShow()
     lib->clearSelection();
     row->setSelected(true);
     QCOMPARE(view.selectSimilarLibraryGroups(), int(tops.size()));
-    const quint32 set = view.makeSetFromLibrary("Truss tops");
+    const quint32 set = m_doc->showTree()->addGroupSet("Truss tops", view.selectedLibraryGroups());
     QVERIFY(set != invalidId());
     QCOMPARE(QSet<quint32>(m_doc->showTree()->groupSet(set)->groups.begin(),
                            m_doc->showTree()->groupSet(set)->groups.end()),

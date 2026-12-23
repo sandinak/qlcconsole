@@ -42,7 +42,8 @@ class Doc;
 /**
  * Connections ▸ Control surfaces ▸ This computer's desk: the four static
  * roles (STOP, Grand Master, GO, Back) of DeskRecord, one row each -- what
- * it is on now, an On tick (Q317) and Learn… -- with Export… and Import…
+ * it is on now, an On tick (Q317), Learn… and, once learned, Clear (Undo in
+ * its place until the page is left) -- with Export… and Import…
  * of the record (a small file to carry to another computer). Every change
  * asks for the show's PIN when it has one (Q319). No settings of its own.
  */
@@ -59,6 +60,8 @@ public:
     ~DeskSetupPanel() override;
 
     QPushButton *learnButton(DeskRecord::Role role) const { return m_learn[role]; }
+    /** "Clear" while @p role is learned, "Undo" just after a Clear, else hidden. */
+    QPushButton *clearButton(DeskRecord::Role role) const { return m_clear[role]; }
     QCheckBox *onBox(DeskRecord::Role role) const { return m_on[role]; }
     QLabel *statusLabel(DeskRecord::Role role) const { return m_status[role]; }
     QLabel *learnLine() const { return m_learnLine; }
@@ -105,6 +108,11 @@ private:
     /** The PIN asked when the show has one; true when the change may go on. */
     bool unlocked(const QString &why);
     void startLearn(DeskRecord::Role role);
+    /** Forget the role's control, or bring back the one just cleared. */
+    void clearOrUndo(DeskRecord::Role role);
+    /** Whether the role's last Clear can be undone: nothing learned since on
+     *  the role, nor any other role on the control it had. */
+    bool canUndoClear(DeskRecord::Role role) const;
     void slotExport();
     void slotImport();
     void refreshJobs();
@@ -115,6 +123,8 @@ private:
     QLabel *m_status[DeskRecord::RoleCount] = {};
     QCheckBox *m_on[DeskRecord::RoleCount] = {};
     QPushButton *m_learn[DeskRecord::RoleCount] = {};
+    QPushButton *m_clear[DeskRecord::RoleCount] = {};
+    DeskRecord::Binding m_cleared[DeskRecord::RoleCount];   //!< what Clear took, for its Undo
     QLabel *m_learnLine = nullptr;
     QLabel *m_warning = nullptr;
     QLabel *m_hazardNote = nullptr;

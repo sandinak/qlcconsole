@@ -21,7 +21,10 @@
 #include <QTreeWidget>
 #include <QPushButton>
 
+#include <QLabel>
+
 #include "rdmsession_test.h"
+#include "qlcioplugin.h"
 #include "rdmdevicesdialog.h"
 #include "rdmsession.h"
 #include "rdmprotocol.h"
@@ -269,6 +272,26 @@ public:
         return n;
     }
 };
+
+/* A wired interface that knows, before sending anything, whether RDM can
+   work on it (QLCIOPlugin::rdmProblem(): e.g. an Enttec USB Pro with the
+   DMX-only firmware). Counts what would have gone out. */
+class KnownPlugin final : public QLCIOPlugin
+{
+public:
+    QString m_problem;
+    int m_sent = 0;
+    void init() override {}
+    QString name() const override { return QStringLiteral("Known RDM"); }
+    int capabilities() const override { return QLCIOPlugin::Output | QLCIOPlugin::RDM; }
+    QString pluginInfo() const override { return QString(); }
+    QStringList outputs() override { return { QStringLiteral("USB Pro") }; }
+    QString rdmProblem(quint32, quint32) const override { return m_problem; }
+    bool sendRDMCommand(quint32, quint32, uchar, QVariantList) override { m_sent++; return true; }
+};
+
+const char *kDmxOnly = "This USB Pro has DMX-only firmware (1.44). RDM needs Enttec's DMX/RDM firmware: "
+                       "install it with Enttec's EMU app.";
 
 RdmPortRef nodePort()
 {
@@ -593,6 +616,42 @@ void RdmSession_Test::aPortThatWillNotSendSaysSo()
     QCOMPARE(finished.count(), 1);
 }
 
+/* An Enttec USB Pro on its DMX-only firmware (1.44) never answers RDM: a
+   search would pause the line's DMX and end in "No devices answered.". The
+   session says why instead, and sends nothing. */
+void RdmSession_Test::aLineThatCannotDoRdmSaysWhyAndSendsNothing()
+{
+    KnownPlugin plugin;
+    plugin.m_problem = kDmxOnly;
+    RdmPortRef port = wiredPort();
+    port.plugin = &plugin;
+    RdmSession s(port);
+    s.setTimeoutMs(20);
+    QSignalSpy problem(&s, &RdmSession::problem);
+    s.discover();
+    settle(s);
+    QCOMPARE(plugin.m_sent, 0);
+    QCOMPARE(problem.count(), 1);
+    QCOMPARE(problem.at(0).at(0).toString(), QString(kDmxOnly));
+    QVERIFY(!s.busy());
+}
+
+/* The same interface with nothing against it (the DMX/RDM firmware, 2.4):
+   the search goes out as before. */
+void RdmSession_Test::aLineWithNothingAgainstItSearches()
+{
+    KnownPlugin plugin;
+    RdmPortRef port = wiredPort();
+    port.plugin = &plugin;
+    RdmSession s(port);
+    s.setTimeoutMs(20);
+    QSignalSpy problem(&s, &RdmSession::problem);
+    s.discover();
+    settle(s);
+    QVERIFY2(plugin.m_sent >= 2, qPrintable(QString("sent %1").arg(plugin.m_sent)));   // un-mute, a branch
+    QCOMPARE(problem.count(), 0);
+}
+
 void RdmSession_Test::otherPortsRepliesAreIgnored()
 {
     RdmSession s(nodePort());
@@ -788,6 +847,27 @@ void RdmSession_Test::closingTheWindowTurnsIdentifyOff()
     /* The session outlives the window until the offs have gone */
     QTRY_VERIFY(!line.devices.at(0).identify && !line.devices.at(1).identify);
     QTRY_VERIFY(s.isNull());
+}
+
+/* The window, on a Pro with the DMX-only firmware: Find Devices says so at
+   once, the list stays empty, and nothing is sent. */
+void RdmSession_Test::windowSaysTheProsFirmwareIsDmxOnly()
+{
+    Doc doc(nullptr);
+    KnownPlugin plugin;
+    plugin.m_problem = kDmxOnly;
+    RdmDevicesDialog dlg(&doc);
+    dlg.addUniversePort(&plugin, 0, 0, "USB Pro");
+    dlg.selectPort(0);
+    QTreeWidget *table = dlg.findChild<QTreeWidget *>("rdmTable");
+    QLabel *status = dlg.findChild<QLabel *>("rdmStatus");
+    QVERIFY(table && status);
+    dlg.findDevices();
+    settle(*dlg.session(0));
+    QTest::qWait(20);
+    QCOMPARE(plugin.m_sent, 0);
+    QCOMPARE(table->topLevelItemCount(), 0);
+    QCOMPARE(status->text(), QString(kDmxOnly));
 }
 
 QTEST_MAIN(RdmSession_Test)

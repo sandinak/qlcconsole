@@ -34,6 +34,7 @@
 #include <QFont>
 #include "showfeatures.h"
 #include "patchlist.h"
+#include "patchlock.h"
 #include "treekeepview.h"
 #include "fixturetreewidget.h"
 #include "fixturerest.h"
@@ -190,7 +191,7 @@ void FixtureTreeWidget::keyPressEvent(QKeyEvent* event)
 {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
          || event->key() == Qt::Key_F2)
-        && state() != QAbstractItemView::EditingState)
+        && state() != QAbstractItemView::EditingState && !PatchLock::lockedAt(this))
     {
         QTreeWidgetItem *it = currentItem();
         if (it && it->data(KColumnName, PROP_FOLDER).isValid())
@@ -915,24 +916,28 @@ void FixtureTreeWidget::refreshFixtureName(quint32 id)
 
 namespace
 {
-    bool filterRow(QTreeWidgetItem *item, const QString &needle, int *fixtures)
+    /* A row that matches (a group, a folder, a universe) shows what is in it
+       too, or it is left with no arrow to open. Returns whether the row or
+       one under it matches by itself. */
+    bool filterRow(QTreeWidgetItem *item, const QString &needle, int *fixtures, bool parentMatched)
     {
-        bool anyChild = false;
-        for (int i = 0; i < item->childCount(); ++i)
-            if (filterRow(item->child(i), needle, fixtures))
-                anyChild = true;
-
         bool self = needle.isEmpty();
         for (int c = 0; !self && c < item->columnCount(); ++c)
             self = item->text(c).contains(needle, Qt::CaseInsensitive);
-        const bool visible = self || anyChild;
+
+        bool anyChild = false;
+        for (int i = 0; i < item->childCount(); ++i)
+            if (filterRow(item->child(i), needle, fixtures, parentMatched || self))
+                anyChild = true;
+
+        const bool visible = self || parentMatched || anyChild;
         item->setHidden(!visible);
         if (!needle.isEmpty() && anyChild)
             item->setExpanded(true);   // reveal a match inside a collapsed folder
-        if (visible && self && item->data(KColumnName, PROP_ID).isValid()
+        if ((self || parentMatched) && item->data(KColumnName, PROP_ID).isValid()
             && !item->data(KColumnName, PROP_HEAD).isValid())
             ++*fixtures;
-        return visible;
+        return self || anyChild;
     }
 }
 
@@ -941,7 +946,7 @@ int FixtureTreeWidget::setTextFilter(const QString &text)
     const QString needle = text.trimmed();
     int fixtures = 0;
     for (int i = 0; i < topLevelItemCount(); ++i)
-        filterRow(topLevelItem(i), needle, &fixtures);
+        filterRow(topLevelItem(i), needle, &fixtures, false);
     TreeKeepView::reveal(this);     // stay on what is selected
     return fixtures;
 }

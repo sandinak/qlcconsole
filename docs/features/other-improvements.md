@@ -219,8 +219,8 @@ visually-similar folder kinds.
 - **Two locks: the object's and the layer's.** An object's right-click menu
   has **Lock Position** (that object; it stays selectable and its row shows
   a padlock) and **Lock Layer “Rig”** (everything on the layer). Everything
-  locked is outlined in red. A folder's own "Lock Folder Position" still
-  holds a folder still while leaving it selectable. See
+  locked is outlined in red. A Stage Group's **Lock** locks everything in
+  it. See
   [Locks](lighting-studio.md#locks) -- including what happens to a 0.2
   show's "Locked" layer.
 - **What hangs on what is a tree**, **Selected only**, **New Folder** --
@@ -238,26 +238,27 @@ visually-similar folder kinds.
   other); on a fixture, every fixture of the same model and mode. Selecting
   plot items also selects their rows here.
 
-## Studio groups (Fixture Studio)
+## Edit a Stage Group in the Studio
 
-A richer relative of the plain spatial group described in
-[Lighting Studio](lighting-studio.md): a group can additionally carry an
-origin and rotation, promoting it to an editable rigid body whose members
-are positioned in **group-local** coordinates rather than raw world
-coordinates. Built for cases like a run of steps, each with a front face and
-a top, composed into "all step fronts" / "all step tops" sub-groupings.
+A [Stage Group](lighting-studio.md#grouping-stage-features) of lights can be
+arranged and turned as one piece: right-click it in Plot layers ▸ **Edit in
+Studio…**, or a light in it on the plot ▸ **Group ▸ Edit “Pod” in Studio…**.
+Built for cases like a run of steps, each with lights on its front and its
+top. The first time, the group is given a middle and an angle of its own;
+nothing moves.
 
-- A dedicated **3-plane editor** (Top/Front/Side) draws a frame's members as
-  draggable bars, with per-face distribute/put-on-face actions and reference
-  geometry (a platform's footprint, or a truss line) drawn in.
-- A group can bind to a plain [Fixture Manager](fixture-manager.md) group
-  two ways: **Seed** (lay members out from the group's cell layout) or
-  **Adopt** (read their current studio position back into cells).
-- **Save an arrangement as a template**, browsable in a component library,
-  and "stamp" it onto a new selection elsewhere.
+- **Top, Front and Side** views draw its lights as bars to drag, with
+  distribute and put-on-face buttons and what they stand on (a platform's
+  outline, or a truss's line) drawn in. Turn the group and its lights turn
+  with it.
+- **Lights joining or leaving stay where they are.** So do they all when the
+  group is dissolved or filed in another.
+- It can take its places from a [fixture group](fixture-manager.md)'s grid
+  (**Seed**), or fill that grid from where its lights are (**Adopt**).
+- **Save an arrangement as a component** and stamp it onto other lights.
 
-Reachable from the Plot layers tree (double-click a group node) or the plot
-(right-click a set of fixtures → "Create Studio Group").
+Shows from before 0.7 called these *Studio Groups*. They open as Stage
+Groups, with every light where it was, and an older version still opens them.
 
 ## DMX &amp; power overlay lenses
 
@@ -272,6 +273,8 @@ beam/footprint overlays). Two of them in detail:
   patch-planning aid.
 - **Power lens** — colours fixtures by power circuit/source (part of the
   power-distribution model below).
+
+![The plot in the Power lens: each side of the rig in its outlet's colour, the outlets marked SR and SL](../images/power-lens.png)
 
 ## Blind / Park / Highlight / Flash
 
@@ -320,6 +323,8 @@ each carrying a set of fixtures. A live amperage/wattage estimate appears in
 the footer in Design mode; a circuit-assignment dialog can auto-bin-pack
 fixtures onto circuits, and UPS/battery entries get a runtime estimate.
 
+![The circuits editor: two 20 A wall outlets, each carrying its side of the rig, with each one's load against its breaker's safe limit](../images/power-circuits.png)
+
 Each fixture counts as its full power times its level (dimmer times the
 average of its colours), before the Grand Master; dark, a mover idles at 15%
 of it and anything else at 2 W. Full power is the fixture's own readings if
@@ -333,6 +338,8 @@ definition), a warning when a measured full draw is over twice what the
 definition says (check the readings), which definitions have no power to go
 on, and what the figure assumes (before the Grand Master, at the default
 voltage where no circuit gives one). Click it to open the circuits editor.
+
+![The footer's power figure and its breakdown: the biggest draws by fixture type, rated or measured](../images/power-footer.png)
 
 ### A fixture's maximum draw
 

@@ -23,6 +23,7 @@
 #include <QList>
 
 #include "headtypegroups.h"
+#include "fixturegroup.h"
 
 class GroupPreviewWidget;
 class QTreeWidgetItem;
@@ -65,7 +66,7 @@ public:
                        const QList<quint32> &groupIds = QList<quint32>(),
                        const QString &baseName = QString(), QWidget *parent = nullptr);
 
-    /** Create Fixture Group from Selection…, the same everywhere it is
+    /** New Fixture Group from Selection…, the same everywhere it is
      *  offered (the Fixtures tab, the Lighting Studio's plot and Layers,
      *  Build): this dialog on @p fixtureIds and @p groupIds (a mix of both
      *  too, each group a block), starting in @p folder. Returns the groups
@@ -84,6 +85,14 @@ public:
 
     void setSplit(HeadTypeGroups::Split split);
 
+    /** Exactly one group, for a cue's layer to use: no splitting by head
+     *  type. @p note: what will look different, said on top. */
+    void setOneOnly(const QString &title, const QString &note = QString());
+
+    /** Offer "The stage, as they ran before", and start on it: for a group
+     *  made of what a cue's layer was on. */
+    void keepEffectsAsTheyRan();
+
     /** The folder the groups go in, until one is typed: the folder the
      *  selection was made in. A group per fixture goes in a folder of its
      *  own inside it. */
@@ -99,6 +108,8 @@ private slots:
 
 private:
     HeadTypeGroups::Options options() const;
+    /** What "Effects run across" is set to. */
+    FixtureGroup::PlotView plotView() const;
     /** Made unless unticked: all but one that already exists -- except the
      *  one group, asked for by name. */
     bool tickedByDefault(const HeadTypeGroups::Planned &p) const;
@@ -116,6 +127,7 @@ private:
     QComboBox *m_viewCombo;
     QCheckBox *m_closeGaps;
     QCheckBox *m_keepBlocks = nullptr;
+    QCheckBox *m_follow = nullptr;        ///< from groups: keep up with them
     QFormLayout *m_form;
     QWidget *m_gridRow;
     QSpinBox *m_gridWidth;
