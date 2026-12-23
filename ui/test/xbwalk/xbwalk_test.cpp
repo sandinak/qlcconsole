@@ -2795,7 +2795,7 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
         }
     shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks counter-clockwise"));
     const int b1 = zoomOf(z2);
-    check(QStringLiteral("counter-clockwise: only AT2-3z's zoom narrows (Z % falls, the channel rises)"),
+    check(QStringLiteral("counter-clockwise: only AT2-3z's zoom narrows (Z % rises, the channel rises)"),
           b1 > b0 && zoomOf(z1) == a0,
           QStringLiteral("AT2-3z zoom channel %1 -> %2, [%5]; AT1-3z %3 -> %4").arg(b0).arg(b1).arg(a0).arg(zoomOf(z1)).arg(stripLower(1)));
     vpot(1, 3);
