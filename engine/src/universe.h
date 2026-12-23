@@ -687,6 +687,18 @@ public:
     void setBlindHoldsExempt(bool hold);
     bool blindHoldsExempt() const { return m_blindHoldsExempt.load(std::memory_order_relaxed); }
 
+    /** What Blackout does to a channel whose fixture is not a light */
+    enum BlackoutRule
+    {
+        BlackoutAsLight = 0,    //!< as every channel: a dimmer to 0, the rest live
+        BlackoutToSafe,         //!< a laser, a hazard: off, on any kind of channel
+        BlackoutLeaves          //!< a curtain, a drop, a relay: it stays put
+    };
+    /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
+     *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
+     *  Set by OutputRuleKeeper. Safe from any thread. */
+    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe);
+
     /** Show only (Fixture::ShowOnly): @p safe holds each ShowOnlyOutput
      *  channel's safe value (UNIVERSE_SIZE bytes; off, closed -- what
      *  OutputRuleKeeper::safeValue() says). Set with the rule bits. */
@@ -755,7 +767,7 @@ public:
     QByteArray heldBaseFrame() const;
     /** Blackout on @p frame for a held send: in Blind, intensity (HTP) at
      *  0 on the frozen values, never m_blackoutValues (the preview) */
-    QByteArray heldBlackoutFrame(const QByteArray &frame) const;
+    QByteArray heldBlackoutFrame(const QByteArray &frame);
     /** Where a fade starting on @p address starts from: for a Show-only
      *  channel, what the last S0 frame built there (never a value stored
      *  mid-frame) */
@@ -815,7 +827,7 @@ private:
     bool hasBlackoutExempt(int count) const;
     /** What Blackout sends: m_blackoutValues (intensity zero, the rest
      *  kept) with the Blackout-exempt channels' live values from @p live */
-    QByteArray blackoutFrame(const QByteArray &live) const;
+    QByteArray blackoutFrame(const QByteArray &live);
     /** After the faders: the OnAtOpen channels nothing sets go to full;
      *  the ones that no longer should, back to what is stored. */
     void applyOnAtOpen();
@@ -833,6 +845,18 @@ private:
      *  rules change, never per frame */
     QVector<int> m_showOnlyChannels;
     QByteArray m_showOnlySafe;
+    /** setBlackoutRules(), under m_outputRulesMutex: the channels with a
+     *  rule, in order, so a rig with none pays nothing a frame */
+    struct BlackoutChannel
+    {
+        int channel;
+        BlackoutRule rule;
+        uchar safe;
+    };
+    QVector<BlackoutChannel> m_blackoutChannels;
+    /** Put them on @p out, a Blackout frame. A machine keeps what @p live
+     *  sends; in Blind that is the preview, so it keeps the frozen frame's. */
+    void applyBlackoutRules(QByteArray &out, const QByteArray &live);
     /** What the last frame sent had on them (under m_outputRulesMutex) */
     QVector<uchar> m_showOnlyLastSent;
     bool m_showOnlySentDirty = true;

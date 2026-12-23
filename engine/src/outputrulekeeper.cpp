@@ -919,6 +919,51 @@ QByteArray OutputRuleKeeper::safeValuesFor(quint32 universe) const
     return safe;
 }
 
+QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe) const
+{
+    /* Blackout is about light. It hides every light (a dimmer to 0), turns
+       every laser and hazard off whatever kind of channel fires it -- most
+       lasers have no dimmer -- and never moves a machine. On an address two
+       fixtures share, off wins. */
+    QByteArray rules(UNIVERSE_SIZE, char(Universe::BlackoutAsLight));
+    *safe = QByteArray(UNIVERSE_SIZE, char(0));
+    foreach (Fixture *fx, m_doc->fixtures())
+    {
+        if (fx->isPatched() == false)
+            continue;
+        const bool off = FixtureRest::isLaser(fx) || FixtureRest::isHazard(fx);
+        if (!off && !FixtureRest::freezesOnStop(fx))
+            continue;
+        /* Ignore Blackout stands for a hazer left running, but never for a
+           laser or a burst. */
+        const bool ignores = (fx->outputRules() & Fixture::ExemptBlackout)
+                             && FixtureRest::isLaser(fx) == false
+                             && FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour;
+        if (ignores)
+            continue;
+        for (quint32 i = 0; i < fx->channels(); i++)
+        {
+            const quint32 abs = fx->universeAddress() + i;
+            if ((abs >> 9) != universe)
+                continue;
+            const int c = int(abs & 0x1ff);
+            if (off)
+            {
+                // Its aim stays: a head must not swing as it goes dark.
+                if (FixtureRest::holdsPosition(fx->channel(i)))
+                    continue;
+                rules[c] = char(Universe::BlackoutToSafe);
+                (*safe)[c] = char(safeValue(fx, i));
+            }
+            else if (rules.at(c) != char(Universe::BlackoutToSafe))
+            {
+                rules[c] = char(Universe::BlackoutLeaves);
+            }
+        }
+    }
+    return rules;
+}
+
 QByteArray OutputRuleKeeper::positionsFor(quint32 universe) const
 {
     // Q326: the one rule the Simple Desk and the VC sliders keep too. A
@@ -5909,6 +5954,9 @@ void OutputRuleKeeper::rebuild()
         u->setShowOnlySafeValues(i < safe.size() ? safe.at(i) : QByteArray());
         u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
         u->setOutputRules(i < bits.size() ? bits.at(i) : QByteArray());
+        QByteArray off;
+        const QByteArray blackout = blackoutRulesFor(quint32(i), &off);
+        u->setBlackoutRules(blackout, off);
         u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
     }
     const HeldBy by = showOnlyHeldBy();

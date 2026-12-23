@@ -5,7 +5,7 @@
 Two things ask for the same light. Which one do you see? The higher step
 wins.
 
-![What wins, from the Simple Desk at the top to a held last look at the bottom](../images/what-wins.png)
+![What wins: hazard kill, STOP ALL, Blackout and the Grand Master over it all, then the Simple Desk down to a held last look](../images/what-wins.png)
 
 To ask about one light right now, select it and press **⌘I**:
 [Why is this on?](troubleshooting.md#why-is-this-light-on) names what sets
@@ -17,8 +17,8 @@ it, highest first.
 2. **The show beats what is left over** from before it.
 3. **Between cues, hits and scenes, the brightest wins**, and for
    everything else (where it points, the gobo) the last one wins.
-4. **Grand Master, Blackout and STOP ALL come after all of it.** Only a
-   parked light gets past the Grand Master.
+4. **STOP ALL, then Blackout, then the Grand Master are over all of it**,
+   the Simple Desk included. Only a parked light gets past the Grand Master.
 5. **A flame, a cannon or a strong laser does nothing until its spotter
    lets it**, whatever step asks.
 
@@ -66,6 +66,22 @@ inside a layer beats the one around it.
 - **Move in Black** only moves a light that is dark, so nothing on stage
   loses to it.
 
+## Over it all
+
+| | What it does | When you let go of it |
+|---|---|---|
+| **Hazard kill**, or not armed | That flame, cannon or laser is off | Off until it is armed and fired again |
+| **STOP ALL** | Ends the look and lets go of the Simple Desk | Nothing comes back: press GO |
+| **Blackout** | Hides every light, turns lasers and hazards off | The look comes back |
+| **Grand Master** | Turns every light down | They come back up |
+
+**Blackout is about light.** It never moves a curtain, a drop or a relay, and
+a cue can still move one while it is on. Heads stay where they point. A laser
+goes off whatever kind of channel fires it.
+
+**STOP ALL works under Blackout**: turn Blackout off afterwards and the stage
+stays dark.
+
 ## On the way out
 
 When the steps have settled, the winner goes through these, in order:
@@ -75,7 +91,7 @@ When the steps have settled, the winner goes through these, in order:
 | **Group master**, then **Grand Master** | Turns the winner down, never up | Park. A fixture set to **Ignore the Grand Master** gets past the Grand Master |
 | **Channel modifier** (Channel Behaviour) | Bends the level: inverted, a curve | Nothing |
 | **Input passthrough** (a house desk through this one) | The higher of the two goes out | A Show-only fixture or a hazard takes none of it |
-| **Blackout** | Brightness to 0. Heads stay where they point | A fixture set to **Ignore Blackout** |
+| **Blackout** | Brightness to 0; lasers and hazards off | A curtain, drop or relay. A light or a hazer set to **Ignore Blackout**, never a laser, a flame or a cannon |
 | **Blind** in Design | Nothing new reaches the rig | A fixture set to **Ignore Blackout** |
 
 Blackout takes a parked light out too, and so does Blind. In Operate, Blind
@@ -84,8 +100,8 @@ changes the picture only: the stage plays on.
 **STOP ALL** stops cues, hits, effects, scenes and the timeline, turns off
 **Highlight**, and lets go of the Simple Desk, the Virtual Console's sliders
 and **Hold at end**. Curtains stay where they are, until the next GO. A
-parked light stays parked. **Fade and stop** leaves Highlight and Hold at end
-on: the footer's **Overrides** chip clears those.
+parked light stays parked. **Fade and stop** fades Highlight and Hold at end
+out with the look, and leaves the Simple Desk alone.
 
 ## Lights, curtains, lasers and flames
 

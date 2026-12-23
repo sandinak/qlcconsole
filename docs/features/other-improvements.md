@@ -309,7 +309,9 @@ programmer strip (Build's top bar, and a row under the Show Tree's toolbar):
 
 **Blackout** (top bar, Control menu) takes every light to zero whatever
 is running, except fixtures set to **Ignore Blackout**, which keep their
-live level.
+live level. Lasers, flames and cannons go off whatever channel fires them,
+and a curtain, drop or relay doesn't move
+([what wins](what-wins.md#over-it-all)).
 
 While Park, Highlight or Blind holds the rig, the footer's
 [Overrides chip](#overrides-chip) says so; one click on it lets go of

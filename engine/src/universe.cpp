@@ -1391,7 +1391,7 @@ QByteArray Universe::heldBaseFrame() const
     return QByteArray(m_postGMValues->constData(), m_usedChannels);
 }
 
-QByteArray Universe::heldBlackoutFrame(const QByteArray &frame) const
+QByteArray Universe::heldBlackoutFrame(const QByteArray &frame)
 {
     if (m_inhibitOutput.load(std::memory_order_relaxed) == false)
         return blackoutFrame(frame);
@@ -1404,6 +1404,7 @@ QByteArray Universe::heldBlackoutFrame(const QByteArray &frame) const
     for (int c = 0; c < count; c++)
         if ((mask[c] & HTP) && (mask[c] & BlackoutExempt) == 0)
             out[c] = char(0);
+    applyBlackoutRules(out, frame);
     return out;
 }
 
@@ -1521,18 +1522,47 @@ bool Universe::hasBlackoutExempt(int count) const
     return false;
 }
 
-QByteArray Universe::blackoutFrame(const QByteArray &live) const
+QByteArray Universe::blackoutFrame(const QByteArray &live)
 {
-    if (hasBlackoutExempt(live.size()) == false)
-        return *m_blackoutValues;
-
     QByteArray out = *m_blackoutValues;
-    const char *mask = m_channelsMask->constData();
-    const int count = qMin(live.size(), out.size());
-    for (int c = 0; c < count; c++)
-        if (mask[c] & BlackoutExempt)
-            out[c] = live.at(c);
+    if (hasBlackoutExempt(live.size()))
+    {
+        const char *mask = m_channelsMask->constData();
+        const int count = qMin(live.size(), out.size());
+        for (int c = 0; c < count; c++)
+            if (mask[c] & BlackoutExempt)
+                out[c] = live.at(c);
+    }
+    applyBlackoutRules(out, live);
     return out;
+}
+
+void Universe::setBlackoutRules(const QByteArray &rules, const QByteArray &safe)
+{
+    QVector<BlackoutChannel> channels;
+    const int count = qMin(int(rules.size()), int(UNIVERSE_SIZE));
+    for (int c = 0; c < count; c++)
+        if (rules.at(c) != char(BlackoutAsLight))
+            channels << BlackoutChannel { c, BlackoutRule(rules.at(c)),
+                                          uchar(c < safe.size() ? safe.at(c) : char(0)) };
+    QMutexLocker locker(&m_outputRulesMutex);
+    m_blackoutChannels = channels;
+}
+
+void Universe::applyBlackoutRules(QByteArray &out, const QByteArray &live)
+{
+    const bool blind = m_inhibitOutput.load(std::memory_order_relaxed);
+    const QByteArray &sent = blind ? m_blindFrozen : live;
+    QMutexLocker locker(&m_outputRulesMutex);
+    for (const BlackoutChannel &b : std::as_const(m_blackoutChannels))
+    {
+        if (b.channel >= out.size())
+            break;              // in order: the rest are past the frame too
+        if (b.rule == BlackoutLeaves)
+            out[b.channel] = b.channel < sent.size() ? sent.at(b.channel) : char(0);
+        else    // through its modifier: on an inverted channel a raw 0 is full on
+            out[b.channel] = char(applyModifiers(b.channel, b.safe));
+    }
 }
 
 /************************************************************************

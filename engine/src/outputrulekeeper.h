@@ -1020,6 +1020,9 @@ public:
     /** The safe values of one universe's Show-only channels (UNIVERSE_SIZE
      *  bytes, 0 elsewhere) -- what rebuild() hands it */
     QByteArray safeValuesFor(quint32 universe) const;
+    /** One universe's Universe::BlackoutRule per channel: lasers and
+     *  hazards off (@p safe: at what value), machinery left alone */
+    QByteArray blackoutRulesFor(quint32 universe, QByteArray *safe) const;
     /** Q326: one universe's Show-only pan and tilt channels
      *  (FixtureRest::holdsPosition(); one byte each, 1 where it is) --
      *  what the emergency stop holds where they are */
