@@ -460,6 +460,23 @@ one button, *Set up what this board does in Control ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
 Connections ▸ Devices has no Control Map row.
 
+### Finding a job on a board
+
+**Search the boards' jobs…** at the top of the window (⌘F) finds the control
+that does a job: type *Blind*, *Hazard hold* or a cue's name. Each match is
+the control, its job, the board, and what the job takes besides the key:
+*hold SHIFT*, or *Show Tree mode: press AUDIO TRACK first* when it is a job
+of another of the board's modes. A show's trigger on a key this computer has
+a job of its own for says so (*not on this computer: the key is Sub GO here*).
+A fixture's name (`curtain`) or a DMX
+address (`3.45`: universe 3, channel 45) finds the controls that move it.
+
+**Return** or a click shows it: the **Boards** tab opens on that board with
+the control picked on its drawing, and the line beside the search keeps
+saying what it needs. A computer key, or a control on a board with no
+drawing, opens the tab that sets it up. The search only looks; no job is done
+and nothing is sent to the board's motors or lights.
+
 ### Game controllers
 
 Game controllers (an Xbox pad, a DualSense or DualShock 4, a Steam Deck

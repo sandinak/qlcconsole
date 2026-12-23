@@ -201,6 +201,32 @@ out of reach, that wait used to hang the whole startup.
   and **Fetch Definitions** in the footer restores each one once its
   definition is back.
 
+## Finding a control by name
+
+**Search this console…** is in the Virtual Console tab's tools, in Design
+and in Operate (⌘F goes to it). Type what you want and the matches are
+listed under it, best first: the control, what it does, and the frame and
+page it is on. ↑ ↓ move through them, **Return** or a click goes to one, Esc
+clears the search. It finds a control by:
+
+- **its name**, or a frame's page by the page's name;
+- **what it plays**: a cue list, scene, effect, hit or group, and what is
+  inside it (a cue in its list, a scene in its collection);
+- **its key** (`F7`) or the board control it is on (`Fader 3`);
+- **a fixture it moves** (`curtain`), from three letters;
+- **a DMX address it moves**: `3.45` is universe 3, channel 45 (`U3.045` and
+  `u3 45` too). The slider set on that very channel comes first, then
+  whatever plays it. An address is also found as a control's own input.
+
+Going to one opens the frames round it if they are folded, turns them to its
+page, scrolls to it and marks it with a yellow ring for a few seconds; in
+Design it is selected too. **The search only looks.** Nothing is pressed,
+played or changed, no page turns while you type, and the keys you type in it
+never reach a button or GO, Space included.
+
+The same search for a board's keys is in
+[the Control Surfaces window](control-surfaces.md#finding-a-job-on-a-board).
+
 ## Plot layers panel
 
 A docked, tree-based organizer for everything on the 2D map — fixtures,

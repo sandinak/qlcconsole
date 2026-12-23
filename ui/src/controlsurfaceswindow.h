@@ -20,11 +20,14 @@
 
 #include <QDialog>
 
+#include "controlsearch.h"
 #include "qlcui_export.h"
 
 class ControlSurfaceBoards;
 class ControllerTestPanel;
 class ControlSurfacesPanel;
+class JumpSearch;
+class QLabel;
 class ControlMapPanel;
 class DeskSetupPanel;
 class QHideEvent;
@@ -76,6 +79,12 @@ public:
     DeskSetupPanel *hazardsPanel() const { return m_hazards; }
     QTabWidget *tabs() const { return m_tabs; }
     void showTab(Tab tab);
+    /** The search over the tabs: a job on any board, in any of its modes and
+     *  pages ("Blind", "Hazard hold"), by what it moves too ("curtain",
+     *  "3.45"). A match rings its key on that board's map and foundLine()
+     *  says what else the job takes (a mode's key, Shift). It only looks. */
+    JumpSearch *searchBox() const { return m_search; }
+    QLabel *foundLine() const { return m_found; }
     /** Bring the Control Map tab forward with the part @p key in view (see openControlMap()). */
     void showControlMap(const QString &key);
 
@@ -104,6 +113,11 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    void goToControl(const ControlSearch::BoardMatch &match);
+
+    JumpSearch *m_search;
+    QLabel *m_found;
+    QList<ControlSearch::BoardMatch> m_matches;
     QTabWidget *m_tabs;
     ControlSurfaceBoards *m_boards;
     ControlSurfacesPanel *m_panel;

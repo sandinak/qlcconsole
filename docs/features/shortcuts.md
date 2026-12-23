@@ -281,4 +281,11 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⇧S / ⇧R / ⇧⌥S | Sunken / raised / no frame |
 | ⇧C / ⇧⌥C | Choose a button's icon / no icon |
 | ⇧↑ / ⇧↓ | Raise / lower |
+| ⌘F | To **Search this console…** in the tab's tools, in Operate too ([Finding a control by name](other-improvements.md#finding-a-control-by-name)) |
 | Drag a Cue Runner's dotted bars | Its buttons' height; GO's share of the row ([the Cue Runner widget](show-tree.md#the-cue-runner-vc-widget)) |
+
+## Control Surfaces window
+
+| Keys | Does |
+|---|---|
+| ⌘F | To **Search the boards' jobs…** over the tabs ([Finding a job on a board](control-surfaces.md#finding-a-job-on-a-board)) |

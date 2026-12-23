@@ -617,6 +617,14 @@ void VCFrame::slotNextPage()
     sendFeedback(m_currentPage, nextPageInputSourceId);
 }
 
+void VCFrame::revealPage(int page)
+{
+    if (isCollapsed() && m_collapseButton != NULL)
+        m_collapseButton->setChecked(false);
+    if (multipageMode() && page >= 0 && page != currentPage())
+        slotSetPage(page);
+}
+
 void VCFrame::slotSetPage(int pageNum)
 {
     if (m_pageCombo)

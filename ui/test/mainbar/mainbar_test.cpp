@@ -91,6 +91,7 @@
 #include "vcframe.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "jumpsearch.h"
 
 /* The mode button follows the mode: a click switches only when it is not
    there already (what the two halves did by their names). */
@@ -2064,7 +2065,9 @@ void MainBar_Test::theShowTreesHintIsNeverFolded()
     QCoreApplication::processEvents();
 }
 
-void MainBar_Test::operateModeStillHidesTheConsolesTools()
+/* In Operate the console's Design tools leave the bar and its search stays;
+   its place in the bar and at home is as in Design. */
+void MainBar_Test::operateModeLeavesTheConsolesSearch()
 {
     showTab(QStringLiteral("Virtual Console"));
     QWidget *tools = MainBar::tabTools(VirtualConsole::instance());
@@ -2072,14 +2075,19 @@ void MainBar_Test::operateModeStillHidesTheConsolesTools()
     QVERIFY(tools->isVisible());
     m_app->doc()->setMode(Doc::Operate);
     QCoreApplication::processEvents();
-    QVERIFY(!tools->isVisible());
+    QToolBar *bar = qobject_cast<QToolBar *>(tools);
+    QVERIFY(bar != nullptr);
+    QCOMPARE(m_app->m_mainBar->hostedTools(), tools);
+    QCOMPARE(int(bar->actions().size()), 1);
+    QVERIFY(VirtualConsole::instance()->searchBox()->isVisible());
     QVERIFY(m_app->m_showControls->isVisible());
     QVERIFY(m_app->m_showControls->modeButton()->isChecked());
-    // Hidden it goes home, and hidden it stays there.
+    // It goes home with its tab.
     showTab(QStringLiteral("Run"));
     QVERIFY(VirtualConsole::instance()->isAncestorOf(tools));
-    QVERIFY(tools->isHidden());
+    QVERIFY(!VirtualConsole::instance()->searchBox()->isVisible());
     m_app->doc()->setMode(Doc::Design);
+    QVERIFY(bar->actions().size() > 1);
     showTab(QStringLiteral("Virtual Console"));
     QVERIFY(tools->isVisible());
 }

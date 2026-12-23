@@ -117,6 +117,7 @@ add_subdirectory(rigwalk07)
 # The 0.7 concert effects and the effect browser's tabs walked in the whole app.
 add_subdirectory(concertwalk07)
 add_subdirectory(surfacemap)
+add_subdirectory(controlsearch)
 add_subdirectory(keylabels)
 add_subdirectory(onejob)
 add_subdirectory(inputprofileeditor)
