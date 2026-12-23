@@ -39,6 +39,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QLineEdit>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QProcess>
@@ -2513,26 +2514,53 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
             QWidget *m = QApplication::activeModalWidget();
             if (ticks == 1 || ticks % 20 == 0)
                 qInfo().noquote() << "[XBWalk] File > Open tick" << ticks << "modal"
-                                  << (m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"));
+                                  << (m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"))
+                                  << "|" << steps.join(QStringLiteral(" / "));
             QFileDialog *d = qobject_cast<QFileDialog *>(m);
             if (d == nullptr)
                 for (QWidget *w : QApplication::topLevelWidgets())
                     if (QFileDialog *f = qobject_cast<QFileDialog *>(w); f != nullptr && f->isVisible())
                         d = f;
+            if (ticks > 200)        // 30 s: give up, say so
+            {
+                steps << QStringLiteral("not done in 30 s: the modal (%1) rejected")
+                             .arg(m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"));
+                if (QDialog *md = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                    md->reject();
+                pick.stop();
+                return;
+            }
             if (d != nullptr)
             {
                 if (clicked == d)
                 {
                     if (ticks % 7 == 0)     // still up a second later: Open by its own slot
                     {
-                        steps << QStringLiteral("still up after Open (path box \"%1\"): accept()")
-                                     .arg(d->selectedFiles().join(QLatin1Char(',')));
+                        QLineEdit *nm = d->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+                        steps << QStringLiteral("still up after Open (File name box \"%1\", folder %2, selected %3): Return in the box")
+                                     .arg(nm != nullptr ? nm->text() : QString(), d->directory().absolutePath(),
+                                          d->selectedFiles().join(QLatin1Char(',')));
+                        if (nm != nullptr)
+                            QTest::keyClick(nm, Qt::Key_Return);
                         QMetaObject::invokeMethod(d, "accept", Qt::QueuedConnection);
                     }
                     return;
                 }
                 seen = d->windowTitle();
-                d->selectFile(show);
+                // Typed into its File name box, as a person does.
+                QLineEdit *name = d->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+                if (name != nullptr)
+                {
+                    name->setFocus();
+                    name->selectAll();
+                    QTest::keyClicks(name, show);
+                }
+                else
+                    d->selectFile(show);
+                steps << QStringLiteral("typed into %1: \"%2\"; its folder %3; selected %4")
+                             .arg(name != nullptr ? QStringLiteral("the File name box") : QStringLiteral("(no File name box) selectFile"),
+                                  name != nullptr ? name->text() : show, d->directory().absolutePath(),
+                                  d->selectedFiles().join(QLatin1Char(',')));
                 QDialogButtonBox *box = d->findChild<QDialogButtonBox *>();
                 QPushButton *open = box != nullptr ? box->button(QDialogButtonBox::Open) : nullptr;
                 steps << QStringLiteral("the dialog \"%1\" (%2), its Open button %3")
@@ -2552,14 +2580,6 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
                     t += QStringLiteral(": ") + mb->text();
                 steps << QStringLiteral("a box first: %1 \"%2\" (closed)").arg(QString::fromLatin1(m->metaObject()->className()), t);
                 answerDialogs();
-            }
-            if (ticks > 200)        // 30 s: give up, say so
-            {
-                steps << QStringLiteral("not done in 30 s: the modal (%1) rejected")
-                             .arg(m != nullptr ? QString::fromLatin1(m->metaObject()->className()) : QStringLiteral("none"));
-                if (QDialog *md = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-                    md->reject();
-                pick.stop();
             }
         });
         const bool answering = m_dialogs->isActive();
