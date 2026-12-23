@@ -5936,16 +5936,18 @@ void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
         QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
         QVERIFY(st->firedHits().isEmpty());
     }
-    // Held past its end it stays; let go of, it ends at once.
+    // Held past its end: let go of, it is over at once, and the next tap plays it again.
     cm->handleInput(3, 60, 255);
     for (int i = 0; i < 100; ++i)
     {
         QTest::qWait(10);
         runTicks(m_doc, 1);
     }
-    QVERIFY(f->isRunning());
     cm->handleInput(3, 60, 0);
     QTRY_VERIFY_WITH_TIMEOUT((runTicks(m_doc, 1), !f->isRunning()), 400);
+    tap(2);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
     // An effect that loops is only on while held.
     p->setEffectParamValue(QStringLiteral("__runs"), 0);
     QVERIFY(!st->hitPlaysToEnd(hit));
