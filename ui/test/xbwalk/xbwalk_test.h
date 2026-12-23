@@ -126,6 +126,10 @@ private:
     /** For the X-Touch thread: a light's channels, the session's pending
      *  writes and the universe's pre/post-GM values, into the summary */
     void diag(const QString &tag, const QList<quint32> &fids);
+    /** The X-Touch thread's second pass: the session's layers and target,
+     *  the light's Position look and cue position, its output rules, and
+     *  every fader on its universe at @p addr (0-based in the universe) */
+    void diag2(const QString &tag, quint32 fid, int addr);
     QString layerRowText(quint32 cueId, const QString &layer) const;
 
     App *m_app = nullptr;

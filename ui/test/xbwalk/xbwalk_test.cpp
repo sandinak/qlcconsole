@@ -23,6 +23,12 @@
    the real MIDI plugin, and what the board is sent back is read where the
    board would read it. */
 
+// DIAG2 (the X-Touch thread's diagnostics) reads RefineSession's private
+// lookFor() and layerName(): this test program only.
+#include <QtCore>
+#define private public
+#include "refinesession.h"
+#undef private
 #include <QAbstractButton>
 #include <algorithm>
 #include <pwd.h>
@@ -92,6 +98,9 @@
 #include "qlcpalette.h"
 #include "boardcueedit.h"
 #include "refinesession.h"
+#include "righeads.h"
+#include "genericfader.h"
+#include "fadechannel.h"
 #include "programmercontroller.h"
 #include "fixture.h"
 #include "doc.h"
@@ -2108,6 +2117,94 @@ void XBWalk_Test::diag(const QString &tag, const QList<quint32> &fids)
     m_summary << QStringLiteral("%1 DIAG all pending: %2").arg(tag, other.join(QLatin1Char(' ')));
 }
 
+void XBWalk_Test::diag2(const QString &tag, quint32 fid, int addr)
+{
+    Doc *doc = m_app->doc();
+    const QString t = tag + QStringLiteral(" DIAG2 ");
+    BoardCueEdit *bce = doc->programmer() != nullptr ? doc->programmer()->boardCueEdit() : nullptr;
+    RefineSession *rs = bce != nullptr ? bce->session() : nullptr;
+    if (rs == nullptr)
+    {
+        m_summary << t + QStringLiteral("no session");
+        return;
+    }
+    const quint32 cur = rs->currentLayer();
+    QStringList ls;
+    for (quint32 id : rs->layers())
+        ls << QStringLiteral("%1:%2").arg(id).arg(rs->layerName(id));
+    m_summary << t + QStringLiteral("session active %1, cue %2; currentLayer %3 \"%4\"; layers [%5]")
+        .arg(rs->isActive()).arg(rs->cueId()).arg(cur).arg(rs->layerName(cur), ls.join(QStringLiteral(", ")));
+    const ShowTree::Target ot = bce->openTarget();
+    QString l13sig = QStringLiteral("(no layer 13 in the cue)");
+    QString curSig = QStringLiteral("-");
+    if (const ShowTree::Cue *c = doc->showTree()->cue(rs->cueId()))
+    {
+        if (const ShowTree::Layer *l = c->layer(13))
+            l13sig = l->target.signature();
+        if (const ShowTree::Layer *l = c->layer(cur))
+            curSig = l->target.signature();
+    }
+    m_summary << t + QStringLiteral("openTarget signature \"%1\"; layer 13's \"%2\"; currentLayer's \"%3\"")
+        .arg(ot.signature(), l13sig, curSig);
+    QList<quint32> lit;
+    const ShowTree::Look *pos = rs->lookFor(fid, QStringLiteral("Position"), &lit);
+    QStringList pal;
+    if (pos != nullptr)
+        for (quint32 p : pos->palettes)
+            pal << QString::number(p);
+    QStringList litS;
+    for (quint32 x : lit)
+        litS << QString::number(x);
+    m_summary << t + QStringLiteral("lookFor(%1, \"Position\"): %2; palettes [%3]; lit [%4]")
+        .arg(fid).arg(pos != nullptr ? QStringLiteral("found, key \"%1\"").arg(pos->key) : QStringLiteral("null"))
+        .arg(pal.join(QLatin1Char(','))).arg(litS.join(QLatin1Char(',')));
+    float pan = -1, tilt = -1;
+    const bool cp = rs->cuePosition(fid, pan, tilt);
+    m_summary << t + QStringLiteral("cuePosition(%1): %2, pan %3, tilt %4").arg(fid).arg(cp).arg(pan).arg(tilt);
+    const Fixture *f = doc->fixture(fid);
+    if (f == nullptr)
+        return;
+    m_summary << t + QStringLiteral("%1: outputRules \"%2\" (ShowOnly %3); universe index %4")
+        .arg(f->name(), Fixture::outputRulesToString(f->outputRules()))
+        .arg(f->outputRules().testFlag(Fixture::ShowOnly)).arg(f->universe());
+    InputOutputMap *iom = doc->inputOutputMap();
+    QList<Universe *> ua = iom->claimUniverses();
+    Universe *u = int(f->universe()) < ua.size() ? ua.at(int(f->universe())) : nullptr;
+    QStringList fl;
+    if (u != nullptr)
+    {
+        const QList<QSharedPointer<GenericFader>> fs = u->faders();
+        int i = 0;
+        for (const QSharedPointer<GenericFader> &g : fs)
+        {
+            if (g.isNull())
+                continue;
+            QString at = QStringLiteral("-");
+            const QHash<quint32, FadeChannel> chs = g->channels();
+            for (auto it = chs.constBegin(); it != chs.constEnd(); ++it)
+                if (int(it.value().addressInUniverse()) == addr)
+                    at = QStringLiteral("target %1, current %2").arg(it.value().target()).arg(it.value().current(0));
+            fl << QStringLiteral("#%1 \"%2\" prio %3 enabled %4 showOnly %5 ch%6: %7")
+                .arg(i++).arg(g->name()).arg(g->priority()).arg(g->isEnabled()).arg(g->holdsShowOnly())
+                .arg(addr).arg(at);
+        }
+    }
+    iom->releaseUniverses(false);
+    m_summary << t + QStringLiteral("%1 faders on universe index %2 (lowest first):").arg(fl.size()).arg(f->universe());
+    for (const QString &x : fl)
+        m_summary << t + QStringLiteral("  ") + x;
+    double lo = 0, hi = 0;
+    const bool lr = RigHeads::lensRange(f, lo, hi);
+    QStringList zoom;
+    for (quint32 c = 0; c < f->channels(); ++c)
+        if (const QLCChannel *ch = f->channel(c))
+            if (ch->preset() == QLCChannel::BeamZoomBigSmall || ch->preset() == QLCChannel::BeamZoomSmallBig)
+                zoom << QStringLiteral("ch %1 %2 preset %3").arg(c).arg(ch->name(),
+                    ch->preset() == QLCChannel::BeamZoomBigSmall ? QStringLiteral("BeamZoomBigSmall") : QStringLiteral("BeamZoomSmallBig"));
+    m_summary << t + QStringLiteral("lensRange: %1 (%2..%3 deg); zoom: %4").arg(lr).arg(lo).arg(hi)
+        .arg(zoom.isEmpty() ? QStringLiteral("none") : zoom.join(QStringLiteral("; ")));
+}
+
 QString XBWalk_Test::layerLooks(quint32 cueId, quint32 layerId) const
 {
     const Cue *c = m_app->doc()->showTree()->cue(cueId);
@@ -2238,6 +2335,8 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     diag(QStringLiteral("SK2 before"), {l2});
     vpot(1, 3);
     diag(QStringLiteral("SK2 after 3 pan clicks"), {l2});
+    if (const Fixture *df = m_app->doc()->fixture(l2))
+        diag2(QStringLiteral("SK2 after 3 pan clicks"), l2, int(df->address()));
     readBoard();
     const QString low2 = stripLower(1);
     const int col2 = stripColour(1);
@@ -2375,6 +2474,16 @@ void XBWalk_Test::sparekeysOnTheBenchShow()
     int a0 = zoomOf(z1), b0 = zoomOf(z2);
     vpot(1, 3);
     diag(QStringLiteral("SK7 after 3 zoom clicks"), {z1, z2});
+    for (quint32 zf : {z1, z2})
+        if (const Fixture *df = m_app->doc()->fixture(zf))
+        {
+            int za = -1;
+            for (quint32 c = 0; c < df->channels(); ++c)
+                if (const QLCChannel *ch = df->channel(c))
+                    if (ch->preset() == QLCChannel::BeamZoomBigSmall || ch->preset() == QLCChannel::BeamZoomSmallBig)
+                        za = int(df->address() + c);
+            diag2(QStringLiteral("SK7 after 3 zoom clicks (%1)").arg(df->name()), zf, za);
+        }
     shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks"));
     check(QStringLiteral("only AT2-3z zooms"), zoomOf(z2) != b0 && zoomOf(z1) == a0,
           QStringLiteral("AT2-3z zoom %1 -> %2; AT1-3z %3 -> %4").arg(b0).arg(zoomOf(z2)).arg(a0).arg(zoomOf(z1)));
