@@ -375,6 +375,55 @@ void VCPage_Test::aCueListWithNoChaserIsNoCrash()
     m_doc->setMode(Doc::Design);
 }
 
+void VCPage_Test::aClockAndAMatrixFromThePage()
+{
+    VCClock *clock = add<VCClock>(m_vc, m_doc, 18, "Left");
+    clock->setClockType(VCClock::Countdown);
+    clock->setCountdown(0, 0, 30);
+    FixtureGroup *group = new FixtureGroup(m_doc);
+    group->setSize(QSize(4, 4));
+    m_doc->addFixtureGroup(group);
+    RGBMatrix *fill = new RGBMatrix(m_doc);
+    fill->setFixtureGroup(group->id());
+    m_doc->addFunction(fill);
+    VCMatrix *matrix = add<VCMatrix>(m_vc, m_doc, 19, "Wall");
+    matrix->setFunction(fill->id());
+    VCMatrixControl green(16);
+    green.m_type = VCMatrixControl::Color1;
+    green.m_color = Qt::green;
+    matrix->addCustomControl(green);
+    VCMatrixControl knob(17);
+    knob.m_type = VCMatrixControl::Color2Knob;
+    knob.m_color = Qt::red;
+    matrix->addCustomControl(knob);
+    m_doc->setMode(Doc::Operate);
+    m_web->getVCHTML();
+    send({});
+
+    clock->m_currentTime = 12;
+    send({ "18|S" });
+    QVERIFY(!clock->m_isPaused);
+    QVERIFY(send({ "18|S", "18|R" }).contains("18|CLOCK|30"));
+    QVERIFY(clock->m_isPaused);
+
+    send({ QString("19|MATRIX_COLOR_CHANGE|COLOR_1|%1").arg(0x0000FF) });
+    QCOMPARE(fill->getColor(0).name(), QString("#0000ff"));
+    send({ "19|MATRIX_PUSHBUTTON|16" });
+    QCOMPARE(fill->getColor(0).name(), QString("#00ff00"));
+    QVERIFY(send({ "19|MATRIX_KNOB|17|200" }).contains("19|MATRIX_KNOB|17|200"));
+    // A knob pressed as if it were a button: nothing, and no crash
+    send({ "19|MATRIX_PUSHBUTTON|17", "19|MATRIX_PUSHBUTTON|99", "19|MATRIX_KNOB|16|5" });
+    send({ "19|MATRIX_SLIDER_CHANGE|128" });
+    QCOMPARE(send({ "QLC+API|getWidgetStatus|19" }).last(), QString("QLC+API|getWidgetStatus|19|128"));
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fill->isRunning());
+    QCOMPARE(send({ "QLC+API|getWidgetSubIdList|19" }).last().section('|', 2, 2), QString("16"));
+    fill->stop(FunctionParent::master());
+    send({ "19|MATRIX_SLIDER_CHANGE|0" });
+    m_doc->masterTimer()->timerTick();
+    m_doc->setMode(Doc::Design);
+}
+
 void VCPage_Test::askingAboutWidgetsAndFunctions()
 {
     Scene *first = addScene(m_doc, "Preset");

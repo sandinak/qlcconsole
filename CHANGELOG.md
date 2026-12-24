@@ -142,6 +142,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **No crash when a web command presses an animation's knob as if it were a button.**
 - **No crash from a web cue list with nothing attached**, or from tapping a cue that has since been deleted.
 - **The web command getWidgetFunction answers for the show's first function** (ID 0), not "Undefined".
 - **Opening the web Virtual Console leaves a disabled frame disabled**: its buttons and sliders were live again on the computer too.

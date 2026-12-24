@@ -51,6 +51,7 @@ private slots:
     void buttonsSlidersAndFrames();
     void aCueListFromThePage();
     void aCueListWithNoChaserIsNoCrash();
+    void aClockAndAMatrixFromThePage();
     void askingAboutWidgetsAndFunctions();
 
     /** A channel past the last universe is 0, and the show's output goes on:
