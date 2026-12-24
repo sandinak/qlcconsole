@@ -1,0 +1,53 @@
+diff --git a/engine/test/hitruns/hitruns_test.cpp b/engine/test/hitruns/hitruns_test.cpp
+index 0eec41007..23730bebb 100644
+--- a/engine/test/hitruns/hitruns_test.cpp
++++ b/engine/test/hitruns/hitruns_test.cpp
+@@ -263,6 +263,7 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
+     const Function *hit = m_doc->function(st->lookFunction(m_hit));
+     QVERIFY(hit != nullptr);
+ 
++    int stalls = 0;
+     for (int time = 1; time <= 2; ++time)
+     {
+         const QByteArray which = "press " + QByteArray::number(time);
+@@ -278,17 +279,26 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
+ 
+         // One pulse: up from the floor to the top and down again, all red...
+         const QList<Level> f = frames();
+-        int first = -1, top = -1, last = -1;
++        int first = -1, top = -1, last = -1, seen = 0;
+         for (int i = 0; i < f.size(); ++i)
+         {
+             if (f.at(i).white >= 60)
+                 continue;                                   // the cue, not the hit
++            ++seen;
+             if (first < 0)
+                 first = i;
+             if (top < 0 || f.at(i).red > f.at(top).red)
+                 top = i;
+             last = i;
+         }
++        /* The run is on the wall clock. A machine that stood still through
++           half of it did not see the pulse: press again, three times at most. */
++        if (seen < kRunMs / 20 / 2 && stalls < 3)
++        {
++            ++stalls;
++            --time;
++            continue;
++        }
+         QVERIFY2(top >= 0, which.constData());
+         const QByteArray levels = which + ": from " + QByteArray::number(f.at(first).red) + " to "
+                                   + QByteArray::number(f.at(top).red) + ", ends at " + QByteArray::number(f.at(last).red);
+diff --git a/platforms/linux/unittest-serial.txt b/platforms/linux/unittest-serial.txt
+index 8e0961d4a..aa054139b 100644
+--- a/platforms/linux/unittest-serial.txt
++++ b/platforms/linux/unittest-serial.txt
+@@ -126,3 +126,8 @@ engine/test/beamocclusion
+ # took 1.9 to 6.0 s (seven strict gates, 2026-12-15 to 12-19). The program
+ # takes about 20-35 s a leg on a fast Mac.
+ ui/test/monitor
++
++# hitruns plays 0.4 s breaths in real time and reads each one's levels from
++# the DMX frames of its run; on GitHub's Mac next to other tests one run gave
++# a single frame ("from 164 to 164"). About 30 s, 60 with every hit's Hold.
++engine/test/hitruns
