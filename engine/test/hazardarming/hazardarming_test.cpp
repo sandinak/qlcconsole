@@ -3303,6 +3303,7 @@ void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
     const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
     QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    m_doc->setMode(Doc::Operate);       // Design says SAFE (Design) whatever is armed
     QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
     QVERIFY(!k->anyHazardArmed());
     QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: SAFE"));

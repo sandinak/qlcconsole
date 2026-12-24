@@ -74,6 +74,7 @@
 #include "crewcalls.h"
 #include "readycheck.h"
 #include "readycheckpanel.h"
+#include "hazardpanel.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -936,6 +937,8 @@ void CueRunner_Test::theReadyCheckSaysWhoIsMissing()
     QVERIFY(panel != nullptr);
     // Nobody to ask: not there.
     QVERIFY(panel->isHidden());
+    // Run ticks its own crew and spotter rows; the panel's list, for a layout without them.
+    panel->setListShown(true);
     CrewCalls *crew = m_doc->crewCalls();
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const quint32 house = crew->addStation("House");
@@ -974,6 +977,19 @@ void CueRunner_Test::theReadyCheckSaysWhoIsMissing()
     person(qPrintable(flyName))->click();
     QCOMPARE(person(qPrintable(flyName))->text(), QString("✓ Fly rail (by hand)"));
     QCOMPARE(line->text(), QString("2 of 3 in place. Missing: SL laser"));
+    // The same on Run's own rows, and a click there ticks by hand too.
+    StateRows *crewRows = runner.findChild<StateRows *>("crCrew");
+    StateRows *spotterRows = runner.findChild<StateRows *>("crSpotters");
+    QVERIFY(crewRows != nullptr && spotterRows != nullptr);
+    QCOMPARE(crewRows->rows().size(), 2);
+    QCOMPARE(int(crewRows->rows().at(0).mark), int(StateRows::Row::InPlace));
+    QCOMPARE(int(crewRows->rows().at(1).mark), int(StateRows::Row::InPlace));
+    QCOMPARE(spotterRows->rows().size(), 1);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::NotInPlace));
+    emit spotterRows->markClicked(sl, true);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::InPlace));
+    emit spotterRows->markClicked(sl, false);
+    QCOMPARE(int(spotterRows->rows().at(0).mark), int(StateRows::Row::NotInPlace));
     // House's phone goes.
     crew->setPhones({});
     QCOMPARE(person(qPrintable(houseName))->text(), QString("House: phone gone"));

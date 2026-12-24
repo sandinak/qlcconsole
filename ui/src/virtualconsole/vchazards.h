@@ -51,6 +51,8 @@ public:
 
     VCWidget *createCopy(VCWidget *parent) const override;
     void editProperties() override;
+    /** Shows only: no input, so nothing to light */
+    void updateFeedback() override {}
 
     bool loadXML(QXmlStreamReader &root) override;
     bool saveXML(QXmlStreamWriter *doc) override;

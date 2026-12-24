@@ -23,6 +23,9 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QLabel>
+#include <QPushButton>
+#include <QBuffer>
+#include <QHeaderView>
 #include <QScrollArea>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -50,6 +53,7 @@
 #include "hazardpanel.h"
 #include "stagepane.h"
 #include "virtualconsole/vchazards.h"
+#include "virtualconsole/vcframe.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "crewcalls.h"
@@ -529,7 +533,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     const QString standby = QStringLiteral("Call: CO2 jet spotter, standby — press and hold Hazard hold");
 
     // The preset on stage, the CO2 hit next: the call, in the box and the footer.
-    QVERIFY(call->text().isEmpty() || !call->isVisible());
+    QCOMPARE(call->text(), QStringLiteral("No standby call"));
     go();
     QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
     QVERIFY(call->isVisible());
@@ -722,6 +726,17 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
                 m_app->setTheme(App::ThemeDefault);
             }
     }
+    /* A cue's name is what the list is for: whole beside the Calls column,
+       on the smallest window too. */
+    m_app->resize(1024, 640);
+    settle(150);
+    QTreeWidget *cues = run->findChild<QTreeWidget *>(QStringLiteral("crCues"));
+    QVERIFY(cues != nullptr);
+    const int nameHint = static_cast<QAbstractItemView *>(cues)->sizeHintForColumn(2);
+    QVERIFY2(cues->header()->sectionSize(2) >= nameHint,
+             qPrintable(QStringLiteral("Name %1 of %2").arg(cues->header()->sectionSize(2)).arg(nameHint)));
+    m_app->resize(1920, 1080);
+    settle(200);
     // Put away, and remembered.
     QToolButton *stageBtn = run->findChild<QToolButton *>(QStringLiteral("crStagePicture"));
     QVERIFY(stageBtn != nullptr && stageBtn->isVisible() && stageBtn->isChecked());
@@ -779,7 +794,7 @@ void HazardArmingShow_Test::theConsoleWidget()
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!shots.isEmpty())
         QVERIFY(QDir().mkpath(shots) && page.grab().save(shots + QStringLiteral("/vc-hazards.png")));
-    widget.resize(200, 30);
+    widget.resize(QSize(200, 30));
     settle(50);
     QVERIFY(widget.height() >= widget.panel()->heightAt(StateRows::TwoColumns));
 
@@ -804,11 +819,14 @@ void HazardArmingShow_Test::theConsoleWidget()
         QVERIFY(widget.saveXML(&w));
     }
     VCHazards again(&page, doc);
-    QXmlStreamReader r(xml);
+    QBuffer in(&xml);
+    QVERIFY(in.open(QIODevice::ReadOnly));
+    QXmlStreamReader r(&in);
     QVERIFY(r.readNextStartElement());
     QVERIFY(again.loadXML(r));
     QCOMPARE(again.geometry(), QRect(30, 40, 340, 280));
-    VCWidget *copied = widget.createCopy(&page);
+    VCFrame frame(&page, doc);
+    VCWidget *copied = widget.createCopy(&frame);
     QVERIFY(qobject_cast<VCHazards *>(copied) != nullptr);
     delete copied;
 }

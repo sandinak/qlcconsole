@@ -486,6 +486,10 @@ private:
      *  NEXT pane */
     QLabel *m_nextHazards = nullptr;
     void refreshNextHazards();
+    /** The Name column keeps room for the names: number, timing and note
+     *  give up their spare width first (Full only) */
+    void fitColumns();
+    bool m_columnsDragged = false;      //!< a hand sized them: left alone
     quint32 m_hazardNextCue = 0xFFFFFFFF;
     QToolButton *m_go = nullptr;
     QToolButton *m_subGo = nullptr;

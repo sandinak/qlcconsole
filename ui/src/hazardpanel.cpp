@@ -358,7 +358,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     cf.setBold(true);
     m_call->setFont(cf);
     m_call->setMinimumWidth(1);
-    m_callBox->setFixedHeight(4 * QFontMetrics(cf).lineSpacing());
+    m_callBox->setFixedHeight(3 * QFontMetrics(cf).lineSpacing());
     m_call->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
                           "when pressed after the call: one held down before it (taped down) never "
                           "fires anything until it is let go and pressed again."));
@@ -625,7 +625,11 @@ void HazardPanel::refreshCall(const OutputRuleKeeper *k)
         case OutputRuleKeeper::LookCut: badge = HazardViz::LookCut; break;
         case OutputRuleKeeper::LookNone: break;
     }
-    m_call->setText(lines.join(QLatin1Char('\n')));
+    // Nobody to call is said, or its room reads as a hole (as "No messages").
+    m_call->setText(lines.isEmpty() ? tr("No standby call") : lines.join(QLatin1Char('\n')));
+    m_call->setStyleSheet(lines.isEmpty() ? QStringLiteral("QLabel { %1 font-weight: normal; }")
+                                                .arg(StateColours::textStyle(StateColours::Muted))
+                                          : QString());
     const bool said = badge != HazardViz::LookCount && !lines.isEmpty();
     m_badge->setText(HazardViz::lookWord(badge));
     m_badge->setStyleSheet(said ? QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)) : QString());
@@ -636,7 +640,8 @@ void HazardPanel::refreshCall(const OutputRuleKeeper *k)
 void HazardPanel::refresh()
 {
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    m_any = k != nullptr && !k->hazards().isEmpty();
+    // A spotter named before any hazard is patched has a row too: the ready check asks them.
+    m_any = k != nullptr && (!k->hazards().isEmpty() || !k->spotterPeople().isEmpty());
     if (k == nullptr)
         return;
     m_liveSaid = k->hazardsLive();

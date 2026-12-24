@@ -133,7 +133,7 @@ public:
     StateRows *spotterRows() const { return m_spotters; }
     QPushButton *lockoutButton() const { return m_lockout; }
 
-    /** The show has a hazard: there is something to show */
+    /** The show has a hazard, or somebody to spot one: there is something to show */
     bool hasHazards() const { return m_any; }
 
     void setLevel(StateRows::Level level);

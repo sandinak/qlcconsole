@@ -1135,6 +1135,10 @@ void CueRunner::makeTree()
     {
         m_tree->setItemDelegate(new CueStateDelegate(m_tree, [this]() { return m_doc->mode() == Doc::Operate; }));
         m_tree->installEventFilter(this);
+        m_tree->viewport()->installEventFilter(this);
+        connect(m_tree->header(), &QHeaderView::sectionResized, this, [this]() {
+            m_columnsDragged = m_columnsDragged || QGuiApplication::mouseButtons().testFlag(Qt::LeftButton);
+        });
         connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
     }
@@ -1260,6 +1264,34 @@ void CueRunner::refreshRemotes()
     m_crewRows->setRows(crew);
     m_remoteRows->setRows(other);
     fitSide();
+}
+
+void CueRunner::fitColumns()
+{
+    if (m_tree == nullptr || m_size != Full || m_columnsDragged)
+        return;
+    QHeaderView *h = m_tree->header();
+    const QAbstractItemView *rows = m_tree;     // QTreeView hides sizeHintForColumn()
+    const QList<int> spare { ColNote, ColTiming, ColCue };
+    int fixed = 0;
+    QHash<int, int> usual;
+    for (int c = 0; c < h->count(); ++c)
+        if (c != ColName && !h->isSectionHidden(c))
+        {
+            usual.insert(c, spare.contains(c) ? h->defaultSectionSize() : h->sectionSize(c));
+            fixed += usual.value(c);
+        }
+    // Its longest name in view, up to half the list.
+    int missing = qMin(rows->sizeHintForColumn(ColName), m_tree->viewport()->width() / 2)
+                  - (m_tree->viewport()->width() - fixed);
+    for (int c : spare)
+    {
+        const int least = qMin(usual.value(c), qMax(h->sectionSizeHint(c), rows->sizeHintForColumn(c)));
+        const int give = qBound(0, missing, usual.value(c) - least);
+        missing -= give;
+        if (h->sectionSize(c) != usual.value(c) - give)
+            h->resizeSection(c, usual.value(c) - give);
+    }
 }
 
 /* What the next cue does with the show's hazards, under its name, before
@@ -3247,6 +3279,8 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_tree != nullptr && watched == m_tree->viewport() && ev->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, &CueRunner::fitColumns);    // once the header has its size
     if (m_ready != nullptr && watched == m_ready && ev->type() == QEvent::MouseButtonRelease)
     {
         PreshowCheck::openFor(m_doc, window());
@@ -3831,6 +3865,7 @@ void CueRunner::updateStates()
         const QColor alternate = m_tree->palette().color(QPalette::AlternateBase);
         QTreeWidgetItem *active = nullptr;
         const bool callsHidden = !callsShown();
+        bool callsMoved = false;
         if (m_tree->isColumnHidden(ColCalls) != callsHidden)
             m_tree->setColumnHidden(ColCalls, callsHidden);
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
@@ -3896,6 +3931,7 @@ void CueRunner::updateStates()
                 if (item->text(ColCalls) != calls)
                 {
                     item->setText(ColCalls, calls);
+                    callsMoved = true;
                 }
                 if (item->toolTip(ColCalls) != callsTip)
                     item->setToolTip(ColCalls, callsTip);
@@ -3903,6 +3939,8 @@ void CueRunner::updateStates()
                     item->setForeground(ColCalls, done ? grey : normal);
             }
         }
+        if (callsMoved)     // it takes its room from the names
+            QTimer::singleShot(0, this, &CueRunner::fitColumns);
         // Follow it when it changes (the list's rule, CueListFollow), never on
         // every refresh: a hand on the list is left alone.
         const qint64 key = (qint64(cur) << 16) + (curSub + 1) + 1;
