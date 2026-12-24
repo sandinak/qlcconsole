@@ -49,6 +49,9 @@
 #undef protected
 
 #include "qlcinputsource.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcchannel.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
 #include "ioplugincache.h"
@@ -843,6 +846,126 @@ void VCSlider_Test::channelGroupFaderIsPickedUp()
     QVERIFY(!cc.pickupHint().isEmpty());
 }
 
+/** A dimmer of one channel at @address; its ID */
+static quint32 addDimmer(Doc *doc, quint32 address)
+{
+    Fixture *f = new Fixture(doc);
+    f->setChannels(1);
+    f->setAddress(address);
+    doc->addFixture(f);
+    return f->id();
+}
+
+/* The Flash button of a Playback slider: full while it's held, then back.
+   A pressure pad sends a value for every change of the finger, and each one
+   was taken as the slider's own level, so the cue stayed at full. */
+void VCSlider_Test::aFlashGoesBackToWhereTheSliderIs()
+{
+    const quint32 fid = addDimmer(m_doc, 0);
+    Scene *scene = new Scene(m_doc);
+    scene->setValue(fid, 0, 200);
+    QVERIFY(m_doc->addFunction(scene));
+
+    QWidget w;
+    VCSlider slider(&w, m_doc);
+    slider.setSliderMode(VCSlider::Playback);
+    slider.setPlaybackFunction(scene->id());
+    slider.setPlaybackFlashEnable(true);
+    slider.setPlaybackFlashKeySequence(QKeySequence("F"));
+    slider.setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 7)),
+                          VCSlider::flashButtonInputSourceId);
+    m_doc->setMode(Doc::Operate);
+
+    auto look = [this]() {
+        for (int i = 0; i < 4; ++i)
+            dimmerAt(0);
+        return dimmerAt(0);
+    };
+
+    slider.setSliderValue(102);                     // 40 %
+    QCOMPARE(look(), 80);
+
+    // Nothing is flashing: a pad let go leaves the cue alone
+    slider.slotInputValueChanged(0, 7, 0);
+    QCOMPARE(look(), 80);
+
+    for (int pressure : {60, 127, 90})
+    {
+        slider.slotInputValueChanged(0, 7, uchar(pressure));
+        QCOMPARE(look(), 200);
+    }
+    slider.slotInputValueChanged(0, 7, 0);
+    QCOMPARE(look(), 80);
+
+    // By its key; pressed on the pad too, it's still one flash
+    slider.slotKeyPressed(QKeySequence("F"));
+    QCOMPARE(look(), 200);
+    slider.slotInputValueChanged(0, 7, 127);
+    slider.slotKeyReleased(QKeySequence("F"));
+    QCOMPARE(look(), 80);
+    slider.slotInputValueChanged(0, 7, 0);
+    QCOMPARE(look(), 80);
+
+    // Down at 0 the flash starts the cue and stops it
+    slider.setSliderValue(0);
+    tick(2);
+    QVERIFY(!scene->isRunning());
+    slider.slotKeyPressed(QKeySequence("F"));
+    QCOMPARE(look(), 200);
+    slider.slotKeyReleased(QKeySequence("F"));
+    QCOMPARE(look(), 0);
+    QVERIFY(!scene->isRunning());
+}
+
+/* A Level slider that watches its channels: it follows what the cues send,
+   a hand on it takes the channels over, Reset gives them back. */
+void VCSlider_Test::aWatchingSliderFollowsUntilItIsMoved()
+{
+    const quint32 fid = addDimmer(m_doc, 0);
+    Scene *scene = new Scene(m_doc);
+    scene->setValue(fid, 0, 90);
+    QVERIFY(m_doc->addFunction(scene));
+
+    QWidget w;
+    VCSlider slider(&w, m_doc);
+    slider.setSliderMode(VCSlider::Level);
+    slider.addLevelChannel(fid, 0);
+    slider.setChannelsMonitorEnabled(true);
+    slider.setOverrideResetKeySequence(QKeySequence("R"));
+    slider.setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, 8)),
+                          VCSlider::sliderInputSourceId);
+    m_doc->setMode(Doc::Operate);
+    scene->start(m_doc->masterTimer(), FunctionParent::master());
+
+    auto look = [this]() {
+        // What the slider watches is sent as the frame is written
+        for (int i = 0; i < 4; ++i)
+            dimmerAt(0);
+        return dimmerAt(0);
+    };
+
+    QCOMPARE(look(), 90);
+    QCOMPARE(slider.sliderValue(), 90);
+
+    slider.slotInputValueChanged(0, 8, 210);
+    QCOMPARE(look(), 210);
+    QCOMPARE(slider.sliderValue(), 210);
+
+    // The cue changes under it: the hand's level stays
+    scene->setValue(fid, 0, 130);
+    scene->stop(FunctionParent::master());
+    look();
+    scene->start(m_doc->masterTimer(), FunctionParent::master());
+    QCOMPARE(look(), 210);
+
+    // Lower than the cue as well: it is the level, not the highest
+    slider.slotInputValueChanged(0, 8, 20);
+    QCOMPARE(look(), 20);
+
+    slider.slotKeyPressed(QKeySequence("R"));
+    QCOMPARE(look(), 130);
+    QCOMPARE(slider.sliderValue(), 130);
+}
 /* A slider added from the Virtual Console has catch values on; one built
    the way a loaded show builds it (the constructor) has it off. */
 void VCSlider_Test::addedSlidersCatchValues()

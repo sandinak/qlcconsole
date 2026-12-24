@@ -1738,6 +1738,11 @@ void VCSlider::setPlaybackFlashEnable(bool enable)
 
 void VCSlider::flashPlayback(bool on)
 {
+    // Once each way: a pad sends its pressure as it's held, and a release
+    // can come with nothing flashing. Neither is where to go back to.
+    if (on == m_playbackIsFlashing)
+        return;
+
     if (on)
         m_playbackFlashPreviousValue = m_playbackValue;
     m_playbackIsFlashing = on;

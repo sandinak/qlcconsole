@@ -35,6 +35,8 @@ private slots:
     void encoderKnobIsNeverPickedUp();
     void encoderTurnedInAssignToControlIsNotReplayed();
     void channelGroupFaderIsPickedUp();
+    void aFlashGoesBackToWhereTheSliderIs();
+    void aWatchingSliderFollowsUntilItIsMoved();
     void addedSlidersCatchValues();
     void sliderCatchValuesAreUnchanged();
     void masterSlidersFollowAtOnce();
