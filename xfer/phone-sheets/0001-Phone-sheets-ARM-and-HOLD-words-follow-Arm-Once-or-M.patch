@@ -1,0 +1,204 @@
+From e6801f3c055df5ce86916f2d5146b843c2b83cee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 15:40:54 +0000
+Subject: [PATCH] Phone sheets: ARM and HOLD words follow Arm Once or Must
+ Hold, and the show's spotter lists
+
+A sheet printed in Rehearsal listed Rehearsal's spotters: it is for the show.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hyVmZwH88RyNH76zMw
+---
+ docs/features/show-control.md                 |  3 ++-
+ engine/src/phonesheet.cpp                     | 21 ++++++++++++++---
+ engine/src/phonesheet.h                       |  5 +++-
+ .../test/hazardarming/hazardarming_test.cpp   | 12 ++++++++++
+ ui/src/phonesheetdialog.cpp                   | 23 +++++++++++++++----
+ ui/test/desksetup/desksetup_test.cpp          | 17 ++++++++++++++
+ 6 files changed, 72 insertions(+), 9 deletions(-)
+
+diff --git a/docs/features/show-control.md b/docs/features/show-control.md
+index 2f3044ad..6f54f22a 100644
+--- a/docs/features/show-control.md
++++ b/docs/features/show-control.md
+@@ -1307,7 +1307,8 @@ page to hand to each person with a phone, crew and spotters alike:
+ - **what they do**, in your own words (type it in the window; it is kept
+   with the show), then the buttons their phone has. A spotter's page names
+   each hazard they watch, who else must clear it, and its clearance and
+-  notes;
++  notes, and says how to work it: ARM once, ARM and HOLD (**Must Hold**), or
++  HOLD alone for a burst. It is always the show's list, not Rehearsal's;
+ - **their cues, in the order GO plays them**: the cue, what happens (*ON:
+   SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
+   or by itself), the cue to get ready after, and what else is in it: other
+diff --git a/engine/src/phonesheet.cpp b/engine/src/phonesheet.cpp
+index 8aafc10e..1d8c7f33 100644
+--- a/engine/src/phonesheet.cpp
++++ b/engine/src/phonesheet.cpp
+@@ -127,7 +127,12 @@ bool PhoneSheet::hasBurst() const
+ 
+ bool PhoneSheet::hasRunning() const
+ {
+-    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return !h.burst; });
++    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return !h.burst && !h.mustHold; });
++}
++
++bool PhoneSheet::hasMustHold() const
++{
++    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return h.mustHold; });
+ }
+ 
+ QString PhoneSheet::key(Role role, quint32 id)
+@@ -156,6 +161,15 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
+         return fx != nullptr ? fx->name() : QObject::tr("a hazard");
+     };
+ 
++    // The show's lists, whatever mode it is printed in: Rehearsal may have others (hazardsOf()).
++    auto hazardsOf = [k, &hazards](quint32 spotter) {
++        QList<quint32> mine;
++        for (quint32 id : hazards)
++            if (k->spottersOf(id).contains(spotter))
++                mine << id;
++        return mine;
++    };
++
+     for (const CrewCalls::Station &s : crew->stations())
+     {
+         PhoneSheet p;
+@@ -170,11 +184,12 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
+         p.role = Spotter;
+         p.id = s.id;
+         p.name = s.name;
+-        for (quint32 id : k->hazardsOf(s.id))
++        for (quint32 id : hazardsOf(s.id))
+         {
+             Hazard h;
+             h.name = nameOf(id);
+             h.burst = k->isBurstHazard(id);
++            h.mustHold = k->mustHold(id);
+             OutputRuleKeeper::HazardType type;
+             if (k->hazardTypeOf(doc->fixture(id), &type))
+             {
+@@ -195,7 +210,7 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
+     for (PhoneSheet &p : out)
+     {
+         p.job = crew->job(key(p.role, p.id));
+-        const QList<quint32> mine = p.role == Spotter ? k->hazardsOf(p.id) : QList<quint32>();
++        const QList<quint32> mine = p.role == Spotter ? hazardsOf(p.id) : QList<quint32>();
+         for (const Played &c : cues)
+         {
+             Cue line = c.cue;
+diff --git a/engine/src/phonesheet.h b/engine/src/phonesheet.h
+index 8ea90c02..979cde6c 100644
+--- a/engine/src/phonesheet.h
++++ b/engine/src/phonesheet.h
+@@ -50,8 +50,10 @@ public:
+     struct Hazard
+     {
+         QString name;
+-        /** Fires while held (HOLD); else it stays on once armed (ARM) */
++        /** Fires while held (HOLD); else armed (ARM) */
+         bool burst = false;
++        /** Not a burst, and armed AND held or it is off (Must Hold) */
++        bool mustHold = false;
+         /** Its type's clearance, mm; 0: not said */
+         double clearanceMm = 0.0;
+         /** Its type's words for the crew */
+@@ -87,6 +89,7 @@ public:
+ 
+     bool hasBurst() const;
+     bool hasRunning() const;
++    bool hasMustHold() const;
+ 
+     /** Every crew station, then every named spotter, in the show's order */
+     static QList<PhoneSheet> build(const Doc *doc);
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index f1e03be7..d2ada77c 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -8066,6 +8066,18 @@ void HazardArming_Test::aPhoneUsersSheetListsTheirCues()
+     // Nothing to watch: a sheet all the same, with no cue on it.
+     QCOMPARE(sheets.at(3).id, idle);
+     QVERIFY(sheets.at(3).cues.isEmpty() && sheets.at(3).hazards.isEmpty());
++    // Arm Once or Must Hold, as set; a burst is neither.
++    QVERIFY(two.hasBurst() && two.hasRunning() && !two.hasMustHold());
++    QVERIFY(k->setMustHold(hazer, true));
++    const PhoneSheet held = PhoneSheet::build(m_doc).at(2);
++    QVERIFY(held.hasBurst() && !held.hasRunning() && held.hasMustHold());
++    // Printed in Rehearsal, the lists are still the show's.
++    QVERIFY(k->setRehearsalSpottersOf(hazer, { idle }));
++    m_doc->setRehearsalMode(true);
++    QVERIFY(k->hazardsOf(idle).contains(hazer));
++    QVERIFY(PhoneSheet::build(m_doc).at(3).hazards.isEmpty());
++    QCOMPARE(PhoneSheet::build(m_doc).at(2).hazards.size(), 2);
++    m_doc->setMode(Doc::Design);
+ 
+     // The job is saved with the show, one for nobody in it is not, and an emptied one goes.
+     QByteArray xml;
+diff --git a/ui/src/phonesheetdialog.cpp b/ui/src/phonesheetdialog.cpp
+index b5902b7d..eb09880b 100644
+--- a/ui/src/phonesheetdialog.cpp
++++ b/ui/src/phonesheetdialog.cpp
+@@ -145,12 +145,27 @@ QTextDocument *PhoneSheetPrint::document(const PhoneSheetPage &page)
+             }
+             h += QStringLiteral("<ul>%1</ul>").arg(list(rows));
+             QStringList how;
++            // Told apart by name when they are not all worked the same way.
++            const bool mixed = int(s.hasRunning()) + int(s.hasMustHold()) + int(s.hasBurst()) > 1;
++            auto which = [&s, mixed](const std::function<bool(const PhoneSheet::Hazard &)> &is) {
++                QStringList names;
++                for (const PhoneSheet::Hazard &z : s.hazards)
++                    if (is(z))
++                        names << z.name;
++                return mixed ? QStringLiteral("<b>%1</b>: ").arg(esc(names.join(QStringLiteral(", ")))) : QString();
++            };
+             if (s.hasRunning())
+-                how << tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b>. Armed after the GO, it "
+-                          "misses that cue.");
++                how << which([](const PhoneSheet::Hazard &z) { return !z.burst && !z.mustHold; })
++                           + tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b> once: there is nothing to "
++                                "hold. Armed after the GO, it misses that cue.");
++            if (s.hasMustHold())
++                how << which([](const PhoneSheet::Hazard &z) { return z.mustHold; })
++                           + tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b>, then press <b>HOLD</b> "
++                                "before the GO and keep it pressed. Let go, and it goes off.");
+             if (s.hasBurst())
+-                how << tr("<b>At STANDBY</b>, look. If it is clear, press <b>HOLD</b> and keep it pressed. Let go, "
+-                          "and it stops.");
++                how << which([](const PhoneSheet::Hazard &z) { return z.burst; })
++                           + tr("<b>At STANDBY</b>, look. If it is clear, press <b>HOLD</b> and keep it pressed. Let "
++                                "go, and it stops.");
+             how << tr("<b>Anything wrong? Tap KILL.</b> Every hazard goes off at once.");
+             h += QStringLiteral("<ul>%1</ul>").arg(list(how));
+         }
+diff --git a/ui/test/desksetup/desksetup_test.cpp b/ui/test/desksetup/desksetup_test.cpp
+index cf8f2d8b..80776cd8 100644
+--- a/ui/test/desksetup/desksetup_test.cpp
++++ b/ui/test/desksetup/desksetup_test.cpp
+@@ -2120,6 +2120,23 @@ void DeskSetup_Test::eachPhoneUserGetsASheet()
+             QVERIFY2(dark > 500, "an empty page");
+         }
+     }
++    // How each kind is worked: told apart by name only when they differ.
++    {
++        PhoneSheetPage p = pages.last();
++        auto words = [&p]() { return std::unique_ptr<QTextDocument>(PhoneSheetPrint::document(p))->toPlainText(); };
++        PhoneSheet::Hazard laser, haze;
++        laser.name = QStringLiteral("Laser");
++        haze.name = QStringLiteral("Haze");
++        p.sheet.hazards = { laser };
++        QVERIFY2(words().contains(QStringLiteral("nothing to hold")) && !words().contains(QStringLiteral("HOLD")),
++                 qPrintable(words()));
++        QVERIFY(!words().contains(QStringLiteral("Laser: Before the cue")));
++        haze.mustHold = true;
++        p.sheet.hazards = { laser, haze };
++        QVERIFY(words().contains(QStringLiteral("Laser: Before the cue")));
++        QVERIFY2(words().contains(QStringLiteral("Haze: Before the cue"))
++                     && words().contains(QStringLiteral("tap ARM, then press HOLD")), qPrintable(words()));
++    }
+     // The job is the show's, one step; Undo takes it back (then the PIN).
+     const QString key = PhoneSheet::key(PhoneSheet::Crew, fly);
+     QCOMPARE(crew->job(key), QStringLiteral("Pull the main drape"));
+-- 
+2.43.0
+
