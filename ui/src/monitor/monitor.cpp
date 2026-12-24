@@ -170,6 +170,7 @@
 #include "studiogroupeditor.h"
 #include "stageplatform.h"
 #include "stagetarget.h"
+#include "statecolours.h"
 #include "qlcpalette.h"
 #include "fixturegroup.h"
 #include "fixtureselection.h"
@@ -2976,9 +2977,15 @@ void Monitor::initGraphicsToolbar()
     m_recordMovesBtn->setText(tr("Record Moves in Cue"));
     m_recordMovesBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_recordMovesBtn->setCheckable(true);
-    m_recordMovesBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { padding: 4px 8px; }"
-        "QToolButton:checked { background: #e58a1f; color: #1a1a1a; font-weight: bold; }"));
+    auto dressRecordMoves = [this]() {
+        m_recordMovesBtn->setStyleSheet(QStringLiteral("QToolButton { padding: 4px 8px; } QToolButton:checked { %1 }")
+                                            .arg(StateColours::chipStyle(StateColours::Warn)));
+    };
+    dressRecordMoves();
+    connect(StateColours::instance(), &StateColours::changed, m_recordMovesBtn, [this, dressRecordMoves]() {
+        dressRecordMoves();
+        refreshBlockingBar();
+    });
     connect(m_recordMovesBtn, &QToolButton::toggled, this, [this](bool on) {
         if (on)
             BlockingView::of(m_doc)->setPick(BlockingView::followCue());
@@ -16293,8 +16300,7 @@ void Monitor::refreshBlockingBar()
     const bool recording = bv->movesCue() != ShowTree::invalidId();
     m_blockingBanner->setText(bv->bannerText());
     m_blockingBar->setStyleSheet(recording
-        ? QStringLiteral("QWidget#blockingBar { background: #e58a1f; }"
-                         "QLabel { color: #1a1a1a; font-weight: bold; }")
+        ? QStringLiteral("QWidget#blockingBar, QLabel { %1 }").arg(StateColours::chipStyle(StateColours::Warn))
         : QStringLiteral("QWidget#blockingBar { background: #2c5d8f; }"
                          "QLabel { color: white; font-weight: bold; }"));
     m_blockingBar->setVisible(!bv->bannerText().isEmpty());
