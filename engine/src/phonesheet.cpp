@@ -127,7 +127,12 @@ bool PhoneSheet::hasBurst() const
 
 bool PhoneSheet::hasRunning() const
 {
-    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return !h.burst; });
+    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return !h.burst && !h.mustHold; });
+}
+
+bool PhoneSheet::hasMustHold() const
+{
+    return std::any_of(hazards.cbegin(), hazards.cend(), [](const Hazard &h) { return h.mustHold; });
 }
 
 QString PhoneSheet::key(Role role, quint32 id)
@@ -156,6 +161,15 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
         return fx != nullptr ? fx->name() : QObject::tr("a hazard");
     };
 
+    // The show's lists, whatever mode it is printed in: Rehearsal may have others (hazardsOf()).
+    auto hazardsOf = [k, &hazards](quint32 spotter) {
+        QList<quint32> mine;
+        for (quint32 id : hazards)
+            if (k->spottersOf(id).contains(spotter))
+                mine << id;
+        return mine;
+    };
+
     for (const CrewCalls::Station &s : crew->stations())
     {
         PhoneSheet p;
@@ -170,11 +184,12 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
         p.role = Spotter;
         p.id = s.id;
         p.name = s.name;
-        for (quint32 id : k->hazardsOf(s.id))
+        for (quint32 id : hazardsOf(s.id))
         {
             Hazard h;
             h.name = nameOf(id);
             h.burst = k->isBurstHazard(id);
+            h.mustHold = k->mustHold(id);
             OutputRuleKeeper::HazardType type;
             if (k->hazardTypeOf(doc->fixture(id), &type))
             {
@@ -195,7 +210,7 @@ QList<PhoneSheet> PhoneSheet::build(const Doc *doc)
     for (PhoneSheet &p : out)
     {
         p.job = crew->job(key(p.role, p.id));
-        const QList<quint32> mine = p.role == Spotter ? k->hazardsOf(p.id) : QList<quint32>();
+        const QList<quint32> mine = p.role == Spotter ? hazardsOf(p.id) : QList<quint32>();
         for (const Played &c : cues)
         {
             Cue line = c.cue;
