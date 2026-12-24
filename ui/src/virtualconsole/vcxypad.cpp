@@ -1084,18 +1084,19 @@ void VCXYPad::slotInputValueChanged(quint32 universe, quint32 channel,
 
     quint32 pagedCh = (page() << 16) | channel;
 
+    // A preset's EFX that something else stopped (Stop All, a cue) has let go
+    // of the pad: its faders place the heads again, as the mouse does.
+    const bool onEfx = m_efx != NULL && m_efx->stopped() == false;
+
     if (checkInputSource(universe, pagedCh, value, sender(), panInputSourceId))
     {
-        if (m_efx == NULL)
+        if (onEfx == false)
         {
             m_lastPos.moveLeft(value);
             updatePosition();
         }
         else
         {
-            if (m_efx->isRunning() == false)
-                return;
-
             m_hRangeSlider->setMinimumValue(value);
             slotRangeValueChanged();
             return;
@@ -1103,7 +1104,7 @@ void VCXYPad::slotInputValueChanged(quint32 universe, quint32 channel,
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), panFineInputSourceId))
     {
-        if (m_efx == NULL)
+        if (onEfx == false)
         {
             m_lastPos.setWidth(value);
             updatePosition();
@@ -1111,23 +1112,20 @@ void VCXYPad::slotInputValueChanged(quint32 universe, quint32 channel,
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), tiltInputSourceId))
     {
-        if (m_efx == NULL)
+        if (onEfx == false)
         {
             m_lastPos.moveTop(value);
             updatePosition();
         }
         else
         {
-            if (m_efx->isRunning() == false)
-                return;
-
             m_vRangeSlider->setMinimumValue(value);
             slotRangeValueChanged();
         }
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), tiltFineInputSourceId))
     {
-        if (m_efx == NULL)
+        if (onEfx == false)
         {
             m_lastPos.setHeight(value);
             updatePosition();
@@ -1135,7 +1133,7 @@ void VCXYPad::slotInputValueChanged(quint32 universe, quint32 channel,
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), widthInputSourceId))
     {
-        if (m_efx != NULL && m_efx->isRunning())
+        if (onEfx)
         {
             m_hRangeSlider->setMaximumValue(value);
             slotRangeValueChanged();
@@ -1143,7 +1141,7 @@ void VCXYPad::slotInputValueChanged(quint32 universe, quint32 channel,
     }
     else if (checkInputSource(universe, pagedCh, value, sender(), heightInputSourceId))
     {
-        if (m_efx != NULL && m_efx->isRunning())
+        if (onEfx)
         {
             m_vRangeSlider->setMaximumValue(value);
             slotRangeValueChanged();
