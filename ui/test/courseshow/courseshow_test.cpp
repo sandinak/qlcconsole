@@ -69,6 +69,8 @@
 #define private public
 #define protected public
 #include "app.h"
+#include "chaser.h"
+#include "chaserstep.h"
 #include "monitor.h"
 #include "fixturemanager.h"
 #include "mainbar.h"
@@ -1812,11 +1814,47 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
     // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    // Recorded, not polled: on a busy machine (CI's coverage leg) this
+    // thread can be away for the whole 2 s and never see the Scream.
+    QStringList steps;
+    QObject recorder;       // its connections end with it
+    for (Function *f : doc->functions())
+        if (Chaser *chaser = qobject_cast<Chaser *>(f))
+            connect(chaser, &Chaser::currentStepChanged, &recorder, [&steps, chaser, doc](int step) {
+                const Function *cue = step >= 0 && step < chaser->stepsCount()
+                                      ? doc->function(chaser->steps().at(step).fid) : nullptr;
+                steps << (cue == nullptr ? QString::number(step) : cue->name());
+            });
+    // The Wash's brightest red, taken in the engine's own thread.
+    static QAtomicInt washRed;
+    washRed.storeRelaxed(0);
+    QMetaObject::Connection sent;
+    for (Fixture *fx : doc->fixtures())
+        if (fx->name() == "SR Truss Wash 1")
+        {
+            const int at = int(fx->address());
+            QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
+            Universe *uni = us.at(int(fx->universe()));
+            doc->inputOutputMap()->releaseUniverses(false);
+            sent = connect(uni, &Universe::universeWritten, uni, [at](quint32, const QByteArray &data) {
+                if (at < data.size())
+                    washRed.storeRelaxed(qMax(washRed.loadRelaxed(), int(uchar(data.at(at)))));
+            }, Qt::DirectConnection);
+        }
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
-    qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
+    disconnect(sent);
+    const auto stepOf = [&steps](const QString &number) {
+        for (int i = 0; i < steps.count(); ++i)
+            if (steps.at(i).startsWith(number + '-'))
+                return i;
+        return -1;
+    };
+    // The steps are told across threads: the Solo's may come after its text.
+    QVERIFY2(waitUntil([&stepOf]() { return stepOf("1.0.4") >= 0; }), qPrintable(steps.join(" | ")));
+    qInfo().noquote() << "[L4] steps:" << steps.join(" | ") << "| wash red at its brightest" << washRed.loadRelaxed();
+    QVERIFY2(stepOf("1.0.3") >= 0 && stepOf("1.0.3") < stepOf("1.0.4"), qPrintable(steps.join(" | ")));
+    QVERIFY2(washRed.loadRelaxed() > 200, qPrintable(QString::number(washRed.loadRelaxed())));
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "SR Truss Wash 1", 3), QByteArray("\x00\x00\x00", 3), 6000);
