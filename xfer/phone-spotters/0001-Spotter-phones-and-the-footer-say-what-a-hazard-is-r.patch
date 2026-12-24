@@ -1,0 +1,1374 @@
+From 43796c798defbac83ad6a67aed53f1fdd450b3f8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:31:59 +0000
+Subject: [PATCH 1/2] Spotter phones and the footer say what a hazard is really
+ doing
+
+From the owner's first test with a phone (2026-12-23): HOLD was cut off, it
+did nothing for a laser yet read as HELD, and a laser that was on never said
+so.
+
+- On is ACTIVE, by name, in the footer, the Run tab and on the phone.
+- Armed after its GO, a hazard says it missed that cue; waiting for somebody,
+  it names them.
+- The phone page is as tall as the screen between the browser's bars: ARM,
+  KILL and HOLD always whole, on its side too. HOLD only with a Burst.
+- One tap arms after a spotter change; a tap sent before it arms nothing.
+- ARMED and READY are yellow: green only means SAFE.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ CHANGELOG.md                                  |   3 +
+ docs/course/level-3/lesson-07/student.md      |   2 +-
+ docs/design/HAZARD_WORKFLOW.md                |  10 +-
+ docs/dev/TEST_MAP.md                          |   3 +-
+ docs/features/control-surfaces.md             |  44 ++++----
+ docs/features/fixture-manager.md              |  27 +++--
+ engine/src/controlmap.h                       |   2 +-
+ engine/src/controlmapjobs.cpp                 |   2 +-
+ engine/src/outputrulekeeper.cpp               |  65 +++++++++--
+ engine/src/outputrulekeeper.h                 |   3 +
+ engine/src/spotterstatus.cpp                  |  12 +-
+ engine/src/spotterstatus.h                    |   8 +-
+ .../test/hazardarming/hazardarming_test.cpp   |  18 ++-
+ .../test/spotterstatus/spotterstatus_test.cpp |   9 +-
+ ui/src/app.cpp                                |  23 ++--
+ ui/src/cuerunner.cpp                          |   8 +-
+ ui/src/surfacemap.cpp                         |   2 +-
+ webaccess/src/webaccess.cpp                   |   9 +-
+ webaccess/src/webaccessspotter.cpp            | 106 ++++++++++++++++--
+ webaccess/src/webaccessspotter.h              |  17 ++-
+ webaccess/src/webaccessspotterpage.cpp        |  61 ++++++----
+ webaccess/test/pagescript/pagescript_test.cpp |  12 +-
+ webaccess/test/webaccess_test.cpp             |  91 +++++++++++++--
+ webaccess/test/webaccess_test.h               |   3 +-
+ 24 files changed, 420 insertions(+), 120 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3668f2860..2ac8b3d31 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -74,6 +74,9 @@ from being used again.
+ ### Added
+ - **0.7: the order in Plot Layers decides what the plot draws on top** (his ask 2026-12-23: "the ordering of plot layers .. and then the ordering in the layer .. all should count"): seen from above, the top of the list is on top, for the layers and for the groups and things in each, and a click takes what is on top. Drag a row to the line between two others (in a locked layer too), or use the arrows for a layer; one undo step. What hangs on something draws over it, and what nobody ordered goes by kind, lights over trusses over decks. A selected light comes to the front while it is selected. Front, Side and the Rig Overview draw as before. A show from before opens looking the same, with **Draw the Plot in This Order** above the list; that or any drag starts it, with the layers in the order they were left. 0.6 opens the show and drops the order when it saves (`<DrawOrder>`). Dropping a light on the line beside a truss's row no longer hangs it on the truss, and a dragged layer goes where it is dropped instead of trading places. Help: lighting-studio.md "What draws on top". `PlotOrder_Test`.
+ - **0.7: a line between two rows in Plot Layers always means between them** (his "goes into the group even when the line is between the group and tw1" and "I can't move TW1 down", 2026-12-23): beside a closed fixture group too, inside a fountain and in a locked layer. Only a drop on the group's own row adds to it. A folder you drag stays closed, and an open group stays open.
++- **0.7: a spotter's phone and the footer say what a hazard is really doing** (his first test with a phone, 2026-12-23): a hazard that is on says **ACTIVE** in red in the footer, the Run tab and on the phone. Armed after its GO, it says it missed this cue; waiting for another spotter, it names them. A laser's or haze's spotter has no HOLD on their page (it did nothing for them), **ARM** takes one tap even after the show's spotters changed, and ARM, KILL and HOLD fit any phone's screen. ARMED and READY are yellow everywhere; green only means SAFE. `HazardArming_Test::aRunningHazardArmedByAPhoneSpotter`, `WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing`, `WebAccess_Test::armAfterASpotterChangeIsOneTap`, `PageScript_Test::theSpotterPageArmsAndKills`.
++- **0.7: hazard types leave Show Settings; hazards come from the fixture definition** (his ask 2026-12-23: "It should be fixture definition predicated in all cases"): the **Hazard types** list under Show Settings ▸ Hazards is gone. An older show's types still count as they did, and Show Review's new **FIX-29** has a **Fix** for each that puts its kind, Burst limit, laser safety officer, clearance and notes on its fixtures, at every venue too, so nothing gets less protected. FIX-23's **Confirm** is gone with it: settle a guess in the definition's **Hazard** tab. A Burst limit, **Needs a laser safety officer**, how far to **Keep clear** and notes are set in **Fixture Properties ▸ Hazard limits ▸ Edit Limits…**, for several fixtures at once; making one looser asks the show's PIN. `DeskSetup_Test::aHazardsLimitsAreEditedInFixtureProperties`, `HazardArming_Test::aUnitsLimitsAreSetByHand`. `HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures`, `ShowReviewPanel_Test::fix29MovesAnOldHazardType`.
++- **0.7: hazards are marked in the fixture definition, by channel and value** (his ask 2026-12-23: "designation of hazardous fixtures in the FD based on CHANNEL+ RANGE"; docs/design/HAZARD_MARKS.md): the Fixture Editor's new **Hazard** tab says what the fixture is, its laser class, and for each channel the values at which it can cause output: drag the red range, right-click for another, type exact numbers, answer whether it is off at 0, **Confirm All**. A channel nobody has confirmed counts as dangerous at every value. The definition decides: **Behaves as** in Fixture Properties can only make a unit more hazardous, and **a laser whose definition gives no class is a hazard**, dark until armed (all the bundled ones, until their class is set; class 1 to 2M in the definition stays a light). A show's own copy of a definition and this computer's: the stricter counts. A stop, a kill and a disarmed hazard send each channel the value its definition says is off, 0 as before when it doesn't say. Show Review: **FIX-21** is now a unit set to less than its definition allows, **FIX-27** channels nobody has marked, **FIX-28** a hazard with no known off value. 0.6 opens a marked definition and keeps a show's hazards as hazards. Help: fixture-manager.md "Marking what is dangerous". `HazardMarks_Test`, `HazardArming_Test::offIsWhatItsDefinitionSays`, `ShowEmbedding_Test::theStricterCopyOfAHazardCounts`, `FixtureEditorCheck_Test::theHazardTabAsksAndConfirms`, `::theHazardBarIsDragged`.
+ - **0.7: cues and layers that fire a hazard say so on their row** (his ask 2026-12-23: "how is that indicated on the cue?"): a red **H** and the spotters it needs (*H Spotter 1 + Spotter 2*), or *H no spotter* when it can never fire; the tooltip names the hazard and the reason. `ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters`.
+ - **0.7: every other remote's status on the Run tab** (his ask 2026-12-23: "and any other remote control status as well during the run"): a **Remotes** row under the hazards with a chip for each control surface, game controller and crew station, the phone Run page (with Companion) and the focus remote: **HERE**, **STANDING BY**, **NOT HERE** or **DROPPED** (red for a surface or controller, amber for a phone). Hidden while the show has none; it never holds GO. `InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped`, `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: each spotter's status on the Run tab** (his ask 2026-12-23: "run tab SHOULD show spotter status"): one row in the Hazards box with a chip a spotter (**SAFE**, **ARMED**, **ACTIVE**, **NO PHONE**, and **DROPPED** in red when a phone that was there goes), and a hazard one of two has armed reads *DISARMED — Spotter 1 armed, waiting for Spotter 2*. What the next cue can't fire, and whom it waits for, is said before the GO. A hazard that is out reads **ACTIVE** (was *OUT NOW*). `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+diff --git a/docs/course/level-3/lesson-07/student.md b/docs/course/level-3/lesson-07/student.md
+index 332c57778..32017c638 100644
+--- a/docs/course/level-3/lesson-07/student.md
++++ b/docs/course/level-3/lesson-07/student.md
+@@ -79,7 +79,7 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
+    press **Apply**, and each spotter's row shows a QR that pairs their
+    phone to their name. A paired phone's **KILL** works at once; its HOLD
+    and ARM wait for the show PIN (a kill can only make the stage safer). A pad board can show each spotter's state (NO
+-   PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT, ARMED) in a colour
++   PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT, ARMED) in a colour
+    and a blink: **Control ▸ Control Surfaces… ▸ Put the Spotters on This
+    Board** (on an iCON P1-M the screen's green page writes each name over
+    its state word). Those pads are lamps only; pressing one never holds, arms or
+diff --git a/docs/design/HAZARD_WORKFLOW.md b/docs/design/HAZARD_WORKFLOW.md
+index e6952b163..9b89cd9c3 100644
+--- a/docs/design/HAZARD_WORKFLOW.md
++++ b/docs/design/HAZARD_WORKFLOW.md
+@@ -165,13 +165,13 @@ tab, footer, phone and lamps all read it):
+ | State | Means | P1-M panel: LED · line 2 | Pads (RGB): colour · pattern |
+ |---|---|---|---|
+ | **No phone** | no phone paired / key spotter with no key here | off · `NO PHONE` | dark (red **fast flash** if a cue on standby needs them) |
+-| **Safe** (disarmed) | present, not holding, nothing called | off · `SAFE` | blue · steady |
++| **Safe** (disarmed) | present, not holding, nothing called | off · `SAFE` | green · steady |
+ | **Standby** | the call is out, not held | flash · `STANDBY` | amber · slow pulse |
+-| **Ready** (armed) | held after the call | on · `READY` | green · steady |
++| **Ready** (armed) | held after the call | on · `READY` | yellow · steady |
+ | **Refused** | held before the call | flash · `LET GO` | red/white · alternate |
+-| **Firing** | their hazard is out now | on · `FIRING` | red · steady |
++| **Active** | their hazard is out now | on · `ACTIVE` | red · steady |
+ | **Cut** | let go mid-cue or at the limit | off · `CUT` | white · dim |
+-| **Armed** (an LSO, Q-HW6) | their Running hazard armed | on · `ARMED` | green · steady |
++| **Armed** (an LSO, Q-HW6) | their Running hazard armed | on · `ARMED` | yellow · steady |
+ 
+ **The binding**: a board job **Spotter status ▸ N** (spotter N in the list
+ order), lamp-only: a press does nothing but name the spotter and state in the
+@@ -284,7 +284,7 @@ His answers on the board; where they differ from §0-§7, these win.
+   never fires — never falls back to this desk's Hazard hold. A hazard
+   with no list of its own (every show before H1, and a hazard just made
+   one) is the Board operator's alone. Removing a spotter takes them off
+-  every list; a list left empty says *No spotter: never fires* and
++  every list; a list left empty says *NO SPOTTER: never fires, in any mode* and
+   FIX-22 errors.
+ - *Running from a phone*: a phone spotter on a Running hazard's list arms
+   it with an **ARM** toggle on their page (a lease like the hold's: the
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 823486592..ff8a3fe28 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -2740,7 +2740,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M1993 | Pixel to time left of 0 | A place left of the timeline's 0 is 0, past quint32 the largest (GCC x86-64 wrapped -19940 ms) | **ShowManager_Test::aPlaceLeftOfZeroIsTimeZero** | none | covered | high | |
+ | M1994 | Hazard workflow H2: the phone path (board Q410 A) | One tick turns on web access + the network and insists on a PIN (asked there and then, refused without; the engine refuses a phones plan with no PIN, saved and loaded, FIX-22 errors for no PIN or web off); a spotter's QR secret is tied to their id (rename keeps it, reissue and removal kill it, never the Board operator's, a pre-H2 show gets one); /spotter pairs by id and token only (wrong, another's or a name pairs nothing), a paired phone cannot pick another name, with phones on no phone picks by name and the names are not sent, pairing is no PIN, no PIN set holds/arms/kills nothing; each spotter's row shows the QR with its address as text only once applied, the address is the show-network one, Print All writes one sheet, the PIN cannot be removed while phones are on | **HazardArming_Test::aSpottersQrTokenIsTiedToTheId**, **::phonesNeedAPinAndAreSaved**, **::showReviewKnowsThePhoneHeldHazards** (engine/test/hazardarming); **WebAccess_Test::aQrPairsAPhoneToItsSpotterAlone**, **::phonesOnMeansQrOnlyAndNeedsAPin** (webaccess/test); **DeskSetup_Test::thePhonePathIsOneTick** (ui/test/desksetup) | none | covered | high | Fail on 17840dd04 (no tokens, no pairing, no phones flag) |
+ | M1998 | Search this tree | A field above the Show Tree: typing narrows to rows matching cue number/name, production, cue list, layer name and what layers hold (case-insensitive, all words); ancestors stay and open; matches bold + underlined; Up/Down move the mark; Return selects as a click (no GO, no undo step, doc not modified); Esc restores the open rows and keeps the selection; No match says so; a rebuild keeps the search; works in Operate; Cmd+F from the tree goes to it, from the Library to its filter; 500 cues filter under 100 ms | **ShowTreeSearch_Test::matchesNumberNameAndWhatLayersHold**, **::ancestorsStayAndMatchesAreMarked**, **::returnSelectsWithoutGo**, **::escPutsTheTreeBack**, **::noMatchSays**, **::aRebuildKeepsTheSearch**, **::worksInOperateAndChangesNothing**, **::findGoesToTheSearchFromTheTree**, **::aBigShowFiltersFast** (ui/test/showtreesearch) | none | covered | med | Fails before: no field |
+-| M2003 | Hazard workflow H4: spotter status on boards (board Q413 A, Q414 A) | The eight states (NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT, ARMED) are read from the keeper's published state, read only (asking changes nothing); a phone's presence lapses (1.5 s without a beat) and is NO PHONE, flashing red when a call needs them; every state maps to a distinct lamp cycle on the APC, Launchpad and plain dialects (word, colour, pattern); on an APC mini mk2 each pad is sent its state's colour and pattern MIDI channel, in Design and Operate, a refused pad alternates its two colours, an armed one blinks; a press names the spotter in the footer and holds, arms and fires nothing; the Spotter status job is saved and loaded with the show; Put the Spotters on This Board lays N pads in reading order, places only the missing ones, works in Operate, and refuses with no spotters, no room (nothing half placed) or a board with no colour pads | **HazardArming_Test::spotterStatusFollowsTheKeeper**, **::spotterStatusRefusedAndArmed**, **::spotterStatusIsOnlyRead**, **::theStatusPadsShowTheirState**, **::aRefusedPadAlternatesAndAnArmedOneBlinks**, **::putTheSpottersOnTheBoard** (engine/test/hazardarming); **ControlMap_Test::aSpotterStatusJobIsSavedWithTheShow**, **::aSpotterStatusPressDoesNothing** (engine/test/controlmap); **SpotterStatus_Test** (engine/test/spotterstatus); **SurfaceMap_Test::putTheSpottersFromTheMap** (ui/test/surfacemap); **WebAccess_Test::aPhonePresenceLapses** (webaccess/test) | none | covered | high | The APC40 mkII's pattern MIDI channels, and the pads on a real board, are bench steps (control-surfaces.md, Spotter status on a board) |
++| M2003 | Hazard workflow H4: spotter status on boards (board Q413 A, Q414 A) | The eight states (NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT, ARMED) are read from the keeper's published state, read only (asking changes nothing); a phone's presence lapses (1.5 s without a beat) and is NO PHONE, flashing red when a call needs them; every state maps to a distinct lamp cycle on the APC, Launchpad and plain dialects (word, colour, pattern); on an APC mini mk2 each pad is sent its state's colour and pattern MIDI channel, in Design and Operate, a refused pad alternates its two colours, an armed one blinks; a press names the spotter in the footer and holds, arms and fires nothing; the Spotter status job is saved and loaded with the show; Put the Spotters on This Board lays N pads in reading order, places only the missing ones, works in Operate, and refuses with no spotters, no room (nothing half placed) or a board with no colour pads | **HazardArming_Test::spotterStatusFollowsTheKeeper**, **::spotterStatusRefusedAndArmed**, **::spotterStatusIsOnlyRead**, **::theStatusPadsShowTheirState**, **::aRefusedPadAlternatesAndAnArmedOneBlinks**, **::putTheSpottersOnTheBoard** (engine/test/hazardarming); **ControlMap_Test::aSpotterStatusJobIsSavedWithTheShow**, **::aSpotterStatusPressDoesNothing** (engine/test/controlmap); **SpotterStatus_Test** (engine/test/spotterstatus); **SurfaceMap_Test::putTheSpottersFromTheMap** (ui/test/surfacemap); **WebAccess_Test::aPhonePresenceLapses** (webaccess/test) | none | covered | high | The APC40 mkII's pattern MIDI channels, and the pads on a real board, are bench steps (control-surfaces.md, Spotter status on a board) |
+ | M2004 | Game controllers in File ▸ Control Surfaces… (board Q417 A) | Each connected game controller is a Boards row after the boards ("Game Controller, Connected"), two of one model named apart by their ports; its page has the three job switches (all on by default, each its own job, saved with this computer), Known as, Test This Controller; picking the row starts no test (the pad is not taken); Test This Controller shows the test of that pad and the pad is tested, Stop Test or another tab ends it; unplugged, a pad with saved jobs is still listed (Not Connected, no test button) and its jobs can be set | **ConnectionsTree_Test::testControllerJobsAreSetFromIt** (ui/test/connectionstree) | none | covered | medium | none |
+ | M2005 | The controller test as a page of Control Surfaces | Quick focus's Controller Test… opens the window on the pad with its test on (it is in the window, visible); closing the window ends the test and the plugins stop reporting; the picture, the walk, the sticks as before | **FocusMode_Test::theControllerTestListsEachInput**, **FocusMode_Test::controllerTestPictureShowsWhatIsPressed**, **FollowSpotCue_Test::aWornStickMovesNothing** (sticks) | none | covered | low | none |
+ | M2006 | Shows count-in lands on the next beat, music pre-rolls | With the playhead between beats the count-in moves it to the next beat (on a beat it stays; 3/4 and a song's own grid), Play rolls from there; the song under the playhead is primed to play from the count's length before that beat, padded with silence near the file's start | **ShowManager_Test::theCountInLandsOnTheNextBeat**, **::theCountInPrimesTheSongSoItStartsAtOnce** (ui/test/showmanager) | full | covered | med | Fails on 4feda899f (bar line; primed silent, no pre-roll). The sound itself is a bench ear check. |
+@@ -3216,6 +3216,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A tapped hit that runs once | A Momentary key let go of before or after the next tick: the hit plays its whole length, then ends; a loop ends at the release; one reaching a hazard or machinery always stops at the release, Fire Hit's too | **SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd** (ui/test/surfacemap) | none | covered | high | a hazard must never outlast its key |
+ | Mnew | Fire Hit on a board set up by an older build | Given once on DROP; a key cleared by hand stays clear; never on a key the show uses | **DeskJobs_Test::anXTouchSeededBeforeGetsFireHitOnce** (engine/test/deskjobs) | none | covered | medium | |
+ | Mnew | The cue page's HITS buttons | One per hit, by number and name; held, the hit plays as a preview and the button is lit; let go, it ends; a cue without hits has no row | **ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay** (ui/test/showtreeview) | none | covered | medium | |
++| Mnew | A laser's spotter on a phone: ARM, waiting, too late, ACTIVE | WAITING names who hasn't armed; armed after the GO says it missed this cue; on says ACTIVE on the phone, the footer and Run; no HOLD without a Burst; one tap arms after a spotter change, a tap from before it doesn't; ARM, KILL and HOLD whole on a 540x720 phone, on its side and with the browser's bars | **WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing**, **armAfterASpotterChangeIsOneTap** (webaccess/test), **PageScript_Test::theSpotterPageArmsAndKills** (webaccess/test/pagescript), **HazardArming_Test::aRunningHazardArmedByAPhoneSpotter** (engine/test/hazardarming) | two real phones, one a folding one | partial | high | |
+ | Mnew | Return in Show Settings | In a spotter's or crew station's name it adds it and the window stays open, a refused name too; the same in the Lesson box; on OK itself Return presses it | **DeskSetup_Test::returnInABoxKeepsShowSettingsOpen** (ui/test/desksetup) | none | covered | low | |
+ | Mnew | One of two spotters armed | Footer DISARMED · waiting for the other, no yellow ring; both armed: ARMED | **HazardArming_Test::armedOnlyOnceEverySpotterHasArmed** (engine/test/hazardarming), **HazardViz_Test::oneArmOfTwoIsNotYellow** (ui/test/hazardviz) | two real phones | partial | high | |
+ | Mnew | A hazard on Show Tree rows | The cue's and the layer's row show H and its spotters, "no spotter" once nobody is on its list; a wash's rows show nothing | **ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters** (ui/test/showtreeview) | none | covered | medium | |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index a0df81a07..15a39d49b 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -851,7 +851,7 @@ Status are **this show's**.
+ | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
+ | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
+ | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
+-| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
++| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED. |
+ | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
+ | **Record into Cue** | What the board's encoders turned on the layer open in the Show Tree is kept in that cue, as its own values (one undo step). Design only: in Operate it does nothing and the footer says why ([Record into a cue from a board](#record-into-a-cue-from-a-board)). | Ready while turns wait to be kept. |
+ | **Update Cue (Shift+)** | The same turns kept where the cue's values come from: on a layer only carried into the cue, the cue it tracks from, so the change carries on from there. **Hold Shift and press the key.** Design only. | Ready while turns wait to be kept. |
+@@ -1018,13 +1018,13 @@ colour alone. The words are the phone page's and the Run tab's:
+ | State | Means | Colour | Blink |
+ |---|---|---|---|
+ | **NO PHONE** | no phone is paired and answering for them | dark | none -- **red, fast flash** when a call is out and they are not there to answer it |
+-| **SAFE** | their phone is there; not holding, nothing called | blue | steady |
++| **SAFE** | their phone is there; not holding, nothing called | green | steady |
+ | **STANDBY** | the call is out and they are not holding yet | amber | slow pulse |
+-| **READY** | holding after the call: their part of the GO is in | green | steady |
++| **READY** | holding after the call: their part of the GO is in | yellow | steady |
+ | **REFUSED** | they were holding before the call: let go, then press again | red and white | alternating |
+-| **FIRING** | their hazard is out now | red | steady |
++| **ACTIVE** | their hazard is out now | red | steady |
+ | **CUT** | they let go mid-cue, or the limit cut it | white | dim |
+-| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | green | slow blink |
++| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | yellow | slow blink |
+ 
+ **Which boards.** The job is offered only on a **colour pad** of a board the
+ console has a colour table for, and the pad's menu says so elsewhere; it is
+@@ -1035,7 +1035,7 @@ and the Launchpad MK2, Mini MK3 and Pro (the board pulses; every other
+ blink is stepped by the console, four times a second). Two colours by turns
+ (REFUSED) are always stepped by the console. **Fallback:** where a pad has no
+ colour table (a job in a show file on a single-colour key), the console
+-steps **on and off** only, never colour or a dim level: **FIRING is the only
++steps **on and off** only, never colour or a dim level: **ACTIVE is the only
+ steady light**; NO PHONE is dark; every other state blinks, and some share
+ a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
+ Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
+@@ -1046,7 +1046,7 @@ brings up: each panel says the spotter's **name** on its first line and the
+ **state word** on its second (*SL pyro* / *READY*), and the panel's light is
+ **off** (NO PHONE, SAFE, CUT: nothing needed), **flashing** (STANDBY,
+ REFUSED, and NO PHONE when a call needs them: a hand is needed) or **on**
+-(READY, FIRING, ARMED: holding or out). The words carry the state, so no
++(READY, ACTIVE, ARMED: holding or out). The words carry the state, so no
+ colour is needed. See [The Spotters page](#the-spotters-page-the-p1-ms-green-layer).
+ 
+ ### A stop is never one control
+@@ -3238,8 +3238,8 @@ and **LSO**'s phone with their QRs.
+    **Undo** under the map: both go. Press **Put the Spotters on This
+    Board** again.
+ 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
+-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
++   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
++   (SAFE); the **LSO**'s pad goes green too once their phone is open.
+ 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
+    SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+    HOLD button is unchanged.
+@@ -3249,16 +3249,16 @@ and **LSO**'s phone with their QRs.
+ 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
+    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
+    the page. *Expect:* the amber pulse again.
+-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
+-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
++6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
++   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
+    hold. Lift your finger. *Expect:* **dim white** (CUT).
+ 7. Press **Back** until the call is out again, press and hold **HOLD** on the
+    phone **before** pressing **GO** to the call. *Expect:* **red and white
+-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
++   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
+    Lift your finger.
+ 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
+-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+-   blue steady.
++   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
++   green steady.
+ 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
+    showing their states.
+ 10. If a pad does not pulse or blink where it should: **Controller Setup… ▸ Board Log…**, **Copy** the log and attach it to a bug report; the colours are still the state.
+@@ -3279,8 +3279,8 @@ and **LSO**'s phone with their QRs.
+    **Undo** under the map: both go. Press **Put the Spotters on This
+    Board** again.
+ 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
+-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
++   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
++   (SAFE); the **LSO**'s pad goes green too once their phone is open.
+ 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
+    SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+    HOLD button is unchanged.
+@@ -3290,16 +3290,16 @@ and **LSO**'s phone with their QRs.
+ 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
+    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
+    the page. *Expect:* the amber pulse again.
+-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
+-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
++6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
++   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
+    hold. Lift your finger. *Expect:* **dim white** (CUT).
+ 7. Press **Back** until the call is out again, press and hold **HOLD** on the
+    phone **before** pressing **GO** to the call. *Expect:* **red and white
+-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
++   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
+    Lift your finger.
+ 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
+-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+-   blue steady.
++   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
++   green steady.
+ 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
+    showing their states.
+ 10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
+@@ -3338,7 +3338,7 @@ their QRs.
+    *Expect:* **SL pyro**'s panel says **STANDBY** and its light **flashes**.
+ 7. Press and hold **HOLD** on **SL pyro**'s phone. *Expect:* **READY**, the
+    light **on**, and the bottom-left panel **1 of 2**. Press **GO** on the
+-   console. *Expect:* **FIRING**, light on, while you hold. Lift your finger.
++   console. *Expect:* **ACTIVE**, light on, while you hold. Lift your finger.
+    *Expect:* **CUT**, light off.
+ 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
+    **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
+diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
+index c2d4bf98b..f575826cb 100644
+--- a/docs/features/fixture-manager.md
++++ b/docs/features/fixture-manager.md
+@@ -1265,7 +1265,7 @@ picked in **Behaves as**:
+   pyro): the spotter's **deadman**, with a **standby call**:
+   - **The call.** When the cue the next GO runs fires a Burst hazard, the
+     Run tab's **Hazards** box shows the call to make, large, after a
+-    badge with its state word (**STANDBY** amber, **READY** green,
++    badge with its state word (**STANDBY** amber, **READY** yellow,
+     **REFUSED** red, **CUT** grey): **Call: CO2
+     jet spotter, standby — press and hold Hazard hold** (several named together); the
+     footer chip says it short, **Call CO2 jet: STANDBY** (its tooltip has
+@@ -1477,7 +1477,7 @@ Hazard hold, arm and kill.)
+   needs; tick the Board operator, SL pyro and SR pyro and all three must
+   press after the call, and any one letting go cuts it. The line under
+   the chips says it in words (**Fires while all hold: Board operator and
+-  SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
++  SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
+   — and it never does. The two sections are the same lists seen from
+   either side.
+ - **Cues that fire hazards, and whom they need**: each cue that sets a
+@@ -1523,7 +1523,7 @@ when you try to open it, before the open show is cleared.
+ 
+ **Their status on a board.** Each spotter can have a pad on an APC mini mk2,
+ an APC40 mkII or a Launchpad that shows their state (NO PHONE, SAFE, STANDBY,
+-READY, REFUSED, FIRING, CUT, ARMED) in a word, a colour and a blink, for the
++READY, REFUSED, ACTIVE, CUT, ARMED) in a word, a colour and a blink, for the
+ operator and the crew to read at a glance; on an iCON P1-M its touchscreen's
+ green page says each spotter's name over their state word. **Control ▸ Control
+ Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
+@@ -1685,7 +1685,7 @@ on their phone (web access on and reachable from the network:
+ the Run page; the show's PIN when it has one), pick their name, and see:
+ 
+ - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
+-  (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
++  (yellow), **ACTIVE** (red, coming out now), **REFUSED**, **CUT**, with the words
+   to act on (**Standby CO2 jet — press and hold**). READY is their own
+   part: when other spotters on its list still have to press, it says so
+   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
+@@ -1694,9 +1694,16 @@ the Run page; the show's PIN when it has one), pick their name, and see:
+   its list;
+ - the **HOLD** button: touched is held, lifted is let go. A finger sliding
+   off it, the phone locked, another app, the page closed, the phone off
+-  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
++  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, yellow on
+   READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
+-  when a touch would do nothing.
++  when a touch would do nothing. It is there only for a spotter with a
++  Burst (flame, CO2, confetti) on their list: a laser or haze needs no
++  hold, only **ARM** and then the **GO**, so its spotter's page has none;
++- for a laser's or haze's spotter, the same large word says what it is
++  doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
++  spotter is not: it names them), **ARMED** (the GO of its next cue turns
++  it on; or *too late for this cue*, when the GO came before the arm:
++  that GO has to be pressed again) and **ACTIVE** (on now);
+ - **ARM**, when a Running hazard (haze, a laser) is on their list: a tap
+   arms it (**ARMED — TAP TO DISARM**), a tap disarms. A Running hazard is
+   on from its next cue only once every spotter on its list has armed it
+@@ -1735,8 +1742,12 @@ show a PIN in Show Settings. Changing the PIN locks every phone again
+ and lets its hold and arm go. A changed spotter list, Kill, the emergency
+ stop and every disarm want each phone lifted before its next press
+ counts: after a spotter is added or removed, or the show opened again, a
+-spotter's first press is refused (**Let go: lift your finger, then press
+-again**) and the second holds. A rename on the console keeps each phone
++spotter's first **HOLD** is refused (**Let go: lift your finger, then press
++again**) and the second holds; **ARM** takes one tap. A tap sent before the
++phone heard of the change arms nothing (**The show changed as you tapped:
++tap ARM again**). ARM, KILL and HOLD are always whole on the screen, with the
++browser's bars showing and with the phone on its side; only the list of
++hazards scrolls. A rename on the console keeps each phone
+ on its spotter. A show loaded with more than 15 spotters (hand-edited,
+ or from a later version): the spotters past the 15th have no hold, so
+ their hazards never fire — Show Review says so (FIX-22) — never this
+diff --git a/engine/src/controlmap.h b/engine/src/controlmap.h
+index 31bbc61e8..746b9d01f 100644
+--- a/engine/src/controlmap.h
++++ b/engine/src/controlmap.h
+@@ -978,7 +978,7 @@ public:
+     QList<quint32> freeStatusPads(quint32 universe) const;
+     /** Why a Spotter status job cannot go on @a universe's @a channel (empty:
+      *  it can): not a colour pad with a known dialect (a single-colour lamp
+-     *  could not tell FIRING from READY), or the board's Shift key. */
++     *  could not tell ACTIVE from READY), or the board's Shift key. */
+     QString statusJobRefusal(quint32 universe, quint32 channel) const;
+     /** How @a universe's @a channel takes a status lamp. */
+     SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;
+diff --git a/engine/src/controlmapjobs.cpp b/engine/src/controlmapjobs.cpp
+index 81f0ae4ce..c14566613 100644
+--- a/engine/src/controlmapjobs.cpp
++++ b/engine/src/controlmapjobs.cpp
+@@ -1254,7 +1254,7 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
+             .arg(targetName(dj->target));
+     if (statusDialect(universe, channel) == SpotterStatus::Plain)
+         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
+-                  "light has no colours, so FIRING could not be told from READY.");
++                  "light has no colours, so ACTIVE could not be told from READY.");
+     return QString();
+ }
+ 
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index 75b43d9ff..76c1cabd0 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -5423,7 +5423,8 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
+     add(full);
+     // Without what the last cue skipped.
+     QString state = full.section(QStringLiteral(" · "), 0, 0);
+-    if (hazardHeld() && anyHazardArmed())
++    const bool isOut = !hazardsOutNow().isEmpty();
++    if (!isOut && hazardState() == HazardsHeld && anyHazardArmed())
+         state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
+     QString noSkips = state;
+     for (const QString &p : { hazardCallText(true), hazardCutText(true) })
+@@ -5431,15 +5432,20 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
+             noSkips += QStringLiteral(" · ") + p;
+     add(noSkips);
+     // The one state that matters most, with its word.
++    if (isOut)
++        add(state);
+     QStringList names;
+     const CallLook look = hazardCallLook(&names);
+-    if (look != LookNone)
++    if (look != LookNone && !isOut)
+     {
+         add(tr("Hazards: %1 %2").arg(names.join(QStringLiteral(", ")), callLookWord(look)));
+         add(tr("Hazards: %1").arg(callLookWord(look)));
+     }
+     else
+         add(state);
++    // Too narrow for the names: never without the word.
++    if (isOut)
++        add(tr("Hazards: %1").arg(tr("ACTIVE")));
+     return out;
+ }
+ 
+@@ -6260,7 +6266,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
+ 
+ QString OutputRuleKeeper::hazardSkippedText() const
+ {
+-    QStringList notHeld, notArmed, notRun;
++    QStringList notHeld, notRun, late;
++    QMap<QString, QStringList> notArmed;        // by the named spotters who have not
+     QMap<QString, QStringList> notCalled;       // by the hold that was not pressed
+     for (quint32 id : m_hazardsSkipped)
+     {
+@@ -6269,8 +6276,23 @@ QString OutputRuleKeeper::hazardSkippedText() const
+         const int why = m_hazardSkippedBurst.value(id);
+         if (why == 3)
+             notCalled[holdNameFor(id)] << name;
++        else if (why == 2 || why == 0)
++            (why == 2 ? notRun : notHeld) << name;
++        /* A Running one: armed since, it still stays off in the cue it missed.
++           "ARMED · skipped, not armed" said both at once (the owner's first
++           test with a phone, 2026-12-23). */
++        else if (armedFor(id))
++            late << name;
+         else
+-            (why == 2 ? notRun : why == 0 ? notHeld : notArmed) << name;
++        {
++            QList<quint32> missing;
++            const QList<quint32> list = spottersOf(id);
++            for (quint32 s : list)
++                if (!isSpotterArmed(s))
++                    missing << s;
++            const bool desk = list == QList<quint32>({ kBoardOperator });
++            notArmed[desk ? QString() : spotterNames(missing)] << name;
++        }
+     }
+     QStringList parts;
+     if (!notRun.isEmpty())
+@@ -6280,8 +6302,11 @@ QString OutputRuleKeeper::hazardSkippedText() const
+     for (auto it = notCalled.constBegin(); it != notCalled.constEnd(); ++it)
+         parts << tr("%1 skipped — %2 not pressed after its standby call")
+                      .arg(it.value().join(QStringLiteral(", ")), it.key());
+-    if (!notArmed.isEmpty())
+-        parts << tr("%1 skipped — not armed").arg(notArmed.join(QStringLiteral(", ")));
++    if (!late.isEmpty())
++        parts << tr("%1 missed this cue (armed late)").arg(late.join(QStringLiteral(", ")));
++    for (auto it = notArmed.constBegin(); it != notArmed.constEnd(); ++it)
++        parts << (it.key().isEmpty() ? tr("%1 skipped — not armed").arg(it.value().join(QStringLiteral(", ")))
++                                     : tr("%1 skipped — %2 not armed").arg(it.value().join(QStringLiteral(", ")), it.key()));
+     return parts.join(QStringLiteral(" · "));
+ }
+ 
+@@ -6292,11 +6317,31 @@ OutputRuleKeeper::HazardState OutputRuleKeeper::hazardState() const
+         if (m_hazardOrder.isEmpty())
+             return NoHazards;
+     }
+-    if (hazardHeld())
+-        return HazardsHeld;
++    /* Held: a hold down that some Burst waits on. HOLD does nothing for a
++       laser or haze, so its spotter holding never reads HELD. */
++    quint32 burstHolds = 0;
++    {
++        QMutexLocker locker(&m_hazardMutex);
++        for (quint32 id : m_hazardOrder)
++            if (m_hazards.value(id).burst)
++                burstHolds |= holdsOf(id);
++    }
++    for (int i = 0; i < kHolds; ++i)
++        if ((burstHolds & (1u << i)) && m_holds[i].held.load(std::memory_order_acquire))
++            return HazardsHeld;
+     return anyHazardArmed() ? HazardsArmed : HazardsDisarmed;
+ }
+ 
++QStringList OutputRuleKeeper::hazardsOutNow() const
++{
++    QStringList names;
++    for (quint32 id : hazards())
++        if (hazardLive(id))
++            if (const Fixture *fx = m_doc->fixture(id))
++                names << fx->name();
++    return names;
++}
++
+ QString OutputRuleKeeper::hazardChipText(bool compact) const
+ {
+     QString state;
+@@ -6314,6 +6359,10 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
+             state = tr("DISARMED");
+             break;
+     }
++    // Coming out now: said before anything else, and by name.
++    const QStringList out = hazardsOutNow();
++    if (!out.isEmpty())
++        state = tr("%1 ACTIVE").arg(out.join(QStringLiteral(", ")));
+     // A Kill taken, not yet finished: every hazard shut, said (F2).
+     if (killPending())
+         state = tr("KILL PENDING");
+diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
+index 537ee7709..8c5165051 100644
+--- a/engine/src/outputrulekeeper.h
++++ b/engine/src/outputrulekeeper.h
+@@ -1033,6 +1033,9 @@ public:
+      *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
+      *  press again", "CO2 jet CUT"); the full words are its tooltip. */
+     QString hazardChipText(bool compact = false) const;
++    /** The names of the hazards coming out now (hazardLive()), in the rig's
++     *  order: what "ACTIVE" says. Main thread. */
++    QStringList hazardsOutNow() const;
+     /** The footer chip's lines, longest first, each shorter than the one
+      *  before; the last is never more than "Hazards: CO2 jet REFUSED"
+      *  (the state word always kept), so the chip shortens before the
+diff --git a/engine/src/spotterstatus.cpp b/engine/src/spotterstatus.cpp
+index 18a171b9b..1f3539326 100644
+--- a/engine/src/spotterstatus.cpp
++++ b/engine/src/spotterstatus.cpp
+@@ -28,7 +28,7 @@ namespace
+ {
+ /* The Akai and Novation 128-colour palettes share these entries (the layout
+    files' lampColours table). */
+-const uchar kOff = 0, kDimWhite = 2, kWhite = 3, kRed = 5, kAmber = 9, kGreen = 21, kBlue = 45;
++const uchar kOff = 0, kDimWhite = 2, kWhite = 3, kRed = 5, kAmber = 9, kYellow = 13, kGreen = 21;
+ 
+ /* The MIDI channel offsets of a board's lamp behaviours (the profile's
+    "MidiChannel" is this plus the line's): Akai's 100% brightness, pulse
+@@ -112,6 +112,8 @@ SpotterStatus::State SpotterStatus::of(const OutputRuleKeeper *k, quint32 id, bo
+     {
+         if (!k->isBurstHazard(hz))
+         {
++            // On is on, whatever its kind: armed is only the leave for it.
++            firing = firing || k->hazardLive(hz);
+             armed = armed || k->isSpotterArmed(id);
+             continue;
+         }
+@@ -163,7 +165,7 @@ QString SpotterStatus::word(State state)
+         case Standby: return QObject::tr("STANDBY");
+         case Ready: return QObject::tr("READY");
+         case Refused: return QObject::tr("REFUSED");
+-        case Firing: return QObject::tr("FIRING");
++        case Firing: return QObject::tr("ACTIVE");
+         case Cut: return QObject::tr("CUT");
+         case Armed: return QObject::tr("ARMED");
+         case StateCount: break;
+@@ -215,13 +217,13 @@ SpotterStatus::Look SpotterStatus::look(State state, bool urgent)
+                 set(kOff, QObject::tr("off"), QColor(0x00, 0x00, 0x00), Dark, QObject::tr("dark"));
+             break;
+         case Safe:
+-            set(kBlue, QObject::tr("blue"), QColor(0x00, 0x00, 0xff), Steady, QObject::tr("steady"));
++            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Steady, QObject::tr("steady"));
+             break;
+         case Standby:
+             set(kAmber, QObject::tr("amber"), QColor(0xff, 0x54, 0x00), Pulse, QObject::tr("slow pulse"));
+             break;
+         case Ready:
+-            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Steady, QObject::tr("steady"));
++            set(kYellow, QObject::tr("yellow"), QColor(0xff, 0xff, 0x00), Steady, QObject::tr("steady"));
+             break;
+         case Refused:
+             set(kRed, QObject::tr("red and white"), QColor(0xff, 0x00, 0x00), Alternate, QObject::tr("alternating"));
+@@ -235,7 +237,7 @@ SpotterStatus::Look SpotterStatus::look(State state, bool urgent)
+             set(kDimWhite, QObject::tr("white"), QColor(0x7f, 0x7f, 0x7f), Dim, QObject::tr("dim"));
+             break;
+         case Armed:
+-            set(kGreen, QObject::tr("green"), QColor(0x00, 0xff, 0x00), Blink, QObject::tr("slow blink"));
++            set(kYellow, QObject::tr("yellow"), QColor(0xff, 0xff, 0x00), Blink, QObject::tr("slow blink"));
+             break;
+         case StateCount:
+             break;
+diff --git a/engine/src/spotterstatus.h b/engine/src/spotterstatus.h
+index a7634bb6b..1ca623934 100644
+--- a/engine/src/spotterstatus.h
++++ b/engine/src/spotterstatus.h
+@@ -39,7 +39,7 @@ class OutputRuleKeeper;
+  *
+  * Eight states, each with a word, a colour and a blink pattern (colour is
+  * never the only signal): NO PHONE, SAFE, STANDBY, READY, REFUSED,
+- * FIRING, CUT and ARMED (an LSO's Running hazard armed). of() works the
++ * ACTIVE, CUT and ARMED (an LSO's Running hazard armed). of() works the
+  * state out from the OutputRuleKeeper's published spotter state, read
+  * only, on the main thread: never from the output thread's hot path, and
+  * it holds, arms and kills nothing.
+@@ -102,7 +102,7 @@ public:
+      *  state. @p needed (when given) says that a Burst hazard on their list
+      *  is called and they are not there to answer it. Main thread. */
+     static State of(const OutputRuleKeeper *keeper, quint32 id, bool *needed = nullptr);
+-    /** "NO PHONE", "SAFE", "STANDBY", "READY", "REFUSED", "FIRING", "CUT",
++    /** "NO PHONE", "SAFE", "STANDBY", "READY", "REFUSED", "ACTIVE", "CUT",
+      *  "ARMED" */
+     static QString word(State state);
+     /** What the state means, for the help and the map's legend */
+@@ -136,7 +136,7 @@ public:
+          *  three levels only, the board's own (a Mackie LED: velocity 0
+          *  off, 1 flash, 127 on). Off: not holding, nothing needed; flash:
+          *  needs a hand (STANDBY, REFUSED, NO PHONE when called); on:
+-         *  holding or out (READY, FIRING, ARMED). */
++         *  holding or out (READY, ACTIVE, ARMED). */
+         LabelledPanel
+     };
+     /** The dialect of the board whose input profile is @p profileName, for a
+@@ -167,7 +167,7 @@ public:
+      *  their cycles are equal. */
+     static QList<PadLamp> cycle(const Look &look, Dialect dialect);
+     /** The pattern a Plain lamp gets for @p state. A plain lamp has no
+-     *  colour and its dim level may show as on or as off, so only FIRING is
++     *  colour and its dim level may show as on or as off, so only ACTIVE is
+      *  ever steady lit; every other state is dark or a blink (some share
+      *  one: said in the help). The job is not offered on such a pad; this
+      *  is for a show file that has it there. */
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index a817c80ef..f9474fb15 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -2924,7 +2924,7 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
+     go();                                   // the blast: the hazer to full
+     waitForCheck();
+     QCOMPARE(at("Hazer"), 0);
+-    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — not armed")),
++    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — LSO not armed")),
+              qPrintable(k->hazardSkippedText()));
+     // The LSO arms from their phone: nothing until the next cue that sets it.
+     QVERIFY(k->setSpotterArmed(lso, true));
+@@ -2932,12 +2932,24 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
+     QVERIFY(k->armedFor(hazer));
+     tick(3);
+     QCOMPARE(at("Hazer"), 0);
++    // Armed, and it missed this cue: the console says both, never "not armed".
++    QVERIFY2(k->hazardChipText().contains(QStringLiteral("Hazards: ARMED")), qPrintable(k->hazardChipText()));
++    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer missed this cue (armed late)")),
++             qPrintable(k->hazardSkippedText()));
++    QVERIFY(k->hazardsOutNow().isEmpty());
++    k->renewSpotterArm(lso);
+     go();                                   // "After": the hazer tracks on
+     k->renewSpotterArm(lso);
+     waitForCheck();
+     k->renewSpotterArm(lso);
+     tick(1);
+     QCOMPARE(at("Hazer"), 255);
++    // On: ACTIVE, by name, however narrow the footer.
++    QCOMPARE(k->hazardsOutNow(), QStringList({ QStringLiteral("Hazer") }));
++    for (const QString &t : k->hazardChipVariants())
++        QVERIFY2(t.contains(QStringLiteral("ACTIVE")), qPrintable(t));
++    QCOMPARE(SpotterStatus::of(k, lso), SpotterStatus::Firing);
++    k->renewSpotterArm(lso);
+     // Heartbeats keep it.
+     for (int i = 0; i < 4; ++i)
+     {
+@@ -3208,7 +3220,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
+     QCOMPARE(k->hazardHoldCallFor(jet, slId), K::CallStandby);
+     QVERIFY(!k->hazardsArmed());
+     QVERIFY(!k->hazardLive(jet));
+-    // Held after the call: READY; the blast: FIRING; let go mid-cue: CUT.
++    // Held after the call: READY; the blast: ACTIVE; let go mid-cue: CUT.
+     QVERIFY(k->setSpotterHold(sl, true));
+     expectPad(pad, S::Ready);
+     // A press on the pad while READY changes nothing: still held, still ready.
+@@ -3227,7 +3239,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
+     tick(1);
+     QCOMPARE(at("CO2 jet"), 255);
+     expectPad(pad, S::Firing);
+-    // A press while FIRING never cuts it.
++    // A press while ACTIVE never cuts it.
+     k->renewSpotterLease(sl);
+     QVERIFY(mini.noteOn(1, int(pad) - 128, 127));
+     QVERIFY(mini.noteOff(1, int(pad) - 128));
+diff --git a/engine/test/spotterstatus/spotterstatus_test.cpp b/engine/test/spotterstatus/spotterstatus_test.cpp
+index 930481354..fe442cb5a 100644
+--- a/engine/test/spotterstatus/spotterstatus_test.cpp
++++ b/engine/test/spotterstatus/spotterstatus_test.cpp
+@@ -36,7 +36,7 @@ void SpotterStatus_Test::everyStateHasAWordAColourAndABlink()
+ {
+     // The phone page's and the Run tab's words (Q414 A).
+     const QStringList words = { QStringLiteral("NO PHONE"), QStringLiteral("SAFE"), QStringLiteral("STANDBY"),
+-                                QStringLiteral("READY"), QStringLiteral("REFUSED"), QStringLiteral("FIRING"),
++                                QStringLiteral("READY"), QStringLiteral("REFUSED"), QStringLiteral("ACTIVE"),
+                                 QStringLiteral("CUT"), QStringLiteral("ARMED") };
+     const QList<S::State> all = S::allStates();
+     QCOMPARE(all.size(), int(S::StateCount));
+@@ -92,7 +92,7 @@ void SpotterStatus_Test::aPlainLampSharesFewLooksAndSaysWhich()
+ {
+     /* A lamp with only a level: its dim level may show as on (a Mackie LED
+        lights fully at any velocity) or as off (a velocity-coloured pad shows
+-       nothing at a low one). Either way FIRING must be the one steady light,
++       nothing at a low one). Either way ACTIVE must be the one steady light,
+        and no other state may look like it (safety review B2). */
+     for (const bool dimIsOn : { true, false })
+     {
+@@ -200,8 +200,9 @@ void SpotterStatus_Test::theP1mPanelLightIsOffFlashOrOn()
+ void SpotterStatus_Test::theColoursAreTheBoardsPalette()
+ {
+     // The velocity is the palette entry; the MIDI plugin halves what it is sent.
+-    QCOMPARE(S::padLamp(S::look(S::Safe), S::ApcRgb).value, uchar(45 * 2));         // blue
+-    QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).value, uchar(21 * 2));        // green
++    QCOMPARE(S::padLamp(S::look(S::Safe), S::ApcRgb).value, uchar(21 * 2));         // green: only ever SAFE
++    QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).value, uchar(13 * 2));        // yellow
++    QCOMPARE(S::padLamp(S::look(S::Armed), S::ApcRgb).value, uchar(13 * 2));        // yellow
+     QCOMPARE(S::padLamp(S::look(S::Firing), S::ApcRgb).value, uchar(5 * 2));        // red
+     QCOMPARE(S::padLamp(S::look(S::Standby), S::ApcRgb).value, uchar(9 * 2));       // amber
+     QCOMPARE(S::padLamp(S::look(S::Cut), S::ApcRgb).value, uchar(2 * 2));           // dim white
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index d1062b793..20b8e2a7b 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -14047,28 +14047,33 @@ void App::updateHazardFooter()
+     if (variantsChanged)
+         setChipText(m_statusHazardLabel, text);
+     /* A standby call has its own look, and its word (never colour alone):
+-       STANDBY amber, READY green, REFUSED red, CUT grey italic. Else red
+-       while anything may fire, amber while one was skipped, grey at rest. */
++       STANDBY and READY yellow, REFUSED red, CUT grey italic. Coming out
++       now is the only red band; armed is yellow, it has not fired yet;
++       grey at rest. */
+     const OutputRuleKeeper::HazardState st = k->hazardState();
+     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
+-    QString colour = st == OutputRuleKeeper::HazardsDisarmed
+-                         ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
+-                         : QStringLiteral("#d32f2f");
++    const bool active = !k->hazardsOutNow().isEmpty();
++    QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
++                         ? QStringLiteral("#909090")
++                         : StateColours::text(StateColours::Warn).name();
+     if (k->hazardsLockedOut())
+         colour = StateColours::text(StateColours::Live).name();     // safe, whatever is held
+     QString extra;
+     switch (look)
+     {
+-        case OutputRuleKeeper::LookStandby: colour = QStringLiteral("#d08000"); break;
+-        case OutputRuleKeeper::LookReady: colour = QStringLiteral("#43a047"); break;
+-        case OutputRuleKeeper::LookRefused: colour = QStringLiteral("#e53935"); break;
++        case OutputRuleKeeper::LookStandby:
++        case OutputRuleKeeper::LookReady: colour = StateColours::text(StateColours::Warn).name(); break;
++        case OutputRuleKeeper::LookRefused: colour = StateColours::text(StateColours::Risk).name(); break;
+         case OutputRuleKeeper::LookCut:
+             colour = QStringLiteral("#8a8a8a");
+             extra = QStringLiteral(" font-style: italic;");
+             break;
+         case OutputRuleKeeper::LookNone: break;
+     }
+-    FooterChips::setStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
++    FooterChips::setStyle(m_statusHazardLabel,
++                          active ? QStringLiteral("QLabel { %1 }").arg(StateColours::chipStyle(StateColours::Risk))
++                                 : QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
++    m_statusHazardLabel->setProperty("hazardActive", active);
+     m_statusHazardLabel->setProperty("hazardState", int(st));
+     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
+     QStringList tip;
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index 857f6fda7..73f858b39 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -1202,7 +1202,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
+                 break;
+             case SpotterStatus::Armed:
+             case SpotterStatus::Ready: fill = armed; break;
+-            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
++            case SpotterStatus::Firing: fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
+             case SpotterStatus::Refused: fill = risk; on = onRisk; break;
+             case SpotterStatus::Standby:
+             case SpotterStatus::Cut: fill = warn; on = onWarn; break;
+@@ -1287,7 +1287,11 @@ void CueRunner::refreshHazards()
+                                        : tr("DISARMED — fires only while held");
+         else
+         {
+-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
++            // Armed after its cue went: it missed that one, and says so.
++            state = !k->armedFor(id) ? tr("DISARMED")
++                    : k->hazardsSkipped().contains(id)
++                        ? tr("ARMED — too late for this cue, on the next time a cue fires it")
++                        : tr("ARMED — on with the GO of its cue");
+             // One of two has armed: who, and whom it waits for.
+             const QList<quint32> who = k->spottersOf(id);
+             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
+diff --git a/ui/src/surfacemap.cpp b/ui/src/surfacemap.cpp
+index 685820c80..2f7d0c684 100644
+--- a/ui/src/surfacemap.cpp
++++ b/ui/src/surfacemap.cpp
+@@ -2383,7 +2383,7 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
+         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
+         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
+         put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
+-                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED "
++                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED "
+                            "(ARMED: its Running hazard runs on its cues), each its own colour and blink; on the iCON P1-M its "
+                            "screen's green page writes each spotter's name over the word. Lamps only: pressing one holds, arms and fires nothing. "
+                            "Works in Operate. Saved with the show."));
+diff --git a/webaccess/src/webaccess.cpp b/webaccess/src/webaccess.cpp
+index 652336568..2e134dd64 100644
+--- a/webaccess/src/webaccess.cpp
++++ b/webaccess/src/webaccess.cpp
+@@ -1130,6 +1130,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
+         conn->webSocketWrite(QStringLiteral("SPOT|pairack|%1")
+                                  .arg(paired == WebAccessSpotter::Done          ? QStringLiteral("ok")
+                                       : paired == WebAccessSpotter::NeedsRelease ? QStringLiteral("release")
++                                      : paired == WebAccessSpotter::NotYet       ? QStringLiteral("wait")
+                                                                                  : QStringLiteral("bad")));
+         return;
+     }
+@@ -1154,7 +1155,12 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
+     if (what == QLatin1String("hold"))
+         result = m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1"));
+     else if (what == QLatin1String("arm"))
+-        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"));
++    {
++        // QLC+SPOT|arm|1|<seen>: the last state this page drew (arm()).
++        bool seenOk = false;
++        const qint64 seen = cmdList.value(3).toLongLong(&seenOk);
++        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"), seenOk ? seen : -1);
++    }
+     else if (what == QLatin1String("kill"))
+         result = m_spotter->kill(conn);
+     else
+@@ -1169,6 +1175,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
+         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
+         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
+         case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
++        case WebAccessSpotter::NotYet:        answer = QStringLiteral("wait"); break;
+     }
+     // The hold's answer as it always was; ARM's and KILL's their own.
+     conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)
+diff --git a/webaccess/src/webaccessspotter.cpp b/webaccess/src/webaccessspotter.cpp
+index 42b853084..cb8658f2f 100644
+--- a/webaccess/src/webaccessspotter.cpp
++++ b/webaccess/src/webaccessspotter.cpp
+@@ -84,7 +84,7 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
+             k->forgetPhoneOwners();
+         for (auto it = m_spotterOf.begin(); it != m_spotterOf.end(); ++it)
+         {
+-            m_mustLift.insert(it.key());
++            mustLift(it.key());
+             // Its spotter by name in the show opened next (ids are each show's).
+             const QString name = m_names.value(it.value());
+             if (!name.isEmpty() && !m_pairOf.contains(it.key()))
+@@ -360,6 +360,11 @@ WebAccessSpotter::Result WebAccessSpotter::pair(const void *client, const QStrin
+     heard(client);
+     syncSpotters();
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    /* No show in yet (it is being opened, the app just started): the card
++       may well be its spotter's. Refused, the page would forget it, and the
++       student would have to scan again. */
++    if (k != nullptr && k->spotterShowId().isEmpty())
++        return NotYet;
+     if (k == nullptr || id == kBoardOperator || id == kNoSpotter || !m_spotters.contains(id)
+         || !k->spotterShowMatches(showId) || !k->spotterTokenMatches(id, token))
+     {
+@@ -425,7 +430,7 @@ void WebAccessSpotter::syncSpotters()
+         {
+             letGo(it.key(), cur);
+             m_spotterOf.insert(it.key(), kNoSpotter);
+-            m_mustLift.insert(it.key());
++            mustLift(it.key());
+             m_last.remove(it.key());
+         }
+         /* A token that no longer matches is gone for good; a spotter that is
+@@ -449,7 +454,7 @@ void WebAccessSpotter::syncSpotters()
+             {
+                 letGo(it.key(), it.value());
+                 it.value() = kNoSpotter;
+-                m_mustLift.insert(it.key());
++                mustLift(it.key());
+                 m_last.remove(it.key());
+             }
+     }
+@@ -485,7 +490,7 @@ void WebAccessSpotter::syncSpotters()
+             k->forgetPhoneOwners();
+         if (had)
+             for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
+-                m_mustLift.insert(it.key());
++                mustLift(it.key());
+         return;
+     }
+     /* A hold the console let go of and wants pressed again (its phone's
+@@ -545,7 +550,14 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
+     return Done;
+ }
+ 
+-WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
++void WebAccessSpotter::mustLift(const void *client)
++{
++    m_mustLift.insert(client);
++    ++m_changes;
++    m_last.remove(client);      // it hears the new count at the next poll
++}
++
++WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on, qint64 seen)
+ {
+     syncSpotters();
+     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+@@ -566,8 +578,10 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
+     }
+     if (locked(client))
+         return NeedPin;
+-    // An arm is a permission like a hold: a page that must lift first arms nothing.
+-    if (m_mustLift.contains(client))
++    /* An arm is a permission like a hold: one sent before the page heard of
++       the change arms nothing. A tap on the page as it is now does, at once:
++       a laser spotter has no HOLD to lift. */
++    if (m_mustLift.contains(client) && seen != m_changes)
+         return NeedsRelease;
+     if (armer != nullptr && armer != client)
+         return HeldElsewhere;
+@@ -661,6 +675,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+     o[QStringLiteral("beat")] = OutputRuleKeeper::kSpotterBeatMs;
+     o[QStringLiteral("lease")] = OutputRuleKeeper::kSpotterLeaseMs;
+     o[QStringLiteral("pin")] = locked(client);
++    o[QStringLiteral("seen")] = double(m_changes);
+     // Board Q443 A: KILL works now (a paired phone before its PIN too).
+     o[QStringLiteral("kill")] = mayKill(client);
+     const bool phones = k != nullptr && k->spotterPhones();
+@@ -705,7 +720,12 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+     QHash<QString, QStringList> by;
+     QStringList waitingFor;
+     bool resumable = false;
+-    bool arms = false;
++    bool arms = false, holds = false;
++    // Their Running hazards, by what each is doing now.
++    QStringList on, armedNow, missed, waiting;
++    QList<quint32> waitingOn;
++    QString nextCue;
++    const bool iArmed = k->isSpotterArmed(id);
+     QJsonArray hazards;
+     for (quint32 hz : k->hazardsOf(id))
+     {
+@@ -724,7 +744,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+         if (k->hazardLive(hz))
+             state = burst ? QStringLiteral("GO") : QStringLiteral("ON");
+         else if (!burst)
+-            state = k->isSpotterArmed(id) ? QStringLiteral("ARMED") : QString();
++            state = !iArmed ? QString() : k->armedFor(hz) ? QStringLiteral("ARMED") : QStringLiteral("WAITING");
+         else
+             switch (k->hazardHoldCallFor(hz, id))
+             {
+@@ -747,7 +767,28 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+         if (burst && !state.isEmpty())
+             by[state] << hzName;
+         arms = arms || !burst;
++        holds = holds || burst;
+         const QJsonArray cues = cuesOf(hz);
++        if (!burst)
++        {
++            if (state == QLatin1String("ON"))
++                on << hzName;
++            else if (state == QLatin1String("ARMED"))
++            {
++                (k->hazardsSkipped().contains(hz) ? missed : armedNow) << hzName;
++                if (nextCue.isEmpty() && !cues.isEmpty())
++                    nextCue = QStringLiteral("%1 %2").arg(cues.first().toObject().value(QStringLiteral("num")).toString(),
++                                                          cues.first().toObject().value(QStringLiteral("name")).toString())
++                                  .simplified();
++            }
++            else if (state == QLatin1String("WAITING"))
++            {
++                waiting << hzName;
++                for (quint32 s : k->spottersOf(hz))
++                    if (!k->isSpotterArmed(s) && !waitingOn.contains(s))
++                        waitingOn << s;
++            }
++        }
+         hazards.append(QJsonObject{ { QStringLiteral("id"), double(hz) }, { QStringLiteral("name"), hzName },
+                                     { QStringLiteral("kind"), burst ? QStringLiteral("Burst") : QStringLiteral("Running") },
+                                     { QStringLiteral("state"), state }, { QStringLiteral("with"), with },
+@@ -755,6 +796,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+     }
+     o[QStringLiteral("hazards")] = hazards;
+     o[QStringLiteral("arms")] = arms;
++    // HOLD is for a Burst alone: a laser or haze spotter is not offered it.
++    o[QStringLiteral("holds")] = holds;
+     QString call, say;
+     for (const QString &w : order)
+     {
+@@ -782,7 +825,50 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
+             say = tr("Standby %1 — press and hold").arg(who);
+         break;
+     }
+-    if (call.isEmpty())
++    // Locked out at the desk: nothing arms, holds or fires, so no word of theirs may say it will.
++    if (k->hazardsLockedOut())
++    {
++        call = QStringLiteral("LOCKED");
++        say = tr("Hazards are locked out at the console: nothing arms or fires until they are unlocked there.");
++    }
++    /* No Burst calls for them: what their Running hazards (a laser, haze) are
++       doing, and what to do next. Armed and on are not the same thing. */
++    if (call.isEmpty() && arms && (!holds || !on.isEmpty()))
++    {
++        if (!on.isEmpty())
++        {
++            call = QStringLiteral("ON");
++            say = tr("On now: %1. KILL turns every hazard off.").arg(on.join(QStringLiteral(", ")));
++        }
++        else if (!waiting.isEmpty())
++        {
++            call = QStringLiteral("WAITING");
++            say = waitingOn.isEmpty()
++                      ? tr("You are armed, but %1 can't fire: ask the console.").arg(waiting.join(QStringLiteral(", ")))
++                      : tr("You are armed. Waiting for %1 to arm: %2.")
++                            .arg(k->spotterNames(waitingOn), waiting.join(QStringLiteral(", ")));
++        }
++        else if (!missed.isEmpty())
++        {
++            call = QStringLiteral("ARMED");
++            say = tr("Armed now, but too late for this cue. Its GO must be pressed again: %1.")
++                      .arg(missed.join(QStringLiteral(", ")));
++        }
++        else if (!armedNow.isEmpty())
++        {
++            call = QStringLiteral("ARMED");
++            say = nextCue.isEmpty()
++                      ? tr("Nothing to hold: the GO of its cue turns on %1.").arg(armedNow.join(QStringLiteral(", ")))
++                      : tr("Nothing to hold: the GO of cue %1 turns on %2.")
++                            .arg(nextCue, armedNow.join(QStringLiteral(", ")));
++        }
++        else
++        {
++            call = QStringLiteral("SAFE");
++            say = tr("When it is clear, tap ARM once. The GO then fires it.");
++        }
++    }
++    else if (call.isEmpty())
+         say = k->hazardsOf(id).isEmpty() ? tr("No hazard is given to you in this show")
+                                          : tr("No call: wait for your standby");
+     o[QStringLiteral("call")] = call;
+diff --git a/webaccess/src/webaccessspotter.h b/webaccess/src/webaccessspotter.h
+index 45e19f2c2..bc8f51339 100644
+--- a/webaccess/src/webaccessspotter.h
++++ b/webaccess/src/webaccessspotter.h
+@@ -105,12 +105,14 @@ public:
+      *  (CrewPinGate), never its address. */
+     QString pairingKey(const void *client) const;
+ 
+-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
++    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair, NotYet };
+     /** @p client scans a spotter's QR: spotter @p id with their @p token
+      *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
+      *  of another show never pairs here. BadPair for an id or token that is not
+      *  one's now; NeedsRelease while the phone holds or arms another
+-     *  spotter. Never a PIN: that is asked at the first hold. */
++     *  spotter; NotYet while no show is in (one is being opened): the page
++     *  keeps its card and asks again. Never a PIN: that is asked at the
++     *  first hold. */
+     Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
+     /** @p client's hold button down or up. Down needs the show's PIN given
+      *  when it has one. Up from a phone that does not hold the spotter's
+@@ -133,8 +135,12 @@ public:
+     void setPhoneIds(std::function<quint64(const void *client)> idOf) { m_phoneId = std::move(idOf); }
+     /** @p client's ARM (true) or DISARM: the Running hazards on its
+      *  spotter's list armed from this phone. Needs the PIN like a hold;
+-     *  one phone arms a spotter at a time. */
+-    Result arm(const void *client, bool on);
++     *  one phone arms a spotter at a time. After the show or its spotters
++     *  changed, an arm counts only from a page that has seen the change:
++     *  @p seen is the "seen" of the last state it drew (-1: an older page,
++     *  which must lift HOLD once instead). So one tap arms, and a tap
++     *  already on its way across the change arms nothing. */
++    Result arm(const void *client, bool on, qint64 seen = -1);
+     /** @p client's KILL: every hazard off at once and disarmed (as the
+      *  desk's Hazard kill). Needs the PIN like a hold, unless the phone is
+      *  paired by its QR (board Q443 A; mayKill()). */
+@@ -212,6 +218,9 @@ private:
+     QHash<const void *, Pairing> m_pairOf;
+     /** Pages that must send an up before a down counts (S2) */
+     QSet<const void *> m_mustLift;
++    /** Counted up at every such change; each state says it ("seen") */
++    qint64 m_changes = 0;
++    void mustLift(const void *client);
+     mutable QHash<quint32, QJsonArray> m_cues;
+     mutable bool m_cuesValid = false;
+     mutable int m_cueLookups = 0;
+diff --git a/webaccess/src/webaccessspotterpage.cpp b/webaccess/src/webaccessspotterpage.cpp
+index 2d05ce4e6..cd9b974e2 100644
+--- a/webaccess/src/webaccessspotterpage.cpp
++++ b/webaccess/src/webaccessspotterpage.cpp
+@@ -32,14 +32,17 @@ static const char kPage[] = R"HTML(<!doctype html>
+ <meta name="theme-color" content="#101214">
+ <title>qlcconsole Spotter</title>
+ <style>
+-:root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--go:#2e9e4f;--go2:#38c161;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b}
++:root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--arm:#ffd600;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b}
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+-body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
++html,body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
++/* The page is exactly the screen left between the browser's bars (--h, kept by
++   fit()): only the hazard list scrolls, so ARM, KILL and HOLD are always whole
++   and in reach, on a short screen or a wide one (the owner's Duo, 2026-12-23). */
++body{display:flex;flex-direction:column;height:100vh;height:var(--h,100dvh);overflow:hidden;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
+ #who{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #dot{width:12px;height:12px;border-radius:50%;background:var(--stop);flex:0 0 12px}
+-#dot.on{background:var(--go2)}
++#dot.on{background:var(--fg)}
+ .chip{font-size:13px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
+ .chip.live{background:#c62828;color:#fff}
+ #change{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;text-decoration:underline;padding:4px}
+@@ -47,16 +50,21 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
+ #pick p{margin:4px 0;color:var(--dim)}
+ #names{display:flex;flex-direction:column;gap:12px}
+ #pick button{font:inherit;font-size:22px;font-weight:700;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;width:100%}
+-#main{display:none;flex:1;flex-direction:column}
++header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink{flex:none}
++#pick{overflow-y:auto}
++#main{display:none;flex:1;min-height:0;flex-direction:column}
+ #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
+ #call b{display:block;font-size:46px;line-height:1.05;letter-spacing:.04em}
+ #say{font-size:18px;margin-top:4px;overflow-wrap:anywhere}
+ #call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
+-#call.READY{background:#10301b;border-color:var(--go2)}#call.READY b{color:var(--go2)}
+-#call.GO{background:#5c1010;border-color:#ff5252}#call.GO b{color:#fff}
++#call.READY{background:var(--arm);border-color:var(--arm);color:#101214}#call.READY b{color:#101214}
++#call.GO,#call.ON{background:#5c1010;border-color:#ff5252}#call.GO b,#call.ON b{color:#fff}
++#call.ARMED{background:var(--arm);border-color:var(--arm);color:#101214}#call.ARMED b{color:#101214}
++#call.WAITING{border-color:var(--arm)}#call.WAITING b{color:var(--arm)}
++#call.SAFE{border-color:#6fd08a}#call.SAFE b{color:#6fd08a}
+ #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
+ #call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
+-ul{list-style:none;margin:0 0 10px;padding:0}
++ul{list-style:none;margin:0 0 10px;padding:0;flex:1 1 0;min-height:0;overflow-y:auto}
+ li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
+ li .n{font-weight:700}
+ li .s{float:right;font-size:14px;font-weight:700;letter-spacing:.06em;color:var(--dim)}
+@@ -65,13 +73,13 @@ li .w{display:block;font-size:15px;color:var(--warn)}
+ #acts{display:flex;gap:10px;margin-bottom:10px}
+ #acts button{flex:1;font:inherit;font-size:20px;font-weight:800;letter-spacing:.06em;min-height:56px;border-radius:16px;border:3px solid var(--line);background:var(--card);color:var(--fg)}
+ #arm{display:none}
+-#arm.on{background:var(--go);border-color:var(--go2);color:#fff}
++#arm.on{background:var(--arm);border-color:var(--arm);color:#101214}
+ #kill{border-color:var(--stop)!important;color:#ff8a80!important}
+ #acts button:disabled{opacity:.4}
+-#hold{margin-top:auto;margin-bottom:14px;min-height:38vh;min-height:38dvh;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
++#hold{margin-top:auto;margin-bottom:14px;height:calc(var(--h,100vh)*.32);min-height:76px;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
+ #hold.standby{border-color:var(--warn);color:var(--warn)}
+-#hold.ready{border-color:var(--go2)}
+-#hold.down{background:var(--go);border-color:var(--go2);color:#fff}
++#hold.ready{border-color:var(--arm)}
++#hold.down{background:var(--arm);border-color:var(--arm);color:#101214}
+ #hold:disabled{background:var(--card);border-style:dashed;border-color:var(--line);color:var(--dim);font-size:30px}
+ #nolink{display:none;text-align:center;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--stop);border-radius:12px;padding:12px 8px;margin:4px 0 8px}
+ #nolink.show{display:block}
+@@ -92,7 +100,18 @@ li .w{display:block;font-size:15px;color:var(--warn)}
+ #lock.inline .err{grid-column:1/-1;grid-row:3;min-height:0}
+ #lock.inline input{grid-column:1;grid-row:2;font-size:22px;padding:6px 8px;letter-spacing:.2em}
+ #lock.inline #pinok{grid-column:2;grid-row:2;min-height:48px;padding:0 18px}
++/* A laser's or haze's spotter has no HOLD: ARM and KILL take its place. */
++#main.nohold #hold{display:none}
++#main.nohold #acts button{min-height:max(76px,calc(var(--h,100vh)*.18))}
+ @media (min-width:700px){body{max-width:640px;margin:0 auto}}
++@media (max-height:620px){#call{padding:8px 12px}#call b{font-size:32px}#say{font-size:16px}#hold{margin-bottom:8px;font-size:32px}header{padding:6px 0 2px}}
++/* Short and wide (a phone on its side): what is happening on the left, the buttons on the right. */
++@media (max-height:480px) and (min-width:480px){body{max-width:none}
++#main[style*="flex"]{display:grid!important;column-gap:12px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto minmax(0,1fr)}
++#stale{grid-column:1;grid-row:1}#call{grid-column:1;grid-row:2}#unlockslot{grid-column:1;grid-row:3}#hz{grid-column:1;grid-row:4}
++#acts{grid-column:2;grid-row:1/3;margin-top:4px}#hint{grid-column:2;grid-row:3}#hold{grid-column:2;grid-row:4;height:auto;margin-top:0}
++#main.nohold #acts{grid-row:1/5}}
++/* ARMED and READY are yellow, as on the console; green would read as SAFE. */
+ </style></head><body>
+ <div id="nolink">NO LINK — NOT HOLDING</div>
+ <header><span id="dot"></span><span id="who">Connecting&hellip;</span><button id="change" type="button">Change</button><span class="chip" id="mode">&nbsp;</span></header>
+@@ -123,20 +142,23 @@ function save(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionStor
+ function send(t){if(ws&&ws.readyState===1)ws.send(t)}
+ function clear(e){while(e.firstChild)e.removeChild(e.firstChild)}
+ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
++/* How tall the page may be, whatever bars the browser shows now. */
++function fit(){if(document.documentElement&&document.documentElement.style)document.documentElement.style.setProperty('--h',window.innerHeight+'px')}
++fit();window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);
+ function linked(){return !!ws&&ws.readyState===1&&heard>=0&&performance.now()-heard<QUIET}
+ /* The button says, in words, what a touch does now. */
+ function label(){var h=$('hold'),ok=linked();
+  $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
+  /* With no link the call and the cues are only what was last heard: dimmed
+     and said so, and the mode is what it was, not what the console sees. */
+- $('main').className=ok?'':'stale';
++ $('main').className=(ok?'':'stale')+(st.holds===false?' nohold':'');
+  $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
+  var off=!ok?'NO LINK':st.elsewhere?'HELD ELSEWHERE':st.nopin?'NO PIN SET':st.pin?'LOCKED':'';
+  h.disabled=off!=='';
+  if(off!==''){if(down)lift();h.className='';h.textContent=off}
+  else if(down){h.className='down';h.textContent='HOLDING'}
+  else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
+- $('change').disabled=down||st.call==='GO';
++ $('change').disabled=down||st.call==='GO'||st.call==='ON';
+  /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
+  var a=$('arm');a.style.display=st.arms?'block':'none';
+  /* Locked, ARM waits for the PIN; a DISARM never does (it only makes it safer). */
+@@ -181,9 +203,9 @@ function draw(){
+   (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
+   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
+   label();return}
+- var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
++ var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c;$('say').textContent=st.say||'';
+  var l=$('hz');clear(l);
+- (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));
++ (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state==='ON'||z.state==='GO'?'ACTIVE':z.state||'idle'));li.appendChild(el('span','n',z.name));
+   var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');
+   li.appendChild(el('span','c',(z.kind==='Running'?'Running (arm) · ':'')+(cues?'Next: '+cues:'No cue to come fires it')));
+   if((z.with||[]).length)li.appendChild(el('span','w','Also needs: '+z.with.join(', ')));
+@@ -200,9 +222,9 @@ function draw(){
+  label();
+ }
+ /* Changing who you are is refused while holding or firing. */
+-$('change').onclick=function(){if(down||st.call==='GO')return;save('spotter',null);send('QLC+SPOT|pick|')};
++$('change').onclick=function(){if(down||st.call==='GO'||st.call==='ON')return;save('spotter',null);send('QLC+SPOT|pick|')};
+ /* ARM toggles; DISARM always goes. KILL: every hazard off at once. */
+-$('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.armed?0:1))};
++$('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.armed?0:1+(st.seen===undefined?'':'|'+st.seen)))};
+ $('kill').onclick=function(){if(this.disabled)return;send('QLC+SPOT|kill');if(navigator.vibrate)navigator.vibrate(60);
+  $('hint').textContent='KILL sent: every hazard off and disarmed.'};
+ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+SPOT|pin|'+p)}};
+@@ -227,12 +249,13 @@ function connect(){
+    lift()}
+   else if(p[0]==='SPOT'&&p[1]==='pairack'){
+    if(p[2]==='bad'){save('pair',null);badPair=true;var s2=load('spotter');if(s2)send('QLC+SPOT|pick|'+s2);draw()}
++   else if(p[2]==='wait'){$('hint').textContent='The console is opening its show…';setTimeout(function(){var pr=load('pair');if(pr)send('QLC+SPOT|pair|'+pr)},1000)}
+    else if(p[2]==='release')$('hint').textContent='Let go first, then scan the other QR.'}
+   else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
+    if(p[2]==='needpin'){if($('lock').className!=='inline')$('lock').className='show'}
+    else if(p[2]==='elsewhere')$('hint').textContent='Armed on another phone.';
+    else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'
+-   else if(p[2]==='release')$('hint').textContent='Lift and press HOLD once to arm: press and lift HOLD, then tap ARM again.'}};
++   else if(p[2]==='release')$('hint').textContent='The show changed as you tapped: tap ARM again.'}};
+ }
+ connect();
+ })();
+diff --git a/webaccess/test/pagescript/pagescript_test.cpp b/webaccess/test/pagescript/pagescript_test.cpp
+index 463faa238..5e73d9f87 100644
+--- a/webaccess/test/pagescript/pagescript_test.cpp
++++ b/webaccess/test/pagescript/pagescript_test.cpp
+@@ -1336,7 +1336,8 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
+     hear(QStringLiteral("SPOT|state|")
+          + jsonText(spotterState(QJsonObject{ { "held", true }, { "mine", true }, { "call", "GO" },
+                                               { "say", "CO2 jet firing — keep holding; lift to cut it" } })));
+-    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("GO"));
++    // Every screen says ACTIVE for a hazard that is on, never GO (a button's word).
++    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("ACTIVE"));
+     sent();
+     // The console let go (the lease ran out): the page sends its up, says why.
+     hear(QStringLiteral("SPOT|state|")
+@@ -1395,6 +1396,15 @@ void PageScript_Test::theSpotterPageArmsAndKills()
+     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
+     QVERIFY(click(QStringLiteral("arm")));
+     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
++    // Nothing on their list to hold: the page is marked so, and HOLD is gone; ARM says what it saw.
++    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(), QString());
++    hear(QStringLiteral("SPOT|state|")
++         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", false }, { "holds", false },
++                                              { "seen", 7 }, { "hazards", hazards } })));
++    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(),
++             QStringLiteral("nohold"));
++    QVERIFY(click(QStringLiteral("arm")));
++    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1|7") });
+     // KILL: one tap, said on the page.
+     QVERIFY(click(QStringLiteral("kill")));
+     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
+diff --git a/webaccess/test/webaccess_test.cpp b/webaccess/test/webaccess_test.cpp
+index 9108317e0..171c0e053 100644
+--- a/webaccess/test/webaccess_test.cpp
++++ b/webaccess/test/webaccess_test.cpp
+@@ -4386,7 +4386,10 @@ void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
+     dropPage(ws);
+ }
+ 
+-void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
++/* One tap arms, whatever changed since (the owner's first test with a phone,
++   2026-12-23: a laser's spotter has no HOLD to lift first) -- but a tap
++   already on its way when the show's spotters changed arms nothing. */
++void WebAccess_Test::armAfterASpotterChangeIsOneTap()
+ {
+     Fixture *hazer = new Fixture(m_doc);
+     hazer->setName(QStringLiteral("Hazer"));
+@@ -4402,30 +4405,100 @@ void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
+     m_pageLagMs = 300;
+     startWeb(false);
+     QStringList heard;
++    auto state = [&heard]() {
++        for (int i = heard.size() - 1; i >= 0; --i)
++            if (heard.at(i).startsWith(QLatin1String("SPOT|state|")))
++                return QJsonDocument::fromJson(heard.at(i).mid(11).toUtf8()).object();
++        return QJsonObject();
++    };
++    auto tapArm = [&state](QWebSocket *ws) {
++        ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(qint64(state().value("seen").toDouble(-1))));
++    };
++    // Forget the answers only: the last state stays what the page shows.
++    auto noAcks = [&heard]() {
++        heard.erase(std::remove_if(heard.begin(), heard.end(),
++                                   [](const QString &t) { return t.contains(QStringLiteral("SPOT|armack")); }),
++                    heard.end());
++    };
+     QWebSocket *ws = runPage(&heard);
+     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
+-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
++    QTRY_VERIFY(state().value("known").toBool());
++    // Nothing to hold on their list: the page offers no HOLD.
++    QCOMPARE(state().value("holds"), QJsonValue(false));
++    const qint64 before = qint64(state().value("seen").toDouble(-1));
++    tapArm(ws);
+     beatOn(ws, false);
+     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
+     QVERIFY(k->isSpotterArmed(lso));
+-    // A spotter is added in Show Settings: every phone's arm is let go and must lift first.
++    // A spotter is added in Show Settings: every phone's arm is let go.
+     QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+     QTRY_VERIFY(!k->isSpotterArmed(lso));
+-    heard.clear();
+-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
++    // A tap from before the change, still on its way: refused, armed nothing.
++    noAcks();
++    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(before));
+     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
+     QVERIFY(!k->isSpotterArmed(lso));
+-    // The page says how to go on; one HOLD up (a lift) clears it, and ARM goes.
+-    QVERIFY(WebAccessSpotter::html().contains(QStringLiteral("Lift and press HOLD once to arm")));
+-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
+-    heard.clear();
++    // An older page, which says nothing about what it saw: as before, one lift first.
++    noAcks();
+     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
++    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
++    QVERIFY(!k->isSpotterArmed(lso));
++    // The page as it is now: one tap.
++    QTRY_VERIFY(qint64(state().value("seen").toDouble(-1)) > before);
++    QVERIFY(!state().value("armed").toBool());
++    noAcks();
++    tapArm(ws);
+     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
+     QVERIFY(k->isSpotterArmed(lso));
+     dropPage(ws);
+ }
+ 
++/* What the page says of a laser's or haze's spotter, from ARM to on: whom it
++   waits for, too late for this cue, ACTIVE. Never "armed" for a hazard
++   that still waits for somebody (2026-12-23). */
++void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
++{
++    Fixture *hazer = new Fixture(m_doc);
++    hazer->setName(QStringLiteral("Hazer"));
++    hazer->setChannels(1);
++    hazer->setUniverse(0);
++    hazer->setAddress(21);
++    m_doc->addFixture(hazer);
++    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
++    k->rebuild();
++    const quint32 one = k->addSpotter(QStringLiteral("SL-SP1"));
++    const quint32 two = k->addSpotter(QStringLiteral("SL-SP2"));
++    QVERIFY(k->setSpottersOf(hazer->id(), { one, two }));
++    startWeb(false);
++    WebAccessSpotter *sp = m_web->m_spotter;
++    const void *page = this;
++    const void *other = &hazer;
++    sp->addClient(page);
++    sp->addClient(other);
++    sp->pick(page, QStringLiteral("SL-SP1"));
++    sp->pick(other, QStringLiteral("SL-SP2"));
++    auto now = [&]() { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
++    QCOMPARE(now().value("call").toString(), QStringLiteral("SAFE"));
++    QVERIFY(now().value("say").toString().contains(QStringLiteral("tap ARM once")));
++    const qint64 seen = qint64(now().value("seen").toDouble());
++    QCOMPARE(sp->arm(page, true, seen), WebAccessSpotter::Done);
++    QCOMPARE(now().value("call").toString(), QStringLiteral("WAITING"));
++    QVERIFY2(now().value("say").toString().contains(QStringLiteral("Waiting for SL-SP2 to arm: Hazer")),
++             qPrintable(now().value("say").toString()));
++    QCOMPARE(now().value("hazards").toArray().first().toObject().value("state").toString(), QStringLiteral("WAITING"));
++    QCOMPARE(sp->arm(other, true, seen), WebAccessSpotter::Done);
++    QCOMPARE(now().value("call").toString(), QStringLiteral("ARMED"));
++    QVERIFY(now().value("say").toString().contains(QStringLiteral("Nothing to hold")));
++    // HOLD changes nothing for it, and the console never reads HELD for it.
++    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HELD")));
++    sp->hold(page, true);
++    QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
++    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HELD")), qPrintable(k->hazardChipText()));
++    sp->removeClient(page);
++    sp->removeClient(other);
++}
++
+ void WebAccess_Test::aWaitingPairingCanPickInAPhonesOffShow()
+ {
+     Fixture *jet = new Fixture(m_doc);
+diff --git a/webaccess/test/webaccess_test.h b/webaccess/test/webaccess_test.h
+index 156efacba..8a87f368a 100644
+--- a/webaccess/test/webaccess_test.h
++++ b/webaccess/test/webaccess_test.h
+@@ -292,7 +292,8 @@ private slots:
+     /** Safety re-check SF-2, N-d: after a spotter change ARM says release
+      *  (the page says how to go on) and goes again after one HOLD up; a
+      *  pairing that waits in a phones-off show lets the page pick a name. */
+-    void armAfterASpotterChangeNeedsOneLift();
++    void armAfterASpotterChangeIsOneTap();
++    void aRunningHazardsPhoneSaysWhatItIsDoing();
+     void aWaitingPairingCanPickInAPhonesOffShow();
+     /** Safety review S1: a page that picked a name in the show before is no
+      *  spotter in a phones-on show that has the name, not even for ARM,
+-- 
+2.43.0
+

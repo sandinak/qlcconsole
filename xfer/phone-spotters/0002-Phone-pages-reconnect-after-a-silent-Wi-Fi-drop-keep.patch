@@ -1,0 +1,266 @@
+From de42401045fc1cce51e80bfbb78aa856e552c0d4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:05:00 +0000
+Subject: [PATCH 2/2] Phone pages: reconnect after a silent Wi-Fi drop, keep a
+ right PIN through a lockout
+
+A socket the Wi-Fi left half open kept a spotter's or crew phone on NO LINK
+until it was reloaded: after three quiet seconds the page tries a new one. A
+"locked" answer deleted a correct PIN: it is kept and sent again after 30 s.
+The page says who it is before it sends its PIN.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hydRSrVJBBoq3M4AdC
+---
+ CHANGELOG.md                                  |  2 +
+ docs/dev/TEST_MAP.md                          |  2 +
+ webaccess/src/webaccesscrewpage.cpp           | 25 +++++++-
+ webaccess/src/webaccessfocuspage.cpp          |  5 +-
+ webaccess/src/webaccessrunpage.cpp            |  5 +-
+ webaccess/src/webaccessspotterpage.cpp        | 26 +++++++--
+ webaccess/test/pagescript/pagescript_test.cpp | 58 +++++++++++++++++++
+ webaccess/test/pagescript/pagescript_test.h   |  2 +
+ 8 files changed, 116 insertions(+), 9 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2ac8b3d31..2336157c3 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -74,6 +74,8 @@ from being used again.
+ ### Added
+ - **0.7: the order in Plot Layers decides what the plot draws on top** (his ask 2026-12-23: "the ordering of plot layers .. and then the ordering in the layer .. all should count"): seen from above, the top of the list is on top, for the layers and for the groups and things in each, and a click takes what is on top. Drag a row to the line between two others (in a locked layer too), or use the arrows for a layer; one undo step. What hangs on something draws over it, and what nobody ordered goes by kind, lights over trusses over decks. A selected light comes to the front while it is selected. Front, Side and the Rig Overview draw as before. A show from before opens looking the same, with **Draw the Plot in This Order** above the list; that or any drag starts it, with the layers in the order they were left. 0.6 opens the show and drops the order when it saves (`<DrawOrder>`). Dropping a light on the line beside a truss's row no longer hangs it on the truss, and a dragged layer goes where it is dropped instead of trading places. Help: lighting-studio.md "What draws on top". `PlotOrder_Test`.
+ - **0.7: a line between two rows in Plot Layers always means between them** (his "goes into the group even when the line is between the group and tw1" and "I can't move TW1 down", 2026-12-23): beside a closed fixture group too, inside a fountain and in a locked layer. Only a drop on the group's own row adds to it. A folder you drag stays closed, and an open group stays open.
++- **0.7: a phone finds the console again by itself** (mid-show review, 2026-12-23): when the Wi-Fi drops without closing the page's connection, a spotter's or crew phone gives up on it after three quiet seconds and connects again, instead of staying on NO LINK until reloaded. A PIN the phone keeps is no longer forgotten when the console is locked by too many tries: it is sent again half a minute later. `PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept`.
++- **0.7: a record of every hazard, on file** (2026-12-23): who armed, held, fired or killed what, with the date, the mode and the cue, one file for each run of the app; **Open Hazard Record** in Show Settings ▸ Hazards opens the folder. Show Review now fails a hazard with **NO SPOTTER** even when no cue uses it yet, and the page's two sections look different: a square ⚠ chip is a hazard, a round one a person. `HazardArming_Test::theRecordIsKeptInAFile`, `ShowReview_Test::fix22SpotterLists`.
+ - **0.7: a spotter's phone and the footer say what a hazard is really doing** (his first test with a phone, 2026-12-23): a hazard that is on says **ACTIVE** in red in the footer, the Run tab and on the phone. Armed after its GO, it says it missed this cue; waiting for another spotter, it names them. A laser's or haze's spotter has no HOLD on their page (it did nothing for them), **ARM** takes one tap even after the show's spotters changed, and ARM, KILL and HOLD fit any phone's screen. ARMED and READY are yellow everywhere; green only means SAFE. `HazardArming_Test::aRunningHazardArmedByAPhoneSpotter`, `WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing`, `WebAccess_Test::armAfterASpotterChangeIsOneTap`, `PageScript_Test::theSpotterPageArmsAndKills`.
+ - **0.7: hazard types leave Show Settings; hazards come from the fixture definition** (his ask 2026-12-23: "It should be fixture definition predicated in all cases"): the **Hazard types** list under Show Settings ▸ Hazards is gone. An older show's types still count as they did, and Show Review's new **FIX-29** has a **Fix** for each that puts its kind, Burst limit, laser safety officer, clearance and notes on its fixtures, at every venue too, so nothing gets less protected. FIX-23's **Confirm** is gone with it: settle a guess in the definition's **Hazard** tab. A Burst limit, **Needs a laser safety officer**, how far to **Keep clear** and notes are set in **Fixture Properties ▸ Hazard limits ▸ Edit Limits…**, for several fixtures at once; making one looser asks the show's PIN. `DeskSetup_Test::aHazardsLimitsAreEditedInFixtureProperties`, `HazardArming_Test::aUnitsLimitsAreSetByHand`. `HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures`, `ShowReviewPanel_Test::fix29MovesAnOldHazardType`.
+ - **0.7: hazards are marked in the fixture definition, by channel and value** (his ask 2026-12-23: "designation of hazardous fixtures in the FD based on CHANNEL+ RANGE"; docs/design/HAZARD_MARKS.md): the Fixture Editor's new **Hazard** tab says what the fixture is, its laser class, and for each channel the values at which it can cause output: drag the red range, right-click for another, type exact numbers, answer whether it is off at 0, **Confirm All**. A channel nobody has confirmed counts as dangerous at every value. The definition decides: **Behaves as** in Fixture Properties can only make a unit more hazardous, and **a laser whose definition gives no class is a hazard**, dark until armed (all the bundled ones, until their class is set; class 1 to 2M in the definition stays a light). A show's own copy of a definition and this computer's: the stricter counts. A stop, a kill and a disarmed hazard send each channel the value its definition says is off, 0 as before when it doesn't say. Show Review: **FIX-21** is now a unit set to less than its definition allows, **FIX-27** channels nobody has marked, **FIX-28** a hazard with no known off value. 0.6 opens a marked definition and keeps a show's hazards as hazards. Help: fixture-manager.md "Marking what is dangerous". `HazardMarks_Test`, `HazardArming_Test::offIsWhatItsDefinitionSays`, `ShowEmbedding_Test::theStricterCopyOfAHazardCounts`, `FixtureEditorCheck_Test::theHazardTabAsksAndConfirms`, `::theHazardBarIsDragged`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index ff8a3fe28..ee59b202a 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3217,6 +3217,8 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Fire Hit on a board set up by an older build | Given once on DROP; a key cleared by hand stays clear; never on a key the show uses | **DeskJobs_Test::anXTouchSeededBeforeGetsFireHitOnce** (engine/test/deskjobs) | none | covered | medium | |
+ | Mnew | The cue page's HITS buttons | One per hit, by number and name; held, the hit plays as a preview and the button is lit; let go, it ends; a cue without hits has no row | **ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay** (ui/test/showtreeview) | none | covered | medium | |
+ | Mnew | A laser's spotter on a phone: ARM, waiting, too late, ACTIVE | WAITING names who hasn't armed; armed after the GO says it missed this cue; on says ACTIVE on the phone, the footer and Run; no HOLD without a Burst; one tap arms after a spotter change, a tap from before it doesn't; ARM, KILL and HOLD whole on a 540x720 phone, on its side and with the browser's bars | **WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing**, **armAfterASpotterChangeIsOneTap** (webaccess/test), **PageScript_Test::theSpotterPageArmsAndKills** (webaccess/test/pagescript), **HazardArming_Test::aRunningHazardArmedByAPhoneSpotter** (engine/test/hazardarming) | two real phones, one a folding one | partial | high | |
++| Mnew | The hazards' record on file | A run's arm, fire and kill are in a file with the date, the mode and the cue; nothing happened, no file | **HazardArming_Test::theRecordIsKeptInAFile** (engine/test/hazardarming) | none | covered | medium | |
++| Mnew | A phone whose Wi-Fi dropped, and a PIN kept through a lockout | Three quiet seconds: the page opens a new connection and says who it is before its PIN; "locked" keeps the PIN and sends it again after 30 s; "bad" forgets it; the spotter and crew pages | **PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept** (webaccess/test/pagescript) | a real phone out of the Wi-Fi and back | partial | high | |
+ | Mnew | Return in Show Settings | In a spotter's or crew station's name it adds it and the window stays open, a refused name too; the same in the Lesson box; on OK itself Return presses it | **DeskSetup_Test::returnInABoxKeepsShowSettingsOpen** (ui/test/desksetup) | none | covered | low | |
+ | Mnew | One of two spotters armed | Footer DISARMED · waiting for the other, no yellow ring; both armed: ARMED | **HazardArming_Test::armedOnlyOnceEverySpotterHasArmed** (engine/test/hazardarming), **HazardViz_Test::oneArmOfTwoIsNotYellow** (ui/test/hazardviz) | two real phones | partial | high | |
+ | Mnew | A hazard on Show Tree rows | The cue's and the layer's row show H and its spotters, "no spotter" once nobody is on its list; a wash's rows show nothing | **ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters** (ui/test/showtreeview) | none | covered | medium | |
+diff --git a/webaccess/src/webaccesscrewpage.cpp b/webaccess/src/webaccesscrewpage.cpp
+index 61c938e79..b408ba363 100644
+--- a/webaccess/src/webaccesscrewpage.cpp
++++ b/webaccess/src/webaccesscrewpage.cpp
+@@ -133,10 +133,29 @@ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('crewpin',p);send(
+ function beat(){send('QLC+CREW|beat')}
+ /* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
+ beatTimer=setInterval(beat,250);
++/* Too many tries, by anyone: the PIN kept here may well be right, so it is
++   kept and tried again; only a wrong one is forgotten. */
++var since=0,pinRetry=null;
++function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong crew PIN.';
++ clearTimeout(pinRetry);
++ if(w==='locked')pinRetry=setTimeout(function(){var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)},30000);
++ else if(w!=='ok')save('crewpin',null)}
++/* The Wi-Fi went without closing the socket: the browser may keep it for
++   minutes, saying nothing. After three quiet seconds it is given up and a
++   new one tried, with the page's own card and PIN. */
++var GONE=3000;
++function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
++ if(ws.readyState===1?t<GONE:t<2*GONE)return;
++ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
++ if(gone)gone()}
++setInterval(dropDead,500);
+ function connect(){
++ since=performance.now();
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
+- ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p);
+-  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr)};
++ ws.onopen=function(){retry=500;send('QLC+CREW|hello');
++  // Who this is first, then its PIN: a phone the console knows is not one more stranger guessing.
++  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr);
++  var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)};
+  ws.onclose=function(){ws=null;heard=-1;label();
+   $('hint').textContent='Lost the console. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
+  ws.onerror=function(){try{ws.close()}catch(e){}};
+@@ -144,7 +163,7 @@ function connect(){
+   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
+    $('hint').textContent='';
+    draw()}
+-  else if(p[0]==='CREW'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong crew PIN.';if(p[2]!=='ok')save('crewpin',null)}
++  else if(p[0]==='CREW'&&p[1]==='pin')pinSaid(p[2]);
+   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
+   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){
+    $('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That standby has moved on.'}};
+diff --git a/webaccess/src/webaccessfocuspage.cpp b/webaccess/src/webaccessfocuspage.cpp
+index 31801077c..a8f6ec192 100644
+--- a/webaccess/src/webaccessfocuspage.cpp
++++ b/webaccess/src/webaccessfocuspage.cpp
+@@ -219,7 +219,10 @@ function connect(){
+       else msg('')}
+     else if(p[0]==='RUN'&&p[1]==='pin'){
+       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
+-      else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}}}
++      else if(p[2]==='locked'){unlocked=false;askPin('Too many tries. Trying yours again in half a minute.');
++        /* The PIN kept here may well be right: kept, and tried again. */
++        setTimeout(function(){var p=pendingPin||load('pin');if(p&&!unlocked)send('QLC+RUN|pin|'+p)},30000)}
++      else{unlocked=false;pendingPin='';store('pin',null);askPin('Wrong PIN.')}}}}
+ $('pinok').onclick=function(){pendingPin=$('pin').value;send('QLC+RUN|pin|'+pendingPin)};
+ $('pin').onkeydown=function(e){if(e.key==='Enter')$('pinok').onclick()};
+ if(navigator.wakeLock){var hold=function(){navigator.wakeLock.request('screen').catch(function(){})};
+diff --git a/webaccess/src/webaccessrunpage.cpp b/webaccess/src/webaccessrunpage.cpp
+index bda3c379e..1431a9485 100644
+--- a/webaccess/src/webaccessrunpage.cpp
++++ b/webaccess/src/webaccessrunpage.cpp
+@@ -289,7 +289,10 @@ function connect(){
+     if(p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
+     else if(p[1]==='pin'){
+       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
+-      else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}
++      else if(p[2]==='locked'){unlocked=false;askPin('Too many tries. Trying yours again in half a minute.');
++        /* The PIN kept here may well be right: kept, and tried again. */
++        setTimeout(function(){var p=pendingPin||load('pin');if(p&&!unlocked)send('QLC+RUN|pin|'+p)},30000)}
++      else{unlocked=false;pendingPin='';store('pin',null);askPin('Wrong PIN.')}}
+     else if(p[1]==='ack'){
+       if(p[2]==='alloff'){stopAck(p[3]);return}
+       if(p[2]==='note'&&window.QWalk){QWalk.ack(p[3]);if(p[3]!=='needpin')return}
+diff --git a/webaccess/src/webaccessspotterpage.cpp b/webaccess/src/webaccessspotterpage.cpp
+index cd9b974e2..fbc5df864 100644
+--- a/webaccess/src/webaccessspotterpage.cpp
++++ b/webaccess/src/webaccessspotterpage.cpp
+@@ -131,7 +131,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
+ <script>
+ (function(){
+ var $=function(i){return document.getElementById(i)};
+-var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
++var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1,since=0,pinRetry=null;
+ /* No word from the console for this long (its beats are answered): no link. */
+ var QUIET=1500;
+ function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
+@@ -228,11 +228,29 @@ $('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.arm
+ $('kill').onclick=function(){if(this.disabled)return;send('QLC+SPOT|kill');if(navigator.vibrate)navigator.vibrate(60);
+  $('hint').textContent='KILL sent: every hazard off and disarmed.'};
+ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+SPOT|pin|'+p)}};
++/* Too many tries, by anyone: the PIN kept here may well be right, so it is
++   kept and tried again; only a wrong one is forgotten. */
++function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong PIN.';
++ clearTimeout(pinRetry);
++ if(w==='locked')pinRetry=setTimeout(function(){var p=load('pin');if(p)send('QLC+SPOT|pin|'+p)},30000);
++ else if(w!=='ok')save('pin',null)}
++/* The Wi-Fi went without closing the socket: the browser may keep it for
++   minutes, saying nothing. After three quiet seconds it is given up and a
++   new one tried, with the page's own card and PIN. */
++var GONE=3000;
++function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
++ if(ws.readyState===1?t<GONE:t<2*GONE)return;
++ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
++ if(gone)gone()}
++setInterval(dropDead,500);
+ function connect(){
++ since=performance.now();
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
+- ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+SPOT|pin|'+p);
++ ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');
++  /* Who this is first, then its PIN: a phone the console knows is not one more stranger guessing. */
+   var pr=load('pair');if(pr)send('QLC+SPOT|pair|'+pr);
+-  else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}};
++  else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}
++  var p=load('pin');if(p)send('QLC+SPOT|pin|'+p)};
+  ws.onclose=function(){$('dot').className='';ws=null;heard=-1;
+   /* No socket: the console lets go when the beats stop; the page says so. */
+   lift();label();
+@@ -241,7 +259,7 @@ function connect(){
+  ws.onmessage=function(e){var p=String(e.data).split('|');heard=performance.now();
+   if(p[0]==='SPOT'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
+    if(st.beat&&!beatTimer)beatTimer=setInterval(beat,st.beat);draw()}
+-  else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}
++  else if(p[0]==='RUN'&&p[1]==='pin')pinSaid(p[2]);
+   else if(p[0]==='SPOT'&&p[1]==='ack'&&p[2]!=='ok'){
+    if(p[2]==='elsewhere')$('hint').textContent='Held on another phone.';
+    else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';
+diff --git a/webaccess/test/pagescript/pagescript_test.cpp b/webaccess/test/pagescript/pagescript_test.cpp
+index 5e73d9f87..67a52ff19 100644
+--- a/webaccess/test/pagescript/pagescript_test.cpp
++++ b/webaccess/test/pagescript/pagescript_test.cpp
+@@ -1483,6 +1483,64 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
+     QVERIFY(!click(QStringLiteral("kill")));
+ }
+ 
++/* Mid-show (the failure review, 2026-12-23): Wi-Fi gone without closing the
++   socket left the page on NO LINK until somebody reloaded it, and a right PIN
++   was forgotten when the console was locked by somebody else's tries. */
++void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
++{
++    QTest::addColumn<int>("which");
++    QTest::newRow("spotter") << 0;
++    QTest::newRow("crew") << 1;
++}
++
++void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
++{
++    QFETCH(int, which);
++    struct Page { QString html, hello, who, pin, pinKey, alive, locked, bad; };
++    const Page pages[] = {
++        { WebAccessSpotter::html(), "QLC+SPOT|hello", "QLC+SPOT|pair|show|1|tok", "QLC+SPOT|pin|4321", "pin",
++          "SPOT|alive", "RUN|pin|locked", "RUN|pin|bad" },
++        { WebAccessCrew::html(), "QLC+CREW|hello", "QLC+CREW|pair|show|1|tok", "QLC+CREW|pin|4321", "crewpin",
++          "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
++    };
++    const Page &p = pages[which];
++    js(QStringLiteral("sessionStorage.setItem('pair','show|1|tok');sessionStorage.setItem('crewpair','show|1|tok');"
++                      "sessionStorage.setItem('%1','4321')").arg(p.pinKey));
++    loadPage(p.html, 1);
++    js(QStringLiteral("__open()"));
++    auto greeting = [&]() {
++        QStringList said = sent();
++        said.removeAll(QStringLiteral("QLC+CREW|beat"));
++        return said;
++    };
++    // Who it is before its PIN.
++    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
++    hear(p.alive);
++    // Two and a half quiet seconds: the same link still. Three and more: a new one, by itself.
++    js(QStringLiteral("window.__first=__ws();__advance(2400)"));
++    QVERIFY(js(QStringLiteral("window.__first===__ws()")).toBool());
++    js(QStringLiteral("__advance(1000)"));
++    js(QStringLiteral("__advance(1000)"));
++    QVERIFY2(!js(QStringLiteral("window.__first===__ws()")).toBool(), qPrintable(p.hello));
++    sent();
++    js(QStringLiteral("__open()"));
++    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
++    // Locked by too many tries: the PIN is kept, and sent again half a minute later.
++    hear(p.locked);
++    const QString kept = QStringLiteral("sessionStorage.getItem('%1')").arg(p.pinKey);
++    QCOMPARE(js(kept).toString(), QStringLiteral("4321"));
++    for (int i = 0; i < 31; ++i)
++    {
++        hear(p.alive);
++        js(QStringLiteral("__advance(1000)"));
++    }
++    QVERIFY(sent().contains(p.pin));
++    // A wrong one is forgotten.
++    hear(p.bad);
++    QVERIFY(js(QStringLiteral("!%1").arg(kept)).toBool());
++    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair')"));
++}
++
+ void PageScript_Test::theSpotterPageSaysNoLinkInWords()
+ {
+     js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
+diff --git a/webaccess/test/pagescript/pagescript_test.h b/webaccess/test/pagescript/pagescript_test.h
+index 4b83e0016..a0355f2d2 100644
+--- a/webaccess/test/pagescript/pagescript_test.h
++++ b/webaccess/test/pagescript/pagescript_test.h
+@@ -118,6 +118,8 @@ private slots:
+      *  NO LINK, letting go; the idle button is outlined on STANDBY;
+      *  another phone's hold reads HELD ELSEWHERE; Change is refused while
+      *  holding or firing. */
++    void aDeadLinkIsTriedAgainAndARightPinIsKept_data();
++    void aDeadLinkIsTriedAgainAndARightPinIsKept();
+     void theSpotterPageSaysNoLinkInWords();
+ 
+ private:
+-- 
+2.43.0
+
