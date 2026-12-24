@@ -2120,6 +2120,23 @@ void DeskSetup_Test::eachPhoneUserGetsASheet()
             QVERIFY2(dark > 500, "an empty page");
         }
     }
+    // How each kind is worked: told apart by name only when they differ.
+    {
+        PhoneSheetPage p = pages.last();
+        auto words = [&p]() { return std::unique_ptr<QTextDocument>(PhoneSheetPrint::document(p))->toPlainText(); };
+        PhoneSheet::Hazard laser, haze;
+        laser.name = QStringLiteral("Laser");
+        haze.name = QStringLiteral("Haze");
+        p.sheet.hazards = { laser };
+        QVERIFY2(words().contains(QStringLiteral("nothing to hold")) && !words().contains(QStringLiteral("HOLD")),
+                 qPrintable(words()));
+        QVERIFY(!words().contains(QStringLiteral("Laser: Before the cue")));
+        haze.mustHold = true;
+        p.sheet.hazards = { laser, haze };
+        QVERIFY(words().contains(QStringLiteral("Laser: Before the cue")));
+        QVERIFY2(words().contains(QStringLiteral("Haze: Before the cue"))
+                     && words().contains(QStringLiteral("tap ARM, then press HOLD")), qPrintable(words()));
+    }
     // The job is the show's, one step; Undo takes it back (then the PIN).
     const QString key = PhoneSheet::key(PhoneSheet::Crew, fly);
     QCOMPARE(crew->job(key), QStringLiteral("Pull the main drape"));

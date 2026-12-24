@@ -8067,6 +8067,18 @@ void HazardArming_Test::aPhoneUsersSheetListsTheirCues()
     // Nothing to watch: a sheet all the same, with no cue on it.
     QCOMPARE(sheets.at(3).id, idle);
     QVERIFY(sheets.at(3).cues.isEmpty() && sheets.at(3).hazards.isEmpty());
+    // Arm Once or Must Hold, as set; a burst is neither.
+    QVERIFY(two.hasBurst() && two.hasRunning() && !two.hasMustHold());
+    QVERIFY(k->setMustHold(hazer, true));
+    const PhoneSheet held = PhoneSheet::build(m_doc).at(2);
+    QVERIFY(held.hasBurst() && !held.hasRunning() && held.hasMustHold());
+    // Printed in Rehearsal, the lists are still the show's.
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { idle }));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(k->hazardsOf(idle).contains(hazer));
+    QVERIFY(PhoneSheet::build(m_doc).at(3).hazards.isEmpty());
+    QCOMPARE(PhoneSheet::build(m_doc).at(2).hazards.size(), 2);
+    m_doc->setMode(Doc::Design);
 
     // The job is saved with the show, one for nobody in it is not, and an emptied one goes.
     QByteArray xml;

@@ -50,8 +50,10 @@ public:
     struct Hazard
     {
         QString name;
-        /** Fires while held (HOLD); else it stays on once armed (ARM) */
+        /** Fires while held (HOLD); else armed (ARM) */
         bool burst = false;
+        /** Not a burst, and armed AND held or it is off (Must Hold) */
+        bool mustHold = false;
         /** Its type's clearance, mm; 0: not said */
         double clearanceMm = 0.0;
         /** Its type's words for the crew */
@@ -87,6 +89,7 @@ public:
 
     bool hasBurst() const;
     bool hasRunning() const;
+    bool hasMustHold() const;
 
     /** Every crew station, then every named spotter, in the show's order */
     static QList<PhoneSheet> build(const Doc *doc);

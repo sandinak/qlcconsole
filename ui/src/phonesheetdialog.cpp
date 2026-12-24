@@ -145,12 +145,27 @@ QTextDocument *PhoneSheetPrint::document(const PhoneSheetPage &page)
             }
             h += QStringLiteral("<ul>%1</ul>").arg(list(rows));
             QStringList how;
+            // Told apart by name when they are not all worked the same way.
+            const bool mixed = int(s.hasRunning()) + int(s.hasMustHold()) + int(s.hasBurst()) > 1;
+            auto which = [&s, mixed](const std::function<bool(const PhoneSheet::Hazard &)> &is) {
+                QStringList names;
+                for (const PhoneSheet::Hazard &z : s.hazards)
+                    if (is(z))
+                        names << z.name;
+                return mixed ? QStringLiteral("<b>%1</b>: ").arg(esc(names.join(QStringLiteral(", ")))) : QString();
+            };
             if (s.hasRunning())
-                how << tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b>. Armed after the GO, it "
-                          "misses that cue.");
+                how << which([](const PhoneSheet::Hazard &z) { return !z.burst && !z.mustHold; })
+                           + tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b> once: there is nothing to "
+                                "hold. Armed after the GO, it misses that cue.");
+            if (s.hasMustHold())
+                how << which([](const PhoneSheet::Hazard &z) { return z.mustHold; })
+                           + tr("<b>Before the cue</b>, look. If it is clear, tap <b>ARM</b>, then press <b>HOLD</b> "
+                                "before the GO and keep it pressed. Let go, and it goes off.");
             if (s.hasBurst())
-                how << tr("<b>At STANDBY</b>, look. If it is clear, press <b>HOLD</b> and keep it pressed. Let go, "
-                          "and it stops.");
+                how << which([](const PhoneSheet::Hazard &z) { return z.burst; })
+                           + tr("<b>At STANDBY</b>, look. If it is clear, press <b>HOLD</b> and keep it pressed. Let "
+                                "go, and it stops.");
             how << tr("<b>Anything wrong? Tap KILL.</b> Every hazard goes off at once.");
             h += QStringLiteral("<ul>%1</ul>").arg(list(how));
         }

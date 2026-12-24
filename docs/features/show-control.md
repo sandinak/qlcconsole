@@ -1354,7 +1354,8 @@ page to hand to each person with a phone, crew and spotters alike:
 - **what they do**, in your own words (type it in the window; it is kept
   with the show), then the buttons their phone has. A spotter's page names
   each hazard they watch, who else must clear it, and its clearance and
-  notes;
+  notes, and says how to work it: ARM once, ARM and HOLD (**Must Hold**), or
+  HOLD alone for a burst. It is always the show's list, not Rehearsal's;
 - **their cues, in the order GO plays them**: the cue, what happens (*ON:
   SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
   or by itself), the cue to get ready after, and what else is in it: other
