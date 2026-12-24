@@ -1,0 +1,857 @@
+From 48c808859b85674930c79ca7d32e471e2bf35d2b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:38:46 +0000
+Subject: [PATCH 1/3] Save: never over a version of the show another computer
+ saved
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ engine/src/qlcfile.cpp                     |  32 ++++
+ engine/src/qlcfile.h                       |  12 ++
+ engine/src/venuecorrections.cpp            |  39 +++-
+ engine/src/venuecorrections.h              |   9 +
+ engine/test/focuscalls/focuscalls_test.cpp |  40 ++++
+ engine/test/focuscalls/focuscalls_test.h   |   2 +
+ ui/src/app.cpp                             | 156 ++++++++++++++-
+ ui/src/app.h                               |  38 +++-
+ ui/test/autosave/autosave_test.cpp         | 210 +++++++++++++++++++++
+ ui/test/autosave/autosave_test.h           |  10 +
+ 10 files changed, 544 insertions(+), 4 deletions(-)
+
+diff --git a/engine/src/qlcfile.cpp b/engine/src/qlcfile.cpp
+index f591f590..fd58e604 100644
+--- a/engine/src/qlcfile.cpp
++++ b/engine/src/qlcfile.cpp
+@@ -22,6 +22,9 @@
+ #include <QRegularExpression>
+ #include <QXmlStreamWriter>
+ #include <QCoreApplication>
++#include <QCryptographicHash>
++#include <QDateTime>
++#include <QDir>
+ #include <QFile>
+ #include <QFileInfo>
+ #include <QSet>
+@@ -50,6 +53,35 @@
+ 
+ bool QLCFile::m_hasWindowManager = true;
+ 
++QByteArray QLCFile::fingerprintOf(const QByteArray &contents)
++{
++    return QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex();
++}
++
++QByteArray QLCFile::fingerprint(const QString &path)
++{
++    if (path.isEmpty() || !QFile::exists(path))
++        return QByteArray();
++    QFile file(path);
++    QCryptographicHash hash(QCryptographicHash::Sha256);
++    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
++        return QByteArrayLiteral("unreadable");
++    return hash.result().toHex();
++}
++
++QString QLCFile::otherCopyName(const QString &path, const QString &ending)
++{
++    const QFileInfo fi(path);
++    const QString last = !ending.isEmpty() && fi.fileName().endsWith(ending) ? ending
++                         : fi.suffix().isEmpty() ? QString() : QLatin1Char('.') + fi.suffix();
++    const QString stem = fi.fileName().chopped(last.size());
++    const QString when = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
++    QString name = fi.dir().filePath(QStringLiteral("%1 (other copy %2)%3").arg(stem, when, last));
++    for (int n = 2; QFile::exists(name); ++n)
++        name = fi.dir().filePath(QStringLiteral("%1 (other copy %2-%3)%4").arg(stem, when).arg(n).arg(last));
++    return name;
++}
++
+ QXmlStreamReader *QLCFile::getXMLReader(const QString &path)
+ {
+     QXmlStreamReader *reader = NULL;
+diff --git a/engine/src/qlcfile.h b/engine/src/qlcfile.h
+index 26b0415d..9ee915ab 100644
+--- a/engine/src/qlcfile.h
++++ b/engine/src/qlcfile.h
+@@ -276,6 +276,18 @@ public:
+      */
+     static bool isOnlineOnly(const QString &path);
+ 
++    /** What @p path holds now, as a fingerprint: SHA-256 in hex. Empty when
++     *  there is no such file; "unreadable" when it is there and can't be
++     *  read. Compared by contents, never by date: a synced folder changes
++     *  the dates of files that are the same. */
++    static QByteArray fingerprint(const QString &path);
++    static QByteArray fingerprintOf(const QByteArray &contents);
++
++    /** A free name beside @p path for the version another computer wrote:
++     *  "Show (other copy 20261224-101500).qlcc". @p ending is the part that
++     *  stays last (".venues.xml"); empty = the file's own. */
++    static QString otherCopyName(const QString &path, const QString &ending = QString());
++
+     /** A file a loader skipped for being online-only (isOnlineOnly()), and
+      *  every one skipped so far -- for the readiness footer. Thread-safe. */
+     static void noteSkippedOnlineOnly(const QString &path);
+diff --git a/engine/src/venuecorrections.cpp b/engine/src/venuecorrections.cpp
+index 37d7a0ad..e3bece7f 100644
+--- a/engine/src/venuecorrections.cpp
++++ b/engine/src/venuecorrections.cpp
+@@ -30,6 +30,7 @@
+ #include <cmath>
+ 
+ #include "venuecorrections.h"
++#include "qlcfile.h"
+ #include "showtreecontroller.h"
+ #include "houserole.h"
+ #include "monitorproperties.h"
+@@ -301,6 +302,8 @@ void VenueCorrections::loadForReview(const QString &showFile)
+ bool VenueCorrections::load(QString *why)
+ {
+     const QString path = filePath();
++    m_diskPath = path;
++    m_diskFingerprint.clear();
+     if (path.isEmpty() || !QFile::exists(path))
+     {
+         m_venues.clear();
+@@ -315,7 +318,9 @@ bool VenueCorrections::load(QString *why)
+             *why = tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+         return false;
+     }
+-    return fromXml(f.readAll(), why);
++    const QByteArray xml = f.readAll();
++    m_diskFingerprint = QLCFile::fingerprintOf(xml);
++    return fromXml(xml, why);
+ }
+ 
+ bool VenueCorrections::save(QString *why)
+@@ -329,6 +334,9 @@ bool VenueCorrections::save(QString *why)
+     }
+     if (!keepUnreadable(why))
+         return false;
++    const QByteArray xml = toXml();
++    if (!keepOtherVersion(xml, why))
++        return false;
+     QSaveFile f(path);
+     if (!f.open(QIODevice::WriteOnly))
+     {
+@@ -336,18 +344,45 @@ bool VenueCorrections::save(QString *why)
+             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+         return false;
+     }
+-    f.write(toXml());
++    f.write(xml);
+     if (!f.commit())
+     {
+         if (why != nullptr)
+             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+         return false;
+     }
++    m_diskPath = path;
++    m_diskFingerprint = QLCFile::fingerprintOf(xml);
+     m_rewriteUnsaved = false;
+     m_writeFailed = false;
+     return true;
+ }
+ 
++bool VenueCorrections::keepOtherVersion(const QByteArray &writing, QString *why)
++{
++    /* The show folder is synced between computers: a focus recorded on
++       another one is in this file and nowhere else. Never written over; kept
++       under a name of its own, and said. */
++    const QString path = filePath();
++    if (path != m_diskPath || !QFile::exists(path))
++        return true;
++    const QByteArray there = QLCFile::fingerprint(path);
++    if (there == m_diskFingerprint || there == QLCFile::fingerprintOf(writing))
++        return true;
++    const QString aside = QLCFile::otherCopyName(path, QStringLiteral(".venues.xml"));
++    if (!QFile::copy(path, aside))
++    {
++        if (why != nullptr)
++            *why = tr("Cannot keep a copy of %1: another computer changed it, and it is not written over.")
++                       .arg(QDir::toNativeSeparators(path));
++        return false;
++    }
++    m_diskFingerprint = there;
++    qWarning() << "[Venues]" << path << "was changed elsewhere; that version kept as" << aside;
++    emit otherVersionKept(aside);
++    return true;
++}
++
+ bool VenueCorrections::keepUnreadable(QString *why)
+ {
+     if (m_unreadableWhy.isEmpty())
+diff --git a/engine/src/venuecorrections.h b/engine/src/venuecorrections.h
+index 7d0627d2..19c7085e 100644
+--- a/engine/src/venuecorrections.h
++++ b/engine/src/venuecorrections.h
+@@ -485,6 +485,10 @@ signals:
+     /** A hazard's pin in a stored house fixture could not be written beside
+      *  the show (@p why): kept in memory, retried on the next save */
+     void storedCopiesUnsaved(const QString &why);
++    /** The venue file had been changed by something else (another computer,
++     *  through a synced folder) since it was read here: that version was
++     *  kept beside the show as @p file before this one was written */
++    void otherVersionKept(const QString &file);
+     void activeVenueChanged(const QString &name);
+     void venuesChanged();
+     /** renameVenue(): before activeVenueChanged(), so what is kept by the
+@@ -519,6 +523,11 @@ private:
+      *  aside by the first save (keepUnreadable()) */
+     QString m_unreadableWhy;
+     bool keepUnreadable(QString *why);
++    /** What the venue file at m_diskPath held when last read or written here
++     *  (QLCFile::fingerprint()): anything else there now is not ours */
++    QString m_diskPath;
++    QByteArray m_diskFingerprint;
++    bool keepOtherVersion(const QByteArray &writing, QString *why);
+     /** Elements between the venues this build doesn't know, kept. */
+     QList<QByteArray> m_unknown;
+     QString m_active;
+diff --git a/engine/test/focuscalls/focuscalls_test.cpp b/engine/test/focuscalls/focuscalls_test.cpp
+index e388649b..aedc00c9 100644
+--- a/engine/test/focuscalls/focuscalls_test.cpp
++++ b/engine/test/focuscalls/focuscalls_test.cpp
+@@ -1650,6 +1650,46 @@ void FocusCalls_Test::anUnreadableVenueFileIsSaidAndKept()
+     QVERIFY(v->hasVenue("Lincoln HS"));
+ }
+ 
++void FocusCalls_Test::venuesChangedElsewhereAreKept()
++{
++    const QString show = m_dir->filePath("Shared.qlcc");
++    const QString path = VenueCorrections::sidecarPath(show);
++    const QDir dir(m_dir->path());
++    const QStringList kept = { "Shared (other copy *).venues.xml" };
++    const auto read = [](const QString &p) {
++        QFile f(p);
++        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
++    };
++    VenueCorrections *v = m_doc->programmer()->venueCorrections();
++    QSignalSpy said(v, &VenueCorrections::otherVersionKept);
++    v->setShowFile(show, true);     // no venues yet
++
++    // Our own writes, one after the other: nothing to keep.
++    QCOMPARE(v->addVenue("Lincoln HS"), QString("Lincoln HS"));
++    QCOMPARE(v->addVenue("Gym"), QString("Gym"));
++    QCOMPARE(dir.entryList(kept).size(), 0);
++
++    // The other computer focuses and its file comes in.
++    QByteArray theirs = read(path);
++    QVERIFY(theirs.contains("Gym"));
++    theirs.replace("Gym", "Aud");
++    {
++        QFile f(path);
++        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
++        f.write(theirs);
++    }
++    QCOMPARE(v->addVenue("Hall"), QString("Hall"));
++    QCOMPARE(dir.entryList(kept).size(), 1);
++    QCOMPARE(read(dir.filePath(dir.entryList(kept).first())), theirs);
++    QVERIFY(read(path).contains("Hall"));
++    QCOMPARE(said.count(), 1);
++    QCOMPARE(QFileInfo(said.first().first().toString()).fileName(), dir.entryList(kept).first());
++
++    // Kept once: the next write is ours again.
++    QCOMPARE(v->addVenue("Church"), QString("Church"));
++    QCOMPARE(dir.entryList(kept).size(), 1);
++}
++
+ void FocusCalls_Test::unsavedWorkIsNeverDiscarded()
+ {
+     Fixture *a = makeSpot(m_doc, "Spot 3", 2.0f, 2.0f);
+diff --git a/engine/test/focuscalls/focuscalls_test.h b/engine/test/focuscalls/focuscalls_test.h
+index 62a90486..5022aed8 100644
+--- a/engine/test/focuscalls/focuscalls_test.h
++++ b/engine/test/focuscalls/focuscalls_test.h
+@@ -98,6 +98,8 @@ private slots:
+     void unsavedWorkIsNeverDiscarded();
+     /** A venue file that cannot be read is said, and never written over */
+     void anUnreadableVenueFileIsSaidAndKept();
++    /** The other computer's venues are never written over (a synced folder) */
++    void venuesChangedElsewhereAreKept();
+     /** Q133: a correction remembers the fixture type and mode; a swapped
+      *  fixture's is skipped and it needs focus; a deleted one's is kept as
+      *  orphaned; an old file still applies, with one note. */
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 86088d48..1389ff89 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -293,9 +293,12 @@ typedef BOOL (WINAPI *SetProcessInformationType)(
+ #define SETTINGS_SHOW_FOOTER_SPEED QStringLiteral("workspace/showFooterSpeedMasters")
+ #define KXMLQLCWorkspaceWindow QStringLiteral("CurrentWindow")
+ #define KXMLQLCWorkspaceView QStringLiteral("View")
++// An autosave's root only: the fingerprint of the show file it was made from
++#define KXMLAutosaveOf QStringLiteral("AutosaveOf")
+ 
+ #define MAX_RECENT_FILES    10
+ #define DEFAULT_AUTOSAVE_INTERVAL 5  // 5 minutes
++#define DISK_LOOK_MS 30000          // how often the open show's date on disk is looked at
+ 
+ #define KModeTextOperate QObject::tr("Operate")
+ #define KModeTextDesign QObject::tr("Design")
+@@ -1882,6 +1885,15 @@ void App::initDoc()
+     connect(m_doc->showEmbedding(), &ShowEmbedding::changed, this,
+             [this]() { AppUtil::updateShowEmbeddingStatus(m_doc); });
+     connect(m_doc, SIGNAL(needAutosave()), this, SLOT(slotDocAutosave()));
++    // Another computer changed the venues beside the show: said once the save's own notices are.
++    connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::otherVersionKept, this,
++            [this](const QString &file) {
++                QTimer::singleShot(0, this, [this, file]() {
++                    showViewNotice(tr("Another computer changed this show's venues while it was open here. Its "
++                                      "version is kept beside the show as %1.").arg(QFileInfo(file).fileName()),
++                                   QString(), nullptr);
++                });
++            });
+     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged(Doc::Mode)));
+     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::updateLiveEditActions);
+     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::applyTabLabelMode);
+@@ -3221,12 +3233,15 @@ void App::resetToHandout()
+ 
+     const QString file = fileName();
+     const QString workspace = m_doc->workspacePath();
++    const QString diskShow = m_diskShow;
++    const QByteArray diskFingerprint = m_diskFingerprint;
+     clearDocument();
+     const QFile::FileError error = loadXML(tmp);
+     QFile::remove(tmp);
+     if (workspace.isEmpty() == false)
+         m_doc->setWorkspacePath(workspace);
+     setFileName(file);
++    noteShowOnDisk(diskShow, diskFingerprint);
+     if (m_doc->programmer() != nullptr && m_doc->programmer()->venueCorrections() != nullptr && !file.isEmpty())
+         m_doc->programmer()->venueCorrections()->setShowFile(file, true);
+     /* The state is kept inside the show, so it can be reset again */
+@@ -5585,7 +5600,25 @@ QFile::FileError App::slotFileSave()
+     else if (!confirmSaveWithoutDefinitions())
+         return QFile::NoError;
+     else
+-        error = saveXML(fileName());
++    {
++        ChangedChoice choice = ReplaceKeepingOther;
++        do
++        {
++            // Again when it came in while the file was being written.
++            const bool changed = showChangedOnDisk();
++            if (changed)
++                choice = askAboutChangedShow();
++            if (choice == DontSave)
++                return QFile::NoError;
++            if (choice == SaveUnderNewName)
++                return slotFileSaveAs();
++            m_replaceChanged = changed;
++            error = saveXML(fileName());
++            m_replaceChanged = false;
++            if (changed)
++                break;
++        } while (error == QFile::WriteError && showChangedOnDisk());
++    }
+ 
+     // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin).
+     if (handleFileError(error, fileName()) && !m_doc->isModified())
+@@ -5593,6 +5626,78 @@ QFile::FileError App::slotFileSave()
+     return error;
+ }
+ 
++bool App::showChangedOnDisk() const
++{
++    if (m_fileName.isEmpty() || m_fileName != m_diskShow || !QFile::exists(m_fileName))
++        return false;
++    return QLCFile::fingerprint(m_fileName) != m_diskFingerprint;
++}
++
++void App::noteShowOnDisk(const QString &path, const QByteArray &fingerprint)
++{
++    m_diskShow = path;
++    m_diskFingerprint = fingerprint;
++    m_diskSaid.clear();
++    m_diskSeenSize = -1;
++}
++
++QByteArray App::autosaveBase(const QString &autosave)
++{
++    QFile file(autosave);
++    if (!file.open(QIODevice::ReadOnly))
++        return QByteArray();
++    QXmlStreamReader xml(&file);
++    if (!xml.readNextStartElement())
++        return QByteArray();
++    return xml.attributes().value(KXMLAutosaveOf).toLatin1();
++}
++
++App::ChangedChoice App::askAboutChangedShow()
++{
++    const QFileInfo show(m_fileName);
++    QMessageBox box(this);
++    box.setObjectName(QStringLiteral("ShowChangedOnDisk"));
++    box.setWindowTitle(tr("Save"));
++    box.setIcon(QMessageBox::Warning);
++    box.setText(tr("%1 was changed by another computer or app since you opened it.").arg(show.fileName()));
++    box.setInformativeText(tr("The version on disk is from %1. Save As keeps both, yours under a new name. "
++                              "Replace saves yours as %2 and keeps the other version beside it.")
++                               .arg(QLocale().toString(show.lastModified(), QLocale::ShortFormat), show.fileName()));
++    QPushButton *saveAs = box.addButton(tr("Save As…"), QMessageBox::AcceptRole);
++    QPushButton *replace = box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
++    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
++    saveAs->setObjectName(QStringLiteral("SaveAs"));
++    replace->setObjectName(QStringLiteral("Replace"));
++    box.setDefaultButton(saveAs);
++    box.setEscapeButton(cancel);
++    box.exec();
++    if (box.clickedButton() == saveAs)
++        return SaveUnderNewName;
++    return box.clickedButton() == replace ? ReplaceKeepingOther : DontSave;
++}
++
++void App::slotLookForOtherChanges()
++{
++    if (m_doc == nullptr || m_doc->mode() == Doc::Operate || m_fileName.isEmpty() || m_fileName != m_diskShow)
++        return;
++    // Read only when its date or size moved.
++    const QFileInfo show(m_fileName);
++    if (!show.exists() || (show.lastModified() == m_diskSeenWhen && show.size() == m_diskSeenSize))
++        return;
++    m_diskSeenWhen = show.lastModified();
++    m_diskSeenSize = show.size();
++    const QByteArray there = QLCFile::fingerprint(m_fileName);
++    if (there == m_diskFingerprint || there == m_diskSaid)
++        return;
++    m_diskSaid = there;
++    showViewNotice(m_doc->isModified()
++                       ? tr("Another computer changed %1 while it is open here. Save will ask before replacing it.")
++                             .arg(show.fileName())
++                       : tr("Another computer changed %1 while it is open here. Open it again to see the changes.")
++                             .arg(show.fileName()),
++                   QString(), nullptr);
++}
++
+ bool App::sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
+                         quint64 devA, quint64 inoA, quint64 devB, quint64 inoB)
+ {
+@@ -5653,6 +5758,15 @@ QFile::FileError App::slotFileSaveAs()
+         dialog.selectFile(fi.dir().filePath(tr("%1 (recovered)").arg(fi.completeBaseName())
+                                             + QStringLiteral(".") + fi.suffix()));
+     }
++    else if (showChangedOnDisk())
++    {
++        // Another computer's version has this name: a free one beside it.
++        const QFileInfo fi(fileName());
++        QString name;
++        for (int n = 2; name.isEmpty() || QFile::exists(name); ++n)
++            name = fi.dir().filePath(QStringLiteral("%1 (%2).%3").arg(fi.completeBaseName()).arg(n).arg(fi.suffix()));
++        dialog.selectFile(name);
++    }
+     else
+     {
+         dialog.selectFile(fileName());
+@@ -5725,7 +5839,10 @@ QFile::FileError App::slotFileSaveAs()
+     if (renewKeeper != nullptr)
+         renewKeeper->beginCopySave();
+     const QString savedFrom = fileName();
++    // The same name picked again was asked about by the dialog; another computer's version is still kept.
++    m_replaceChanged = true;
+     QFile::FileError error = saveXML(fn);
++    m_replaceChanged = false;
+     if (renewKeeper != nullptr)
+     {
+         /* Written: this window is the copy now, with the copy's id and
+@@ -9212,6 +9329,12 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
+     /* Read from fileName; the show it is (a recovered autosave is read from
+        Show.qlcc.autosave and is Show.qlcc). */
+     const QString show = asShow.isEmpty() ? fileName : asShow;
++    /* Before it is read: a version that comes in meanwhile counts as changed.
++       A recovered autosave goes by the show it was made from, so one another
++       computer saved since is not taken for the base of this work. */
++    QByteArray onDisk = asShow.isEmpty() ? QByteArray() : autosaveBase(fileName);
++    if (onDisk.isEmpty())
++        onDisk = QLCFile::fingerprint(show);
+ 
+     m_damagedFile.clear();
+     /* A show opened from a file is the operator's, whatever came in over
+@@ -9268,6 +9391,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
+             const bool damaged = doc->hasError();
+             const qint64 damagedLine = doc->lineNumber();
+             setFileName(show);
++            noteShowOnDisk(show, onDisk);
+             if (damaged)
+                 m_damagedFile = show;
+             /* The venue it was last focused for, from the file beside it:
+@@ -9680,6 +9804,7 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+     if (!autosave)
+         m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
+ 
++    QString keptOther;      // the other computer's version, kept under this name
+     QString tempFileName(fileName);
+     tempFileName += ".temp";
+     QFile file(tempFileName);
+@@ -9772,6 +9897,23 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+         return QFile::WriteError;
+     }
+ 
++    /* Another computer's version of the show came in since it was opened
++       here (a synced folder keeps no old ones): never written over. Looked
++       at now, not before the long write. Replace keeps it beside the show. */
++    if (!autosave && fileName == m_fileName && showChangedOnDisk())
++    {
++        const QString aside = QLCFile::otherCopyName(fileName);
++        if (!m_replaceChanged || !QFile::copy(fileName, aside))
++        {
++            qWarning() << "Not saved:" << fileName << "was changed elsewhere since it was opened";
++            QFile::remove(tempFileName);
++            return QFile::WriteError;
++        }
++        qDebug() << "Changed elsewhere; that version kept as" << aside;
++        keptOther = QFileInfo(aside).fileName();
++    }
++    const QByteArray writtenFingerprint = autosave ? QByteArray() : QLCFile::fingerprint(tempFileName);
++
+     // Save to actual requested file name
+     QFile currFile(fileName);
+     if (currFile.exists() && !currFile.remove())
+@@ -9790,6 +9932,7 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+         /* Set the file name for the current Doc instance and
+            set it also in an unmodified state. */
+         setFileName(fileName);
++        noteShowOnDisk(fileName, writtenFingerprint);
+         // Saved whole, wherever the user chose: no longer the damaged file.
+         m_damagedFile.clear();
+         // Saved under a new name: its venues go with it.
+@@ -9812,6 +9955,9 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+             showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
+                            QString(), nullptr);
+         m_showRootNew = newRoot;
++        if (!keptOther.isEmpty())
++            showViewNotice(tr("Saved. The other computer's version is kept beside the show as %1.").arg(keptOther),
++                           QString(), nullptr);
+     }
+ 
+     saved = true;
+@@ -9924,6 +10070,11 @@ void App::initAutosave()
+     m_autosaveTimer = new QTimer(this);
+     connect(m_autosaveTimer, SIGNAL(timeout()), this, SLOT(slotAutosave()));
+ 
++    // The show changed by another computer while it is open: said early, not only at Save.
++    m_diskTimer = new QTimer(this);
++    connect(m_diskTimer, &QTimer::timeout, this, &App::slotLookForOtherChanges);
++    m_diskTimer->start(DISK_LOOK_MS);
++
+     // Start timer if enabled
+     if (m_autosaveEnabled && m_autosaveInterval > 0)
+     {
+@@ -11018,6 +11169,9 @@ void App::slotAutosave()
+     // Its level, features and tabs too: recovered without them, a Student
+     // show opened at Standard with every feature back on.
+     writeShowAttributes(doc);
++    // What it was made from: recovered, Save asks if the show changed since.
++    if (m_fileName == m_diskShow && !m_diskFingerprint.isEmpty())
++        doc.writeAttribute(KXMLAutosaveOf, QString::fromLatin1(m_diskFingerprint));
+ 
+     doc.writeStartElement(KXMLQLCCreator);
+     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
+diff --git a/ui/src/app.h b/ui/src/app.h
+index 4dbd30c2..e457ecf4 100644
+--- a/ui/src/app.h
++++ b/ui/src/app.h
+@@ -28,6 +28,7 @@
+ #include <QString>
+ #include <QList>
+ #include <QFile>
++#include <QDateTime>
+ #include <QTimer>
+ #include <QElapsedTimer>
+ #include <QIcon>
+@@ -45,7 +46,6 @@
+ #include "qlcui_export.h"
+ 
+ class QProgressDialog;
+-class QDateTime;
+ class QSettings;
+ class QXmlStreamWriter;
+ class VideoProvider;
+@@ -1364,6 +1364,42 @@ private:
+     QString m_fileName;
+     QString m_damagedFile;
+ 
++    /*********************************************************************
++     * The show changed on disk by another computer
++     *********************************************************************/
++public:
++    /** The open show's file holds something else than this window read from
++     *  it or saved to it (another computer, through a synced folder). Save
++     *  asks then; saveXML() writes nothing and fails. A file that is gone is
++     *  not changed: a save puts it back. */
++    bool showChangedOnDisk() const;
++
++private slots:
++    /** Say once, in Design, that the show changed on disk while it is open */
++    void slotLookForOtherChanges();
++
++private:
++    enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
++    ChangedChoice askAboutChangedShow();
++    /** What @a path held when last read or written here */
++    void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
++    /** The show an autosave was made from, as it was then: empty in one
++     *  from an older build (writeShowAttributes() doesn't write it) */
++    static QByteArray autosaveBase(const QString &autosave);
++
++    QString m_diskShow;
++    QByteArray m_diskFingerprint;
++    /** The other computer's version already said (slotLookForOtherChanges()) */
++    QByteArray m_diskSaid;
++    /** Its date and size when last looked at, so it is read only when they change */
++    QDateTime m_diskSeenWhen;
++    qint64 m_diskSeenSize = -1;
++    /** The person said Replace: saveXML() keeps the other version aside */
++    bool m_replaceChanged = false;
++    QTimer *m_diskTimer = nullptr;
++
++private:
++
+     /*********************************************************************
+      * Autosave
+      *********************************************************************/
+diff --git a/ui/test/autosave/autosave_test.cpp b/ui/test/autosave/autosave_test.cpp
+index 4b470b35..466f9648 100644
+--- a/ui/test/autosave/autosave_test.cpp
++++ b/ui/test/autosave/autosave_test.cpp
+@@ -1276,6 +1276,216 @@ void Autosave_Test::theAutosaveIsNotWrittenOverBeforeTheChoice()
+     QVERIFY(QFile::exists(other + ".autosave"));
+ }
+ 
++static void writeFile(const QString &path, const QByteArray &what)
++{
++    QFile f(path);
++    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
++    QCOMPARE(f.write(what), qint64(what.size()));
++}
++
++/* The question Save asks, answered with the button named @a button;
++   what it said goes to @a said. */
++static void answerChanged(const QString &button, QString *said)
++{
++    onModal([button, said](QWidget *w) {
++        QMessageBox *box = qobject_cast<QMessageBox *>(w);
++        if (box == nullptr || box->objectName() != QLatin1String("ShowChangedOnDisk"))
++            return false;
++        *said = box->text() + "|" + box->informativeText();
++        if (button.isEmpty())
++            box->button(QMessageBox::Cancel)->click();
++        else
++            box->findChild<QPushButton *>(button)->click();
++        return true;
++    });
++}
++
++void Autosave_Test::aShowChangedOnDiskIsNeverSavedOver()
++{
++    QTemporaryDir dir;
++    QVERIFY(dir.isValid());
++    const QString show = dir.filePath("Two.qlcc");
++    const QStringList others = { "Two (other copy *).qlcc" };
++    Doc *doc = m_app->doc();
++    auto tidy = qScopeGuard([this, doc]() {
++        doc->clearContents();
++        doc->resetModified();
++        m_app->setFileName(QString());
++    });
++    doc->clearContents();
++    QVERIFY(addNamedFixture(doc, "Mine", 0) != nullptr);
++    QCOMPARE(m_app->saveXML(show), QFile::NoError);
++
++    // The other computer saves; this one goes on editing.
++    QByteArray theirs = contents(show);
++    theirs.replace("Mine", "Hers");
++    writeFile(show, theirs);
++    QVERIFY(addNamedFixture(doc, "Mine too", 10) != nullptr);
++
++    // Nobody to ask (a save by signal calls this): fails, and writes nothing.
++    QCOMPARE(m_app->saveXML(show), QFile::WriteError);
++    QVERIFY(m_app->showChangedOnDisk());
++    QCOMPARE(contents(show), theirs);
++    QVERIFY(doc->isModified());
++    QVERIFY(!QFile::exists(show + ".temp"));
++
++    // Cancel
++    QString said;
++    answerChanged(QString(), &said);
++    m_app->slotFileSave();
++    QVERIFY2(said.contains("Two.qlcc was changed by another computer"), qPrintable(said));
++    QCOMPARE(contents(show), theirs);
++    QVERIFY(doc->isModified());
++
++    // Save As offers a free name, and leaves theirs alone.
++    const QString mine = dir.filePath("Two (2).qlcc");
++    said.clear();
++    QString offered;
++    onModal([&](QWidget *w) {
++        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
++        {
++            QLineEdit *name = fd->findChild<QLineEdit *>("fileNameEdit");
++            offered = name != nullptr ? name->text() : QString();
++            if (name != nullptr)
++                name->setText(mine);
++            static_cast<QDialog *>(fd)->accept();
++            return true;
++        }
++        QMessageBox *box = qobject_cast<QMessageBox *>(w);
++        if (box == nullptr || box->objectName() != QLatin1String("ShowChangedOnDisk"))
++            return false;
++        said = box->text();
++        box->findChild<QPushButton *>("SaveAs")->click();
++        return false;
++    });
++    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
++    QVERIFY(!said.isEmpty());
++    QCOMPARE(QFileInfo(offered).fileName(), QString("Two (2).qlcc"));
++    QCOMPARE(m_app->fileName(), mine);
++    QVERIFY(!doc->isModified());
++    QCOMPARE(contents(show), theirs);
++    QVERIFY(contents(mine).contains("Mine too"));
++
++    // Replace: ours has the name, theirs is kept beside it.
++    QByteArray again = contents(mine);
++    again.replace("Mine too", "Hers too");
++    writeFile(mine, again);
++    doc->setModified();
++    answerChanged("Replace", &said);
++    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
++    QVERIFY(!doc->isModified());
++    QVERIFY(contents(mine).contains("Mine too"));
++    const QStringList kept = QDir(dir.path()).entryList({ "Two (2) (other copy *).qlcc" });
++    QCOMPARE(kept.size(), 1);
++    QCOMPARE(contents(dir.filePath(kept.first())), again);
++    QCOMPARE(QDir(dir.path()).entryList(others).size(), 0);
++
++    // And the next one is an ordinary save.
++    doc->setModified();
++    QCOMPARE(m_app->saveXML(mine), QFile::NoError);
++}
++
++void Autosave_Test::onlyAnotherVersionAsks()
++{
++    QTemporaryDir dir;
++    QVERIFY(dir.isValid());
++    const QString show = dir.filePath("Same.qlcc");
++    Doc *doc = m_app->doc();
++    auto tidy = qScopeGuard([this, doc]() {
++        doc->clearContents();
++        doc->resetModified();
++        m_app->setFileName(QString());
++    });
++    doc->clearContents();
++    QVERIFY(addNamedFixture(doc, "One", 0) != nullptr);
++    QCOMPARE(m_app->saveXML(show), QFile::NoError);
++    doc->clearContents();
++    QCOMPARE(m_app->loadXML(show), QFile::NoError);
++
++    // Synced again, the same contents under another date
++    writeFile(show, contents(show));
++    setModified(show, QDateTime::currentDateTime().addSecs(3600));
++    QVERIFY(!m_app->showChangedOnDisk());
++    QVERIFY(addNamedFixture(doc, "Two", 10) != nullptr);
++    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
++    QVERIFY(!doc->isModified());
++
++    // Our own saves, one after the other
++    doc->setModified();
++    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
++
++    // Gone from the disk: the save puts it back.
++    QVERIFY(QFile::remove(show));
++    doc->setModified();
++    QCOMPARE(m_app->slotFileSave(), QFile::NoError);
++    QVERIFY(contents(show).contains("Two"));
++}
++
++void Autosave_Test::aRecoveredAutosaveKnowsWhatItWasMadeFrom()
++{
++    QTemporaryDir dir;
++    QVERIFY(dir.isValid());
++    const QString show = dir.filePath("Base.qlcc");
++    Doc *doc = m_app->doc();
++    auto tidy = qScopeGuard([this, doc]() {
++        doc->clearContents();
++        doc->resetModified();
++        m_app->setFileName(QString());
++    });
++    makeShowWithNewerAutosave(m_app, show);
++    // Nothing changed since: an ordinary save.
++    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
++    QVERIFY(!m_app->showChangedOnDisk());
++    QVERIFY(!contents(show).contains("AutosaveOf"));
++
++    // The other computer saved between this one's autosave and its crash.
++    doc->clearContents();
++    QByteArray theirs = contents(show);
++    theirs.replace("Saved", "Hers.");
++    writeFile(show, theirs);
++    QCOMPARE(m_app->loadShowFile(show, App::RecoverAutosave), QFile::NoError);
++    QVERIFY(m_app->showChangedOnDisk());
++    QCOMPARE(m_app->saveXML(show), QFile::WriteError);
++    QCOMPARE(contents(show), theirs);
++}
++
++void Autosave_Test::aChangeOnDiskIsSaidBeforeTheSave()
++{
++    QTemporaryDir dir;
++    QVERIFY(dir.isValid());
++    const QString show = dir.filePath("Early.qlcc");
++    Doc *doc = m_app->doc();
++    auto tidy = qScopeGuard([this, doc]() {
++        doc->setMode(Doc::Design);
++        doc->clearContents();
++        doc->resetModified();
++        m_app->setFileName(QString());
++        m_app->showViewNotice(QString(), QString(), nullptr);
++    });
++    doc->clearContents();
++    QVERIFY(addNamedFixture(doc, "One", 0) != nullptr);
++    QCOMPARE(m_app->saveXML(show), QFile::NoError);
++    m_app->m_viewNoticeText->setText("nothing");
++    m_app->slotLookForOtherChanges();
++    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
++
++    writeFile(show, contents(show) + "<!-- hers -->");
++    // Never over a running show
++    doc->setMode(Doc::Operate);
++    m_app->m_viewNoticeText->setText("nothing");
++    m_app->slotLookForOtherChanges();
++    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
++    doc->setMode(Doc::Design);
++    m_app->slotLookForOtherChanges();
++    QVERIFY2(m_app->m_viewNoticeText->text().contains("Another computer changed Early.qlcc"),
++             qPrintable(m_app->m_viewNoticeText->text()));
++    // Once
++    m_app->m_viewNoticeText->setText("nothing");
++    setModified(show, QDateTime::currentDateTime().addSecs(60));
++    m_app->slotLookForOtherChanges();
++    QCOMPARE(m_app->m_viewNoticeText->text(), QString("nothing"));
++}
++
+ void Autosave_Test::aWebLoadThatIsNotAShowKeepsTheShow()
+ {
+     Doc *doc = m_app->doc();
+diff --git a/ui/test/autosave/autosave_test.h b/ui/test/autosave/autosave_test.h
+index 8a4ee970..6817cf7b 100644
+--- a/ui/test/autosave/autosave_test.h
++++ b/ui/test/autosave/autosave_test.h
+@@ -87,6 +87,16 @@ private slots:
+     /** Nothing writes over the autosave before the answer, nor at all when
+      *  nobody can be asked (which leaves the files untouched) */
+     void theAutosaveIsNotWrittenOverBeforeTheChoice();
++    /** Two computers, one synced folder: Save never writes over what the
++     *  other one saved. Save As, Replace (the other version kept beside it)
++     *  and Cancel; a save that can't ask fails and writes nothing. */
++    void aShowChangedOnDiskIsNeverSavedOver();
++    /** Same contents with a new date, a file gone, our own saves: no question */
++    void onlyAnotherVersionAsks();
++    /** A recovered autosave made before the other computer saved asks too */
++    void aRecoveredAutosaveKnowsWhatItWasMadeFrom();
++    /** Said in Design while the show is open, once a version */
++    void aChangeOnDiskIsSaidBeforeTheSave();
+     void aWebLoadThatIsNotAShowKeepsTheShow();
+     void aWebLoadReplacesTheShowAndIsMarkedFromTheWeb();
+     /** crash-resume-cue: GOs in Operate leave the cue each list is on
+-- 
+2.43.0
+

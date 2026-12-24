@@ -1,0 +1,97 @@
+From e1d3768e71faa8e5fb407b39592bf170214954a3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:38:47 +0000
+Subject: [PATCH 3/3] Docs, CHANGELOG, TEST_MAP: Save on two computers, missing
+ video screens
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ CHANGELOG.md                     |  2 ++
+ docs/dev/TEST_MAP.md             |  7 +++++++
+ docs/features/dress-rehearsal.md |  1 +
+ docs/features/getting-started.md | 11 +++++++++++
+ docs/features/shows.md           |  5 +++++
+ 5 files changed, 26 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ea4dc665..9ef2bde6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -142,6 +142,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
+ 
+ ### Fixed
++- **Save never writes over a show another computer changed** (mid-show review, 2026-12-24): in a folder synced between two Macs, Save replaced the other one's version without a word, and nothing kept it. Save now asks: **Save As…** (a free name is offered), **Replace** (the other version is kept beside the show) or **Cancel**; a line in Design says it as soon as the other version arrives; a recovered autosave remembers which version it was made from; the other computer's `.venues.xml` is kept the same way. A save that can't ask (by signal) fails and writes nothing. Files are compared by contents, so a sync that only changes dates doesn't ask. `Autosave_Test::aShowChangedOnDiskIsNeverSavedOver`, `::onlyAnotherVersionAsks`, `::aRecoveredAutosaveKnowsWhatItWasMadeFrom`, `::aChangeOnDiskIsSaidBeforeTheSave`, `FocusCalls_Test::venuesChangedElsewhereAreKept`.
++- **A video whose projector is unplugged no longer covers the console** (2026-12-24): a clip set to a screen that isn't there opened full screen, on top, over the main window. It plays in a small window in the corner, and goes to the projector when that is plugged back in; **Before the House Opens** has a line for it. `TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole`, `PreshowCheck_Test::videoScreens`.
+ - **Blackout holds for an output added while it is on** (mid-show review, 2026-12-24): a universe patched, or a line plugged back in as a new output, during a Blackout sent its levels until Blackout was pressed again. It now joins dark. `InputOutputMap_Test::blackoutHoldsForANewOutput`.
+ - **DDP pixels keep their hold when the computer's clock is set back** (2026-12-24): the once-a-second repeat to a still WLED read the time of day, so a clock corrected backwards mid-show stopped it, and WLED went back to its own effect. It counts from its own start now. `Ddp_Test::theKeepAliveDoesNotReadTheWallClock`.
+ - **A song's fade out plays at its own end** (2026-12-24): a fade out set on a song was only heard when it was stopped; left to finish, it cut off. `AudioOutputs_Test::aSongFadesOutAtItsOwnEnd`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index cbbd23a1..77dcea8f 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3235,3 +3235,10 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | STOP ALL ends a count-in | The emergency stop during a Timeline's count-in cancels it: nothing starts after | **ShowManager_Test::allOffEndsACountIn** (ui/test/showmanager) | none | covered | high | Mid-show review 2026-12-24 |
+ | Mnew | Autosave carries what the show does | The recovery copy holds the embedded definitions, the level and the features a save writes | **Autosave_Test::aRecoveryCopyCarriesWhatTheShowDoes** (ui/test/autosave) | none | covered | high | Mid-show review 2026-12-24 |
+ | Mnew | An unreadable venue file is said and kept | A damaged .venues.xml is reported at opening and renamed, not overwritten, by the next save | **FocusCalls_Test::anUnreadableVenueFileIsSaidAndKept** (engine/test/focuscalls) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | Save and another computer's version | The show file changed on disk since it was opened: a save that can't ask fails and writes nothing; Cancel, Save As (a free name offered) and Replace (the other version kept beside it) | **Autosave_Test::aShowChangedOnDiskIsNeverSavedOver** (ui/test/autosave) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | Save asks only for another version | New date with the same contents, our own saves, a file gone: no question | **Autosave_Test::onlyAnotherVersionAsks** (ui/test/autosave) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | A recovered autosave knows its base | Another computer saved after the autosave was made: Save doesn't write over it | **Autosave_Test::aRecoveredAutosaveKnowsWhatItWasMadeFrom** (ui/test/autosave) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | A change on disk is said early | In Design, once a version, never in Operate | **Autosave_Test::aChangeOnDiskIsSaidBeforeTheSave** (ui/test/autosave) | none | covered | med | Mid-show review 2026-12-24 |
++| Mnew | Another computer's venues are kept | The .venues.xml changed on disk is copied beside the show before ours is written | **FocusCalls_Test::venuesChangedElsewhereAreKept** (engine/test/focuscalls) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | A clip whose screen is missing | Small window, not full screen, not on top; to its screen when that comes back, off the console when it goes | **TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole** (ui/test/timelineviewer) | none | covered | high | Mid-show review 2026-12-24 |
++| Mnew | Before the House Opens: video screens | A clip set to a screen that isn't connected is Not ready; no line when no clip has a screen of its own | **PreshowCheck_Test::videoScreens** (ui/test/preshowcheck) | none | covered | med | Mid-show review 2026-12-24 |
+diff --git a/docs/features/dress-rehearsal.md b/docs/features/dress-rehearsal.md
+index db19913a..57dba370 100644
+--- a/docs/features/dress-rehearsal.md
++++ b/docs/features/dress-rehearsal.md
+@@ -48,6 +48,7 @@ the lines also follow the footer as things change.
+ | **Show Review** | Its blockers and warnings ([Show Review](show-review.md#the-review-chip-and-the-panel)) | **Open Show Review**, on the first blocker |
+ | **The footer's readiness list** | Whatever else the footer lists as not ready ([Readiness footer](other-improvements.md#readiness-footer)) | **Show Details…** |
+ | **Mains power** | On battery or plugged in, and how full | Plug it in |
++| **Video screens connected** | Only when a clip is set to Screen 2 or later: whether that screen is plugged in | Plug the projector in, or pick another screen on the clip |
+ | **Screen stays awake** | Whether the screen sleeps or locks during the show | **Settings ▸ Performance…** |
+ | **DMX off Wi-Fi** | Whether Art-Net or sACN goes out over Wi-Fi | **Settings ▸ Performance…** |
+ | **This computer, for the show** | The rest of [Settings ▸ Performance](system-tuning.md#settings--performance) marked important: the timer, full speed, heat, backups | **Settings ▸ Performance…** |
+diff --git a/docs/features/getting-started.md b/docs/features/getting-started.md
+index 2b335b86..bb99e002 100644
+--- a/docs/features/getting-started.md
++++ b/docs/features/getting-started.md
+@@ -131,6 +131,17 @@ tablet and setting up users.
+   written beside the old one first; if it can't be written whole, the old
+   one stays as it was and the error names the file. Make room or Save As
+   somewhere else.
++- **Two computers, one synced folder.** If another computer saved the show
++  while it was open here, **Save** asks instead of writing over it.
++  **Save As…** keeps both: yours goes under a new name (*Show* (2).qlcc is
++  offered). **Replace** gives yours the show's name and keeps the other
++  version beside it as *Show* (other copy *date-time*).qlcc. **Cancel**
++  saves nothing. In Design a line above the tabs says so within half a
++  minute of the other version arriving, before you have done an hour's
++  work on the old one. The same goes for the venues file: the other
++  computer's version is kept as *Show* (other copy *date-time*).venues.xml.
++  Editing on one computer at a time is still the simplest way: the app
++  doesn't merge two versions of a show.
+ - **What changed since the save?** Click **● Unsaved changes** in the
+   footer (hover says how many). A list opens, newest first: the time, what
+   sort of thing (cue, layer, look, target, fixture, settings) and what was
+diff --git a/docs/features/shows.md b/docs/features/shows.md
+index 463d45d9..573f7143 100644
+--- a/docs/features/shows.md
++++ b/docs/features/shows.md
+@@ -77,6 +77,11 @@ Design / Operate:
+ - **Operate** -- the video goes to its audience screen, as set on the clip
+   (right-click the clip: **Screen N**, **Fullscreen**). The audience window
+   never takes the keyboard from the main window, so GO keys keep working.
++  If that screen isn't connected (the projector unplugged, or the show open
++  at home), the clip plays in a small window in the corner of the main
++  screen instead, never full screen over the console. Plugged back in, the
++  picture goes to it while the clip plays. **Before the House Opens** lists
++  clips whose screen is missing.
+ 
+ Audio plays as it always has in every mode. A show saved before the modes
+ existed opens with its tracks in Operate, so it plays as it did. The mode
+-- 
+2.43.0
+

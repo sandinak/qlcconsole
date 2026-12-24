@@ -1,0 +1,314 @@
+From 21878f4e11dc9bf11205c44fd88169c70b2654ee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:38:46 +0000
+Subject: [PATCH 2/3] Video: a clip whose screen is missing stays off the
+ console
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ ui/src/preshowcheck.cpp                       | 29 +++++++++++
+ ui/src/videoprovider.cpp                      | 49 +++++++++++++++++--
+ ui/src/videoprovider.h                        | 12 +++++
+ ui/test/preshowcheck/preshowcheck_test.cpp    | 25 ++++++++++
+ ui/test/preshowcheck/preshowcheck_test.h      |  2 +
+ .../timelineviewer/timelineviewer_test.cpp    | 39 +++++++++++++++
+ ui/test/timelineviewer/timelineviewer_test.h  |  4 ++
+ 7 files changed, 157 insertions(+), 3 deletions(-)
+
+diff --git a/ui/src/preshowcheck.cpp b/ui/src/preshowcheck.cpp
+index 98c0ed03..58921986 100644
+--- a/ui/src/preshowcheck.cpp
++++ b/ui/src/preshowcheck.cpp
+@@ -46,8 +46,10 @@
+ #include "helpbrowser.h"
+ #include "showstatus.h"
+ #include "showreview.h"
++#include "videoprovider.h"
+ #include "outputpatch.h"
+ #include "universe.h"
++#include "video.h"
+ #include "fixture.h"
+ #include "doc.h"
+ 
+@@ -553,6 +555,33 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
+         lines << l;
+     }
+ 
++    /* The clips' screens, when a clip has one of its own */
++    {
++        QStringList missing;
++        int wanting = 0;
++        for (Function *f : doc->functionsByType(Function::VideoType))
++        {
++            Video *video = qobject_cast<Video *>(f);
++            if (video == nullptr || video->screen() < 1)
++                continue;
++            ++wanting;
++            if (VideoWidget::screenMissing(video))
++                missing << tr("%1: Screen %2").arg(video->name()).arg(video->screen() + 1);
++        }
++        if (wanting > 0)
++        {
++            Line l;
++            l.key = QStringLiteral("videoscreens");
++            l.title = tr("Video screens connected");
++            l.state = missing.isEmpty() ? Ready : NotReady;
++            l.text = missing.isEmpty() ? tr("Every clip's screen is there.")
++                                       : tr("A clip's screen isn't connected: it would play in a small window here. "
++                                            "Plug the projector in, or pick another screen in the clip's editor.");
++            l.items = missing;
++            lines << l;
++        }
++    }
++
+     /* The screen */
+     {
+         Line l;
+diff --git a/ui/src/videoprovider.cpp b/ui/src/videoprovider.cpp
+index f207ff25..c0c8757d 100644
+--- a/ui/src/videoprovider.cpp
++++ b/ui/src/videoprovider.cpp
+@@ -47,6 +47,21 @@ VideoProvider::VideoProvider(Doc *doc, QObject *parent)
+             this, SLOT(slotFunctionAdded(quint32)));
+     connect(m_doc, SIGNAL(functionRemoved(quint32)),
+             this, SLOT(slotFunctionRemoved(quint32)));
++    connect(qApp, &QGuiApplication::screenAdded, this, &VideoProvider::queueScreensChanged);
++    connect(qApp, &QGuiApplication::screenRemoved, this, &VideoProvider::queueScreensChanged);
++}
++
++void VideoProvider::queueScreensChanged()
++{
++    if (m_screensQueued)
++        return;
++    m_screensQueued = true;
++    QTimer::singleShot(200, this, [this]()
++    {
++        m_screensQueued = false;
++        for (VideoWidget *vw : std::as_const(m_videoMap))
++            vw->screensChanged();
++    });
+ }
+ 
+ VideoProvider::~VideoProvider()
+@@ -395,21 +410,49 @@ void VideoWidget::slotPlaybackVideo()
+     emit outputChanged(m_video->id());
+ }
+ 
++bool VideoWidget::screenMissing(const Video *video)
++{
++    return video != NULL && const_cast<Video *>(video)->screen() >= QGuiApplication::screens().count();
++}
++
++void VideoWidget::screensChanged()
++{
++    if (m_toScreen && m_videoWidget != NULL && m_videoWidget->isVisible()
++        && screenMissing(m_video) != m_standingIn)
++        showOnScreen();
++}
++
+ void VideoWidget::showOnScreen()
+ {
+     if (m_videoWidget == NULL)
+         return;
+     int screen = m_video->screen();
+     QList<QScreen*> screens = QGuiApplication::screens();
+-    QScreen *scr = screens.count() > screen ? screens.at(screen) : screens.first();
++    if (screens.isEmpty())
++        return;
++    m_standingIn = screenMissing(m_video);
++    QScreen *scr = m_standingIn ? QGuiApplication::primaryScreen() : screens.at(screen);
+     QRect rect = scr->availableGeometry();
+ 
+     // The window that has the keyboard keeps it (the GO keys).
+     QPointer<QWidget> active = QApplication::activeWindow();
+ 
+-    m_videoWidget->setWindowFlags(m_videoWidget->windowFlags() | Qt::WindowStaysOnTopHint);
++    m_videoWidget->setWindowFlag(Qt::WindowStaysOnTopHint, !m_standingIn);
++    m_videoWidget->setWindowTitle(m_standingIn ? tr("%1 (Screen %2 isn't connected)")
++                                                     .arg(m_video->name()).arg(screen + 1)
++                                               : m_video->name());
+ 
+-    if (m_video->fullscreen() == false)
++    if (m_standingIn)
++    {
++        /* The console's own screen: a full-screen picture would cover the
++           cue list and GO. Small, in the corner, behind the console once
++           that is clicked, so a rehearsal without the projector still
++           shows it. */
++        const QSize size = QSize(480, 270).boundedTo(rect.size());
++        m_videoWidget->setFullScreen(false);
++        m_videoWidget->setGeometry(QRect(rect.bottomRight() - QPoint(size.width() + 20, size.height() + 20), size));
++    }
++    else if (m_video->fullscreen() == false)
+     {
+         QSize resolution = m_video->resolution();
+         m_videoWidget->setFullScreen(false);
+diff --git a/ui/src/videoprovider.h b/ui/src/videoprovider.h
+index 72a80f72..612f4bdc 100644
+--- a/ui/src/videoprovider.h
++++ b/ui/src/videoprovider.h
+@@ -91,6 +91,13 @@ public:
+     static bool routesToScreen(Video *video);
+     /** The track @p video is placed on (a running show's first), or null */
+     static Track *trackOf(Video *video);
++    /** The screen set on @p video isn't there (a projector unplugged, or
++     *  the show open at home). Its picture then plays in a small window
++     *  beside the console, never full screen or on top of it. */
++    static bool screenMissing(const Video *video);
++    /** A screen was plugged in or out: a picture on show moves to its own
++     *  screen, or off the console */
++    void screensChanged();
+ 
+ private:
+     int getScreenCount();
+@@ -114,6 +121,8 @@ protected:
+     /** Design's output: frames for the Shows viewer only, no window */
+     QVideoSink *m_designSink;
+     bool m_toScreen;
++    /** On show in the small window (screenMissing()) */
++    bool m_standingIn = false;
+     /** The window that had the keyboard when the audience window showed */
+     QPointer<QWidget> m_focusReturn;
+ 
+@@ -161,6 +170,9 @@ protected slots:
+     void slotFunctionRemoved(quint32 id);
+ 
+ private:
++    /** Screens come and go in twos (one resized is out and in): once, after */
++    void queueScreensChanged();
++    bool m_screensQueued = false;
+     static VideoProvider *s_instance;
+     static bool s_inline;
+     Doc *m_doc;
+diff --git a/ui/test/preshowcheck/preshowcheck_test.cpp b/ui/test/preshowcheck/preshowcheck_test.cpp
+index f89160e9..5e4ebc36 100644
+--- a/ui/test/preshowcheck/preshowcheck_test.cpp
++++ b/ui/test/preshowcheck/preshowcheck_test.cpp
+@@ -24,6 +24,8 @@
+ #include <QPushButton>
+ #include <QLabel>
+ #include <QDir>
++#include <QGuiApplication>
++#include <QScreen>
+ 
+ #include "preshowcheck_test.h"
+ #include "../common/shotdark.h"
+@@ -48,6 +50,7 @@
+ #include "qlcchannel.h"
+ #include "scenery.h"
+ #include "qlcfile.h"
++#include "video.h"
+ #include "fixture.h"
+ #include "doc.h"
+ 
+@@ -519,6 +522,28 @@ void PreshowCheck_Test::thisComputer()
+     QCOMPARE(page.line("wifi").state, PreshowCheck::Check);
+ }
+ 
++void PreshowCheck_Test::videoScreens()
++{
++    // No clip with a screen of its own: no line about it.
++    Video *video = new Video(m_doc);
++    video->setName("Backdrop");
++    QVERIFY(m_doc->addFunction(video));
++    PreshowCheck page(m_doc);
++    const auto shown = [&page]() {
++        for (const PreshowCheck::Line &l : page.lines())
++            if (l.key == QLatin1String("videoscreens"))
++                return true;
++        return false;
++    };
++    QVERIFY(!shown());
++    video->setScreen(QGuiApplication::screens().count());
++    page.refresh();
++    QVERIFY(shown());
++    QCOMPARE(page.line("videoscreens").state, PreshowCheck::NotReady);
++    QVERIFY(page.line("videoscreens").items.join(" ").contains("Backdrop: Screen"));
++    m_doc->deleteFunction(video->id());
++}
++
+ void PreshowCheck_Test::readinessFooter()
+ {
+     PreshowCheck page(m_doc);
+diff --git a/ui/test/preshowcheck/preshowcheck_test.h b/ui/test/preshowcheck/preshowcheck_test.h
+index 5c828a46..5382d801 100644
+--- a/ui/test/preshowcheck/preshowcheck_test.h
++++ b/ui/test/preshowcheck/preshowcheck_test.h
+@@ -59,6 +59,8 @@ private slots:
+     void thisComputer();
+     /** The footer's other entries: Show Details… opens the readiness dialog */
+     void readinessFooter();
++    /** A clip set to a projector that isn't plugged in */
++    void videoScreens();
+     /** Each line says its state in a symbol and a word; the summary too;
+      *  the channel check is by hand and offers Quick Focus */
+     void neverColourAlone();
+diff --git a/ui/test/timelineviewer/timelineviewer_test.cpp b/ui/test/timelineviewer/timelineviewer_test.cpp
+index 5185678c..62a45703 100644
+--- a/ui/test/timelineviewer/timelineviewer_test.cpp
++++ b/ui/test/timelineviewer/timelineviewer_test.cpp
+@@ -952,6 +952,45 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
+ 
+ }
+ 
++void TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole()
++{
++    // On no track, as a cue list's clip: its own screen. Needs no decoder.
++    Video *video = new Video(m_app->doc());
++    video->setName(QStringLiteral("Backdrop"));
++    video->setFullscreen(true);
++    video->setScreen(QGuiApplication::screens().count());       // one past the last
++    QVERIFY(m_app->doc()->addFunction(video));
++    VideoWidget *vw = VideoProvider::instance()->widget(video->id());
++    QVERIFY(vw != nullptr);
++    QVideoWidget *out = vw->outputWidget();
++    const QRect desk = QGuiApplication::primaryScreen()->availableGeometry();
++
++    QVERIFY(QMetaObject::invokeMethod(vw, "slotPlaybackVideo"));
++    settle();
++    QVERIFY(out->isVisible());                  // a rehearsal at home still sees it
++    QVERIFY2(!out->isFullScreen(), "the clip is full screen over the console");
++    QVERIFY2(!out->windowFlags().testFlag(Qt::WindowStaysOnTopHint), "the clip stays on top of the console");
++    QVERIFY(out->width() <= desk.width() * 2 / 3 && out->height() <= desk.height() * 2 / 3);
++    QVERIFY2(out->windowTitle().contains("isn't connected"), qPrintable(out->windowTitle()));
++
++    // The projector plugged in (its screen is there now): the picture goes to it.
++    video->setScreen(0);
++    vw->screensChanged();
++    settle();
++    QVERIFY(out->isVisible() && out->isFullScreen());
++    QVERIFY(out->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
++
++    // And out again while it plays.
++    video->setScreen(QGuiApplication::screens().count());
++    vw->screensChanged();
++    settle();
++    QVERIFY(out->isVisible() && !out->isFullScreen());
++    QVERIFY(QMetaObject::invokeMethod(vw, "slotStopVideo"));
++    settle();
++    QVERIFY(!out->isVisible());
++    m_app->doc()->deleteFunction(video->id());
++}
++
+ void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
+ {
+     if (!m_canDecode)
+diff --git a/ui/test/timelineviewer/timelineviewer_test.h b/ui/test/timelineviewer/timelineviewer_test.h
+index 8fbab43d..b9b3410c 100644
+--- a/ui/test/timelineviewer/timelineviewer_test.h
++++ b/ui/test/timelineviewer/timelineviewer_test.h
+@@ -147,6 +147,10 @@ private slots:
+      *  and off, a show with no video included; no new menu bar item */
+     void theViewMenuTurnsEachPartOnAndOff();
+ 
++    /** A clip set to a screen that isn't there (the projector unplugged)
++     *  plays in a small window, never full screen or on top of the console */
++    void aClipWhoseScreenIsMissingStaysOffTheConsole();
++
+     /** Shots: the Shows tab at 1024x640, 1280x800, 1470x956 with a video
+      *  under the playhead, docked and in its own window (QLC_SHOT_DIR) */
+     void viewerShots();
+-- 
+2.43.0
+
