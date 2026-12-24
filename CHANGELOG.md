@@ -13,7 +13,6 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Changed
-
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
 - **Patch / Re-address says why Apply is off:** a conflict names the fixture
   (or the venue, or the end of the universe) that is in the way, and **Use
@@ -44,10 +43,6 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   redrew it.
 - **OK in Fixture Properties takes an address you have typed but not left,**
   or stays open and says why the fixture can't move there.
-- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
-
-### Fixed
-- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
 - **Lists keep the sort you pick** (his bug, 2026-12-23: "everytime I start the fixture groups are unsorted"): click a column header on the Fixtures tab and the list is sorted that way at the next start. The same for the Function Manager, the fixture and function pickers, the import lists, a universe's device list, a slider's level list and a board's control table. It is kept on this computer, not in the show. And fixture groups are listed by name when the tab is sorted by address (they were in the order they were made), as they are in the group menus and pickers. `FixtureManager_Test::groupsAreByNameUnderTheAddressSort`, `::aClickedSortIsKeptForTheNextStart`.
 
 ## [0.6.1] - 2026-12-23
