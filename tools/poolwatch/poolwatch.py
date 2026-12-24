@@ -27,12 +27,15 @@ list of what can go wrong). It looks for:
             the same thing for an hour
   quiet     the build host saw this Mac go quiet (quiet-watch.sh, there)
 
-It fixes four things itself: starts this Mac's own caffeinate service again,
+It fixes five things itself: starts this Mac's own caffeinate service again,
 clears a dead gate's lock (gate-lock.sh's own rule: its process is gone),
 stops the idle AWS host after taking its gate lock, and force-stops a leaking
 Universal Control (macOS starts it again) on the Macs UC_RESTART= names in
-poolwatch.conf, at 8 GB and at most once an hour each. It changes no host's
-settings. The rest becomes one bullet each under "Waiting on you" in
+poolwatch.conf, at 8 GB and at most once an hour each. With
+NA_RESTART=newaudio there (empty: off) it also restarts newaudio when that Mac
+has lost too much memory for a gate, nothing runs on it and nobody uses it
+(due_restart); a note of it is put under "Whenever you like" for half a day. It
+changes no host's settings. The rest becomes one bullet each under "Waiting on you" in
 waiting.md ("- **Pool: ..."), after two bad checks in a row, gone after two good
 ones; no other line of that file is touched. It sends no messages or
 notifications. Every change is a "WATCH <key> <text>" line in the events file.
@@ -85,6 +88,13 @@ UC_MB = 2048                      # Universal Control: under 0.4 GB when it is w
 UC_STOP_MB = 8192                 # force-stopped from here, where UC_RESTART= allows it
 UC_GAP_S = 3600                   # at most once in this time on one Mac
 WS_MB = 8192                      # WindowServer
+RESTARTABLE = {"newaudio"}        # comes back by itself: no FileVault, logs in on its own
+RESTART_GAP_S = 12 * 3600         # at most once in this time
+RESTART_BACK_S = 20 * 60          # not back by then: an ask, at the next check
+RESTART_LOCK = "poolwatch-restart"  # its gate lock's id; gate-lock.sh drops it after 15 min
+RESTART_CLEAR = 0.15              # of RAM: still lost more than this after it, an ask
+IDLE_S = 30 * 60                  # nobody at the keyboard this long
+NOTE = "- **Pool note: "          # a report on /you, not an ask
 MEM_AHEAD_S = 6 * 3600            # warn this long before the swap limit
 PREFIX = "- **Pool: "
 CAFF = "org.qlcconsole.caffeinate"
@@ -104,6 +114,7 @@ if [ "$os" = Darwin ]; then
     echo "service=$s"
     gm_measure big | awk 'NR == 1 { print "swap=" $1; print "ram=" $2; print "leak=" $3; print "uc=" $4; next } { print }'
     echo "leakpct=$GM_LEAK_PCT"
+    echo "boot=$(sysctl -n kern.boottime | sed -E 's/^.*{ sec = ([0-9]+).*/\1/')"
     echo "speed=$(pmset -g therm 2>/dev/null | awk '/CPU_Speed_Limit/{print $3}')"
 else
     awk '/^MemTotal/{print "ram=" int($2/1024)}' /proc/meminfo
@@ -174,7 +185,7 @@ def parse_probe(text):
             mb, _, name = v.partition(" ")
             if mb.isdigit():
                 out["big"].append((int(mb), name))
-        elif k in ("leak", "uc", "leakpct", "sleep", "held", "ram", "swap", "free", "speed", "battery"):
+        elif k in ("leak", "uc", "leakpct", "sleep", "held", "ram", "swap", "free", "speed", "battery", "boot"):
             if v.isdigit():
                 out[k] = int(v)
         elif k == "service":
@@ -361,6 +372,106 @@ def check_uc(macs, seen):
                                 f"The watchdog force-stopped it because it was leaking, but {t['why']}. "
                                 "The shared mouse and keyboard may not work there; restart that Mac.")
     return found
+
+
+def due_restart(name, m, allowed, maint, runs, seen, now):
+    """Whether to restart this Mac now, as (due, why not). It is wanted when the
+    pool sends it no gate for the memory macOS lost (gate-mem.sh's line; not for
+    swap or Universal Control alone, which have their own remedies)."""
+    limit = m.get("ram", 0) * m.get("leakpct", 0) / 100 if m else 0
+    if name not in allowed or name not in RESTARTABLE or name in maint or not limit or m.get("leak", 0) <= limit:
+        return False, ""
+    last = seen.get("restart", {}).get(name, {})
+    if now - last.get("at", -RESTART_GAP_S) < RESTART_GAP_S:
+        return False, "it was restarted less than 12 h ago"
+    if not m.get("boot"):
+        return False, "when it last started isn't known"
+    if m["runs"]:
+        return False, "a gate holds it"
+    if any(r["host"] == name for r in runs.values()):
+        return False, "a run is waiting for it"
+    return True, ""
+
+
+# Sent after gate-lock.sh. Everything is looked at again on the Mac itself, with
+# its gate lock taken first, so that no gate starts under the restart.
+RESTART = r"""
+no() { gl_done "$ID"; echo "@@fail $1"; exit; }
+got=$(gl_try "$ID" "$ID" | tail -n 1)
+[ "$got" = "@@ok" ] || { echo "@@busy ${got#@@busy }"; exit; }
+[ "$(fdesetup isactive 2>/dev/null)" = false ] || no "its disk is locked with FileVault"
+defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1 || no "it does not log in by itself"
+pgrep -x qlcconsole >/dev/null && { gl_done "$ID"; echo "@@busy the app is open on it"; exit; }
+idle=$(ioreg -c IOHIDSystem -r -d1 | sed -nE 's/.*"HIDIdleTime" = ([0-9]+).*/\1/p' | head -n 1)
+[ -n "$idle" ] || no "whether someone uses it can't be read"
+[ $((idle / 1000000000)) -ge "$IDLE" ] || { gl_done "$ID"; echo "@@busy someone is using it"; exit; }
+sudo -n shutdown -r +1 >/dev/null 2>&1 || no "shutdown did not work"
+echo "@@ok"
+"""
+
+# After it is back: the lock goes, and a gate can find its Qt.
+RESTARTED = r"""
+gl_done "$ID"
+[ -f "$QT/lib/cmake/Qt6/Qt6Config.cmake" ] && echo "@@ok" || echo "@@fail its Qt is missing"
+"""
+
+
+def on_host(dest, script, run, **env):
+    """The script's last @@ line, run on dest after gate-lock.sh's functions."""
+    lock = open(LIB + "gate-lock.sh", encoding="utf-8").read()
+    head = "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in env.items())
+    cmd = ["bash", "-s"] if dest == "local" else SSH + [dest.split(",")[0], "bash -s"]
+    out = run(cmd, lock + "\n" + head + script, 60)[1]
+    return ([l for l in out.splitlines() if l.startswith("@@")] or ["@@fail no answer"])[-1]
+
+
+def restart_mac(name, dest, m, seen, now, run=sh):
+    """(started, why not). Busy is no failure: the next check tries again."""
+    line = on_host(dest, RESTART, run, ID=RESTART_LOCK, IDLE=IDLE_S)
+    if line.startswith("@@busy"):
+        return False, line[7:]
+    seen.setdefault("restart", {})[name] = {"at": now, "boot": m["boot"], "lost": m["leak"],
+                                            "state": "going" if line == "@@ok" else "failed", "why": line.replace("@@fail ", "")}
+    return line == "@@ok", "" if line == "@@ok" else line.replace("@@fail ", "")
+
+
+def check_restart(macs, dest, qt, seen, now, run=sh):
+    """Follow up the last restart. Returns (asks, lines for the log). Not back in
+    time, or back and still not well: an ask, until it is."""
+    found, said = {}, []
+    for name, t in seen.get("restart", {}).items():
+        m = macs.get(name)
+        if t["state"] == "going" and m and m.get("boot", 0) > t["boot"] + 60:   # setting the clock moves it a little
+            line = on_host(dest[name], RESTARTED, run, ID=RESTART_LOCK, QT=qt.get(name, ""))
+            if line == "@@fail no answer":
+                continue            # still starting: looked at again next time
+            left = m.get("leak", 0)
+            t.update(state="back", back=now, left=left, why="" if line == "@@ok" else line.replace("@@fail ", ""))
+            if left > m["ram"] * RESTART_CLEAR:
+                t["why"] = f"it still misses {left / 1024:.0f} GB"
+            said.append(f"{name}: restarted, {t['lost'] / 1024:.0f} GB lost before and {left / 1024:.1f} after"
+                        + (f", but {t['why']}" if t["why"] else ""))
+        if t["state"] == "going" and now - t["at"] >= RESTART_BACK_S:
+            found["restart:" + name] = (True, f"{name} did not come back from its restart",
+                                        "the watchdog restarted it because it was low on memory. Look at its screen, or hold its power button.")
+        elif t["state"] == "failed" or (t["state"] == "back" and t["why"]):
+            if m and t["state"] == "failed" and m.get("leak", 0) <= m["ram"] * m.get("leakpct", 0) / 100:
+                t.update(state="back", why="")   # restarted by hand since
+                continue
+            found["restart:" + name] = (True, f"{name}'s own restart needs a look",
+                                        f"the watchdog {'restarted it' if t['state'] == 'back' else 'tried to restart it'}, but {t['why']}.")
+    for k in found:                 # said at once: 20 min have gone already
+        e = seen.setdefault("problems", {}).setdefault(k, {"bad": 0, "open": False})
+        e["bad"] = max(e["bad"], CONFIRM - 1)
+    return found, said
+
+
+def restart_notes(seen, now):
+    """The report on /you: a restart that went well, for half a day."""
+    return [f"{n} restarted itself at {time.strftime('%H:%M', time.localtime(t['at']))}:** it had lost "
+            f"{t['lost'] / 1024:.0f} GB of memory and is taking gates again. Nothing to do."
+            for n, t in seen.get("restart", {}).items()
+            if t["state"] == "back" and not t["why"] and "back" in t and now - t["back"] < 12 * 3600]
 
 
 def check_queue(ages):
@@ -682,6 +793,22 @@ def update_waiting(text, items, link):
     return "\n".join(lines[:at] + new + lines[at:])
 
 
+def update_notes(text, notes):
+    """waiting.md with our notes, under "Whenever you like": /you counts what is
+    above that heading as asks."""
+    lines = [l for l in text.split("\n") if not l.startswith(NOTE)]
+    if not notes:
+        return "\n".join(lines)
+    new = [NOTE + n for n in notes]
+    head = next((i for i, l in enumerate(lines) if l.startswith("## Whenever you like")), None)
+    if head is None:
+        return "\n".join(lines).rstrip("\n") + "\n\n## Whenever you like\n\n" + "\n".join(new) + "\n"
+    at = head + 1
+    while at < len(lines) and not lines[at].strip():
+        at += 1
+    return "\n".join(lines[:at] + ([""] if at == head + 1 else []) + new + lines[at:])
+
+
 def write_if_changed(path, text):
     try:
         if open(path, encoding="utf-8").read() == text:
@@ -769,6 +896,95 @@ def self_test():
     ok(check_memory({"x": calm}, s, 0) == {}, "a lot lost, not growing: fine")
     ok("in about 4 h" in check_memory({"x": dict(calm, leak=21500)}, s, 3600)["memory:x"][1], "1.5 GB an hour: warned ahead")
     ok(check_memory({"x": dict(calm, leak=4000)}, s, 7200) == {} and len(s["mem"]["x"]) == 1, "a restart starts it again")
+
+    na = {"ram": 24576, "swap": 0, "leak": 19000, "uc": 6, "leakpct": 75, "big": [], "runs": {}, "boot": 1000}
+    due = lambda m=na, allowed={"newaudio"}, maint=(), runs={}, seen={}, name="newaudio": due_restart(name, m, allowed, maint, runs, seen, 90000)
+    ok(due() == (True, ""), "newaudio over its memory limit, with nothing on it: to be restarted")
+    ok(due(allowed=set()) == (False, "") and due(name="dink", allowed={"dink"}) == (False, ""), "the empty setting is off, and no other Mac is ever restarted")
+    ok(not due(dict(na, leak=18000))[0] and not due(dict(na, leak=9000, uc=12000))[0] and not due(dict(na, leak=0, swap=20000))[0],
+       "not under the limit, nor for Universal Control or swap")
+    ok(not due(maint={"newaudio"})[0] and not due(None)[0], "not in maintenance, nor when it doesn't answer")
+    ok(due(dict(na, runs={"a": {"state": "alive"}}))[1] == "a gate holds it" and due(dict(na, runs={"a": {"state": "starting"}}))[1] == "a gate holds it"
+       and due(runs={"1": {"host": "newaudio"}})[1] == "a run is waiting for it" and due(runs={"1": {"host": "auto"}})[0],
+       "not with a gate on it, nor one waiting for it")
+    ok(not due(seen={"restart": {"newaudio": {"at": 90000 - 11 * 3600}}})[0] and due(seen={"restart": {"newaudio": {"at": 90000 - 12 * 3600}}})[0], "once in 12 hours")
+
+    # The script itself, on a scratch home with stand-ins for what it calls.
+    if sys.platform == "darwin":
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(d + "/bin")
+
+            def fake(name, body):
+                with open(f"{d}/bin/{name}", "w") as fh:
+                    fh.write("#!/bin/bash\n" + body + "\n")
+                os.chmod(f"{d}/bin/{name}", 0o755)
+
+            def real(args, stdin=None, timeout=25):
+                e = dict(os.environ, HOME=d, PATH=d + "/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+                p = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=timeout, env=e)
+                return p.returncode, p.stdout + p.stderr
+
+            lock, calls = d + "/gates/.gatelock", lambda: open(d + "/calls").read() if os.path.exists(d + "/calls") else ""
+            idle = lambda sec: fake("ioreg", f"echo '  \"HIDIdleTime\" = {sec}000000000'")
+            fake("sudo", f'echo "$*" >> {d}/calls; exit $(cat {d}/rc 2>/dev/null || echo 0)')
+            fake("fdesetup", "echo false")
+            fake("defaults", "echo me")
+            fake("pgrep", "exit 1")
+            idle(7200)
+            s = {}
+            go = lambda: restart_mac("newaudio", "local", na, s, 5000, real)
+            fake("pgrep", "echo 1")
+            ok(go() == (False, "the app is open on it") and not s and not os.path.exists(lock), "the app is open: not now, and the lock is let go")
+            fake("pgrep", "exit 1")
+            idle(60)
+            ok(go() == (False, "someone is using it") and not s and not os.path.exists(lock), "nor with someone at it")
+            idle(7200)
+            os.makedirs(lock)
+            with open(lock + "/info", "w") as fh:
+                fh.write(f"id=g1\nsha=abc\nsince={int(time.time())}\nfrom=x\n")
+            ok(go()[0] is False and not s and os.path.exists(lock), "nor under a gate's lock, which stays")
+            os.remove(lock + "/info")
+            os.rmdir(lock)
+            fake("fdesetup", "echo true")
+            ok("FileVault" in go()[1] and not os.path.exists(lock) and s["restart"]["newaudio"]["state"] == "failed", "never with FileVault on")
+            fake("fdesetup", "echo false")
+            fake("defaults", "exit 1")
+            ok("log in by itself" in go()[1], "nor when it would stop at the login")
+            fake("defaults", "echo me")
+            ok(calls() == "", "none of these called shutdown")
+            with open(d + "/rc", "w") as fh:
+                fh.write("1")
+            ok(go() == (False, "shutdown did not work") and not os.path.exists(lock), "a shutdown that failed gives the lock back")
+            os.remove(d + "/calls")
+            os.remove(d + "/rc")
+            ok(go() == (True, "") and calls() == "-n shutdown -r +1\n" and RESTART_LOCK in open(lock + "/info").read(), "it restarts in a minute, holding the gate lock")
+            os.makedirs(d + "/qt/lib/cmake/Qt6")
+            open(d + "/qt/lib/cmake/Qt6/Qt6Config.cmake", "w").close()
+            back = {"newaudio": dict(na, leak=300, boot=5100)}
+            asks, said = check_restart(back, {"newaudio": "local"}, {"newaudio": d + "/qt"}, s, 5900, real)
+            ok(asks == {} and "19 GB lost before and 0.3 after" in said[0] and not os.path.exists(lock), "back and well: logged, its lock let go")
+    home, t0 = {"newaudio": "x"}, {"at": 5000, "boot": 1000, "lost": 19000, "state": "going", "why": ""}
+    well = lambda *a: (0, "@@ok\n")
+    s = {"restart": {"newaudio": dict(t0)}}
+    ok(check_restart({"newaudio": None}, home, {}, s, 5900, well) == ({}, []), "15 min away: nothing yet")
+    f, _ = check_restart({"newaudio": None}, home, {}, s, 6800, well)
+    ok("did not come back" in f["restart:newaudio"][1] and "restart:newaudio" in settle(f, s)[0], "not back after 20: an ask, at once")
+    ok(check_restart({"newaudio": dict(na, leak=0)}, home, {}, s, 6800, well)[0] != {}, "answering without having restarted is not back")
+    ok(check_restart({"newaudio": dict(na, boot=1003)}, home, {}, s, 6800, well)[0] != {}, "nor is a clock set by a few seconds")
+    ok(restart_notes(s, 6800) == [], "and no note yet")
+    f, said = check_restart({"newaudio": dict(na, leak=100, boot=6900)}, home, {}, s, 7700, well)
+    ok(f == {} and len(said) == 1 and check_restart({"newaudio": dict(na, leak=100, boot=6900)}, home, {}, s, 8600, well) == ({}, []), "back late: well, and said once")
+    ok("Nothing to do" in restart_notes(s, 8600)[0] and restart_notes(s, 7700 + 12 * 3600) == [], "a note for half a day")
+    s = {"restart": {"newaudio": dict(t0)}}
+    f, _ = check_restart({"newaudio": dict(na, leak=9000, boot=5100)}, home, {}, s, 5900, well)
+    ok("still misses 9 GB" in f["restart:newaudio"][2] and restart_notes(s, 5900) == [], "back with the memory still gone: an ask, no note")
+    s = {"restart": {"newaudio": dict(t0)}}
+    f, _ = check_restart({"newaudio": dict(na, leak=100, boot=5100)}, home, {}, s, 5900, lambda *a: (0, "@@fail its Qt is missing\n"))
+    ok("Qt is missing" in f["restart:newaudio"][2], "back without its Qt: an ask")
+    text = "## Waiting on you\n\n- **Publish:** x\n\n## Whenever you like (not urgent)\n\n- **Other:** y\n"
+    up = update_notes(text, ["newaudio restarted:** z"])
+    ok(up.index("Whenever") < up.index("Pool note") < up.index("Other") and update_notes(up, ["newaudio restarted:** z"]) == up, "the note goes under Whenever you like, once")
+    ok(update_notes(up, []) == text and NOTE in update_waiting(up, [], ""), "and goes away by itself, not with the asks")
 
     ok("vpn" in check_network({}, {"val": "utun4", "dink": "en0"}, None, set()), "a pool address routed into a VPN")
     f = check_network({"evoms": "1.2.3.4", "pi": "1.2.3.5"}, {"evoms": "en0"}, "dink", {"1.2.3.4"})
@@ -887,7 +1103,7 @@ def gather(a, now, seen):
     maint = maintenance()
     needed = [r[0] for r in macs if "bench" not in (r[5] if len(r) > 5 else "").split(",") and r[0] not in maint]
     needed += [r[0] for r in lin if (r[2] if len(r) > 2 else "gate") == "gate" and r[0] not in maint]
-    f = {"now": now, "dest": dest, "needed": needed, "maint": maint, "spec": spec, "travel": a.travel.split(","),
+    f = {"now": now, "qt": {r[0]: r[2] for r in macs if len(r) > 2}, "dest": dest, "needed": needed, "maint": maint, "spec": spec, "travel": a.travel.split(","),
          "minutes": {r[0]: int(r[4]) for r in macs if len(r) > 4 and r[4].isdigit()}}
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
         probes = {n: pool.submit(probe, d) for n, d in dest.items()}
@@ -942,6 +1158,7 @@ def main():
         return self_test()
     os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "/usr/bin:/bin") + ":/usr/sbin:/sbin"
     auto = set(re.split(r"[,\s]+", setting(a.settings, "UC_RESTART"))) - {""}
+    may = set(re.split(r"[,\s]+", setting(a.settings, "NA_RESTART"))) - {""}
     a.link = a.link or setting(a.settings, "LINK")
     a.watcher = a.watcher or setting(a.settings, "WATCHER")
     a.own = a.own or setting(a.settings, "OWN") or OWN
@@ -995,16 +1212,20 @@ def main():
     if reds and (hour >= 22 or hour < 5):
         found["presleep"] = (True, f"{len(reds)} thing(s) could spoil the night", "; ".join(t.strip() for t in reds) + ".")
 
+    going = local_runs(f["ps"])
+    due = {n: due_restart(n, m, may, f["maint"], going, seen, now) for n, m in f["hosts"].items() if m}
+
     if a.dry_run:
         for k, (owner, title, body) in found.items():
             print(f"{'owner ' if owner else 'claude'} {k}: {title}: {body}")
         up = [n for n, m in f["hosts"].items() if m]
         print(f"{len(found)} problem(s); answered: {', '.join(up)}; no answer: "
               f"{', '.join(n for n in f['hosts'] if n not in up) or 'none'}; AWS: {f['aws']}; "
-              f"to force-stop Universal Control on: {', '.join(uc_due(f['hosts'], auto, seen, now)) or 'none'}")
+              f"to force-stop Universal Control on: {', '.join(uc_due(f['hosts'], auto, seen, now)) or 'none'}; "
+              f"to restart: {', '.join(n for n, d in due.items() if d[0]) or 'none'}")
         return 0
 
-    # The four things it may fix.
+    # The five things it may fix.
     for n in uc_due(f["hosts"], auto, seen, now):
         why = restart_uc(f["dest"][n])
         seen["uc"][n] = {"at": now, "why": why}
@@ -1014,6 +1235,16 @@ def main():
             f["hosts"][n]["uc"] = 1
             found.pop("memory:" + n, None)
     found.update(check_uc(f["hosts"], seen))
+    asks, said = check_restart(f["hosts"], f["dest"], f["qt"], seen, now)
+    found.update(asks)
+    did += said
+    for n, (yes, why) in due.items():
+        if yes:
+            yes, why = restart_mac(n, f["dest"][n], f["hosts"][n], seen, now)
+            say(f"{n}: " + (f"restarting it in a minute, {f['hosts'][n]['leak'] / 1024:.0f} GB lost" if yes else f"not restarted: {why}"))
+        # While it takes care of it, or waits for a gate there to end, no ask.
+        if yes or why in ("a gate holds it", "a run is waiting for it"):
+            found.pop("memory:" + n, None)
     me = next((n for n, d in f["dest"].items() if d == "local"), None)
     if "sleep:" + str(me) in found and start_caffeinate():
         say(f"started {me}'s caffeinate service again")
@@ -1048,7 +1279,8 @@ def main():
         waiting = open(a.waiting, encoding="utf-8").read()
     except OSError:
         waiting = ""
-    write_if_changed(a.waiting, update_waiting(waiting, [v for v in open_.values() if v[0]], a.link))
+    waiting = update_waiting(waiting, [v for v in open_.values() if v[0]], a.link)
+    write_if_changed(a.waiting, update_notes(waiting, restart_notes(seen, now)))
     stamp = time.strftime("%Y-%m-%d %H:%M ")
     lines = [f"WATCH {k} {open_[k][1]}: {open_[k][2]}" for k in new if k in open_]
     lines += [f"WATCH-OK {k}" for k in gone] + [f"WATCH-FIX {t}" for t in did]
