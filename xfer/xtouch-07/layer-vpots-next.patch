@@ -1,0 +1,1087 @@
+From 1586787591d3a5d8b91751c2b4db4df12579bef1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 20:09:13 +0000
+Subject: [PATCH] X-Touch: at the cue's layers each V-Pot turns its own layer,
+ the whole of it
+
+Owner 12-24 (yes): before a layer is opened, in Show Tree and Build, a
+strip's V-Pot acts on that strip's whole layer as a light's V-Pot acts on
+the light inside it: pan (push: tilt), colour after AUX, zoom/focus/gobo
+after BUSES. Every light moves by the same amount (pan/tilt as the layer's
+offset, a colour part from each light's own value), so they keep their
+differences. The strip goes green while pending; ENTER keeps it. A hazard's
+layer is never turned, stage machinery says only a run moves it, a hit's
+strip says to go into it. Strips with no Show Tree layer (Build scene rows)
+leave their V-Pot to the Encoder bank. AUX/BUSES at the cue's layers no
+longer go into the open layer.
+
+Test: SurfaceSim_Test::layersVPotTurnsTheWholeLayer (fails on the old code:
+vpotPart was -1 at the cue's layers). surfacesim 242/242, surfacemap 89,
+keylabels 13.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ CHANGELOG.md                               |   1 +
+ docs/dev/TEST_MAP.md                       |   3 +-
+ docs/features/control-surfaces.md          |  30 ++-
+ engine/src/boardcueedit.cpp                |  88 +++++++
+ engine/src/boardcueedit.h                  |  11 +
+ engine/src/boardtransport.h                |  28 ++-
+ engine/src/boardtransportedit.cpp          |   6 +-
+ engine/src/boardtransportlevels.cpp        |  12 +-
+ engine/src/boardtransportstate.cpp         |  16 ++
+ engine/src/boardtransportvpots.cpp         | 274 +++++++++++++++++++--
+ engine/test/surfacesim/surfacesim_test.cpp | 248 ++++++++++++++++++-
+ engine/test/surfacesim/surfacesim_test.h   |   1 +
+ 12 files changed, 681 insertions(+), 37 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 56172263b..be8943099 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Added
++- **0.7: at the cue's layers each X-Touch V-Pot turns its own layer, the whole of it** (his yes, 2026-12-24): in Show Tree and Build mode, before you go into a layer, a strip's V-Pot pans the strip's layer (a push: tilt), turns its colour after **AUX** and its zoom, focus and gobo after **BUSES**, as a light's V-Pot does inside it. Every light moves by the same amount, so a fan stays a fan; it is pending (green) until **ENTER**. A hazard's layer is never turned, a curtain or lift says only a run moves it. Before, the V-Pots turned only the layer opened from the tree, and **AUX** / **BUSES** went into it.
+ - **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
+ - **0.7: the Simple Desk is over everything but safety** (his ask, 2026-12-23: "Simple desk should be the highest precedence"): with a cue picked in Design, the curtain on U4:1 set to full on the Simple Desk moved neither the output nor the Rig Overview, because the pick's hold on machinery sat over it and the pictures drew the cue. A channel held there now beats cues, effects, previews, Park and the curtain hold until it is let go of, on stage and in the plot, the Rig Overview and the Lighting Studio; the Grand Master and Blackout still work on it, and STOP ALL lets go of all of it (pan and tilt too, left where they point) and stops the desk's playbacks. **In Operate it shows what goes out and takes no changes**; going into Operate lets go of all it held and says how many. The footer says **Simple Desk Holds N**, lists them and lets go in one click; a curtain let go of stays where it is unless a cue is running it; another show starts with nothing held. **A hazard says where it stands** beside each fader and the fixture's name (**SAFE** in green with hashes, **ARMED** or **HOLD DOWN** in amber, **ACTIVE** in red). Its faders work by hand only in Rehearsal and only while it is armed (a burst: while its Hazard hold is down), after a warning that the real unit will fire; anything that closes it takes the level away for good, and **Off** turns one off until a GO fires it again. A laser with no class in its definition is locked like the rest. Fixture Properties' **Laser class** list says that 3a and IIIa, as on older US labels, are 3R. The desk opens in the **fixture view** (whole fixtures side by side; the pages by address are one click away, and the choice is kept), with a scroll bar that stays on screen: macOS hid it, so nothing said there was more to the right. Help: *Simple Desk wins*.
+ - **0.7: Lock Out Hazards, a master switch at the board** (his ask, 2026-12-23): in the Run tab's Hazards box and on a key of its own (Control Surfaces ▸ Hazards, **Hazard lockout**). Every hazard goes off, and nothing arms, holds or fires one, a cue, a phone, a board or the Simple Desk, until it is unlocked here; it stays on over a restart, and unlocked everything is disarmed. Help: *Hazards and arming*.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 486899d5e..1c9250250 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3055,7 +3055,8 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2503 | A game pad aims the light picked on the X-Touch | Show Tree mode: not inside a layer the stick moves nothing; ▼, ▶ ▶ to the spot: the left stick pushed moves its pan, pending, more with time, nothing on the dimmer; let go it stays; A keeps it as the spot's own position (a child layer, one step); B lets a new push go; Operate and ▲ out: the stick moves nothing | **SurfaceSim_Test::aGamePadAimsTheLightPickedOnTheXTouch** (engine/test/surfacesim) | — | covered | high | spare-keys plan step 2, 2026-12-19 |
+ | Mnew | OUTPUTS puts the open layer's effect on the X-Touch's faders; the jog swaps it, ENTER keeps, UNDO puts back | From the cue's layers OUTPUTS goes to FX, lamp engaged; the jog plays the next effect (a real tree step), ENTER lit; a second detent undoes the first (one step); UNDO restores the first effect; wrapping back to the start makes no swap; ENTER keeps; a later jog never undoes the kept one or a hand edit; OUTPUTS again back to the lights | **SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt** (engine/test/surfacesim) | — | covered | high | spare-keys plan step 4, 2026-12-22 |
+ | Mnew | The board's effect swap lists the effect's kind and is this cue's own copy, one undo step | A pan / tilt Phaser on a layer: choices are pan / tilt effects only, the Phaser current; choosing the next makes a copy for the cue running it (shared Phaser untouched, __ownRate carried); a second swap then undo brings the first copy back whole; undo again the shared Phaser | **ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind** (ui/test/showtreeview) | — | covered | high | spare-keys plan step 4, 2026-12-22 |
+-| Mnew | Each light's X-Touch V-Pot turns its position, colour or beam (AUX / BUSES) | Inside a layer of two spots (pan, tilt, dimmer, RGB, zoom, focus): Spot 2's V-Pot moves Spot 2's pan alone, its push tilt; AUX lit engaged, Spot 1's V-Pot raises its red 3 clicks (+15) alone, lower line *R n%*, push to green; BUSES: zoom then focus pending on Spot 1 alone; BUSES again: position; ENTER keeps all; AUX at the cue's layers goes in on colour; ▲ ▼ back to position | **SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam** (engine/test/surfacesim) | — | covered | high | spare-keys plan step 3, 2026-12-22 |
++| Mnew | Each light's X-Touch V-Pot turns its position, colour or beam (AUX / BUSES) | Inside a layer of two spots (pan, tilt, dimmer, RGB, zoom, focus): Spot 2's V-Pot moves Spot 2's pan alone, its push tilt; AUX lit engaged, Spot 1's V-Pot raises its red 3 clicks (+15) alone, lower line *R n%*, push to green; BUSES: zoom then focus pending on Spot 1 alone; BUSES again: position; ENTER keeps all; AUX at the cue's layers stays there (the layers' colour); ▼ in: position | **SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam** (engine/test/surfacesim) | — | covered | high | spare-keys plan step 3, 2026-12-22 |
++| Mnew | A layer's X-Touch V-Pot turns the whole layer before it is opened | Show Tree, cue 1 with a Movers layer of two spots, nothing opened: its strip's V-Pot pans both spots by the same amount (the board stays at the cue's layers), green, the other layer stays Own; push: tilt, both; AUX: both spots' red +10 in 2 clicks, *R n%*; BUSES: both zooms narrower; ENTER keeps it in the cue; a hazard's layer turns nothing and says so | **SurfaceSim_Test::layersVPotTurnsTheWholeLayer** (engine/test/surfacesim) | — | covered | high | owner 2026-12-24 |
+ | Mnew | The X-Touch's V-Pots aim the picked light without a pad | No game pad; inside a layer of two spots, Spot 1 picked with ▶: ten slow Pan detents (200 ms apart) move Spot 1 ten degrees and leave Spot 2 alone; ten quick ones (10 ms apart) go more than three times as far; pushed (fine) Tilt never speeds up; ENTER keeps it | **SurfaceSim_Test::theXTouchsVPotsAimThePickedLightWithoutAPad** (engine/test/surfacesim) | — | covered | high | spare-keys plan step 2b, 2026-12-22 |
+ | Mnew | The real X-Touch stream rides a colour-only light inside a layer | The owner's board log of 2026-12-21 replayed byte for byte (touch notes, the board's own pitch-bend steps): inside a layer of RGB lights with no dimmer, fader 1 pushed 7744 -> 11520 sets T1-SW to 180, pending (strip green, star), blue on stage 180, the other light untouched; a hand resting on fader 2 changes nothing; let go, the motor is sent 180; ENTER keeps a Dimmer exception of 180; ENTER again says *nothing to store*, logs it and lights its lamp; in the colour the faders read Blue 100% (not the dimmed 47%), a touch on Green changes nothing, Blue pulled to 144 changes only Blue, scaled by the light's 180 on stage | **SurfaceSim_Test::theRealXTouchStreamRidesAColourOnlyLightInsideALayer** (engine/test/surfacesim) | — | covered | high | bench XB15/XB16/XB18, 2026-12-21 |
+ | Mnew | A board opens a layer carried into the cue | Tracking list, One's layer carried into Two beside Two's own: opened from the board, the own layer is a layer row and read back by its id; the carried one is selected under Two (a carried-in row) and read back by its source id; the cue itself selected: no layer | **ShowTreeView_Test::aBoardOpensALayerCarriedIntoTheCue** (ui/test/showtreeview) | — | covered | high | bench walk XB14, 2026-12-20 |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index d72c337fb..0a04364d1 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -1843,12 +1843,12 @@ shows the text.
+ |---|---|
+ | Fader 1-8 | **rides** that layer's level ([Riding a layer](#riding-a-layer)): picked up at the level it plays, then the layer's dimmers follow it, up to full; the motor is sent the layer's level and left alone under your hand |
+ | **SOLO** | the preview's **Solo**: only that layer plays (again: the whole cue); lit while on |
+-| **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
++| **SEL** | opens the layer in the **Workbench** and selects its fixtures |
+ | **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
+ | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
+ | **UNDO** | a fader moved and not stored yet first (back to the cue as written, as **CANCEL**); then the last Show Tree change |
+ | **SAVE** | saves the show |
+-| V-Pots | the open layer's attributes, through the Encoder bank ([Record into a cue from a board](#record-into-a-cue-from-a-board)); **SHIFT + BANK** steps their bank (intensity, colour, position, beam, gobo), a push held while you turn is fine, a tap is home |
++| V-Pots | **each strip's own layer, the whole of it** (0.7): pan, a push for tilt; colour after **AUX**, beam after **BUSES** (below: *A layer's V-Pot*). A strip with no Show Tree layer on it (a Build scene's row) leaves its V-Pot to the Encoder bank |
+ | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
+ | **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
+ | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
+@@ -1930,8 +1930,9 @@ that. The pad needs the **Focus** job (on unless you turned it off under
+ **Test Controller and Jobs…**).
+ 
+ No pad? The **V-Pots** aim too. At a layer's lights each light's own
+-V-Pot moves it (below). Elsewhere (at the cue's layers, in its colour or
+-effect) they are the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
++V-Pot moves it, and at the cue's layers each layer's own V-Pot moves the
++whole layer (below). Elsewhere (in a layer's colour or effect) they are
++the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
+ inside a layer they move the light picked with **◀** / **▶** or its
+ **SEL**, else the whole layer, a degree a click. Turned quickly they speed
+ up (up to eight times), so a light crosses the stage in a few turns;
+@@ -1950,8 +1951,7 @@ that light's attributes:
+ | **BUSES** (blinks) | its **beam**: **Zoom** | Focus, then Gobo where it has them and the show has gobo palettes (it steps through those) |
+ 
+ The key again puts the V-Pots back on pan and tilt, and so does **▲** out
+-of the layer. At the cue's layers **AUX** or **BUSES** goes into the open
+-layer first, as **▼** does; in its colour or effect they come back up to
++of the layer. In its colour or effect **AUX** or **BUSES** comes back up to
+ the lights. While the V-Pots are on colour or beam that key blinks (the
+ others stay lit) and the strips' lower line shows each V-Pot's part and
+ value (*R 40%*, *Z 25%*, or a gobo's own name); on pan and tilt it shows the part for a moment after a turn or a
+@@ -1964,6 +1964,24 @@ that way*: turn it back). Pan and tilt speed
+ up when turned quickly, as above; colour moves 2% a click, zoom a degree.
+ For a whole colour at once, **▼** still puts the colour on the faders.
+ 
++**A layer's V-Pot (0.7).** At the cue's layers, before you go into one
++(in Show Tree and Build mode alike), each strip's **V-Pot** turns that
++strip's **whole layer** the same way: its pan (a push: tilt), its colour
++after **AUX**, its zoom, focus and gobo after **BUSES**, with the same
++keys blinking and the same lower line (*P 52%*, *R 40%*: the layer's first
++light with that part). A turn moves every light of the layer by the same
++amount, so the lights keep their spread: a fan of movers stays a fan, and
++lights with different colours each get the same step of red. Nothing has
++to be opened first, and the other layers stay as they are. It is pending
++like a ride (green): **ENTER** keeps it in the cue, **CANCEL** lets it go.
++Some layers say why not on the footer instead: a **hazard's** layer (red,
++*SAFE*) is never turned, a curtain or lift moves only when a run plays it,
++and an aimed layer follows its target. A layer tracked in from an earlier
++cue is turned as a whole as the Encoder bank turns it (**ENTER** keeps it
++in this cue, **SHIFT + ENTER** where it tracks from); its lights one by one
++wait until it is this cue's own. A hit's strip says to go into it (**SEL**,
++then **▼**) to turn its layers.
++
+ **An effect's settings (0.7).** On a layer with an effect, **▼** past its
+ lights (and its colour, where it has one) puts the **effect's settings** on
+ the faders, in the order the layer page lists them (Speed, Size, Offset...;
+diff --git a/engine/src/boardcueedit.cpp b/engine/src/boardcueedit.cpp
+index e6fbea9d2..45e260e13 100644
+--- a/engine/src/boardcueedit.cpp
++++ b/engine/src/boardcueedit.cpp
+@@ -25,6 +25,8 @@
+ #include "boardtransport.h"
+ #include "controlmap.h"
+ #include <QDateTime>
++#include <QScopeGuard>
++#include <algorithm>
+ #include "doc.h"
+ 
+ using namespace ShowTree;
+@@ -377,6 +379,92 @@ bool BoardCueEdit::turnLight(quint32 fixtureId, LightPart part, int detents, con
+     return ok;
+ }
+ 
++bool BoardCueEdit::turnLayer(quint32 cueId, const ShowTree::Target &target, LightPart part, int detents,
++                             const QHash<quint32, QList<int>> &shownColour, QString *why)
++{
++    auto refuse = [why](const QString &text) {
++        if (why != nullptr)
++            *why = text;
++        return false;
++    };
++    if (detents == 0 || target.isEmpty())
++        return false;
++    // The strip's layer for this turn; the one open from the tree again after it.
++    const quint32 wasCue = m_openCue;
++    const ShowTree::Target wasTarget = m_openTarget;
++    m_openCue = cueId;
++    m_openTarget = target;
++    const auto back = qScopeGuard([this, wasCue, wasTarget]() {
++        m_openCue = wasCue;
++        m_openTarget = wasTarget;
++        emit changed();
++    });
++    QString no;
++    if (part >= Red && part <= UV)
++    {
++        const int index = int(part) - int(Red);
++        // Each light's step from where it shows; the lights already at the end stay there.
++        QList<quint32> lights;
++        for (auto it = shownColour.constBegin(); it != shownColour.constEnd(); ++it)
++            if (it.value().value(index, -1) >= 0)
++                lights << it.key();
++        std::sort(lights.begin(), lights.end());
++        if (lights.isEmpty())
++            return refuse(tr("No colour mixing here."));
++        bool same = true;
++        for (quint32 fid : std::as_const(lights))
++            same = same && shownColour.value(fid) == shownColour.value(lights.first());
++        auto stepped = [&shownColour, index, detents](quint32 fid) {
++            return qBound(0, shownColour.value(fid).value(index) + detents * int(levelStep(false)), 255);
++        };
++        bool moves = false;
++        for (quint32 fid : std::as_const(lights))
++            moves = moves || stepped(fid) != shownColour.value(fid).value(index);
++        if (!moves)
++            return false;   // at the end already
++        if (!begin(&no))
++            return refuse(no);
++        if (same)
++            return m_session->setColourPart(index, stepped(lights.first()), shownColour.value(lights.first()));
++        // Mixed colours: each light's own, by the same amount.
++        bool ok = false;
++        for (quint32 fid : std::as_const(lights))
++        {
++            if (!pickQuietly(fid, why))
++                break;
++            ok = m_session->setColourPart(index, stepped(fid), shownColour.value(fid)) || ok;
++        }
++        m_quiet = true;
++        m_session->setScope(RefineSession::LayerScope);
++        m_quiet = false;
++        return ok;
++    }
++    if (!begin(&no))
++        return refuse(no);
++    if (part == Pan || part == Tilt)
++    {
++        const float step = float(detents) * degreeStep(false) * accelFor(1100 + int(part), false);
++        const bool ok = m_session->nudgePosition(part == Pan ? step : 0.0f, part == Tilt ? step : 0.0f);
++        // An aimed layer: the session says why (as a pad's stick).
++        if (ok)
++            emit aimedFromBoard();
++        return ok;
++    }
++    if (part == Zoom)
++        return m_session->nudgeZoom(float(detents) * degreeStep(false));
++    if (part == Focus)
++        return m_session->nudgeFocus(detents * focusStep(false));
++    if (part == Gobo)
++    {
++        m_session->setPage(RefineSession::GoboPage);
++        bool ok = false;
++        for (int i = 0; i < qMin(qAbs(detents), 8); ++i)
++            ok = m_session->stepPalette(detents > 0 ? 1 : -1) || ok;
++        return ok;
++    }
++    return false;
++}
++
+ bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
+ {
+     if (detents == 0)
+diff --git a/engine/src/boardcueedit.h b/engine/src/boardcueedit.h
+index 49844e30d..32fe96e90 100644
+--- a/engine/src/boardcueedit.h
++++ b/engine/src/boardcueedit.h
+@@ -117,6 +117,17 @@ public:
+      *  False, @p why: as setFixtureLevel(), or the light has no such part. */
+     bool turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour = QList<int>(),
+                    QString *why = nullptr);
++    /** The whole layer @p target of cue @p cueId turned @p detents steps
++     *  of @p part, before a board goes into it (a strip's V-Pot at the cue's
++     *  layers, owner 12-24): pan, tilt, zoom, focus and gobo as the layer's
++     *  own (pan and tilt an offset, so each light keeps where it is from the
++     *  others); a colour part moves each light from its own @p shownColour
++     *  (fixture id -> its six parts as the board shows them) by the same
++     *  amount: the layer's one colour when they all show the same, else
++     *  each light's own. The layer open from the tree stays the open one. */
++    bool turnLayer(quint32 cueId, const ShowTree::Target &target, LightPart part, int detents,
++                   const QHash<quint32, QList<int>> &shownColour = QHash<quint32, QList<int>>(),
++                   QString *why = nullptr);
+ 
+     /** Record into Cue: keep the pending changes in their cue, its own
+      *  values. One Show Tree step. False, @p why: nothing pending,
+diff --git a/engine/src/boardtransport.h b/engine/src/boardtransport.h
+index 566cf0762..26d24bb3f 100644
+--- a/engine/src/boardtransport.h
++++ b/engine/src/boardtransport.h
+@@ -208,6 +208,12 @@ public:
+     /** Strip @p strip's V-Pot part now (a BoardCueEdit::LightPart; -1: its
+      *  light has none in the family). */
+     int vpotPart(quint32 universe, int strip) const;
++    /** Light @p fixtureId's colour part @p part (0-5) in cue @p cue as the
++     *  board shows it, pending included (-1: none). */
++    int lightColourValueOf(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
++    {
++        return lightColourValue(universe, fixtureId, part, true, cue);
++    }
+     /** How long a strip's lower line shows its V-Pot's part after a turn
+      *  or push in the Position family (the other families show it always). */
+     static constexpr int kVPotShowMs = 1500;
+@@ -600,11 +606,22 @@ private:
+     void pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family);
+     /** The light's colour part @p part (0-5) as the cue gives it, or pending
+      *  (-1: the light has none). */
+-    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending) const;
+-    /** Part @p part of light @p fixtureId now (0-255, -1 unknown). */
+-    int vpotPartValue(quint32 universe, quint32 fixtureId, int part) const;
++    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending,
++                         quint32 cue = 0xFFFFFFFF) const;
++    /** Part @p part of light @p fixtureId now (0-255, -1 unknown), in @p cue
++     *  (none: the open layer's). */
++    int vpotPartValue(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
+     /** "42%", "Star": part @p part's value as a person reads it. */
+-    QString vpotValueText(quint32 universe, quint32 fixtureId, int part) const;
++    QString vpotValueText(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
++    /** At the cue's layers (owner 12-24): strip @p strip's V-Pot turns its
++     *  whole layer, as a light's turns the light inside it. */
++    bool layerVPotInput(quint32 universe, const SurfaceLayout &l, int strip, int steps);
++    /** The parts the lights of strip @p strip's layer have in the cue
++     *  level's family (any light's), in turn order. */
++    QList<int> layerVPotParts(quint32 universe, int strip) const;
++    /** The lights of strip @p strip's layer a V-Pot may turn, or why not
++     *  (a hazard's, a curtain's, no lights). */
++    QList<quint32> layerVPotLights(quint32 universe, int strip, QString *why = nullptr) const;
+     /** "P 42%", "R 100%", "Go Star": the strip's lower line for its part. */
+     QString vpotPartText(quint32 universe, int strip) const;
+     /** The strip's lower line shows its V-Pot's part now. */
+@@ -693,6 +710,9 @@ private:
+     QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
+     QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
+     QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
++    QHash<quint32, int> m_cueVPots;        ///< at the cue's layers: what each layer's V-Pot turns (VPots)
++    QHash<quint64, int> m_cueVPart;        ///< (universe, layer) -> its V-Pot's part (an index in layerVPotParts())
++    QHash<quint64, qint64> m_cueVPotShownAt; ///< (universe, layer): its V-Pot last turned or pushed
+     /** The Effect level's jog (pressEffectKey()): the Show Tree's undo depth
+      *  before its first swap, the choice it started on and is on now, and
+      *  the stamp of its swap step (anything else done since: not undone). */
+diff --git a/engine/src/boardtransportedit.cpp b/engine/src/boardtransportedit.cpp
+index 5c0fec21e..b10bb640b 100644
+--- a/engine/src/boardtransportedit.cpp
++++ b/engine/src/boardtransportedit.cpp
+@@ -630,6 +630,9 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
+         const StripState state = stripState(universe, i, &from);
+         if (layer == kNone && stripHit(universe, i) != kNone)
+             *levels << hitMarker(universe, i);
++        // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
++        else if (state != StripState::Nothing && state != StripState::Hazard && vpotPartShown(universe, i))
++            *levels << vpotPartText(universe, i);
+         else
+             *levels << (state == StripState::Nothing  ? nothingText(universe, i)
+                         : state == StripState::Hazard ? hazardText(universe, i)
+@@ -829,7 +832,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel)
+     if (is("attrEffect"))
+         return level(universe) == Level::Effect ? L::Engaged : L::Live;
+     if (is("attrColour") || is("attrBeam"))
+-        return level(universe) == Level::Layer && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
++        return (level(universe) == Level::Layer || level(universe) == Level::Cue)
++                       && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
+                    ? L::Engaged : L::Live;
+     if (level(universe) != Level::Cue && !s.rec.contains(channel))
+         return fixtureKeyLamp(universe, l, channel);
+diff --git a/engine/src/boardtransportlevels.cpp b/engine/src/boardtransportlevels.cpp
+index 4b3886f06..61660835c 100644
+--- a/engine/src/boardtransportlevels.cpp
++++ b/engine/src/boardtransportlevels.cpp
+@@ -799,7 +799,7 @@ int BoardTransport::colourValue(quint32 universe, int part, bool withPending) co
+     return -1;
+ }
+ 
+-int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending) const
++int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bool withPending, quint32 cue) const
+ {
+     static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
+                                   QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
+@@ -808,6 +808,12 @@ int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bo
+     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+     ShowTreeController *st = m_doc->showTree();
+     int pending = 0;
++    if (cue == kNone)
++        cue = m_open.value(universe).cue;
++    // A cue's layer turned before it is opened (its V-Pot): the edit's own, whichever layer is open.
++    else if (withPending && bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == cue
++             && bce->session()->pendingColourPart(fid, part, pending))
++        return pending;
+     if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
+         return pending;
+     const Fixture *f = m_doc->fixture(fid);
+@@ -820,12 +826,12 @@ int BoardTransport::lightColourValue(quint32 universe, quint32 fid, int part, bo
+        mixed from the look's colour, jumping Red and Blue). */
+     if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
+     {
+-        const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
++        const auto v = st->cueVirtualDimmers(cue);
+         if (v.contains(fid))
+             return int(v.value(fid).full.value(ch, 0));
+     }
+     // What the cue gives the light (its exception too).
+-    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
++    const QByteArray levels = st->cueLevels(cue).value(fid);
+     return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+ }
+ 
+diff --git a/engine/src/boardtransportstate.cpp b/engine/src/boardtransportstate.cpp
+index 9b73a3d3f..8e8c4393e 100644
+--- a/engine/src/boardtransportstate.cpp
++++ b/engine/src/boardtransportstate.cpp
+@@ -28,6 +28,9 @@
+ 
+ #include "boardtransport.h"
+ #include "fixturerest.h"
++#include "programmercontroller.h"
++#include "boardcueedit.h"
++#include "refinesession.h"
+ #include "outputrulekeeper.h"
+ #include "showtreecontroller.h"
+ #include "showtreemodel.h"
+@@ -144,6 +147,19 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
+             return StripState::Hazard;      // set and not stored: "SAFE*"
+         if (pending)
+             return StripState::Changed;
++        /* Its V-Pot turned and not stored (owner 12-24: a layer's V-Pot
++           before it is opened): green, as a ridden fader's. */
++        if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
++            if (bce->session()->isActive() && bce->session()->cueId() == stripCue(universe, strip))
++            {
++                const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
++                if (!w.isEmpty())
++                    for (quint32 fid : st->targetFixtures(rl.target))
++                        if (const Fixture *f = m_doc->fixture(fid))
++                            for (quint32 c = 0; c < f->channels(); ++c)
++                                if (w.contains(qMakePair(int(f->universe()), int(f->address() + c))))
++                                    return StripState::Changed;
++            }
+         if (!rideable)
+             return StripState::Nothing;
+         if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))
+diff --git a/engine/src/boardtransportvpots.cpp b/engine/src/boardtransportvpots.cpp
+index 33af3a1c1..52bf00a93 100644
+--- a/engine/src/boardtransportvpots.cpp
++++ b/engine/src/boardtransportvpots.cpp
+@@ -35,8 +35,10 @@
+  * the effect for the next or previous one of its kind, live on stage:
+  * ENTER keeps it, UNDO or CANCEL put back the one it was (each swap undoes
+  * the one before, so a spin through ten effects is one step to undo).
+- * At the cue's layers the key goes into the open layer first, as ▼ does: the
+- * keys are shortcuts into the drill, not a second way to edit. A turn is
++ * At the cue's layers (owner 12-24) each strip's V-Pot turns its whole
++ * layer the same way, every light by the same amount (layerVPotInput()),
++ * and the colour / beam keys set what they turn there; a hazard's layer
++ * and stage machinery are never turned. A turn is
+  * pending as a fader's is (ENTER keeps it as the light's own, UNDO / CANCEL
+  * let it go), and the strip's lower line shows the part and its value
+  * ("P 42%", "G 100%"): always in Colour and Beam, for a moment after a turn
+@@ -45,6 +47,7 @@
+ 
+ #include <QDateTime>
+ #include <QTimer>
++#include <algorithm>
+ 
+ #include "boardtransport.h"
+ #include "programmercontroller.h"
+@@ -58,6 +61,7 @@
+ #include "qlcchannel.h"
+ #include "qlcpalette.h"
+ #include "righeads.h"
++#include "fixturerest.h"
+ #include "fixture.h"
+ #include "doc.h"
+ 
+@@ -103,8 +107,9 @@ quint32 partChannel(const Fixture *f, int part)
+ 
+ BoardTransport::VPots BoardTransport::vpotFamily(quint32 universe) const
+ {
++    // At the cue's layers its own (a layer's V-Pot turns the whole layer, owner 12-24).
+     if (level(universe) == Level::Cue)
+-        return VPots::Position;
++        return VPots(m_cueVPots.value(universe, 0));
+     return VPots(m_open.value(universe).vpots);
+ }
+ 
+@@ -172,6 +177,15 @@ QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
+ 
+ int BoardTransport::vpotPart(quint32 universe, int strip) const
+ {
++    if (level(universe) == Level::Cue)
++    {
++        // A layer's: its lights' parts, any light's.
++        const QList<int> parts = layerVPotParts(universe, strip);
++        if (parts.isEmpty())
++            return -1;
++        const quint32 layer = stripLayer(universe, strip);
++        return parts.at(qMax(0, m_cueVPart.value(keyOf(universe, layer), 0)) % parts.size());
++    }
+     const quint32 fid = stripFixture(universe, strip);
+     const QList<int> parts = vpotParts(fid, vpotFamily(universe));
+     if (parts.isEmpty())
+@@ -180,10 +194,12 @@ int BoardTransport::vpotPart(quint32 universe, int strip) const
+     return parts.at(qMax(0, m_open.value(universe).vpart.value(at, 0)) % parts.size());
+ }
+ 
+-int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part) const
++int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
+ {
++    if (cue == kNone)
++        cue = m_open.value(universe).cue;
+     if (part >= Part::Red && part <= Part::UV)
+-        return lightColourValue(universe, fixtureId, part - Part::Red, true);
++        return lightColourValue(universe, fixtureId, part - Part::Red, true, cue);
+     const Fixture *f = m_doc->fixture(fixtureId);
+     const quint32 ch = partChannel(f, part);
+     ShowTreeController *st = m_doc->showTree();
+@@ -191,20 +207,20 @@ int BoardTransport::vpotPartValue(quint32 universe, quint32 fixtureId, int part)
+         return -1;
+     // Pending (what the edit sends now), else what the cue gives the light.
+     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+-    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == m_open.value(universe).cue)
++    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == cue)
+     {
+         const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+         const QPair<int, int> k(int(f->universe()), int(f->address() + ch));
+         if (w.contains(k))
+             return int(w.value(k));
+     }
+-    const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fixtureId);
++    const QByteArray levels = st->cueLevels(cue).value(fixtureId);
+     return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+ }
+ 
+-QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int part) const
++QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
+ {
+-    const int v = vpotPartValue(universe, fixtureId, part);
++    const int v = vpotPartValue(universe, fixtureId, part, cue);
+     if (v < 0)
+         return QString();
+     if (part == Part::Gobo)
+@@ -222,15 +238,31 @@ QString BoardTransport::vpotValueText(quint32 universe, quint32 fixtureId, int p
+ 
+ QString BoardTransport::vpotPartText(quint32 universe, int strip) const
+ {
+-    const quint32 fid = stripFixture(universe, strip);
++    const bool cueLevel = level(universe) == Level::Cue;
++    quint32 fid = kNone, cue = kNone;
++    const int part = vpotPart(universe, strip);
++    if (cueLevel)
++    {
++        // A layer's: its first light with the part stands for it (a turn moves them all alike).
++        cue = stripCue(universe, strip);
++        for (quint32 id : layerVPotLights(universe, strip))
++            if (part >= 0 && vpotParts(id, vpotFamily(universe)).contains(part))
++            {
++                fid = id;
++                break;
++            }
++        if (part < 0)
++            return QStringLiteral("--");
++    }
++    else
++        fid = stripFixture(universe, strip);
+     if (fid == kNone)
+         return QString();
+-    const int part = vpotPart(universe, strip);
+     if (part < 0)
+         return QStringLiteral("--");
+     // Seven characters on a Mackie strip: a short name and the value.
+     static const char *kShort[] = { "P", "Ti", "R", "G", "B", "W", "A", "UV", "Z", "F", "Go" };
+-    const QString value = vpotValueText(universe, fid, part);
++    const QString value = vpotValueText(universe, fid, part, cue);
+     const QString name = QString::fromLatin1(kShort[part]);
+     // A gobo by its slot's own name alone ("Gobo 3", "Star"): six characters is all a strip has.
+     if (part == Part::Gobo && !value.isEmpty())
+@@ -240,6 +272,21 @@ QString BoardTransport::vpotPartText(quint32 universe, int strip) const
+ 
+ bool BoardTransport::vpotPartShown(quint32 universe, int strip) const
+ {
++    if (level(universe) == Level::Cue)
++    {
++        // A layer's V-Pot: as a light's, on a layer it may turn.
++        const quint32 layer = stripLayer(universe, strip);
++        if (layer == kNone)
++            return false;
++        if (vpotFamily(universe) == VPots::Position)
++        {
++            const quint64 k = keyOf(universe, layer);
++            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
++            if (!m_cueVPotShownAt.contains(k) || now - m_cueVPotShownAt.value(k) >= kVPotShowMs)
++                return false;
++        }
++        return !layerVPotLights(universe, strip).isEmpty();
++    }
+     if (level(universe) != Level::Layer || stripFixture(universe, strip) == kNone)
+         return false;
+     if (vpotFamily(universe) != VPots::Position)
+@@ -262,7 +309,16 @@ bool BoardTransport::ownsVPots(quint32 universe, const SurfaceLayout &l, quint32
+         return true;
+     // The V-Pots inside a layer (elsewhere they stay the Encoder bank's).
+     const SurfaceLayout::Strips &s = l.strips();
+-    return level(universe) == Level::Layer && (s.vpots.contains(channel) || s.vpush.contains(channel));
++    if (level(universe) == Level::Layer)
++        return s.vpots.contains(channel) || s.vpush.contains(channel);
++    /* At the cue's layers each layer's own V-Pot (owner 12-24), and a hit's
++       (it says how to reach its layers); a Build row that is no cue's
++       layer leaves it to the Encoder bank. */
++    if (level(universe) != Level::Cue || (mode(universe) != ShowTree && mode(universe) != Build))
++        return false;
++    const int v = int(s.vpots.indexOf(channel));
++    const int strip = v >= 0 ? v : int(s.vpush.indexOf(channel));
++    return strip >= 0 && (stripLayer(universe, strip) != kNone || stripHit(universe, strip) != kNone);
+ }
+ 
+ void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family)
+@@ -272,14 +328,29 @@ void BoardTransport::pressFamilyKey(quint32 universe, const SurfaceLayout &l, VP
+     const QString face = l.indexOf(ch) >= 0 ? l.controls().at(l.indexOf(ch)).face : vpotFamilyName(family);
+     if (designOnly(universe, l, face))
+         return;
+-    // A shortcut into the drill: at the cue's layers into the open one, from below back up to its lights.
++    /* At the cue's layers: what each layer's V-Pot turns (owner 12-24: as
++       a light's inside it); from below back up to the lights. */
+     if (level(universe) == Level::Cue)
+     {
+-        enterLayer(universe, l);
+-        if (level(universe) == Level::Cue)
+-            return;     // refused, said
++        const VPots to = vpotFamily(universe) == family ? VPots::Position : family;
++        m_cueVPots.insert(universe, int(to));
++        for (const quint64 k : m_cueVPart.keys())
++            if (quint32(k >> 32) == universe)
++                m_cueVPart.remove(k);
++        for (const quint64 k : m_cueVPotShownAt.keys())
++            if (quint32(k >> 32) == universe)
++                m_cueVPotShownAt.remove(k);
++        m_vpotNote.remove(universe);
++        note(universe, tr("%1: the V-Pots turn each layer's %2").arg(face, vpotFamilyName(to)));
++        if (to == VPots::Position)
++            emit said(tr("%1: the V-Pots turn each layer's position again (push: pan / tilt).").arg(l.shortName()));
++        else
++            emit said(tr("%1: the V-Pots turn each layer's %2 (push: the next part). %3 again: position.")
++                          .arg(l.shortName(), vpotFamilyName(to), face));
++        refresh(universe);
++        return;
+     }
+-    else if (level(universe) == Level::Effect)
++    if (level(universe) == Level::Effect)
+         leaveEffect(universe, l);
+     if (level(universe) == Level::Colour)
+         leaveColour(universe, l);
+@@ -336,6 +407,8 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
+         return true;
+     if (designOnly(universe, l, tr("V-Pot %1").arg(strip + 1)))
+         return true;
++    if (level(universe) == Level::Cue)
++        return layerVPotInput(universe, l, strip, v < 0 ? 0 : steps);
+     const quint32 fid = stripFixture(universe, strip);
+     const Fixture *f = m_doc->fixture(fid);
+     if (f == nullptr)
+@@ -406,6 +479,171 @@ bool BoardTransport::vpotInput(quint32 universe, const SurfaceLayout &l, quint32
+     return true;
+ }
+ 
++/*****************************************************************************
++ * A layer's V-Pot at the cue's layers (owner 12-24)
++ *****************************************************************************/
++
++QList<quint32> BoardTransport::layerVPotLights(quint32 universe, int strip, QString *why) const
++{
++    auto refuse = [why](const QString &text) {
++        if (why != nullptr)
++            *why = text;
++        return QList<quint32>();
++    };
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 layer = stripLayer(universe, strip);
++    const quint32 cue = stripCue(universe, strip);
++    ShowTree::ResolvedCue rc;
++    if (st == nullptr || layer == kNone || !st->resolvedCue(cue, &rc))
++        return refuse(QString());
++    for (const ShowTree::ResolvedLayer &rl : std::as_const(rc.layers))
++    {
++        if (rl.layerId != layer)
++            continue;
++        const QString name = layerName(layer, cue);
++        if (rl.target.isOpaque())
++            return refuse(tr("%1 has no lights to turn").arg(name));
++        QList<quint32> out;
++        bool machinery = false;
++        for (quint32 fid : st->targetFixtures(rl.target))
++        {
++            const Fixture *f = m_doc->fixture(fid);
++            if (f == nullptr)
++                continue;
++            // A hazard's layer: an edit never reaches it (its fader sets the level its cue uses).
++            if (FixtureRest::isHazard(f))
++                return refuse(tr("%1 is a hazard's layer: a V-Pot never turns it").arg(name));
++            // A curtain, a lift: moved only by a run (FixtureRest::freezesOnStop()).
++            if (FixtureRest::freezesOnStop(f))
++            {
++                machinery = true;
++                continue;
++            }
++            out << fid;
++        }
++        if (out.isEmpty())
++            return refuse(machinery ? tr("%1 is stage machinery: only a run moves it").arg(name)
++                                    : tr("%1 has no lights to turn").arg(name));
++        return out;
++    }
++    return refuse(QString());
++}
++
++QList<int> BoardTransport::layerVPotParts(quint32 universe, int strip) const
++{
++    QSet<int> have;
++    const VPots family = vpotFamily(universe);
++    for (quint32 fid : layerVPotLights(universe, strip))
++        for (int p : vpotParts(fid, family))
++            have.insert(p);
++    QList<int> out(have.begin(), have.end());
++    std::sort(out.begin(), out.end());
++    return out;
++}
++
++bool BoardTransport::layerVPotInput(quint32 universe, const SurfaceLayout &l, int strip, int steps)
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 layer = stripLayer(universe, strip);
++    const quint32 cue = stripCue(universe, strip);
++    if (layer == kNone)
++    {
++        // A hit: its layers are reached by going into it.
++        const quint32 hit = stripHit(universe, strip);
++        if (hit != kNone && st != nullptr)
++            emit said(tr("%1: %2 is a hit: SEL it, then ▼, to turn its layers.").arg(l.shortName(), st->hitName(hit)));
++        return true;
++    }
++    QString why;
++    const QList<quint32> lights = layerVPotLights(universe, strip, &why);
++    const QString name = layerName(layer, cue);
++    if (lights.isEmpty())
++    {
++        if (!why.isEmpty())
++            emit said(tr("%1: %2.").arg(l.shortName(), why));
++        return true;
++    }
++    const VPots family = vpotFamily(universe);
++    const QList<int> parts = layerVPotParts(universe, strip);
++    if (parts.isEmpty())
++    {
++        emit said(tr("%1: %2 has no %3 to turn.").arg(l.shortName(), name, vpotFamilyName(family)));
++        return true;
++    }
++    const quint64 k = keyOf(universe, layer);
++    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
++    m_cueVPotShownAt.insert(k, now);
++    if (family == VPots::Position)
++        QTimer::singleShot(kVPotShowMs + 50, this, [this, universe]() { refresh(universe); });
++    if (steps == 0)
++    {
++        // A push: the next part.
++        const int next = (qMax(0, m_cueVPart.value(k, 0)) + 1) % int(parts.size());
++        m_cueVPart.insert(k, next);
++        const int part = parts.at(next);
++        note(universe, tr("V-Pot %1: %2 %3").arg(strip + 1).arg(name, lightPartName(part)));
++        emit said(tr("%1: V-Pot %2 turns %3's %4 (push: %5).")
++                      .arg(l.shortName()).arg(strip + 1)
++                      .arg(name, lightPartName(part).toLower(),
++                           lightPartName(parts.at((next + 1) % int(parts.size()))).toLower()));
++        refresh(universe);
++        return true;
++    }
++    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
++    ShowTree::ResolvedCue rc;
++    ShowTree::Target target;
++    if (st != nullptr && st->resolvedCue(cue, &rc))
++        for (const ShowTree::ResolvedLayer &rl : std::as_const(rc.layers))
++            if (rl.layerId == layer)
++                target = rl.target;
++    if (bce == nullptr || target.isEmpty())
++        return true;
++    const int part = vpotPart(universe, strip);
++    // Each light's colour as the board shows it: a turn moves each by the same amount.
++    QHash<quint32, QList<int>> shown;
++    if (part >= Part::Red && part <= Part::UV)
++        for (quint32 fid : lights)
++            if (vpotParts(fid, family).contains(part))
++            {
++                QList<int> six;
++                for (int i = 0; i < 6; ++i)
++                    six << qMax(0, lightColourValue(universe, fid, i, true, cue));
++                shown.insert(fid, six);
++            }
++    // The first light with the part stands for the layer on the strip and in what is said.
++    quint32 shownFid = kNone;
++    for (quint32 fid : lights)
++        if (vpotParts(fid, family).contains(part))
++        {
++            shownFid = fid;
++            break;
++        }
++    const int before = shownFid != kNone ? vpotPartValue(universe, shownFid, part, cue) : -1;
++    why.clear();
++    if (!bce->turnLayer(cue, target, BoardCueEdit::LightPart(part), steps, shown, &why))
++    {
++        if (!why.isEmpty())
++            emit said(tr("%1: %2").arg(l.shortName(), why));
++        refresh(universe);
++        return true;
++    }
++    const QString what = tr("V-Pot %1: %2 %3").arg(strip + 1).arg(name, lightPartName(part));
++    if (m_vpotNote.value(universe) != what)
++    {
++        m_vpotNote.insert(universe, what);
++        note(universe, what);
++    }
++    const QString after = shownFid != kNone ? vpotValueText(universe, shownFid, part, cue) : QString();
++    if ((part == Part::Zoom || part == Part::Focus) && shownFid != kNone
++            && vpotPartValue(universe, shownFid, part, cue) == before)
++        emit said(tr("%1: %2 %3 %4: as far as it goes that way.").arg(l.shortName(), name,
++                                                                       lightPartName(part).toLower(), after));
++    else
++        emit said(tr("%1: %2 %3 %4 (the whole layer).").arg(l.shortName(), name, lightPartName(part).toLower(), after));
++    queueRefresh();
++    return true;
++}
++
+ /*****************************************************************************
+  * The effect key and the jog's effect picker (step 4)
+  *****************************************************************************/
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index 35d6da158..19ecdfdd2 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -11281,21 +11281,261 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
+     settle();
+     QVERIFY(!bce->hasPending());
+ 
+-    // ▲ out to the cue's layers; AUX there goes into the open layer, on colour.
++    /* ▲ out to the cue's layers; AUX there stays there (owner 12-24): the
++       V-Pots turn each layer's colour (layersVPotTurnsTheWholeLayer). */
+     QVERIFY(xtKey(xt, 96));
+     settle();
+     QCOMPARE(bt->level(u), Lv::Cue);
+     QVERIFY(xtKey(xt, kAux));
+     settle();
+-    QCOMPARE(bt->level(u), Lv::Layer);
++    QCOMPARE(bt->level(u), Lv::Cue);
+     QCOMPARE(bt->vpotFamily(u), VP::Colour);
+-    // ▲ and in again with ▼: position, as always.
+-    QVERIFY(xtKey(xt, 96));
++    QCOMPARE(xt.lamp(128 + kAux), 1);
++    // ▼ in: the lights' V-Pots on position, as always.
+     QVERIFY(xtKey(xt, 97));
+     settle();
++    QCOMPARE(bt->level(u), Lv::Layer);
+     QCOMPARE(bt->vpotFamily(u), VP::Position);
+ }
+ 
++/* The owner, 12-24 (yes to: before a layer is opened, in Show Tree and
++   Build, a strip's V-Pot acts on that strip's whole layer as it does on
++   one light inside it: pan, push for tilt; colour after AUX; zoom, focus
++   and gobo after BUSES). A turn moves every light of the layer by the same
++   amount, so they keep their differences; the other layers stay as they
++   are. A hazard's layer is never turned. Pending as a ride is: green,
++   ENTER keeps it. Old code: the V-Pots were the Encoder bank's, on the
++   open layer only, and AUX went into the open layer. */
++void SurfaceSim_Test::layersVPotTurnsTheWholeLayer()
++{
++    const quint32 u = plugXTouch(m_doc, m_stub);
++    QVERIFY(u != UINT_MAX);
++    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
++    BoardTransport *bt = m_doc->controlMap()->transport();
++    ShowTreeController *st = m_doc->showTree();
++    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
++    using Lv = BoardTransport::Level;
++    using VP = BoardTransport::VPots;
++    using S = BoardTransport::StripState;
++
++    // Two spots (pan, tilt, dimmer, red, green, blue, zoom) in their own group, a layer of cue 1.
++    QLCFixtureDef *def = new QLCFixtureDef();
++    def->setManufacturer(QStringLiteral("Test"));
++    def->setModel(QStringLiteral("Layer Spot"));
++    def->setType(QLCFixtureDef::MovingHead);
++    QLCFixtureMode *mode = new QLCFixtureMode(def);
++    mode->setName(QStringLiteral("7ch"));
++    const QList<QLCChannel::Preset> presets = {
++        QLCChannel::PositionPan, QLCChannel::PositionTilt, QLCChannel::IntensityDimmer, QLCChannel::IntensityRed,
++        QLCChannel::IntensityGreen, QLCChannel::IntensityBlue, QLCChannel::BeamZoomSmallBig };
++    QLCFixtureHead head;
++    for (int k = 0; k < presets.size(); ++k)
++    {
++        QLCChannel *ch = new QLCChannel();
++        ch->setPreset(presets.at(k));
++        ch->setName(QStringLiteral("Ch %1").arg(k + 1));
++        def->addChannel(ch);
++        mode->insertChannel(ch, k);
++        head.addChannel(k);
++    }
++    QLCPhysical ph;
++    ph.setFocusPanMax(540);
++    ph.setFocusTiltMax(270);
++    ph.setLensDegreesMin(10);
++    ph.setLensDegreesMax(40);
++    mode->setPhysical(ph);
++    mode->insertHead(-1, head);
++    def->addMode(mode);
++    FixtureGroup *movers = new FixtureGroup(m_doc);
++    movers->setName(QStringLiteral("Movers"));
++    m_doc->addFixtureGroup(movers);
++    QList<Fixture *> spots;
++    for (int i = 0; i < 2; ++i)
++    {
++        Fixture *spot = new Fixture(m_doc);
++        spot->setName(QStringLiteral("Spot %1").arg(i + 1));
++        spot->setFixtureDefinition(def, mode);
++        spot->setUniverse(0);
++        spot->setAddress(20 + 8 * quint32(i));
++        m_doc->addFixture(spot);
++        movers->assignFixture(spot->id());
++        spots << spot;
++    }
++    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
++    QVERIFY(list != nullptr && !list->cues.isEmpty());
++    const quint32 c1 = list->cues.at(0).id;
++    quint32 fullId = ShowTree::invalidId();
++    for (const QLCPalette *p : m_doc->palettes())
++        if (p->name() == QStringLiteral("Full"))
++            fullId = p->id();
++    QVERIFY(fullId != ShowTree::invalidId());
++    ShowTree::Target t;
++    t.groups << movers->id();
++    const quint32 moversLayer = st->addLayer(c1, t);
++    QVERIFY(moversLayer != ShowTree::invalidId());
++    st->setLayerLook(c1, moversLayer, st->lookForPalette(fullId));
++
++    auto pending = [bce](const Fixture *f, int ch) {
++        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
++        const QPair<int, int> k(int(f->universe()), int(f->address()) + ch);
++        return w.contains(k) ? int(w.value(k)) : -1;
++    };
++    auto turn = [&xt](int strip, int n) {
++        for (int i = 0; i < n; ++i)
++            if (!xt.cc(1, 16 + strip, 1))
++                return false;
++        return true;
++    };
++    auto push = [&xt](int strip) { return xtKey(xt, 32 + strip); };
++    const int kAux = 66, kBuses = 67;
++
++    quint32 open = ShowTree::invalidId();
++    BoardTransport::EditHandler h;
++    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
++    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
++        open = layerId;
++        const ShowTree::Cue *c = st->cue(cueId);
++        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
++        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
++    };
++    h.openLayerId = [&open]() { return open; };
++    bt->setEditHandler(h);
++    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
++    QVERIFY(xtKey(xt, kXtAudio));
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    QCOMPARE(bt->level(u), Lv::Cue);
++    int ms = -1;
++    for (int i = 0; i < 8; ++i)
++        if (bt->stripLayer(u, i) == moversLayer)
++            ms = i;
++    QVERIFY2(ms >= 0, "the Movers layer has no strip");
++    QCOMPARE(open, ShowTree::invalidId());          // nothing opened
++    QCOMPARE(bt->vpotFamily(u), VP::Position);
++    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Pan));
++    const QByteArray before1 = st->cueLevels(c1).value(spots.at(0)->id());
++    const QByteArray before2 = st->cueLevels(c1).value(spots.at(1)->id());
++
++    // Its V-Pot: both spots' pan, by the same amount; the board stays at the cue's layers.
++    QVERIFY(turn(ms, 5));
++    settle();
++    QCOMPARE(bt->level(u), Lv::Cue);
++    const int p1 = pending(spots.at(0), 0), p2 = pending(spots.at(1), 0);
++    QVERIFY2(p1 > ((before1).size() > 0 ? int(uchar(before1.at(0))) : 0), qPrintable(QStringLiteral("%1 from %2").arg(p1).arg(((before1).size() > 0 ? int(uchar(before1.at(0))) : 0))));
++    QCOMPARE(p2 - ((before2).size() > 0 ? int(uchar(before2.at(0))) : 0), p1 - ((before1).size() > 0 ? int(uchar(before1.at(0))) : 0));
++    QVERIFY(pending(spots.at(0), 1) <= 0);          // tilt left where it was (0)
++    QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("P ")),
++             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
++    // Not stored: green, as a ridden fader's; the Dim's layer is its own.
++    QCOMPARE(bt->stripState(u, ms), S::Changed);
++    QCOMPARE(xtStripColours(m_stub).value(ms), 2);
++    QCOMPARE(bt->stripState(u, ms == 0 ? 1 : 0), S::Own);
++    // Its push: tilt, both spots.
++    QVERIFY(push(ms));
++    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Tilt));
++    QVERIFY(turn(ms, 3));
++    settle();
++    QVERIFY(pending(spots.at(0), 1) > 0);
++    QCOMPARE(pending(spots.at(1), 1), pending(spots.at(0), 1));
++
++    // AUX: each layer's colour, red first, both spots the same; still at the cue's layers.
++    QVERIFY(xtKey(xt, kAux));
++    settle();
++    QCOMPARE(bt->level(u), Lv::Cue);
++    QCOMPARE(bt->vpotFamily(u), VP::Colour);
++    QCOMPARE(xt.lamp(128 + kAux), 1);
++    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Red));
++    QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("R ")),
++             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
++    const int red = before1.size() > 3 ? int(uchar(before1.at(3))) : 0;
++    QVERIFY(turn(ms, 2));
++    settle();
++    int v1 = -1, v2 = -1;
++    QVERIFY(bce->session()->pendingColourPart(spots.at(0)->id(), 0, v1));
++    QVERIFY(bce->session()->pendingColourPart(spots.at(1)->id(), 0, v2));
++    QCOMPARE(v1, qMin(255, red + 10));
++    QCOMPARE(v2, v1);
++    QVERIFY2(xtStripLine(m_stub, 1).value(ms) == QStringLiteral("R %1%").arg(qRound(v1 * 100.0 / 255.0)),
++             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
++
++    // BUSES: the beam, zoom; both spots' zoom narrower.
++    QVERIFY(xtKey(xt, kBuses));
++    settle();
++    QCOMPARE(bt->vpotFamily(u), VP::Beam);
++    QCOMPARE(xt.lamp(128 + kBuses), 1);
++    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Zoom));
++    QVERIFY(xt.cc(1, 16 + ms, 65));
++    settle();
++    float d1 = 0.0f, d2 = 0.0f;
++    QVERIFY(bce->session()->pendingZoom(spots.at(0)->id(), d1));
++    QVERIFY(bce->session()->pendingZoom(spots.at(1)->id(), d2));
++    QVERIFY2(d1 < 40.0f, qPrintable(QString::number(d1)));
++    QCOMPARE(d2, d1);
++    // BUSES again: position.
++    QVERIFY(xtKey(xt, kBuses));
++    settle();
++    QCOMPARE(bt->vpotFamily(u), VP::Position);
++
++    // ENTER keeps it all in cue 1; nothing was opened.
++    QVERIFY(bce->hasPending());
++    QVERIFY(xtKey(xt, kXtEnter));
++    settle();
++    QVERIFY(!bce->hasPending());
++    QCOMPARE(open, ShowTree::invalidId());
++    const QByteArray after1 = st->cueLevels(c1).value(spots.at(0)->id());
++    QCOMPARE(((after1).size() > 0 ? int(uchar(after1.at(0))) : 0), p1);
++
++    // Two reds in the layer (Spot 2's its own, stored): a click moves each by the same 5.
++    {
++        bce->setOpenLayer(c1, t);
++        QList<int> six;
++        for (int i = 0; i < 6; ++i)
++            six << qMax(0, bt->lightColourValueOf(u, spots.at(1)->id(), i, c1));
++        QVERIFY(bce->setColourPart(spots.at(1)->id(), 0, 200, six));
++        QString no;
++        QVERIFY2(bce->record(&no), qPrintable(no));
++        bce->clearOpenLayer();
++        settle();
++    }
++    const int r1 = bt->lightColourValueOf(u, spots.at(0)->id(), 0, c1);
++    const int r2 = bt->lightColourValueOf(u, spots.at(1)->id(), 0, c1);
++    QCOMPARE(r2, 200);
++    QVERIFY(r1 != r2);
++    QVERIFY(xtKey(xt, kAux));
++    settle();
++    QCOMPARE(bt->vpotFamily(u), VP::Colour);
++    QVERIFY(turn(ms, 1));
++    settle();
++    QVERIFY(bce->session()->pendingColourPart(spots.at(0)->id(), 0, v1));
++    QVERIFY(bce->session()->pendingColourPart(spots.at(1)->id(), 0, v2));
++    QCOMPARE(v1, r1 + 5);
++    QCOMPARE(v2, r2 + 5);
++    QVERIFY(xtKey(xt, kXtCancel));
++    settle();
++    QVERIFY(!bce->hasPending());
++    QVERIFY(xtKey(xt, kAux));       // back on position
++    settle();
++
++    // A hazard's layer: its V-Pot turns nothing, and says why.
++    for (Fixture *f : spots)
++        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
++    st->pickCue(c1);
++    settle();
++    bt->refreshAll();
++    settle();
++    for (int i = 0; i < 8; ++i)
++        if (bt->stripLayer(u, i) == moversLayer)
++            ms = i;
++    QCOMPARE(bt->stripState(u, ms), S::Hazard);
++    QSignalSpy said(bt, &BoardTransport::said);
++    QVERIFY(turn(ms, 2));
++    settle();
++    QVERIFY(!bce->hasPending());
++    QVERIFY2(lastSaid(said).contains(QStringLiteral("hazard")), qPrintable(lastSaid(said)));
++}
++
+ /* Spare-keys plan step 4 (owner OK 12-18): OUTPUTS puts the open layer's
+    effect on the faders straight from the cue's layers; the jog swaps the
+    effect for the next of its kind, live; each swap undoes the one before
+diff --git a/engine/test/surfacesim/surfacesim_test.h b/engine/test/surfacesim/surfacesim_test.h
+index d1e7f5f23..3f3e3a4ca 100644
+--- a/engine/test/surfacesim/surfacesim_test.h
++++ b/engine/test/surfacesim/surfacesim_test.h
+@@ -327,6 +327,7 @@ private slots:
+        the whole layer, a degree a detent). */
+     void theXTouchsVPotsAimThePickedLightWithoutAPad();
+     void eachLightsVPotTurnsItsPositionColourOrBeam();
++    void layersVPotTurnsTheWholeLayer();
+     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
+     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
+        past a layer's lights (and colour) puts its effect's settings on the
+-- 
+2.43.0
+
