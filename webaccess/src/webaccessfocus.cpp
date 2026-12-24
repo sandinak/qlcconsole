@@ -27,6 +27,7 @@
 #include "teachingsettings.h"
 #include "focussession.h"
 #include "showoperate.h"
+#include "showwebaccess.h"
 #include "gamepadrole.h"
 #include "fixture.h"
 #include "inputoutputmap.h"
@@ -72,6 +73,9 @@ FocusSession *WebAccessFocus::session() const
 void WebAccessFocus::setClients(int count)
 {
     m_clients = count;
+    // The Run tab says it is there.
+    if (m_doc->webAccess() != nullptr)
+        m_doc->webAccess()->setFocusClients(count);
     if (m_clients > 0 && !m_poll.isActive())
     {
         m_last.clear();

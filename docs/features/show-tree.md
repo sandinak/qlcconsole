@@ -3501,6 +3501,22 @@ At a glance:
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
+| Under the list | **Hazards**, with each spotter's status ([Hazards](fixture-manager.md#hazards-and-arming)), and **Remotes** |
+
+**Remotes (0.7)** says who else is working the show, a chip each, and
+whether they are there. The row is not there at all while the show has none.
+
+| Chip | Whom |
+|---|---|
+| A control surface or game controller | **HERE**, **NOT HERE** (not plugged in since the show opened) or **DROPPED** in red: it was here and has gone, so its keys and faders do nothing |
+| A [crew station](show-control.md#crew-calls) | **HERE**, **STANDING BY** (they answered the next cue's call), **NOT HERE** (amber when the next cue calls them) or **DROPPED** in amber |
+| **Run page** | The phones, tablets and Companion on the Run page, with how many. **DROPPED** in amber when the last one goes while **Phone GO** is on |
+| **Focus remote** | Only while a phone has that page open |
+
+None of them holds GO: that is only ever your call. A surface or
+controller another desk uses, never plugged in here, is not listed, and
+nor is an OSC, Art-Net or MIDI Show Control sender: those never say whether
+anyone is there.
 
 **Readable at a glance (0.7).** Above the list two panes say what matters
 from across the booth: **ON STAGE**, the cue the audience sees now in large
@@ -3797,6 +3813,13 @@ with a shutter but no dimmer can be moved in black too. "Closed" is what
 the fixture definition calls closed (a Shutter channel's close setting),
 never a guess, so a strobe channel that has no closed setting doesn't
 count. A light with neither a dimmer nor such a shutter isn't moved.
+
+The dimmer counts wherever the fixture definition has it: one for the
+whole light, or inside its head, as many moving heads have it. A light
+with several heads is dark only when **all** of them are. A **colour
+ring** round a mover's lens has no dimmer, so while it is on the light is
+not dark and isn't moved: set the ring to off in the dark cue. The next
+cue's ring colour comes on with the GO, not before.
 
 - **Dark by its dimmer:** everything else is sent ahead, the next cue's
   shutter included; the GO brings the level up.

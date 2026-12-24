@@ -44,6 +44,9 @@ private slots:
     void installPutsTheShowsCopiesOnThisComputer();
     void identicalCopiesSayNothing();
     void aDifferentCopyKeepsTheShows();
+    /** This computer's definition marks a hazard, the show's older copy
+     *  doesn't: the stricter counts, until one copy is chosen. */
+    void theStricterCopyOfAHazardCounts();
     void whichSideIsNewer();
     void definitionCompatibility();
     void scriptCompatibility();
