@@ -4275,6 +4275,15 @@ void EffectInstance::holdLookUnderTail(QList<DmxWrite> &writes) const
     QSet<quint64> done;
     for (const DmxWrite &w : std::as_const(writes))
         done.insert(key(w.fixtureId, w.channel));
+    /* What a fixture has to hold, by head (-1: the fixture's own), worked out
+       once: a panel's hundreds of writes each looked through all its channels,
+       and those through all its heads. Held once each, so taken as they go. */
+    struct Rest
+    {
+        QHash<quint32, int> headOf;
+        QHash<int, QList<quint32> > look;
+    };
+    QHash<quint32, Rest> rests;
     const int own = int(writes.size());
     for (int i = 0; i < own; ++i)
     {
@@ -4283,18 +4292,35 @@ void EffectInstance::holdLookUnderTail(QList<DmxWrite> &writes) const
         const QLCFixtureMode *mode = fxi != nullptr ? fxi->fixtureMode() : nullptr;
         if (mode == nullptr || !lights(fxi->channel(w.channel)))
             continue;
-        // Its head's, and the fixture's own; a master dimmer's, every head's.
-        const int head = mode->headForChannel(w.channel);
-        for (quint32 c = 0; c < fxi->channels(); ++c)
+        auto rest = rests.find(w.fixtureId);
+        if (rest == rests.end())
         {
-            // Which head a channel is on last: it looks through every head.
+            rest = rests.insert(w.fixtureId, Rest());
+            const QVector<QLCFixtureHead> heads = mode->heads();
+            for (int h = int(heads.size()) - 1; h >= 0; --h)    // the first head it is on, last
+                for (quint32 c : heads.at(h).channels())
+                    rest->headOf.insert(c, h);
+            for (quint32 c = 0; c < fxi->channels(); ++c)
+                if (lights(fxi->channel(c)) && hasSceneBaseValue(w.fixtureId, c)
+                    && !done.contains(key(w.fixtureId, c)))
+                    rest->look[rest->headOf.value(c, -1)] << c;
+        }
+        if (rest->look.isEmpty())
+            continue;
+        // Its head's, and the fixture's own; a master dimmer's, every head's.
+        const int head = rest->headOf.value(w.channel, -1);
+        QList<quint32> hold = rest->look.take(head);
+        if (head >= 0)
+            hold += rest->look.take(-1);
+        else
+        {
+            for (const QList<quint32> &of : std::as_const(rest->look))
+                hold += of;
+            rest->look.clear();
+        }
+        for (quint32 c : std::as_const(hold))
+        {
             const QLCChannel *ch = fxi->channel(c);
-            if (done.contains(key(w.fixtureId, c)) || !lights(ch) || !hasSceneBaseValue(w.fixtureId, c))
-                continue;
-            const int of = mode->headForChannel(c);
-            if (head >= 0 && of >= 0 && of != head)
-                continue;
-            done.insert(key(w.fixtureId, c));
             DmxWrite held { w.universeId, w.addr - int(w.channel) + int(c),
                             sceneBaseValue(w.fixtureId, c, 0), w.fixtureId, c };
             held.htp = true;                // over a cue that lights it: the brighter
