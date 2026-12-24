@@ -108,12 +108,15 @@ void MidiPlugin::closeOutput(quint32 output, quint32 universe)
 {
     qDebug() << Q_FUNC_INFO;
 
+    // As closeInput(): the lamps of a board another universe has stay its own.
+    removeFromMap(universe, output, Output);
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().outputLine == output)
+            return;
+
     MidiOutputDevice* dev = outputDevice(output);
     if (dev != NULL)
-    {
-        removeFromMap(universe, output, Output);
         dev->close();
-    }
 }
 
 QStringList MidiPlugin::outputs()
@@ -207,11 +210,51 @@ MidiOutputDevice* MidiPlugin::outputDevice(quint32 output) const
 
 bool MidiPlugin::openInput(quint32 input, quint32 universe)
 {
-    Q_UNUSED(universe)
     qDebug() << "[MIDI] Open Input: " << input;
 
     MidiInputDevice* dev = inputDevice(input);
-    if (dev != NULL && dev->isOpen() == false)
+    if (dev == NULL)
+        return false;
+
+    addToMap(universe, input, Input);
+    // Open already: another universe is patched to this board too.
+    if (dev->isOpen() == true)
+        return true;
+
+    connectInput(dev, true);
+    if (dev->open() == false)
+    {
+        // Tried again later (InputPatch::reconnect()): never connected twice.
+        connectInput(dev, false);
+        return false;
+    }
+    return true;
+}
+
+void MidiPlugin::closeInput(quint32 input, quint32 universe)
+{
+    qDebug() << Q_FUNC_INFO;
+
+    /* Out of the map also when its board has gone: a line it no longer has
+       is not one it keeps open below. */
+    removeFromMap(universe, input, Input);
+
+    /* Another universe patched to this board still reads it. */
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().inputLine == input)
+            return;
+
+    MidiInputDevice* dev = inputDevice(input);
+    if (dev != NULL && dev->isOpen() == true)
+    {
+        dev->close();
+        connectInput(dev, false);
+    }
+}
+
+void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
+{
+    if (on)
     {
         connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                 this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
@@ -219,21 +262,9 @@ bool MidiPlugin::openInput(quint32 input, quint32 universe)
                 this, SLOT(slotMtcTimeChanged(QVariant,quint32,uchar)));
         connect(dev, SIGNAL(sysExReceived(QVariant,QByteArray)),
                 this, SLOT(slotSysExReceived(QVariant,QByteArray)));
-        addToMap(universe, input, Input);
-        return dev->open();
     }
-    return false;
-}
-
-void MidiPlugin::closeInput(quint32 input, quint32 universe)
-{
-    qDebug() << Q_FUNC_INFO;
-
-    MidiInputDevice* dev = inputDevice(input);
-    if (dev != NULL && dev->isOpen() == true)
+    else
     {
-        removeFromMap(universe, input, Input);
-        dev->close();
         disconnect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                    this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         disconnect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),

@@ -138,6 +138,9 @@ public:
                          const QString &address, quint16 port) override;
 
 private:
+    /** What @p dev sends reaches the plugin (@p on), or no longer does. */
+    void connectInput(MidiInputDevice *dev, bool on);
+
     /** Get an output device by its output index */
     MidiInputDevice* inputDevice(quint32 input) const;
 
