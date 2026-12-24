@@ -170,6 +170,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+- **Light on risers no longer shimmers in the Rig Overview** (his report 2026-12-24: "some almost heat interference on the risers when the lights all light it together"): a pool of light that crossed the edge of a riser, a deck or a cyc stopped short of it in saw teeth, and the teeth crawled as the light moved. It now runs right up to the edge, on each surface it reaches. `Monitor_Test::aPoolRunsRightUpToARisersEdges`.
 - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
 - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
 - **⌘Z takes back a group change.** Putting a light in a fixture group or a

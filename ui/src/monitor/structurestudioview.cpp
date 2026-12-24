@@ -10,6 +10,7 @@
 */
 
 #include <algorithm>
+#include <limits>
 #include <QApplication>
 #include <QPainter>
 #include <QMatrix4x4>
@@ -6452,9 +6453,10 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
     if (split)
     {
         /* A mesh of rays across the beam, each thrown to whatever it meets.
-           A cell is lit only where its corners all land on the same surface,
-           so the pool stops at the cyc's edge or the deck's, and goes on on
-           the next thing. A gobo's mask still says how much each point gets. */
+           A cell whose corners all land on the same surface is lit whole; one
+           across an edge is cut along it (layPoolEdges()), so the pool stops
+           at the cyc's edge or the deck's, and goes on on the next thing. A
+           gobo's mask still says how much each point gets. */
         /* As fine as it shows: the cells only need to be small ON SCREEN.
            A pool a few dozen pixels across -- most of them, in a whole-rig
            view -- was 960 triangles at the finest grid, and a lit rig's
@@ -6482,6 +6484,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
            turn, so a gobo's mesh is worked out every frame. */
         const BeamMesh *kept = nullptr;
         QVector<QVector3D> meshQ;           // where each ray landed, in the world
+        QVector<PoolPoint> edge;            // the cells cut along an edge
         BeamMeshKey key;
         if (!gobo && m_decksValid)
         {
@@ -6507,9 +6510,16 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             landed = kept->landed;
             pt = kept->fade;
             meshQ = kept->q;
+            edge = kept->edge;
         }
         else
         {
+            /* Each ray is kept only where it is asked for again: by a mesh
+               that isn't kept, or when a curtain moves and the rays are asked
+               about that curtain alone (applyDrivenDrapes()). Otherwise the
+               kept mesh is enough, and a moving beam's rays, never thrown
+               twice, are not worth storing. */
+            const bool keepRays = gobo || !m_drapePoses.isEmpty();
             BeamMesh fresh;
             fresh.q.resize(N);
             fresh.normal.resize(N);
@@ -6522,7 +6532,8 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     bool h = false;
                     int sf = 0;
                     QVector3D nrm(0, 0, 1);
-                    const double run = beamThrow(apex, ray, &h, &nrm, &sf);
+                    const double run = keepRays ? beamThrow(apex, ray, &h, &nrm, &sf)
+                                                : beamThrowUncached(apex, ray, &h, &nrm, &sf);
                     const QVector3D q = apex + ray * float(run);
                     const int k = ri * SECTORS + si;
                     fresh.q[k] = q;
@@ -6535,11 +6546,13 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     pt[k] = gobo ? BeamOptics::sample(optics->mask, rs * qCos(a), rs * qSin(a))
                                  : poolFade(r);
                 }
+            fresh.surf = surf;
+            fresh.landed = landed;
+            fresh.fade = pt;
+            layPoolEdges(apex, RINGS, SECTORS, keepRays, fresh);
+            edge = fresh.edge;
             if (!gobo && m_decksValid)
             {
-                fresh.surf = surf;
-                fresh.landed = landed;
-                fresh.fade = pt;
                 fresh.frame = m_throwFrame;
                 if (s_emit != nullptr)
                     s_emit->newMeshes << qMakePair(key, fresh);
@@ -6567,7 +6580,7 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
             if (!landed[i] || !landed[j] || !landed[k])
                 return;
             if (surf[i] != surf[j] || surf[i] != surf[k])
-                return;                                   // straddles an edge
+                return;                                   // cut along the edge, below
             if (pt[i] < 0.04 && pt[j] < 0.04 && pt[k] < 0.04)
                 return;                                   // all metal here
             emitLightTri(px[i], px[j], px[k], pz[i], pz[j], pz[k],
@@ -6583,6 +6596,17 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
                     tri(i00, i10, i01);
                 tri(i01, i10, i11);
             }
+        for (int i = 0; i + 2 < edge.size(); i += 3)
+        {
+            const PoolPoint &a = edge.at(i), &b = edge.at(i + 1), &c = edge.at(i + 2);
+            if (a.fade < 0.04 && b.fade < 0.04 && c.fade < 0.04)
+                continue;
+            emitLightTri(w2s(a.q), w2s(b.q), w2s(c.q),
+                         viewDepth(a.q) + poolLift(a.surf, a.normal),
+                         viewDepth(b.q) + poolLift(b.surf, b.normal),
+                         viewDepth(c.q) + poolLift(c.surf, c.normal),
+                         a.fade, b.fade, c.fade, cellColFor(a.surf), p);
+        }
     }
     else if (lands && gobo)
     {
@@ -6707,6 +6731,196 @@ void StructureStudioView::drawBeamCone(QPainter &p, const QVector3D &apex,
         bandCol.setAlpha(qBound(0, int(3.0 * poolA), 230));
         drawLevelWash(landings.constData(), landings.size(), bandCol, p);
     }
+}
+
+void StructureStudioView::layPoolEdges(const QVector3D &apex, int rings, int sectors,
+                                       bool keepRays, BeamMesh &mesh) const
+{
+    static const int NOWHERE = std::numeric_limits<int>::min();
+    static const int HALVINGS = 7;      // an edge found to 1/128 of a cell
+    static const int DEPTH = 1;         // cells quartered once round a corner
+    static const int MOST_RUNS = 5;     // surfaces followed along one side
+
+    // A corner: its ray (not of unit length between two others) and landing.
+    struct Node { QVector3D ray; PoolPoint at; };
+    /* What a cell's side crosses, in order from its lower corner: one surface
+       after another, each from its first point to its last. */
+    struct Run { PoolPoint from, to; };
+    typedef QVarLengthArray<Run, 6> Side;
+
+    const int count = mesh.q.size();
+    QVector<Node> nodes(count);
+    for (int k = 0; k < count; ++k)
+    {
+        nodes[k].ray = (mesh.q.at(k) - apex).normalized();
+        nodes[k].at = PoolPoint{ mesh.q.at(k), mesh.normal.at(k),
+                                 mesh.landed.at(k) ? mesh.surf.at(k) : NOWHERE, mesh.fade.at(k) };
+    }
+
+    auto land = [&](const QVector3D &ray, double fade) {
+        const QVector3D dir = ray.normalized();
+        bool h = false;
+        PoolPoint at;
+        const double run = keepRays ? beamThrow(apex, dir, &h, &at.normal, &at.surf)
+                                    : beamThrowUncached(apex, dir, &h, &at.normal, &at.surf);
+        at.q = apex + dir * float(run);
+        at.fade = fade;
+        if (!h)
+            at.surf = NOWHERE;
+        return at;
+    };
+    auto between = [&](int i, int j, double t) {
+        return land(nodes.at(i).ray * float(1.0 - t) + nodes.at(j).ray * float(t),
+                    nodes.at(i).at.fade * (1.0 - t) + nodes.at(j).at.fade * t);
+    };
+    // Two cells share a side, and quartered ones its middle: found once.
+    QHash<quint64, Side> sides;
+    QHash<quint64, int> middles;
+    auto sideKey = [](int i, int j) { return (quint64(qMin(i, j)) << 32) | quint64(qMax(i, j)); };
+    auto side = [&](int i, int j) {                       // i < j
+        const quint64 key = sideKey(i, j);
+        auto it = sides.constFind(key);
+        if (it != sides.constEnd())
+            return it.value();
+        const PoolPoint end = nodes.at(j).at;
+        Side out;
+        PoolPoint at = nodes.at(i).at;
+        double t = 0.0;
+        while (at.surf != end.surf && out.size() < MOST_RUNS)
+        {
+            // Where the surface it is on now gives way to the next.
+            Run run{ at, at };
+            PoolPoint past = end;
+            double lo = t, hi = 1.0;
+            for (int k = 0; k < HALVINGS; ++k)
+            {
+                const double m = (lo + hi) / 2.0;
+                const PoolPoint p = between(i, j, m);
+                if (p.surf == at.surf)
+                {
+                    lo = m;
+                    run.to = p;
+                }
+                else
+                {
+                    hi = m;
+                    past = p;
+                }
+            }
+            out.append(run);
+            at = past;
+            t = hi;
+        }
+        if (at.surf == end.surf)
+            out.append(Run{ at, end });
+        sides.insert(key, out);
+        return out;
+    };
+    auto middle = [&](int i, int j) {
+        const quint64 key = sideKey(i, j);
+        auto it = middles.constFind(key);
+        if (it != middles.constEnd())
+            return it.value();
+        Node n;
+        n.at = between(i, j, 0.5);
+        n.ray = (nodes.at(i).ray + nodes.at(j).ray) / 2.0f;
+        nodes.append(n);
+        middles.insert(key, int(nodes.size() - 1));
+        return int(nodes.size() - 1);
+    };
+
+    auto cut = [&](auto &&self, int a, int b, int c, int depth) -> void {
+        /* Once round the cell, what is crossed on the way. Edges are straight,
+           so where a surface is met in one stretch, the points where it is
+           come on and left are the corners of the part that lies on it. */
+        QVarLengthArray<Run, 16> round;
+        const int corner[4] = { a, b, c, a };
+        for (int k = 0; k < 3; ++k)
+        {
+            const int i = corner[k], j = corner[k + 1];
+            if (nodes.at(i).at.surf == nodes.at(j).at.surf)
+            {
+                round.append(Run{ nodes.at(i).at, nodes.at(j).at });
+                continue;
+            }
+            const Side s = side(qMin(i, j), qMax(i, j));
+            for (int r = 0; r < s.size(); ++r)
+                round.append(i < j ? s.at(r) : Run{ s.at(s.size() - 1 - r).to, s.at(s.size() - 1 - r).from });
+        }
+        // Begin where a surface begins, so each stretch is whole.
+        const int n = round.size();
+        int first = 0;
+        while (first < n && round[first].from.surf == round[(first + n - 1) % n].to.surf)
+            ++first;
+        if (first == n)                                   // all on one after all
+            first = 0;
+        QVarLengthArray<int, 8> met;                      // each stretch's surface
+        bool twice = false;
+        for (int k = 0; k < n; ++k)
+        {
+            const int sf = round[(first + k) % n].from.surf;
+            if (!met.isEmpty() && met.last() == sf)
+                continue;
+            twice = twice || std::find(met.begin(), met.end(), sf) != met.end();
+            met.append(sf);
+        }
+        /* Two surfaces share one edge, and a strip between two others has
+           both its edges here: those are exact. Three that meet in a point (a
+           riser's corner) leave a gap round it -- smaller cells there. */
+        const bool meets = met.size() > 2 && !twice;
+        if ((meets || met.size() > 4) && depth > 0)
+        {
+            const int mab = middle(a, b), mbc = middle(b, c), mca = middle(c, a);
+            const int quarter[4][3] = { { a, mab, mca }, { mab, b, mbc }, { mca, mbc, c }, { mab, mbc, mca } };
+            for (const auto &q : quarter)
+            {
+                if (nodes.at(q[0]).at.surf == nodes.at(q[1]).at.surf
+                    && nodes.at(q[1]).at.surf == nodes.at(q[2]).at.surf)
+                {
+                    if (nodes.at(q[0]).at.surf != NOWHERE)
+                        mesh.edge << nodes.at(q[0]).at << nodes.at(q[1]).at << nodes.at(q[2]).at;
+                }
+                else
+                    self(self, q[0], q[1], q[2], depth - 1);
+            }
+            return;
+        }
+        QVarLengthArray<int, 8> done;
+        for (int sf : met)
+        {
+            if (sf == NOWHERE || std::find(done.begin(), done.end(), sf) != done.end())
+                continue;
+            done.append(sf);
+            QVarLengthArray<PoolPoint, 16> part;
+            for (int k = 0; k < n; ++k)
+            {
+                const Run &r = round[(first + k) % n];
+                if (r.from.surf != sf)
+                    continue;
+                if (part.isEmpty() || part.last().q != r.from.q)
+                    part.append(r.from);
+                if (r.to.q != r.from.q)
+                    part.append(r.to);
+            }
+            for (int k = 1; k + 1 < part.size(); ++k)
+                mesh.edge << part[0] << part[k] << part[k + 1];
+        }
+    };
+    auto cell = [&](int a, int b, int c) {
+        const int sa = nodes.at(a).at.surf, sb = nodes.at(b).at.surf, sc = nodes.at(c).at.surf;
+        if (sa != sb || sb != sc)
+            cut(cut, a, b, c, DEPTH);
+    };
+    for (int ri = 0; ri < rings; ++ri)
+        for (int si = 0; si < sectors; ++si)
+        {
+            const int s1 = (si + 1) % sectors;
+            const int i00 = ri * sectors + si, i01 = ri * sectors + s1;
+            const int i10 = (ri + 1) * sectors + si, i11 = (ri + 1) * sectors + s1;
+            if (ri > 0)
+                cell(i00, i10, i01);
+            cell(i01, i10, i11);
+        }
 }
 
 /*********************************************************************

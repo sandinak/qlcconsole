@@ -1192,6 +1192,13 @@ private:
     };
     friend size_t qHash(const BeamMeshKey &k, size_t seed = 0)
     { return keysHash(k.v, seed) ^ size_t(k.rings * 131 + k.sectors); }
+    /** A point of light on a surface: where, the face, which, how bright. */
+    struct PoolPoint
+    {
+        QVector3D q, normal;
+        int surf = 0;
+        double fade = 0.0;
+    };
     struct BeamMesh
     {
         QVector<QVector3D> q;   ///< where each ray of the mesh landed
@@ -1199,9 +1206,18 @@ private:
         QVector<int> surf;
         QVector<bool> landed;
         QVector<double> fade;
+        QVector<PoolPoint> edge;    ///< layPoolEdges(): three to a triangle
         quint32 frame = 0;
     };
     mutable QHash<BeamMeshKey, BeamMesh> m_beamMeshes;
+    /** The cells of a split pool that straddle an edge -- a riser's front, a
+     *  deck's end, a cyc's -- cut along that edge, each part on the surface
+     *  it lies on, into @p mesh .edge. Left out whole, they gave a pool a
+     *  saw-toothed rim that crawled along the edge as the beam moved.
+     *  @p keepRays: keep each ray thrown (m_throws), for a mesh that is not
+     *  itself kept. */
+    void layPoolEdges(const QVector3D &apex, int rings, int sectors, bool keepRays,
+                      BeamMesh &mesh) const;
     /** Where the light out of a box's top lands on the scenery
      *  (washOnScenery()), kept while the bar, the box and the scene stay
      *  put: it is in the world, not on the screen, so panning, zooming or
