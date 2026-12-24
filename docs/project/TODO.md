@@ -195,6 +195,14 @@ a depth line before it is built.
    (the leftovers in "OLA nodes" under 0.7 below).
 7. **Sharing fixtures with the Open Fixture Library** (web fixture library
    phase 2), if it misses 0.7.
+8. **Assign Spotter on a fixture or a Fixture Group** (owner, 2026-12-23,
+   for after the February show; ROI: a hazard gets its spotters where the
+   light is patched, on the lists Show Settings ▸ Hazards already keeps, one
+   right-click row; depth: Standard). Right-click ▸ Assign Spotter ▸ ticks
+   the show's spotters; the people themselves stay in Show Settings. A group
+   is one row there, its members take its spotters: one that joins gets
+   them, one that leaves keeps what it had, and either change disarms it and
+   shows in Show Review. It is never left with nobody without saying so.
 
 ### Later (after 0.8, not scheduled)
 

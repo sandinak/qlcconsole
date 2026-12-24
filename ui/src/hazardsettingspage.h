@@ -30,12 +30,14 @@
 
 class QCheckBox;
 class QComboBox;
+class QDialog;
 class QDoubleSpinBox;
 class QTableWidget;
 class LengthSpinBox;
 class QPainter;
 class QPrinter;
 class QListWidget;
+class QScrollArea;
 class QListWidgetItem;
 class QLineEdit;
 class QPushButton;
@@ -52,7 +54,8 @@ class Doc;
  * File ▸ Show Settings ▸ Hazards (hazard workflow H1, board Q406): the one
  * place a show's spotters are named and given their hazards. The spotters
  * list (the built-in Board operator, who holds with this computer's keys,
- * and the people who hold from their phones: add, rename, remove), each
+ * and the people who hold from their phones: add, rename, remove, each with
+ * the hazards they watch, given or taken there too), each
  * hazard's spotters as chips (every one ticked must hold it), and the cues
  * that fire hazards with whom each needs. What a phone needs works at
  * once, each its own step (setStepSink(): Show Settings' Cancel and its
@@ -122,8 +125,8 @@ public:
     QPushButton *printButton() const { return m_print; }
     QPushButton *newQrButton() const { return m_newQr; }
     QComboBox *addressPicker() const { return m_addressPick; }
-    /** The selected spotter's QR, larger, beside the list (cleared for the
-     *  Board operator and when no QR is live), and its address as text
+    /** The picked spotter's QR, in the window their row's QR button opens
+     *  (cleared for the Board operator and when no QR is live), and its address as text
      *  under it */
     QLabel *qrLabel() const { return m_qr; }
     QLabel *qrCaption() const { return m_qrCaption; }
@@ -194,10 +197,18 @@ public:
     QLabel *problemLine() const { return m_problems; }
     QLabel *messageLine() const { return m_message; }
 
+protected:
+    bool eventFilter(QObject *obj, QEvent *e) override;
+
 private:
     void rebuild();
     void rebuildList();
     void rebuildRows();
+    /** Spotter @p id's row in the list: name, hazards, phone, buttons */
+    QWidget *spotterRow(quint32 id);
+    void layoutSpotterRows();
+    void layoutHazardRows();
+    void refreshPhoneBadges();
     void rebuildCues();
     void rebuildTypes();
     /** The row of m_types for @p key, -1 for none */
@@ -229,10 +240,15 @@ private:
     QListWidget *m_list = nullptr;
     QLineEdit *m_name = nullptr;
     QPushButton *m_add = nullptr;
-    QPushButton *m_rename = nullptr;
-    QPushButton *m_remove = nullptr;
+    /** By spotter id: "Phone here" / "No phone", and the QR button */
+    QHash<quint32, QLabel *> m_phoneBadges;
+    QHash<quint32, QPushButton *> m_qrButtons;
+    /** The window a spotter's QR shows in */
+    QDialog *m_qrBox = nullptr;
+    QToolButton *m_phonesDetails = nullptr;
     QWidget *m_rowsHost = nullptr;
     QGridLayout *m_rows = nullptr;
+    QScrollArea *m_rowsScroll = nullptr;
     QLabel *m_noHazards = nullptr;
     QListWidget *m_cues = nullptr;
     QLabel *m_problems = nullptr;
@@ -258,6 +274,10 @@ private:
     QList<OutputRuleKeeper::HazardType> m_typesOpened;
     quint64 m_typesGen = 0;
     QTableWidget *m_typeTable = nullptr;
+    /** The Hazard types heading: opens or folds the block away */
+    QToolButton *m_typeFold = nullptr;
+    /** Some type had a row when last laid out (the block opens itself once) */
+    bool m_typesSeen = false;
     QComboBox *m_typeAdd = nullptr;
     QPushButton *m_typeAddButton = nullptr;
     QLabel *m_typesNone = nullptr;
