@@ -12,6 +12,7 @@
 #include "effectruns.h"
 #include "speedmasters.h"
 #include "spreadlayer.h"
+#include "mirrorpairs.h"
 #include "wledfixture.h"
 #include "aimsolver.h"
 #include "matriximage.h"
@@ -2064,24 +2065,32 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
        heads' extent, for one that sweeps in from a side of the stage
        (effect.floorPlace: Spell Spread's From), and how high it hangs
        (floorZ: Mirror Ball's spots). A pixel fixture's heads
-       each by their own place (RigHeads, where the rig view draws them).
+       each by their own place (RigHeads, where the rig view draws them), a
+       one-head light by its middle. (The Spread row still orders by the
+       stored position: its steps, and so saved waves, stay as they are.)
        Worked out again only when the cells, where things stand or the
        target change. */
     const bool wantsDist = m_script.wantsTargetDistance();
     const bool wantsFloor = m_script.wantsFloorPlace();
+    const bool wantsMirror = !m_script.mirrorPairsParam().isEmpty()
+                             && m_paramValues.value(m_script.mirrorPairsParam()) >= 0.5;
     if (wantsDist || wantsFloor)
     {
         QVector3D centre = mp != nullptr ? mp->stageCentre() : QVector3D();
         const bool aimed = wantsDist && aimCentre(&centre);
         if (!aimed && mp != nullptr)
             centre = mp->stageCentre();
-        if (rebuild || moved || !m_distBuilt || aimed != m_distAimed || centre != m_distCentre)
+        if (rebuild || moved || !m_distBuilt || aimed != m_distAimed || centre != m_distCentre
+            || wantsMirror != m_mirrorBuilt)
         {
             ++m_placesWorkedOut;
             QHash<quint32, QVector<QVector3D>> headsAt;
             double farthest = 0.0;
             double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0, z0 = 0.0, z1 = 0.0;
             bool any = false;
+            QVector<MirrorPairs::Head> mirrorHeads;
+            if (wantsMirror)
+                mirrorHeads.fill(MirrorPairs::Head{ QVector3D(), 0, false }, cells.size());
             for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
             {
                 if (m_cellObjects.at(i).isUndefined())
@@ -2098,6 +2107,21 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                         it = headsAt.insert(cell.fixtureId, RigHeads::headPositions(m_doc, cell.fixtureId));
                     if (cell.head >= 0 && cell.head < it->size())
                         p = it->at(cell.head);
+                }
+                else if (mp != nullptr && !p.isNull())
+                {
+                    /* Its middle: a free-placed light's position is the
+                       corner of its plot icon, a framed or mounted one's is
+                       already the middle, so two lights the same way out
+                       were not the same distance. */
+                    p = RigHeads::fixtureCentre(m_doc, cell.fixtureId);
+                }
+                if (wantsMirror && !p.isNull())
+                {
+                    // Like with like: a bar's pixel with a bar's pixel, a relay with a relay.
+                    const int kind = fit->heads * 8 + (fit->switches ? 4 : 0)
+                                     + (fit->hasRGB ? 2 : 0) + (fit->hasPanTilt ? 1 : 0);
+                    mirrorHeads[i] = MirrorPairs::Head{ p, kind, true };
                 }
                 if (wantsDist)
                 {
@@ -2129,6 +2153,14 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 m_floorBox.setProperty("z0", z0);
                 m_floorBox.setProperty("z1", z1);
             }
+            if (wantsMirror || m_mirrorBuilt)
+            {
+                const QVector<int> partner = MirrorPairs::find(mirrorHeads, double(centre.x()));
+                for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+                    if (!m_cellObjects.at(i).isUndefined())
+                        m_cellObjects[i].setProperty("mirrorOf", partner.value(i, -1));
+            }
+            m_mirrorBuilt = wantsMirror;
             m_distFar = farthest;
             m_distCentre = centre;
             m_distAimed = aimed;

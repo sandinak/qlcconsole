@@ -30,6 +30,7 @@
 #endif
 
 #include "effectinstance_test.h"
+#include "mirrorpairs.h"
 #include "fadeshape.h"
 #include "../common/stdprelude.h"
 #define private public                  // MasterTimer::timerTick(), and the instance's insides
@@ -5740,6 +5741,193 @@ void EffectInstance_Test::fireSpreadBurnsTheRigFromTheAimTarget()
         QVERIFY(arr.property(0u).property("fromTarget").isUndefined());
         QVERIFY(plain.buildInputsObject().property("_fromTargetFar").isUndefined());
     }
+}
+
+/* Two lights the same way out from the target catch together, one in a framed
+   group (its stored place is its middle) and one placed on its own (its
+   stored place is its plot icon's corner): two fountains either side of the
+   centre line, reported 2026-12-24. */
+void EffectInstance_Test::fireSpreadMeasuresALightFromItsMiddle()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    QLCFixtureDef *def = makePixelDef("Fountain par", 1, 0);
+    {
+        QLCFixtureMode *mode = def->modes().first();
+        QLCPhysical ph = mode->physical();
+        ph.setWidth(400);
+        ph.setHeight(200);
+        mode->setPhysical(ph);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    auto add = [&](const QString &name, quint32 address, const QVector3D &at) {
+        Fixture *f = new Fixture(m_doc);
+        f->setFixtureDefinition(def, def->modes().first());
+        f->setName(name);
+        f->setUniverse(0);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        props->setFixturePosition(f->id(), 0, 0, at);
+        return f;
+    };
+    // Middles at (1, 5) and (9, 5); the target on (5, 1), between them.
+    Fixture *framed = add("SR", 100, QVector3D(1000.0f, 5000.0f, 0));
+    Fixture *loose = add("SL", 110, QVector3D(8800.0f, 4900.0f, 0));
+    const quint32 group = 7;
+    props->createGroup(group, "Fountain", MonitorProperties::defaultLayerId);
+    props->setGroupHasFrame(group, true);
+    props->setFixtureGroup(framed->id(), group);
+    FixtureRigProps rp = props->fixtureRigProps(framed->id());
+    rp.groupLocal = QVector3D(1.0f, 5.0f, 0);       // the frame stands on the origin
+    props->setFixtureRigProps(framed->id(), rp);
+    QCOMPARE(props->fixtureFrameGroup(framed->id()), group);
+    QCOMPARE(props->fixtureFrameGroup(loose->id()), quint32(0));
+
+    StageTarget *point = props->addStageTarget();
+    point->setPosition(QVector3D(5.0f, 1.0f, 0));
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    aim->setStageTargetId(point->id());
+    QVERIFY(m_doc->addPalette(aim));
+    QLCPalette *fire = new QLCPalette(QLCPalette::Effect, m_doc);
+    fire->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/fire-spread.js");
+    fire->setEffectParamValue("edge", 0.0);
+    QVERIFY(m_doc->addPalette(fire));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(framed->id());
+    scene->addFixture(loose->id());
+    scene->addPalette(aim->id());
+    scene->addPalette(fire->id());
+
+    EffectInstance inst(m_doc, scene->id(), fire->id());
+    QVERIFY2(inst.isValid(), "fire-spread.js did not load");
+    int cols = 0, rows = 0;
+    const QList<EffectInstance::EffectCell> cells = inst.effectiveCells(cols, rows);
+    const QJSValue arr = inst.buildFixturesArray(cells, cols, rows);
+    QCOMPARE(cells.size(), 2);
+    const double want = std::hypot(4.0, 4.0);
+    for (int i = 0; i < cells.size(); ++i)
+    {
+        const double d = arr.property(quint32(i)).property("fromTarget").toNumber();
+        QVERIFY2(qAbs(d - want) < 1e-3,
+                 qPrintable(QString("%1: %2, not %3").arg(m_doc->fixture(cells.at(i).fixtureId)->name())
+                            .arg(d).arg(want)));
+    }
+}
+
+void EffectInstance_Test::mirrorPairsFindTheHeadAcrossTheLine()
+{
+    auto head = [](float x, float y, int kind = 0, float z = 0) {
+        return MirrorPairs::Head{ QVector3D(x, y, z), kind, true };
+    };
+    // Across x = 5: 0 and 1 are 10 cm out of true; 2 is another kind; 3 is
+    // on the line; 4 and 5 stand on one side; 6 has nobody within reach.
+    QVector<MirrorPairs::Head> heads;
+    heads << head(1.0f, 4.0f) << head(9.1f, 4.0f) << head(9.0f, 4.0f, 1)
+          << head(5.0f, 4.0f) << head(5.3f, 8.0f) << head(5.4f, 8.0f) << head(0.5f, 0.0f);
+    QCOMPARE(MirrorPairs::find(heads, 5.0), QVector<int>({ 1, 0, -1, -1, -1, -1, -1 }));
+
+    // One above the other: the one at its height, not the first found.
+    heads.clear();
+    heads << head(4.0f, 2.0f, 0, 3.0f) << head(6.0f, 2.0f, 0, 2.5f) << head(6.0f, 2.0f, 0, 3.0f);
+    QCOMPARE(MirrorPairs::find(heads, 5.0), QVector<int>({ 2, -1, 0 }));
+
+    // The nearest go together first; the two left over still find each other.
+    heads.clear();
+    heads << head(4.0f, 2.0f) << head(4.0f, 2.3f) << head(6.0f, 2.25f) << head(6.0f, 1.6f);
+    QCOMPARE(MirrorPairs::find(heads, 5.0), QVector<int>({ 3, 2, 1, 0 }));
+
+    // One that isn't placed is left out; nothing at all is nothing.
+    heads[2].placed = false;
+    QCOMPARE(MirrorPairs::find(heads, 5.0), QVector<int>({ 3, -1, -1, 0 }));
+    QVERIFY(MirrorPairs::find(QVector<MirrorPairs::Head>(), 5.0).isEmpty());
+}
+
+/* Edge Match: two rings of lights either side of the target, one 8 cm out of
+   true, catch pair by pair at the same moment however ragged the Edge, and
+   without it they don't (asked for 2026-12-24, his fountains). */
+void EffectInstance_Test::fireSpreadEdgeMatchesLeftAndRight()
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    QLCFixtureDef *def = makePixelDef("Match par", 1, 0);
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    QList<quint32> right, left;
+    for (int i = 0; i < 12; ++i)
+    {
+        const bool sl = i >= 6;
+        const double a = (i % 6) * M_PI / 3.0 + 0.2;
+        const double x = 4.0 + 0.45 * std::cos(a);          // out from the line
+        Fixture *f = new Fixture(m_doc);
+        f->setFixtureDefinition(def, def->modes().first());
+        f->setName(QString("%1 %2").arg(sl ? "SL" : "SR").arg(i % 6));
+        f->setUniverse(0);
+        f->setAddress(quint32(100 + i * 3));
+        QVERIFY(m_doc->addFixture(f));
+        props->setFixturePosition(f->id(), 0, 0,
+            QVector3D(float(1000.0 * (sl ? 5.0 + x + 0.08 : 5.0 - x)), float(1000.0 * (5.0 + 0.45 * std::sin(a))), 0));
+        (sl ? left : right) << f->id();
+    }
+    StageTarget *point = props->addStageTarget();
+    point->setPosition(QVector3D(5.0f, 1.0f, 0));
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    aim->setStageTargetId(point->id());
+    QVERIFY(m_doc->addPalette(aim));
+
+    // When each light is reached, ms: its flash, past the faint glow before
+    // it, which flickers on its own in each light.
+    auto caught = [&](const QString &script, const QMap<QString, double> &set) {
+        QLCPalette *pal = new QLCPalette(QLCPalette::Effect, m_doc);
+        pal->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/" + script);
+        for (auto it = set.constBegin(); it != set.constEnd(); ++it)
+            pal->setEffectParamValue(it.key(), it.value());
+        pal->setEffectParamValue(EffectRuns::runsKey(), 0);
+        m_doc->addPalette(pal);
+        Scene *scene = new Scene(m_doc);
+        m_doc->addFunction(scene);
+        for (quint32 fid : right + left)
+            scene->addFixture(fid);
+        scene->addPalette(aim->id());
+        scene->addPalette(pal->id());
+        EffectInstance inst(m_doc, scene->id(), pal->id());
+        QHash<quint32, qint64> at;
+        for (qint64 ms = 0; ms <= 9000 && at.size() < 12; ms += 20)
+        {
+            inst.setOffStageClock(ms);
+            inst.runTick();
+            for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+                if (w.value > 100 && !at.contains(w.fixtureId))
+                    at.insert(w.fixtureId, ms);
+        }
+        return at;
+    };
+    auto apart = [&](const QHash<quint32, qint64> &at) {
+        qint64 worst = 0;
+        for (int i = 0; i < 6; ++i)
+            worst = qMax(worst, qAbs(at.value(right.at(i)) - at.value(left.at(i))));
+        return worst;
+    };
+
+    for (const QString &script : { QString("fire-spread.js"), QString("spell-spread.js") })
+    {
+        const QMap<QString, double> ragged({ { "spreadTime", 8.0 }, { "edge", 0.6 } });
+        const auto off = caught(script, ragged);
+        QCOMPARE(off.size(), 12);
+        QVERIFY2(apart(off) > 200, qPrintable(QString("%1 off: %2 ms apart").arg(script).arg(apart(off))));
+
+        QMap<QString, double> matched = ragged;
+        matched.insert("edgeMatch", 1.0);
+        const auto on = caught(script, matched);
+        QCOMPARE(on.size(), 12);
+        QVERIFY2(apart(on) <= 20, qPrintable(QString("%1 matched: %2 ms apart").arg(script).arg(apart(on))));
+        // Still ragged: not all the lights of one side in the order they stand.
+        QMap<QString, double> clean = matched;
+        clean.insert("edge", 0.0);
+        QVERIFY(on != caught(script, clean));
+    }
+
+    // Spell Spread in from stage left reaches the two sides apart, matched or not.
+    const auto swept = caught("spell-spread.js", { { "spreadTime", 8.0 }, { "edge", 0.0 },
+                                                   { "from", 3.0 }, { "edgeMatch", 1.0 } });
+    QVERIFY(swept.value(right.first()) - swept.value(left.first()) > 4000);
 }
 
 void EffectInstance_Test::fireSpreadFrontAndBehindTakesItsOwnColours()
