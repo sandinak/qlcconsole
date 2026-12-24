@@ -85,10 +85,8 @@ Roles: Driver, Navigator, Designer. Switch after each fixture.
    and a blink: **Control ▸ Control Surfaces… ▸ Put the Spotters on This
    Board** (on an iCON P1-M the screen's green page writes each name over
    its state word). Those pads are lamps only; pressing one never holds, arms or
-   fires anything. A kind of fixture is set once for every unit of it in
-   the same tab's **Hazard types**: Burst or Running, a Burst limit, the
-   clearance the permit asks for, and **Needs an LSO** for a laser, which
-   then fires only with a laser safety officer on its list. Why: the
+   fires anything. A kind of fixture is marked once for every unit of it, in
+   its definition: the Fixture Editor's **Hazard** tab. Why: the
    person who can see the stage decides, not the operator at the desk. A
    cue that reaches a hazard the spotter hasn't let fire skips it, and the
    footer says so.

@@ -153,6 +153,10 @@ private:
     /** A hazard's spotters (H1), and Edit Spotters… to the show's Hazards tab */
     QWidget *m_spotters = nullptr;
     QLabel *m_spottersText = nullptr;
+    /** A hazard's own limits (HazardLimitsDialog::words()), and Edit Limits… */
+    QWidget *m_limits = nullptr;
+    QLabel *m_limitsText = nullptr;
+    class QPushButton *m_limitsEdit = nullptr;
     QLabel *m_mountOn;
     QComboBox *m_towerPos;
     ColourSwatchButton *m_colour;

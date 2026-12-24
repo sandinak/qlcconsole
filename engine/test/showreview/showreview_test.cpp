@@ -1232,6 +1232,20 @@ void ShowReview_Test::fix22fix23()
     QVERIFY(fires("FIX-23"));
     QCOMPARE(findings("FIX-23").first().severity, ReviewFinding::Note);
     QVERIFY(findings("FIX-23").first().message.contains(QStringLiteral("Hazard — Burst")));
+
+    // FIX-29: a hazard type row an older show still has, gone once moved.
+    Fixture *sparks = mover("Spark box", 60);
+    QVERIFY(quiet("FIX-29"));
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(sparks);
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+    QVERIFY(fires("FIX-29"));
+    QCOMPARE(findings("FIX-29").first().severity, ReviewFinding::Warning);
+    QVERIFY(k->moveTypeToFixtures(row.key()));
+    QVERIFY(quiet("FIX-29"));
+    QVERIFY(FixtureRest::isHazard(sparks));
+    m_doc->deleteFixture(sparks->id());
+    k->rebuild();
     Scene *s = new Scene(m_doc);
     s->setName(QStringLiteral("Blast"));
     s->setValue(jet->id(), 0, 255);

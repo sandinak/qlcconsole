@@ -158,10 +158,6 @@ private slots:
      *  stricter keeps older builds out, one that only confirms does not. */
     void hazardTypesAreSavedWithTheShow();
     /* The safety review of the first H3 head (each fails there). */
-    /** 1: Confirm on one unit of a type whose units are guessed as different
-     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
-     *  why, from either unit; a new row for such a type is a Burst. */
-    void confirmNeedsEveryUnitGuessedAlike();
     /** 3: a row that runs units guessed as Burst is warned in Show Review. */
     void aRowThatRunsBurstsIsWarned();
     /** 4: a row taken away keeps its unpatched units hazards too. */
@@ -178,8 +174,6 @@ private slots:
     void aRowRemovedNeverLetsABurstRun();
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
-    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
-    void confirmsUndoRestoresExactly();
     /* The third review of 947ac54ae (each fails there). */
     /** 1: the away unit's pin is in the venues file: another Doc opening
      *  the show from disk, switched to that venue, finds it pinned. */
@@ -204,9 +198,10 @@ private slots:
     /** 3: a venues file that cannot be written refuses the row's removal:
      *  the row stays, said why. */
     void anUnwritableVenuesFileRefusesTheRemoval();
-    /** 4: Confirm's undo lets go of its own units only: another hazard
-     *  renamed meanwhile still stays a hazard. Refused in Operate. */
-    void confirmsUndoExemptsOnlyItsOwnUnits();
+    /** An old show's row moved onto its fixtures (Show Review FIX-29): each
+     *  unit, here and at another venue, keeps its kind, limit, clearance
+     *  and notes as its own, saved with it. Refused in Operate. */
+    void anOldHazardTypeMovesOntoItsFixtures();
     /* The fifth review of a9b634f34 (each fails there). */
     /** 1: an away unit leaving its row keeps kind, limit and LSO in its
      *  venue copy, said by name (no reading freed under the pin). */
@@ -235,6 +230,10 @@ private slots:
     /** 3: each venue copy's own kept values come back with the undo of a
      *  Clear, and the log names what the copies had. */
     void undoingAClearRestoresEachCopysOwn();
+    /** A unit's own limits set by hand (Fixture Properties ▸ Edit Limits…):
+     *  they gate, disarm, reach the venue copies (a stricter copy kept) and
+     *  are refused in Operate or out of range. */
+    void aUnitsLimitsAreSetByHand();
     /** 4: a row change only the copies needed, with the venues file not
      *  writable, is refused. */
     void aCopiesOnlyPinThatCannotBeWrittenIsRefused();

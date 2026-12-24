@@ -65,6 +65,7 @@
 #include "stringanchorsdialog.h"
 #include "freestringhandles.h"
 #include "measurementunits.h"
+#include "hazardlimitsdialog.h"
 #include <QDialog>
 
 namespace
@@ -276,6 +277,29 @@ FixtureFields::FixtureFields(Monitor *monitor, QFormLayout *form, QWidget *paren
     m_spotters->setToolTip(tr("A hazard fires only while every spotter on its list holds it (Burst) or has "
                               "armed it (Running)."));
     form->addRow(tr("Spotters:"), m_spotters);
+
+    /* What else a hazard carries: a Burst limit, an LSO, how far to keep
+       clear, notes. Its own dialog: set on OK, its own undo step. */
+    m_limits = new QWidget(parent);
+    m_limits->setObjectName(QStringLiteral("fixtureHazardLimits"));
+    {
+        QHBoxLayout *ll = new QHBoxLayout(m_limits);
+        ll->setContentsMargins(0, 0, 0, 0);
+        m_limitsText = new QLabel(m_limits);
+        m_limitsText->setObjectName(QStringLiteral("fixtureHazardLimitsText"));
+        m_limitsText->setTextFormat(Qt::PlainText);
+        m_limitsText->setWordWrap(true);
+        ll->addWidget(m_limitsText, 1);
+        m_limitsEdit = new QPushButton(tr("Edit Limits…"), m_limits);
+        m_limitsEdit->setObjectName(QStringLiteral("fixtureEditHazardLimits"));
+        connect(m_limitsEdit, &QPushButton::clicked, this, [this]() {
+            HazardLimitsDialog dlg(m_monitor->m_doc, m_fids, m_parent->window());
+            dlg.exec();
+            reload();
+        });
+        ll->addWidget(m_limitsEdit, 0, Qt::AlignTop);
+    }
+    form->addRow(tr("Hazard limits:"), m_limits);
 
     /* WHAT it is mounted on: how it sits ("Top", "Inside") says nothing about
        what it sits on. */
@@ -734,7 +758,7 @@ void FixtureFields::setPowerCompact()
 void FixtureFields::hideAll()
 {
     for (QWidget *w : { static_cast<QWidget *>(m_look), static_cast<QWidget *>(m_owner),
-                        static_cast<QWidget *>(m_behaves), m_spotters,
+                        static_cast<QWidget *>(m_behaves), m_spotters, m_limits,
                         static_cast<QWidget *>(m_mountOn), static_cast<QWidget *>(m_towerPos),
                         static_cast<QWidget *>(m_colour), static_cast<QWidget *>(m_orientation),
                         static_cast<QWidget *>(m_face), static_cast<QWidget *>(m_placement),
@@ -959,6 +983,19 @@ void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)
                                                    : k->spotterNames(list));
         }
         row(m_spotters, hazard);
+        if (hazard)
+        {
+            const QString says = HazardLimitsDialog::words(doc, fx->id());
+            m_limitsText->setText(
+                differs([doc, says](quint32 f) { return HazardLimitsDialog::words(doc, f) == says; })
+                    ? tr("— mixed —") : says.isEmpty() ? tr("None of its own") : says);
+            const bool design = doc->mode() == Doc::Design;
+            m_limitsEdit->setEnabled(design);
+            m_limitsEdit->setToolTip(design ? tr("A burst limit, a laser safety officer, how far to keep clear, and "
+                                                 "notes for the crew.")
+                                            : tr("Press Design to change them."));
+        }
+        row(m_limits, hazard);
     }
 
     m_mountOn->setText(many ? tr("%1 (and %n more)", "", m_fids.size() - 1)

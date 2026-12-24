@@ -500,7 +500,12 @@ public:
     };
     SpotterPlan spotterPlan() const { return m_plan; }
 
-    /* Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
+    /* OLD SHOWS ONLY (owner, 2026-12-23: a fixture's definition says it is a
+     * hazard, in all cases). Nothing in the app makes a row any more; a show
+     * saved with some keeps every protection they gave, as below, until
+     * moveTypeToFixtures() puts them on its fixtures (Show Review FIX-29).
+     *
+     * Hazard workflow H3 (board Q407 C; docs/design/HAZARD_WORKFLOW.md §2):
      * a hazard TYPE's risk profile, one row per fixture type in this show
      * (keyed by maker + model + mode), saved with the show. What a unit
      * behaves as resolves in one order (FixtureRest::behaviour()): the
@@ -574,13 +579,14 @@ public:
     /** Why setHazardTypes() would refuse @p types, the copy's age aside
      *  (empty: it would not) */
     static QString hazardTypesProblem(const QList<HazardType> &types);
-    /** Show Review's FIX-23 Confirm: a row for @p fx's type made from what
-     *  it is now (newTypeFor()). False when it has one, or no type. */
-    bool confirmHazardType(const Fixture *fx, QString *said = nullptr);
-    /** Why Confirm is refused for @p fx (empty: it is not): no type, a row
-     *  already, or units of the type guessed as different kinds (the row
-     *  would change how some of them fire) */
-    QString confirmProblem(const Fixture *fx) const;
+    /** Show Review's FIX-29 Fix: row @p key moved onto its fixtures and
+     *  gone -- its kind, Burst limit and LSO as removing it keeps them
+     *  (keepRowProtections(): never looser), its clearance and notes as
+     *  each fixture's own words (Fixture::setHazardWords()), in the show
+     *  and in every venue's stored copy. Disarms. False, with @p why: in
+     *  Operate, no such row, or a venues file that can't be written
+     *  (nothing changed then). Main thread. */
+    bool moveTypeToFixtures(const QString &key, QString *why = nullptr);
     /** A venue's house fixture switched away (@p xml, its id put in @p id)
      *  whose type row makes this build stricter with it than an older one:
      *  older builds are kept out */
@@ -611,6 +617,42 @@ public:
     std::shared_ptr<UnitKeep> clearUnitKeepTracked(quint32 fixtureId);
     /** clearUnitKeep()'s undo: @p keep put back (only ever tighter). Main thread. */
     bool restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep);
+    /** What a hazard carries of its own, set by hand (Fixture Properties ▸
+     *  Edit Limits…): a Burst limit (ms, 0: the cue's alone), the need for
+     *  an LSO, how far to keep clear (mm, 0: not said) and notes. */
+    struct UnitLimits
+    {
+        uint limitMs = 0;
+        bool lso = false;
+        double clearanceMm = 0.0;
+        QString notes;
+
+        bool operator==(const UnitLimits &o) const
+        {
+            return limitMs == o.limitMs && lso == o.lso && notes == o.notes
+                   && qAbs(clearanceMm - o.clearanceMm) < 0.05;
+        }
+        /** Less protected than @p o: a longer or no limit, or no LSO */
+        bool looserThan(const UnitLimits &o) const
+        {
+            return (o.limitMs > 0 && (limitMs == 0 || limitMs > o.limitMs)) || (o.lso && !lso);
+        }
+        /** These, with the shorter limit of the two and an LSO either needs */
+        UnitLimits tightestWith(const UnitLimits &o) const
+        {
+            UnitLimits t = *this;
+            t.limitMs = limitMs == 0 ? o.limitMs : o.limitMs == 0 ? limitMs : qMin(limitMs, o.limitMs);
+            t.lso = lso || o.lso;
+            return t;
+        }
+    };
+    UnitLimits unitLimits(quint32 fixtureId) const;
+    /** Set unit @p fixtureId's limits, in the show and its venue copies (a
+     *  copy's stricter limit or LSO is let go only with @p loosenCopies). A
+     *  changed limit or LSO disarms every hazard; the change is logged.
+     *  Refused (false, @p why) in Operate and for a value out of range.
+     *  Asking the PIN for a looser one is the caller's. Main thread. */
+    bool setUnitLimits(quint32 fixtureId, const UnitLimits &limits, bool loosenCopies, QString *why = nullptr);
     /** @p fx's Burst limit beyond its cue's: its row's and its own kept
      *  one, the shorter (0: none). Main thread (its row: any). */
     uint effectiveLimitMs(const Fixture *fx) const;
@@ -618,15 +660,6 @@ public:
     bool needsLsoFor(const Fixture *fx) const;
     /** A line for the hazard log from outside the keeper (the app's close) */
     void noteHazard(const QString &line) { logHazard(line); }
-    /** Why the last Confirm undo was refused (cleared by reading it) */
-    QString takeUndoRefusal() { const QString r = m_undoRefusal; m_undoRefusal.clear(); return r; }
-    /** Which edit of the rows last changed row @p key (0: none) */
-    quint64 hazardTypeRowGeneration(const QString &key) const;
-    /** Confirm's undo: only row @p key taken back, pinning nothing (its
-     *  units are what they were before), and only while it is as Confirm
-     *  made it (@p rowGeneration); refused, said and logged, when it was
-     *  edited or removed since. Disarms. */
-    bool undoConfirmedType(const QString &key, quint64 rowGeneration, QString *why = nullptr);
     /** A venue's house fixtures switched away, as read. Main thread only;
      *  the pointers are valid until the next keeper operation. */
     QList<const Fixture *> awayFixtures() const;
@@ -1420,11 +1453,11 @@ private:
     mutable QMutex m_typeMutex;
     quint64 m_typesGen = 1;
     /** The rows set, every hazard laid again (main thread). @p pin: every
-     *  unit that would lose a protection keeps it (keepRowProtections()),
-     *  but a unit of row @p exempt (Confirm's undo); false while loading.
+     *  unit that would lose a protection keeps it (keepRowProtections());
+     *  false while loading.
      *  False, the rows as they were, with @p why: a venues file that could
      *  not be written. */
-    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, const QString &exempt, QString *why);
+    bool applyTypes(const QList<HazardType> &types, bool disarm, bool pin, QString *why);
     /** The one pin: @p fx no longer has @p row as it did (removed, loosened,
      *  its definition or mode changed, its venue switched); it keeps the
      *  row's kind (Behaves as, in the show (@p inShow) and every venue's
@@ -1454,9 +1487,6 @@ private:
     mutable QSet<QByteArray> m_awayStale;
     mutable QList<std::shared_ptr<Fixture> > m_awayGrave;
     void flushAwayCache() const;
-    /** Row Confirm made, its units exempt while its undo lays the rig */
-    QString m_exemptKey;
-    QString m_undoRefusal;
     /** Clears still to be undone (their records follow venue renames) */
     QList<std::weak_ptr<UnitKeep> > m_clearRecords;
     struct AwayEntry { std::shared_ptr<Fixture> fx; int defs = -1; };
@@ -1466,8 +1496,6 @@ private:
     const Fixture *awayFixture(const QByteArray &xml) const;
     /** Every venue's stored copy of each house fixture away (several per id) */
     QList<const Fixture *> awayFixtureCopies() const;
-    /** Each row's last edit (m_typesGen then), for Confirm's undo */
-    QHash<QString, quint64> m_typeRowGen;
     /** Units with a row (in the show and away): the row and their kind, so
      *  one that leaves it keeps its protections (pinTypeLeavers()) */
     struct Typed { HazardType row; int kind = 0; };
