@@ -1859,7 +1859,6 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
         m_levelValueChanged = true;
     }
 
-    uchar modLevel = m_levelValue;
     int r = 0, g = 0, b = 0, c = 0, m = 0, y = 0;
 
     if (m_cngType == ClickAndGoWidget::RGB)
@@ -1950,6 +1949,9 @@ void VCSlider::writeDMXLevel(MasterTimer *timer, QList<Universe *> universes)
             if (qlcch->group() != QLCChannel::Intensity && (fxi->outputRules() & Fixture::ShowOnly) == 0)
                 fc->addFlag(FadeChannel::AutoRemove);
 
+            // Each channel's own: a dimmer after the colours is at the
+            // slider's level, not at the last colour's
+            uchar modLevel = m_levelValue;
             if (chType & FadeChannel::Intensity)
             {
                 if (m_cngType == ClickAndGoWidget::RGB)

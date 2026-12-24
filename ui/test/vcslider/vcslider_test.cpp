@@ -966,6 +966,49 @@ void VCSlider_Test::aWatchingSliderFollowsUntilItIsMoved()
     QCOMPARE(look(), 130);
     QCOMPARE(slider.sliderValue(), 130);
 }
+
+/* A Click & Go colour slider with the light's dimmer on it too: the dimmer
+   was sent the last colour written before it, so a red wash was dark. */
+void VCSlider_Test::aColourSliderLeavesTheDimmerAtItsLevel()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("RGBD");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("4");
+    int n = 0;
+    for (QLCChannel::Preset preset : {QLCChannel::IntensityRed, QLCChannel::IntensityGreen,
+                                      QLCChannel::IntensityBlue, QLCChannel::IntensityDimmer})
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString::number(n));
+        ch->setPreset(preset);
+        def->addChannel(ch);
+        mode->insertChannel(ch, n++);
+    }
+    def->addMode(mode);
+    Fixture *fxi = new Fixture(m_doc);
+    fxi->setFixtureDefinition(def, mode);
+    fxi->setAddress(20);
+    QVERIFY(m_doc->addFixture(fxi));
+
+    QWidget w;
+    VCSlider slider(&w, m_doc);
+    slider.setSliderMode(VCSlider::Level);
+    for (quint32 ch = 0; ch < 4; ++ch)
+        slider.addLevelChannel(fxi->id(), ch);
+    slider.setClickAndGoType(ClickAndGoWidget::RGB);
+    slider.slotClickAndGoColorChanged(qRgb(255, 0, 0));
+    m_doc->setMode(Doc::Operate);
+    slider.setSliderValue(127, false, true);
+    tick(2);
+
+    QVERIFY(dimmerAt(20) > 200);
+    QCOMPARE(dimmerAt(21), 0);
+    QCOMPARE(dimmerAt(22), 0);
+    QCOMPARE(dimmerAt(23), 127);
+}
+
 /* A slider added from the Virtual Console has catch values on; one built
    the way a loaded show builds it (the constructor) has it off. */
 void VCSlider_Test::addedSlidersCatchValues()
