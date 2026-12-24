@@ -433,6 +433,7 @@ private slots:
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();
+    void aKillOnABoardNotUsedHereRefusesArming();
     /** Every fire, skip, arm, kill and disarm is in the hazard log. */
     void everyEventIsLogged();
 

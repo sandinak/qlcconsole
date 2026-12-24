@@ -987,6 +987,12 @@ public:
      *  input thread's own path (HazardFastPath); invalid universe: none. */
     void setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                            quint32 killUniverse, quint32 killChannel);
+    /** Why the Board operator's hazards may not be armed now, whatever arms
+     *  them (the desk's Arm, a phone of theirs): this computer's Hazard kill
+     *  is set but nobody can press it (DeskRecord). Empty: they may. Arming
+     *  with no way to kill at once is never offered. Any thread. */
+    void setArmRefusal(const QString &why);
+    QString armRefusal() const;
     /** Quiescence before the keeper goes (second review N4): the input
      *  threads' path detached (a feed in flight waited for), every list's
      *  signals let go, and the fire layers closed and cleared. Called by
@@ -1432,6 +1438,8 @@ private:
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
     std::atomic<bool> m_lockedOut { false };       ///< setHazardLockout()
+    QString m_armRefusal;                          ///< setArmRefusal(), under m_armRefusalMutex
+    mutable QMutex m_armRefusalMutex;
     /** No run fires, arms or calls anything now */
     bool nothingFires() const
     {
