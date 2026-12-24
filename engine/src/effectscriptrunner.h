@@ -89,6 +89,10 @@ public slots:
      *  N times), running or not (a collection's scenes are looked through). */
     bool hasOneShot(quint32 fid) const;
 
+    /** One cycle of the longest looping wave function @p fid plays now, in
+     *  ms (a Breathe: floor to floor); 0 when it plays none. Main thread. */
+    int cycleMs(quint32 fid) const;
+
     /** Start the finished Once / N-times effects of @p fid again -- a toggle
      *  button pressed after its breath ended. Returns true when any restarted. */
     bool restartOneShots(quint32 fid);
@@ -110,6 +114,11 @@ public slots:
      *  without recreating it (preserves JS state). Main thread only. No-op if the
      *  palette has no running instance. */
     void updateEffectParams(quint32 paletteId);
+
+    /** Play effect @p paletteId again from its start, its scene staying up:
+     *  one that ends (Once, N times), playing only for an editor's preview.
+     *  False for any other. Main thread. */
+    bool refireForEdit(quint32 paletteId);
 
     /** Scenes held off stage (the Show Tree's preview over a running list,
      *  ShowTreeController::runHeldOffStage()): an effect playing only for
@@ -226,6 +235,8 @@ private:
     void createInstancesForScene(quint32 sceneId);
     /** A follow spot's live Framing / Width on Subject onto its look. */
     void syncFollowSizesLive(EffectInstance *inst);
+    /** An editor's preview plays @p inst, and no run does. */
+    bool onlyPreviewed(const EffectInstance *inst) const;
     /** @a release false: an edit, not a scene leaving -- no release fade,
      *  so the old script is never picked up again by the create after. */
     void destroyInstancesForScene(quint32 sceneId, bool release = true);

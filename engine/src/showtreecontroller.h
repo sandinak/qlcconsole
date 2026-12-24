@@ -23,6 +23,7 @@
 #include <functional>
 #include <vector>
 #include <QStringList>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QElapsedTimer>
 #include <QHash>
@@ -2112,8 +2113,21 @@ public:
      *  (its generated scenes and opaque functions) run under previewParent(),
      *  so a scene two previewed cues share keeps running when the preview
      *  moves on, and every bake re-takes the preview at once: an edit shows
-     *  on the rig immediately. Another cue switches the preview. */
+     *  on the rig immediately. Another cue switches the preview.
+     *  A hit plays over the cue under it (cueUnderHit()), as it does when
+     *  fired: what that cue plays and tracks stays up. */
     void previewCue(quint32 cueId);
+    /** The cue hit @a hitId is shown over: the cue it lives under (or that
+     *  cue's sub-cue, when that was up), else the cue that was up when it
+     *  was picked -- the last one picked, or what a list plays when a GO
+     *  took the stage since. Invalid: not a hit, or no cue was up. */
+    quint32 cueUnderHit(quint32 hitId) const;
+    /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
+     *  hit plays alone: Solo, no cue was up). */
+    quint32 previewUnderCue() const;
+    /** The hit in edit is not on stage by being in edit: only fired
+     *  (firedHits()), or in Solo. */
+    bool previewsUnfiredHit() const;
     /** Stop the preview (leaving the tab, nothing selected). */
     void stopPreview();
     /** The cue the preview was asked for (invalid: none). */
@@ -2122,7 +2136,8 @@ public:
      *  layer @a layerId of it plays -- the scenes its resolved layer and
      *  that layer's child layers bake to, as the cue bakes them (a light
      *  an upper layer takes stays dark). Invalid @a layerId: the whole
-     *  cue again. Design only, as the preview. */
+     *  cue again -- of a hit, the whole hit without the cue under it.
+     *  Design only, as the preview. */
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
@@ -2183,6 +2198,42 @@ public:
     /** Play: the held preview comes back, over the run (the edit wins on
      *  the channels it plays), until the next GO. */
     void resumePreview();
+
+    /** Replay (Design): the stage goes back to the end of the cue before,
+     *  tracking included, and cue @a cueId -- the one in preview -- plays
+     *  from there with its fades, transitions and effects, as at a GO.
+     *  @a layerId: only that layer (and its child layers) is taken back and
+     *  played, the rest of the cue stays up; a layer carried in plays from
+     *  where it was set. A hit plays over the cue under it, which stays
+     *  up; a list's first cue starts from nothing.
+     *  A preview all the way: no list steps, and the machinery and the
+     *  hazards stay held as for any preview. False, with @a why, when there
+     *  is nothing to replay. In showtreereplay.cpp. */
+    bool replay(quint32 cueId, quint32 layerId = 0xFFFFFFFF, QString *why = nullptr);
+    /** A board asks for Replay (the Update Cue key pressed without Shift):
+     *  the cue in edit, by the Show Tree's own button when it is there
+     *  (replayAsked()). False, with @a why, in Operate or with no cue. */
+    bool askReplay(QString *why = nullptr);
+    /** The key's light: a press would replay something now -- in Design, a
+     *  cue (or hit) in edit that changes something. */
+    bool canReplay() const;
+    /** Refire by itself (Design; on unless turned off, this computer's
+     *  setting): once a change stops for kAutoReplayMs, an effect that ends
+     *  (Once, N times) plays again from its start over the look that is up,
+     *  and a new fade time replays the cue in preview. A looping effect is
+     *  never started again: it takes the change as it runs. */
+    static bool autoReplay();
+    void setAutoReplay(bool on);
+    static constexpr int kAutoReplayMs = 500;
+    /** An edit now is followed by a refire: on, and in Design. */
+    bool refiresEdits() const;
+    /** The runner's: effect look @a paletteId, playing now, was edited. */
+    void effectEdited(quint32 paletteId);
+    /** From the press until the cue's last fade is over. */
+    bool isReplaying() const { return m_replayStage != ReplayStage::None; }
+    /** How long the look before is on stage first, at least: a cue with no
+     *  fade is still seen to come in. */
+    static constexpr int kReplayBackMs = 400;
     bool previewHeld() const { return m_previewHeld; }
 
     /** Live / blind (docs/design/LIVE_BLIND.md): the user picked cue
@@ -2312,9 +2363,36 @@ public:
     bool hitStopsAtRelease(quint32 hitId) const;
     static constexpr int kHitTapMs = 200;
 
+    /** A hit ends by itself (owner 2026-12-23: "a hit should have a
+     *  lifetime"): it fades in, stays its Hold, plays a Runs Once effect to
+     *  its end and a wave for one cycle at least, then fades out. A control
+     *  that is held keeps it up past that, until it is let go of. A hit that
+     *  hitStopsAtRelease() keeps its own rules: what started it stops it.
+     *  Where hit @a hitId's Hold is not set: 0. */
+    static uint hitHoldMs(const ShowTree::Cue &hit);
+    /** How long @a hitId is up at least, its fade in included (its Runs
+     *  Once effects aside: those end when they end). */
+    uint hitLifeMs(quint32 hitId) const;
+    /** @a who (a control) holds @a hitId up, until letHit(). Pressed while
+     *  the hit is on, its time starts again. */
+    void holdHit(quint32 hitId, const QString &who);
+    void letHit(quint32 hitId, const QString &who);
+    /** @a who lets go of every hit it holds. */
+    void letHits(const QString &who);
+    /** Function @a fid is a hit that plays out once let go of (a Flash
+     *  button's release): lifeStep() stops it, not the caller. */
+    bool hitPlaysOut(quint32 fid);
+    /** @a hitId has a Hold, and is on until it is over. */
+    bool hitHoldLeft(quint32 hitId) const;
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
+    /** Replay pressed: cue (or hit) @a cueId, or its layer @a layerId
+     *  (invalid: all of it), goes back and plays again. */
+    void replayed(quint32 cueId, quint32 layerId);
+    void autoReplayChanged(bool on);
+    void replayAsked();
     /** editedCue() changed. */
     void editedCueChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
@@ -2355,6 +2433,7 @@ private:
     /** The hit in preview, stopping to play again; and what waits for it. */
     quint32 m_refireHit = 0xFFFFFFFF;
     bool m_refireHeld = false;
+    void startRefire(quint32 hitId);
     void refireStep();
     QTimer *m_refireTimer = nullptr;
     /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
@@ -2369,8 +2448,27 @@ private:
     QTimer *m_releaseTimer = nullptr;
     void releaseStep();
     void letGoOfHit(quint32 hitId);
+    /** The hits running, each with when its time began (on its collection's
+     *  own clock); not those the lifetime leaves alone. */
+    QHash<quint32, quint32> m_hitLives;
+    QHash<quint32, QSet<QString>> m_hitHolds;   ///< holdHit(): who holds it
+    QTimer *m_lifeTimer = nullptr;
+    bool hitStarted(quint32 fid);
+    void hitStopped(quint32 fid);
+    /** Its time starts again, on already. */
+    void hitAgain(quint32 hitId);
+    /** @a hitId is not over yet, held or not. */
+    bool isHitLiving(quint32 hitId) const;
+    void lifeStep();
+    /** Hit @a hitId from its start, as a tap on its key plays it. */
+    bool replayHit(quint32 hitId);
+    /** What the hit in edit plays, as checkCueTimes() last saw it. */
+    QString m_hitSignature;
 
     quint32 m_previewCue = 0xFFFFFFFF;
+    /** The cue (never a hit) last up in Design: what a hit picked next
+     *  plays over (cueUnderHit()). Invalid once a run took the stage. */
+    quint32 m_upCue = 0xFFFFFFFF;
     /** setPreviewSolo(): the cue and its layer soloed. */
     quint32 m_soloCue = 0xFFFFFFFF;
     quint32 m_soloLayer = 0xFFFFFFFF;
@@ -2389,6 +2487,48 @@ private:
     bool m_previewHeld = false;
     PreviewState m_previewState = PreviewState::Off;
     QList<quint32> m_previewRunning;
+    /** replay(): the look before is up, then the cue plays. */
+    enum class ReplayStage { None, Back, Forward };
+    ReplayStage m_replayStage = ReplayStage::None;
+    quint32 m_replayCue = 0xFFFFFFFF;
+    uint m_replayFadeIn = 0;
+    uint m_replayFadeOut = 0;
+    int m_replayFadeShape = 0;
+    uint m_replayBaseFadeOut = 0;       //!< the look before goes over its own cue's fade out
+    QList<quint32> m_replayBase;        //!< what is on stage before
+    QSet<quint32> m_replaySet;          //!< what plays from its start
+    QSet<quint32> m_replaySnapped;      //!< Scene::setSnap() on
+    QSet<quint32> m_replayFaded;        //!< started with the cue's fades
+    QElapsedTimer m_replayClock;
+    int m_replayForwardMs = 0;
+    bool m_replayOff = false;           //!< what replays was off at the last look
+    QTimer *m_replayTimer = nullptr;
+    /** Refire by itself: what changed since the last one. */
+    QTimer *m_settleTimer = nullptr;
+    QSet<quint32> m_settleEffects;      //!< effect looks edited
+    bool m_settleCue = false;           //!< the cue's times were
+    quint32 m_timesCue = 0xFFFFFFFF;    //!< whose m_times are
+    QHash<QString, QList<qint64>> m_times;
+    /** The fade times cue @a cueId and its layers' looks play with. */
+    QHash<QString, QList<qint64>> cueTimes(quint32 cueId) const;
+    /** The tree changed, or another cue is in preview: a time of the cue
+     *  that was there before and is another now asks for a replay. */
+    void checkCueTimes();
+    void armRefire();
+    void slotSettled();
+    /** The cue GO would leave to come to @a cueId (its last sub-cue, if it
+     *  has any; the parent, for a first sub-cue); invalid: none. */
+    quint32 cueBefore(quint32 cueId) const;
+    /** The functions cue @a cueId plays. */
+    QList<quint32> cueFunctions(quint32 cueId) const;
+    void slotReplayTick();
+    /** Done, or something else took the preview: back to a plain one. */
+    void endReplay();
+    /** syncPreview()'s: what it wants while a replay runs. */
+    void replayWant(PreviewState state, QList<quint32> *want);
+    /** syncPreview()'s: start and stop one of its functions. */
+    void startPreviewed(Function *f);
+    void stopPreviewed(Function *f);
     /** Hold (or let go of) the running lists' cues off stage, as
      *  runHeldOffStage() says (Universe::setFunctionsHeld,
      *  EffectScriptRunner::setScenesOffStage). UI thread; nothing per tick. */
@@ -2402,7 +2542,8 @@ private:
     static constexpr int kMachineryGlideMs = 2000;
     /** Where cue @p cueId leaves fixture @p fixtureId, tracked: its own
      *  levels there, else the nearest cue before it in its list that sets
-     *  it (LTP: a curtain stays where it was sent). Empty: none does. */
+     *  it (LTP: a curtain stays where it was sent); a sub-cue then goes on
+     *  to its cue, a hit to the cue under it. Empty: none does. */
     QByteArray trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const;
     /** The same for several fixtures at once: each cue's levels worked out
      *  once, walking back only as far as the last of them needs */

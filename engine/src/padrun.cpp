@@ -1014,6 +1014,9 @@ void PadRun::letGoFinishedOneShots()
         Function *f = m_doc->function(st->lookFunction(h));
         if (f == nullptr || !f->isRunning() || esr->oneShotState(f->id()) != 1)
             continue;
+        // Its Hold is longer than its run: ShowTreeController ends it.
+        if (st->hitHoldLeft(h))
+            continue;
         // Its run is over: stop it, and the cue's own levels come back.
         f->stop(FunctionParent::master());
         any = true;
@@ -1184,6 +1187,7 @@ void PadRun::clear(bool four)
     else
     {
         m_held.clear();
+        letHeldHit();
         for (Pad &p : m_pads)
         {
             p.stopFired = false;
@@ -1246,6 +1250,21 @@ QString PadRun::toolOverFocus() const
     return QString();
 }
 
+void PadRun::letHeldHit()
+{
+    if (rtDown() || m_doc == nullptr || m_doc->showTree() == nullptr)
+        return;
+    m_doc->showTree()->letHits(QStringLiteral("pad"));
+}
+
+bool PadRun::rtDown() const
+{
+    for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
+        if (it.value().rt.isDown())
+            return true;
+    return false;
+}
+
 bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
 {
     /* Each line keeps its own reading (its trigger hysteresis); the pad's
@@ -1261,6 +1280,7 @@ bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
             /* RT's press is the pad's: not when another line of it has RT
                down already (one pull, one hit). */
             rtPressed = line.rt.update(value / 255.0f) && !downElsewhere(universe, role);
+            letHeldHit();
             break;
         default:                        break;
     }
@@ -1347,6 +1367,7 @@ void PadRun::forgetPad(quint32 universe)
        holds all four of a stop that really fired, so a squeeze completed
        afresh -- on a line that joins mid-squeeze too -- stops. */
     m_held.remove(universe);
+    letHeldHit();
     m_walkTriggers.remove(universe);
     // The walk's modifier and level, if it was the walker's pad.
     if (isWalking() && m_pc != nullptr && m_pc->controllerOwner() != UINT_MAX
@@ -2143,6 +2164,9 @@ bool PadRun::fireHit()
     if (f == nullptr)
         return refuse(tr("No hit armed."));
     nextHitTurn();
+    // Kept pulled, the hit stays up past its own time, as from any control.
+    if (rtDown())
+        st->holdHit(pick, QStringLiteral("pad"));
     f->start(m_doc->masterTimer(), FunctionParent::master());
     const ShowTree::Cue *c = st->cue(pick);
     m_pc->padRumble(1, ControllerScheme::rumbleShortMs());

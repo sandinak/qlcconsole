@@ -1190,8 +1190,9 @@ void ControlMap_Test::aHitFires()
     QVERIFY(m_doc->function(coll)->isRunning());
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(255)));
     send(20, 0);
+    // However short the press, it is seen; then it ends by itself.
+    QTRY_VERIFY((tick(), !m_doc->function(coll)->isRunning()));
     tick(3);
-    QVERIFY(!m_doc->function(coll)->isRunning());
     // Dim, not dark: the hit's place is live, so a press would fire it (CS3).
     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(30)));
 }
@@ -4677,8 +4678,8 @@ void ControlMap_Test::subGoHoldsAFlashHit()
     QVERIFY(f->isRunning());
     tick(3);
     QVERIFY2(f->isRunning(), "a held Flash let go before its release");
-    send(kSub, 0); tick(4);
-    QVERIFY(!f->isRunning());
+    send(kSub, 0);
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4739,8 +4740,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
     QVERIFY(!sc->subGoRelease(ShowControl::RouteKey));  // another route's release: not this one's
     QVERIFY(f->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY(!f->isRunning());
+    QTRY_VERIFY((tick(), !f->isRunning()));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
@@ -4782,11 +4782,10 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     QCOMPARE(sc->subGoHeldCount(), 2);
     send(kSub, 0); tick(4);                         // the board's key let go: Ooh
     QCOMPARE(sc->subGoHeldCount(), 1);
-    QVERIFY(!f1->isRunning());
+    QTRY_VERIFY((tick(), !f1->isRunning()));
     QVERIFY(f2->isRunning());
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
-    tick(4);
-    QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
+    QTRY_VERIFY2((tick(), !f1->isRunning() && !f2->isRunning()), "a held Flash never let go");
     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);

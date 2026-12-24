@@ -345,10 +345,12 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
   shows the same line under its ARMED banner while its controller is
   armed. With no hit to fire (none armed here, or Design) nothing is
   shown.
-- The voice says its name ("Breathe."). Press again and it lets go
-  ("Breathe off."). A one-shot (an effect that runs once) lets go by itself when
-  its run ends: the cue's own levels come back, the line reads **Hit ▸ Breathe**
-  again, and the next pull plays it afresh. Only a toggle hit reads **off**.
+- The voice says its name ("Breathe."). Keep RT pulled and the hit stays up;
+  let go and it waits out its [Hold](show-tree.md#hits-busking), then fades out
+  by itself (a one-shot, an effect that runs once, when its run ends): the cue's
+  own levels come back, the line reads **Hit ▸ Breathe** again, and the next
+  pull plays it afresh. Pull again while it is still up and it lets go early
+  ("Breathe off."): the line reads **off** then.
 - Two or more hits at the narrowest place take turns, one a press. The
   console's controller and the phone page's share the turn, so the hit
   each names is the one it fires.

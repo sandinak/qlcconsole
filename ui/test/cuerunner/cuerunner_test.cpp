@@ -711,8 +711,7 @@ void CueRunner_Test::aFlashHitPlaysWhilePressedAndLetsGo()
     QVERIFY(f->isRunning());
     QCOMPARE(settle()[0], uchar(255));
     QTest::mouseRelease(b, Qt::LeftButton);
-    settle(40);
-    QVERIFY(!f->isRunning());
+    QTRY_VERIFY((settle(1), !f->isRunning()));     // its time played out
     // The mode is read at the press: the VC button turned to Toggle since.
     vcb->setAction(VCButton::Toggle);
     b = theHitButton(runner, "Stab");
@@ -753,16 +752,14 @@ void CueRunner_Test::aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes()
     }
     QCoreApplication::processEvents();
     QVERIFY(theHitButton(runner, "Stab Two") != nullptr);
-    settle(40);
-    QVERIFY2(!f->isRunning(), "a held Flash outlived its button");
+    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived its button");
     // Held, then Design comes.
     pressDown(theHitButton(runner, "Stab Two"));
     settle();
     QVERIFY(f->isRunning());
     m_doc->setMode(Doc::Design);
     QCoreApplication::processEvents();
-    settle(40);
-    QVERIFY2(!f->isRunning(), "a held Flash outlived Operate");
+    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived Operate");
     delete vcb;
 }
 

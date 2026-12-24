@@ -866,8 +866,8 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
-| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. A tap shows for at least a fifth of a second, and an effect set to run once plays to its end ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit stays up while the key is held, whatever the hit's own Toggle, and always for its **Hold**; then it ends by itself: a look that stays on is a sub-cue's job. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
+| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -972,7 +972,10 @@ They come on these keys the first time the board is plugged in here
 (this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
 FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
 mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
-its map. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
+its map. In Design the **Update Cue** key pressed **alone** is
+[Replay](show-tree.md): the cue you are editing plays again from the end of
+the cue before (the X-Touch's **REPLACE**), and the key is lit while there is
+one to replay. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
 before gets a new job once, and only on a key that neither this computer nor
 the show uses. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
@@ -1790,7 +1793,8 @@ rings stay dark). What differs:
   is patched). **RECORD** is **Record into Cue** and **SHIFT + REPLACE** is
   **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
-  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **DROP** is
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **REPLACE**
+  alone, in Design, is **Replay**: the cue you are editing plays again. **DROP** is
   **Fire Hit**: hold it for the cue's H1, again for H2. **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the strips' groups (Cues; *--*
@@ -3839,8 +3843,7 @@ Unplug the board first if it is plugged in.
     *Recorded 1 change into cue …*, the layer's Dimmer row shows the new
     level, **LOOP** goes dark; **Edit ▸ Undo** puts it back.
 13b. **Update needs LATCH.** Turn **V-Pot 1** a click, press **FF** alone.
-    *Expect:* nothing kept; the footer says *Update Cue takes two controls:
-    hold Shift and press FF*. Hold **LATCH** and press **FF**. *Expect:* the
+    *Expect:* nothing kept; the cue plays again (Replay). Hold **LATCH** and press **FF**. *Expect:* the
     footer says *Updated cue …*.
 13c. **Not in Operate.** Turn **V-Pot 1** a click, then switch to Operate.
     *Expect:* the stage goes back to the cue and the line (back in Design)
@@ -3977,8 +3980,8 @@ Unplug the board first if it is plugged in.
     Design, on the **Show Tree**, click a layer row under a cue. Turn **V-Pot
     1** two clicks. *Expect:* the layer brighter on stage, **RECORD** lit.
     Press **RECORD**. *Expect:* the footer says *Recorded 1 change into cue
-    …*. Turn a click again, press **REPLACE** alone. *Expect:* the footer says
-    it takes two controls. Hold **SHIFT** and press **REPLACE**. *Expect:*
+    …*. Turn a click again, press **REPLACE** alone. *Expect:* the cue plays
+    again from the end of the cue before (Replay). Hold **SHIFT** and press **REPLACE**. *Expect:*
     *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.

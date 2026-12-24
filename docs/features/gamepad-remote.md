@@ -396,7 +396,7 @@ show from any pad.
 ### Check jobs with two real pads
 
 Two pads (say a DualSense and an Xbox pad), the show in Operate with a
-cue list of at least three cues, a toggle hit on the production, and a
+cue list of at least three cues, a hit with a Hold of 60 s on the production, and a
 [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) on a Pre-show
 list. Set pad A to **Run cues** only and pad B to **Focus** only.
 
@@ -407,7 +407,7 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
    and the voice says "Hold LT and press Menu to begin."
 3. On B, press Menu alone. *Expected:* nothing starts; the chip says
    *To start the venue focus, hold LT and press Menu.*
-4. On A, pull RT (the toggle hit comes on). On B, hold LT and press
+4. On A, pull RT (a hit with a Hold of 60 s comes on). On B, hold LT and press
    Menu. *Expected:* the calls start; **Pad: FOCUS · B**, blue, only B's
    light blue; A's light its own colour; the hit still on.
 5. On A, hold LT and press A, then B, X, Y. *Expected:* nothing plays;
