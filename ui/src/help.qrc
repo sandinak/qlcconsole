@@ -52,6 +52,7 @@
     <file alias="images/connections-by-universe.png">../../docs/images/connections-by-universe.png</file>
     <file alias="images/connections-devices-tab.png">../../docs/images/connections-devices-tab.png</file>
     <file alias="images/effects-stack-checker.png">../../docs/images/effects-stack-checker.png</file>
+    <file alias="images/fixture-editor-hazard.png">../../docs/images/fixture-editor-hazard.png</file>
     <file alias="images/fixture-manager-grid-editor.png">../../docs/images/fixture-manager-grid-editor.png</file>
     <file alias="images/fixture-manager-groups.png">../../docs/images/fixture-manager-groups.png</file>
     <file alias="images/focus-calls-dialog.png">../../docs/images/focus-calls-dialog.png</file>
