@@ -465,6 +465,28 @@ void DMXUSB_Test::everyWidgetClosedRightAfterOpeningStops()
     }
 }
 
+/* Two dongles: the second is on output line 2 (1 here). It opened line 0,
+   which isn't its own, and so never sent. */
+void DMXUSB_Test::everyWidgetSendsOnASecondLine()
+{
+    for (const WidgetKind &kind : widgetKinds())
+    {
+        FakeUnrulyInterface *iface = new FakeUnrulyInterface(kind.driver);
+        std::unique_ptr<DMXUSBWidget> widget(kind.make(iface, 1));
+        QVERIFY2(widget->open(1, false), kind.name);
+        QVERIFY2(waitFor([&]() { return widget->isOpen(); }), kind.name);
+        QByteArray on(512, char(0));
+        on[Laser] = char(0xC5);
+        QVERIFY2(widget->writeUniverse(1, 1, on, true), kind.name);
+        QVERIFY2(waitFor([&]() {
+            const QList<QByteArray> sent = iface->writes();
+            return std::any_of(sent.begin(), sent.end(), [](const QByteArray &w) { return w.contains(char(0xC5)); });
+        }), kind.name);
+        QVERIFY2(widget->close(1, false), kind.name);
+        QVERIFY2(!widget->isOpen(), kind.name);
+    }
+}
+
 /* The Pro opens its device in its thread too. Closed before the thread got
    to it, the line was opened after all, and stayed so. */
 void DMXUSB_Test::aProClosedWhileItOpensStops()

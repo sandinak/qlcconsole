@@ -81,10 +81,9 @@ bool Stageprofi::sendChannelValue(int channel, uchar value)
 
 bool Stageprofi::open(quint32 line, bool input)
 {
-    Q_UNUSED(line)
     Q_UNUSED(input)
 
-    if (DMXUSBWidget::open() == false)
+    if (DMXUSBWidget::open(line) == false)
         return false;
 
     QByteArray initSequence;

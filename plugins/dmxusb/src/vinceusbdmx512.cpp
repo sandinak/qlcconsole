@@ -45,10 +45,9 @@ DMXUSBWidget::Type VinceUSBDMX512::type() const
 
 bool VinceUSBDMX512::open(quint32 line, bool input)
 {
-    Q_UNUSED(line)
     Q_UNUSED(input)
 
-    if (DMXUSBWidget::open() == false)
+    if (DMXUSBWidget::open(line) == false)
         return false;
 
     if (iface()->clearRts() == false)

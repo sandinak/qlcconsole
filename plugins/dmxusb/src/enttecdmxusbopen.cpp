@@ -198,15 +198,15 @@ void EnttecDMXUSBOpen::run()
 
     if (iface()->type() == DMXInterface::QtSerial)
     {
-        if (DMXUSBWidget::open(0) == false)
+        if (DMXUSBWidget::open(m_outputBaseLine) == false)
         {
-            close(0);
+            close(m_outputBaseLine);
             return;
         }
 
         if (iface()->clearRts() == false)
         {
-            close(0);
+            close(m_outputBaseLine);
             return;
         }
     }

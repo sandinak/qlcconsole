@@ -53,6 +53,9 @@ private slots:
     /** Closing a line that was never open leaves the open one sending. */
     void closingAnUnopenedInputKeepsAProsOutput();
 
+    /** A second dongle is not on output line 1 */
+    void everyWidgetSendsOnASecondLine();
+
     /** What the wire carries: message header, port, data, end byte. */
     void eachProPortSendsItsOwnMessage();
 };

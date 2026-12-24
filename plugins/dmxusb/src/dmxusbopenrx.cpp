@@ -92,10 +92,10 @@ bool DMXUSBOpenRx::open(quint32 line, bool input)
     if (iface()->type() != DMXInterface::QtSerial)
     {
         if (DMXUSBWidget::open(line, input) == false)
-            return close(line);
+            return close(line, input);
 
         if (iface()->clearRts() == false)
-            return close(line);
+            return close(line, input);
     }
     qDebug() << "Starting Open RX";
     // Not set by the thread as it starts: a stop() in between would be
@@ -240,15 +240,15 @@ void DMXUSBOpenRx::run()
 
     if (iface()->type() == DMXInterface::QtSerial)
     {
-        if (DMXUSBWidget::open(0) == false)
+        if (DMXUSBWidget::open(m_inputBaseLine, true) == false)
         {
-            close(0);
+            close(m_inputBaseLine, true);
             return;
         }
 
         if (iface()->clearRts() == false)
         {
-            close(0);
+            close(m_inputBaseLine, true);
             return;
         }
     }
