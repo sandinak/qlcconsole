@@ -215,6 +215,12 @@ public:
     void setHitOverride(bool on) { m_hitOverride = on; }
     bool hitOverride() const { return m_hitOverride; }
 
+    /** Its members only colour: scenes with a look, and no intensity
+     *  anywhere (a Dimmer look, an effect, a value of its own). As a hit
+     *  (flashPlays()) it leaves the lights that are out dark
+     *  (Scene::setColourOnly()). */
+    bool hasNoIntensity() const;
+
     /** A Show Tree cue's blocking (docs/design/BLOCKING.md): when it starts,
      *  the live blocking becomes this before its members start, so they aim
      *  at where the people stand in this cue. Invalid (the default): it

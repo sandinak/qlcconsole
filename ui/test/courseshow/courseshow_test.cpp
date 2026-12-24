@@ -55,6 +55,7 @@
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QMetaMethod>
+#include <QSignalSpy>
 #include <QLabel>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -5342,8 +5343,12 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
+    // The new fade time replays the cue by itself once it settles: back to the
+    // Fan, then in again. Read the beams when that is over, not during it.
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
-    settle(400);
+    LESSON_STEP(waitUntil([&replayed, st]() { return !replayed.isEmpty() && !st->isReplaying(); }),
+                "the new fade time didn't replay the cue");
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
     for (Fixture *fx : doc->fixtures())
