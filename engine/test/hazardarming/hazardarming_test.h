@@ -448,6 +448,7 @@ private slots:
      *  tap and a press never let go are refused. */
     void theHoldIsLearnedFromAPressHeld();
     /** 10: a GO in Blind grants nothing. */
+    void blindNeverFreezesAHazardOn();
     void aGoInBlindGrantsNothing();
     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
      *  are flagged in Show Review. */
@@ -489,6 +490,10 @@ private slots:
      *  list going on by itself after a held GO. */
     void aGoStillFiresInDesignAndOperate();
     void anAutoFollowAfterAHeldGoStillFires();
+    /** Blackout cuts one that fires, on a dimmer channel or any other */
+    void blackoutCutsABurstOnAnyChannel_data();
+    void blackoutCutsABurstOnAnyChannel();
+    void blackoutCutsARunningHazardUntilTheNextGo();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();
 

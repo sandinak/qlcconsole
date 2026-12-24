@@ -45,6 +45,7 @@
 #include <QTimer>
 #include <QFrame>
 
+#include "sortmemory.h"
 #include "surfacemap.h"
 #include "surfacelamps.h"
 #include "flowlayout.h"
@@ -1819,6 +1820,8 @@ SurfaceControlTable::SurfaceControlTable(SurfaceMapView *view, QWidget *parent)
         if (!m_syncing)
             m_sorted = m_table->horizontalHeader()->sortIndicatorSection() >= 0;
     });
+    // ... and from one start to the next; the board's own order until one is picked.
+    SortMemory::remember(m_table->horizontalHeader(), QStringLiteral("controlMap"));
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &SurfaceControlTable::rowSelected);
     connect(m_view, &SurfaceMapView::refreshed, this, &SurfaceControlTable::rebuild);
     connect(m_view, &SurfaceMapView::selectionChanged, this, &SurfaceControlTable::selectionFromMap);
