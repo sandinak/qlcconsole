@@ -1,0 +1,1405 @@
+From b3bf2d2819f4bcd8f0b35d4c921033002fddf7df Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:15:57 +0000
+Subject: [PATCH] Safety: a spotter's Kill or Hold let go never waits for a
+ busy main thread
+
+MIDI boards and game controllers are read on a thread of their own, but
+the plugin's slot for each value is queued to the main thread, so
+HazardFastPath, meant to run on the device's thread, ran only once the
+main thread was free: a hazard stayed on for the whole of a stall.
+
+QLCIOPlugin::inputReadAtOnce() says each value on the device's thread
+first. An input patch hears it through HazardInputTap (which outlives the
+patch, so a device mid-call never reaches a patch that has gone) and gives
+it to HazardFastPath, where only the Hold let go and the Kill do anything.
+The queued copy that follows is not a second press, and a Hold press older
+than a let-go already seen holds nothing. Sticks and triggers keep the
+ordinary way: the plugin still corrects those.
+
+Main thread stalled 2 s: Kill to 0 at the output in 3 to 4 ms; before, not
+until the stall ended.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ CHANGELOG.md                                  |  18 ++
+ docs/dev/TEST_MAP.md                          |  20 ++
+ engine/src/CMakeLists.txt                     |   1 +
+ engine/src/deskrecord.cpp                     |   5 +
+ engine/src/hazardfastpath.h                   |  29 ++-
+ engine/src/hazardinputtap.cpp                 |  51 ++++
+ engine/src/hazardinputtap.h                   |  58 +++++
+ engine/src/inputpatch.cpp                     |  48 ++++
+ engine/src/inputpatch.h                       |  15 ++
+ engine/src/outputrulekeeper.cpp               |  12 +-
+ .../test/hazardarming/hazardarming_test.cpp   | 217 ++++++++++++++++++
+ engine/test/hazardarming/hazardarming_test.h  |  27 +++
+ plugins/hid/hiddevice.h                       |   7 +-
+ plugins/hid/hidplugin.cpp                     |  36 ++-
+ plugins/hid/hidplugin.h                       |   5 +
+ plugins/hid/linux/hidlinuxjoystick.cpp        |   2 +-
+ plugins/hid/test/hidrescan_test.cpp           |  48 ++++
+ plugins/hid/test/hidrescan_test.h             |  11 +
+ plugins/interfaces/qlcioplugin.h              |  13 ++
+ plugins/midi/src/common/midiinputdevice.h     |   9 +
+ plugins/midi/src/common/midiplugin.cpp        |  19 ++
+ plugins/midi/src/common/midiplugin.h          |   7 +
+ plugins/midi/test/CMakeLists.txt              |  13 ++
+ plugins/midi/test/fakemidienumerator.cpp      |  90 ++++++++
+ plugins/midi/test/fakemidienumerator.h        |  40 ++++
+ plugins/midi/test/midi_test.cpp               |  54 +++++
+ plugins/midi/test/midi_test.h                 |   4 +
+ 27 files changed, 843 insertions(+), 16 deletions(-)
+ create mode 100644 engine/src/hazardinputtap.cpp
+ create mode 100644 engine/src/hazardinputtap.h
+ create mode 100644 plugins/midi/test/fakemidienumerator.cpp
+ create mode 100644 plugins/midi/test/fakemidienumerator.h
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2a8f68b6..b87ea953 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -177,6 +177,24 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: a slider's Flash goes back to where the slider was** (coverage review, 2026-12-24): a pressure pad sends a value for every change of the finger, and from the second one on, letting go left the cue at full. `VCSlider_Test::aFlashGoesBackToWhereTheSliderIs`.
+ - **0.7: a colour slider (Click & Go) leaves the light's dimmer at the slider's level** (coverage review, 2026-12-24): it was sent the last colour's, so a red wash was dark. `VCSlider_Test::aColourSliderLeavesTheDimmerAtItsLevel`.
+ - **0.7: an XY pad whose EFX preset something else stopped** (a Stop All) takes its pan and tilt faders again (coverage review, 2026-12-24). `VCXYPad_Test::workedFromABoard`.
++- **A spotter's Kill, or Hold let go, on a board or a game controller never waits for a busy screen** (safety, 2026-12-24): a MIDI board and a pad are read on their own thread, but what they sent was then queued behind whatever the app's window was doing, so a hazard stayed on for as long as the window was busy. Those two now go straight from the device to the output, as a phone's KILL does. A press of Hold or Arm still goes the ordinary way, and a press older than a let-go counts for nothing. A Kill learned on a stick or a trigger is not covered: use a button. `HazardArming_Test::aKillNeverWaitsForABusyMainThread`, `::aLetGoNeverWaitsForABusyMainThread`.
++- **Move in black moves heads whose dimmer is inside the head** (2026-12-23): many moving-head definitions put the Dimmer in the head rather than on the whole fixture (LED Movinghead+Circle, 36LED Moving Head), and those were skipped, so they swung as the GO lit them. They now go to their next position while dark. A light with several heads moves only when all of them are dark, and a colour ring left on counts as light. What looks different: with Move in black on, these heads turn before the GO, not with it. `MarkPlanner_Test::aDimmerInsideTheHeadIsMovedInBlack`, `::aColourRingIsLight`.
++- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
++- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
++  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
++- **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
++- **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
++- **Blackout cuts every laser and hazard until the next GO, and never moves a curtain, kabuki or relay.**
++- **Blind no longer keeps a hazard on:** one its cue had on goes off as Blind begins. It stayed on before, and Hazard kill couldn't stop it.
++- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
++- **Lighting Studio: a click or double-click no longer moves a light** (his bug, 2026-12-23: "double clicking a fixture is moving it"): a light started to move from the first pixel, so a hand that slipped a little during a double-click dragged it, and letting go snapped it to the grid. Now nothing moves, on the plot or in a structure's editor, until the pointer has gone the usual drag distance (about 10 pixels). A target, power source or network node is no longer snapped to the grid by a plain click, and drawing a selection box round things no longer snaps them either. `Monitor_Test::aSlippedClickMovesNothing`.
++- **Lighting Studio: Undo puts a dragged light back in every view**: a light dragged in Front or Side view recorded nothing to undo, and one hung on a truss was not put back in Top view either. One Undo now returns it to where it was, its height, its truss and its place along it included. `Monitor_Test::undoPutsADraggedLightBackInEveryView`.
++- **GO lights the stage again after Fade and stop in Design** (found 2026-12-23): with a Show Tree cue showing in Design, **Fade … and Stop** left its lights held at zero over the next GO, in Operate too.
++- **Zoomed in, a crowded piece shows its lights.** When a fountain's or a
++  truss's lights cover most of it, the plot shows a blue count instead. Zoom
++  in and each light with room to click is now drawn and can be picked, and the
++  count is only of lights still hidden, such as several piled on one spot. The
++  piece itself stays clickable, and the count is back when you zoom out.
+ - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+ - **0.7: the names of two targets at one spot no longer print on each other** (Lesson 3.9's "Center" and "Riser Line", 2026-12-23): on the plot the second goes just over the first, zoomed or turned too, and each is back beside its mark when they are moved apart. In the Rig Overview two targets at one spot have one position readout, and near ones are stacked, as on the plot. `Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap`.
+ - **0.7: a hazard key nobody can press is a red warning, and any desk key can be cleared** (the owner, 2026-12-22: the footer said *USB2.0-MIDI Port 1 not connected* with nothing to say what for or how to be rid of it; "given the criticality .. those should have been a bigger issue"): a Hazard hold, arm or kill that is set but whose device is away or not patched, or that is turned off, passed as set up. While the show has a hazard it is for, the footer now says *Hazard hold can't be pressed* in red before any other desk warning, the Run tab's Hazards box says why, and **Show Review**'s FIX-22 makes it an error, so Before the House Opens stops on it. The footer's other desk warnings name the key (*Desk: GO on APC MINI not connected*), a click opens the tab it is on (Desk Roles or Hazards), and each key there has **Clear**, its device plugged in or not, with **Undo**. The X-Touch's READ, TRIM and GROUP keys are free in every mode and take the hazard keys; its label strips have that row. Help: control-surfaces.md "This computer's desk", show-review.md. `HazardArming_Test::showReviewSaysWhatIsMissing`, `DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared`, `SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 2bd336f2..e87f22d0 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3243,3 +3243,23 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | A Virtual Console slider: Flash, watching its channels, a colour | Flash by key or pressure pad is full while held, then back, and stops a cue it started; a watching slider follows the cues, a hand takes over, Reset gives back; a colour leaves the light's dimmer at the slider's level | **VCSlider_Test::aFlashGoesBackToWhereTheSliderIs, ::aWatchingSliderFollowsUntilItIsMoved, ::aColourSliderLeavesTheDimmerAtItsLevel** (ui/test/vcslider) | none | covered | high | - |
+ | Mnew | An XY pad worked from a board | Pan and tilt faders place the heads, or the shape's window while a preset's EFX runs; after a stop the faders place the heads again | **VCXYPad_Test::workedFromABoard** (ui/test/vcxypad) | none | covered | high | - |
+ | Mnew | The Virtual Console and Simple Desk in a browser | The page has every control with names made safe, and opening it changes nothing; buttons, sliders, frames, a cue list, a clock and an animation work from it and hear each change once; the web commands' answers; no question asked stops the DMX output | **VCPage_Test** (webaccess/test/vcpage) | a real browser drawing the page | covered | high | - |
++| M2696 | Move in black: a dimmer inside the head | A head whose definition puts the Dimmer in it (no master dimmer) is moved while dark, its level left alone, and the GO finds it there; lit, never; a colour ring that is on is light, and its next colour waits for the GO; several heads are dark only together; colours with no dimmer: not moved; an effect dipping to dark leaves the head where its cue has it | **MarkPlanner_Test::aDimmerInsideTheHeadIsMovedInBlack**, **::aLitHeadWithItsDimmerInsideIsNotMoved**, **::aColourRingIsLight**, **::severalHeadsAreDarkOnlyTogether**, **::aFixtureThatOnlyMixesColoursIsNotMoved**, **::aDipToDarkLeavesTheHeadWhereItsCueHasIt**, **::aMarkByHandKeepsItsRing** (new, engine/test/markplanner) | none | covered | high | The first four fail on 0.6.1 |
++| M2701 | "No strobe" is steady in the Rig Overview | A Strobe channel whose 0-9 is only named "No strobe" draws its light in every frame over 2 s at 0; at 10 and over it blinks (his star lasers, 2026-12-23) | **StudioWins_Test::noStrobeIsSteadyInTheRigOverview**, **::fullUnderAStrobeIsDrawnFull** (ui/test/studiowins), **QLCCapability_Test::strobeByPresetOrName** | none | covered | med |
++| M2702 | A level never lands in a strobe that shares its channel | Dimmer and Colour looks at every level on a dimmer and an emitter with a named strobe over them; every stock fixture's Intensity channels, with the unclear definitions listed | **QLCPalette_Test::aLevelNeverLandsInASharedStrobe**, **::aNoStrobeModifierIsNotLimitedTwice**, **QLCChannel_Test::levelStaysInTheSteadyRange**, **::noStockLevelLandsInAStrobe** | the real lights | covered | high | Raw values are the operator's own. |
++| M2703 | Only a command moves a curtain | An open curtain stays open, Design and Operate, under a scene's Test and preview, a chaser's Test that plays it, the scene editor's source and the programmer, the light in the same scene following; a button's chaser closes it, let go it stays, a jump opens it again | **TrackBack_Test::onlyACommandMovesACurtain** (engine/test/trackback) | none | covered | high | Fails with Universe::writeFader()'s offMachines off. Not covered: an effect drawn by a preview |
++| M2704 | A curtain says where it is held, and what a press moves | Closed, open "set in this cue", then "held since" the cue that opened it; moved by a button: its place, no cue; list stopped: held. GO from stopped, a loaded cue, the next GO and Back each name the move before it, and nothing when it stays; a light is no machine. On the Run tab, NEXT and Back's hover, and NEXT on a small Cue Runner | **TrackBack_Test::theCurtainSaysSinceWhenItIsHeld**, **::aJumpSaysWhichCurtainItMoves** (engine/test/trackback), **CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf** (ui/test/cuerunner) | the footer's hover, Why is this on? and the phone page's look | covered | high | New |
++| M2690 | Plot Layers: closed rows stay closed | Layers, folders, fixture groups, Fixture Groups and Not on the plot closed; then a pick on the plot, a layer's padlock on and off, a refused drop and Select All Like This: none opens, and the outermost closed row is marked as holding the selection; Show in Plot Layers opens only the way to its row | **Monitor_Test::closedRowsInLayersStayClosed** (new), ::plotSelectionOpensOnlyItsBranchesInLayers (ui/test/monitor) | none | covered | medium | — |
++| M2691 | Plot Layers: a row in a fountain's group picks only itself | A click, the keyboard and Ctrl-click on lights' rows in a fountain's group select just those lights on the plot, also after the plot's selection changes again; a wall picked on the plot still takes the whole fountain | **Monitor_Test::aRowInAnAssemblyPicksOnlyItself** (new, ui/test/monitor) | none | covered | medium | — |
++| M2692 | Patch / conflicts | A Patch row in conflict names what holds the address (fixture, venue, past 512), the line by Apply says it too, and Use Next Free clears every conflict around the show, the venue and the other rows | **PatchInventoryDialog_Test::aConflictNamesWhatHoldsTheAddress**, **PatchInventoryDialog_Test::aConflictWithTheVenueOrTheEndIsNamed**, **PatchInventoryDialog_Test::nextFreeClearsEveryConflict** | covered | none | high | Not in 0.6.1 (only "CONFLICT") |
++| M2693 | Fixture Manager / list | A fixture moved to another address, universe or back to the inventory is listed there without a rebuild by hand, sorted, still selected | **FixtureTreeWidget_Test::anAddressChangedIsListed** | covered | none | high | Fails on 0.6.1 (031 kept) |
++| M2694 | Fixture Properties / DMX | OK takes a typed address, or stays open with why it can't; a removed fixture's addresses are free at once | **PatchInventoryDialog_Test::okInFixturePropertiesTakesATypedAddress**, **PatchInventoryDialog_Test::aRemovedFixturesAddressesAreFree** | covered | none | high | 0.6.1's OK closed on a refusal |
++| M2697 | Plot: a slipped click is not a drag | A light double-clicked with the hand slipping 5 px opens and stays put, off the grid, show unmodified, nothing to undo; a target's plain click and a selection box snap nothing; a real drag still moves, snaps and undoes; the same on a truss in its own editor | **Monitor_Test::aSlippedClickMovesNothing** |
++| M2698 | Plot: Undo puts a dragged light back in every view | Top, Front and Side, free and on a truss: a slipped double-click moves nothing; a drag along the truss, off it, or of a free light is one step, and Undo restores its position, height and mount | **Monitor_Test::undoPutsADraggedLightBackInEveryView** |
++| M2699 | GO after Fade and stop over a previewed cue | A cue previewed in Design, Fade and stop, then Operate and GO: the cue is lit, not held at zero by the preview that faded out | **ShowTreePlay_Test::fadeAndStopOverAPreviewLeavesTheNextGoLit** (new) | none | covered | high |
++| M2700 | Lists keep their sort; groups by name | Groups come by name, in folders too, while the Fixtures tab sorts by address, and in the Add Fixture to Group… list; a header click is there at the next start, both directions; a sort the program does is not kept; a column that is gone falls back; the show stays unmodified | **FixtureManager_Test::groupsAreByNameUnderTheAddressSort**, **::aClickedSortIsKeptForTheNextStart** (ui/test/fixturemanager) | the other lists use the same call, by reading | covered | low | |
++| M2705 | No preview control closes the curtain | With the list having opened it, and with nothing run (the real one shut): a cue picked, its page's Solo on and off, the Workbench's Solo on and off, the next cue, nothing picked, a light's Test and its end, Solo from a dark stage: drawn open every time, the real one never moves; a curtain scene's own Test is drawn, then over; a GO draws it where it is. In the window: Solo, Solo on the curtain's own layer, Solo off, Stop | **TrackBack_Test::noPreviewControlClosesTheCurtain** (engine/test/trackback), **ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone** (ui/test/showtreeworkbench) | Blind in Operate on a later cue | covered | high | New |
++| M2706 | Finding a light moves no machinery | Highlight, the programmer's Flash and Locate send nothing to a fixture that behaves as Machinery, One-shot or Switch, in Design and Operate; Locate says why | **OutputRules_Test::aHighlightOrAFlashMovesNoMachinery** (engine/test/outputrules), **Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe** (ui/test/monitor) | none | covered | high | |
++| M2707 | Show Review: a laser that may not be held off (FIX-26) | A laser with no class, or with no off value named at 0, is a warning; quiet for class 1 and 2, and for a classed one with an off value; the library's lasers read the same way | **ShowReview_Test::aLaserThatMayNotBeHeldOff** (engine/test/showreview) | none | covered | high | |
++| Mnew | Hazard Kill and let-go, main thread busy | A Kill read on the device's thread 100 ms into a 2 s stall: the hazer at 0 at the output within 300 ms; one Kill in the log, a fresh Arm then counts. The Hold let go the same; a press older than the let-go holds nothing | **HazardArming_Test::aKillNeverWaitsForABusyMainThread**, **::aLetGoNeverWaitsForABusyMainThread** (engine/test/hazardarming) | none | covered | high | A real board and pad still to try |
++| Mnew | At once only makes safe | A Hold or Arm press said at once does nothing; another line's Kill and another control are not ours; unplugged held and back, its Kill at once again; patches unpatched under a sending device | **HazardArming_Test::atOnceOnlyEverMakesSafe**, **::aReplugKeepsTheKillAtOnce**, **::aPatchGoesWhileItsDeviceSends** (engine/test/hazardarming) | none | covered | high | A real board and pad still to try |
++| Mnew | The plugins say a value at once | The real MIDI plugin over boards that are not there, and a virtual pad: a value read on the device's thread is said before the main thread hears it, on the line the device is on now, once, not after its input closed; a stick is not | **Midi_Test::aValueIsSaidAtOnceOnItsLine** (plugins/midi/test), **HIDRescan_Test::aButtonIsSaidAtOnce** (plugins/hid/test) | none | covered | high | A real board and pad still to try |
+diff --git a/engine/src/CMakeLists.txt b/engine/src/CMakeLists.txt
+index 9907c73d..65567b4a 100644
+--- a/engine/src/CMakeLists.txt
++++ b/engine/src/CMakeLists.txt
+@@ -80,6 +80,7 @@ add_library(${module_name} SHARED
+     inputslots.cpp
+     patchundo.cpp patchundo.h
+     hazardfastpath.h
++    hazardinputtap.cpp hazardinputtap.h
+     inputpatch.cpp inputpatch.h
+     iodeferral.cpp iodeferral.h
+     ioplugincache.cpp ioplugincache.h
+diff --git a/engine/src/deskrecord.cpp b/engine/src/deskrecord.cpp
+index 8a7c7b6b..9cf1e1eb 100644
+--- a/engine/src/deskrecord.cpp
++++ b/engine/src/deskrecord.cpp
+@@ -1047,6 +1047,11 @@ void DeskRecord::hazardInput(Role role, quint64 k, quint32 universe, quint32 cha
+         return;
+     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->assignListening())
+         return;
++    /* Let go already at the device, the main thread having been busy: this
++       press is older than that let-go (heard next), so it holds nothing. */
++    if (role == HazardHold && m_doc->inputOutputMap() != nullptr
++        && m_doc->inputOutputMap()->hazardFastPath()->letGoAtDevice())
++        return;
+     m_down.insert(k);
+     if (role == HazardHold)
+         keeper->setHazardHold(true);
+diff --git a/engine/src/hazardfastpath.h b/engine/src/hazardfastpath.h
+index c02e7004..2403d6bf 100644
+--- a/engine/src/hazardfastpath.h
++++ b/engine/src/hazardfastpath.h
+@@ -69,10 +69,20 @@ public:
+      *  plugin's thread is waited for (the quiescence point, N4). */
+     void detach();
+ 
++    /** The Hold is up at the device, though the main thread may not have
++     *  heard yet: a press it hears now is older than that let-go, and must
++     *  not count (DeskRecord). */
++    bool letGoAtDevice() const { return m_upAtDevice.load(std::memory_order_seq_cst); }
++    /** The controls changed: what was read is not theirs. */
++    void forgetDevice() { m_upAtDevice.store(false, std::memory_order_release); }
++
+     /** One input value, any thread: Hold let go -> not held; Kill pressed
+-     *  -> not held, not armed, every grant closed. */
+-    void feed(quint32 universe, quint32 channel, uchar value)
++     *  -> not held, not armed, every grant closed. @p atOnce: from the
++     *  device's own thread, as it was read (QLCIOPlugin::inputReadAtOnce()).
++     *  True when it is one of the two controls. */
++    bool feed(quint32 universe, quint32 channel, uchar value, bool atOnce = false)
+     {
++        bool ours = false;
+         /* The handshake with detach() (fourth review R3): this side is
+            "users++ then read alive", detach()'s is "alive = false then read
+            users" -- a store followed by a load of another variable on each
+@@ -83,9 +93,18 @@ public:
+         if (m_alive.load(std::memory_order_seq_cst))
+         {
+             const quint64 k = key(universe, channel);
+-            if (value == 0 && k == holdKey.load(std::memory_order_relaxed))
++            const bool isHold = k == holdKey.load(std::memory_order_relaxed);
++            ours = isHold || k == killKey.load(std::memory_order_relaxed);
++            // A press by the slow path alone is the newest there is.
++            if (isHold && (atOnce || value > 0))
++                m_upAtDevice.store(value == 0, std::memory_order_seq_cst);
++            if (value == 0 && isHold)
+             {
+-                m_hold->store(false, std::memory_order_release);
++                /* After m_upAtDevice, both seq_cst: a press the main thread
++                   is taking right now stores its "held", then looks at
++                   that (applyHazardHold()), so one of the two sees the
++                   other and the let-go stands. */
++                m_hold->store(false, std::memory_order_seq_cst);
+                 if (m_letGo != nullptr)
+                     m_letGo->fetch_add(1, std::memory_order_acq_rel);
+             }
+@@ -117,6 +136,7 @@ public:
+             }
+         }
+         m_users.fetch_sub(1, std::memory_order_seq_cst);
++        return ours;
+     }
+ 
+ private:
+@@ -135,6 +155,7 @@ public:
+     static inline void (*s_testAfterKillCount)() = nullptr;
+ 
+ private:
++    std::atomic<bool> m_upAtDevice { false };
+     std::atomic<bool> m_alive { false };
+     std::atomic<int> m_users { 0 };
+ };
+diff --git a/engine/src/hazardinputtap.cpp b/engine/src/hazardinputtap.cpp
+new file mode 100644
+index 00000000..892766f1
+--- /dev/null
++++ b/engine/src/hazardinputtap.cpp
+@@ -0,0 +1,51 @@
++/*
++  Q Light Controller Plus
++  hazardinputtap.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include "hazardinputtap.h"
++#include "inputpatch.h"
++
++HazardInputTap::HazardInputTap(QObject *plugin)
++    : QObject(plugin)
++{
++    // By name: every plugin DLL has its own QLCIOPlugin (dllsignals_test).
++    connect(plugin, SIGNAL(inputReadAtOnce(quint32,quint32,uchar)),
++            this, SLOT(slotInputReadAtOnce(quint32,quint32,uchar)), Qt::DirectConnection);
++}
++
++HazardInputTap *HazardInputTap::on(QObject *plugin)
++{
++    const QList<HazardInputTap *> taps = plugin->findChildren<HazardInputTap *>(Qt::FindDirectChildrenOnly);
++    for (HazardInputTap *tap : taps)
++        if (tap->m_patch == nullptr)    // set on this thread only
++            return tap;
++    return new HazardInputTap(plugin);
++}
++
++void HazardInputTap::setPatch(InputPatch *patch)
++{
++    QMutexLocker locker(&m_mutex);
++    m_patch = patch;
++}
++
++void HazardInputTap::slotInputReadAtOnce(quint32 input, quint32 channel, uchar value)
++{
++    QMutexLocker locker(&m_mutex);
++    if (m_patch != nullptr)
++        m_patch->hazardReadAtOnce(input, channel, value);
++}
+diff --git a/engine/src/hazardinputtap.h b/engine/src/hazardinputtap.h
+new file mode 100644
+index 00000000..af683a82
+--- /dev/null
++++ b/engine/src/hazardinputtap.h
+@@ -0,0 +1,58 @@
++/*
++  Q Light Controller Plus
++  hazardinputtap.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef HAZARDINPUTTAP_H
++#define HAZARDINPUTTAP_H
++
++#include <QMutex>
++#include <QObject>
++
++class InputPatch;
++
++/**
++ * An input patch's ear on its plugin's inputReadAtOnce(), which comes on the
++ * device's own thread. That thread may be in the middle of a call as the
++ * main thread closes or deletes the patch, and a disconnect does not wait
++ * for it: so the call lands here, on an object that outlives the patch (it
++ * is its plugin's child), and is passed on under a lock. After setPatch(null)
++ * returns, nothing reaches the patch.
++ */
++class HazardInputTap final : public QObject
++{
++    Q_OBJECT
++
++public:
++    /** One on @p plugin with no patch: one a patch has left (a board
++     *  unplugged and back never adds another), else a new one. */
++    static HazardInputTap *on(QObject *plugin);
++
++    /** Main thread */
++    void setPatch(InputPatch *patch);
++
++public slots:
++    void slotInputReadAtOnce(quint32 input, quint32 channel, uchar value);
++
++private:
++    explicit HazardInputTap(QObject *plugin);
++
++    QMutex m_mutex;
++    InputPatch *m_patch = nullptr;
++};
++
++#endif
+diff --git a/engine/src/inputpatch.cpp b/engine/src/inputpatch.cpp
+index 6f995019..ab55ec1b 100644
+--- a/engine/src/inputpatch.cpp
++++ b/engine/src/inputpatch.cpp
+@@ -30,6 +30,7 @@
+ #include "qlcioplugin.h"
+ #include "inputpatch.h"
+ #include "hazardfastpath.h"
++#include "hazardinputtap.h"
+ #include "universe.h"
+ #include "iodeferral.h"
+ 
+@@ -65,6 +66,9 @@ InputPatch::InputPatch(quint32 inputUniverse, QObject* parent)
+ 
+ InputPatch::~InputPatch()
+ {
++    // First: the device's thread may be giving us a value right now.
++    if (m_hazardTap != nullptr)
++        m_hazardTap->setPatch(nullptr);
+     if (m_plugin != NULL)
+     {
+         // After the locks (IODeferral): a reader that stopped answering waits there.
+@@ -82,6 +86,14 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
+ {
+     bool result = false;
+ 
++    // Deaf to the device's own thread while what it reads here changes.
++    if (m_hazardTap != nullptr)
++        m_hazardTap->setPatch(nullptr);
++    {
++        QMutexLocker locker(&m_inputBufferMutex);
++        m_hazardAtOnce.clear();
++    }
++
+     qDebug() << "InputPatch::set - plugin:" << ((plugin == NULL)?"None":plugin->name())
+              << ", line:" << input
+              << ", profile:" << ((profile == NULL)?"None":profile->name());
+@@ -139,6 +151,12 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
+         m_hazardConnection = connect(m_plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)),
+                                      this, SLOT(slotHazardValue(quint32,quint32,quint32,uchar,QString)),
+                                      Qt::DirectConnection);
++        /* MIDI boards and game controllers are read on a thread of their
++           own, and their valueChanged() is queued to the main thread before
++           it comes here: those two controls straight from that thread. */
++        if (m_hazardTap == nullptr || m_hazardTap->parent() != m_plugin)
++            m_hazardTap = HazardInputTap::on(m_plugin);
++        m_hazardTap->setPatch(this);
+         connect(m_plugin, SIGNAL(timeCodeChanged(quint32,quint32,quint32,uchar)),
+                 this, SLOT(slotTimeCodeChanged(quint32,quint32,quint32,uchar)));
+         connect(m_plugin, SIGNAL(sysExReceived(quint32,quint32,QByteArray)),
+@@ -326,6 +344,14 @@ void InputPatch::slotHazardValue(quint32 universe, quint32 input, quint32 channe
+         QMutexLocker locker(&m_inputBufferMutex);
+         if (channel < quint32(m_channelMap.size()))
+             channel = m_channelMap.at(int(channel));
++        // Given already, as the device read it: one press, not two.
++        auto it = m_hazardAtOnce.find(atOnceKey(channel, value));
++        if (it != m_hazardAtOnce.end())
++        {
++            if (--it.value() <= 0)
++                m_hazardAtOnce.erase(it);
++            return;
++        }
+     }
+     // This show's own path (its Universe's; another Doc's never).
+     if (Universe *uni = qobject_cast<Universe *>(parent()))
+@@ -333,6 +359,28 @@ void InputPatch::slotHazardValue(quint32 universe, quint32 input, quint32 channe
+             h->feed(m_universe, channel, value);
+ }
+ 
++void InputPatch::hazardReadAtOnce(quint32 input, quint32 channel, uchar value)
++{
++    if (input != m_pluginLine)
++        return;
++    Universe *uni = qobject_cast<Universe *>(parent());
++    HazardFastPath *h = uni != nullptr ? uni->hazardFastPath() : nullptr;
++    if (h == nullptr)
++        return;
++    {
++        QMutexLocker locker(&m_inputBufferMutex);
++        if (channel < quint32(m_channelMap.size()))
++            channel = m_channelMap.at(int(channel));
++    }
++    /* Its copy is queued only once we return (the plugin says this one
++       first), so it never comes before it is counted here. */
++    if (h->feed(m_universe, channel, value, true))
++    {
++        QMutexLocker locker(&m_inputBufferMutex);
++        m_hazardAtOnce[atOnceKey(channel, value)]++;
++    }
++}
++
+ void InputPatch::slotValueChanged(quint32 universe, quint32 input, quint32 channel,
+                                   uchar value, const QString& key)
+ {
+diff --git a/engine/src/inputpatch.h b/engine/src/inputpatch.h
+index 734f4030..bf9ff439 100644
+--- a/engine/src/inputpatch.h
++++ b/engine/src/inputpatch.h
+@@ -25,6 +25,7 @@
+ #include <QHash>
+ #include <QMap>
+ #include <QMutex>
++#include <QPointer>
+ 
+ #include "qlcinputprofile.h"
+ #include "qlcengine_export.h"
+@@ -176,6 +177,12 @@ signals:
+     void pluginNameChanged();
+     void profileNameChanged();
+ 
++public:
++    /** A value as its device read it, on the device's own thread, ahead of
++     *  the plugin's valueChanged() for it (HazardInputTap): only the
++     *  spotter's Hold and Kill are looked at. */
++    void hazardReadAtOnce(quint32 input, quint32 channel, uchar value);
++
+ private slots:
+     /** Every value, on the plugin's own thread (a direct connection):
+      *  the spotter's Hold let go and Kill to HazardFastPath. */
+@@ -208,6 +215,14 @@ private:
+     QVector<quint32> m_channelMap;
+     /** The plugin's values to HazardFastPath, on its own thread */
+     QMetaObject::Connection m_hazardConnection;
++    /** The device's, on the device's thread; the plugin's
++     *  child, for the next patch once this one has gone */
++    QPointer<class HazardInputTap> m_hazardTap;
++    /** Hold and Kill values given to HazardFastPath at once, whose copy by
++     *  valueChanged() is still to come: not a second press. By channel and
++     *  up/down; guarded by m_inputBufferMutex */
++    QHash<quint64, int> m_hazardAtOnce;
++    static quint64 atOnceKey(quint32 channel, uchar value) { return (quint64(channel) << 1) | (value > 0 ? 1 : 0); }
+ 
+     /************************************************************************
+      * Pages
+diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
+index db9b401d..d2fb4b54 100644
+--- a/engine/src/outputrulekeeper.cpp
++++ b/engine/src/outputrulekeeper.cpp
+@@ -4147,7 +4147,11 @@ void OutputRuleKeeper::applyHazardHold(int hold, bool down)
+             return;
+         if (fresh)
+             holdPressed(hold);
+-        if (hl.held.exchange(true, std::memory_order_acq_rel) && hl.shown)
++        const bool was = hl.held.exchange(true, std::memory_order_seq_cst);
++        // Let go at the device while this press was being taken: that stands.
++        if (hold == 0 && m_fast != nullptr && m_fast->letGoAtDevice())
++            hl.held.store(false, std::memory_order_seq_cst);
++        if (was && hl.shown)
+             return;
+         hl.shown = true;
+     }
+@@ -5032,8 +5036,10 @@ void OutputRuleKeeper::revokeHazards()
+ void OutputRuleKeeper::setHazardControls(quint32 holdUniverse, quint32 holdChannel,
+                                          quint32 killUniverse, quint32 killChannel)
+ {
+-    m_fast->holdKey.store(holdUniverse == UINT_MAX ? HazardFastPath::kNone
+-                                                   : HazardFastPath::key(holdUniverse, holdChannel));
++    const quint64 hold = holdUniverse == UINT_MAX ? HazardFastPath::kNone
++                                                  : HazardFastPath::key(holdUniverse, holdChannel);
++    if (m_fast->holdKey.exchange(hold) != hold)
++        m_fast->forgetDevice();
+     m_fast->killKey.store(killUniverse == UINT_MAX ? HazardFastPath::kNone
+                                                    : HazardFastPath::key(killUniverse, killChannel));
+ }
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index e935a5eb..00f7ced1 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -17,6 +17,8 @@
+   limitations under the License.
+ */
+ 
++#include <atomic>
++#include <thread>
+ #include <QXmlStreamReader>
+ #include <QXmlStreamWriter>
+ #include <QSignalSpy>
+@@ -6416,4 +6418,219 @@ void HazardArming_Test::aLetGoOnlyTheFastPathSawSpendsThePress()
+     m_doc->setMode(Doc::Design);
+ }
+ 
++/****************************************************************************
++ * A device read on its own thread, the main thread busy
++ ****************************************************************************/
++
++void HazardArming_Test::readByDevice(const QString &control, uchar value)
++{
++    const quint32 line = quint32(m_pmj->line()), channel = m_pmj->channelOf(control);
++    IOPluginStub *stub = m_stub;
++    // As MidiPlugin: at once, then slotValueChanged() queued to its thread.
++    emit stub->inputReadAtOnce(line, channel, value);
++    QMetaObject::invokeMethod(stub, [stub, line, channel, value]() {
++        stub->emitValueChanged(UINT_MAX, line, channel, value);
++    }, Qt::QueuedConnection);
++}
++
++qint64 HazardArming_Test::darkDuringStall(const char *fixture, int at, int stall,
++                                          const std::function<void()> &onDevice)
++{
++    const Fixture *f = named(fixture);
++    Universe *uni = m_doc->inputOutputMap()->universesSnapshot().at(int(f->universe()));
++    const int address = int(f->address());
++    std::atomic<bool> done { false };
++    std::atomic<qint64> pressed { -1 }, dark { -1 };
++    QElapsedTimer clock;
++    clock.start();
++    // The output's own thread: a frame each 5 ms.
++    std::thread output([&]() {
++        while (!done)
++        {
++            uni->processFaders();
++            if (pressed >= 0 && dark < 0 && uchar(uni->postGMValues()->at(address)) == 0)
++                dark = clock.elapsed();
++            QThread::msleep(5);
++        }
++    });
++    std::thread device([&]() {
++        QThread::msleep(ulong(at));
++        pressed = clock.elapsed();
++        onDevice();
++    });
++    QThread::msleep(ulong(stall));          // the main thread: no event is handled
++    done = true;
++    device.join();
++    output.join();
++    return dark < 0 ? -1 : dark - pressed;
++}
++
++void HazardArming_Test::aKillNeverWaitsForABusyMainThread()
++{
++    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
++    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
++    K *k = m_doc->outputRuleKeeper();
++    m_doc->setMode(Doc::Operate);
++    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
++    go();
++    waitForCheck();
++    go();
++    waitForCheck();
++    QCOMPARE(at("Hazer"), 255);
++    const int logged = int(k->hazardLog().size());
++
++    const qint64 ms = darkDuringStall("Hazer", 100, 2000, [this]() {
++        readByDevice(QStringLiteral("3-Down"), 127);
++        readByDevice(QStringLiteral("3-Down"), 0);
++    });
++    qInfo("Kill to 0 at the output, main thread stalled 2 s: %lld ms", ms);
++    QVERIFY2(ms >= 0 && ms < 300, qPrintable(QStringLiteral("%1 ms").arg(ms)));
++
++    // The stall over: the Kill finished, once, and nothing undone.
++    waitForCheck();
++    QVERIFY(!k->hazardsArmed());
++    QVERIFY(!k->killPending());
++    QCOMPARE(at("Hazer"), 0);
++    QCOMPARE(int(k->hazardLog().mid(logged).filter(QStringLiteral("Kill")).size()), 1);
++    QVERIFY(k->hazardLog().mid(logged).filter(QStringLiteral("nothing was armed")).isEmpty());
++    // Armed again on purpose: the Kill's copy does not take it away.
++    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
++    waitForCheck();
++    QVERIFY(k->hazardsArmed());
++    m_doc->setMode(Doc::Design);
++}
++
++void HazardArming_Test::aLetGoNeverWaitsForABusyMainThread()
++{
++    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
++    K *k = m_doc->outputRuleKeeper();
++    m_doc->setMode(Doc::Operate);
++    go();
++    waitForCheck();
++    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
++    waitForCheck();
++    QVERIFY(k->hazardHeld());
++    go();
++    waitForCheck();
++    QCOMPARE(at("CO2 jet"), 255);
++
++    const qint64 ms = darkDuringStall("CO2 jet", 100, 1500, [this]() {
++        readByDevice(QStringLiteral("1-Down"), 0);
++        // Pressed and let go again, all of it while nobody listened.
++        readByDevice(QStringLiteral("1-Down"), 127);
++        readByDevice(QStringLiteral("1-Down"), 0);
++    });
++    qInfo("Hold let go to 0 at the output, main thread stalled 1.5 s: %lld ms", ms);
++    QVERIFY2(ms >= 0 && ms < 300, qPrintable(QStringLiteral("%1 ms").arg(ms)));
++    // The stale press never holds, not even until its let-go is heard.
++    bool heldBetween = false;
++    const QMetaObject::Connection watch = connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
++                                                  [&]() { heldBetween = heldBetween || k->hazardHeld(); });
++    waitForCheck();
++    disconnect(watch);
++    QVERIFY(!heldBetween);
++    QVERIFY(!k->hazardHeld());
++    QCOMPARE(at("CO2 jet"), 0);
++    // A press that stands does hold.
++    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
++    waitForCheck();
++    QVERIFY(k->hazardHeld());
++    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 0); }).join();
++    waitForCheck();
++    QVERIFY(!k->hazardHeld());
++    // As does one from a source with no thread of its own, after that.
++    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
++    QVERIFY(k->hazardHeld());
++    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
++    m_doc->setMode(Doc::Design);
++}
++
++void HazardArming_Test::atOnceOnlyEverMakesSafe()
++{
++    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
++    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
++    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
++    K *k = m_doc->outputRuleKeeper();
++    m_doc->setMode(Doc::Operate);
++    const quint32 line = quint32(m_pmj->line());
++    auto atOnce = [this](quint32 onLine, const char *control, uchar value) {
++        const quint32 ch = m_pmj->channelOf(QLatin1String(control));
++        std::thread([this, onLine, ch, value]() { emit m_stub->inputReadAtOnce(onLine, ch, value); }).join();
++    };
++    atOnce(line, "1-Down", 127);
++    atOnce(line, "2-Down", 127);
++    QVERIFY(!k->hazardHeld());
++    QVERIFY(!k->hazardsArmed());
++    // Armed the ordinary way; another line's Kill, and another control, are not ours.
++    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
++    QVERIFY(k->hazardsArmed());
++    atOnce(line + 1, "3-Down", 127);
++    atOnce(line, "4-Down", 127);
++    atOnce(line, "3-Down", 0);              // the Kill let go: nothing
++    QVERIFY(k->hazardsArmed());
++    QVERIFY(!k->killPending());
++    atOnce(line, "3-Down", 127);
++    QVERIFY(!k->hazardsArmed());
++    QTRY_VERIFY(!k->killPending());         // finished with no copy ever heard
++    m_doc->setMode(Doc::Design);
++}
++
++void HazardArming_Test::aReplugKeepsTheKillAtOnce()
++{
++    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
++    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
++    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
++    K *k = m_doc->outputRuleKeeper();
++    m_doc->setMode(Doc::Operate);
++    go();
++    waitForCheck();
++    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
++    waitForCheck();
++    go();
++    waitForCheck();
++    QCOMPARE(at("CO2 jet"), 255);
++    QVERIFY(m_pmj->unplug());
++    waitForCheck();
++    QCOMPARE(at("CO2 jet"), 0);
++    QVERIFY(!k->hazardHeld());
++    QVERIFY(m_pmj->plug());
++    waitForCheck();
++    QVERIFY(m_doc->deskRecord()->isLive(D::HazardKill));
++    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
++    QVERIFY(k->hazardsArmed());
++    std::thread([this]() { readByDevice(QStringLiteral("3-Down"), 127); }).join();
++    QVERIFY(!k->hazardsArmed());            // no event handled since
++    waitForCheck();
++    m_doc->setMode(Doc::Design);
++}
++
++void HazardArming_Test::aPatchGoesWhileItsDeviceSends()
++{
++    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
++    const quint32 line = quint32(m_pmj->line()), ch = m_pmj->channelOf(QStringLiteral("3-Down"));
++    std::atomic<bool> done { false };
++    std::thread device([&]() {
++        while (!done)
++        {
++            emit m_stub->inputReadAtOnce(line, ch, 127);
++            emit m_stub->inputReadAtOnce(line, ch, 0);
++        }
++    });
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    for (int i = 0; i < 200; ++i)
++    {
++        iom->setInputPatch(kBoardUniverse, QString(), QString(), QLCIOPlugin::invalidLine());
++        iom->setInputPatch(kBoardUniverse, m_stub->name(), QString(), line);
++    }
++    done = true;
++    device.join();
++    QCoreApplication::processEvents();
++    QVERIFY(iom->inputPatch(kBoardUniverse) != nullptr);
++    // One ear on the plugin, however often it was patched.
++    int taps = 0;
++    for (const QObject *o : m_stub->children())
++        taps += o->inherits("HazardInputTap") ? 1 : 0;
++    QCOMPARE(taps, 1);
++}
++
+ QTEST_GUILESS_MAIN(HazardArming_Test)
+diff --git a/engine/test/hazardarming/hazardarming_test.h b/engine/test/hazardarming/hazardarming_test.h
+index 59beffcc..78468807 100644
+--- a/engine/test/hazardarming/hazardarming_test.h
++++ b/engine/test/hazardarming/hazardarming_test.h
+@@ -21,6 +21,7 @@
+ #define HAZARDARMING_TEST_H
+ 
+ #include <QObject>
++#include <functional>
+ #include <QTemporaryDir>
+ 
+ class Doc;
+@@ -506,7 +507,33 @@ private slots:
+      *  it unstamped: nothing fires. */
+     void aStartDuringFadeAndStopNeverFires();
+ 
++    /* A board or a game controller read on a thread of its own, the main
++       thread busy: QLCIOPlugin::inputReadAtOnce(). */
++    /** Kill pressed 100 ms into a 2 s stall: off at the output within
++     *  300 ms, not when the stall ends; its copy, heard after, is no
++     *  second Kill, and a fresh Arm then counts. */
++    void aKillNeverWaitsForABusyMainThread();
++    /** The Hold let go mid-stall: the same; the press it was read with, heard
++     *  after the stall, holds nothing; a fresh press does. */
++    void aLetGoNeverWaitsForABusyMainThread();
++    /** At once only ever makes safe: a press of Hold or Arm holds and arms
++     *  nothing, another line's or control's Kill is not ours. */
++    void atOnceOnlyEverMakesSafe();
++    /** The board unplugged with the Hold down, back on another line: off,
++     *  its old line heard no more, its Kill at once again. */
++    void aReplugKeepsTheKillAtOnce();
++    /** Patches unpatched and patched again while a device thread sends
++     *  values without a pause: none lands on a patch that has gone. */
++    void aPatchGoesWhileItsDeviceSends();
++
+ private:
++    /** @p control read by its device's thread at @p value (0..127), as the
++     *  MIDI plugin says it: at once, then its copy queued to the main thread. */
++    void readByDevice(const QString &control, uchar value);
++    /** Runs @p onDevice on a device's thread @p at ms into a main thread
++     *  stalled for @p stall ms, the output running on its own thread; how
++     *  long until @p fixture was at 0 on it (-1: not while stalled). */
++    qint64 darkDuringStall(const char *fixture, int at, int stall, const std::function<void()> &onDevice);
+     static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
+     void setHold(quint32 cue, uint ms);
+     quint32 jetSubCues();
+diff --git a/plugins/hid/hiddevice.h b/plugins/hid/hiddevice.h
+index 5aa74c7d..b0e52fc6 100644
+--- a/plugins/hid/hiddevice.h
++++ b/plugins/hid/hiddevice.h
+@@ -116,12 +116,12 @@ protected:
+      *************************************************************************/
+ public:
+     quint32 line() const {
+-        return m_line;
++        return m_line.load();
+     }
+     /** HIDPlugin keeps a device's line equal to its place in the plugin's
+      *  list -- the input number a patch opens it by, and which InputPatch
+      *  takes its values for. */
+-    void setLine(quint32 line) { m_line = line; }
++    void setLine(quint32 line) { m_line.store(line); }
+     /** The plugin's id for this device (QLCIOPlugin::inputDeviceId()),
+      *  carried with each value it reads: a value queued before the device
+      *  moved to another line is delivered on the line it is on then
+@@ -204,7 +204,8 @@ public:
+     virtual QString location() const;
+ 
+ protected:
+-    quint32 m_line;
++    /** Set on the main thread, read on the device's own */
++    std::atomic<quint32> m_line;
+     int m_capabilities;
+     quint64 m_instance = 0;
+ 
+diff --git a/plugins/hid/hidplugin.cpp b/plugins/hid/hidplugin.cpp
+index 2ec95711..951deb64 100644
+--- a/plugins/hid/hidplugin.cpp
++++ b/plugins/hid/hidplugin.cpp
+@@ -582,8 +582,7 @@ void HIDPlugin::setupDiagnostics(HIDDevice *dev)
+     {
+         /* Not patched: run it for the test window alone. Its values go no
+            further than its sticks' readout (slotDeviceValue()). */
+-        connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue,
+-                Qt::UniqueConnection);
++        connectValues(dev);
+         // Patched and in use, it learnt its rest when it was opened.
+         StickFilter *f = isPatchedInput(dev->line()) ? nullptr : stickFilter(dev);
+         if (f != nullptr)
+@@ -704,13 +703,40 @@ int HIDPlugin::capabilities() const
+  * Inputs
+  *****************************************************************************/
+ 
++void HIDPlugin::connectValues(HIDDevice *dev)
++{
++    /* The device reads on a thread of its own, so slotDeviceValue() is
++       queued and waits while the main thread is busy. Said at once too, and
++       connected first so that it is ahead of the queued copy: the spotter's
++       Kill and Hold let go never wait. Not the sticks: what they read is
++       still to be corrected for their rest (StickFilter), on the main
++       thread. */
++    // Not "contains": a device gone may have been where this one is now.
++    if (!m_atOnce.value(dev))
++    {
++        // Queued from before, after a bounded close: behind the new one.
++        disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
++        m_atOnce.insert(dev, connect(dev, &HIDDevice::valueChanged, this,
++                                     [this, dev](quint64, quint32 line, quint32 channel, uchar value) {
++                                         if (int(channel) >= dev->axisCount())
++                                             emit inputReadAtOnce(line, channel, value);
++                                     }, Qt::DirectConnection));
++    }
++    connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue, Qt::UniqueConnection);
++}
++
++void HIDPlugin::disconnectValues(HIDDevice *dev)
++{
++    disconnect(m_atOnce.take(dev));
++    disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
++}
++
+ bool HIDPlugin::openInput(quint32 input, quint32 universe)
+ {
+     HIDDevice* dev = device(input);
+     if (dev != NULL)
+     {
+-        connect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue,
+-                Qt::UniqueConnection);
++        connectValues(dev);
+         addToMap(universe, input, Input);
+         // Its sticks' rest is learnt from what it reads as it starts.
+         if (StickFilter *f = stickFilter(dev))
+@@ -738,7 +764,7 @@ void HIDPlugin::closeInput(quint32 input, quint32 universe)
+     if (dev != NULL)
+     {
+         dev->closeInput();
+-        disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
++        disconnectValues(dev);
+     }
+     else
+         qDebug() << name() << "has no input number:" << input;
+diff --git a/plugins/hid/hidplugin.h b/plugins/hid/hidplugin.h
+index ac481236..1c22acd3 100644
+--- a/plugins/hid/hidplugin.h
++++ b/plugins/hid/hidplugin.h
+@@ -336,6 +336,11 @@ private:
+     void scheduleRescan(int ms = 400);
+     /** Wire @p dev up for diagnostics, starting it if they are on. */
+     void setupDiagnostics(HIDDevice *dev);
++    /** @p dev's values to slotDeviceValue(), and inputReadAtOnce() ahead of
++     *  each on the device's own thread. */
++    void connectValues(HIDDevice *dev);
++    void disconnectValues(HIDDevice *dev);
++    QHash<const HIDDevice *, QMetaObject::Connection> m_atOnce;
+     /** True if @p line is patched as an input. */
+     bool isPatchedInput(quint32 line) const;
+ 
+diff --git a/plugins/hid/linux/hidlinuxjoystick.cpp b/plugins/hid/linux/hidlinuxjoystick.cpp
+index e963c16c..3816482d 100644
+--- a/plugins/hid/linux/hidlinuxjoystick.cpp
++++ b/plugins/hid/linux/hidlinuxjoystick.cpp
+@@ -246,7 +246,7 @@ bool HIDLinuxJoystick::readEvent()
+                         double(0), double(UCHAR_MAX));
+             ch = quint32(ev.number);
+ 
+-            qDebug() << "HID JS" << m_line << ch << val;
++            qDebug() << "HID JS" << line() << ch << val;
+             emit valueChanged(deviceId(), m_line, ch, val);
+         }
+         else
+diff --git a/plugins/hid/test/hidrescan_test.cpp b/plugins/hid/test/hidrescan_test.cpp
+index 72026b57..f8b41993 100644
+--- a/plugins/hid/test/hidrescan_test.cpp
++++ b/plugins/hid/test/hidrescan_test.cpp
+@@ -17,6 +17,8 @@
+ 
+ #include <QtTest>
+ #include <algorithm>
++#include <atomic>
++#include <thread>
+ #include <QElapsedTimer>
+ #include <QSignalSpy>
+ #include <QTimer>
+@@ -505,4 +507,50 @@ void HIDRescan_Test::thePluginGoesWithAnOpenStuck()
+     QTRY_COMPARE_WITH_TIMEOUT(HIDPlugin::workerThreads(), 0, 5000);
+ }
+ 
++void HIDRescan_Test::slotReadAtOnce(quint32 line, quint32 channel, uchar value)
++{
++    Q_UNUSED(value)
++    if (line != 0)
++        return;
++    m_atOnceChannel = channel;
++    m_atOnce++;
++}
++
++void HIDRescan_Test::aButtonIsSaidAtOnce()
++{
++    m_fake->list(kOtherPath, 0x054c, 0x0ce6, kOtherName);
++    m_plugin->setTestBackend(quintptr(m_fake));
++    m_plugin->rescanDevices();
++    QTRY_COMPARE_WITH_TIMEOUT(int(m_plugin->inputs().size()), 1, 3000);
++    QTRY_VERIFY(!m_plugin->isScanning() && m_plugin->openingCount() == 0);
++    // The sticks' readout first, then the patch: still ahead of the queued one.
++    m_plugin->setInputDiagnostics(true);
++    QVERIFY(m_plugin->openInput(0, 0));
++    QTest::qWait(50);
++    const quint32 axes = quint32(m_plugin->inputStickAxes(0).size());
++    QVERIFY(axes > 0);
++
++    m_atOnce = 0;
++    // By name: the plugin's DLL has its own QLCIOPlugin (dllsignals_test).
++    QVERIFY(connect(m_plugin, SIGNAL(inputReadAtOnce(quint32,quint32,uchar)),
++                    this, SLOT(slotReadAtOnce(quint32,quint32,uchar)), Qt::DirectConnection));
++    QSignalSpy heard(m_plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
++    auto send = [this](quint32 ch, uint value) {
++        std::thread([=]() { m_plugin->injectVirtualInput(0, ch, value); }).join();
++    };
++    const quint32 button = 8;           // past every stick and trigger axis
++    send(button, 255);
++    QCOMPARE(m_atOnce.load(), 1);         // no event handled since
++    QCOMPARE(m_atOnceChannel.load(), button);
++    QCOMPARE(heard.count(), 0);
++    QCoreApplication::processEvents();
++    QCOMPARE(heard.count(), 1);
++    send(0, 200);                       // a stick: the slow way alone
++    QCOMPARE(m_atOnce.load(), 1);
++    m_plugin->setInputDiagnostics(false);
++    m_plugin->closeInput(0, 0);
++    send(button, 0);
++    QCOMPARE(m_atOnce.load(), 1);
++}
++
+ QTEST_MAIN(HIDRescan_Test)
+diff --git a/plugins/hid/test/hidrescan_test.h b/plugins/hid/test/hidrescan_test.h
+index dd6094ea..cd424e8a 100644
+--- a/plugins/hid/test/hidrescan_test.h
++++ b/plugins/hid/test/hidrescan_test.h
+@@ -19,6 +19,7 @@
+ #define HIDRESCAN_TEST_H
+ 
+ #include <QObject>
++#include <atomic>
+ 
+ class HIDPlugin;
+ class FakeHIDBackend;
+@@ -56,16 +57,26 @@ private slots:
+      *  devices (sensors on vendor pages with a joystick's usage number,
+      *  the keyboard, the trackpad, the headset buttons) never are. */
+     void aMacsOwnDevicesAreNotControllers();
++    /** A button read on the pad's own thread is said at once, before the
++     *  main thread hears of it; a stick is not (its rest is still to be
++     *  corrected); nothing once the input is closed. */
++    void aButtonIsSaidAtOnce();
+     void oneOpenPerPathHoweverOftenItRescans();
+     void oneScanAtATime();
+     void thePluginGoesWithAnOpenStuck();
+ 
++public slots:
++    /** inputReadAtOnce(), on the pad's own thread */
++    void slotReadAtOnce(quint32 line, quint32 channel, uchar value);
++
+ private:
+     /** Release the fake and wait for every call into it to return. */
+     void releaseFake();
+ 
+     HIDPlugin *m_plugin = nullptr;
+     FakeHIDBackend *m_fake = nullptr;
++    std::atomic<int> m_atOnce { 0 };
++    std::atomic<quint32> m_atOnceChannel { 0 };
+ };
+ 
+ #endif
+diff --git a/plugins/interfaces/qlcioplugin.h b/plugins/interfaces/qlcioplugin.h
+index 272d6bd5..c9236a9d 100644
+--- a/plugins/interfaces/qlcioplugin.h
++++ b/plugins/interfaces/qlcioplugin.h
+@@ -387,6 +387,19 @@ signals:
+      */
+     void valueChanged(quint32 universe, quint32 input, quint32 channel, uchar value, const QString& key = 0);
+ 
++    /**
++     * The same value, said on the device's own thread as it is read, before
++     * valueChanged() for it is queued to the plugin's (main) thread. Only for
++     * what must never wait for a busy main thread: the spotter's Hold let go
++     * and their Kill (InputPatch, HazardFastPath). A plugin whose devices are
++     * read on their own thread emits it, ahead of each value it will also
++     * send as valueChanged(); connect to it directly, and do next to nothing.
++     *
++     * Never for a value the plugin may still change or hold back (a stick's
++     * rest and dead zone): that one goes out as valueChanged() alone.
++     */
++    void inputReadAtOnce(quint32 input, quint32 channel, uchar value);
++
+     /**
+      * Tells that an absolute timeline position has been received on an input
+      * line (e.g. MIDI Time Code). Unlike valueChanged() this carries a full
+diff --git a/plugins/midi/src/common/midiinputdevice.h b/plugins/midi/src/common/midiinputdevice.h
+index f17c3f26..7c309cb0 100644
+--- a/plugins/midi/src/common/midiinputdevice.h
++++ b/plugins/midi/src/common/midiinputdevice.h
+@@ -20,6 +20,9 @@
+ #ifndef MIDIINPUTDEVICE_H
+ #define MIDIINPUTDEVICE_H
+ 
++#include <atomic>
++#include <climits>
++
+ #include "mididevice.h"
+ #include "midimtcdecoder.h"
+ #include "midisysexassembler.h"
+@@ -34,6 +37,11 @@ public:
+ 
+     void emitValueChanged(uint channel, uchar value);
+ 
++    /** Its place in the plugin's list, the input line a patch opens it by:
++     *  set on the main thread, read on the device's own. */
++    void setLine(quint32 line) { m_line.store(line); }
++    quint32 line() const { return m_line.load(); }
++
+     /** Feed a MIDI Time Code quarter-frame data byte (the byte after 0xF1).
+      *  When a full SMPTE time is assembled, emits mtcTimeChanged(). */
+     void feedMTCQuarterFrame(uchar data);
+@@ -62,6 +70,7 @@ signals:
+     void sysExReceived(const QVariant& uid, const QByteArray &sysEx);
+ 
+ private:
++    std::atomic<quint32> m_line { UINT_MAX };
+     MidiMtcDecoder m_mtcDecoder;
+     MidiSysExAssembler m_sysEx;
+ };
+diff --git a/plugins/midi/src/common/midiplugin.cpp b/plugins/midi/src/common/midiplugin.cpp
+index ddd02afe..2c92aee7 100644
+--- a/plugins/midi/src/common/midiplugin.cpp
++++ b/plugins/midi/src/common/midiplugin.cpp
+@@ -43,6 +43,8 @@ void MidiPlugin::init()
+     qDebug() << Q_FUNC_INFO;
+ 
+     m_enumerator = new MidiEnumerator(this);
++    // The lines first: whoever hears configurationChanged() reads them.
++    connect(m_enumerator, &MidiEnumerator::configurationChanged, this, &MidiPlugin::numberInputs);
+     connect(m_enumerator, SIGNAL(configurationChanged()),
+             this, SIGNAL(configurationChanged()));
+     m_enumerator->rescan();
+@@ -208,6 +210,13 @@ MidiOutputDevice* MidiPlugin::outputDevice(quint32 output) const
+  * Inputs
+  *****************************************************************************/
+ 
++void MidiPlugin::numberInputs()
++{
++    const QList<MidiInputDevice *> devices = m_enumerator->inputDevices();
++    for (int i = 0; i < devices.size(); ++i)
++        devices.at(i)->setLine(quint32(i));
++}
++
+ bool MidiPlugin::openInput(quint32 input, quint32 universe)
+ {
+     qDebug() << "[MIDI] Open Input: " << input;
+@@ -221,6 +230,7 @@ bool MidiPlugin::openInput(quint32 input, quint32 universe)
+     if (dev->isOpen() == true)
+         return true;
+ 
++    dev->setLine(input);
+     connectInput(dev, true);
+     if (dev->open() == false)
+     {
+@@ -256,6 +266,14 @@ void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
+ {
+     if (on)
+     {
++        /* The driver calls on a thread of its own, so slotValueChanged() is
++           queued and waits while the main thread is busy. Said at once too,
++           ahead of it: the spotter's Kill and Hold let go never wait. */
++        disconnect(m_atOnce.take(dev));
++        m_atOnce.insert(dev, connect(dev, &MidiInputDevice::valueChanged, this,
++                                     [this, dev](const QVariant &, ushort channel, uchar value) {
++                                         emit inputReadAtOnce(dev->line(), channel, value);
++                                     }, Qt::DirectConnection));
+         connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
+                 this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
+         connect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
+@@ -265,6 +283,7 @@ void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
+     }
+     else
+     {
++        disconnect(m_atOnce.take(dev));
+         disconnect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
+                    this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
+         disconnect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
+diff --git a/plugins/midi/src/common/midiplugin.h b/plugins/midi/src/common/midiplugin.h
+index 92d41ea8..719f4859 100644
+--- a/plugins/midi/src/common/midiplugin.h
++++ b/plugins/midi/src/common/midiplugin.h
+@@ -22,6 +22,7 @@
+ 
+ #define KExtMidiTemplate ".qxm" // 'Q'LC+ 'X'ml 'M'idi template
+ 
++#include <QHash>
+ #include <QStringList>
+ #include <QList>
+ #include <QDir>
+@@ -144,6 +145,12 @@ private:
+     /** Get an output device by its output index */
+     MidiInputDevice* inputDevice(quint32 input) const;
+ 
++    /** Each input device told its line, its place in the list */
++    void numberInputs();
++
++    /** inputReadAtOnce() from each open input, on its own thread */
++    QHash<MidiInputDevice *, QMetaObject::Connection> m_atOnce;
++
+ private slots:
+     /** Catch MIDI input device valueChanged signals */
+     void slotValueChanged(const QVariant& uid, ushort channel, uchar value);
+diff --git a/plugins/midi/test/CMakeLists.txt b/plugins/midi/test/CMakeLists.txt
+index 322febc6..38f27bc8 100644
+--- a/plugins/midi/test/CMakeLists.txt
++++ b/plugins/midi/test/CMakeLists.txt
+@@ -3,16 +3,29 @@ add_executable(midi_test WIN32 MACOSX_BUNDLE
+     ../src/common/midiprotocol.cpp ../src/common/midiprotocol.h
+     ../src/common/midimtcdecoder.cpp ../src/common/midimtcdecoder.h
+     ../src/common/midisysexassembler.cpp ../src/common/midisysexassembler.h
++    # The plugin itself, over boards that are not there.
++    ../../../engine/src/qlcfile.cpp ../../../engine/src/qlcfile.h
++    ../src/common/midiplugin.cpp ../src/common/midiplugin.h
++    ../src/common/configuremidiplugin.cpp ../src/common/configuremidiplugin.h ../src/common/configuremidiplugin.ui
++    ../src/common/mididevice.cpp ../src/common/mididevice.h
++    ../src/common/midienumerator.h
++    ../src/common/midiinputdevice.cpp ../src/common/midiinputdevice.h
++    ../src/common/midioutputdevice.cpp ../src/common/midioutputdevice.h
++    ../src/common/miditemplate.cpp ../src/common/miditemplate.h
++    fakemidienumerator.cpp fakemidienumerator.h
+     midi_test.cpp midi_test.h
+ )
+ target_include_directories(midi_test PRIVATE
+     ../../interfaces
+     ../src/common
++    ../../../engine/src
+ )
+ 
+ target_link_libraries(midi_test PRIVATE
+     # Remove: L../src
+     Qt6::Core
++    Qt6::Gui
++    Qt6::Widgets
+     Qt6::Test
+ )
+ 
+diff --git a/plugins/midi/test/fakemidienumerator.cpp b/plugins/midi/test/fakemidienumerator.cpp
+new file mode 100644
+index 00000000..fcef6fa9
+--- /dev/null
++++ b/plugins/midi/test/fakemidienumerator.cpp
+@@ -0,0 +1,90 @@
++/*
++  Q Light Controller Plus
++  fakemidienumerator.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include "fakemidienumerator.h"
++#include "midienumerator.h"
++#include "midiinputdevice.h"
++
++namespace
++{
++class FakeInput final : public MidiInputDevice
++{
++public:
++    explicit FakeInput(const QString &name) : MidiInputDevice(name, name) {}
++    bool open() override { m_open = true; return true; }
++    void close() override { m_open = false; }
++    bool isOpen() const override { return m_open; }
++
++private:
++    bool m_open = false;
++};
++
++QStringList s_boards;
++QList<MidiInputDevice *> s_inputs;
++}
++
++void FakeMidi::list(const QStringList &boards)
++{
++    s_boards = boards;
++}
++
++MidiInputDevice *FakeMidi::input(const QString &board)
++{
++    for (MidiInputDevice *dev : std::as_const(s_inputs))
++        if (dev->name() == board)
++            return dev;
++    return nullptr;
++}
++
++MidiEnumerator::MidiEnumerator(QObject *parent)
++    : QObject(parent)
++    , d_ptr(nullptr)
++{
++}
++
++MidiEnumerator::~MidiEnumerator()
++{
++    qDeleteAll(s_inputs);
++    s_inputs.clear();
++}
++
++void MidiEnumerator::rescan()
++{
++    // As the system's: a board that stays keeps its device.
++    const QList<MidiInputDevice *> was = s_inputs;
++    s_inputs.clear();
++    for (const QString &board : std::as_const(s_boards))
++    {
++        MidiInputDevice *dev = nullptr;
++        for (MidiInputDevice *old : was)
++            if (old->name() == board)
++                dev = old;
++        s_inputs << (dev != nullptr ? dev : new FakeInput(board));
++    }
++    for (MidiInputDevice *old : was)
++        if (!s_inputs.contains(old))
++            delete old;
++    if (was != s_inputs)
++        emit configurationChanged();
++}
++
++QList<MidiOutputDevice *> MidiEnumerator::outputDevices() const { return {}; }
++QList<MidiInputDevice *> MidiEnumerator::inputDevices() const { return s_inputs; }
++MidiOutputDevice *MidiEnumerator::outputDevice(const QVariant &) const { return nullptr; }
++MidiInputDevice *MidiEnumerator::inputDevice(const QVariant &uid) const { return FakeMidi::input(uid.toString()); }
+diff --git a/plugins/midi/test/fakemidienumerator.h b/plugins/midi/test/fakemidienumerator.h
+new file mode 100644
+index 00000000..3f35faaa
+--- /dev/null
++++ b/plugins/midi/test/fakemidienumerator.h
+@@ -0,0 +1,40 @@
++/*
++  Q Light Controller Plus
++  fakemidienumerator.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef FAKEMIDIENUMERATOR_H
++#define FAKEMIDIENUMERATOR_H
++
++#include <QStringList>
++
++class MidiInputDevice;
++
++/**
++ * Boards that are not there, behind the plugin's own MidiEnumerator: the
++ * test's build has fakemidienumerator.cpp in place of the system's
++ * (CoreMIDI, ALSA, Windows), so the real MidiPlugin runs with no driver.
++ */
++namespace FakeMidi
++{
++/** The boards the next rescan finds, in this order. */
++void list(const QStringList &boards);
++/** The input of @p board as last listed; null: not there. */
++MidiInputDevice *input(const QString &board);
++}
++
++#endif
+diff --git a/plugins/midi/test/midi_test.cpp b/plugins/midi/test/midi_test.cpp
+index 3840683e..1e61d096 100644
+--- a/plugins/midi/test/midi_test.cpp
++++ b/plugins/midi/test/midi_test.cpp
+@@ -19,8 +19,14 @@
+ 
+ #include <QTest>
+ #include <QCoreApplication>
++#include <QSignalSpy>
++#include <mutex>
++#include <thread>
+ 
+ #include "midiendpointfilter.h"
++#include "midiplugin.h"
++#include "midiinputdevice.h"
++#include "fakemidienumerator.h"
+ 
+ #define private public
+ #include "midi_test.h"
+@@ -242,4 +248,52 @@ void Midi_Test::usbIdText()
+     QCOMPARE(MidiUsbId::fromDevicePath("vid_zzzz&pid_0028"), QString());
+ }
+ 
++void Midi_Test::aValueIsSaidAtOnceOnItsLine()
++{
++    FakeMidi::list({ QStringLiteral("One"), QStringLiteral("Two") });
++    MidiPlugin plugin;
++    plugin.init();
++    QCOMPARE(plugin.inputs(), QStringList({ QStringLiteral("One"), QStringLiteral("Two") }));
++    QVERIFY(plugin.openInput(1, 0));
++
++    struct Said { quint32 line; quint32 channel; uchar value; };
++    std::mutex lock;
++    QList<Said> said;
++    connect(&plugin, &QLCIOPlugin::inputReadAtOnce, this, [&](quint32 line, quint32 channel, uchar value) {
++        std::lock_guard<std::mutex> l(lock);
++        said << Said { line, channel, value };
++    }, Qt::DirectConnection);
++    QSignalSpy heard(&plugin, SIGNAL(valueChanged(quint32,quint32,quint32,uchar,QString)));
++    auto send = [](const QString &board, uint channel, uchar value) {
++        MidiInputDevice *dev = FakeMidi::input(board);
++        std::thread([=]() { dev->emitValueChanged(channel, value); }).join();
++    };
++
++    // No event handled since: only what is said at once is out.
++    send(QStringLiteral("Two"), 130, 255);
++    QCOMPARE(said.size(), 1);
++    QCOMPARE(said.at(0).line, 1u);
++    QCOMPARE(said.at(0).channel, 130u);
++    QCOMPARE(said.at(0).value, uchar(255));
++    QCOMPARE(heard.count(), 0);
++    QCoreApplication::processEvents();
++    QCOMPARE(heard.count(), 1);
++
++    // The first board goes: the second is on its line, still open.
++    FakeMidi::list({ QStringLiteral("Two") });
++    plugin.rescan();
++    send(QStringLiteral("Two"), 130, 0);
++    QCOMPARE(said.size(), 2);
++    QCOMPARE(said.at(1).line, 0u);
++
++    // Closed and opened again: once each, not twice; closed: nothing.
++    plugin.closeInput(0, 0);
++    QVERIFY(plugin.openInput(0, 0));
++    send(QStringLiteral("Two"), 131, 255);
++    QCOMPARE(said.size(), 3);
++    plugin.closeInput(0, 0);
++    send(QStringLiteral("Two"), 131, 0);
++    QCOMPARE(said.size(), 3);
++}
++
+ QTEST_MAIN(Midi_Test)
+diff --git a/plugins/midi/test/midi_test.h b/plugins/midi/test/midi_test.h
+index 95105a1e..7d30fc4d 100644
+--- a/plugins/midi/test/midi_test.h
++++ b/plugins/midi/test/midi_test.h
+@@ -39,6 +39,10 @@ private slots:
+      *  another program's test-bench port (MidiEndpointFilter). */
+     void onlyBoardsThatAreHereAreLines();
+     void usbIdText();
++    /** The real plugin with boards that are not there: what one sends on the
++     *  driver's thread is said at once, before the main thread hears of it,
++     *  under the line the board is on now, and not after its input closed. */
++    void aValueIsSaidAtOnceOnItsLine();
+ };
+ 
+ #endif
+-- 
+2.43.0
+
