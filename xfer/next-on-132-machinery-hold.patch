@@ -1,4 +1,4 @@
-From d864471b142db5aa21dde9cc6c26120b43844165 Mon Sep 17 00:00:00 2001
+From 7547526fef218226d58273f3e8e1a42330cefe6c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 23 Dec 2026 21:30:48 +0000
 Subject: [PATCH] Curtains hold until a command moves them, and Solo leaves
@@ -26,14 +26,14 @@ Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
  engine/src/programmerflasher.cpp              |   4 +
  engine/src/showtreecontroller.cpp             |  31 +-
  engine/src/showtreecontroller.h               |  13 +-
- engine/src/stagemachines.cpp                  | 401 ++++++++++++++++++
+ engine/src/stagemachines.cpp                  | 402 ++++++++++++++++++
  engine/src/stagemachines.h                    | 100 +++++
  engine/src/universe.cpp                       |  58 ++-
  engine/src/universe.h                         |  18 +
  engine/src/whyon.cpp                          |  12 +
  engine/test/outputrules/outputrules_test.cpp  |  28 ++
  engine/test/outputrules/outputrules_test.h    |   2 +
- engine/test/trackback/trackback_test.cpp      | 348 +++++++++++++++
+ engine/test/trackback/trackback_test.cpp      | 352 +++++++++++++++
  engine/test/trackback/trackback_test.h        |  14 +
  ui/src/app.cpp                                |  29 +-
  ui/src/app.h                                  |   5 +
@@ -50,18 +50,18 @@ Claude-Session: https://claude.ai/code/session_01ANs4hwTHC8Mng8FkBsGZsg
  .../simpledeskengine_test.cpp                 |   8 +
  webaccess/src/webaccessrun.cpp                |  13 +
  webaccess/src/webaccessrunpage.cpp            |   9 +-
- 43 files changed, 1524 insertions(+), 46 deletions(-)
+ 43 files changed, 1529 insertions(+), 46 deletions(-)
  create mode 100644 engine/src/stagemachines.cpp
  create mode 100644 engine/src/stagemachines.h
 
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index d8123d915..6d3de6868 100644
+index ac956bea5..6e9f06494 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -14,6 +14,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
- 
- ### Added
- - **0.7: the Simple Desk is over everything but safety** (his ask, 2026-12-23: "Simple desk should be the highest precedence"): with a cue picked in Design, the curtain on U4:1 set to full on the Simple Desk moved neither the output nor the Rig Overview, because the pick's hold on machinery sat over it and the pictures drew the cue. A channel held there now beats cues, effects, previews, Park and the curtain hold until it is let go of, on stage and in the plot, the Rig Overview and the Lighting Studio; the Grand Master and Blackout still work on it, and STOP ALL lets go of all of it (pan and tilt too, left where they point) and stops the desk's playbacks. The footer says **Simple Desk holds N**, lists them and lets go in one click; a curtain let go of stays where it is unless a cue is running it; another show starts with nothing held. **A hazard's channels are locked there** in every mode, armed or not (grey, a padlock, the reason), no level is ever kept for one, and **Off** turns one off until a GO fires it again. Fixture Properties' **Laser class** list says that 3a and IIIa, as on older US labels, are 3R. Help: *Simple Desk wins*.
+@@ -16,6 +16,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **0.7: the Simple Desk is over everything but safety** (his ask, 2026-12-23: "Simple desk should be the highest precedence"): with a cue picked in Design, the curtain on U4:1 set to full on the Simple Desk moved neither the output nor the Rig Overview, because the pick's hold on machinery sat over it and the pictures drew the cue. A channel held there now beats cues, effects, previews, Park and the curtain hold until it is let go of, on stage and in the plot, the Rig Overview and the Lighting Studio; the Grand Master and Blackout still work on it, and STOP ALL lets go of all of it (pan and tilt too, left where they point) and stops the desk's playbacks. **In Operate it shows what goes out and takes no changes**; going into Operate lets go of all it held and says how many. The footer says **Simple Desk holds N**, lists them and lets go in one click; a curtain let go of stays where it is unless a cue is running it; another show starts with nothing held. **A hazard says where it stands** beside each fader and the fixture's name (**SAFE** in green with hashes, **ARMED** or **HOLD DOWN** in yellow, **ACTIVE** in dark red). Its faders work by hand only in Rehearsal and only while it is armed (a burst: while its Hazard hold is down), after a warning that the real unit will fire; anything that closes it takes the level away for good, and **Off** turns one off until a GO fires it again. Fixture Properties' **Laser class** list says that 3a and IIIa, as on older US labels, are 3R. The desk opens in the **fixture view** (whole fixtures side by side; the pages by address are one click away, and the choice is kept), with a scroll bar that stays on screen: macOS hid it, so nothing said there was more to the right. Help: *Simple Desk wins*.
+ - **0.7: Lock Out Hazards, a master switch at the board** (his ask, 2026-12-23): in the Run tab's Hazards box and on a key of its own (Control Surfaces ▸ Hazards, **Hazard lockout**). Every hazard goes off, and nothing arms, holds or fires one, a cue, a phone, a board or the Simple Desk, until it is unlocked here; it stays on over a restart, and unlocked everything is disarmed. Help: *Hazards and arming*.
+ - **0.7 (safety): Blind no longer keeps a hazard on.** Blind freezes the last frame on the rig, and a hazard its cue had on stayed on in it, where Hazard kill, disarming or letting go of the hold could not stop it. It now goes off as Blind begins.
 +- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
 +- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
 +  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
@@ -71,19 +71,19 @@ index d8123d915..6d3de6868 100644
  - **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
  - **0.7: cues you fire yourself show on the Timeline** (his ask 2026-12-22: "how do I denote cue'd things on timeline vs things that fire because of the timeline"): on a cue list's clip a cue with no time is a rounded **GO** pill (*GO 1.0.3 Bows*) between its neighbours in cue order, where only a count said it was there; timed cues keep their ticks. Close together they share one (*GO ×3*). The pill has no time and fires nothing. `CueListClip_Test::goCuesStandBetweenTheirNeighbours`.
 diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
-index 6c5578942..216eebbe9 100644
+index 3f38a5866..e1b31d384 100644
 --- a/docs/dev/TEST_MAP.md
 +++ b/docs/dev/TEST_MAP.md
-@@ -3235,3 +3235,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
- | Mnew | Footer: Simple Desk holds N | Shown while anything is held, lists each channel with its fixture and level, lets go of one or all; gone at 0 | **CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage** (ui/test/curtaindraw), **SimpleDeskEngine_Test::whatIsHeldIsNamedAndLetGoOf** (ui/test/simpledeskengine) | none | covered | med | |
+@@ -3240,3 +3240,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
  | Mnew | STOP ALL lets go of the Simple Desk | One press: nothing held, the footer and faders told, its playbacks stopped; a head keeps its pan and a curtain its place; a channel pushed after the stop is held | **SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk** (ui/test/simpledeskengine) | none | covered | high | |
+ | Mnew | Simple Desk opens by fixture | The fixture view is the default and the choice is kept; its scroll bar stays on screen where they don't all fit; back to pages, as many faders as the window takes; a hazard says SAFE, KEPT OFF, ARMED or HOLD DOWN beside its name and up its faders, one narrow channel too | **SimpleDeskEngine_Test::itOpensByFixtureWithAScrollBar**, **SimpleDeskEngine_Test::aHazardsChannelsAreLocked** (ui/test/simpledeskengine) | full | covered | medium | New in 0.7 |
  | Mnew | A hit picked in Design shows over its cue | The cue under it stays up with what it tracks; picking the cue again takes only the hit away; Solo shows the hit alone; an override hit replaces; a hit with no cue is over the last cue up, or what a list plays after a GO; Blind draws the same; a held curtain is drawn where the cue tracks it (hit and sub-cue) and its output never moves | **ShowTree_Test::aPickedHitShowsOverItsCue**, **TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt** | the look on the rig by eye | covered | high | Physical curtain, by reading and on a simulated rig only |
 +| Mnew | Only a command moves a curtain | An open curtain stays open, Design and Operate, under a scene's Test and preview, a chaser's Test that plays it, the scene editor's source and the programmer, the light in the same scene following; a button's chaser closes it, let go it stays, a jump opens it again | **TrackBack_Test::onlyACommandMovesACurtain** (engine/test/trackback) | none | covered | high | Fails with Universe::writeFader()'s offMachines off. Not covered: an effect drawn by a preview |
 +| Mnew | A curtain says where it is held, and what a press moves | Closed, open "set in this cue", then "held since" the cue that opened it; moved by a button: its place, no cue; list stopped: held. GO from stopped, a loaded cue, the next GO and Back each name the move before it, and nothing when it stays; a light is no machine. On the Run tab, NEXT and Back's hover, and NEXT on a small Cue Runner | **TrackBack_Test::theCurtainSaysSinceWhenItIsHeld**, **::aJumpSaysWhichCurtainItMoves** (engine/test/trackback), **CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf** (ui/test/cuerunner) | the footer's hover, Why is this on? and the phone page's look | covered | high | New |
 +| Mnew | No preview control closes the curtain | With the list having opened it, and with nothing run (the real one shut): a cue picked, its page's Solo on and off, the Workbench's Solo on and off, the next cue, nothing picked, a light's Test and its end, Solo from a dark stage: drawn open every time, the real one never moves; a curtain scene's own Test is drawn, then over; a GO draws it where it is. In the window: Solo, Solo on the curtain's own layer, Solo off, Stop | **TrackBack_Test::noPreviewControlClosesTheCurtain** (engine/test/trackback), **ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone** (ui/test/showtreeworkbench) | Blind in Operate on a later cue | covered | high | New |
 +| Mnew | Finding a light moves no machinery | Highlight, the programmer's Flash and Locate send nothing to a fixture that behaves as Machinery, One-shot or Switch, in Design and Operate; Locate says why | **OutputRules_Test::aHighlightOrAFlashMovesNoMachinery** (engine/test/outputrules), **Monitor_Test::locateNeverFiresAHazerOrALaserAndTamesAStrobe** (ui/test/monitor) | none | covered | high | |
 diff --git a/docs/features/fixture-manager.md b/docs/features/fixture-manager.md
-index 0f92d1a59..9796532e6 100644
+index e325ec768..346c00c1d 100644
 --- a/docs/features/fixture-manager.md
 +++ b/docs/features/fixture-manager.md
 @@ -1210,6 +1210,29 @@ with an amber dashed outline and a **held** badge (a curtain gets its
@@ -344,10 +344,10 @@ index 74f2c1a69..2c8d90857 100644
  
  GenericFader::~GenericFader()
 diff --git a/engine/src/genericfader.h b/engine/src/genericfader.h
-index 820de39e2..c11fb1466 100644
+index 1e1a2481b..40373df94 100644
 --- a/engine/src/genericfader.h
 +++ b/engine/src/genericfader.h
-@@ -476,6 +476,19 @@ public:
+@@ -481,6 +481,19 @@ public:
      }
      void setHoldsShowOnly(bool hold) { m_holdsShowOnly.store(hold, std::memory_order_relaxed); }
  
@@ -367,7 +367,7 @@ index 820de39e2..c11fb1466 100644
      /** Stamped by its owner now (an operator action; or, inside a
       *  StampScope, the automatic writer's own stamp) */
      void stampLiveEpoch() { setLiveEpoch(stampEpoch()); }
-@@ -538,7 +551,8 @@ public:
+@@ -543,7 +556,8 @@ public:
      {
      public:
          explicit CreationScope(const PreviewGate *gate, const StampGate *stamp = nullptr,
@@ -377,7 +377,7 @@ index 820de39e2..c11fb1466 100644
          ~CreationScope();
          CreationScope(const CreationScope &) = delete;
          CreationScope &operator=(const CreationScope &) = delete;
-@@ -546,6 +560,7 @@ public:
+@@ -551,6 +565,7 @@ public:
          const PreviewGate *m_previousGate;
          const StampGate *m_previousStamp;
          quint32 m_previousFunction;
@@ -385,7 +385,7 @@ index 820de39e2..c11fb1466 100644
      };
  
      /** The gate and stamp of function @p functionId when it is the one
-@@ -553,11 +568,14 @@ public:
+@@ -558,11 +573,14 @@ public:
       *  null: what a function it starts follows (Function::start()) */
      static PreviewGate creationGateOf(quint32 functionId);
      static StampGate creationStampOf(quint32 functionId);
@@ -400,7 +400,7 @@ index 820de39e2..c11fb1466 100644
  
  signals:
      /** Signal emitted when monitoring is enabled.
-@@ -590,6 +608,7 @@ private:
+@@ -595,6 +613,7 @@ private:
      bool m_zeroAll = false;
      const FaderGate *m_gate = nullptr;
      std::atomic<bool> m_holdsShowOnly { false };
@@ -408,7 +408,7 @@ index 820de39e2..c11fb1466 100644
      std::atomic<bool> m_liveBound { false };
      std::atomic<quint32> m_liveEpoch { 0 };
      std::atomic<bool> m_channelStamped { false };
-@@ -597,6 +616,8 @@ private:
+@@ -602,6 +621,8 @@ private:
      QHash<int, quint32> m_channelEpochs;
      /** Set once, when made (CreationScope): never changes after */
      PreviewGate m_previewGate;
@@ -464,10 +464,10 @@ index c83ab93cf..f8494b734 100644
              {
                  // Started again while running: from where start() put it.
 diff --git a/engine/src/outputrulekeeper.cpp b/engine/src/outputrulekeeper.cpp
-index c67b54723..e5f0f7b12 100644
+index a6d3d215d..bb80b836c 100644
 --- a/engine/src/outputrulekeeper.cpp
 +++ b/engine/src/outputrulekeeper.cpp
-@@ -157,6 +157,8 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
+@@ -160,6 +160,8 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
      // own first Operate.
      connect(doc, &Doc::clearing, this, [this]() {
          m_clearing = true;
@@ -476,7 +476,7 @@ index c67b54723..e5f0f7b12 100644
          QMutexLocker locker(&m_hazardMutex);
          m_runLists.clear();
      });
-@@ -1236,6 +1238,7 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
+@@ -1292,6 +1294,7 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
  {
      // An edit pick never fires a hazard, armed or not (Q352/Q353).
      revokeHazards();
@@ -484,7 +484,7 @@ index c67b54723..e5f0f7b12 100644
      bool changed = false;
      bool take = false;
      QVector<Machine> machines;
-@@ -1280,8 +1283,10 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
+@@ -1336,8 +1339,10 @@ void OutputRuleKeeper::holdMachineryForEdit(const QHash<quint32, QByteArray> &dr
          emitMachineryChanged();
  }
  
@@ -496,7 +496,7 @@ index c67b54723..e5f0f7b12 100644
      QHash<quint32, QByteArray> motors;
      bool others = false;
      {
-@@ -1301,6 +1306,10 @@ void OutputRuleKeeper::releaseMachineryForEdit(uint glideMs)
+@@ -1357,6 +1362,10 @@ void OutputRuleKeeper::releaseMachineryForEdit(uint glideMs)
              else
                  others = true;
          }
@@ -507,7 +507,7 @@ index c67b54723..e5f0f7b12 100644
          m_editHeld.clear();
          m_editDrawn.clear();
      }
-@@ -1318,21 +1327,84 @@ bool OutputRuleKeeper::machineryHeldForEdit() const
+@@ -1374,21 +1383,84 @@ bool OutputRuleKeeper::machineryHeldForEdit() const
  
  bool OutputRuleKeeper::heldForEdit(quint32 fixtureId, QByteArray *drawn) const
  {
@@ -603,7 +603,7 @@ index c67b54723..e5f0f7b12 100644
  }
  
  /****************************************************************************
-@@ -1461,6 +1533,12 @@ bool OutputRuleKeeper::deskMovesMachine(quint32 fixtureId) const
+@@ -1527,6 +1599,12 @@ bool OutputRuleKeeper::deskMovesMachine(quint32 fixtureId) const
      return m_deskMachines.contains(fixtureId);
  }
  
@@ -616,7 +616,7 @@ index c67b54723..e5f0f7b12 100644
  quint32 OutputRuleKeeper::hazardAt(quint32 abs) const
  {
      QMutexLocker locker(&m_hazardMutex);
-@@ -6050,6 +6128,32 @@ void OutputRuleKeeper::rebuild()
+@@ -6462,6 +6540,32 @@ void OutputRuleKeeper::rebuild()
      // With none, a function never walks what started it (Function).
      Function::setShowOnlyInUse(showOnly.isEmpty() == false);
  
@@ -649,7 +649,7 @@ index c67b54723..e5f0f7b12 100644
      InputOutputMap *io = m_doc->inputOutputMap();
      const int n = int(io->universesCount());
      QVector<QByteArray> bits, safe, positions;
-@@ -6076,6 +6180,7 @@ void OutputRuleKeeper::rebuild()
+@@ -6488,6 +6592,7 @@ void OutputRuleKeeper::rebuild()
          // the very next frame sends its safe value.
          u->setShowOnlySafeValues(i < safe.size() ? safe.at(i) : QByteArray());
          u->setShowOnlyPositions(i < positions.size() ? positions.at(i) : QByteArray());
@@ -658,7 +658,7 @@ index c67b54723..e5f0f7b12 100644
          u->setShowOnlyLive(m_doc->mode() == Doc::Operate);
      }
 diff --git a/engine/src/outputrulekeeper.h b/engine/src/outputrulekeeper.h
-index 294744b5d..33b83b0ed 100644
+index cd621fa7e..98019ce90 100644
 --- a/engine/src/outputrulekeeper.h
 +++ b/engine/src/outputrulekeeper.h
 @@ -327,12 +327,16 @@ public:
@@ -691,7 +691,7 @@ index 294744b5d..33b83b0ed 100644
      /** The hazard absolute address @p abs belongs to, else
       *  Fixture::invalidId(): the desk never takes it above 0, armed or
       *  not. Any thread. */
-@@ -1188,6 +1195,18 @@ private:
+@@ -1218,6 +1225,18 @@ private:
       *  the values held on the output, and where the cue in edit puts it */
      QHash<quint32, QByteArray> m_editHeld;
      QHash<quint32, QByteArray> m_editDrawn;
@@ -859,10 +859,10 @@ index 96c841233..1e6352cc4 100644
      /** Brings every picked Stage Group up to the plot; true if one differs. */
 diff --git a/engine/src/stagemachines.cpp b/engine/src/stagemachines.cpp
 new file mode 100644
-index 000000000..885ab078d
+index 000000000..2c4a9d0fa
 --- /dev/null
 +++ b/engine/src/stagemachines.cpp
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,402 @@
 +/*
 +  Q Light Controller Plus - qlcconsole
 +  stagemachines.cpp
@@ -1081,10 +1081,11 @@ index 000000000..885ab078d
 +{
 +    const QByteArray now = levelsNow(fixture);
 +    const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
-+    if (m_doc->programmer()->isFixtureParked(fixture->id()))
-+        return tr("%1, parked").arg(where);
++    // The desk is over a Park.
 +    if (m_doc->outputRuleKeeper()->deskMovesMachine(fixture->id()))
 +        return tr("%1, set on Simple Desk").arg(where);
++    if (m_doc->programmer()->isFixtureParked(fixture->id()))
++        return tr("%1, parked").arg(where);
 +    if (list == nullptr)
 +        return tr("%1, held").arg(where);
 +
@@ -1371,10 +1372,10 @@ index 000000000..75934d452
 +
 +#endif
 diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
-index 63e5083ef..b5c5f916d 100644
+index c3e0b6bcd..c6b5144fe 100644
 --- a/engine/src/universe.cpp
 +++ b/engine/src/universe.cpp
-@@ -1199,9 +1199,18 @@ bool Universe::showOnlyHeld() const
+@@ -1218,9 +1218,18 @@ bool Universe::showOnlyHeld() const
             && (showOnlyLive() == false || m_inhibitOutput.load(std::memory_order_relaxed));
  }
  
@@ -1394,7 +1395,7 @@ index 63e5083ef..b5c5f916d 100644
      {
          fader->write(this);
          return;
-@@ -1213,7 +1222,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
+@@ -1232,7 +1241,7 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
      const quint32 session = GenericFader::liveEpoch();
      const bool perChannel = fader->channelStamped() && !fader->holdsShowOnly();
      const quint32 stamp = perChannel ? 0 : fader->showStamp();
@@ -1403,7 +1404,7 @@ index 63e5083ef..b5c5f916d 100644
      {
          fader->write(this);
          return;
-@@ -1226,15 +1235,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
+@@ -1245,15 +1254,22 @@ void Universe::writeFader(GenericFader *fader, bool keepShowOnly)
      QVarLengthArray<int, 64> blocked;
      {
          QMutexLocker locker(&m_outputRulesMutex);
@@ -1432,7 +1433,7 @@ index 63e5083ef..b5c5f916d 100644
      }
      m_writeGuard = !blocked.isEmpty();
      fader->write(this);
-@@ -1429,6 +1445,26 @@ bool Universe::writeBlocked(int address) const
+@@ -1448,6 +1464,26 @@ bool Universe::writeBlocked(int address) const
      return m_writeGuard && address >= 0 && address < UNIVERSE_SIZE && m_showOnlyBlocked.at(address);
  }
  
@@ -1459,7 +1460,7 @@ index 63e5083ef..b5c5f916d 100644
  bool Universe::showOnlySentChanged(const QByteArray &frame)
  {
      QMutexLocker locker(&m_outputRulesMutex);
-@@ -2712,7 +2748,10 @@ bool Universe::write(int address, uchar value, bool forceLTP)
+@@ -2731,7 +2767,10 @@ bool Universe::write(int address, uchar value, bool forceLTP)
          return false;
      // S0: a writer that does not count here contributes nothing.
      if (Q_UNLIKELY(writeBlocked(address)))
@@ -1470,7 +1471,7 @@ index 63e5083ef..b5c5f916d 100644
  
      //qDebug() << "[Universe]" << id() << ": write channel" << address << ", value:" << value;
  
-@@ -2895,7 +2934,10 @@ bool Universe::writeBlended(int address, quint32 value, int channelCount, Univer
+@@ -2914,7 +2953,10 @@ bool Universe::writeBlended(int address, quint32 value, int channelCount, Univer
          int blocked = 0;
          for (int i = 0; i < channelCount; i++)
              if (writeBlocked(address + i))
@@ -1482,10 +1483,10 @@ index 63e5083ef..b5c5f916d 100644
              return false;
      }
 diff --git a/engine/src/universe.h b/engine/src/universe.h
-index 3726d8d0a..b3299af76 100644
+index 62f98db6c..9105f2857 100644
 --- a/engine/src/universe.h
 +++ b/engine/src/universe.h
-@@ -724,6 +724,16 @@ public:
+@@ -727,6 +727,16 @@ public:
       *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
       *  where it is -- set by OutputRuleKeeper with the safe values */
      void setShowOnlyPositions(const QByteArray &mask);
@@ -1502,7 +1503,7 @@ index 3726d8d0a..b3299af76 100644
      /** setShowOnlyPositions() for one channel (a fixture marked mid-show) */
      void setShowOnlyHoldsPosition(int channel, bool holds);
      /** Q326, the emergency stop: each Show-only pan and tilt channel rests
-@@ -1485,6 +1495,14 @@ private:
+@@ -1488,6 +1498,14 @@ private:
       *  and whether any (the universe thread, in the frame) */
      QByteArray m_showOnlyBlocked = QByteArray(UNIVERSE_SIZE, char(0));
      bool m_writeGuard = false;
@@ -1600,7 +1601,7 @@ index 70fe9adea..653c28bba 100644
      /** The ladder, two at a time on one light; let go of the top one and
       *  the next one shows: Park over Focus and Flash */
 diff --git a/engine/test/trackback/trackback_test.cpp b/engine/test/trackback/trackback_test.cpp
-index 1fec8cd83..0bd454ac1 100644
+index 1fec8cd83..bf6e09554 100644
 --- a/engine/test/trackback/trackback_test.cpp
 +++ b/engine/test/trackback/trackback_test.cpp
 @@ -40,6 +40,8 @@
@@ -1612,7 +1613,7 @@ index 1fec8cd83..0bd454ac1 100644
  #include "qlcfixturedefcache.h"
  #include "showembedding.h"
  #include "showcontrol.h"
-@@ -1477,6 +1479,352 @@ void TrackBack_Test::switchesAndDropsHoldWhileEditing()
+@@ -1477,6 +1479,356 @@ void TrackBack_Test::switchesAndDropsHoldWhileEditing()
      st->stopPreview();
  }
  
@@ -1827,6 +1828,10 @@ index 1fec8cd83..0bd454ac1 100644
 +    m_doc->programmer()->parkFixtures({ drape });
 +    QVERIFY(!machines->goMoves(c).contains("drape"));
 +    QVERIFY(machines->held(drape).endsWith("parked"));
++    // The desk is over the Park, and says so.
++    m_doc->outputRuleKeeper()->setDeskLevels({ { m_doc->fixture(drape)->universeAddress(), 255 } });
++    QVERIFY(machines->held(drape).endsWith("set on Simple Desk"));
++    m_doc->outputRuleKeeper()->setDeskLevels({});
 +    m_doc->programmer()->unparkFixtures({ drape });
 +    QVERIFY(machines->goMoves(c).contains(shuts));
 +    // The desk holds it: over the cue, so no GO moves it either.
@@ -1991,7 +1996,7 @@ index d298180b3..7ebd94891 100644
      /** cueLevels() of a few fixtures: each one's bytes as the whole
       *  cue's, worked out from only the scenes that set them. */
 diff --git a/ui/src/app.cpp b/ui/src/app.cpp
-index cf96a81cf..da6f10d49 100644
+index 3b765ca03..a8c12cb62 100644
 --- a/ui/src/app.cpp
 +++ b/ui/src/app.cpp
 @@ -205,6 +205,7 @@
@@ -2107,7 +2112,7 @@ index 5031ada79..606599179 100644
      /* Why is this on: about the light, or a group's first light. */
      quint32 whyFid = 0xFFFFFFFF;
 diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
-index 8d031b92e..55d7bdafd 100644
+index 6f69aaaa4..8c7f7b5f5 100644
 --- a/ui/src/cuerunner.cpp
 +++ b/ui/src/cuerunner.cpp
 @@ -58,6 +58,7 @@
@@ -2127,7 +2132,7 @@ index 8d031b92e..55d7bdafd 100644
      m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
      // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
      m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
-@@ -1750,6 +1751,25 @@ void CueRunner::buildFullLayout()
+@@ -1760,6 +1761,25 @@ void CueRunner::buildFullLayout()
          capRow->addWidget(m_now, 1);
          onStageLay->insertLayout(0, capRow);
      }
@@ -2153,7 +2158,7 @@ index 8d031b92e..55d7bdafd 100644
      /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
         the controller's Start; this button, or Cmd+Return, does the same. */
      {
-@@ -2502,6 +2522,8 @@ void CueRunner::setRunnerSize(Size size)
+@@ -2522,6 +2542,8 @@ void CueRunner::setRunnerSize(Size size)
      m_mode = nullptr;
      m_tree = nullptr;
      m_now = nullptr;
@@ -2162,7 +2167,7 @@ index 8d031b92e..55d7bdafd 100644
      m_next = nullptr;
      m_subNext = nullptr;
      m_tcNext = nullptr;
-@@ -3728,10 +3750,17 @@ void CueRunner::updateStates()
+@@ -3748,10 +3770,17 @@ void CueRunner::updateStates()
              toSub = 0;
          const quint32 toCue = st->cueOfStep(lid, standby, toSub);
          QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
@@ -2181,7 +2186,7 @@ index 8d031b92e..55d7bdafd 100644
          }
          m_next->setText(t);
          nextCue = toCue;
-@@ -3823,6 +3852,7 @@ void CueRunner::updateStates()
+@@ -3843,6 +3872,7 @@ void CueRunner::updateStates()
          }
      }
      m_back->setEnabled(canBack(ch));        // = running
@@ -2189,7 +2194,7 @@ index 8d031b92e..55d7bdafd 100644
      m_pause->setEnabled(running);
      m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
      m_stop->setEnabled(running);
-@@ -3853,6 +3883,49 @@ void CueRunner::updateStates()
+@@ -3873,6 +3903,49 @@ void CueRunner::updateStates()
      }
  }
  
@@ -2240,7 +2245,7 @@ index 8d031b92e..55d7bdafd 100644
  {
      if (label == nullptr)
 diff --git a/ui/src/cuerunner.h b/ui/src/cuerunner.h
-index 3fb25af7f..02bbbd97b 100644
+index bd8862e34..c8b088559 100644
 --- a/ui/src/cuerunner.h
 +++ b/ui/src/cuerunner.h
 @@ -121,6 +121,10 @@ public:
@@ -2455,10 +2460,10 @@ index 38a7c8e68..6e2a81400 100644
       *  buttons"): Play and Solo are there, enabled, and change the output
       *  on every step a user takes -- a cue, a layer, another layer,
 diff --git a/ui/test/simpledeskengine/simpledeskengine_test.cpp b/ui/test/simpledeskengine/simpledeskengine_test.cpp
-index a61a3d285..aa684a338 100644
+index 4252fe891..dfa55de97 100644
 --- a/ui/test/simpledeskengine/simpledeskengine_test.cpp
 +++ b/ui/test/simpledeskengine/simpledeskengine_test.cpp
-@@ -52,6 +52,7 @@
+@@ -61,6 +61,7 @@
  #include "mastertimer.h"
  #include "programmercontroller.h"
  #include "showcontrol.h"
@@ -2466,7 +2471,7 @@ index a61a3d285..aa684a338 100644
  #include "qlcfixturedefcache.h"
  #include "qlcfixturedef.h"
  #include "simpledeskengine_test.h"
-@@ -482,6 +483,8 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
+@@ -786,6 +787,8 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
      QCOMPARE(outAt(m_doc, 100), 90);
      QCOMPARE(outAt(m_doc, panAt), 33);
      QCOMPARE(outAt(m_doc, 20), 150);
@@ -2475,7 +2480,7 @@ index a61a3d285..aa684a338 100644
  
      held.clear();
      m_doc->showControl()->allOff(ShowControl::RouteKey);
-@@ -495,6 +498,11 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
+@@ -799,6 +802,11 @@ void SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk()
      QCOMPARE(outAt(m_doc, 20), 0);
      QCOMPARE(outAt(m_doc, 100), 90);
      QCOMPARE(outAt(m_doc, panAt), 33);
