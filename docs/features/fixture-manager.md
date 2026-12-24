@@ -43,6 +43,10 @@ Fixture…** and **New from Template…**. **File ▸ New** opens on this tab.
    shows up before anything is patched to it. Patched fixtures nest under
    whichever universe they're on.
 
+Click a column header to sort by it, and again to turn the sort over. The
+tab opens sorted that way next time, on this computer. It starts by address;
+fixture groups, which have none, are then listed by name.
+
 Two more appear at the very top **only when the show has the problem**:
 
 - **Duplicate names (N)** (amber) — one row per name that more than one
@@ -149,13 +153,18 @@ opens on a proposal, which you review and edit before anything changes:
 3. **The proposal** — one row per fixture; edit any mode, universe or
    address.
 4. **What Apply will do**, and any conflicts.
-5. **Apply** — off while there are conflicts.
+5. **Apply** — off while there are conflicts; the line beside it says why.
 
 - One row per fixture: model, **Mode** (the mode decides the DMX
   footprint, so it's chosen here — a generic dimmer gets a channel count),
   channels, **Connection**, **Universe**, **Address**, **Via** (the node port
   that will feed it) and **Status** (ok / new universe / moves from U.A /
   CONFLICT). Conflicts are flagged live and Apply stays off while any remain.
+- **A conflict names what is in the way**: "28 is used by Fountain 24 relay",
+  a channel the venue reserves, or an address that runs past 512. **Use Next
+  Free** beside Apply moves what is in conflict to the next address with room
+  for it in the same universe; nothing is patched until Apply. To take the
+  address itself, move or remove the fixture that has it first.
 - A fixture that a scene sets channel-by-channel keeps its mode: the scene
   stores channel numbers, so another mode would put its values on the wrong
   channels.
@@ -1011,9 +1020,9 @@ opened — over the web while in Operate too). So:
 - **What counts as the show** in Operate: a GO from anywhere (the Run tab,
   the pad, the phone, QLab, a Stream Deck, the Show Tree, a VC cue list or
   a VC step button, the Show tab's Play), the cue's hits and effects; and,
-  set or moved in Operate, a **Simple Desk** channel (your own hand on it,
-  which is how you test a fogger before doors), a **Park**, a **Mark** or
-  a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
+  set or moved in Operate, a **Park** or a **Mark**; in Rehearsal, a
+  **Simple Desk** channel too (your own hand on it, which is how you test a
+  fogger before doors) or a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
   sliders, the XY pad, a VC button's flash, a Control Map MIDI or OSC
   binding and the web page's function command — moved or pressed by you:
   a position or level the console sets itself (loading the show, a page
@@ -1215,6 +1224,29 @@ with an amber dashed outline and a **held** badge (a curtain gets its
 **held while editing** mark). A GO from the Run moves them for real,
 over the cue's fade. **Blind** changes only what is drawn.
 
+**Only a deliberate command moves them.** A GO, a Virtual Console button or
+fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
+editor's sliders, the programmer, **Highlight**, **Flash** and **Locate**
+don't: the lights in the same scene follow, the curtain stays where it is. You set this once, on the fixture;
+the scene only says where the curtain goes. Changing the curtain's own value
+in a look the show is playing right now does move it, as **Edit Live** does.
+
+**Solo isolates lights.** Neither **Solo** nor **Stop** takes the curtain
+away: the plot and the Rig Overview go on drawing it where the cue in edit has
+it. Test a scene that sets the curtain and they draw it there, with the
+**held** badge, while the real one stays put.
+
+**Where it is, in words.** A held curtain is in no cue's look, so the Run tab
+says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
+mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
+Run page for the same words. With no cue named, someone moved it by hand or
+it is still moving.
+
+**Before it moves.** When the next GO, or a cue you loaded, would move one,
+**NEXT** says so first: *moves Main drape: open to closed*. A jump or a Back
+puts it where the list would have it by then; *Back moves …* is on the
+machinery line and on the Back button's hover.
+
 **The guess.** Absent from the show file, it is worked out from the
 definition (its maker and model too), the fixture's name and the plot
 symbol, so a show from before this loads and plays as it did — apart
@@ -1226,8 +1258,8 @@ a drape on the plot), a turntable, winch or hoist is Machinery; a kabuki
 or a dropping scrim One-shot — but never a fixture that is a light by
 its definition or its name (*Backdrop curtain wash*). A hazer or smoke
 machine, a MagicFX effect, anything named for fog, haze, flame, CO₂,
-confetti, cannons or sparks, and a laser of class 3R, 3B, 4 or Unknown
-is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
+confetti, cannons or sparks, and a laser of class 3R, 3B, 4, Unknown or
+none given is a Hazard: **Burst** for flame, CO₂, confetti, sparks and pyro,
 **Running** for fog, haze, smoke and lasers. A fixture with the **Switch
 (relay)** or **On when not in use** output rule, or named a relay, is a
 Switch; everything else a Light. Renaming a fixture can change its guess;
@@ -1240,16 +1272,65 @@ it. With several fixtures picked, it sets them all. Show Review lists
 every fixture set to something other than its guess (**FIX-20**), so the
 next person to run the show knows.
 
-**Lasers.** A laser's class comes from its label: **Laser class** in
-Fixture Properties for the unit, or the definition's **Physical** tab in
-the fixture editor. Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4
-and **Unknown** as a hazard (Running). A laser with no class given
-behaves as a light, as it always has — and **none of the bundled laser
-definitions gives a class**, so set the unit's **Laser class** in
-Fixture Properties for every 3R or stronger laser you hang. Setting a 3R or stronger laser to **Light**
-asks you to type its class (`3B`) to confirm, and Show Review lists it
-as a warning (**FIX-21**): accept it with the note naming who approved
-it.
+**A hazard by its definition.** A fixture's definition is what decides:
+its **Hazard** tab, or its laser class. For such a fixture **Behaves as**
+offers only the hazard it is, or the stricter one (a Running can be made
+a Burst); the rest are greyed, with the reason under them. To make it a
+light, edit the definition, or a copy of it. A show that had such a unit
+set to **Light** opens with it as the hazard it is, and Show Review says
+so (**FIX-21**).
+
+**Lasers.** A laser's class comes from its label. Set it in the fixture
+editor, on the **Hazard** tab (or **Physical**: it is the same setting).
+An older US label that says **3a** (IIIa) is Class 3R here.
+Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4 and **Unknown** as a
+hazard (Running). **A laser whose definition gives no class is a hazard
+too**, and none of the bundled laser definitions gives one: each stays
+dark until it is armed. **Laser class** in Fixture Properties can raise
+one unit's class; a low one there does not make a laser a light.
+
+#### Marking what is dangerous: the Hazard tab
+
+In the fixture editor, **Hazard** says which of the fixture's channels can
+make something come out, and at which values.
+
+![The Hazard tab for a sky laser](../images/fixture-editor-hazard.png)
+
+1. **This fixture is**: *Not a hazard*, *Hazard — Running* (a laser, fog,
+   haze) or *Hazard — Burst* (flame, CO₂, confetti, sparks). For a laser
+   set its **Laser class** from its label; with 3R or above, or none
+   given, it can't be *Not a hazard*.
+2. **Taken from**: the manual and page, or the label.
+3. Each channel has a row with a suggestion; the reason is the tip on its
+   name (the **Why** column in a wide window). Tick **Can cause output** for
+   any channel that can make something come out, by itself or with the
+   others: intensity, laser colour, strobe, macros, sound mode, a hazer's
+   fan and smoke, a fogger's timer. Not a heater, a prism, pan or tilt.
+4. The bar shows its values from 0 to 255. **Red** can cause output,
+   **striped green** can't. Drag the end of a red range to move it; it
+   catches on the channel's own ranges. Drag across a green stretch, or
+   right-click and pick **Add Hazard Range**, for another one;
+   right-click a red one for **Remove Hazard Range**. **At values** takes
+   exact numbers: `10-255`, or `1-9, 20-255`.
+5. **0** has its own block at the left: *0 off*, *0 on* or *0 ?*. Click it
+   to answer. Only a definition that says so is suggested as off at 0:
+   some lasers are not dark at 0.
+6. **Confirm All** when you have checked them against the manual or the
+   unit: with every channel outside its red ranges, nothing comes out.
+
+A channel that isn't confirmed is locked at **every** value, one whose 0
+is still *?* included. Changing a row, or the channel on its own tab, asks
+for that one again. When a channel has no value that turns it off, the tab
+says so in red: a stop sends 0, which may not be dark, so use the unit's
+key switch. When 0 is not off but another value is, a stop, a kill and a
+disarmed hazard send that value. A disarmed hazard is still held off on
+all its channels, the green ones too.
+
+A show carries its own copy of a definition that isn't bundled. When it
+and this computer's copy differ, the stricter of the two counts. qlcconsole
+0.6 can't read the tab; a show saved here tells it which of its fixtures
+are hazards, but one patched new in 0.6 is known only by its laser class,
+type or name.
 
 ### Park
 
@@ -1280,7 +1361,8 @@ is doing — and stays off parked, whatever an older show saved for it.
 A hazard fires only when **the spotter** — or the laser safety officer —
 lets it, on controls of their own, never the operator's GO. And then
 **only at the level its cue sets**: nothing else ever reaches a hazard's
-channels — not the Simple Desk, Edit Live, a Virtual Console slider, the
+channels — not the Simple Desk (only [by hand, in Rehearsal, while it is
+armed](other-improvements.md#hazards-on-the-simple-desk)), Edit Live, a Virtual Console slider, the
 web page, input passthrough, an override hit, Focus or Highlight, the
 programmer, a fixture sharing its address, or a function left running.
 A cue that sets it to 0 puts it at 0. An effect on a hazard — an EFX,
@@ -1384,7 +1466,8 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
@@ -1401,18 +1484,26 @@ after a run in Design — takes back what a run let fire.
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
 kind by hand and the hazard log says so. Only setting **Behaves as** to
 something else by hand makes it a light again (logged, and listed in
-Show Review). A laser given a class of 3R or more, a scenery or a symbol
-change re-reads every guess at once.
+Show Review), and only when its definition no longer says it is one. A
+laser given a class of 3R or more, a scenery or a symbol change re-reads
+every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
-one: **DISARMED**, **ARMED** (the Running ones), **HELD** (the Hold is
+one: **DISARMED**, **ARMED** (a Running one every spotter on its list has
+armed; with one of two it says *DISARMED · waiting for SR spotter*), **HELD** (the Hold is
 down), with the standby call, a cut, and what the last cue skipped; its
 tooltip lists each hazard and the last events, and a click opens
 **Show Settings ▸ Hazards** (who spots what). The **Run** tab's **Hazards**
 box shows the call in bold over a line per hazard with its kind, the
-spotters it needs when it is not the Board operator's alone, and its state (**OUT NOW**,
+spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
 **STANDBY**, **READY**, **REFUSED**, **CUT**, **HELD**, **ARMED**,
-**DISARMED**). Opening a show whose cues fire hazards says
+**DISARMED**, with who has armed and whom it waits for). Above them, a chip
+per spotter through the run: **SAFE** (their phone is here), **ARMED**,
+**ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
+phone that was here has gone. What the next cue can't fire yet, and whom it
+waits for, is said before you press GO. In the **Show Tree**, a cue and a
+layer that fire a hazard carry a red **H** and its spotters' names, or
+**H no spotter**: it never fires; hover for the reason. Opening a show whose cues fire hazards says
 how many stay off until the spotter lets them. Show Review errors when
 cues set a hazard that nobody can let fire: no spotter on its list, or
 the Board operator on it and no Hazard hold (for a Burst) or Hazard arm
@@ -1429,7 +1520,7 @@ draw each hazard with its state, so you can see it without reading a list:
   Running hazard that is armed, and the cue GO plays next sets it above off.
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
-- **Red ring** — **firing**: its output is live now (the Run tab says OUT NOW).
+- **Red ring** — **firing**: its output is live now (the Run tab says ACTIVE).
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
@@ -1446,8 +1537,18 @@ time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
-**The controls** are three of this computer's desk roles — **Hazard
-hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
+**The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
+master switch at the board. Every hazard goes off at once, and nothing arms,
+holds or fires one, from a cue, a phone, a board or the Simple Desk, until
+somebody presses **LOCKED OUT: Unlock** here. After a Hazard kill anyone can
+arm again; after a lockout they can't. The footer says **Hazards: LOCKED
+OUT**. It stays on when qlcconsole is closed and opened again, on this
+computer, for any show. Unlocked, every hazard is disarmed: arm it on purpose.
+It stops what qlcconsole sends. It is no substitute for a laser's own key,
+the gas valve or the power switch when somebody works on the unit.
+
+**The controls** are four of this computer's desk roles — **Hazard
+hold**, **Hazard arm**, **Hazard kill** and **Hazard lockout** — on the **Hazards** tab of
 **Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
 Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
@@ -1457,7 +1558,7 @@ it about a second and letting go**; the others with a press. Limits:
   show's own GO, Back or emergency stop) or another hazard role (the Hold
   on the Kill's button would lose the Kill);
 - never a computer key;
-- the Hold and the Arm only on a device plugged into this computer (USB,
+- the Hold, the Arm and the Lockout only on a device plugged into this computer (USB,
   a MIDI cable): an input over the network or the air (OSC, Art-Net,
   sACN, the web, an ENTTEC Wing, a CoreMIDI network session, Bluetooth
   MIDI) never says it was lost. A spotter's phone is the one network
@@ -1484,21 +1585,25 @@ Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
 it. (Control ▸ Control Surfaces… keeps only **this computer's keys**: which control is
 Hazard hold, arm and kill.)
 
-- **Spotters** (left): the people. **Board operator** is always there:
-  whoever runs this computer, holding with its **Hazard hold** key and
-  arming with its **Hazard arm** key. Type a name (**SL pyro**, **LSO**)
-  and press **Add** for each person who holds from their phone, up to 15.
-  **Rename** (or double-click) keeps their hazards and their phone;
-  **Remove** takes them off every hazard's list.
-- **Who holds each hazard** (right): each hazard with a chip per spotter.
+- **Spotters**: the people, a row each. **Board operator** is always
+  there: whoever runs this computer, holding with its **Hazard hold** key
+  and arming with its **Hazard arm** key. Type a name (**SL pyro**,
+  **LSO**) and press **Add** (or Return: the window stays open) for each
+  person who holds from their phone, up to 15. A row shows **their
+  hazards**: **+ Hazard** gives them another, a hazard's **✕** takes it
+  off. Then whether their phone is here, their **QR**, **Rename** (or click
+  the name and type; it keeps their hazards and their phone) and
+  **Remove**, which takes them off every hazard's list.
+- **Hazards**: each hazard with a chip per spotter.
   A ticked chip reads **✓ SL pyro**: that spotter is on its list. **Every
   spotter ticked must hold it** (a Burst) **or have armed it** (a
   Running hazard) — tick the Board operator alone and their key is all it
   needs; tick the Board operator, SL pyro and SR pyro and all three must
   press after the call, and any one letting go cuts it. The line under
-  each name says it in words (**Fires while all hold: Board operator and
+  the chips says it in words (**Fires while all hold: Board operator and
   SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
-  — and it never does.
+  — and it never does. The two sections are the same lists seen from
+  either side.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page
@@ -1619,7 +1724,7 @@ saved so that older versions refuse to open it.
 
 ### Spotters on phones: one tick
 
-**File ▸ Show Settings ▸ Hazards** has one tick above the spotters list,
+**File ▸ Show Settings ▸ Hazards** has one tick above the spotters,
 **Spotters use their phones**. It replaces the three places the phone path
 used to cross (web access, *Reachable from other devices*, the PIN):
 
@@ -1633,7 +1738,8 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   whenever this computer is on it**, and from every network only while it
   is not, for testing at home (**Show network when there, else all
   (testing)** in Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-  access). The tab says which, in words: *Reachable from the show network
+  access). **Details** says which, in words, and shows by
+  itself when something keeps a phone out: *Reachable from the show network
   only (172.18.2.0/24)* or *No show network: reachable from every network,
   for testing*; the footer says it too, once, when it falls back. Plug into
   the show network and a phone that joined from the house Wi-Fi is
@@ -1646,10 +1752,10 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
   takes back the last; **Cancel** takes back every one (since the window
   opened, or since **Apply**) and lets go of any phone that paired
-  meanwhile. Rename, Remove, the chips and the hazard types still wait for
+  meanwhile. Rename, Remove, who holds what and the hazard types still wait for
   **OK** or **Apply**. A refused OK changes none of them.
-- **A QR per spotter** shows beside the list as soon as they are added (a
-  QR that would not work is never drawn). Under it is the address it sends the
+- **A QR per spotter**: **QR** on their row shows it, large, as soon as they
+  are added (a QR that would not work is never drawn). Under it is the address it sends the
   phone to, in words: this computer's address on the **show network** (the
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
@@ -1769,8 +1875,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    and the PIN.)
 2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
    Expected: the Spotters list holds only **Board operator (this
-   computer's keys)**; under **Who holds each
-   hazard**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
+   computer's keys)**; under **Hazards**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
    operator** ticked and **Fires while all hold: Board operator** (the
    hazer: **On once all have armed**).
 3. Type **SL pyro** in the name box, press **Add**; type **SR pyro**,
@@ -1779,10 +1884,10 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    Board operator** (off). Expected: *CO2 jet* reads **Fires while all
    hold: SL pyro**, *Flame left* **… SR pyro**; the cue list reads the
    CO₂ cue **needs SL pyro and SR pyro**. Tick **Spotters use their
-   phones**. Expected: it asks for a PIN: type 2468 twice. Click SL pyro
-   in the list. Expected, with no Apply: SL pyro's QR beside the list with
+   phones**. Expected: it asks for a PIN: type 2468 twice. Press **QR** on
+   SL pyro's row. Expected, with no Apply: SL pyro's QR in a window with
    an address like `http://172.18.2.10:9999/spotter` under it (this
-   computer's show-network address); SR pyro's the same when clicked.
+   computer's show-network address); SR pyro's the same.
    Press **Apply** (the chips).
 4. Point phone 1's camera at SL pyro's QR and open the link. Expected: a
    PIN screen, no list of names. Type 2468, tap **Unlock**. Expected: the
@@ -1813,8 +1918,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     app). Expected: the jet drops at once.
 11. Open the SL pyro page on phone 2 too and hold phone 1's button.
     Expected: phone 2's button is greyed, *Held on another phone*.
-12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (double-click
-    it), **OK**. Expected: phone 1 now says *Stage left* without picking
+12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (**Rename**
+    on their row), **OK**. Expected: phone 1 now says *Stage left* without picking
     again, and is still holding.
 13. Tick **SR pyro** on the hazer's row (Board operator off), **OK**. On
     phone 2 tap **ARM**. Expected: **ARMED — TAP TO DISARM**. GO to the
@@ -1868,7 +1973,7 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   Push the jet up on the Simple Desk: nothing.
+   On the Simple Desk the jet's channels say **SAFE**, **HOLD DOWN** or **ACTIVE**, and don't move.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.
@@ -1880,6 +1985,9 @@ APC64 — any MIDI button box):
     cue sets it.
 11. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
+12. Press **Lock Out Hazards** with the hazer on: it is off at once and the
+    footer reads **Hazards: LOCKED OUT**. Hazard arm does nothing. Quit and
+    open qlcconsole: still locked out. Unlock: disarmed.
 
 **Hardware check, any board, in full.** For the bench: any MIDI button box
 (three buttons), plugged in by USB, and a show with a Burst hazard and a

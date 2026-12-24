@@ -42,6 +42,7 @@
 #include "function.h"
 #include "fixture.h"
 #include "teachingsettings.h"
+#include "stagemachines.h"
 #include "scene.h"
 #include "doc.h"
 
@@ -299,6 +300,11 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Mark;
         return WhyOn::tr("a move in black (Mark)");
     }
+    if (g.priority == Universe::Safety)
+    {
+        l->kind = WhyOn::Kind::Park;
+        return WhyOn::tr("the hazard hold");
+    }
     if (g.priority == Universe::Park || n == QLatin1String("Park"))
     {
         l->kind = WhyOn::Kind::Park;
@@ -334,7 +340,8 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Locate;
         return WhyOn::tr("Locate / fixture test");
     }
-    if (g.priority == Universe::SimpleDesk && g.functionId == Function::invalidId())
+    if ((g.priority == Universe::Desk || g.priority == Universe::SimpleDesk)
+        && g.functionId == Function::invalidId())
     {
         l->kind = WhyOn::Kind::SimpleDesk;
         return n.isEmpty() || n == QLatin1String("Simple Desk") ? WhyOn::tr("the Simple Desk") : n;
@@ -814,6 +821,12 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Mark;
             what = tr("A move in black (Mark) presets it to %1, while the light is dark").arg(level);
         }
+        else if (s.priority == Universe::Safety)
+        {
+            l.kind = Kind::Park;
+            what = s.own == 0 ? tr("A hazard: held off until it is armed and a cue fires it")
+                              : tr("A hazard, fired by its cue at %1").arg(level);
+        }
         else if (s.priority == Universe::Park || s.name == QLatin1String("Park"))
         {
             l.kind = Kind::Park;
@@ -860,7 +873,8 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Locate;
             what = tr("Locate / fixture test sets %1").arg(level);
         }
-        else if (s.priority == Universe::SimpleDesk && s.functionId == Function::invalidId())
+        else if ((s.priority == Universe::Desk || s.priority == Universe::SimpleDesk)
+                 && s.functionId == Function::invalidId())
         {
             l.kind = Kind::SimpleDesk;
             l.absAddress = (universe << 9) | quint32(address);
@@ -1046,11 +1060,23 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.text = tr("Nothing sets it now: it kept the last value it was given");
         winnerText = l.text;
         a.lines << l;
+        // A curtain or a lift: meant to stay, and the cue that put it there.
+        const QString held = fxi == nullptr || intensityCh ? QString() : doc->stageMachines()->held(fxi->id());
+        if (!held.isEmpty())
+        {
+            Line h;
+            h.kind = Kind::Nothing;
+            h.verdict = Verdict::Info;
+            h.text = tr("It stays put until a cue or a person moves it (%1)").arg(held);
+            winnerText = h.text;
+            a.lines << h;
+        }
     }
 
     // The stages after the faders, in the order the universe applies them.
     int level = a.preGM;
-    const bool parked = !sources.isEmpty() && sources.last().priority == Universe::Park
+    const bool parked = !sources.isEmpty()
+                        && (sources.last().priority == Universe::Park || sources.last().priority == Universe::Safety)
                         && sources.last().verdict == Verdict::Wins;
 
     /* Group masters scale an intensity before the Grand Master (the two
@@ -1158,11 +1184,21 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
         Line l;
         l.kind = Kind::Blackout;
         l.verdict = Verdict::Blocks;
-        l.text = (snap.mask & Universe::BlackoutExempt)
-                 ? tr("Blackout is on, but this light is exempt (output rules)")
-                 : tr("Blackout is on: the rig gets 0");
-        if (!(snap.mask & Universe::BlackoutExempt))
+        const Universe::BlackoutRule rule = uni->blackoutRule(a.address);
+        const bool exempt = (snap.mask & Universe::BlackoutExempt) && rule != Universe::BlackoutToSafe;
+        l.text = rule == Universe::BlackoutLeaves ? tr("Blackout is on, but it never moves this")
+                 : exempt ? tr("Blackout is on, but this light is exempt (output rules)")
+                          : tr("Blackout is on: the rig gets 0");
+        if (!exempt && rule != Universe::BlackoutLeaves)
             a.sent = false;
+        a.lines << l;
+    }
+    else if (uni->cutByBlackout(a.address))
+    {
+        Line l;
+        l.kind = Kind::Blackout;
+        l.verdict = Verdict::Blocks;
+        l.text = tr("Blackout cut it: it stays off until the next GO");
         a.lines << l;
     }
 
@@ -1262,6 +1298,8 @@ void WhyOn::addWhyNot(Doc *doc, Answer &a)
         add(Kind::Blind, tr("Teaching mode holds network output until the teacher lets it through")).hold = true;
     if (io->blackout() && !exempt)
         add(Kind::Blackout, tr("Blackout is on"));
+    if (!io->blackout() && uni->cutByBlackout(a.address))
+        add(Kind::Blackout, tr("Blackout cut it: it stays off until the next GO"));
 
     // The masters, the limiter.
     const bool ruled = snap.mask & (Universe::GMExempt | Universe::SwitchOutput);
@@ -1385,7 +1423,13 @@ QString cueRef(Doc *doc, quint32 cueId)
         return WhyOn::tr("a cue");
     const ShowTree::Cue &c = list->cues.at(at);
     if (list->looks)
+    {
+        // A cue's hit by its number too: hit 1.1.2.H1 “Ahhh”.
+        const QString code = st->hitCode(cueId);
+        if (!code.isEmpty())
+            return c.name.isEmpty() ? WhyOn::tr("hit %1").arg(code) : WhyOn::tr("hit %1 %2").arg(code, quoted(c.name));
         return c.name.isEmpty() ? WhyOn::tr("a hit") : WhyOn::tr("hit %1").arg(quoted(c.name));
+    }
     const QString number = st->cueNumber(*list, at);
     return c.name.isEmpty() ? WhyOn::tr("cue %1").arg(number)
                             : WhyOn::tr("cue %1 %2").arg(number, quoted(c.name));
@@ -1718,7 +1762,9 @@ WhyOn::GroupAnswer WhyOn::explainFixtures(Doc *doc, const QString &name, const Q
             if (l.verdict == Verdict::Blocks)
             {
                 if (l.kind == Kind::Blackout)
-                    g.sentences << tr("Blackout is on, so the rig gets 0.");
+                    g.sentences << (doc->inputOutputMap()->blackout()
+                                        ? tr("Blackout is on, so the rig gets 0.")
+                                        : tr("Blackout cut %1, so it stays off until the next GO.").arg(it));
                 else if (l.hold)
                     g.sentences << tr("Teaching is holding network output, so a networked rig doesn't get %1 yet.").arg(it);
                 else

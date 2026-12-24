@@ -76,6 +76,7 @@ void ProblemsPanel::setIssues(const QList<Issue> &issues)
         case Issue::Physical: where = tr("Physical"); break;
         case Issue::Channels: where = tr("Channels"); break;
         case Issue::Modes:    where = tr("Modes"); break;
+        case Issue::Hazard:   where = tr("Hazard"); break;
         }
         if (!i.target.isEmpty())
             where += QString(" › %1").arg(i.target);

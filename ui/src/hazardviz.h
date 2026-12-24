@@ -41,7 +41,7 @@ class OutputRuleKeeper;
  *   Idle    drawn as it is;
  *   Next    YELLOW: ready (a Burst READY -- its Hold pressed after its
  *           standby call and still held, not REFUSED or CUT -- or a
- *           Running hazard armed) and the NEXT cue -- the one GO plays --
+ *           Running hazard armed by every spotter on its list) and the NEXT cue -- the one GO plays --
  *           fires it;
  *   Firing  RED: its output is live now (OutputRuleKeeper::hazardLive()).
  *
@@ -66,9 +66,21 @@ public:
     static State stateOf(const OutputRuleKeeper *keeper, quint32 fixtureId,
                          const QSet<quint32> &nextCue);
 
-    /** Ready to fire when its cue comes: a Burst's Hold is down, a Running
-     *  hazard is armed. The only keeper read behind the yellow. */
+    /** Ready to fire when its cue comes: a Burst's Hold is down, every
+     *  spotter on a Running hazard's list has armed it. The only keeper read behind the yellow. */
     static bool readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId);
+
+    /** The fills a hazard's state word sits on, wherever it is a badge (the
+     *  Run tab's spotters, the Simple Desk's faders): SAFE green, ARMED
+     *  yellow (HOLD DOWN too), ACTIVE dark red. Always with the word. */
+    static QColor safeFill() { return QColor(0x8f, 0xc4, 0x9a); }
+    static QColor armedFill() { return QColor(0xff, 0xc9, 0x3c); }
+    static QColor firingFill() { return QColor(0xa3, 0x0f, 0x0f); }
+    /** SAFE's diagonal hashes, where there is room for them */
+    static QColor safeHatch() { return QColor(0x2e, 0x7d, 0x46, 150); }
+    /** The text on safeFill() and armedFill(), and on firingFill() */
+    static QColor onSafeOrArmed() { return QColor(0x1c, 0x1c, 0x1c); }
+    static QColor onFiring() { return QColor(0xff, 0xff, 0xff); }
 
     static QColor stateColour(State s);
     static QString stateName(State s);

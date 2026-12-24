@@ -1050,7 +1050,10 @@ static bool channelSetLiveState(QLCFixtureMode *mode, const QByteArray &v,
             continue;
         /* uchar cast matters: QByteArray::at() is signed, so anything over 127
            would go negative and darken the fixture past half. */
-        const int val = uchar(v.at(int(c)));
+        int val = uchar(v.at(int(c)));
+        // Full is the top of its steady range where a strobe shares the channel.
+        if (ch->group() == QLCChannel::Intensity)
+            val = ch->valueToLevel(uchar(val));
 
         if (ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::NoColour)
         {
@@ -1376,15 +1379,10 @@ BeamExtras beamExtras(const Fixture *fx, const QByteArray &v, bool complete)
             if (complete && cap->preset() == QLCCapability::ShutterClose)
                 out.shutterClosed = true;
             const QLCCapability::Preset pr = cap->preset();
-            const bool strobe = pr == QLCCapability::StrobeSlowToFast
-                                || pr == QLCCapability::StrobeFastToSlow
-                                || pr == QLCCapability::StrobeRandom
-                                || pr == QLCCapability::StrobeRandomSlowToFast
-                                || pr == QLCCapability::StrobeRandomFastToSlow
-                                || pr == QLCCapability::StrobeFrequency
-                                || pr == QLCCapability::StrobeFreqRange
-                                || cap->name().contains(QLatin1String("strobe"), Qt::CaseInsensitive);
-            if (strobe)
+            /* "No strobe" is not one: the word alone blinked a star laser
+               about once a second whenever it was lit, with its Strobe
+               channel at 0 (his bug, 2026-12-23). */
+            if (cap->isStrobe())
             {
                 const double span = qMax(1, int(cap->max()) - int(cap->min()));
                 double at = (val - int(cap->min())) / span;     // 0 slow ... 1 fast
@@ -1545,7 +1543,7 @@ int fixtureMasterLevel(Fixture *fx, const QByteArray &v)
         QLCChannel *ch = mode->channel(quint32(c));
         if (ch != nullptr && ch->group() == QLCChannel::Intensity
             && ch->colour() == QLCChannel::NoColour)
-            master = qMax(master, int(uchar(v.at(c))));
+            master = qMax(master, int(mode->channel(quint32(c))->valueToLevel(uchar(v.at(c)))));
     }
     return master;
 }
@@ -1577,7 +1575,7 @@ bool fixtureHeadBeamState(Fixture *fx, const QByteArray &v, int head,
         if (mode->headForChannel(quint32(c)) != -1)
             continue;
         if (isMaster(quint32(c)))
-            master = qMax(master, int(uchar(v.at(c))));
+            master = qMax(master, int(mode->channel(quint32(c))->valueToLevel(uchar(v.at(c)))));
         else
             chans << quint32(c);        // shutter, wheel, shared colour
     }

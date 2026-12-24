@@ -1073,12 +1073,12 @@ static void pwr06(ReviewContext &ctx, QList<ReviewFinding> &out)
 
 /* Board Q351: a fixture whose Behaves as was set by hand differs from what
    its definition and symbol suggest -- listed, so a show handed on says
-   what was decided. A laser of class 3R or above set to Light is FIX-21. */
+   what was decided. One set to less than its definition allows is FIX-21. */
 static void fix20(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     for (Fixture *fx : ctx.doc()->fixtures())
     {
-        if (fx == nullptr || !fx->behaviourOverridden() || FixtureRest::isHazardousLaserAsLight(fx))
+        if (fx == nullptr || !fx->behaviourOverridden() || FixtureRest::behaviourRefused(fx))
             continue;
         const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
         // H3: what it would be without the unit's word -- its type's row, else the guess.
@@ -1096,17 +1096,136 @@ static void fix20(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
 }
 
+/* A unit set to less than its definition says (owner, 2026-12-23: the
+   definition is authoritative; a unit can only be made more hazardous).
+   Not followed, and said: shows saved before could have a laser as a Light. */
 static void fix21(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     for (Fixture *fx : ctx.doc()->fixtures())
     {
-        if (!FixtureRest::isHazardousLaserAsLight(fx))
+        if (!FixtureRest::behaviourRefused(fx))
             continue;
-        const QString cls = QLCPhysical::laserClassToString(FixtureRest::laserClass(fx));
+        const Fixture::Behaviour set = Fixture::Behaviour(fx->behaviourSetting());
+        const Fixture::Behaviour is = FixtureRest::behaviour(fx);
         out << ReviewContext::make(QStringLiteral("FIX-21"), ReviewFinding::Warning,
-            tr("%1 is a Class %2 laser treated as a Light: previews, edits and Locate can fire it.")
-                .arg(fx->name(), cls),
-            fixtureKeys({ fx->id() }), cls.toUtf8(), QStringLiteral("fixtures"), variantIds({ fx->id() }));
+            tr("%1 is set to behave as %2, but its definition makes it a %3: it stays a hazard and "
+               "fires only when armed or held.")
+                .arg(fx->name(), Fixture::behaviourName(set), Fixture::behaviourName(is)),
+            fixtureKeys({ fx->id() }), QByteArray::number(int(set)) + '/' + QByteArray::number(int(is)),
+            QStringLiteral("fixtures"), variantIds({ fx->id() }));
+    }
+}
+
+/** The hazards in the show by definition and mode, in a stable order */
+static QList<QList<Fixture *>> hazardsByDefinition(ReviewContext &ctx)
+{
+    QMap<QString, QList<Fixture *>> byName;
+    for (Fixture *fx : ctx.doc()->fixtures())
+        if (fx != nullptr && fx->fixtureDef() != nullptr && fx->fixtureMode() != nullptr
+            && FixtureRest::declaredHazard(fx).isHazard())
+            byName[QStringLiteral("%1 %2\n%3\n%4").arg(fx->fixtureDef()->manufacturer(), fx->fixtureDef()->model(),
+                                                      fx->fixtureMode()->name(),
+                                                      fx->fixtureDef()->definitionSourceFile())] << fx;
+    return byName.values();
+}
+
+static QString definitionName(const Fixture *fx)
+{
+    return QStringLiteral("%1 %2").arg(fx->fixtureDef()->manufacturer(), fx->fixtureDef()->model()).trimmed();
+}
+
+static QList<quint32> idsOf(const QList<Fixture *> &list)
+{
+    QList<quint32> ids;
+    for (const Fixture *fx : list)
+        ids << fx->id();
+    return ids;
+}
+
+/* docs/design/HAZARD_MARKS.md: a hazard whose definition doesn't say, for
+   every channel, at which values it is dangerous. Locked at every value
+   there; safe, but the unit cannot be moved or focused by hand either. */
+static void fix27(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (const QList<Fixture *> &units : hazardsByDefinition(ctx))
+    {
+        const Fixture *fx = units.first();
+        const HazardMarks marks = FixtureRest::declaredHazard(fx);
+        QStringList left;
+        for (const QLCChannel *ch : fx->fixtureMode()->channels())
+            if (ch != nullptr && !marks.allReviewed({ ch->name() }))
+                left << ch->name();
+        if (left.isEmpty())
+            continue;
+        QString why;
+        if (HazardMarks::isUnclassedLaser(fx->fixtureDef(), fx->fixtureMode())
+            && !fx->fixtureDef()->hazardMarks().isHazard())
+            why = tr("%1 is a laser whose definition gives no laser class, so it counts as a hazard, dark until "
+                     "it is armed. Set its class, as its label says, in the Fixture Editor's Hazard tab.")
+                      .arg(definitionName(fx));
+        else if (left.size() == fx->fixtureMode()->channels().size())
+            why = tr("%1 is a hazard, but its definition doesn't say which channels are dangerous: every "
+                     "channel is locked at every value until it is armed or held.").arg(definitionName(fx));
+        else
+            why = trn("%1: %n of its channel(s) not confirmed in the Hazard tab, and locked at every value: %2.",
+                      int(left.size())).arg(definitionName(fx), left.join(QStringLiteral(", ")));
+        out << ReviewContext::make(QStringLiteral("FIX-27"), ReviewFinding::Note, why,
+            fixtureKeys(idsOf(units)), left.join(QLatin1Char('/')).toUtf8(), QStringLiteral("fixtures"),
+            variantIds(idsOf(units)));
+    }
+}
+
+/* All zeros is not dark on every hazard. Only where somebody has looked: a
+   channel nobody has reviewed is FIX-27's. */
+static void fix28(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (const QList<Fixture *> &units : hazardsByDefinition(ctx))
+    {
+        const Fixture *fx = units.first();
+        const HazardMarks marks = FixtureRest::declaredHazard(fx);
+        QStringList never;
+        for (const QLCChannel *ch : fx->fixtureMode()->channels())
+        {
+            if (ch == nullptr || !marks.channels.contains(ch->name()))
+                continue;
+            const HazardMarks::Channel c = marks.channels.value(ch->name());
+            bool known = false;
+            marks.offValue(ch->name(), &known);
+            if (!known && (c.reviewed || c.zeroUnknown))
+                never << ch->name();
+        }
+        if (never.isEmpty())
+            continue;
+        out << ReviewContext::make(QStringLiteral("FIX-28"), ReviewFinding::Warning,
+            tr("%1: no value is known to turn off %2. A stop sends 0, which may not be dark: use its key "
+               "switch or emergency stop.").arg(definitionName(fx), never.join(QStringLiteral(", "))),
+            fixtureKeys(idsOf(units)), never.join(QLatin1Char('/')).toUtf8(), QStringLiteral("fixtures"),
+            variantIds(idsOf(units)));
+    }
+}
+
+/* Owner, 2026-12-23: a laser that being held off may not put out. (One with
+   no class is a hazard here: FIX-27 lists it.) Where somebody has marked
+   every channel, FIX-28 speaks. A class 1 or 2 one is a light. */
+static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (Fixture *fx : ctx.doc()->fixtures())
+    {
+        if (!FixtureRest::isLaser(fx) || !FixtureRest::isHazard(fx) || FixtureRest::laserDarkAtZero(fx)
+            || fx->fixtureMode() == nullptr)
+            continue;
+        const HazardMarks marks = FixtureRest::declaredHazard(fx);
+        QStringList names;
+        for (const QLCChannel *ch : fx->fixtureMode()->channels())
+            if (ch != nullptr)
+                names << ch->name();
+        if (marks.allReviewed(names))
+            continue;
+        out << ReviewContext::make(QStringLiteral("FIX-26"), ReviewFinding::Warning,
+            tr("%1's definition doesn't say that 0 turns its beam off, so it may still fire when the "
+               "app holds it off. Check the real unit with every channel at 0, and use its key switch "
+               "until you have.").arg(fx->name()),
+            fixtureKeys({ fx->id() }), QByteArray("off"), QStringLiteral("fixtures"), variantIds({ fx->id() }));
     }
 }
 
@@ -2194,10 +2313,25 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
              "an edit or a preview may move it and what a stop does to it. One set by hand to "
              "something other than its definition suggests is listed so whoever runs the show "
              "knows. Check it is meant, then accept it."), fix20 },
-        { QStringLiteral("FIX-21"), tr("A 3R or stronger laser treated as a light"), S::Fixtures,
-          tr("A laser of class 3R, 3B or 4 (or of unknown class) is a hazard: it is never fired by an "
-             "edit, a preview or Locate. Treated as a Light, any of those can fire it. Accept it "
-             "only with the note naming who approved it (the venue's laser safety officer)."), fix21 },
+        { QStringLiteral("FIX-21"), tr("A hazard set to behave as less"), S::Fixtures,
+          tr("A fixture's definition decides whether it is a hazard: its Hazard tab, or a laser class of 3R "
+             "or above (or none given). Fixture Properties can only make a unit more hazardous, so a unit set "
+             "to Light stays a hazard. Set Behaves as back to Auto; if the definition is wrong, edit it, or a "
+             "copy of it, in the Fixture Editor."), fix21 },
+        { QStringLiteral("FIX-26"), tr("A laser that may still fire while it is held off"), S::Fixtures,
+          tr("The app holds a laser off at the values its definition says are off, or at 0 where it doesn't "
+             "say. This one names no off value at 0, and nobody has confirmed its Hazard tab, so it may still "
+             "fire while it is held. Look at the real unit with everything at 0, on its key switch until you "
+             "have, then mark each channel in the Fixture Editor's Hazard tab."), fix26 },
+        { QStringLiteral("FIX-27"), tr("A hazard whose channels aren't marked"), S::Fixtures,
+          tr("A definition's Hazard tab says which channels can make it fire, and at which values. Until a "
+             "person confirms a channel there it counts as dangerous at every value, so it stays locked. "
+             "Open the definition in the Fixture Editor and confirm each channel against the manual."), fix27 },
+        { QStringLiteral("FIX-28"), tr("A hazard with no known off value"), S::Fixtures,
+          tr("A stop sends each hazard channel the value its definition says is off. Where none is known it "
+             "sends 0, and some lasers are not dark at 0. Check the manual or the unit and set it in the "
+             "Fixture Editor's Hazard tab; until then the unit's own key switch or emergency stop is the "
+             "sure way off."), fix28 },
         { QStringLiteral("FIX-22"), tr("Hazard cues with no spotter's control"), S::Fixtures,
           tr("A hazard fires only as the spotter lets it: a Burst (flame, CO2, confetti) while their "
              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "

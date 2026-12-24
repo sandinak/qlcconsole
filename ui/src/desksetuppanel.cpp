@@ -49,7 +49,7 @@ std::function<bool(QWidget *, const QString &)> s_pinAsker;
 std::function<QString(QWidget *, bool)> s_fileAsker;
 
 const char *kObject[DeskRecord::RoleCount] = { "deskStop", "deskGrandMaster", "deskGo", "deskBack",
-                                               "deskHazardHold", "deskHazardArm", "deskHazardKill" };
+                                               "deskHazardHold", "deskHazardArm", "deskHazardKill", "deskHazardLockout" };
 }
 
 void DeskSetupPanel::setPinAsker(const std::function<bool(QWidget *, const QString &)> &asker)
@@ -137,6 +137,8 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         { tr("Hazard arm"), tr("Arms the Running hazards (fog, haze, lasers): on from the next cue that "
                                "sets them. A button on a plugged-in device. Learn: press the button.") },
         { tr("Hazard kill"), tr("Every hazard off at once, and disarmed. Learn: press the button.") },
+        { tr("Hazard lockout"), tr("Every hazard off, and nothing arms or fires one until it is pressed again. "
+                                   "Learn: press the button.") },
     };
     int r = 1;
     int hr = 0;
@@ -151,7 +153,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
             m_hazardHead = new QLabel(QStringLiteral("<b>%1</b><br>%2")
                                           .arg(tr("Hazards — this computer's keys").toHtmlEscaped(),
                                                tr("Which control on this computer is the Board operator's Hazard "
-                                                  "hold, arm and kill: never GO's, Back's, a STOP's or each other's "
+                                                  "hold, arm, kill and lockout: never GO's, Back's, a STOP's or each other's "
                                                   "control, never a computer key; Hold and Arm only on a "
                                                   "plugged-in device, not the network. Lost (unplugged), every "
                                                   "hazard is disarmed. Who spots what is the show's: Show "
@@ -563,7 +565,8 @@ void DeskSetupPanel::refresh()
     }
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     bool hazards = k != nullptr && !k->hazards().isEmpty();
-    for (DeskRecord::Role role : { DeskRecord::HazardHold, DeskRecord::HazardArm, DeskRecord::HazardKill })
+    for (DeskRecord::Role role : { DeskRecord::HazardHold, DeskRecord::HazardArm, DeskRecord::HazardKill,
+                                   DeskRecord::HazardLockout })
         hazards = hazards || m_desk->isSet(role);
     m_hazardRowsShown = hazards;
     // The Hazards tab is always there; with no hazard in the show it says so.

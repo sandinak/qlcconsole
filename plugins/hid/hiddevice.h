@@ -116,12 +116,12 @@ protected:
      *************************************************************************/
 public:
     quint32 line() const {
-        return m_line;
+        return m_line.load();
     }
     /** HIDPlugin keeps a device's line equal to its place in the plugin's
      *  list -- the input number a patch opens it by, and which InputPatch
      *  takes its values for. */
-    void setLine(quint32 line) { m_line = line; }
+    void setLine(quint32 line) { m_line.store(line); }
     /** The plugin's id for this device (QLCIOPlugin::inputDeviceId()),
      *  carried with each value it reads: a value queued before the device
      *  moved to another line is delivered on the line it is on then
@@ -204,7 +204,8 @@ public:
     virtual QString location() const;
 
 protected:
-    quint32 m_line;
+    /** Set on the main thread, read on the device's own */
+    std::atomic<quint32> m_line;
     int m_capabilities;
     quint64 m_instance = 0;
 
