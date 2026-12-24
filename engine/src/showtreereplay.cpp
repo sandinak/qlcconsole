@@ -404,6 +404,11 @@ void ShowTreeController::setAutoReplay(bool on)
     emit autoReplayChanged(on);
 }
 
+bool ShowTreeController::refiresEdits() const
+{
+    return !m_doc->isLocked() && autoReplay();
+}
+
 void ShowTreeController::effectEdited(quint32 paletteId)
 {
     if (m_doc->isLocked())

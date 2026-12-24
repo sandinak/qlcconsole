@@ -84,6 +84,8 @@ public:
         bool    showOnly = false; // on a Show-only fixture (set by the runner)
         int     gateSet = -1;    // the runner's gates of the scenes it plays for
         quint32 stamp = 0;       // Show only: the latest stamp of those that are the show
+        int     over = 0;        // > 0: it plays for an override hit, over that hit's own
+                                 // values: the runner's place for it (overHit())
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
@@ -124,6 +126,15 @@ public:
     bool endsByRuns() const;
     /** ...and has: it holds its last frame. Main thread. */
     bool runDone() const { return m_oneShotDone; }
+    /** It plays for hits only, and a hit lets go once its runs are over
+     *  (PadRun::letGoFinishedOneShots()): Release keeps the last frame until
+     *  then. Letting go here showed the hit's own look, at full, for the
+     *  moment the hit took to stop. Main thread. */
+    void setEndsItsHit(bool ends) { m_endsItsHit = ends; }
+    /** The override hit it plays for: the runner's place for it, 0 for none
+     *  (EffectScriptRunner::placeOverHits()). Main thread. */
+    int overHit() const { return m_overHit; }
+    void setOverHit(int place) { m_overHit = place; }
     /** Every scene it plays: the one it is bound to first. */
     QList<quint32> sceneIds() const { return QList<quint32>() << m_sceneId << m_alsoScenes; }
     /** The scenes the last tick played: their fixtures have had a frame of
@@ -203,7 +214,7 @@ public:
     /** Re-read this look's param values from its palette onto the LIVE instance
      *  (main thread), without resetting JS state. Called when the user edits a
      *  param so the change reaches the running effect on the next tick. */
-    void reloadParamsFromPalette();
+    void reloadParamsFromPalette(bool restart = true);
 
     // --- Live overrides (a VC control; docs/design/VC_EFFECT_CONTROLS.md) ---
     /** The host Spread amount (cycles) and colour 1's hue (0..1), as
@@ -648,6 +659,8 @@ private:
     QList<DmxWrite>  m_lastResults;
     bool             m_lastFrameEmpty = false; //!< last tick drove nothing (idle hint)
     bool             m_oneShotDone = false;     //!< it has run as many times as it runs (EffectRuns)
+    bool             m_endsItsHit = false;      //!< setEndsItsHit()
+    int              m_overHit = 0;             //!< setOverHit()
     bool             m_scriptRelease = false;   //!< the script's own onFinish is "release"
     int              m_runIndex = 0;            //!< which run a repeating one-shot script is on
     int              m_runLenMs = 0;            //!< this tick's run length (resolvedDurationMs())

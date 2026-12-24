@@ -1174,7 +1174,7 @@ public:
 
 private:
     Universe::BlendMode m_blendMode;
-    int m_fadePriority;
+    std::atomic<int> m_fadePriority;    ///< set on the timer thread, read on the main one too
     int m_speedMaster;
     int m_inheritedSpeedMaster;
 };

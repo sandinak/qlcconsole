@@ -289,6 +289,25 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         h.armGate.killsAsked = &m_killsAsked;
         h.armGate.killsDone = &m_killsDone;
     }
+    /* Blind keeps the last frame on the rig, where no Kill, let-go hold or
+       limit reaches it: a hazard its cue has on goes to safe in that frame as
+       Blind begins. Blind over, it comes back only if it is still armed (or
+       held) then. */
+    connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool blind) {
+        if (!blind)
+            return;
+        QMap<int, QList<int> > cut;
+        {
+            QMutexLocker locker(&m_hazardMutex);
+            for (const Hazard &h : std::as_const(m_hazards))
+                for (quint32 c = 0; c < h.channels; ++c)
+                    cut[int((h.base + c) >> 9)] << int((h.base + c) & 0x1ff);
+        }
+        const QList<Universe *> ua = m_doc->inputOutputMap()->universesSnapshot();
+        for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
+            if (it.key() < ua.size() && ua.at(it.key()) != nullptr)
+                ua.at(it.key())->cutChannels(it.value());
+    });
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
        and fires for as long as the cue that fires the hazard is live. */
@@ -3697,6 +3716,39 @@ bool OutputRuleKeeper::armedFor(quint32 fixtureId) const
     return holds != 0;
 }
 
+QString OutputRuleKeeper::armingText(quint32 fixtureId) const
+{
+    if (isBurstHazard(fixtureId) || armedFor(fixtureId))
+        return QString();
+    const QList<quint32> list = spottersOf(fixtureId);
+    if (list.isEmpty())
+        return tr("no spotter, so it never fires");
+    if (lacksLso(m_doc->fixture(fixtureId)))
+        return tr("no laser safety officer, so it never fires");
+    QList<quint32> armed, waiting;
+    for (quint32 s : list)
+        (isSpotterArmed(s) ? armed : waiting) << s;
+    if (waiting.isEmpty())
+        return QString();
+    return armed.isEmpty() ? tr("waiting for %1").arg(spotterNames(waiting))
+                           : tr("%1 armed, waiting for %2").arg(spotterNames(armed), spotterNames(waiting));
+}
+
+bool OutputRuleKeeper::anyHazardArmed() const
+{
+    QList<quint32> running;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (quint32 id : m_hazardOrder)
+        {
+            const Hazard h = m_hazards.value(id);
+            if (!h.burst && !h.parked)
+                running << id;
+        }
+    }
+    return std::any_of(running.cbegin(), running.cend(), [this](quint32 id) { return armedFor(id); });
+}
+
 OutputRuleKeeper::HoldCall OutputRuleKeeper::hazardHoldCallFor(quint32 fixtureId, quint32 spotterId) const
 {
     const int hold = holdOfSpotter(spotterId);
@@ -4855,7 +4907,7 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     add(full);
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
-    if (hazardHeld() && hazardsArmed())
+    if (hazardHeld() && anyHazardArmed())
         state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
     QString noSkips = state;
     for (const QString &p : { hazardCallText(true), hazardCutText(true) })
@@ -5672,7 +5724,7 @@ OutputRuleKeeper::HazardState OutputRuleKeeper::hazardState() const
     }
     if (hazardHeld())
         return HazardsHeld;
-    return hazardsArmed() ? HazardsArmed : HazardsDisarmed;
+    return anyHazardArmed() ? HazardsArmed : HazardsDisarmed;
 }
 
 QString OutputRuleKeeper::hazardChipText(bool compact) const
@@ -5683,7 +5735,7 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
         case NoHazards:
             return QString();
         case HazardsHeld:
-            state = hazardsArmed() ? tr("ARMED · HELD") : tr("HELD");
+            state = anyHazardArmed() ? tr("ARMED · HELD") : tr("HELD");
             break;
         case HazardsArmed:
             state = tr("ARMED");
@@ -5696,6 +5748,23 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
     if (killPending())
         state = tr("KILL PENDING");
     QString text = tr("Hazards: %1").arg(state);
+    // Some have armed, not everyone: whom it waits for.
+    if (hazardsArmed() && !anyHazardArmed() && !killPending())
+    {
+        QList<quint32> waiting;
+        for (quint32 id : hazards())
+        {
+            if (isBurstHazard(id) || isParkedHazard(id))
+                continue;
+            const QList<quint32> list = spottersOf(id);
+            if (std::any_of(list.cbegin(), list.cend(), [this](quint32 s) { return isSpotterArmed(s); }))
+                for (quint32 s : list)
+                    if (!isSpotterArmed(s) && !waiting.contains(s))
+                        waiting << s;
+        }
+        if (!waiting.isEmpty())
+            text += QStringLiteral(" · ") + tr("waiting for %1").arg(spotterNames(waiting));
+    }
     const QString call = hazardCallText(compact);
     if (!call.isEmpty())
         text += QStringLiteral(" · ") + call;

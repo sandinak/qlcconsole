@@ -99,6 +99,11 @@ private slots:
      *  drawn beside the list there and then, with no Apply, and web access
      *  is started if it was off */
     void aStationOrSpotterAddedHasItsQrAtOnce();
+    /** Return in a spotter's or station's name adds it and the window stays
+     *  open, a name refused too; the same in every other box; on OK, Return
+     *  still presses it */
+    void returnInABoxKeepsShowSettingsOpen();
+    void showSettingsOpensWithinTheScreen();
     /** Undo (⌘Z) takes back the last change made at once, Cancel every
      *  one: the stations, spotters, tokens, PINs and web access as they
      *  were, and a phone paired meanwhile let go; ids are never reused */

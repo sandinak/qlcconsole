@@ -108,6 +108,7 @@
 #include <QImage>
 #include <QFile>
 #include <memory>
+#include <thread>
 #include <QContextMenuEvent>
 #include "surfacekeylabels.h"
 #include "measurementunits.h"
@@ -5583,7 +5584,10 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             settle();
-            doc->masterTimer()->timerTick();
+            // Off the main thread, as the show's: an effect that ends takes
+            // the universes, which a tick here would still hold.
+            std::thread tick([doc]() { doc->masterTimer()->timerTick(); });
+            tick.join();
         }
         settle();
     }
@@ -5599,6 +5603,9 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
     SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
                        profile("Behringer-X-Touch.qxi"));
     QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    // DROP comes with Fire Hit: cleared on the board's map, a hit can have it.
+    QVERIFY(m_doc->deskRecord()->clearJob(3, 215));
     settle();
     const JobShow show = jobShow(m_doc);
     ShowTreeController *st = m_doc->showTree();
@@ -5737,6 +5744,167 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
     QVERIFY(f->isRunning());
     QVERIFY(!f->startedOnlyByPreview());
     QCOMPARE(outAt(m_doc, 0), 255);
+}
+
+void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Binding *drop = cm->deskJobOn(3, 215);
+    QVERIFY2(drop != nullptr, "DROP has no job");
+    QCOMPARE(int(drop->target.type), int(ControlMap::FireHitTarget));
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    auto held = [&]() {
+        if (!xint.press(QStringLiteral("Drop")))
+            return -1;
+        runTicks(m_doc);
+        const int out = outAt(m_doc, 0);
+        const int lamp = int(cm->controlLamp(3, 215));
+        xint.release(QStringLiteral("Drop"));
+        for (int i = 0; i < 40; ++i)        // past the shortest a tap shows
+        {
+            QTest::qWait(10);
+            runTicks(m_doc, 1);
+        }
+        return lamp == int(ControlMap::LampRunning) ? out : -2;
+    };
+    const quint32 cue = show.cues.at(0);
+    const quint32 other = show.cues.at(1);
+    lookAt(cue, 64);
+    lookAt(other, 32);
+    // No hits: dark, and a press fires nothing.
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampOff));
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("One")), 200);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Two")), 250);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, other, QStringLiteral("Three")), 150);
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    QCOMPARE(held(), 200);
+    QCOMPARE(outAt(m_doc, 0), 64);          // let go: the cue is back
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    QCOMPARE(held(), 250);
+    QCOMPARE(held(), 200);                  // round again
+    emit st->replayed(cue, 0xFFFFFFFF);
+    QCOMPARE(held(), 200);
+    // Another cue: its own first hit.
+    st->pickCue(other);
+    cm->setSelectedTargets({ ControlMap::cue(other) });
+    runTicks(m_doc);
+    QCOMPARE(held(), 150);
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(held(), 200);
+    // A quick tap shows for a moment, then the cue is back.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 250);
+    QTRY_VERIFY((runTicks(m_doc, 1), outAt(m_doc, 0) == 64));
+}
+
+void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+{
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Flash"));
+    QLCPalette *p = new QLCPalette(QLCPalette::Effect);
+    p->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("effectscripts/dimmer-phaser.js"));
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    p->setEffectParamValue(QStringLiteral("__durationMs"), 700);
+    m_doc->addPalette(p);
+    st->setLayerLook(hit, st->addLayer(hit, front), st->lookForPalette(p->id()));
+    const ControlMap::Target target = ControlMap::hit(hit);
+    cm->setBinding(ControlMap::Binding(3, 60, target, ControlMap::Momentary));
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    // The look the hit plays may be its own copy.
+    const Scene *look = qobject_cast<const Scene *>(m_doc->function(qobject_cast<const Collection *>(f)->functions().first()));
+    QVERIFY(look != nullptr && look->palettes().size() == 1);
+    p = m_doc->palette(look->palettes().first());
+    QVERIFY(p != nullptr);
+    auto tap = [&](int ticks) {
+        cm->handleInput(3, 60, 255);
+        runTicks(m_doc, ticks);
+        cm->handleInput(3, 60, 0);
+        runTicks(m_doc);
+    };
+    for (int ticks : { 0, 2 })      // let go of before the show's next tick, and after
+    {
+        QElapsedTimer t;
+        t.start();
+        tap(ticks);
+        QVERIFY(f->isRunning());
+        QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+        QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(st->firedHits().isEmpty());
+    }
+    // Held past its end: let go of, it is over at once, and the next tap plays it again.
+    cm->handleInput(3, 60, 255);
+    for (int i = 0; i < 100; ++i)
+    {
+        QTest::qWait(10);
+        runTicks(m_doc, 1);
+    }
+    cm->handleInput(3, 60, 0);
+    QTRY_VERIFY_WITH_TIMEOUT((runTicks(m_doc, 1), !f->isRunning()), 400);
+    tap(2);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    // An effect that loops is only on while held.
+    p->setEffectParamValue(QStringLiteral("__runs"), 0);
+    QVERIFY(!st->hitPlaysToEnd(hit));
+    tap(2);
+    QVERIFY(!f->isRunning());
+    // A hazard: letting go always stops it.
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    for (Fixture::Behaviour b : { Fixture::HazardBurstBehaviour, Fixture::HazardRunningBehaviour,
+                                  Fixture::MachineryBehaviour })
+    {
+        show.dimmer->setBehaviourSetting(b);
+        QVERIFY(!st->hitPlaysToEnd(hit));
+        tap(2);
+        QVERIFY(!f->isRunning());
+        QVERIFY(st->pressHit(hit));
+        runTicks(m_doc);
+        st->releaseHit(hit);
+        runTicks(m_doc);
+        QVERIFY(!f->isRunning());
+    }
 }
 
 QTEST_MAIN(SurfaceMap_Test)

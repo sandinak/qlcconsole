@@ -154,6 +154,8 @@
 #include "qlcpalette.h"
 #include "effectrows.h"
 #include "effectrowsboard.h"
+#include <QElapsedTimer>
+#include "effectruns.h"
 #include "effectparamslider.h"
 #include "collection.h"
 #include "chaserstep.h"
@@ -991,6 +993,52 @@ void ShowTreeView_Test::aPaletteOnTheCueIsACueLookAndTheHintSaysWhatItReaches()
     groups.setData(FixtureGroupSource::fixtureGroupMimeType(), g);
     QVERIFY(view.acceptsDrop(c1, invalidId(), &groups));
     QVERIFY(view.acceptsDrop(c1, l2, &groups));
+}
+
+void ShowTreeView_Test::aHazardsCueAndLayerNameItsSpotters()
+{
+    FixtureGroup *lasers = group("Lasers", 0, 1);
+    FixtureGroup *wash = group("Wash", 1, 1);
+    Fixture *laser = m_doc->fixture(lasers->fixtureList().first());
+    laser->setName(QStringLiteral("SL-LASER"));
+    laser->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(k->hazards(), QList<quint32>({ laser->id() }));
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(laser->id(), { one, two }));
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 plain = st->addCue(list, -1, "Wash only");
+    const quint32 fires = st->addCue(list, 0, "Lasers on");
+    Target w, l;
+    w.groups << wash->id();
+    l.groups << lasers->id();
+    const quint32 washLayer = st->addLayer(plain, w);
+    st->setLayerLook(plain, washLayer, st->lookForPalette(full));
+    const quint32 laserLayer = st->addLayer(fires, l);
+    st->setLayerLook(fires, laserLayer, st->lookForPalette(full));
+
+    ShowTreeView view(nullptr, m_doc);
+    auto flags = [&view](quint32 node, quint32 cue) {
+        if (!view.selectNode(node, cue) || view.tree()->currentItem() == nullptr)
+            return QStringLiteral("?");
+        return view.tree()->currentItem()->text(ShowTreeView::FlagsCol);
+    };
+    auto tip = [&view]() { return view.tree()->currentItem()->toolTip(ShowTreeView::FlagsCol); };
+    // The layer and its cue both say whom the laser needs; the wash says nothing.
+    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
+    QVERIFY2(tip().contains(QStringLiteral("SL-LASER is a hazard: it stays off until armed by Spotter 1")), qPrintable(tip()));
+    QCOMPARE(flags(fires, fires), QStringLiteral("H Spotter 1 + Spotter 2"));
+    QVERIFY(!flags(plain, plain).contains(QStringLiteral("H ")));
+    QVERIFY(!flags(washLayer, plain).contains(QStringLiteral("H ")));
+    // Nobody left: said there too, once the lists change.
+    QVERIFY(k->setSpottersOf(laser->id(), {}));
+    QTRY_COMPARE(flags(fires, fires), QStringLiteral("H no spotter"));
+    QCOMPARE(flags(laserLayer, fires), QStringLiteral("H no spotter"));
+    QVERIFY2(tip().contains(QStringLiteral("never fires")), qPrintable(tip()));
 }
 
 void ShowTreeView_Test::layerRowsShowOwnAndInheritedValues()
@@ -12561,6 +12609,79 @@ void ShowTreeView_Test::theLayerPageSaysWhatTheBoardsEncodersTurn()
     m_doc->setMode(Doc::Design);
 }
 
+namespace {
+// Made further down, with the effect tests.
+QLCPalette *scriptEffect(Doc *doc, const QString &name, const QString &script);
+}
+
+/* A board's fader on an effect's setting (his bench, 2026-12-23: "the edit
+   section for an effect blinks as if repaint"): the rows on the layer page
+   follow it where they are -- the page is not rebuilt at every step. */
+void ShowTreeView_Test::aBoardsFaderMovesTheEffectRowsInPlace()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 900);
+    view.show();
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QVERIFY(view.selectNode(l1, c1));
+
+    // The first move makes this cue's own copy: another effect, a new page.
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5));
+    QCoreApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QPointer<EffectParamSlider> pan = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QPointer<EffectParamSlider> tilt = view.findChild<EffectParamSlider *>(QString("stLive:%1/tiltRate").arg(key));
+    QPointer<QLabel> text = view.findChild<QLabel *>(QString("stRow:%1/panRate").arg(key));
+    QPointer<QToolButton> more = view.findChild<QToolButton *>(QString("stMore:%1/panRate").arg(key));
+    QVERIFY(!pan.isNull() && !tilt.isNull() && !text.isNull() && !more.isNull());
+    const quint32 copy = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    const double tiltWas = tilt->valueAt(tilt->value());
+    const int undos = m_doc->paletteOps()->undoSteps().count();
+
+    // The rest of the gesture: the same widgets, at the new value, kept once.
+    for (int i = 1; i <= 20; ++i)
+    {
+        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 1.5 + i * 0.05));
+        QCoreApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY2(!pan.isNull() && !text.isNull() && !more.isNull(),
+                 qPrintable(QString("the page was rebuilt at step %1").arg(i)));
+    }
+    QVERIFY(qAbs(pan->valueAt(pan->value()) - 2.5) < 0.01);
+    QVERIFY(!pan->previewing());
+    QCOMPARE(tilt->valueAt(tilt->value()), tiltWas);
+    QVERIFY2(text->text().startsWith("2.5"), qPrintable(text->text()));
+    QCOMPARE(more->property("now").toDouble(), 2.5);
+    QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"), QString("Pan cycles per second | 2.5 | "));
+    QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.5);
+    QCOMPARE(m_doc->paletteOps()->undoSteps().count(), undos + 1);
+
+    // One not set before: its row says it is this cue's own now, in place.
+    QPointer<QLabel> tiltText = view.findChild<QLabel *>(QString("stRow:%1/tiltRate").arg(key));
+    QVERIFY(!tiltText.isNull() && tiltText->font().italic());
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "tiltRate", 1.25));
+    QVERIFY(!tiltText.isNull() && !tiltText->font().italic());
+    QVERIFY(tiltText->text().startsWith("1.25"));
+    QVERIFY(qAbs(tilt->valueAt(tilt->value()) - 1.25) < 0.01);
+
+    // Undo is no gesture: the page as it now is.
+    QVERIFY(st->undoShared());
+    QCoreApplication::processEvents();
+    QVERIFY(rowFor(view.attributeRows(), "Tilt cycles per second").endsWith("the script's default"));
+}
+
 QTEST_MAIN(ShowTreeView_Test)
 
 void ShowTreeView_Test::pickersDockInTheWindow()
@@ -12703,6 +12824,54 @@ void ShowTreeView_Test::lookChipsFoldFromTheRight()
     for (const auto &c : laid)
         kinds << c.second.value("kind").toString();
     QCOMPARE(kinds, QStringList({ "colour", "colour" }));
+}
+
+void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(100, "Low"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(50, "Lower"))));
+    const quint32 h1 = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    const quint32 h2 = st->addHit(ShowTree::HitScope::Cue, c1, QString());
+    st->setLayerLook(h1, st->addLayer(h1, tgt), st->lookForPalette(dimmer(255, "Full")));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto button = [&view](quint32 hit) -> QToolButton * {
+        for (QToolButton *b : view.findChildren<QToolButton *>(QStringLiteral("stHit%1").arg(hit)))
+            if (b->isVisible())
+                return b;
+        return nullptr;
+    };
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+    QTRY_VERIFY(button(h1) != nullptr);
+    QVERIFY(button(h2) != nullptr);
+    QVERIFY2(button(h1)->text().endsWith("Ahhh"), qPrintable(button(h1)->text()));
+    QVERIFY2(button(h2)->text().endsWith("Hit 2"), qPrintable(button(h2)->text()));
+    settleDmx(m_doc);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    const Function *f = m_doc->function(st->lookFunction(h1));
+    QVERIFY(f != nullptr);
+    QTest::mousePress(button(h1), Qt::LeftButton);
+    settleDmx(m_doc);
+    QVERIFY(f->isRunning());
+    QVERIFY(f->startedOnlyByPreview());
+    QVERIFY(!button(h1)->styleSheet().isEmpty());       // it says it is on
+    if (!shots.isEmpty())
+        view.grab().save(shots + QStringLiteral("/hit-buttons.png"));
+    QTest::mouseRelease(button(h1), Qt::LeftButton);
+    QTRY_VERIFY((settleDmx(m_doc), !f->isRunning()));
+    QTRY_VERIFY(button(h1)->styleSheet().isEmpty());
+    // A cue with none shows no row.
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c2));
+    QTRY_VERIFY(button(h1) == nullptr);
+    QVERIFY(button(h2) == nullptr);
 }
 
 void ShowTreeView_Test::theLiveCueHasABar()
@@ -14726,6 +14895,70 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QVERIFY(st->undoShared());
     QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.0);
     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
+}
+
+void ShowTreeView_Test::aBoardsFaderReplaysItsEffectOnceItStops()
+{
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    runner->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Wave", "dimmer-phaser.js");
+    fx->setEffectParamValue("rate", 2.0);
+    fx->setEffectParamValue(EffectRuns::runsKey(), 1);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    // On its own thread, as in the app: an effect's stop claims the universes.
+    m_doc->masterTimer()->start();
+    auto off = qScopeGuard([this]() { m_doc->masterTimer()->stop(); });
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    st->pickCue(c1);
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
+
+    // How often it starts over in @a ms: 0 it runs, 1 it is over.
+    int was = -1;
+    auto starts = [&](int ms) {
+        int n = 0;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < ms)
+        {
+            QTest::qWait(10);
+            const int now = runner->oneShotState(st->cue(c1)->collection);
+            n += now == 0 && was != 0 ? 1 : 0;
+            was = now;
+        }
+        return n;
+    };
+    auto playOut = [&]() {
+        for (int i = 0; i < 80 && was != 1; ++i)
+            starts(50);
+        return was == 1;
+    };
+    starts(50);
+    QVERIFY(playOut());
+    // The first move makes this cue its own copy, which plays as it comes in.
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.1));
+    starts(ShowTreeController::kAutoReplayMs + 200);
+    QVERIFY(playOut());
+
+    // A long push: nothing while it moves, once when it stops.
+    for (int i = 0; i < 12; ++i)
+    {
+        QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "rate", 2.2 + i * 0.1));
+        QCOMPARE(starts(80), 0);
+    }
+    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 1);
+    QVERIFY(playOut());
+    QCOMPARE(starts(ShowTreeController::kAutoReplayMs + 200), 0);
 }
 
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go

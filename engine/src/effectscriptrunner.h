@@ -85,6 +85,10 @@ public slots:
      *  none (a collection's scenes are looked through), 0 at least one is
      *  still running, 1 every one has finished. Main thread. */
     int oneShotState(quint32 fid) const;
+    /** Whether function @p fid has an effect that ends by itself (Runs Once,
+     *  N times), running or not (a collection's scenes are looked through). */
+    bool hasOneShot(quint32 fid) const;
+
     /** Start the finished Once / N-times effects of @p fid again -- a toggle
      *  button pressed after its breath ended. Returns true when any restarted. */
     bool restartOneShots(quint32 fid);
@@ -212,6 +216,8 @@ private slots:
     void slotPrepareQuit();
 
 signals:
+    /** A run that ends (Once, N times) ended this tick, its last frame out. */
+    void runsEnded();
     /** failures() changed. */
     void failuresChanged();
     /** Effect @p paletteId's engine started (or came back from releasing). */
@@ -225,6 +231,8 @@ private:
     void createInstancesForScene(quint32 sceneId);
     /** A follow spot's live Framing / Width on Subject onto its look. */
     void syncFollowSizesLive(EffectInstance *inst);
+    /** An editor's preview plays @p inst, and no run does. */
+    bool onlyPreviewed(const EffectInstance *inst) const;
     /** @a release false: an edit, not a scene leaving -- no release fade,
      *  so the old script is never picked up again by the create after. */
     void destroyInstancesForScene(quint32 sceneId, bool release = true);
@@ -249,6 +257,8 @@ private:
 
     Doc *m_doc;
     EffectScriptCache m_cache;
+    /** hasOneShot(): whether a script runs once by itself, by its path. */
+    mutable QHash<QString, bool> m_oneShotScripts;
     EffectPresetCache m_presetCache;
 
     QTimer m_tickTimer;
@@ -356,6 +366,24 @@ private:
     QHash<int, QSharedPointer<GenericFader>> m_faders; // key = universe index (| kHeldFader)
     /** m_faders' key bit for a universe's held fader (Show only) */
     static constexpr int kHeldFader = 0x10000;
+    /** The key's bits for the universe itself */
+    static constexpr int kUniverseMask = 0xFFFF;
+    /** The key's bits from here up: the override hit's place (DmxWrite::over),
+     *  whose effects have faders of their own over the hit's values */
+    static constexpr int kOverShift = 17;
+    /** Places before they start again from 1 (what the key has room for) */
+    static constexpr int kOverPlaces = 0x3FFF;
+
+    /** Give each effect played by an override hit (Universe::HitOverride) that
+     *  hit's place, a later one for each hit fired. Main thread, under
+     *  m_instanceMutex. */
+    void placeOverHits();
+    QHash<quint32, int> m_overPlaces;       ///< override hits on (function id) -> place
+    int m_overPlace = 0;                    ///< the last place given
+
+    /** Every scene @p inst plays is started by the show's hits and nothing else. */
+    bool playsForHitsOnly(const EffectInstance *inst) const;
+    QSet<quint32> m_hitFunctions;           ///< the hits' functions, as of the last effect started
 
     /** Last followspot beam position (pan/tilt degrees) per fixture, captured
      *  from the most recent Operate-mode tick.  Persists across scene

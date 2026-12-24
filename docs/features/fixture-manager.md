@@ -1341,7 +1341,8 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
@@ -1362,14 +1363,21 @@ Show Review). A laser given a class of 3R or more, a scenery or a symbol
 change re-reads every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
-one: **DISARMED**, **ARMED** (the Running ones), **HELD** (the Hold is
+one: **DISARMED**, **ARMED** (a Running one every spotter on its list has
+armed; with one of two it says *DISARMED · waiting for SR spotter*), **HELD** (the Hold is
 down), with the standby call, a cut, and what the last cue skipped; its
 tooltip lists each hazard and the last events, and a click opens
 **Show Settings ▸ Hazards** (who spots what). The **Run** tab's **Hazards**
 box shows the call in bold over a line per hazard with its kind, the
-spotters it needs when it is not the Board operator's alone, and its state (**OUT NOW**,
+spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
 **STANDBY**, **READY**, **REFUSED**, **CUT**, **HELD**, **ARMED**,
-**DISARMED**). Opening a show whose cues fire hazards says
+**DISARMED**, with who has armed and whom it waits for). Above them, a chip
+per spotter through the run: **SAFE** (their phone is here), **ARMED**,
+**ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
+phone that was here has gone. What the next cue can't fire yet, and whom it
+waits for, is said before you press GO. In the **Show Tree**, a cue and a
+layer that fire a hazard carry a red **H** and its spotters' names, or
+**H no spotter**: it never fires; hover for the reason. Opening a show whose cues fire hazards says
 how many stay off until the spotter lets them. Show Review errors when
 cues set a hazard that nobody can let fire: no spotter on its list, or
 the Board operator on it and no Hazard hold (for a Burst) or Hazard arm
@@ -1386,7 +1394,7 @@ draw each hazard with its state, so you can see it without reading a list:
   Running hazard that is armed, and the cue GO plays next sets it above off.
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
-- **Red ring** — **firing**: its output is live now (the Run tab says OUT NOW).
+- **Red ring** — **firing**: its output is live now (the Run tab says ACTIVE).
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
@@ -1441,21 +1449,25 @@ Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
 it. (Control ▸ Control Surfaces… keeps only **this computer's keys**: which control is
 Hazard hold, arm and kill.)
 
-- **Spotters** (left): the people. **Board operator** is always there:
-  whoever runs this computer, holding with its **Hazard hold** key and
-  arming with its **Hazard arm** key. Type a name (**SL pyro**, **LSO**)
-  and press **Add** for each person who holds from their phone, up to 15.
-  **Rename** (or double-click) keeps their hazards and their phone;
-  **Remove** takes them off every hazard's list.
-- **Who holds each hazard** (right): each hazard with a chip per spotter.
+- **Spotters**: the people, a row each. **Board operator** is always
+  there: whoever runs this computer, holding with its **Hazard hold** key
+  and arming with its **Hazard arm** key. Type a name (**SL pyro**,
+  **LSO**) and press **Add** (or Return: the window stays open) for each
+  person who holds from their phone, up to 15. A row shows **their
+  hazards**: **+ Hazard** gives them another, a hazard's **✕** takes it
+  off. Then whether their phone is here, their **QR**, **Rename** (or click
+  the name and type; it keeps their hazards and their phone) and
+  **Remove**, which takes them off every hazard's list.
+- **Hazards**: each hazard with a chip per spotter.
   A ticked chip reads **✓ SL pyro**: that spotter is on its list. **Every
   spotter ticked must hold it** (a Burst) **or have armed it** (a
   Running hazard) — tick the Board operator alone and their key is all it
   needs; tick the Board operator, SL pyro and SR pyro and all three must
   press after the call, and any one letting go cuts it. The line under
-  each name says it in words (**Fires while all hold: Board operator and
+  the chips says it in words (**Fires while all hold: Board operator and
   SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
-  — and it never does.
+  — and it never does. The two sections are the same lists seen from
+  either side.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page
@@ -1576,7 +1588,7 @@ saved so that older versions refuse to open it.
 
 ### Spotters on phones: one tick
 
-**File ▸ Show Settings ▸ Hazards** has one tick above the spotters list,
+**File ▸ Show Settings ▸ Hazards** has one tick above the spotters,
 **Spotters use their phones**. It replaces the three places the phone path
 used to cross (web access, *Reachable from other devices*, the PIN):
 
@@ -1590,7 +1602,8 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   whenever this computer is on it**, and from every network only while it
   is not, for testing at home (**Show network when there, else all
   (testing)** in Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
-  access). The tab says which, in words: *Reachable from the show network
+  access). **Details** says which, in words, and shows by
+  itself when something keeps a phone out: *Reachable from the show network
   only (172.18.2.0/24)* or *No show network: reachable from every network,
   for testing*; the footer says it too, once, when it falls back. Plug into
   the show network and a phone that joined from the house Wi-Fi is
@@ -1603,10 +1616,10 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
   takes back the last; **Cancel** takes back every one (since the window
   opened, or since **Apply**) and lets go of any phone that paired
-  meanwhile. Rename, Remove, the chips and the hazard types still wait for
+  meanwhile. Rename, Remove, who holds what and the hazard types still wait for
   **OK** or **Apply**. A refused OK changes none of them.
-- **A QR per spotter** shows beside the list as soon as they are added (a
-  QR that would not work is never drawn). Under it is the address it sends the
+- **A QR per spotter**: **QR** on their row shows it, large, as soon as they
+  are added (a QR that would not work is never drawn). Under it is the address it sends the
   phone to, in words: this computer's address on the **show network** (the
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
@@ -1726,8 +1739,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    and the PIN.)
 2. Choose **File ▸ Show Settings…** and click the **Hazards** tab.
    Expected: the Spotters list holds only **Board operator (this
-   computer's keys)**; under **Who holds each
-   hazard**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
+   computer's keys)**; under **Hazards**, *CO2 jet*, *Flame left* and the hazer each have **✓ Board
    operator** ticked and **Fires while all hold: Board operator** (the
    hazer: **On once all have armed**).
 3. Type **SL pyro** in the name box, press **Add**; type **SR pyro**,
@@ -1736,10 +1748,10 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    Board operator** (off). Expected: *CO2 jet* reads **Fires while all
    hold: SL pyro**, *Flame left* **… SR pyro**; the cue list reads the
    CO₂ cue **needs SL pyro and SR pyro**. Tick **Spotters use their
-   phones**. Expected: it asks for a PIN: type 2468 twice. Click SL pyro
-   in the list. Expected, with no Apply: SL pyro's QR beside the list with
+   phones**. Expected: it asks for a PIN: type 2468 twice. Press **QR** on
+   SL pyro's row. Expected, with no Apply: SL pyro's QR in a window with
    an address like `http://172.18.2.10:9999/spotter` under it (this
-   computer's show-network address); SR pyro's the same when clicked.
+   computer's show-network address); SR pyro's the same.
    Press **Apply** (the chips).
 4. Point phone 1's camera at SL pyro's QR and open the link. Expected: a
    PIN screen, no list of names. Type 2468, tap **Unlock**. Expected: the
@@ -1770,8 +1782,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     app). Expected: the jet drops at once.
 11. Open the SL pyro page on phone 2 too and hold phone 1's button.
     Expected: phone 2's button is greyed, *Held on another phone*.
-12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (double-click
-    it), **OK**. Expected: phone 1 now says *Stage left* without picking
+12. Rename **SL pyro** to **Stage left** in Show Settings ▸ Hazards (**Rename**
+    on their row), **OK**. Expected: phone 1 now says *Stage left* without picking
     again, and is still holding.
 13. Tick **SR pyro** on the hazer's row (Board operator off), **OK**. On
     phone 2 tap **ARM**. Expected: **ARMED — TAP TO DISARM**. GO to the

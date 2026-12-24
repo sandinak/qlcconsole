@@ -158,7 +158,11 @@ public:
         LooksRole = Qt::UserRole + 54,
         /** The row spans its columns (a song section): set on a row built
          *  off the view, made so in it (patchRows()). */
-        SpannedRole = Qt::UserRole + 55
+        SpannedRole = Qt::UserRole + 55,
+        /** The flags column's badge of a cue or layer that fires a hazard
+         *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
+         *  the spotters it needs (hazardBadge()). */
+        HazardPieceRole = Qt::UserRole + 56
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -291,6 +295,15 @@ public:
     /** Light the "follow" badge of the cue (and layer) whose follow spot is
      *  following now; warn on one with no stick to move it. */
     void refreshFollowBadges();
+    /** What the hazard badges say, as one text: every hazard, its name and
+     *  its spotters' names. The rows are built again when it changes. */
+    QString hazardKey() const;
+    /** A spotter given, renamed or a fixture become a hazard: the badges
+     *  follow (an arm or a hold changes nothing on a row). */
+    void refreshHazardBadges();
+    /** The badge of a row that fires @p hazards ("H Spotter 1 + Spotter 2",
+     *  "H no spotter"), and its tooltip; empty for none. */
+    QString hazardBadge(const QList<quint32> &hazards, QString *tip = nullptr) const;
     /** The open PWR-12 finding cue @a cueId is marked for: its key, or
      *  empty when it has none. */
     QString backwashFindingKey(quint32 cueId) const;
@@ -1358,6 +1371,13 @@ private:
      *  row @a row; returns the next free row. */
     int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
+    /** The value column of effect row @a r: its text, and grey italic when
+     *  it isn't this cue's own. A list beside it (@a list) says the value. */
+    void showEffectRowValue(QLabel *value, const EffectRows::Row &r, bool list);
+    /** A gesture moved settings of effects @a palettes: their rows here show
+     *  the new values where they are, the page is not rebuilt. False when
+     *  that isn't enough (another page, a row that comes, goes or greys). */
+    bool refreshEffectRows(const QList<quint32> &palettes);
     /** The widget an effect row of kind scope / fork / Front and Behind /
      *  Starts from shows in its value column (null: a plain row). */
     QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
@@ -1500,8 +1520,13 @@ private:
         QToolButton *onStage = nullptr;
         QToolButton *screens = nullptr;
         QToolButton *stage = nullptr;
+        QWidget *hits = nullptr;
+        QLayout *hitsFlow = nullptr;
     };
     QList<ContextBar> m_contextBars;
+    /** The cue in edit's hits, a button each on the context bars. */
+    void updateHitButtons();
+    QStringList m_hitButtonsSig;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
@@ -1536,6 +1561,7 @@ private:
     QSet<int> m_hiddenColumns;      ///< flag columns hidden from the header menu (Q104)
     int m_badgeWidth = 0;               //!< the badge column's width
     bool m_badgeChosen = false;         //!< ...set by hand: kept, even with nothing in it
+    QString m_hazardKey;                //!< hazardKey() at the last build
     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
     int m_flagsNeeds = 0;               //!< ...and the F column's
     bool m_fittingColumns = false;
@@ -1714,6 +1740,25 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** The layer page's effects as shown, for refreshEffectRows(). */
+    struct EffectRowWidgets
+    {
+        QPointer<QLabel> value;
+        QPointer<QWidget> live;         //!< the slider or the list
+        QPointer<QToolButton> more;
+        int text = -1;                  //!< its line in m_rowText
+    };
+    struct EffectBlock
+    {
+        ShowTree::ResolvedLayer layer;
+        QString key, carried;
+        QList<ShowTree::Target> span;
+        quint32 palette;
+        QList<EffectRows::Row> rows;
+        QList<EffectRowWidgets> widgets;    //!< one per row; empty where folded away
+    };
+    QList<EffectBlock> m_effectBlocks;
+    QTimer *m_gestureTimer = nullptr;   //!< a gesture at rest: the page again
     /** Effect palettes whose settings the layer page changes Everywhere
      *  (the rest: This cue, the default), as last chosen on its row. */
     QSet<quint32> m_effectEverywhere;

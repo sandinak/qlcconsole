@@ -217,6 +217,11 @@ ShowTreeController::ShowTreeController(Doc *doc)
     if (m_doc->showControl() != nullptr)
         connect(m_doc->showControl(), &ShowControl::mainCueListChanged,
                 this, &ShowTreeController::slotMainCueListChanged);
+    // A cue replayed: its hits from the first again (Fire Hit).
+    connect(this, &ShowTreeController::replayed, this, [this](quint32, quint32 layerId) {
+        if (layerId == invalidId())
+            restartHitTurn();
+    });
     // A production made current arms its hits (Q154).
     connect(this, &ShowTreeController::currentProductionChanged, this, &ShowTreeController::hitArmingChanged);
     // A Formation palette edited (or its edit undone) in Build or the Look

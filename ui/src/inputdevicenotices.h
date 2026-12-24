@@ -74,6 +74,10 @@ public:
          *  one a replugged spare goes to). */
         bool sameNameHere = false;
         bool spareHere = false;
+        QString profile;            ///< its input profile, empty for none
+        /** Another port of a board that has its own universe (X-Touch EXT,
+         *  its DIN jacks): never a device of its own on a list. */
+        bool otherPort = false;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */
@@ -81,7 +85,12 @@ public:
 
     /** Every input patched to a device (a plugin whose lines are hardware):
      *  the open ones, and the ones kept offline whose plugin is here. */
-    QList<Device> devices() const;
+    QList<Device> devices() const { return devicesOf(m_doc); }
+    static QList<Device> devicesOf(const Doc *doc);
+
+    /** @p device without the address in brackets: "DualSense Wireless
+     *  Controller (aa-bb)" is "DualSense Wireless Controller". */
+    static QString plainName(const QString &device);
 
     /** A show was opened or cleared: forget what was said. The next notice
      *  names what is missing, not what is there. */

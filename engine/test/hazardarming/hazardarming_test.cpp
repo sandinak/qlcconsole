@@ -1041,6 +1041,43 @@ void HazardArming_Test::theHoldIsLearnedFromAPressHeld()
     QCOMPARE(desk->binding(D::HazardHold).channel, m_pmj->channelOf(QStringLiteral("1-Down")));
 }
 
+/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
+   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
+void HazardArming_Test::blindNeverFreezesAHazardOn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    Universe *u = iom->universesSnapshot().at(0);
+    iom->setOutputInhibited(true);
+    const QByteArray rig = u->heldBaseFrame();
+    const int hazer = int(named("Hazer")->address());
+    QCOMPARE(int(uchar(rig.at(hazer))), 0);
+    // The rest of the frame is the look from before Blind.
+    bool lit = false;
+    for (int c = 0; c < rig.size(); ++c)
+        lit = lit || rig.at(c) != 0;
+    QVERIFY(lit);
+    tick(3);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
+    iom->setOutputInhibited(true);
+    k->killHazards();
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
 void HazardArming_Test::aGoInBlindGrantsNothing()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
@@ -2660,6 +2697,38 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     QVERIFY(k->armedFor(hazer));
     QVERIFY(k->setSpotterArmed(lso, false));
     QVERIFY(!k->armedFor(hazer));
+}
+
+void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
+    QVERIFY(!k->anyHazardArmed());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    // One of two: the hazer stays dark, so nothing says ARMED (it did, 2026-12-23).
+    QVERIFY(k->setSpotterArmed(one, true));
+    QVERIFY(k->hazardsArmed() && !k->armedFor(hazer));
+    QVERIFY(!k->anyHazardArmed());
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 1 armed, waiting for Spotter 2"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · waiting for Spotter 2"));
+    // Both.
+    QVERIFY(k->setSpotterArmed(two, true));
+    QVERIFY(k->anyHazardArmed());
+    QCOMPARE(k->hazardState(), K::HazardsArmed);
+    QVERIFY(k->armingText(hazer).isEmpty());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: ARMED"));
+    // One lets go: disarmed again.
+    QVERIFY(k->setSpotterArmed(one, false));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 2 armed, waiting for Spotter 1"));
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    // Nobody on its list.
+    QVERIFY(k->setSpottersOf(hazer, {}));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("no spotter, so it never fires"));
 }
 
 /*****************************************************************************

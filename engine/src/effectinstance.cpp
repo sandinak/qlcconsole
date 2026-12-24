@@ -157,7 +157,7 @@ void EffectInstance::setStringParamValue(const QString &name, const QString &val
     m_stringParamValues[name] = value;
 }
 
-void EffectInstance::reloadParamsFromPalette()
+void EffectInstance::reloadParamsFromPalette(bool restart)
 {
     // Live param edit (main thread): overlay the palette's current param values
     // onto the running instance WITHOUT resetting m_state, so a param change
@@ -171,7 +171,8 @@ void EffectInstance::reloadParamsFromPalette()
     /* How it runs, before and after: a Runs edit (Loop to Once, Once to
        3 times) plays the run again from its start, and so does a new speed
        for a wave that has finished its cycles -- what the edit does is
-       seen, not a frozen last frame. */
+       seen, not a frozen last frame. Not with @a restart off: whoever edits
+       plays it again when the change stops. */
     const QString cyc = m_script.isOneShot() ? QString() : m_script.cycleParam();
     const double runsWas = m_paramValues.value(EffectRuns::runsKey(), -1.0);
     const double cycleWas = cyc.isEmpty() ? 0.0 : m_paramValues.value(cyc, 0.0);
@@ -187,8 +188,9 @@ void EffectInstance::reloadParamsFromPalette()
     for (auto it = m_overrides.constBegin(); it != m_overrides.constEnd(); ++it)
         if (it.key() != spreadOverrideKey() && it.key() != hueOverrideKey())
             m_paramValues[it.key()] = it.value();
-    if (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
-        || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas))
+    if (restart
+        && (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
+            || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas)))
         restartRun();
     /* An effect idling for input (canIdle()) plays the change now: Floor
        Lights to Off left a follow spot's last frame on the floor until the
@@ -635,9 +637,10 @@ void EffectInstance::runTick()
             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
         {
             m_oneShotDone = true;
-            if (runs.release)
+            const bool letGo = runs.release && !m_endsItsHit;
+            if (letGo)
                 writes.clear();
-            endDeviceRun(device, runs.release);
+            endDeviceRun(device, letGo);
         }
     }
 

@@ -880,6 +880,16 @@ public:
     /** Whether every spotter on Running hazard @p fixtureId's list has
      *  armed it now (the Board operator with Hazard arm) */
     bool armedFor(quint32 fixtureId) const;
+    /** Who has armed Running hazard @p fixtureId and who has yet to:
+     *  "Spotter 1 armed, waiting for Spotter 2"; "waiting for Spotter 1
+     *  and Spotter 2" when nobody has; "no spotter, so it never fires"
+     *  when its list is empty. Empty once everyone has, and for a Burst.
+     *  Main thread. */
+    QString armingText(quint32 fixtureId) const;
+    /** Whether some Running hazard may fire: every spotter on its list has
+     *  armed it (armedFor()) and it isn't parked. One arm of two is not
+     *  armed. Main thread. */
+    bool anyHazardArmed() const;
     /** What holds hazard @p fixtureId, in words: "Hazard hold", "the SL
      *  pyro phone", "Hazard hold and the SL pyro phone" */
     QString holdNameFor(quint32 fixtureId) const;
@@ -904,7 +914,8 @@ public:
      *  them disarmed (armed again only on purpose). Any thread. */
     void setRehearsing(bool on);
     bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
-    /** Any arm on: the Board operator's or a spotter's phone's */
+    /** Any arm on: the Board operator's or a spotter's phone's. Not
+     *  "something may fire": that is anyHazardArmed() */
     bool hazardsArmed() const;
     /** The spotter's Kill control: every hazard off at once and disarmed.
      *  @p from: who pressed it, for the log ("the SL pyro phone"). */
@@ -952,10 +963,12 @@ public:
     QString hazardSkippedText() const;
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
-    /** What the footer chip says: none in the show, DISARMED, ARMED (the
-     *  Running ones), HELD (the Hold is down; HELD wins over ARMED). */
+    /** What the footer chip says: none in the show, DISARMED, ARMED (some
+     *  Running one has every arm it needs: anyHazardArmed()), HELD (the
+     *  Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
     /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
+     *  "Hazards: DISARMED · waiting for Spotter 2" once one of two has armed,
      *  then " · " and hazardCallText(), hazardCutText() and
      *  hazardSkippedText(), each when there is one; empty with no hazard.
      *  @p compact: the call and the cut in a few words, for the footer

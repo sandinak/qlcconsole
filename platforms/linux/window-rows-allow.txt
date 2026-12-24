@@ -86,6 +86,7 @@ VCXYPadProperties                virtual console
 WledDevicesDialog                not yet walked
 inline contextmenus.cpp 1  not yet walked
 inline helpbrowser.cpp 1  not yet walked
+inline hazardsettingspage.cpp 1  not yet walked: the QR for one spotter (dink 7084, spotters 0005); its row comes with PR 141
 inline lookeditor.cpp 3  not yet walked
 inline monitor/focuscallsdialog.cpp 4  not yet walked
 inline monitor/monitor.cpp 14  not yet walked

@@ -112,6 +112,9 @@ namespace ItemIcons
     /** @p base with @p fixture's behaviour letter (M machinery, 1 one-shot,
      *  S switch, H hazard; none for a light) and a P when it is parked. */
     QIcon behaviourBadged(const QIcon &base, const Fixture *fixture);
+    /** The hazard's H on its red square, as on a fixture's icon, drawn in
+     *  @p box: the mark of a cue or layer that fires one. */
+    void paintHazardMark(QPainter *painter, const QRectF &box);
     /** What a stage-look picker's "Auto" entry shows for @p fixture: its
      *  closest look's icon when it has one, else what it is (a curtain, its
      *  kind, its type) -- no badge: the entry is a look, not the fixture. */

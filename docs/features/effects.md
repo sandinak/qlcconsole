@@ -185,13 +185,16 @@ then holds its floor or releases. Looping, the spread stays an offset in
 the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
-A **Toggle** button on a hit that carries a Once or N times effect plays
-it again when you press after it has finished: the hit stays on, and it
-breathes again. A press while it is still playing turns the hit off, as
-for any Toggle. So to turn such a hit off after its breath has ended,
-press once to start the next breath and press again during it (or use a
-Stop all button). **Flash** breathes on every press as before, and a hit
-with no one-shot is on and off as ever.
+**A hit that carries a Once or N times effect lets go by itself** when the
+run is over (all of them, if it has several), in Design and Operate,
+whatever fired it: a console key, a button, the pad. The cue is back, and
+the next press plays the hit again. At the end makes no difference there:
+the effect keeps its last frame until the hit is off. A press on a
+**Toggle** while it is still playing turns the hit off, as for any Toggle.
+A Loop hit, or one with no effect, is on and off as ever. A hit you pick in
+the Show Tree to work on stays shown when its run is over. A button or key
+on a look or a collection that is no hit stays on after the run, and the
+next press plays it again.
 
 Each new start of what carries the effect plays a Once or N times effect
 again from its start. That includes a cue's **GO** (also the next cue

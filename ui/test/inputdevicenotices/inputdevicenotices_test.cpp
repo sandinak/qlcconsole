@@ -27,6 +27,7 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
+#include "remotestatus.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
 #include "virtualconsole.h"
@@ -325,6 +326,41 @@ void InputDeviceNotices_Test::absentWhenTheShowOpensIsSaid()
     QVERIFY2(said.at(0).at(0).toString().contains("not connected — universe 2"),
              qPrintable(said.at(0).at(0).toString()));
     QCOMPARE(said.at(0).at(1).toBool(), true);
+}
+
+void InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped()
+{
+    /* The Run tab's Remotes row: a controller here, gone (DROPPED), back,
+       and one that was never here (not dropped); one unpatched leaves
+       the row. */
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    RemoteStatus remotes;
+    QList<RemoteStatus::Remote> now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().name, QStringLiteral("DualSense Wireless Controller"));
+    QCOMPARE(now.first().state, RemoteStatus::Here);
+    // The same pad on another universe too: one remote.
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 1));
+    QCOMPARE(remotes.read(m_doc).count(), 1);
+    iom->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+
+    rescanned(m_stub, QStringList() << "Keyboard");
+    now = remotes.read(m_doc);
+    QCOMPARE(now.count(), 1);
+    QCOMPARE(now.first().state, RemoteStatus::DroppedDevice);
+    QCOMPARE(RemoteStatus::word(now.first()), QStringLiteral("DROPPED"));
+    // A show opened without it: not here, but it did not drop.
+    RemoteStatus opened;
+    QCOMPARE(opened.read(m_doc).first().state, RemoteStatus::NotHere);
+
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(iom->inputPatch(1) != nullptr);
+    QCOMPARE(remotes.read(m_doc).first().state, RemoteStatus::Here);
+    iom->setInputPatch(1, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(1);
+    QVERIFY(remotes.read(m_doc).isEmpty());
 }
 
 void InputDeviceNotices_Test::onlyDeviceInputsCount()

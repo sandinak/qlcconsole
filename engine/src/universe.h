@@ -482,7 +482,8 @@ public:
                      below wrote this frame to the hit's value over its
                      fade in, and back to what they write then over its
                      fade out -- intensity pulled down as well as up, the
-                     last fired on top.
+                     last fired on top. The hit's own effects have faders
+                     here too, over its values (EffectScriptRunner).
          Highlight   the highlighted fixtures (HighlightEffect), Override:
                      their highlight look over anything running. The Grand
                      Master and Blackout still apply.
@@ -713,6 +714,9 @@ public:
     /** The emergency stop (E1): every Show-only channel's stored values
      *  back to safe at once, under the frame lock */
     void cutShowOnly();
+    /** @p channels (0-511) to 0 in the frame Blind keeps on the rig, sent at
+     *  once: a hazard never stays on through Blind. Nothing when not in it */
+    void cutChannels(const QList<int> &channels);
     /** Q326: which Show-only channels are a head's pan or tilt (coarse or
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */

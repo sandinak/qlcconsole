@@ -24,6 +24,9 @@
 #include "mastertimer.h"
 #include "scene.h"
 #include "doc.h"
+#include "effectscriptrunner.h"
+#include "fixture.h"
+#include "fixturerest.h"
 
 #include <QTimer>
 
@@ -960,4 +963,187 @@ void ShowTreeController::releaseFiredLooks(quint32 stopped)
             s->setEditOverride(false);
         m_firedLooks.remove(fid);
     }
+}
+
+/****************************************************************************
+ * Fire Hit: the cue in edit's hits, in turn, while held
+ ****************************************************************************/
+
+bool ShowTreeController::isPreviewOnStage() const
+{
+    return !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
+           && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark);
+}
+
+QList<quint32> ShowTreeController::hitsToFire() const
+{
+    if (!isPreviewOnStage())
+        return armedTier(allHits());
+    quint32 production = invalidId();
+    quint32 cueId = m_previewCue;
+    const CueList *list = listOfCue(cueId);
+    if (list == nullptr)
+        return QList<quint32>();
+    if (list->looks)
+        return QList<quint32>() << cueId;
+    if (list->isSubCues())
+    {
+        cueId = list->subOf;
+        list = listOfCue(cueId);
+        if (list == nullptr)
+            return QList<quint32>();
+    }
+    cueList(list->id, &production);
+    QList<quint32> hits = hitsAt(HitScope::Cue, cueId);
+    quint32 songList = invalidId();
+    QString song;
+    if (hits.isEmpty() && songPlaces() && songOfCue(cueId, &songList, &song))
+        hits = hitsAt(HitScope::Section, songList, song);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::List, list->id);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::Production, production);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::Global, invalidId());
+    return hits;
+}
+
+int ShowTreeController::hitTurnIn(const QList<quint32> &hits) const
+{
+    // Another cue, or its hits changed: from the first.
+    return hits == m_turnHits && m_turnCue == m_previewCue ? m_turn : 0;
+}
+
+quint32 ShowTreeController::nextHitToFire() const
+{
+    const QList<quint32> hits = hitsToFire();
+    return hits.isEmpty() ? invalidId() : hits.at(hitTurnIn(hits) % hits.count());
+}
+
+void ShowTreeController::hitTurnTaken()
+{
+    const QList<quint32> hits = hitsToFire();
+    m_turn = hitTurnIn(hits) + 1;
+    m_turnHits = hits;
+    m_turnCue = m_previewCue;
+}
+
+void ShowTreeController::restartHitTurn()
+{
+    m_turnHits.clear();
+    m_turn = 0;
+}
+
+QString ShowTreeController::noHitText() const
+{
+    if (!isPreviewOnStage())
+        return m_doc->isLocked() ? tr("no hit is armed") : tr("no hit is armed. Pick a cue that has hits");
+    return tr("this cue has no hits (+ Hit adds one)");
+}
+
+bool ShowTreeController::isHitOn(quint32 hitId) const
+{
+    const Function *f = m_doc->function(lookFunction(hitId));
+    return m_pressedHits.contains(hitId) || (f != nullptr && f->isRunning());
+}
+
+bool ShowTreeController::hitPlaysToEnd(quint32 hitId) const
+{
+    const quint32 fid = lookFunction(hitId);
+    return m_doc->effectScriptRunner() != nullptr && m_doc->effectScriptRunner()->hasOneShot(fid)
+           && !hitStopsAtRelease(hitId);
+}
+
+bool ShowTreeController::hitStopsAtRelease(quint32 hitId) const
+{
+    // buskFixtures(): a look on a group reaches the group's lights too.
+    const QSet<quint32> fixtures = buskFixtures(lookFunction(hitId));
+    for (quint32 id : fixtures)
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx != nullptr
+            && (FixtureRest::isHazard(fx) || FixtureRest::isHazardousLaserAsLight(fx) || FixtureRest::isLaser(fx)
+                || FixtureRest::makesAtmosphere(fx) || FixtureRest::freezesOnStop(fx)))
+            return true;
+    }
+    return false;
+}
+
+bool ShowTreeController::pressHit(quint32 hitId)
+{
+    Function *f = m_doc->function(lookFunction(hitId));
+    if (f == nullptr || m_doc->masterTimer() == nullptr)
+        return false;
+    m_releasedHits.remove(hitId);
+    if (!m_pressClock.isValid())
+        m_pressClock.start();
+    m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    if (f->isRunning())
+    {
+        // On already: a Runs Once effect that has finished plays again.
+        if (m_doc->effectScriptRunner() != nullptr)
+            m_doc->effectScriptRunner()->restartOneShots(f->id());
+    }
+    else if (!fireHitOverPreview(hitId))
+    {
+        f->start(m_doc->masterTimer(), FunctionParent::controlMap());
+    }
+    return true;
+}
+
+void ShowTreeController::playOutHit(quint32 hitId)
+{
+    if (!m_pressClock.isValid())
+        m_pressClock.start();
+    if (!m_pressedHits.contains(hitId))
+        m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    releaseHit(hitId);
+}
+
+void ShowTreeController::releaseHit(quint32 hitId)
+{
+    if (!m_pressedHits.contains(hitId))
+        return;
+    // Hazards and machinery: letting go stops them, now.
+    if (hitStopsAtRelease(hitId))
+    {
+        letGoOfHit(hitId);
+        return;
+    }
+    m_releasedHits.insert(hitId);
+    if (m_releaseTimer == nullptr)
+    {
+        m_releaseTimer = new QTimer(this);
+        m_releaseTimer->setInterval(20);
+        connect(m_releaseTimer, &QTimer::timeout, this, &ShowTreeController::releaseStep);
+    }
+    m_releaseTimer->start();
+}
+
+void ShowTreeController::releaseStep()
+{
+    const QSet<quint32> released = m_releasedHits;
+    for (quint32 hitId : released)
+    {
+        Function *f = m_doc->function(lookFunction(hitId));
+        const bool young = m_pressClock.elapsed() - m_pressedHits.value(hitId) < kHitTapMs;
+        // A Runs Once effect still going plays out: a tap fires all of it.
+        if (f != nullptr
+            && (young || (f->isRunning() && m_doc->effectScriptRunner() != nullptr
+                          && m_doc->effectScriptRunner()->oneShotState(f->id()) == 0)))
+            continue;
+        letGoOfHit(hitId);
+    }
+    if (m_releasedHits.isEmpty())
+        m_releaseTimer->stop();
+}
+
+void ShowTreeController::letGoOfHit(quint32 hitId)
+{
+    m_releasedHits.remove(hitId);
+    m_pressedHits.remove(hitId);
+    releaseFiredHit(hitId);
+    if (Function *f = m_doc->function(lookFunction(hitId)))
+        f->stop(FunctionParent::controlMap());
+    emit previewChanged();
 }
