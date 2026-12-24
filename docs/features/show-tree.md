@@ -1769,18 +1769,50 @@ rank downstage, and every look aimed at them follows, with no second look.
 
 #### Target moves
 
-Each target a cue moves has a row under it, after its layers: *Announcer, moves
-to SR 24' 0" · DS 3' 4"*, *Announcer, goes home*, *Announcer, goes off stage*.
+Each target a cue moves has a row under it, after its layers: *Target
+Announcer to DSC*, *Target Announcer to SR 24' 0" · DS 3' 4"*, *Target Announcer
+to home*, *Target Announcer to off stage*.
 In the cues after it the row is grey, with **⤳**, the cue the move comes from
 and how many cues it has tracked, as a layer's is.
 
+**Pick the row and you see the move**: the stage from above, with the track of
+each target the cue moves, from where it starts (a ring) to where it goes (a
+dot). The picked one is orange, the ones an earlier cue moved are grey and
+dashed.
+
+- **Drag its end** to change where it goes. The lights follow while you drag,
+  and the drop is one undo step; **Esc** while dragging puts it back. The words
+  above the picture say how many cues change.
+- **It snaps to a point** when dropped near one: a stage area (**USR USC USL**,
+  **SR C SL**, **DSR DSC DSL**) or one of the show's own marks. Hold **Shift**
+  to put it anywhere. Within 6 inches of a point the row reads with the point's
+  name; elsewhere with its distances.
+- **By name**: the button above the picture, or right-click ▸ **Target …
+  To ▸**, lists the points.
+- **Where it starts isn't dragged**: it is where an earlier cue put it, and the
+  link goes to that move. A grey row links to the cue that made the move.
+- In Operate it only shows.
+
+A layer whose lights aim at a target the cue moves shows the same picture on
+its page.
+
+**Marks** are the show's own stage targets that aren't people, lines or things
+someone carries (a podium, a piano, a plain mark). A mark named like a stage
+area (*DSC*) takes that area's place. Drag a mark on the plot, and the moves
+that go to it go along; a message says in which cues, and one Undo puts it all
+back.
+
 Right-click a row:
 
+- **Target … To ▸**: the show's marks, then the stage areas.
 - **Move on the Plot…** (or a double-click) opens the Lighting Studio with
   **Record Moves in Cue** on for this cue and the target selected: drag it.
 - **Send Home in This Cue**: from this cue on it stands at its home again.
 - **Delete Move** (or the Delete key): this cue no longer moves it, so it stays
   where the cue before has it.
+
+Typed on the command line it is `target Announcer to DSC`, the words the row
+reads.
 
 How to record one: [Moving a target in a
 cue](stage-targets.md#moving-a-target-in-a-cue).
@@ -2631,6 +2663,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `delete` · `delete cue` · `delete 0.0.3 thru 0.0.5` · `delete 0.0.3, 0.0.7` | **Deletes** the selected layer (else the selected cue), always the selected cue, or the cues named. As ⌫ does, it doesn't ask: Undo brings them back |
 | `delete layer` · `delete layer Towers` · `delete layer Towers, Haze look` | Deletes the selected layer, or the selected cue's layers on those groups or playing that function |
 | `note Wait for the bow` · `note 0.0.3 "Wait for the bow"` · `note ""` | The cue's **note**, in place of the one it has; `""` takes it away. A cue named needs the text in quotes |
+| `target Announcer to DSC` · `target Announcer to Podium` · `to home` · `to off stage` | The selected cue moves that [stage target](#target-moves) there, to a stage area or a mark of the show, and it stays until a cue moves it again. The line says how many cues change |
 | `needswork` · `needswork 0.0.3 thru 0.0.5` · `needswork off` | Marks cues **Needs work**, or clears it |
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
@@ -2710,6 +2743,7 @@ command line reads, so it is always right. The table above is a summary.
 | `delete` | `cue`, `layer`, the cue numbers; after `layer`, groups and functions |
 | `add` · `remove` | groups and fixtures, then `to` · `from` and the layer's |
 | `renumber` · `move` | `song`, `to` and the cue numbers · the cue numbers, `before`, `after` |
+| `target` | the stage targets, `to`, then the marks, the stage areas, `home` and `off stage` |
 | `needswork` | `off` and the cue numbers |
 | `list` | the cue lists (the selected production's first) |
 | `production` | `current`, `none` and the productions; after a name, `current` |

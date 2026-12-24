@@ -36,6 +36,7 @@
 #include "qlcchannel.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
+#include "stagepoints.h"
 #include "paletteops.h"
 #include "timelinecues.h"
 #include "timecodesource.h"
@@ -252,6 +253,11 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "The note of the selected cue (or of the cue named: then the text is in quotes), in place of the one "
             "it has. note \"\" takes it away.",
             { "note Wait for the bow", "note 0.0.3 \"Wait for the bow\"", "note \"\"" }, { "needswork", "name" });
+        add("target", "build", "target <name> to <mark> | <stage area> | home | off stage",
+            "The selected cue moves that stage target there, and it stays until a cue moves it again. A mark is one "
+            "of the show's own targets (Podium); the stage areas are USR USC USL, SR C SL and DSR DSC DSL. home puts "
+            "it back where it lives. The Show Tree's row for the move reads the same way.",
+            { "target Announcer to DSC", "target Announcer to home" }, { "aim", "cue" });
         add("needswork", "build", "needswork [off] [<cue> [thru <cue>]] [, <cue>…]",
             "Marks cues Needs work (the selected one when none is named); off clears it.",
             { "needswork", "needswork 0.0.3", "needswork off" }, { "note" });
@@ -586,7 +592,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
         "vcpage", "adopt", "wb", "workbench", "name", "rename", "function", "fn", "new", "go",
-        "add", "remove", "delete", "note", "needswork", "renumber", "move", "timecode", "called" };
+        "add", "remove", "delete", "note", "target", "needswork", "renumber", "move", "timecode", "called" };
     return only.contains(word.toLower());
 }
 
@@ -3239,6 +3245,105 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         }
         res.keepSelection = true;
     }
+    else if (w0 == QLatin1String("target"))
+    {
+        // target <name> to <mark | area | home | off stage>, in the selected cue.
+        r.word();
+        const QString rest = r.src.mid(r.i).trimmed();
+        r.i = int(r.src.length());
+        const MonitorProperties *mp = m_doc->monitorProperties();
+        struct Reading { quint32 target; QString place; StagePoints::Point point; };
+        QList<Reading> readings;
+        QString who, where;             // a name that is there, for what is wrong
+        static const QRegularExpression toWord(QStringLiteral("\\sto(?:\\s+|$)"), QRegularExpression::CaseInsensitiveOption);
+        auto bare = [](QString s) {
+            s = s.trimmed();
+            return s.length() >= 2 && s.startsWith(QLatin1Char('"')) && s.endsWith(QLatin1Char('"')) ? s.mid(1, s.length() - 2) : s;
+        };
+        // "to" can be in a name too: every place it could split the line.
+        for (auto it = toWord.globalMatch(rest); it.hasNext();)
+        {
+            const QRegularExpressionMatch m = it.next();
+            const QString name = bare(rest.left(m.capturedStart())), place = bare(rest.mid(m.capturedEnd()));
+            const bool quotedPlace = place != rest.mid(m.capturedEnd()).trimmed();
+            for (const StageTarget *t : mp->stageTargets())
+            {
+                if (t->name().trimmed().compare(name, Qt::CaseInsensitive) != 0)
+                    continue;
+                who = t->name();
+                where = place;
+                bool isPoint = false;
+                for (const StagePoints::Point &p : StagePoints::all(mp, t->id()))
+                    if (p.name.compare(place, Qt::CaseInsensitive) == 0)
+                    {
+                        readings << Reading{ t->id(), p.name, p };
+                        isPoint = true;
+                    }
+                static const QStringList off { "off stage", "offstage", "off" };
+                if (!isPoint && !quotedPlace && place.compare(QLatin1String("home"), Qt::CaseInsensitive) == 0)
+                    readings << Reading{ t->id(), QStringLiteral("home"), {} };
+                else if (!isPoint && !quotedPlace && off.contains(place.toLower()))
+                    readings << Reading{ t->id(), QStringLiteral("off stage"), {} };
+            }
+        }
+        const CueList *in = m_st->listOfCue(ctx.cue);
+        if (in == nullptr)
+            error = tr("Select a cue first.");
+        else if (in->looks)
+            error = tr("A hit doesn't move targets. Select a cue.");
+        else if (readings.isEmpty() && who.isEmpty())
+        {
+            QStringList names;
+            for (const StageTarget *t : mp->stageTargets())
+                names << t->name();
+            names.sort(Qt::CaseInsensitive);
+            const QRegularExpressionMatch m = toWord.match(rest);
+            if (!m.hasMatch() || names.isEmpty())
+                error = names.isEmpty() ? tr("This show has no stage targets yet.")
+                                        : tr("target <name> to <place>, for example target %1 to DSC").arg(names.first());
+            else
+                error = tr("No stage target called %1. There are: %2.").arg(bare(rest.left(m.capturedStart())),
+                                                                            names.join(QStringLiteral(", ")));
+        }
+        else if (readings.isEmpty())
+        {
+            QStringList names;
+            for (const StagePoints::Point &p : StagePoints::all(mp))
+                if (p.name.compare(who, Qt::CaseInsensitive) != 0)
+                    names << p.name;
+            error = where.isEmpty() ? tr("Where to? %1, home or off stage.").arg(names.join(QStringLiteral(", ")))
+                                    : tr("No place called %1. There are: %2, home and off stage.")
+                                          .arg(where, names.join(QStringLiteral(", ")));
+        }
+        else if (readings.size() > 1)
+        {
+            // Two targets of one name can't be told apart by quotes.
+            const QString one = mp->stageTarget(readings.first().target)->name();
+            const QString other = mp->stageTarget(readings.last().target)->name();
+            if (one.compare(other, Qt::CaseInsensitive) == 0)
+                error = tr("More than one place in the show is called that: rename one of them first.");
+            else
+            {
+                error = tr("Which one? Use quotes: target \"%1\" to \"%2\", or target \"%3\" to \"%4\"")
+                            .arg(one, readings.first().place, other, readings.last().place);
+                res.needsQuotes = true;
+            }
+        }
+        else
+        {
+            const Reading &go = readings.first();
+            const quint32 id = go.target;
+            const quint32 cueId = ctx.cue;
+            const bool moved = !go.point.name.isEmpty() ? m_st->moveTargetTo(cueId, id, go.point.pos)
+                               : go.place == QLatin1String("home") ? m_st->sendTargetsHome(cueId, { id })
+                                                                   : m_st->sendTargetOffStage(cueId, id);
+            const QString did = m_st->targetMoveText(
+                id, ShowTreeController::targetState(mp->stageTarget(id), m_st->cueBlocking(cueId)));
+            res.message = moved ? tr("%1 in %2: %3").arg(did, cueText(cueId), m_st->targetMoveReachText(cueId, { id }))
+                                : tr("%1 already: nothing changed").arg(did);
+        }
+        res.keepSelection = true;
+    }
     else if (w0 == QLatin1String("needswork"))
     {
         r.word();
@@ -5774,6 +5879,41 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         if (r.peek().toLower() == QLatin1String("off"))
             r.word();
         return cueNumbersNext();
+    }
+    if (w0 == QLatin1String("target"))
+    {
+        r.word();
+        const MonitorProperties *mp = m_doc->monitorProperties();
+        QStringList names;
+        for (const StageTarget *t : mp->stageTargets())
+            names << t->name();
+        names.sort(Qt::CaseInsensitive);
+        if (r.atEnd())
+        {
+            *out = names;
+            return true;
+        }
+        const QString name = r.name(names);
+        if (name.isEmpty())
+            return false;
+        if (r.atEnd())
+        {
+            *out = QStringList({ "to" });
+            return true;
+        }
+        if (r.word().toLower() != QLatin1String("to"))
+            return false;
+        QStringList places;
+        for (const StagePoints::Point &p : StagePoints::all(mp))
+            if (p.name.compare(name, Qt::CaseInsensitive) != 0)
+                places << p.name;
+        places << QStringLiteral("home") << QStringLiteral("off stage");
+        if (r.atEnd())
+        {
+            *out = places;
+            return true;
+        }
+        return !r.name(places).isEmpty() && r.atEnd();
     }
     if (w0 == QLatin1String("note"))
         return true;                            // any text

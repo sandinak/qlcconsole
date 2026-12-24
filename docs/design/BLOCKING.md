@@ -113,10 +113,27 @@ tracked set of information in the tree". Agreed with the user, 2026-12-24.
   home, so each one that moves the target is changed by as much the other way,
   and a recorded place stays where it was recorded. Not with a venue applied:
   its fit carries the recorded places along.
-- **In the Show Tree** a move is a row under its cue (*Announcer, moves to
-  …*, *goes home*, *goes off stage*), grey with the source cue and ⤳ n where it
-  tracks. Its menu: **Move on the Plot…**, **Send Home in This Cue**, **Delete
-  Move**.
+- **In the Show Tree** a move is a row under its cue (*Target Announcer
+  to DSC*, *to home*, *to off stage*), grey with the source cue and ⤳ n where it
+  tracks. Its menu: **Target … To ▸**, **Move on the Plot…**, **Send Home in
+  This Cue**, **Delete Move**. The row, the undo step and the menu use the words
+  the command line takes: `target Announcer to DSC`.
+- **The track** (`TargetTracksView`, on a move row's page and on the page of a
+  layer aimed at a moved target): the end of the cue's own move is dragged
+  there with no switch, since picking the row says which move is meant. The
+  start is another cue's to change, a tracked move the cue's that made it: both
+  link there. The drag previews through `setPreviewTargetState()`.
+- **Trying a move** (`StageTarget::setPreview()`): the readers answer with it
+  for that set until it is cleared; nothing recorded changes, and a cue read on
+  its own (an open `BlockingScope`) doesn't see it. A board's fader sets it part
+  way (`setPreviewTargetMove()`). Another cue, Operate, or a run ends it.
+- **Points** (`StagePoints`): nine stage areas found from the deck and the
+  centre line, and the show's own marks (targets that aren't people, lines or
+  hand props). Not stored: a target within 0.15 m of a point is at it, so the
+  row says so whichever way it got there. A mark dragged on the plot carries the
+  moves that go to it, in one undo step with the mark, and says which cues. An
+  area that shifts because the deck was edited carries nothing: those rows read
+  as distances again.
 
 ## Props someone holds (2026-11-14)
 

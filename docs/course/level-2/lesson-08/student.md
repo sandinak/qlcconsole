@@ -162,12 +162,16 @@ TrussW-RGB TrussC-RGB colour Cyan dimmer Full
 cue + "Solo" block
 AT-Spots colour White dimmer Full aim "Soloist DS"
 TrussC-RGB colour Blue dimmer 25
+target Soloist DS to DSC
 hit "Red Stab"
 Lanterns colour Red dimmer Full
 vcpage
 ```
 
 - `aim` points the spots at a stage target, as Lesson 1.3's drop does.
+- `target Soloist DS to DSC` moves that target downstage centre in this cue
+  and the ones after it, and the spots go with it. The tree shows it in the
+  same words, in a row under the cue.
 - `hit "Red Stab"` makes a hit (Lesson 2.6) and selects it; the next line
   is its look. `vcpage` gives it a Virtual Console button.
 

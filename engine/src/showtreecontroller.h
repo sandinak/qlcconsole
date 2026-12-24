@@ -819,6 +819,7 @@ public:
         bool own = true;                //!< this cue moves it; else it tracks in
         quint32 fromCue = 0xFFFFFFFF;   //!< the cue that moved it (own: this one)
         int cues = 0;                   //!< tracked: the nth cue since fromCue
+        quint32 startCue = 0xFFFFFFFF;  //!< own: the cue that put it where it starts (invalid: its home)
         bool home = false;              //!< own only: back to where Default has it
         bool offStage = false;
         bool held = false;              //!< a prop in someone's hand
@@ -826,6 +827,8 @@ public:
     };
     /** Cue @a cueId's moves: its own first, then what tracks in. */
     QList<TargetMove> cueTargetMoves(quint32 cueId) const;
+    /** What tracks into cue @a cueId: the set of the cue before it. */
+    quint32 blockingBefore(quint32 cueId) const;
     /** The cues, in show order, that a move of target @a targetId recorded
      *  in cue @a cueId changes: the cue, its sub-cues and the cues after it,
      *  up to one that moves that target itself or is set to Default. An
@@ -843,6 +846,23 @@ public:
      *  nothing changes. */
     bool recordTargetMoves(quint32 cueId, const QHash<quint32, StageTarget::Blocked> &states,
                            const QString &label = QString());
+    /** Cue @a cueId's move of target @a targetId to @a at (world metres):
+     *  what recordTargetMoves() takes. It keeps its height over whatever it
+     *  then stands on, and is on stage and in nobody's hand. */
+    StageTarget::Blocked targetStateAt(quint32 cueId, quint32 targetId, const QVector3D &at) const;
+    /** Target @a targetId goes to @a at from cue @a cueId on: one step. */
+    bool moveTargetTo(quint32 cueId, quint32 targetId, const QVector3D &at);
+    /** ... goes off stage, until a cue moves it back on. */
+    bool sendTargetOffStage(quint32 cueId, quint32 targetId);
+    /** A move in the words the command line takes it in: "Target Announcer
+     *  to DSC" (StagePoints::placeText()), "... to home", "... to off stage",
+     *  "Target Cane to Bob's hand". */
+    QString targetMoveText(quint32 targetId, const StageTarget::Blocked &state) const;
+    /** ... where it is then: "DSC". */
+    QString targetPlaceText(quint32 targetId, const StageTarget::Blocked &state) const;
+    /** The cues that make @a moves, (target, blocking set), in show order:
+     *  "Announcer in 1.1.2". */
+    QStringList cuesMoving(const QList<QPair<quint32, quint32>> &moves) const;
     /** Targets @a ids go home in cue @a cueId, and stay there. */
     bool sendTargetsHome(quint32 cueId, const QList<quint32> &ids);
     /** Cue @a cueId no longer moves targets @a ids: they track in again. */
@@ -860,6 +880,30 @@ public:
      *  nothing (empty) when it stands where Default has it. */
     static StageTarget::Blocked targetState(const StageTarget *t, quint32 set);
     static bool sameTargetState(const StageTarget::Blocked &a, const StageTarget::Blocked &b);
+    /** Where target @a targetId stands @a fraction (0 to 1) of the way from
+     *  where it comes from (the cue before, or home) to where cue @a cueId
+     *  has it: what recordTargetMoves() stores. Its place, line and size go
+     *  part way; who holds it, and off stage, are the cue's from the first
+     *  step on. */
+    StageTarget::Blocked targetMoveAt(quint32 cueId, quint32 targetId, qreal fraction) const;
+    /** Show target @a targetId part way (targetMoveAt()) in the preview of
+     *  cue @a cueId: the plot, the rig view and every light aimed at it
+     *  follow; nothing in the show changes. 1 lets go of it. Design only,
+     *  for a move of the cue in preview; false for anything else. It ends
+     *  with another cue, with the preview or Design, when a run takes the
+     *  stage, and when that target is moved or its move recorded. */
+    bool setPreviewTargetMove(quint32 cueId, quint32 targetId, qreal fraction);
+    /** ... or stand it at @a state (a drag of its track's end), until
+     *  recordTargetMoves() stores one or clearPreviewTargetMoves(). */
+    bool setPreviewTargetState(quint32 cueId, quint32 targetId, const StageTarget::Blocked &state);
+    /** How far target @a targetId goes in cue @a cueId's preview; 1 as recorded. */
+    qreal previewTargetMove(quint32 cueId, quint32 targetId) const;
+    void clearPreviewTargetMoves();
+    /** Cue @a cueId's layers, in order, with a look aimed at target @a targetId
+     *  (in the layer, or in one of its child layers). */
+    QList<quint32> layersAimedAt(quint32 cueId, quint32 targetId) const;
+    /** The targets layer @a layerId of cue @a cueId (and its child layers) aims at. */
+    QSet<quint32> targetsAimedAt(quint32 cueId, quint32 layerId) const;
 
     /** "Cue N at 00:01:23:10": @a ms (-1: none) is the incoming timecode
      *  at which a list that follows timecode goes to the cue
@@ -1896,8 +1940,6 @@ public:
 private:
     /** The blocking each cue of the show plays with, hits left out. */
     QHash<quint32, quint32> allCueBlockings() const;
-    /** What tracks into cue @a cueId: the set of the cue before it. */
-    quint32 blockingBefore(quint32 cueId) const;
     struct Snapshot
     {
         QString label;
@@ -2379,6 +2421,8 @@ signals:
     void editedCueChanged();
     /** Record Moves in Cue went on or off. */
     void recordingMovesChanged();
+    /** setPreviewTargetMove() showed a target elsewhere, or let go of it. */
+    void previewTargetMovesChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
      *  and holds; a listener that stopped something appends what to
      *  @a held (non-null; direct connections only). */
@@ -2447,6 +2491,25 @@ private:
     /** editedCue(). */
     quint32 m_editedCue = 0xFFFFFFFF;
     quint32 m_movesCue = 0xFFFFFFFF;    //!< movesCue()
+    /** setPreviewTargetMove(): the cue, and how far each target goes. */
+    quint32 m_partCue = 0xFFFFFFFF;
+    struct PartMove
+    {
+        qreal fraction = 1;
+        bool dragged = false;           //!< at @c state, not a fraction of the move
+        StageTarget::Blocked state;
+    };
+    QHash<quint32, PartMove> m_partMoves;
+    /** The move of @a t in cue @a cueId is its own, and that cue previews in Design. */
+    bool mayPreviewMove(quint32 cueId, const StageTarget *t) const;
+    /** The cue that put @a t in @a state, going back from cue @a cueId (not
+     *  itself); @a n: how many cues back. Invalid: none. */
+    quint32 cueThatMoved(quint32 cueId, const StageTarget *t, const StageTarget::Blocked &state, int *n) const;
+    QTimer *m_partTimer = nullptr;      //!< tells the views, once for a fast fader
+    /** syncPreview(): show the part moves again, or let go of them. */
+    void syncPartMoves();
+    /** Targets @a ids moved in the preview: lights re-aim now, views soon. */
+    void partMoved(const QSet<quint32> &ids);
     void setEditedCue(quint32 cueId);
     /** A run took the stage: the preview stays off until Play. */
     bool m_previewHeld = false;

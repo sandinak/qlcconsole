@@ -576,6 +576,8 @@ public:
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
     void blockingChanged();
+    /** A move is tried part way (a board, the Show Tree): the targets only. */
+    void targetsPreviewed();
     /** Stack target readouts that would print over each other (screen px). */
     void stackTargetReadouts();
     /** The names of targets at one spot, one over the other. */

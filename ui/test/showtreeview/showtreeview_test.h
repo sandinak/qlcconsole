@@ -369,6 +369,7 @@ private slots:
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
     void targetMovesAreRowsUnderTheirCues();
+    void aMovesTrackIsDrawnAndDragged();
 
 private:
     quint32 dimmer(int level, const QString &name);

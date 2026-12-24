@@ -403,6 +403,11 @@ To move it in a cue:
 
 Undo takes a move back, on the plot or in the Show Tree.
 
+Without the plot: type `target Announcer to DSC` on the Show Tree's command
+line, or pick the move's row there and drag the end of its track ([Target
+moves](show-tree.md#target-moves)). Both say what they change, so neither needs
+the switch.
+
 **If the open cue already moves the target** and you aren't recording, a drag
 changes nothing: the target goes back and a menu asks whether you meant **Move
 Its Home Here** or **Record the Move in** that cue. Moving a home leaves the

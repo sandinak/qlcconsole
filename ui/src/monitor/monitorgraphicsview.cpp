@@ -116,6 +116,7 @@
 #include "monitorimageitem.h"
 #include "truss.h"
 #include "stageplatform.h"
+#include "stagepoints.h"
 #include "stagetarget.h"
 #include "performerfill.h"
 #include "monitor.h"
@@ -7428,6 +7429,12 @@ void MonitorGraphicsView::updateTargets()
     stackTargetReadouts();
 }
 
+void MonitorGraphicsView::targetsPreviewed()
+{
+    if (isVisible())
+        repositionTargetItems();
+}
+
 void MonitorGraphicsView::blockingChanged()
 {
     /* A drop recorded in a cue can give the cue a set of its own: the item
@@ -7894,15 +7901,33 @@ void MonitorGraphicsView::moveTargetHomes(const TargetDrops &drops)
 {
     MonitorProperties *props = m_doc->monitorProperties();
     UndoEntry e; e.type = UndoEntry::TargetMove;
+    QHash<quint32, StagePoints::Moves> carried;
     for (const QPair<quint32, QVector3D> &d : drops)
     {
         StageTarget *t = props->stageTarget(d.first);
         if (t == nullptr)
             continue;
-        e.targetPositions.insert(t->id(), QPointF(double(t->x()), double(t->y())));
-        e.targetZ.insert(t->id(), t->z());
-        e.targetMoves.insert(t->id(), t->allBlocked());
+        // Kept already when a mark dropped with it took its moves along.
+        if (!e.targetPositions.contains(t->id()))
+        {
+            e.targetPositions.insert(t->id(), QPointF(double(t->x()), double(t->y())));
+            e.targetZ.insert(t->id(), t->z());
+            e.targetMoves.insert(t->id(), t->allBlocked());
+        }
+        // The moves that go to this mark go with it (StagePoints).
+        const StagePoints::Moves here = StagePoints::movesTo(props, t->id());
+        for (const QPair<quint32, quint32> &m : here)
+            if (const StageTarget *goes = props->stageTarget(m.first); !e.targetPositions.contains(m.first))
+            {
+                e.targetPositions.insert(m.first, QPointF(double(goes->x()), double(goes->y())));
+                e.targetZ.insert(m.first, goes->z());
+                e.targetMoves.insert(m.first, goes->allBlocked());
+            }
+        const QVector3D was = t->position();
         t->moveHome(d.second);
+        StagePoints::carry(props, here, t->position() - was);
+        if (!here.isEmpty())
+            carried.insert(t->id(), here);
         emit targetMoved(t->id(), QPointF(double(t->x()), double(t->y())));
     }
     // What the people moved hold (a wand) goes with them.
@@ -7918,6 +7943,15 @@ void MonitorGraphicsView::moveTargetHomes(const TargetDrops &drops)
         pushUndo(e);
         m_doc->setModified();
         m_doc->monitorProperties()->notifyStageTargetsChanged();
+    }
+    for (auto it = carried.constBegin(); it != carried.constEnd(); ++it)
+    {
+        const QStringList cues = m_doc->showTree()->cuesMoving(it.value());
+        for (const QPair<quint32, quint32> &m : it.value())
+            reaimScenesAimingAt(m.first);
+        if (!cues.isEmpty())
+            emit notice(tr("%1 moved, and the moves to it went along: %2. Undo puts them back.")
+                                .arg(props->stageTarget(it.key())->name(), cues.join(QStringLiteral(", "))));
     }
     updateAimLines();
 

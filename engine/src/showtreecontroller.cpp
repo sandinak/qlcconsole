@@ -9010,6 +9010,8 @@ void ShowTreeController::syncPreview()
     if (state == PreviewState::Playing && c != nullptr)
         if (MonitorProperties *mp = m_doc->monitorProperties())
             mp->setLiveBlocking(cueBlocking(c->id));
+    m_previewState = state;
+    syncPartMoves();
     // Before the pick's scenes start: the curtains held where the last
     // frame left them, not a frame into the pick's fade.
     syncMachineryHold(state);

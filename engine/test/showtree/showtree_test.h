@@ -198,6 +198,7 @@ private slots:
     void commandLineSetsSeveralCues();
     void commandLineCueNotesAndTimes();
     void commandLineLayerGroups();
+    void commandLineTargetMoves();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();

@@ -159,6 +159,7 @@ add_library(${module_name} SHARED
     stand.cpp stand.h
     tower.cpp tower.h
     performerfill.cpp performerfill.h
+    stagepoints.cpp stagepoints.h
     stagetarget.cpp stagetarget.h
     candleremote.cpp candleremote.h
     presses.cpp presses.h

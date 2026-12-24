@@ -1543,6 +1543,10 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     // its state, and the banner's, as they are now (no redraw: the plot drew
     // its targets in it).
     connect(BlockingView::of(m_doc), &BlockingView::changed, this, &Monitor::refreshBlocking);
+    connect(m_doc->showTree(), &ShowTreeController::previewTargetMovesChanged, this, [this]() {
+        if (m_graphicsView != nullptr)
+            m_graphicsView->targetsPreviewed();
+    });
     m_shownBlocking = BlockingView::of(m_doc)->blocking();
     refreshBlockingBar();
     fillBlockingCombo();

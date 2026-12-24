@@ -48,6 +48,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 | `Steps, StepTops dimmer 30` | A layer **each** (with a comma) |
 | `TrussW-RGB TrussC-RGB colour Cyan` | **One** layer for both (no comma) |
 | `AT-Spots aim "Soloist DS"` | Points them at a stage target |
+| `target "Soloist DS" to DSC` | That target stands downstage centre from this cue on; the lights aimed at it follow |
 | `release Steps` | The steps let go after this cue |
 
 ## Timing
