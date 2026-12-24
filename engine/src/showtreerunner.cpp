@@ -260,7 +260,7 @@ QString ShowTreeController::hitLogLine(quint32 hitId) const
     const Cue *c = list == nullptr ? nullptr : list->cue(hitId);
     if (c == nullptr)
         return tr("HIT \u2192 (no such hit)");
-    QString head = tr("HIT \u2192 '%1'").arg(c->name);
+    QString head = tr("HIT \u2192 '%1'").arg(hitNumber(hitId).isEmpty() ? c->name : hitName(hitId));
     const QString place = hitPlace(hitId);
     if (!place.isEmpty())
         head += QStringLiteral(" (") + place + QLatin1Char(')');

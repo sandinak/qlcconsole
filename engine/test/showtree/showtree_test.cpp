@@ -11424,6 +11424,162 @@ void ShowTree_Test::hitCommandMakesAndPlaysAHit()
 
 /* `hit "Slam" for cue 2` makes a cue-scoped hit; a cue that doesn't exist
    is refused with the reason and nothing is made. */
+/* A cue's hits are 1.1.2.H1, H2…: given when made, and each hit's own from
+   then on. */
+void ShowTree_Test::aCuesHitsAreNumbered()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 c1 = st->addCueNumbered(list, "1.1.2", "Chorus");
+    const quint32 c2 = st->addCueNumbered(list, "1.1.3", "Verse");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
+    const quint32 other = st->addHit(HitScope::Cue, c2, "Stab");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
+    const quint32 c = st->addHit(HitScope::Cue, c1);
+    QCOMPARE(st->hitCode(a), QString("1.1.2.H1"));
+    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
+    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
+    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
+    QCOMPARE(st->hitName(a), QString("H1 Ahhh"));
+    QCOMPARE(st->hitName(c), QString("H3"));
+    const CueList *looks = st->cueList(st->looksSection(prod));
+    QCOMPARE(st->cueLabel(*looks, looks->indexOf(a)), QString("1.1.2.H1 Ahhh"));
+
+    // One deleted: the others keep theirs, the next made is after them. Undo brings it back as it was.
+    QVERIFY(st->removeCue(b));
+    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
+    const quint32 d = st->addHit(HitScope::Cue, c1, "Late");
+    QCOMPARE(st->hitCode(d), QString("1.1.2.H4"));
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
+
+    // The cue renumbered: its hits with it. A new order: nothing changes.
+    Cue cue = *st->cue(c1);
+    cue.number = "1.1.1";
+    QVERIFY(st->setCue(cue));
+    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
+    QVERIFY(st->moveCue(c, 0));
+    QCOMPARE(st->hitsAt(HitScope::Cue, c1).first(), c);
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H3"));
+    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
+
+    // Moved to another cue: the next there. A copy too. Out of any cue: its name only.
+    QVERIFY(st->setHitScope({ a }, HitScope::Cue, c2));
+    QCOMPARE(st->hitCode(a), QString("1.1.3.H2"));
+    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
+    const quint32 dup = st->duplicateCue(other);
+    QCOMPARE(st->hitCode(dup), QString("1.1.3.H3"));
+    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
+    QVERIFY(st->setHitScope({ a }, HitScope::Production, prod));
+    QVERIFY(st->hitCode(a).isEmpty());
+    QCOMPARE(st->hitName(a), QString("Ahhh"));
+
+    // By hand, and tidied when asked.
+    QString why;
+    QVERIFY(!st->setHitNumber(c, 2, &why));
+    QVERIFY2(why.contains("H2 Slam"), qPrintable(why));
+    QVERIFY(st->setHitNumber(c, 7));
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H7"));
+    QVERIFY(st->renumberHits(c1));
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H1"));
+    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
+    QVERIFY(!st->renumberHits(c1));
+}
+
+void ShowTree_Test::hitNumbersAreSavedAndRead()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 c1 = st->addCueNumbered(list, "2", "Two");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "A");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "B");
+    const quint32 c = st->addHit(HitScope::Cue, c1, "C");
+    QVERIFY(st->removeCue(a));
+
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        w.writeStartDocument();
+        st->saveXML(&w);
+        w.writeEndDocument();
+    }
+    auto load = [](const QByteArray &from, Doc *doc) {
+        QXmlStreamReader r(from);
+        return r.readNextStartElement() && doc->showTree()->loadXML(r);
+    };
+    Doc back(this);
+    QVERIFY(load(xml, &back));
+    QCOMPARE(back.showTree()->hitCode(b), QString("2.H2"));
+    QCOMPARE(back.showTree()->hitCode(c), QString("2.H3"));
+    // A file with no numbers (before 0.7, or saved by 0.6): they count from the top.
+    xml.replace(" Hit=\"2\"", "").replace(" Hit=\"3\"", "");
+    Doc old(this);
+    QVERIFY(load(xml, &old));
+    QCOMPARE(old.showTree()->hitCode(b), QString("2.H1"));
+    QCOMPARE(old.showTree()->hitCode(c), QString("2.H2"));
+}
+
+void ShowTree_Test::hitsByNumberOnTheCommandLine()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("Dance");
+    ctx.list = st->addCueList(ctx.production, "Main");
+    const quint32 c1 = st->addCueNumbered(ctx.list, "1.1.2", "Chorus");
+    const quint32 c2 = st->addCueNumbered(ctx.list, "1.1.3", "Verse");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
+    const quint32 stab = st->addHit(HitScope::Cue, c2, "Stab");
+    ctx.cue = c1;
+    auto selects = [&](const QString &line, const ShowTreeCommand::Context &from, quint32 hit) {
+        const ShowTreeCommand::Result r = cmd.run(line, from);
+        if (!r.ok || r.context.cue != hit)
+            qWarning() << line << r.message;
+        return r.ok && r.context.cue == hit;
+    };
+    QVERIFY(selects("1.1.2.H2", ctx, b));
+    QVERIFY(selects("hit 1.1.3.h1", ctx, stab));
+    QVERIFY(selects("cue 1.1.3.H1", ctx, stab));
+    QVERIFY(selects("hit H1", ctx, a));             // the selected cue's
+    QVERIFY(selects("H2", ctx, b));
+    ShowTreeCommand::Context onHit = cmd.run("1.1.3.H1", ctx).context;
+    QVERIFY(selects("H1", onHit, stab));            // beside a hit: its cue's
+    QVERIFY(selects("1.1.2.H1", onHit, a));
+
+    // Not there: said, and no hit called "H9" is made.
+    const int before = int(st->allHits().count());
+    ShowTreeCommand::Result r = cmd.run("hit H9", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("H9"), qPrintable(r.message));
+    QCOMPARE(int(st->allHits().count()), before);
+    // In quotes it is a name.
+    r = cmd.run("hit \"H9\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("H9"));
+
+    // Renamed, noted, renumbered and deleted by number.
+    r = cmd.run("1.1.2.H1 rename Oooh", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->name, QString("Oooh"));
+    r = cmd.run("note 1.1.2.H1 \"on the breath\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->note, QString("on the breath"));
+    r = cmd.run("renumber 1.1.2.H1 to H2", ctx);
+    QVERIFY(!r.ok);                                 // Slam has it
+    r = cmd.run("renumber 1.1.2.H1 to H5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->hitCode(a), QString("1.1.2.H5"));
+    QVERIFY(!cmd.run("renumber 1.1.2.H5 to 4", ctx).ok);
+    r = cmd.run("delete H2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(st->cue(b) == nullptr);
+    QVERIFY(st->cue(a) != nullptr && st->cue(c1) != nullptr);
+}
+
 void ShowTree_Test::hitForCueCommand()
 {
     ShowTreeController *st = m_doc->showTree();

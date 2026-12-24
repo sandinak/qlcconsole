@@ -4573,11 +4573,11 @@ void ShowTreeView::buildTree()
     const QBrush skipGrey(readableGrey(m_tree->palette()));
 
     /* Scoped hits (Q154): a hit lives under a cue, a list, its production
-       (the Hits section, with folders) or at the top (everywhere). Each
-       place that has hits gets a "Hits" row holding them. The Hits
-       sections come after their lists, so every place's row is made. */
+       (the Hits section, with folders) or at the top (everywhere). A cue's
+       and a list's are rows straight under it; the top's (and a song's)
+       have a "Hits" row over them. The Hits sections come after their
+       lists, so every place's row is made. */
     QHash<quint32, QTreeWidgetItem *> placeItems;
-    QHash<quint32, QTreeWidgetItem *> hitGroups;
     // A song's section row and its hits' row (Q422), by "list:key".
     QHash<QString, QTreeWidgetItem *> songItems;
     QHash<QString, QTreeWidgetItem *> songHitGroups;
@@ -4628,25 +4628,8 @@ void ShowTreeView::buildTree()
             }
             return globalHits;
         }
-        if (QTreeWidgetItem *have = hitGroups.value(hit.scopeOf))
-            return have;
-        QTreeWidgetItem *place = placeItems.value(hit.scopeOf);
-        if (place == nullptr)
-            return nullptr;
-        QTreeWidgetItem *g = new QTreeWidgetItem(place);
-        g->setText(0, tr("Hits"));
-        g->setIcon(0, ItemIcons::hitIcon());
-        g->setData(0, KindRole, HitsNode);
-        g->setData(0, IdRole, sectionId);
-        g->setData(0, ScopeRole, int(hit.scope));
-        g->setData(0, PlaceRole, hit.scopeOf);
-        g->setToolTip(0, hit.scope == HitScope::Cue
-                         ? tr("Hits for this cue: armed only while it is live. A VC button holding one of "
-                              "them fires it here instead of a wider one.")
-                         : tr("Hits for this cue list: armed while it runs (or is the main list, nothing "
-                              "else running)."));
-        hitGroups.insert(hit.scopeOf, g);
-        return g;
+        // A cue's hits sit straight under it, numbered (1.1.2.H1); a list's under the list.
+        return placeItems.value(hit.scopeOf);
     };
 
     for (const Production &prod : m_st->productions())
@@ -5734,6 +5717,7 @@ void ShowTreeView::slotPreviewChanged()
         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
                                     && !isWorkbenchDocked());
     updatePageRig();
+    markLiveRows();         // a hit fired over the cue in edit: its row at once
 }
 
 void ShowTreeView::updateButtons()
@@ -9762,14 +9746,9 @@ void ShowTreeView::slotNewCueList()
 
 void ShowTreeView::slotNewCue()
 {
-    if (currentKind() == HitsNode)
-    {
-        newHit();
-        return;
-    }
     if (selectionInLooks())
     {
-        newLook();
+        newHit();       // where the selected one lives: a cue's, its cue's next number
         return;
     }
     quint32 listId = invalidId();
@@ -12650,6 +12629,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                                            : (hit ? tr("Duplicate %1 Hits") : tr("Duplicate %1 Cues")).arg(cues.count()),
                  [this]() { duplicateOrAddCue(); }, QStringLiteral("stDuplicateCue"))
             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+        quint32 hitCue = invalidId();
+        if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
+        {
+            QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
+                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
+            int next = 1;
+            bool tidied = true;
+            for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))
+                tidied = tidied && m_st->cue(h)->hitNo == next++;
+            tidy->setEnabled(!tidied);
+            tidy->setToolTip(tidied ? tr("This cue's hits are H1, H2, H3… in order already")
+                                    : tr("Number this cue's hits H1, H2, H3… in the order they are in now"));
+        }
         if (hit && single)
             menu.add(ContextMenu::Edit, tr("Rename Hit"), [this]() { startRename(); }, QStringLiteral("stRenameHit"));
 
@@ -16992,6 +16984,12 @@ void ShowTreeView::noteTreeTouched()
 
 void ShowTreeView::refreshLiveCues()
 {
+    applyPreviewWhere(false);
+    markLiveRows();
+}
+
+void ShowTreeView::markLiveRows()
+{
     QSet<quint32> live;
     for (const Production &p : m_st->productions())
         for (const CueList &l : p.lists)
@@ -16999,8 +16997,13 @@ void ShowTreeView::refreshLiveCues()
             const quint32 c = m_st->runningCue(l.id);
             if (c != invalidId())
                 live.insert(c);
+            // A hit that is on now, fired in Design or Operate, wears it too.
+            if (l.looks)
+                for (const Cue &h : l.cues)
+                    if (const Function *f = m_doc->function(h.collection))
+                        if (f->isRunning())
+                            live.insert(h.id);
         }
-    applyPreviewWhere(false);
     if (live == m_liveCues)
         return;
     const QSet<quint32> fresh = live - m_liveCues;

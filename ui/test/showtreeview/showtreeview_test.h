@@ -268,6 +268,8 @@ private slots:
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();
+    /** The cue in edit's hits are buttons on its page: held, one plays. */
+    void theCuesHitsAreButtonsHeldToPlay();
     void theValuePopoverNudgesThisCueOnly();
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
