@@ -1,0 +1,111 @@
+From cef65290928e649bb4d507e76b276f04386daf5d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 08:01:03 +0000
+Subject: [PATCH] Simple Desk: its cue list lets go before the engine deletes
+ the cues
+
+Closed while it shows, the window asks its cue list for rows as it hides,
+after ~SimpleDesk has deleted the engine and its cue stacks: a use after
+free that crashed simpledeskengine_test on Windows.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hyGdnSq2dgXjjMcj4m
+---
+ CHANGELOG.md                                  |  1 +
+ docs/dev/TEST_MAP.md                          |  1 +
+ ui/src/simpledesk.cpp                         |  5 +++++
+ .../simpledeskengine_test.cpp                 | 21 +++++++++++++++++++
+ .../simpledeskengine/simpledeskengine_test.h  |  1 +
+ 5 files changed, 29 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index fc825f95d..d0053bb1f 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -147,6 +147,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
+ 
+ ### Fixed
++- **Closing with the Simple Desk open could crash on Windows:** its cue list was still asked for rows as the window hid, after its cues were gone.
+ - **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
+ - **0.7: the names of two targets at one spot no longer print on each other** (Lesson 3.9's "Center" and "Riser Line", 2026-12-23): on the plot the second goes just over the first, zoomed or turned too, and each is back beside its mark when they are moved apart. In the Rig Overview two targets at one spot have one position readout, and near ones are stacked, as on the plot. `Monitor_Test::namesOfTargetsAtOneSpotDoNotOverlap`.
+ - **0.7: a hazard key nobody can press is a red warning, and any desk key can be cleared** (the owner, 2026-12-22: the footer said *USB2.0-MIDI Port 1 not connected* with nothing to say what for or how to be rid of it; "given the criticality .. those should have been a bigger issue"): a Hazard hold, arm or kill that is set but whose device is away or not patched, or that is turned off, passed as set up. While the show has a hazard it is for, the footer now says *Hazard hold can't be pressed* in red before any other desk warning, the Run tab's Hazards box says why, and **Show Review**'s FIX-22 makes it an error, so Before the House Opens stops on it. The footer's other desk warnings name the key (*Desk: GO on APC MINI not connected*), a click opens the tab it is on (Desk Roles or Hazards), and each key there has **Clear**, its device plugged in or not, with **Undo**. The X-Touch's READ, TRIM and GROUP keys are free in every mode and take the hazard keys; its label strips have that row. Help: control-surfaces.md "This computer's desk", show-review.md. `HazardArming_Test::showReviewSaysWhatIsMissing`, `DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared`, `SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index f68dd1517..592a5f877 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3246,3 +3246,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Footer: Simple Desk Holds N | Shown while anything is held, lists each channel with its fixture and level, lets go of one or all; gone at 0 | **CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage** (ui/test/curtaindraw), **SimpleDeskEngine_Test::whatIsHeldIsNamedAndLetGoOf** (ui/test/simpledeskengine) | none | covered | med | |
+ | Mnew | STOP ALL lets go of the Simple Desk | One press: nothing held, the footer and faders told, its playbacks stopped; a head keeps its pan and a curtain its place; a channel pushed after the stop is held | **SimpleDeskEngine_Test::stopAllLetsGoOfTheDesk** (ui/test/simpledeskengine) | none | covered | high | |
+ | Mnew | Simple Desk opens by fixture | The fixture view is the default and the choice is kept; its scroll bar stays on screen where they don't all fit; back to pages, as many faders as the window takes; a hazard says SAFE, KEPT OFF, ARMED or HOLD DOWN beside its name and up its faders, one narrow channel too | **SimpleDeskEngine_Test::itOpensByFixtureWithAScrollBar**, **SimpleDeskEngine_Test::aHazardsChannelsAreLocked** (ui/test/simpledeskengine) | full | covered | medium | New in 0.7 |
++| Mnew | Simple Desk: closing it while it shows | Its cue list lets go of the cue stack before the engine deletes it: Windows asks the list for rows as the window hides, and crashed | **SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine** (ui/test/simpledeskengine) | none | covered | high | Fails on d2900f896 |
+diff --git a/ui/src/simpledesk.cpp b/ui/src/simpledesk.cpp
+index 313fd47d2..b83400485 100644
+--- a/ui/src/simpledesk.cpp
++++ b/ui/src/simpledesk.cpp
+@@ -195,6 +195,11 @@ SimpleDesk::~SimpleDesk()
+     QSettings settings;
+     settings.setValue(SETTINGS_SPLITTER, m_splitter->saveState());
+ 
++    // The cue list lets go first: it is still asked for rows as this hides,
++    // after the engine has deleted its cue stacks.
++    if (CueStackModel *model = qobject_cast<CueStackModel *>(m_cueStackView->model()))
++        model->setCueStack(NULL);
++
+     Q_ASSERT(m_engine != NULL);
+     delete m_engine;
+     m_engine = NULL;
+diff --git a/ui/test/simpledeskengine/simpledeskengine_test.cpp b/ui/test/simpledeskengine/simpledeskengine_test.cpp
+index 2ffb59f7a..748a13fd1 100644
+--- a/ui/test/simpledeskengine/simpledeskengine_test.cpp
++++ b/ui/test/simpledeskengine/simpledeskengine_test.cpp
+@@ -43,6 +43,7 @@
+ #include <QSlider>
+ #include <QScrollArea>
+ #include <QScrollBar>
++#include <QTreeView>
+ #include <QSettings>
+ #include <QStyle>
+ #include <QLabel>
+@@ -349,6 +350,26 @@ void SimpleDeskEngine_Test::aHazardIsNeverRaised()
+     m_doc->setMode(Doc::Design);
+ }
+ 
++/* Closed while it shows: its cue list goes on being asked for rows as the
++   window hides, after the engine and its cue stacks are gone (it crashed
++   on Windows). */
++void SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine()
++{
++    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
++    auto dropVc = qScopeGuard([vc]() { delete vc; });
++    SimpleDesk *desk = new SimpleDesk(nullptr, m_doc);
++    desk->show();
++    CueStack *cs = desk->m_engine->cueStack(desk->m_selectedPlayback);
++    cs->appendCue(Cue(QStringLiteral("One")));
++    QAbstractItemModel *list = desk->m_cueStackView->model();
++    QCOMPARE(list->rowCount(), 1);
++    bool empty = false, emptyInTime = false;
++    connect(list, &QAbstractItemModel::rowsRemoved, this, [&empty]() { empty = true; });
++    connect(desk->m_engine, &QObject::destroyed, this, [&]() { emptyInTime = empty; });
++    delete desk;
++    QVERIFY(emptyInTime);
++}
++
+ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
+ {
+     Fixture *light = addPlain(m_doc, "Front", 0);
+diff --git a/ui/test/simpledeskengine/simpledeskengine_test.h b/ui/test/simpledeskengine/simpledeskengine_test.h
+index b82626937..5368c3f83 100644
+--- a/ui/test/simpledeskengine/simpledeskengine_test.h
++++ b/ui/test/simpledeskengine/simpledeskengine_test.h
+@@ -46,6 +46,7 @@ private slots:
+      *  a held light that becomes one is dropped */
+     void aHazardIsNeverRaised();
+     /** Its channels: greyed, padlock, the reason, Off; both views */
++    void theCueListLetsGoBeforeTheEngine();
+     void aHazardsChannelsAreLocked();
+     void aLaserWithNoClassIsLocked();
+     /** A curtain: moved by hand over a stop's hold; let go of, it stays */
+-- 
+2.43.0
+
