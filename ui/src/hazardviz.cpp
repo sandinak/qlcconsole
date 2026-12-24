@@ -134,8 +134,9 @@ QColor HazardViz::stateColour(State s)
     {
         case Next:   return QColor(255, 204, 0);
         case Firing: return QColor(230, 32, 32);
-        case Preview:
-        case Skipped:  return StateColours::fill(StateColours::Safe);
+        case Preview: return StateColours::fill(StateColours::Safe);
+        // Not a colour of its own: green is for what can't come out.
+        case Skipped: return QColor(168, 174, 184);
         default:     return QColor();
     }
 }

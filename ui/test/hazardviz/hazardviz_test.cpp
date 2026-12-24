@@ -535,6 +535,8 @@ void HazardViz_Test::theTagKeepsItsSizeAndItsWord()
              "the tag grows with the zoom");
     QVERIFY(one.top() > 100);                          // under the ring, not over the unit
     QVERIFY(ink(HazardViz::Skipped, 1.0, &held) > 50);
+    // Green is for what can't come out; a skipped one is no such promise.
+    QVERIFY(HazardViz::stateColour(HazardViz::Skipped) != HazardViz::stateColour(HazardViz::Preview));
     QCOMPARE(ink(HazardViz::Firing, 1.0, &held), 0);
     QCOMPARE(ink(HazardViz::Idle, 1.0, &held), 0);
 }
