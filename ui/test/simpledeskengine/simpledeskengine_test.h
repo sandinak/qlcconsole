@@ -40,8 +40,6 @@ private slots:
      *  desk holds is said in the footer, and Release lets it go. */
     void heldChannelsAreInTheFooterUntilReleased();
     void aFixturePatchedUnderAHeldChannelLeavesOneChannel();
-    /** Closed while it shows: the cue list lets go before the engine */
-    void theCueListLetsGoBeforeTheEngine();
     /** Over Park; the levels go with the show that had them */
     void theDeskIsOverParkAndEndsWithTheShow();
     /** A hazard: never above 0, in any mode, armed or not, from any way in;

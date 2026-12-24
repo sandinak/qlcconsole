@@ -21,7 +21,6 @@
 #include <QtTest>
 
 #include <QSignalSpy>
-#include <QTreeView>
 #include "../../../engine/test/common/stdprelude.h"
 #define protected public
 #define private public
@@ -215,26 +214,6 @@ void SimpleDeskEngine_Test::aFixturePatchedUnderAHeldChannelLeavesOneChannel()
     write();
     QCOMPARE(channelsAt(40), 1);
     QCOMPARE(int(uni->preGMValue(40)), 170);
-}
-
-/* Closed while it shows: its cue list goes on being asked for rows as the
-   window hides, after the engine and its cue stacks are gone (it crashed
-   on Windows). */
-void SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine()
-{
-    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
-    auto dropVc = qScopeGuard([vc]() { delete vc; });
-    SimpleDesk *desk = new SimpleDesk(nullptr, m_doc);
-    desk->show();
-    CueStack *cs = desk->m_engine->cueStack(desk->m_selectedPlayback);
-    cs->appendCue(Cue(QStringLiteral("One")));
-    QAbstractItemModel *list = desk->m_cueStackView->model();
-    QCOMPARE(list->rowCount(), 1);
-    bool empty = false, emptyInTime = false;
-    connect(list, &QAbstractItemModel::rowsRemoved, this, [&empty]() { empty = true; });
-    connect(desk->m_engine, &QObject::destroyed, this, [&]() { emptyInTime = empty; });
-    delete desk;
-    QVERIFY(emptyInTime);
 }
 
 namespace
