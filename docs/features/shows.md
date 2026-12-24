@@ -77,6 +77,11 @@ Design / Operate:
 - **Operate** -- the video goes to its audience screen, as set on the clip
   (right-click the clip: **Screen N**, **Fullscreen**). The audience window
   never takes the keyboard from the main window, so GO keys keep working.
+  If that screen isn't connected (the projector unplugged, or the show open
+  at home), the clip plays in a small window in the corner of the main
+  screen instead, never full screen over the console. Plugged back in, the
+  picture goes to it while the clip plays. **Before the House Opens** lists
+  clips whose screen is missing.
 
 Audio plays as it always has in every mode. A show saved before the modes
 existed opens with its tracks in Operate, so it plays as it did. The mode
