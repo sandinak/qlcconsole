@@ -1,0 +1,49 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 9ee8bfb9e..9e829e1bf 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -20,6 +20,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ 
+ ### Fixed
+ - **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
++- **A very quick tap on a hit always plays it** (a gate run, 2026-12-24): pressed and let go while the show's clock was late by more than a fifth of a second, the hit was let go of before it had begun. `SurfaceMap_Test`.
+ - **A hit's When, Sub GO and Cue looks lines are whole on a Mac** (his picture, 2026-12-23): their top and bottom were cut off. `ShowTreeView_Test`.
+ - **Deleting a hit renames no other hit** (his report, 2026-12-23: "deleted a hit and it renamed this one for hit 4 to hit 3"): a hit without a name was called by its place in the list. It now keeps its number, also after save and open, and a key such as DROP keeps the hit it had. `ShowTree_Test::deletingAHitRenamesNoOther`.
+ - **A Hits row lists its own hits** (his report, 2026-12-23: "it's reporting 4 hits here? there's only one on this cue"): its page, count and **Make VC Page** took every hit of the show. They now take only those that live there; on a cue's hit, that cue's. A VC page already made keeps its buttons. `ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly`.
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index 491f92a70..2a99b6ead 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -1321,8 +1321,11 @@ void ShowTreeController::releaseStep()
+     {
+         Function *f = m_doc->function(lookFunction(hitId));
+         const bool young = m_pressClock.elapsed() - m_pressedHits.value(hitId) < kHitTapMs;
++        // Started, its first tick not here yet (the show's clock was late): it
++        // has not been seen, so it is not over.
++        const bool waits = f != nullptr && !f->isRunning() && !f->stopped() && !f->sources().isEmpty();
+         // A tap fires all of it: its fade in, its Hold, a Runs Once effect.
+-        if (f != nullptr && (young || (f->isRunning() && isHitLiving(hitId))))
++        if (f != nullptr && (young || waits || (f->isRunning() && isHitLiving(hitId))))
+             continue;
+         letGoOfHit(hitId);
+     }
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index fc54839d4..ed903d7d0 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -5869,6 +5869,15 @@ void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+         QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
+         QVERIFY(st->firedHits().isEmpty());
+     }
++    // Tapped while the show's clock stands still for longer than a tap: it
++    // plays when the clock goes on. It was let go of before it had begun.
++    cm->handleInput(3, 60, 255);
++    cm->handleInput(3, 60, 0);
++    QTest::qWait(400);
++    runTicks(m_doc);
++    QVERIFY(f->isRunning());
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
++    QVERIFY(st->firedHits().isEmpty());
+     // Held past its end: let go of, it is over at once, and the next tap plays it again.
+     cm->handleInput(3, 60, 255);
+     for (int i = 0; i < 100; ++i)
