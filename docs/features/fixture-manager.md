@@ -1534,7 +1534,7 @@ draw each hazard with its state, so you can see it without reading a list:
 - **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
   picked or played, or the look you have open, sets it above off. Its light
   or effect is drawn as a still picture, and the real unit stays off.
-- **Dashed green outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+- **Dashed gray outline, SKIPPED** — in **Rehearsal**: its cue fired but its
   spotters had not cleared it, or hazards are locked out, so nothing came
   out. In Operate only what really comes out is drawn.
 - **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
