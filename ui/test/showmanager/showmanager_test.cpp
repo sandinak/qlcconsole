@@ -45,6 +45,7 @@
 #include "doc.h"
 #include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
 #include "audio.h"
@@ -2674,6 +2675,37 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     m_manager->slotUndo();
     QVERIFY(!m_show->markerStopHere(1000));
     m_manager->hide();
+}
+
+void ShowManager_Test::allOffEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    MasterTimer *timer = m_doc->masterTimer();
+    timer->start();
+    std::atomic<int> starts(0);
+    const QMetaObject::Connection counting =
+        connect(m_show, &Function::running, this, [&starts](quint32) { ++starts; }, Qt::DirectConnection);
+    const auto done = qScopeGuard([&]() {
+        disconnect(counting);
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        timer->stop();
+    });
+
+    // Left alone it rolls.
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QTRY_VERIFY_WITH_TIMEOUT(starts.load() == 1, 5000);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_show->isRunning(), 5000);
+
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
+    QTest::qWait(1500);
+    QCOMPARE(starts.load(), 1);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()
