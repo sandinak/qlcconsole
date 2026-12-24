@@ -555,6 +555,12 @@ signals:
 
 private:
     QRecursiveMutex m_runnerMutex;
+
+private slots:
+    /** changed(): the runner told, under m_runnerMutex */
+    void slotRunnerChanged();
+
+private:
     ChaserRunner* m_runner;
     bool m_showClocked;     //! Steps driven by a ShowRunner's clock, not the MasterTimer
 
