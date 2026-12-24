@@ -905,6 +905,7 @@ bool ShowTreeController::edit(const QString &label,
         normalizeLooks(work);
         m_clashKeys << rekeySections(m_productions, work);
         followSongHits(m_productions, work);
+        numberHits(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -926,6 +927,7 @@ bool ShowTreeController::edit(const QString &label,
     normalizeLooks(work);
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
     followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
+    numberHits(m_productions, work);
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).
@@ -2218,6 +2220,7 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     if (songHit != nullptr)
         *songHit = wasSong;
     copy.collection = invalidId();
+    copy.hitNo = 0;                         // the next number at its cue
     copy.link = invalidId();                // the original goes on from there; the copy to its next
     copy.loop = Cue::LoopNone;
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
@@ -2263,6 +2266,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitNo = 0;                 // the next number at its cue
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
         copiedAs.insert(src->id, copy.id);
@@ -5480,9 +5484,15 @@ QString ShowTreeController::cueLabel(const CueList &list, int index) const
     if (index < 0 || index >= list.cues.count())
         return QString();
     const Cue &c = list.cues.at(index);
-    // A look goes by its name alone: its number is only the tree's.
+    // A cue's hit: "1.1.2.H1 Ahhh". Any other look goes by its name alone.
+    if (list.looks && c.hitNo > 0)
+    {
+        const QString code = hitCode(c.id);
+        if (!code.isEmpty())
+            return c.name.isEmpty() ? code : QStringLiteral("%1 %2").arg(code, c.name);
+    }
     if (list.looks)
-        return c.name.isEmpty() ? tr("Hit %1").arg(index + 1) : c.name;
+        return c.name.isEmpty() ? tr("Hit %1").arg(c.hitNo > 0 ? c.hitNo : index + 1) : c.name;
     const QString number = cueNumber(list, index);
     return c.name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c.name);
 }
@@ -8231,6 +8241,9 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
         }
     }
 
+    // A file from before hits had numbers (or saved by an older build): in tree order.
+    numberHits(QList<Production>(), m_productions);
+
     // Ids above anything in the tree, whatever the file said.
     for (const Note &n : m_notes)
         m_nextId = qMax(m_nextId, n.id + 1);
@@ -8463,6 +8476,9 @@ void ShowTreeController::pickCue(quint32 cueId)
     // the run, which keeps going underneath) until the next GO.
     if (cue(cueId) != nullptr)
         m_previewHeld = false;
+    // In Design a cue picked is what a GO is in the show.
+    if (m_doc->mode() == Doc::Design && cue(cueId) != nullptr && m_doc->outputRuleKeeper() != nullptr)
+        m_doc->outputRuleKeeper()->endBlackoutCut();
     previewCue(cueId);
 }
 
@@ -8594,6 +8610,18 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
 
 QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
 {
+    if (readCached())
+    {
+        const auto it = m_readLevels.constFind(cueId);
+        if (it != m_readLevels.constEnd())
+            return it.value();
+        const int depth = m_readCacheDepth;
+        m_readCacheDepth = 0;       // worked out as ever, then kept
+        const QHash<quint32, QByteArray> levels = cueLevels(cueId);
+        m_readCacheDepth = depth;
+        m_readLevels.insert(cueId, levels);
+        return levels;
+    }
     ++m_cueLevelsWorkedOut;
     // Blind draws the cue where its blocking stands the targets.
     const quint32 blocking = cueBlocking(cueId);
@@ -8626,6 +8654,18 @@ QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId, const QS
 
 QHash<quint32, ShowTreeController::VirtualDimmer> ShowTreeController::cueVirtualDimmers(quint32 cueId) const
 {
+    if (readCached())
+    {
+        const auto it = m_readDimmers.constFind(cueId);
+        if (it != m_readDimmers.constEnd())
+            return it.value();
+        const int depth = m_readCacheDepth;
+        m_readCacheDepth = 0;
+        const QHash<quint32, VirtualDimmer> out = cueVirtualDimmers(cueId);
+        m_readCacheDepth = depth;
+        m_readDimmers.insert(cueId, out);
+        return out;
+    }
     const quint32 blocking = cueBlocking(cueId);
     BlockingScope scope(blocking == invalidId() ? 0 : blocking);
     QHash<quint32, QByteArray> levels;
@@ -8779,15 +8819,19 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function, const QString &name)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId, const QString &name)
 {
     if (!on)
         function = invalidId();
+    if (!on)
+        cueId = invalidId();
     m_soloName = on ? name : QString();
-    if (on == m_soloPlaying && function == m_soloFunction)
+    if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
         return;
     m_soloPlaying = on;
     m_soloFunction = function;
+    m_soloPlayingCue = cueId;
+    syncMachineryHold(m_previewState);      // before the layer starts
     syncRunHold();
 }
 
@@ -8864,6 +8908,8 @@ void ShowTreeController::syncRunHold()
             }
         }
         for (quint32 fid : std::as_const(m_previewRunning))
+            hold.remove(fid);
+        for (quint32 fid : std::as_const(m_firedLooks))
             hold.remove(fid);
         hold.remove(m_soloFunction);
     }
@@ -8992,6 +9038,9 @@ void ShowTreeController::syncPreview()
     if (stoppedAny)
         m_sweepTimer->start();
 
+    // A hit fired over it goes with the cue it was fired over.
+    syncFiredHits();
+
     // What runs for real underneath: off stage while this has it.
     syncRunHold();
 
@@ -9006,7 +9055,10 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
         return;
     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
-    if (!own)
+    // The Workbench's Solo stops the preview: its cue has the curtains then.
+    const bool solo = !own && m_soloPlaying && m_doc->mode() == Doc::Design && cue(m_soloPlayingCue) != nullptr
+                      && (!m_previewHeld || listsRunning().isEmpty());
+    if (!own && !solo)
     {
         /* Let go over a fade, never a jump: a GO's, the cue it plays; else
            (Operate, the preview stopped) the cue a list is playing under
@@ -9033,10 +9085,22 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
             glide = kMachineryGlideMs;
         m_machineryGlide = -1;
         m_machineryCue = invalidId();
-        keeper->releaseMachineryForEdit(uint(glide));
+        // Nothing playing for real: drawn on where the cue had them.
+        keeper->releaseMachineryForEdit(uint(glide), m_doc->mode() == Doc::Design && !m_previewHeld
+                                                         && listsRunning().isEmpty());
         return;
     }
-    m_machineryCue = m_previewCue;
+    m_machineryCue = own ? m_previewCue : m_soloPlayingCue;
+    keeper->holdMachineryForEdit(machineryLevels(m_machineryCue));
+}
+
+bool ShowTreeController::runHasStage() const
+{
+    return m_doc->mode() == Doc::Operate || (m_previewHeld && !listsRunning().isEmpty());
+}
+
+QHash<quint32, QByteArray> ShowTreeController::machineryLevels(quint32 cueId) const
+{
     /* All of them in one walk back: each cue's levels (every look of it
        worked out) once, not once per held fixture -- a cue picked in
        Design on CoupDeGras spent nearly all of its 60 ms (dink, optimised;
@@ -9046,7 +9110,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     for (Fixture *fx : m_doc->fixtures())
         if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
             held << fx->id();
-    keeper->holdMachineryForEdit(trackedFixtureLevels(m_previewCue, held));
+    return trackedFixtureLevels(cueId, held);
 }
 
 QByteArray ShowTreeController::trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const
@@ -9148,6 +9212,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
 void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
 {
     noteListRuntime(fid);
+    firedHitStopped(fid);
     // A list stopping changes what the header says; the hold stays until
     // the next cue selected or Play (a Stop all never brings a preview
     // back on stage by itself).

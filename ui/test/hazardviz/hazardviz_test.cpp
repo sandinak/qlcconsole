@@ -290,6 +290,19 @@ void HazardViz_Test::aRunningHazardIsYellowOnlyWhileArmed()
     QCOMPARE(viz.state(hazer), HazardViz::Idle);
 }
 
+void HazardViz_Test::oneArmOfTwoIsNotYellow()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = id("Hazer");
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    QVERIFY(k->setSpotterArmed(one, true));
+    QVERIFY(!HazardViz::readyToFire(k, hazer));
+    QVERIFY(k->setSpotterArmed(two, true));
+    QVERIFY(HazardViz::readyToFire(k, hazer));
+}
+
 void HazardViz_Test::theViewDrawsTheColoursAndTheBurstOnlyWhileLive()
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();

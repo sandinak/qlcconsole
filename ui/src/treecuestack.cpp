@@ -1132,7 +1132,7 @@ void TreeCueStack::playSolo()
     {
         const int focus = focusIndex();
         const QList<Layer> ls = layers();
-        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(),
+        st()->setSoloPlaying(true, f != nullptr ? sid : Function::invalidId(), m_cue,
                              focus >= 0 && focus < ls.size() ? ls.at(focus).label.trimmed() : QString());
         m_soloStage = true;
     }

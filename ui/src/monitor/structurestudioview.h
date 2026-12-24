@@ -1782,6 +1782,8 @@ private:
     QList<quint32> m_dragGroup;
     QHash<quint32, QPointF> m_dragGroupStart;  ///< each one's screen centre at the press
     QPointF  m_dragPressPx;
+    QPoint   m_pressPx;             ///< where the left button went down
+    bool     m_dragBegun = false;   ///< the pointer has gone the drag distance since
     QPointF  m_dragFidStartPx;   ///< the dragged fixture's screen centre at the press
     bool     m_pressedSelected = false;  ///< pressed one of several: a click narrows to it
     RotateHandle m_rotate;          ///< handle being dragged (mode None = not rotating)
