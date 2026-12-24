@@ -1281,12 +1281,9 @@ QString ControlMap::targetName(const Target &target) const
                 break;
             // A cue's hit by its number: "Hit: 1.1.2.H1 Ahhh".
             const QString code = st->hitCode(target.id);
-            // One nobody named, outside a cue: by its place in its folder, never a bare "Hit:".
+            // One nobody named, outside a cue: as the tree has it, never a bare "Hit:".
             if (code.isEmpty() && c->name.trimmed().isEmpty())
-            {
-                const ShowTree::CueList *l = st->listOfCue(target.id);
-                return tr("Hit %1 (no name)").arg(l == nullptr ? 1 : l->indexOf(target.id) + 1);
-            }
+                return tr("%1 (no name)").arg(st->hitName(target.id));
             return tr("Hit: %1").arg(code.isEmpty() ? c->name : QStringLiteral("%1 %2").arg(code, c->name).trimmed());
         }
         case EmergencyStopTarget:

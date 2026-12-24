@@ -2642,7 +2642,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
-| `vcpage` | **Make VC Page** for the selected hit's folder (else every hit) |
+| `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
 | `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
@@ -3250,7 +3250,8 @@ called them looks; they open as they were.)
   `Productions/<production>/Hits/<folder>` in other function pickers; a
   button given that collection in an older show fires it as before. **Make VC Page** (on Hits,
   a folder, a hit's page, or `vcpage`) puts a frame on the Virtual Console
-  with one Toggle button per hit there, captioned with its name and
+  with one Toggle button per hit there: on a production's **Hits** the hits
+  that live in the production, on a cue's hit that cue's. Each is captioned with its name and
   coloured by its first colour. **Again**, it updates that frame: a button
   for each hit added since, the buttons it made for hits since deleted (or
   filed elsewhere) taken away; buttons you moved or resized and widgets of

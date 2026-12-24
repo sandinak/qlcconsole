@@ -418,8 +418,8 @@ namespace ShowTree
         /** A cue's hit: its number there, the 1 of "1.1.2.H1". Given when it
          *  is made (one more than the highest at that cue) and its own from
          *  then on: another hit deleted or moved, or a new order, never
-         *  changes it. 0 where it has none (a hit of a list, a production or
-         *  everywhere goes by its name). Saved as Hit=, which an older build
+         *  changes it. A hit of a list, a production or everywhere goes by its
+         *  name; its number is the 4 of the "Hit 4" it reads as with none. Saved as Hit=, which an older build
          *  ignores and drops: read back, they count from the top again. */
         int hitNo = 0;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the

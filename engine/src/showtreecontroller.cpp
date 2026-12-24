@@ -5492,7 +5492,7 @@ QString ShowTreeController::cueLabel(const CueList &list, int index) const
             return c.name.isEmpty() ? code : QStringLiteral("%1 %2").arg(code, c.name);
     }
     if (list.looks)
-        return c.name.isEmpty() ? tr("Hit %1").arg(index + 1) : c.name;
+        return c.name.isEmpty() ? tr("Hit %1").arg(c.hitNo > 0 ? c.hitNo : index + 1) : c.name;
     const QString number = cueNumber(list, index);
     return c.name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c.name);
 }

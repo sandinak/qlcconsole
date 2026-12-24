@@ -2786,7 +2786,8 @@ private:
     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
      *  those of @a old keep theirs, a new one that has none, or another's,
-     *  takes the next. */
+     *  takes the next. The hits that are not a cue's are numbered the same
+     *  way per Hits section, for the "Hit 4" one without a name goes by. */
     static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */

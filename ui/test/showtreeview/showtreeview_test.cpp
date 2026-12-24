@@ -7063,6 +7063,86 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
     QCOMPARE(framesCalled("Hits — Hits").first()->findChildren<VCButton *>().count(), 2);
 }
 
+/* The owner, 2026-12-23: "it's reporting 4 hits here? there's only one on
+   this cue". A Hits row's page, its count and Make VC Page are the hits that
+   live there; a page made before keeps the button of a cue's hit. */
+void ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
+    const quint32 ofProd = st->addHit(HitScope::Production, prod, "Testing");
+    const quint32 ofCue = st->addHit(HitScope::Cue, cue);
+    const quint32 ofCue2 = st->addHit(HitScope::Cue, cue, "Slam");
+    const quint32 ofList = st->addHit(HitScope::List, list, "Under");
+    const quint32 global = st->addHit(HitScope::Global, prod, "Anywhere");
+    const quint32 section = st->looksSection(prod);
+    ScopedVc vc(m_doc);
+    auto captions = [](const QString &frame) {
+        QStringList out;
+        for (VCFrame *f : VirtualConsole::instance()->contents()->findChildren<VCFrame *>())
+            if (f->caption() == frame)
+                for (VCButton *b : f->findChildren<VCButton *>())
+                    if (!b->property("stGoing").toBool())
+                        out << b->caption();
+        out.sort();
+        return out;
+    };
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLabel *info = view.findChild<QLabel *>("stListInfo");
+    QPushButton *page = view.findChild<QPushButton *>("stMakeVcPage");
+    QVERIFY(info != nullptr && page != nullptr);
+    auto pickHits = [&view](HitScope scope) {
+        view.tree()->setCurrentItem(nullptr);
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::HitsNode
+                && (*it)->data(0, ShowTreeView::ScopeRole).toInt() == int(scope))
+            {
+                view.tree()->setCurrentItem(*it);
+                return true;
+            }
+        return false;
+    };
+
+    // Everywhere's row: its one.
+    QVERIFY(pickHits(HitScope::Global));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Anywhere"), qPrintable(info->text()));
+    QVERIFY(!info->text().contains("Testing"));
+    page->click();
+    QCOMPARE(captions("Hits — everywhere"), QStringList({ "Anywhere" }));
+
+    // The production's: its one, not the cue's, the list's or everywhere's.
+    QVERIFY(view.selectNode(section));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Testing"), qPrintable(info->text()));
+    for (const char *other : { "Slam", "H1", "Under", "Anywhere" })
+        QVERIFY2(!info->text().contains(other), qPrintable(info->text()));
+    page->click();
+    QCOMPARE(captions("Hits — P"), QStringList({ "Testing" }));
+
+    // A cue's hit: that cue's two.
+    QString msg;
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue)));
+    QCOMPARE(captions("Hits — 1.1.2 Drop"), QStringList({ "1.1.2.H1", "1.1.2.H2 Slam" }));
+    // Again: up to date, in the same frame.
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue2)));
+    QVERIFY2(msg.contains("up to date"), qPrintable(msg));
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofList)));
+    QCOMPARE(captions("Hits — Main"), QStringList({ "Under" }));
+
+    // A hit on the production's page moved under the cue: its button stays there.
+    QVERIFY(st->setHitScope({ ofProd }, HitScope::Cue, cue));
+    const quint32 more = st->addHit(HitScope::Production, prod, "More");
+    QVERIFY(more != invalidId());
+    QVERIFY(view.makeVcPage(section, QString(), &msg));
+    QCOMPARE(captions("Hits — P"), QStringList({ "More", "Testing" }));
+    Q_UNUSED(global)
+}
+
 /****************************************************************************
  * R3: the Looks section (docs/design/PROGRAMMING_ROLE_DESIGN.md §4.1, P-D5..P-D7)
  ****************************************************************************/

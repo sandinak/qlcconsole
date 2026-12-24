@@ -282,7 +282,8 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                     Cue &c = l.cues[i];
                     if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
                         return false;
-                    c.hitNo = 0;            // the next number at its new cue
+                    if (scope == HitScope::Cue || c.scope == HitScope::Cue)
+                        c.hitNo = 0;        // the next number at its new cue
                     c.scope = scope;
                     c.scopeOf = scopeOf;
                     c.scopeKey = scopeKey;
@@ -494,7 +495,7 @@ QString ShowTreeController::hitName(quint32 hitId) const
 QString ShowTreeController::hitNumber(quint32 hitId) const
 {
     const Cue *c = cue(hitId);
-    return c != nullptr && c->hitNo > 0 && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
+    return c != nullptr && c->hitNo > 0 && c->scope == HitScope::Cue && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
 }
 
 QString ShowTreeController::hitCode(quint32 hitId) const
@@ -604,43 +605,61 @@ bool ShowTreeController::renumberHits(quint32 cueId)
 
 void ShowTreeController::numberHits(const QList<Production> &old, QList<Production> &work)
 {
-    QHash<quint32, quint32> was;            // hit -> the cue it was numbered at
+    // Where a hit is numbered: its cue, or its production's Hits (all that are not a cue's).
+    auto place = [](const CueList *l, const Cue &c) {
+        return c.scope == HitScope::Cue ? quint64(c.scopeOf) : (quint64(1) << 32 | l->id);
+    };
+    QHash<quint32, quint64> was;            // hit -> where it was numbered
     for (const Production &p : old)
         if (const CueList *l = p.looks())
             for (const Cue &c : l->cues)
-                if (c.scope == HitScope::Cue && c.hitNo > 0)
-                    was.insert(c.id, c.scopeOf);
-    QHash<quint32, QList<Cue *>> at;        // cue -> its hits, in tree order
+                if (c.hitNo > 0)
+                    was.insert(c.id, place(l, c));
+    struct Numbered
+    {
+        Cue *cue;
+        int index;                          // in its Hits section
+    };
+    QHash<quint64, QList<Numbered>> at;     // place -> its hits, in tree order
     for (Production &p : work)
         if (CueList *l = p.looks())
-            for (Cue &c : l->cues)
+            for (int i = 0; i < l->cues.count(); ++i)
             {
-                if (c.scope == HitScope::Cue)
-                    at[c.scopeOf] << &c;
-                else
+                Cue &c = l->cues[i];
+                const quint64 here = place(l, c);
+                // A cue's hit no longer: its number there says nothing here.
+                if (c.scope != HitScope::Cue && was.value(c.id, here) != here)
                     c.hitNo = 0;
+                at[here] << Numbered { &c, i };
             }
-    for (const QList<Cue *> &hits : std::as_const(at))
+    for (auto it = at.cbegin(); it != at.cend(); ++it)
     {
+        const QList<Numbered> &hits = it.value();
         QSet<int> used;
         int highest = 0;
+        auto take = [&](Cue *c, int number) {
+            c->hitNo = number;
+            used.insert(number);
+            highest = qMax(highest, number);
+        };
         // Those that had their number here first, then the rest that bring one.
         for (bool had : { true, false })
-            for (Cue *c : hits)
+            for (const Numbered &h : hits)
             {
-                if ((was.value(c->id, invalidId()) == c->scopeOf) != had || c->hitNo <= 0)
+                if ((was.contains(h.cue->id) && was.value(h.cue->id) == it.key()) != had || h.cue->hitNo <= 0)
                     continue;
-                if (used.contains(c->hitNo))
-                {
-                    c->hitNo = 0;
-                    continue;
-                }
-                used.insert(c->hitNo);
-                highest = qMax(highest, c->hitNo);
+                if (used.contains(h.cue->hitNo))
+                    h.cue->hitNo = 0;
+                else
+                    take(h.cue, h.cue->hitNo);
             }
-        for (Cue *c : hits)
-            if (c->hitNo <= 0)
-                c->hitNo = ++highest;
+        for (const Numbered &h : hits)
+            if (h.cue->hitNo <= 0)
+            {
+                // Not a cue's: the "Hit 4" it always read as, its place in the section, while that is free.
+                const bool byPlace = h.cue->scope != HitScope::Cue && !used.contains(h.index + 1);
+                take(h.cue, byPlace ? h.index + 1 : highest + 1);
+            }
     }
 }
 
