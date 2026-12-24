@@ -988,6 +988,8 @@ private:
     /** Which cue each list was on, for the Run tab's offer after a crash
      *  (engine/src/cueresume.h); the Doc's, made with it. */
     class CueResume *m_cueResume = nullptr;
+    /** The hazards' record on disk (none in the tests' offscreen runs) */
+    class HazardRecord *m_hazardRecord = nullptr;
     QTimer *m_blindMotionTimer = nullptr;
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
@@ -1560,6 +1562,8 @@ private:
     /** The hazards chip's lines, longest first (OutputRuleKeeper::
      *  hazardChipVariants()): the footer shows the longest that fits. */
     QStringList m_hazardChipVariants;
+    /** The hazards the chip last said were coming out */
+    QList<quint32> m_hazardsLiveSaid;
     QLabel *m_hazardChipMeasure = nullptr;      ///< measures a line, never shown
     int hazardChipWidth(const QString &text);
     /** Rig network transmit gate: red while network output is held because
@@ -1572,7 +1576,7 @@ private:
      *  in Operate or with none. A click opens their Output Rules. */
     QLabel *m_statusShowOnlyLabel = nullptr;
     void updateShowOnlyFooter();
-    /** Hazards (Q352/Q353): DISARMED / ARMED / HELD, and what a cue skipped */
+    /** Hazards (Q352/Q353): SAFE / ARMED / HOLD DOWN / ACTIVE, and what a cue skipped */
     QLabel *m_statusHazardLabel = nullptr;
     void updateHazardFooter();
     /** The venue chip (board Q150): "Venue: Lincoln HS" or "Set Venue…",

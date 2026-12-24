@@ -8558,9 +8558,9 @@ static bool sceneReaches(Doc *doc, const Scene *scene, const QSet<quint32> &fixt
     return false;
 }
 
-static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
-                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
-                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
+static void addScenesLevels(Doc *doc, const QList<quint32> &functions, QHash<quint32, QByteArray> &levels, bool over,
+                            QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                            const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
 {
     // One scene's levels, as Scene::write() lays them at its start: its own
     // values, then its looks in order (effect looks and the colours that
@@ -8576,7 +8576,7 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         const uchar now = uchar(bytes.at(int(scv.channel)));
         bytes[int(scv.channel)] = char(htp ? qMax(now, scv.value) : scv.value);
     };
-    for (quint32 fid : coll->functions())
+    for (quint32 fid : functions)
     {
         Scene *scene = qobject_cast<Scene *>(doc->function(fid));
         if (scene == nullptr)
@@ -8644,6 +8644,22 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
             put(scv, !over && ch != nullptr && ch->group() == QLCChannel::Intensity);
         }
     }
+}
+
+static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
+                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
+{
+    addScenesLevels(doc, coll->functions(), levels, over, virtualDimmers, only, scenesWorked);
+}
+
+QHash<quint32, QByteArray> ShowTreeController::sceneLevels(const QList<quint32> &scenes,
+                                                          const QSet<quint32> &fixtures) const
+{
+    QHash<quint32, QByteArray> levels;
+    if (!fixtures.isEmpty())
+        addScenesLevels(m_doc, scenes, levels, false, nullptr, &fixtures, &m_sceneLevelsWorkedOut);
+    return levels;
 }
 
 QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const

@@ -261,6 +261,39 @@ QStringList PadRun::mapLines(PadNames::Family family)
     return out;
 }
 
+QString PadRun::keyTokens(Action action)
+{
+    auto token = [](GamepadRole::Role role) {
+        return QStringLiteral("{%1}").arg(PadNames::name(role, PadNames::Xbox));
+    };
+    const QString plus = QStringLiteral(" + ");
+    if (action == EmergencyStop)
+        return QStringList({ token(GamepadRole::LB), token(GamepadRole::RB), token(GamepadRole::LeftTrigger),
+                             token(GamepadRole::RightTrigger) }).join(plus);
+    if (!needsSafety(action))
+        return QString();
+    return token(safetyRole()) + plus + token(roleFor(action));
+}
+
+QString PadRun::keysNow(Action action) const
+{
+    const QString keys = keyTokens(action);
+    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    if (keys.isEmpty() || iom == nullptr || m_pc == nullptr)
+        return QString();
+    const bool stop = action == EmergencyStop;
+    // Stopped is over a walk or a tool too: then the pad is still theirs.
+    if (!stop && (!m_enabled || !padRunSupported() || isFocusing() || isWalking() || !holder().isEmpty()))
+        return QString();
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip != nullptr && ip->isPatched() && (stop || hasJob(u, ControllerJobs::RunCues)) && m_pc->isPadUniverse(u))
+            return PadNames::expand(keys, m_pc->padFamilyOf(m_armed && !stop ? m_armUniverse : u), PadNames::Glyph);
+    }
+    return QString();
+}
+
 ShowControl::Command PadRun::commandFor(Action action)
 {
     switch (action)

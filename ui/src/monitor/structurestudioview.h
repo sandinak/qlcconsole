@@ -1748,6 +1748,8 @@ private:
     bool     m_decorations = true;
     bool     m_showNames = false;
     class HazardViz *m_hazards = nullptr;
+    /** A fixture's values as drawn: OutputRuleKeeper::drawnValues() */
+    QByteArray pictureValues(Fixture *fx) const;
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;

@@ -331,7 +331,7 @@ void ShowReviewPanel_Test::oneClickWaitsForDesignInOperate()
     m_doc->setMode(Doc::Design);
 }
 
-void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
+void ShowReviewPanel_Test::fix29MovesAnOldHazardType()
 {
     // Two CO2 jets of one type (each its own copy of the definition, as a
     // .qlcc gives them), guessed a Burst from their model's name.
@@ -362,39 +362,38 @@ void ShowReviewPanel_Test::fix23ConfirmMakesTheTypeRow()
     QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
     QVERIFY(!k->hazardTypeOf(jets.at(0)));
 
+    // Guessed, and no row: nothing to move, and FIX-23 only says what it is.
+    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
+    {
+        QVERIFY(g.check != QLatin1String("FIX-29"));
+        if (g.check == QLatin1String("FIX-23"))
+            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
+    }
+    // An older show's row.
+    OutputRuleKeeper::HazardType row = OutputRuleKeeper::newTypeFor(jets.at(0));
+    row.limitMs = 1500;
+    row.notes = QStringLiteral("Permit 12");
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
     ShowReviewPanel panel(m_doc);
     panel.recheck();
-    QVERIFY(panel.selectCheck("FIX-23"));
+    QVERIFY(panel.selectCheck("FIX-29"));
     const ReviewFinding f = panel.selectedFindings().first();
     QCOMPARE(f.fixKind, ReviewFinding::OneClick);
-    QVERIFY2(f.message.contains("guessed") && f.message.contains("Confirm"), qPrintable(f.message));
-    QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix"));
+    QVERIFY2(f.message.contains("1.5") && f.message.contains("Permit 12") && f.message.contains("2 fixture"),
+             qPrintable(f.message));
     panel.fixButton()->click();
-    QVERIFY2(panel.said().contains("confirmed as Hazard — Burst"), qPrintable(panel.said()));
-    // One row for the type: both units now from it, as they were.
-    QCOMPARE(k->hazardTypes().size(), 1);
-    QVERIFY(k->hazardTypeOf(jets.at(0)) && k->hazardTypeOf(jets.at(1)));
-    QCOMPARE(FixtureRest::behaviour(jets.at(1)), Fixture::HazardBurstBehaviour);
-    // No longer offered: its kind is its type's now (a Note, Go There).
-    for (const ReviewFinding &g : m_doc->showReview()->run().findings)
-        if (g.check == QLatin1String("FIX-23"))
-        {
-            QVERIFY2(g.message.contains("its type"), qPrintable(g.message));
-            QCOMPARE(ShowReview::fixKind(g), ReviewFinding::GoThere);
-        }
-    // One undo step: the row gone, the jets what their name says again.
-    QVERIFY(panel.undoLast());
+    QVERIFY2(panel.said().contains("now on its fixtures"), qPrintable(panel.said()));
     QVERIFY(k->hazardTypes().isEmpty());
-    QCOMPARE(FixtureRest::behaviour(jets.at(0)), Fixture::HazardBurstBehaviour);
-    // A generic dimmer named so is guessed too, but has no type to confirm.
-    Fixture *g = new Fixture(m_doc);
-    g->setName("Flame bar");
-    g->setChannels(1);
-    g->setAddress(300);
-    QVERIFY(m_doc->addFixture(g));
-    for (const ReviewFinding &h : m_doc->showReview()->run().findings)
-        if (h.check == QLatin1String("FIX-23") && h.targets.contains(QStringLiteral("fx:%1").arg(g->id())))
-            QCOMPARE(ShowReview::fixKind(h), ReviewFinding::GoThere);
+    for (Fixture *jet : jets)
+    {
+        QCOMPARE(k->effectiveLimitMs(jet), 1500u);
+        QCOMPARE(jet->hazardNotes(), row.notes);
+        QCOMPARE(FixtureRest::behaviour(jet), Fixture::HazardBurstBehaviour);
+    }
+    // Undone: the row is back; what the jets were given they keep.
+    QVERIFY(panel.undoLast());
+    QCOMPARE(k->hazardTypes().size(), 1);
+    QCOMPARE(k->effectiveLimitMs(jets.at(0)), 1500u);
 }
 
 void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
@@ -418,27 +417,28 @@ void ShowReviewPanel_Test::fixAllSafeNeverTouchesAHazard()
     QVERIFY(m_doc->addFixture(jet));
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     k->rebuild();
+    QVERIFY(k->setHazardTypes({ OutputRuleKeeper::newTypeFor(jet) }, k->hazardTypesGeneration()));
     ShowReviewPanel panel(m_doc);
     panel.recheck();
-    // FIX-23 is a one-click Fix for its own row...
-    QVERIFY(panel.selectCheck("FIX-23"));
+    // FIX-29 is a one-click Fix for its own row...
+    QVERIFY(panel.selectCheck("FIX-29"));
     QCOMPARE(panel.selectedFindings().first().fixKind, ReviewFinding::OneClick);
-    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-23")));
+    QVERIFY(ShowReview::isSafetyFix(QStringLiteral("FIX-29")));
     // ...but Fix All Safe fixes only the patch clash (init's), never the hazard.
     QCOMPARE(panel.safeCount(), 1);
     QCOMPARE(panel.fixAllSafe(), 1);
-    QVERIFY(k->hazardTypes().isEmpty());
+    QCOMPARE(k->hazardTypes().size(), 1);
     // A Fix over several rows (the clash back, and the hazard) leaves the hazard too.
     QVERIFY(panel.undoLast());
     panel.recheck();
     panel.tree()->clearSelection();
-    QVERIFY(panel.selectCheck("FIX-23"));
+    QVERIFY(panel.selectCheck("FIX-29"));
     QTreeWidgetItem *pat = rowOf(panel.tree(), "PAT-01");
     QVERIFY(pat != nullptr);
     pat->setSelected(true);
     QCOMPARE(panel.tree()->selectedItems().count(), 2);
     panel.fixButton()->click();
-    QVERIFY(k->hazardTypes().isEmpty());
+    QCOMPARE(k->hazardTypes().size(), 1);
 }
 
 void ShowReviewPanel_Test::goThereSelectsAndRowMenuOffersTheFix()

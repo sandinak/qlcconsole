@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <QApplication>
+#include <QFontInfo>
 #include <QLabel>
 #include <QTimer>
 
@@ -49,6 +51,7 @@ ReadyLight::ReadyLight(Doc *doc, QObject *parent)
     m_timer->start();
     m_pulseTimer->setInterval(kPulseMs);
     connect(m_pulseTimer, &QTimer::timeout, this, &ReadyLight::pulse);
+    connect(ShowStatus::instance(), &ShowStatus::changed, this, &ReadyLight::paint);
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ReadyLight::update, Qt::QueuedConnection);
     connect(StateColours::instance(), &StateColours::changed, this, &ReadyLight::paint);
     if (m_doc != nullptr)
@@ -118,22 +121,71 @@ QString ReadyLight::badgeTextFor(Verdict v, int checks)
     {
     case AtRisk: return tr("✕ STAGE AT RISK");
     case Check: return tr("▲ CHECK %1").arg(checks);
+    case PreviewOnly:
+        return checks == 0 ? tr("No outputs: preview only")
+                           : tr("No outputs: preview only · %n to check", "", checks);
     case Ready: break;
     }
     return tr("◉ READY");
 }
 
+int ReadyLight::toCheckCount(bool noOutputs)
+{
+    int n = 0;
+    const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
+    for (const ShowStatus::Entry &e : entries)
+        n += e.severity != ShowStatus::Ok && !(noOutputs && e.key == QLatin1String("universes.nooutput"));
+    return n;
+}
+
+ReadyLight::Verdict ReadyLight::shownVerdict(int *checks) const
+{
+    const int footer = toCheckCount(m_noOutputs);
+    Verdict v = m_verdict;
+    int n = m_checks;
+    if (m_noOutputs)
+    {
+        v = PreviewOnly;
+        n = footer;
+    }
+    else if (footer > 0)
+    {
+        const QList<ShowStatus::Entry> entries = ShowStatus::instance()->allEntries();
+        for (const ShowStatus::Entry &e : entries)
+            if (e.severity == ShowStatus::Error)
+                v = AtRisk;
+        if (v == Ready)
+            v = Check;
+        if (v == Check)
+            n = qMax(n, footer);
+    }
+    if (checks != nullptr)
+        *checks = n;
+    return v;
+}
+
+void ReadyLight::setNoOutputs(bool none)
+{
+    if (none == m_noOutputs)
+        return;
+    m_noOutputs = none;
+    paint();
+}
+
 QString ReadyLight::badgeText() const
 {
-    return badgeTextFor(m_verdict, m_checks);
+    int checks = 0;
+    const Verdict v = shownVerdict(&checks);
+    return badgeTextFor(v, checks);
 }
 
 StateColours::Role ReadyLight::role() const
 {
-    switch (m_verdict)
+    switch (shownVerdict())
     {
     case AtRisk: return StateColours::Risk;
     case Check: return StateColours::Warn;
+    case PreviewOnly: return StateColours::Muted;
     case Ready: break;
     }
     return StateColours::Live;
@@ -141,6 +193,11 @@ StateColours::Role ReadyLight::role() const
 
 QString ReadyLight::badgeStyle() const
 {
+    if (m_noOutputs)    // calm: a line round it, no fill; the app's plain size, so it is no wider than AT RISK
+        return QStringLiteral("QLabel { %1 border: 1px solid palette(mid); border-radius: 4px; padding: 1px 9px; "
+                              "font-size: %2px; font-weight: normal; }")
+            .arg(StateColours::textStyle(StateColours::Muted))
+            .arg(QFontInfo(QApplication::font()).pixelSize());
     return QStringLiteral("QLabel { %1 border-radius: 4px; padding: 2px 10px; }")
         .arg(StateColours::chipStyle(role()));
 }
@@ -182,7 +239,7 @@ void ReadyLight::apply(const QList<PreshowCheck::Line> &lines)
     /* A drop while the show runs: three pulses and one line said, once
        until it has been ready again (never on every look). */
     const bool fell = !first && int(v) > int(was);
-    if (fell && m_doc != nullptr && m_doc->mode() == Doc::Operate && !m_saidSinceReady)
+    if (fell && !m_noOutputs && m_doc != nullptr && m_doc->mode() == Doc::Operate && !m_saidSinceReady)
     {
         m_saidSinceReady = true;
         m_said = v == AtRisk ? tr("Stage at risk: %1").arg(line) : tr("Show check: %1").arg(line);
@@ -219,8 +276,12 @@ void ReadyLight::paint()
         ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; font-weight: bold; }")
               .arg(StateColours::outlineStyle(role()) + StateColours::textStyle(role()))
         : badgeStyle();
-    QString tip = m_line;
-    if (!m_detail.isEmpty() && m_detail != m_line)
+    const QString line = m_noOutputs ? tr("Nothing is patched to an output, so nothing reaches a rig: "
+                                         "looks play on screen only. Give a universe an output in "
+                                         "Connections to light the rig.")
+                                    : m_line;
+    QString tip = line;
+    if (!m_detail.isEmpty() && m_detail != line)
         tip += QStringLiteral("\n\n") + m_detail;
     tip += QStringLiteral("\n\n") + tr("Click for Before the House Opens");
     for (const QPointer<QLabel> &l : std::as_const(m_labels))
@@ -233,6 +294,6 @@ void ReadyLight::paint()
             l->setStyleSheet(style);
         l->setToolTip(tip);
         l->setAccessibleName(badgeText());
-        l->setAccessibleDescription(m_line);
+        l->setAccessibleDescription(line);
     }
 }

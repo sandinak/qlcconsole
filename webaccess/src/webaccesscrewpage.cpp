@@ -33,6 +33,7 @@ static const char kPage[] = R"HTML(<!doctype html>
 <style>
 :root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--go:#2e9e4f;--go2:#38c161;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{position:relative}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
@@ -70,9 +71,17 @@ li .c{display:block;font-size:15px;color:var(--dim)}
 #lock .err{color:var(--warn);min-height:1.3em}
 #pinok{font:inherit;font-weight:700;min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
+/* The ready check: laid over the header and the empty call box, so nothing under it moves (a finger may be on
+   its way to Standing by). Blue: no state of a cue or a hazard is. Never over a call. */
+#ask{position:absolute;z-index:1;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 6px);display:none;flex-direction:column;justify-content:center;gap:8px;padding:10px 14px 12px;border-radius:16px;background:#12304f;border:2px solid #7ab8ff}
+#ask.show{display:flex}
+#askq{font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+#asky{font:inherit;font-size:24px;font-weight:800;min-height:64px;border-radius:14px;border:0;background:#7ab8ff;color:#06182b}
+#in{display:none;font-size:14px;line-height:1.2;font-weight:700;padding:3px 9px;border-radius:99px;background:#12304f;color:#cfe5ff;white-space:nowrap}
 </style></head><body>
+<div id="ask"><div id="askq"></div><button id="asky" type="button">Yes, I’m in place</button></div>
 <div id="nolink">NO LINK — CALLS MAY BE OLD</div>
-<header><span id="dot"></span><span id="who">Connecting&hellip;</span><span class="chip" id="mode">&nbsp;</span></header>
+<header><span id="dot"></span><span id="who">Connecting&hellip;</span><span id="in">✓ In place</span><span class="chip" id="mode">&nbsp;</span></header>
 <p id="scan"></p>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
@@ -103,12 +112,22 @@ function cueWords(c){return c?('cue '+(c.num||'')+(c.name?' '+c.name:'')).trim()
 function label(){var ok=linked();
  $('nolink').className=ok?'':'show';$('dot').className=ok?'on':'';
  $('main').className=ok?'':'stale';
- $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';
+ $('mode').textContent=ok?(st.mode||''):(st.mode?'WAS '+st.mode:'');$('mode').className=ok&&st.mode==='LIVE'?'chip live':'chip';ask(ok);
  var a=$('ack');
  if(!ok){a.disabled=true;a.className='';a.textContent='NO LINK'}
  else if(st.call==='STANDBY'&&st.acked){a.disabled=true;a.className='done';a.textContent='STANDING BY ✓'}
  else if(st.call==='STANDBY'){a.disabled=false;a.className='';a.textContent='Standing by'}
  else{a.disabled=true;a.className='';a.textContent=st.call==='GO'?'GO':'No standby'}}
+/* The ready check (the Run tab's Ready Check): asked until answered, never while there is a call. */
+var askedRound=-1;
+function ask(ok){var c=st.check,a=!!c&&!c.in&&ok&&!st.locked&&!!st.known&&!st.call;
+ $('ask').className=a?'show':'';$('in').style.display=c&&c.in&&ok?'inline':'none';
+ if(!a)return;
+ /* Down to the foot of the call box, no further. */
+ var e=$('ask'),k=$('call');if(k.getBoundingClientRect)e.style.minHeight=Math.max(0,Math.round(k.getBoundingClientRect().bottom-e.getBoundingClientRect().top))+'px';
+ $('askq').textContent=(st.station||'')+': are you ready?';
+ if(c.round!==askedRound){askedRound=c.round;if(navigator.vibrate)navigator.vibrate([200,100,200])}}
+$('asky').onclick=function(){if(st.check)send('QLC+CREW|place|'+st.check.round)};
 setInterval(label,250);
 function draw(){
  var locked=!!st.locked,open=!locked&&!!st.known;
@@ -133,10 +152,29 @@ $('pinok').onclick=function(){var p=$('pin').value;if(p){save('crewpin',p);send(
 function beat(){send('QLC+CREW|beat')}
 /* The page says it is there from the start (250 ms, the console's beat): its link check needs the answers. */
 beatTimer=setInterval(beat,250);
+/* Too many tries, by anyone: the PIN kept here may well be right, so it is
+   kept and tried again; only a wrong one is forgotten. */
+var since=0,pinRetry=null;
+function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong crew PIN.';
+ clearTimeout(pinRetry);
+ if(w==='locked')pinRetry=setTimeout(function(){var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)},30000);
+ else if(w!=='ok')save('crewpin',null)}
+/* The Wi-Fi went without closing the socket: the browser may keep it for
+   minutes, saying nothing. After three quiet seconds it is given up and a
+   new one tried, with the page's own card and PIN. */
+var GONE=3000;
+function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
+ if(ws.readyState===1?t<GONE:t<2*GONE)return;
+ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
+ if(gone)gone()}
+setInterval(dropDead,500);
 function connect(){
+ since=performance.now();
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;send('QLC+CREW|hello');var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p);
-  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr)};
+ ws.onopen=function(){retry=500;send('QLC+CREW|hello');
+  // Who this is first, then its PIN: a phone the console knows is not one more stranger guessing.
+  var pr=load('crewpair');if(pr)send('QLC+CREW|pair|'+pr);
+  var p=load('crewpin');if(p)send('QLC+CREW|pin|'+p)};
  ws.onclose=function(){ws=null;heard=-1;label();
   $('hint').textContent='Lost the console. Reconnecting…';setTimeout(connect,retry);retry=Math.min(retry*2,4000)};
  ws.onerror=function(){try{ws.close()}catch(e){}};
@@ -144,7 +182,7 @@ function connect(){
   if(p[0]==='CREW'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    $('hint').textContent='';
    draw()}
-  else if(p[0]==='CREW'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong crew PIN.';if(p[2]!=='ok')save('crewpin',null)}
+  else if(p[0]==='CREW'&&p[1]==='pin')pinSaid(p[2]);
   else if(p[0]==='CREW'&&p[1]==='pairack'&&p[2]==='bad'){save('crewpair',null);badPair=true;draw()}
   else if(p[0]==='CREW'&&p[1]==='ackack'&&p[2]!=='ok'){
    $('hint').textContent=p[2]==='needpin'?'Give the PIN first.':'That standby has moved on.'}};
