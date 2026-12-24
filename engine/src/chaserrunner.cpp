@@ -803,6 +803,16 @@ void ChaserRunner::adjustStepIntensity(qreal fraction, int requestedStepIndex, i
         m_pendingAction.m_masterIntensity = fraction;
     }
 
+    // Part way through a crossfade by hand, the list's master reaches the
+    // scene coming in as well: it was left where it was.
+    if (requestedStepIndex == -1)
+    {
+        foreach (ChaserRunnerStep *step, m_runnerSteps)
+            if (step->m_index != stepIndex && step->m_index >= 0 && step->m_function != NULL
+                && step->m_function->type() == Function::SceneType)
+                step->m_function->adjustAttribute(fraction, step->m_pIntensityOverrideId);
+    }
+
     foreach (ChaserRunnerStep *step, m_runnerSteps)
     {
         // The list's master reaches a step held after its cue was deleted.
