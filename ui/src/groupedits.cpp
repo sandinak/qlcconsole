@@ -34,6 +34,12 @@ void GroupEdits::setNotice(const Notice &notice)
     s_notice = notice;
 }
 
+void GroupEdits::tell(const QString &text, const std::function<void()> &undo)
+{
+    if (s_notice)
+        s_notice(text, undo);
+}
+
 static QStringList cueNames(Doc *doc, const QList<quint32> &groupIds)
 {
     QStringList out;

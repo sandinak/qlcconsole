@@ -92,6 +92,7 @@
 #include "efx.h"
 #include "doc.h"
 #include "contextmenus.h"
+#include "programmingmanager.h"
 
 /* A sequence's editor, as the Functions window had it: its steps (the
    chaser editor) over its bound scene's channels (the scene editor); a click
@@ -346,6 +347,22 @@ QList<quint32> Workbench::refineScenes() const
                 && qobject_cast<Scene *>(m_doc->function(l.functionId)) != nullptr)
             out << l.functionId;
     return out;
+}
+
+/* Queued: opening a function replaces the editor it was asked from, which
+   mustn't go while one of its own slots is still running. */
+void Workbench::openFrom(QWidget *editor, quint32 functionId)
+{
+    QPointer<Workbench> bench;
+    for (QWidget *p = editor != nullptr ? editor->parentWidget() : nullptr; p != nullptr && bench.isNull();
+         p = p->parentWidget())
+        bench = qobject_cast<Workbench *>(p);
+    QTimer::singleShot(0, qApp, [bench, functionId]() {
+        if (!bench.isNull())
+            bench->open(functionId);
+        else
+            ProgrammingManager::openFunction(functionId);
+    });
 }
 
 bool Workbench::openRefine(quint32 sceneId, quint32 groupId, quint32 fixtureId)
@@ -2498,6 +2515,18 @@ int Workbench::currentLayer() const
         return m_stackLayer;
     // A scene loaded on its own is its one layer.
     return m_stack->layers().size() == 1 ? 0 : -1;
+}
+
+QString Workbench::currentLayerName() const
+{
+    const int at = currentLayer();
+    if (at < 0 || at >= m_stack->layers().size())
+        return QString();
+    const WorkbenchStack::Layer layer = m_stack->layers().at(at);
+    if (!layer.label.isEmpty())
+        return layer.label;
+    const Function *f = m_doc->function(layer.functionId);
+    return f != nullptr ? f->name() : QString();
 }
 
 QString Workbench::newLayerBlocker(const QList<quint32> &fixtures) const

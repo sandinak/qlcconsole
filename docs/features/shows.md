@@ -75,7 +75,7 @@ Design / Operate:
   Viewer like Build, and [Rehearse](#rehearse) calls the cue lists on
   Train tracks.
 - **Operate** -- the video goes to its audience screen, as set on the clip
-  (right-click the clip: **Screen N**, **Fullscreen**). The audience window
+  (right-click the clip ▸ **Screen ▸**: **Screen N**, **Fullscreen**). The audience window
   never takes the keyboard from the main window, so GO keys keep working.
   If that screen isn't connected (the projector unplugged, or the show open
   at home), the clip plays in a small window in the corner of the main
@@ -114,11 +114,16 @@ Show Review lists it (**FILE-08**).
   nothing.
 - **Right-click the track column** — empty space: Add Track, Add Audio,
   Add Video, Add a function, New sequence (the Edit menu's add entries). A track: those, plus Duplicate, Mute, Solo,
-  Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. An
-  item: Duplicate, Rename, Move to Track, Snap to Grid, Show in
-  Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. F2 renames, Esc clears the selection
+  Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. A
+  clip: Align to Cursor, Lock Clip, Move to Track, Snap to Grid, Show in
+  Functions, Duplicate, Rename, Delete, plus the Edit menu's Copy, Paste,
+  Change Colour…, Start Time and Duration… and Undo. A sequence's clip has the same, with **Scale Cue
+  Timing…** on top and **Delete Cue in Clip** near the end for the cues
+  picked in it. With several clips picked it acts on all of them and says how
+  many (**Duplicate 2 Clips**, spaced as they are); what takes one clip is
+  greyed. F2 renames, Esc clears the selection
   while the timeline has the focus; ⌘D duplicates (below). A song's or a video's clip has its own
-  entries on top (the waveform, **Song Tempo…**, the screen) and **Delete
+  entries on top (**Waveform ▸**, **Song Tempo…**, **Screen ▸**) and **Delete
   Clip** last: it takes the clip off the timeline (the song's file and
   function stay; ⌘Z puts it back). **⌫** (or Delete) does the same to the
   selected clips.
@@ -290,9 +295,9 @@ placed on the song itself. It is built from the same decoders that play the
 file (no separate player), once, in the background; the timeline stays
 usable meanwhile. The result is kept in your user cache, keyed by the file's
 path, size and date, so the next open is instant and an edited or replaced
-file is read again by itself. Right-click the clip: **Waveform** (both
-channels mixed, the default), **Left channel**, **Right channel**, **Both
-channels**, or **Hide waveform**. Zooming and scrolling draw only what is on
+file is read again by itself. Right-click the clip ▸ **Waveform ▸**: **Mixed** (both
+channels as one, the default), **Left Channel**, **Right Channel**, **Both
+Channels**, or **Hidden**. Zooming and scrolling draw only what is on
 screen, so a 5-minute song stays smooth.
 
 - **Sections (markers)** — right-click the markers lane: **Add Marker Here…**;

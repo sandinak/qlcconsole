@@ -32,24 +32,25 @@
 #include "contextmenus.h"
 #include "groupedits.h"
 #include "showlevel.h"
-#include "creategroupsdialog.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
 #include "fixturegroupeditor.h"
 #include "outputrulesdialog.h"
-#include "headtypesdialog.h"
-#include "stagegroupdialog.h"
 #include "fixturemanager.h"
 #include "whyonpanel.h"
+#include "rigmenus.h"
+#include "itemicons.h"
+#include "focusmenu.h"
+#include "menusections.h"
+#include "monitorproperties.h"
+#include "monitorgraphicsview.h"
 #include "selectionmenu.h"
 #include "fixturegroup.h"
 #include "fixture.h"
+#include "ledlayouteditor.h"
 #include "monitor.h"
 #include "apputil.h"
 #include "patchinventorydialog.h"
-#include "ledlayouteditor.h"
-#include "gobowheelsdialog.h"
-#include "structurestudioview.h"
 #include "programmingmanager.h"
 #include "workbench.h"
 #include "controllearndialog.h"
@@ -72,6 +73,33 @@
 const char *ContextMenu::sectionProperty()
 {
     return "ctxSection";
+}
+
+static const char *kTakesAway = "ctxTakesAway";
+
+void ContextMenu::markTakesAway(QAction *action)
+{
+    if (action != nullptr)
+        action->setProperty(kTakesAway, true);
+}
+
+bool ContextMenu::takesAway(const QAction *action)
+{
+    return action != nullptr && (action->property(kTakesAway).toBool()
+                                 || action->property(sectionProperty()).toInt() == Remove);
+}
+
+QAction *ContextMenu::addRemoval(const QString &text, const std::function<void()> &fn, const QString &objectName)
+{
+    QAction *a = add(Remove, text, fn, objectName);
+    if (a != nullptr)
+        a->setProperty(placeOwnProperty(), true);
+    return a;
+}
+
+const char *ContextMenu::placeOwnProperty()
+{
+    return "ctxPlaceOwn";
 }
 
 ContextMenu::ContextMenu(QMenu *menu)
@@ -156,12 +184,14 @@ void ContextMenu::finish()
     {
         if (it.value().isEmpty())
             continue;
-        if (any)
+        // What fileAsPlace() filed is of the same section as the place's own here.
+        if (any && m_menu->actions().last()->property(sectionProperty()) != QVariant(it.key()))
             m_menu->addSeparator();
         for (QAction *a : it.value())
             m_menu->addAction(a);
         any = true;
     }
+    MenuSections::paint(m_menu);
 }
 
 QString ContextMenu::checkTitleCase(const QString &text)
@@ -255,7 +285,7 @@ QStringList ContextMenu::kindBlock(const QMenu *menu)
     for (QAction *a : menu->actions())
     {
         const QVariant sv = a->property(sectionProperty());
-        if (a->isSeparator() || !sv.isValid() || sv.toInt() < Open)
+        if (a->isSeparator() || !sv.isValid() || sv.toInt() < Open || a->property(placeOwnProperty()).toBool())
             continue;
         out << (a->menu() != nullptr ? a->menu()->objectName() : a->objectName());
     }
@@ -270,7 +300,7 @@ QStringList ContextMenu::contextItems(const QMenu *menu)
     for (QAction *a : menu->actions())
     {
         const QVariant sv = a->property(sectionProperty());
-        if (!a->isSeparator() && sv.isValid() && sv.toInt() < Open)
+        if (!a->isSeparator() && sv.isValid() && (sv.toInt() < Open || a->property(placeOwnProperty()).toBool()))
             out << a->text();
     }
     return out;
@@ -349,6 +379,14 @@ QString ContextMenus::selectAllSimilarText(int count)
                      : ContextMenu::tr("Select All Similar");
 }
 
+QString ContextMenus::deleteStageGroupsText(int count, bool empty)
+{
+    if (count > 1)
+        return (empty ? ContextMenu::tr("Delete %1 Stage Groups")
+                      : ContextMenu::tr("Delete %1 Stage Groups (Keep What's in Them)")).arg(count);
+    return empty ? ContextMenu::tr("Delete Stage Group") : ContextMenu::tr("Delete Stage Group (Keep What's in It)");
+}
+
 QString ContextMenus::moveToFolderText(int groups)
 {
     return groups > 1 ? ContextMenu::tr("Move %1 Fixture Groups to Folder").arg(groups)
@@ -368,7 +406,7 @@ QString ContextMenus::deleteGroupsText(int count)
 
 QString ContextMenus::removeFromSceneText(int count)
 {
-    return count > 1 ? ContextMenu::tr("Remove %1 from Their Scenes").arg(count)
+    return count > 1 ? ContextMenu::tr("Remove %1 from Scene").arg(count)
                      : ContextMenu::tr("Remove from Scene");
 }
 
@@ -457,362 +495,403 @@ bool ContextMenus::renameGroup(Doc *doc, quint32 groupId, QWidget *parent)
  * Fixtures and fixture groups
  ****************************************************************************/
 
+/* Park (board Q351): held where it is now, over every cue, edit hold and
+   stop, until unparked; saved with the show. A hazard parks off. */
+static void addPark(ContextMenu &menu, Doc *doc, const QList<quint32> &lights, const std::function<void()> &changed)
+{
+    ProgrammerController *pc = doc->programmer();
+    if (lights.isEmpty() || pc == nullptr)
+        return;
+    QList<quint32> parked, loose;
+    for (quint32 fid : lights)
+        (pc->isFixtureParked(fid) ? parked : loose) << fid;
+    // Some of each: both, saying how many each is for.
+    const bool both = !parked.isEmpty() && !loose.isEmpty();
+    if (!loose.isEmpty())
+        menu.add(ContextMenu::Kind, both ? ContextMenu::tr("Park %1 Here").arg(loose.size()) : ContextMenus::parkHereText(),
+                 [pc, loose, changed]() {
+            pc->parkFixtures(loose);
+            if (changed)
+                changed();
+        }, QStringLiteral("ctxParkHere"))
+            ->setToolTip(loose.size() == 1
+                ? ContextMenu::tr("Hold it where it is now, over every cue, edit and stop, until you unpark it. "
+                                  "A hazard parks off. Saved with the show.")
+                : ContextMenu::tr("Hold them where they are now, over every cue, edit and stop, until you unpark "
+                                  "them. A hazard parks off. Saved with the show."));
+    if (!parked.isEmpty())
+        menu.add(ContextMenu::Kind, both ? ContextMenu::tr("Unpark %1").arg(parked.size()) : ContextMenus::unparkText(),
+                 [pc, parked, changed]() {
+            pc->unparkFixtures(parked);
+            if (changed)
+                changed();
+        }, QStringLiteral("ctxUnpark"))
+            ->setToolTip(parked.size() == 1 ? ContextMenu::tr("Let the cues drive it again")
+                                            : ContextMenu::tr("Let the cues drive them again"));
+}
+
+/* Locate: the ones with an address, and nothing that must not be flashed. */
+static void addLocate(ContextMenu &menu, Doc *doc, const QList<quint32> &lights, QWidget *parent)
+{
+    if (lights.isEmpty() || Monitor::instance() == nullptr)
+        return;
+    QList<quint32> flash;
+    QString refusal;
+    int unpatched = 0, refused = 0;
+    for (quint32 fid : lights)
+    {
+        const Fixture *f = doc->fixture(fid);
+        const QString why = Monitor::locateRefusal(f);
+        /* Hazers, foggers, fans and lasers are never flashed (UX-72). */
+        if (!why.isEmpty())
+        {
+            refusal = why;
+            ++refused;
+        }
+        else if (!f->isPatched())
+            ++unpatched;
+        else
+            flash << fid;
+    }
+    QAction *a = menu.add(ContextMenu::Kind, ContextMenus::locateText(), [doc, flash, parent]() {
+        ContextMenus::locate(doc, flash, parent);
+    }, QStringLiteral("ctxLocate"));
+    QString blocked;
+    if (flash.isEmpty())
+        blocked = refused == 0 ? ContextMenu::tr("Not patched: no address to flash")
+                : unpatched > 0 ? ContextMenu::tr("Nothing to flash: the rest are hazers, foggers, fans, lasers or "
+                                                  "stage machinery, and these are not patched")
+                : lights.size() == 1 ? refusal
+                                     : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans, lasers or stage machinery");
+    QString tip = lights.size() == 1 ? ContextMenu::tr("Flash it on the rig to find it")
+                                     : ContextMenu::tr("Flash them on the rig to find them");
+    if (unpatched > 0)
+        tip += QLatin1Char('\n') + (unpatched == 1 ? ContextMenu::tr("1 is not patched, and is left out")
+                                                   : ContextMenu::tr("%1 are not patched, and are left out").arg(unpatched));
+    if (refused > 0)
+        tip += QLatin1Char('\n') + ContextMenu::tr("Hazers, foggers, fans, lasers and stage machinery are left alone");
+    FocusMenu::setAvailable(a, blocked, tip);
+}
+
+static bool renameFixture(Doc *doc, quint32 fid, QWidget *parent)
+{
+    Fixture *fxi = doc->fixture(fid);
+    if (fxi == nullptr)
+        return false;
+    bool ok = false;
+    const QString name = QInputDialog::getText(parent, ContextMenu::tr("Rename Fixture"), ContextMenu::tr("Name:"),
+                                               QLineEdit::Normal, fxi->name(), &ok).trimmed();
+    if (!ok || name.isEmpty() || name == fxi->name() || AppUtil::refuseTakenFixtureName(parent, doc, fid, name))
+        return false;
+    fxi->setName(name);
+    doc->setModified();
+    return true;
+}
+
+static bool renameStageGroup(Doc *doc, quint32 gid, QWidget *parent)
+{
+    MonitorProperties *props = doc->monitorProperties();
+    bool ok = false;
+    const QString name = QInputDialog::getText(parent, ContextMenu::tr("Rename Stage Group"), ContextMenu::tr("Name:"),
+                                               QLineEdit::Normal, props->group(gid).name, &ok).trimmed();
+    if (!ok || name.isEmpty() || !props->hasGroup(gid) || name == props->group(gid).name)
+        return false;
+    props->setGroupName(gid, name);
+    doc->setModified();
+    return true;
+}
+
+/* What was right-clicked decides the menu's shape: lights, one group of
+   either kind, several groups, or groups and lights together. Each item's
+   words say what it acts on, and what needs one thing, or one type, is
+   there but greyed on more (docs/design/CONTEXT_MENUS.md). */
 void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupIds,
                        const QList<quint32> &fixtureIds, const RigPlace &place)
 {
-    if (doc == nullptr)
+    if (doc == nullptr || menu.menu() == nullptr)
         return;
-    QList<quint32> groups;
+    MonitorProperties *props = doc->monitorProperties();
+    QList<quint32> groups, stages, fixtures;
     for (quint32 id : groupIds)
         if (doc->fixtureGroup(id) != nullptr && !groups.contains(id))
             groups << id;
-    QList<quint32> fixtures;
+    for (quint32 id : place.stageGroups)
+        if (props->hasGroup(id) && !stages.contains(id))
+            stages << id;
     for (quint32 id : fixtureIds)
         if (doc->fixture(id) != nullptr && !fixtures.contains(id))
             fixtures << id;
-    if (groups.isEmpty() && fixtures.isEmpty())
+    const int groupCount = int(groups.size() + stages.size());
+    if (groupCount == 0 && fixtures.isEmpty())
         return;
 
     QWidget *parent = place.parent;
     const std::function<void()> changed = place.changed;
     const bool editable = place.editable;
-    // One group and nothing else; fixtures and no group.
-    FixtureGroup *one = (groups.size() == 1 && fixtures.isEmpty()) ? doc->fixtureGroup(groups.first())
-                                                                  : nullptr;
-    const bool onlyFixtures = groups.isEmpty();
-    // Every fixture concerned: the ones picked and the groups' members.
-    QList<quint32> members = fixtures;
-    for (quint32 gid : groups)
-        for (quint32 fid : doc->fixtureGroup(gid)->fixtureList())
-            if (!members.contains(fid))
-                members << fid;
+    const bool onlyFixtures = groupCount == 0;
+    const bool oneGroup = groupCount == 1 && fixtures.isEmpty();
+    const quint32 group = oneGroup && !groups.isEmpty() ? groups.first() : FixtureGroup::invalidId();
+    const quint32 stage = oneGroup && !stages.isEmpty() ? stages.first() : 0;
+    Monitor *mon = Monitor::instance();
+    MonitorGraphicsView *plot = place.plot != nullptr ? place.plot : mon != nullptr ? mon->plotView() : nullptr;
+    // Every light concerned, once each: the ones picked and the groups' own.
+    QList<quint32> lights = fixtures;
+    auto take = [&lights](const QList<quint32> &more) {
+        for (quint32 fid : more)
+            if (!lights.contains(fid))
+                lights << fid;
+    };
+    for (quint32 gid : std::as_const(groups))
+        take(doc->fixtureGroup(gid)->fixtureList());
+    for (quint32 gid : std::as_const(stages))
+        take(props->fixturesUnder(gid));
+    const int count = int(lights.size());
 
-    /* ---- 1. Its own editor ---- */
-    if (one != nullptr && editable)
+    GroupMenu::Hooks hooks;
+    hooks.createGroup = place.createGroup;
+    hooks.changed = changed;
+    hooks.editLayout = place.editLayout;
+    hooks.newInside = place.newStageInside;
+    hooks.onPlot = place.onPlot;
+    hooks.selectGroups = place.selectGroups;
+    hooks.selectFixtures = place.selectFixtures;
+    GroupMenu::Pick pick;
+    pick.groups = groups;
+    pick.fixtures = fixtures;
+    for (quint32 gid : std::as_const(stages))       // a Stage Group is its lights to a Fixture Group
+        for (quint32 fid : props->fixturesUnder(gid))
+            if (!pick.fixtures.contains(fid))
+                pick.fixtures << fid;
+    pick.objects = place.objects;
+    if (pick.objects.isEmpty() && plot != nullptr)
+        for (quint32 gid : std::as_const(stages))
+            pick.objects << plot->objectsInGroup(gid);
+
+    /* ---- 0. What holds them on the plot: its Unlock, on any tab ---- */
+    if (editable && plot != nullptr && !place.unlocksShown)
     {
-        const quint32 gid = one->id();
-        const std::function<void(quint32)> edit = place.editLayout;
-        menu.add(ContextMenu::Open, editHeadLayoutText(), [doc, gid, edit, parent]() {
-            if (edit)
-                edit(gid);
-            else
-                editGroupLayout(doc, gid, parent);
-        }, QStringLiteral("ctxEditHeadLayout"));
+        QList<GroupMenu::Object> held = pick.objects;
+        for (quint32 fid : std::as_const(lights))
+            if (!held.contains(qMakePair(QStringLiteral("fixture"), fid)))
+                held << qMakePair(QStringLiteral("fixture"), fid);
+        QMenu *staging = new QMenu(menu.menu());
+        plot->addUnlocks(staging, held, fixtures.isEmpty() && groups.isEmpty() ? stages : QList<quint32>(),
+                         fixtures.isEmpty());
+        for (QAction *a : staging->actions())
+            menu.add(ContextMenu::Place, a);
     }
-    else if (onlyFixtures && (place.properties || Monitor::instance() != nullptr))
+
+    const std::function<void(const QList<quint32> &)> props_ = place.properties;
+    auto openProperties = [lights, props_]() {
+        if (props_)
+            props_(lights);
+        else if (Monitor *m = Monitor::instance())
+        {
+            if (lights.size() > 1)
+                m->editFixturesProperties(lights);
+            else
+                m->editFixtureProperties(lights.first());
+        }
+    };
+    const bool canOpen = count > 0 && (props_ || mon != nullptr);
+    const std::function<void(const QList<quint32> &)> patch = place.patch;
+    auto openPatch = [doc, lights, parent, changed, patch]() {
+        if (patch)
+        {
+            patch(lights);
+            return;
+        }
+        PatchInventoryDialog dlg(doc, lights, parent);
+        if (dlg.exec() == QDialog::Accepted && changed)
+            changed();
+    };
+    auto patchable = [&](QAction *a) {
+        a->setObjectName(QStringLiteral("ctxPatch"));
+        a->setEnabled(AppUtil::patchAllowed(doc, lights));
+        a->setToolTip(ContextMenu::tr("Give a universe and address, or move to another -- as a block "
+                                       "keeping their spacing, or packed -- reviewed before it is applied"));
+    };
+
+    /* ---- 1. What it is: the group itself, then the lights ---- */
+    if (oneGroup && editable)
     {
-        const std::function<void(const QList<quint32> &)> props = place.properties;
-        menu.add(ContextMenu::Open, fixturePropertiesText(), [fixtures, props]() {
-            if (props)
-                props(fixtures);
-            else if (Monitor *mon = Monitor::instance())
+        const QString name = stage != 0 ? props->group(stage).name : doc->fixtureGroup(group)->name();
+        QMenu *own = menu.addMenu(ContextMenu::Open, (stage != 0 ? ContextMenu::tr("Stage Group “%1”")
+                                                                 : ContextMenu::tr("Fixture Group “%1”")).arg(name),
+                                  QStringLiteral("ctxGroupItself"));
+        if (stage != 0)
+        {
+            own->setIcon(ItemIcons::stageGroupIcon());
+            GroupMenu::fillStageGroup(own, doc, stage, hooks, parent, plot);
+        }
+        else
+            GroupMenu::fillFixtureGroup(own, doc, group, hooks, parent, plot);
+    }
+    else if (!onlyFixtures && fixtures.isEmpty() && editable)
+        GroupMenu::fillSeveral(menu.addMenu(ContextMenu::Open, ContextMenu::tr("%1 Groups").arg(groupCount),
+                                            QStringLiteral("ctxGroupItself")), doc, pick, hooks, parent, plot);
+
+    if (onlyFixtures && canOpen)
+        menu.add(ContextMenu::Open, FixtureMenu::propertiesText(count), openProperties,
+                 QStringLiteral("ctxFixtureProperties"));
+    if (count > 0 && editable)
+    {
+        QMenu *sub = menu.addMenu(ContextMenu::Open, FixtureMenu::title(count, oneGroup ? FixtureMenu::OneGroups
+                                      : fixtures.isEmpty() ? FixtureMenu::SeveralGroups : FixtureMenu::Picked),
+                                  QStringLiteral("ctxFixtures"));
+        FixtureMenu::fill(sub, doc, lights, doc->mode() == Doc::Design ? QString()
+                              : ContextMenu::tr("Fixtures don't change in Operate: switch to Design"),
+                          changed, parent, place.offerNumber);
+        // A group's row has these for the group on top; its lights' are here.
+        if (!onlyFixtures)
+        {
+            if (canOpen)
             {
-                if (fixtures.size() > 1)
-                    mon->editFixturesProperties(fixtures);
-                else
-                    mon->editFixtureProperties(fixtures.first());
+                QAction *a = new QAction(FixtureMenu::propertiesText(count), sub);
+                a->setObjectName(QStringLiteral("ctxFixtureProperties"));
+                QObject::connect(a, &QAction::triggered, sub, openProperties);
+                sub->insertAction(sub->actions().value(2), a);      // under the heading and its line
             }
-        }, QStringLiteral("ctxFixtureProperties"));
+            sub->addSeparator();
+            if (place.offerPatch)
+            {
+                QAction *a = sub->addAction(AppUtil::patchActionText(count));
+                QObject::connect(a, &QAction::triggered, sub, openPatch);
+                patchable(a);
+            }
+            if (fixtures.isEmpty())
+            {
+                QMenu *fresh = sub->addMenu(ContextMenu::tr("New Group from Them"));
+                fresh->setObjectName(QStringLiteral("ctxNewGroupFromThem"));
+                GroupMenu::Pick them;
+                them.fixtures = lights;
+                GroupMenu::Hooks plain;
+                plain.changed = changed;
+                GroupMenu::fillNew(fresh, doc, them, plain, parent, plot);
+                GroupMenu::sayWhyGreyed(fresh);
+            }
+        }
+    }
+    if (!fixtures.isEmpty() && editable)
+    {
+        QMenu *sub = menu.addMenu(ContextMenu::Open, GroupMenu::title(), QStringLiteral("ctxGroup"));
+        GroupMenu::fill(sub, doc, pick, hooks, parent, plot);
+    }
+    if (count > 0 && editable)
+    {
+        QMenu *staging = new QMenu(menu.menu());
+        QMenu *use = SelectionMenu::addTo(staging, doc, lights);
+        use->setParent(menu.menu(), use->windowFlags());
+        staging->deleteLater();
+        menu.add(ContextMenu::Open, use->menuAction());
     }
 
     /* ---- 2. What it does: find it, ask about it, address it, its rules ---- */
-    if (!members.isEmpty() && Monitor::instance() != nullptr)
+    addLocate(menu, doc, lights, parent);
+    // A view that only looks still shows where each head is; elsewhere this is in Fixture ▸.
+    if (!editable && onlyFixtures && count == 1 && LedLayoutDialog::canEdit(doc, lights.first()))
+        menu.add(ContextMenu::Kind, ContextMenu::tr("LED Layout…"),
+                 [doc, fid = lights.first(), parent]() { LedLayoutDialog::edit(doc, fid, parent); },
+                 QStringLiteral("ledLayoutAction"));
+    if (onlyFixtures && count == 1)
     {
-        QAction *la = menu.add(ContextMenu::Kind, locateText(), [doc, members, parent]() {
-            locate(doc, members, parent);
-        }, QStringLiteral("ctxLocate"));
-        la->setToolTip(ContextMenu::tr("Flash it on the rig to find it"));
-        /* Hazers, foggers, fans and lasers are never flashed (UX-72): with
-           only those, it says why; with some, what it leaves alone. */
-        QString refusal;
-        int refused = 0;
-        for (quint32 fid : members)
-        {
-            const QString why = Monitor::locateRefusal(doc->fixture(fid));
-            if (!why.isEmpty())
-            {
-                refusal = why;
-                ++refused;
-            }
-        }
-        if (refused == members.size())
-        {
-            la->setEnabled(false);
-            la->setToolTip(members.size() == 1
-                ? refusal
-                : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans, lasers or stage machinery"));
-        }
-        else if (refused > 0)
-            la->setToolTip(ContextMenu::tr("Flash it on the rig to find it. Its hazers, foggers, "
-                                           "fans, lasers and stage machinery are left alone"));
-    }
-    /* Why is this on: about the light, or a group's first light. */
-    quint32 whyFid = 0xFFFFFFFF;
-    if (onlyFixtures && fixtures.size() == 1)
-        whyFid = fixtures.first();
-    else if (one != nullptr && !one->fixtureList().isEmpty())
-        whyFid = one->fixtureList().first();
-    if (doc->fixture(whyFid) != nullptr)
-    {
-        const quint32 fid = whyFid;
+        const quint32 fid = lights.first();
         menu.add(ContextMenu::Kind, WhyOnPanel::actionText(), [doc, fid, parent]() {
             WhyOnPanel::showFor(doc, fid, 0xFFFFFFFF, parent, QCursor::pos());
         }, QStringLiteral("whyOnAction"));
     }
-    if (onlyFixtures && place.offerPatch)
+    if (onlyFixtures && place.offerPatch && editable)
+        patchable(menu.add(ContextMenu::Kind, AppUtil::patchActionText(count), openPatch));
+    if (editable && (!groups.isEmpty() || count > 0))
     {
-        const std::function<void(const QList<quint32> &)> patch = place.patch;
-        QAction *pa = menu.add(ContextMenu::Kind, AppUtil::patchActionText(fixtures.size()),
-                               [doc, fixtures, parent, changed, patch]() {
-            if (patch)
-            {
-                patch(fixtures);
-                return;
-            }
-            PatchInventoryDialog dlg(doc, fixtures, parent);
-            if (dlg.exec() == QDialog::Accepted && changed)
+        QAction *rules = menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(),
+                                  [doc, groups, loose = pick.fixtures, parent, changed]() {
+            if (OutputRulesDialog::edit(parent, doc, groups, loose) && changed)
                 changed();
-        }, QStringLiteral("ctxPatch"));
-        pa->setEnabled(editable && AppUtil::patchAllowed(doc, fixtures));
-        pa->setToolTip(ContextMenu::tr("Give a universe and address, or move to another -- as a block "
-                                       "keeping their spacing, or packed -- reviewed before it is applied"));
+        }, QStringLiteral("outputRulesAction"));
+        rules->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
+                                          "Grand Master, switch instead of fade, on when not in use"));
+        // The rig's own rules are Standard's, greyed with the level's words
+        // (WORKSPACE_LEVELS.md §2, Fixtures), in every menu that shares them.
+        ShowLevel::instance()->bind(rules, QStringLiteral("fixtures.rules"));
     }
-    /* A selection: unit and channel numbers in plot order, and the patch. */
-    if (onlyFixtures && editable && place.offerNumber && fixtures.size() > 1 && Monitor::instance() != nullptr)
+    if (editable)
+        addPark(menu, doc, lights, changed);
+
+    /* ---- 3. Select ▸: only what changes the selection ---- */
+    if (count > 0 && place.canSelect)
     {
-        QAction *na = menu.add(ContextMenu::Kind, ContextMenu::tr("Number…"), [fixtures, parent, changed]() {
-            if (Monitor *mon = Monitor::instance())
-                if (mon->numberInPlotOrder(fixtures, parent) && changed)
-                    changed();
-        }, QStringLiteral("ctxNumber"));
-        na->setToolTip(ContextMenu::tr("Give them Unit # and Channel numbers in plot order -- stage right "
-                                       "to left, upstage to down, or along a truss -- and patch them in "
-                                       "that order if you like"));
-    }
-    /* One fixture: where each of its heads is. */
-    if (onlyFixtures && fixtures.size() == 1)
-    {
-        const quint32 fid = fixtures.first();
-        if (LedLayoutDialog::canEdit(doc, fid))
-            menu.add(ContextMenu::Kind, ContextMenu::tr("LED Layout…"), [doc, fid, parent]() {
-                LedLayoutDialog::edit(doc, fid, parent);
-            }, QStringLiteral("ledLayoutAction"));
-    }
-    /* Their own glass: one unit, a selection or a group's members, as long
-       as their gobo wheels are the same. */
-    const QList<quint32> gobos = GoboWheelsDialog::withGoboWheels(doc, members);
-    if (!gobos.isEmpty())
-    {
-        QAction *ga = menu.add(ContextMenu::Kind, ContextMenu::tr("Gobo Wheels…"), [doc, gobos, parent, changed]() {
-            GoboWheelsDialog dlg(doc, gobos, parent);
-            if (dlg.exec() != QDialog::Accepted)
-                return;
-            // Every open rig view draws the new glass.
-            foreach (QWidget *w, QApplication::allWidgets())
-            {
-                if (StructureStudioView *sv = qobject_cast<StructureStudioView *>(w))
-                    sv->update();
-            }
-            if (changed)
-                changed();
-        }, QStringLiteral("ctxGoboWheels"));
-        const QString why = GoboWheelsDialog::whyNot(doc, gobos);
-        ga->setEnabled(why.isEmpty());
-        ga->setToolTip(why.isEmpty()
-            ? ContextMenu::tr("See and name the glass loaded in each gobo slot, or fit your own picture")
-            : why);
-    }
-    QAction *rules = menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(), [doc, groups, fixtures, parent, changed]() {
-        if (OutputRulesDialog::edit(parent, doc, groups, fixtures) && changed)
-            changed();
-    }, QStringLiteral("outputRulesAction"));
-    rules->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
-                                      "Grand Master, switch instead of fade, on when not in use"));
-    // The rig's own rules are Standard's, greyed with the level's words
-    // (WORKSPACE_LEVELS.md §2, Fixtures), in every menu that shares them.
-    ShowLevel::instance()->bind(rules, QStringLiteral("fixtures.rules"));
-    /* Park (board Q351): held where it is now, over every cue, edit hold
-       and stop, until unparked; saved with the show. A hazard parks off.
-       Filed in Selection ▸ where the place has it (the menu keeps to 14
-       items), else on its own. */
-    QList<QAction *> parkActs;
-    if (!members.isEmpty() && doc->programmer() != nullptr && menu.menu() != nullptr)
-    {
-        ProgrammerController *pc = doc->programmer();
-        QList<quint32> parked, loose;
-        for (quint32 fid : members)
-            (pc->isFixtureParked(fid) ? parked : loose) << fid;
-        if (!loose.isEmpty())
-        {
-            QAction *a = new QAction(parkHereText(), menu.menu());
-            a->setObjectName(QStringLiteral("ctxParkHere"));
-            a->setToolTip(ContextMenu::tr("Hold it where it is now, over every cue, edit and stop, "
-                                          "until you unpark it. A hazard parks off. Saved with the show."));
-            QObject::connect(a, &QAction::triggered, menu.menu(), [pc, loose, changed]() {
-                pc->parkFixtures(loose);
-                if (changed)
-                    changed();
-            });
-            parkActs << a;
-        }
-        if (!parked.isEmpty())
-        {
-            QAction *a = new QAction(unparkText(), menu.menu());
-            a->setObjectName(QStringLiteral("ctxUnpark"));
-            a->setToolTip(ContextMenu::tr("Let the cues drive it again"));
-            QObject::connect(a, &QAction::triggered, menu.menu(), [pc, parked, changed]() {
-                pc->unparkFixtures(parked);
-                if (changed)
-                    changed();
-            });
-            parkActs << a;
-        }
-    }
-    /* Fixtures of more than one kind of head (RGB and white rows): a
-       fixture group per kind. */
-    if (onlyFixtures && editable && HeadTypesDialog::anyMixed(doc, fixtures))
-        menu.add(ContextMenu::Kind, splitByHeadTypeText(), [doc, fixtures, parent, changed]() {
-            HeadTypesDialog dlg(doc, fixtures, HeadTypesDialog::suggestName(doc, fixtures), parent);
-            if (dlg.exec() == QDialog::Accepted && changed)
-                changed();
-        }, QStringLiteral("ctxSplitByHeadType"));
-    if (one != nullptr && editable)
-    {
-        const quint32 gid = one->id();
-        if (HeadTypesDialog::anyMixed(doc, members))
-            menu.add(ContextMenu::Kind, splitByHeadTypeText(), [doc, gid, parent, changed]() {
-                FixtureGroup *g = doc->fixtureGroup(gid);
-                if (g == nullptr)
-                    return;
-                HeadTypesDialog dlg(doc, g->fixtureList(), g->name(), parent);
-                if (dlg.exec() == QDialog::Accepted && changed)
-                    changed();
-            }, QStringLiteral("ctxSplitByHeadType"));
-        if (StageGroupDialog::anyOnStage(doc, members))
-            menu.add(ContextMenu::Kind, layOutFromStageText(), [doc, gid, parent, changed]() {
-                FixtureGroup *g = doc->fixtureGroup(gid);
-                if (g == nullptr)
-                    return;
-                StageGroupDialog dlg(doc, g->fixtureList(), g->name(), parent);
-                dlg.setEditing(g);
-                if (dlg.exec() == QDialog::Accepted && changed)
-                    changed();
-            }, QStringLiteral("ctxLayOutFromStage"));
+        QMenu *sub = menu.addMenu(ContextMenu::Selection, SelectMenu::title(), QStringLiteral("ctxSelect"));
+        if (!groups.isEmpty() && fixtures.isEmpty() && stages.isEmpty() && place.selectGroups)
+            SelectMenu::fillGroups(sub, doc, groups, place.selectGroups);
+        SelectMenu::fill(sub, doc, fixtures, groups, stages, place.selectable, place.selectFixtures, plot);
     }
 
-    /* ---- 4's New Fixture Group: made here, filed in Selection ▸ ---- */
-    QAction *createAct = nullptr;
-    if (editable && place.offerCreateGroup && (!fixtures.isEmpty() || groups.size() > 1))
+    /* ---- 4. Its name ---- */
+    if (editable && place.offerRename)
     {
-        const std::function<void()> create = place.createGroup;
-        createAct = new QAction(createGroupFromSelectionText(), menu.menu());
-        createAct->setObjectName(QStringLiteral("ctxCreateGroupFromSelection"));
-        QObject::connect(createAct, &QAction::triggered, menu.menu(),
-                         [doc, groups, fixtures, create, parent, changed]() {
-            if (create)
-            {
-                create();
-                return;
-            }
-            /* The one dialog, fixtures and groups alike (a mix too): the
-               Fixtures tab's, so it looks and acts the same wherever a
-               group is made from a selection. */
-            if (!CreateGroupsDialog::createFrom(doc, fixtures, groups, QString(), parent).isEmpty()
-                && changed)
-                changed();
-        });
-    }
-
-    /* ---- 3. Selection ▸ (Q201): a layer from what is picked, and a group
-       of it; then more like it ---- */
-    if (place.offerSelectionMenu && !members.isEmpty() && menu.menu() != nullptr)
-    {
-        QMenu *staging = new QMenu(menu.menu());
-        QList<QAction *> extra = parkActs;
-        parkActs.clear();                   // in Selection ▸
-        if (createAct != nullptr)
-            extra << createAct;
-        QMenu *sub = SelectionMenu::addTo(staging, doc, members, extra);
-        sub->setObjectName(QStringLiteral("selectionMenu"));
-        menu.add(ContextMenu::Selection, sub->menuAction());
-        createAct = nullptr;            // it is in Selection ▸
-    }
-    if (place.selectSimilar)
-    {
-        QAction *sim = menu.add(ContextMenu::Selection, selectAllSimilarText(place.similarCount),
-                                place.selectSimilar, QStringLiteral("selectAllSimilar"));
-        sim->setEnabled(place.similarCount != 1);       // 1: nothing like it but itself
-        sim->setToolTip(ContextMenu::tr("Fixtures: every one of the same definition and mode. "
-                                         "Fixture groups: every one made of the same fixtures, "
-                                         "laid out the same way."));
-    }
-
-    // No Selection ▸ here: Park on its own.
-    for (QAction *a : parkActs)
-        menu.add(ContextMenu::Kind, a);
-
-    /* ---- 4. A group of them (when there is no Selection ▸); a folder for
-       the groups ---- */
-    if (createAct != nullptr)
-        menu.add(ContextMenu::Organise, createAct);
-    if (editable && place.offerMoveToFolder && !groups.isEmpty())
-    {
-        QMenu *sub = menu.addMenu(ContextMenu::Organise, moveToFolderText(groups.size()),
-                                  QStringLiteral("ctxMoveToFolder"));
-        sub->setIcon(QIcon(":/folder.png"));
-        FixtureManager::fillMoveToFolderMenu(sub, doc, groups);
-        QObject::connect(sub, &QMenu::triggered, sub, [doc, groups, parent, changed](QAction *a) {
-            if (FixtureManager::applyMoveToFolder(parent, doc, groups, a) && changed)
-                changed();
-        });
-    }
-
-    /* ---- 7. Its name ---- */
-    if (one != nullptr && editable && place.offerRename)
-    {
-        const quint32 gid = one->id();
-        const std::function<void(quint32)> inPlace = place.renameInPlace;
-        menu.add(ContextMenu::Edit, renameText(!inPlace), [doc, gid, inPlace, parent, changed]() {
+        const bool one = oneGroup || (onlyFixtures && count == 1);
+        const quint32 fid = onlyFixtures ? lights.first() : Fixture::invalidId();
+        const std::function<void(quint32)> inPlace = stage != 0 ? place.renameStageInPlace
+                                                     : group != FixtureGroup::invalidId() ? place.renameInPlace
+                                                                                          : place.renameFixtureInPlace;
+        const quint32 id = stage != 0 ? stage : group != FixtureGroup::invalidId() ? group : fid;
+        const std::function<bool()> ask = [doc, id, stage, group, parent]() {
+            return stage != 0 ? renameStageGroup(doc, id, parent)
+                 : group != FixtureGroup::invalidId() ? renameGroup(doc, id, parent) : renameFixture(doc, id, parent);
+        };
+        QAction *a = menu.add(ContextMenu::Edit, renameText(one && !inPlace), [id, inPlace, ask, changed]() {
             if (inPlace)
-                inPlace(gid);
-            else if (renameGroup(doc, gid, parent) && changed)
+                inPlace(id);
+            else if (ask() && changed)
                 changed();
         }, QStringLiteral("ctxRename"));
+        FocusMenu::setAvailable(a, one ? QString() : onlyFixtures ? ContextMenu::tr("Select one fixture")
+                                       : fixtures.isEmpty() ? ContextMenu::tr("Select one group")
+                                                            : ContextMenu::tr("Select one fixture or group"),
+                                QString());
     }
 
-    if (onlyFixtures && fixtures.size() == 1 && editable && place.offerRename)
+    /* ---- 5. Last, the group gone. Its lights stay. ---- */
+    if (!editable || !place.offerDelete || !fixtures.isEmpty() || onlyFixtures)
+        return;
+    const QString mixed = !groups.isEmpty() && !stages.isEmpty()
+                              ? ContextMenu::tr("Select groups of one kind: these are both kinds") : QString();
+    const QString operate = GroupMenu::operateBlocked(doc);
+    if (!stages.isEmpty() && plot != nullptr)
     {
-        const quint32 fid = fixtures.first();
-        const std::function<void(quint32)> inPlace = place.renameFixtureInPlace;
-        menu.add(ContextMenu::Edit, renameText(!inPlace), [doc, fid, inPlace, parent, changed]() {
-            if (inPlace)
-            {
-                inPlace(fid);
+        QPointer<MonitorGraphicsView> view(plot);
+        bool empty = true;
+        for (quint32 gid : std::as_const(stages))
+            empty = empty && props->childGroups(gid).isEmpty() && plot->objectsInGroup(gid).isEmpty();
+        QAction *a = menu.add(ContextMenu::Remove, deleteStageGroupsText(int(stages.size()), empty),
+                              [view, stages, changed]() {
+            if (view.isNull())
                 return;
-            }
-            Fixture *fxi = doc->fixture(fid);
-            if (fxi == nullptr)
-                return;
-            bool ok = false;
-            const QString name = QInputDialog::getText(parent, ContextMenu::tr("Rename Fixture"),
-                                                       ContextMenu::tr("Name:"), QLineEdit::Normal,
-                                                       fxi->name(), &ok).trimmed();
-            if (!ok || name.isEmpty() || name == fxi->name()
-                || AppUtil::refuseTakenFixtureName(parent, doc, fid, name))
-                return;
-            fxi->setName(name);
-            doc->setModified();
+            view->withRigUndo([view, stages]() {
+                for (quint32 gid : stages)
+                    view->ungroupById(gid);
+            });
             if (changed)
                 changed();
-        }, QStringLiteral("ctxRename"));
+        }, QStringLiteral("ctxDeleteStageGroup"));
+        QString why = !mixed.isEmpty() ? mixed : operate;
+        for (quint32 gid : std::as_const(stages))
+            if (why.isEmpty())
+                why = plot->groupTargetBlocked(gid);
+        FocusMenu::setAvailable(a, why, empty ? ContextMenu::tr("There is nothing in it")
+                                             : ContextMenu::tr("What is in it stays where it is, one level up"));
     }
-
-    /* ---- 8. Delete, last. A group's fixtures stay. ---- */
-    if (editable && place.offerDelete && !groups.isEmpty())
-        menu.add(ContextMenu::Remove, deleteGroupsText(groups.size()), [doc, groups, parent, changed]() {
+    if (!groups.isEmpty())
+    {
+        QAction *a = menu.add(ContextMenu::Remove, deleteGroupsText(int(groups.size())), [doc, groups, parent, changed]() {
             if (deleteGroups(doc, groups, parent) && changed)
                 changed();
         }, QStringLiteral("ctxDeleteGroup"));
+        FocusMenu::setAvailable(a, !mixed.isEmpty() ? mixed : operate,
+                                ContextMenu::tr("Its lights stay in the show, and where they are"));
+        ShowLevel::instance()->bind(a, QStringLiteral("fixtures.groups"));
+    }
 }
 
 /****************************************************************************

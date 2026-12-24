@@ -30,7 +30,7 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
 - **Numbered lists.** Give a chase a **Cue list** number to drive it by
   name: MSC's cue-list field, or `/list/2/…` in OSC.
 - **Skipping a step.** Untick a step in the chaser editor's **Step** column
-  (or right-click → **Skip This Step**; several at once work too) to leave
+  (or right-click → **Skip This Step**; several at once work too; under it is the menu of the function the step plays, and **Remove Step**) to leave
   it out without deleting it: GO, Next, Back and the steps that run on by
   themselves pass over it. It shows greyed and struck through, in the
   editor and in the Virtual Console cue list. Asked for by number — GO cue

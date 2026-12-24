@@ -1308,6 +1308,21 @@ void FunctionManager::fillContextMenu(QMenu *menu)
     cm.add(ContextMenu::View, m_selectAllAction);
     cm.add(ContextMenu::View, m_showTreeFunctionsAction);
 
+    // Only palettes picked: a palette's own menu, as in Build and the Library.
+    QList<quint32> pids;
+    foreach (QTreeWidgetItem *item, m_tree->selectedItems())
+        if (m_doc->palette(m_tree->itemPaletteId(item)) != NULL)
+            pids << m_tree->itemPaletteId(item);
+    if (!pids.isEmpty() && pids.count() == m_tree->selectedItems().count())
+    {
+        ContextMenus::PalettePlace place;
+        place.parent = this;
+        place.changed = [this]() { refreshTree(); };
+        ContextMenus::palette(cm, m_doc, pids, place);
+        cm.finish();
+        return;
+    }
+
     // Only functions picked (no folder, no palette): a function's own menu.
     QList<quint32> fids;
     bool functionsOnly = !m_tree->selectedItems().isEmpty();
@@ -1351,7 +1366,7 @@ void FunctionManager::fillContextMenu(QMenu *menu)
     }
     else
     {
-        // A folder or a palette: this tab's own Duplicate and Delete.
+        // A folder, or a mix: this tab's own Duplicate and Delete.
         cm.add(ContextMenu::Edit, m_cloneAction);
         cm.add(ContextMenu::Remove, m_deleteAction);
     }

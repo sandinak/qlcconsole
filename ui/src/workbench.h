@@ -93,6 +93,9 @@ public:
     void load(quint32 functionId);
     /** Open function @a functionId from what is loaded: ↩ comes back. */
     void open(quint32 functionId);
+    /** Open @p functionId from @p editor, once the caller returns: in the
+     *  Workbench @p editor is in (↩ comes back to it), else in Build's. */
+    static void openFrom(QWidget *editor, quint32 functionId);
     /** Load any back end (the Workbench owns it); @a keepHistory: ↩ comes
      *  back to what was loaded. */
     void setStack(WorkbenchStack *stack, bool keepHistory = false);
@@ -185,6 +188,8 @@ public:
     QString addToLayerBlocker(const QList<quint32> &fixtures) const;
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
+    /** Its name, as its row has it (empty: none selected). */
+    QString currentLayerName() const;
 
     /** A control surface's Build mode (BoardTransport, XTOUCH_RUN_MODES.md):
      *  the row of layer @a index selected, as a click on it; the layer

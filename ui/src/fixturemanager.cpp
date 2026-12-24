@@ -70,6 +70,7 @@
 #include "showlevel.h"
 #include "wledfixture.h"
 #include "contextmenus.h"
+#include "focusmenu.h"
 #include "groupedits.h"
 #include "selectionmenu.h"
 #include "selectionhintchip.h"
@@ -337,10 +338,18 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
         m_usesTimer->setInterval(150);
         connect(m_usesTimer, &QTimer::timeout, this, [this]() {
             if (isVisible())
+            {
+                m_fixtures_tree->refreshGroupCounts();
                 m_fixtures_tree->refreshGroupUses();
+            }
             else
                 m_usesStale = true;
         });
+        // The Groups column: a light in or out of a group of either kind.
+        connect(m_doc, &Doc::fixtureGroupAdded, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::fixtureGroupRemoved, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::fixtureGroupChanged, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::stageGroupsChanged, m_usesTimer, qOverload<>(&QTimer::start));
         connect(usage, &FixtureGroupUsage::changed, m_usesTimer, qOverload<>(&QTimer::start));
         /* addSource() left the index stale with nobody told: read it, so the
            next edit says so (changed() comes once per read). */
@@ -661,6 +670,7 @@ void FixtureManager::initDataView()
                         FixtureTreeWidget::ShowGroups |
                         FixtureTreeWidget::ShowPower |
                         FixtureTreeWidget::BehavesAs |
+                        FixtureTreeWidget::GroupCount |
                         FixtureTreeWidget::GroupUses;
 
     m_fixtures_tree = new FixtureTreeWidget(m_doc, treeFlags, this);
@@ -866,6 +876,7 @@ void FixtureManager::showEvent(QShowEvent *event)
     if (m_usesStale && m_fixtures_tree != nullptr)
     {
         m_usesStale = false;
+        m_fixtures_tree->refreshGroupCounts();
         m_fixtures_tree->refreshGroupUses();
     }
     if (WledDiscovery *found = WledDiscovery::instance())
@@ -2285,8 +2296,7 @@ void FixtureManager::populateFixturesMenu(QMenu *menu)
 
 void FixtureManager::slotPatchList()
 {
-    PatchListDialog dlg(m_doc, this);
-    dlg.exec();
+    PatchListDialog::open(m_doc, this);
 }
 
 void FixtureManager::addFixture()
@@ -3653,140 +3663,11 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         }
     }
 
-    /* Laid out by what it is about, the same order whatever is selected:
-       the fixture itself, its address, finding it on the rig, organising it,
-       deleting it -- then what the clicked row offers (a root, a folder, the
-       inventory), then the view. Grouping and power are submenus: each is a
-       handful of related moves, and flat they were half the menu. */
+    /* On top, this tab's own: testing and power. Then the fixture or group's
+       own menu, the same everywhere; at the bottom, back to the inventory and
+       out of the show. */
     const bool haveFixtureOrGroupSelection = selFixtures.isEmpty() == false
                                            || selGroups.isEmpty() == false;
-
-    /* Properties-band items (definition, plot symbol, power, fade) live in one
-       "Fixture Setup" submenu so the menu stays short (UX-80); it is filed
-       into the menu below, after Group. */
-    QMenu *setupMenu = new QMenu(tr("Fixture Setup"), &menu);
-    setupMenu->setObjectName(QStringLiteral("fixtureSetupMenu"));
-
-    // ---- The fixture itself ----
-    QAction *editDefinition = NULL;
-    QString editDefinitionPath;
-    if (haveFixtureOrGroupSelection)
-    {
-        // ---- The canon's fixture / group items ----
-        ContextMenus::RigPlace place;
-        place.parent = this;
-        place.properties = [this](const QList<quint32> &) { m_propertiesAction->trigger(); };
-        place.editLayout = [this](quint32) { m_propertiesAction->trigger(); };
-        place.selectSimilar = [this]() { selectAllSimilar(); };
-        place.createGroup = [this, selFixtures, selGroups]() {
-            /* Filed where the selection was made: the folder of the groups
-               picked, or of the group the fixtures were picked in. */
-            QList<quint32> where = selGroups;
-            foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
-            {
-                const QVariant pg = item->parent() != NULL
-                                        ? item->parent()->data(KColumnName, PROP_GROUP) : QVariant();
-                if (pg.isValid() && item->data(KColumnName, PROP_GROUP).isValid() == false)
-                    where << pg.toUInt();
-            }
-            createGroupsFromSelection(selFixtures, selGroups, commonGroupFolder(m_doc, where));
-        };
-        place.changed = [this]() { updateView(); slotSelectionChanged(); };
-        place.patch = [this](const QList<quint32> &ids) { patchOrReaddress(ids); };
-        ContextMenus::rig(cm, m_doc, selGroups, selFixtures, place);
-        // A mix of groups and fixtures: Fixture Properties for the fixtures.
-        if (!selGroups.isEmpty() && !selFixtures.isEmpty())
-            cm.add(ContextMenu::Place, m_propertiesAction);
-
-        // Its definition and mode: the stock dialog, kept for what Fixture
-        // Properties does not change.
-        if (selFixtures.size() == 1 && m_doc->mode() != Doc::Operate)
-        {
-            const quint32 fid = selFixtures.first();
-            QAction *defMode = setupMenu->addAction(tr("Definition && Mode…"));
-            connect(defMode, &QAction::triggered, this, [this, fid]() {
-                editDefinitionAndMode(this, m_doc, fid);
-            });
-            ShowLevel::instance()->bind(defMode, QStringLiteral("fixtures.rules"));
-        }
-        /* Another version of their definition, the same channels with
-           other heads (a mover's colour ring as a head of its own): every
-           fixture selected moves to it, each keeping its mode. */
-        if (!selFixtures.isEmpty() && selGroups.isEmpty() && m_doc->mode() != Doc::Operate)
-        {
-            const QList<QLCFixtureDef *> dropIns = dropInDefinitions(m_doc, selFixtures);
-            if (!dropIns.isEmpty())
-            {
-                const QList<quint32> fids = selFixtures;
-                cm.add(ContextMenu::Place, tr("Change Definition…"), [this, fids, dropIns]() {
-                    QStringList names;
-                    for (QLCFixtureDef *d : dropIns)
-                        names << d->model();
-                    bool ok = false;
-                    const QString pick = QInputDialog::getItem(this, tr("Change Definition"),
-                        tr("%n fixture(s) to the definition (same channels, same addresses):", "",
-                           int(fids.count())), names, 0, false, &ok);
-                    if (!ok || names.indexOf(pick) < 0)
-                        return;
-                    changeDefinition(m_doc, fids, dropIns.at(names.indexOf(pick)));
-                    updateView();
-                    slotSelectionChanged();
-                });
-            }
-        }
-        /* The definition file itself, in the Fixture Editor -- for one real
-           fixture with a .qxf (a generic dimmer has none), or for several
-           fixtures, or one group, that all share one: fixing the icons of
-           twelve movers is one file. Several definitions: said, not offered. */
-        if (selGroups.size() <= 1 && (selGroups.isEmpty() || selFixtures.isEmpty()))
-        {
-            QList<quint32> defFids = selFixtures;
-            if (selGroups.size() == 1)
-            {
-                if (FixtureGroup *grp = m_doc->fixtureGroup(selGroups.first()))
-                    defFids = grp->fixtureList();
-            }
-            int defCount = 0;
-            editDefinitionPath = sharedDefinitionSourceFile(m_doc, defFids, &defCount);
-            if (editDefinitionPath.isEmpty() == false)
-            {
-                editDefinition = setupMenu->addAction(tr("Edit Fixture Definition…"));
-                editDefinition->setObjectName(QStringLiteral("editFixtureDefinitionAction"));
-                ShowLevel::instance()->bind(editDefinition, QStringLiteral("fixtures.rules"));
-            }
-            else if (defCount > 1)
-            {
-                QAction *several = setupMenu->addAction(tr("Edit Fixture Definition… (several definitions)"));
-                several->setEnabled(false);
-                several->setToolTip(tr("The selection uses more than one definition; pick fixtures of one kind to edit it."));
-            }
-        }
-        /* What they look like on stage -- icon, plot and studio shape -- for
-           every fixture selected and every fixture of a selected group. No
-           DMX changes, so it is offered in Operate too. */
-        {
-            QList<quint32> lookFids = selFixtures;
-            foreach (quint32 gid, selGroups)
-            {
-                FixtureGroup *grp = m_doc->fixtureGroup(gid);
-                if (grp == NULL)
-                    continue;
-                foreach (quint32 fid, grp->fixtureList())
-                {
-                    if (!lookFids.contains(fid))
-                        lookFids << fid;
-                }
-            }
-            if (!lookFids.isEmpty())
-            {
-                QMenu *lookMenu = setupMenu->addMenu(tr("Plot Symbol"));
-                lookMenu->setObjectName(QStringLiteral("stageLookMenu"));
-                ShowLevel::instance()->bind(lookMenu->menuAction(), QStringLiteral("fixtures.rules"));
-                fillStageLookMenu(lookMenu, m_doc, lookFids);
-            }
-        }
-        // LED Layout… is the canon's (ContextMenus::rig), as everywhere.
-    }
 
     // Inventory: staged fixtures (no universe/address yet). The root offers
     // adding one and patching them all; a selection of staged fixtures offers
@@ -3845,123 +3726,27 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         readdress->setObjectName(QStringLiteral("ctxPatch"));
         readdress->setEnabled(AppUtil::patchAllowed(m_doc, readdressIds));
     }
-    if (!patchedSel.isEmpty())
-    {
-        returnToInv = cm.add(ContextMenu::Kind, patchedSel.size() > 1
-                                         ? tr("Return %1 Fixtures to Inventory…").arg(patchedSel.size())
-                                         : tr("Return to Inventory…"));
-        returnToInv->setEnabled(m_doc->mode() == Doc::Design);
-        returnToInv->setToolTip(tr("Release its universe and address but keep the fixture, its "
-                                   "placement and its groups"));
-    }
 
-    // ---- Finding it on the rig ----
-    if (haveFixtureOrGroupSelection)
-    {
-        refreshTestAction();
-        cm.add(ContextMenu::Place, m_testAction);
-        // Reset acts on one fixture: greyed, with the reason, on a group or several.
-        cm.add(ContextMenu::Place, m_resetAction);
-    }
-    QAction *whyOn = NULL;     // ContextMenus::rig offers it
-
-    // ---- Organising it ----
-    QAction *selectSimilar = NULL;
-    QMenu *moveToFolder = NULL;
-    QAction *ungroupOnly = NULL;
-    QAction *createGroups = NULL;
-    QMenu *copyIntoMenu = NULL;
-    QAction *rebuildComposite = NULL;
+    // ---- This tab's own on a fixture or group: testing it, its power ----
     QMenu *circuitMenu = NULL;
     QAction *removeFromCircuit = NULL;
     if (haveFixtureOrGroupSelection)
     {
-        QMenu *groupMenu = NULL;
-        auto groups_ = [&]() -> QMenu * {
-            if (groupMenu == NULL)
-            {
-                groupMenu = cm.addMenu(ContextMenu::Place, tr("Group"));
-                groupMenu->setIcon(QIcon(":/group.png"));
-                groupMenu->setObjectName(QStringLiteral("fixtureGroupMenu"));
-            }
-            return groupMenu;
-        };
-        const QList<FixtureGroup*> groups = m_doc->fixtureGroupsByName();
-        bool canRebuild = false;
-        if (selGroups.size() == 1)
-        {
-            FixtureGroup *rg = m_doc->fixtureGroup(selGroups.first());
-            canRebuild = rg != NULL && rg->headSubGroupMap().isEmpty() == false;
-        }
-        // Group ▸ with a single entry is that entry, at the top (UX-80).
-        const bool groupAlone = groups.isEmpty() == false && selFixtures.isEmpty()
-                                && selGroups.size() == 1 && !canRebuild;
-        /* A new group of what is picked comes first, whether or not the show
-           has groups yet: this is where people look for it (his bug,
-           2026-12-23). Selection ▸ keeps it too, as everywhere else. */
-        if (selFixtures.isEmpty() == false || selGroups.size() > 1)
-        {
-            createGroups = groups_()->addAction(ContextMenus::createGroupFromSelectionText());
-            createGroups->setObjectName(QStringLiteral("ctxCreateGroupFromSelection"));
-            groupMenu->addSeparator();
-        }
-        if (groups.isEmpty() == false)
-        {
-            // Fixtures join it; a group selected comes in as a block.
-            copyIntoMenu = groupAlone ? cm.addMenu(ContextMenu::Place, tr("Add to Group"))
-                                      : groups_()->addMenu(tr("Add to Group"));
-            foreach (FixtureGroup *g, groups)
-            {
-                if (g == NULL)
-                    continue;
-                QAction *a = copyIntoMenu->addAction(g->name());
-                a->setData(g->id());
-            }
-        }
-        if (selFixtures.isEmpty() == false)
-            groups_()->addAction(m_unGroupAction);
-        if (selGroups.isEmpty() == false)
-        {
-            /* Move to Folder ▸ and Delete Fixture Group… (the grouping only:
-               the fixtures stay) come from ContextMenus::rig. */
-            // A composite group rebuilt from the source groups its heads recorded.
-            if (selGroups.size() == 1)
-            {
-                FixtureGroup *g = m_doc->fixtureGroup(selGroups.first());
-                if (g != NULL && g->headSubGroupMap().isEmpty() == false && g->follows().isEmpty())
-                    rebuildComposite = groups_()->addAction(tr("Rebuild Composite from Members"));
-                // Made of other groups: it follows them, until told not to.
-                if (g != NULL && !g->follows().isEmpty())
-                {
-                    QStringList names;
-                    for (quint32 gid : g->follows())
-                        if (const FixtureGroup *of = m_doc->fixtureGroup(gid))
-                            names << of->name();
-                    QAction *keep = groups_()->addAction(tr("Keep Up with %1").arg(names.join(QStringLiteral(", "))));
-                    keep->setObjectName(QStringLiteral("groupFollows"));
-                    keep->setCheckable(true);
-                    keep->setChecked(true);
-                    keep->setToolTip(tr("A light added to them, or taken out, is added or taken out here too. "
-                                        "Off: this group keeps the lights it has now"));
-                    const quint32 own = g->id();
-                    connect(keep, &QAction::triggered, this, [this, own]() {
-                        if (FixtureGroup *grp = m_doc->fixtureGroup(own))
-                            grp->setFollows(QList<quint32>());
-                    });
-                }
-            }
-        }
+        refreshTestAction();
+        QMenu *testMenu = cm.addMenu(ContextMenu::Place, tr("Test && Reset"), QStringLiteral("fixtureTestMenu"));
+        testMenu->setToolTipsVisible(true);
+        testMenu->addAction(m_testAction);
+        // Reset acts on one fixture: greyed, with the reason, on a group or several.
+        testMenu->addAction(m_resetAction);
 
         // Power circuits live in the power-distribution pane on the right
         // (put away with the Power estimate off for the show, Q293).
         if (selFixtures.isEmpty() == false && ShowFeatures::isOn(ShowFeatures::Power))
         {
-            QMenu *powerMenu = setupMenu->addMenu(tr("Power"));
+            QMenu *powerMenu = cm.addMenu(ContextMenu::Place, tr("Power"), QStringLiteral("fixturePowerMenu"));
             ShowLevel::instance()->bind(powerMenu->menuAction(), QStringLiteral("fixtures.rules"));
             PowerDistribution *pd = m_doc->powerDistribution();
-            circuitMenu = powerMenu->addMenu(selFixtures.size() > 1
-                ? tr("Add %1 Fixtures to Circuit").arg(selFixtures.size())
-                : tr("Add to Circuit"));
+            circuitMenu = powerMenu->addMenu(tr("Add to Circuit"));
             bool haveCircuit = false;
             for (int s = 0; s < pd->sources().size(); s++)
             {
@@ -3990,13 +3775,64 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
                 none->setEnabled(false);
             }
             removeFromCircuit = powerMenu->addAction(tr("Remove from Circuit"));
+            ContextMenu::markTakesAway(removeFromCircuit);
         }
-        setupMenu->addAction(m_fadeConfigAction);
-        cm.add(ContextMenu::Place, setupMenu->menuAction());
 
-        // ---- Deleting it: fixtures (a group alone: Delete Fixture Group…) ----
-        if (selFixtures.isEmpty() == false)
-            cm.add(ContextMenu::Remove, m_removeAction);
+        // ---- At the bottom, the mildest first: back to the inventory, out of the show ----
+        if (!patchedSel.isEmpty())
+        {
+            returnToInv = cm.addRemoval(patchedSel.size() > 1 ? tr("Return %1 to Inventory…").arg(patchedSel.size())
+                                                              : tr("Return to Inventory…"),
+                                        std::function<void()>(), QStringLiteral("fixtureReturnToInventory"));
+            FocusMenu::setAvailable(returnToInv, m_doc->mode() == Doc::Design ? QString()
+                                        : tr("Fixtures don't change in Operate: switch to Design"),
+                                    tr("Release its universe and address but keep the fixture, its "
+                                       "placement and its groups"));
+        }
+        if (!selFixtures.isEmpty())
+        {
+            QAction *gone = cm.addRemoval(selFixtures.size() > 1 ? tr("Delete %1 Fixtures from Show…").arg(selFixtures.size())
+                                                                 : tr("Delete Fixture from Show…"),
+                                          [this]() { m_removeAction->trigger(); },
+                                          QStringLiteral("fixtureDeleteFromShow"));
+            gone->setShortcut(m_removeAction->shortcut());
+            FocusMenu::setAvailable(gone, m_removeAction->isEnabled() ? QString()
+                                        : tr("Fixtures don't change in Operate: switch to Design"),
+                                    tr("Out of the show, its cues and its groups"));
+        }
+
+        // ---- The canon's fixture / group menu, as everywhere ----
+        ContextMenus::RigPlace place;
+        place.parent = this;
+        if (selGroups.isEmpty())
+            place.properties = [this](const QList<quint32> &ids) {
+                Monitor *mon = Monitor::instance();
+                if (m_propertiesAction->isEnabled() || mon == NULL)
+                    m_propertiesAction->trigger();
+                else if (ids.size() > 1)        // Operate: the toolbar's is off, the window opens
+                    mon->editFixturesProperties(ids);
+                else
+                    mon->editFixtureProperties(ids.first());
+            };
+        place.editLayout = [this](quint32) { m_propertiesAction->trigger(); };
+        place.selectGroups = [this](const QList<quint32> &ids) { revealRows(QList<quint32>(), ids); };
+        place.selectFixtures = [this](const QList<quint32> &ids) { revealRows(ids, QList<quint32>()); };
+        place.createGroup = [this, selFixtures, selGroups]() {
+            /* Filed where the selection was made: the folder of the groups
+               picked, or of the group the fixtures were picked in. */
+            QList<quint32> where = selGroups;
+            foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
+            {
+                const QVariant pg = item->parent() != NULL
+                                        ? item->parent()->data(KColumnName, PROP_GROUP) : QVariant();
+                if (pg.isValid() && item->data(KColumnName, PROP_GROUP).isValid() == false)
+                    where << pg.toUInt();
+            }
+            createGroupsFromSelection(selFixtures, selGroups, commonGroupFolder(m_doc, where));
+        };
+        place.changed = [this]() { updateView(); slotSelectionChanged(); };
+        place.patch = [this](const QList<quint32> &ids) { patchOrReaddress(ids); };
+        ContextMenus::rig(cm, m_doc, selGroups, selFixtures, place);
     }
 
     // ---- What the clicked row offers ----
@@ -4175,7 +4011,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
 
     if (ctxIsInventoryRoot || likeFx != NULL)
     {
-        addToInv = cm.add(ContextMenu::Kind, addLabel);
+        addToInv = cm.add(haveFixtureOrGroupSelection ? ContextMenu::Place : ContextMenu::Kind, addLabel);
         if (ctxIsInventoryRoot)
             patchAll = cm.add(ContextMenu::Kind, tr("Patch Inventory…"));
     }
@@ -4201,11 +4037,6 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
     if (chosen == NULL)
         return;
 
-    if (whyOn != NULL && chosen == whyOn)
-    {
-        WhyOnPanel::showFor(m_doc, selFixtures.first(), 0xFFFFFFFF, this, QCursor::pos());
-        return;
-    }
     if (patchOut != NULL && chosen == patchOut)
     {
         if (ConnectionEditor::edit(m_doc, ctxUni, ctxPlugin, ctxLine, this)
@@ -4290,76 +4121,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         return;
     }
 
-    if (editDefinition != NULL && chosen == editDefinition)
-    {
-        AppUtil::launchFixtureEditor(editDefinitionPath, this);
-        return;
-    }
-
-    if (rebuildComposite != NULL && chosen == rebuildComposite)
-    {
-        const int blocks = m_doc->programmer()->rebuildCompositeGroup(selGroups.first());
-        if (blocks > 0)
-            updateView();
-        return;
-    }
-
-    if (chosen == ungroupOnly && selGroups.isEmpty() == false)
-    {
-        /* Name them: "Remove 3 groups" is not enough to check against when the
-           tree selection is not entirely obvious. */
-        QStringList gnames;
-        foreach (quint32 gid, selGroups)
-            if (FixtureGroup *g = m_doc->fixtureGroup(gid))
-                gnames << g->name();
-        if (QMessageBox::question(this, tr("Remove Group"),
-                (tr("Remove %n group(s) — %1 — keeping every fixture in them?",
-                    "", selGroups.size()).arg(gnames.join(", "))
-                 + QStringLiteral("\n\n") + GroupEdits::cuesText(m_doc, selGroups)).trimmed(),
-                QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
-            return;
-
-        foreach (quint32 gid, selGroups)
-            m_doc->deleteFixtureGroup(gid);
-        updateView();
-        return;
-    }
-
-    if (selectSimilar != NULL && chosen == selectSimilar)
-    {
-        selectAllSimilar();
-        return;
-    }
-
-    if (moveToFolder != NULL && moveToFolder->actions().contains(chosen))
-    {
-        if (applyMoveToFolder(this, m_doc, selGroups, chosen))
-            updateView();
-    }
-    else if (createGroups != NULL && chosen == createGroups)
-    {
-        /* Filed where the selection was made: the folder of the groups
-           picked, or of the group the fixtures were picked in. */
-        QList<quint32> where = selGroups;
-        foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
-        {
-            const QVariant pg = item->parent() != NULL
-                                    ? item->parent()->data(KColumnName, PROP_GROUP) : QVariant();
-            if (pg.isValid() && item->data(KColumnName, PROP_GROUP).isValid() == false)
-                where << pg.toUInt();
-        }
-        createGroupsFromSelection(selFixtures, selGroups, commonGroupFolder(m_doc, where));
-    }
-    else if (copyIntoMenu != NULL && copyIntoMenu->actions().contains(chosen))
-    {
-        FixtureGroup *target = m_doc->fixtureGroup(chosen->data().toUInt());
-        if (target != NULL)
-        {
-            copySelectionIntoGroup(target, selFixtures, selGroups);
-            updateView();
-        }
-    }
-    else if (circuitMenu != NULL && circuitMenu->actions().contains(chosen))
+    if (circuitMenu != NULL && circuitMenu->actions().contains(chosen))
     {
         const QPoint sc = chosen->data().toPoint();
         PowerDistribution *pd = m_doc->powerDistribution();
@@ -4369,7 +4131,7 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         if (m_power != NULL)
             m_power->refresh();
     }
-    else if (chosen == removeFromCircuit)
+    else if (removeFromCircuit != NULL && chosen == removeFromCircuit)
     {
         PowerDistribution *pd = m_doc->powerDistribution();
         foreach (quint32 fid, selFixtures)
@@ -4378,12 +4140,12 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
         if (m_power != NULL)
             m_power->refresh();
     }
-    else if (chosen == deleteUni)
+    else if (deleteUni != NULL && chosen == deleteUni)
     {
         // m_ctxUniverse is cleared as soon as the menu closes (above).
         deleteUniverse(ctxUni);
     }
-    else if (chosen == addPowerSource)
+    else if (addPowerSource != NULL && chosen == addPowerSource)
     {
         // Same defaults slotAddSource() uses in the Power pane itself.
         QSettings settings;
@@ -4910,91 +4672,6 @@ void FixtureManager::recordGroupRename(Doc *doc, quint32 gid, const QString &bef
             fm->revealRows(QList<quint32>(), { gid });
     };
     mon->pushUndoCallback([name, before]() { name(before); }, [name, after]() { name(after); });
-}
-
-int FixtureManager::selectAllSimilar()
-{
-    /* What is selected, in ids: rows die with the tree. A fixture picked
-       inside a group looks for its like in that group; picked anywhere
-       else, across the rig. */
-    QList<quint32> groups;
-    QMap<quint32, QList<quint32> > inGroup;     // group id -> fixtures picked there
-    QList<quint32> loose;
-    foreach (QTreeWidgetItem *it, m_fixtures_tree->selectedItems())
-    {
-        const QVariant gv = it->data(KColumnName, PROP_GROUP);
-        if (gv.isValid())
-        {
-            groups << gv.toUInt();
-            continue;
-        }
-        const QVariant fv = it->data(KColumnName, PROP_ID);
-        if (!fv.isValid() || it->data(KColumnName, PROP_HEAD).isValid())
-            continue;
-        const QVariant pg = it->parent() != NULL ? it->parent()->data(KColumnName, PROP_GROUP)
-                                                 : QVariant();
-        if (pg.isValid())
-            inGroup[pg.toUInt()] << fv.toUInt();
-        else
-            loose << fv.toUInt();
-    }
-
-    const QList<quint32> grpSel = similarGroups(m_doc, groups);
-    QMap<quint32, QList<quint32> > inGroupSel;
-    for (auto it = inGroup.constBegin(); it != inGroup.constEnd(); ++it)
-        if (FixtureGroup *g = m_doc->fixtureGroup(it.key()))
-            inGroupSel[it.key()] = similarFixtures(m_doc, it.value(), g->fixtureList());
-    QList<quint32> allIds;
-    foreach (Fixture *f, m_doc->fixtures())
-        allIds << f->id();
-    const QList<quint32> looseSel = similarFixtures(m_doc, loose, allIds);
-
-    QList<QTreeWidgetItem *> rows;
-    for (QTreeWidgetItemIterator it(m_fixtures_tree); *it != NULL; ++it)
-    {
-        QTreeWidgetItem *row = *it;
-        const QVariant gv = row->data(KColumnName, PROP_GROUP);
-        if (gv.isValid())
-        {
-            if (grpSel.contains(gv.toUInt()))
-                rows << row;
-            continue;
-        }
-        const QVariant fv = row->data(KColumnName, PROP_ID);
-        if (!fv.isValid() || row->data(KColumnName, PROP_HEAD).isValid() || row->parent() == NULL)
-            continue;
-        const quint32 fid = fv.toString().toUInt();
-        QTreeWidgetItem *par = row->parent();
-        const QVariant pg = par->data(KColumnName, PROP_GROUP);
-        if (pg.isValid())
-        {
-            if (inGroupSel.value(pg.toUInt()).contains(fid))
-                rows << row;
-        }
-        // The rig's own row of it: under its universe, or the Inventory.
-        else if ((par->data(KColumnName, PROP_UNIVERSE).isValid()
-                  || par->data(KColumnName, PROP_INVENTORY).toInt() == 2)
-                 && looseSel.contains(fid))
-            rows << row;
-    }
-    if (rows.isEmpty())
-        return 0;
-
-    // One selection change, not one per row.
-    const bool was = m_fixtures_tree->blockSignals(true);
-    m_fixtures_tree->clearSelection();
-    foreach (QTreeWidgetItem *row, rows)
-    {
-        row->setSelected(true);
-        for (QTreeWidgetItem *p = row->parent(); p != NULL; p = p->parent())
-            p->setExpanded(true);
-    }
-    m_fixtures_tree->setCurrentItem(rows.first(), KColumnName, QItemSelectionModel::NoUpdate);
-    m_fixtures_tree->blockSignals(was);
-    m_fixtures_tree->scrollToItem(rows.first());
-    const int n = rows.size();
-    slotSelectionChanged();
-    return n;
 }
 
 void FixtureManager::slotFixturesDroppedOnCircuit(const QList<quint32>& fixtureIds,

@@ -128,6 +128,7 @@
 #include "editkeys.h"
 #include "changejournal.h"
 #include "contextmenus.h"
+#include "rigmenus.h"
 #include "creategroupsdialog.h"
 #include "headtypegroups.h"
 #include "whyonpanel.h"
@@ -1888,6 +1889,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                              "through them while GO goes on to the next cue. It starts from what "
                                              "is on stage before it; its changes are cue-only."), "stNewSubCue");
     connect(m_newSubCue, &QToolButton::clicked, this, [this]() { newSubCue(); });
+    m_newHit = offBar(tr("+ Hit"), tr("A hit for what is selected: a cue, a cue list or the production. It "
+                                      "plays over the show when you press it, and GO never does."), "stNewHit");
+    connect(m_newHit, &QToolButton::clicked, this, [this]() { newHit(); });
     // W3: the selected cue / look / layer in the Workbench, docked here.
     {
         QToolButton *wb = button(tr("✎ Workbench"), tr("Open the selected cue, hit or layer in the Workbench, "
@@ -1899,11 +1903,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_merge = offBar(tr("Merge"), tr("Merge the layers selected in the tree (⌘- or ⇧-click two or more "
                                      "layers of one cue) into one layer on all their groups"), "stMerge");
     {
-        QToolButton *more = button(tr("More"), tr("+ Production, + Sub-cue, Merge and Cue Sheet"), "stMore");
+        QToolButton *more = button(tr("More"), tr("+ Production, + Sub-cue, + Hit, Merge and Cue Sheet"), "stMore");
         more->setPopupMode(QToolButton::InstantPopup);
         QMenu *m = new QMenu(more);
         m->setToolTipsVisible(true);
-        for (QToolButton *b : { m_newProduction, m_newSubCue, m_merge })
+        for (QToolButton *b : { m_newProduction, m_newSubCue, m_newHit, m_merge })
         {
             QAction *a = m->addAction(b->text(), b, &QToolButton::click);
             a->setToolTip(b->toolTip());
@@ -1927,7 +1931,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                               "XLSX or a printable PDF"));
         connect(m, &QMenu::aboutToShow, this, [m, this, sheets]() {
             const QList<QAction *> acts = m->actions();
-            const QList<QToolButton *> btns = { m_newProduction, m_newSubCue, m_merge };
+            const QList<QToolButton *> btns = { m_newProduction, m_newSubCue, m_newHit, m_merge };
             for (int i = 0; i < acts.size() && i < btns.size(); i++)
                 acts.at(i)->setEnabled(btns.at(i)->isEnabled());
             sheets->setEnabled(currentProductionId() != invalidId());
@@ -5840,6 +5844,7 @@ void ShowTreeView::updateButtons()
     m_newCue->setEnabled(kind == ListNode || kind == CueNode || kind == LayerNode
                          || kind == TrackedLayerNode || kind == LookFolderNode || kind == HitsNode);
     m_addLayer->setEnabled(currentCueId() != invalidId());
+    m_newHit->setEnabled(!m_st->productions().isEmpty());
     m_newSubCue->setEnabled(currentCueId() != invalidId() && !looks);
     m_newProductionAction->setVisible(m_st->productions().isEmpty());
     m_record->setEnabled(currentCueId() != invalidId() && !looks);
@@ -8698,6 +8703,44 @@ void ShowTreeView::addSaveAsFormation(QMenu *m, quint32 cueId, quint32 layerId, 
     });
 }
 
+/* What is set on a look row goes with a Delete that says what it takes and
+   from where ("no delete effect", 2026-12-24): last in its menu, above the
+   palette's own Delete Palette…, which takes it from the whole show. The same
+   edit as Clear (inherit), for whoever looks for a delete. Greyed, with the
+   reason, where nothing is set here: a value from another cue is not this
+   row's to delete. */
+void ShowTreeView::addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
+                                 const QString &source)
+{
+    const QList<QPair<quint32, quint32>> refs = isMulti(cueId, layerId)
+        ? m_multi : QList<QPair<quint32, quint32>>({ qMakePair(cueId, layerId) });
+    bool set = false, off = false;
+    for (const QPair<quint32, quint32> &ref : refs)
+    {
+        const Cue *c = m_st->cue(ref.first);
+        const Layer *l = c == nullptr ? nullptr : c->layer(ref.second);
+        const Look *look = l == nullptr ? nullptr : l->look(key);
+        if (look != nullptr)
+            (look->none ? off : set) = true;
+    }
+    const QString what = menuItemCase(keyLabel(key));
+    QAction *a = menu.addRemoval(refs.count() > 1 ? tr("Delete %1 from %2 Layers").arg(what).arg(refs.count())
+                                                  : tr("Delete %1 from This Layer").arg(what),
+                                 [this, cueId, layerId, key]() { clearAttribute(cueId, layerId, key); },
+                                 QStringLiteral("stDeleteLook"));
+    if (a == nullptr)
+        return;
+    a->setEnabled(set);
+    if (set)
+        a->setToolTip(tr("Takes it out of this layer only. What an earlier cue set here plays again, if there is any."));
+    else if (off)
+        a->setToolTip(tr("It is off here, so there is nothing to delete. Clear (inherit) takes the off away."));
+    else if (!source.isEmpty())
+        a->setToolTip(tr("It is set in cue %1, not here. None (off here) stops it in this cue.").arg(source));
+    else
+        a->setToolTip(tr("Nothing is set here"));
+}
+
 void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const Target &target,
                                  const QString &onlyKey)
 {
@@ -8737,6 +8780,12 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
        itself is a look row: fillAttributeMenu(), with its palette's menu.) */
     auto finishCanon = [&]() {
         ContextMenu::fileAsPlace(menu);
+        if (!onlyKey.isEmpty())
+        {
+            ContextMenu cm(menu);
+            addDeleteLook(cm, cueId, layerId, onlyKey);
+            cm.finish();
+        }
         menu->setToolTipsVisible(true);
     };
     // A Formation palette (Q197): all three at once, shared. On the
@@ -9065,6 +9114,8 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
     // Build, the Library and the Workbench (ContextMenus::palette).
     ContextMenu::fileAsPlace(&menu);
     ContextMenu cm(&menu);
+    if (key != QLatin1String("Effect."))
+        addDeleteLook(cm, cueId, layerId, key, source);
     if (!rowTarget.isEmpty() && key != QLatin1String("Effect."))
         if (const CueList *list = m_st->listOfCue(cueId))
         {
@@ -10151,16 +10202,25 @@ QList<quint32> ShowTreeView::selectedLibraryGroups() const
 
 int ShowTreeView::selectLibraryGroups(const QList<quint32> &groupIds)
 {
+    QList<QPair<int, quint32> > rows;
+    for (quint32 id : groupIds)
+        rows << qMakePair(int(LibGroup), id);
+    return selectLibraryRows(rows);
+}
+
+int ShowTreeView::selectLibraryRows(const QList<QPair<int, quint32> > &rows)
+{
     QTreeWidgetItem *first = nullptr;
-    QSet<quint32> found;
+    QSet<QPair<int, quint32> > found;
     m_library->clearSelection();
     for (QTreeWidgetItemIterator it(m_library); *it; ++it)
     {
         QTreeWidgetItem *row = *it;
-        if (row->data(0, KindRole).toInt() != LibGroup || !groupIds.contains(row->data(0, IdRole).toUInt()))
+        const QPair<int, quint32> key(row->data(0, KindRole).toInt(), row->data(0, IdRole).toUInt());
+        if (!rows.contains(key))
             continue;
         row->setSelected(true);
-        found.insert(row->data(0, IdRole).toUInt());
+        found.insert(key);
         for (QTreeWidgetItem *p = row->parent(); p != nullptr; p = p->parent())
             p->setExpanded(true);
         if (first == nullptr)
@@ -10172,19 +10232,6 @@ int ShowTreeView::selectLibraryGroups(const QList<quint32> &groupIds)
         m_library->scrollToItem(first);
     }
     return int(found.count());
-}
-
-int ShowTreeView::selectSimilarLibraryGroups()
-{
-    const QList<quint32> like = selectedLibraryGroups();
-    if (like.isEmpty())
-        return 0;
-    const int n = selectLibraryGroups(FixtureManager::similarGroups(m_doc, like));
-    // What to do with them: a fixture group of them, offered next.
-    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
-                                .arg(n)
-                          : tr("No other group like it (same folder, same fixtures, as many heads)"));
-    return n;
 }
 
 int ShowTreeView::moveLibraryGroupsToFolder(const QString &path)
@@ -12475,6 +12522,22 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         addNew(tr("+ Cue"), [this]() { slotNewCue(); })->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
     if ((kind == CueNode || kind == LayerNode || kind == TrackedLayerNode) && !inLooks)
         addNew(tr("+ Sub-cue"), [this]() { newSubCue(); }, QStringLiteral("stNewSubCueMenu"));
+    if (kind == CueNode || kind == LayerNode || kind == TrackedLayerNode)
+    {
+        // The toolbar's + Layer: on what is picked in the Library.
+        QAction *a = addNew(tr("+ Layer"), [this]() { addLayersFromLibrary(false); }, QStringLiteral("stNewLayerMenu"));
+        bool picked = false;
+        for (QTreeWidgetItem *row : m_library->selectedItems())
+        {
+            const int k = row->data(0, KindRole).toInt();
+            picked |= k == LibGroup || k == LibFixture || k == LibSet || k == LibStage;
+        }
+        a->setEnabled(picked);
+        a->setToolTip(picked ? tr("One layer in this cue on what is selected in the Library")
+                             : tr("Select a group or some lights in the Library first, or drag them onto the cue"));
+        if (newMenu != nullptr)
+            newMenu->setToolTipsVisible(true);
+    }
     if (inLooks && kind != CueNode && kind != LayerNode)
     {
         const quint32 listId = currentListId();
@@ -13928,7 +13991,8 @@ void ShowTreeView::reloadLibrary()
         s->setFlags(Qt::ItemIsEnabled);
         return s;
     };
-    auto add = [this](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
+    const GroupMembership groupsOf(m_doc);
+    auto add = [this, &groupsOf](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
         QString text;
         QIcon icon;
         QList<quint32> leftOut;
@@ -14024,6 +14088,8 @@ void ShowTreeView::reloadLibrary()
         item->setData(0, IdRole, id);
         if (isPinned(kind, id))
             item->setText(0, QStringLiteral("★ ") + text);
+        if (kind == LibFixture)
+            item->setToolTip(0, groupsOf.names(id));
         if (kind == LibStage)
         {
             QStringList names;
@@ -14510,12 +14576,19 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     {
         // P4: put it in, who uses it, rename, delete.
         const QString name = m_st->reusableName(id);
-        menu.add(ContextMenu::Place, tr("Use in the Selected Cue"), [this, id]() {
+        // Every one selected, the one clicked first; what needs one is off on more.
+        QList<quint32> all { id };
+        if (item->isSelected())
+            for (QTreeWidgetItem *sel : m_library->selectedItems())
+                if (sel->data(0, KindRole).toInt() == LibReusable && !all.contains(sel->data(0, IdRole).toUInt()))
+                    all << sel->data(0, IdRole).toUInt();
+        const QString several = all.size() > 1 ? tr("Select one to do this") : QString();
+        menu.add(ContextMenu::Place, tr("Use in the Selected Cue"), [this, all]() {
             const quint32 cue = currentCueId();
             if (cue == invalidId())
                 m_hint->setText(tr("Select a cue in the tree first"));
             else
-                dropReusables(cue, { id });
+                dropReusables(cue, all);
         });
         QMenu *usedBy = menu.addMenu(ContextMenu::Kind, ContextMenus::usedByText(), QStringLiteral("ctxUsedBy"));
         const QList<ShowTreeController::ReusableUse> uses = m_st->reusableUses(id);
@@ -14534,24 +14607,35 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         if (m_st->reusableCue(id) != nullptr)
         {
             // Q215: Copy and Paste both make a copy in the library.
-            menu.add(ContextMenu::Edit, tr("Copy"), [this, id]() {
+            QAction *copyRc = menu.add(ContextMenu::Edit, tr("Copy"), [this, id]() {
                 m_libraryClip = id;
                 m_hint->setText(tr("Copied reusable cue “%1”: ⌘V pastes a copy in the library").arg(m_st->reusableName(id)));
-            }, QStringLiteral("stCopyReusable"))->setShortcut(QKeySequence::Copy);
+            }, QStringLiteral("stCopyReusable"));
+            copyRc->setShortcut(QKeySequence::Copy);
+            FocusMenu::setAvailable(copyRc, several, QString());
             QAction *pasteRc = menu.add(ContextMenu::Edit, tr("Paste"), [this]() { pasteReusableCue(); },
                                         QStringLiteral("stPasteReusable"));
             pasteRc->setShortcut(QKeySequence::Paste);
             pasteRc->setEnabled(m_st->reusableCue(m_libraryClip) != nullptr);
-            menu.add(ContextMenu::Edit, tr("Duplicate"), [this, id]() { duplicateReusableCueRow(id); },
+            menu.add(ContextMenu::Edit, all.size() > 1 ? tr("Duplicate %1").arg(all.size()) : tr("Duplicate"),
+                     [this, all]() {
+                for (quint32 r : all)
+                    duplicateReusableCueRow(r);
+            },
                      QStringLiteral("stDuplicateReusable"))->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
         }
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name]() {
+        QAction *renameRc = menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"), QLineEdit::Normal, name, &ok);
             if (ok)
                 m_st->renameReusable(id, n);
         });
-        menu.add(ContextMenu::Remove, tr("Delete…"), [this, id]() { deleteReusable(id); });
+        FocusMenu::setAvailable(renameRc, several, QString());
+        menu.add(ContextMenu::Remove, all.size() > 1 ? tr("Delete %1…").arg(all.size()) : tr("Delete…"), [this, all]() {
+            for (quint32 r : all)
+                if (!deleteReusable(r))
+                    break;                  // Cancel stops at that one
+        });
         return;
     }
     if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet
@@ -14572,39 +14656,65 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
 
     // ---- The Library's grouping: a fixture group of what is selected ----
     auto createGroup = [this]() { createGroupFromLibrary(); };
-    // Several picked: on top, not only in Selection \u25b8.
-    const int picked = int(m_library->selectedItems().count());
-    if (kind == LibSet || kind == LibStage || picked > 1)
+    // An old set, or a mix with one, is not a group: this is all it can do.
+    const bool rigRow = kind == LibGroup || kind == LibFixture || kind == LibStage;
+    if (!rigRow && (kind == LibSet || m_library->selectedItems().count() > 1))
         menu.add(ContextMenu::Organise, ContextMenus::createGroupFromSelectionText(), createGroup,
                  QStringLiteral("ctxCreateGroupFromSelection"));
 
-    // ---- A fixture group or fixture: the canon's menu, as everywhere ----
-    if (kind == LibGroup || kind == LibFixture)
+    // ---- A group of either kind, or a fixture: the canon's menu, as everywhere ----
+    if (rigRow)
     {
         ContextMenus::RigPlace place;
         place.parent = this;
-        place.changed = [this]() { reloadLibrary(); };
-        if (kind == LibGroup)
+        QList<QPair<int, quint32> > keep;
+        bool sets = false;
+        for (QTreeWidgetItem *sel : m_library->selectedItems())
         {
-            // The groups like these, selected -- for New Fixture Group, right below.
-            place.selectSimilar = [this]() { selectSimilarLibraryGroups(); };
+            const int k = sel->data(0, KindRole).toInt();
+            const quint32 sid = sel->data(0, IdRole).toUInt();
+            sets = sets || k == LibSet;
+            keep << qMakePair(k, sid);
+            if (k == LibStage && !place.stageGroups.contains(sid))
+                place.stageGroups << sid;
         }
-        place.offerCreateGroup = picked < 2;
-        place.createGroup = createGroup;    // stage groups and old sets selected too
-        if (!selGroups.isEmpty())
-            place.changed = [this, selGroups]() {
-                m_libraryTimer->stop();
-                reloadLibrary();
-                selectLibraryGroups(selGroups);
-            };
+        // The same rows stay picked: the list is built again.
+        place.changed = [this, keep]() {
+            m_libraryTimer->stop();
+            reloadLibrary();
+            selectLibraryRows(keep);
+        };
+        place.selectGroups = [this](const QList<quint32> &ids) {
+            // What to do with them: a fixture group of them, offered next.
+            m_hint->setText(tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
+                                .arg(selectLibraryGroups(ids)));
+        };
+        place.selectFixtures = [this](const QList<quint32> &ids) {
+            QList<QPair<int, quint32> > rows;
+            for (quint32 f : ids)
+                rows << qMakePair(int(LibFixture), f);
+            selectLibraryRows(rows);
+        };
+        if (sets)
+            place.createGroup = createGroup;    // old sets selected too
         ContextMenus::rig(menu, m_doc, selGroups, selFixtures, place);
     }
 
     // ---- The Library's own: pinning, sets ----
     const bool pinned = isPinned(kind, id);
-    menu.add(ContextMenu::Place, pinned ? tr("Unpin") : tr("Pin"), [this, kind, id, pinned]() {
-        setPinned(kind, id, !pinned);
-    });
+    // Everything selected, as the rest of the menu acts on.
+    QList<QPair<int, quint32> > pins;
+    for (QTreeWidgetItem *sel : m_library->selectedItems())
+    {
+        const QPair<int, quint32> pin(sel->data(0, KindRole).toInt(), sel->data(0, IdRole).toUInt());
+        if ((pin.first == LibGroup || pin.first == LibFixture || pin.first == LibPalette || pin.first == LibFunction
+             || pin.first == LibSet || pin.first == LibStage) && !pins.contains(pin))
+            pins << pin;
+    }
+    menu.add(ContextMenu::Place, pinned ? tr("Unpin") : tr("Pin"), [this, pins, pinned]() {
+        for (const QPair<int, quint32> &pin : pins)
+            setPinned(pin.first, pin.second, !pinned);
+    }, QStringLiteral("stPin"));
     if (kind == LibSet)
     {
         menu.add(ContextMenu::Kind, tr("Turn into a Fixture Group"), [this, id]() { convertSet(id); },
@@ -14676,10 +14786,6 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     }
     if (kind == LibFunction)
     {
-        const Function *f = m_doc->function(id);
-        if (f != nullptr && f->type() == Function::SceneType)
-            menu.add(ContextMenu::Place, tr("Adopt as a Hit"), [this, id]() { adoptAsLook(id); },
-                     QStringLiteral("stAdoptAsLook"));
         // Then the function's own menu, as in Build (ContextMenus::function).
         // On every function selected, as palettes and groups above: the
         // clicked one first (its name heads single-item labels).
@@ -14687,6 +14793,17 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         for (QTreeWidgetItem *sel : m_library->selectedItems())
             if (sel->data(0, KindRole).toInt() == LibFunction && !fids.contains(sel->data(0, IdRole).toUInt()))
                 fids << sel->data(0, IdRole).toUInt();
+        QList<quint32> scenes;
+        for (quint32 fid : std::as_const(fids))
+            if (const Function *f = m_doc->function(fid); f != nullptr && f->type() == Function::SceneType)
+                scenes << fid;
+        if (!scenes.isEmpty() && scenes.count() == fids.count())
+            menu.add(ContextMenu::Place, scenes.count() > 1 ? tr("Adopt %1 as Hits").arg(scenes.count())
+                                                            : tr("Adopt as a Hit"), [this, scenes]() {
+                for (quint32 fid : scenes)
+                    if (adoptAsLook(fid) == invalidId())
+                        break;                          // its hint says why
+            }, QStringLiteral("stAdoptAsLook"));
         ContextMenus::FunctionPlace place;
         place.parent = this;
         place.changed = [this]() { reloadLibrary(); };

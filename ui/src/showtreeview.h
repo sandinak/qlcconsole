@@ -420,11 +420,6 @@ public:
     /** Whether an effect or a fan on @a target changes when its lights are
      *  in @a grp instead: a sentence naming the cues, empty when none. */
     QString orderChange(const ShowTree::Target &target, const QList<quint32> &newOrder) const;
-    /** Select All Similar: every group in the Library like one selected
-     *  there (FixtureManager::similarGroups: same folder, same fixtures,
-     *  as many heads) -- selected, ready for Make set. Returns how many
-     *  groups are selected. */
-    int selectSimilarLibraryGroups();
     /** Move to folder: file the groups selected in the Library in group
      *  folder @a path ("" = none) -- reloaded with them still selected.
      *  Returns how many moved. */
@@ -1401,6 +1396,8 @@ private:
     /** Select (only) the Library's rows of @a groupIds, their folders
      *  opened, the first scrolled to. Returns how many groups. */
     int selectLibraryGroups(const QList<quint32> &groupIds);
+    /** The same for rows of any kind: kind and id. */
+    int selectLibraryRows(const QList<QPair<int, quint32> > &rows);
     void buildTree();
     void updateInspector();
     void updateButtons();
@@ -1424,6 +1421,11 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** The look row's Delete, at the bottom of its menu: takes @p key out of
+     *  the layer (or of every selected one). Greyed with the reason when it
+     *  isn't set there; @p source: the cue it comes from, if any. */
+    void addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const QString &source = QString());
     void includesMenu(QMenu *menu, quint32 cueId);
     /** A line's Spread / Grouping / Cross (D16): submenus that set them on
      *  the layer (or the carried-in @a target, or the cue). */
@@ -1770,6 +1772,7 @@ public:
     bool makeCueOwnStep();
 private:
     QToolButton *m_newSubCue = nullptr;
+    QToolButton *m_newHit = nullptr;
 public:
     /** + Sub-cue: a sub-cue of the selected cue (after the selected
      *  sub-cue). Its id (invalid: none). */

@@ -119,6 +119,7 @@ private slots:
     void theUsedColumnCountsWhereAGroupIsUsed();
     /** Its tooltip lists the uses by kind, ten, then "and N more"; a
      *  double-click on the count opens the whole list. */
+    void theGroupsColumnCountsTheGroupsALightIsIn();
     void theUsedColumnTooltipListsByKind();
     /** A scene deleted drops the count on the row (no reopening the tab). */
     void benchTheUsedTooltipAndWindowSayTheirWords();

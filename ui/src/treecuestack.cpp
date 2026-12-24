@@ -507,36 +507,41 @@ int TreeCueStack::addSelectionLayers(const QList<quint32> &groups, const QList<q
     Q_UNUSED(after)     // a cue's layers play in the tree's order
     if (!canAddLayers())
         return -1;
+    const quint32 first = addLayersOn(st(), m_cue, groups, fixtures);
+    return first == ShowTree::invalidId() ? -1 : indexOfLayer(first);
+}
+
+quint32 TreeCueStack::addLayersOn(ShowTreeController *controller, quint32 cueId, const QList<quint32> &groups,
+                                  const QList<quint32> &fixtures)
+{
+    if (controller == nullptr || controller->cue(cueId) == nullptr)
+        return ShowTree::invalidId();
     QList<Target> targets;
     for (quint32 gid : groups)
-        if (m_doc->fixtureGroup(gid) != nullptr)
-        {
-            Target t;
-            t.groups << gid;
-            targets << t;
-        }
-    Target rest;
-    for (quint32 fid : fixtures)
-        if (m_doc->fixture(fid) != nullptr && !rest.fixtures.contains(fid))
-            rest.fixtures << fid;
-    if (!rest.fixtures.isEmpty())
+    {
+        Target t;
+        t.groups << gid;
+        targets << t;
+    }
+    if (!fixtures.isEmpty())
+    {
+        Target rest;
+        rest.fixtures = fixtures;
         targets << rest;
+    }
     if (targets.isEmpty())
-        return -1;
+        return ShowTree::invalidId();
     // Its own path: layers of the cue, one tree step for all of them.
-    ShowTreeController *controller = st();
     controller->beginBatch(tr("New Layer from Selection"));
     quint32 first = ShowTree::invalidId();
     for (const Target &t : targets)
     {
-        const quint32 lid = controller->addLayer(m_cue, t);
+        const quint32 lid = controller->addLayer(cueId, t);
         if (first == ShowTree::invalidId())
             first = lid;
     }
     controller->endBatch(first != ShowTree::invalidId());
-    if (first == ShowTree::invalidId())
-        return -1;
-    return indexOfLayer(first);
+    return first;
 }
 
 bool TreeCueStack::canAddFixturesToLayer(int layer) const
