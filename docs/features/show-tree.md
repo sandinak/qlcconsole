@@ -3680,6 +3680,14 @@ In more detail:
   on Windows and Linux, stops everything).
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
+  With a game controller connected, **GO**, **Back**, **Sub GO**, **Sub
+  Back** and **STOP ALL** say its keys under their word, as printed on it:
+  *LT + A* on an Xbox pad, *L2 + ✕* on a PlayStation one. The cue keys show
+  while **Pad:** is in Run and nothing else has the controller, and they work
+  once it is
+  [armed](show-control.md#go-from-the-game-controller-pad-run) (hold LB +
+  RB). **Pause**, **Stop List**, **Blackout** and **Load** have no
+  controller key.
 - **Click a cue, then Load** — in Operate a click only picks the row, so a
   stray click mid-show never changes what the next GO plays. **Load**
   (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on

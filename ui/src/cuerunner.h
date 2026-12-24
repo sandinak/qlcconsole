@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QWidget>
 
+#include "padrun.h"
 #include "showcontrol.h"
 #include "remotestatus.h"
 #include "qlcui_export.h"
@@ -201,8 +202,13 @@ public:
     QString standbyName() const;
     QString standbyCaption() const;
     QString standbyInfo() const;
-    /** "Space" under GO (Operate: Space is GO anywhere in the window). */
+    /** "Space" under GO (Operate: Space is GO anywhere in the window), and
+     *  the game controller's keys beside it: "Space · LT + A". */
     QLabel *goKeyLabel() const { return m_goKey; }
+    /** The game controller's keys under @p button's word (Back, Sub GO, Sub
+     *  Back, STOP ALL), as printed on the pad in hand (PadRun::keysNow());
+     *  empty while no pad's keys do it. Null: a button no pad key does. */
+    QLabel *padKeyLabel(const QToolButton *button) const;
     /** R2: the ready light in the header (ReadyLight's badge; hidden when
      *  the app made none). A click opens Before the House Opens. */
     QLabel *readyBadge() const { return m_ready; }
@@ -612,6 +618,20 @@ private:
     QLabel *m_standbyName = nullptr;
     QLabel *m_standbyInfo = nullptr;
     QLabel *m_goKey = nullptr;
+    struct PadKey
+    {
+        QToolButton *button;
+        QLabel *label;
+        PadRun::Action action;
+    };
+    QList<PadKey> m_padKeys;
+    QString m_goPadKeys;        //!< PadRun::keysNow(Go), kept between its changes
+    /** A small line inside @p button, under its word. */
+    QLabel *makeKeyLabel(QToolButton *button, const QString &name);
+    static void placeKeyLabel(QLabel *label);
+    void addPadKey(QToolButton *button, PadRun::Action action, const QString &name);
+    void refreshPadKeys();
+    void refreshGoKey();
     QLabel *m_ready = nullptr;
     QToolButton *m_stopAllBtn = nullptr;
     QToolButton *m_blackoutBtn = nullptr;
