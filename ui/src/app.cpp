@@ -134,6 +134,7 @@
 #include "app.h"
 #include "effectrowsboard.h"
 #include "statecolours.h"
+#include "hazardviz.h"
 #include "readylight.h"
 #include "patchlock.h"
 #include "previewkeep.h"
@@ -11591,7 +11592,7 @@ void App::initStatusBar()
         updateShowOnlyFooter();
     }
 
-    /* Hazards (Q352/Q353): DISARMED, ARMED or HELD whenever the show has
+    /* Hazards (Q352/Q353): SAFE, ARMED, HOLD DOWN or ACTIVE whenever the show has
        one, and a cue that skipped one says so ("CO2 jet skipped — not
        held"). A click opens the spotter's controls. */
     m_statusHazardLabel = new QLabel(this);
@@ -11624,6 +11625,16 @@ void App::initStatusBar()
                     statusBar()->showMessage(notice, 15000);
             });
         });
+        /* What comes out follows its cue's fade, which signals nothing: the
+           chip says ACTIVE for as long as it does. */
+        QTimer *live = new QTimer(this);
+        live->setInterval(250);
+        connect(live, &QTimer::timeout, this, [this]() {
+            const OutputRuleKeeper *k = m_doc != NULL ? m_doc->outputRuleKeeper() : nullptr;
+            if (k != nullptr && k->hazardsLive() != m_hazardsLiveSaid)
+                updateHazardFooter();
+        });
+        live->start();
         updateHazardFooter();
     }
 
@@ -14023,33 +14034,41 @@ void App::updateHazardFooter()
         }
         return;
     }
+    m_hazardsLiveSaid = k->hazardsLive();
     const bool variantsChanged = variants != m_hazardChipVariants;
     m_hazardChipVariants = variants;
     if (variantsChanged)
         setChipText(m_statusHazardLabel, text);
-    /* A standby call has its own look, and its word (never colour alone):
-       STANDBY amber, READY green, REFUSED red, CUT grey italic. Else red
-       while anything may fire, amber while one was skipped, grey at rest. */
+    /* Its badge is the word's own (HazardViz's table, the Run tab's too):
+       locked out over everything, then what is coming out, then a standby
+       call, then what is armed or held. A cue that skipped one is an
+       outline, and safe is only green text, quiet at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
-    QString colour = st == OutputRuleKeeper::HazardsDisarmed
-                         ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
-                         : QStringLiteral("#d32f2f");
+    HazardViz::Look badge = HazardViz::LookSafe;
     if (k->hazardsLockedOut())
-        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
-    QString extra;
-    switch (look)
-    {
-        case OutputRuleKeeper::LookStandby: colour = QStringLiteral("#d08000"); break;
-        case OutputRuleKeeper::LookReady: colour = QStringLiteral("#43a047"); break;
-        case OutputRuleKeeper::LookRefused: colour = QStringLiteral("#e53935"); break;
-        case OutputRuleKeeper::LookCut:
-            colour = QStringLiteral("#8a8a8a");
-            extra = QStringLiteral(" font-style: italic;");
-            break;
-        case OutputRuleKeeper::LookNone: break;
-    }
-    FooterChips::setStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+        badge = HazardViz::LookLockedOut;
+    else if (!k->hazardsLive().isEmpty())
+        badge = HazardViz::LookActive;
+    else if (look == OutputRuleKeeper::LookStandby)
+        badge = HazardViz::LookStandby;
+    else if (look == OutputRuleKeeper::LookReady)
+        badge = HazardViz::LookReady;
+    else if (look == OutputRuleKeeper::LookRefused)
+        badge = HazardViz::LookRefused;
+    else if (look == OutputRuleKeeper::LookCut)
+        badge = HazardViz::LookCut;
+    else if (st == OutputRuleKeeper::HazardsHeld)
+        badge = HazardViz::LookHoldDown;
+    else if (st == OutputRuleKeeper::HazardsArmed)
+        badge = HazardViz::LookArmed;
+    else if (!k->hazardsSkipped().isEmpty())
+        badge = HazardViz::LookSkipped;
+    // One of two armed: not safe, not armed; the text says whom it waits for.
+    const StateColours::Role quiet = k->hazardsArmed() ? StateColours::Warn : StateColours::Safe;
+    FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
+        ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
+        : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;

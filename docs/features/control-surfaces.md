@@ -3270,7 +3270,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
    (SAFE); the **LSO**'s pad goes blue too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3311,7 +3311,7 @@ and **LSO**'s phone with their QRs.
    *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
    (SAFE); the **LSO**'s pad goes blue too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
-   SAFE*; the hazard chip in the footer still says DISARMED and the phone's
+   SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
 4. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
@@ -3360,7 +3360,7 @@ their QRs.
    *Expect:* within two seconds **SL pyro**'s panel says **SAFE** and stays
    dark.
 5. Press **SL pyro**'s panel on the screen. *Expect:* the footer says *SL
-   pyro: SAFE*; the hazard chip in the footer still says DISARMED and the
+   pyro: SAFE*; the hazard chip in the footer says SAFE and the
    phone's HOLD button is unchanged.
 6. Go to Operate (the footer's mode switch) and press **GO** until the call
    for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).

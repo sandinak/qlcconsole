@@ -1268,6 +1268,8 @@ void CueRunner::refreshHazards()
         QString state;
         if (k->hazardLive(id))
             state = tr("ACTIVE");
+        else if (k->spottersOf(id).isEmpty())
+            state = tr("NO SPOTTER — never fires. Tick one in Spotters…");
         else if (burst && k->hazardResumable(id))
             state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
         else if (burst && k->hazardCutAtLimit(id) > 0)
@@ -1282,26 +1284,25 @@ void CueRunner::refreshHazards()
         else if (burst && k->hazardHoldCall(id) == OutputRuleKeeper::CallStandby)
             state = tr("STANDBY — the next cue fires it: press and hold %1").arg(hold);
         else if (burst)
-            state = k->holdHeldFor(id) ? tr("HELD — counts only when pressed after its call")
-                                       : tr("DISARMED — fires only while held");
+            state = k->holdHeldFor(id) ? tr("HOLD DOWN — counts only when pressed after its call")
+                                       : tr("SAFE — fires only while held");
         else
         {
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
+            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("SAFE");
             // One of two has armed: who, and whom it waits for.
             const QList<quint32> who = k->spottersOf(id);
             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
                 if (const QString text = k->armingText(id); !text.isEmpty())
-                    state = tr("DISARMED — %1").arg(text);
+                    state = text;
         }
         /* Its spotters (H1): every one on its list holds (arms) it. The
            Board operator's alone, as every show before H1: not said. */
         const QList<quint32> list = k->spottersOf(id);
         if (list != QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
         {
-            lines << tr("%1 · %2 · needs %3 · %4").arg(fx->name(), burst ? tr("Burst") : tr("Running"),
-                                                     list.isEmpty() ? tr("nobody (never fires)")
-                                                                    : k->spotterNames(list),
-                                                     state);
+            const QString kind = burst ? tr("Burst") : tr("Running");
+            lines << (list.isEmpty() ? tr("%1 · %2 · %3").arg(fx->name(), kind, state)
+                                     : tr("%1 · %2 · needs %3 · %4").arg(fx->name(), kind, k->spotterNames(list), state));
             continue;
         }
         lines << tr("%1 · %2 · %3").arg(fx->name(), burst ? tr("Burst") : tr("Running"), state);
@@ -1355,14 +1356,14 @@ void CueRunner::refreshHazards()
     }
     /* The next cue's Running hazards: a laser nobody has armed stays dark,
        and it is said before the GO, with whom it waits for. */
-    QString armWord;
-    QColor armFill;
+    HazardViz::Look armLook = HazardViz::LookCount;
     QSet<quint32> needed;
     if (k != nullptr && !ids.isEmpty())
     {
         const QSet<quint32> next = HazardViz::nextCueHazards(m_doc);
         QStringList order, armedNames;
         QHash<QString, QStringList> waiting;
+        bool partly = false;        // one of two has armed: neither SAFE nor ARMED
         for (quint32 id : ids)
         {
             const Fixture *fx = m_doc->fixture(id);
@@ -1380,6 +1381,8 @@ void CueRunner::refreshHazards()
             for (quint32 s : k->spottersOf(id))
                 if (!k->isSpotterArmed(s))
                     needed.insert(s);
+                else
+                    partly = true;
         }
         QStringList parts;
         for (const QString &text : std::as_const(order))
@@ -1387,14 +1390,12 @@ void CueRunner::refreshHazards()
         if (!parts.isEmpty())
         {
             callLines << tr("Next cue can't fire %1").arg(parts.join(QStringLiteral(" · ")));
-            armWord = SpotterStatus::word(SpotterStatus::Safe);
-            armFill = HazardViz::safeFill();
+            armLook = partly ? HazardViz::LookCount : HazardViz::LookSafe;
         }
         else if (!armedNames.isEmpty())
         {
             callLines << tr("Next cue fires %1").arg(armedNames.join(QStringLiteral(", ")));
-            armWord = SpotterStatus::word(SpotterStatus::Armed);
-            armFill = HazardViz::armedFill();
+            armLook = HazardViz::LookArmed;
         }
     }
     const QString chips = spotterChips(needed);
@@ -1402,26 +1403,19 @@ void CueRunner::refreshHazards()
     m_spotterRow->setVisible(!chips.isEmpty());
     m_hazardCall->setText(callLines.join(QLatin1Char('\n')));
     m_hazardCall->setVisible(!callLines.isEmpty());
-    QString bg;
+    HazardViz::Look badge = armLook;
     switch (look)
     {
-        case OutputRuleKeeper::LookStandby: bg = QStringLiteral("#b26a00"); break;
-        case OutputRuleKeeper::LookReady: bg = QStringLiteral("#2e7d32"); break;
-        case OutputRuleKeeper::LookRefused: bg = QStringLiteral("#c62828"); break;
-        case OutputRuleKeeper::LookCut: bg = QStringLiteral("#616161"); break;
+        case OutputRuleKeeper::LookStandby: badge = HazardViz::LookStandby; break;
+        case OutputRuleKeeper::LookReady: badge = HazardViz::LookReady; break;
+        case OutputRuleKeeper::LookRefused: badge = HazardViz::LookRefused; break;
+        case OutputRuleKeeper::LookCut: badge = HazardViz::LookCut; break;
         case OutputRuleKeeper::LookNone: break;
     }
-    m_hazardBadge->setText(OutputRuleKeeper::callLookWord(look));
-    m_hazardBadge->setStyleSheet(bg.isEmpty() ? QString()
-                                              : QStringLiteral("QLabel { background: %1; color: #ffffff; "
-                                                               "border-radius: 3px; padding: 2px 8px; }").arg(bg));
-    if (look == OutputRuleKeeper::LookNone && !armWord.isEmpty())
-    {
-        m_hazardBadge->setText(armWord);
-        m_hazardBadge->setStyleSheet(QStringLiteral("QLabel { background: %1; color: %2; border-radius: 3px; padding: 2px 8px; }")
-                                         .arg(armFill.name(), HazardViz::onSafeOrArmed().name()));
-    }
-    m_hazardBadge->setVisible((look != OutputRuleKeeper::LookNone || !armWord.isEmpty()) && !callLines.isEmpty());
+    const bool said = badge != HazardViz::LookCount && !callLines.isEmpty();
+    m_hazardBadge->setText(HazardViz::lookWord(badge));
+    m_hazardBadge->setStyleSheet(said ? QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)) : QString());
+    m_hazardBadge->setVisible(said);
     m_hazardBox->setVisible(!lines.isEmpty());
 }
 

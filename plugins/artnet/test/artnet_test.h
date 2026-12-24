@@ -76,6 +76,7 @@ private slots:
     /* Node health from ArtPollReplies: ArtNetNodeWatch driven with
        fabricated replies and poll times. */
     void nodeWatchSilentAfterThreeMissedPolls();
+    void nodeWatchKnowsWhoNeverAnswered();
     void nodeWatchAnsweringAgainNeedsTwoIntervals();
     void nodeWatchNeverHeardIsNotFlagged();
     void nodeWatchPortShortIsDebouncedBothWays();

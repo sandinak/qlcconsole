@@ -2293,6 +2293,15 @@ bool OutputRuleKeeper::hazardLive(quint32 fixtureId) const
     return !hazardOutput(fixtureId).isEmpty();
 }
 
+QList<quint32> OutputRuleKeeper::hazardsLive() const
+{
+    QList<quint32> out;
+    for (quint32 id : hazards())
+        if (hazardLive(id))
+            out << id;
+    return out;
+}
+
 void OutputRuleKeeper::logHazardOutputs(const QString &why)
 {
     QList<quint32> order;
@@ -5365,12 +5374,12 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     add(full);
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
-    if (hazardHeld() && anyHazardArmed())
-        state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
-    QString noSkips = state;
-    for (const QString &p : { hazardCallText(true), hazardCutText(true) })
-        if (!p.isEmpty())
-            noSkips += QStringLiteral(" · ") + p;
+    if (hazardHeld() && anyHazardArmed() && hazardsLive().isEmpty() && !killPending() && !hazardsLockedOut())
+        state = tr("Hazards: %1").arg(tr("ARMED · HOLD DOWN"));
+    QString noSkips = full;
+    const QString skips = QStringLiteral(" · ") + hazardSkippedText();
+    if (noSkips.endsWith(skips))
+        noSkips.chop(skips.size());
     add(noSkips);
     // The one state that matters most, with its word.
     QStringList names;
@@ -6216,7 +6225,7 @@ QString OutputRuleKeeper::hazardSkippedText() const
     }
     QStringList parts;
     if (!notRun.isEmpty())
-        parts << tr("%1 held — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
+        parts << tr("%1 skipped — fire it from Run").arg(notRun.join(QStringLiteral(", ")));
     if (!notHeld.isEmpty())
         parts << tr("%1 skipped — not held").arg(notHeld.join(QStringLiteral(", ")));
     for (auto it = notCalled.constBegin(); it != notCalled.constEnd(); ++it)
@@ -6247,25 +6256,29 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
         case NoHazards:
             return QString();
         case HazardsHeld:
-            state = anyHazardArmed() ? tr("ARMED · HELD") : tr("HELD");
+            state = anyHazardArmed() ? tr("ARMED · HOLD DOWN") : tr("HOLD DOWN");
             break;
         case HazardsArmed:
             state = tr("ARMED");
             break;
         case HazardsDisarmed:
-            state = tr("DISARMED");
+            state = tr("SAFE");
             break;
     }
+    // Something comes out now: over whatever is armed or held.
+    if (!hazardsLive().isEmpty())
+        state = tr("ACTIVE");
     // A Kill taken, not yet finished: every hazard shut, said (F2).
     if (killPending())
         state = tr("KILL PENDING");
     if (hazardsLockedOut())
         return tr("Hazards: %1").arg(tr("LOCKED OUT"));
-    QString text = tr("Hazards: %1").arg(state);
-    // Some have armed, not everyone: whom it waits for.
-    if (hazardsArmed() && !anyHazardArmed() && !killPending())
-    {
-        QList<quint32> waiting;
+    const QString call = hazardCallText(compact);
+    QStringList parts;
+    /* SAFE only while nothing is armed, held or called: with one of two
+       armed it is whom it waits for, with a call the call. */
+    QList<quint32> waiting;
+    if (state == tr("SAFE") && hazardsArmed())
         for (quint32 id : hazards())
         {
             if (isBurstHazard(id) || isParkedHazard(id))
@@ -6276,19 +6289,14 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
                     if (!isSpotterArmed(s) && !waiting.contains(s))
                         waiting << s;
         }
-        if (!waiting.isEmpty())
-            text += QStringLiteral(" · ") + tr("waiting for %1").arg(spotterNames(waiting));
-    }
-    const QString call = hazardCallText(compact);
-    if (!call.isEmpty())
-        text += QStringLiteral(" · ") + call;
-    const QString cut = hazardCutText(compact);
-    if (!cut.isEmpty())
-        text += QStringLiteral(" · ") + cut;
-    const QString skipped = hazardSkippedText();
-    if (!skipped.isEmpty())
-        text += QStringLiteral(" · ") + skipped;
-    return text;
+    if (!waiting.isEmpty())
+        parts << tr("waiting for %1").arg(spotterNames(waiting));
+    else if (state != tr("SAFE") || call.isEmpty())
+        parts << state;
+    for (const QString &t : { call, hazardCutText(compact), hazardSkippedText() })
+        if (!t.isEmpty())
+            parts << t;
+    return tr("Hazards: %1").arg(parts.join(QStringLiteral(" · ")));
 }
 
 void OutputRuleKeeper::noteHandOnHazard(quint32 fixtureId)

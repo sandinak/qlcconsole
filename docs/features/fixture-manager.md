@@ -1343,7 +1343,7 @@ started: a Virtual Console button, the programmer's step, the chaser
 editor's **Test**, a web widget, a start alone (the web's function
 switch, the **startup function**, sub-cues started on their own), and
 every step after a stop or a switch between Design and Operate until the
-next GO — the footer says **CO2 jet held — fire it from Run**. A GO during
+next GO — the footer says **CO2 jet skipped — fire it from Run**. A GO during
 **Fade and stop** starts the list again and fires what it plays. Two kinds,
 picked in **Behaves as**:
 
@@ -1452,19 +1452,21 @@ laser given a class of 3R or more, a scenery or a symbol change re-reads
 every guess at once.
 
 **Where to see it.** The footer's **Hazards** chip, whenever the show has
-one: **DISARMED**, **ARMED** (a Running one every spotter on its list has
-armed; with one of two it says *DISARMED · waiting for SR spotter*), **HELD** (the Hold is
-down), with the standby call, a cut, and what the last cue skipped; its
+one: **SAFE** (nothing can come out), **ARMED** (a Running one every spotter on its list has
+armed; with one of two it says *waiting for SR spotter*, neither SAFE nor ARMED), **HOLD DOWN** (the Hold is
+down), **ACTIVE** (coming out now) or **LOCKED OUT**, with the standby call, a cut, and what the last cue skipped; its
 tooltip lists each hazard and the last events, and a click opens
 **Show Settings ▸ Hazards** (who spots what). The **Run** tab's **Hazards**
 box shows the call in bold over a line per hazard with its kind, the
 spotters it needs when it is not the Board operator's alone, and its state (**ACTIVE**,
-**STANDBY**, **READY**, **REFUSED**, **CUT**, **HELD**, **ARMED**,
-**DISARMED**, with who has armed and whom it waits for). Above them, a chip
+**STANDBY**, **READY**, **REFUSED**, **CUT**, **HOLD DOWN**, **ARMED**,
+**SAFE**, or **NO SPOTTER**, which never fires; with who has armed and whom it waits for). Above them, a chip
 per spotter through the run: **SAFE** (their phone is here), **ARMED**,
 **ACTIVE**, **NO PHONE** (not joined yet), and **DROPPED** in red once a
 phone that was here has gone. What the next cue can't fire yet, and whom it
-waits for, is said before you press GO. In the **Show Tree**, a cue and a
+waits for, is said before you press GO. The words and their colors are the same
+in the footer: green only ever means nothing can come out, yellow is cleared to
+fire, amber is press and hold now, and red is coming out now or refused. In the **Show Tree**, a cue and a
 layer that fire a hazard carry a red **H** and its spotters' names, or
 **H no spotter**: it never fires; hover for the reason. Opening a show whose cues fire hazards says
 how many stay off until the spotter lets them. Show Review errors when
@@ -1887,7 +1889,7 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
 13. Tick **SR pyro** on the hazer's row (Board operator off), **OK**. On
     phone 2 tap **ARM**. Expected: **ARMED — TAP TO DISARM**. GO to the
     hazer's cue: it runs. Tap **KILL** on phone 1. Expected: the hazer
-    stops at once, the chip reads **DISARMED**, the log says *Kill from
+    stops at once, the chip reads **SAFE**, the log says *Kill from
     the Stage left phone*.
 14. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
     *Flame left*. Clear the show PIN in Show Settings and review again.
@@ -1942,7 +1944,7 @@ APC64 — any MIDI button box):
    cue: it stays off. Let go, press again, and the next jet cue fires.
 9. Press **Hazard arm** (chip **ARMED**), GO the hazer's cue: it runs, and
    stays on through the next cues. Press **Hazard kill**: it is off at
-   once and the chip reads **DISARMED**.
+   once and the chip reads **SAFE**.
 10. Arm again and GO the hazer on; unplug the board: everything is off
     and disarmed. Plug it back in: nothing fires until armed again and a
     cue sets it.
@@ -1980,24 +1982,24 @@ Art-Net 0:0:0.
 7. Click the **Desk Roles** tab, **Learn…** beside **GO**, press button 1.
    Expected: refused (it is the Hazard hold's).
 8. Switch to Operate. On the Run tab, select **Main**. Expected: the
-   **Hazards** box lists *CO2 jet · Burst · DISARMED — fires only while
-   held* and *Hazer · Running · DISARMED*, and a button **Hazard
+   **Hazards** box lists *CO2 jet · Burst · SAFE — fires only while
+   held* and *Hazer · Running · SAFE*, and a button **Hazard
    Buttons…**.
 9. Press GO to the CO2 cue without touching the board. Expected: the jet
    stays off; the footer says the cue skipped it, not held.
 10. Hold button 1, press GO to the next CO2 cue. Expected: the jet fires
-    (its DMX goes up) and the footer chip reads **HELD**. Let go of
+    (its DMX goes up) and the footer chip reads **HOLD DOWN**. Let go of
     button 1. Expected: the jet drops at once.
 11. Press button 2. Expected: the chip reads **ARMED**. Press GO to the
     haze cue. Expected: the hazer runs, and stays on through the next
     cue.
 12. Press button 3. Expected: the hazer is off at once, chip
-    **DISARMED**.
+    **SAFE**.
 13. Press button 2 and GO the haze cue again. Unplug the board. Expected:
-    the hazer goes off and the chip reads **DISARMED**. Plug it back in.
+    the hazer goes off and the chip reads **SAFE**. Plug it back in.
     Expected: nothing fires until button 2 is pressed and a cue sets it.
-14. With a hazard armed, press the emergency stop. Expected: DISARMED.
-    Choose **File ▸ Open…** and open the show again. Expected: DISARMED.
+14. With a hazard armed, press the emergency stop. Expected: SAFE.
+    Choose **File ▸ Open…** and open the show again. Expected: SAFE.
 15. Open **Connections ▸ Devices ▸ Show control & sync ▸ Control surfaces**
     and click **Control Surfaces…** beside its first line. Expected: a
     window titled **Control Surfaces** with the tabs **Boards**, **Triggers

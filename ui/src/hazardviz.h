@@ -82,6 +82,34 @@ public:
     static QColor onSafeOrArmed() { return QColor(0x1c, 0x1c, 0x1c); }
     static QColor onFiring() { return QColor(0xff, 0xff, 0xff); }
 
+    /** The words for a hazard's or a spotter's state and the badge each sits
+     *  on: one table for the Run tab, the footer and the Virtual Console, so
+     *  a word and its colour mean the same everywhere. Green is only ever
+     *  "nothing can come out"; yellow is cleared to fire; red is coming out
+     *  now, or refused. */
+    enum Look
+    {
+        LookSafe = 0,       ///< nothing can come out
+        LookNoSpotter,      ///< nobody is ticked: it never fires
+        LookStandby,        ///< the next cue fires it: press and hold now
+        LookArmed,          ///< everyone has cleared it
+        LookReady,          ///< the same, for one held down
+        LookHoldDown,       ///< a spotter holds the button
+        LookActive,         ///< coming out now
+        LookSkipped,        ///< its cue played, and it wasn't cleared
+        LookRefused,        ///< down before the call: let go, press again
+        LookCut,            ///< let go mid-cue, or cut at its limit
+        LookLockedOut,      ///< turned off at the desk until unlocked
+        LookCount
+    };
+    static QString lookWord(Look look);
+    /** Its fill and text (the theme's own, asked again on
+     *  StateColours::changed()); an invalid fill: an outline. */
+    static QColor lookFill(Look look);
+    static QColor lookInk(Look look);
+    /** The two as a stylesheet fragment for a QLabel's badge */
+    static QString lookStyle(Look look);
+
     static QColor stateColour(State s);
     static QString stateName(State s);
 

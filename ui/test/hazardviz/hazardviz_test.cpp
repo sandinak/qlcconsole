@@ -42,6 +42,7 @@
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "hazardviz.h"
+#include "statecolours.h"
 #include "fixture.h"
 #include "chaser.h"
 #include "doc.h"
@@ -190,6 +191,32 @@ int HazardViz_Test::ringHits(const QImage &img, const QPointF &c, qreal radius, 
 /****************************************************************************
  * Tests
  ****************************************************************************/
+
+/* Green is only ever "nothing can come out", yellow cleared to fire, and
+   every word reads on its badge, in every theme. */
+void HazardViz_Test::oneColourAWord()
+{
+    const int was = StateColours::theme();
+    for (int theme = 0; theme < 4; ++theme)
+    {
+        StateColours::setTheme(theme);
+        QStringList words;
+        for (int i = 0; i < HazardViz::LookCount; ++i)
+        {
+            const HazardViz::Look look = HazardViz::Look(i);
+            const QString word = HazardViz::lookWord(look);
+            QVERIFY2(!word.isEmpty() && !words.contains(word), qPrintable(word));
+            words << word;
+            const QColor fill = HazardViz::lookFill(look);
+            QCOMPARE(fill == HazardViz::safeFill(), look == HazardViz::LookSafe || look == HazardViz::LookLockedOut);
+            QCOMPARE(fill == HazardViz::armedFill(), look == HazardViz::LookArmed || look == HazardViz::LookReady
+                                                         || look == HazardViz::LookHoldDown);
+            if (fill.isValid())
+                QVERIFY2(StateColours::contrast(HazardViz::lookInk(look), fill) >= 4.5, qPrintable(word));
+        }
+    }
+    StateColours::setTheme(was);
+}
 
 void HazardViz_Test::statesFollowTheKeeperAndTheNextCue()
 {

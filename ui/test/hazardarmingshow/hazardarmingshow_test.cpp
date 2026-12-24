@@ -600,7 +600,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
                  && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
     QVERIFY(k->setSpotterArmed(one, true));
     settle(50);
-    QVERIFY2(rows->text().contains(QStringLiteral("DISARMED — Spotter 1 armed, waiting for Spotter 2")),
+    QVERIFY2(rows->text().contains(QStringLiteral("Running · needs Spotter 1 and Spotter 2 · Spotter 1 armed, waiting for Spotter 2")),
              qPrintable(rows->text()));
     // A phone that was here and is gone: said, not just absent.
     k->setSpotterPhones({ one });
