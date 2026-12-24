@@ -996,6 +996,12 @@ QString ShowEmbedding::newerText(Newer n)
     return tr("Can't tell which is newer");
 }
 
+FixtureDefUpdates::Impact ShowEmbedding::definitionImpact(const QString &key) const
+{
+    return FixtureDefUpdates::impact(m_doc, m_showDefs.value(key), m_displaced.value(key),
+                                     tr("this computer's copy"));
+}
+
 ShowEmbedding::Compatibility ShowEmbedding::compatibility(const QString &key) const
 {
     Compatibility c;
@@ -1012,7 +1018,7 @@ ShowEmbedding::Compatibility ShowEmbedding::compatibility(const QString &key) co
         /* Every mode the fixtures use: missing, or a different number of
            channels, needs re-patching; a channel that does something else
            names the fixtures and the functions it would change. */
-        const FixtureDefUpdates::Impact im = FixtureDefUpdates::impact(m_doc, from, to, tr("this computer's copy"));
+        const FixtureDefUpdates::Impact im = definitionImpact(key);
         c.problems << im.refused << im.confirm;
         c.compatible = c.problems.isEmpty();
         return c;

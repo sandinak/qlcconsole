@@ -216,6 +216,11 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
 - **FIX-02** A fixture definition with errors (a head on a channel the mode
   doesn't have, overlapping capabilities, no model): it plays wrong or
   loses parts of itself. The editor's smaller warnings stay in the editor.
+- **FIX-03** An older definition: which fixtures use one, what updating it
+  changes, and a channel modifier that isn't needed afterwards (one that only
+  kept the light out of a strobe range the new definition knows). **Review…**
+  opens [Definition Updates](definition-updates.md) or the show's
+  differences, which name the cues before anything changes.
 - **FIX-05** Not on the plot: a warning when a focus call needs to aim it.
   Only asked of a show that uses the plot.
 - **FIX-07** A definition with no lumens or power.

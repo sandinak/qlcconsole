@@ -27,6 +27,7 @@
 #include <QDir>
 
 #include <memory>
+#include "fixturedefupdates.h"
 #include "qlcengine_export.h"
 
 class QXmlStreamReader;
@@ -173,6 +174,9 @@ public:
      *  show uses working: every mode its fixtures use, with the same channels
      *  in the same order; every parameter its looks set, of the same kind. */
     Compatibility compatibility(const QString &key) const;
+    /** What switching definition @p key to this computer's copy would do to
+     *  the show's fixtures (nothing, when the show's isn't in use). */
+    FixtureDefUpdates::Impact definitionImpact(const QString &key) const;
 
     /*********************************************************************
      * The operator's choices

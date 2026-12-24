@@ -20,6 +20,7 @@
 */
 
 #include <QtTest>
+#include <QCryptographicHash>
 #include <QBuffer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -66,6 +67,8 @@
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "doc.h"
+
+#include "../common/resource_paths.h"
 #include "movespeed.h"
 #include "stagetarget.h"
 #include "gobolibrary.h"
@@ -464,6 +467,39 @@ void ShowReview_Test::fix01()
     QCOMPARE(f.severity, ReviewFinding::Blocker);
     QVERIFY(f.message.contains("Nobody Warmdance XL"));
     QCOMPARE(f.targets, QStringList() << "fx:7");
+}
+
+/* The show carries an older LM70 than the library's: which lights, and what
+   updating changes (FixtureDefUpdates_Test has the rest). */
+void ShowReview_Test::fix03()
+{
+    QVERIFY(quiet("FIX-03"));
+    const QString path = QDir(INTERNAL_FIXTUREDIR).absoluteFilePath("Betopper/Betopper-LM70.qxf");
+    QVERIFY(m_doc->fixtureDefCache()->loadQXF(path, false));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray old = file.readAll();
+    old.replace("5.0.0 Beta 3", "4.14.4").replace("SpeedPanTiltSlowFast", "SpeedPanTiltFastSlow");
+    const QString sha = QString::fromLatin1(QCryptographicHash::hash(old, QCryptographicHash::Sha256).toHex());
+    QXmlStreamReader r(QStringLiteral("<Embedded><FixtureDefinition Manufacturer=\"Betopper\" Model=\"LM70\" "
+                                      "File=\"Betopper-LM70.qxf\" SHA256=\"%1\"><![CDATA[%2]]></FixtureDefinition></Embedded>")
+                           .arg(sha, QString::fromUtf8(old)));
+    while (!r.atEnd() && !(r.isStartElement() && r.name() == KXMLShowEmbedded))
+        r.readNext();
+    QVERIFY(m_doc->showEmbedding()->loadXML(r));
+    m_doc->showEmbedding()->apply();
+    QVERIFY(quiet("FIX-03"));               // carried, but no light uses it
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Betopper", "LM70");
+    QVERIFY(def != nullptr && def->mode("9 Channel") != nullptr);
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName("Mover 1");
+    fx->setFixtureDefinition(def, def->mode("9 Channel"));
+    QVERIFY(m_doc->addFixture(fx));
+    QVERIFY(fires("FIX-03"));
+    const ReviewFinding f = findings("FIX-03").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("Mover 1") && f.message.contains("Speed: now slow to fast"), qPrintable(f.message));
+    QCOMPARE(f.jump, QString("status:embedded.differ"));
 }
 
 void ShowReview_Test::fix05()

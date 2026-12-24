@@ -525,10 +525,8 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     ran.clear();
     ShowStatus::instance()->setAction("fixtures.duplicates", "Number Them",
         [](QWidget *, const QVariantList &) { ran << "number"; });
-    ShowStatus::instance()->setStatus("definitions.outofdate", ShowStatus::Warning,
-                                      "2 fixture definitions are out of date");
-    ShowStatus::instance()->setAction("definitions.outofdate", "Update Them",
-        [](QWidget *, const QVariantList &) { ran << "update"; });
+    ShowStatus::instance()->setAction("universes.nooutput", "Give It One",
+        [](QWidget *, const QVariantList &) { ran << "output"; });
     int visits = 0;
     ShowReviewPanel::setJumper([&visits](QWidget *, const QString &, const QVariantList &) {
         ++visits;
@@ -539,7 +537,7 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     ShowReviewPanel panel(m_doc);
     panel.recheck();
     panel.tree()->clearSelection();
-    for (const char *check : { "FIX-14", "FIX-03", "PAT-03" })
+    for (const char *check : { "FIX-14", "PAT-06", "PAT-03" })
     {
         QTreeWidgetItem *row = rowOf(panel.tree(), check);
         QVERIFY2(row != nullptr, check);
@@ -549,7 +547,7 @@ void ShowReviewPanel_Test::fixSeveralAtOnce()
     QVERIFY(panel.fixButton()->isEnabled());
     QCOMPARE(panel.fixButton()->text(), QStringLiteral("Fix Selected (2)"));
     panel.fixButton()->click();
-    QCOMPARE(ran, QStringList() << "number" << "update");
+    QCOMPARE(ran, QStringList() << "number" << "output");
     QCOMPARE(visits, 0);                    // the overlap's place is not gone to
     QCOMPARE(panel.fixedCount(), 2);
     QCOMPARE(panel.leftCount(), 1);
@@ -584,12 +582,11 @@ void ShowReviewPanel_Test::footerEntriesFoldIn()
     ShowReviewPanel panel(m_doc);
     panel.recheck();
     QVERIFY(rowOf(panel.tree(), "FIX-03") == nullptr);
-    // A design entry of the footer that no check reads yet: under its id.
+    // Definitions no light of the show uses are the footer's alone: every
+    // design entry has a check of its own now, and FIX-03 finds none in use.
     ShowStatus::instance()->setStatus("definitions.outofdate", ShowStatus::Warning,
                                       "2 fixture definitions are out of date");
-    QTreeWidgetItem *row = rowOf(panel.tree(), "FIX-03");
-    QVERIFY(row != nullptr);
-    QVERIFY(row->text(1).contains("out of date"));
+    QVERIFY(rowOf(panel.tree(), "FIX-03") == nullptr);
     // A runtime one stays the footer's.
     ShowStatus::instance()->setStatus("outputs.problems", ShowStatus::Warning, "Node not answering");
     QTreeWidgetItemIterator it(panel.tree());

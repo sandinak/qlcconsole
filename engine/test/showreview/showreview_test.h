@@ -48,6 +48,7 @@ private slots:
     void pat04();
     void pat06();
     void fix01();
+    void fix03();
     void fix05();
     void fix07();
     void fix17();
