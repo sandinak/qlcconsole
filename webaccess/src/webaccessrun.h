@@ -84,6 +84,8 @@ public:
      *  right or wrong), so a PIN can't be walked through from a phone. */
     enum PinResult { PinOk, PinBad, PinLocked };
     PinResult checkPin(const QString &pin);
+    /** Too many wrong PINs just now: none is taken, right or wrong */
+    bool pinLockedOut() const;
 
     /** The result of one command from a page. */
     /** NoPin: the show has no PIN, which a note needs; Moved: the walk is

@@ -93,8 +93,9 @@ public:
      *  (WebAccessRun::checkPin()): the console's PIN stays usable on the
      *  show network throughout. @p pairing: the page's card
      *  (WebAccessSpotter::pairingKey()), what makes it known. With no show
-     *  PIN set: "ok", counted nowhere, nobody made known. */
-    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin);
+     *  PIN set: "ok", counted nowhere, nobody made known. @p crewPin: it is
+     *  the crew PIN (WebAccessSpotter::crewPinOpens()), right as well. */
+    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin, bool crewPin = false);
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;

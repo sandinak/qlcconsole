@@ -106,7 +106,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <div id="hint"></div>
 <button id="hold" type="button" disabled>HOLD</button>
 </div>
-<div id="lock"><p id="lockmsg">This show asks for its PIN before a phone can hold a hazard.</p>
+<div id="lock"><p id="lockmsg">Type your PIN before this phone can hold a hazard. It is on your sheet, or ask the board operator.</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -173,7 +173,7 @@ function draw(){
  var lk=$('lock'),inl=!picking&&!!st.pin&&!st.nopin&&killOk();
  if(inl&&lk.parentNode!==$('unlockslot'))$('unlockslot').appendChild(lk);
  else if(!inl&&lk.parentNode!==document.body)document.body.appendChild(lk);
- $('lockmsg').textContent=inl?'KILL works now. Type the show PIN to hold or arm.':'This show asks for its PIN before a phone can hold a hazard.';
+ $('lockmsg').textContent=inl?'KILL works now. Type your PIN to hold or arm.':'Type your PIN before this phone can hold a hazard. It is on your sheet, or ask the board operator.';
  lk.className=st.pin&&!st.nopin?(inl?'inline':'show'):'';
  if(picking){var n=$('names');clear(n);
   $('scan').style.display=st.phones?'':'none';$('which').style.display=st.phones?'none':'';

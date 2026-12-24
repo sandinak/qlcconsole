@@ -277,6 +277,10 @@ private slots:
      *  keeps it paired; a new QR (reissue) or a removal lets it go; and
      *  pairing is no PIN. */
     void aQrPairsAPhoneToItsSpotterAlone();
+    /** The crew PIN lets a paired spotter's phone hold, on the show network
+     *  and the crew's; it never works GO, an unpaired phone stays locked,
+     *  and a new crew PIN takes the hold away */
+    void theCrewPinLetsASpottersPhoneInAndNoFurther();
     void aPhoneIsThereOnlyWhileItBeats();
     void webAccessGoneTakesItsPhonesWithIt();
     void aPageWithoutThePinIsNoPhone();
