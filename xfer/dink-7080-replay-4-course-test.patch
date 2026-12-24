@@ -1,0 +1,47 @@
+From bba519a82c271dfbe659c10351d63b6b55de94c2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:30:02 +0000
+Subject: [PATCH] courseshow_test: read lesson 2.5's beams after the replay,
+ not during it
+
+Typing the Button's fade time now replays the cue by itself half a second
+later. The test read the beams 400 ms after typing, so on a slow machine
+(CI's coverage run) it saw the stage back at the Fan: "the beams didn't
+move". It waits for that replay to end instead. Waiting 750 ms failed the
+same way on a fast one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvYK31148SCiVrEdcL
+---
+ ui/test/courseshow/courseshow_test.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/ui/test/courseshow/courseshow_test.cpp b/ui/test/courseshow/courseshow_test.cpp
+index db08d906..fdf0d526 100644
+--- a/ui/test/courseshow/courseshow_test.cpp
++++ b/ui/test/courseshow/courseshow_test.cpp
+@@ -55,6 +55,7 @@
+ #include <QFileInfo>
+ #include <QElapsedTimer>
+ #include <QMetaMethod>
++#include <QSignalSpy>
+ #include <QLabel>
+ #include <QScrollArea>
+ #include <QScrollBar>
+@@ -5324,8 +5325,12 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
+         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
+         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
+     }
++    // The new fade time replays the cue by itself once it settles: back to the
++    // Fan, then in again. Read the beams when that is over, not during it.
++    QSignalSpy replayed(st, &ShowTreeController::replayed);
+     LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
+-    settle(400);
++    LESSON_STEP(waitUntil([&replayed, st]() { return !replayed.isEmpty() && !st->isReplaying(); }),
++                "the new fade time didn't replay the cue");
+     const QString crossPans = pans();
+     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
+     for (Fixture *fx : doc->fixtures())
+-- 
+2.43.0
+
