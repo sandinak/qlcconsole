@@ -965,6 +965,7 @@ private slots:
     void aClosedShutterEmitsNothingAStrobeStillDoes();
     void aLampWithNoColourEmitsNothingNotBlack();
     void everyColourModelTheEngineDefinesIsRead();
+    void aCmyMoverIsDrawnThroughItsWheelInBothViews();
     void pixelBarDrawsEachPixelInItsOwnColour();
     /** A new or opened show deletes the stage targets while the Doc is still
      *  emitting; the view's target items go first, so nothing reads a freed
