@@ -164,6 +164,14 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeController::slotModeChanged);
     // Rehearsal mode on or off: Operate either way, but it previews (or stops).
     connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowTreeController::slotModeChanged);
+    // Record Moves in Cue ends with its cue and with Design.
+    auto movesEnd = [this]() {
+        if (isRecordingMoves() && (m_doc->mode() != Doc::Design || editedCue() != m_movesCue))
+            setRecordingMoves(false);
+    };
+    connect(this, &ShowTreeController::editedCueChanged, this, movesEnd);
+    connect(this, &ShowTreeController::changed, this, movesEnd);
+    connect(m_doc, &Doc::modeChanged, this, movesEnd);
     // originalFor() asks again once the show's functions change.
     auto stale = [this]() { m_originalsStale = true; };
     connect(m_doc, &Doc::functionAdded, this, stale);

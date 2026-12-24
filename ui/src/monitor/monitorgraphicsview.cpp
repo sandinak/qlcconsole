@@ -335,6 +335,23 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
         if (!m_itemsRebuilding)    // the scene says so while items are torn down
             stackTargetReadouts();
     });
+    // A locked plot still records a move in a cue: nothing on the plot changes.
+    if (ShowTreeController *st = m_doc->showTree())
+        connect(st, &ShowTreeController::recordingMovesChanged, this, [this, st]() {
+            m_recordingMoves = st->isRecordingMoves();
+            refreshItemLayerState();
+        });
+    // Record Moves in Cue counts the cues the selected targets' moves change.
+    connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
+        if (m_itemsRebuilding)
+            return;
+        QList<quint32> ids;
+        for (QGraphicsItem *gi : m_scene->selectedItems())
+            if (const auto *ti = dynamic_cast<TargetItem *>(gi))
+                ids << ti->targetId();
+        std::sort(ids.begin(), ids.end());
+        BlockingView::of(m_doc)->setSelectedTargets(ids);
+    });
     // A free string selected on its own shows its anchors; a zoom resizes them.
     connect(m_scene, &QGraphicsScene::selectionChanged, this, [this]() {
         if (!m_itemsRebuilding)
@@ -513,7 +530,7 @@ namespace
     /* Drawn in screen space: the item, or something it hangs off, ignores the
        view's transform. The view's turn never reaches it, so it is upright
        already -- counter-rotating it as well turned it the other way (the
-       blocking's "(Default)" ghosts, the count badges' numbers, a stretch
+       blocking's "(home)" ghosts, the count badges' numbers, a stretch
        handle's readout all lay on their side at 90 degrees). */
     bool drawnInScreenSpace(const QGraphicsItem *it)
     {
@@ -7413,6 +7430,14 @@ void MonitorGraphicsView::updateTargets()
 
 void MonitorGraphicsView::blockingChanged()
 {
+    /* A drop recorded in a cue can give the cue a set of its own: the item
+       whose release this is must live until that returns. */
+    if (m_scene != nullptr && dynamic_cast<TargetItem *>(m_scene->mouseGrabberItem()) != nullptr)
+    {
+        repositionTargetItems();
+        QTimer::singleShot(0, this, [this]() { updateTargets(); });
+        return;
+    }
     updateTargets();
 }
 
@@ -7426,7 +7451,7 @@ void MonitorGraphicsView::updateBlockingGhosts()
     m_blockingGhosts.clear();
     MonitorProperties *props = m_doc->monitorProperties();
     BlockingView *bv = BlockingView::of(m_doc);
-    if (props == nullptr || bv == nullptr || !bv->editsSet() || m_cellPixels == 0)
+    if (props == nullptr || bv == nullptr || bv->blocking() == 0 || m_cellPixels == 0)
         return;
     const quint32 set = bv->blocking();
     /* Where Default stands each target moved in this blocking: a dashed
@@ -7439,7 +7464,7 @@ void MonitorGraphicsView::updateBlockingGhosts()
         if (t == nullptr || !ti->isVisible() || !t->isBlockedIn(set))
             continue;
         if (StageTarget::isHandPropKind(t->kind()))
-            continue;       // a hand prop is with its holder: no "(Default)" mark
+            continue;       // a hand prop is with its holder: no "(home)" mark
 
         const QVector3D def = props->targetPosition(t, MonitorProperties::defaultBlocking());
         const QVector3D now = props->targetPosition(t, set);
@@ -7450,7 +7475,7 @@ void MonitorGraphicsView::updateBlockingGhosts()
         const double r = qMax(6.0, 0.25 * 1000.0 * m_cellPixels / m_unitValue);
         QGraphicsEllipseItem *ring = m_scene->addEllipse(QRectF(a.x() - r, a.y() - r, 2 * r, 2 * r), pen);
         ring->setZValue(ti->zValue() - 1);
-        ring->setToolTip(tr("%1 in Default").arg(t->name()));
+        ring->setToolTip(tr("%1's home").arg(t->name()));
         QGraphicsLineItem *link = m_scene->addLine(QLineF(a, b), pen);
         link->setZValue(ti->zValue() - 1);
         /* Written as the targets' own names are: in the plot's scale and
@@ -7458,7 +7483,7 @@ void MonitorGraphicsView::updateBlockingGhosts()
            view's transform, so it came out in the application's font -- three
            times a target's name when zoomed out -- and the counter-turn meant
            for scene text then laid it on its side. */
-        QGraphicsSimpleTextItem *label = m_scene->addSimpleText(tr("%1 (Default)").arg(t->name()),
+        QGraphicsSimpleTextItem *label = m_scene->addSimpleText(tr("%1 (home)").arg(t->name()),
                                                                 TargetItem::labelFont());
         label->setBrush(QColor(170, 200, 255, 220));
         label->setPos(a.x() + r, a.y() + r);
@@ -7468,13 +7493,39 @@ void MonitorGraphicsView::updateBlockingGhosts()
     }
 }
 
-void MonitorGraphicsView::moveTargetsInBlocking(const QList<TargetItem *> &moved, quint32 set)
+quint32 MonitorGraphicsView::shownCue() const
 {
-    MonitorProperties *props = m_doc->monitorProperties();
+    const ShowTreeController *st = m_doc->showTree();
+    const BlockingView *bv = BlockingView::of(m_doc);
+    if (st == nullptr || bv == nullptr || m_doc->mode() != Doc::Design || bv->pick() != BlockingView::followCue())
+        return ShowTree::invalidId();
+    const ShowTree::CueList *list = st->listOfCue(st->editedCue());
+    return list == nullptr || list->looks ? ShowTree::invalidId() : st->editedCue();
+}
+
+MonitorGraphicsView::DragFor MonitorGraphicsView::dragFor(const QList<quint32> &targets) const
+{
+    const BlockingView *bv = BlockingView::of(m_doc);
+    if (bv == nullptr)
+        return DragFor::Home;
+    if (bv->movesCue() != ShowTree::invalidId())
+        return DragFor::Cue;
+    if (bv->editsSet())
+        return DragFor::Set;
+    for (quint32 id : targets)
+        if (const StageTarget *t = m_doc->monitorProperties()->stageTarget(id);
+            t != nullptr && t->isMovedIn(bv->blocking()))
+            return DragFor::Ask;
+    return DragFor::Home;
+}
+
+MonitorGraphicsView::TargetDrops MonitorGraphicsView::targetDrops(const QList<TargetItem *> &moved, quint32 set) const
+{
+    const MonitorProperties *props = m_doc->monitorProperties();
     /* Where every dropped item says its target now is, read before anything
        is written: what a write sets off (targetMoved, a re-aim) may rebuild
        the target items, and the rest of `moved` would be freed under us. */
-    QList<QPair<quint32, QVector3D>> drops;
+    TargetDrops drops;
     foreach (TargetItem *ti, moved)
     {
         StageTarget *t = ti != nullptr ? ti->target() : nullptr;
@@ -7489,9 +7540,123 @@ void MonitorGraphicsView::moveTargetsInBlocking(const QList<TargetItem *> &moved
         else if (m_pov == PovTop)
             now.setZ(floorHeightAt(now.x(), now.y())
                      + qMax(0.0f, cur.z() - floorHeightAt(cur.x(), cur.y())));
-        drops.append(qMakePair(t->id(), now));
+        if ((now - cur).length() >= 1e-4f)
+            drops.append(qMakePair(t->id(), now));
     }
+    return drops;
+}
 
+void MonitorGraphicsView::pushTreeUndo()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint64 step = st->undoStamp();
+    UndoEntry e;
+    e.type = UndoEntry::Callback;
+    e.treeStep = step;
+    e.designOnly = true;
+    e.callback = [st, step]() { if (st->undoStamp() == step) st->undo(); };
+    e.redo = [st, step]() { if (st->redoIs(step)) st->redo(); };
+    pushUndo(e);
+}
+
+bool MonitorGraphicsView::recordInCue(quint32 cue, const std::function<void(quint32)> &change, const QString &label)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 shown = st->cueBlocking(cue);
+    QHash<quint32, StageTarget::Blocked> states;
+    {
+        // A set of its own for the moment, so nothing that plays the cue's sees it.
+        const QSignalBlocker quiet(props);
+        const quint32 trial = BlockingView::savePositionsAs(m_doc, QStringLiteral("-"), shown);
+        change(trial);
+        for (const StageTarget *t : props->stageTargets())
+        {
+            const StageTarget::Blocked b = ShowTreeController::targetState(t, trial);
+            if (!ShowTreeController::sameTargetState(b, ShowTreeController::targetState(t, shown)))
+                states.insert(t->id(), b);
+        }
+        props->removeBlockingSet(trial);
+    }
+    if (states.isEmpty() || !st->recordTargetMoves(cue, states, label))
+        return false;
+    pushTreeUndo();
+    return true;
+}
+
+void MonitorGraphicsView::recordTargetsInCue(const TargetDrops &drops, quint32 cue)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    recordInCue(cue, [props, drops](quint32 set) {
+        for (const QPair<quint32, QVector3D> &d : drops)
+            if (StageTarget *t = props->stageTarget(d.first))
+            {
+                StageTarget::Blocked b = t->blocked(set);
+                b.offset = (b.hasOffset ? b.offset : QVector3D()) + (d.second - props->targetPosition(t, set));
+                b.hasOffset = true;
+                t->setBlocked(set, b);
+            }
+    });
+    for (const QPair<quint32, QVector3D> &d : drops)
+    {
+        reaimScenesAimingAt(d.first);
+        emit targetMoved(d.first, QPointF(double(d.second.x()), double(d.second.y())));
+    }
+    repositionTargetItems();
+    stackTargetReadouts();
+}
+
+void MonitorGraphicsView::askWhatDragIsFor(const TargetDrops &drops)
+{
+    repositionTargetItems();            // back where the cue has them
+    stackTargetReadouts();
+    QList<quint32> ids;
+    for (const QPair<quint32, QVector3D> &d : drops)
+        ids << d.first;
+    askWhatChangeIsFor(ids, [this, drops]() { moveTargetHomes(drops); },
+                       [this, drops](quint32 cue) { recordTargetsInCue(drops, cue); });
+}
+
+void MonitorGraphicsView::askWhatChangeIsFor(const QList<quint32> &ids, const std::function<void()> &toHome,
+                                             const std::function<void(quint32)> &record)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = shownCue();
+    const StageTarget *one = ids.size() == 1 ? props->stageTarget(ids.first()) : nullptr;
+    const QString where = cue != ShowTree::invalidId() ? st->cueTitle(cue) : tr("the playing cue");
+    if (m_moveAsk != nullptr)
+        m_moveAsk->deleteLater();
+    QMenu *menu = new QMenu(this);
+    m_moveAsk = menu;
+    menu->setObjectName(QStringLiteral("targetMoveAsk"));
+    menu->setToolTipsVisible(true);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    QAction *say = menu->addAction(one != nullptr ? tr("%1 is moved in %2. What did you mean to change?").arg(one->name(), where)
+                                                  : tr("Some of these are moved in %1. What did you mean to change?").arg(where));
+    say->setObjectName(QStringLiteral("targetMoveAskText"));
+    say->setEnabled(false);
+    menu->addSeparator();
+    QAction *home = menu->addAction(one != nullptr ? tr("Move Its Home Here") : tr("Move Their Homes Here"),
+                                    this, toHome);
+    home->setObjectName(QStringLiteral("targetMoveHome"));
+    home->setToolTip(tr("For every cue that doesn't move it. %1 keeps its own place.").arg(where));
+    if (cue != ShowTree::invalidId())
+    {
+        QAction *rec = menu->addAction(tr("Record the Move in %1 (%2)")
+                                           .arg(where, st->targetMoveReachText(cue, ids)),
+                                       this, [record, cue]() { record(cue); });
+        rec->setObjectName(QStringLiteral("targetMoveRecord"));
+    }
+    menu->addSeparator();
+    menu->addAction(tr("Leave It"))->setObjectName(QStringLiteral("targetMoveLeave"));
+    // Once the release it answers is over.
+    QTimer::singleShot(0, menu, [menu, at = QCursor::pos()]() { menu->popup(at); });
+}
+
+void MonitorGraphicsView::moveTargetsInBlocking(const TargetDrops &drops, quint32 set)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
     UndoEntry e;
     e.type = UndoEntry::TargetBlock;
     e.blockingSet = set;
@@ -7529,6 +7694,11 @@ void MonitorGraphicsView::editBlockedLine(StageTarget *t, quint32 set,
     const QVector<QVector3D> pts = edit(t->linePointsIn(set));
     if (pts.size() < 2 || pts == t->linePointsIn(set))
         return;
+    if (const quint32 cue = BlockingView::of(m_doc)->movesCue(); cue != ShowTree::invalidId())
+    {
+        recordLineInCue(t, pts, cue);
+        return;
+    }
     StageTarget::Blocked b = before;
     b.hasLine = true;
     b.linePoints = pts;
@@ -7544,6 +7714,31 @@ void MonitorGraphicsView::editBlockedLine(StageTarget *t, quint32 set,
     if (TargetItem *ti = m_targetItems.value(t->id(), nullptr))
         refreshLineItem(ti);
     updateAimLines();
+}
+
+void MonitorGraphicsView::recordLineInCue(StageTarget *t, const QVector<QVector3D> &points, quint32 cue)
+{
+    const quint32 id = t->id();
+    recordInCue(cue, [t, points](quint32 set) {
+        StageTarget::Blocked b = t->blocked(set);
+        b.hasLine = true;
+        b.linePoints = points;
+        t->setBlocked(set, b);
+    });
+    reaimScenesAimingAt(id);
+    if (TargetItem *ti = m_targetItems.value(id, nullptr))
+        refreshLineItem(ti);
+    updateAimLines();
+}
+
+bool MonitorGraphicsView::refuseLineEdit(const StageTarget *t)
+{
+    if (dragFor({ t->id() }) != DragFor::Ask)
+        return false;
+    if (m_lineRefused != t->id())
+        emit notice(tr("%1 is moved in this cue. Turn on Record Moves in Cue to change its line here.").arg(t->name()));
+    m_lineRefused = t->id();
+    return true;
 }
 
 void MonitorGraphicsView::stackTargetReadouts()
@@ -7675,80 +7870,39 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
         }
     }
 
-    /* The Studio shows a blocking set: the drag moves the targets in it,
-       never Default (BLOCKING.md; the banner over the plot says which). */
-    if (BlockingView *bv = BlockingView::of(m_doc); bv != nullptr && bv->editsSet())
-    {
-        moveTargetsInBlocking(moved, bv->blocking());
-        return;
-    }
-
-    /* Where each dropped item puts its target, read from all of them before
-       anything is written: a write's signals (targetMoved, a re-aim, the
-       Doc's modified) may rebuild the target items, and every TargetItem in
-       `moved` would then be freed under us. From here on, ids only. */
-    struct Drop { quint32 id; QPointF pos; float z; };
-    QList<Drop> drops;
-    foreach (TargetItem *ti, moved)
-    {
-        StageTarget *t = ti != nullptr ? ti->target() : nullptr;
-        if (t == nullptr)
-            continue;
-        const QPointF oldPos(double(t->x()), double(t->y()));
-        const float oldZ = t->z();
-
-        /* Invert the SAME projection the marker was drawn with. Reading the
-           drop as an X/Y move regardless of view meant that in Front or Side
-           the redraw put the marker somewhere else entirely -- indistinguishable
-           from "it snapped back" -- and silently rewrote the wrong axis while
-           it was at it. */
-        const QVector3D curMm(t->x() * 1000.0f, t->y() * 1000.0f, t->z() * 1000.0f);
-        const QVector3D newMm = unprojectMm(ti->pos(), curMm);
-        const QPointF newPos(double(newMm.x()) / 1000.0, double(newMm.y()) / 1000.0);
-        float newZ = float(newMm.z()) / 1000.0f;
-
-        /* Dropped in TOP view, height is not something the drag could express,
-           so it is inherited from what the target now stands on: the top of any
-           solid platform under it, or the deck. A target left at z=0 over a
-           riser sits inside the riser, which is both wrong to look at and wrong
-           to aim at -- the lights would point at the floor under someone's
-           feet. Elevations set height directly, so they are left alone. */
-        /* A line's centre keeps its height: its points were drawn at their
-           heights, and dropping the centre onto a riser would lift the lot. */
-        if (m_pov == PovTop && t->isLine())
-        {
-            newZ = oldZ;
-        }
-        else if (m_pov == PovTop)
-        {
-            const float deck = floorHeightAt(float(newPos.x()), float(newPos.y()));
-            const float oldDeck = floorHeightAt(float(oldPos.x()), float(oldPos.y()));
-            // Preserve any height the operator set ABOVE the old surface.
-            newZ = deck + qMax(0.0f, oldZ - oldDeck);
-        }
-
-        // Within a tenth of a millimetre is where it was: a projection there
-        // and back is not a move.
-        const bool movedXY = qAbs(newPos.x() - oldPos.x()) > 1e-4 || qAbs(newPos.y() - oldPos.y()) > 1e-4;
-        if (movedXY || qAbs(newZ - oldZ) > 1e-4f)
-            drops.append(Drop{ t->id(), newPos, newZ });
-    }
+    // What is the drag for? (BLOCKING.md, "Moves in a cue".)
     QList<quint32> movedIds;
     foreach (TargetItem *ti, moved)
         if (ti != nullptr)
             movedIds.append(ti->targetId());
+    BlockingView *bv = BlockingView::of(m_doc);
+    const TargetDrops drops = targetDrops(moved, bv->blocking());
+    if (drops.isEmpty())
+        repositionTargetItems();
+    else
+        switch (dragFor(movedIds))
+        {
+            case DragFor::Cue:  recordTargetsInCue(drops, bv->movesCue()); return;
+            case DragFor::Set:  moveTargetsInBlocking(drops, bv->blocking()); return;
+            case DragFor::Ask:  askWhatDragIsFor(drops); return;
+            case DragFor::Home: break;
+        }
+    moveTargetHomes(drops);
+}
 
+void MonitorGraphicsView::moveTargetHomes(const TargetDrops &drops)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
     UndoEntry e; e.type = UndoEntry::TargetMove;
-    for (const Drop &d : std::as_const(drops))
+    for (const QPair<quint32, QVector3D> &d : drops)
     {
-        StageTarget *t = m_doc->monitorProperties()->stageTarget(d.id);
+        StageTarget *t = props->stageTarget(d.first);
         if (t == nullptr)
             continue;
         e.targetPositions.insert(t->id(), QPointF(double(t->x()), double(t->y())));
         e.targetZ.insert(t->id(), t->z());
-        t->setX(float(d.pos.x()));
-        t->setY(float(d.pos.y()));
-        t->setZ(d.z);
+        e.targetMoves.insert(t->id(), t->allBlocked());
+        t->moveHome(d.second);
         emit targetMoved(t->id(), QPointF(double(t->x()), double(t->y())));
     }
     // What the people moved hold (a wand) goes with them.
@@ -7769,8 +7923,9 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
 
     // Snap running scenes whose palettes reference any moved target to the new
     // position immediately (override fade to 0 for one write cycle).
-    foreach (const quint32 tid, movedIds)
+    for (const QPair<quint32, QVector3D> &d : drops)
     {
+        const quint32 tid = d.first;
         foreach (Function *fn, m_doc->functions())
         {
             Scene *s = qobject_cast<Scene *>(fn);
@@ -7790,6 +7945,11 @@ void MonitorGraphicsView::slotTargetMoved(TargetItem *item)
                 }
             }
         }
+    }
+    if (BlockingView::of(m_doc)->blocking() != 0)
+    {
+        repositionTargetItems();
+        updateBlockingGhosts();     // the home moved, not where the cue has it
     }
     stackTargetReadouts();      // where it landed may cover another's readout
 }
@@ -7874,7 +8034,12 @@ void MonitorGraphicsView::slotLineHandleMoved(TargetItem *item, int index, QPoin
     if (props == nullptr || t == nullptr || !t->isLine() || t->locked())
         return;
     BlockingView *bv = BlockingView::of(m_doc);
-    const quint32 set = bv != nullptr && bv->editsSet() ? bv->blocking() : 0;
+    if (refuseLineEdit(t))
+    {
+        refreshLineItem(item);
+        return;
+    }
+    const quint32 set = bv != nullptr && dragFor({ t->id() }) != DragFor::Home ? bv->blocking() : 0;
     QVector<QVector3D> rel = set != 0 ? t->linePointsIn(set) : t->linePoints();
     if (index < 0 || index >= rel.size())
         return;
@@ -7946,8 +8111,21 @@ void MonitorGraphicsView::slotLineHandleReleased(TargetItem *item, int index)
     StageTarget *t = item != nullptr ? item->target() : nullptr;
     const LineDrag drag = m_lineDrag;
     m_lineDrag = LineDrag();
+    m_lineRefused = 0xFFFFFFFF;
     if (t == nullptr || drag.targetId != t->id())
         return;                         // pressed and let go: nothing moved
+    if (const quint32 cue = BlockingView::of(m_doc)->movesCue(); cue != ShowTree::invalidId())
+    {
+        // Shown while it was dragged; taken back, and recorded.
+        const QVector<QVector3D> pts = t->linePointsIn(drag.blocking);
+        if (drag.blocking != 0)
+            t->setBlocked(drag.blocking, drag.blockedBefore);
+        else
+            t->setLinePoints(drag.pointsBefore);
+        if (pts != drag.pointsBefore)
+            recordLineInCue(t, pts, cue);
+        return;
+    }
     if (drag.blocking != 0)
     {
         if (t->linePointsIn(drag.blocking) == drag.pointsBefore)
@@ -7972,7 +8150,12 @@ void MonitorGraphicsView::slotLineInsertPoint(TargetItem *item, double fraction)
     StageTarget *t = item != nullptr ? item->target() : nullptr;
     if (props == nullptr || t == nullptr || !t->isLine() || t->locked())
         return;
-    if (BlockingView *bv = BlockingView::of(m_doc); bv != nullptr && bv->editsSet())
+    if (refuseLineEdit(t))
+    {
+        m_lineRefused = 0xFFFFFFFF;
+        return;
+    }
+    if (BlockingView *bv = BlockingView::of(m_doc); dragFor({ t->id() }) != DragFor::Home)
     {
         editBlockedLine(t, bv->blocking(), [fraction](QVector<QVector3D> pts) {
             const LineCurve curve(pts);
@@ -7998,7 +8181,12 @@ void MonitorGraphicsView::slotLineRemovePoint(TargetItem *item, int index)
     StageTarget *t = item != nullptr ? item->target() : nullptr;
     if (t == nullptr || !t->isLine() || t->locked())
         return;
-    if (BlockingView *bv = BlockingView::of(m_doc); bv != nullptr && bv->editsSet())
+    if (refuseLineEdit(t))
+    {
+        m_lineRefused = 0xFFFFFFFF;
+        return;
+    }
+    if (BlockingView *bv = BlockingView::of(m_doc); dragFor({ t->id() }) != DragFor::Home)
     {
         editBlockedLine(t, bv->blocking(), [index](QVector<QVector3D> pts) {
             if (index > 0 && index < pts.size() - 1)
@@ -13985,6 +14173,16 @@ void MonitorGraphicsView::pushUndo(UndoEntry e)
 
 void MonitorGraphicsView::undoLastMove()
 {
+    // A move recorded in a cue is the Show Tree's step too: gone when it was
+    // undone there, and not undone from under what the tree did since.
+    const ShowTreeController *st = m_doc->showTree();
+    while (!m_moveUndo.isEmpty() && m_moveUndo.last().treeStep != 0 && !st->hasUndoStep(m_moveUndo.last().treeStep))
+        m_moveUndo.removeLast();
+    if (!m_moveUndo.isEmpty() && m_moveUndo.last().treeStep != 0 && st->undoStamp() != m_moveUndo.last().treeStep)
+    {
+        emit notice(tr("That move is in the cue, and the Show Tree has changed since. Undo it on the Show Tree page."));
+        return;
+    }
     if (m_moveUndo.isEmpty())
         return;
     // A step that makes or takes fixtures waits for Design: in Operate it
@@ -14284,6 +14482,8 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
             t->setY(float(it.value().y()));
             if (entry.targetZ.contains(it.key()))
                 t->setZ(entry.targetZ.value(it.key()));
+            if (entry.targetMoves.contains(it.key()))
+                t->setAllBlocked(entry.targetMoves.value(it.key()));
         }
         updateTargets();
         if (props != nullptr)

@@ -32,6 +32,8 @@
 #include "qlcengine_export.h"
 #include "functionparent.h"
 #include "showtreemodel.h"
+#include <algorithm>
+#include "stagetarget.h"
 #include "showtreenotes.h"
 #include "qlcpalette.h"
 #include "palettefade.h"
@@ -805,6 +807,59 @@ public:
     bool cueChangesBlocking(quint32 cueId) const;
     /** cueBlocking() of every cue of @a list, in one pass (the bake). */
     QVector<quint32> listBlockings(const ShowTree::CueList &list) const;
+
+    /************************************************************************
+     * Target moves (docs/design/BLOCKING.md, "Moves in a cue"): what a cue's
+     * blocking does to each target, read and edited one target at a time.
+     * Stored in the blocking sets as ever, so a show plays as it did.
+     ************************************************************************/
+    struct TargetMove
+    {
+        quint32 target = 0xFFFFFFFF;
+        bool own = true;                //!< this cue moves it; else it tracks in
+        quint32 fromCue = 0xFFFFFFFF;   //!< the cue that moved it (own: this one)
+        int cues = 0;                   //!< tracked: the nth cue since fromCue
+        bool home = false;              //!< own only: back to where Default has it
+        bool offStage = false;
+        bool held = false;              //!< a prop in someone's hand
+        quint32 blocking = 0;           //!< read where it is in this set
+    };
+    /** Cue @a cueId's moves: its own first, then what tracks in. */
+    QList<TargetMove> cueTargetMoves(quint32 cueId) const;
+    /** The cues, in show order, that a move of target @a targetId recorded
+     *  in cue @a cueId changes: the cue, its sub-cues and the cues after it,
+     *  up to one that moves that target itself or is set to Default. An
+     *  invalid target: up to the first cue set to Default. */
+    QList<quint32> targetMoveReach(quint32 cueId, quint32 targetId = 0xFFFFFFFF) const;
+    /** ... in words, for the cues moving any of @a targets (none: any
+     *  target) changes: "changes 16 cues, 1.1.2 to 6.0.1". */
+    QString targetMoveReachText(quint32 cueId, const QList<quint32> &targets = {}) const;
+    /** "1.1.2 Solo Start", wherever the cue is; empty when there is none. */
+    QString cueTitle(quint32 cueId) const;
+    /** Record where targets stand from cue @a cueId on (StageTarget::Blocked
+     *  against Default; an empty one is home). Cues before it, and cues after
+     *  one that moves the target itself, play as they did: a blocking set
+     *  they share is copied for this cue first. One undo step; false when
+     *  nothing changes. */
+    bool recordTargetMoves(quint32 cueId, const QHash<quint32, StageTarget::Blocked> &states,
+                           const QString &label = QString());
+    /** Targets @a ids go home in cue @a cueId, and stay there. */
+    bool sendTargetsHome(quint32 cueId, const QList<quint32> &ids);
+    /** Cue @a cueId no longer moves targets @a ids: they track in again. */
+    bool deleteTargetMoves(quint32 cueId, const QList<quint32> &ids);
+    /** Record Moves in Cue: while on, a drag of a target on the plot (and the
+     *  stick on an Aim look, in Design) is recorded in the cue in edit; off,
+     *  it moves the target's home. On only by asking, in Design with a cue in
+     *  edit; it ends with that cue (another picked, deleted) and with Design.
+     *  Never saved. False when it can't be turned on. */
+    bool setRecordingMoves(bool on);
+    bool isRecordingMoves() const { return m_movesCue != 0xFFFFFFFF; }
+    /** The cue moves are recorded in, else invalid. */
+    quint32 movesCue() const { return m_movesCue; }
+    /** What target @a t's override in set @a set says beyond Default,
+     *  nothing (empty) when it stands where Default has it. */
+    static StageTarget::Blocked targetState(const StageTarget *t, quint32 set);
+    static bool sameTargetState(const StageTarget::Blocked &a, const StageTarget::Blocked &b);
 
     /** "Cue N at 00:01:23:10": @a ms (-1: none) is the incoming timecode
      *  at which a list that follows timecode goes to the cue
@@ -1762,6 +1817,11 @@ public:
         QString label;
     };
     QList<StepInfo> undoSteps() const;
+    /** Whether the step @a stamp can still be undone. */
+    bool hasUndoStep(quint64 stamp) const
+    { return std::any_of(m_undo.cbegin(), m_undo.cend(), [stamp](const Snapshot &s) { return s.stamp == stamp; }); }
+    /** Whether the next redo() is the step @a stamp. */
+    bool redoIs(quint64 stamp) const { return !m_redo.isEmpty() && m_redo.last().stamp == stamp; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     /** How many tree steps the undo history holds: a live preview (a
      *  picker) notes it before its first edit. */
@@ -1834,6 +1894,10 @@ public:
     void restoreOutsideUndoState(const QByteArray &state);
 
 private:
+    /** The blocking each cue of the show plays with, hits left out. */
+    QHash<quint32, quint32> allCueBlockings() const;
+    /** What tracks into cue @a cueId: the set of the cue before it. */
+    quint32 blockingBefore(quint32 cueId) const;
     struct Snapshot
     {
         QString label;
@@ -2313,6 +2377,8 @@ signals:
     void previewChanged();
     /** editedCue() changed. */
     void editedCueChanged();
+    /** Record Moves in Cue went on or off. */
+    void recordingMovesChanged();
     /** A run took the stage (takeStageForRun()): whatever previews stops
      *  and holds; a listener that stopped something appends what to
      *  @a held (non-null; direct connections only). */
@@ -2380,6 +2446,7 @@ private:
     QSet<quint32> layerFunctions(quint32 cueId, quint32 layerId, bool *found) const;
     /** editedCue(). */
     quint32 m_editedCue = 0xFFFFFFFF;
+    quint32 m_movesCue = 0xFFFFFFFF;    //!< movesCue()
     void setEditedCue(quint32 cueId);
     /** A run took the stage: the preview stays off until Play. */
     bool m_previewHeld = false;

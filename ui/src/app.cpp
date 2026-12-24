@@ -14654,6 +14654,15 @@ void App::initTips()
        Student level (its right-click menu, which Show Me opens). */
     if (ShowTreeView *view = ShowTreeView::instance())
     {
+        // A target move's Move on the Plot…: the plot, recording in that cue.
+        connect(view, &ShowTreeView::moveOnPlot, this, [this](quint32 cueId, quint32 targetId) {
+            if (m_doc->showTree()->editedCue() != cueId)
+                m_doc->showTree()->pickCue(cueId);
+            showContextKeepingPreview(tr("Lighting Studio"));
+            Monitor *plot = Monitor::instance();
+            if (plot != nullptr && plot->isVisible())   // not when the level hides the tab
+                plot->recordTargetMove(targetId);
+        });
         connect(view, &ShowTreeView::deletedByHand, this, []() {
             Tips::instance()->trigger(Tips::undoDelete());
         });

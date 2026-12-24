@@ -113,6 +113,8 @@ public:
         TrackedLayerNode,   //!< carried into the cue (tracked, included, base)
         LookFolderNode,     //!< a folder of a Looks section (R3): IdRole its list, FolderRole its path
         SectionNode,        //!< a song section of a list (Q190): IdRole its list, SectionRole which
+        MoveNode,           //!< a target a cue moves, or a move tracked into it: CueRole the cue,
+                            //!< TargetRole the target's id, OwnMoveRole which (showtreetargetmoves.cpp)
         HitsNode            //!< the hits living at a place (Q154): IdRole its production's Hits section,
                             //!< ScopeRole the HitScope, PlaceRole the cue / list / production
     };
@@ -163,7 +165,9 @@ public:
         /** The flags column's badge of a cue or layer that fires a hazard
          *  ("H Spotter 1 + Spotter 2"): drawn as the hazard's red H and
          *  the spotters it needs (hazardBadge()). */
-        HazardPieceRole = Qt::UserRole + 56
+        HazardPieceRole = Qt::UserRole + 56,
+        /** A MoveNode row: this cue's own move, not one that tracks in. */
+        OwnMoveRole = Qt::UserRole + 57
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -1305,6 +1309,9 @@ public:
     void setPinned(int kind, quint32 id, bool pinned);
 
 signals:
+    /** Move on the Plot…: the Lighting Studio, recording moves in cue @p
+     *  cueId with target @p targetId selected. */
+    void moveOnPlot(quint32 cueId, quint32 targetId);
     /** The person deleted cues or layers (Delete, the context menu): the
      *  undo tip (Tips::undoDelete()). Not for a list or production, whose
      *  question already says Undo brings it back. */
@@ -1341,6 +1348,17 @@ protected:
     void hideEvent(QHideEvent *ev) override;
     /** A theme change re-colours the cue page's drop area. */
     void changeEvent(QEvent *ev) override;
+
+private:
+    /** A cue's target moves (showtreetargetmoves.cpp). */
+    void addMoveRows(QTreeWidgetItem *cueItem, quint32 cueId, const QBrush &grey);
+    /** Where the targets that cues move stand, and what they are called. */
+    QString movesSignature() const;
+    QString m_movesSig;
+    QTreeWidgetItem *findMove(quint32 cueId, quint32 targetId) const;
+    /** The targets of the move rows selected under cue @p cueId. */
+    QList<quint32> selectedMoves(quint32 cueId, bool ownOnly) const;
+    void fillMoveMenu(class ContextMenu &menu, QTreeWidgetItem *item);
 
 private slots:
     void slotTreeSelectionChanged();

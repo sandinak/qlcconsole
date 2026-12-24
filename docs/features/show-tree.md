@@ -1767,6 +1767,24 @@ rank downstage, and every look aimed at them follows, with no second look.
 - **Saved with the show.** An older build opens it with every target in
   Default.
 
+#### Target moves
+
+Each target a cue moves has a row under it, after its layers: *Announcer, moves
+to SR 24' 0" · DS 3' 4"*, *Announcer, goes home*, *Announcer, goes off stage*.
+In the cues after it the row is grey, with **⤳**, the cue the move comes from
+and how many cues it has tracked, as a layer's is.
+
+Right-click a row:
+
+- **Move on the Plot…** (or a double-click) opens the Lighting Studio with
+  **Record Moves in Cue** on for this cue and the target selected: drag it.
+- **Send Home in This Cue**: from this cue on it stands at its home again.
+- **Delete Move** (or the Delete key): this cue no longer moves it, so it stays
+  where the cue before has it.
+
+How to record one: [Moving a target in a
+cue](stage-targets.md#moving-a-target-in-a-cue).
+
 ### Changing a tracked value
 
 A grey value came from an earlier cue. On its row, **⋯** offers two

@@ -473,6 +473,40 @@ QList<quint32> StageTarget::blockedSets() const
     return m_blocked.keys();
 }
 
+bool StageTarget::isMovedIn(quint32 set) const
+{
+    if (set == 0)
+        return false;
+    const Blocked b = blocked(set);
+    if (isHandPropKind(kind()))
+    {
+        quint32 who = UINT_MAX, home = UINT_MAX;
+        const Hold here = holdIn(set, &who);
+        return here != holdIn(0, &home) || who != home
+               || (here == Hold::OwnPlace && b.hasOffset && b.offset.length() >= 0.005f);
+    }
+    return (b.hasOffset && b.offset.length() >= 0.005f) || b.hold == Hold::HeldBy
+           || (b.hasLine && b.linePoints != linePoints());
+}
+
+void StageTarget::moveHome(const QVector3D &pos)
+{
+    const QVector3D was = position();
+    setPosition(pos);
+    keepMovesFrom(was);
+}
+
+void StageTarget::keepMovesFrom(const QVector3D &was)
+{
+    if (m_hasBase)
+        return;
+    QMutexLocker l(&m_positionMutex);
+    const QVector3D by = m_position - was;
+    for (Blocked &b : m_blocked)
+        if (b.hasOffset && b.offset.length() >= 0.005f)     // shorter: it isn't moved there
+            b.offset -= by;
+}
+
 QVector3D StageTarget::positionIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);

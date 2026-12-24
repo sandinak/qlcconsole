@@ -109,6 +109,7 @@ add_library(${module_name} SHARED
     showtreepresses.cpp
     showtreehits.cpp
     showtreeblocking.cpp
+    showtreemoves.cpp
     showtreeproductions.cpp
     showtreesubcues.cpp
     showtreesubcueconvert.cpp
