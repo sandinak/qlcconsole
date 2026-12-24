@@ -249,6 +249,15 @@ void FooterBar_Test::aProblemShownElsewhereIsCountedOnceItIsNot()
     QVERIFY(!w.bar->missedChip()->isVisible());
     w.bar->setShownElsewhere(0);
     QVERIFY(w.bar->missedChip()->isVisible());
+
+    // Shown again beside a long message: clear of it at once, not after the layout's turn.
+    w.bar->setShownElsewhere(id);
+    w.bar->showMessage(QString(400, QLatin1Char('x')));
+    QCoreApplication::sendPostedEvents();
+    w.bar->setShownElsewhere(0);
+    QVERIFY(w.bar->rect().contains(w.bar->missedChip()->geometry()));
+    QVERIFY(w.bar->messageLabel()->isVisible());
+    QVERIFY(!w.bar->missedChip()->geometry().intersects(w.bar->messageLabel()->geometry()));
 }
 
 void FooterBar_Test::aMenuHintIsNotAMessage()

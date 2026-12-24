@@ -99,6 +99,8 @@ protected:
 private:
     void showText(const QString &text);
     void place();
+    /** The warning colour of the theme shown now. */
+    void styleProblems();
     /** Take the standing problem down: seen, or counted on the chip. */
     void foldProblem(bool seen);
     void updateMissed();

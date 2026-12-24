@@ -30,6 +30,7 @@
 
 #include "footerbar.h"
 #include "messagelog.h"
+#include "statecolours.h"
 
 FooterBar::FooterBar(QWidget *parent)
     : QStatusBar(parent)
@@ -43,10 +44,8 @@ FooterBar::FooterBar(QWidget *parent)
     m_label->hide();
     connect(this, &QStatusBar::messageChanged, this, &FooterBar::showText);
 
-    const QString amber = QStringLiteral("background: #f5a623; color: #000000;");
     m_problem = new QLabel(this);
     m_problem->setObjectName(QStringLiteral("footerProblem"));
-    m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(amber));
     m_problem->setContentsMargins(4, 0, 4, 0);
     m_problem->setTextFormat(Qt::PlainText);
     m_problem->setCursor(Qt::PointingHandCursor);
@@ -59,21 +58,29 @@ FooterBar::FooterBar(QWidget *parent)
     m_dismiss->setToolTip(tr("Dismiss"));
     m_dismiss->setAccessibleName(tr("Dismiss this problem"));
     m_dismiss->setFocusPolicy(Qt::NoFocus);
-    m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(amber));
     m_dismiss->hide();
     connect(m_dismiss, &QToolButton::clicked, this, [this]() { foldProblem(true); });
     m_missed = new QToolButton(this);
     m_missed->setObjectName(QStringLiteral("footerMissed"));
     m_missed->setFocusPolicy(Qt::NoFocus);
-    m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(amber));
     connect(m_missed, &QToolButton::clicked, this, &FooterBar::recentRequested);
     addPermanentWidget(m_missed);
     m_missed->hide();
+    styleProblems();
+    connect(StateColours::instance(), &StateColours::changed, this, &FooterBar::styleProblems);
     m_foldTimer = new QTimer(this);
     m_foldTimer->setSingleShot(true);
     connect(m_foldTimer, &QTimer::timeout, this, [this]() { foldProblem(false); });
     connect(MessageLog::instance(), &MessageLog::changed, this, &FooterBar::updateMissed);
     updateMissed();
+}
+
+void FooterBar::styleProblems()
+{
+    const QString warn = StateColours::chipStyle(StateColours::Warn);
+    m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(warn));
+    m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(warn));
+    m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(warn));
 }
 
 void FooterBar::showProblem(const QString &text, int ms)
@@ -152,6 +159,11 @@ void FooterBar::updateMissed()
     m_missed->setToolTip(what);
     m_missed->setAccessibleName(what);
     m_missed->setVisible(n > 0);
+    /* Shown again it still has its old place until the layout runs: lay the
+       row out now, so the message never lies over it. */
+    if (layout() != nullptr)
+        layout()->activate();
+    place();
 }
 
 bool FooterBar::eventFilter(QObject *watched, QEvent *event)
