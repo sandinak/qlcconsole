@@ -28,6 +28,9 @@
 
 #include "boardtransport.h"
 #include "fixturerest.h"
+#include "programmercontroller.h"
+#include "boardcueedit.h"
+#include "refinesession.h"
 #include "outputrulekeeper.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -144,6 +147,19 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
             return StripState::Hazard;      // set and not stored: "SAFE*"
         if (pending)
             return StripState::Changed;
+        /* Its V-Pot turned and not stored (owner 12-24: a layer's V-Pot
+           before it is opened): green, as a ridden fader's. */
+        if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
+            if (bce->session()->isActive() && bce->session()->cueId() == stripCue(universe, strip))
+            {
+                const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+                if (!w.isEmpty())
+                    for (quint32 fid : st->targetFixtures(rl.target))
+                        if (const Fixture *f = m_doc->fixture(fid))
+                            for (quint32 c = 0; c < f->channels(); ++c)
+                                if (w.contains(qMakePair(int(f->universe()), int(f->address() + c))))
+                                    return StripState::Changed;
+            }
         if (!rideable)
             return StripState::Nothing;
         if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))

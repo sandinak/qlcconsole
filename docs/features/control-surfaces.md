@@ -1843,12 +1843,12 @@ shows the text.
 |---|---|
 | Fader 1-8 | **rides** that layer's level ([Riding a layer](#riding-a-layer)): picked up at the level it plays, then the layer's dimmers follow it, up to full; the motor is sent the layer's level and left alone under your hand |
 | **SOLO** | the preview's **Solo**: only that layer plays (again: the whole cue); lit while on |
-| **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
+| **SEL** | opens the layer in the **Workbench** and selects its fixtures |
 | **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
 | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
 | **UNDO** | a fader moved and not stored yet first (back to the cue as written, as **CANCEL**); then the last Show Tree change |
 | **SAVE** | saves the show |
-| V-Pots | the open layer's attributes, through the Encoder bank ([Record into a cue from a board](#record-into-a-cue-from-a-board)); **SHIFT + BANK** steps their bank (intensity, colour, position, beam, gobo), a push held while you turn is fine, a tap is home |
+| V-Pots | **each strip's own layer, the whole of it** (0.7): pan, a push for tilt; colour after **AUX**, beam after **BUSES** (below: *A layer's V-Pot*). A strip with no Show Tree layer on it (a Build scene's row) leaves its V-Pot to the Encoder bank |
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
 | **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
 | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
@@ -1930,8 +1930,9 @@ that. The pad needs the **Focus** job (on unless you turned it off under
 **Test Controller and Jobs…**).
 
 No pad? The **V-Pots** aim too. At a layer's lights each light's own
-V-Pot moves it (below). Elsewhere (at the cue's layers, in its colour or
-effect) they are the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
+V-Pot moves it, and at the cue's layers each layer's own V-Pot moves the
+whole layer (below). Elsewhere (in a layer's colour or effect) they are
+the **Position** bank's (Pan on V-Pot 1, Tilt on V-Pot 2):
 inside a layer they move the light picked with **◀** / **▶** or its
 **SEL**, else the whole layer, a degree a click. Turned quickly they speed
 up (up to eight times), so a light crosses the stage in a few turns;
@@ -1950,8 +1951,7 @@ that light's attributes:
 | **BUSES** (blinks) | its **beam**: **Zoom** | Focus, then Gobo where it has them and the show has gobo palettes (it steps through those) |
 
 The key again puts the V-Pots back on pan and tilt, and so does **▲** out
-of the layer. At the cue's layers **AUX** or **BUSES** goes into the open
-layer first, as **▼** does; in its colour or effect they come back up to
+of the layer. In its colour or effect **AUX** or **BUSES** comes back up to
 the lights. While the V-Pots are on colour or beam that key blinks (the
 others stay lit) and the strips' lower line shows each V-Pot's part and
 value (*R 40%*, *Z 25%*, or a gobo's own name); on pan and tilt it shows the part for a moment after a turn or a
@@ -1963,6 +1963,24 @@ or focus already as far as it goes that way (*zoom 100%: as far as it goes
 that way*: turn it back). Pan and tilt speed
 up when turned quickly, as above; colour moves 2% a click, zoom a degree.
 For a whole colour at once, **▼** still puts the colour on the faders.
+
+**A layer's V-Pot (0.7).** At the cue's layers, before you go into one
+(in Show Tree and Build mode alike), each strip's **V-Pot** turns that
+strip's **whole layer** the same way: its pan (a push: tilt), its colour
+after **AUX**, its zoom, focus and gobo after **BUSES**, with the same
+keys blinking and the same lower line (*P 52%*, *R 40%*: the layer's first
+light with that part). A turn moves every light of the layer by the same
+amount, so the lights keep their spread: a fan of movers stays a fan, and
+lights with different colours each get the same step of red. Nothing has
+to be opened first, and the other layers stay as they are. It is pending
+like a ride (green): **ENTER** keeps it in the cue, **CANCEL** lets it go.
+Some layers say why not on the footer instead: a **hazard's** layer (red,
+*SAFE*) is never turned, a curtain or lift moves only when a run plays it,
+and an aimed layer follows its target. A layer tracked in from an earlier
+cue is turned as a whole as the Encoder bank turns it (**ENTER** keeps it
+in this cue, **SHIFT + ENTER** where it tracks from); its lights one by one
+wait until it is this cue's own. A hit's strip says to go into it (**SEL**,
+then **▼**) to turn its layers.
 
 **An effect's settings (0.7).** On a layer with an effect, **▼** past its
 lights (and its colour, where it has one) puts the **effect's settings** on

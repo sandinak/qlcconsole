@@ -327,6 +327,7 @@ private slots:
        the whole layer, a degree a detent). */
     void theXTouchsVPotsAimThePickedLightWithoutAPad();
     void eachLightsVPotTurnsItsPositionColourOrBeam();
+    void layersVPotTurnsTheWholeLayer();
     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the

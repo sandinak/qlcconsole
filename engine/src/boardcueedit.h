@@ -117,6 +117,17 @@ public:
      *  False, @p why: as setFixtureLevel(), or the light has no such part. */
     bool turnLight(quint32 fixtureId, LightPart part, int detents, const QList<int> &shownColour = QList<int>(),
                    QString *why = nullptr);
+    /** The whole layer @p target of cue @p cueId turned @p detents steps
+     *  of @p part, before a board goes into it (a strip's V-Pot at the cue's
+     *  layers, owner 12-24): pan, tilt, zoom, focus and gobo as the layer's
+     *  own (pan and tilt an offset, so each light keeps where it is from the
+     *  others); a colour part moves each light from its own @p shownColour
+     *  (fixture id -> its six parts as the board shows them) by the same
+     *  amount: the layer's one colour when they all show the same, else
+     *  each light's own. The layer open from the tree stays the open one. */
+    bool turnLayer(quint32 cueId, const ShowTree::Target &target, LightPart part, int detents,
+                   const QHash<quint32, QList<int>> &shownColour = QHash<quint32, QList<int>>(),
+                   QString *why = nullptr);
 
     /** Record into Cue: keep the pending changes in their cue, its own
      *  values. One Show Tree step. False, @p why: nothing pending,
