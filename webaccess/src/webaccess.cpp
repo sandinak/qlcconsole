@@ -2562,14 +2562,14 @@ QString WebAccess::getChildrenHTML(VCWidget *frame, int pagesNum, int currentPag
         if (lframe->multipageMode() && pagesNum > 0)
         {
             if (widget->page() < pagesHTML.count())
-            {
                 pagesHTML[widget->page()] += str;
-                if (restoreDisable)
-                    widget->setEnabled(false);
-            }
         }
         else
             unifiedHTML += str;
+
+        // Off on the console: looking at it from a browser doesn't turn it on
+        if (restoreDisable)
+            widget->setEnabled(false);
     }
 
     if (pagesNum > 0)

@@ -142,6 +142,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **Opening the web Virtual Console leaves a disabled frame disabled**: its buttons and sliders were live again on the computer too.
 - **The web cue list shows ∞ as the duration of a cue that waits for GO**, and only there: it went by the cue's fade out.
 - **The web Virtual Console doesn't slow down as pages are opened**: each load or reload made every change go out once more to every browser.
 - **The web Simple Desk redraws the right page after a channel's reset**: it showed the page and universe the computer was on.

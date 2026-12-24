@@ -227,6 +227,27 @@ void VCPage_Test::aCueListShowsItsTimes()
     QCOMPARE(row(2).count("&#8734;"), 1);               // the fade out alone
 }
 
+void VCPage_Test::lookingLeavesADisabledFrameOff()
+{
+    VCFrame *plain = add<VCFrame>(m_vc, m_doc, 10, "One page");
+    VCButton *button = add<VCButton>(m_vc, m_doc, 12, "Blinders", plain);
+    VCFrame *paged = add<VCFrame>(m_vc, m_doc, 11, "Two pages");
+    paged->setHeaderVisible(true);
+    paged->setMultipageMode(true);
+    paged->setTotalPagesNumber(2);
+    VCSlider *slider = add<VCSlider>(m_vc, m_doc, 13, "Haze", paged);
+    m_doc->setMode(Doc::Operate);
+    plain->setDisableState(true);
+    paged->setDisableState(true);
+    QVERIFY(!button->isEnabled() && !slider->isEnabled());
+
+    const QString html = m_web->getVCHTML();
+    QVERIFY(html.contains("vcbutton-disabled"));
+    QVERIFY2(!button->isEnabled(), "opening the page turned a disabled frame's button on");
+    QVERIFY(!slider->isEnabled());
+    m_doc->setMode(Doc::Design);
+}
+
 void VCPage_Test::aReloadedPageHearsEachChangeOnce()
 {
     VCFrame *frame = add<VCFrame>(m_vc, m_doc, 10, "Frame");

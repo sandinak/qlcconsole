@@ -43,6 +43,8 @@ private slots:
      *  with the show's names made safe */
     void thePageHasEveryControl();
     void aCueListShowsItsTimes();
+    /** Looking doesn't touch: a disabled frame's controls stay off */
+    void lookingLeavesADisabledFrameOff();
     /** Opened again and again, each change is still sent once */
     void aReloadedPageHearsEachChangeOnce();
 
