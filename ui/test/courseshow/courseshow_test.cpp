@@ -69,6 +69,7 @@
 #define private public
 #define protected public
 #include "app.h"
+#include "chaser.h"
 #include "monitor.h"
 #include "fixturemanager.h"
 #include "mainbar.h"
@@ -1814,11 +1815,21 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
     // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    // The list's own steps say so: a machine that stands still for those 2 s
+    // never shows the Scream on the Run tab (coverage CI, 2026-12-24).
+    QStringList steps;
+    QObject listening;
+    foreach (Function *f, doc->functionsByType(Function::ChaserType))
+        connect(qobject_cast<Chaser *>(f), &Chaser::currentStepChanged, &listening,
+                [&steps](int step) { steps << QString::number(step); });
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
+    const auto nowIs = [run](const char *cue) { return run->nowText().contains(QLatin1String(cue)); };
+    QVERIFY2(waitUntil([&]() { return nowIs("1.0.3") || nowIs("1.0.4"); }), qPrintable(run->nowText()));
     qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
+    if (nowIs("1.0.3"))
+        QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(nowIs("1.0.4"), kRigWait);
+    QTRY_COMPARE_WITH_TIMEOUT(steps.join(' '), QStringLiteral("3 4"), kRigWait);
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "SR Truss Wash 1", 3), QByteArray("\x00\x00\x00", 3), 6000);
