@@ -162,6 +162,11 @@ private slots:
     /** A drop on a circuit that is gone says so (wfaudit-silent-failures) */
     void aRefusedCircuitDropSaysWhy();
 
+    /** Groups are listed by name while the tab sorts by address, and a sort
+     *  clicked on the header is there at the next start (2026-12-23). */
+    void groupsAreByNameUnderTheAddressSort();
+    void aClickedSortIsKeptForTheNextStart();
+
 private:
     Doc* m_doc;
 };

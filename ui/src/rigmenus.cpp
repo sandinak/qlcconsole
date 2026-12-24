@@ -297,7 +297,7 @@ QList<GroupMenu::Held> GroupMenu::groupsHolding(Doc *doc, const Pick &pick, cons
 {
     QList<Held> held;
     const QList<quint32> lights = lightsOf(doc, pick);
-    for (const FixtureGroup *g : doc->fixtureGroups())
+    for (const FixtureGroup *g : doc->fixtureGroupsByName())
     {
         if (g == nullptr || pick.groups.contains(g->id()))
             continue;
@@ -436,7 +436,7 @@ void GroupMenu::fillFixtureOut(QMenu *menu, Doc *doc, const QList<quint32> &fixt
                                const Hooks &hooks, QWidget *parent)
 {
     QList<FixtureGroup *> holding;
-    for (FixtureGroup *g : doc->fixtureGroups())
+    for (FixtureGroup *g : doc->fixtureGroupsByName())
         if (g != nullptr && !groups.contains(g->id())
             && std::any_of(fixtures.begin(), fixtures.end(), [g](quint32 f) { return g->fixtureList().contains(f); }))
             holding << g;

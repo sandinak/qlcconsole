@@ -930,7 +930,7 @@ void SceneGroupLooks::reload()
         m_scopeCombo->addItem(tr("(not set)"), QVariant(Scene::ScopeUnset));
         m_scopeCombo->addItem(tr("Whole Stage"), QVariant(Scene::ScopeWholeStage));
         int selectIndex = (m_scene->lookScope() == Scene::ScopeWholeStage) ? 1 : 0;
-        foreach (FixtureGroup *g, m_doc->fixtureGroups())
+        foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         {
             if (g == NULL)
                 continue;

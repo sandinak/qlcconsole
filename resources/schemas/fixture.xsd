@@ -42,9 +42,40 @@ elementFormDefault="qualified"
             <xs:element name="Channel" type="channelType" maxOccurs="unbounded"/>
             <xs:element name="Mode" type="modeType" maxOccurs="unbounded"/>
             <xs:element name="Physical" type="physicalType" minOccurs="0"/>
+            <xs:element name="Hazard" type="hazardType" minOccurs="0"/>
         </xs:sequence>
      </xs:complexType>
 </xs:element>
+
+<!-- What can come out of it that hurts: docs/design/HAZARD_MARKS.md -->
+<xs:complexType name="hazardType">
+    <xs:sequence>
+        <xs:element name="Channel" minOccurs="0" maxOccurs="unbounded">
+            <xs:complexType>
+                <xs:sequence>
+                    <xs:element name="Output" minOccurs="0" maxOccurs="unbounded">
+                        <xs:complexType>
+                            <xs:attribute name="Min" type="xs:unsignedByte" use="required"/>
+                            <xs:attribute name="Max" type="xs:unsignedByte" use="required"/>
+                        </xs:complexType>
+                    </xs:element>
+                </xs:sequence>
+                <xs:attribute name="Name" type="xs:string" use="required"/>
+                <xs:attribute name="Reviewed" type="xs:boolean"/>
+                <xs:attribute name="Zero" type="xs:string"/>
+            </xs:complexType>
+        </xs:element>
+    </xs:sequence>
+    <xs:attribute name="Kind" use="required">
+        <xs:simpleType>
+            <xs:restriction base="xs:string">
+                <xs:enumeration value="HazardRunning"/>
+                <xs:enumeration value="HazardBurst"/>
+            </xs:restriction>
+        </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="Source" type="xs:string"/>
+</xs:complexType>
 
 <xs:complexType name="creatorType">
     <xs:sequence>

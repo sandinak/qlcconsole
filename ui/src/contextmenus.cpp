@@ -558,17 +558,17 @@ static void addLocate(ContextMenu &menu, Doc *doc, const QList<quint32> &lights,
     QString blocked;
     if (flash.isEmpty())
         blocked = refused == 0 ? ContextMenu::tr("Not patched: no address to flash")
-                : unpatched > 0 ? ContextMenu::tr("Nothing to flash: the rest are hazers, foggers, fans or lasers, "
-                                                  "and these are not patched")
+                : unpatched > 0 ? ContextMenu::tr("Nothing to flash: the rest are hazers, foggers, fans, lasers or "
+                                                  "stage machinery, and these are not patched")
                 : lights.size() == 1 ? refusal
-                                     : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans or lasers");
+                                     : ContextMenu::tr("Locate doesn't flash hazers, foggers, fans, lasers or stage machinery");
     QString tip = lights.size() == 1 ? ContextMenu::tr("Flash it on the rig to find it")
                                      : ContextMenu::tr("Flash them on the rig to find them");
     if (unpatched > 0)
         tip += QLatin1Char('\n') + (unpatched == 1 ? ContextMenu::tr("1 is not patched, and is left out")
                                                    : ContextMenu::tr("%1 are not patched, and are left out").arg(unpatched));
     if (refused > 0)
-        tip += QLatin1Char('\n') + ContextMenu::tr("Hazers, foggers, fans and lasers are left alone");
+        tip += QLatin1Char('\n') + ContextMenu::tr("Hazers, foggers, fans, lasers and stage machinery are left alone");
     FocusMenu::setAvailable(a, blocked, tip);
 }
 
