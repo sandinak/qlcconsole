@@ -67,7 +67,7 @@ header,#call,#acts,#unlockslot,#hint,#stale,#nolink,.firing{flex:none}
 @media(max-height:600px){.firing{font-size:15px;line-height:1.2;padding:5px 10px;margin:0 0 5px}}
 #real.show{display:block;background:#c62828;color:#fff}#dry.show{display:block;border:2px dashed var(--go2);color:var(--go2)}
 #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
-#call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
+#call.CUT,#call.LOCKED{border-color:#90a4ae}#call.CUT b,#call.LOCKED b{color:#eceff1}
 ul{list-style:none;margin:0 0 10px;padding:0;flex:1 1 0;min-height:0;overflow-y:auto}
 li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px}
 li .n{font-weight:700}

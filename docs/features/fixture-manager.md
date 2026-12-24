@@ -1867,7 +1867,8 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
   spotter is not: it names them), **ARMED** (the GO of its next cue turns
   it on; or *too late for this cue*, when the GO came before the arm:
-  that GO has to be pressed again) and **ACTIVE** (on now);
+  that GO has to be pressed again) and **ACTIVE** (on now). Hazards locked
+  at the board: **LOCKED OUT**, on every spotter's page;
 - **ARM**, when a Running hazard (haze, a laser) is on their list: a tap
   arms it (**ARMED — TAP TO DISARM**), a tap disarms. A Running hazard is
   on from its next cue only once every spotter on its list has armed it

@@ -863,6 +863,12 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
             say = tr("Standby %1 — press and hold").arg(who);
         break;
     }
+    // Locked out at the desk: nothing arms, holds or fires, so no word of theirs may say it will.
+    if (k->hazardsLockedOut())
+    {
+        call = QStringLiteral("LOCKED OUT");
+        say = tr("Hazards are locked out at the console: nothing arms or fires until they are unlocked there.");
+    }
     /* No Burst calls for them: what their Running hazards (a laser, haze) are
        doing, and what to do next. Armed and on are not the same thing. */
     if (call.isEmpty() && arms && (!bursts || iArmed || !on.isEmpty() || !onHeld.isEmpty()))

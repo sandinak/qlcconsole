@@ -3480,6 +3480,26 @@ void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
         f->setChannels(1);
         f->setUniverse(0);
         f->setAddress(address++);
+        if (name.endsWith(QLatin1String("LASER")))
+        {
+            // His lasers' own: the definition says Laser, class 3R.
+            QLCFixtureDef *def = new QLCFixtureDef();
+            def->setManufacturer(QStringLiteral("Starry"));
+            def->setModel(name);
+            def->setType(QLCFixtureDef::Laser);
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QStringLiteral("Output"));
+            ch->setGroup(QLCChannel::Intensity);
+            def->addChannel(ch);
+            QLCFixtureMode *mode = new QLCFixtureMode(def);
+            mode->setName(QStringLiteral("1ch"));
+            mode->insertChannel(ch, 0);
+            QLCPhysical ph;
+            ph.setLaserClass(QLCPhysical::LaserClass3R);
+            mode->setPhysical(ph);
+            def->addMode(mode);
+            f->setFixtureDefinition(def, mode);
+        }
         m_doc->addFixture(f);
         FixtureGroup *g = new FixtureGroup(m_doc);
         g->setName(name);
@@ -3548,6 +3568,11 @@ void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
     QWebSocket *p1 = phone(&heard1, QStringLiteral("SL-SP1")), *p2 = phone(&heard2, QStringLiteral("SL-SP2"));
     QTRY_VERIFY(state(heard1).value("known").toBool() && state(heard2).value("known").toBool());
 
+    // What the universe's own thread does each tick; there is none here.
+    struct Faders : Universe
+    {
+        using Universe::processFaders;
+    };
     auto run = [this](int ms) {
         QElapsedTimer t;
         t.start();
@@ -3556,7 +3581,7 @@ void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
             m_doc->masterTimer()->timerTick();
             const QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
             for (Universe *u : ua)
-                u->processFaders();
+                (u->*&Faders::processFaders)();
             m_doc->inputOutputMap()->releaseUniverses(false);
             QTest::qWait(int(MasterTimer::tick()));
         }
@@ -3574,7 +3599,7 @@ void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
         r.command = c;
         r.chaser = list->id();
         m_doc->showControl()->execute(r);
-        run(900);
+        run(500);
     };
     auto cue = [&]() { return list->currentStepIndex(); };
     auto arm = [&](QWebSocket *ws, const QStringList &heard) {
@@ -3633,6 +3658,20 @@ void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
     run(300);
     QCOMPARE(lasers(), OFF);
     play(ShowControl::Go);
+    QCOMPARE(lasers(), ON);
+    // Locked out at the board: dark, and both phones say so, not ARMED.
+    k->setHazardLockout(true);
+    run(100);
+    QCOMPARE(lasers(), OFF);
+    QTRY_COMPARE(state(heard1).value("call").toString(), QStringLiteral("LOCKED OUT"));
+    QTRY_COMPARE(state(heard2).value("call").toString(), QStringLiteral("LOCKED OUT"));
+    k->setHazardLockout(false);
+    QTRY_COMPARE(state(heard1).value("call").toString(), QStringLiteral("SAFE"));
+    QVERIFY(!k->isSpotterArmed(one) && !k->isSpotterArmed(two));
+    arm(p1, heard1);
+    arm(p2, heard2);
+    QTRY_VERIFY(k->armedFor(sr.first->id()));
+    play(ShowControl::Back);
     QCOMPARE(lasers(), ON);
     // 5. Either phone's KILL: dark at once, and it stays dark on the next GO.
     p2->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
