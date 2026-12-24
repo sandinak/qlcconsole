@@ -64,9 +64,18 @@ public:
     /** The role a row carries when it is a fixture that is not on the plot yet. */
     static constexpr int UnplacedFidRole = Qt::UserRole + 77;
 
+    /** The line a drop was on: above or below @p row. No row: dropped on one. */
+    struct Beside
+    {
+        QTreeWidgetItem *row = nullptr;
+        bool below = false;
+    };
+
 private:
     int m_scrollRoom = 0;           ///< how far the bar lies over the list
     QSet<QTreeWidgetItem *> m_holdSelection;    ///< closed rows over a selected one, for one paint
+    bool m_arrowPressed = false;    ///< this press opened or closed a whole branch
+    Beside m_dropLine;
 
 public:
 
@@ -78,6 +87,9 @@ public:
      *  move Fountain SR up a level": every drop between rows went into the
      *  group nearest the pointer, the one it was already in.) */
     QTreeWidgetItem *betweenRows(QTreeWidgetItem *at, bool above, bool below) const;
+    /** Keep the line of the drop being handed over, for takeDropLine(). */
+    void rememberDropLine(QTreeWidgetItem *at, bool above, bool below);
+    Beside takeDropLine() { const Beside b = m_dropLine; m_dropLine = Beside(); return b; }
 
     /** Where the vertical scroll bar lies over the list (macOS overlay
      *  scroll bars), how far it reaches in: the room the row buttons keep
@@ -97,6 +109,8 @@ public:
     void scrollToShown(QTreeWidgetItem *item);
     /** @p item is closed over something selected, and drawn so. */
     bool holdsHiddenSelection(QTreeWidgetItem *item) const;
+    /** The row whose open/close arrow is at @p pos, or null. */
+    QTreeWidgetItem *arrowAt(const QPoint &pos) const;
 
 signals:
     /** Emitted on drop: the dragged rows and the row they were dropped onto
@@ -116,6 +130,8 @@ protected:
     void changeEvent(QEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
     void drawRow(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
     /** After every relayout: the bar may have come, gone or moved. */
     void updateGeometries() override;
 
@@ -129,6 +145,7 @@ protected:
         // Do the model change via the signal, but DON'T let the base move rows.
         QTreeWidgetItem *at = itemAt(qlcEventPos(e));
         const DropIndicatorPosition line = dropIndicatorPosition();
+        rememberDropLine(at, line == AboveItem, line == BelowItem);
         emit itemsDropped(selectedItems(), betweenRows(at, line == AboveItem, line == BelowItem));
         e->setDropAction(Qt::CopyAction);   // never a Move → Qt won't remove rows
         e->accept();
@@ -261,6 +278,7 @@ private:
      *  before the reload() currently in progress captured m_collapsedKeys. */
     bool wasNodeCollapsed(NodeType type, quint32 id) const;
     /** Expand or collapse a node and all of its descendants. */
+    friend class LayersTreeWidget;      // Option-click on an arrow
     static void setSubtreeExpanded(QTreeWidgetItem *node, bool expanded);
     /** Hide tree rows that don't match @p text (matches keep their ancestors
      *  and what they hold visible); empty shows everything, opened and closed
@@ -294,9 +312,10 @@ private:
     /** Create a lighting Fixture Group (prompted name) from the given fixtures —
      *  the explicit "make a control group" action (distinct from map Folders). */
     void createFixtureGroupFrom(const QList<quint32> &fixtureIds);
-    /** Under @p host, add a 💡 node for every Fixture Group whose members are ALL
-     *  within @p fixtureSet (local to this context); records fid → node in @p map
-     *  so the caller can nest those fixtures. Works for a group's members OR a
+    /** Under @p host, add a 💡 node for every Fixture Group local to @p fixtureSet:
+     *  most of its members when @p host is a folder or layer (the others are
+     *  listed too, saying where they are), all of them on a bar or other mount.
+     *  Records fid → node in @p map so the caller can nest those fixtures. Works for a group's members OR a
      *  layer's loose fixtures. */
     void addLocalFixtureGroups(QTreeWidgetItem *host, const QSet<quint32> &fixtureSet,
                                QHash<quint32, QList<QTreeWidgetItem *> > &map);
@@ -333,9 +352,27 @@ private:
 
     /** Perform a drag-to-reparent drop of @p dragged onto @p target (layer /
      *  group / item container). Reparents items and nests/moves groups. */
-    void handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** False: refused, nothing changed. */
+    bool handleTreeDrop(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** A drop on the tree: where it goes (handleTreeDrop()), and between
+     *  which rows, one undo step. */
+    void slotDropped(const QList<QTreeWidgetItem *> &dragged, QTreeWidgetItem *target);
+    /** Layer @p movedId dropped on or beside @p on. */
+    void dropLayer(quint32 movedId, QTreeWidgetItem *on, const LayersTreeWidget::Beside &line);
+    /** Put layer @p movedId right above or below @p besideId. */
+    void moveLayer(quint32 movedId, quint32 besideId, bool below);
+    int  rowOfLayer(quint32 id) const;
+    /** Put the things @p moved (orderKeys()) right above or below the row
+     *  @p beside stands for; none: leave them to go by kind. */
+    void placeRows(const QStringList &moved, const QStringList &beside, bool below);
+    /** The rows of every layer in the order the plot draws them. */
+    void sortByDrawOrder();
+    /** An older show's list starts to count. */
+    void beginListOrder();
+    QString hintText() const;
+    class QPushButton *m_orderBtn = nullptr;
     /** The hint line under the tree says why a drop was refused. */
-    void sayDropRefused(const QString &text);
+    void sayAtDrop(const QString &text);
     class QLabel *m_hint = nullptr;
     QString m_hintIdle;
 
@@ -354,7 +391,7 @@ private:
     void setObjectLocked(const QString &kind, quint32 id, bool locked);
     /** True if this kind supports a per-item position lock. */
     bool kindLockable(const QString &kind) const;
-    /** Reorder the layer at @p row by @p delta (±1), renumbering all orders. */
+    /** Move the layer at @p row by @p delta places in the list. */
     void reorderLayer(int row, int delta);
     /** Select and scroll to the top-level layer node with the given id. */
     void selectLayerNode(quint32 layerId);
@@ -404,6 +441,9 @@ private:
      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
      *  single reload() call, not persisted across app runs. */
     QSet<QString> m_collapsedKeys;
+    /** The same, from when a drag began, for the reload that ends it. */
+    QSet<QString> m_dragKeys;
+    bool m_dragged = false;
 
     /** The same keys, as they were when the search began (m_searching). */
     QSet<QString> m_collapsedBeforeSearch;

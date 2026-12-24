@@ -78,9 +78,18 @@ only: Front and Side always draw upright (the button is greyed there), and
 your turn returns when you pick Top again. The button is lit while the turn
 is not 0°; right-click it and choose **Reset to 0°** to clear it.
 
-Dragging onto a locked layer in Plot layers doesn't move anything: the hint
-under the list names the locked layer. The same line says so when the group
-dropped on has gone.
+Dragging something from another layer onto a locked layer in Plot layers
+doesn't move anything: a note where you dropped it, and the line under the
+list, name the locked layer. Dropping something into a group on the layer it
+is already on works while the layer is locked, as nothing moves on stage; a
+light mounted on a riser or truss stays mounted. The same note says why when
+the group dropped on has gone, when a group is dropped into itself, or when
+a group is dropped on a Fixture Group, which takes only lights.
+Dragging a light out from under a Fixture Group takes it out of that group
+too, and only that one; when cues use the group it asks first and names them.
+A Fixture Group is listed where most of its lights are, and a light of it
+filed somewhere else says where.
+**Option-click** (Alt-click) a row's arrow to open or close everything in it.
 
 **The rulers count from the centre line.** Across the stage (Top and Front),
 the ruler reads **0 at the centre line**, marked with a teal **CL** tick,
@@ -2065,6 +2074,36 @@ Select several rows with Cmd/Ctrl-click or Shift-click: the plot selects
 all of them, not just the last one clicked. Click a group's row (a group,
 a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
+
+### What draws on top
+
+Seen from above, the plot draws in the order of this list: **the top of the
+list is on top**. First the layers, then the groups and things inside each
+one. A click takes whatever is drawn on top, too.
+
+- **Drag a row to the line between two others** to put it there, or a layer's
+  row above or below another layer's (or use the two arrows above the list).
+  One undo step. It works in a locked layer, as nothing moves on stage.
+- **The line is always between the two rows**, beside a fixture group's row
+  too. To put a light in a group, drop it on the group's own row: the row
+  lights up and there is no line.
+- **What hangs on something** is listed under it and draws over it: a truss's
+  lights are always over the truss.
+- **Things you haven't ordered** go by what they are: targets, lights, power,
+  trusses, stands, towers, scenery, decks (the higher deck over the lower)
+  and pictures. A new light goes over the decks beside it, and a new layer
+  goes at the top.
+- **A light under a deck** isn't drawn over it any more. Pick it in the list
+  and it comes to the front while it is selected, to drag it or edit it.
+- **Front and Side** draw lights over trusses over decks whatever the order,
+  and the **Rig Overview** is true 3D: what is closer covers what is behind.
+
+**A show made before 0.7** opens looking as it did, with **Draw the Plot in
+This Order** above the list. Click it, or drag any row, and the order counts.
+Your layers stay in the order you left them, so if they were listed from the
+floor up (House, Stage, Lights, People), drag the ones that belong on top to
+the top. One undo puts it back. 0.6 still opens the show, draws it the old way, and forgets the
+order when it saves.
 
 Right-click a layer for **New Stage Group** (named in place) or **New Layer**;
 right-click a Stage Group for **Lock**, **New Stage Group Inside** or

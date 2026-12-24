@@ -283,13 +283,8 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
             this, [this]() { emit rulersChanged(); });
 
     // Cmd/Ctrl+Z undoes the last move, paste or edit.
-    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, this);
-    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
     // Cmd/Ctrl+Shift+Z does again what was undone, where it can.
-    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, this);
-    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+    addUndoKeys(this);
 
     // Cmd/Ctrl+A selects everything that can be selected.
     QShortcut *allSc = new QShortcut(QKeySequence::SelectAll, this);
@@ -336,6 +331,9 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
        warnings exist for -- so a rig change re-checks, coalesced the same way. */
     connect(m_scene, &QGraphicsScene::selectionChanged,
             this, &MonitorGraphicsView::scheduleReachOverlay);
+    // A light let go of goes back to its place in Plot Layers' order.
+    connect(m_scene, &QGraphicsScene::selectionChanged,
+            this, &MonitorGraphicsView::scheduleDrawOrder);
     /* A reveal lasts until you select something else: the fixtures a bubble
        stands for go back under it, and their tags and footprints with them. */
     /* Readouts are stacked on screen, so again when the view moves or a line
@@ -668,6 +666,8 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
     m_dragRefusedNoted = false;
     m_pressOnLockedLayer = false;
     m_pressMountedOn.clear();
+    if (m_drawOrderQueued && !m_itemsRebuilding)
+        applyDrawOrder();       // the click goes to what is seen on top
 
     // Laying a free string, or one of its anchors grabbed: the string's.
     if (stringPress(event))
@@ -2108,23 +2108,31 @@ void MonitorGraphicsView::ensureGroupRegistry()
     // group's anchor (both share one groupId), landing on whichever of the
     // two ran last and sometimes anchoring the group to the bar instead of
     // the truss.
-    foreach (TrussItem *i, m_trussItems)
+    /* By number, as groups made here are numbered as they come: in the
+       hashes' order the list, and what draws on top, came out different each
+       time. */
+    auto byNumber = [](const auto &items) {
+        auto ids = items.keys();
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    };
+    foreach (quint32 id, byNumber(m_trussItems))
     {
-        Truss *t = i->truss();
+        Truss *t = m_trussItems.value(id)->truss();
         if (t != nullptr && t->isChildBar() == false)
             ensureTrussGroup(t->id());
     }
 
     // Auto-group each riser with the fixtures mounted on it.
-    foreach (PlatformItem *i, m_platformItems)
-        if (StagePlatform *p = i->platform())
+    foreach (quint32 id, byNumber(m_platformItems))
+        if (StagePlatform *p = m_platformItems.value(id)->platform())
             ensurePlatformGroup(p->id());
 
     // ...and each tower and pipe.
-    foreach (TowerItem *i, m_towerItems)
-        ensureTowerGroup(i->towerId());
-    foreach (PipeItem *i, m_pipeItems)
-        ensureMountGroup(QStringLiteral("pipe"), i->pipeId());
+    foreach (quint32 id, byNumber(m_towerItems))
+        ensureTowerGroup(m_towerItems.value(id)->towerId());
+    foreach (quint32 id, byNumber(m_pipeItems))
+        ensureMountGroup(QStringLiteral("pipe"), m_pipeItems.value(id)->pipeId());
 }
 
 void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
@@ -2161,10 +2169,13 @@ void MonitorGraphicsView::ensurePlatformGroup(quint32 platformId)
         changed = true;
     p->setGroupId(gid);
 
-    // Mounting is a strong signal — force the mounted fixtures into the group.
+    /* Lights mounted on it that are in no group join it. One filed in a group
+       by hand stays there, as on a truss: it was put back under the riser each
+       time the show was opened. */
     foreach (quint32 fid, mounted)
     {
-        if (props->fixtureGroup(fid) != gid)
+        const quint32 in = props->fixtureGroup(fid);
+        if (in != gid && (in == 0 || !props->hasGroup(in) || !props->group(in).anchorKind.isEmpty()))
         {
             props->setFixtureGroup(fid, gid);
             changed = true;
@@ -3086,11 +3097,13 @@ int MonitorGraphicsView::ungroupSelectedItems()
         return 0;
 
     int n = 0;
-    foreach (quint32 top, tops)
-    {
-        n += itemsInGroup(top).size();
-        ungroupById(top);
-    }
+    withRigUndo([&]() {
+        foreach (quint32 top, tops)
+        {
+            n += itemsInGroup(top).size();
+            ungroupById(top);
+        }
+    });
     return n;
 }
 
@@ -3227,6 +3240,12 @@ QGraphicsItem *MonitorGraphicsView::itemFor(const QString &kind, quint32 id) con
         return (spi != nullptr && spi->isVisible()) ? spi : nullptr;
     }
     return nullptr;
+}
+
+quint32 MonitorGraphicsView::objectLayer(const QString &kind, quint32 id) const
+{
+    QGraphicsItem *gi = itemFor(kind, id);
+    return gi != nullptr ? itemLayerId(gi) : UINT_MAX;
 }
 
 void MonitorGraphicsView::reparentToLayer(const QList<QPair<QString, quint32> > &items, quint32 layerId)
@@ -4816,6 +4835,7 @@ void MonitorGraphicsView::updateFixture(quint32 id)
     // A free string's anchors, when it is the one selected.
     if (m_stringHandles != nullptr || frp.pixelPath == PixelPath::FreeString)
         refreshStringHandles();
+    scheduleDrawOrder();
 
     /* The grid layout unions this too, but it runs before any item exists (and
        again on resize), so a fixture placed OUTSIDE the grid afterwards would
@@ -9084,7 +9104,7 @@ void MonitorGraphicsView::updateStageMarks()
             m_scene->addItem(m_apronDeckItem);
         }
     }
-    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); });
+    auto pieces = qScopeGuard([this]() { updateStagePieceItems(); scheduleDrawOrder(); });
 
     if (props == nullptr || m_cellPixels <= 0 || !m_gridEnabled || m_pov != PovTop
         || props->stageMarks() == MonitorProperties::NoStageMarks)
@@ -9727,6 +9747,7 @@ void MonitorGraphicsView::scrollContentsBy(int dx, int dy)
 
 void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
 {
+    scheduleDrawOrder();        // what was dragged may lie over something else now
     if (m_shapeDragHandle != StageShape::NoHandle && e->button() == Qt::LeftButton)
     {
         shapeDragEnd(e->modifiers());
@@ -10744,7 +10765,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 openStudioGroupForGroup(anchorGroup);
                 emit mapStructureChanged();
             }, QStringLiteral("plotFixtureLayout"));
-            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { ungroupById(anchorGroup); },
+            cm.add(ContextMenu::Kind, tr("Ungroup"), [this, anchorGroup]() { withRigUndo([&]() { ungroupById(anchorGroup); }); },
                    QStringLiteral("plotUngroup"));
         }
 
@@ -11071,9 +11092,11 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
                                                    tr("Layer %1").arg(p->layers().count()), &ok).trimmed();
         if (!ok || name.isEmpty())
             return;
-        const quint32 lid = p->addLayer(name);
-        p->setActiveLayerId(lid);
-        reparentToLayer(objects, lid);
+        withRigUndo([&]() {
+            const quint32 lid = p->addLayer(name);
+            p->setActiveLayerId(lid);
+            reparentToLayer(objects, lid);
+        });
         m_doc->setModified();
         emit mapStructureChanged();
     });
@@ -11553,10 +11576,37 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
 
 void MonitorGraphicsView::withRigUndo(const std::function<void()> &change)
 {
+    if (m_rigUndoDepth > 0)
+    {
+        change();           // part of the step around it
+        return;
+    }
     const QByteArray before = m_rigSnapshotter ? m_rigSnapshotter() : QByteArray();
-    change();
+    {
+        QScopedValueRollback<int> inside(m_rigUndoDepth, m_rigUndoDepth + 1);
+        change();
+    }
     if (!before.isEmpty() && m_rigSnapshotter() != before)      // nothing done: nothing to undo
         pushRigUndo(before);
+}
+
+void MonitorGraphicsView::asOneUndo(const std::function<void()> &change)
+{
+    if (m_openUndoBatch != 0)
+    {
+        change();
+        return;
+    }
+    const int batch = m_openUndoBatch = ++m_undoBatch;
+    {
+        auto closeBatch = qScopeGuard([this]() { m_openUndoBatch = 0; });
+        change();
+    }
+    // One step on its own is not a batch: it can be redone.
+    const int n = int(std::count_if(m_moveUndo.constBegin(), m_moveUndo.constEnd(),
+                                    [batch](const UndoEntry &e) { return e.batch == batch; }));
+    if (n == 1 && m_moveUndo.last().batch == batch)
+        m_moveUndo.last().batch = 0;
 }
 
 bool MonitorGraphicsView::confirmMountMove(const QList<quint32> &ids, const QString &kind, quint32 id)
@@ -14016,6 +14066,16 @@ void MonitorGraphicsView::pushUndo(UndoEntry e)
     emit undoChanged();
 }
 
+void MonitorGraphicsView::addUndoKeys(QWidget *w)
+{
+    QShortcut *undoSc = new QShortcut(QKeySequence::Undo, w);
+    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(undoSc, &QShortcut::activated, this, &MonitorGraphicsView::undoLastMove);
+    QShortcut *redoSc = new QShortcut(QKeySequence::Redo, w);
+    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(redoSc, &QShortcut::activated, this, &MonitorGraphicsView::redoLast);
+}
+
 void MonitorGraphicsView::undoLastMove()
 {
     if (m_moveUndo.isEmpty())
@@ -14059,6 +14119,7 @@ void MonitorGraphicsView::redoLast()
         QScopedValueRollback<bool> redoing(m_redoing, true);
         QScopedValueRollback<bool> quiet(m_quietMoves, true);
         next.redo();
+        emit mapStructureChanged();
         // Done again: its undo is the next Ctrl+Z.
         pushUndo(next);
     }
@@ -14111,6 +14172,7 @@ void MonitorGraphicsView::undoOne(const UndoEntry &entry)
     if (entry.type == UndoEntry::Callback)
     {
         entry.callback();
+        emit mapStructureChanged();     // a fixture group's lights are listed in Layers
         return;
     }
     if (entry.type == UndoEntry::RigEdit)

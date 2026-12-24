@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <memory>
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -1273,6 +1274,7 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
         return false;
     QList<quint32> from;            // the groups that bring them here
     QStringList lights;
+    std::unique_ptr<GroupUndo> step;     // one undo, from once it is agreed
     for (quint32 fid : fixtures)
     {
         const QList<quint32> theirs = group->followedFrom(fid);
@@ -1306,6 +1308,8 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
         stop->setObjectName(QStringLiteral("stopFollowing"));
         box.setDefaultButton(box.addButton(QMessageBox::Cancel));
         box.exec();
+        if (box.clickedButton() == there || box.clickedButton() == stop)
+            step.reset(new GroupUndo(doc));
         if (box.clickedButton() == there)
         {
             for (quint32 gid : from)
@@ -1328,7 +1332,10 @@ bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const Q
             && !GroupEdits::confirmTakingOut(doc, group->id(), parent))
             return false;
     }
+    if (!step)
+        step.reset(new GroupUndo(doc));
     for (quint32 fid : fixtures)
         group->resignFixture(fid);
+    step->done();
     return true;
 }

@@ -79,6 +79,7 @@ add_library(${module_name}
     efxpreviewarea.cpp efxpreviewarea.h
     fixtureconsole.cpp fixtureconsole.h
     fixturecreator.cpp fixturecreator.h
+    groupundo.cpp groupundo.h
     firststeps.cpp firststeps.h
     fixturegroupeditor.cpp fixturegroupeditor.h fixturegroupeditor.ui
     fixturemanager.cpp fixturemanager.h
@@ -138,6 +139,8 @@ add_library(${module_name}
     monitor/monitorfixturepropertieseditor.cpp monitor/monitorfixturepropertieseditor.h monitor/monitorfixturepropertieseditor.ui
     monitor/monitorgraphicsview.cpp monitor/monitorgraphicsview.h
     monitor/monitorlayerspanel.cpp monitor/monitorlayerspanel.h
+    monitor/plotstack.cpp monitor/plotstack.h
+    monitor/monitorgraphicsview_draworder.cpp
     monitor/monitorruler.cpp monitor/monitorruler.h
     monitor/monitorimageitem.cpp monitor/monitorimageitem.h
     monitor/monitorinventorypanel.cpp monitor/monitorinventorypanel.h

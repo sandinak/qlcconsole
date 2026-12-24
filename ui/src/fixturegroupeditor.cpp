@@ -1051,7 +1051,7 @@ void FixtureGroupEditor::pushUndo()
 void FixtureGroupEditor::beginEdit()
 {
     pushUndo();
-    m_adding.reset(new GroupEdits::Adding(m_doc, m_grp->id()));
+    m_adding.reset(new GroupEdits::Adding(m_doc, m_grp->id(), false));
     m_grp->blockSignals(true); // suppress the per-head changed() storm
 }
 
