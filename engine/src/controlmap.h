@@ -924,6 +924,9 @@ public:
     /** What is selected in the Show Tree (cue lists, cues, hits). */
     void setSelectedTargets(const QList<Target> &targets);
     QList<Target> selectedTargets() const { return m_selected; }
+    /** What Design arms the keys of: the selection, or the cue on stage as
+     *  the preview when that is another one (picked in the Run tab). */
+    QList<Target> lookedAt() const;
     /** The songs whose section rows are selected in the Show Tree: in
      *  Design they arm their song's triggers (Q422) as a selected cue does. */
     void setSelectedSongs(const QList<Place> &songs);
@@ -1497,6 +1500,8 @@ private:
     int m_keyBindings = 0;
     quint32 m_runTabList = 0xFFFFFFFF;
     QList<Target> m_selected;
+    void slotPreviewChanged();
+    quint32 m_shownCue = 0xFFFFFFFF;    ///< slotPreviewChanged(): the last one said
     QList<Place> m_selectedSongs;
     /** Triggers a newer build wrote, kept as they came (keptTriggers()). */
     QList<KeptTrigger> m_kept;

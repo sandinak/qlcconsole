@@ -232,6 +232,28 @@ a depth line before it is built.
 
 ### Later (after 0.8, not scheduled)
 
+- **Scrub a cue: scroll through its time, forward and back** (owner,
+  2026-12-23: a future feature; the next step after Replay, PR #135).
+  Stop anywhere in a cue and see its fades, delays and effects at that
+  moment, then roll on or back. ROI: check one moment of a long fade or a
+  wave without replaying the whole cue each time. Depth: extra, never
+  needed to build or run a cue. Design only, greyed in Operate like Replay.
+  - **Two ways in, he may mean either:** the X-Touch jog wheel, and a mouse
+    wheel or trackpad scroll. Ask him which comes first. The jog already
+    picks the next or previous cue in the Show Tree, so scrubbing needs a
+    mode or a held key there (check his own key map first). A scroll needs
+    a place of its own, such as a time bar on the cue page, so scrolling
+    the page never moves the lights.
+  - **The hard part:** Replay only restarts. Going backwards needs the look
+    at any given time: the levels the cue started from, each fade worked
+    out at time t, and each effect's state at time t. Effects run forward
+    from their own clock, and one that builds on its last step or on chance
+    can't simply be asked for an earlier moment. To scope first: which
+    effects can be worked out from the time alone, and whether the rest are
+    re-run from the cue's start or kept as snapshots.
+  - **Machinery and hazards never move from scrubbing**, in either
+    direction, and lists don't step: the same holds as Replay, with a test
+    for each.
 - **Channels held from the Virtual Console, second only to the Simple Desk**
   (owner, 2026-12-23): channels mapped to pages on a board through the
   Virtual Console, held over cues, effects, previews and Park, and under the
@@ -835,7 +857,7 @@ preview or a Solo has the stage (`ShowTreeController::runHeldOffStage()`),
 back when the preview stops or on GO. Edits with nothing running already reached the rig in one
 frame (measured on DanceHysteria-0.6). Tests: showtree_test
 (anEditThatTakesLightAwayShowsOverARunningList,
-anEmptyHitShowsNothingAndSoloShowsOnlyIt,
+anEmptyHitShowsItsCueAndSoloShowsOnlyIt,
 anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
 (theEditIsAllThatShowsOverARunningList), effectinstance_test
 (anEffectOfASceneHeldOffStageDrawsNothing). Leftovers:

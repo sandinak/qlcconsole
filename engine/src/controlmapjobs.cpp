@@ -283,6 +283,19 @@ bool ControlMap::pressJob(const Binding &b)
         const bool onShift = !isKey(b) && b.channel == shiftChannelOf(b.universe);
         const bool shift = isKey(b) ? (b.channel & quint32(Qt::ShiftModifier)) != 0
                                     : isShiftHeld(b.universe) && !onShift;
+        /* Update Cue's key pressed alone is Replay, in Design (the X-Touch's
+           REPLACE): that press did nothing, so no key changes its job. */
+        if (!shift && !onShift && !isKey(b) && type == UpdateCueTarget && m_doc->mode() == Doc::Design
+            && m_doc->showTree() != nullptr)
+        {
+            QString why;
+            const bool ok = m_doc->showTree()->askReplay(&why);
+            if (log != nullptr)
+                log->note(b.universe, ok ? tr("Replay") : tr("Replay refused: %1").arg(why));
+            if (!ok)
+                say(k, why);
+            return ok;
+        }
         if (!shift)
         {
             const bool hasShift = isKey(b) || shiftChannelOf(b.universe) != kNone;
@@ -1091,6 +1104,11 @@ ControlMap::Lamp ControlMap::subGoLamp() const
 
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
 {
+    // Update Cue's key alone is Replay (pressJob()): lit while there is a cue
+    // to replay. With Shift down it is Update's again, below.
+    if (b.target.type == UpdateCueTarget && !isKey(b) && shiftChannelOf(b.universe) != b.channel
+        && !isShiftHeld(b.universe))
+        return m_doc->showTree() != nullptr && m_doc->showTree()->canReplay() ? LampStandby : LampOff;
     // A job that takes Shift on a board with none never fires: dark.
     if (isGuardedJob(b.target.type) && !isKey(b)
         && (shiftChannelOf(b.universe) == kNone || shiftChannelOf(b.universe) == b.channel))
