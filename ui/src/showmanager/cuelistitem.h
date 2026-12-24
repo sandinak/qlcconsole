@@ -39,7 +39,8 @@ class Doc;
  * A cue-list clip on a Show timeline track (docs/design/TIMELINE_SHOWTREE.md
  * P1): a Show Tree cue list drawn from its cue times -- a band per song
  * section, a tick per timed cue (dashed when it counts from its section or
- * an anchor, a diamond on an anchor cue, grey when skipped). It holds no
+ * an anchor, a diamond on an anchor cue, grey when skipped), a "GO" pill per
+ * cue with no time, between its neighbours in cue order. It holds no
  * times of its own: it re-reads the tree whenever the tree changes, and
  * every edit made on it is a Show Tree step (one undo step each):
  *
@@ -105,6 +106,16 @@ public:
      *  where, in item coordinates */
     QList<QPair<QString, QRectF>> tickLabels() const { return m_labels; }
 
+    /** What is drawn for the cues that wait for GO: a pill each ("GO 4
+     *  Bows"), or one for several where they have no room ("GO \u00d73"). */
+    struct GoMarker
+    {
+        QString text;           //!< empty: no room for any, a bare dot
+        QRectF rect;            //!< item coordinates
+        QList<int> cues;        //!< indices in clipLayout().goCues
+    };
+    QList<GoMarker> goMarkers() const { return m_goMarkers; }
+
     /** The lane the bands and ticks are drawn in (item y). */
     static const int kBandTop = 18;
     static const int kBandHeight = 15;
@@ -132,6 +143,9 @@ private:
     /** The tick whose drawn label is under @a p, else -1 */
     int labelAt(const QPointF &p) const;
     void layoutLabels(const QFontMetrics &fm);
+    void layoutGoMarkers(const QFontMetrics &fm);
+    int goMarkerAt(const QPointF &p) const;
+    QString goMarkerTip(const GoMarker &marker) const;
     int bandEdgeAt(const QPointF &p) const;
     qreal pxPerMs() const;
     void stepTaken(quint64 before, const QString &text);
@@ -144,6 +158,7 @@ private:
     CueListClip::Layout m_layout;
     /** Each tick's label and its place (empty text: no room) */
     QList<QPair<QString, QRectF>> m_labels;
+    QList<GoMarker> m_goMarkers;
     quint32 m_start = 0;
 
     enum Drag { NoDrag, TickDrag, BandDrag };

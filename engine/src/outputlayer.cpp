@@ -65,6 +65,12 @@ bool OutputLayer::set(const QList<Level> &levels, const std::function<bool(const
             if (fc.isInert() || fc.addressInUniverse() == QLCChannel::invalid())
                 continue;
             fc.addFlag(m_flags);
+            if (l.scale >= 0.0f)
+            {
+                // What is under it, times the scale (as an effect's level).
+                fc.addFlag(FadeChannel::Override | FadeChannel::Mix);
+                fc.setMix(0.0f, l.scale);
+            }
             if (l.fadeMs > 0 && l.from != l.value)
             {
                 // A fade, from where it is into the level (a Running hazard).

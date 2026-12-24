@@ -134,6 +134,7 @@ private:
     QString m_intent;                       ///< the chip held down (its name), else empty
     EffectFit::Targets m_targets;
     QToolButton *m_showAll = nullptr;
+    bool m_hasTests = false;                ///< a test effect is in the list (Show All lists it)
     QLabel *m_fitNote = nullptr;
     /** Listed now: it fits, "Show all" is on, or it is what the look runs. */
     bool listed(const Entry &e) const;

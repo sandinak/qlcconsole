@@ -11,6 +11,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Audio VU";
     effect.description = "Whole-rig pulse driven by the audio level";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["audio"];

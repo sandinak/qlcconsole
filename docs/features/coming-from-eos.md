@@ -17,6 +17,7 @@ groups, palettes and cue lists arrive as qlcconsole's own.
 | **Palettes** and **presets** | **Palettes**: a colour, a level, a position, a beam, saved by name and dropped on a layer ([The Library](show-tree.md#the-library)). Change one and every cue that uses it follows, as on Eos. |
 | A **cue list**, tracking | A **cue list** in the **Show Tree**, Tracking by default, with the same cue numbers. A value carried in shows grey, *tracked from* the cue that set it ([Tracking](show-tree.md#tracking)). |
 | **Block** a cue | Mode **Block**: the cue starts from nothing. **Cue-only** is there too. |
+| **Delay** time on a channel or parameter, and **Curve** | **⋯ ▸ Fade In / Out** on a look's row has its own times, **Delay…** and **Fade Curve**; a cue's **Fade curve** is on its page ([Fade curves and delays](show-tree.md#fade-curves-and-delays)). |
 | **Update** | On a tracked value, **⋯ ▸ Update Cue N**: the value changes where it was set ([Changing a tracked value](show-tree.md#changing-a-tracked-value)). |
 | **Record** | **Record** in the Show Tree's header, or right-click a cue ▸ **Record as New Cue** ([Record and duplicate](show-tree.md#record-and-duplicate)). |
 | **Live** and **Blind** | **Design** and **Operate** decide whether the stage follows what you edit; **Blind** edits on the screen while the stage keeps the show ([Design and Operate](getting-started.md#design-and-operate)). |
@@ -65,8 +66,10 @@ group under **Eos** (**Power relays**, **House &amp; Work**,
 **Backstage**). Each **sub** becomes a Playback fader on its scene,
 labelled *Sub N label*, in a new Virtual Console frame **Eos subs**,
 using the sub's up and down times. Bump
-buttons, LTP and exclusive subs, effects and links aren't carried; the
-import report lists everything that didn't come across.
+buttons, LTP and exclusive subs and effects aren't carried; the
+import report lists everything that didn't come across. A cue's **Link** to
+another cue of its list comes as the cue's **Then ▸ Go to cue**; one to a
+cue that isn't there is in the report.
 
 **Check the special circuits.** The import guesses from each channel's
 label, and a label can mislead: a single dimmer called *Cyc Blue* reads as
@@ -88,8 +91,8 @@ rules are on its right-click ▸ **Output Rules…**.
 - **Venues.** The same show plays in many rooms; each room's house rig,
   patch and focus corrections are kept with that venue
   ([House rig and tour package](venues.md)).
-- **Not carried by the import:** bump buttons, LTP and exclusive subs,
-  effects and links. The import report lists everything that didn't come
+- **Not carried by the import:** bump buttons, LTP and exclusive subs
+  and effects. The import report lists everything that didn't come
   across.
 
 ## Learning it in class

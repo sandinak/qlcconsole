@@ -47,6 +47,7 @@ ViewerDock::ViewerDock(const QString &label, QWidget *parent)
 
     // The bar: what is shown, then move-to-a-window and hide.
     QWidget *bar = new QWidget(m_body);
+    m_bar = bar;
     bar->setObjectName(QStringLiteral("viewerBar"));
     QHBoxLayout *barLay = new QHBoxLayout(bar);
     barLay->setContentsMargins(6, 1, 2, 1);
@@ -89,6 +90,15 @@ ViewerDock::~ViewerDock()
 {
     // Its window is not its child (the main window's, or none): take it along.
     delete m_window.data();
+}
+
+void ViewerDock::addBarWidget(QWidget *w)
+{
+    QHBoxLayout *lay = qobject_cast<QHBoxLayout *>(m_bar->layout());
+    if (lay == nullptr || w == nullptr)
+        return;
+    w->setParent(m_bar);
+    lay->insertWidget(lay->indexOf(m_breakButton), w);
 }
 
 void ViewerDock::setTitle(const QString &text)

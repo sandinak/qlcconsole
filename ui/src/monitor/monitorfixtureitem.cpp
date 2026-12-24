@@ -1237,7 +1237,7 @@ QPointF MonitorFixtureItem::facingTip() const
 
 bool MonitorFixtureItem::facingHandleShown() const
 {
-    return m_hasPan && m_editable && isSelected() && (flags() & ItemIsMovable);
+    return m_hasPan && m_editable && isSelected();
 }
 
 bool MonitorFixtureItem::onFacingHandle(const QPointF &itemPos) const
@@ -1947,13 +1947,13 @@ void MonitorFixtureItem::paint(QPainter *painter, const QStyleOptionGraphicsItem
     }
 }
 
-void MonitorFixtureItem::setMovable(bool movable)
+void MonitorFixtureItem::setMovable(bool movable, bool editable)
 {
     setFlag(QGraphicsItem::ItemIsMovable, movable);
     setCursor(movable ? smallOpenHandCursor() : Qt::ArrowCursor);
-    // Locking the layout (movable=false) also hides the facing arrow and
+    // Locking the layout (editable=false) also hides the facing arrow and
     // disables rig editing — the rig is frozen for the show.
-    m_editable = movable;
+    m_editable = editable;
     if (!m_editable)
         m_rotating = false;
     update();
@@ -2003,8 +2003,7 @@ void MonitorFixtureItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
     /* Or on the arrow's head, selected, with no modifier needed: the head is
        a handle. Locked (the plot, its layer or itself), it is not. */
     const bool onHandle = event->button() == Qt::LeftButton && onFacingHandle(event->pos());
-    if (onHandle || (m_hasPan && m_editable && (flags() & ItemIsMovable)
-                     && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
+    if (onHandle || (m_hasPan && m_editable && event->button() == Qt::LeftButton && (event->modifiers() & Qt::AltModifier)))
     {
         prepareGeometryChange();          // room for the readout
         m_rotating = true;
@@ -2054,11 +2053,11 @@ void MonitorFixtureItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
         return;
     }
     QGraphicsItem::mouseReleaseEvent(event);
-    setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+    setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     // Only commit (and re-snap) a fixture that was actually DRAGGED while editable.
     // A plain click (select / double-click), or any interaction while the layout
     // is locked, must not move the fixture.
-    if (m_editable && m_dragMoved)
+    if ((flags() & ItemIsMovable) && m_dragMoved)
         emit itemDropped(this);
     m_dragMoved = false;
 }
@@ -2072,7 +2071,7 @@ void MonitorFixtureItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
         if (over)
             setCursor(Qt::PointingHandCursor);
         else
-            setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+            setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     }
     QGraphicsItem::hoverMoveEvent(event);
 }
@@ -2082,7 +2081,7 @@ void MonitorFixtureItem::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
     if (m_overHandle)
     {
         m_overHandle = false;
-        setCursor(m_editable ? smallOpenHandCursor() : Qt::ArrowCursor);
+        setCursor((flags() & ItemIsMovable) ? smallOpenHandCursor() : Qt::ArrowCursor);
     }
     QGraphicsItem::hoverLeaveEvent(event);
 }
@@ -2131,7 +2130,7 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
     {
         Truss *t = props->truss(rp.trussId);
         QString trussName = t ? t->name() : tr("truss");
-        removeAct = menu.addAction(tr("Remove from Truss “%1”").arg(trussName));
+        removeAct = menu.addAction(tr("Unmount from “%1”").arg(trussName));
     }
 
     // Mounting height (Z) — used by the elevation views.
@@ -2213,9 +2212,11 @@ bool MonitorFixtureItem::askMountingHeight(QWidget *parent, MonitorProperties *p
 {
     const QVector3D cur = props->fixturePosition(fid, 0, 0);
     bool ok = false;
+    // From the stage deck (0); below it only as far as a house floor goes.
     const double mm = LengthInputDialog::getMillimetres(parent, tr("Mounting Height"),
-                                                        tr("Height above the floor:"),
-                                                        double(cur.z()), 0.0, 100000.0, &ok);
+                                                        tr("Height above the stage deck:"),
+                                                        double(cur.z()), double(props->lowestGround()) * 1000.0,
+                                                        100000.0, &ok);
     if (!ok)
         return false;
     QVector3D np = cur;

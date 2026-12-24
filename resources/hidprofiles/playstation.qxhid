@@ -10,8 +10,9 @@
        tools' status lamp. On Linux the HID plugin reads the joystick
        device's controls by their evdev codes into the same layout
        (GamepadLayout::mapLinuxButton); the touchpad is a separate device
-       there and is not read. Windows lists these pads' own order, which
-       this profile does not describe. -->
+       there and is not read. On Windows (no driver of its own for them)
+       the joystick driver's buttons and axes are read into the same layout
+       (GamepadLayout::readWinmmPlayStation); the touchpad is not read. -->
   <Vendor id="0x054C" name="Sony"/>
   <Settings sensitivity="1.00" deadzone="0.080"/>
   <Products>

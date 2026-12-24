@@ -155,6 +155,78 @@ var SPREAD = (function() {
         return o;
     };
 
+    /** Answers as numbers (EFFECTSCRIPT_API.md "Answers as numbers"), when
+       the host reads them that way: { keys, values }, a row of r, g, b, w,
+       dimmer a head and NaN for a key the head does not give (all NaN: left
+       to what is under it). Kept in @p state from tick to tick and cleared
+       here. null when the host reads only answer objects, or with no state:
+       then the script answers as ever. For a rig of thousands of heads, an
+       object a head a tick is most of what reading and collecting cost. */
+    S.KEYS = ["r", "g", "b", "w", "dimmer"];
+    S.answers = function(n, state) {
+        if (!state || typeof __packedAnswers === "undefined" || __packedAnswers !== true)
+            return null;
+        var P = state._answers;
+        if (P === undefined || P.values.length !== n * 5) {
+            P = { keys: S.KEYS, values: new Float64Array(n * 5) };
+            state._answers = P;
+        }
+        P.values.fill(NaN);
+        return P;
+    };
+
+    /** Answer @p o (r, g, b, w and dimmer read) as head @p i of @p P. */
+    S.put = function(P, i, o) {
+        var v = P.values, j = i * 5;
+        if (o.r !== undefined) v[j] = o.r;
+        if (o.g !== undefined) v[j + 1] = o.g;
+        if (o.b !== undefined) v[j + 2] = o.b;
+        if (o.w !== undefined) v[j + 3] = o.w;
+        if (o.dimmer !== undefined) v[j + 4] = o.dimmer;
+    };
+
+    /** S.light(), as head @p i of @p P: the same answer, no object. */
+    S.lightInto = function(P, i, f, c, level, levelled, wheel) {
+        var v = P.values, j = i * 5;
+        if (f.heads > 1) {
+            if (f.headRGB === false && !f.headWhite) {
+                v[j + 4] = level;                               // a dimmer pixel
+                return;
+            }
+            var m = levelled ? 1 : level;
+            var r = 0, g = 0, b = 0, w = 0;
+            if (f.headRGB === false) {
+                w = Math.round(Math.max(c.r, c.g, c.b) * m);   // a white pixel
+                v[j + 3] = w;
+            } else {
+                r = Math.round(c.r * m); g = Math.round(c.g * m); b = Math.round(c.b * m);
+                v[j] = r; v[j + 1] = g; v[j + 2] = b;
+            }
+            if (f.hasDimmer && level > 0)
+                v[j + 4] = 1;
+            else if (!f.hasDimmer && !r && !g && !b && !w) {
+                v[j] = NaN; v[j + 1] = NaN; v[j + 2] = NaN; v[j + 3] = NaN;
+                v[j + 4] = 0;               // black hands it back to the look
+            }
+            return;
+        }
+        if (f.hasColorWheel && !f.hasRGB) {
+            v[j] = wheel.r; v[j + 1] = wheel.g; v[j + 2] = wheel.b; v[j + 4] = level;
+            return;
+        }
+        if (f.hasDimmer) {
+            v[j] = c.r; v[j + 1] = c.g; v[j + 2] = c.b; v[j + 4] = level;
+            return;
+        }
+        var k = levelled ? 1 : level;
+        var r2 = Math.round(c.r * k), g2 = Math.round(c.g * k), b2 = Math.round(c.b * k);
+        if (r2 === 0 && g2 === 0 && b2 === 0) {
+            v[j + 4] = 0;
+            return;
+        }
+        v[j] = r2; v[j + 1] = g2; v[j + 2] = b2;
+    };
+
     /** A head held dark (the front hasn't reached it, and the effect is
        dark before it): its own dimmer, or its colour scaled to none. A
        pixel whose bar has one dimmer for every pixel is left to what is

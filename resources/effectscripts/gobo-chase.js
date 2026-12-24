@@ -10,6 +10,7 @@
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "spread";
     effect.description = "Steps through gobo wheel positions across the fixture array";
+    effect.tab         = "Beam";
     effect.apiVersion  = 1;
     effect.version     = 1;
     effect.fixtureTypes = ["moving", "spot", "beam"];

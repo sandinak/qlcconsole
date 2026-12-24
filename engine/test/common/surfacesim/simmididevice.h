@@ -98,9 +98,14 @@ public:
                 return i;
         return -1;
     }
+    /** The profile it was made with; else the one its patch took (a board
+     *  plugged by its port's name only: the profile its Match chose). */
     QLCInputProfile *profile() const
     {
-        return m_profileName.isEmpty() ? nullptr : m_doc->inputOutputMap()->profile(m_profileName);
+        if (!m_profileName.isEmpty())
+            return m_doc->inputOutputMap()->profile(m_profileName);
+        InputPatch *ip = m_doc->inputOutputMap()->inputPatch(m_universe);
+        return ip != nullptr ? ip->profile() : nullptr;
     }
 
     /** Listed by the system and patched as a person patches it: input

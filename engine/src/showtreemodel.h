@@ -26,6 +26,7 @@
 #include <QList>
 #include <QMap>
 
+#include "fixturegroup.h"
 #include "qlcengine_export.h"
 
 class QXmlStreamReader;
@@ -118,12 +119,38 @@ namespace ShowTree
          *  cue's fade in / out, and an effect saved with no FadeIn /
          *  FadeOut in the file. FadeSnap: at once -- chosen on its row
          *  (saved as "atonce") or converted from a scene, so it plays as
-         *  the scene did. Only an effect's (isEffectKey()); other looks
-         *  ignore them. */
+         *  the scene did.
+         *  Any other look's (0.7): how its channels fade in when the cue
+         *  sets them and out when it lets them go. FadeFollowCue (theirs
+         *  unless set, and nothing in the file): on the cue's time, as
+         *  before; FadeSnap: at once. */
         static constexpr int FadeSnap = -1;
         static constexpr int FadeFollowCue = -2;
         int fadeIn = FadeFollowCue;
         int fadeOut = FadeFollowCue;
+        /** How long it waits, from GO, before it fades in (ms). */
+        uint delay = 0;
+        /** Its fades' curve (FadeShape::Shape); FadeShape::Inherit (-1):
+         *  the cue's (Cue::fadeShape). */
+        int fadeShape = -1;
+
+        /** Anything but the cue's own times and curve. */
+        bool hasOwnTiming() const
+        { return fadeIn != FadeFollowCue || fadeOut != FadeFollowCue || delay != 0 || fadeShape != -1; }
+        bool sameTiming(const Look &other) const
+        {
+            return fadeIn == other.fadeIn && fadeOut == other.fadeOut && delay == other.delay
+                   && fadeShape == other.fadeShape;
+        }
+        void takeTiming(const Look &from)
+        {
+            fadeIn = from.fadeIn;
+            fadeOut = from.fadeOut;
+            delay = from.delay;
+            fadeShape = from.fadeShape;
+        }
+        /** The four as one string, for comparing content. */
+        QString timingSignature() const;
 
         bool operator==(const Look &other) const;
         bool operator!=(const Look &other) const { return !(*this == other); }
@@ -147,8 +174,12 @@ namespace ShowTree
         /** Identity across cues: a layer on the same target in the next
          *  cue is the same layer (it tracks, D5). Order-free. */
         QString signature() const;
+        /** The same target as @a other: what equal signature()s say,
+         *  without building either string (the resolver compares targets
+         *  over and over). */
+        bool sameAs(const Target &other) const;
 
-        bool operator==(const Target &other) const { return signature() == other.signature(); }
+        bool operator==(const Target &other) const { return sameAs(other); }
     };
 
     /** A named set of groups (and fixtures) in the Library, e.g. Towers =
@@ -159,6 +190,13 @@ namespace ShowTree
         QString name;
         QList<quint32> groups;
         QList<quint32> fixtures;
+        /** A Stage Group picked in a cue, not a set: that group's id on the
+         *  plot (0: a set). @a fixtures are its lights, kept up to date by
+         *  ShowTreeController::refreshStagePicks(), and saved, so a build
+         *  before 0.7 reads a set of them and plays the same lights. */
+        quint32 stage = 0;
+        /** Which way its effects are laid out, worked out when picked. */
+        FixtureGroup::PlotView view = FixtureGroup::NoPlotView;
     };
 
     enum class CueMode { ListDefault, Track, Block, CueOnly };
@@ -337,6 +375,10 @@ namespace ShowTree
         CueMode mode = CueMode::ListDefault;
         uint fadeIn = 0;
         uint fadeOut = 0;
+        /** The curve both fades follow (FadeShape::Shape): straight unless
+         *  set. This use's, like its fades. Saved as Curve="Smooth" only
+         *  when set, which an older build ignores. */
+        int fadeShape = 0;
         uint hold = 0xFFFFFFFE;         //!< Function::infiniteSpeed(): waits for GO
         QList<Look> looks;              //!< cue looks: reach this cue's own layers (D6)
         QList<Layer> layers;
@@ -373,9 +415,18 @@ namespace ShowTree
         /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
          *  "200", "#<head cue id>"). Saved as ScopeKey=. */
         QString scopeKey;
+        /** A cue's hit: its number there, the 1 of "1.1.2.H1". Given when it
+         *  is made (one more than the highest at that cue) and its own from
+         *  then on: another hit deleted or moved, or a new order, never
+         *  changes it. A hit of a list, a production or everywhere goes by its
+         *  name; its number is the 4 of the "Hit 4" it reads as with none. Saved as Hit=, which an older build
+         *  ignores and drops: read back, they count from the top again. */
+        int hitNo = 0;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
-         *  it waits for Sub GO. The first sub-cue plays with GO. */
+         *  it waits for Sub GO. After the cue's own look (0.7): the first
+         *  follows the cue's own fade-in (CueList::firstWithGo: it plays
+         *  with GO, its Advance ignored). */
         bool follow = false;
         uint wait = 0;
         /** Skipped (rehearsals, a cut song): GO, auto-follow and Back pass
@@ -390,6 +441,23 @@ namespace ShowTree
          *  step is Fast (ChaserStep::fast). This use's, like its number.
          *  Saved as Fast="1", which an older build ignores. */
         bool fast = false;
+        /** Link and Loop (docs/design/CUE_LINK_LOOP.md): the cue of the same
+         *  list played after this one, in place of the next (invalid: the
+         *  next). What it is, @a loop says -- LoopNone: a link, taken every
+         *  time; 2 or more: a loop, the cues from @a link to this one that
+         *  many times in all, then on; LoopUntilGo: those cues round by
+         *  themselves until a GO, which leaves for the cue after this one.
+         *  Main cues only; this use's, like its number. Its chaser step has
+         *  them (ChaserStep::linkTo). Saved as Link= and Loop= ("go" for
+         *  until GO), which an older build ignores: there the list plays
+         *  straight through. */
+        static constexpr int LoopNone = 0;
+        static constexpr int LoopUntilGo = -1;
+        static constexpr int LoopMax = 999;
+        quint32 link = 0xFFFFFFFF;
+        int loop = LoopNone;
+        bool isLink() const { return link != 0xFFFFFFFF && loop == LoopNone; }
+        bool isLoop() const { return link != 0xFFFFFFFF && loop != LoopNone; }
         /** The colour its text is shown in -- the tree, the Run tab, the VC
          *  Cue Runner and Cue List ("#rrggbb"; empty: its list's, else the
          *  theme's). Only how it reads: nothing plays differently. This
@@ -451,6 +519,13 @@ namespace ShowTree
          *  from their section count from it instead, so moving it moves
          *  them. Saved as TimecodeAnchor="1", which an older build ignores. */
         bool tcAnchor = false;
+        /** Rehearse a list (docs/design/REHEARSAL_MODE.md A): when the GO
+         *  of this cue is due, ms from the list's first called GO -- the
+         *  list's calling reference, kept from a run in Rehearsal mode or
+         *  typed in the cue sheet's Called At. -1: none. Nothing fires
+         *  from it (it is not timecode). Main cues only. Saved as
+         *  CalledAt=, which an older build ignores. */
+        qint32 calledAt = -1;
         /** "Play timeline" / "Stop timeline" / "Jump to marker": done to
          *  the Show timeline as the cue goes on, however it got there (GO,
          *  timecode, a jump). @a timelineShow is the Show (invalid: the
@@ -569,6 +644,21 @@ namespace ShowTree
          *  (docs/design/SUBCUES_DESIGN.md). Saved as <SubCues>. Invalid: a plain list. */
         quint32 subOf = 0xFFFFFFFF;
         bool isSubCues() const { return subOf != 0xFFFFFFFF; }
+        /** Sub-cues only (0.7, SUBCUES_DESIGN.md §2.1). A cue is a cue: GO
+         *  plays the cue's own look by itself and Sub GO steps .1, .2... --
+         *  unless @a firstWithGo, the rule before 0.7 that an older show's
+         *  cue keeps when its first sub-cue could not be folded into it on
+         *  opening (ShowTreeController::migrateSubCues()): GO plays the
+         *  first sub-cue. Saved as Start="Cue" / Start="First"; a <SubCues>
+         *  without Start= is from before 0.7, read as First and migrated. */
+        bool firstWithGo = false;
+        /** Read without Start= (before 0.7): migrateSubCues() looks at it
+         *  once after the show is read. Never saved. */
+        bool fromOlderShow = false;
+        /** At the end: Sub GO at the last sub-cue goes to .1 again (Loop),
+         *  or does nothing (Stop, the default). Saved as End="Loop", which an
+         *  older build ignores. */
+        bool loop = false;
 
         /** The chaser this list was imported from (W5, `Source=`): the link
          *  back that Restore original follows. Invalid: made in the tree. */
@@ -688,6 +778,7 @@ namespace ShowTree
         QString note;
         uint fadeIn = 0;
         uint fadeOut = 0;
+        int fadeShape = 0;
         uint hold = 0xFFFFFFFE;
         /** A standard house cue (docs/design/VENUE_ROLES_DATUM.md section
          *  3.3): its stable key ("house-half"), found by it whatever it is

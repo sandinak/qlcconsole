@@ -104,7 +104,7 @@ static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
             if (fn != kInvalid && (functions.contains(fn) || mapped.contains(fn)
                                    || !doc->getUsage(fn).isEmpty()))
                 continue;
-            const QString name = hit.name.isEmpty() ? st->cueLabel(*looks, looks->indexOf(hit.id)) : hit.name;
+            const QString name = st->cueLabel(*looks, looks->indexOf(hit.id));    // "1.1.2.H1 Ahhh"
             out << ReviewContext::make(QStringLiteral("VC-03"), ReviewFinding::Warning,
                 tr("Hit '%1' isn't on any button, key or input: nothing can fire it. Put it on a "
                    "button, or make a VC page from the hits.").arg(name),
@@ -652,7 +652,9 @@ static void cue15(ReviewContext &ctx, QList<ReviewFinding> &out)
             if (!sub.isSubCues())
                 continue;
             int onSubGo = 0;
-            for (int i = 1; i < sub.cues.count(); ++i)     // the first plays with GO
+            // GO plays the cue's own look; Sub GO every sub-cue (an older
+            // show's firstWithGo cue: the first plays with GO).
+            for (int i = sub.firstWithGo ? 1 : 0; i < sub.cues.count(); ++i)
                 if (!sub.cues.at(i).follow && !sub.cues.at(i).skip)
                     ++onSubGo;
             if (onSubGo == 0)

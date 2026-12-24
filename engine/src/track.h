@@ -167,13 +167,23 @@ public:
     void setArmed(bool armed);
     bool isArmed() const { return m_armed; }
 
+    /** Disabled: the track plays nothing at all -- not soloed, not
+     *  solo-safe, not unmuted -- until enabled again, when its items come
+     *  back where the show is. Mute on a video track cuts its sound only and
+     *  keeps the picture moving (for cue timing or training); Disable is
+     *  what stops a video (bench 12-15 M8). Saved with the show. */
+    void setDisabled(bool disabled);
+    bool isDisabled() const { return m_disabled; }
+
 signals:
     void soloChanged(bool solo);
+    void disabledChanged(bool disabled);
 
 private:
     bool m_isSolo = false;
     bool m_soloSafe = false;
     bool m_armed = false;
+    bool m_disabled = false;
 
     /*********************************************************************
      * Play mode (a video / audio track's: board Q444 B)

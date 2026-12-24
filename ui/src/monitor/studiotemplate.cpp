@@ -68,7 +68,7 @@ bool StudioTemplate::saveGroup(Doc *doc, quint32 groupId, const QString &filePat
     MonitorProperties *props = doc->monitorProperties();
     if (!props->hasGroup(groupId))
     {
-        if (error) *error = QObject::tr("No such studio group.");
+        if (error) *error = QObject::tr("No such Stage Group.");
         return false;
     }
     const MonitorProperties::MonitorGroup g = props->group(groupId);
@@ -87,7 +87,7 @@ bool StudioTemplate::saveGroup(Doc *doc, quint32 groupId, const QString &filePat
     }
     if (roles.isEmpty())
     {
-        if (error) *error = QObject::tr("The studio group has no members to save.");
+        if (error) *error = QObject::tr("The Stage Group has no members to save.");
         return false;
     }
 

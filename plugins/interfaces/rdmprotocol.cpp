@@ -322,9 +322,7 @@ bool RDMProtocol::parsePacket(const QByteArray &buffer, QVariantMap &values)
     // Response type
     quint8 responseType = quint8(buffer.at(i++));
     values.insert("Response", responseToString(responseType));
-
-    if (responseType != RESPONSE_TYPE_ACK)
-        qWarning() << "[RDM] bad response type" << responseType;
+    values.insert("RESPONSE_TYPE", responseType);
 
     // message count
     quint8 messageCount = quint8(buffer.at(i++));
@@ -335,6 +333,7 @@ bool RDMProtocol::parsePacket(const QByteArray &buffer, QVariantMap &values)
 
     // command class
     quint8 commandClass = quint8(buffer.at(i++));
+    values.insert("COMMAND_CLASS", commandClass);
 
     // Parameter ID
     quint16 PID = byteArrayToShort(buffer, i);
@@ -363,10 +362,31 @@ bool RDMProtocol::parsePacket(const QByteArray &buffer, QVariantMap &values)
     Q_UNUSED(transactionNum)
     Q_UNUSED(messageCount)
     Q_UNUSED(subDevice)
-    Q_UNUSED(commandClass)
 #endif
 
-    switch (PID)
+    /* What the parameter data means depends on the answer: a NACK carries
+       a reason, an ACK_TIMER how long to wait before asking again (in
+       tenths of a second), and a SET's ACK echoes nothing of the value
+       (E1.20 6.3). Only a GET's (or an overflow's) data is the PID's. */
+    PidDecode decode = DecodePid;
+    if (responseType == RESPONSE_TYPE_NACK_REASON)
+    {
+        decode = DecodeNone;
+        if (PDL >= 2)
+            values.insert("NACK_REASON", byteArrayToShort(buffer, i));
+    }
+    else if (responseType == RESPONSE_TYPE_ACK_TIMER)
+    {
+        decode = DecodeNone;
+        if (PDL >= 2)
+            values.insert("ACK_TIMER_MS", int(byteArrayToShort(buffer, i)) * 100);
+    }
+    else if (commandClass == SET_COMMAND_RESPONSE)
+    {
+        decode = DecodeNone;
+    }
+
+    switch (decode == DecodePid ? PID : 0)
     {
         case PID_SUPPORTED_PARAMETERS:
         {
@@ -458,6 +478,24 @@ bool RDMProtocol::parsePacket(const QByteArray &buffer, QVariantMap &values)
                 break;
 
             values.insert("DMX_START_ADDRESS", byteArrayToShort(buffer, i));
+        }
+        break;
+        case PID_DEVICE_LABEL:
+        {
+            values.insert("DEVICE_LABEL", QString::fromLatin1(buffer.mid(i, PDL)));
+        }
+        break;
+        case PID_SOFTWARE_VERSION_LABEL:
+        {
+            values.insert("SOFTWARE_VERSION_LABEL", QString::fromLatin1(buffer.mid(i, PDL)));
+        }
+        break;
+        case PID_IDENTIFY_DEVICE:
+        {
+            if (PDL < 1)
+                break;
+
+            values.insert("IDENTIFY", quint8(buffer.at(i)) != 0);
         }
         break;
         case PID_SLOT_INFO:

@@ -6,8 +6,6 @@ permalink: /class/2-7/
 nav_exclude: true
 search_exclude: true
 today: "Put a stomp inside the chorus: sub-cues taken with Sub GO and one that follows by itself, then play them in the Run tab."
-next: 2-8
-next_title: "Lesson 2.8: Typing the show"
 files: [lesson-2-7-start.qlcc]
 app: true
 words:
@@ -28,11 +26,11 @@ pass on (cue-only, [Lesson 2.1](../2-1/)).
 
 ## The plan
 
-| Sub-cue | When | Advance | Lights |
+| Cue | When | Advance | Lights |
 |---|---|---|---|
-| 1.0.2.1 Chorus | Plays with GO | — | nothing new |
-| 1.0.2.2 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
-| 1.0.2.3 Stomp Out | 0.5 s later | **Auto-follow** | **Lanterns**: Out |
+| 1.0.2 Chorus | The chorus starts | **GO** | the chorus as it is |
+| 1.0.2.1 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
+| 1.0.2.2 Stomp Out | 0.5 s later | **Auto-follow** | **Lanterns**: Out |
 
 Why is the stomp a Sub GO, and its end automatic?
 
@@ -42,25 +40,25 @@ Why is the stomp a Sub GO, and its end automatic?
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
 3. Click **1.0.2 Chorus**; on its **Timing** tab, in the **Sub-cues** row click **+ Sub-cue**.
-   Name it `Chorus`, **Return**.
-4. **More ▾ → + Sub-cue**: `Stomp`. Drag **Lanterns** onto the dashed
+   Name it `Stomp`, **Return**. Drag **Lanterns** onto the dashed
    box; **White** and **Full** onto its row.
-5. **More ▾ → + Sub-cue**: `Stomp Out`. Drag **Out** onto its Lanterns
+4. **More ▾ → + Sub-cue**: `Stomp Out`. Drag **Out** onto its Lanterns
    row.
-6. On its **Timing** tab, **Advance**: **Auto-follow after**, type `0.5`, **Return**.
+5. **Advance**: **Auto-follow after**, type `0.5`, **Return**.
 
    ![Stomp Out](../../images/lesson-2-7/stomp-out.png)
 
-7. **File ▸ Save As** → `Lesson2-7-yourname.qlcc`.
-8. **Run** tab (⇧⌘7): click **1.0.2 Chorus**, press **GO**.
-9. Press **Sub GO** on the stomp: the lanterns flash, then go out by
+6. **File ▸ Save As** → `Lesson2-7-yourname.qlcc`.
+7. **Run** tab (⇧⌘7): click **1.0.2 Chorus**, press **GO**: the chorus
+   itself, lanterns dark.
+8. Press **Sub GO** on the stomp: the lanterns flash, then go out by
    themselves.
 
    {% include inapp.html do="Sub GO" path="Control ▸ Sub GO (Main Cue List)" mac="⌥⌘↩" win="Ctrl+Alt+Enter" see="Or the Run tab's **Sub GO** button. **GO** still goes on to the next main cue." %}
 
    ![Sub GO](../../images/lesson-2-7/run-subgo.png)
 
-10. Press **GO**: the Flash, lanterns dark. Then **Stop**.
+9. Press **GO**: the Flash, lanterns dark. Then **Stop**.
 
 ## Cues to sub-cues, and back
 
@@ -78,7 +76,7 @@ changes (GO becomes Sub GO).
 - Every cue still lights the same, it is one undo step, and a MIDI or OSC
   control learned on a cue still plays it.
 
-Try it: select **1.0.2.2 Stomp** and **1.0.2.3 Stomp Out**, press **⌘[**,
+Try it: select **1.0.2.1 Stomp** and **1.0.2.2 Stomp Out**, press **⌘[**,
 then **⌘Z**.
 
 **Stuck?** Wrong place: a sub-cue goes under the selected cue; undo and
@@ -88,7 +86,8 @@ Sub GO does nothing: GO the chorus first.
 ## Exit ticket
 
 1. What's the difference between **GO** and **Sub GO**?
-2. Why did **1.0.2.1 Chorus** play without Sub GO?
+2. After Stomp Out, what does Sub GO do? How would you make it stomp
+   again on every Sub GO?
 3. Stomp Out is **auto 0.5s**. What does that do, and why not a Sub GO?
 4. Why don't the lanterns come into the Flash?
 

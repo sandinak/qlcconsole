@@ -21,6 +21,7 @@
 #include "rdmprotocol.h"
 
 #include <QMutexLocker>
+#include <climits>
 #include <QDateTime>
 #include <QStringList>
 #include <QDebug>
@@ -458,11 +459,8 @@ void ArtNetController::sendDmx(const quint32 universe, const QByteArray &data, b
 
 bool ArtNetController::sendRDMCommand(const quint32 universe, uchar command, QVariantList params)
 {
-    QByteArray rdmPacket;
     QHostAddress outAddress = m_broadcastAddr;
     quint32 outUniverse = universe;
-
-    bool result = false;
 
     if (m_universeMap.contains(universe))
     {
@@ -471,6 +469,16 @@ bool ArtNetController::sendRDMCommand(const quint32 universe, uchar command, QVa
         outUniverse = info.outputUniverse;
     }
 
+    return sendRDMToPort(outAddress, outUniverse, command, params);
+}
+
+bool ArtNetController::sendRDMToPort(const QHostAddress &node, quint32 portAddress, uchar command,
+                                     QVariantList params, bool flush)
+{
+    QByteArray rdmPacket;
+    const QHostAddress outAddress = node.isNull() ? m_broadcastAddr : node;
+    const int outUniverse = int(portAddress & 0x7FFF);
+
     if (command == DISCOVERY_COMMAND)
     {
         // ArtNet doesn't care about mute/unmute
@@ -478,6 +486,15 @@ bool ArtNetController::sendRDMCommand(const quint32 universe, uchar command, QVa
         {
             quint16 pid = params.at(1).toUInt();
             if (pid == PID_DISC_MUTE || pid == PID_DISC_UN_MUTE)
+                return false;
+        }
+        if (flush)
+        {
+            QByteArray flushPacket;
+            m_packetizer->setupArtNetTodControl(flushPacket, outUniverse);
+            if (writeDatagram(QNetworkDatagram(flushPacket, outAddress, ARTNET_PORT)) > 0)
+                m_packetSent++;
+            else
                 return false;
         }
         m_packetizer->setupArtNetTodRequest(rdmPacket, outUniverse);
@@ -489,6 +506,7 @@ bool ArtNetController::sendRDMCommand(const quint32 universe, uchar command, QVa
 
     //qDebug() << "Sending RDM command" << rdmPacket.toHex(',');
 
+    bool result = false;
     qint64 sent = writeDatagram(QNetworkDatagram(rdmPacket, outAddress, ARTNET_PORT));
     if (sent < 0)
     {
@@ -503,6 +521,23 @@ bool ArtNetController::sendRDMCommand(const quint32 universe, uchar command, QVa
     }
 
     return result;
+}
+
+quint32 ArtNetController::universeForPort(const QHostAddress &node, quint32 portAddress) const
+{
+    const QHostAddress from(node.toIPv4Address());
+    quint32 broadcastMatch = UINT_MAX;
+    for (auto it = m_universeMap.constBegin(); it != m_universeMap.constEnd(); ++it)
+    {
+        const UniverseInfo &info = it.value();
+        if ((info.type & Output) == 0 || quint32(info.outputUniverse) != portAddress)
+            continue;
+        if (QHostAddress(info.outputAddress.toIPv4Address()) == from)
+            return it.key();
+        if (broadcastMatch == UINT_MAX && info.outputAddress == m_broadcastAddr)
+            broadcastMatch = it.key();
+    }
+    return broadcastMatch != UINT_MAX ? broadcastMatch : portAddress;
 }
 
 bool ArtNetController::handleArtNetPollReply(QByteArray const& datagram, QHostAddress const& senderAddress)
@@ -631,32 +666,74 @@ bool ArtNetController::handleArtNetDmx(QByteArray const& datagram, QHostAddress 
 
 bool ArtNetController::handleArtNetTodData(const QByteArray &datagram, const QHostAddress &senderAddress)
 {
-    QVariantMap values;
-    quint32 universe;
+    ArtNetPacketizer::TodBlock block;
+    if (m_packetizer->processTODblock(datagram, block) == false)
+        return false;
 
-    if (m_packetizer->processTODdata(datagram, universe, values) == true)
+    /* A table of devices: the node speaks RDM, whatever its Status1. */
+    m_rdmFlags[senderAddress].todHeard();
+    if (m_nodesList.contains(senderAddress))
+        m_nodesList[senderAddress].rdmCapable = true;
+
+    /* A table over 200 UIDs comes in blocks: hold them until the whole
+       table is in, then say it once. Block 0 starts a table again (a node
+       re-sends from the top after a flush). */
+    const QString nodeIp = QHostAddress(senderAddress.toIPv4Address()).toString();
+    const QString key = QString("%1/%2/%3").arg(nodeIp).arg(block.portAddress).arg(block.bindIndex);
+    QStringList uids = block.uids;
+    if (block.uidTotal != 0 && uids.count() > block.uidTotal)
+        uids = uids.mid(0, block.uidTotal);   // more than the table it says it is
+    if (block.uidTotal > uids.count() || m_todAssembly.contains(key))
     {
-        /* A table of devices: the node speaks RDM, whatever its Status1. */
-        m_rdmFlags[senderAddress].todHeard();
-        if (m_nodesList.contains(senderAddress))
-            m_nodesList[senderAddress].rdmCapable = true;
-        emit rdmValueChanged(universe, m_line, values);
-        return true;
+        /* Bounded: a stream of half tables (lost blocks, a fuzzer) never
+           grows this past a few dozen pending ones. */
+        if (m_todAssembly.contains(key) == false && m_todAssembly.size() >= 64)
+            m_todAssembly.clear();
+        TodAssembly &a = m_todAssembly[key];
+        if (block.blockCount == 0)
+        {
+            a.uids.clear();
+            a.seen.clear();
+        }
+        a.uidTotal = block.uidTotal;
+        for (const QString &uid : block.uids)
+        {
+            if (a.seen.contains(uid) == false && a.uids.count() < a.uidTotal)
+            {
+                a.seen.insert(uid);
+                a.uids.append(uid);
+            }
+        }
+        if (a.uids.count() < a.uidTotal)
+            return true;
+        uids = a.uids;
+        m_todAssembly.remove(key);
     }
 
-    return false;
+    QVariantMap values;
+    for (int i = 0; i < uids.count(); i++)
+        values.insert(QString("UID-%1").arg(i), uids.at(i));
+    values.insert("DISCOVERY_COUNT", uids.count());
+    values.insert("NODE_IP", nodeIp);
+    values.insert("PORT_ADDRESS", block.portAddress);
+    values.insert("BIND_INDEX", block.bindIndex);
+    if (block.commandResponse == 0xFF)
+        values.insert("TOD_NAK", true);
+
+    emit rdmValueChanged(universeForPort(senderAddress, block.portAddress), m_line, values);
+    return true;
 }
 
 bool ArtNetController::handleArtNetRDM(const QByteArray &datagram, const QHostAddress &senderAddress)
 {
     QVariantMap values;
-    quint32 universe;
+    quint32 portAddress;
 
-    Q_UNUSED(senderAddress);
-
-    if (m_packetizer->processRDMdata(datagram, universe, values) == true)
+    if (m_packetizer->processRDMdata(datagram, portAddress, values) == true)
     {
-        emit rdmValueChanged(universe, m_line, values);
+        values.insert("NODE_IP", QHostAddress(senderAddress.toIPv4Address()).toString());
+        values.insert("PORT_ADDRESS", portAddress);
+        emit rdmValueChanged(universeForPort(senderAddress, portAddress), m_line, values);
         return true;
     }
 

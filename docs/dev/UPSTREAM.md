@@ -16,7 +16,7 @@ user, as ordinary upstream contributions.
 | QLC+ base | **4.14.4** (`QLC+_4.14.4` = 027e6d4fd, 2026-03-15), since qlcconsole 0.3.1 |
 | Forked from | `QLC+_4.14.2` (2026, the original fork point) |
 | Upstream master merged | 9a0deb5cf (2026-02-01), in 1f8d28a5f / d875a4313 |
-| Code reviewed up to | upstream master 4cd37df23 (2026-10-29), 2026-10-30 |
+| Code reviewed up to | upstream master 1bd1e92c1 (2026-12-18), 2026-12-19 |
 | Fixture definitions synced to | upstream master 1bd1e92c8 (2026-12-18), by `tools/sync-fixtures.py` |
 
 The build string is `<QLC_BASE_VERSION>+qlcconsole.<N>`
@@ -28,6 +28,61 @@ as cherry-picks, so `git rev-list QLC+_4.14.4..HEAD` would count the
 February sync's upstream commits out and drop `N` by about 550.
 
 ## Intake log
+
+### 2026-12-19: upstream master after the 0.3.1 review (qlcconsole 0.7)
+
+No 4.x release since 4.14.4: QLC+ 4 fixes land on master (5.x; tags
+5.3.0, 5.3.1). `4cd37df23..1bd1e92c1` is 103 non-merge commits, about 60
+qmlui-only; upstream's unmerged branches (ableton-link, rhipipeline,
+v5rdm, signet, os2l-dnssd, vcbutton-fallback) were read too. Each
+remaining commit was checked against our code, not only for a clean apply.
+
+**Main (0.6.x, show safety)**: 5bffa939 Art-Net shared UDP socket, one
+writer at a time (hand-ported onto `writeDatagram()`; PR 40).
+
+**Taken on next (0.7)**:
+
+- Hand-ported: 260f516c a flash plays a scene's looks, not only its
+  baked values (onto the fork's look stacking: Effect and effect-scoped
+  looks left to the effect runner, excluded fixtures, the look's Dimmer
+  on a fixture with none); bb40718d a Show never holds itself (Track
+  refuses it, the old `Functions` list form too; Function::loader sets
+  the ID before loading); cfb5138d Scene::postLoad drops looks the file
+  doesn't have (quietly; deletePalette already did this in the app);
+  317fe197 random chaser end of round, the step-index half (the fork
+  already refilled the order when steps change).
+- Cherry-picked: e9084034 ENTTEC Pro input no longer falls behind;
+  951b90a0 the web pages use wss:// when served over https; 250b728d the
+  web Virtual Console ignores slider echoes while a slider is held
+  (virtualconsole.js only); e319af19 "New folder" translatable.
+
+**Already here**: cd744fae (`Chaser::stepAt` lock), 1f655422 (desktop
+file name, `AppUtil`), a2cd7687 on ableton-link (Art-Net bytes read as
+unsigned), 7587d1b7 in effect (`Audio::postRun` releases the output
+without a stop).
+
+**Skipped**:
+
+- 8f6de725 Script `systemCommand` escaping: `scriptrunner.cpp` (v5
+  scripts) is built only with qmlui; the widget Script's `systemcommand:`
+  has no JS string to escape.
+- 3d201957: nothing in the fork listens to `stepsListChanged` for a move.
+- Features, not fixes (each would need a yes): a19d9322 universe
+  passthrough modes, e670767f device rescan button, the ableton-link
+  branch (Not built), Art-Net timecode and MTC input there (the fork has
+  its own), v5rdm, signet, os2l-dnssd.
+- 29929e87 + f2267a60 FFTW to KissFFT and wider capture bands: drops a
+  GPL dependency but changes what audio triggers see; worth its own
+  change with a listening test.
+- Android/iOS, Windows UCRT64/clang CI and build fixes (f883e3f8:
+  re-check if our Windows build moves to clang), Qt5 build fixes, the
+  `explicit` refactor 7700b2bc, version bumps, upstream CI.
+- Translations (15650c8e, c810f301, 9b0e7cfb Czech locale, 9228d906,
+  f62bd700 French complete, 167da481 Russian complete): taken as their own
+  intake onto `qlcconsole_*.ts`; they don't apply over our renames.
+- Fixture definitions after 8f6de725d (Shehds update and names, typo
+  fixes): `tools/sync-fixtures.py` at the next release.
+
 
 ### 2026-12-19: fixture definitions (qlcconsole 0.6.0)
 

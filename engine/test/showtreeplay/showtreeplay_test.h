@@ -54,6 +54,12 @@ private slots:
     void subCuesTrackFromTheirCueAndAreCueOnly();
     void subCuesBakeToAHeldChaser();
     void subGoPlaysThemOnTheRig();
+    // 0.7: a cue is a cue -- GO plays its own look, Sub GO .1, .2...
+    void goPlaysTheCueAloneThenSubGoStepsEach();
+    void subCuesStopOrLoopAtTheEnd();
+    void anOlderShowsStandInIsDropped();
+    void anOlderShowsFirstSubCueIsFoldedIn();
+    void anOlderCueThatCantFoldKeepsTheOldRule();
     void autoFollowSubCuesGoOnByThemselves();
     void aSceneSharedThroughSubCuesNeverRefades();
     void subCuesSaveLoadUndoAndDelete();
@@ -137,6 +143,13 @@ private:
      *  with sub-cues 2.1 (B Full) and 2.2 (A Half), cue 3 (nothing of its
      *  own). Ids in order: list, c1, c2, c3, s1, s2. */
     QList<quint32> subCueShow();
+    /** The show as saved, read again as a show from before 0.7 would be
+     *  (no Start= on its sub-cues, no head on their chases): Doc::loadXML,
+     *  so migrateSubCues() runs. m_doc is the show read. */
+    void reopenAsOlderShow();
+    /** GO / Sub GO / Sub Back presses ("g", "s", "b") on list @a listId's
+     *  chase: dimmers 0 and 1 after each. */
+    QList<QPair<int, int>> presses(quint32 listId, const QString &keys);
     void go(Chaser *c);
     /** Run the main list of @a listId from the top through @a presses
      *  ('g' GO, 's' Sub GO): the rig after each. */

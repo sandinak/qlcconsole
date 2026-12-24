@@ -20,6 +20,7 @@
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QVBoxLayout>
 #include <QDialog>
 #include <QAction>
@@ -28,6 +29,8 @@
 #include <QSet>
 
 #include "contextmenus.h"
+#include "groupedits.h"
+#include "showlevel.h"
 #include "creategroupsdialog.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
@@ -279,7 +282,7 @@ QStringList ContextMenu::contextItems(const QMenu *menu)
 QString ContextMenus::editHeadLayoutText()        { return ContextMenu::tr("Edit Head Layout…"); }
 QString ContextMenus::fixturePropertiesText()     { return ContextMenu::tr("Fixture Properties…"); }
 QString ContextMenus::locateText()                { return ContextMenu::tr("Locate"); }
-QString ContextMenus::createGroupFromSelectionText() { return ContextMenu::tr("Create Fixture Group from Selection…"); }
+QString ContextMenus::createGroupFromSelectionText() { return ContextMenu::tr("New Fixture Group from Selection…"); }
 QString ContextMenus::splitByHeadTypeText()       { return ContextMenu::tr("Split by Head Type…"); }
 QString ContextMenus::layOutFromStageText()       { return ContextMenu::tr("Lay Out from the Stage…"); }
 QString ContextMenus::usedByText()                { return ContextMenu::tr("Used By"); }
@@ -419,10 +422,12 @@ bool ContextMenus::deleteGroups(Doc *doc, const QList<quint32> &groupIds, QWidge
     }
     else
         what = ContextMenu::tr("Delete %1 fixture groups?").arg(groupIds.size());
+    const QString cues = GroupEdits::cuesText(doc, groupIds);
     if (QMessageBox::question(parent, ContextMenu::tr("Delete Fixture Group"),
             what + QStringLiteral("\n\n")
             + ContextMenu::tr("Their fixtures are not deleted -- only the groups and their head "
-                              "layouts. Anything set up to use them will no longer find them."),
+                              "layouts. Anything set up to use them will no longer find them.")
+            + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return false;
     for (quint32 id : groupIds)
@@ -616,12 +621,15 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             ? ContextMenu::tr("See and name the glass loaded in each gobo slot, or fit your own picture")
             : why);
     }
-    menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(), [doc, groups, fixtures, parent, changed]() {
+    QAction *rules = menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(), [doc, groups, fixtures, parent, changed]() {
         if (OutputRulesDialog::edit(parent, doc, groups, fixtures) && changed)
             changed();
-    }, QStringLiteral("outputRulesAction"))
-        ->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
-                                     "Grand Master, switch instead of fade, on when not in use"));
+    }, QStringLiteral("outputRulesAction"));
+    rules->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
+                                      "Grand Master, switch instead of fade, on when not in use"));
+    // The rig's own rules are Standard's, greyed with the level's words
+    // (WORKSPACE_LEVELS.md §2, Fixtures), in every menu that shares them.
+    ShowLevel::instance()->bind(rules, QStringLiteral("fixtures.rules"));
     /* Park (board Q351): held where it is now, over every cue, edit hold
        and stop, until unparked; saved with the show. A hazard parks off.
        Filed in Selection ▸ where the place has it (the menu keeps to 14
@@ -691,7 +699,7 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             }, QStringLiteral("ctxLayOutFromStage"));
     }
 
-    /* ---- 4's Create Fixture Group: made here, filed in Selection ▸ ---- */
+    /* ---- 4's New Fixture Group: made here, filed in Selection ▸ ---- */
     QAction *createAct = nullptr;
     if (editable && place.offerCreateGroup && (!fixtures.isEmpty() || groups.size() > 1))
     {
@@ -1252,4 +1260,75 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
                 changed();
         }, QStringLiteral("ctxDeleteFunction"));
     }
+}
+
+/****************************************************************************
+ * Out of a fixture group
+ ****************************************************************************/
+
+bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const QList<quint32> &fixtures,
+                                          QWidget *parent)
+{
+    if (doc == nullptr || group == nullptr)
+        return false;
+    QList<quint32> from;            // the groups that bring them here
+    QStringList lights;
+    for (quint32 fid : fixtures)
+    {
+        const QList<quint32> theirs = group->followedFrom(fid);
+        if (!theirs.isEmpty() && doc->fixture(fid) != nullptr)
+            lights << doc->fixture(fid)->name();
+        for (quint32 gid : theirs)
+            if (!from.contains(gid))
+                from << gid;
+    }
+    if (!from.isEmpty())
+    {
+        QStringList names;
+        for (quint32 gid : from)
+            names << doc->fixtureGroup(gid)->name();
+        const QString theirs = names.join(QStringLiteral(", "));
+        const QString cues = GroupEdits::cuesText(doc, from);   // this one's too: it keeps up with them
+        QMessageBox box(QMessageBox::Question, ContextMenu::tr("Remove from Fixture Group"),
+                        lights.count() == 1
+                            ? ContextMenu::tr("“%1” is in “%2” because “%2” keeps up with “%3”.")
+                                  .arg(lights.first(), group->name(), theirs)
+                            : ContextMenu::tr("%1 lights are in “%2” because “%2” keeps up with “%3”.")
+                                  .arg(lights.count()).arg(group->name(), theirs),
+                        QMessageBox::NoButton, parent);
+        box.setObjectName(QStringLiteral("removeFollowed"));
+        box.setInformativeText(ContextMenu::tr("Take them out of “%1” too, or have “%2” stop keeping up with "
+                                               "it and keep the rest of its lights?").arg(theirs, group->name())
+                               + (cues.isEmpty() ? QString() : QStringLiteral("\n\n") + cues));
+        QPushButton *there = box.addButton(ContextMenu::tr("Remove from %1").arg(theirs), QMessageBox::AcceptRole);
+        there->setObjectName(QStringLiteral("removeThere"));
+        QPushButton *stop = box.addButton(ContextMenu::tr("Stop Keeping Up"), QMessageBox::ActionRole);
+        stop->setObjectName(QStringLiteral("stopFollowing"));
+        box.setDefaultButton(box.addButton(QMessageBox::Cancel));
+        box.exec();
+        if (box.clickedButton() == there)
+        {
+            for (quint32 gid : from)
+                for (quint32 fid : fixtures)
+                    if (doc->fixtureGroup(gid)->fixtureList().contains(fid))
+                        doc->fixtureGroup(gid)->resignFixture(fid);
+        }
+        else if (box.clickedButton() == stop)
+        {
+            for (quint32 gid : from)
+                group->stopFollowing(gid);
+        }
+        else
+            return false;
+    }
+    else
+    {
+        const QList<quint32> in = group->fixtureList();
+        if (std::any_of(fixtures.begin(), fixtures.end(), [&in](quint32 f) { return in.contains(f); })
+            && !GroupEdits::confirmTakingOut(doc, group->id(), parent))
+            return false;
+    }
+    for (quint32 fid : fixtures)
+        group->resignFixture(fid);
+    return true;
 }

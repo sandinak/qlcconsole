@@ -24,6 +24,7 @@
 
 #include <QBuffer>
 #include "../common/stdprelude.h"
+#include "fadeshape.h"
 #define protected public
 #define private public
 #include "mastertimer_stub.h"
@@ -889,6 +890,92 @@ void Scene_Test::flashUnflash()
     QVERIFY(timer.m_dmxSourceList.size() == 0);
 }
 
+/* Upstream cfb5138d (ported): a scene that names a look the file doesn't
+   have kept its id, and a palette made later with that id joined the scene
+   unasked. postLoad() drops it (and its fade), keeps the looks that exist,
+   and doesn't mark the show edited. */
+void Scene_Test::aMissingLookIsDroppedOnLoad()
+{
+    Doc *doc = new Doc(this);
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setValue(120);
+    QVERIFY(doc->addPalette(dim));
+
+    Scene *look = new Scene(doc);
+    QVERIFY(doc->addFunction(look));
+    look->addPalette(dim->id());
+    const quint32 missing = dim->id() + 40;
+    look->addPalette(missing);
+    look->setPaletteFade(missing, 300, 300);
+    doc->resetModified();
+    QSignalSpy changed(look, SIGNAL(changed(quint32)));
+
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("refers to looks that are not in the file"));
+    look->postLoad();
+    QCOMPARE(look->palettes(), QList<quint32>() << dim->id());
+    QCOMPARE(look->paletteFadeIn(missing), -1);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(doc->isModified(), false);
+
+    // A palette made later under that id is not the scene's
+    QLCPalette *later = new QLCPalette(QLCPalette::Dimmer, doc);
+    QVERIFY(doc->addPalette(later, missing));
+    QCOMPARE(look->palettes(), QList<quint32>() << dim->id());
+}
+
+/* Upstream 260f516c (ported): a flash wrote the scene's baked values only,
+   so a look made of palettes -- most of ours -- flashed nothing. It writes
+   what the look plays: baked values, then its looks on top (the later wins
+   a channel, as in write()); an Effect look is the effect runner's. */
+void Scene_Test::aLookFlashesItsPalettes()
+{
+    Doc *doc = new Doc(this);
+    MasterTimer timer(doc);
+
+    Fixture *fxi = new Fixture(doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(2);                          // two dimmers
+    QVERIFY(doc->addFixture(fxi));
+
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setValue(200);
+    QVERIFY(doc->addPalette(dim));
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
+    QVERIFY(doc->addPalette(fx));
+
+    Scene *look = new Scene(doc);
+    look->addFixture(fxi->id());
+    look->addPalette(dim->id());
+    look->addPalette(fx->id());
+    QVERIFY(doc->addFunction(look));
+
+    look->flash(&timer, false, false);
+    QVERIFY(look->flashing());
+    QList<Universe*> ua = doc->inputOutputMap()->claimUniverses();
+    look->writeDMX(&timer, ua);
+    ua[0]->processFaders();
+    QCOMPARE(int(uchar(ua[0]->preGMValues()[0])), 200);
+    QCOMPARE(int(uchar(ua[0]->preGMValues()[1])), 200);
+    doc->inputOutputMap()->releaseUniverses(false);
+    look->unFlash(&timer);
+    ua = doc->inputOutputMap()->claimUniverses();
+    look->writeDMX(&timer, ua);
+    ua[0]->processFaders();
+    doc->inputOutputMap()->releaseUniverses(false);
+
+    // A baked value under a look: the look wins its channel, as when it plays
+    look->setValue(fxi->id(), 0, 30);
+    look->flash(&timer, false, false);
+    ua = doc->inputOutputMap()->claimUniverses();
+    look->writeDMX(&timer, ua);
+    ua[0]->processFaders();
+    QCOMPARE(int(uchar(ua[0]->preGMValues()[0])), 200);
+    QCOMPARE(int(uchar(ua[0]->preGMValues()[1])), 200);
+    doc->inputOutputMap()->releaseUniverses(false);
+    look->unFlash(&timer);
+}
+
 /* "just crashed": a scene with a fixture from the inventory (not patched,
    so its channels are inert, at the INVALID address) aborted the engine
    thread on its first tick -- the fader read the universe at that address,
@@ -1601,6 +1688,96 @@ void Scene_Test::aTransitionIsIgnoredWhenTheTempoIsBeats()
     beats->stop(FunctionParent::master());
     tick(2);
     QCOMPARE(levels(), QList<int>({ 0, 0, 0 }));
+}
+
+/* Per-look delay and curve (0.7), as DMX: the look holds for its delay, then
+   comes in over its fade on its curve; one with no curve of its own takes the
+   cue's (inheritedFadeShape()), and with neither it is straight, as before. */
+void Scene_Test::aLookWaitsThenFadesOnItsCurve()
+{
+    Doc *doc = new Doc(this);
+    MasterTimer timer(doc);
+    Fixture *fxi = new Fixture(doc);
+    fxi->setAddress(0);
+    fxi->setUniverse(0);
+    fxi->setChannels(1);
+    QVERIFY(doc->addFixture(fxi));
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, doc);
+    dim->setValue(200);
+    QVERIFY(doc->addPalette(dim));
+
+    // The level at each 20 ms tick from GO.
+    auto play = [&](const Scene::PaletteFade &fade, int inherited) {
+        Scene *look = new Scene(doc);
+        look->addFixture(fxi->id());
+        look->addPalette(dim->id());
+        look->setPaletteFade(dim->id(), fade);
+        doc->addFunction(look);
+        look->setInheritedFadeShape(inherited);
+        look->start(&timer, FunctionParent::master());
+        QList<int> levels;
+        for (int i = 0; i < 20; ++i)
+        {
+            timer.timerTick();
+            QList<Universe*> ua = doc->inputOutputMap()->claimUniverses();
+            ua[0]->processFaders();
+            levels << int(uchar(ua[0]->preGMValues()[0]));
+            doc->inputOutputMap()->releaseUniverses(false);
+        }
+        look->stop(FunctionParent::master());
+        for (int i = 0; i < 3; ++i)
+        {
+            timer.timerTick();
+            QList<Universe*> ua = doc->inputOutputMap()->claimUniverses();
+            ua[0]->processFaders();
+            doc->inputOutputMap()->releaseUniverses(false);
+        }
+        return levels;
+    };
+    auto check = [](const QList<int> &levels, int delayMs, int fadeMs, int shape, const char *what) {
+        for (int i = 0; i < levels.count(); ++i)
+        {
+            const qreal p = qBound(0.0, ((i + 1) * 20.0 - delayMs) / fadeMs, 1.0);
+            const int want = int(200 * FadeShape::at(shape, p));
+            if (qAbs(levels.at(i) - want) > 1)
+                return QString("%1: tick %2 is %3, wanted %4").arg(what).arg(i).arg(levels.at(i)).arg(want);
+        }
+        return QString();
+    };
+    Scene::PaletteFade fade;
+    fade.fadeInMs = 200;
+    fade.fadeOutMs = 0;
+    QCOMPARE(check(play(fade, FadeShape::Linear), 0, 200, FadeShape::Linear, "plain"), QString());
+    QCOMPARE(check(play(fade, FadeShape::EaseIn), 0, 200, FadeShape::EaseIn, "the cue's"), QString());
+    fade.shape = FadeShape::SCurve;
+    QCOMPARE(check(play(fade, FadeShape::EaseIn), 0, 200, FadeShape::SCurve, "its own"), QString());
+    fade.delayMs = 100;
+    QCOMPARE(check(play(fade, FadeShape::Linear), 100, 200, FadeShape::SCurve, "waits"), QString());
+
+    // Saved with the scene; an untouched look writes nothing new.
+    Scene s(doc);
+    s.addPalette(dim->id());
+    auto xml = [](Scene &from) {
+        QByteArray out;
+        QBuffer buffer(&out);
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        from.saveXML(&w);
+        return out;
+    };
+    QVERIFY(!xml(s).contains("Delay") && !xml(s).contains("Curve"));
+    s.setPaletteFade(dim->id(), fade);
+    const QByteArray saved = xml(s);
+    QVERIFY2(saved.contains("Delay=\"100\"") && saved.contains("Curve=\"Smooth\""), saved.constData());
+    Scene back(doc);
+    QXmlStreamReader r(saved);
+    r.readNextStartElement();
+    QVERIFY(back.loadXML(r));
+    QVERIFY(back.paletteFade(dim->id()) == fade);
+    // The times alone leave the delay and the curve.
+    back.setPaletteFade(dim->id(), 500, 600);
+    QCOMPARE(back.paletteFade(dim->id()).delayMs, 100u);
+    QCOMPARE(back.paletteFade(dim->id()).shape, int(FadeShape::SCurve));
 }
 
 QTEST_APPLESS_MAIN(Scene_Test)

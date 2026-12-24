@@ -39,6 +39,7 @@ class HIDDevice;
 class HIDVirtualPad;
 class HIDProfile;
 class HIDOSXHotplug;
+class HIDWinHotplug;
 class HIDBackend;
 class HIDTrace;
 struct HIDFound;
@@ -335,6 +336,11 @@ private:
     void scheduleRescan(int ms = 400);
     /** Wire @p dev up for diagnostics, starting it if they are on. */
     void setupDiagnostics(HIDDevice *dev);
+    /** @p dev's values to slotDeviceValue(), and inputReadAtOnce() ahead of
+     *  each on the device's own thread. */
+    void connectValues(HIDDevice *dev);
+    void disconnectValues(HIDDevice *dev);
+    QHash<const HIDDevice *, QMetaObject::Connection> m_atOnce;
     /** True if @p line is patched as an input. */
     bool isPatchedInput(quint32 line) const;
 
@@ -364,6 +370,7 @@ private:
     /** Asks every few seconds whether a device has gone unannounced. */
     QTimer *m_staleTimer = nullptr;
     HIDOSXHotplug *m_osxHotplug = nullptr;
+    HIDWinHotplug *m_winHotplug = nullptr;
     int m_diagnostics = 0;
     /** Devices started only for diagnostics. */
     QSet<HIDDevice *> m_diagnosticsStarted;

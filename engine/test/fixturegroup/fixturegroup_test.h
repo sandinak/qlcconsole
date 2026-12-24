@@ -49,6 +49,8 @@ private slots:
     void load();
     void save();
     void subGroupTagsCoverGroupZero();
+    void aGroupFollowsTheGroupsItIsMadeOf();
+    void followingIsSavedAndNeverGoesRound();
     void rebuildCompositeReadsItsTags();
     void rebuildCompositeReadsAnOlderShowsTags();
 

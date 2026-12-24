@@ -10,6 +10,7 @@
   Licensed under the Apache License, Version 2.0 (the "License");
 */
 
+#include <QSet>
 #include <QtTest>
 #include <QScopeGuard>
 #include <QElapsedTimer>
@@ -29,6 +30,7 @@
 #endif
 
 #include "effectinstance_test.h"
+#include "fadeshape.h"
 #include "../common/stdprelude.h"
 #define private public                  // MasterTimer::timerTick(), and the instance's insides
 #define protected public                // Universe::processFaders()
@@ -48,6 +50,7 @@
 #include "effectinstance.h"
 #include "effectscriptrunner.h"
 #include "qlccapability.h"
+#include "fixturerest.h"
 #include "effectscript.h"
 #include "effectscriptcache.h"
 #include "wledfixture.h"
@@ -621,6 +624,99 @@ void EffectInstance_Test::groupsAreLaidAcrossTheStageWhereTheyStand()
     QCOMPARE(at.value(b1).y(), 0);
     QCOMPARE(at.value(step).y(), rows - 1);
     QVERIFY(rows > 1);
+}
+
+/* One group runs by its own head grid, unless its grid follows the plot:
+   then as the rig stands, seen the way the group says. */
+void EffectInstance_Test::oneGroupFollowsThePlotTheWayItIsSeen()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    // 0 low upstage right, 1 high downstage left, 2 mid-stage between them.
+    mp->setFixturePosition(m_fixtureIds.at(0), 0, 0, QVector3D(1000, 0, 500));
+    mp->setFixturePosition(m_fixtureIds.at(1), 0, 0, QVector3D(5000, 4000, 3000));
+    mp->setFixturePosition(m_fixtureIds.at(2), 0, 0, QVector3D(3000, 2000, 1500));
+
+    // By hand: picked in another order, one row.
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setSize(QSize(3, 1));
+    g->assignHead(QLCPoint(0, 0), GroupHead(m_fixtureIds.at(1), 0));
+    g->assignHead(QLCPoint(1, 0), GroupHead(m_fixtureIds.at(0), 0));
+    g->assignHead(QLCPoint(2, 0), GroupHead(m_fixtureIds.at(2), 0));
+    m_doc->addFixtureGroup(g);
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixtureGroup(g->id());
+
+    auto cells = [&](int &rows) {
+        int cols = 0;
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        QHash<quint32, QPoint> at;
+        for (const EffectInstance::EffectCell &c : inst.effectiveCells(cols, rows))
+            at.insert(c.fixtureId, QPoint(c.col, c.row));
+        return at;
+    };
+    int rows = 0;
+    QHash<quint32, QPoint> at = cells(rows);
+    QCOMPARE(at.value(m_fixtureIds.at(1)), QPoint(0, 0));
+    QCOMPARE(at.value(m_fixtureIds.at(0)), QPoint(1, 0));
+
+    const quint32 low = m_fixtureIds.at(0), high = m_fixtureIds.at(1), mid = m_fixtureIds.at(2);
+    g->setPlotView(FixtureGroup::PlotFront);
+    at = cells(rows);
+    QVERIFY(at.value(low).x() < at.value(mid).x() && at.value(mid).x() < at.value(high).x());
+    QCOMPARE(at.value(high).y(), 0);                 // highest on top
+    QCOMPARE(at.value(low).y(), rows - 1);
+
+    g->setPlotView(FixtureGroup::PlotAbove);
+    at = cells(rows);
+    QVERIFY(at.value(low).x() < at.value(mid).x() && at.value(mid).x() < at.value(high).x());
+    QCOMPARE(at.value(low).y(), 0);                  // furthest upstage on top
+    QCOMPARE(at.value(high).y(), rows - 1);
+
+    // Moved on the plot: the next run has it, nothing re-laid by hand.
+    mp->setFixturePosition(low, 0, 0, QVector3D(6000, 0, 500));
+    at = cells(rows);
+    QVERIFY(at.value(low).x() > at.value(high).x());
+}
+
+/* A cue's layer on a Stage Group has loose lights and no head grid: an
+   effect runs across them where they stand, not in patch order. */
+void EffectInstance_Test::aStageGroupsLightsRunAsTheRigStands()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 a = m_fixtureIds.at(0), b = m_fixtureIds.at(1), c = m_fixtureIds.at(2);
+    mp->setFixturePosition(a, 0, 0, QVector3D(5000, 0, 1000));
+    mp->setFixturePosition(b, 0, 0, QVector3D(1000, 3000, 1000));
+    mp->setFixturePosition(c, 0, 0, QVector3D(3000, 0, 1000));
+    Scene *scene = new Scene(m_doc);
+    for (quint32 f : { a, b, c })
+        scene->addFixture(f);
+    m_doc->addFunction(scene);
+
+    auto cells = [&](int &cols, int &rows) {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        QHash<quint32, QPoint> at;
+        for (const EffectInstance::EffectCell &cell : inst.effectiveCells(cols, rows))
+            at.insert(cell.fixtureId, QPoint(cell.col, cell.row));
+        return at;
+    };
+    int cols = 0, rows = 0;
+    QHash<quint32, QPoint> at = cells(cols, rows);
+    QCOMPARE(rows, 1);                                  // a strip, wherever they stand
+    QVERIFY(!(at.value(b).x() < at.value(c).x() && at.value(c).x() < at.value(a).x()));
+
+    scene->setPlotView(FixtureGroup::PlotAbove);
+    at = cells(cols, rows);
+    QCOMPARE(at.size(), 3);
+    QVERIFY(at.value(b).x() < at.value(c).x() && at.value(c).x() < at.value(a).x());
+    QCOMPARE(at.value(a).y(), 0);                       // upstage on top
+    QCOMPARE(at.value(b).y(), rows - 1);
+    QVERIFY(rows > 1);
+
+    // A copy and the file have it too.
+    Scene copy(m_doc);
+    QVERIFY(copy.copyFrom(scene));
+    QCOMPARE(int(copy.plotView()), int(FixtureGroup::PlotAbove));
 }
 
 /* A pixel bar's heads are where the rig view paints them: spread end to end
@@ -5855,6 +5951,139 @@ QHash<QPair<quint32, quint32>, int> writesAt(EffectInstance &inst, qint64 ms)
 }
 }
 
+void EffectInstance_Test::baseValuesKeptUntilTheLookChanges()
+{
+    // A par with a master dimmer on channel 0, and an effect at half.
+    QLCFixtureDef *dimDef = new QLCFixtureDef();
+    dimDef->setManufacturer("Test"); dimDef->setModel("Kept base par");
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(dimDef);
+        mode->setName("4ch");
+        const QLCChannel::Preset presets[] = { QLCChannel::IntensityMasterDimmer, QLCChannel::IntensityRed,
+                                               QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
+        for (int c = 0; c < 4; ++c)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QString("k%1").arg(c));
+            ch->setPreset(presets[c]);
+            dimDef->addChannel(ch);
+            mode->insertChannel(ch, quint32(c));
+        }
+        QLCFixtureHead head;
+        head.addChannel(1); head.addChannel(2); head.addChannel(3);
+        mode->insertHead(-1, head);
+        mode->cacheHeads();
+        dimDef->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(dimDef);
+    Fixture *par = new Fixture(m_doc);
+    par->setFixtureDefinition(dimDef, dimDef->modes().first());
+    par->setUniverse(0);
+    par->setAddress(100);
+    QVERIFY(m_doc->addFixture(par));
+    QCOMPARE(par->masterIntensityChannel(), 0u);
+
+    QTemporaryDir dir;
+    QFile js(dir.filePath("half.js"));
+    QVERIFY(js.open(QIODevice::WriteOnly));
+    js.write("(function() { var e = {}; e.apiVersion = 1; e.name = 'Half';"
+             " e.tick = function(fixtures) { return fixtures.map(function() { return { dimmer: 0.5 }; }); };"
+             " return e; })()");
+    js.close();
+    m_palette->setScriptPath(js.fileName());
+
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    dim->setValue(200);
+    QVERIFY(m_doc->addPalette(dim));
+    Scene *scene = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(scene));
+    scene->addFixture(par->id());
+    scene->addPalette(dim->id());
+    scene->addPalette(m_palette->id());
+
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    QVERIFY(inst.isValid());
+    const auto key = qMakePair(par->id(), 0u);
+    qint64 at = 1000;
+    auto level = [&]() { return writesAt(inst, at += 20).value(key, -1); };
+
+    QCOMPARE(level(), 100);                 // half of the look's 200
+    // Kept: the next ticks do not work them out again.
+    QVERIFY(inst.m_sceneBaseBuilt);
+    const quint32 rev = inst.m_sceneBaseRevision;
+    for (int i = 0; i < 5; ++i)
+    {
+        QCOMPARE(level(), 100);
+        QCOMPARE(inst.m_sceneBaseRevision, rev);
+        QVERIFY(inst.m_sceneBaseAge > 0);
+    }
+
+    // The palette changes: the very next tick has it.
+    dim->setValue(100);
+    QCOMPARE(level(), 50);
+
+    // Its list changes (a Dimmer at full put on after it): the next tick.
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setValue(255);
+    QVERIFY(m_doc->addPalette(full));
+    const quint32 before = QLCPalette::lookRevision();
+    {
+        // As a runtime layer change does: no revision of its own.
+        QMutexLocker l(&scene->m_bindingsMutex);
+        scene->m_palettes.insert(1, full->id());
+    }
+    QCOMPARE(QLCPalette::lookRevision(), before);
+    QCOMPARE(level(), 128);                 // half of 255, the later Dimmer
+
+    // At most kSceneBaseMaxAge ticks: a change nothing announced shows.
+    {
+        QMutexLocker l(&scene->m_bindingsMutex);
+        scene->m_palettes.removeAll(full->id());
+    }
+    QCOMPARE(level(), 50);                  // the list back as it was
+    dim->m_values = QVariantList() << 40;   // untold: no setter, no revision
+    int ticks = 0;
+    while (level() != 20 && ticks < EffectInstance::kSceneBaseMaxAge + 2)
+        ++ticks;
+    QVERIFY2(ticks <= EffectInstance::kSceneBaseMaxAge,
+             qPrintable(QString("an untold change took %1 ticks to show").arg(ticks)));
+
+    // Under a still Aim, kept too: the aim's own values are rechecked each
+    // tick, and only a change there rebuilds the base.
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    QVERIFY(m_doc->addPalette(aim));
+    scene->addPalette(aim->id());
+    const int underAim = level();
+    QCOMPARE(level(), underAim);
+    QVERIFY(inst.m_sceneBaseAge > 0);
+    QCOMPARE(level(), underAim);
+}
+
+void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
+{
+    // Every key EFFECTSCRIPT_API.md lets an answer carry, each in a place of
+    // its own: a name read by its letters (not a hash) that missed one would
+    // drop that key from every effect without a word.
+    const QStringList keys = {
+        "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
+        "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
+        "frost", "gobo", "pattern", "shutterOpen", "strobeRate" };
+    QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
+    QSet<int> places;
+    for (const QString &k : keys)
+    {
+        const int at = EffectInstance::intentKeyPlace(k);
+        QVERIFY2(at >= 0 && at < EffectInstance::intentKeyCount(), qPrintable(k));
+        places.insert(at);
+    }
+    QCOMPARE(places.size(), keys.size());
+    // Near misses and the host's own names are not keys.
+    const QStringList notKeys = { "", "R", "Pan", "pa", "tilts", "aimx", "Dimmer",
+                                  "strobe", "shutter", "x", "phase", "id" };
+    for (const QString &k : notKeys)
+        QCOMPARE(EffectInstance::intentKeyPlace(k), -1);
+}
+
 void EffectInstance_Test::fireSpreadTakesItsOwnDimmer()
 {
     // An RGB par with no dimmer, and a par with a master dimmer, side by side.
@@ -6487,7 +6716,9 @@ const QStringList kMatrixScripts = {
     // The second set
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js",
+    // Concert effects (2026-12-21)
+    "matrix-zips.js", "step-climb.js"
 };
 /* The matrix effects with a scope: Whole canvas, Each box, Each box staggered. */
 const QStringList kScopedMatrixScripts = {
@@ -6495,7 +6726,8 @@ const QStringList kScopedMatrixScripts = {
     "matrix-radar.js", "matrix-ripple.js", "matrix-snake.js", "matrix-wipe.js",
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js",
+    "matrix-zips.js"
 };
 
 /* The Warmdance XL-450 in its 165ch mode: 45 RGB heads, then 30 white, on a
@@ -6937,7 +7169,7 @@ namespace
 const QStringList kSecondMatrixScripts = {
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js"
 };
 
 /* A tiny animated GIF: three 4 x 2 frames, red for 100ms, green for 200ms,
@@ -7047,7 +7279,8 @@ void EffectInstance_Test::matrixEffectsTakeTheLooksColoursAndKeepTime()
         { "matrix-balls.js", {} }, { "matrix-fire.js", {} }, { "matrix-starfield.js", {} },
         { "matrix-spiral.js", {} }, { "matrix-lissajous.js", {} }, { "matrix-kaleidoscope.js", { { "spin", 0 } } },
         { "matrix-scanner.js", {} }, { "matrix-dissolve.js", { { "timing", 1 } } }, { "matrix-gradient.js", {} },
-        { "matrix-fireworks.js", { { "timing", 1 }, { "rise", 0 }, { "fade", 1 } } }
+        { "matrix-fireworks.js", { { "timing", 1 }, { "rise", 0 }, { "fade", 1 } } },
+        { "matrix-veins.js", {} }
     };
     for (auto it = scaled.constBegin(); it != scaled.constEnd(); ++it)
     {
@@ -7105,6 +7338,231 @@ void EffectInstance_Test::matrixEffectsTakeTheLooksColoursAndKeepTime()
             QVERIFY2(whites(4.03) > whites(3.0), qPrintable(QString("%1 vs %2").arg(whites(4.03)).arg(whites(3.0))));
         }
     }
+}
+
+/* G2 Palette Steps: the look's colours in order, any number of them (six
+   here, past Color Alternate's old four); Step snaps, Fade holds then
+   crossfades, Wave rolls them across the group; Spread puts each light that
+   many steps on; Back and Forth, Shuffle (never one colour twice running)
+   and Backwards. Its Tune settings say so (tune), the rest don't. */
+void EffectInstance_Test::paletteStepsStepThroughEveryColour()
+{
+    const QString dir = QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/";
+    EffectScript es;
+    QVERIFY2(es.load(dir + "palette-steps.js"), qPrintable(es.lastError()));
+    QStringList tune, shape;
+    for (const EffectScript::ParamDef &d : es.paramDefs())
+        (d.tune ? tune : shape) << d.name;
+    QCOMPARE(shape, QStringList({ "how", "stepTime", "spread" }));
+    QCOMPARE(tune, QStringList({ "fade", "order", "reverse" }));
+
+    const QList<QColor> cols = { QColor(255, 0, 0), QColor(0, 0, 255), QColor(255, 128, 0),
+                                 QColor(0, 255, 0), QColor(255, 255, 255), QColor(128, 0, 255) };
+    auto run = [&es, &cols](int n, double t, const QMap<QString, double> &params) {
+        QJSEngine *eng = es.engine();
+        QJSValue fixtures = eng->newArray(uint(n));
+        for (int i = 0; i < n; ++i)
+            fixtures.setProperty(uint(i), eng->newObject());
+        QJSValue inputs = eng->newObject();
+        inputs.setProperty("_time", t);
+        QJSValue colours = eng->newArray(uint(cols.size()));
+        for (int k = 0; k < cols.size(); ++k)
+        {
+            QJSValue c = eng->newObject();
+            c.setProperty("r", cols.at(k).red());
+            c.setProperty("g", cols.at(k).green());
+            c.setProperty("b", cols.at(k).blue());
+            colours.setProperty(uint(k), c);
+        }
+        QJSValue look = eng->newObject();
+        look.setProperty("colors", colours);
+        QJSValue palettes = eng->newObject();
+        palettes.setProperty("look", look);
+        QJSValue p = eng->newObject();
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it)
+            p.setProperty(it.key(), it.value());
+        QJSValue state = es.newState();
+        const QJSValue r = es.callTick(fixtures, inputs, palettes, p, state, eng->newObject());
+        QList<QColor> out;
+        for (int i = 0; i < n; ++i)
+        {
+            const QJSValue o = r.property(uint(i));
+            out << QColor(o.property("r").toInt(), o.property("g").toInt(), o.property("b").toInt());
+        }
+        return out;
+    };
+
+    // Step, the defaults: a second each, each light a step on; all six, then round again.
+    for (int s = 0; s < 8; ++s)
+    {
+        const QList<QColor> f = run(4, s + 0.5, {});
+        for (int i = 0; i < 4; ++i)
+            QCOMPARE(f.at(i), cols.at((s + i) % 6));
+    }
+    // Step Time 2: the colour holds two seconds. Spread 0: all together.
+    QCOMPARE(run(3, 1.9, { { "stepTime", 2 }, { "spread", 0 } }), QList<QColor>(3, cols.at(0)));
+    QCOMPARE(run(3, 2.1, { { "stepTime", 2 }, { "spread", 0 } }), QList<QColor>(3, cols.at(1)));
+
+    // Fade 0.5: holds the first half, then halfway to the next at 3/4.
+    const QMap<QString, double> fade = { { "how", 1 }, { "fade", 0.5 }, { "spread", 0 } };
+    QCOMPARE(run(1, 0.4, fade).first(), cols.at(0));
+    const QColor mid = run(1, 0.75, fade).first();
+    QVERIFY2(qAbs(mid.red() - 128) <= 1 && mid.green() == 0 && qAbs(mid.blue() - 128) <= 1, qPrintable(mid.name()));
+
+    // Wave: the six colours across six lights at once, rolling on.
+    const QList<QColor> wave = run(6, 0.0, { { "how", 2 } });
+    QCOMPARE(wave, cols);
+    QCOMPARE(run(6, 1.0, { { "how", 2 } }).first(), cols.at(1));
+
+    // Backwards: red, then the last colour.
+    QCOMPARE(run(1, 1.5, { { "reverse", 1 } }).first(), cols.at(5));
+    // Back and Forth: 0 1 2 3 4 5 4 3 ...
+    const QList<int> bounce = { 0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 1 };
+    for (int s = 0; s < bounce.size(); ++s)
+        QCOMPARE(run(1, s + 0.5, { { "order", 1 } }).first(), cols.at(bounce.at(s)));
+    // Shuffle: every colour once a round, never the same twice running.
+    QColor last;
+    for (int round = 0; round < 20; ++round)
+    {
+        QSet<QRgb> seen;
+        for (int s = 0; s < 6; ++s)
+        {
+            const QColor c = run(1, round * 6 + s + 0.5, { { "order", 2 } }).first();
+            QVERIFY2(c != last, qPrintable(QString("round %1 step %2 repeats %3").arg(round).arg(s).arg(c.name())));
+            last = c;
+            seen.insert(c.rgb());
+        }
+        QCOMPARE(seen.size(), 6);
+    }
+}
+
+void EffectInstance_Test::matrixVeinsRiseWithDepthAndHaze()
+{
+    const QString dir = QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/";
+    const MatrixLayout m = matrixLayout("matrix");           // a 16 x 8 RGB matrix
+    EffectScript es;
+    QVERIFY2(es.load(dir + "matrix-veins.js"), qPrintable(es.lastError()));
+    auto at = [&m](const QStringList &f, int x, int y) { return rgbOf(f.at(y * m.cols + x)); };
+    auto litCount = [&m, &at](const QStringList &f) {
+        int n = 0;
+        for (int y = 0; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const QColor c = at(f, x, y);
+                n += qMax(c.red(), qMax(c.green(), c.blue())) > 60 ? 1 : 0;
+            }
+        return n;
+    };
+
+    /* Rising: still veins (no sway, no far layer, no haze), size 10, speed 1
+       -- the near veins climb 0.35 of a cell a second, a pixel every
+       1/3.5 s. A pixel then shows what the one below it showed. */
+    const QMap<QString, double> still = { { "speed", 1 }, { "size", 10 }, { "sway", 0 },
+                                          { "depth", 0 }, { "haze", 0 } };
+    bool moved = false;
+    for (double t : { 0.4, 2.3, 7.9 })
+    {
+        const QStringList a = matrixFrame(es, m, t, 0, still);
+        const QStringList b = matrixFrame(es, m, t + 1 / 3.5, 0, still);
+        QVERIFY(!a.isEmpty() && !b.isEmpty());
+        QVERIFY2(litCount(a) > 0, qPrintable(QString("no veins at %1").arg(t)));
+        moved = moved || a != b;
+        for (int y = 0; y + 1 < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const QColor was = at(a, x, y + 1), now = at(b, x, y);
+                QVERIFY2(qAbs(was.red() - now.red()) <= 1 && qAbs(was.green() - now.green()) <= 1
+                         && qAbs(was.blue() - now.blue()) <= 1,
+                         qPrintable(QString("at %1, (%2, %3) is %4, the pixel below was %5")
+                                    .arg(t).arg(x).arg(y).arg(now.name(), was.name())));
+            }
+    }
+    QVERIFY(moved);
+
+    /* Minus speed sinks them: a pixel then shows what the one above showed. */
+    QMap<QString, double> sink = still;
+    sink["speed"] = -1;
+    {
+        const QStringList a = matrixFrame(es, m, 3.0, 0, sink);
+        const QStringList b = matrixFrame(es, m, 3.0 + 1 / 3.5, 0, sink);
+        for (int y = 1; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+                QVERIFY(qAbs(at(a, x, y - 1).red() - at(b, x, y).red()) <= 1);
+    }
+
+    /* Depth: the far layer adds veins of its own; haze: with none it's
+       black between the veins, with it nothing is. */
+    int nearOnly = 0, withFar = 0;
+    bool black = false, anyBlackInHaze = false;
+    for (double t : { 0.5, 1.7, 3.1, 4.6 })
+    {
+        QMap<QString, double> o = still, f = still, h = still;
+        f["depth"] = 1;
+        h["haze"] = 0.5;
+        const QStringList a = matrixFrame(es, m, t, 0, o), b = matrixFrame(es, m, t, 0, f);
+        const QStringList c = matrixFrame(es, m, t, 0, h);
+        nearOnly += litCount(a);
+        withFar += litCount(b);
+        for (int i = 0; i < a.size(); ++i)
+        {
+            black = black || rgbOf(a.at(i)) == QColor(0, 0, 0);
+            anyBlackInHaze = anyBlackInHaze || rgbOf(c.at(i)) == QColor(0, 0, 0);
+        }
+    }
+    QVERIFY2(withFar > nearOnly, qPrintable(QString("far layer: %1 lit, near only %2").arg(withFar).arg(nearOnly)));
+    QVERIFY(black);
+    QVERIFY(!anyBlackInHaze);
+
+    /* Direction: Down, Left and Right move the picture that way, a pixel
+       each 1/3.5 s -- a pixel shows what its neighbour against the way
+       showed. Up on a slant moves it. */
+    struct Way { int direction, dx, dy; const char *name; };
+    for (const Way &way : { Way { 1, 0, 1, "down" }, Way { 2, -1, 0, "left" }, Way { 3, 1, 0, "right" } })
+    {
+        QMap<QString, double> o = still;
+        o["direction"] = way.direction;
+        const QStringList a = matrixFrame(es, m, 2.3, 0, o);
+        const QStringList b = matrixFrame(es, m, 2.3 + 1 / 3.5, 0, o);
+        QVERIFY2(litCount(a) > 0, way.name);
+        for (int y = 0; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const int sx = x - way.dx, sy = y - way.dy;
+                if (sx < 0 || sy < 0 || sx >= m.cols || sy >= m.rows)
+                    continue;
+                QVERIFY2(qAbs(at(a, sx, sy).red() - at(b, x, y).red()) <= 1
+                         && qAbs(at(a, sx, sy).blue() - at(b, x, y).blue()) <= 1,
+                         qPrintable(QString("%1: (%2, %3)").arg(way.name).arg(x).arg(y)));
+            }
+    }
+    {
+        QMap<QString, double> o = still;
+        o["direction"] = 5;
+        QVERIFY(matrixFrame(es, m, 2.3, 0, o) != matrixFrame(es, m, 3.3, 0, o));
+        QVERIFY(matrixFrame(es, m, 2.3, 0, o) != matrixFrame(es, m, 2.3, 0, still));
+    }
+
+    /* Pattern: 0 is the effect's own, from the host's _seed (its palette),
+       so two looks' veins differ; a number is the same veins whatever the
+       effect, and another number other veins. */
+    auto seeded = [](double seed) {
+        return FrameTweak([seed](QJSEngine *, QJSValue &inputs, QJSValue &, QJSValue &) {
+            inputs.setProperty("_seed", seed);
+        });
+    };
+    const QMap<QString, double> own;
+    QCOMPARE(matrixFrame(es, m, 1.5, 0, own, seeded(3)), matrixFrame(es, m, 1.5, 0, own, seeded(3)));
+    QVERIFY(matrixFrame(es, m, 1.5, 0, own, seeded(3)) != matrixFrame(es, m, 1.5, 0, own, seeded(4)));
+    const QMap<QString, double> seven = { { "pattern", 7 } }, eight = { { "pattern", 8 } };
+    QCOMPARE(matrixFrame(es, m, 1.5, 0, seven, seeded(3)), matrixFrame(es, m, 1.5, 0, seven, seeded(4)));
+    QVERIFY(matrixFrame(es, m, 1.5, 0, seven) != matrixFrame(es, m, 1.5, 0, eight));
+
+    // The host's seed is the effect's palette: one per look's effect.
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixtureGroup(m_group->id());
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    QCOMPARE(inst.buildInputsObject().property("_seed").toNumber(), double(m_palette->id()));
 }
 
 void EffectInstance_Test::matrixEffectsStaggerBoxToBox()
@@ -7422,7 +7880,7 @@ void EffectInstance_Test::matrixEffectsKeepTimeOnEightBoxes()
             EffectInstance inst(m_doc, scene->id(), pal->id());
             QVERIFY2(inst.isValid(), qPrintable(file));
             inst.runTick();                            // the first: the canvas, the picture
-            if (file != "matrix-strobe.js")             // between hits, rightly dark
+            if (file != "matrix-strobe.js" && file != "matrix-zips.js")   // between hits, rightly dark
                 QVERIFY2(!inst.dmxWrites().isEmpty(), qPrintable(file + ": nothing out"));
             QElapsedTimer clock;
             clock.start();
@@ -7477,6 +7935,8 @@ void EffectInstance_Test::matrixEffectPreviews()
     const QList<Show> shows = {
         { "fire", "matrix-fire.js", {}, {} },
         { "fire-blue-each-box", "matrix-fire.js", { { "palette", 2 }, { "scope", 1 } }, {} },
+        { "veins", "matrix-veins.js", {}, {} },
+        { "veins-pink-on-red", "matrix-veins.js", { { "size", 6 } }, { QColor(255, 60, 150), QColor(200, 16, 0) } },
         { "starfield", "matrix-starfield.js", {}, {} },
         { "starfield-warp-whole", "matrix-starfield.js", { { "scope", 0 }, { "trails", 1 }, { "speed", 1.2 } }, {} },
         { "spiral", "matrix-spiral.js", {}, pinkBlue },
@@ -7690,6 +8150,43 @@ void EffectInstance_Test::outOfRangeRunSettingsAreClamped()
     QCOMPARE(s.lengthMs, 1500);
 }
 
+/* An effect look's delay and curve (0.7): nothing of it until its delay is
+   over, then its depth comes up on the curve. */
+void EffectInstance_Test::anEffectWaitsThenComesInOnItsCurve()
+{
+    Fixture *fx = oneDimmerFixture(m_doc, 100);
+    QTemporaryDir dir;
+    m_palette->setScriptPath(halfDimmerScript(dir));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(fx->id());
+    scene->addPalette(m_palette->id());
+    Scene::PaletteFade fade;
+    fade.fadeInMs = 1000;
+    fade.fadeOutMs = 1000;
+    fade.delayMs = 500;
+    fade.shape = FadeShape::EaseIn;
+    scene->setPaletteFade(m_palette->id(), fade);
+
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    runner->createInstancesForScene(scene->id());
+    EffectInstance *inst = runner->instanceForPalette(m_palette->id());
+    QVERIFY(inst != nullptr);
+    QCOMPARE(inst->depthShape(), int(FadeShape::EaseIn));
+    // Its clock pinned: GO at 0, so its fade begins at 500.
+    const qint64 start = inst->m_depthStartMs;
+    auto depth = [&](qint64 sinceFade) {
+        inst->setDepthClock(start + sinceFade);
+        inst->runTick();
+        return inst->depth();
+    };
+    QCOMPARE(depth(-400), 0.0f);
+    QCOMPARE(depth(0), 0.0f);
+    QVERIFY(qAbs(depth(500) - 0.25f) < 0.01f);
+    QCOMPARE(depth(1000), 1.0f);
+    runner->destroyInstancesForScene(scene->id(), false);
+}
+
 QTEST_GUILESS_MAIN(EffectInstance_Test)
 
 void EffectInstance_Test::theEditorAndTheInstanceShareTheLooksColours()
@@ -7774,4 +8271,466 @@ void EffectInstance_Test::everyBundledParamHasAShortReadableLabel()
             QCOMPARE(pd.enumValues.value(0), QStringLiteral("Hold Last Position"));
         }
     QVERIFY(sawMode);
+}
+
+/*****************************************************************************
+ * Concert effects: Matrix Zips, Beam Shapes, Laser Pattern Chase, Step Climb
+ *****************************************************************************/
+
+namespace
+{
+/* The red of each head of a frame from matrixFrame(). */
+QList<int> redsOf(const QStringList &frame)
+{
+    QList<int> out;
+    for (const QString &h : frame)
+    {
+        const QString r = h.section(',', 0, 0);
+        out << (r == "-" ? 0 : r.toInt());
+    }
+    return out;
+}
+}
+
+/* A zip runs left to right with its tail behind it and is gone before the
+   step is out; right to left is its mirror; a burst hits everything and
+   fades. */
+void EffectInstance_Test::matrixZipsRunAlongAndFade()
+{
+    EffectScript es;
+    QVERIFY2(es.load(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/matrix-zips.js"), qPrintable(es.lastError()));
+    const MatrixLayout l = matrixLayout("matrix");          // 16 x 8, RGB
+    const QMap<QString, double> free = { { "timing", 1 }, { "speed", 1 }, { "travel", 0.5 },
+                                         { "width", 2 }, { "tail", 0.35 } };
+    auto columnOf = [&l](int head) { return l.heads.at(head).col; };
+    auto row0 = [&](const QStringList &f) {
+        QVector<int> by(l.cols, 0);
+        const QList<int> reds = redsOf(f);
+        for (int i = 0; i < l.heads.size(); ++i)
+            if (l.heads.at(i).row == 0)
+                by[columnOf(i)] = reds.at(i);
+        return by;
+    };
+    // A fifth of the way across: lit near the front, dark ahead, a tail behind.
+    const QVector<int> a = row0(matrixFrame(es, l, 0.1, 0, free));
+    int brightest = 0;
+    for (int c = 1; c < l.cols; ++c)
+        if (a[c] > a[brightest]) brightest = c;
+    QVERIFY2(brightest >= 2 && brightest <= 5, qPrintable(QString("brightest at column %1").arg(brightest)));
+    QCOMPARE(a[brightest], 255);
+    QCOMPARE(a[12], 0);                         // ahead of it: dark
+    QVERIFY(a[0] > 0 && a[0] < 255);            // the tail
+    // Later in the step it is further along, and then gone.
+    const QVector<int> b = row0(matrixFrame(es, l, 0.3, 0, free));
+    int b2 = 0;
+    for (int c = 1; c < l.cols; ++c)
+        if (b[c] > b[b2]) b2 = c;
+    QVERIFY(b2 > brightest);
+    for (int v : row0(matrixFrame(es, l, 0.7, 0, free)))
+        QCOMPARE(v, 0);
+    // Right to left: the mirror.
+    QMap<QString, double> back = free;
+    back["direction"] = 1;
+    const QVector<int> m = row0(matrixFrame(es, l, 0.1, 0, back));
+    for (int c = 0; c < l.cols; ++c)
+        QCOMPARE(m[c], a[l.cols - 1 - c]);
+    // Every row zips together on the whole canvas.
+    const QList<int> all = redsOf(matrixFrame(es, l, 0.1, 0, free));
+    for (int i = 0; i < l.heads.size(); ++i)
+        QCOMPARE(all.at(i), a[columnOf(i)]);
+    // A burst: everything at full as it hits, fading, dark by the end.
+    QMap<QString, double> burst = free;
+    burst["pattern"] = 4;
+    for (int v : redsOf(matrixFrame(es, l, 0.02, 0, burst)))
+        QCOMPARE(v, 255);
+    const QList<int> fading = redsOf(matrixFrame(es, l, 0.2, 0, burst));
+    QVERIFY(fading.first() > 0 && fading.first() < 255);
+    for (int v : redsOf(matrixFrame(es, l, 0.6, 0, burst)))
+        QCOMPARE(v, 0);
+    // A white core over the look's colour: the tail is the colour, the core white.
+    const FrameTweak blue = [](QJSEngine *eng, QJSValue &, QJSValue &, QJSValue &palettes) {
+        QJSValue c = eng->newObject();
+        c.setProperty("r", 0); c.setProperty("g", 0); c.setProperty("b", 255);
+        QJSValue list = eng->newArray(1);
+        list.setProperty(0, c);
+        QJSValue look = eng->newObject();
+        look.setProperty("colors", list);
+        palettes.setProperty("look", look);
+    };
+    QMap<QString, double> plate = free;
+    plate["colour"] = 2;
+    const QStringList pf = matrixFrame(es, l, 0.1, 0, plate, blue);
+    bool whiteCore = false, blueTail = false;
+    for (int i = 0; i < l.heads.size(); ++i)
+    {
+        const QStringList p = pf.at(i).split(',');
+        if (p.at(0).toInt() > 200 && p.at(2).toInt() > 200) whiteCore = true;
+        if (p.at(0).toInt() == 0 && p.at(2).toInt() > 0) blueTail = true;
+    }
+    QVERIFY(whiteCore);
+    QVERIFY(blueTail);
+}
+
+namespace
+{
+/* Beam Shapes' answer for heads at @p xs (metres across, at the deck), each
+   {id, head}, at @p t: each head's aim point. */
+QList<QVector3D> shapeAims(EffectScript &es, const QList<QPair<int, int>> &heads, const QList<double> &xs,
+                           double t, const QMap<QString, double> &set)
+{
+    QJSEngine *eng = es.engine();
+    QJSValue fixtures = eng->newArray(uint(heads.size()));
+    for (int i = 0; i < heads.size(); ++i)
+    {
+        QJSValue o = eng->newObject();
+        o.setProperty("id", heads.at(i).first);
+        o.setProperty("head", heads.at(i).second);
+        o.setProperty("hasPanTilt", true);
+        o.setProperty("panRange", 540);
+        o.setProperty("tiltRange", 270);
+        QJSValue p = eng->newObject();
+        p.setProperty("x", xs.at(i)); p.setProperty("y", 0.0); p.setProperty("z", 0.0);
+        o.setProperty("pos", p);
+        fixtures.setProperty(uint(i), o);
+    }
+    QJSValue inputs = eng->newObject();
+    inputs.setProperty("_time", t);
+    QJSValue params = eng->newObject();
+    for (const EffectScript::ParamDef &d : es.paramDefs())
+        params.setProperty(d.name, double(d.defaultValue));
+    params.setProperty("timing", 1);            // free: no beat in these
+    for (auto it = set.constBegin(); it != set.constEnd(); ++it)
+        params.setProperty(it.key(), it.value());
+    QJSValue state = es.newState();
+    const QJSValue r = es.callTick(fixtures, inputs, eng->newObject(), params, state, eng->newObject());
+    QList<QVector3D> out;
+    for (int i = 0; i < heads.size(); ++i)
+    {
+        const QJSValue a = r.property(uint(i));
+        out << QVector3D(float(a.property("aimX").toNumber()), float(a.property("aimY").toNumber()),
+                         float(a.property("aimZ").toNumber()));
+    }
+    return out;
+}
+}
+
+/* Four lights in a line: a curtain points them all the same way, a fan opens
+   them out, a tent brings them to one point over the middle, a cross sends
+   each side to the other; a two-arm light's arms open as a V in Scissors;
+   snapping between two shapes passes half way at half the move. */
+void EffectInstance_Test::beamShapesOpenCloseAndMorph()
+{
+    EffectScript es;
+    QVERIFY2(es.load(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/beam-shapes.js"), qPrintable(es.lastError()));
+    const QList<QPair<int, int>> four = { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 } };
+    const QList<double> xs = { -3, -1, 1, 3 };
+    const QMap<QString, double> hold = { { "then", 0 }, { "height", 600 }, { "lean", 200 }, { "width", 600 } };
+    auto with = [&hold](int shape) { QMap<QString, double> m = hold; m["shape"] = shape; return m; };
+
+    const QList<QVector3D> curtain = shapeAims(es, four, xs, 0.3, with(0));
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(curtain.at(i), QVector3D(float(xs.at(i)), -2.0f, 6.0f));
+    const QList<QVector3D> fan = shapeAims(es, four, xs, 0.3, with(1));
+    QCOMPARE(fan.first().x(), -9.0f);           // -3 out by the whole width
+    QCOMPARE(fan.last().x(), 9.0f);
+    QVERIFY(fan.at(1).x() < -1.0f && fan.at(2).x() > 1.0f);
+    for (const QVector3D &a : shapeAims(es, four, xs, 0.3, with(2)))
+        QCOMPARE(a, QVector3D(0.0f, -2.0f, 6.0f));
+    const QList<QVector3D> cross = shapeAims(es, four, xs, 0.3, with(3));
+    QVERIFY(cross.first().x() > 3.0f);          // the left one over to the right
+    QVERIFY(cross.last().x() < -3.0f);
+
+    // Two two-arm lights: each light's arms open as a V, not the same way.
+    const QList<QPair<int, int>> arms = { { 7, 0 }, { 7, 1 }, { 8, 0 }, { 8, 1 } };
+    const QList<QVector3D> v = shapeAims(es, arms, { -1, -1, 1, 1 }, 0.3, with(4));
+    QCOMPARE(v.at(0).x(), -4.0f);
+    QCOMPARE(v.at(1).x(), 2.0f);
+    QCOMPARE(v.at(2).x(), -2.0f);
+    QCOMPARE(v.at(3).x(), 4.0f);
+
+    // Fan, then Tent: at a step's start still a fan; half way through the
+    // move, half way there; after it, a tent.
+    QMap<QString, double> morph = with(1);
+    morph["then"] = 3;                          // "Hold" is 0: Tent is 2 + 1
+    morph["speed"] = 1;
+    morph["move"] = 0.4;
+    const QList<QVector3D> start = shapeAims(es, four, xs, 1.0, morph);
+    QCOMPARE(start.first().x(), -9.0f);
+    const QList<QVector3D> mid = shapeAims(es, four, xs, 1.2, morph);
+    QVERIFY(qAbs(mid.first().x() - (-4.5f)) < 0.01f);
+    const QList<QVector3D> tent = shapeAims(es, four, xs, 1.6, morph);
+    QCOMPARE(tent.first().x(), 0.0f);
+    // And back to the fan on the next step.
+    QCOMPARE(shapeAims(es, four, xs, 2.6, morph).first().x(), -9.0f);
+
+    // A light with no pan and tilt is left alone.
+    QJSEngine *eng = es.engine();
+    QJSValue fixtures = eng->newArray(1);
+    QJSValue par = eng->newObject();
+    par.setProperty("id", 9); par.setProperty("hasPanTilt", false);
+    fixtures.setProperty(0, par);
+    QJSValue params = eng->newObject();
+    for (const EffectScript::ParamDef &d : es.paramDefs())
+        params.setProperty(d.name, double(d.defaultValue));
+    QJSValue state = es.newState();
+    const QJSValue r = es.callTick(fixtures, eng->newObject(), eng->newObject(), params, state, eng->newObject());
+    QVERIFY(r.property(0).property("aimX").isUndefined());
+}
+
+/* A laser steps through its patterns -- the pattern channel's, skipping
+   "off" and "sound" -- one a step, round again; a par beside it in the look
+   is not a laser and is not written. */
+void EffectInstance_Test::laserPatternChaseStepsThePatterns()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test"); def->setModel("Pattern laser");
+    def->setType(QLCFixtureDef::Laser);
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(def);
+        mode->setName("3ch");
+        QLCChannel *on = new QLCChannel();
+        on->setName("Mode");
+        on->setGroup(QLCChannel::Maintenance);
+        QLCChannel *pat = new QLCChannel();
+        pat->setName("Pattern");
+        pat->setGroup(QLCChannel::Effect);
+        const struct { int lo, hi; const char *n; } caps[] = {
+            { 0, 9, "Off" }, { 10, 19, "Circle" }, { 20, 29, "Line" },
+            { 30, 39, "Sound active" }, { 40, 49, "Wave" }, { 50, 255, "Auto" } };
+        for (const auto &c : caps)
+            pat->addCapability(new QLCCapability(uchar(c.lo), uchar(c.hi), c.n));
+        QLCChannel *size = new QLCChannel();
+        size->setName("Size");
+        size->setGroup(QLCChannel::Beam);
+        int at = 0;
+        for (QLCChannel *ch : { on, pat, size })
+        {
+            def->addChannel(ch);
+            mode->insertChannel(ch, quint32(at++));
+        }
+        def->addMode(mode);
+        quint32 pc = 99;
+        const QList<uchar> slots_ = EffectInstance::patternSlots(mode, pc);
+        QCOMPARE(pc, 1u);
+        QCOMPARE(slots_, QList<uchar>({ 14, 24, 44 }));
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(def);
+    Fixture *laser = new Fixture(m_doc);
+    laser->setFixtureDefinition(def, def->modes().first());
+    laser->setUniverse(0);
+    laser->setAddress(100);
+    QVERIFY(m_doc->addFixture(laser));
+    QVERIFY(FixtureRest::drivesAsLaser(laser));
+    QLCFixtureDef *parDef = makePixelDef("Plain par", 1, 0);
+    m_doc->fixtureDefCache()->addFixtureDef(parDef);
+    Fixture *par = new Fixture(m_doc);
+    par->setFixtureDefinition(parDef, parDef->modes().first());
+    par->setUniverse(0);
+    par->setAddress(120);
+    QVERIFY(m_doc->addFixture(par));
+    QVERIFY(!FixtureRest::drivesAsLaser(par));
+    QVERIFY(FixtureRest::hasLaserPatterns(laser));
+    // A laser with no patterns to step (shaped like the show's Starry Laser
+    // Sky Light: dimming, strobe, prism, colour macros): left out, since the
+    // chase would change nothing on it.
+    QLCFixtureDef *skyDef = new QLCFixtureDef();
+    skyDef->setManufacturer("Test"); skyDef->setModel("Sky laser");
+    skyDef->setType(QLCFixtureDef::Laser);
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(skyDef);
+        mode->setName("3ch");
+        QLCChannel *dim = new QLCChannel();
+        dim->setName("Intensity");
+        dim->setGroup(QLCChannel::Intensity);
+        QLCChannel *prism = new QLCChannel();
+        prism->setName("Prisim Rotation");
+        prism->setGroup(QLCChannel::Prism);
+        prism->addCapability(new QLCCapability(0, 255, "Rotation slow to fast"));
+        QLCChannel *macro = new QLCChannel();
+        macro->setName("Channel Validity/Colors");
+        macro->setGroup(QLCChannel::Colour);
+        macro->addCapability(new QLCCapability(0, 127, "Red"));
+        macro->addCapability(new QLCCapability(128, 255, "Green"));
+        int at = 0;
+        for (QLCChannel *ch : { dim, prism, macro })
+        {
+            skyDef->addChannel(ch);
+            mode->insertChannel(ch, quint32(at++));
+        }
+        skyDef->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(skyDef);
+    Fixture *sky = new Fixture(m_doc);
+    sky->setFixtureDefinition(skyDef, skyDef->modes().first());
+    sky->setUniverse(0);
+    sky->setAddress(140);
+    QVERIFY(m_doc->addFixture(sky));
+    QVERIFY(FixtureRest::drivesAsLaser(sky));
+    QVERIFY(!FixtureRest::hasLaserPatterns(sky));
+
+    QLCPalette *chase = effectOn(m_doc, "laser-pattern-chase.js",
+                                 { { "timing", 1 }, { "speed", 1 }, { "count", 8 } });
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(laser->id());
+    scene->addFixture(par->id());
+    scene->addFixture(sky->id());
+    scene->addPalette(chase->id());
+    EffectInstance inst(m_doc, scene->id(), chase->id());
+    QVERIFY(inst.isValid());
+    QCOMPARE(inst.effectiveFixtureIds(), QList<quint32>() << laser->id());
+    const QList<int> want = { 14, 24, 44, 14, 24 };
+    for (int s = 0; s < want.size(); ++s)
+    {
+        const auto w = writesAt(inst, qint64(s) * 1000 + 300);
+        QCOMPARE(w.value(qMakePair(laser->id(), 1u), -1), want.at(s));
+        QVERIFY(!w.contains(qMakePair(laser->id(), 0u)));       // never its on/off
+        for (quint32 c = 0; c < par->channels(); ++c)
+            QVERIFY(!w.contains(qMakePair(par->id(), c)));
+    }
+
+    // Back and forth over three, and two lights a step apart.
+    EffectScript es;
+    QVERIFY(es.load(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/laser-pattern-chase.js"));
+    QJSEngine *eng = es.engine();
+    auto places = [&](double t, int order, int lights) {
+        QJSValue fixtures = eng->newArray(2);
+        for (int i = 0; i < 2; ++i)
+        {
+            QJSValue o = eng->newObject();
+            o.setProperty("id", i + 1);
+            fixtures.setProperty(uint(i), o);
+        }
+        QJSValue inputs = eng->newObject();
+        inputs.setProperty("_time", t);
+        QJSValue params = eng->newObject();
+        params.setProperty("timing", 1); params.setProperty("speed", 1);
+        params.setProperty("count", 3); params.setProperty("order", order);
+        params.setProperty("lights", lights); params.setProperty("first", 2);
+        QJSValue state = es.newState();
+        const QJSValue r = es.callTick(fixtures, inputs, eng->newObject(), params, state, eng->newObject());
+        return qMakePair(r.property(0).property("pattern").toInt(), r.property(1).property("pattern").toInt());
+    };
+    QList<int> bounce;
+    for (int s = 0; s < 6; ++s)
+        bounce << places(s + 0.5, 1, 0).first;
+    QCOMPARE(bounce, QList<int>({ 1, 2, 3, 2, 1, 2 }));     // "First" 2 is index 1
+    QCOMPARE(places(0.5, 0, 1), qMakePair(1, 2));
+}
+
+/* Three steps of lights at three heights: one step lit at a time, bottom
+   first, a tail behind it; filling up; and the plot's order whatever the
+   order of the list. */
+void EffectInstance_Test::stepClimbClimbsTheSteps()
+{
+    EffectScript es;
+    QVERIFY2(es.load(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/step-climb.js"), qPrintable(es.lastError()));
+    QJSEngine *eng = es.engine();
+    // Six heads: two on each step, listed top step first.
+    const QList<double> heights = { 1.2, 1.2, 0.0, 0.0, 0.6, 0.6 };
+    auto frame = [&](double t, const QMap<QString, double> &set) {
+        QJSValue fixtures = eng->newArray(uint(heights.size()));
+        for (int i = 0; i < heights.size(); ++i)
+        {
+            QJSValue o = eng->newObject();
+            o.setProperty("id", i + 1);
+            o.setProperty("headRGB", true);
+            QJSValue p = eng->newObject();
+            p.setProperty("x", double(i % 2)); p.setProperty("y", heights.at(i) * 2);
+            p.setProperty("z", heights.at(i));
+            o.setProperty("pos", p);
+            QJSValue g = eng->newObject();
+            g.setProperty("col", i); g.setProperty("row", 0);
+            g.setProperty("cols", int(heights.size())); g.setProperty("rows", 1);
+            o.setProperty("grid", g);
+            fixtures.setProperty(uint(i), o);
+        }
+        QJSValue inputs = eng->newObject();
+        inputs.setProperty("_time", t);
+        QJSValue params = eng->newObject();
+        for (const EffectScript::ParamDef &d : es.paramDefs())
+            params.setProperty(d.name, double(d.defaultValue));
+        params.setProperty("timing", 1);
+        params.setProperty("speed", 1);
+        for (auto it = set.constBegin(); it != set.constEnd(); ++it)
+            params.setProperty(it.key(), it.value());
+        QJSValue palettes = eng->newObject();
+        QJSValue look = eng->newObject();
+        look.setProperty("colors", eng->newArray(0));
+        palettes.setProperty("look", look);
+        QJSValue state = es.newState();
+        const QJSValue r = es.callTick(fixtures, inputs, palettes, params, state, eng->newObject());
+        QList<int> reds;
+        for (int i = 0; i < heights.size(); ++i)
+            reds << r.property(uint(i)).property("r").toInt();
+        return reds;
+    };
+    // One step and a tail of one: four places in a climb (three steps + the tail).
+    const QMap<QString, double> tail1 = { { "tail", 1 } };
+    QCOMPARE(frame(0.1, tail1), QList<int>({ 0, 0, 255, 255, 0, 0 }));        // the bottom step
+    const QList<int> second = frame(0.3, tail1);
+    QCOMPARE(second.at(4), 255);                                             // the middle one
+    QVERIFY(second.at(2) > 0 && second.at(2) < 255);                        // the tail on the bottom
+    QCOMPARE(second.at(0), 0);
+    QCOMPARE(frame(0.6, tail1).at(0), 255);                                  // the top
+    // Fill up: the bottom, then the bottom two, then all three.
+    const QMap<QString, double> fill = { { "pattern", 1 } };
+    QCOMPARE(frame(0.3, fill), QList<int>({ 0, 0, 255, 255, 0, 0 }));
+    QCOMPARE(frame(0.55, fill), QList<int>({ 0, 0, 255, 255, 255, 255 }));
+    QCOMPARE(frame(0.8, fill), QList<int>({ 255, 255, 255, 255, 255, 255 }));
+    // Down: the top step first.
+    QMap<QString, double> down = tail1;
+    down["direction"] = 1;
+    QCOMPARE(frame(0.1, down), QList<int>({ 255, 255, 0, 0, 0, 0 }));
+}
+
+/* The effect browser files an effect by what it does, not by the first kind
+   of fixture it names: gobo, iris and zoom effects under Beam, the test
+   patterns last under Tests, the RGB Matrix library in a tab of its own,
+   and every shipped effect in one of the tabs the browser knows. What kind
+   of look an effect covers is unchanged (categoryForTypes()). */
+void EffectInstance_Test::browserFilesEffectsByWhatTheyDo()
+{
+    QTemporaryDir home;
+    const QByteArray realHome = qgetenv("HOME");
+    qputenv("HOME", home.path().toUtf8());
+#ifdef Q_OS_WIN
+    const QByteArray realProfile = qgetenv("USERPROFILE");
+    qputenv("USERPROFILE", home.path().toUtf8());
+#endif
+    EffectScriptCache cache;
+    cache.addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    cache.addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "rgbscripts"), true);
+    qputenv("HOME", realHome);
+#ifdef Q_OS_WIN
+    qputenv("USERPROFILE", realProfile);
+#endif
+
+    auto tabOf = [&cache](const QString &name) { return EffectScriptCache::browserTab(cache.scriptMeta(name)); };
+    const QStringList order = EffectScriptCache::browserTabOrder();
+    QCOMPARE(order.last(), QString("Tests"));
+    QHash<QString, int> perTab;
+    for (const QString &n : cache.scriptNames())
+    {
+        const QString t = tabOf(n);
+        QVERIFY2(order.contains(t), qPrintable(n + ": " + t));
+        perTab[t]++;
+    }
+    const QList<QPair<QString, QString>> want = {
+        { "Gobo Chase", "Beam" }, { "Iris Pulse", "Beam" }, { "Zoom Pulse", "Beam" },
+        { "Grid Probe", "Tests" }, { "Firelight", "Nature" }, { "Lightning", "Nature" },
+        { "Spell Spread", "Spread" }, { "Fire Spread", "Spread" }, { "MIDI Keys", "Sound & MIDI" },
+        { "Audio VU", "Sound & MIDI" }, { "Matrix Zips", "Pixels" }, { "Step Climb", "Pixels" },
+        { "Beam Shapes", "Movement" }, { "Fan", "Movement" }, { "Laser Pattern Chase", "Lasers" },
+        { "Color Chase", "Color" }, { "Dimmer Phaser", "Intensity" }, { "Native Strobe", "Intensity" } };
+    for (const auto &w : want)
+        QVERIFY2(tabOf(w.first) == w.second, qPrintable(w.first + ": " + tabOf(w.first)));
+    // The RGB Matrix library has its own tab, and nothing of ours is in it.
+    QVERIFY(perTab.value("RGB Matrix") > 20);
+    for (const QString &n : cache.scriptNames())
+        QCOMPARE(tabOf(n) == QLatin1String("RGB Matrix"), cache.scriptMeta(n).rgb);
+    // Only the two test patterns are tests.
+    QCOMPARE(perTab.value("Tests"), 2);
+    // The look kinds are unchanged: a gobo chase still covers position.
+    QCOMPARE(EffectScriptCache::categoryForTypes(cache.scriptMeta("Gobo Chase").fixtureTypes), QString("Position"));
 }

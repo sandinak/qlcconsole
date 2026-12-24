@@ -46,6 +46,7 @@
 #include "outputpatch.h"
 #include "iodeferral.h"
 #include "grandmaster.h"
+#include "systemprobe.h"
 #include "mastertimer.h"
 #include "inputpatch.h"
 #include "qlcmacros.h"
@@ -608,6 +609,75 @@ Universe::ThreadPriority Universe::threadPriority()
     return threadPrioritySupported(p) ? p : PriorityStandard;
 }
 
+/* macOS: how many real-time universe threads the timer can afford. The timer
+   is a time-constraint thread too and runs past the computation it declared
+   on a big show; from there the universe threads it wakes take its core, and
+   it gets through waking them only as fast as they finish: about all their
+   work shared by the performance cores. So its frame takes
+       universes x (tick + work / cores)
+   and past the period it is late every time; near it, now and then. The
+   share keeps Real-time to sizes where no run was late. Both costs were measured on an
+   M4 Max with every universe full (docs/performance.md#universe-threads). On
+   Linux the timer outranks the universe threads: no such limit. */
+static const double kTickUsPerUniverse = 5.0;       // the timer's own compute
+static const double kWorkUsPerUniverse = 140.0;     // a full universe's frame
+static const double kRealtimeShareOfPeriod = 0.86;
+
+static std::atomic<int> s_runningThreads { 0 };
+static std::atomic<int> s_realtimeLimitSet { -1 };  // -1: the computer's own
+
+int Universe::realtimeThreadLimitFor(int cores, uint hz)
+{
+    const double periodUs = 1.0e6 / double(qMax(1u, hz));
+    return int(periodUs * kRealtimeShareOfPeriod
+               / (kTickUsPerUniverse + kWorkUsPerUniverse / double(qMax(1, cores))));
+}
+
+int Universe::realtimeThreadLimit()
+{
+    const int set = s_realtimeLimitSet.load(std::memory_order_relaxed);
+    if (set >= 0)
+        return set;
+#if defined(Q_OS_MACOS)
+    return realtimeThreadLimitFor(SystemProbe::performanceCores(), MasterTimer::frequency());
+#else
+    return -1;
+#endif
+}
+
+void Universe::setRealtimeThreadLimit(int universes)
+{
+    s_realtimeLimitSet.store(universes, std::memory_order_relaxed);
+    s_priorityGeneration.fetch_add(1, std::memory_order_release);
+}
+
+int Universe::runningThreads()
+{
+    return s_runningThreads.load(std::memory_order_relaxed);
+}
+
+Universe::ThreadPriority Universe::threadPriorityFor(ThreadPriority asked, int universes, int limit)
+{
+    return asked == PriorityRealtime && limit >= 0 && universes > limit ? PriorityStandard : asked;
+}
+
+Universe::ThreadPriority Universe::threadPriorityInUse()
+{
+    const ThreadPriority asked = threadPriority();
+    return threadPriorityOverridden() ? asked
+                                      : threadPriorityFor(asked, runningThreads(), realtimeThreadLimit());
+}
+
+/* A universe thread started (+1) or ended (-1). The one that crosses the
+   limit has them all choose again at their next frame. */
+static void countUniverseThread(int change)
+{
+    const int before = s_runningThreads.fetch_add(change, std::memory_order_relaxed);
+    const int limit = Universe::realtimeThreadLimit();
+    if (limit >= 0 && (before > limit) != (before + change > limit))
+        s_priorityGeneration.fetch_add(1, std::memory_order_release);
+}
+
 static void applyUniverseThreadScheduling(Universe::ThreadPriority priority, int previous)
 {
     const bool first = previous < 0;
@@ -993,18 +1063,23 @@ void Universe::cutShowOnly()
     }
 }
 
-void Universe::cutChannels(const QList<int> &channels)
+void Universe::cutChannels(const QMap<int, uchar> &off)
 {
     bool changed = false;
     {
         QMutexLocker frameLocker(&m_frameMutex);
         if (!m_inhibitOutput.load(std::memory_order_relaxed))
             return;
-        for (int c : channels)
+        for (auto it = off.constBegin(); it != off.constEnd(); ++it)
         {
-            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
+            const int c = it.key();
+            if (c < 0 || c >= m_blindFrozen.size())
                 continue;
-            m_blindFrozen[c] = char(0);
+            // Through its modifier: on an inverted channel a raw 0 is full on.
+            const char v = char(applyModifiers(c, it.value()));
+            if (m_blindFrozen.at(c) == v)
+                continue;
+            m_blindFrozen[c] = v;
             changed = true;
         }
     }
@@ -1801,7 +1876,7 @@ void Universe::applyThreadPriority()
         return;
     const int previous = m_priorityApplied < 0 ? -1 : m_priorityAsked;
     m_priorityApplied = generation;
-    m_priorityAsked = threadPriority();
+    m_priorityAsked = threadPriorityInUse();
     applyUniverseThreadScheduling(ThreadPriority(m_priorityAsked), previous);
 }
 
@@ -1841,6 +1916,7 @@ void Universe::startThread()
 
 void Universe::run()
 {
+    countUniverseThread(1);
     m_priorityApplied = -1;
     applyThreadPriority();
     m_running = true;
@@ -1864,6 +1940,7 @@ void Universe::run()
         processFaders();
     }
 
+    countUniverseThread(-1);
     qDebug() << "Universe thread stopped" << id();
 }
 
@@ -2936,6 +3013,19 @@ bool Universe::writePastGM(int address, uchar value)
     return write(address, value, true);
 }
 
+bool Universe::writeDesk(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    if (Q_UNLIKELY(writeBlocked(address)))
+        return false;
+    // Not this frame nor the last one (pastGM() counts both). Before the
+    // write: write() works out the post-GM value.
+    m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed) - 2,
+                                 std::memory_order_relaxed);
+    return write(address, value, true);
+}
+
 bool Universe::writeMultiple(int address, quint32 value, int channelCount)
 {
     if (!clipToUniverse(address, value, channelCount))
@@ -3186,6 +3276,8 @@ bool Universe::loadXML(QXmlStreamReader &root, int index, InputOutputMap *ioMap)
             patch.profile = pAttrs.value(KXMLQLCUniverseProfileName).toString();
         if (pAttrs.hasAttribute(KXMLQLCUniverseHIDProfileName))
             patch.hidProfile = pAttrs.value(KXMLQLCUniverseHIDProfileName).toString();
+        if (pAttrs.hasAttribute(KXMLQLCUniverseUsbId))
+            patch.usbId = pAttrs.value(KXMLQLCUniverseUsbId).toString().toLower();
 
         /* The parameters are read BEFORE the patch is applied: a unicast
            target (outputIP) is what decides which local interface reaches
@@ -3367,7 +3459,7 @@ bool Universe::saveXML(QXmlStreamWriter *doc) const
             if (p.tag != tag)
                 continue;
             savePatchXML(doc, xmlTag, p.plugin, p.uid, p.line, p.profile,
-                         p.params, p.hidProfile, p.network);
+                         p.params, p.hidProfile, p.network, p.usbId);
         }
     };
 
@@ -3405,7 +3497,8 @@ bool Universe::saveXML(QXmlStreamWriter *doc) const
     {
         savePatchXML(doc, KXMLQLCUniverseInputPatch, inputPatch()->pluginName(), inputPatch()->inputName(),
             inputPatch()->input(), inputPatch()->profileName(), inputPatch()->getPluginParameters(),
-            inputPatch()->hidProfileName(), NetworkRoute::networkForLine(inputPatch()->inputName()));
+            inputPatch()->hidProfileName(), NetworkRoute::networkForLine(inputPatch()->inputName()),
+            inputPatch()->usbId());
     }
     else
     {
@@ -3468,7 +3561,8 @@ void Universe::savePatchXML(
     QString profileName,
     QMap<QString, QVariant> parameters,
     const QString &hidProfileName,
-    const QString &network) const
+    const QString &network,
+    const QString &usbId) const
 {
     // sanity check: don't save invalid data
     if (pluginName.isEmpty() || pluginName == KInputNone || line == QLCIOPlugin::invalidLine())
@@ -3487,6 +3581,10 @@ void Universe::savePatchXML(
        UID/Line stay for older builds, which ignore this attribute. */
     if (!network.isEmpty())
         doc->writeAttribute(KXMLQLCUniverseNetwork, network);
+    /* The device's USB vendor:product ID: another computer knows the board
+       by it when its system names the port otherwise (PORTABLE_DESKS.md). */
+    if (!usbId.isEmpty())
+        doc->writeAttribute(KXMLQLCUniverseUsbId, usbId);
 
     savePluginParametersXML(doc, parameters);
     doc->writeEndElement();

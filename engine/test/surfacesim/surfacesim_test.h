@@ -111,6 +111,10 @@ private slots:
     /** Bench 9.2: a board's unplugged chip is for boards the show uses. */
     void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
     void aBoardNewToThisComputerAsksBeforeItIsSetUp();
+    void anotherDesksBoardIsNotMissingHere();
+    void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
+    void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
+    void anyDevicePatchedHereIsSeenHere();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:
@@ -122,6 +126,7 @@ private slots:
      *  all 8 pads, each in its job's colour, coalesced; its init paints
      *  them as the app has them. The original LPD8 is sent notes only. */
     void theLpd8Mk2PadsArePaintedBySysEx();
+    void theNanoKontrol2IsFoundAndOffersItsRoles();
     /** A user's copy of a surface profile older than the built-in one (a
      *  legacy link) is not used, and the panel says so; a good copy is. */
     void anOlderCopyOfASurfaceProfileIsNotUsed();
@@ -227,6 +232,9 @@ private slots:
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no
      *  Timeline open INPUTS is refused and MIDI stays lit. */
     void theXTouchsModeKeysPickTheRunModeAndLightIt();
+    /** READ, TRIM and GROUP: free in every mode, learned as the hazard keys. */
+    void theXTouchsAutomationRowTakesTheHazardKeys();
+    void lightsNobodyHereUsesAreSentDark();
     void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
     void theXTouchIsAskedAndAnsweredInMackieControl();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
@@ -248,6 +256,95 @@ private slots:
      *  dark without SHIFT in Operate; only changes sent, a resend all. */
     void theXTouchsKeysAreLitByWhatTheyDo();
     void theXTouchsTimelineTransportIsADawsAndCounts();
+    /** Show Tree mode (XTOUCH_RUN_MODES.md phase 2, AUDIO): the strips are
+     *  the selected cue's layers, ST on the display; the fader rides the
+     *  layer (picked up, the motor sent its level), ENTER stores it into
+     *  the cue, UNDO undoes, CANCEL lets it go, SOLO is the preview's Solo,
+     *  SEL selects the layer's fixtures and opens it, the jog steps the
+     *  selection (never GO), MUTE is the preview's Mute; the mode key
+     *  switch drops a ride. In Operate the edits are refused, said. */
+    void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void theXTouchsFaderStaysWhereTheHandLeftIt();
+    /** SURFACE_STATE_COLOURS.md §1-2 (approved 2026-12-16): each strip's
+     *  state, one mapping for every board -- own (white, its level),
+     *  tracked from an earlier cue (blue, "T <cue>"), ridden and not stored
+     *  (green, level + "*"), spare (off, blank), the open layer's lower line
+     *  inverted -- as the X-Touch's colour SysEx and the lower line's
+     *  markers. ENTER on a tracked layer's ride sets it in this cue (an own
+     *  layer with just its level; its colour keeps tracking, the earlier
+     *  cue unchanged); SHIFT + ENTER writes it into the cue it tracks from.
+     *  Fails on 9ca638306 (no strip state, no colour, a tracked ride stored
+     *  into the earlier cue). */
+    void theXTouchsStripsShowOwnTrackedAndChanged();
+    /** The layout says what its display can show: "display": {"kind":
+     *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
+     *  (text markers only, no colour SysEx). */
+    void aLayerWithNothingToRideIsLitAndSaysWhy();
+    void aReleasedLayerIsLitAndRidesInItsCue();
+    void aCuesHitsAreYellowStripsAfterItsLayers();
+    void aHazardLayerIsRedAndSafeInDesign();
+    void onlyAColourBoardIsSentStripColours();
+    /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
+     *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶
+     *  open the previous / next layer, ▼ puts its lights on the faders (a
+     *  fader a light, in the layer's order, LY on the display, the chip
+     *  says where), a fader sets that light's level (pending, green, "*"),
+     *  ◀ / ▶ select light to light (SEL lit, lower line inverted), ENTER
+     *  keeps it as the light's exception in one step, ▲ goes back, another
+     *  cue does too. Fails on 9ca638306 (the cursor keys did nothing). */
+    void theXTouchsCursorKeysPutALayersLightsOnTheFaders();
+    /** §3's attribute level: inside a layer of RGB lights ▼ puts its
+     *  colour on the faders part by part (Red, Green, Blue, in that order;
+     *  CO on the display); a fader mixes it (pending, green "*"), ENTER
+     *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
+     *  on 36fc31e3 (▼ inside a layer did nothing). */
+    void theXTouchMixesALayersColourOnItsFaders();
+    /* Bench 12-21 (the owner's X-Touch on dink, board log 08:58:03 and
+       09:02:23), replayed byte for byte: inside a layer of colour-only
+       lights (no dimmer: T1-SW...) a light's fader did nothing and its motor
+       put it back (RefineSession refused "No dimmer here"); in the colour,
+       a hand resting on Green jumped Red and Blue (the faders showed the
+       dimmed output, the mix started from the look's colour); ENTER with
+       nothing to store logged "Store: " and lit nothing. Fails on 8cb1bc8e9. */
+    void theRealXTouchStreamRidesAColourOnlyLightInsideALayer();
+    /* 0.7 plan (owner 12-16, follow-up 12-17): Build mode's ▼ goes into the
+       Workbench row selected when it is a Show Tree cue's layer, as Show
+       Tree mode's does; a scene's row says why not. Fails on fd78ee8f
+       (▼ in Build mode did nothing). */
+    void theXTouchsBuildModeGoesIntoACuesLayer();
+    /* Bench 12-18: MIDI TRACKS and INPUTS stayed dark though their lamps
+       were sent before the key's release; a mode key's release sends the
+       lamps again a moment later. Fails on 5c7d9517. */
+    void theXTouchsModeLampsAreSentAgainAfterTheRelease();
+    void theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips();
+    /* 0.7 spare-keys plan step 2: a game pad's sticks aim the light picked
+       inside a layer on the X-Touch; A keeps, B lets go. */
+    void aGamePadAimsTheLightPickedOnTheXTouch();
+    /* Spare-keys plan step 2b (owner 12-18: the board's knobs as the
+       fallback when there is no pad): inside a layer, the Position bank's
+       V-Pots aim the light picked on the X-Touch (not the whole layer),
+       and turned quickly they speed up. Fails on a54492f3f (they moved
+       the whole layer, a degree a detent). */
+    void theXTouchsVPotsAimThePickedLightWithoutAPad();
+    void eachLightsVPotTurnsItsPositionColourOrBeam();
+    void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
+    /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
+       past a layer's lights (and colour) puts its effect's settings on the
+       faders in the layer page's order (FX on the display); a fader picks
+       up, then sets the setting in this cue; a list steps through its
+       choices; a carried-in setting reads as tracked. Fails on f93db5b8
+       (no Effect level). */
+    void theXTouchPutsALayersEffectSettingsOnTheFaders();
+    void theXTouchsShowTreeModeEditsInDesignOnly();
+    void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
+    /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where
+       a layer of colour-only lights parked its motor at 0 and rode nothing */
+    void theXTouchRidesALayerOfColourOnlyLights();
+    /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
+     *  layer rides, a scene's fader has no job ("--"), SEL selects the
+     *  row, UNDO is Build's, SHIFT + F1 / F2 add a scene / an EFX (F1 / F2
+     *  alone stay the console keys); Operate refuses. */
+    void theXTouchsBuildModeIsTheWorkbenchsLayers();
     /** The jog in the Timeline moves the playhead (seek(), the app's own),
      *  a tenth of a second a click, faster the faster it turns (a burst of
      *  clicks held up behind the GUI keeps the hand's speed); SCRUB lit: a
@@ -255,6 +352,7 @@ private slots:
      *  the clicks are gathered into one seek; running in Operate or under
      *  timecode it does not move. */
     void theXTouchsJogMovesThePlayhead();
+    void scrubIsLitWhenTheJogDoesSomething();
     /** Shift + STOP is the emergency stop in every mode, Design and Operate,
      *  with a MUTE's flash held and a strip's group half picked (the flash
      *  and its lamp go); a lone STOP never is. */
@@ -264,7 +362,8 @@ private slots:
     void aJogSpinKeepsItsClicksWhileTheShowRestarts();
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
-    void theXTouchsMuteSaysWhatItFlashes();
+    void theXTouchsSoloSaysWhatItFlashes();
+    void theXTouchsMuteTakesItsGroupToBlack();
     void theXTouchsF1FiresTheCuesHit();
     void theXTouchComesBackByItselfAfterAReplug();
     void theXTouchsTwoPortsComeBackInAnyOrder();
@@ -432,6 +531,9 @@ private slots:
     void thePmjChordStopsWithNoRoleSet();
 
 private:
+    /** The first dimmer's pre-GM output level, frames driven by hand. */
+    static int dimLevel(Doc *doc);
+
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;
     QTemporaryDir m_settings;

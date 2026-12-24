@@ -32,6 +32,9 @@
 #include "fixture.h"
 #include "show_test.h"
 #include "show.h"
+#include "scene.h"
+#include "track.h"
+#include "showfunction.h"
 
 void Show_Test::initTestCase()
 {
@@ -768,3 +771,62 @@ void Show_Test::markersFollowACue()
 }
 
 QTEST_APPLESS_MAIN(Show_Test)
+
+/* Upstream bb40718d (ported): a show file whose Show holds itself -- a
+   damaged or hand-edited file; the Timeline refuses that drop -- loaded the
+   item, and playing it starts the show inside itself again and again. The
+   item is dropped on load (new and legacy track formats); the show's other
+   items stay. */
+void Show_Test::aShowNeverHoldsItself()
+{
+    Doc doc(this);
+    Scene *scene = new Scene(&doc);
+    QVERIFY(doc.addFunction(scene, 1));
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xml(&buffer);
+    xml.writeStartElement("Function");
+    xml.writeAttribute("ID", "7");
+    xml.writeAttribute("Type", "Show");
+    xml.writeAttribute("Name", "Holds itself");
+    xml.writeStartElement("Track");
+    xml.writeAttribute("ID", "0");
+    xml.writeAttribute("Name", "Track 1");
+    xml.writeAttribute("isMute", "0");
+    xml.writeStartElement("ShowFunction");
+    xml.writeAttribute("ID", "7");                  // the show itself
+    xml.writeAttribute("StartTime", "1000");
+    xml.writeAttribute("Duration", "500");
+    xml.writeEndElement();
+    xml.writeStartElement("ShowFunction");
+    xml.writeAttribute("ID", "1");                  // the scene
+    xml.writeAttribute("StartTime", "2000");
+    xml.writeAttribute("Duration", "500");
+    xml.writeEndElement();
+    xml.writeEndElement();                          // Track
+    xml.writeStartElement("Track");
+    xml.writeAttribute("ID", "1");
+    xml.writeAttribute("Name", "Legacy");
+    xml.writeAttribute("isMute", "0");
+    xml.writeTextElement("Functions", "7,1");       // the old list form
+    xml.writeEndElement();                          // Track
+    xml.writeEndElement();                          // Function
+    xml.writeEndDocument();
+    buffer.close();
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader reader(&buffer);
+    reader.readNextStartElement();
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("a show can't hold itself"));
+    QVERIFY(Function::loader(reader, &doc));
+
+    Show *show = qobject_cast<Show *>(doc.function(7));
+    QVERIFY(show != NULL);
+    QCOMPARE(show->getTracksCount(), 2);
+    foreach (Track *track, show->tracks())
+    {
+        QCOMPARE(track->showFunctions().count(), 1);
+        QCOMPARE(track->showFunctions().first()->functionID(), quint32(1));
+    }
+}

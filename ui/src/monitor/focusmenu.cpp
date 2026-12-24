@@ -126,9 +126,8 @@ QString FocusMenu::focusCueBlocked(Doc *doc)
 
 QString FocusMenu::venueFocusCueBlocked(Doc *doc)
 {
-    if (!doc->programmer()->focusCalls()->hasOrCanBuild())
-        return doc->programmer()->focusCalls()->whyNone();
-    return QString();
+    // whyNone() is empty when there is something to run: asked once.
+    return doc->programmer()->focusCalls()->whyNone();
 }
 
 void FocusMenu::setAvailable(QAction *action, const QString &blocked, const QString &tip)

@@ -32,6 +32,8 @@
 #include <QScopeGuard>
 #include <QTimer>
 #include <QMenu>
+#include <QTableWidget>
+#include <QComboBox>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -53,6 +55,7 @@
 #include "workbench.h"
 #include "monitorgraphicsview.h"
 #include "creategroupsdialog.h"
+#include "fixturegroupeditor.h"
 #undef private
 #undef protected
 
@@ -64,6 +67,7 @@
 #include "programmercontroller.h"
 #include "controllearndialog.h"
 #include "createfixturegroup.h"
+#include "groupedits.h"
 #include "fixturetreewidget.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
@@ -360,7 +364,7 @@ void ContextMenus_Test::theCanonCatchesDrift()
 
 void ContextMenus_Test::titleCase()
 {
-    for (const char *ok : { "Select All Similar", "Move to Folder", "Create Fixture Group from Selection…",
+    for (const char *ok : { "Select All Similar", "Move to Folder", "New Fixture Group from Selection…",
                             "Remove from “my truss”", "Delete 3 Fixture Groups…", "Why is this on?",
                             "+ Cue", "Lay Out from the Stage…", "Same Y (straight row)", "Rename" })
     {
@@ -430,7 +434,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QCOMPARE(canonItems(&menu), canon);
     }
 
-    // The Show Tree's Library: the same, beside its Pin and Make Set….
+    // The Show Tree's Library: the same, beside its Pin.
     {
         ShowTreeView view(nullptr, m_doc);
         view.resize(1200, 800);
@@ -447,7 +451,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         view.fillLibraryMenu(&menu, row);
         VERIFY_CANON(&menu);
         QCOMPARE(canonItems(&menu), canon);
-        QVERIFY(menu.findChild<QAction *>("stMakeSet") != nullptr);
+        QVERIFY(menu.findChild<QAction *>("stMakeSet") == nullptr);
     }
 
     // The Fixtures tab.
@@ -754,7 +758,7 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
     QWidget host;
     Monitor mon(&host, m_doc);
     const quint32 fid = m_fixtures.first();
-    /* Create Fixture Group from Selection… is inside Selection ▸ (Q201),
+    /* New Fixture Group from Selection… is inside Selection ▸ (Q201),
        where the place offers it. */
     const QStringList canon = { "ctxFixtureProperties", "ctxLocate", "whyOnAction", "ctxPatch",
                                 "outputRulesAction", "selectionMenu", "selectAllSimilar",
@@ -895,7 +899,7 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
         QCOMPARE(renamed, m_groupA);
     }
 
-    // Two groups: one Create Fixture Group from them, Delete both (asked),
+    // Two groups: one New Fixture Group from them, Delete both (asked),
     // and no Edit Head Layout or Rename for two.
     {
         QMenu menu;
@@ -2199,6 +2203,184 @@ void ContextMenus_Test::everyMenuKeepsTheLaws()
     qWarning().noquote() << "MENU INVENTORY (place | top-level items | order)\n" + g_inventory.join("\n");
     QVERIFY2(!g_inventory.isEmpty(), "the earlier tests built no menus");
     QVERIFY2(g_lawProblems.isEmpty(), qPrintable(g_lawProblems.join("\n")));
+}
+
+/* A light that a followed group brings would come straight back: taking it
+   out asks whether to take it out there or stop keeping up. */
+void ContextMenus_Test::removingAFollowedLightAsksWhere()
+{
+    FixtureGroup *sl = m_doc->fixtureGroup(m_groupA);
+    QVERIFY(sl != nullptr && sl->fixtureList().count() > 1);
+    const quint32 fid = sl->fixtureList().first();
+    FixtureGroup *all = new FixtureGroup(m_doc);
+    all->setName("Towers");
+    QVERIFY(m_doc->addFixtureGroup(all));
+    all->setFollows({ sl->id() });
+    const int whole = all->fixtureList().count();
+    auto press = [](const char *name) {
+        QTimer::singleShot(0, [name]() {
+            if (QWidget *w = QApplication::activeModalWidget())
+            {
+                if (QPushButton *b = w->findChild<QPushButton *>(name))
+                    b->click();
+                else
+                    w->close();
+            }
+        });
+    };
+    press("nothing");
+    QVERIFY(!ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QCOMPARE(all->fixtureList().count(), whole);
+    press("stopFollowing");
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QVERIFY(all->follows().isEmpty());
+    QCOMPARE(all->fixtureList().count(), whole - 1);
+    QVERIFY(sl->fixtureList().contains(fid));
+
+    all->setFollows({ sl->id() });
+    QVERIFY(all->fixtureList().contains(fid));
+    press("removeThere");
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QVERIFY(!sl->fixtureList().contains(fid) && !all->fixtureList().contains(fid));
+    QCOMPARE(all->follows(), QList<quint32>({ sl->id() }));
+}
+
+void ContextMenus_Test::editingAGroupSaysWhichCuesChange()
+{
+    FixtureGroup *front = m_doc->fixtureGroup(m_groupA);
+    FixtureGroup *back = m_doc->fixtureGroup(m_groupB);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    for (const QString &name : { QString("Opener"), QString("Blues") })
+    {
+        ShowTree::Target t;
+        t.groups = { front->id() };
+        QVERIFY(st->addLayer(st->addCue(list, -1, name), t, "Wash") != ShowTree::invalidId());
+    }
+
+    int asked = 0;
+    QString text;
+    bool yes = false;
+    auto answer = [&]() {
+        QTimer::singleShot(0, this, [&]() {
+            QMessageBox *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (b == nullptr)
+                return;
+            ++asked;
+            text = b->informativeText();
+            QPushButton *take = b->findChild<QPushButton *>("groupTakeOutYes");
+            QVERIFY(take != nullptr && b->defaultButton() != take);
+            const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!shots.isEmpty())
+                b->grab().save(shots + "/fixture-group-take-out.png");
+            if (yes)
+                take->click();
+            else
+                b->reject();
+        });
+    };
+
+    // The Fixture Manager's Remove: cancelled, then meant.
+    const quint32 fid = front->fixtureList().first();
+    answer();
+    QVERIFY(!ContextMenus::removeFromFixtureGroup(m_doc, front, { fid }, nullptr));
+    QCOMPARE(asked, 1);
+    QVERIFY2(text.contains("2 cues") && text.contains("Opener") && text.contains("Blues"), qPrintable(text));
+    QVERIFY(front->fixtureList().contains(fid));
+    // The grid's Remove button.
+    FixtureGroupEditor editor(front, m_doc, nullptr);
+    editor.m_table->setCurrentCell(0, 0);
+    answer();
+    editor.slotRemoveFixtureClicked();
+    QCOMPARE(asked, 2);
+    QCOMPARE(front->fixtureList().count(), 3);
+    yes = true;
+    answer();
+    editor.slotRemoveFixtureClicked();
+    QCOMPARE(asked, 3);
+    QCOMPARE(front->fixtureList().count(), 2);
+    // One no cue uses: not a word.
+    answer();
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, back, { back->fixtureList().first() }, nullptr));
+    QCoreApplication::processEvents();
+    QCOMPARE(asked, 3);
+
+    // Adding: said after, and taken back with Undo.
+    QStringList said;
+    std::function<void()> undo;
+    GroupEdits::setNotice([&](const QString &t, const std::function<void()> &u) { said << t; undo = u; });
+    auto off = qScopeGuard([]() { GroupEdits::setNotice({}); });
+    const quint32 more = m_fixtures.at(5);
+    {
+        const GroupEdits::Adding adding(m_doc, front->id());
+        front->assignFixture(more);
+        adding.said();
+    }
+    QCOMPARE(said, QStringList({ "“Dim 6” added to “Front”. It is in 2 cues, they change too" }));
+    QVERIFY(front->fixtureList().contains(more));
+    undo();
+    QVERIFY(!front->fixtureList().contains(more));
+    QCOMPARE(front->fixtureList().count(), 2);
+    undo();                                     // nothing left of it to take back
+    QCOMPARE(front->fixtureList().count(), 2);
+    {
+        const GroupEdits::Adding adding(m_doc, back->id());
+        back->assignFixture(m_fixtures.at(0));
+        adding.said();                          // in no cue
+    }
+    QCOMPARE(said.count(), 1);
+}
+
+void ContextMenus_Test::effectsRunAcrossTheStageOrItsGrid()
+{
+    FixtureGroup *front = m_doc->fixtureGroup(m_groupA);
+    FixtureGroupEditor editor(front, m_doc, nullptr);
+    QComboBox *across = editor.findChild<QComboBox *>("fgEffectsAcross");
+    QVERIFY(across != nullptr);
+    auto rows = [across]() {
+        QStringList out;
+        for (int i = 0; i < across->count(); ++i)
+            out << across->itemText(i);
+        return out;
+    };
+    const QStringList three { "The stage, from the front", "The stage, from above", "This group's own grid" };
+    QCOMPARE(rows(), three);
+    // A group as QLC+ has them runs by its grid, as ever.
+    QCOMPARE(across->currentText(), three.at(2));
+    across->setCurrentIndex(1);
+    emit across->activated(1);
+    QCOMPARE(front->plotView(), FixtureGroup::PlotAbove);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        editor.resize(900, 480);
+        editor.show();
+        QApplication::processEvents();
+        editor.grab().save(shots + "/effects-run-across.png");
+    }
+
+    // One made from a set or a layer of groups says so, until it is changed.
+    front->setPlotView(FixtureGroup::PlotAuto);
+    QCOMPARE(rows(), QStringList("The stage, as they ran before") + three);
+    QCOMPARE(across->currentIndex(), 0);
+    across->setCurrentIndex(1);
+    emit across->activated(1);
+    QCOMPARE(front->plotView(), FixtureGroup::PlotFront);
+    QCOMPARE(rows(), three);
+
+    // The same choice when one is made, kept on what it makes.
+    CreateGroupsDialog dlg(m_doc, m_fixtures);
+    QComboBox *made = dlg.findChild<QComboBox *>("effectsAcross");
+    QVERIFY(made != nullptr);
+    QCOMPARE(made->count(), 3);
+    made->setCurrentIndex(made->findText(three.at(1)));
+    dlg.accept();
+    QCOMPARE(dlg.createdGroups().count(), 1);
+    QCOMPARE(dlg.createdGroups().first()->plotView(), FixtureGroup::PlotAbove);
+
+    CreateGroupsDialog layer(m_doc, m_fixtures);
+    layer.keepEffectsAsTheyRan();
+    QCOMPARE(layer.plotView(), FixtureGroup::PlotAuto);
 }
 
 QTEST_MAIN(ContextMenus_Test)

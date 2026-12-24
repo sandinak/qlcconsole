@@ -69,12 +69,16 @@ struct QLC_ENGINE_EXPORT NoLightZone
 
     bool contains(const QVector3D &p) const;
     /** Whether the ray from @a p along unit @a d enters it within @a range
-     *  metres (it stops at the stage floor, z = 0, when it comes down, so
-     *  a pit zone has to reach up to it). */
-    bool hitByRay(const QVector3D &p, const QVector3D &d, double range, double *entryZ = nullptr) const;
+     *  metres (it stops at the stage deck, z = 0, when it comes down, so
+     *  a pit zone has to reach up to it). @a deckStop false: @a range is
+     *  already where it meets the ground (MonitorProperties::groundRayHit(),
+     *  a house floor below the deck), and it is not stopped at 0. */
+    bool hitByRay(const QVector3D &p, const QVector3D &d, double range, double *entryZ = nullptr,
+                  bool deckStop = true) const;
     /** Where the ray from @a p along @a d is inside the zone: distances @a t0 .. @a t1
-     *  (within @a range); false when it never is. */
-    bool raySpan(const QVector3D &p, const QVector3D &d, double range, double &t0, double &t1) const;
+     *  (within @a range); false when it never is. @a deckStop as hitByRay(). */
+    bool raySpan(const QVector3D &p, const QVector3D &d, double range, double &t0, double &t1,
+                 bool deckStop = true) const;
     /** Whether any of @a rays from @a p crosses it. */
     bool hitByRays(const QVector3D &p, const QVector<QVector3D> &rays, double range) const;
 

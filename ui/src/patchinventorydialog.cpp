@@ -30,6 +30,7 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "patchinventorydialog.h"
+#include "statecolours.h"
 #include "monitor.h"
 #include "universecombo.h"
 #include "networktopology.h"
@@ -285,7 +286,7 @@ PatchInventoryDialog::PatchInventoryDialog(Doc *doc, const QList<quint32> &fixtu
     m_whyNot->setWordWrap(true);
     m_whyNot->setTextFormat(Qt::PlainText);
     m_whyNot->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_whyNot->setStyleSheet(QStringLiteral("QLabel { color: #d08a2a; }"));
+    m_whyNot->setStyleSheet(StateColours::textStyle(StateColours::Warn));
     btns->addWidget(m_whyNot, 1);
     m_nextFree = new QPushButton(this);
     m_nextFree->setObjectName(QStringLiteral("patchNextFree"));
@@ -1008,7 +1009,10 @@ void PatchInventoryDialog::refreshConflicts()
             continue;
         const quint32 base = (plan.at(r).universe << 9) | plan.at(r).address;
         const quint32 nch = rowChannels(r);
-        bool over = plan.at(r).address + nch > 512;
+        /* A WLED as its LEDs by DDP runs on over universes of its own from
+           channel 1 (PatchPlanner::ddpUniverses()); anything else stays in one. */
+        const bool spans = PatchPlanner::ddpUniverses(fx) > 0 && plan.at(r).address == 0;
+        bool over = !spans && plan.at(r).address + nch > 512;
         for (quint32 i = 0; i < nch && !over; i++)
             if (taken.contains(base + i))
                 over = true;
@@ -1089,6 +1093,18 @@ void PatchInventoryDialog::refreshConflicts()
             }
             else if (!out.problem.isEmpty())
                 nowhere << out.problem;
+        }
+        /* A DDP WLED's universes go out through the DDP output to it, each
+           at its place in the run (apply() -> routeWledPixels()). */
+        for (const PatchPlanner::Assignment &a : std::as_const(sound))
+        {
+            Fixture *fx = m_doc->fixture(a.fixtureId);
+            const int k = PatchPlanner::ddpUniverses(fx);
+            if (k == 0 || fx->ipAddress().isEmpty())
+                continue;
+            sets << (k > 1 ? tr("universes %1-%2 → %3 as DDP (%4)").arg(a.universe + 1).arg(a.universe + k)
+                                 .arg(fx->ipAddress(), fx->name())
+                           : tr("universe %1 → %2 as DDP (%3)").arg(a.universe + 1).arg(fx->ipAddress(), fx->name()));
         }
         outputsToSet = sets.size();
         if (!sets.isEmpty())

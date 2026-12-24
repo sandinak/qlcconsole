@@ -106,7 +106,7 @@ QList<PatchPlanner::Assignment> PatchPlanner::plan(const QList<quint32> &fixture
             networkUnis.insert(uni);
             // A WLED driven by its own API is sent to through the WLED
             // output, not Art-Net: it has its own map (below).
-            if (fx->transport() != Fixture::WledTransport
+            if (fx->transport() == Fixture::ArtNetTransport
                 && !fx->ipAddress().isEmpty() && !uniForIp.contains(fx->ipAddress()))
                 uniForIp.insert(fx->ipAddress(), uni);
         }
@@ -287,6 +287,46 @@ QList<PatchPlanner::Assignment> PatchPlanner::plan(const QList<quint32> &fixture
         a.universe = 0;
         a.address = 0;
         a.newUniverse = false;
+
+        /* A WLED as its LEDs by DDP: a run of universes of its own, from
+           channel 1 -- the first run of free ones (as for a lantern's IP),
+           else new ones after the last -- however many its LEDs take. */
+        if (const int k = ddpUniverses(fx))
+        {
+            quint32 first = UINT_MAX;
+            for (quint32 u = 0; u + quint32(k) <= existing && first == UINT_MAX; ++u)
+            {
+                bool free = true;
+                for (int i = 0; i < k && free; ++i)
+                    free = freeUnis.contains(u + quint32(i));
+                if (free)
+                    first = u;
+            }
+            if (first == UINT_MAX)
+            {
+                first = nextNew;
+                nextNew += quint32(k);
+            }
+            for (int i = 0; i < k; ++i)
+            {
+                const quint32 u = first + quint32(i);
+                freeUnis.removeAll(u);
+                used[u] = QBitArray(UNI_SIZE, true);    // nothing else packs in
+                networkUnis.insert(u);
+            }
+            a.universe = first;
+            a.address = 0;
+            a.newUniverse = (first >= existing);
+            if (fx->ipAddress().isEmpty())
+                a.note = QStringLiteral("network fixture has no IP set; its universes cannot be "
+                                        "pointed at it until one is");
+            else
+                a.note = k > 1 ? QStringLiteral("its LEDs go to %1 by DDP, over universes %2-%3")
+                                     .arg(fx->ipAddress()).arg(first + 1).arg(first + quint32(k))
+                               : QStringLiteral("its LEDs go to %1 by DDP").arg(fx->ipAddress());
+            planned.insert(fid, a);
+            continue;
+        }
 
         if (n == 0 || n > UNI_SIZE)
         {
@@ -888,6 +928,7 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         return 0;
     }
 
+    QList<quint32> ddpIds;                  // WLEDs as their LEDs by DDP, patched above
     foreach (const Assignment &a, todo)
     {
         Fixture *fx = m_doc->fixture(a.fixtureId);
@@ -907,6 +948,13 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
 
         if (fx->connection() != Fixture::Network)
             continue;
+
+        // As its LEDs by DDP: its universes are aimed below, all at once.
+        if (ddpUniverses(fx) > 0)
+        {
+            ddpIds << a.fixtureId;
+            continue;
+        }
 
         /* WLED by its own API: the universe goes out through the WLED plugin,
            aimed at the lantern, reading its channels where they are. */
@@ -996,6 +1044,24 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
        box after it). One undo for all of them. */
     m_nodeOutputsUndo = nullptr;
     m_nodeOutputsSet = setOutputs(outputs, &m_nodeOutputsUndo);
+    /* A DDP WLED's universes, each out through the DDP output to it at its
+       place in the run -- as the footer's Give It Its Own Universe does --
+       in the same undo step. */
+    if (!ddpIds.isEmpty())
+    {
+        std::function<void()> ddpUndo;
+        const int aimed = routeWledPixels(ddpIds, problems, &ddpUndo);
+        if (aimed > 0 && ddpUndo)
+        {
+            const std::function<void()> outputsUndo = m_nodeOutputsUndo;
+            m_nodeOutputsUndo = [ddpUndo, outputsUndo]() {
+                ddpUndo();
+                if (outputsUndo)
+                    outputsUndo();
+            };
+            m_nodeOutputsSet += aimed;
+        }
+    }
     if (problems != NULL)
         for (const NodeOutputPlan &out : outputs)
             if (out.what != NodeOutputSets && !out.fixture.isEmpty() && !out.problem.isEmpty())
@@ -1011,7 +1077,8 @@ bool isWledByApi(const Fixture *fx)
            && fx->transport() == Fixture::WledTransport && !fx->ipAddress().isEmpty();
 }
 
-/* A WLED patched as its LEDs, sent to as Art-Net or sACN at its IP. */
+/* A WLED patched as its LEDs, sent to as Art-Net or sACN at its IP -- or as
+   DDP (WledFixture::sendsDdp()). */
 bool isWledPixels(const Fixture *fx)
 {
     return fx != NULL && fx->connection() == Fixture::Network
@@ -1041,6 +1108,8 @@ int pixelUniverses(const Fixture *fx)
 {
     if (fx->isPatched())
         return WledFixture::universeCount(fx);
+    if (WledFixture::sendsDdp(fx))
+        return WledFixture::ddpUniverseCount(fx->heads(), WledFixture::isRgbw(fx));
     return WledFixture::universeSpan(fx->heads(), WledFixture::isRgbw(fx), 0).leds.size();
 }
 
@@ -1079,8 +1148,87 @@ int PatchPlanner::networkUniverseNumber(Doc *doc, quint32 universe, QString *plu
     return -1;
 }
 
+int PatchPlanner::ddpUniverses(const Fixture *fx)
+{
+    return WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx) ? qMax(1, pixelUniverses(fx)) : 0;
+}
+
+PatchPlanner::DdpPart PatchPlanner::ddpPart(const Fixture *fx, int k)
+{
+    /* Its channels as one run: universe k holds the part from its first
+       channel there (its address, in the first) to the universe's end or
+       its last channel; on the device that part starts at the bytes the
+       universes before it held. */
+    DdpPart part;
+    if (fx == NULL)
+        return part;
+    const int address = int(fx->address());
+    const int total = int(fx->channels());
+    int before = 0;
+    for (int i = 0; i <= k; ++i)
+    {
+        const int start = i == 0 ? address : 0;
+        const int here = qMax(0, qMin(512 - start, total - before));
+        if (i == k)
+        {
+            part.address = start + 1;
+            part.channels = here;
+            part.offset = before;
+        }
+        before += here;
+    }
+    part.pixel = WledFixture::isRgbw(fx) ? 4 : 3;
+    return part;
+}
+
 PatchPlanner::WledRoute PatchPlanner::wledRoute(Doc *doc, const Fixture *fx, QString *detail)
 {
+    if (doc != NULL && isWledPixels(fx) && WledFixture::sendsDdp(fx))
+    {
+        /* As its LEDs over DDP: every universe it reaches out through the
+           DDP output, to it, at the place in its run that universe holds. */
+        if (!fx->isPatched())
+            return WledNotPatched;
+        InputOutputMap *io = doc->inputOutputMap();
+        const int n = WledFixture::universeCount(fx);
+        for (int k = 0; k < n; ++k)
+        {
+            const quint32 u = fx->universe() + quint32(k);
+            if (u >= io->universesCount() || io->outputPatchesCount(u) == 0 || io->outputPatch(u) == NULL)
+                return WledNoOutput;
+            OutputPatch *ddp = NULL;
+            QString other;
+            for (int i = 0; i < io->outputPatchesCount(u) && ddp == NULL; i++)
+            {
+                OutputPatch *op = io->outputPatch(u, i);
+                if (op != NULL && op->pluginName() == QLatin1String("DDP"))
+                    ddp = op;
+                else if (op != NULL && other.isEmpty())
+                    other = op->pluginName();
+            }
+            if (ddp == NULL)
+            {
+                if (detail != NULL)
+                    *detail = other;
+                return WledOtherOutput;
+            }
+            const QMap<QString, QVariant> pp = ddp->getPluginParameters();
+            const QString target = pp.value(QStringLiteral("outputIP")).toString();
+            if (target != fx->ipAddress())
+            {
+                if (detail != NULL)
+                    *detail = target;
+                return WledOtherIp;
+            }
+            const DdpPart want = ddpPart(fx, k);
+            if (pp.value(QStringLiteral("ddpAddress"), 1).toInt() != want.address
+                || pp.value(QStringLiteral("ddpChannels"), 0).toInt() != want.channels
+                || pp.value(QStringLiteral("ddpOffset"), 0).toInt() != want.offset
+                || pp.value(QStringLiteral("ddpPixel"), 3).toInt() != want.pixel)
+                return WledStale;
+        }
+        return WledRouted;
+    }
     if (doc != NULL && isWledPixels(fx))
     {
         /* As its LEDs: every universe it reaches out as Art-Net or sACN, to
@@ -1378,10 +1526,13 @@ int PatchPlanner::routeWledPixels(const QList<quint32> &fixtureIds, QStringList 
                     OutputPatch *op = io->outputPatch(u, i);
                     if (op == NULL)
                         continue;
-                    if (!isNetworkPlugin(op->pluginName()) && op->pluginName() != QLatin1String("WLED"))
+                    const bool ddpOut = op->pluginName() == QLatin1String("DDP");
+                    if (!isNetworkPlugin(op->pluginName()) && op->pluginName() != QLatin1String("WLED")
+                        && !ddpOut)
                         alone = false;
                     // Sent to another device: someone else's universe.
-                    const QString target = isNetworkPlugin(op->pluginName()) ? patchTarget(op) : QString();
+                    const QString target = isNetworkPlugin(op->pluginName()) || ddpOut
+                                           ? patchTarget(op) : QString();
                     if (!isBroadcast(target) && target != fx->ipAddress())
                         alone = false;
                 }
@@ -1469,96 +1620,139 @@ int PatchPlanner::routeWledPixels(const QList<quint32> &fixtureIds, QStringList 
         while (io->universesCount() < first + quint32(n))
             io->addUniverse();
 
-        /* Each of its universes out as Art-Net (or the sACN its first one
-           already has), to its IP, numbered on from its first. */
-        QString plugin;
-        int number = networkUniverseNumber(m_doc, first, &plugin);
-        if (number < 0)
-            number = int(first);
-        for (int k = 0; k < n; ++k)
+        if (WledFixture::sendsDdp(fx))
         {
-            const quint32 u = first + quint32(k);
-            OutputPatch *op = NULL;
-            for (int i = 0; i < io->outputPatchesCount(u) && op == NULL; i++)
-                if (io->outputPatch(u, i) != NULL && isNetworkPlugin(io->outputPatch(u, i)->pluginName()))
-                    op = io->outputPatch(u, i);
-            if (op == NULL)
+            /* Each of its universes out as DDP, to its IP, at the place in
+               its run of LEDs that universe holds: nothing to number, nothing
+               to set on the device but to listen. */
+            QLCIOPlugin *ddp = m_doc->ioPluginCache()->plugin(QStringLiteral("DDP"));
+            for (int k = 0; k < n && ddp != NULL && !ddp->outputs().isEmpty(); ++k)
             {
-                // The line a network universe of this show goes out on, else
-                // Art-Net's on the WLED's own subnet.
-                QString refPlugin, refLine;
-                quint32 refOutput = QLCIOPlugin::invalidLine();
-                for (quint32 r = 0; r < io->universesCount() && refPlugin.isEmpty(); r++)
-                {
-                    OutputPatch *ref = io->outputPatch(r);
-                    if (r != u && ref != NULL && isNetworkPlugin(ref->pluginName())
-                        && (plugin.isEmpty() || ref->pluginName() == plugin))
-                    {
-                        refPlugin = ref->pluginName();
-                        refLine = ref->outputName();
-                        refOutput = ref->output();
-                    }
-                }
-                if (refPlugin.isEmpty())
-                {
-                    QLCIOPlugin *artnet = m_doc->ioPluginCache()->plugin(QStringLiteral("ArtNet"));
-                    if (artnet != NULL && !artnet->outputs().isEmpty())
-                    {
-                        const QStringList lines = artnet->outputs();
-                        const QString net = fx->ipAddress().section(QLatin1Char('.'), 0, 2) + QLatin1Char('.');
-                        int pick = 0;
-                        for (int i = 0; i < lines.size(); ++i)
-                            if (lines.at(i).startsWith(net))
-                                pick = i;
-                        refPlugin = QStringLiteral("ArtNet");
-                        refLine = lines.at(pick);
-                        refOutput = quint32(pick);
-                    }
-                }
-                if (refPlugin.isEmpty())
-                    break;
-                // Its own universe: the network output in the place of what was
-                // there (a WLED output, from when it was driven by its API) --
-                // opened already aimed (review 12 F7).
+                const quint32 u = first + quint32(k);
+                const DdpPart part = ddpPart(fx, k);
                 QMap<QString, QVariant> aim;
-                if (refPlugin == QLatin1String("E1.31"))
+                aim.insert(QStringLiteral("outputIP"), fx->ipAddress());
+                aim.insert(QStringLiteral("ddpAddress"), part.address);
+                aim.insert(QStringLiteral("ddpChannels"), part.channels);
+                aim.insert(QStringLiteral("ddpOffset"), part.offset);
+                aim.insert(QStringLiteral("ddpPixel"), part.pixel);
+                OutputPatch *op = io->outputPatch(u);
+                if (op == NULL || op->pluginName() != QLatin1String("DDP"))
                 {
-                    aim.insert(QStringLiteral("multicast"), 0);
-                    aim.insert(QStringLiteral("ucastIP"), fx->ipAddress());
-                    aim.insert(QStringLiteral("universe"), number + k);
+                    // Opened already aimed (review 12 F7), in the place of
+                    // what was there (Art-Net, from before).
+                    io->setOutputPatch(u, QStringLiteral("DDP"), ddp->outputs().first(), 0,
+                                       false, 0, aim);
                 }
                 else
+                    op->setPluginParameters(aim);
+                const QString now = io->getUniverseNameByID(u);
+                if (now.isEmpty() || now == QStringLiteral("Universe %1").arg(u + 1))
                 {
-                    aim.insert(QStringLiteral("outputIP"), fx->ipAddress());
-                    aim.insert(QStringLiteral("outputUni"), number + k);
+                    const QString want = universeNameFor(m_doc, u);
+                    if (!want.isEmpty())
+                        io->setUniverseName(int(u), n > 1 ? QStringLiteral("%1-%2").arg(want).arg(k + 1) : want);
                 }
-                io->setOutputPatch(u, refPlugin, refLine, refOutput, false, 0, aim);
-                op = io->outputPatch(u);
-                if (plugin.isEmpty())
-                    plugin = refPlugin;
             }
-            if (op == NULL || !isNetworkPlugin(op->pluginName()))
-                break;
-            // One step each (review 11 M-3): the closing frame to the old target only.
-            if (op->pluginName() == QLatin1String("E1.31"))
-                op->setPluginParameters({ { QStringLiteral("multicast"), 0 },
-                                          { QStringLiteral("ucastIP"), fx->ipAddress() },
-                                          { QStringLiteral("universe"), number + k } });
-            else
-                op->setPluginParameters({ { QStringLiteral("outputIP"), fx->ipAddress() },
-                                          { QStringLiteral("outputUni"), number + k } });
-            const QString now = io->getUniverseNameByID(u);
-            if (now.isEmpty() || now == QStringLiteral("Universe %1").arg(u + 1))
-            {
-                const QString want = universeNameFor(m_doc, u);
-                if (!want.isEmpty())
-                    io->setUniverseName(int(u), n > 1 ? QStringLiteral("%1-%2").arg(want).arg(k + 1) : want);
-            }
+            if (wledRoute(m_doc, fx) != WledRouted && problems != NULL)
+                *problems << (ddp == NULL
+                    ? QStringLiteral("%1: the DDP output is not available here").arg(fx->name())
+                    : QStringLiteral("%1: its universes could not all be sent to %2 as DDP; "
+                                     "set them in Connections").arg(fx->name(), fx->ipAddress()));
         }
+        else
+        {
+            /* Each of its universes out as Art-Net (or the sACN its first one
+               already has), to its IP, numbered on from its first. */
+            QString plugin;
+            int number = networkUniverseNumber(m_doc, first, &plugin);
+            if (number < 0)
+                number = int(first);
+            for (int k = 0; k < n; ++k)
+            {
+                const quint32 u = first + quint32(k);
+                OutputPatch *op = NULL;
+                for (int i = 0; i < io->outputPatchesCount(u) && op == NULL; i++)
+                    if (io->outputPatch(u, i) != NULL && isNetworkPlugin(io->outputPatch(u, i)->pluginName()))
+                        op = io->outputPatch(u, i);
+                if (op == NULL)
+                {
+                    // The line a network universe of this show goes out on, else
+                    // Art-Net's on the WLED's own subnet.
+                    QString refPlugin, refLine;
+                    quint32 refOutput = QLCIOPlugin::invalidLine();
+                    for (quint32 r = 0; r < io->universesCount() && refPlugin.isEmpty(); r++)
+                    {
+                        OutputPatch *ref = io->outputPatch(r);
+                        if (r != u && ref != NULL && isNetworkPlugin(ref->pluginName())
+                            && (plugin.isEmpty() || ref->pluginName() == plugin))
+                        {
+                            refPlugin = ref->pluginName();
+                            refLine = ref->outputName();
+                            refOutput = ref->output();
+                        }
+                    }
+                    if (refPlugin.isEmpty())
+                    {
+                        QLCIOPlugin *artnet = m_doc->ioPluginCache()->plugin(QStringLiteral("ArtNet"));
+                        if (artnet != NULL && !artnet->outputs().isEmpty())
+                        {
+                            const QStringList lines = artnet->outputs();
+                            const QString net = fx->ipAddress().section(QLatin1Char('.'), 0, 2) + QLatin1Char('.');
+                            int pick = 0;
+                            for (int i = 0; i < lines.size(); ++i)
+                                if (lines.at(i).startsWith(net))
+                                    pick = i;
+                            refPlugin = QStringLiteral("ArtNet");
+                            refLine = lines.at(pick);
+                            refOutput = quint32(pick);
+                        }
+                    }
+                    if (refPlugin.isEmpty())
+                        break;
+                    // Its own universe: the network output in the place of what was
+                    // there (a WLED output, from when it was driven by its API) --
+                    // opened already aimed (review 12 F7).
+                    QMap<QString, QVariant> aim;
+                    if (refPlugin == QLatin1String("E1.31"))
+                    {
+                        aim.insert(QStringLiteral("multicast"), 0);
+                        aim.insert(QStringLiteral("ucastIP"), fx->ipAddress());
+                        aim.insert(QStringLiteral("universe"), number + k);
+                    }
+                    else
+                    {
+                        aim.insert(QStringLiteral("outputIP"), fx->ipAddress());
+                        aim.insert(QStringLiteral("outputUni"), number + k);
+                    }
+                    io->setOutputPatch(u, refPlugin, refLine, refOutput, false, 0, aim);
+                    op = io->outputPatch(u);
+                    if (plugin.isEmpty())
+                        plugin = refPlugin;
+                }
+                if (op == NULL || !isNetworkPlugin(op->pluginName()))
+                    break;
+                // One step each (review 11 M-3): the closing frame to the old target only.
+                if (op->pluginName() == QLatin1String("E1.31"))
+                    op->setPluginParameters({ { QStringLiteral("multicast"), 0 },
+                                              { QStringLiteral("ucastIP"), fx->ipAddress() },
+                                              { QStringLiteral("universe"), number + k } });
+                else
+                    op->setPluginParameters({ { QStringLiteral("outputIP"), fx->ipAddress() },
+                                              { QStringLiteral("outputUni"), number + k } });
+                const QString now = io->getUniverseNameByID(u);
+                if (now.isEmpty() || now == QStringLiteral("Universe %1").arg(u + 1))
+                {
+                    const QString want = universeNameFor(m_doc, u);
+                    if (!want.isEmpty())
+                        io->setUniverseName(int(u), n > 1 ? QStringLiteral("%1-%2").arg(want).arg(k + 1) : want);
+                }
+            }
 
-        if (wledRoute(m_doc, fx) != WledRouted && problems != NULL)
-            *problems << QStringLiteral("%1: its universes could not all be sent to %2 as Art-Net; "
-                                        "set them in Connections").arg(fx->name(), fx->ipAddress());
+            if (wledRoute(m_doc, fx) != WledRouted && problems != NULL)
+                *problems << QStringLiteral("%1: its universes could not all be sent to %2 as Art-Net; "
+                                            "set them in Connections").arg(fx->name(), fx->ipAddress());
+        }
         ++done;
 
         Doc *doc = m_doc;
@@ -2294,6 +2488,8 @@ QList<PatchPlanner::NodeOutputPlan> PatchPlanner::outputPlans(const QList<Assign
         {
             if (fx->transport() == Fixture::WledTransport)
                 wled.insert(a.universe);
+            else if (fx->transport() == Fixture::DdpTransport)
+                ;   // its universes go out as DDP: routeWledPixels() aims them
             else
                 netFixtures[a.universe] << fx;
         }

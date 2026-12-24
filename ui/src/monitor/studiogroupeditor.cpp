@@ -59,7 +59,7 @@ StudioGroupEditor::StudioGroupEditor(Doc *doc, quint32 groupId, QWidget *parent)
     MonitorProperties *props = m_doc->monitorProperties();
     const MonitorProperties::MonitorGroup g = props->group(m_groupId);
 
-    setWindowTitle(tr("Studio Group — %1").arg(g.name));
+    setWindowTitle(tr("Stage Group — %1").arg(g.name));
     resize(760, 500);
     snapshot();
 
@@ -74,7 +74,7 @@ StudioGroupEditor::StudioGroupEditor(Doc *doc, quint32 groupId, QWidget *parent)
     m_list->setMinimumWidth(190);
     leftCol->addWidget(m_list, 1);
     QPushButton *addFxBtn = new QPushButton(tr("Add Fixtures…"), this);
-    addFxBtn->setToolTip(tr("Pull patched fixtures into this studio group "
+    addFxBtn->setToolTip(tr("Pull patched fixtures into this Stage Group "
                             "(they keep their current position)"));
     leftCol->addWidget(addFxBtn);
     outer->addLayout(leftCol);
@@ -581,12 +581,12 @@ void StudioGroupEditor::addFixtures()
     if (cand.isEmpty())
     {
         QMessageBox::information(this, tr("Add fixtures"),
-            tr("Every patched fixture on the map is already in this studio group."));
+            tr("Every patched fixture on the map is already in this Stage Group."));
         return;
     }
 
     QDialog dlg(this);
-    dlg.setWindowTitle(tr("Add fixtures to studio group"));
+    dlg.setWindowTitle(tr("Add fixtures to Stage Group"));
     dlg.resize(360, 420);
     QVBoxLayout *lay = new QVBoxLayout(&dlg);
     lay->addWidget(new QLabel(tr("Selected fixtures are pulled in at their current "
@@ -684,11 +684,12 @@ void StudioGroupEditor::revert()
     props->setGroupFrame(m_groupId, m_snapGroup.origin, m_snapGroup.rotation);
     props->setGroupBinding(m_groupId, m_snapGroup.boundFxGroup,
                            m_snapGroup.pitchX, m_snapGroup.pitchY);
-    for (auto it = m_snapRig.constBegin(); it != m_snapRig.constEnd(); ++it)
-        props->setFixtureRigProps(it.key(), it.value());
     // Restore prior group membership (unwinds seed/adopt pull-ins).
     for (auto it = m_snapGroupOf.constBegin(); it != m_snapGroupOf.constEnd(); ++it)
         props->setFixtureGroup(it.key(), it.value());
+    // Then each one's place in it, as it was.
+    for (auto it = m_snapRig.constBegin(); it != m_snapRig.constEnd(); ++it)
+        props->setFixtureRigProps(it.key(), it.value());
     m_doc->setModified();
     emit changed();
 }

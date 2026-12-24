@@ -83,7 +83,7 @@ int ShowReviewCli::cliMain(int argc, char **argv)
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("qlcplus"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("qlcplus.org"));
-    QCoreApplication::setApplicationName(QStringLiteral(APPNAME));
+    QCoreApplication::setApplicationName(QStringLiteral(QLC_SETTINGS_NAME));
 
     QStringList args = QCoreApplication::arguments();
     args.removeFirst();

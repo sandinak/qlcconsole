@@ -39,6 +39,7 @@
 #include "collection.h"
 #include "rgbmatrix.h"
 #include "function.h"
+#include "qlcpalette.h"
 #include "sequence.h"
 #include "chaser.h"
 #include "audio.h"
@@ -152,6 +153,11 @@ Function::Function(Doc* doc, Type t)
 {
     Q_ASSERT(doc != NULL);
     registerAttribute(tr("Intensity"), Multiply | Single);
+    /* On the thread that changes it, at once: values kept from a look
+       between ticks (QLCPalette::lookRevision()) are worked out again. The
+       Doc's own slot can be queued from the MasterTimer thread. */
+    connect(this, &Function::changed, this, [](quint32) { QLCPalette::touchLooks(); },
+            Qt::DirectConnection);
 }
 
 Function::~Function()
@@ -994,6 +1000,10 @@ bool Function::loader(QXmlStreamReader &root, Doc* doc)
     function->setVisible(visible);
     function->setBlendMode(blendMode);
     function->setSpeedMaster(speedMaster);
+    /* Its ID before its content, so a function can see a reference to
+       itself in what it loads (a Show holding itself; ported from upstream
+       bb40718d). Doc::addFunction() sets the same ID again. */
+    function->setID(id);
     if (function->loadXML(root) == true)
     {
         if (doc->addFunction(function, id) == true)
@@ -1107,6 +1117,7 @@ void Function::postRun(MasterTimer *timer, QList<Universe *> universes)
         m_fadePriority = Universe::Auto;
         // ...and a borrowed speed master, likewise.
         m_inheritedSpeedMaster = SpeedMasters::Inherit;
+        m_inheritedFadeShape = 0;
 
         m_functionStopped.wakeAll();
     }

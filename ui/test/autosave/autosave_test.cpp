@@ -1362,6 +1362,72 @@ void Autosave_Test::aCrashLeavesTheLiveCueACleanCloseDoesNot()
     doc->setMode(Doc::Design);
 }
 
+/* Operate no longer goes to the Run tab, the only place that offers the cue
+   a crash left: from another tab a notice says it and goes there. */
+void Autosave_Test::afterACrashOperatePointsToTheRunTab()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Point.qlcc");
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    auto tidy = qScopeGuard([this, doc]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    runShowInOperate(m_app, show, 2);
+    if (QTest::currentTestFailed())
+        return;
+    const QString record = CueResume::defaultPath();
+    QFile f(record);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray left = f.readAll();
+    f.close();
+    auto crashed = [&]() {
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+        QFile w(record);
+        if (w.open(QIODevice::WriteOnly))
+            w.write(left);
+        w.close();
+        return m_app->loadXML(show) == QFile::NoError && CueResume::of(doc)->hasOffer();
+    };
+    QTabWidget *tabs = m_app->m_tab;
+    auto front = [tabs]() { return tabs->tabBar()->tabData(tabs->currentIndex()).toString(); };
+    auto noticed = [this]() {
+        return m_app->m_viewNotice->property("wanted").toBool()
+               && m_app->m_viewNoticeText->text().contains("The show was at cue 2");
+    };
+
+    // From the Show Tree: it stays, and says so; the button goes to Run.
+    QVERIFY(crashed());
+    m_app->showContext("Show Tree");
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(front(), QString("Show Tree"));
+    QVERIFY(noticed());
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(front(), QString("Run"));
+    QVERIFY(!noticed());                            // the Run tab's own offer now
+    QVERIFY(CueResume::of(doc)->offerShown());
+
+    // A GO instead: the offer goes, and its notice too.
+    QVERIFY(crashed());
+    m_app->showContext("Show Tree");
+    m_app->slotModeOperate();
+    QVERIFY(noticed());
+    doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
+    QTRY_VERIFY(!CueResume::of(doc)->offerShown());
+    QTRY_VERIFY(!noticed());
+
+    // Already on Run: no second line about it.
+    QVERIFY(crashed());
+    m_app->showContext("Run");
+    m_app->slotModeOperate();
+    QVERIFY(CueResume::of(doc)->offerShown());
+    QVERIFY(!noticed());
+}
+
 void Autosave_Test::quittingLeavesNothingToResume()
 {
     QTemporaryDir dir;

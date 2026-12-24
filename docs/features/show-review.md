@@ -232,17 +232,26 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   as** was set in Fixture Properties to something other than its
   definition and plot symbol suggest — a relay set to Light, a fogger to
   Machinery. Check it is meant, and accept it.
-- **FIX-21** A 3R or stronger laser treated as a light (a warning): a
-  laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
-  previews, edits and Locate can fire it. Accept it with the note naming
-  who approved it.
-- **FIX-26** A laser that may not be held off (a warning), for either
-  reason: it has no **Laser class** in Fixture Properties, so it counts as a
-  plain light and any cue, slider or preview can fire it; or its definition
-  names no off value at 0, which is what the app holds an unarmed laser at.
-  Set the class from its label (3a or IIIa is 3R). For the second, look at the
-  real unit with every channel at 0, on its key switch until you have, then
-  accept it. A class 1 or 2 laser isn't listed.
+- **FIX-21** A hazard set to behave as less (a warning): a fixture its
+  definition makes a hazard, set in Fixture Properties to behave as a
+  **Light** or another kind that is less. It is not followed: the unit
+  stays a hazard. Set **Behaves as** back to **Auto**; if the definition
+  is wrong, edit it, or a copy of it, in the Fixture Editor.
+- **FIX-26** A laser that may still fire while it is held off (a warning):
+  a hazard laser whose definition names no off value at 0 and whose
+  **Hazard** tab nobody has confirmed, so the 0 the app holds it at may not
+  be dark. Look at the real unit with every channel at 0, on its key switch
+  until you have, then mark the tab, or accept it. A class 1 or 2 laser
+  isn't listed.
+- **FIX-27** A hazard whose channels aren't marked (a note, once per
+  definition): nobody has confirmed, on the definition's **Hazard** tab,
+  at which values some or all of its channels can cause output. Those
+  channels stay locked at every value until it is armed or held. A laser
+  whose definition gives no laser class is listed here too.
+- **FIX-28** A hazard with no known off value (a warning, once per
+  definition): its definition says a channel can cause output at every
+  value, or nobody knows whether it is off at 0. A stop sends 0, which
+  may not be dark: use the unit's key switch or emergency stop.
 - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no
@@ -284,7 +293,7 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   mount, so it follows the deck when the deck moves or grows); a light that
   overhangs an edge with its middle off the deck is told to move clear
   instead. Not flagged: a light clamped to a truss, pipe, tower or hanger,
-  or in a studio group (the structure places it); a light standing on or
+  or in a Stage Group arranged in the Studio (that places it); a light standing on or
   bolted to that deck; a deck with a Clear or Open top (lights go inside
   those on purpose); and a body that only touches or sinks less than 1 in.
   It re-reads a moment after any edit.
@@ -362,6 +371,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   Each use plays its own, as saved, and a change to one use's fades stays
   that use's. **Fix** makes them one: every use takes the first use's fades
   (one undo step) ([Reusable layers and cues](show-tree.md#reusable-layers-and-cues)).
+- **CUE-19** A loop until GO with a cue in it that waits for GO: the list
+  stops at that cue, and the GO it waits for leaves the loop, so it never
+  goes round. Set the cue to **Auto-follow**
+  ([Tracking](show-tree.md#tracking), *Loop*).
 
 **Hits**
 

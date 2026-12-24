@@ -1529,5 +1529,42 @@
       "right": "Control surfaces are the boards you run the show from: their jobs (GO, Back, GM…), lamps and map.",
       "wrong": "A row named Control surfaces with a blank pane"
     }
+  },
+  {
+    "id": "UX-85",
+    "theme": "Feedback & state",
+    "title": "Tips: once, in Design, with an off switch",
+    "rule": "A tip is one sentence in the footer's tip chip, shown once, in Design only (never in Operate, while a list runs, or in a rehearsal), from the one tip table, with Got It, Don't Show This Tip, Turn Off Tips and Show Tips Again.",
+    "check": "test:tips_test::noTipInOperate",
+    "checks": [
+      "test:tips_test::noTipInOperate",
+      "test:tips_test::aTipGoesWhenOperateStarts",
+      "test:tips_test::gotItSticks",
+      "test:tips_test::turnOffTipsStopsAll",
+      "test:tips_test::showTipsAgainBringsThemBack"
+    ],
+    "enforced": true,
+    "why": "2026-12-18: \"we might wanna think about the tips holistically across the app .. obviously never in operate .. but also a way to disable them\"; the X-Touch thread wanted a one-time game pad tip, and Build's guide was a dialog on first run (UX-30).",
+    "example": {
+      "right": "Footer in Design: Tip: F1 opens the Help for whatever you're looking at. [Show Me] [Got It] ⋯",
+      "wrong": "A dialog on first run, or a tip in Operate"
+    }
+  },
+  {
+    "id": "UX-86",
+    "theme": "Ease of use",
+    "title": "Use it first, Tune it folded",
+    "rule": "A feature has a one-action default path (Use it), at most five named choices on its page (Shape it), and everything else behind one counted More (N) row and on the command line (Tune it); a page shows at most seven main controls above that row. Student and Standard start it closed, Advanced shows the page as built.",
+    "check": "test:showtreeview_test::theStudentCuePageIsNameLightsTiming",
+    "checks": [
+      "test:showtreeview_test::theStudentCuePageIsNameLightsTiming",
+      "review"
+    ],
+    "enforced": true,
+    "why": "2026-12-19, approving the 0.7 depth plan: \"I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people.\" The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.",
+    "example": {
+      "right": "Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸",
+      "wrong": "Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold"
+    }
   }
 ]

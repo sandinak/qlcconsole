@@ -47,6 +47,7 @@ private slots:
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void aHitArmedByAGoLeavesTheShowUnmodified();
     void theHitStripFiresInOperateOnly();
+    void aRunsOnceHitPlaysAgainFromItsButton();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
     void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();
@@ -61,6 +62,15 @@ private slots:
     /** Teaching: terms on the Run tab's heads and buttons carry the glossary */
     void glossaryLinesOnTheRunTab();
     void goSubGoBackAndWhatChanges();
+    // R1: readable at a glance; R3: the way back after a Stop, Back or blackout.
+    void theGlanceSaysWhatIsOnStageAndOnStandby();
+    void aLoopSaysWhichTimeRound();
+    void theButtonsGoInOrderOfRisk();
+    void theRunTabHasItsOwnStopAllAndBlackout();
+    void aStopInOperateOffersTheCueBack();
+    void aBackInOperateOffersTheCueItLeft();
+    void aBlackoutSaysSoUntilItIsLetGo();
+    void designHasNoRecoveryStrip();
     // A curtain: where it is, and which press would move it.
     void aCurtainIsSaidHeldAndWarnedOf();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
@@ -81,6 +91,11 @@ private slots:
     void clickLoadsDoubleClickJumps();
     void operateDoubleClickOnlyLoads();
     void operateStopTakesTwoPresses();
+    /** Rehearsal mode (REHEARSAL_MODE.md B): the chip says REHEARSAL, Stop
+     *  takes one press, a click loads; plain Operate locks again; the
+     *  Rehearse… button says why a list with no timing can't be rehearsed
+     *  and rehearses one with timecode, ended from the same button */
+    void rehearsalModeStopsOnceAndRehearsesTheList();
     void anOffHitStaysReadable();
     void theListFollowsTheCueOnStage();
     /** A rebuilt list (its rows deleted, new ones made) never centres on the

@@ -30,6 +30,7 @@
 #include <QMutex>
 #include <QElapsedTimer>
 #include <QTimer>
+#include <QStringList>
 #include <QSet>
 #include <QMap>
 #include <QSet>
@@ -204,8 +205,21 @@ public:
      *  (the networks changed; the engine's reconnect tick). */
     void refreshTransmitGate();
 
-    /** Send a RDM command */
+    /** Send a RDM command to where QLC+ @a universe is patched */
     bool sendRDMCommand(const quint32 universe, uchar command, QVariantList params);
+
+    /** Send a RDM command to one node's port, patched or not: discovery is
+     *  an ArtTodRequest (with @a flush, an ArtTodControl AtcFlush first, so
+     *  the node searches its line again instead of handing back the table it
+     *  holds); anything else an ArtRdm. A null @a node broadcasts. Replies
+     *  come back by rdmValueChanged with NODE_IP and PORT_ADDRESS. */
+    bool sendRDMToPort(const QHostAddress &node, quint32 portAddress, uchar command,
+                       QVariantList params, bool flush = false);
+
+    /** The QLC+ universe whose output goes to @a portAddress at @a node (or
+     *  by broadcast), else @a portAddress itself, as before (callers that
+     *  need to tell read PORT_ADDRESS and NODE_IP). */
+    quint32 universeForPort(const QHostAddress &node, quint32 portAddress) const;
 
     /** What is wrong with where each output universe goes, as
      *  (QLC+ universe, text) pairs -- "Art-Net to 172.18.2.50: not reachable
@@ -326,6 +340,16 @@ private:
     /** Each node's RDM capability, held steady across its replies (a junk
      *  Status1 made the Devices row flicker) and proven by ArtTodData */
     QHash<QHostAddress, ArtNetRdmFlag> m_rdmFlags;
+
+    /** A table of devices arriving in blocks (over 200 UIDs), by node,
+     *  Port-Address and bind index, until all of it is in */
+    struct TodAssembly
+    {
+        quint16 uidTotal = 0;
+        QStringList uids;
+        QSet<QString> seen;
+    };
+    QHash<QString, TodAssembly> m_todAssembly;
 
     /** Map of the QLC+ universes transmitted/received by this
      *  controller, with the related, specific parameters */

@@ -57,7 +57,7 @@ int main(int argc, char *argv[])
 
     QApplication::setOrganizationName("qlcplus");
     QApplication::setOrganizationDomain("qlcplus.org");
-    QApplication::setApplicationName(APPNAME);
+    QApplication::setApplicationName(QLC_SETTINGS_NAME);
     QApplication::setApplicationVersion(QString(APPVERSION));
 
     printVersion();

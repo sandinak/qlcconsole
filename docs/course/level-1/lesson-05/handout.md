@@ -35,6 +35,7 @@ with the real tool.
 | **LOAD (STANDBY)** | Click a cue in the Run tab, then **Load** (or Enter): it becomes **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. In Operate the click alone only picks the row. |
 | **Stop** | Stops the cue list, and the stage goes dark. In Operate it takes two presses: the first turns it red and reads **Press Again**, so a stray click never ends the show. |
 | **Design / Operate** | **Design** is for building the show: clicking a cue shows it on stage. **Operate** is for running it: the Run tab says **LIVE**, and only GO changes the stage. |
+| **Rehearsal** | In between, for a tech rehearsal (the mode button's **▾**): the show runs for real, as in Operate, but you can still fix cues, Stop takes one press, and **N** writes a note on the live cue. The Run tab says **REHEARSAL**. |
 | **Point cue** | A cue numbered between two others (1.0.2.5 between 1.0.2 and 1.0.3), so a late cue doesn't change anyone else's number. *(Extension.)* |
 
 ## Part 1 — The call (everyone, no computers)
@@ -76,8 +77,7 @@ right cue, right time?). Switch after each run.
    `lesson-1-5-start.qlcc` (where Lesson 1.4 finished).
 2. Click the **Run** tab (⇧⌘7) and open **View → Rig Overview** (⇧⌘R)
    beside it.
-3. The button at the top right of the window reads the mode you're in:
-   **Design**. Click it to go to **Operate**. **Before the House
+3. Click **Operate** at the top right of the window. **Before the House
    Opens** comes up first: one page of what has to work before a show
    (the lights reach their nodes, the pad, the phone, power). Read it,
    then press **Go to Operate**.
@@ -127,7 +127,9 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
     the SM: Pose, Verse, Chorus and Scream, with the Solo following on its
     own. Then press **Stop**, switch roles and run it again.
 12. When you've finished, press **Stop** twice and click the top right
-    button, which now reads **Operate**, to go back to **Design**.
+    button, which now reads **Operate**. A box asks *Go back to Design?*:
+    click **Go to Design** (Return or Esc stays in Operate, so a stray click
+    never ends the show).
     - *You should see:* **DESIGN** in the corner again.
 
 ## Stuck?
@@ -150,7 +152,7 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 3. **A late cue.** At rehearsal the director asks for one more moment: a
    cue called **Fill** on the drum fill right after the chorus. The SM has
    already written 1.0.3 and 1.0.4 into the script, so those numbers must
-   not change. Go back to **Design** (step 12), then click the **Show Tree** tab
+   not change. Press **Stop**, click **Operate** at the top right to go back to Design, then the **Show Tree** tab
    (⇧⌘4).
    1. Click **1.0.2 Chorus**, click **+ Cue**, type `Fill` and press
       **Return**.

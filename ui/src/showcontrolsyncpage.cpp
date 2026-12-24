@@ -36,6 +36,7 @@
 #include <QPixmap>
 #include <QPointer>
 
+#include "showlevel.h"
 #include "showcontrolsyncpage.h"
 #include "controlsurfaceswindow.h"
 #include "qrencoder.h"
@@ -136,6 +137,15 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
                                 QStringLiteral("web") })
         lay->addWidget(m_groups.value(key));
+    /* At Student these are read, not set (WORKSPACE_LEVELS.md §2,
+       Connections): cue commands and timecode are course Level 3.5, web
+       access lets a phone press GO. Each box greyed, its settings in view;
+       a click on it says the level, with the switch. The surfaces box keeps
+       its rows: each Set Up… is greyed by itself (ControlSurfacesPanel). */
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
+                                QStringLiteral("mtc") })
+        ShowLevel::instance()->bind(m_groups.value(key), QStringLiteral("connections.showcontrol"));
+    ShowLevel::instance()->bind(m_groups.value(QStringLiteral("web")), QStringLiteral("connections.webaccess"));
     lay->addStretch();
     scroll->setWidget(content);
 
@@ -272,7 +282,7 @@ QGroupBox *ShowControlSyncPage::buildMscGroup()
     m_mscLast->setWordWrap(true);
     form->addRow(tr("Last received:"), m_mscLast);
 
-    // Windows (board Q257): MSC in is refused, with the words, where it is turned on.
+    // Turned off (board Q257): MSC in is refused, with the words, where it is turned on.
     m_mscRefused = noteLabel(PadRun::notSupportedText(), box);
     m_mscRefused->setObjectName(QStringLiteral("scMscRefused"));
     m_mscRefused->setVisible(!PadRun::padRunSupported());
@@ -480,7 +490,7 @@ QGroupBox *ShowControlSyncPage::buildMtcGroup()
 
     form->addRow(noteLabel(tr("A show follows it when Follow MTC is on in Shows; its offset "
                               "is set there too."), box));
-    // Windows (board Q257): MIDI timecode in is refused, with the words, where it is chosen.
+    // Turned off (board Q257): MIDI timecode in is refused, with the words, where it is chosen.
     m_mtcRefused = noteLabel(tr("MIDI timecode in: %1").arg(PadRun::notSupportedText()), box);
     m_mtcRefused->setObjectName(QStringLiteral("scMtcRefused"));
     m_mtcRefused->setVisible(!PadRun::padRunSupported());

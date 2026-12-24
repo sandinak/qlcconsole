@@ -76,6 +76,7 @@ class Doc;
 #define KXMLQLCUniverseHIDProfileName   QStringLiteral("HIDProfile")
 #define KXMLQLCUniversePluginParameters QStringLiteral("PluginParameters")
 #define KXMLQLCUniverseNetwork          QStringLiteral("Network")
+#define KXMLQLCUniverseUsbId            QStringLiteral("UsbId")
 #define KXMLQLCUniverseInputSlot        QStringLiteral("InputSlot")
 #define KXMLQLCUniverseInputSlotDevice  QStringLiteral("Device")
 #define KXMLQLCUniverseInputSlotAny     QStringLiteral("Any")
@@ -482,7 +483,8 @@ public:
                      below wrote this frame to the hit's value over its
                      fade in, and back to what they write then over its
                      fade out -- intensity pulled down as well as up, the
-                     last fired on top.
+                     last fired on top. The hit's own effects have faders
+                     here too, over its values (EffectScriptRunner).
          Highlight   the highlighted fixtures (HighlightEffect), Override:
                      their highlight look over anything running. The Grand
                      Master and Blackout still apply.
@@ -524,7 +526,13 @@ public:
         Highlight,  /** Over everything that runs: the highlighted fixtures */
         Flash,      /** Over Highlight: a fixture flashed to identify it */
         Focus,      /** Over Flash: the heads Focus mode is using */
-        Park        /** Over everything: the parked fixtures */
+        Park,       /** Over everything that plays: the parked fixtures */
+        /* A channel held from the Virtual Console (a fader mapped to a page
+           of a board) goes here, between Park and the desk, once there is
+           one: second only to the Simple Desk (docs/project/TODO.md). */
+        Desk,       /** Over everything, Park too: what the Simple Desk holds */
+        Safety      /** Over the Simple Desk: the hazards held safe, and fired
+                        by their cue (OutputRuleKeeper) */
     };
 
     /** Request a new GenericFader used to compose the final values of
@@ -587,6 +595,23 @@ public:
     static ThreadPriority defaultThreadPriority();
     /** Whether QLC_UNIVERSE_SCHED overrides the setting */
     static bool threadPriorityOverridden();
+
+    /** The most universes real-time threads serve in time with @a cores
+     *  performance cores at @a hz frames a second (macOS; worked out in
+     *  docs/performance.md#universe-threads) */
+    static int realtimeThreadLimitFor(int cores, uint hz);
+    /** This computer's, at the frame rate in use; -1: no limit (not macOS) */
+    static int realtimeThreadLimit();
+    /** For tests: another limit, on any platform; -1 is the computer's own */
+    static void setRealtimeThreadLimit(int universes);
+    /** The universe threads running now */
+    static int runningThreads();
+    /** What @a universes threads run as when @a asked is set: Standard past
+     *  @a limit (-1: none), where Real-time would make the timer wake late */
+    static ThreadPriority threadPriorityFor(ThreadPriority asked, int universes, int limit);
+    /** What they run as now: threadPriority(), held to the limit unless
+     *  QLC_UNIVERSE_SCHED asks (a measurement gets what it asks for) */
+    static ThreadPriority threadPriorityInUse();
     /** Whether @a priority does anything on this platform */
     static bool threadPrioritySupported(ThreadPriority priority);
     void resetSendLatency();
@@ -610,6 +635,7 @@ protected:
     friend class PixelBoxes_Test;
     friend class FocusMode_Test;      // the focus light's DMX at the emergency stop (Q258)
     friend class DeskRecord_Test;     // a bare STOP's release fades (board Q397)
+    friend class SurfaceSim_Test;     // a board's layer ride on the output
 
     /** DMX writer thread worker method */
     void run() override;
@@ -724,9 +750,10 @@ public:
     /** The emergency stop (E1): every Show-only channel's stored values
      *  back to safe at once, under the frame lock */
     void cutShowOnly();
-    /** @p channels (0-511) to 0 in the frame Blind keeps on the rig, sent at
-     *  once: a hazard never stays on through Blind. Nothing when not in it */
-    void cutChannels(const QList<int> &channels);
+    /** @p off (channel 0-511, and the value that turns it off) in the frame
+     *  Blind keeps on the rig, sent at once: a hazard never stays on through
+     *  Blind. Nothing when not in it */
+    void cutChannels(const QMap<int, uchar> &off);
     /** Q326: which Show-only channels are a head's pan or tilt (coarse or
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */
@@ -1270,6 +1297,14 @@ public:
     bool writePastGM(int address, uchar value);
 
     /**
+     * Write a channel from the Simple Desk's fader (Universe::Desk):
+     * replaces what every fader below wrote, a Park's included -- and with
+     * it the Park's going past the Grand Master, which a Park alone has.
+     * Call from a fader only, on the universe thread (processFaders()).
+     */
+    bool writeDesk(int address, uchar value);
+
+    /**
      * Write a value representing one or multiple channels
      *
      * @param address The DMX start address to write to
@@ -1343,6 +1378,10 @@ public:
         QString profile;
         QString hidProfile;
         QString network;
+        /** An input's device's USB vendor:product ID ("09e8:0028"; empty:
+         *  not known). Saved; how another computer knows the board whatever
+         *  its port is called there (retryOfflinePatches()). */
+        QString usbId;
         QMap<QString, QVariant> params;
         /** An input that went with its device (InputOutputMap::
          *  followInputDevices()): the devices still here then
@@ -1474,7 +1513,8 @@ public:
         QString profileName,
         QMap<QString, QVariant>parameters,
         const QString &hidProfileName = QString(),
-        const QString &network = QString()) const;
+        const QString &network = QString(),
+        const QString &usbId = QString()) const;
 
     /**
      * Save a plugin custom parameters (if available) into a tag nested

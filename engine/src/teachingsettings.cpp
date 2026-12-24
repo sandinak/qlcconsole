@@ -28,6 +28,7 @@
 #define KXMLTeachingAllowOutput QStringLiteral("AllowOutput")
 #define KXMLTeachingShowControl QStringLiteral("AllowShowControl")
 #define KXMLTeachingBlindControl QStringLiteral("BlindShowControl")
+#define KXMLTeachingTips QStringLiteral("Tips")
 #define KXMLTeachingLesson      QStringLiteral("Lesson")
 #define KXMLTeachingLink        QStringLiteral("Link")
 #define KXMLTeachingHandedOut   QStringLiteral("HandedOut")
@@ -85,6 +86,14 @@ void TeachingSettings::setHoldShowControlInBlind(bool on)
     if (on == m_holdInBlind)
         return;
     m_holdInBlind = on;
+    changed();
+}
+
+void TeachingSettings::setTipsForStudents(bool on)
+{
+    if (on == m_tipsForStudents)
+        return;
+    m_tipsForStudents = on;
     changed();
 }
 
@@ -156,7 +165,7 @@ QByteArray TeachingSettings::unpackSnapshot(const QByteArray &snapshot)
 
 void TeachingSettings::reset()
 {
-    if (!m_enabled && !m_allowOutput && !m_allowShowControl && !m_holdInBlind && m_lesson.isEmpty() && m_link.isEmpty()
+    if (!m_enabled && !m_allowOutput && !m_allowShowControl && !m_holdInBlind && !m_tipsForStudents && m_lesson.isEmpty() && m_link.isEmpty()
         && m_handedOut.isEmpty() && m_snapshot.isEmpty() && m_unknown.isEmpty() && m_rehearse == Rehearse())
         return;
     m_rehearse = Rehearse();
@@ -164,6 +173,7 @@ void TeachingSettings::reset()
     m_allowOutput = false;
     m_allowShowControl = false;
     m_holdInBlind = false;
+    m_tipsForStudents = false;
     m_lesson.clear();
     m_link.clear();
     m_handedOut.clear();
@@ -216,6 +226,9 @@ void TeachingSettings::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLTeachingShowControl, QStringLiteral("1"));
     if (m_saveOverride == nullptr && m_holdInBlind)
         doc->writeAttribute(KXMLTeachingBlindControl, QStringLiteral("hold"));
+    // Tips for students: the handout is for students, so it keeps it.
+    if (m_tipsForStudents)
+        doc->writeAttribute(KXMLTeachingTips, QStringLiteral("1"));
     if (!lesson.isEmpty())
         doc->writeAttribute(KXMLTeachingLesson, lesson);
     if (!link.isEmpty())
@@ -237,6 +250,7 @@ void TeachingSettings::loadXML(QXmlStreamReader &root)
     m_allowOutput = attrs.value(KXMLTeachingAllowOutput) == QLatin1String("1");
     m_allowShowControl = attrs.value(KXMLTeachingShowControl) == QLatin1String("1");
     m_holdInBlind = attrs.value(KXMLTeachingBlindControl) == QLatin1String("hold");
+    m_tipsForStudents = attrs.value(KXMLTeachingTips) == QLatin1String("1");
     m_lesson = attrs.value(KXMLTeachingLesson).toString();
     m_link = attrs.value(KXMLTeachingLink).toString();
     m_handedOut = attrs.value(KXMLTeachingHandedOut).toString();
@@ -255,7 +269,7 @@ void TeachingSettings::loadXML(QXmlStreamReader &root)
     {
         const QString n = a.qualifiedName().toString();
         if (n != KXMLTeachingEnabled && n != KXMLTeachingAllowOutput && n != KXMLTeachingShowControl
-            && n != KXMLTeachingBlindControl && n != KXMLTeachingLesson
+            && n != KXMLTeachingBlindControl && n != KXMLTeachingTips && n != KXMLTeachingLesson
             && n != KXMLTeachingLink && n != KXMLTeachingHandedOut && n != KXMLRehearseOnTime
             && n != KXMLRehearseMissed && n != KXMLRehearseStandby && n != KXMLRehearseSpeak)
             m_unknown.append(a);

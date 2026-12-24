@@ -24,6 +24,7 @@
 
 #include "speedmasters.h"
 #include "chaserstep.h"
+#include "fadeshape.h"
 #include "function.h"
 #include "doc.h"
 
@@ -33,7 +34,10 @@
 #define KXMLQLCStepCue              QStringLiteral("Cue")
 #define KXMLQLCStepSkip             QStringLiteral("Skip")
 #define KXMLQLCStepFast             QStringLiteral("Fast")
+#define KXMLQLCStepLinkTo      QStringLiteral("LinkTo")
+#define KXMLQLCStepLinkTimes   QStringLiteral("LinkTimes")
 #define KXMLQLCStepSubCues          QStringLiteral("SubCues")
+#define KXMLQLCStepCurve            QStringLiteral("Curve")
 
 QString ChaserStep::subCueModeToString(SubCueMode mode)
 {
@@ -76,7 +80,10 @@ ChaserStep::ChaserStep(const ChaserStep& cs)
     , cueNumber(cs.cueNumber)
     , skip(cs.skip)
     , fast(cs.fast)
+    , linkTo(cs.linkTo)
+    , linkTimes(cs.linkTimes)
     , subCues(cs.subCues)
+    , fadeShape(cs.fadeShape)
 {
 }
 
@@ -95,7 +102,10 @@ ChaserStep &ChaserStep::operator=(const ChaserStep &step)
         cueNumber = step.cueNumber;
         skip = step.skip;
         fast = step.fast;
+        linkTo = step.linkTo;
+        linkTimes = step.linkTimes;
         subCues = step.subCues;
+        fadeShape = step.fadeShape;
     }
 
     return *this;
@@ -188,6 +198,7 @@ QVariant ChaserStep::toVariant() const
     list << skip;
     list << int(subCues);
     list << fast;
+    list << fadeShape;
     return list;
 }
 
@@ -195,7 +206,7 @@ ChaserStep ChaserStep::fromVariant(const QVariant& var)
 {
     ChaserStep cs;
     QList <QVariant> list(var.toList());
-    if (list.size() >= 6 && list.size() <= 11)
+    if (list.size() >= 6 && list.size() <= 12)
     {
         cs.fid = list.takeFirst().toUInt();
         cs.fadeIn = list.takeFirst().toUInt();
@@ -216,6 +227,8 @@ ChaserStep ChaserStep::fromVariant(const QVariant& var)
         }
         if (!list.isEmpty())
             cs.fast = list.takeFirst().toBool();
+        if (!list.isEmpty())
+            cs.fadeShape = qBound(int(FadeShape::Linear), list.takeFirst().toInt(), int(FadeShape::EaseOut));
     }
     return cs;
 }
@@ -253,8 +266,16 @@ bool ChaserStep::loadXML(QXmlStreamReader &root, int& stepNumber, Doc *doc)
         skip = attrs.value(KXMLQLCStepSkip).toString() == QLatin1String("1");
     if (attrs.hasAttribute(KXMLQLCStepFast) == true)
         fast = attrs.value(KXMLQLCStepFast).toString() == QLatin1String("1");
+    if (attrs.hasAttribute(KXMLQLCStepLinkTo) == true)
+    {
+        bool ok = false;
+        const quint32 to = attrs.value(KXMLQLCStepLinkTo).toString().toUInt(&ok);
+        linkTo = ok ? to : Function::invalidId();
+        linkTimes = ok ? qMax(LinkUntilGo, attrs.value(KXMLQLCStepLinkTimes).toString().toInt()) : LinkAlways;
+    }
     if (attrs.hasAttribute(KXMLQLCStepSubCues) == true)
         subCues = stringToSubCueMode(attrs.value(KXMLQLCStepSubCues).toString());
+    fadeShape = FadeShape::fromString(attrs.value(KXMLQLCStepCurve).toString());
 
     if (attrs.hasAttribute(KXMLQLCSequenceSceneValues) == true)
     {
@@ -348,8 +369,16 @@ bool ChaserStep::saveXML(QXmlStreamWriter *doc, int stepNumber, bool isSequence)
         doc->writeAttribute(KXMLQLCStepSkip, QStringLiteral("1"));
     if (fast)
         doc->writeAttribute(KXMLQLCStepFast, QStringLiteral("1"));
+    if (linkTo != Function::invalidId())
+    {
+        doc->writeAttribute(KXMLQLCStepLinkTo, QString::number(linkTo));
+        if (linkTimes != LinkAlways)
+            doc->writeAttribute(KXMLQLCStepLinkTimes, QString::number(linkTimes));
+    }
     if (subCues != Auto)
         doc->writeAttribute(KXMLQLCStepSubCues, subCueModeToString(subCues));
+    if (fadeShape != FadeShape::Linear)
+        doc->writeAttribute(KXMLQLCStepCurve, FadeShape::toString(fadeShape));
 
     if (isSequence)
     {

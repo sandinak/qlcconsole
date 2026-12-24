@@ -23,20 +23,26 @@
 #include <QDateTime>
 #include <QPointer>
 #include <QTimer>
+#include <QRegularExpression>
 
 #include "boardtransport.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "outputrulekeeper.h"
 #include "surfaceboardlog.h"
 #include "inputoutputmap.h"
+#include "speedmasters.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "fixturegroup.h"
+#include "groupmasters.h"
 #include "encoderbank.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "showtreecontroller.h"
+#include "layerrides.h"
 #include "qlcioplugin.h"
 #include "track.h"
 #include "show.h"
@@ -97,6 +103,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_mode.remove(u);
             m_modeShow.remove(u);
             m_trackOffset.remove(u);
+            m_layerOffset.remove(u);
             m_shift.remove(u);
             m_names.remove(u);
             m_counter.remove(u);
@@ -141,9 +148,47 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
        parked), not left holding a job to a group that is gone (a later group
        given that id would take it over unasked). */
     connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
+    // A strip's group muted or unmuted (its MUTE, the Run tab, a new show): MUTE's lamp follows.
+    if (GroupMasters *gm = m_doc->groupMasters())
+        connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
+    {
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
+        /* A light's level set inside a layer, kept or let go (BoardCueEdit):
+           its strip's marker and colour follow, once a turn. */
+        if (BoardCueEdit *bce = pc->boardCueEdit())
+            connect(bce, &BoardCueEdit::changed, this, [this]() {
+                for (auto it = m_open.constBegin(); it != m_open.constEnd(); ++it)
+                    if (level(it.key()) != Level::Cue)
+                    {
+                        queueRefresh();
+                        return;
+                    }
+            });
+    }
+    /* Show Tree mode: the strips follow the selected cue, its layers, the
+       preview's Solo and the rides (once a turn). */
+    if (ShowTreeController *st = m_doc->showTree())
+    {
+        auto follow = [this]() {
+            for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
+                if (isEditMode(Mode(it.value())))
+                {
+                    queueRefresh();
+                    return;
+                }
+        };
+        connect(st, &ShowTreeController::editedCueChanged, this, follow);
+        connect(st, &ShowTreeController::previewChanged, this, follow);
+        // A hit SOLO fired: the cue's layers back when it ends.
+        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
+        connect(st, &ShowTreeController::changed, this, follow);
+        // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
+        connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
+            QTimer::singleShot(150, this, follow);
+        });
+    }
 }
 
 /*****************************************************************************
@@ -153,7 +198,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
 void BoardTransport::reset()
 {
     for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
-        if (it.value() == Timeline)
+        if (it.value() != Cues)
         {
             note(it.key(), tr("Mode: Cues (a new show)"));
             emit said(tr("%1: a new show: back to Cues.").arg(shortName(it.key())));
@@ -162,6 +207,10 @@ void BoardTransport::reset()
     m_mode.clear();
     m_modeShow.clear();
     m_trackOffset.clear();
+    m_layerOffset.clear();
+    m_open.clear();
+    m_pickedUp.clear();
+    m_handAt.clear();
     m_shift.clear();
     m_touched.clear();
     m_sent.clear();
@@ -178,8 +227,11 @@ void BoardTransport::reset()
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
+    m_speedFrom.clear();
+    m_speedWasFollowing.clear();
     m_flashing.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -187,6 +239,8 @@ void BoardTransport::reset()
 
 BoardTransport::Mode BoardTransport::mode(quint32 universe) const
 {
+    if (isEditMode(Mode(m_mode.value(universe, Cues))) || m_mode.value(universe, Cues) == Speed)
+        return Mode(m_mode.value(universe, Cues));
     if (m_mode.value(universe, Cues) != Timeline || !hasTimeline())
         return Cues;
     // Only the Timeline it was switched into: another show opened there is not it.
@@ -200,6 +254,7 @@ void BoardTransport::resend(quint32 universe)
             m_sent.remove(k);
     m_names.remove(universe);
     m_lamps.forget(universe);       // a board that came back: every lamp again
+    m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
 }
 
@@ -208,6 +263,7 @@ void BoardTransport::resendAll()
     m_sent.clear();
     m_names.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     refreshAll();
 }
 
@@ -355,6 +411,8 @@ Track *BoardTransport::trackOn(quint32 universe, int strip) const
 int BoardTransport::bankOffset(quint32 universe) const
 {
     // Cues: the strips are the group masters a person gave them, never paged.
+    if (isEditMode(mode(universe)))
+        return m_layerOffset.value(universe, 0);
     return mode(universe) == Timeline ? m_trackOffset.value(universe, 0) : 0;
 }
 
@@ -363,6 +421,56 @@ QString BoardTransport::modeText(quint32 universe) const
     if (!isBoard(universe))
         return QString();
     const int n = qMax(1, layoutOf(universe).strips().count());
+    if (mode(universe) == Speed)
+        return speedModeText(universe);
+    if (mode(universe) == ShowTree)
+    {
+        const int count = int(editLayers().size());
+        if (editCue() == 0xFFFFFFFF)
+            return tr("Show Tree · select a cue");
+        if (count == 0)
+            return tr("Show Tree · no layers");
+        const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Effect)
+            return tr("%1 · %2 · effect").arg(tr("Show Tree"), openLayerName(universe));
+        if (level(universe) == Level::Colour)
+        {
+            // A layer's (or one light's) colour, part by part.
+            const quint32 fid = pickedLight(universe);
+            return tr("%1 · %2 · colour").arg(tr("Show Tree"),
+                                             fid != 0xFFFFFFFF && m_doc->fixture(fid) != nullptr
+                                                 ? m_doc->fixture(fid)->name() : layerName(openLayer(universe)));
+        }
+        if (level(universe) == Level::Layer)
+        {
+            // Inside a layer: its lights on the faders, said where you are.
+            const int lights = editCount(universe);
+            return tr("%1 · %2 · lights %3-%4").arg(tr("Show Tree"), layerName(openLayer(universe)))
+                .arg(first).arg(qMin(lights, first + n - 1));
+        }
+        return tr("%1 · layers %2-%3").arg(tr("Show Tree")).arg(first).arg(qMin(count, first + n - 1));
+    }
+    if (mode(universe) == Build)
+    {
+        const int count = editCount(universe);
+        if (!m_build.title || m_build.title().isEmpty())
+            return tr("Build · nothing in the Workbench");
+        if (count == 0)
+            return tr("Build · no layers");
+        const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Effect)
+            return tr("%1 · %2 · effect").arg(tr("Build"), openLayerName(universe));
+        if (level(universe) == Level::Colour)
+        {
+            const quint32 fid = pickedLight(universe);
+            return tr("%1 · %2 · colour").arg(tr("Build"), fid != 0xFFFFFFFF && m_doc->fixture(fid) != nullptr
+                                                             ? m_doc->fixture(fid)->name() : openLayerName(universe));
+        }
+        if (level(universe) == Level::Layer)
+            return tr("%1 · %2 · lights %3-%4").arg(tr("Build"), openLayerName(universe))
+                .arg(first).arg(qMin(count, first + n - 1));
+        return tr("%1 · layers %2-%3").arg(tr("Build")).arg(first).arg(qMin(count, first + n - 1));
+    }
     if (mode(universe) == Cues)
     {
         if (layoutOf(universe).strips().count() == 0 || hasGroupMasters(universe))
@@ -378,7 +486,8 @@ QString BoardTransport::chipText(quint32 universe) const
     if (!isBoard(universe))
         return QString();
     // The footer's chip is short: the map's header says how to give a strip a group.
-    const QString words = mode(universe) == Cues
+    const QString words = isEditMode(mode(universe)) ? modeText(universe)
+                          : mode(universe) == Cues
                               ? (layoutOf(universe).strips().count() == 0 || hasGroupMasters(universe)
                                      ? tr("Cues") : tr("Cues · no group masters"))
                               : modeText(universe);
@@ -454,7 +563,7 @@ void BoardTransport::groupRemoved(quint32 groupId)
                     if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
                         profile = op.profile;
         const SurfaceLayout::Strips s = SurfaceLayout::forProfile(profile).strips();
-        if (!s.faders.contains(b->channel) && !s.mute.contains(b->channel))
+        if (!s.faders.contains(b->channel) && !s.mute.contains(b->channel) && !s.solo.contains(b->channel))
             continue;       // not a strip's: a job a person gave elsewhere
         const quint32 u = b->universe;
         cm->forgetPlaced(u, b->channel);
@@ -474,7 +583,7 @@ void BoardTransport::groupRemoved(quint32 groupId)
 void BoardTransport::letGoOfHeld(quint32 universe)
 {
     /* The board went away (or was patched again) with keys down: their
-       releases never come. A MUTE's flash is let go of, SEL is up, a half
+       releases never come. A SOLO's flash is let go of, SEL is up, a half
        made pick is dropped. */
     ControlMap *cm = m_doc->controlMap();
     for (const quint64 k : m_flashing.keys())
@@ -507,8 +616,17 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     if (is("mode"))
         return in == Timeline ? say(tr("Cues"), tr("Back to Cues")) : say(tr("Timeline"), tr("To the Timeline"));
     if (l.modeKeys().contains(channel))
-        return l.modeKeys().value(channel) == QLatin1String("timeline") ? say(tr("Timeline"), tr("Run mode: Timeline"))
-                                                                       : say(tr("Cues"), tr("Run mode: Cues"));
+    {
+        const QString m = l.modeKeys().value(channel);
+        if (m == QLatin1String("showtree"))
+            return say(tr("Show Tree"), tr("Edit mode: the selected cue's layers"));
+        if (m == QLatin1String("build"))
+            return say(tr("Build"), tr("Edit mode: the Workbench's layers"));
+        if (m == QLatin1String("speed"))
+            return say(tr("Speed"), tr("The speed masters and the main clock (again: back)"));
+        return m == QLatin1String("timeline") ? say(tr("Timeline"), tr("Run mode: Timeline"))
+                                              : say(tr("Cues"), tr("Run mode: Cues"));
+    }
     if (is("bankLeft"))
         return say(tr("◀ 8"), tr("Strips back 8"));
     if (is("bankRight"))
@@ -517,13 +635,20 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         return say(tr("◀ 1"), tr("Strips back 1"));
     if (is("channelRight"))
         return say(tr("1 ▶"), tr("Strips on 1"));
+    if (isEditMode(in))
+        return editJobWords(l, channel, in, brief);
+    if (in == Speed)
+        return speedJobWords(universe, l, channel, brief);
     const int offset = in == Timeline ? m_trackOffset.value(universe, 0) : bankOffset(universe);
     if (in == Cues)
     {
         int i = int(s.sel.indexOf(channel));
         const bool mute = i < 0 && s.mute.contains(channel);
+        const bool solo = i < 0 && !mute && s.solo.contains(channel);
         if (mute)
             i = int(s.mute.indexOf(channel));
+        else if (solo)
+            i = int(s.solo.indexOf(channel));
         if (i < 0)
         {
             const int v = int(s.vpots.indexOf(channel));
@@ -536,8 +661,16 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         }
         const FixtureGroup *g = m_doc->fixtureGroup(stripGroup(universe, i));
         if (g == nullptr)
-            return mute ? QString() : say(tr("Sel"), tr("Select (no group master: hold SEL and turn V-Pot %1)").arg(i + 1));
-        return mute ? say(tr("Flash"), tr("Flash %1").arg(g->name())) : say(tr("Select"), tr("Select %1").arg(g->name()));
+            return mute || solo ? QString()
+                                : say(tr("Sel"), tr("Select (no group master: hold SEL and turn V-Pot %1)").arg(i + 1));
+        // Bench XT5 / XT6: MUTE takes the group to black (a mixer's mute), SOLO flashes it.
+        if (mute)
+        {
+            const GroupMasters *gm = m_doc->groupMasters();
+            return gm != nullptr && gm->isMuted(g->id()) ? say(tr("Unmute"), tr("Unmute %1").arg(g->name()))
+                                                         : say(tr("Mute"), tr("Mute %1 (black)").arg(g->name()));
+        }
+        return solo ? say(tr("Flash"), tr("Flash %1").arg(g->name())) : say(tr("Select"), tr("Select %1").arg(g->name()));
     }
     // The Timeline: each strip is a track, by its place on the faders.
     const QList<std::tuple<const QList<quint32> *, QString, QString>> keys = {
@@ -578,10 +711,51 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     return QString();
 }
 
+QString BoardTransport::otherModesText(quint32 universe, quint32 channel) const
+{
+    if (universe == ControlMap::KeyboardUniverse || !isBoard(universe) || owns(universe, channel))
+        return QString();
+    const SurfaceLayout l = layoutOf(universe);
+    bool named = false;
+    for (const char *k : { "save", "undo", "cancel", "enter" })
+        named |= l.transportKey(QLatin1String(k)) == channel;
+    if (!named)
+        return QString();
+    const QStringList has = l.modeKeys().values();
+    QStringList modes;
+    QString what;
+    const QList<QPair<Mode, QString>> edit = { { ShowTree, QStringLiteral("showtree") }, { Build, QStringLiteral("build") } };
+    for (const QPair<Mode, QString> &m : edit)
+    {
+        if (m.first == mode(universe) || !has.contains(m.second))
+            continue;
+        const QString words = jobWords(universe, channel, m.first, true);
+        if (words.isEmpty())
+            continue;
+        what = words;
+        modes << (m.first == Build ? tr("Build") : tr("Show Tree"));
+    }
+    if (modes.isEmpty())
+        return QString();
+    return modes.size() == 1 ? tr("the board's %1 in its %2 mode").arg(what, modes.first())
+                             : tr("the board's %1 in its %2 and %3 modes").arg(what, modes.at(0), modes.at(1));
+}
+
 bool BoardTransport::owns(quint32 universe, quint32 channel) const
 {
     if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
         return false;
+    /* A hazard's key on this computer (Hazard hold, arm, kill) is never the
+       board's, in any mode: a board default added later (a layout's new
+       key) must not quietly take the deadman from under it. The map and the
+       printed strips then say the hazard, as the press does. */
+    if (const DeskRecord *desk = m_doc->deskRecord())
+    {
+        DeskRecord::Role r;
+        if (desk->isDeskControl(universe, channel, &r)
+            && (r == DeskRecord::HazardHold || r == DeskRecord::HazardArm || r == DeskRecord::HazardKill))
+            return false;
+    }
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     for (const char *k : { "mode", "bankLeft", "bankRight", "channelLeft", "channelRight" })
@@ -589,17 +763,26 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
             return true;
     if (l.modeKeys().contains(channel))
         return true;
+    if (isEditMode(mode(universe)))
+        return ownsInShowTree(universe, l, channel);
+    if (mode(universe) == Speed)
+        return ownsInSpeed(l, channel);
     if (s.sel.contains(channel))
         return true;
     ControlMap *cm = m_doc->controlMap();
     if (mode(universe) != Timeline)
     {
-        // MUTE flashes the strip's group master, when a person gave it no job of its own.
+        /* MUTE takes the strip's group to black, SOLO flashes it (bench XT5 /
+           XT6), when a person gave the key no job of its own. */
         const int m = int(s.mute.indexOf(channel));
         if (m >= 0)
+            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
+                   && stripGroup(universe, m) != FixtureGroup::invalidId();
+        const int so = int(s.solo.indexOf(channel));
+        if (so >= 0)
             return m_flashing.contains(keyOf(universe, channel))
                    || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
-                       && stripGroup(universe, m) != FixtureGroup::invalidId());
+                       && stripGroup(universe, so) != FixtureGroup::invalidId());
         // SEL held, in Design: the strip's V-Pot and its push pick its group.
         const int v = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
         if (v >= 0 && m_doc->mode() == Doc::Design && v < s.sel.size()
@@ -655,7 +838,14 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
     }
     if (mode(universe) == to)
         return true;
+    // A ride lives in Show Tree / Build mode: a switch of the board's mode drops it (B3 rule 2).
+    if (isEditMode(to) || isEditMode(mode(universe)))
+        if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
+            rides->drop(tr("board mode"));
     m_mode.insert(universe, to);
+    m_lampsSwept.remove(universe);     // a new mode: the keys it doesn't use dark
+    m_layerOffset.remove(universe);
+    m_open.remove(universe);
     if (to == Timeline)
         m_modeShow.insert(universe, m_timeline.show()->id());
     else
@@ -668,12 +858,27 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
             m_sent.remove(k);       // the motors are sent their new jobs, whatever was sent before
     m_names.remove(universe);
     m_assign.remove(universe);
-    note(universe, to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
+    if (to == Speed)
+    {
+        // The masters' tempos and the main clock on the strips, as they change.
+        if (SpeedMasters *sm = m_doc->speedMasters())
+            connect(sm, &SpeedMasters::changed, this, &BoardTransport::queueRefresh, Qt::UniqueConnection);
+        if (InputOutputMap *iom = m_doc->inputOutputMap())
+        {
+            connect(iom, &InputOutputMap::bpmNumberChanged, this, &BoardTransport::queueRefresh, Qt::UniqueConnection);
+            connect(iom, &InputOutputMap::beatGeneratorTypeChanged, this, &BoardTransport::queueRefresh,
+                    Qt::UniqueConnection);
+        }
+    }
+    note(universe, to == Speed ? tr("Mode: Speed (the strips are the speed masters, the last the main clock)")
+                   : to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
+                   : to == ShowTree ? tr("Mode: Show Tree (the strips are the selected cue's layers)")
+                   : to == Build ? tr("Mode: Build (the strips are the Workbench's layers)")
                                     : tr("Mode: Cues (the transport is GO / Back, the strips the groups)"));
     emit modeChanged(universe);
     if (to == Timeline)
         watchTracks();
-    else if (ControlMap *cm = m_doc->controlMap())
+    else if (ControlMap *cm = to == Cues ? m_doc->controlMap() : nullptr)
         cm->resendFeedback();       // the desk's and the show's lights and motors are theirs again
     refresh(universe);
     updateDisplayTimer();
@@ -687,26 +892,43 @@ bool BoardTransport::page(quint32 universe, int delta)
     const SurfaceLayout l = layoutOf(universe);
     const int n = qMax(1, l.strips().count());
     const bool timeline = mode(universe) == Timeline;
-    if (!timeline)
+    const bool layers = isEditMode(mode(universe));
+    if (mode(universe) == Speed)
+    {
+        emit said(tr("%1: in Speed each strip is a speed master, the last the main clock (no banks).")
+                      .arg(l.shortName()));
+        return false;
+    }
+    if (!timeline && !layers)
     {
         // Cues: each strip is the group master a person gave it; nothing to page.
         emit said(tr("%1: in Cues each fader is the group master you gave it (no banks): "
                      "hold SEL and turn its V-Pot, or pick it on the board's map.").arg(l.shortName()));
         return false;
     }
-    const int count = hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
+    const int count = layers ? editCount(universe)
+                             : hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
     const int now = bankOffset(universe);
     int next = qMax(0, now + delta);
     if (next >= count)
         next = now;
     if (next == now)
     {
-        emit said(delta > 0 ? tr("%1: no more %2 that way.").arg(l.shortName(), timeline ? tr("tracks") : tr("groups"))
-                            : tr("%1: already at the first %2.").arg(l.shortName(), timeline ? tr("track") : tr("group")));
+        emit said(delta > 0 ? tr("%1: no more %2 that way.").arg(l.shortName(), timeline ? tr("tracks") : tr("layers"))
+                            : tr("%1: already at the first %2.").arg(l.shortName(), timeline ? tr("track") : tr("layer")));
         return false;
     }
-    m_trackOffset.insert(universe, next);
-    note(universe, tr("Bank: %1 %2-%3").arg(tr("tracks")).arg(next + 1)
+    if (layers)
+    {
+        m_layerOffset.insert(universe, next);
+        // Inside a layer another light is on each fader now: each picks up afresh.
+        for (const quint64 k : m_pickedUp.values())
+            if (quint32(k >> 32) == universe)
+                m_pickedUp.remove(k);
+    }
+    else
+        m_trackOffset.insert(universe, next);
+    note(universe, tr("Bank: %1 %2-%3").arg(layers ? tr("layers") : tr("tracks")).arg(next + 1)
                        .arg(qMin(count, next + n)));
     emit pageChanged(universe);
     emit said(chipText(universe));
@@ -739,6 +961,9 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         return;
     const SurfaceLayout::Strips &s = l.strips();
     const bool timeline = mode(universe) == Timeline;
+    // Speed mode: the strips are the speed masters (boardtransportspeed.cpp).
+    if (mode(universe) == Speed && speedInput(universe, l, channel, value))
+        return;
     if (timeline)
     {
         // A hand on a track's fader: its motor is left alone; let go, it is sent the level.
@@ -749,7 +974,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (value > 0)
                 m_touched.insert(keyOf(universe, fader));
             else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
                 refresh(universe);
+            }
             return;
         }
         const int f = int(s.faders.indexOf(channel));
@@ -776,18 +1007,141 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             return;
         }
     }
-    if (!timeline && assignInput(universe, l, channel, value))
+    const bool layers = isEditMode(mode(universe));
+    if (layers)
+    {
+        // Show Tree / Build mode: a hand on a layer's fader leaves its motor alone, as in the Timeline.
+        const quint32 fader = l.faderOfTouch(channel);
+        if (s.faders.contains(fader))
+        {
+            if (value > 0)
+                m_touched.insert(keyOf(universe, fader));
+            else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
+                refresh(universe);
+            }
+            return;
+        }
+        const int f = int(s.faders.indexOf(channel));
+        if (f >= 0)
+        {
+            moveLayerFader(universe, l, f, value);
+            return;
+        }
+        // Inside a layer: each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+        if (vpotInput(universe, l, channel, value))
+            return;
+        // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
+        if (value > 0 && pressNavKey(universe, l, channel))
+            return;
+        if (channel == l.transportKey(QStringLiteral("scrub")))
+        {
+            if (value > 0)
+                emit said(jogActs(universe)
+                              ? (level(universe) == Level::Effect
+                                     ? tr("%1: SCRUB lit: the jog swaps the effect for another of its kind.").arg(l.shortName())
+                                     : tr("%1: SCRUB lit: the jog steps cue to cue (%2: song to song).").arg(l.shortName(), shiftFace(l)))
+                              : tr("%1: SCRUB dark: the jog has nothing to do here.").arg(l.shortName()));
+            return;
+        }
+        if (mode(universe) == ShowTree && channel == l.transportKey(QStringLiteral("jog")))
+        {
+            const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
+            if (steps != 0)
+                jogCues(universe, l, steps);
+            return;
+        }
+    }
+    if (mode(universe) == Cues && assignInput(universe, l, channel, value))
         return;
-    /* Cues: MUTE flashes its strip's group master while it is held (its
-       release always lets go, whatever the mode is by then). */
-    if ((!timeline && s.mute.contains(channel) && owns(universe, channel))
+    /* Cues: MUTE, SOLO or a V-Pot on a strip with no group says how to give
+       it one, on the footer and in the Board Log (bench 12-18: silent). */
+    /* None of them is the board's then: nothing else has a job on it (the
+       Control Map, the desk's own jobs -- a STOP learned on a MUTE key --,
+       and for a V-Pot the Encoder bank with something selected). */
+    bool idle = false;
+    if (mode(universe) == Cues)
+    {
+        const int ms = qMax(int(s.mute.indexOf(channel)), int(s.solo.indexOf(channel)));
+        const int vp = int(s.vpots.indexOf(channel));
+        const int strip = ms >= 0 ? ms : vp;
+        const ControlMap *cm = m_doc->controlMap();
+        const DeskRecord *desk = m_doc->deskRecord();
+        idle = strip >= 0 && stripGroup(universe, strip) == FixtureGroup::invalidId()
+               && (cm == nullptr || cm->bindingsOn(universe, channel).isEmpty())
+               && (desk == nullptr || (!desk->hasJobOn(universe, channel) && !desk->isDeskControl(universe, channel)))
+               && (ms >= 0 || m_doc->programmerSelection().isEmpty());
+    }
+    if (idle)
+    {
+        int strip = int(s.mute.indexOf(channel));
+        QString key = tr("MUTE");
+        if (strip < 0 && (strip = int(s.solo.indexOf(channel))) >= 0)
+            key = tr("SOLO");
+        if (strip < 0)
+        {
+            strip = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
+            key = tr("V-Pot");
+        }
+        if (strip >= 0 && stripGroup(universe, strip) == FixtureGroup::invalidId()
+            && !m_flashing.contains(keyOf(universe, channel)))
+        {
+            const bool vpot = s.vpots.contains(channel);
+            if (!vpot && value == 0)
+                return;     // a key's release
+            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
+            {
+                m_noJobAt.insert(universe, now);
+                const QString line = tr("%1: strip %2 has no group: hold SEL %2 and turn its V-Pot to give it one.")
+                                         .arg(l.shortName()).arg(strip + 1);
+                note(universe, tr("%1 %2: no group; footer: %3").arg(key).arg(strip + 1).arg(line));
+                emit said(line);
+            }
+            return;
+        }
+    }
+    /* Cues: MUTE takes its strip's group to black, as a mixer's mute, and
+       again brings it back (bench XT5: "shouldn't mute black out, not
+       full?"). In Design and Operate alike: it darkens, it never starts
+       anything. Its lamp blinks while the group is muted. */
+    if (mode(universe) == Cues && s.mute.contains(channel) && owns(universe, channel))
+    {
+        if (value == 0)
+            return;
+        const int strip = int(s.mute.indexOf(channel));
+        const quint32 g = stripGroup(universe, strip);
+        GroupMasters *gm = m_doc->groupMasters();
+        const FixtureGroup *fg = m_doc->fixtureGroup(g);
+        if (gm == nullptr || fg == nullptr)
+            return;
+        const bool on = !gm->isMuted(g);
+        gm->setMuted(g, on);
+        const QString line = on ? tr("%1: MUTE %2: %3 is dark (MUTE again brings it back).")
+                                      .arg(l.shortName()).arg(strip + 1).arg(fg->name())
+                                : tr("%1: MUTE %2: %3 is back.").arg(l.shortName()).arg(strip + 1).arg(fg->name());
+        note(universe, on ? tr("MUTE %1: %2 muted (black)").arg(strip + 1).arg(fg->name())
+                          : tr("MUTE %1: %2 unmuted").arg(strip + 1).arg(fg->name()));
+        emit said(line);
+        lampKeys(universe);
+        refresh(universe);      // its strip red, MUTE under the name
+        return;
+    }
+    /* Cues: SOLO flashes its strip's group master while it is held (its
+       release always lets go, whatever the mode is by then). Bench XT6: it
+       was MUTE's job; MUTE now takes the group to black (above). */
+    if ((mode(universe) == Cues && s.solo.contains(channel) && owns(universe, channel))
         || (value == 0 && m_flashing.contains(keyOf(universe, channel))))
     {
         ControlMap *cm = m_doc->controlMap();
         const quint64 k = keyOf(universe, channel);
         if (value > 0)
         {
-            const quint32 g = stripGroup(universe, int(s.mute.indexOf(channel)));
+            const quint32 g = stripGroup(universe, int(s.solo.indexOf(channel)));
             if (cm != nullptr && g != FixtureGroup::invalidId() && !m_flashing.contains(k))
             {
                 cm->setGroupFlash(g, true);
@@ -797,13 +1151,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                    there is nothing to see. */
                 const FixtureGroup *fg = m_doc->fixtureGroup(g);
                 const QString name = fg != nullptr ? fg->name() : QString();
-                const int strip = int(s.mute.indexOf(channel)) + 1;
+                const int strip = int(s.solo.indexOf(channel)) + 1;
                 const QString line = cm->flashedChannels() > 0
-                              ? tr("%1: MUTE %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
-                              : tr("%1: MUTE %2: %3 has no dimmer or colour channel to flash (is it patched?).")
+                              ? tr("%1: SOLO %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
+                              : tr("%1: SOLO %2: %3 has no dimmer or colour channel to flash (is it patched?).")
                                     .arg(l.shortName()).arg(strip).arg(name);
-                // The Board Log has what the footer was told (bench R1.1: it had nothing of a MUTE).
-                note(universe, tr("MUTE %1: %2 flashed at full, %3 channel(s); footer: %4")
+                // The Board Log has what the footer was told (bench R1.1: it had nothing of a held key).
+                note(universe, tr("SOLO %1: %2 flashed at full, %3 channel(s); footer: %4")
                                    .arg(strip).arg(name).arg(cm->flashedChannels()).arg(line));
                 emit said(line);
                 // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
@@ -817,9 +1171,17 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (cm != nullptr)
                 cm->setGroupFlash(m_flashing.value(k), false);
             m_flashing.remove(k);
-            note(universe, tr("MUTE %1 let go: the flash ends").arg(s.mute.indexOf(channel) + 1));
+            note(universe, tr("SOLO %1 let go: the flash ends").arg(s.solo.indexOf(channel) + 1));
             lampKeys(universe);
         }
+        return;
+    }
+    /* A mode key let go: its lamps sent again a moment later (bench 12-18:
+       MIDI TRACKS and INPUTS stayed dark though sent before the release; the
+       board may set a key's own LED as it lets go). */
+    if (value == 0 && l.modeKeys().contains(channel))
+    {
+        QTimer::singleShot(250, this, [this, universe]() { lampKeys(universe, true); });
         return;
     }
     if (value == 0)
@@ -870,6 +1232,17 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             page(universe, p.second);
             return;
         }
+    if (layers)
+    {
+        if (s.sel.contains(channel) || s.mute.contains(channel) || s.solo.contains(channel)
+            || s.rec.contains(channel))
+            pressLayerStrip(universe, l, channel);
+        else if (mode(universe) == Build && pressBuildKey(universe, l, channel))
+            return;
+        else if (owns(universe, channel))
+            pressEditKey(universe, l, channel);
+        return;
+    }
     if (s.sel.contains(channel) || (timeline && (s.mute.contains(channel) || s.solo.contains(channel)
                                                  || s.rec.contains(channel))))
     {
@@ -882,18 +1255,34 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
 
 bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
-    const Mode want = l.modeKeys().value(channel) == QLatin1String("timeline") ? Timeline : Cues;
+    const QString m = l.modeKeys().value(channel);
+    Mode want = m == QLatin1String("timeline") ? Timeline
+                : m == QLatin1String("showtree") ? ShowTree
+                : m == QLatin1String("build") ? Build
+                : m == QLatin1String("speed") ? Speed : Cues;
     const int i = l.indexOf(channel);
     const QString key = i >= 0 ? l.controls().at(i).face.toUpper() : QString();
-    const QString name = want == Timeline ? tr("the Timeline") : tr("Cues");
+    /* Speed is a run control: in and out with no Shift, in Design and
+       Operate alike (it saves nothing), and its key again goes back to the
+       mode the board came from -- as does that mode's own key. */
+    const bool speedHop = want == Speed
+                          || (mode(universe) == Speed && Mode(m_speedFrom.value(universe, Cues)) == want);
+    if (want == Speed && mode(universe) == Speed)
+        want = Mode(m_speedFrom.value(universe, Cues));
+    if (want == Speed)
+        m_speedFrom.insert(universe, mode(universe));
+    const QString name = want == Timeline ? tr("the Timeline") : want == ShowTree ? tr("the Show Tree")
+                         : want == Build ? tr("Build") : want == Speed ? tr("Speed") : tr("Cues");
     if (mode(universe) == want)
     {
+        // Pressed again: what the footer says goes in the Board Log too (bench NX7).
+        note(universe, tr("%1 again: %2").arg(key, chipText(universe)));
         emit said(chipText(universe));
         refresh(universe);
         return true;
     }
     // Two controls in Operate, as the mode toggle: a running show never changes under one press.
-    if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe))
+    if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe) && !speedHop)
     {
         emit said(tr("%1: hold %2 and press %3 to switch to %4.").arg(l.shortName(), shiftFace(l), key, name));
         return false;
@@ -937,6 +1326,10 @@ bool BoardTransport::assignInput(quint32 universe, const SurfaceLayout &l, quint
     if (strip < 0 || !owns(universe, channel))
         return false;
     const QList<quint32> groups = groupIds();
+    /* Only SEL held (or a pick under way) makes a V-Pot pick its strip's
+       group; a no-group strip's V-Pot otherwise only says how. */
+    if (!m_selHeld.contains(keyOf(universe, quint32(strip))) && assigningStrip(universe) != strip)
+        return false;
     if (v >= 0)
     {
         const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
@@ -1171,10 +1564,19 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         m_timeline.jumpMarker(1);
     else if (is("scrub"))
     {
+        // Dark while the jog can't move the playhead: the press says why, nothing toggles (lit = a press acts).
+        if (!jogActs(universe))
+        {
+            const bool follows = m_timeline.followsTimecode && m_timeline.followsTimecode();
+            emit said(follows ? tr("%1: SCRUB dark: the Timeline follows timecode, the jog does not move it.").arg(l.shortName())
+                              : tr("%1: SCRUB dark: the Timeline is running: pause it (%2 + PLAY) to use the jog.")
+                                    .arg(l.shortName(), shiftFace(l)));
+            return true;
+        }
         if (!m_fineJog.remove(universe))
             m_fineJog.insert(universe);
-        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB lit: the jog moves a frame a click.").arg(l.shortName())
-                                               : tr("%1: SCRUB dark: the jog moves faster the faster it turns.").arg(l.shortName()));
+        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB blinks: the jog moves a frame a click.").arg(l.shortName())
+                                               : tr("%1: SCRUB steady: the jog moves faster the faster it turns.").arg(l.shortName()));
     }
     else if (is("nudge"))
     {
@@ -1264,9 +1666,21 @@ void BoardTransport::refresh(quint32 universe)
 {
     if (!isBoard(universe))
         return;
+    /* Everything below reads the cue (its layers, each light's level),
+       strip by strip and lamp by lamp: worked out once for all of them
+       (show copy walk 12-23: 760 ms a refresh on the February show).
+       Nothing here changes the tree (checkOpenLevel() keeps a jog's swap). */
+    const ShowTreeController::ReadCache once(m_doc->showTree());
+    checkOpenLevel(universe);
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);
+    const QString chip = chipText(universe);
+    if (m_chipSent.value(universe) != chip)
+    {
+        m_chipSent.insert(universe, chip);
+        emit chipChanged(universe);
+    }
 }
 
 void BoardTransport::stripLights(quint32 universe)
@@ -1276,6 +1690,16 @@ void BoardTransport::stripLights(quint32 universe)
     const bool timeline = mode(universe) == Timeline;
     // Every key's lamp, by the lamp rule (boardtransportlamps.cpp): only a change is sent.
     lampKeys(universe);
+    if (isEditMode(mode(universe)))
+    {
+        layerMotors(universe);
+        return;
+    }
+    if (mode(universe) == Speed)
+    {
+        speedMotors(universe);
+        return;
+    }
     if (!timeline)
     {
         ControlMap *cm = m_doc->controlMap();
@@ -1523,7 +1947,17 @@ void BoardTransport::refreshDisplay(quint32 universe)
         return;
     const bool timeline = mode(universe) == Timeline;
     // The assignment display: the mode in two letters.
-    const QString two = timeline ? QStringLiteral("TL") : QStringLiteral("CU");
+    const QString two = mode(universe) == Speed ? QStringLiteral("SP")
+                        : timeline ? QStringLiteral("TL")
+                        : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
+                                                         : level(universe) == Level::Colour ? QStringLiteral("CO")
+                                                         : level(universe) == Level::Effect ? QStringLiteral("FX")
+                                                                                         : QStringLiteral("ST"))
+                        : mode(universe) == Build ? (level(universe) == Level::Layer ? QStringLiteral("LY")
+                                                     : level(universe) == Level::Colour ? QStringLiteral("CO")
+                                                         : level(universe) == Level::Effect ? QStringLiteral("FX")
+                                                                                     : QStringLiteral("BU"))
+                        : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));
     sendCached(universe, 74, uchar(mcuSegment(two.at(1)) << 1));
     const bool beats = timeline && showsBeats(universe);
@@ -1684,7 +2118,23 @@ QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
     QByteArray m = QByteArray::fromHex(line == 1 ? "F0000066141238" : "F0000066141200");
     for (int i = 0; i < 8; ++i)
     {
-        QByteArray cell = names.value(i).left(6).toLatin1();
+        /* Six characters a strip (the seventh keeps strips apart). Bench walk
+           XB 12-20: "T 0.0.3" read "T 0.0." and "0.2 · one cycle every 5 s"
+           read "0.2 ?". What follows " · " explains a value: the strip shows
+           the value. A value with a number gives up its spaces before its
+           end ("T0.0.3"); a plain name keeps them ("Front "). */
+        QString text = names.value(i);
+        const int explained = int(text.indexOf(QLatin1Char(' ') + QString(QChar(0x00B7)) + QLatin1Char(' ')));
+        if (explained > 0)
+            text = text.left(explained);
+        text.replace(QChar(0x00B7), QLatin1Char('.'));
+        if (text.size() > 6 && text.contains(QRegularExpression(QStringLiteral("\\d"))))
+            text.remove(QLatin1Char(' '));
+        /* Selected and tracked (">T0.0.1"): the strip is blue for tracked
+           already, so the T goes and the cue stays whole (walk 12-20). */
+        if (text.size() > 6 && text.startsWith(QLatin1String(">T")))
+            text.remove(1, 1);
+        QByteArray cell = text.left(6).toLatin1();
         for (char &c : cell)
             if (uchar(c) < 0x20 || uchar(c) > 0x7E)
                 c = '?';
@@ -1701,7 +2151,12 @@ void BoardTransport::stripNames(quint32 universe)
     if (!l.strips().mcuDisplay)
         return;
     QStringList names;
-    if (mode(universe) == Timeline)
+    QStringList levels;
+    if (isEditMode(mode(universe)))
+        names = layerNames(universe, &levels);
+    else if (mode(universe) == Speed)
+        names = speedNames(universe, &levels);
+    else if (mode(universe) == Timeline)
     {
         for (int i = 0; i < l.strips().count(); ++i)
         {
@@ -1728,12 +2183,47 @@ void BoardTransport::stripNames(quint32 universe)
     }
     // The lower line: the mode on strip 1; "push" under a strip being given a group.
     QStringList lower;
-    lower << (mode(universe) == Timeline ? tr("Timeln") : tr("Cues"));
-    for (int i = 1; i < l.strips().count(); ++i)
-        lower << QString();
+    if (isEditMode(mode(universe)) || mode(universe) == Speed)
+        lower = levels;     // each layer's level (each master's tempo) under its name
+    else
+    {
+        lower << (mode(universe) == Timeline ? tr("Timeln") : tr("Cues"));
+        for (int i = 1; i < l.strips().count(); ++i)
+            lower << QString();
+    }
     if (mode(universe) == Cues && assigningStrip(universe) >= 0)
         lower[assigningStrip(universe)] = tr("push");
-    const QByteArray msg = mcuStripText(names) + mcuStripText(lower, 1);
+    // A muted group's strip says so under its name (bench 12-17).
+    if (mode(universe) == Cues)
+        for (int i = 0; i < l.strips().count(); ++i)
+            if (stripState(universe, i) == StripState::Muted)
+                lower[i] = tr("MUTE");
+    /* The selected strip (its SEL lit): ">" leads its lower line, on every
+       Mackie display (bench XB11: the X-Touch's inverted line never showed). */
+    for (int i = 0; i < l.strips().count() && i < lower.size(); ++i)
+        if (stripSelected(universe, i))
+            lower[i] = QLatin1Char('>') + lower.at(i);
+    // A colour scribble strip (the X-Touch): each strip's state as its backlight.
+    QByteArray colours;
+    QStringList states;
+    if (l.strips().displayColour == QLatin1String("xtouch"))
+    {
+        QList<uchar> codes;
+        for (int i = 0; i < l.strips().count(); ++i)
+        {
+            const StripState state = stripState(universe, i);
+            const bool selected = stripSelected(universe, i);
+            /* In the colour (CO) a part's strip is lit in its own colour (red,
+               green, blue...): the owner's ask at bench XB19, 12-21; a change
+               not stored is the lower line's star. */
+            const int part = level(universe) == Level::Colour && state != StripState::Spare
+                                 ? colourParts(universe).value(i, -1) : -1;
+            codes << (part >= 0 ? xtouchPartColour(part) : xtouchColour(state, selected));
+            states << stripStateName(state) + (selected ? QStringLiteral(" (SEL)") : QString());
+        }
+        colours = xtouchStripColours(codes);
+    }
+    const QByteArray msg = mcuStripText(names) + mcuStripText(lower, 1) + colours;
     if (m_names.value(universe) == msg)
         return;     // the strip says it already
     m_names.insert(universe, msg);
@@ -1746,4 +2236,6 @@ void BoardTransport::stripNames(quint32 universe)
     mcuSysEx(universe, mcuStripText(names), tr("scribble strip: %1").arg(names.join(QStringLiteral(" | "))));
     mcuSysEx(universe, mcuStripText(lower, 1),
              tr("scribble strip, lower line: %1").arg(lower.join(QStringLiteral(" | "))));
+    if (!colours.isEmpty())
+        mcuSysEx(universe, colours, tr("scribble strip colours: %1").arg(states.join(QStringLiteral(" | "))));
 }

@@ -238,7 +238,8 @@ bool SurfaceLayout::isConsoleRole(const QString &profileRole)
                                        QStringLiteral("ClearSelection"), QStringLiteral("EditLiveStore"),
                                        QStringLiteral("EffectSize"), QStringLiteral("TimelineCycle"),
                                        QStringLiteral("SpeedTap"), QStringLiteral("SpeedRate"),
-                                       QStringLiteral("RecordCue"), QStringLiteral("UpdateCue") };
+                                       QStringLiteral("RecordCue"), QStringLiteral("UpdateCue"),
+                                       QStringLiteral("FireHit") };
     return QLCInputChannel::isValidRole(profileRole) && kinds.contains(profileRole.section(QLatin1Char(' '), 0, 0));
 }
 
@@ -375,6 +376,23 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
                                                               : l.m_keySurface;
             l.m_keySizes << k;
         }
+        for (const QJsonValue &v : keys.value(QStringLiteral("strips")).toArray())
+        {
+            const QJsonObject o = v.toObject();
+            LabelStrip st;
+            st.name = o.value(QStringLiteral("name")).toString();
+            for (const QJsonValue &c : o.value(QStringLiteral("keys")).toArray())
+                st.channels << quint32(c.toInt());
+            st.pitchMm = o.value(QStringLiteral("pitchMm")).toDouble();
+            st.bandMm = o.value(QStringLiteral("bandMm")).toDouble();
+            st.tapeMm = o.value(QStringLiteral("tapeMm")).toInt();
+            for (const QJsonValue &c : o.value(QStringLiteral("upper")).toArray())
+                st.upper << quint32(c.toInt());
+            if (!st.upper.isEmpty() && st.upper.size() != st.channels.size())
+                st.upper.clear();       // key over key, or not at all
+            if (st.channels.size() >= 2)
+                l.m_labelStrips << st;
+        }
     }
     l.m_size = QSizeF(root.value(QStringLiteral("width")).toDouble(), root.value(QStringLiteral("height")).toDouble());
 
@@ -485,7 +503,15 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_strips.rec = chans("rec");
     l.m_strips.vpots = chans("vpots");
     l.m_strips.vpush = chans("vpush");
-    l.m_strips.mcuDisplay = strips.value(QStringLiteral("display")).toString() == QLatin1String("mcu");
+    // "display": "mcu", or {"kind": "mcu", "colour": "xtouch"} (a board that says what it can show).
+    const QJsonValue stripDisplay = strips.value(QStringLiteral("display"));
+    if (stripDisplay.isObject())
+    {
+        l.m_strips.mcuDisplay = stripDisplay.toObject().value(QStringLiteral("kind")).toString() == QLatin1String("mcu");
+        l.m_strips.displayColour = stripDisplay.toObject().value(QStringLiteral("colour")).toString();
+    }
+    else
+        l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
@@ -693,7 +719,9 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     {
         if (indexOf(it.key()) < 0)
             out << QStringLiteral("modeKeys: channel %1, which no control has").arg(it.key());
-        if (it.value() != QLatin1String("cues") && it.value() != QLatin1String("timeline"))
+        if (it.value() != QLatin1String("cues") && it.value() != QLatin1String("timeline")
+            && it.value() != QLatin1String("showtree") && it.value() != QLatin1String("build")
+            && it.value() != QLatin1String("speed"))
             out << QStringLiteral("modeKeys: unknown mode '%1' on channel %2").arg(it.value()).arg(it.key());
     }
     for (const JobSeed &j : m_jobSeeds)

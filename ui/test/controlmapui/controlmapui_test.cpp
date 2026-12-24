@@ -1981,7 +1981,7 @@ void ControlMapUi_Test::aHitsPageLearnsAndSaysSubGo()
     QCoreApplication::processEvents();
     QLabel *subGo = view.findChild<QLabel *>("stCueSubGo");
     QVERIFY(subGo != nullptr);
-    QCOMPARE(subGo->text(), QString("Sub GO: fires hit Vocal"));
+    QCOMPARE(subGo->text(), QString("Sub GO: fires hit H1 Vocal"));
     QToolButton *learn = view.findChild<QToolButton *>("stHitLearn");
     QVERIFY(learn != nullptr);
     QVERIFY2(!learn->isVisibleTo(&view), "a cue's page shows the hit's Learn");
@@ -2031,17 +2031,20 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     view.tree()->expandAll();
 
     QVERIFY(view.selectNode(cue));
+    // Sub GO's row is behind More Cue Settings at Standard (the depth plan, D1).
+    view.setCueMoreOpen(true);
+    auto closeMore = qScopeGuard([&view]() { view.setCueMoreOpen(false); });
     QCoreApplication::processEvents();
     QLabel *line = view.findChild<QLabel *>("stCueSubGo");
     QListWidget *ticks = view.findChild<QListWidget *>("stCueSubGoHits");
     QVERIFY(line != nullptr && ticks != nullptr);
     QVERIFY(ticks->isVisibleTo(&view));
     QCOMPARE(ticks->count(), 2);
-    QCOMPARE(ticks->item(0)->text(), QString("Ooh"));
-    QCOMPARE(ticks->item(1)->text(), QString("Aah"));
+    QCOMPARE(ticks->item(0)->text(), QString("H1 Ooh"));
+    QCOMPARE(ticks->item(1)->text(), QString("H2 Aah"));
     QCOMPARE(ticks->item(0)->checkState(), Qt::Checked);
     QCOMPARE(ticks->item(1)->checkState(), Qt::Checked);
-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
     // The line sits on its label's line at every size, the ticks right
     // under it: the row never takes the form's spare height (UX-34).
     {
@@ -2076,7 +2079,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     ticks->item(1)->setCheckState(Qt::Unchecked);
     QTRY_VERIFY(!st->isHitOnSubGo(aah));
     QVERIFY(st->isHitOnSubGo(ooh));
-    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit Ooh"));
+    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit H1 Ooh"));
     QCOMPARE(ticks->item(1)->checkState(), Qt::Unchecked);
 
     // Undo: ticked again, on the page too.
@@ -2084,7 +2087,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     QCoreApplication::processEvents();
     QVERIFY(st->isHitOnSubGo(aah));
     QTRY_COMPARE(ticks->item(1)->checkState(), Qt::Checked);
-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
 
     // None ticked: said, not a blank row.
     ticks->item(0)->setCheckState(Qt::Unchecked);
@@ -4159,7 +4162,7 @@ void ControlMapUi_Test::padRunButtonRefused()
 
     // Windows runs no cues from the pad: no Run map, so no Pad owner and a
     // trigger on a pad button is not refused.
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
     QVERIFY(job(7).isEmpty());
     QVERIFY(ControlOwners::owners(m_doc, 0, 7).isEmpty());
@@ -5062,7 +5065,7 @@ void ControlMapUi_Test::ownerShownBeforePress()
              qPrintable(scene60->text(1)));
     QVERIFY2(vc61->text(1).contains("House lights") && vc61->text(1).contains("Virtual Console"),
              qPrintable(vc61->text(1)));
-    QVERIFY2(mine->text(1).startsWith("This one"), qPrintable(mine->text(1)));
+    QVERIFY2(mine->text(1).contains("(this one)"), qPrintable(mine->text(1)));
     QVERIFY(mine->font(0).bold());
     // In universe and channel order.
     QVERIFY(list->indexOfTopLevelItem(scene60) < list->indexOfTopLevelItem(vc61));

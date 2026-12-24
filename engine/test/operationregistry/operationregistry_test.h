@@ -62,6 +62,7 @@ private slots:
     void effectFadesByWords();
     void planIsOneUndoStep();
     void planFailingPartWayChangesNothing();
+    void planTakesItsFixtureGroupBack();
     void planRefusals();
 
     // 0.4 leftovers: the playing words
@@ -73,6 +74,7 @@ private slots:
 
     // 0.4 coverage: Design-only change words
     void aChangeWordIsRefusedInOperateAndWorksInDesign();
+    void lookTimingByWords();
 
 private:
     Fixture *dimmer(const QString &name, quint32 address, quint32 channels = 4);

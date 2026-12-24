@@ -727,7 +727,12 @@ Show Review v1 ─> laser C, no-light zones, move speed checks (0.5)
    ten.
 8. **"No" is recorded.** Section 3's NO rows go into a short "Not for
    qlcconsole" list in the docs, so the same asks get the same answer.
-9. **Bus factor.** Keep CLAUDE.md, the memory notes, RELEASE.md and the
+9. **A depth line beside the ROI line** (decided 2026-12-19,
+   [DEPTH_PLAN.md](../design/DEPTH_PLAN.md), UX-86): *Use it* = one
+   action, *Shape it* = at most five named choices, *Tune it* = the rest,
+   folded and typeable, and the lowest level that sees Use it. A candidate
+   that can't fill Use it with one action isn't ready.
+10. **Bus factor.** Keep CLAUDE.md, the memory notes, RELEASE.md and the
    design notes current enough that someone else could cut a release.
    Name, in SUPPORT.md, what happens to the project if it stops.
 

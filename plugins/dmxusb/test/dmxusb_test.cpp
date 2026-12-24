@@ -64,6 +64,49 @@ private:
     QList<QByteArray> m_writes;
 };
 
+/* A USB Pro that answers Get Widget Parameters (label 3) with its firmware
+   version, as a real one does: 7E 03 05 00 <fw LSB> <fw MSB> <break> <MAB>
+   <rate> E7. Everything else gets no answer. */
+class FakeProInterface final : public DMXInterface
+{
+public:
+    FakeProInterface(const QString &name, const QString &vendor, quint16 firmware)
+        : DMXInterface("EN000001", name, vendor, 0x0403, 0x6001), m_firmware(firmware) {}
+    Type type() const override { return libFTDI; }
+    QString typeString() const override { return "fake"; }
+    bool open() override { m_open = true; return true; }
+    bool openByPID(const int) override { m_open = true; return true; }
+    bool close() override { m_open = false; return true; }
+    bool isOpen() const override { return m_open; }
+    bool reset() override { return true; }
+    bool setLineProperties() override { return true; }
+    bool setBaudRate() override { return true; }
+    bool setFlowControl() override { return true; }
+    bool setLowLatency(bool) override { return true; }
+    bool clearRts() override { return true; }
+    bool purgeBuffers() override { return true; }
+    bool setBreak(bool) override { return true; }
+    bool write(const QByteArray &data) override
+    {
+        QMutexLocker l(&m_mutex);
+        if (data.size() > 1 && data.at(1) == char(3))
+        {
+            m_pending = QByteArray::fromHex("7e030500");
+            m_pending.append(char(m_firmware & 0xFF)).append(char(m_firmware >> 8));
+            m_pending.append(QByteArray::fromHex("090128e7"));
+        }
+        return true;
+    }
+    QByteArray read(int) override { QMutexLocker l(&m_mutex); QByteArray r = m_pending; m_pending.clear(); return r; }
+    uchar readByte(bool *ok = NULL) override { if (ok) *ok = false; return 0; }
+
+private:
+    bool m_open = false;
+    quint16 m_firmware;
+    QMutex m_mutex;
+    QByteArray m_pending;
+};
+
 static const int Laser = 14;
 
 /* The DMX value at @p address in the last DMX frame written, or -1.
@@ -257,6 +300,46 @@ void DMXUSB_Test::itClearsOnceWritesHaveGoneThroughAWhile()
     QCOMPARE(changes, 1);
     QVERIFY(!h.isFailing());
     QVERIFY(h.problem().isEmpty());
+}
+
+/* Enttec's DMX-only firmware for the USB Pro (1.44 on the bench Pro,
+   2026-12-22) takes every message but Send RDM (label 7) and Send RDM
+   Discovery Request (label 11): a search gets no answer at all, not even
+   the RDM timeout. The widget reads its firmware and says so. */
+void DMXUSB_Test::aProOnDmxOnlyFirmwareSaysRdmCannotWork()
+{
+    EnttecDMXUSBPro pro(new FakeProInterface("DMX USB PRO", "ENTTEC", 0x012C), 0, 0);
+    QCOMPARE(pro.firmwareVersion(), quint16(0x012C));
+    QCOMPARE(EnttecDMXUSBPro::firmwareText(pro.firmwareVersion()), QString("1.44"));
+    QVERIFY(pro.dmxOnlyFirmware());
+    const QString why = static_cast<DMXUSBWidget &>(pro).rdmProblem();
+    QVERIFY2(why.contains("DMX-only firmware (1.44)"), qPrintable(why));
+    QVERIFY2(why.contains("EMU"), qPrintable(why));
+}
+
+/* The DMX/RDM firmware (2.4): nothing against RDM */
+void DMXUSB_Test::aProOnDmxRdmFirmwareHasNothingAgainstRdm()
+{
+    EnttecDMXUSBPro pro(new FakeProInterface("DMX USB PRO", "ENTTEC", 0x0204), 0, 0);
+    QCOMPARE(EnttecDMXUSBPro::firmwareText(pro.firmwareVersion()), QString("2.04"));
+    QVERIFY(!pro.dmxOnlyFirmware());
+    QVERIFY(static_cast<DMXUSBWidget &>(pro).rdmProblem().isEmpty());
+}
+
+/* Enttec's numbers are Enttec's: a Pro Mk2, a DMXKing, another maker's
+   Pro-protocol widget, or a Pro that didn't say, are not judged by them */
+void DMXUSB_Test::otherProStyleWidgetsAreNotJudgedByEnttecsNumbers()
+{
+    EnttecDMXUSBPro mk2(new FakeProInterface("DMX USB PRO MK2", "ENTTEC", 0x012C), 0, 0);
+    QVERIFY(mk2.rdmProblem().isEmpty());
+    EnttecDMXUSBPro king(new FakeProInterface("ultraDMX Micro", "DMXking.com", 0x012C), 0, 0);
+    king.setDMXKingMode();
+    QVERIFY(king.rdmProblem().isEmpty());
+    EnttecDMXUSBPro other(new FakeProInterface("USB-DMX512 PRO", "Someone", 0x012C), 0, 0);
+    QVERIFY(other.rdmProblem().isEmpty());
+    EnttecDMXUSBPro silent(new FakeDMXInterface(), 0, 0);
+    QCOMPARE(silent.firmwareVersion(), quint16(0));
+    QVERIFY(silent.rdmProblem().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(DMXUSB_Test)

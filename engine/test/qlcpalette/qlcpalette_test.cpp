@@ -248,6 +248,55 @@ void QLCPalette_Test::aLevelNeverLandsInASharedStrobe()
     QVERIFY(lit);
 }
 
+/* A gel (next's colour match) goes through the same emitter levels: on a
+   laser whose Red, Green and Blue are off / on / strobe, a gel lights the
+   emitters steady and never lands in the strobe. */
+void QLCPalette_Test::aGelNeverLandsInASharedStrobe()
+{
+    Doc doc(nullptr);
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Shared strobe gel");
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    const QLCChannel::PrimaryColour colours[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue };
+    QLCFixtureHead head;
+    for (quint32 c = 0; c < 3; c++)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Channel %1").arg(c));
+        ch->setGroup(QLCChannel::Intensity);
+        ch->setColour(colours[c]);
+        ch->addCapability(new QLCCapability(0, 4, "Blackout"));
+        ch->addCapability(new QLCCapability(5, 54, "On"));
+        ch->addCapability(new QLCCapability(55, 255, "Strobe slow-fast"));
+        def->addChannel(ch);
+        mode->insertChannel(ch, c);
+        head.addChannel(c);
+    }
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(&doc);
+    fx->setFixtureDefinition(def, mode);
+    QVERIFY(doc.addFixture(fx));
+
+    for (const char *source : { "L201", "L106", "3200K" })
+    {
+        QLCPalette gel(QLCPalette::Color);
+        gel.setValue(QString("#ffffff000000"));
+        gel.setColourSource(QString::fromLatin1(source));
+        const QList<SceneValue> values = gel.valuesFromFixtures(&doc, QList<quint32>() << fx->id());
+        QVERIFY(values.isEmpty() == false);
+        bool lit = false;
+        foreach (const SceneValue &sv, values)
+        {
+            QVERIFY2(sv.value <= 54, qPrintable(QString("%1: channel %2 gave %3").arg(source).arg(sv.channel).arg(sv.value)));
+            lit = lit || sv.value >= 5;
+        }
+        QVERIFY2(lit, source);
+    }
+}
+
 /* His office LM70s had a modifier to keep them out of the strobe: with it
    there, full is 255 to the modifier, and 134 at the light, not 70. */
 void QLCPalette_Test::aNoStrobeModifierIsNotLimitedTwice()
@@ -698,6 +747,26 @@ void QLCPalette_Test::goboNamesMatchInTiers()
     for (int i : amb)
         ambNames << names.at(i);
     QCOMPARE(ambNames.join(','), ambiguous);
+}
+
+void QLCPalette_Test::aFollowSpotIsToldByItsScript()
+{
+    QLCPalette effect(QLCPalette::Effect);
+    for (const char *path : { "followspot", "/app/EffectScripts/followspot.js", "/show/My-Followspot-2.js",
+                              "C:\\Shows\\EffectScripts\\followspot.js" })
+    {
+        effect.setScriptPath(path);
+        QVERIFY2(effect.isFollowSpotEffect(), path);
+    }
+    for (const char *path : { "", "stage-shape", "/Users/me/followspot/stage-shape.js",
+                              "C:\\followspot\\EffectScripts\\ballyhoo.js" })
+    {
+        effect.setScriptPath(path);
+        QVERIFY2(!effect.isFollowSpotEffect(), path);
+    }
+    QLCPalette colour(QLCPalette::Color);
+    colour.setScriptPath("followspot");
+    QVERIFY(!colour.isFollowSpotEffect());
 }
 
 QTEST_GUILESS_MAIN(QLCPalette_Test)

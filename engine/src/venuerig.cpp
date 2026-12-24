@@ -708,6 +708,10 @@ void VenueRig::apply(Data &d)
                 FixturePreviewItem fp = house.fixtureProperties(it.key());
                 fp.m_baseItem.m_position += shift;
                 props->setFixtureProperties(it.value(), fp);
+                // Its Stage Group by name: the number may be another's in this show.
+                const quint32 filed = house.fixtureGroup(it.key());
+                if (filed != 0 && house.hasGroup(filed))
+                    props->setFixtureGroup(it.value(), stageGroupNamed(props, filed, house.group(filed).name));
             }
             if (house.fixtureRigPropsMap().contains(it.key()))
                 props->setFixtureRigProps(it.value(), house.fixtureRigProps(it.key()));
@@ -717,8 +721,25 @@ void VenueRig::apply(Data &d)
         putFixture(hf, remap, d);
 
     // The fills: its heads in the show's groups.
-    for (Fill &f : d.fills)
-        putFill(f, remap);
+    /* A group others follow before them, so its lights are already in those,
+       as that group's, when their own places are put back. */
+    QHash<int, int> depth;
+    std::function<int(const FixtureGroup *, int)> depthOf = [&](const FixtureGroup *g, int guard) {
+        int deep = 0;
+        if (g != nullptr && guard > 0)
+            for (quint32 gid : g->follows())
+                deep = qMax(deep, 1 + depthOf(m_doc->fixtureGroup(gid), guard - 1));
+        return deep;
+    };
+    QList<int> order;
+    for (int i = 0; i < d.fills.size(); ++i)
+    {
+        order << i;
+        depth.insert(i, depthOf(m_doc->fixtureGroup(d.fills.at(i).group), 32));
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return depth.value(a) < depth.value(b); });
+    for (int i : std::as_const(order))
+        putFill(d.fills[i], remap);
     // The room's groups wait for a match: their ids follow a renumber too.
     for (Fill &g : d.room.groups)
         for (FillHead &h : g.heads)
@@ -761,6 +782,19 @@ bool VenueRig::putFill(Fill &f, const QMap<quint32, quint32> &remap)
             continue;
         QLCPoint pt(h.x, h.y);
         const GroupHead gh(h.fixture, h.head);
+        /* Here already, brought by a group this one follows: only back to
+           the cell this room had it in. */
+        const QLCPoint at = grp->headsMap().key(gh, QLCPoint(-1, -1));
+        if (at.x() >= 0)
+        {
+            if (at == pt || grp->head(pt).isValid())
+                continue;
+            if (h.x >= grp->size().width() || h.y >= grp->size().height())
+                grp->setSize(QSize(qMax(grp->size().width(), h.x + 1), qMax(grp->size().height(), h.y + 1)));
+            grp->swap(at, pt);
+            any = true;
+            continue;
+        }
         if (grp->head(pt).isValid())
             pt = QLCPoint();    // the show put a head there since: the next free cell
         else if (h.x >= grp->size().width() || h.y >= grp->size().height())
@@ -770,6 +804,21 @@ bool VenueRig::putFill(Fill &f, const QMap<quint32, quint32> &remap)
     if (any)
         grp->notifyChanged();   // a scene playing on the group follows
     return true;
+}
+
+quint32 VenueRig::stageGroupNamed(const MonitorProperties *props, quint32 id, const QString &name)
+{
+    if (props->hasGroup(id) && props->group(id).name.compare(name, Qt::CaseInsensitive) == 0)
+        return id;
+    quint32 found = 0;
+    for (const MonitorProperties::MonitorGroup &g : props->groups())
+        if (g.name.compare(name, Qt::CaseInsensitive) == 0)
+        {
+            if (found != 0)
+                return 0;           // two of that name: neither
+            found = g.id;
+        }
+    return found;
 }
 
 void VenueRig::unapply()
@@ -840,6 +889,9 @@ bool VenueRig::capture(Data &d) const
                 FixturePreviewItem fp = props->fixtureProperties(id);
                 fp.m_baseItem.m_position -= QVector3D(float(m_offset.x()), float(m_offset.y()), 0.0f);
                 house.setFixtureProperties(id, fp);
+                const quint32 filed = props->fixtureGroup(id);
+                if (filed != 0 && props->hasGroup(filed) && !house.hasGroup(filed))
+                    house.createGroup(filed, props->group(filed).name, MonitorProperties::defaultLayerId);
             }
             if (props->fixtureRigPropsMap().contains(id))
                 house.setFixtureRigProps(id, props->fixtureRigProps(id));
@@ -862,7 +914,12 @@ bool VenueRig::capture(Data &d) const
                 continue;
             n.fixtures << hf;
             if (before.containsFixture(hf.id))
+            {
                 house.setFixtureProperties(hf.id, before.fixtureProperties(hf.id));
+                const quint32 filed = before.fixtureGroup(hf.id);
+                if (filed != 0 && before.hasGroup(filed) && !house.hasGroup(filed))
+                    house.createGroup(filed, before.group(filed).name, MonitorProperties::defaultLayerId);
+            }
             if (before.fixtureRigPropsMap().contains(hf.id))
                 house.setFixtureRigProps(hf.id, before.fixtureRigProps(hf.id));
         }

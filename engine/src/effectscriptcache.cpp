@@ -128,6 +128,42 @@ QString EffectScriptCache::categoryForTypes(const QStringList &ft)
     return QStringLiteral("Other");
 }
 
+QString EffectScriptCache::browserTab(const ScriptMeta &meta)
+{
+    if (!meta.tab.trimmed().isEmpty())
+        return meta.tab.trimmed();
+    // The RGB Matrix library: its own tab, not sixty-odd rows among ours.
+    if (meta.rgb)
+        return QStringLiteral("RGB Matrix");
+    const QStringList &ft = meta.fixtureTypes;
+    if (ft.contains(QStringLiteral("matrix")))
+        return QStringLiteral("Pixels");
+    if (ft.contains(QStringLiteral("laser")))
+        return QStringLiteral("Lasers");
+    if (ft.contains(QStringLiteral("moving")) || ft.contains(QStringLiteral("mover"))
+        || ft.contains(QStringLiteral("pantilt")) || ft.contains(QStringLiteral("freerotate")))
+        return QStringLiteral("Movement");
+    if (ft.contains(QStringLiteral("rgb")) || ft.contains(QStringLiteral("rgbw"))
+        || ft.contains(QStringLiteral("color")) || ft.contains(QStringLiteral("colorwheel")))
+        return QStringLiteral("Color");
+    if (ft.contains(QStringLiteral("dimmer")) || ft.contains(QStringLiteral("shutter")))
+        return QStringLiteral("Intensity");
+    return QStringLiteral("Other");
+}
+
+QStringList EffectScriptCache::browserTabOrder()
+{
+    return { QStringLiteral("Color"), QStringLiteral("Intensity"), QStringLiteral("Pixels"),
+             QStringLiteral("Movement"), QStringLiteral("Beam"), QStringLiteral("Spread"),
+             QStringLiteral("Nature"), QStringLiteral("Sound & MIDI"), QStringLiteral("Lasers"),
+             QStringLiteral("RGB Matrix"), QStringLiteral("Other"), QStringLiteral("Tests") };
+}
+
+bool EffectScriptCache::isTestEffect(const ScriptMeta &meta)
+{
+    return browserTab(meta) == QLatin1String("Tests");
+}
+
 QDir EffectScriptCache::systemScriptsDirectory()
 {
     if (!s_systemOverride.isEmpty())
@@ -270,6 +306,7 @@ EffectScriptCache::ScriptMeta EffectScriptCache::parseMeta(const QString &path)
     meta.description  = extractField(src, "description");
     meta.notes        = extractField(src, "notes");
     meta.wled         = extractField(src, "wled");
+    meta.tab          = extractField(src, "tab");
     meta.hidden       = QRegularExpression(QStringLiteral("effect\\.hidden\\s*=\\s*true")).match(src).hasMatch();
 
     // RGBScript (QLC+ RGB Matrix API): no effect.name, but algo.name + rgbMap().

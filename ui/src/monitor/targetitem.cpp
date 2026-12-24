@@ -123,6 +123,19 @@ void TargetItem::refreshReadoutVisibility()
         m_readout->setVisible(!isLine() || isSelected());
 }
 
+void TargetItem::setNameOffset(const QPointF &offset)
+{
+    if (m_label == nullptr || offset == nameOffset())
+        return;
+    prepareGeometryChange();        // shape() takes the name in
+    m_label->setPos(QPointF(kRadius + 3, -kRadius) + offset);
+}
+
+QPointF TargetItem::nameOffset() const
+{
+    return m_label != nullptr ? m_label->pos() - QPointF(kRadius + 3, -kRadius) : QPointF();
+}
+
 void TargetItem::setReadoutStackOffset(qreal dy)
 {
     if (m_readout != nullptr)

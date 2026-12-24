@@ -42,6 +42,13 @@ private slots:
      *  0.0.4-0.0.7 without starting over, and a second run (Stop, GO from
      *  the top) breathes as the first did. */
     void hisShowPlaysAsItReads();
+    /** A layer's dimmer effect scales each light from its own level
+     *  (a child's, an RGB bar's child Dimmer); from full with none. */
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevel();
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow();
+    /** A child with only a Colour keeps its parent's Dimmer under the
+     *  parent's colour effect. */
+    void aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect();
 
 private:
     bool loadShow(const QString &path);

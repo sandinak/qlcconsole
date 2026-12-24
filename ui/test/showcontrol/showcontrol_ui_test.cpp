@@ -312,7 +312,7 @@ void ShowControlUi_Test::thePageShowsTheCurrentSettings()
    listener path (MSC in is off there, and ALL OFF still runs). */
 void ShowControlUi_Test::windowsMscStopStillReachesTheShow()
 {
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
     ShowControlListener::setSettings(false, freePort(), true, 1);
     ShowControlListener listener(m_doc);        // apply(): MSC in is off on Windows
@@ -341,7 +341,7 @@ void ShowControlUi_Test::windowsMscStopStillReachesTheShow()
 
 void ShowControlUi_Test::windowsRefusesMscAndMidiTimecodeInOnThePage()
 {
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
     ShowControlListener::setSettings(false, freePort(), true, 1);
     ShowControlListener listener(m_doc);
@@ -354,14 +354,14 @@ void ShowControlUi_Test::windowsRefusesMscAndMidiTimecodeInOnThePage()
     QVERIFY(!msc->isChecked());                      // a saved "on" is not shown on
     QVERIFY(!ShowControlListener::mscEnabled());
     QVERIFY(why->isVisible());
-    QVERIFY2(why->text().contains("macOS/Linux for now"), qPrintable(why->text()));
+    QVERIFY2(why->text().contains("turned off on this computer"), qPrintable(why->text()));
     msc->setChecked(true);
     QVERIFY(!msc->isChecked());                      // refused
     QVERIFY(!m_doc->showControl()->mscEnabled());
     QVERIFY(!ShowControlListener::mscEnabled());
     QLabel *mtc = page.findChild<QLabel *>("scMtcRefused");
     QVERIFY(mtc != nullptr && mtc->isVisible());
-    QVERIFY2(mtc->text().contains("macOS/Linux for now"), qPrintable(mtc->text()));
+    QVERIFY2(mtc->text().contains("turned off on this computer"), qPrintable(mtc->text()));
 }
 
 /* Editing on the page saves the setting and puts it into effect at once. */

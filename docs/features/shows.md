@@ -35,6 +35,16 @@ Right-click a track's header:
   those fixtures, takes them over.
 - **Solo-safe (mute-exempt)** — soloing another track doesn't mute this
   one (house light, a haze track).
+- **Disable (plays nothing)** — the track plays nothing at all, whatever
+  Mute, Solo or Solo-safe say, until you untick it; its name is struck
+  through. Enabled again while the show plays, its items come in where
+  the show is.
+
+**Mute on a video track cuts its sound only.** The picture keeps playing
+in step with the playhead, where the track's mode sends it (the Viewer,
+or the audience screen in Operate), so a video kept for cue timing or
+training stays useful muted. Soloing another track does the same to it.
+To stop a video, **Disable** its track.
 - **Priority / Role** — **Normal** (a dimmer takes the highest level of
   what plays; any other channel, the last item to write it),
   **Override** (this track wins every channel its scenes play, dimmers
@@ -158,7 +168,8 @@ playhead, so you can line cues up with the picture without playing it.
 - **It opens by itself** the first time you put a video on a timeline, and
   a show that already has one opens with it. Drag the bar between it and
   the tracks to make it taller or shorter.
-- **Hide it** with the **×** on its bar. A video clip's right-click ▸
+- **Hide it** with the **×** on its bar, or untick **View ▸ Video** on the
+  Timeline's toolbar; tick it to bring it back. A video clip's right-click ▸
   **Show in Viewer** brings it back on that clip (the playhead moves to the
   clip's start if it isn't on it already).
 - **Nothing under the playhead:** the viewer says *No video under the
@@ -172,6 +183,35 @@ playhead, so you can line cues up with the picture without playing it.
   screen, in the same place and size.
 - **Saved with the show:** whether it is on show, its height, and its own
   window and where that is.
+
+### The rig beside the viewer
+
+To see the picture and what the lights do at the same moment, choose
+**View ▸ Rig** on the Timeline's toolbar (or press **Rig** on the viewer's
+bar). The rig's live picture (the same one the
+**Rig Overview** draws) appears to the right of the video, above the tracks,
+and follows the show as it plays or as you drag the playhead.
+
+- **Make one wider:** drag the bar between them. Drag the bar under them to
+  make both taller.
+- **Look from another side:** **View** under the rig picks **45°**, **Top**
+  or **Front**; **Fit** puts the whole rig back in the picture, and
+  **Rig Overview ⇱** opens the full window with all its views.
+- **A show with no video:** **View ▸ Rig** works there too, as does a
+  track's right-click ▸ **Show Rig Above the Tracks**. The rig has the
+  strip to itself.
+- **Hide it** with the **×** under it, or untick **View ▸ Rig**. Moving the
+  viewer to its own window leaves the rig in the Timeline.
+- **Saved with the show:** whether it is on show, and its width.
+
+It draws only while you can see it, so a hidden rig costs nothing.
+
+### The View menu
+
+**View** on the Timeline's toolbar (beside **Edit**) turns each part of the
+page on or off, ticked as it is now: **Video** (the viewer), **Rig**, and
+**Functions List** (the list to drag from, left of the tracks, for more
+room for the tracks; kept on this computer).
 
 On a track in **Build** or **Train** the viewer is where the video plays:
 while the show plays, the clip plays in the viewer (with its sound) and no
@@ -421,6 +461,15 @@ cues sit close, the name is cut short with **…** first, then only the
 number shows. Hover a tick or its label for the cue's whole number and
 name, its time, and what it counts from.
 
+**Cues you fire yourself.** A cue with no time is a rounded **GO** pill,
+such as **GO 1.0.3 Bows**, not a tick: the timeline never fires it, it
+waits for your GO. It stands between its neighbours in cue order, so where
+it sits is not a time. Where several have no room, one pill counts them
+(**GO ×3**; a dot when closer still), and cues before the first timed one
+are held at the clip's left edge (**◂ GO**). Hover a pill for its cues. To
+have the timeline fire one, give it a time in the Show Tree (**At
+timecode**).
+
 **Changing times on the clip** (Design only; each one ⌘Z on the Shows
 tab, which takes back clip changes and timeline changes in the order you
 made them):
@@ -501,6 +550,35 @@ video plays in the viewer, an Operate track's too.
 | **Missed after** | 2.0 s | No GO this long after the cue's time: missed, and the next cue is called. |
 | **Standby before** | 5.0 s | How long before the cue its Standby comes. A GO before the Standby is a stray GO. |
 | **Speak the calls** | off | Say each Standby and GO aloud too. Greyed when the computer has no voice. |
+
+### Rehearse a cue list
+
+A cue list need not be on a Show to be rehearsed. On the **Run** tab,
+**Rehearse…** calls the list the tab follows; in the **Show Tree**, a
+list's right-click has **Rehearse…** too (it opens on the Run tab). A
+three-second count-in, then each cue is called on the list's own clock,
+**Standby** then **GO**, and scored as above. Output is held, the list
+does not run, and the report opens at the end (or on **End Rehearse**).
+
+**When each GO is due**, cue by cue, in this order:
+
+1. The list's **calling times**: kept from a run in
+   [Rehearsal mode](getting-started.md#rehearsal-mode) (**Keep Timing** on
+   the Run tab), or typed in a cue's **Called at** (the cue page's Timing
+   tab, m:ss.s from the list's first called GO). Nothing fires from them.
+2. Otherwise, the cues' **timecode** (*At timecode*).
+3. A cue with neither is not called. A list with no times at all says so,
+   and **Rehearse…** is greyed with the reason.
+
+Skipped cues and cues that follow the one before by themselves are never
+called. Rehearse a list in Design or Rehearsal mode, not Operate.
+
+**Run on the rig.** In [Rehearsal mode](getting-started.md#rehearsal-mode)
+the start box has **Run on the rig**, ticked: each GO is scored *and*
+goes out for real, so the lights follow the student. Output and show
+control out (QLab, OSC, MSC) are not held, the list runs, and it stays on
+stage when the rehearsal ends. Hazards stay parked until it ends. Untick
+it for the held, scored-only run; in Design it is always that.
 
 **Ending.** **End Rehearse** on the bar, **Stop**, the end of the show or
 choosing another Show ends it. The show stops, output, show control out

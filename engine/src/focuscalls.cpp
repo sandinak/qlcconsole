@@ -19,6 +19,7 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QSet>
 
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
@@ -201,7 +202,50 @@ bool FocusCalls::ensureCalls()
 
 bool FocusCalls::hasOrCanBuild() const
 {
-    return (!m_calls.isEmpty() && !m_fromShow) || !callsFromShow().isEmpty();
+    return (!m_calls.isEmpty() && !m_fromShow) || canBuildFromShow();
+}
+
+/* Whether callsFromShow() has a call, without building them: false at once
+   with no Aim palette on a stage target (no list resolved), else true at
+   the first layer that aims a light at one. A call is the union of its
+   layers' lights, so it has one when some layer gives one. The cue page
+   asks on every pick and every edit (it resolved every list of the show,
+   twice). */
+bool FocusCalls::canBuildFromShow() const
+{
+    if (m_doc == nullptr || m_doc->showTree() == nullptr)
+        return false;
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr)
+        return false;
+    QSet<quint32> aims;
+    for (const QLCPalette *p : m_doc->palettes())
+        if (p != nullptr && p->type() == QLCPalette::Aim && props->stageTarget(p->stageTargetId()) != nullptr)
+            aims.insert(p->id());
+    if (aims.isEmpty())
+        return false;
+    const ShowTreeController *tree = m_doc->showTree();
+    for (const ShowTree::Production &prod : tree->productions())
+        for (const ShowTree::CueList &list : prod.lists)
+            for (const ShowTree::ResolvedCue &rc : tree->resolved(list))
+                for (const ShowTree::ResolvedLayer &layer : rc.layers)
+                {
+                    const auto it = layer.values.constFind(ShowTree::KeyPosition);
+                    if (it == layer.values.constEnd() || it->look.none)
+                        continue;
+                    bool aimed = false;
+                    for (quint32 pid : it->look.palettes)
+                        aimed = aimed || aims.contains(pid);
+                    if (!aimed)
+                        continue;
+                    const ShowTree::Target t = tree->expandTarget(layer.target);
+                    FocusCall c;
+                    c.groups = t.groups;
+                    c.fixtures = t.fixtures;
+                    if (!fixturesOf(m_doc, c).isEmpty())
+                        return true;
+                }
+    return false;
 }
 
 QString FocusCalls::whyNone() const

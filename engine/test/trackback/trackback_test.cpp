@@ -1957,6 +1957,79 @@ void TrackBack_Test::pickingACueWorksEachCueOutOnceForTheHeldMachinery()
                             .arg(worked).arg(cues.size())));
 }
 
+/* The pick asks about the curtains, the cue page and the review about the
+   hazards: a few fixtures of the cue. Their bytes are what the whole cue's
+   levels give them, from only the scenes that set them -- a pick on
+   CoupDeGras worked out every look of every earlier cue for 5 curtains
+   (2026-12-18). Pars and movers in groups with colours, dimmers and
+   positions, two curtains, a tracking list. */
+void TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue()
+{
+    QVERIFY(rig());
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
+    QList<quint32> curtains;
+    Scene *open = new Scene(m_doc);
+    open->setName("Curtains Open");
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *curtain = new Fixture(m_doc);
+        curtain->setName(QString("Curtain %1").arg(i + 1));
+        curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+        curtain->setUniverse(1);
+        curtain->setAddress(quint32(i * 4));
+        QVERIFY(m_doc->addFixture(curtain));
+        open->setValue(curtain->id(), 0, quint8(150 + i * 50));
+        curtains << curtain->id();
+    }
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    m_list = st->addCueList(st->addProduction("Show"), "Show list");
+    QList<quint32> cues;
+    for (int i = 0; i < 5; ++i)
+        cues << st->addCue(m_list, i - 1, QString("Cue %1").arg(i + 1));
+    QVERIFY(set(cues.at(0), m_a, m_red));
+    QVERIFY(set(cues.at(0), m_a, m_full));
+    QVERIFY(set(cues.at(0), m_b, m_blue));
+    QVERIFY(set(cues.at(1), m_all, m_half));
+    QVERIFY(set(cues.at(1), m_a, m_front));
+    QVERIFY(set(cues.at(2), m_b, m_white));
+    QVERIFY(set(cues.at(2), m_b, m_side));
+    QVERIFY(set(cues.at(3), m_all, m_green));
+    QVERIFY(set(cues.at(4), m_a, m_full));
+    Target t;
+    t.function = open->id();
+    QVERIFY(st->addLayer(cues.at(2), t) != ShowTree::invalidId());
+
+    const FixtureGroup *a = m_doc->fixtureGroup(m_a), *b = m_doc->fixtureGroup(m_b);
+    QList<QSet<quint32>> asks { QSet<quint32>(curtains.cbegin(), curtains.cend()) };
+    const QList<quint32> as = a->fixtureList(), bs = b->fixtureList();
+    asks << QSet<quint32>(as.cbegin(), as.cend()) << QSet<quint32>(bs.cbegin(), bs.cend());
+    for (Fixture *fx : m_doc->fixtures())
+        asks << QSet<quint32> { fx->id() };
+    asks << QSet<quint32> { curtains.first(), bs.last() };
+    for (quint32 cue : cues)
+    {
+        const QHash<quint32, QByteArray> all = st->cueLevels(cue);
+        QVERIFY(!all.isEmpty());
+        for (const QSet<quint32> &ask : asks)
+        {
+            QHash<quint32, QByteArray> want;
+            for (quint32 id : ask)
+                if (all.contains(id))
+                    want.insert(id, all.value(id));
+            QCOMPARE(st->cueLevels(cue, ask), want);
+        }
+    }
+    // Cue 3 lights the pars and movers in scenes of their own and the
+    // curtains in one: asked about the curtains, that one alone is worked
+    // out.
+    const int before = st->sceneLevelsWorkedOut();
+    const QHash<quint32, QByteArray> cs = st->cueLevels(cues.at(2), asks.first());
+    QCOMPARE(st->sceneLevelsWorkedOut() - before, 1);
+    QCOMPARE(uchar(cs.value(curtains.at(1)).at(0)), uchar(200));
+}
+
 void TrackBack_Test::aGoAfterAStopMidGlideDropsTheGlide()
 {
     QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
@@ -2124,8 +2197,8 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     QCOMPARE(FixtureRest::behaviour(silk), Fixture::HazardBurstBehaviour);
     QVERIFY(m_doc->deleteFixture(silk->id()));
 
-    // A laser: its definition's class picks. None or 1-2M a light; 3R and
-    // up a hazard -- and set to Light, Show Review lists it.
+    // A laser: its definition's class picks. 1-2M a light; 3R and up, or
+    // none given, a hazard -- and set to Light it stays one, listed.
     QLCFixtureDef *laserDef = new QLCFixtureDef();
     laserDef->setManufacturer("Test");
     laserDef->setModel("Sky Laser");
@@ -2144,17 +2217,24 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     laser->setFixtureDefinition(laserDef, lmode);
     laser->setAddress(300);
     QVERIFY(m_doc->addFixture(laser));
-    QCOMPARE(FixtureRest::behaviour(laser), Fixture::LightBehaviour);       // none said
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);       // none said
     QLCPhysical phys = lmode->physical();
     phys.setLaserClass(QLCPhysical::LaserClass1);
     lmode->setPhysical(phys);
+    QCOMPARE(FixtureRest::guessBehaviour(laser), Fixture::LightBehaviour);
+    /* This one was a hazard in an open show: it stays one until set by hand
+       (the second review, 8). */
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
+    laser->setBehaviourSetting(Fixture::LightBehaviour);
     QCOMPARE(FixtureRest::behaviour(laser), Fixture::LightBehaviour);
+    laser->setBehaviourSetting(-1);
     phys.setLaserClass(QLCPhysical::LaserClass3B);
     lmode->setPhysical(phys);
     QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
-    QVERIFY(!FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(!FixtureRest::behaviourRefused(laser));
     laser->setBehaviourSetting(Fixture::LightBehaviour);
-    QVERIFY(FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(FixtureRest::behaviourRefused(laser));
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
     // The .qxf: the class round-trips under <Physical>.
     {
         QBuffer buf;

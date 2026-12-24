@@ -16,7 +16,13 @@
 */
 
 #include <QAction>
+#include <QApplication>
+#include <QBoxLayout>
 #include <QDebug>
+#include <QFrame>
+#include <QLabel>
+#include <QPushButton>
+#include <QToolButton>
 #include <QGlobalStatic>
 #include <QHash>
 #include <QEvent>
@@ -28,6 +34,7 @@
 #include "levelregistry.h"
 #include "focusreport.h"
 #include "showtreecommand.h"
+#include "showstatus.h"
 #include "showlevel.h"
 
 Q_GLOBAL_STATIC(ShowLevel, s_level)
@@ -39,6 +46,7 @@ Q_GLOBAL_STATIC(ShowLevel, s_level)
 #define KPropMoreLine    "levelMoreLine"
 #define KPropUnavailable "levelUnavailable"
 #define KPropUnavailHid  "levelUnavailableHid"
+#define KPropBanner      "levelBanner"
 
 ShowLevel::ShowLevel(QObject *parent)
     : QObject(parent)
@@ -46,6 +54,10 @@ ShowLevel::ShowLevel(QObject *parent)
     /* The Show Tree's command line: a word the level hides answers with the
        level's words (WORKSPACE_LEVELS.md §4), not "don't know". */
     FocusReport::setLevelNameProvider([]() { return name(ShowLevel::instance()->effectiveLevel()); });
+    /* The footer's and Show Review's fixes to a place the level hides say
+       the level, with the switch (ShowStatus::setActionLevel()). */
+    ShowStatus::setLevelGate([](const QString &key) { return ShowLevel::shown(key); },
+                             [](const QString &key) { ShowLevel::instance()->offer(key); });
     ShowTreeCommand::setLevelGate([](const QString &word, QString *sentence) -> QString {
         static const QHash<QString, QString> words = {
             { QStringLiteral("wb"), QStringLiteral("showtree.workbench") },
@@ -54,6 +66,8 @@ ShowLevel::ShowLevel(QObject *parent)
             { QStringLiteral("nomib"), QStringLiteral("showtree.mib") },
             { QStringLiteral("allowmib"), QStringLiteral("showtree.mib") },
             { QStringLiteral("timeline"), QStringLiteral("showtree.timecode") },
+            { QStringLiteral("timecode"), QStringLiteral("showtree.timecode") },
+            { QStringLiteral("called"), QStringLiteral("showtree.timecode") },
             { QStringLiteral("textcolour"), QStringLiteral("showtree.cue.textcolour") },
             { QStringLiteral("textcolor"), QStringLiteral("showtree.cue.textcolour") },
             { QStringLiteral("detach"), QStringLiteral("showtree.reuse") },
@@ -176,6 +190,11 @@ void ShowLevel::setFromAttribute(const QString &attr)
         emit changed();
 }
 
+void ShowLevel::announceLoaded()
+{
+    emit changed();
+}
+
 bool ShowLevel::shown(const QString &key)
 {
     // At exit the holder may be gone: everything shows then.
@@ -250,6 +269,117 @@ void ShowLevel::addMoreLine(QMenu *menu)
     apply();
 }
 
+void ShowLevel::bindPage(QWidget *page, const QString &key)
+{
+    if (page == nullptr || banner(page) != nullptr)
+        return;
+    QBoxLayout *box = qobject_cast<QBoxLayout *>(page->layout());
+    if (box == nullptr)
+    {
+        bind(page, key);
+        return;
+    }
+    const QList<QWidget *> children = page->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+
+    /* The banner: what the page is and the Switch, never greyed itself
+       (it is the way out), shown only while the page is greyed. */
+    QFrame *b = new QFrame(page);
+    b->setObjectName(QStringLiteral("levelBanner"));
+    b->setProperty(KPropBanner, true);
+    b->setProperty(KPropLevelKey, key);
+    b->setFrameShape(QFrame::StyledPanel);
+    QHBoxLayout *lay = new QHBoxLayout(b);
+    lay->setContentsMargins(8, 4, 4, 4);
+    QLabel *text = new QLabel(b);
+    text->setObjectName(QStringLiteral("levelBannerText"));
+    text->setWordWrap(true);
+    lay->addWidget(text, 1);
+    QPushButton *sw = new QPushButton(b);
+    sw->setObjectName(QStringLiteral("levelBannerSwitch"));
+    lay->addWidget(sw);
+    connect(sw, &QPushButton::clicked, this, [this, key]() {
+        emit switchRequested(int(levelOf(key)));
+    });
+    box->insertWidget(0, b);
+    if (!m_widgets.contains(b))
+        m_widgets << b;
+    applyToBanner(b);
+
+    for (QWidget *w : children)
+        if (!w->isWindow())
+            bind(w, key);
+}
+
+QWidget *ShowLevel::banner(const QWidget *page)
+{
+    if (page == nullptr)
+        return nullptr;
+    for (QWidget *w : page->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->property(KPropBanner).toBool())
+            return w;
+    return nullptr;
+}
+
+void ShowLevel::applyToBanner(QWidget *b)
+{
+    const QString key = b->property(KPropLevelKey).toString();
+    const LevelRegistry::Row *r = LevelRegistry::row(key);
+    const bool show = r == nullptr || effectiveLevel() >= r->level;
+    if (r != nullptr)
+    {
+        if (QLabel *text = b->findChild<QLabel *>(QStringLiteral("levelBannerText")))
+            text->setText(tr("%1 is at the %2 level: what it holds is shown, greyed.")
+                          .arg(r->words, name(r->level)));
+        if (QPushButton *sw = b->findChild<QPushButton *>(QStringLiteral("levelBannerSwitch")))
+            sw->setText(tr("Switch to %1").arg(name(r->level)));
+    }
+    b->setVisible(!show);
+}
+
+void ShowLevel::watchGreyedActionClicks()
+{
+    if (m_watchingActionClicks || qApp == nullptr)
+        return;
+    m_watchingActionClicks = true;
+    qApp->installEventFilter(this);
+}
+
+bool ShowLevel::answerGreyedActionClick(QObject *watched, QEvent *event)
+{
+    if (event->type() != QEvent::MouseButtonRelease)
+        return false;
+    QMouseEvent *me = static_cast<QMouseEvent *>(event);
+    if (me->button() != Qt::LeftButton)
+        return false;
+    QAction *a = nullptr;
+    QMenu *menu = qobject_cast<QMenu *>(watched);
+    if (menu != nullptr)
+        a = menu->actionAt(me->position().toPoint());
+    else if (QToolButton *tb = qobject_cast<QToolButton *>(watched))
+    {
+        if (!tb->isEnabled() && tb->rect().contains(me->position().toPoint()))
+            a = tb->defaultAction();
+    }
+    if (a == nullptr || !a->property(KPropGreyed).toBool())
+        return false;
+    // A greyed item is never a dead end (Q249): the notice line says its
+    // level, with the Switch. The menu closes, as a pick would close it.
+    const QString key = a->property(KPropLevelKey).toString();
+    if (menu != nullptr)
+    {
+        QWidget *top = menu;
+        while (QMenu *up = qobject_cast<QMenu *>(top->parentWidget()))
+            top = up;
+        QMetaObject::invokeMethod(this, [this, key]() { offer(key); }, Qt::QueuedConnection);
+        menu->close();
+        if (top != menu)
+            top->close();
+        return true;
+    }
+    offer(key);
+    return true;
+}
+
 QAction *ShowLevel::moreLine(const QMenu *menu) const
 {
     if (menu == nullptr)
@@ -322,6 +452,7 @@ void ShowLevel::applyTo(QAction *a)
             a->setProperty(KPropToolTip, a->toolTip());
             a->setEnabled(false);
             a->setToolTip(whyHidden(key));
+            watchGreyedActionClicks();
             if (!a->property("levelGuarded").toBool())
             {
                 // A mode change that re-enables it, or a tooltip it sets, is
@@ -371,6 +502,11 @@ void ShowLevel::applyTo(QAction *a)
 
 void ShowLevel::applyTo(QWidget *w)
 {
+    if (w->property(KPropBanner).toBool())
+    {
+        applyToBanner(w);
+        return;
+    }
     const QString key = w->property(KPropLevelKey).toString();
     const LevelRegistry::Row *r = LevelRegistry::row(key);
     const bool show = r == nullptr || effectiveLevel() >= r->level;
@@ -392,6 +528,8 @@ void ShowLevel::applyTo(QWidget *w)
             w->setEnabled(true);
             w->setToolTip(w->property(KPropToolTip).toString());
         }
+        else if (!show && w->toolTip() != whyHidden(key))
+            w->setToolTip(whyHidden(key));  // a page's box with a key of its own: its level's words
         return;
     }
     if (!show && !w->property(KPropFolded).toBool())
@@ -411,18 +549,41 @@ void ShowLevel::applyTo(QWidget *w)
 
 bool ShowLevel::eventFilter(QObject *watched, QEvent *event)
 {
+    /* Installed on each greyed widget, and on the application once an
+       action is greyed: so cheap tests first, and one answer per click
+       (the same event reaches both filters). */
+    const QEvent::Type type = event->type();
+    if (type != QEvent::MouseButtonRelease && type != QEvent::EnabledChange
+        && type != QEvent::ToolTipChange)
+        return QObject::eventFilter(watched, event);
+    if (type == QEvent::MouseButtonRelease)
+    {
+        const QMouseEvent *me = static_cast<const QMouseEvent *>(event);
+        if (m_lastClick == static_cast<const void *>(event) && m_lastClickTime == me->timestamp())
+            return QObject::eventFilter(watched, event);
+    }
+    if (m_watchingActionClicks && answerGreyedActionClick(watched, event))
+    {
+        m_lastClick = event;
+        m_lastClickTime = static_cast<const QMouseEvent *>(event)->timestamp();
+        return true;
+    }
     QWidget *w = qobject_cast<QWidget *>(watched);
     if (w == nullptr || !w->property(KPropGreyed).toBool())
         return QObject::eventFilter(watched, event);
-    if (event->type() == QEvent::MouseButtonRelease)
+    if (type == QEvent::MouseButtonRelease)
     {
         /* A click on a greyed control is answered in the notice line, with
            the Switch: greyed is never silent. */
         QMouseEvent *me = static_cast<QMouseEvent *>(event);
         if (me->button() == Qt::LeftButton && w->rect().contains(me->position().toPoint()))
+        {
+            m_lastClick = event;
+            m_lastClickTime = me->timestamp();
             offer(w->property(KPropLevelKey).toString());
+        }
     }
-    else if (event->type() == QEvent::EnabledChange)
+    else if (type == QEvent::EnabledChange)
     {
         // Something else (a page refresh) enabled it: the level wins.
         if (w->isEnabled())
@@ -431,7 +592,7 @@ bool ShowLevel::eventFilter(QObject *watched, QEvent *event)
                     w->setEnabled(false);
             }, Qt::QueuedConnection);
     }
-    else if (event->type() == QEvent::ToolTipChange)
+    else if (type == QEvent::ToolTipChange)
     {
         const QString why = whyHidden(w->property(KPropLevelKey).toString());
         if (w->toolTip() != why)

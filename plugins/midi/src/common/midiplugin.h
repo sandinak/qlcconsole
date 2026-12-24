@@ -22,6 +22,7 @@
 
 #define KExtMidiTemplate ".qxm" // 'Q'LC+ 'X'ml 'M'idi template
 
+#include <QHash>
 #include <QStringList>
 #include <QList>
 #include <QDir>
@@ -124,6 +125,8 @@ public:
      *  them) and on Windows (a repeat's name carries its "2- " unit
      *  number: ControllerJobs::midiIdentityFor() reads it). */
     QString inputDeviceLocation(quint32 input) const override;
+    /** @reimp The port's USB vendor:product ID, where the system says it. */
+    QString inputUsbId(quint32 input) const override;
 
     /** @reimp */
     void sendFeedBack(quint32 universe, quint32 output, quint32 channel, uchar value, const QVariant &params) override;
@@ -138,6 +141,12 @@ public:
 private:
     /** Get an output device by its output index */
     MidiInputDevice* inputDevice(quint32 input) const;
+
+    /** Each input device told its line, its place in the list */
+    void numberInputs();
+
+    /** inputReadAtOnce() from each open input, on its own thread */
+    QHash<MidiInputDevice *, QMetaObject::Connection> m_atOnce;
 
 private slots:
     /** Catch MIDI input device valueChanged signals */

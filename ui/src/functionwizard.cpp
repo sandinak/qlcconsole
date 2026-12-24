@@ -193,7 +193,6 @@ QTreeWidgetItem *FunctionWizard::getFixtureGroupItem(QString manufacturer, QStri
     // if we're here then the group doesn't exist. Create it
     QTreeWidgetItem* newGrp = new QTreeWidgetItem(m_fixtureTree);
     newGrp->setText(KFixtureColumnName, tr("%1 group").arg(model));
-    newGrp->setIcon(KFixtureColumnName, QIcon(":/group.png"));
     newGrp->setText(KFixtureColumnManufacturer, manufacturer);
     newGrp->setText(KFixtureColumnModel, model);
     newGrp->setExpanded(true);
@@ -216,6 +215,8 @@ void FunctionWizard::addFixture(quint32 fxi_id)
     {
         QTreeWidgetItem *groupItem = getFixtureGroupItem(fxi->fixtureDef()->manufacturer(), fxi->fixtureDef()->model());
         Q_ASSERT(groupItem != NULL);
+        // All one model: the icon a fixture group of them has everywhere else.
+        groupItem->setIcon(KFixtureColumnName, ItemIcons::targetsIcon(m_doc, {}, { fxi_id, fxi_id }));
 
         QTreeWidgetItem* item = new QTreeWidgetItem(groupItem);
         item->setText(KFixtureColumnName, fxi->name());

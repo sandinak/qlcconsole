@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QMap>
 #include <QMutex>
+#include <QPointer>
 
 #include "qlcinputprofile.h"
 #include "qlcengine_export.h"
@@ -120,6 +121,10 @@ public:
      *  that goes away and comes back is found again by it, whatever line it
      *  then turns up on -- see InputOutputMap::followInputDevices(). */
     QString inputUID() const { return m_inputUID; }
+    /** The USB vendor:product ID of its device when it was patched
+     *  (QLCIOPlugin::inputUsbId(); empty: not known). Saved with the show,
+     *  so another computer knows the board by it whatever its port name. */
+    QString usbId() const { return m_usbId; }
 
     /** Assigned input profile instance */
     QLCInputProfile* profile() const;
@@ -172,6 +177,12 @@ signals:
     void pluginNameChanged();
     void profileNameChanged();
 
+public:
+    /** A value as its device read it, on the device's own thread, ahead of
+     *  the plugin's valueChanged() for it (HazardInputTap): only the
+     *  spotter's Hold and Kill are looked at. */
+    void hazardReadAtOnce(quint32 input, quint32 channel, uchar value);
+
 private slots:
     /** Every value, on the plugin's own thread (a direct connection):
      *  the spotter's Hold let go and Kill to HazardFastPath. */
@@ -191,6 +202,7 @@ private:
     quint32 m_pluginLine;
     /** The line's name when it was patched (inputUID()) */
     QString m_inputUID;
+    QString m_usbId;
     quint64 m_deviceId = 0;
     /** The reference of an input profile if activated by the user (otherwise NULL) */
     QLCInputProfile* m_profile;
@@ -203,6 +215,14 @@ private:
     QVector<quint32> m_channelMap;
     /** The plugin's values to HazardFastPath, on its own thread */
     QMetaObject::Connection m_hazardConnection;
+    /** The device's, on the device's thread; the plugin's
+     *  child, for the next patch once this one has gone */
+    QPointer<class HazardInputTap> m_hazardTap;
+    /** Hold and Kill values given to HazardFastPath at once, whose copy by
+     *  valueChanged() is still to come: not a second press. By channel and
+     *  up/down; guarded by m_inputBufferMutex */
+    QHash<quint64, int> m_hazardAtOnce;
+    static quint64 atOnceKey(quint32 channel, uchar value) { return (quint64(channel) << 1) | (value > 0 ? 1 : 0); }
 
     /************************************************************************
      * Pages

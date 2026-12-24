@@ -311,18 +311,51 @@ Operate**, or **-p**).
 
 | | Design | Operate |
 |---|---|---|
-| The patch (Fixtures, Connections) | Edit freely | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
+| The patch (Fixtures, Connections) | Edit freely, or press **Lock** there to hold it once it's right | Locked: a bar says *Operate: the patch is locked*, with a **Design** button |
 | The Workbench and Show Tree previews | Play live on the rig, so you see what you build | Blind: the stage keeps the show until you click **Play Live** |
 | GO | Works, for trying a list out (a line offers **Switch to Operate**) | Runs the show |
-| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO, or a Simple Desk channel you move |
+| Show-only fixtures (lasers, foggers, flame, curtains) | Held: nothing fires them | Fire only from the show: a GO; in Rehearsal, a Simple Desk channel you move too (a [hazard](fixture-manager.md#hazards-and-arming) only while it is armed) |
 | Triggers, a board's keys, a VC button's input | Only what is armed (selected) | All of them |
 | A Blackout key on a board | One press (by default) | Held for a second (by default: Settings ▸ General ▸ Show Controls) |
 | Going back to the other mode | — | Asks for the show's PIN when one is set |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design while cues run asks first: **Yes** stops them
-all. See [Running the show](#running-the-show) and
+both. Going back to Design always asks first (0.7): with nothing running,
+*Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
+for Return and Esc); while cues run, **Stop the Show and Edit** stops them
+all and **Keep Running** stays. A show locked with a PIN asks for the PIN
+instead. The phone's toggle (web access) skips the *Go back to Design?*
+question: nobody may be at the console to answer it. A board's
+**SHIFT + Design/Operate** skips it too when nothing is running (the
+Shift held with the key is the confirmation); a running show or a PIN
+still asks. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
+
+### Rehearsal mode
+
+**Rehearsal** sits between the two, for a tech rehearsal: the show runs
+for real, as in Operate, and the show itself stays open to change. Choose
+it from the mode button's **▾** (Design, Rehearsal, Operate) or with
+**Ctrl+Alt+F12**; the button and the Run tab's chip say **REHEARSAL** in a
+colour of its own.
+
+- **As in Operate:** the cue lists own the stage; boards, pads, the phone,
+  triggers and the Virtual Console are live; show-only fixtures fire from
+  the show; the patch, fixtures, universes and Show Settings are locked.
+- **As in Design:** picking a cue in the Show Tree or the Workbench shows
+  it on the rig (a GO takes the stage back, as in Design), and every cue,
+  look, timing and note edit works. **Stop List** takes one press, and a
+  double-click on a Run tab cue goes to it.
+- **No PIN** to leave it, and **Before the House Opens** is not offered
+  going in (it is still offered going on to Operate). Going to Design
+  while cues run asks first, as from Operate.
+- **N** on the Run tab writes a note on the cue that is live, for the
+  Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
+  (and picks it the first time): the notes written while Rehearsal mode
+  last ran.
+- **Each list's run is kept**: when every GO was pressed. **Keep Timing
+  (n)** on the Run tab makes it the list's calling times, which
+  [Rehearse a cue list](shows.md#rehearse-a-cue-list) then calls.
 
 ### Views
 
@@ -370,15 +403,37 @@ to a class carries its level to every student's computer.
   detaching a list; the Fixtures tab's inventory, patching, group folders,
   definitions, plot symbols and power; the Lighting Studio's
   Add menu, its Power, DMX, Network and Owner views, and **Edit Focus
-  Calls** and the Venues. **Venue Focus…** and **Practice** stay. The
-  footer shows **STUDENT**.
+  Calls** and the Venues. **Venue Focus…** and **Practice** stay.
+  Connections is read, not changed: the universe's settings, **Undo
+  Patch Change**, **Test** and the **Universes** page are greyed, nothing
+  is renamed in place, and the right-click offers the patch list (with one
+  greyed line for the rest); **Rescan** stays. Show control & sync (OSC,
+  MIDI Show Control, timecode) and web access are greyed, and so is each
+  control surface's **Set Up…**. The Virtual Console is pressed in
+  Operate, not built: its Add, Edit and look items and its Settings are
+  greyed, and a click on it in Design says so (**Make VC Page** builds a
+  class's pages). Making fixture groups and a group's head-layout grid, name
+  and owner are greyed; its **Group master** tick stays. In **Settings**, General and Appearance are whole; Advanced,
+  Performance and AI Assist show what is set, greyed, under a line with
+  **Switch to Standard**. A fix in the footer's list or in Show Review
+  that would open a put-away place (patching, a definition, this
+  computer's tuning) says its level on its button and, clicked, offers the
+  switch. The footer shows **STUDENT**.
 - **Standard** — every qlcconsole tool. A show made before levels opens
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
-  **Script ▾** (writing your own effect scripts) is here. The footer says nothing at Standard or Advanced:
+  **Script ▾** (writing your own effect scripts) is here, and so are
+  Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
+  Standard, with the level in their tooltip), with its **Engine** box
+  (frame rate, output thread priority, Copy Engine Diagnostics:
+  [system-tuning.md](system-tuning.md#the-engine-settings--advanced-advanced-level)).
+  The Show Tree's layer rows show the raw value beside a palette's name
+  (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
-Nothing is ever a dead end. A menu that has items put away ends with
+Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on
+a page, says its level when you point at it and, clicked, offers the
+switch. A menu that has items put away ends with
 **More at Standard…**, and the **Window** menu has **More Tabs at
 Standard…**. Each one says what is there and offers **Switch to
 Standard** in the line above the tabs. A link or a button that leads to a
@@ -472,7 +527,10 @@ a button to go back. A tab broken out into its own window stays there
 when the view changes. If the new view hides that tab, closing its window
 puts it away instead of back on the tab bar. After **File ▸ Upgrade This
 Show…** gives a Classic QLC+ show a Show Tree, a line above the tabs
-offers the **qlcconsole** view, once.
+offers the **qlcconsole** view, once. So does saving a .qxw as a .qlcc in
+Classic QLC+. The first switch on a computer is followed by
+[five short steps](coming-from-qlc4.md#what-changed-in-five-steps) on what
+is different.
 
 A show whose Virtual Console plays Show Tree content (a **Cue Runner**, or
 a button, Cue List or slider on a Show Tree cue list or hit) says so in the
@@ -579,6 +637,39 @@ when turned on, is how much of each 20 ms DMX tick the show is using;
 **MTC** is the timecode source. See
 [Readiness footer](other-improvements.md#readiness-footer).
 
+## Tips
+
+Now and then a tip appears at the left of the footer: one sentence about a
+faster way to do what you just did, with **Show Me**, **Got It** and **⋯**.
+
+- A tip shows **once** on a computer, and only in **Design**. None appears in
+  Operate, while a cue list runs, or during a rehearsal, and a tip on screen
+  goes the moment the show switches to Operate.
+- **Got It** puts it away for good. **Show Me** takes you to the place it
+  means. **⋯ ▸ Don't Show This Tip** turns that one off, and
+  **⋯ ▸ Turn Off Tips** turns them all off.
+- **View ▸ Tips** turns tips on and off. **Settings ▸ General ▸ Tips** is the
+  same switch, with **Show Tips Again** (every tip you've seen or turned off
+  can show again, and the offers you answered "Never" to ask again) and
+  **All Tips…** (every tip at once, each with its own box).
+- A tip never pops up over a dialog or a notice, and at most one shows every
+  10 minutes.
+- Each tip is for some levels: Student tips say where things are, Standard
+  tips name a faster way, and Advanced gets only a few. In a Teaching show
+  the instructor can turn tips on for students (see
+  [Teaching mode](teaching.md#tips-for-students)).
+
+The tips:
+
+| Tip | When it shows | Levels |
+| --- | --- | --- |
+| A game pad aims lights faster than a board's encoders. Plug one in to try it. | You aim a light with an encoder bank's Position and no game pad is connected | Student, Standard |
+| New to Build? Scenes hold looks, and looks are made of palettes. | The first time Build opens (**Show Me** opens "Building a look") | Standard |
+| ⌘Z brings back what you just deleted. | You delete a cue or a layer in the Show Tree | Student, Standard |
+| F1 opens the Help for whatever you're looking at. | The third time you open a guide from the Help menu | Student, Standard |
+| Right-click a cue in the Show Tree for everything it can do. | You pick a cue in the Show Tree (**Show Me** opens its menu) | Student |
+| Shift-click a tab to open it in its own window and see both at once. | You swap between the same two tabs six times in two minutes | Standard, Advanced |
+
 ## Workflow 1 — a new show, designing first
 
 The way a show is usually planned: decide the rig, then patch it. Nothing
@@ -624,7 +715,7 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
 8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
-   **Selection ▸ Create Fixture Group from Selection…**, or lay a group out from the
+   **Selection ▸ New Fixture Group from Selection…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.

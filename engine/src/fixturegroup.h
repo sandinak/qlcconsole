@@ -225,6 +225,57 @@ public:
      *  performed with signals blocked, to refresh listeners just once. */
     void notifyChanged();
 
+    /************************************************************************
+     * Following other groups, and the plot
+     ************************************************************************/
+public:
+    /** The fixture groups this one is made of: their heads arrive and leave
+     *  here as they do there (syncFollowed()), each tagged with the group it
+     *  came from. Heads with no such tag are this group's own and stay. A
+     *  group can't follow itself or one that follows it: such an ID is left
+     *  out. The heads are saved as in any group, so a build that doesn't
+     *  know <Follow> plays the same lights. Emits changed() when it differs. */
+    void setFollows(const QList<quint32> &groupIds);
+    QList<quint32> follows() const { return m_follows; }
+
+    /** The followed groups that bring @p fixtureId here. Taken out of this
+     *  group alone it would come straight back: it has to leave these, or
+     *  this group stop following them. Empty: this group's own. */
+    QList<quint32> followedFrom(quint32 fixtureId) const;
+
+    /** Take in what joined the followed groups and let go what left them.
+     *  What stays keeps its place in the grid, so a layout made by hand
+     *  holds; a new head goes where it is in its own group, beside the rest
+     *  of that group's block, else on a new row. One changed() at most.
+     *  Doc calls it when a group changes. */
+    bool syncFollowed();
+
+    /** Followed group @p groupId is going: its heads stay, as this group's own. */
+    void stopFollowing(quint32 groupId);
+
+    /** How the rig is looked at to lay heads out from the plot. Across is
+     *  across the stage (as the audience sees it) in every one of them. */
+    enum PlotView
+    {
+        NoPlotView,     //!< the head grid, as laid out by hand
+        PlotAuto,       //!< up is height, or upstage when that spreads wider
+        PlotFront,      //!< from the front: up is height
+        PlotAbove       //!< from above: up is upstage
+    };
+
+    /** Effects run across this group as the rig stands on the plot, seen
+     *  this way, not by its head grid. NoPlotView unless set. */
+    void setPlotView(PlotView view);
+    PlotView plotView() const { return m_plotView; }
+    bool gridFollowsPlot() const { return m_plotView != NoPlotView; }
+    /** The XML words ("Front", "Above", "Auto"); anything else is PlotAuto. */
+    static QString plotViewToString(PlotView view);
+    static PlotView stringToPlotView(const QString &str);
+
+private:
+    QList<quint32> m_follows;
+    PlotView m_plotView = NoPlotView;
+
 private slots:
     /** Listens to Doc fixture removals */
     void slotFixtureRemoved(quint32 id);

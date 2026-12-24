@@ -46,6 +46,11 @@ private slots:
      *  a par's dimmer at half, in Fire and in Front and Behind; with the
      *  look's own Dimmer at 50% above it too, a quarter (each once). */
     void fireSpreadTakesItsOwnDimmer();
+    /** The look's base values (what a dimmer effect scales) are kept from
+     *  tick to tick, and worked out again the tick after a palette, the
+     *  scene, or the look's palette list changes; never kept under an Aim */
+    void baseValuesKeptUntilTheLookChanges();
+    void everyAnswerKeyHasItsOwnPlace();
     /** Fire Spread's Intensity (board Q259) at 50 %: an RGB par with no
      *  dimmer at half its colour, a par's dimmer at half and its colour
      *  the fire's (once, not a quarter); never set, as at 100 %. In Fire and in
@@ -88,6 +93,12 @@ private slots:
     /** Each box, staggered: the same picture in each box, each a set part
      *  of a cycle behind the last, in the order chosen. */
     void matrixEffectsStaggerBoxToBox();
+    /** Matrix Veins: the veins rise (a pixel a set time), minus speed
+     *  sinks them, Direction moves them down, left, right or on a slant,
+     *  the far layer adds veins of its own, the haze fills behind them,
+     *  and Pattern 0 is each effect's own (seeded by its palette). */
+    void matrixVeinsRiseWithDepthAndHaze();
+    void paletteStepsStepThroughEveryColour();
     /** Matrix Image: a GIF kept in the show as a data URI, decoded once,
      *  played at its own pace or on the beat, fitted, filled or stretched,
      *  and through a look's save and load to DMX. */
@@ -159,6 +170,8 @@ private slots:
     void multiHeadYieldsPerHeadCells();
     void oneGroupsCellsAreKeptNotLaidOutEveryTick();
     void groupsAreLaidAcrossTheStageWhereTheyStand();
+    void oneGroupFollowsThePlotTheWayItIsSeen();
+    void aStageGroupsLightsRunAsTheRigStands();
     void aBarsHeadsAreAlongItsLength();
     void aLanternIsBuiltOfItsLeds();
     void wledPortsRunAsWledDoes();
@@ -245,6 +258,11 @@ private slots:
     /** Labels are names, descriptions are tooltips: every bundled script's
      *  parameter reads as a short name, and no list shows an identifier. */
     void everyBundledParamHasAShortReadableLabel();
+    void matrixZipsRunAlongAndFade();
+    void beamShapesOpenCloseAndMorph();
+    void laserPatternChaseStepsThePatterns();
+    void stepClimbClimbsTheSteps();
+    void browserFilesEffectsByWhatTheyDo();
     /** Input on the note range updates the "midi" data channel once per
      *  tick, not once per value: a busy Art-Net input landed there too and
      *  rebuilt it ~90,000 times a second on the GUI thread (pb5). */
@@ -258,6 +276,7 @@ private slots:
     /** The Look Editor's palette strips and an instance read the look's
      *  colours from the one call (EffectInstance::sceneLookColours). */
     void theEditorAndTheInstanceShareTheLooksColours();
+    void anEffectWaitsThenComesInOnItsCurve();
 
 private:
     Doc          *m_doc = nullptr;

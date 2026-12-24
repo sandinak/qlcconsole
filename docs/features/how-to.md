@@ -88,7 +88,7 @@ places on the stage, show beams in 3D and print a plot.
 Why: a look built from groups and palettes ("the towers in blue") changes
 in one place when the rig changes; a look of raw channel values doesn't.
 
-1. Select fixtures on the plot ▸ **Create Fixture Group from Selection**, or
+1. Select fixtures on the plot ▸ **New Fixture Group from Selection**, or
    lay a group out from the stage ([Creating a group](fixture-manager.md#creating-a-group)).
 2. Make palettes in the **Show Tree**'s **Library**: colour, dimmer, aim,
    beam, effects ([The Library](show-tree.md#the-library)).
@@ -133,6 +133,20 @@ by section and track from one to the next.
 5. Add notes and the calling script for the stage manager
    ([Cue sheets, the calling script and notes](show-tree.md#the-calling-script)).
 6. Play the list from the **Run** tab and fix what you see.
+
+## Loop the pre-show until I press GO
+
+Why: the walk-in looks go round by themselves while the house fills, and the
+show starts on one GO.
+
+1. Make the pre-show cues first in the show's list, and set **Next cue plays
+   on ▸ Auto-follow after** on each (say 20 s)
+   ([Tracking](show-tree.md#tracking), *Fades and what plays next*).
+2. On the last of them set **Then** (in **More Cue Settings** at the
+   Standard level) to **Loop from cue**, and pick the first. It says
+   **until GO**. Typed: `loop 1 thru 4`.
+3. GO starts them; the next GO, whichever cue is up, plays the cue after
+   the loop.
 
 ## Busk with hits and a board
 

@@ -61,6 +61,8 @@
 #include <QFileDialog>
 
 #include "cuerunner.h"
+#include "tips.h"
+#include "conversiontour.h"
 #include "showtreemodel.h"
 #include "showtreeview.h"
 #include "contextmenus.h"
@@ -107,6 +109,8 @@
 #include "monitorfixtureitem.h"
 #include "functionstreewidget.h"
 #define protected public
+#include "readylight.h"
+#include "statecolours.h"
 #include "app.h"
 #include "patchlock.h"
 #include "dmxmonitorwindow.h"
@@ -1530,9 +1534,10 @@ void AppViews_Test::theViewMenuIsOnlyViews()
         if (!a->isSeparator() && a->isVisible())
             items << a->text();
     // 0.3.1 (k): QLC+ 4's Monitor and Full Screen are ways of looking too; the Footer
-    // submenu is which of the footer's chips to look at.
+    // submenu is which of the footer's chips to look at; Tips whether tips show
+    // in it (docs/design/TIPS.md, the owner's pick 2026-12-18).
     QCOMPARE(items, QStringList() << "Workspace" << "Address Tool" << "DMX Monitor" << "Rig Overview…"
-                                  << "Quick Focus…" << "Venue…" << "Footer" << "Blind" << "Full Screen");
+                                  << "Quick Focus…" << "Venue…" << "Footer" << "Tips" << "Blind" << "Full Screen");
 }
 
 void AppViews_Test::theGridFollowsTheUnitPreference()
@@ -3492,15 +3497,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3509,11 +3514,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3526,11 +3531,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this
@@ -5062,7 +5067,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5260,7 +5265,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);
@@ -5294,7 +5299,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);
@@ -5857,6 +5863,259 @@ void AppViews_Test::aShowWithoutAViewOpensInItsDefault()
     QCOMPARE(m_app->workspaceView(), App::ConsoleView);
 }
 
+void AppViews_Test::savingAQlcShowAsQlccOffersTheConsoleView()
+{
+    ConversionTour::setSeen(true);          // the steps have their own test
+    QTemporaryDir dir;
+    const QString qxw = dir.filePath("Haunted.qxw"), qlcc = dir.filePath("Haunted.qlcc");
+    writeStockShow(qxw, "Q Light Controller Plus", false);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);
+    m_app->resize(1400, 860);
+    m_app->show();
+
+    // Save As itself, through its dialog, Qt's own here so a test can answer it.
+    const bool native = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    auto saveAs = [this](const QString &to) {
+        bool answered = false;
+        QTimer::singleShot(0, m_app, [&answered, to]() {
+            QFileDialog *d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (d == nullptr)
+                return;
+            answered = true;
+            d->selectFile(to);
+            static_cast<QDialog *>(d)->done(QDialog::Accepted);
+        });
+        const QFile::FileError error = m_app->slotFileSaveAs();
+        return answered && error == QFile::NoError && QFileInfo::exists(to);
+    };
+
+    QVERIFY(saveAs(qlcc));
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);     // offered, not done
+    QVERIFY(m_app->m_viewNotice->isVisible());
+    QVERIFY(m_app->m_viewNoticeText->text().contains("Haunted.qlcc"));
+    QVERIFY(m_app->m_viewNoticeText->text().contains("Haunted.qxw stays as it was"));
+    QCOMPARE(m_app->m_viewNoticeButton->text(), QString("Switch to the qlcconsole View"));
+    QCOMPARE(m_app->m_viewNoticeButton2->text(), QString("Stay in Classic QLC+"));
+    viewShot(m_app, "conversion-0-saved.png");
+    m_app->m_viewNoticeButton2->click();
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);
+    QVERIFY(!m_app->m_viewNotice->isVisible());
+
+    // .qlcc to .qlcc, .qlcc to .qxw: nothing was converted.
+    QVERIFY(!m_app->noticeSavedAsQlcc(qlcc, dir.filePath("Two.qlcc")));
+    QVERIFY(!m_app->noticeSavedAsQlcc(qlcc, qxw));
+    QVERIFY(!m_app->noticeSavedAsQlcc(QString(), qlcc));
+    // A line that is up is not covered.
+    m_app->showViewNotice("Read me first");
+    QVERIFY(!m_app->noticeSavedAsQlcc(qxw, qlcc));
+    QCOMPARE(m_app->m_viewNoticeText->text(), QString("Read me first"));
+    m_app->hideViewNotice();
+
+    // Taken.
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+    m_app->m_viewNoticeButton->click();
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());   // seen
+    // In that view already: nothing to offer.
+    QVERIFY(!m_app->noticeSavedAsQlcc(qxw, qlcc));
+
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+    m_app->clearDocument();
+}
+
+void AppViews_Test::theConversionTourShowsOnce()
+{
+    ConversionTour::setSeen(false);
+    const bool tips = Tips::enabled();
+    Tips::instance()->setEnabled(true);
+    QTemporaryDir dir;
+    const QString qxw = dir.filePath("Haunted.qxw"), qlcc = dir.filePath("Haunted.qlcc");
+    writeStockShow(qxw, "Q Light Controller Plus", false);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    Doc *doc = m_app->doc();
+    m_app->resize(1400, 860);
+    m_app->show();
+
+    // An empty show has nothing to walk through.
+    m_app->switchFromClassic();
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());
+    m_app->setWorkspaceView(App::ClassicView);
+
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setName("Front Wash");
+    group->setSize(QSize(4, 1));
+    QVERIFY(doc->addFixtureGroup(group));
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QString("Par %1").arg(i + 1));
+        fxi->setUniverse(0);
+        fxi->setAddress(quint32(i * 4));
+        fxi->setChannels(4);
+        QVERIFY(doc->addFixture(fxi));
+        group->assignFixture(fxi->id(), QLCPoint(i, 0));
+    }
+    QCOMPARE(m_app->saveXML(qlcc), QFile::NoError);
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+
+    // Tips off: the view, and no steps.
+    Tips::instance()->setEnabled(false);
+    m_app->switchFromClassic();
+    QCOMPARE(m_app->workspaceView(), App::ConsoleView);
+    QVERIFY(m_app->conversionTour() == nullptr || !m_app->conversionTour()->isRunning());
+    Tips::instance()->setEnabled(true);
+    m_app->setWorkspaceView(App::ClassicView);
+    doc->resetModified();
+
+    auto front = [this]() { return m_app->m_tab->tabBar()->tabData(m_app->m_tab->currentIndex()).toString(); };
+    m_app->showContext("Virtual Console");
+    m_app->switchFromClassic();
+    ConversionTour *tour = m_app->conversionTour();
+    QVERIFY(tour != nullptr);
+    QVERIFY(tour->isRunning() && tour->isVisible());
+    QVERIFY(tour->text().contains("4 fixtures, 1 fixture group, 0 functions"));
+    QVERIFY(tour->text().contains("Haunted.qlcc"));
+    QVERIFY(tour->text().contains("Haunted.qxw"));
+    QVERIFY(!tour->backButton()->isVisible());
+
+    doc->resetModified();                   // the switch itself is saved with the show
+
+    // Every step opens its tab, fits the window, and marks tabs that are on the bar.
+    const QStringList opens = { "Fixtures", "Connections", "Fixtures", "Show Tree", "Run" };
+    const QStringList onBar = tabLabels(m_app->m_tab);
+    QStringList marked;
+    for (int i = 0; i < 5; ++i)
+    {
+        QCOMPARE(tour->step(), i);
+        QCoreApplication::processEvents();
+        QCOMPARE(tour->openTab(), opens.at(i));
+        QCOMPARE(front(), opens.at(i));
+        QVERIFY(tour->isVisible());
+        if (i == 4)
+        {
+            // It talks about GO: never over it.
+            QWidget *go = m_app->m_tab->currentWidget()->findChild<QWidget *>("crGo");
+            QVERIFY(go != nullptr && go->isVisible());
+            const QRect at(go->mapTo(tour->parentWidget(), QPoint(0, 0)), go->size());
+            QVERIFY(!tour->geometry().intersects(at));
+        }
+        QVERIFY(tour->parentWidget()->rect().contains(tour->geometry()));
+        for (const QString &t : tour->markedTabs())
+            QVERIFY2(onBar.contains(t), qPrintable(t));
+        marked << tour->markedTabs();
+        viewShot(m_app, QString("conversion-%1.png").arg(i + 1));
+        QCOMPARE(tour->nextButton()->text(), QString(i < 4 ? "Next" : "Done"));
+        QVERIFY(!ConversionTour::seen());
+        if (i == 2)
+        {
+            tour->backButton()->click();
+            QCOMPARE(tour->step(), 1);
+            QCOMPARE(front(), QString("Connections"));
+            tour->nextButton()->click();
+        }
+        tour->nextButton()->click();
+    }
+    QCOMPARE(marked, QStringList({ "Connections", "Shows", "Fixtures", "Lighting Studio", "Show Tree", "Run" }));
+    QVERIFY(!tour->isRunning() && !tour->isVisible());
+    QVERIFY(ConversionTour::seen());
+    QCOMPARE(front(), QString("Virtual Console"));      // Done: where it started
+    QVERIFY(!doc->isModified());                        // and nothing in the show changed
+
+    // Once: the next switch has none.
+    m_app->setWorkspaceView(App::ClassicView);
+    m_app->switchFromClassic();
+    QVERIFY(!tour->isRunning());
+
+    // The Help page shows it again; Skip puts it away.
+    HelpBrowser help;
+    help.showTopic("coming-from-qlc4.md");
+    help.show();
+    QPushButton *again = help.findChild<QPushButton *>("helpConversionTour");
+    QVERIFY(again != nullptr && again->isVisible());
+    help.showTopic("show-tree.md");
+    QVERIFY(!again->isVisible());
+    help.showTopic("coming-from-qlc4.md");
+    again->click();
+    QVERIFY(tour->isRunning());
+    QVERIFY(!help.isVisible());
+    tour->nextButton()->click();
+    tour->skipButton()->click();
+    QVERIFY(!tour->isRunning());
+    QCOMPARE(front(), QString("Connections"));          // Skip: stays here
+
+    // Show Tips Again brings it back. Classic, or Operate: gone, not counted as seen.
+    Tips::instance()->showAgain();
+    QVERIFY(!ConversionTour::seen());
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!m_app->startConversionTour());
+    m_app->switchFromClassic();
+    QVERIFY(tour->isRunning());
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!tour->isRunning());
+    m_app->switchFromClassic();
+    QVERIFY(tour->isRunning());
+    tour->nextButton()->click();
+    doc->setMode(Doc::Operate);
+    const QString inOperate = front();
+    tour->nextButton()->click();                        // before the stay check: no tab changes
+    QVERIFY(!tour->isRunning());
+    QCOMPARE(front(), inOperate);
+    QVERIFY(!ConversionTour::seen());
+    QVERIFY(!m_app->startConversionTour());
+    doc->setMode(Doc::Design);
+
+    // Another show: the steps counted the last one.
+    QVERIFY(m_app->startConversionTour());
+    m_app->clearDocument();
+    QVERIFY(!tour->isRunning());
+    ConversionTour::setSeen(true);
+    Tips::instance()->setEnabled(tips);
+}
+
+void AppViews_Test::conversionShots()
+{
+    const QString dir = qEnvironmentVariable("CONVERSION_SHOTS");
+    if (dir.isEmpty())
+        QSKIP("CONVERSION_SHOTS not set");
+    QDir().mkpath(dir);
+    const int theme = m_app->theme();
+    m_app->setTheme(App::ThemeVSCodeDark);
+    QTemporaryDir tmp;
+    const QString qxw = tmp.filePath("Sample.qxw"), qlcc = tmp.filePath("Sample.qlcc");
+    QVERIFY(QFile::copy(APPVIEWS_SAMPLE, qxw));
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    m_app->setWorkspaceView(App::ClassicView);
+    m_app->resize(1400, 860);
+    m_app->show();
+    auto shot = [this, dir](const QString &name) {
+        for (int i = 0; i < 5; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(30);
+        }
+        QVERIFY(m_app->grab().save(dir + "/" + name));
+    };
+    m_app->showContext("Fixtures");
+    QCOMPARE(m_app->saveXML(qlcc), QFile::NoError);
+    m_app->hideViewNotice();
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+    shot("conversion-0-saved.png");
+    m_app->setWorkspaceView(App::ConsoleView);
+    QVERIFY(m_app->startConversionTour());
+    for (int i = 0; i < 5; ++i)
+    {
+        shot(QString("conversion-%1.png").arg(i + 1));
+        m_app->conversionTour()->nextButton()->click();
+    }
+    m_app->clearDocument();
+    m_app->setTheme(theme);
+}
+
 void AppViews_Test::upgradingAClassicShowOffersTheConsoleView()
 {
     QTemporaryDir dir;
@@ -6065,7 +6324,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     ShowStatus *status = ShowStatus::instance();
     QVERIFY(m_app->rigHasOutputs() == false);
-    auto isRed = [chip]() { return chip->property("chipSheet").toString().contains("#e04030"); };
+    auto isRed = [chip]() { return chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Risk).name()); };
 
     // Whatever an earlier test left registered goes first.
     const QList<ShowStatus::Entry> before = status->allEntries();
@@ -6099,13 +6358,24 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
     QVERIFY(m_app->rigHasOutputs());
-    QVERIFY2(chip->text().startsWith("Not ready"), qPrintable(chip->text()));
+    /* R2: one ready light. With a rig the chip is Before the House Opens'
+       verdict, raised by the footer's entries: a warning is CHECK (amber),
+       an error STAGE AT RISK (red). */
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
+    QVERIFY(!isRed());
+    QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
+    status->setStatus("test.error", ShowStatus::Error, "A test error");
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
-
+    status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");
-    QCOMPARE(chip->text(), QString("Ready"));
+    rl->apply({});
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
     QVERIFY(!isRed());
+    QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Live).name()));
 
     // Unpatched again: back to the grey preview line.
     QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
@@ -6722,11 +6992,11 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QCOMPARE(doc->mode(), Doc::Design);
 }
 
-/* Board Q441 (the 2026-12-05 walk): going to Operate left you on the Show
-   Tree. It lands on the Run tab -- when there is a list to run, the view
-   has the tab, and neither the Virtual Console (a VC show's surface) nor
-   the Timeline (a timeline show's) is in front. */
-void AppViews_Test::operateLandsOnTheRunTab()
+/* His ask 2026-12-22 ("not sure why we should change at all"): going to
+   Operate leaves the tab in front where it is, on every tab, with a cue
+   list to run and without. Board Q441 went to the Run tab from all but the
+   Virtual Console and the Timeline. Rehearsal mode the same. */
+void AppViews_Test::operateStaysOnTheTabInFront()
 {
     m_app->clearDocument();
     Doc *doc = m_app->doc();
@@ -6737,48 +7007,33 @@ void AppViews_Test::operateLandsOnTheRunTab()
         m_app->setWorkspaceView(view);
         m_app->clearDocument();
     });
-    m_app->setWorkspaceView(App::ConsoleView);
-    QTabWidget *tabs = m_app->m_tab;
-    auto current = [tabs]() { return tabs->tabBar()->tabData(tabs->currentIndex()).toString(); };
-
-    // No cue list: nothing to run, it stays where it was.
-    m_app->showContext(QObject::tr("Show Tree"));
-    m_app->slotModeOperate();
-    QCOMPARE(doc->mode(), Doc::Operate);
-    QCOMPARE(current(), QObject::tr("Show Tree"));
-    m_app->slotModeDesign();
-
-    // A list to run: Operate lands on Run.
     QVERIFY(mainList(doc, 3) != nullptr);
-    m_app->showContext(QObject::tr("Show Tree"));
-    m_app->slotModeOperate();
-    QCOMPARE(doc->mode(), Doc::Operate);
-    QCOMPARE(current(), QObject::tr("Run"));
-    m_app->slotModeDesign();
-    QCOMPARE(doc->mode(), Doc::Design);
+    QTabWidget *tabs = m_app->m_tab;
+    auto label = [tabs](int i) { return tabs->tabBar()->tabData(i).toString(); };
 
-    // From the Virtual Console: it stays there.
-    m_app->showContext(QObject::tr("Virtual Console"));
-    m_app->slotModeOperate();
-    QCOMPARE(current(), QObject::tr("Virtual Console"));
-    m_app->slotModeDesign();
-
-    /* From the Timeline: it stays there too (bench 12-15 M8: Operate took
-       you off the Timeline to Run, so its Operate rules could not be tried
-       -- and a show played off the Timeline runs from there). */
-    m_app->showContext(QObject::tr("Shows"));
-    QCOMPARE(current(), QObject::tr("Shows"));
-    m_app->slotModeOperate();
-    QCOMPARE(doc->mode(), Doc::Operate);
-    QCOMPARE(current(), QObject::tr("Shows"));
-    m_app->slotModeDesign();
-
-    // Classic has no Run tab: the view is never changed for it.
-    m_app->setWorkspaceView(App::ClassicView);
-    m_app->showContext(QObject::tr("Fixtures"));
-    m_app->slotModeOperate();
-    QCOMPARE(m_app->workspaceView(), App::ClassicView);
-    QCOMPARE(current(), QObject::tr("Fixtures"));
+    for (App::WorkspaceView v : { App::EverythingView, App::ConsoleView, App::ClassicView })
+    {
+        m_app->setWorkspaceView(v);
+        QVERIFY(tabs->count() > 1);
+        for (int i = 0; i < tabs->count(); ++i)
+        {
+            tabs->setCurrentIndex(i);
+            const QString was = label(i);
+            m_app->slotModeOperate();
+            QCOMPARE(doc->mode(), Doc::Operate);
+            QCOMPARE(label(tabs->currentIndex()), was);
+            m_app->slotModeDesign();
+            QCOMPARE(doc->mode(), Doc::Design);
+            QCOMPARE(label(tabs->currentIndex()), was);
+            m_app->slotModeRehearsal();
+            QVERIFY(doc->isRehearsalMode());
+            QCOMPARE(label(tabs->currentIndex()), was);
+            m_app->slotModeOperate();           // Rehearsal -> Operate
+            QCOMPARE(label(tabs->currentIndex()), was);
+            m_app->slotModeDesign();
+        }
+        QCOMPARE(m_app->workspaceView(), v);
+    }
 }
 
 /* Board Q441 (the 2026-12-05 walk): Before the House Opens was offered
@@ -7498,6 +7753,79 @@ void AppViews_Test::teachingAsksBeforePatchChanges()
     PatchInventoryDialog plain(doc, QList<quint32>());
     plain.accept();
     QCOMPARE(asked, 0);
+}
+
+/* The show's connections and fixtures locked: both tabs wear the lock in
+   Design, a patch change from anywhere else asks first, and unlocking wants
+   the show's PIN where it has one. */
+void AppViews_Test::aLockedShowAsksBeforePatchChanges()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowOperate *op = doc->operateSettings();
+    ShowSettingsDialog::setTestMode(true);
+    const int wasLabels = m_app->m_tabLabelMode;
+    m_app->setTabLabelMode(App::TabIconAndText);
+    auto back = qScopeGuard([this, wasLabels]() {
+        m_app->setTabLabelMode(wasLabels);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowSettingsDialog::setTestMode(false);
+        m_app->clearDocument();
+    });
+    QTabWidget *tabs = m_app->m_tab;
+    auto lockedTabs = [tabs]() {
+        QStringList l;
+        for (int i = 0; i < tabs->count(); i++)
+            if (tabs->tabText(i).contains(QString::fromUtf8("\xF0\x9F\x94\x92")))
+                l << tabs->tabBar()->tabData(i).toString();
+        return l;
+    };
+    int &asked = ShowSettingsDialog::patchQuestions();
+    asked = 0;
+    QCOMPARE(lockedTabs(), QStringList());
+    QVERIFY(ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QCOMPARE(asked, 0);
+
+    op->setLockPatch(true);
+    QCOMPARE(lockedTabs(), QStringList({ "Connections", "Fixtures" }));
+    // "no", or no answer, keeps it locked
+    ShowSettingsDialog::testAnswers() = { "no" };
+    QVERIFY(!ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    ShowSettingsDialog::testAnswers().clear();
+    QVERIFY(!ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QVERIFY(op->lockPatch());
+    QCOMPARE(asked, 2);
+
+    // The Patch dialog, opened from the Studio: Apply asks
+    PatchInventoryDialog dlg(doc, QList<quint32>());
+    ShowSettingsDialog::testAnswers() = { "no" };
+    dlg.accept();
+    QCOMPARE(asked, 3);
+    QVERIFY(dlg.result() != QDialog::Accepted);
+
+    // "yes" unlocks, and it stays so
+    ShowSettingsDialog::testAnswers() = { "yes" };
+    QVERIFY(ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    QVERIFY(!op->lockPatch());
+    QCOMPARE(lockedTabs(), QStringList());
+    QVERIFY(ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    QCOMPARE(asked, 4);
+
+    // With a PIN: a wrong one leaves it locked
+    QVERIFY(op->setPin("2468"));
+    op->setLockPatch(true);
+    ShowSettingsDialog::testAnswers() = { "yes", "1111" };
+    QVERIFY(!ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QVERIFY(op->lockPatch());
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    QVERIFY(ShowSettingsDialog::unlockPatch(doc, nullptr));
+    QVERIFY(!op->lockPatch());
+
+    // A new show is not locked
+    op->setLockPatch(true);
+    m_app->clearDocument();
+    QVERIFY(!op->lockPatch());
+    QCOMPARE(lockedTabs(), QStringList());
 }
 
 void AppViews_Test::theMenusShowTheirKeys()

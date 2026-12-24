@@ -28,6 +28,7 @@
 #include <algorithm>
 
 #include "showtreemodel.h"
+#include "fadeshape.h"
 
 #define KXMLShowTreeProduction  QStringLiteral("Production")
 #define KXMLShowTreeCueList     QStringLiteral("CueList")
@@ -158,7 +159,15 @@ bool Look::operator==(const Look &other) const
 {
     return key == other.key && palettes == other.palettes && own == other.own
            && none == other.none && value == other.value
-           && (!isEffectKey(key) || (fadeIn == other.fadeIn && fadeOut == other.fadeOut));
+           && sameTiming(other);
+}
+
+QString Look::timingSignature() const
+{
+    QString sig = QStringLiteral("%1/%2").arg(fadeIn).arg(fadeOut);
+    if (delay != 0 || fadeShape != FadeShape::Inherit)
+        sig += QStringLiteral("/%1/%2").arg(delay).arg(fadeShape);
+    return sig;
 }
 
 static QList<quint32> sortedIds(QList<quint32> ids)
@@ -205,6 +214,24 @@ QString Target::signature() const
     if (!sets.isEmpty())
         sig += QStringLiteral("|s:") + idsToString(sortedIds(sets));
     return sig;
+}
+
+/* The same ids once sorted and deduplicated (what signature() writes), the
+   usual one-id lists compared as they are. */
+static bool sameIds(const QList<quint32> &a, const QList<quint32> &b)
+{
+    if (a.size() <= 1 && b.size() <= 1)
+        return a == b;
+    if (a == b)
+        return true;
+    return sortedIds(a) == sortedIds(b);
+}
+
+bool Target::sameAs(const Target &other) const
+{
+    if (isOpaque() || other.isOpaque())
+        return function == other.function;
+    return sameIds(groups, other.groups) && sameIds(fixtures, other.fixtures) && sameIds(sets, other.sets);
 }
 
 bool effectiveMoveInBlack(bool showDefault, MoveInBlack list, bool cueOff)
@@ -438,9 +465,8 @@ bool ResolvedLayer::isDark() const
 
 const ResolvedLayer *ResolvedCue::layer(const Target &target) const
 {
-    const QString sig = target.signature();
     for (int i = layers.count() - 1; i >= 0; --i)
-        if (layers.at(i).target.signature() == sig)
+        if (layers.at(i).target.sameAs(target))
             return &layers.at(i);
     return nullptr;
 }
@@ -513,10 +539,10 @@ bool dependsOnIndex(const CueList &list, int from, int on)
     return false;
 }
 
-int indexOfTarget(const QList<ResolvedLayer> &layers, const QString &sig)
+int indexOfTarget(const QList<ResolvedLayer> &layers, const Target &target)
 {
     for (int i = 0; i < layers.count(); ++i)
-        if (layers.at(i).target.signature() == sig)
+        if (layers.at(i).target.sameAs(target))
             return i;
     return -1;
 }
@@ -548,7 +574,7 @@ QList<ResolvedLayer> mergedByTarget(const QList<ResolvedLayer> &from)
     QList<ResolvedLayer> out;
     for (const ResolvedLayer &l : from)
     {
-        const int at = indexOfTarget(out, l.target.signature());
+        const int at = indexOfTarget(out, l.target);
         if (at < 0)
         {
             out << l;
@@ -635,9 +661,9 @@ struct Resolver
         // beside another include's, as the chaser's nested collection did:
         // they take no included layer's place (tracked ones as usual).
         const bool mix = cue.mixOverlap;
-        auto carriedAt = [&](const QString &sig) {
+        auto carriedAt = [&](const Target &t) {
             for (int k = 0; k < layers.count(); ++k)
-                if (layers.at(k).target.signature() == sig
+                if (layers.at(k).target.sameAs(t)
                     && !(mix && layers.at(k).origin == Origin::Included))
                     return k;
             return -1;
@@ -657,8 +683,7 @@ struct Resolver
             resolveAt(j);
             for (const ResolvedLayer &il : out.at(j).layers)
             {
-                const QString sig = il.target.signature();
-                int k = carriedAt(sig);
+                int k = carriedAt(il.target);
                 if (k < 0)
                 {
                     ResolvedLayer copy = il;
@@ -687,7 +712,6 @@ struct Resolver
         {
             if (layer.target.isEmpty())
                 continue;
-            const QString sig = layer.target.signature();
             ResolvedLayer r;
             bool took = false;
             // Take a carried-in layer's place: one still there, or (a split)
@@ -695,7 +719,7 @@ struct Resolver
             // starts from it.
             auto take = [&](const Target &t, ResolvedLayer *into) -> bool {
                 const QString tsig = t.signature();
-                const int at = carriedAt(tsig);
+                const int at = carriedAt(t);
                 if (at >= 0)
                 {
                     *into = layers.takeAt(at);
@@ -736,7 +760,7 @@ struct Resolver
             }
             if (!took)
             {
-                const int ko = indexOfTarget(own, sig);
+                const int ko = indexOfTarget(own, layer.target);
                 if (ko >= 0)
                     r = own.takeAt(ko);     // twice in one cue: the lower wins
             }
@@ -1454,7 +1478,8 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
         // written to survive a reload (an older build reads "atonce" as
         // at once too). A None effect keeps its own, so it reloads as it
         // was saved.
-        if (isEffectKey(l.key))
+        // Any other look's: only when it has times of its own.
+        if (isEffectKey(l.key) || l.fadeIn != Look::FadeFollowCue || l.fadeOut != Look::FadeFollowCue)
         {
             auto fade = [](int ms) {
                 if (ms == Look::FadeFollowCue)
@@ -1466,6 +1491,11 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
             doc->writeAttribute(QStringLiteral("FadeIn"), fade(l.fadeIn));
             doc->writeAttribute(QStringLiteral("FadeOut"), fade(l.fadeOut));
         }
+        // An older build ignores both.
+        if (l.delay > 0)
+            doc->writeAttribute(QStringLiteral("Delay"), QString::number(l.delay));
+        if (l.fadeShape != FadeShape::Inherit)
+            doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(l.fadeShape));
         doc->writeEndElement();
     }
 }
@@ -1493,11 +1523,10 @@ static Look loadLook(QXmlStreamReader &root)
     l.own = stringToIds(a.value(QStringLiteral("Own")).toString());
     l.none = a.value(QStringLiteral("None")).toString() == QLatin1String("1");
     l.value = a.value(QStringLiteral("Value")).toString();
-    if (isEffectKey(l.key))
-    {
-        l.fadeIn = loadEffectFade(a, QStringLiteral("FadeIn"));
-        l.fadeOut = loadEffectFade(a, QStringLiteral("FadeOut"));
-    }
+    l.fadeIn = loadEffectFade(a, QStringLiteral("FadeIn"));
+    l.fadeOut = loadEffectFade(a, QStringLiteral("FadeOut"));
+    l.delay = a.value(QStringLiteral("Delay")).toString().toUInt();
+    l.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString(), FadeShape::Inherit);
     root.skipCurrentElement();
     return l;
 }
@@ -1690,6 +1719,10 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
         if (list.isSubCues())
         {
             writeId(doc, QStringLiteral("Chaser"), list.chaser);
+            doc->writeAttribute(QStringLiteral("Start"), list.firstWithGo ? QStringLiteral("First")
+                                                                          : QStringLiteral("Cue"));
+            if (list.loop)
+                doc->writeAttribute(QStringLiteral("End"), QStringLiteral("Loop"));
         }
         else if (!list.looks)
         {
@@ -1749,6 +1782,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Mode"), cueModeToString(cue.mode));
             doc->writeAttribute(QStringLiteral("FadeIn"), QString::number(cue.fadeIn));
             doc->writeAttribute(QStringLiteral("FadeOut"), QString::number(cue.fadeOut));
+            if (cue.fadeShape != FadeShape::Linear)
+                doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(cue.fadeShape));
             doc->writeAttribute(QStringLiteral("Hold"), QString::number(cue.hold));
             if (!cue.includes.isEmpty())
                 doc->writeAttribute(QStringLiteral("Includes"), idsToString(cue.includes));
@@ -1764,6 +1799,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Override"), QStringLiteral("1"));
             if (list.looks && !cue.subGo)
                 doc->writeAttribute(QStringLiteral("SubGo"), QStringLiteral("0"));
+            if (list.looks && cue.hitNo > 0)
+                doc->writeAttribute(QStringLiteral("Hit"), QString::number(cue.hitNo));
             if (list.looks && cue.scope != HitScope::Production)
             {
                 doc->writeAttribute(QStringLiteral("Scope"), cue.scope == HitScope::Global ? QStringLiteral("Global")
@@ -1779,6 +1816,13 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Skip"), QStringLiteral("1"));
             if (cue.fast && !list.looks && !list.isSubCues())
                 doc->writeAttribute(QStringLiteral("Fast"), QStringLiteral("1"));
+            if (cue.link != 0xFFFFFFFF && !list.looks && !list.isSubCues())
+            {
+                writeId(doc, QStringLiteral("Link"), cue.link);
+                if (cue.isLoop())
+                    doc->writeAttribute(QStringLiteral("Loop"), cue.loop == Cue::LoopUntilGo
+                                                                ? QStringLiteral("go") : QString::number(cue.loop));
+            }
             if (!cue.colour.isEmpty())
                 doc->writeAttribute(QStringLiteral("Colour"), cue.colour);
             if (cue.noMoveInBlack && !list.looks)
@@ -1800,6 +1844,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             }
             if (cue.tcAnchor && !list.looks && !list.isSubCues())
                 doc->writeAttribute(QStringLiteral("TimecodeAnchor"), QStringLiteral("1"));
+            if (cue.calledAt >= 0 && !list.looks && !list.isSubCues())
+                doc->writeAttribute(QStringLiteral("CalledAt"), QString::number(cue.calledAt));
             if (cue.timelineAction != TimelineAction::None && !list.looks && !list.isSubCues())
             {
                 doc->writeAttribute(QStringLiteral("Timeline"), timelineActionName(cue.timelineAction));
@@ -1847,6 +1893,11 @@ void saveXML(QXmlStreamWriter *doc, const GroupSet &set)
         doc->writeAttribute(QStringLiteral("Groups"), idsToString(set.groups));
     if (!set.fixtures.isEmpty())
         doc->writeAttribute(QStringLiteral("Fixtures"), idsToString(set.fixtures));
+    if (set.stage != 0)
+    {
+        doc->writeAttribute(QStringLiteral("Stage"), QString::number(set.stage));
+        doc->writeAttribute(QStringLiteral("View"), FixtureGroup::plotViewToString(set.view));
+    }
     doc->writeEndElement();
 }
 
@@ -1860,6 +1911,9 @@ bool loadXML(QXmlStreamReader &root, GroupSet &set)
     set.name = a.value(QStringLiteral("Name")).toString();
     set.groups = stringToIds(a.value(QStringLiteral("Groups")).toString());
     set.fixtures = stringToIds(a.value(QStringLiteral("Fixtures")).toString());
+    set.stage = a.value(QStringLiteral("Stage")).toUInt();
+    if (set.stage != 0)
+        set.view = FixtureGroup::stringToPlotView(a.value(QStringLiteral("View")).toString());
     root.skipCurrentElement();
     return set.id != invalidId();
 }
@@ -1995,6 +2049,10 @@ bool loadXML(QXmlStreamReader &root, Production &production)
         if (subs)
         {
             list.subOf = readId(a, QStringLiteral("Cue"));
+            const QString start = a.value(QStringLiteral("Start")).toString();
+            list.fromOlderShow = start.isEmpty();
+            list.firstWithGo = start.isEmpty() || start.compare(QLatin1String("First"), Qt::CaseInsensitive) == 0;
+            list.loop = a.value(QStringLiteral("End")).toString().compare(QLatin1String("Loop"), Qt::CaseInsensitive) == 0;
             list.mode = ListMode::Tracking;
             list.baseCue = invalidId();
             if (list.subOf == invalidId())
@@ -2063,6 +2121,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             cue.mode = stringToCueMode(a.value(QStringLiteral("Mode")).toString());
             cue.fadeIn = a.value(QStringLiteral("FadeIn")).toString().toUInt();
             cue.fadeOut = a.value(QStringLiteral("FadeOut")).toString().toUInt();
+            cue.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString());
             if (a.hasAttribute(QStringLiteral("Hold")))
                 cue.hold = a.value(QStringLiteral("Hold")).toString().toUInt();
             cue.includes = stringToIds(a.value(QStringLiteral("Includes")).toString());
@@ -2072,6 +2131,13 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             cue.collection = readId(a, QStringLiteral("Collection"));
             cue.skip = !looks && a.value(QStringLiteral("Skip")).toString() == QLatin1String("1");
             cue.fast = !looks && !subs && a.value(QStringLiteral("Fast")).toString() == QLatin1String("1");
+            if (!looks && !subs && a.hasAttribute(QStringLiteral("Link")))
+            {
+                cue.link = readId(a, QStringLiteral("Link"));
+                const QString loop = a.value(QStringLiteral("Loop")).toString();
+                if (cue.link != 0xFFFFFFFF && !loop.isEmpty())
+                    cue.loop = loop == QLatin1String("go") ? Cue::LoopUntilGo : qBound(2, loop.toInt(), Cue::LoopMax);
+            }
             cue.colour = readColour(a);
             cue.noMoveInBlack = !looks && a.value(QStringLiteral("NoMoveInBlack")).toString() == QLatin1String("1");
             cue.spotterResume = !looks && a.value(QStringLiteral("SpotterResume")).toString() == QLatin1String("1");
@@ -2089,6 +2155,8 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 cue.tcOffset = ok ? off : 0;
             }
             cue.tcAnchor = !looks && !subs && a.value(QStringLiteral("TimecodeAnchor")).toString() == QLatin1String("1");
+            cue.calledAt = (!looks && !subs && a.hasAttribute(QStringLiteral("CalledAt")))
+                           ? qMax(-1, a.value(QStringLiteral("CalledAt")).toString().toInt()) : -1;
             if (!looks && !subs && a.hasAttribute(QStringLiteral("Timeline")))
             {
                 cue.timelineAction = timelineActionFromName(a.value(QStringLiteral("Timeline")).toString());
@@ -2103,6 +2171,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             {
                 cue.folder = a.value(QStringLiteral("Folder")).toString();
                 cue.override = a.value(QStringLiteral("Override")).toString() == QLatin1String("1");
+                cue.hitNo = qMax(0, a.value(QStringLiteral("Hit")).toInt());
                 cue.subGo = a.value(QStringLiteral("SubGo")).toString() != QLatin1String("0");
                 const QString scope = a.value(QStringLiteral("Scope")).toString();
                 cue.scope = scope == QLatin1String("Global") ? HitScope::Global
@@ -2224,6 +2293,8 @@ void saveXML(QXmlStreamWriter *doc, const ReusableCue &reusable)
         doc->writeAttribute(QStringLiteral("Note"), reusable.note);
     doc->writeAttribute(QStringLiteral("FadeIn"), QString::number(reusable.fadeIn));
     doc->writeAttribute(QStringLiteral("FadeOut"), QString::number(reusable.fadeOut));
+    if (reusable.fadeShape != FadeShape::Linear)
+        doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(reusable.fadeShape));
     doc->writeAttribute(QStringLiteral("Hold"), QString::number(reusable.hold));
     if (!reusable.standard.isEmpty())
         doc->writeAttribute(QStringLiteral("Standard"), reusable.standard);
@@ -2246,6 +2317,7 @@ bool loadXML(QXmlStreamReader &root, ReusableCue &reusable)
     reusable.note = a.value(QStringLiteral("Note")).toString();
     reusable.fadeIn = a.value(QStringLiteral("FadeIn")).toString().toUInt();
     reusable.fadeOut = a.value(QStringLiteral("FadeOut")).toString().toUInt();
+    reusable.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString());
     if (a.hasAttribute(QStringLiteral("Hold")))
         reusable.hold = a.value(QStringLiteral("Hold")).toString().toUInt();
     reusable.standard = a.value(QStringLiteral("Standard")).toString();
@@ -2272,11 +2344,11 @@ static QString looksContent(const QList<Look> &looks, bool fades)
     {
         QString part = QStringLiteral("%1=%2/%3/%4/%5").arg(l.key, idsToString(l.palettes), idsToString(l.own),
                                                             l.none ? QStringLiteral("none") : QString(), l.value);
-        // An effect's fades are its content too (Look::operator==): the
-        // uses of a reusable layer share them, and a cue that differs
-        // only in them differs.
-        if (fades && isEffectKey(l.key))
-            part += QStringLiteral("/%1/%2").arg(l.fadeIn).arg(l.fadeOut);
+        // A look's own timing is its content too (Look::operator==): the
+        // uses of a reusable layer share it, and a cue that differs
+        // only in it differs.
+        if (fades && (isEffectKey(l.key) || l.hasOwnTiming()))
+            part += QLatin1Char('/') + l.timingSignature();
         parts << part;
     }
     parts.sort();

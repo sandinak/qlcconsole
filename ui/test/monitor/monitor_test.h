@@ -48,6 +48,7 @@ private slots:
     void aModeChangedByThePatchIsUndone();
     void hangersAreOnThePlot();
     void noLightZonesAreOnThePlot();
+    void houseFloorsAreOnThePlot();
     void aNoLightZoneDragsByItsOutline();
     void aLaserWindowStopsAtTheCyc();
     void aTapedLaserWindowAndTheBand();
@@ -74,6 +75,8 @@ private slots:
      *  their own eye and lock. */
     void stagePiecesAreObjectsOnThePlot();
     void showingAStageLineIsAnUndoStep();
+    void aNumberLineIsAddedToTheStage();
+    void theRigCoversTheStageLines();
     /** Q147: their positions are entered and read in the show's unit. */
     void stagePiecePositionsFollowTheShowsUnit();
     /** Q147 regression: a riser at the deck's front is never moved by the
@@ -221,7 +224,7 @@ private slots:
      *  all (nor even called from paintEvent()). */
     void selectingAFixtureShowsItsOwnDimensionCallouts();
     void studioTrussDragBlockedWhenLocked();
-    void studioTrussDragBlockedWhenTrussLocked();
+    void studioTrussDragWorksWhileTheTrussIsLocked();
     void studioTrussDragInEveryPlane();
     /** Every plane moves a truss-mounted fixture in SOME direction -- including
      *  the top view of a vertical run, where there is no axis to slide along
@@ -242,6 +245,7 @@ private slots:
      *  editor's inspector moves the selected fixture's universe/address. */
     void theInspectorMovesAFixturesDmxAddress();
     void teachingAsksBeforeTheInspectorMovesAnAddress();
+    void undoingPastTheShowsLockAsks();
     /** "if I select all the fixtures in the left hand .. apply tilt/angle
      *  changes to all of them at same time .. auto distribute and
      *  multi-select to move them around". */
@@ -532,6 +536,9 @@ private slots:
     void aDragFromTheInventoryCarriesEverySelectedFixture();
     void theInventoryButtonShowsAndHidesThePanel();
     void addToInventoryFromTheStudioShowsTheNewFixture();
+    /** Every Add to Inventory, not only the first, shows in the Plot layers'
+     *  "Not on the plot" folder at once; a fixture deleted leaves it. */
+    void thePlotLayersListWhatAddToInventoryMade();
     void aDropOnALockedPlotIsRefused();
     void addNetworkNodePlacesItWhereTheMenuWasOpened();
     void addNetworkNodeCancelledAddsNothing();
@@ -592,6 +599,9 @@ private slots:
     void aFixtureInTheFountainMovesAndTurnsWithIt();
     void aResizedPlotKeepsTheFountainSelected();
     void aFountainsFlameUnlocksWhereItShowsLocked();
+    void aFixtureGroupMountsLocksAndCopiesAsOne();
+    void mountedLightsAlignAlongTheirOwnFeature();
+    void aGroupMovesUpALevelOutOfItsGroup();
     void sprinkleLoopsRowsEditAndReadSegments();
     void aWledRingLaysItsPixelsOnTheWallTop();
     void aHeldWandGoesWithItsPerformer();
@@ -1007,6 +1017,10 @@ private slots:
     /** Fixture Properties → Test orientation → Aim at target sends the pan
      *  and tilt AimSolver gives a hung mover for that target */
     void testOrientationAimsWhereTheSolverSays();
+    /** Test orientation → Aim at centre stage (level): level, at the
+     *  middle of the stage from where the head hangs -- a bearing of its
+     *  own, not stage front's -- as AimSolver gives it */
+    void testOrientationAimsLevelAtCentreStage();
     void testMovesOnlyTheTestedHead();
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
@@ -1021,6 +1035,7 @@ private slots:
     void aHeldObjectIsNeverMovedByADrag();
     void theLayersTreeSelectsEveryRowOnThePlot();
     void targetReadoutsStackAndALineShowsItsWhenSelected();
+    void namesOfTargetsAtOneSpotDoNotOverlap();
     void alignAndDistributeUseCentresAndKeepHeight();
     /** A folder's position lock refuses moving a member, and a folder
      *  inside it is held by it too */

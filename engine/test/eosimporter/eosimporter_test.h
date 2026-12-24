@@ -32,6 +32,7 @@ private slots:
     void groups();
     void palettes();
     void cueLists();
+    void cueLinks();
     void presetsAndSubs();
     void warnings();
     void circuitClassifier();
