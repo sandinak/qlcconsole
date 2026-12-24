@@ -993,6 +993,25 @@ void Universe::cutShowOnly()
     }
 }
 
+void Universe::cutChannels(const QList<int> &channels)
+{
+    bool changed = false;
+    {
+        QMutexLocker frameLocker(&m_frameMutex);
+        if (!m_inhibitOutput.load(std::memory_order_relaxed))
+            return;
+        for (int c : channels)
+        {
+            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
+                continue;
+            m_blindFrozen[c] = char(0);
+            changed = true;
+        }
+    }
+    if (changed)
+        sendHeld();
+}
+
 void Universe::setShowOnlyPositions(const QByteArray &mask)
 {
     QMutexLocker locker(&m_outputRulesMutex);
