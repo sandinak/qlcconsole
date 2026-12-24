@@ -258,6 +258,11 @@ private slots:
      *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
      *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
     void theXTouchOffersItsLabelStripsOnce();
+    /** The nanoKONTROL2 plugged in: drawn, its GO and Back keys offer their strip, and Print Key
+     *  Labels says which tape and which side of the keys; on tape one label a key is the keys with
+     *  a job only. The MaizeDMX's rows are printed on request (its spacing not measured: said) and
+     *  never offered. With QLC_SHOT_DIR, the board's map and the dialog. */
+    void theNanoKontrol2AndTheMaizeDmxPrintTheirStrips();
     void theXTouchOffersNewStripsWhenAKeysJobChanges();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();

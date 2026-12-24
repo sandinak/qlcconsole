@@ -61,7 +61,7 @@ void SurfaceRatings_Test::everyBoardIsRatedForEveryJob()
     const QList<SurfaceRatings::Feature> features = SurfaceRatings::features();
     QCOMPARE(features.size(), 7);
     const QList<SurfaceRatings::Board> boards = SurfaceRatings::all();
-    QCOMPARE(boards.size(), 10);
+    QCOMPARE(boards.size(), 11);
     QSet<int> orders;
     QStringList rated;
     for (const SurfaceRatings::Board &b : boards)

@@ -408,7 +408,7 @@ void KeyLabels_Test::noLegendIsEverElided()
                                  QStringLiteral("Akai APC40 mkII"), QStringLiteral("Akai LPD8 mk2"),
                                  QStringLiteral("PMJ Black 1"), QStringLiteral("PreSonus FaderPort 2"),
                                  QStringLiteral("MaizeDMX Playback Controller"), QStringLiteral("iCON P1-M"),
-                                 QStringLiteral("Behringer X-Touch") };
+                                 QStringLiteral("Behringer X-Touch"), QStringLiteral("KORG nanoKONTROL2") };
     for (const QString &profile : boards)
         for (const QString &job : { QString(), QStringLiteral("Fade and stop (10 s)") })
         {
@@ -612,6 +612,103 @@ void KeyLabels_Test::aStripPrintsAtTheTapesSize()
     QVERIFY(!error.isEmpty());
 }
 
+namespace
+{
+const QString kMaize = QStringLiteral("MaizeDMX Playback Controller");
+const QString kP1m = QStringLiteral("iCON P1-M");
+const QString kNano = QStringLiteral("KORG nanoKONTROL2");
+
+/** Jobs as the app gives them: the hits by number, the show's own hits, the desk's keys. */
+std::function<QString(quint32)> otherBoardJob(const QString &profile)
+{
+    return [profile](quint32 ch) -> QString {
+        if (profile == kMaize)
+            return ch >= 128 && ch <= 137 ? QStringLiteral("H%1").arg(ch - 127)
+                 : ch >= 143 && ch <= 152 ? QStringLiteral("Show %1").arg(ch - 142) : QString();
+        if (profile == kNano)
+            return ch >= 32 && ch <= 39 ? QStringLiteral("H%1").arg(ch - 31)
+                 : ch >= 64 && ch <= 71 ? QStringLiteral("Show %1").arg(ch - 63)
+                 : ch == 41 ? QStringLiteral("GO") : ch == 43 ? QStringLiteral("Back") : QString();
+        static const QHash<quint32, QString> p1m = {
+            { 176, QStringLiteral("◀ 1") }, { 177, QStringLiteral("1 ▶") }, { 174, QStringLiteral("◀ 8") },
+            { 175, QStringLiteral("8 ▶") }, { 178, QStringLiteral("Timeline") },
+        };
+        return p1m.value(ch);
+    };
+}
+}
+
+void KeyLabels_Test::theOtherBoardsHaveTheirStrips()
+{
+    struct Row { QString name; int keys; double pitch; int tape; QString place, first, last; };
+    struct Board { QString profile; QList<Row> rows; };
+    const QString above = QStringLiteral("above"), below = QStringLiteral("below");
+    const QList<Board> boards = {
+        { kMaize, { { QStringLiteral("1 to 10"), 10, 0, 0, above, QStringLiteral("H1"), QStringLiteral("H10") },
+                    { QStringLiteral("◁ (Left) 1 to 10"), 10, 0, 0, above, QStringLiteral("Show 1"), QStringLiteral("Show 10") } } },
+        { kP1m, { { QStringLiteral("CH to Flip"), 5, 16.43, 6, above, QStringLiteral("◀ 1"), QStringLiteral("Timeline") } } },
+        { kNano, { { QStringLiteral("S 1 to S 8"), 8, 27.64, 9, above, QStringLiteral("H1"), QStringLiteral("H8") },
+                   { QStringLiteral("R 1 to R 8"), 8, 27.64, 6, below, QStringLiteral("Show 1"), QStringLiteral("Show 8") },
+                   { QStringLiteral("REW to REC"), 4, 15.67, 6, above, QStringLiteral("Back"), QStringLiteral("GO") } } },
+    };
+    for (const Board &b : boards)
+    {
+        const SurfaceLayout layout = SurfaceLayout::forProfile(b.profile);
+        QVERIFY2(layout.isValid(), qPrintable(b.profile));
+        const QList<KL::Strip> strips = stripsOf(layout, otherBoardJob(b.profile));
+        QCOMPARE(strips.size(), b.rows.size());
+        for (int i = 0; i < strips.size(); ++i)
+        {
+            const KL::Strip &st = strips.at(i);
+            const Row &row = b.rows.at(i);
+            QCOMPARE(st.name, row.name);
+            QCOMPARE(int(st.keys.size()), row.keys);
+            QCOMPARE(st.tapeMm, row.tape);
+            QCOMPARE(st.place, row.place);
+            QCOMPARE(KL::stripText(st.keys.first()), row.first);
+            QCOMPARE(KL::stripText(st.keys.last()), row.last);
+            QCOMPARE(st.measured, row.pitch > 0);
+            if (row.pitch > 0)
+            {
+                QCOMPARE(st.pitchMm, row.pitch);
+                // The strip's cells fall on the drawing's keys, end to end.
+                const double drawn = (st.keys.last().at.x() - st.keys.first().at.x()) * layout.unitMm();
+                QVERIFY2(qAbs(st.centresMm.last() - st.centresMm.first() - drawn) < 0.5, qPrintable(st.name));
+            }
+        }
+    }
+    // Where each goes is said, by side.
+    const QString place = KL::placeLine(stripsOf(SurfaceLayout::forProfile(kNano), otherBoardJob(kNano)));
+    QVERIFY2(place.contains(QStringLiteral("above their keys: S 1 to S 8, REW to REC")), qPrintable(place));
+    QVERIFY2(place.contains(QStringLiteral("below their keys: R 1 to R 8")), qPrintable(place));
+    QVERIFY(KL::placeLine(stripsOf(SurfaceLayout::forProfile(kXTouch), xTouchJob)).isEmpty());
+    // The P1-M's touch-screen keys are known as such (they take no tape).
+    int screens = 0;
+    for (const KL::Key &k : KL::pagesOf(SurfaceLayout::forProfile(kP1m), PageSet(), otherBoardJob(kP1m)).first().keys)
+        screens += k.screen ? 1 : 0;
+    QCOMPARE(screens, 15);
+}
+
+void KeyLabels_Test::aSixMillimetreTapeIsReadable()
+{
+    const QList<KL::Strip> strips = stripsOf(SurfaceLayout::forProfile(kNano), otherBoardJob(kNano));
+    QCOMPARE(strips.size(), 3);
+    const double pxMm = KL::kTapeDpi / 25.4;
+    const QImage img = KL::stripLabel(strips.at(1), 12);        // its row's own 6 mm, not the 12 chosen
+    QCOMPARE(img.height(), int(4.5 * pxMm));
+    // The words' ink, clear of the cut line and the ticks: capitals at least 1.4 mm high (6 pt type).
+    int top = img.height(), bottom = 0;
+    for (int x = 4; x < int(strips.at(1).pitchMm * pxMm) - 4; ++x)
+        for (int y = 0; y < img.height(); ++y)
+            if (qGray(img.pixel(x, y)) == 0)
+            {
+                top = qMin(top, y);
+                bottom = qMax(bottom, y);
+            }
+    QVERIFY2((bottom - top + 1) / pxMm >= 1.4, qPrintable(QString::number((bottom - top + 1) / pxMm)));
+    QVERIFY(top > 0 && bottom < img.height() - 1);      // and not cut off
+}
+
 void KeyLabels_Test::samples()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -629,6 +726,13 @@ void KeyLabels_Test::samples()
         { QStringLiteral("PMJ Black 1"), QStringLiteral("pmj-cover"), KL::FullCover },
         { QStringLiteral("PreSonus FaderPort 2"), QStringLiteral("faderport2"), KL::Auto },
     };
+    // The other boards' strips, each row on its own tape.
+    for (const QString &profile : { kMaize, kP1m, kNano })
+    {
+        QString error;
+        const QList<KL::Strip> strips = stripsOf(SurfaceLayout::forProfile(profile), otherBoardJob(profile));
+        QCOMPARE(KL::writeStripPngs(dir, strips, 12, &error).size(), strips.size());
+    }
     // The X-Touch's label strips on each tape.
     for (int tape : KL::tapeWidths())
     {

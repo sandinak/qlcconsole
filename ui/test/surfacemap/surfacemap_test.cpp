@@ -5638,6 +5638,81 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::theNanoKontrol2AndTheMaizeDmxPrintTheirStrips()
+{
+    const QString nk = QStringLiteral("KORG nanoKONTROL2");
+    auto forget = [nk]() {
+        for (const QString &p : { nk, kMaize })
+        {
+            QSettings().remove(LabelStripOffer::settingKey(p));
+            QSettings().remove(LabelStripOffer::wordsKey(p));
+        }
+    };
+    forget();
+    auto settingsBack = qScopeGuard(forget);
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0, nk, profile("KORG-nanoKONTROL2.qxi"));
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    for (quint32 ch : { 32u, 39u, 64u, 71u })      // S 1, S 8, R 1, R 8
+        cm->setBinding({ 0, ch, ControlMap::cue(0x2000 + ch), ControlMap::Toggle });
+    settle();
+    QWidget parent;
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, nk, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the nanoKONTROL2");
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());
+    QStringList names;
+    for (const SurfaceKeyLabels::Strip &st : dlg->strips())
+        names << st.name;
+    names.sort();
+    QCOMPARE(names, QStringList({ QStringLiteral("R 1 to R 8"), QStringLiteral("REW to REC"), QStringLiteral("S 1 to S 8") }));
+    const QString stock = dlg->stockLine();
+    QVERIFY2(stock.contains(QStringLiteral("above their keys: S 1 to S 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("below their keys: R 1 to R 8")), qPrintable(stock));
+    QVERIFY2(stock.contains(QStringLiteral("9 mm")) && stock.contains(QStringLiteral("6 mm")), qPrintable(stock));
+    QVERIFY2(!dlg->sizeLine().contains(QStringLiteral("not measured")), qPrintable(dlg->sizeLine()));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        dlg->resize(640, 380);
+        dlg->show();
+        settle();
+        QVERIFY(dlg->grab().save(dir + QStringLiteral("/nanokontrol2-print-key-labels.png")));
+        SurfaceMaps maps(m_doc);
+        maps.resize(1180, 640);
+        maps.show();
+        settle();
+        QVERIFY(maps.view(0)->grab().save(dir + QStringLiteral("/nanokontrol2-map.png")));
+    }
+    // One label a key: S 1, S 8, R 1, R 8, GO and Back, not the 35 keys.
+    dlg->setRowStrips(false);
+    QCOMPARE(int(dlg->keys().size()), 6);
+    dlg->setTapeMm(0);
+    QCOMPARE(int(dlg->keys().size()), 35);      // a sheet still has every key
+    delete dlg;
+
+    SimMidiDevice maize(m_doc, m_stub, QStringLiteral("USB2.0-MIDI Port 1"), 1, kMaize,
+                        profile("MaizeDMX-Playback-Controller.qxi"));
+    QVERIFY2(maize.plug(), qPrintable(maize.lastError()));
+    settle();
+    cm->setBinding({ 1, 128, ControlMap::job(ControlMap::ClearSelectionTarget), ControlMap::StartOnly });
+    settle();
+    QVERIFY(LabelStripOffer::offer(m_doc, 1, kMaize, &parent) == nullptr);
+    SurfaceMaps maps(m_doc);
+    settle();
+    SurfaceMapView *mv = maps.view(1);
+    QVERIFY(mv != nullptr);
+    SurfaceKeyLabelsDialog md(mv);
+    md.setTapeMm(12);
+    md.setRowStrips(true);
+    QVERIFY(!md.strips().isEmpty());
+    QCOMPARE(md.strips().first().name, QStringLiteral("1 to 10"));
+    QVERIFY2(md.sizeLine().contains(QStringLiteral("not measured")), qPrintable(md.sizeLine()));
+}
+
 void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
 {
     const QString xt = QStringLiteral("Behringer X-Touch");

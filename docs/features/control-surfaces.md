@@ -211,6 +211,7 @@ line.
 | **PMJ Black 1** | **5**: own Go/Back | **3**: Seq + O together; no stop key of its own | **5**: own Master | **5**: 10 faders, Groups page | **3**: page keys | **0**: no transport | **4**: 4 turn knobs + 10 faders |
 | **PreSonus FaderPort 2** | **4**: Play/Rew | **4**: Shift + Stop | **5**: long motor fader, touch | **0**: one fader, never per channel | **3**: Prev/Next song | **3**: transport, markers, scrub | **2**: one turn knob, mode keys |
 | **DualSense / DS4** | **5**: armed LT+A/B, from anywhere | **5**: four-control chord, every pad | **0**: no fader | **0**: no fader | **1**: sub-cue GO only, cannot change songs | **0**: no transport | **3**: focus, follow spot |
+| **KORG nanoKONTROL2** | **3**: small Play/Rew | **1**: none of its own: learn one in Desk Roles, its Stop key sits next to Play | **3**: slider 8, short throw | **3**: 8 sliders, short throw | **2**: small S, M and R keys | **1**: transport keys, no scrub | **3**: 8 knobs, no ring lights |
 <!-- ratings:end -->
 
 What to pick, in one line each:
@@ -244,7 +245,7 @@ These come as surface types:
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
 | **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
-| **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back; no drawing, so its **Use Its Desk Roles…** gives these three and the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
+| **KORG nanoKONTROL2** | Slider 8 = Grand Master; **Play** (▶) = GO, **Rewind** (◀◀) = Back, taken when it is first plugged in (0.7: it has a drawing now); the STOP is learned in Desk Roles (its Stop key sits next to Play) | plain |
 | **PMJ 9 Faders**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
 **The profile is the one place a type says what its fixed controls are**
@@ -1199,12 +1200,14 @@ Operate, as a show's trigger does.
     **Output** switches between the sheet and tape; with tape chosen, Paper,
     Ink, Fader strips and Legend card are not shown. Every page keeps the
     printer's margin, and the legend card is scaled to fit inside it.
-  - **Tape.** One label a key on TZe tape, 12 mm (½ in), 18 mm (¾ in) or
+  - **Tape.** One label a key on TZe tape, from 6 mm (¼ in) to
     24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180 dpi, saved as a
     PDF or as pictures, or printed through the system's print dialog (the
     Brother is picked when it is installed; there is no Bluetooth setup in
     qlcconsole: pair it with the computer first). Use clear TZe on backlit
-    pads.
+    pads. A board whose keys come named (the X-Touch, P1-M, MaizeDMX,
+    nanoKONTROL2, FaderPort 2) gets a label only for the keys that do another
+    job here, and none for the P1-M's touch-screen keys.
   - **Label strips** (0.7). With tape chosen, **Labels** picks *A strip over
     each row of printed names that differ* or *One label a key*. Some boards
     print their keys' names on the panel beside them; on the **X-Touch** the
@@ -1229,6 +1232,24 @@ Operate, as a show's trigger does.
     ⅜ in (9 mm) TZe prints its words ¼ in (7 mm) high. The dialog says which tape to
     load for which rows, the rows of one tape together, and **Print…** asks
     for each tape in turn, so it's one swap.
+  - **Boards with the names on the keys** (the MaizeDMX, P1-M and
+    nanoKONTROL2). Their strips go beside the keys, in the clear space of the
+    panel, and the dialog says which side:
+
+    | Board | Row | Goes | Tape |
+    |---|---|---|---|
+    | **nanoKONTROL2** | S 1 to S 8 | above the keys | ⅜ in (9 mm) |
+    | | R 1 to R 8 | below the keys | ¼ in (6 mm) |
+    | | REW to REC | above the keys | ¼ in (6 mm) |
+    | **iCON P1-M** | CH to Flip | above the keys | ¼ in (6 mm) |
+    | **MaizeDMX** | 1 to 10, and ◁ (Left) 1 to 10 | above the keys | the one you pick |
+
+    The nanoKONTROL2's sizes are from KORG's own picture and published size,
+    so hold the first strip to the keys. The MaizeDMX's spacing isn't measured
+    yet: the dialog says so, and no strip is offered when it is plugged in.
+    The nanoKONTROL2's M keys have a slider on each side and the P1-M's other
+    rows are about ³⁄₁₆ in (4 mm) apart, too close for a strip: choose *One
+    label a key* for those, on ⅜ in (9 mm) tape for the P1-M.
   - **On first connect.** The first time such a board is set up on a
     computer, a small window asks *Print label strips?* **Print Label
     Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next
@@ -4192,17 +4213,22 @@ and **Cycle**, plug it in, let go.
 
 1. Plug in the **nanoKONTROL2**. *Expect:* it is patched by itself to a
    free universe with the **KORG nanoKONTROL2** profile, and listed in
-   **Control ▸ Control Surfaces… ▸ Boards** as *Connected (no drawing)*;
-   nothing of this computer's desk changes by itself.
-2. In Design, on its page, click **Use Its Desk Roles…**. *Expect:* GO on
-   **Play**, Back on **Rewind**, Grand Master on **Slider 8**, and a note
-   *STOP: learn it in Desk Roles*. Press **Play** with a cue list loaded.
+   **Control ▸ Control Surfaces… ▸ Boards** with its drawing: eight knobs,
+   sliders and S, M and R keys, the transport keys on the left.
+2. On its drawing, look at what is taken. *Expect:* GO on **Play**, Back on
+   **Rewind**, Grand Master on **Slider 8** (each only when no other board
+   has it), and no STOP. Press **Play** with a cue list loaded.
    *Expect:* GO. Press **Rewind**. *Expect:* Back. Move **Slider 8**.
    *Expect:* the Grand Master follows.
 3. Press **Stop** (next to Play). *Expect:* nothing stops. Learn the STOP
    in **Desk Roles** on a key you choose (twice, as every stop is learned).
 4. Unplug it and plug it into another USB port. *Expect:* set up again,
    GO, Back and the Grand Master still on it.
+5. **Print Key Labels…** with tape chosen. *Expect:* it asks for ⅜ in (9 mm)
+   tape for S 1 to S 8 and ¼ in (6 mm) for the other rows, and says which go
+   above and which below their keys. Print S 1 to S 8 and hold it above the S
+   keys. *Expect:* each word is over its key; at the eighth it is no more
+   than about ¹⁄₁₆ in (2 mm) off.
 
 ### Other boards
 
