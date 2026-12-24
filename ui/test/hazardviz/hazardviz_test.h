@@ -41,6 +41,7 @@ private slots:
     void statesFollowTheKeeperAndTheNextCue();
     void aHoldDownBeforeTheCallIsNotYellow();
     void aRunningHazardIsYellowOnlyWhileArmed();
+    void oneArmOfTwoIsNotYellow();
     void theViewDrawsTheColoursAndTheBurstOnlyWhileLive();
     void fixtureNamesToggle();
     void nothingIsPolledWhileHidden();
