@@ -69,6 +69,9 @@ Until 2026-12-24 the figure also counted memory that programs had already freed
 needs them, so they are no loss, and they are now left out. brm2 had seemed to lose
 8.9 GB within 41 minutes of a restart, and all of it was this; of val's 74.6 GB after
 five days, 5.7 was. The older figures above include it.
+On a Mac that swaps it also came out too low, because swapped pages were added at their
+compressed size. Now the kernel's own count is used (`vm.compressor.pages_compressed`):
+dink's 16.4 GB became 24.5.
 
 So `platforms/macos/gate-mem.sh` measures both leaks on every Mac, and the pool skips a
 Mac where together they pass **75% of RAM** (`GATE_POOL_LEAK_PCT`): 27 GB on ender. It
