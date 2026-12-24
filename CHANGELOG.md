@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Changed
+- **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
 - **No Raspberry Pi download.** The README and the guide say to build from source on a Pi. **Dev:** `make pi` builds the Pi package on the Pi 5 and checks it (`platforms/linux/check-pi-deb.sh`) with each release, for internal use; `make attach` refuses it.
 - **Show Review warns about a laser that may not be held off** (his OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes.
 - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
