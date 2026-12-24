@@ -28,6 +28,7 @@
 #define protected public
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
+#include "monitorfixtureitem.h"
 #undef protected
 #undef private
 #include "outputrulekeeper.h"
@@ -446,6 +447,13 @@ void HazardViz_Test::designDrawsTheCueMarkedSafe()
     // The same rig a picture goes by the cue's values, and only the hazard's.
     QCOMPARE(int(uchar(view->pictureValues(m_doc->fixture(jet)).at(0))), 255);
     (void)plot->grab();
+    // Its item hidden (behind a structure's count): still marked; its layer hidden: not.
+    plot->m_fixtures.value(jet)->setVisible(false);
+    QVERIFY(plot->hazardMarkedWhileHidden(jet));
+    QVERIFY(!plot->hazardMarkedWhileHidden(hazer));    // the cue sets it out: nothing to say
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setLayerVisible(mp->fixtureLayer(jet), false);
+    QVERIFY(!plot->hazardMarkedWhileHidden(jet));
     k->setHazardHold(false);
 }
 

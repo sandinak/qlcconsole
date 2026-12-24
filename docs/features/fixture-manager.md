@@ -1499,6 +1499,9 @@ draw each hazard with its state, so you can see it without reading a list:
 - **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
   any mode.
 
+On the plot a hazard keeps its ring and tag while it is hidden behind its
+structure's blue count; hiding its layer hides them.
+
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
 view, and opens rings from it in the flat views and the plot; a **Running**

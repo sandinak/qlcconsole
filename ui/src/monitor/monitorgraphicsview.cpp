@@ -1052,7 +1052,9 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
     for (quint32 fid : hazards)
     {
         MonitorFixtureItem *item = m_fixtures.value(fid, nullptr);
-        if (item == nullptr || !item->isVisible())
+        /* Behind its structure's count, or with the rig's fixtures not shown,
+           a hazard is still marked: only its layer's eye hides it. */
+        if (item == nullptr || (!item->isVisible() && !hazardMarkedWhileHidden(fid)))
             continue;
         const QRectF box = item->sceneBoundingRect();
         const QPointF c = box.center();
@@ -4240,6 +4242,13 @@ void MonitorGraphicsView::refreshBeneath()
         }
         mfi->setBeneath(beneath);
     }
+}
+
+bool MonitorGraphicsView::hazardMarkedWhileHidden(quint32 fid) const
+{
+    MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    return props != nullptr && !m_stageOnly && props->layer(props->fixtureLayer(fid)).visible
+           && (m_hazardViz->state(fid) != HazardViz::Idle || m_hazardViz->hasNoSpotter(fid));
 }
 
 bool MonitorGraphicsView::fixtureItemShouldBeVisible(quint32 fid) const
