@@ -146,6 +146,7 @@
 #include "monitorproperties.h"
 #include "blockingview.h"
 #include "stagetarget.h"
+#include "contextmenus.h"
 #include "qlcphysical.h"
 #include "lookeditor.h"
 #include "effectbrowser.h"
@@ -12858,6 +12859,96 @@ void ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu()
     QVERIFY2(more->text().contains("(1)"), qPrintable(more->text()));
     QVERIFY(view.resetCueRow(box));
     QCOMPARE(st->cue(c1)->fadeShape, int(FadeShape::Linear));
+}
+
+/* A cue's target moves in the tree (docs/design/BLOCKING.md, "Moves in a
+   cue"): its own as a row under it, the ones that track in grey with the cue
+   they come from; Send Home, Delete and Move on the Plot from the row. */
+void ShowTreeView_Test::targetMovesAreRowsUnderTheirCues()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *ann = mp->addStageTarget();
+    ann->setName("Announcer");
+    ann->setPosition(QVector3D(2, 3, 0));
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    const quint32 c4 = st->addCue(list, 2, "Four");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 700);
+    view.show();
+    QVERIFY(view.findMove(c2, ann->id()) == nullptr);
+
+    StageTarget::Blocked b;
+    b.hasOffset = true;
+    b.offset = QVector3D(3, 0, 0);
+    QVERIFY(st->recordTargetMoves(c2, { { ann->id(), b } }));
+    const quint32 set = st->cueBlocking(c2);
+    auto place = [&]() { return mp->stagePositionText(mp->targetPosition(ann, set)); };
+    QTRY_VERIFY(view.findMove(c2, ann->id()) != nullptr);
+    QVERIFY(view.findMove(c1, ann->id()) == nullptr);
+    QTreeWidgetItem *own = view.findMove(c2, ann->id());
+    QCOMPARE(own->text(ShowTreeView::NameCol), QString("Announcer, moves to %1").arg(place()));
+    QCOMPARE(own->text(ShowTreeView::SetsCol), QString::fromUtf8("\u25cf"));
+    QTreeWidgetItem *tracked = view.findMove(c4, ann->id());
+    QVERIFY(tracked != nullptr);
+    QCOMPARE(tracked->text(ShowTreeView::NameCol), QString::fromUtf8("\u2933 Announcer, at %1").arg(place()));
+    QCOMPARE(tracked->text(ShowTreeView::InfoCol), QString("2"));
+    QCOMPARE(tracked->text(ShowTreeView::TracksCol), QString::fromUtf8("\u2933 2"));
+    QVERIFY(tracked->foreground(ShowTreeView::NameCol) != own->foreground(ShowTreeView::NameCol));
+
+    if (const QString dir = qEnvironmentVariable("QLC_SHOT_DIR"); !dir.isEmpty())
+    {
+        view.m_tree->expandAll();
+        QTest::qWait(100);
+        QVERIFY(view.grab().save(dir + "/moves-tree.png"));
+    }
+
+    // Selected, it is its cue; a tracked one has nothing here to delete.
+    view.m_tree->setCurrentItem(tracked);
+    QCOMPARE(view.currentCueId(), c4);
+    QVERIFY(!view.m_delete->isEnabled());
+
+    // Moved on the plot: the rows follow.
+    b.offset = QVector3D(5, 0, 0);
+    QVERIFY(st->recordTargetMoves(c2, { { ann->id(), b } }));
+    QTRY_VERIFY(view.findMove(c2, ann->id())->text(ShowTreeView::NameCol).endsWith(place()));
+
+    auto run = [&](quint32 cue, const char *name) {
+        QTreeWidgetItem *item = view.findMove(cue, ann->id());
+        view.m_tree->setCurrentItem(item);
+        QMenu menu;
+        view.fillTreeMenu(&menu, item);
+        QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+        QAction *a = menu.findChild<QAction *>(name);
+        QVERIFY2(a != nullptr && a->isEnabled(), name);
+        a->trigger();
+    };
+    QSignalSpy plot(&view, &ShowTreeView::moveOnPlot);
+    run(c3, "stMoveOnPlot");
+    QCOMPARE(plot.count(), 1);
+    QCOMPARE(plot.first().at(0).toUInt(), c3);
+    QCOMPARE(plot.first().at(1).toUInt(), ann->id());
+
+    // Home from cue 3 on: cue 2 keeps it, 4 has nothing to say.
+    run(c3, "stSendHome");
+    QTRY_VERIFY(view.findMove(c3, ann->id()) != nullptr
+                && view.findMove(c3, ann->id())->text(0) == QString("Announcer, goes home"));
+    QVERIFY(view.findMove(c2, ann->id()) != nullptr && view.findMove(c4, ann->id()) == nullptr);
+
+    // Deleted with the button: it tracks again, and the row stays selected.
+    view.m_tree->setCurrentItem(view.findMove(c3, ann->id()));
+    QVERIFY(view.m_delete->isEnabled());
+    view.slotDelete();
+    QTRY_VERIFY(view.findMove(c4, ann->id()) != nullptr);
+    QVERIFY(!view.findMove(c3, ann->id())->data(0, ShowTreeView::OwnMoveRole).toBool());
+    run(c2, "stDeleteMove");
+    QTRY_VERIFY(view.findMove(c2, ann->id()) == nullptr);
+    QVERIFY(view.findMove(c4, ann->id()) == nullptr);
+    QVERIFY(st->undo());
+    QTRY_VERIFY(view.findMove(c2, ann->id()) != nullptr);
 }
 
 QTEST_MAIN(ShowTreeView_Test)

@@ -780,13 +780,26 @@ void Monitor::initGraphicsView()
     viewGrid->setColumnStretch(1, 1);
     /* Over the plot, when a drag edits a blocking set and not Default
        (BLOCKING.md): nobody moves the Default marks by accident. */
-    m_blockingBanner = new QLabel(gcontainer);
-    m_blockingBanner->setObjectName(QStringLiteral("blockingBanner"));
-    m_blockingBanner->setAlignment(Qt::AlignCenter);
-    m_blockingBanner->setStyleSheet(QStringLiteral(
-        "QLabel { background: #2c5d8f; color: white; font-weight: bold; padding: 4px 8px; }"));
-    m_blockingBanner->setVisible(false);
-    gcLayout->addWidget(m_blockingBanner);
+    m_blockingBar = new QWidget(gcontainer);
+    m_blockingBar->setObjectName(QStringLiteral("blockingBar"));
+    m_blockingBar->setAttribute(Qt::WA_StyledBackground);
+    {
+        QHBoxLayout *bl = new QHBoxLayout(m_blockingBar);
+        bl->setContentsMargins(8, 3, 8, 3);
+        m_blockingBanner = new QLabel(m_blockingBar);
+        m_blockingBanner->setObjectName(QStringLiteral("blockingBanner"));
+        m_blockingBanner->setAlignment(Qt::AlignCenter);
+        m_blockingBanner->setWordWrap(true);
+        bl->addWidget(m_blockingBanner, 1);
+        QPushButton *done = new QPushButton(tr("Done"), m_blockingBar);
+        done->setObjectName(QStringLiteral("blockingDone"));
+        done->setToolTip(tr("Back to dragging targets' homes"));
+        done->setFocusPolicy(Qt::NoFocus);
+        connect(done, &QPushButton::clicked, this, [this]() { BlockingView::of(m_doc)->done(); });
+        bl->addWidget(done);
+    }
+    m_blockingBar->setVisible(false);
+    gcLayout->addWidget(m_blockingBar);
     gcLayout->addWidget(viewArea);
 
     // Layers side panel, docked on the LEFT (first splitter pane) as most apps
@@ -1531,12 +1544,16 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
     // its targets in it).
     connect(BlockingView::of(m_doc), &BlockingView::changed, this, &Monitor::refreshBlocking);
     m_shownBlocking = BlockingView::of(m_doc)->blocking();
-    if (m_blockingBanner != nullptr)
-    {
-        m_blockingBanner->setText(BlockingView::of(m_doc)->bannerText());
-        m_blockingBanner->setVisible(BlockingView::of(m_doc)->editsSet());
-    }
+    refreshBlockingBar();
     fillBlockingCombo();
+    if (ShowTreeController *st = m_doc->showTree())
+    {
+        connect(st, &ShowTreeController::editedCueChanged, this, &Monitor::refreshRecordMoves);
+        connect(st, &ShowTreeController::recordingMovesChanged, this, &Monitor::refreshRecordMoves);
+        connect(st, &ShowTreeController::changed, this, &Monitor::refreshRecordMoves);
+    }
+    connect(m_doc, &Doc::modeChanged, this, &Monitor::refreshRecordMoves);
+    refreshRecordMoves();
 
     // ---- Overlay + View, RIGHT-justified ----  the single source of state.
     fl->addWidget(new QLabel(tr("Overlay:")));
@@ -2937,8 +2954,8 @@ void Monitor::initGraphicsToolbar()
     m_blockingBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_blockingBtn->setPopupMode(QToolButton::InstantPopup);
     m_blockingBtn->setStyleSheet(QStringLiteral("QToolButton { padding-right: 14px; }"));   // room for the arrow
-    m_blockingBtn->setToolTip(tr("Where the stage targets stand on the plot, and what dragging them "
-                                 "changes: the blocking of the cue in edit, Default, or a set."));
+    m_blockingBtn->setToolTip(tr("Which positions the plot shows: where the cue in edit has the targets, "
+                                 "their homes (Default), or a set. Pick a set to drag targets in it."));
     {
         QMenu *bm = new QMenu(m_blockingBtn);
         bm->setObjectName(QStringLiteral("blockingMenu"));
@@ -2947,6 +2964,24 @@ void Monitor::initGraphicsToolbar()
     }
     m_graphicsToolBar->addWidget(m_blockingBtn);
     fillBlockingCombo();
+
+    /* What a drag of a target is for is never guessed: its home, unless this
+       is on (BLOCKING.md, "Moves in a cue"). */
+    m_recordMovesBtn = new QToolButton(this);
+    m_recordMovesBtn->setObjectName(QStringLiteral("recordMovesButton"));
+    m_recordMovesBtn->setText(tr("Record Moves in Cue"));
+    m_recordMovesBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_recordMovesBtn->setCheckable(true);
+    m_recordMovesBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { padding: 4px 8px; }"
+        "QToolButton:checked { background: #e58a1f; color: #1a1a1a; font-weight: bold; }"));
+    connect(m_recordMovesBtn, &QToolButton::toggled, this, [this](bool on) {
+        if (on)
+            BlockingView::of(m_doc)->setPick(BlockingView::followCue());
+        m_doc->showTree()->setRecordingMoves(on);
+        refreshRecordMoves();
+    });
+    m_graphicsToolBar->addWidget(m_recordMovesBtn);
 
     m_moreBtn = new QToolButton(this);
     QToolButton *moreBtn = m_moreBtn;
@@ -9016,6 +9051,9 @@ void Monitor::slotEditTarget(quint32 tid)
     StageTarget *t = m_props->stageTarget(tid);
     if (!t) return;
     RigEditSession edit(this);
+    // The fields move its home as they are typed; where cues moved it stays.
+    const QVector3D homeWas = t->position();
+    const QHash<quint32, StageTarget::Blocked> movesWere = t->allBlocked();
 
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Edit Target — %1").arg(t->name()));
@@ -9298,6 +9336,8 @@ void Monitor::slotEditTarget(quint32 tid)
         t->setX(float(xSpin->value() * fromDisp_t));
         t->setY(float(ySpin->value() * fromDisp_t));
         t->setZ(float(zSpin->value() * fromDisp_t));
+        t->setAllBlocked(movesWere);
+        t->keepMovesFrom(homeWas);
         t->setColor(chosenColor);
         t->setCostumeColor(chosenCostume);
         m_props->setAimSubjectHeight(float(subjSpin->value() * fromDisp_t));
@@ -9364,7 +9404,9 @@ void Monitor::slotEditTarget(quint32 tid)
     }
     m_doc->setModified();
     edit.accept();
-    if (moveInSet != UINT_MAX)
+    if (moveInSet == BlockingView::followCue())
+        recordTargetMove(tid);
+    else if (moveInSet != UINT_MAX)
         m_graphicsView->moveTargetInBlocking(tid, moveInSet);
 }
 
@@ -9392,6 +9434,21 @@ QWidget *Monitor::targetBlockingNote(quint32 tid, QDialog *dlg, quint32 *moveInS
     QPushButton *go = new QPushButton(box);
     go->setObjectName(QStringLiteral("targetBlockingGo"));
     bl->addWidget(go, 0, Qt::AlignLeft);
+    if (const quint32 cue = m_graphicsView->shownCue(); cue != ShowTree::invalidId())
+    {
+        const QString title = st->cueTitle(cue);
+        const StageTarget *t = m_props->stageTarget(tid);
+        text->setText(t != nullptr && t->isMovedIn(cueSet)
+            ? tr("Sets its home, where it stands in every cue that doesn't move it. %1 moves it, and keeps "
+                 "its own place.").arg(title)
+            : tr("Sets its home, where it stands in every cue that doesn't move it."));
+        go->setText(tr("Record Its Move in %1").arg(title));
+        connect(go, &QPushButton::clicked, dlg, [dlg, moveInSet]() {
+            *moveInSet = BlockingView::followCue();
+            dlg->accept();
+        });
+        return box;
+    }
     if (cueSet != 0)
     {
         const QString name = m_props->blockingName(cueSet);
@@ -16224,6 +16281,58 @@ void Monitor::fillBlockingCombo()
     m_blockingBtn->setText(tr("Blocking: %1").arg(bv->blockingName()));
 }
 
+void Monitor::refreshBlockingBar()
+{
+    if (m_blockingBar == nullptr)
+        return;
+    const BlockingView *bv = BlockingView::of(m_doc);
+    const bool recording = bv->movesCue() != ShowTree::invalidId();
+    m_blockingBanner->setText(bv->bannerText());
+    m_blockingBar->setStyleSheet(recording
+        ? QStringLiteral("QWidget#blockingBar { background: #e58a1f; }"
+                         "QLabel { color: #1a1a1a; font-weight: bold; }")
+        : QStringLiteral("QWidget#blockingBar { background: #2c5d8f; }"
+                         "QLabel { color: white; font-weight: bold; }"));
+    m_blockingBar->setVisible(!bv->bannerText().isEmpty());
+}
+
+void Monitor::refreshRecordMoves()
+{
+    if (m_recordMovesBtn == nullptr)
+        return;
+    const ShowTreeController *st = m_doc->showTree();
+    const bool on = st != nullptr && st->isRecordingMoves();
+    const ShowTree::CueList *list = st != nullptr ? st->listOfCue(st->editedCue()) : nullptr;
+    const bool can = m_doc->mode() == Doc::Design && list != nullptr && !list->looks;
+    const QSignalBlocker quiet(m_recordMovesBtn);
+    m_recordMovesBtn->setChecked(on);
+    m_recordMovesBtn->setEnabled(can);
+    QString tip;
+    if (on)
+        tip = tr("Dragging a target records where it goes in %1. Click to stop.").arg(st->cueTitle(st->movesCue()));
+    else if (can)
+        tip = tr("Off: dragging a target moves its home. On: it records where the target goes in %1, "
+                 "and the cues after it follow.").arg(st->cueTitle(st->editedCue()));
+    else if (m_doc->mode() != Doc::Design)
+        tip = tr("In Design only.");
+    else
+        tip = tr("Select a cue in the Show Tree first: the move is recorded in it.");
+    m_recordMovesBtn->setToolTip(tip);
+}
+
+bool Monitor::recordTargetMove(quint32 targetId)
+{
+    return m_graphicsView != nullptr && m_graphicsView->startRecordingMoves({ targetId });
+}
+
+void Monitor::hideEvent(QHideEvent *event)
+{
+    // Another tab: nobody comes back to a plot that is still recording.
+    if (!event->spontaneous())
+        BlockingView::of(m_doc)->done();
+    QWidget::hideEvent(event);
+}
+
 void Monitor::fillBlockingMenu(QMenu *menu)
 {
     BlockingView *bv = BlockingView::of(m_doc);
@@ -16253,11 +16362,7 @@ void Monitor::refreshBlocking()
     BlockingView *bv = BlockingView::of(m_doc);
     if (m_layersPanel != nullptr)
         m_layersPanel->reload();        // who is off stage in it, ghosted
-    if (m_blockingBanner != nullptr)
-    {
-        m_blockingBanner->setText(bv->bannerText());
-        m_blockingBanner->setVisible(bv->editsSet());
-    }
+    refreshBlockingBar();
     // Redrawn only when it is another blocking: a rebuild of the targets
     // mid-drag (or at start-up, in Default) has nothing to show.
     if (m_graphicsView != nullptr && bv->blocking() != m_shownBlocking)

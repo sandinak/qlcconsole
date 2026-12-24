@@ -330,6 +330,19 @@ public:
     bool isBlockedIn(quint32 set) const;
     /** The sets this target has an override in. */
     QList<quint32> blockedSets() const;
+    /** Whether @p set puts it somewhere else than its home: another place,
+     *  another line, in someone's hand. Off stage isn't: it isn't seen. */
+    bool isMovedIn(quint32 set) const;
+    /** Every override at once: taken before an edit, put back by its undo. */
+    QHash<quint32, Blocked> allBlocked() const { QMutexLocker l(&m_positionMutex); return m_blocked; }
+    void setAllBlocked(const QHash<quint32, Blocked> &b) { QMutexLocker l(&m_positionMutex); m_blocked = b; }
+    /** Its home (Default) goes to @p pos; where a cue moved it to stays
+     *  where it was recorded, so the new home shows in the cues that leave
+     *  it there and in no other. With a venue applied (hasBasePosition())
+     *  the recorded places go along, as a venue's fit carries them. */
+    void moveHome(const QVector3D &pos);
+    /** ... when it already went, by hand, from @p was. */
+    void keepMovesFrom(const QVector3D &was);
 
     /** Its position, line points and footprint in blocking @p set (0 or a
      *  set it has no override in: Default). Read through

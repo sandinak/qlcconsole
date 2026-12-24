@@ -3599,6 +3599,14 @@ bool MonitorProperties::renameBlockingSet(quint32 id, const QString &name)
     return true;
 }
 
+void MonitorProperties::restoreBlockingSet(quint32 id, const QString &name)
+{
+    if (id == defaultBlocking() || m_blockingSets.value(id) == name)
+        return;
+    m_blockingSets.insert(id, name);
+    emit blockingSetsChanged();
+}
+
 void MonitorProperties::removeBlockingSet(quint32 id)
 {
     if (!m_blockingSets.remove(id))

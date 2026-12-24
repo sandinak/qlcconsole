@@ -45,6 +45,7 @@ private slots:
 
     /** Picking a view from the View menu switches to it even when an earlier
      *  tab has been detached and every index after it has shifted. */
+    void moveOnThePlotOpensTheStudioRecording();
     void jumpingToADockedViewSurvivesAnEarlierDetach();
 
     /** Picking a view that is ALREADY detached brings its own window forward

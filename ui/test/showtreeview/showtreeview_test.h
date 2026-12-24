@@ -368,6 +368,7 @@ private slots:
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
     void aLooksDelayAndCurveFromItsMenu();
+    void targetMovesAreRowsUnderTheirCues();
 
 private:
     quint32 dimmer(int level, const QString &name);
