@@ -1055,6 +1055,26 @@ void Universe::cutShowOnly()
     }
 }
 
+void Universe::cutChannels(const QMap<int, uchar> &off)
+{
+    bool changed = false;
+    {
+        QMutexLocker frameLocker(&m_frameMutex);
+        if (!m_inhibitOutput.load(std::memory_order_relaxed))
+            return;
+        for (auto it = off.constBegin(); it != off.constEnd(); ++it)
+        {
+            const int c = it.key();
+            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == char(it.value()))
+                continue;
+            m_blindFrozen[c] = char(it.value());
+            changed = true;
+        }
+    }
+    if (changed)
+        sendHeld();
+}
+
 void Universe::setShowOnlyPositions(const QByteArray &mask)
 {
     QMutexLocker locker(&m_outputRulesMutex);
@@ -2794,6 +2814,19 @@ bool Universe::writePastGM(int address, uchar value)
         return false;
     // Stamped before the write: write() works out the post-GM value.
     m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
+    return write(address, value, true);
+}
+
+bool Universe::writeDesk(int address, uchar value)
+{
+    if (address < 0 || address >= UNIVERSE_SIZE)
+        return false;
+    if (Q_UNLIKELY(writeBlocked(address)))
+        return false;
+    // Not this frame nor the last one (pastGM() counts both). Before the
+    // write: write() works out the post-GM value.
+    m_pastGMFrame[address].store(m_frame.load(std::memory_order_relaxed) - 2,
                                  std::memory_order_relaxed);
     return write(address, value, true);
 }

@@ -246,6 +246,8 @@ bool InputOutputMap::setOutputInhibited(bool inhibit)
     if (m_outputInhibited == inhibit)
         return false;
 
+    if (inhibit)
+        emit outputInhibiting();
     m_outputInhibited = inhibit;
     /* Show only (R7-4): Blind ending starts a new session (OutputRuleKeeper)
        before anything is sent -- a GO taken in Blind was checked on

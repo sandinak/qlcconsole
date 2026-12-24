@@ -456,6 +456,7 @@ private:
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;
