@@ -39,6 +39,7 @@ private slots:
     void fadeTime();
     void nextStep();
     void calculateCurrent();
+    void aCurveShapesTheFadeAndLandsOnItsLevel();
 };
 
 #endif

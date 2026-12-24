@@ -591,6 +591,11 @@ void ShowEmbedding::applyFixture(Item &item)
     m_showDefs.insert(item.key(), def);
     if (displaced != nullptr)
         m_displaced.insert(item.key(), displaced);
+    /* Hazards: the stricter of the two copies, for as long as they differ
+       (docs/design/HAZARD_MARKS.md) -- an old copy in a show never hides
+       what this computer's definition marks. */
+    if (computer != nullptr)
+        def->setOtherCopyHazard(HazardMarks::declaredBy(computer));
     item.usingShow = true;
 }
 
@@ -1327,6 +1332,8 @@ void ShowEmbedding::computerFileChanged(const QString &path)
                 fresh->setLoaded(true);
                 m_displaced.insert(it.key(), fresh);
                 m_retired << old;
+                if (QLCFixtureDef *show = m_showDefs.value(it.key()))
+                    show->setOtherCopyHazard(HazardMarks::declaredBy(fresh));
                 for (Switched &sw : m_undo)
                     if (sw.computer == old)
                         sw.computer = fresh;
@@ -1410,7 +1417,10 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
     {
         /* The definition in use is now this computer's: it is the same. */
         if (QLCFixtureDef *def = m_showDefs.take(key))
+        {
             def->setDefinitionSourceFile(target);
+            def->setOtherCopyHazard(HazardMarks());     // one copy now, by choice
+        }
         if (QLCFixtureDef *old = m_displaced.take(key))
             m_retired << old;
     }

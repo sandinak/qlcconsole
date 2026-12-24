@@ -11,6 +11,7 @@
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "";
     effect.description  = "Hot spot chases across the rig with a dimmer trail";
+    effect.tab         = "Intensity";
     effect.author       = "QLC+";
     effect.fixtureTypes = ["moving", "dimmer", "rgb"];
     effect.notes = "A bright 'hot spot' travels along the fixture array while trailing fixtures dim out. Position controls where the hot spot is (0=first fixture, 1=last), so you can drive it with a joystick or input. Auto mode ignores position and moves the spot automatically at speed cycles/sec. Trail controls how far the dimmer falloff reaches; trailShape 0=linear, 1=cosine. All heads aim at the same position as the hot spot (pan/tilt follows). Beat sync: the spot snaps to the next fixture on each beat.";

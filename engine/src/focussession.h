@@ -691,6 +691,10 @@ private:
     void nudgeFocusOf(quint32 fid, float d);
     /** Make @p fid's live state its saved one (an undo entry in @p batch). */
     bool saveHead(quint32 fid, int batch);
+    /** A head saved on a target: keep where it was sent and where that
+     *  target is (FocusObservation, in the show). Nothing for a scene's
+     *  aim or a head that cannot point. */
+    void recordObservation(quint32 fid, const Offset &offset);
     /** A head's saved state has changed: into the venue, or the show. */
     /** @p checked: a save (the venue notes who checked the lights and
      *  when, Q134), not an undo. */

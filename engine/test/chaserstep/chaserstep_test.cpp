@@ -23,6 +23,7 @@
 #include <QXmlStreamWriter>
 
 #include "chaserstep_test.h"
+#include "fadeshape.h"
 #include "chaserstep.h"
 #include "scene.h"
 #include "doc.h"
@@ -78,7 +79,7 @@ void ChaserStep_Test::variant()
     step.fast = true;
     QVariant var = step.toVariant();
     QList <QVariant> list(var.toList());
-    QCOMPARE(list.size(), 11);              // + the speed master, cue number, skip, sub-cues, fast
+    QCOMPARE(list.size(), 12);              // + the speed master, cue number, skip, sub-cues, fast, curve
     QCOMPARE(list[0].toUInt(), uint(1));
     QCOMPARE(list[1].toUInt(), uint(2));
     QCOMPARE(list[2].toUInt(), uint(3));
@@ -96,6 +97,11 @@ void ChaserStep_Test::variant()
     QVERIFY(pets.skip);
     QCOMPARE(pets.subCues, ChaserStep::SubGo);
     QVERIFY(pets.fast);
+
+    // An eleven-field variant (from before fade curves) still reads, straight.
+    list.removeLast();
+    QCOMPARE(ChaserStep::fromVariant(list).fadeShape, 0);
+    QVERIFY(ChaserStep::fromVariant(list).fast);
 
     // A ten-field variant (from before Fast, Q328) still reads, not Fast.
     list.removeLast();
@@ -382,6 +388,32 @@ void ChaserStep_Test::save_sequence()
     QString valText = xmlReader.readElementText();
     QCOMPARE(valText, QString("1:0,255,2,100,3,200:3:0,255,1,100"));
 
+}
+
+/* A step's fade curve (0.7): saved only when set, so a chase nobody gave one
+   is written as before; carried by the copy the chaser hands around. */
+void ChaserStep_Test::aCurveIsSavedOnlyWhenSet()
+{
+    auto xml = [](const ChaserStep &step) {
+        QByteArray out;
+        QBuffer buffer(&out);
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        step.saveXML(&w, 5, false);
+        return out;
+    };
+    ChaserStep step(1, 2, 3, 4);
+    QCOMPARE(step.fadeShape, int(FadeShape::Linear));
+    QVERIFY(!xml(step).contains("Curve"));
+    step.fadeShape = FadeShape::EaseOut;
+    QVERIFY2(xml(step).contains("Curve=\"EaseOut\""), xml(step).constData());
+    QXmlStreamReader r(xml(step));
+    r.readNextStartElement();
+    ChaserStep back;
+    int number = -1;
+    QVERIFY(back.loadXML(r, number, nullptr));
+    QCOMPARE(back.fadeShape, int(FadeShape::EaseOut));
+    QCOMPARE(ChaserStep::fromVariant(step.toVariant()).fadeShape, int(FadeShape::EaseOut));
 }
 
 QTEST_APPLESS_MAIN(ChaserStep_Test)

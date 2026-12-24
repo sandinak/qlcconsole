@@ -23,7 +23,7 @@ Students can:
 1. run a focus call the way a crew does: who stands where, the words
    for each move, and what "lock it" means on our rig;
 2. read a target's place from the stage marks (curtain line, number
-   line, centre line) and say it the way a call says it ("SL 1, DS 1");
+   line, centre line) and say it the way a call says it ("SL 1, US 3");
 3. focus a scrambled rig back onto its marks from the controller, keep
    the corrections for the venue, and hand in the focus report;
 4. say the difference between Venue focus (the rig, for one room) and
@@ -125,11 +125,11 @@ room, a new venue, then the focus calls*)
 
 ## 2. Teacher demo (8 min)
 
-1. **Lighting Studio**, **Plot layers ▸ Stage**: show the curtain line,
-   number line and centre mark with their eyes. Drag the curtain line a
+1. **Lighting Studio**, **Show ▸ Stage Lines** under the plot: tick the
+   curtain line, number line and centre mark. Drag the curtain line a
    foot upstage and back (⌘Z) so they see the marks are objects you can
-   move. Read Soloist DS aloud from the plot: "SL 1, DS 1."
-   Point out that DS here means downstage of the number line, and the ↑
+   move. Read Soloist DS aloud from the plot: "SL 1, US 3."
+   Point out that US here means upstage of the number line, and the ↑
    on Center is its height on the riser.
 2. **Focus ▸ Edit Focus Calls…** (the **Focus** drop-down on the
    Lighting Studio toolbar holds every focus tool): build the three calls of the handout in front of
@@ -169,7 +169,7 @@ room, a new venue, then the focus calls*)
   went into the venue's file beside it*)
 - "What's the difference between 'sharper' and 'spot down'?" (*edge vs
   size*)
-- "Read me Center from the plot." (*SL 1' · US 6', 1' 4" up*)
+- "Read me Center from the plot." (*SL 1' · US 10' 4", 1' 4" up*)
 
 ## 5. Exit ticket (5 min)
 
@@ -254,8 +254,8 @@ Medium.
 - **Exit ticket:** 1 — the electrician moves the light; the designer
   stands at the point and calls the moves. 2 — spot down and flood out
   change the size of the beam (zoom); sharp and soft change its edge
-  (focus). 3 — 1 foot stage left of the centre line and 1 foot downstage
-  of the number line. 4 — in the venue's file beside the show; the show
+  (focus). 3 — 1 foot stage left of the centre line and 3 feet 3 inches
+  upstage of the number line. 4 — in the venue's file beside the show; the show
   file isn't changed, so the next room starts clean (or from this one).
   5 — Venue focus corrects the rig for one room; Focus this cue changes the cue
   itself, in the show, for every room.
@@ -265,8 +265,8 @@ Medium.
 The course test (`ui/test/courseshow`, `lessonFocusAndCalibration`) runs
 it offscreen on the real app, on the classroom show saved under a
 student's name: the four stage-mark items by their names, Soloist DS
-reading `SL 1' · DS 1' 1"` and Center `SL 1' · US 6' · ↑ 1' 4"` (and
-"SL 1, DS 1" spoken); the three calls built in the Venue Focus dialog as
+reading `SL 1' · US 3' 3"` and Center `SL 1' · US 10' 4" · ↑ 1' 4"` (and
+"SL 1, US 3" spoken); the three calls built in the Venue Focus dialog as
 the handout says, named "Truss-Spots → Center" and so on; the venue
 Classroom made beside the student's show; the calls run on the keys (],
 ⇧→ and Return keep a correction for Classroom, G the whole call, PgDn the

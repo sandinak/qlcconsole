@@ -120,6 +120,12 @@ run, and the plot shows the cue being fixed in the Show Tree, so the next
 cue can be checked before GO. Ask: "What does the blue footer tell the
 operator?"
 
+A walk-in that runs itself (0.7): two or three slow stage looks before
+*House to half*, each on **Auto-follow after 20 s**, and on the last one
+**Then ▸ Loop from cue** (in **More Cue Settings**) back to the first,
+**until GO**. One GO, whichever look is up, takes the house to half. Ask:
+"Why would you rather not press GO every 20 seconds for half an hour?"
+
 ## Part 3 — On the real rig (with Branson)
 
 With the theatre's house light and work light circuits on the console:

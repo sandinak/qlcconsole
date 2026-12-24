@@ -33,6 +33,7 @@
 class QAction;
 class QWidget;
 class Doc;
+class FixtureGroup;
 
 /** @addtogroup ui UI
  * @{
@@ -137,6 +138,11 @@ namespace ContextMenus
     QLC_UI_EXPORT QString locateText();
     QLC_UI_EXPORT QString selectAllSimilarText(int count = 0);
     QLC_UI_EXPORT QString createGroupFromSelectionText();
+    /** Take @a fixtures out of @a group. Those a group it follows brings
+     *  would come straight back: asked, whether to take them out of that one
+     *  or stop following it. False: cancelled, nothing done. */
+    QLC_UI_EXPORT bool removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const QList<quint32> &fixtures,
+                                              QWidget *parent);
     QLC_UI_EXPORT QString moveToFolderText(int groups = 1);
     QLC_UI_EXPORT QString renameText(bool dialog);
     QLC_UI_EXPORT QString deleteGroupsText(int count);
@@ -180,7 +186,7 @@ namespace ContextMenus
         int similarCount = 0;
         /** Patch…: default, the Patch dialog on the fixtures */
         std::function<void(const QList<quint32> &)> patch;
-        /** Create Fixture Group from Selection…: default, from the fixtures,
+        /** New Fixture Group from Selection…: default, from the fixtures,
          *  or from the groups as blocks */
         std::function<void()> createGroup;
         /** Rename a group inline in the list; empty: "Rename…", a dialog */

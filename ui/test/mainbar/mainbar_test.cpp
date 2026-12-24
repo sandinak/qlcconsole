@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/leaveoperate.h"
 #include <QDir>
 #include <QTabWidget>
 #include <QTabBar>
@@ -47,6 +48,7 @@
 #include "blindeffects.h"
 #include "functionparent.h"
 #include "showcontrol.h"
+#include "controlmap.h"
 #include "mastertimer.h"
 #include "chaserstep.h"
 #include "universe.h"
@@ -97,7 +99,11 @@ static void goMode(ShowControls *sc, Doc::Mode want)
     QToolButton *b = sc->modeButton();
     const bool inOperate = b->text() == QStringLiteral("Operate");
     if (inOperate != (want == Doc::Operate))
+    {
+        if (want == Doc::Design)
+            answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         b->click();
+    }
 }
 
 #undef protected
@@ -432,6 +438,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QVERIFY(modeBtn->isChecked());
         QVERIFY(modeBtn->toolTip().contains(QStringLiteral("Design")));   // where a click goes
         QVERIFY(modeBtn->toolTip().contains(QKeySequence("CTRL+F12").toString(QKeySequence::NativeText)));
+        answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         modeBtn->click();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -440,6 +447,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Operate);
         QCOMPARE(modeBtn->text(), QStringLiteral("Operate"));
+        answerLeaveOperate();
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -462,6 +470,26 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
 /* The one Design / Operate button: a click goes to the other mode, both
    ways, and the guards are the action's -- a show locked in Operate with a
    PIN asks it on the way back to Design, and a wrong one stays. */
+void MainBar_Test::aBoardsShiftedModeKeyLeavesOperateWithoutAsking()
+{
+    Doc *doc = m_app->doc();
+    ShowControls *sc = m_app->m_showControls;
+    sc->modeButton()->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    // Armed to stay if a question comes: none must come.
+    QString asked;
+    answerLeaveOperate(false, &asked);
+    emit doc->controlMap()->modeSwitchAsked(false);
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QVERIFY2(asked.isEmpty(), qPrintable(asked));
+    // And back into Operate from the board, as the button does.
+    emit doc->controlMap()->modeSwitchAsked(true);
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    answerLeaveOperate(true);
+    sc->modeButton()->click();
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+}
+
 void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
 {
     ShowControls *sc = m_app->m_showControls;
@@ -476,7 +504,17 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     b->click();
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(b->text(), QStringLiteral("Operate"));
+    // Bench XT25: leaving Operate asks, even with nothing running; staying is the default.
+    QString asked;
+    answerLeaveOperate(false, &asked);
     b->click();
+    QVERIFY2(asked.contains(QStringLiteral("Go back to Design")), qPrintable(asked));
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(b->text(), QStringLiteral("Operate"));
+    asked.clear();
+    answerLeaveOperate(true, &asked);
+    b->click();
+    QVERIFY(!asked.isEmpty());
     QCOMPARE(doc->mode(), Doc::Design);
     QCOMPARE(b->text(), QStringLiteral("Design"));
 

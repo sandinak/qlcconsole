@@ -281,11 +281,19 @@ public:
     /** Step @a index is a chase held as sub-cues: SubGo, and its function
      *  is a chase. */
     bool isSubGoStep(int index) const;
+    /** GO into step @a index plays its first sub-cue with it: a step held
+     *  as sub-cues whose chase has no head (an older show's cue kept on the
+     *  rule before 0.7, or a plain chase used as sub-cues). False for a Show
+     *  Tree cue of 0.7, where GO plays the cue's own look by itself. */
+    bool goPlaysFirstSubCue(int index) const;
     /** Any step is (the cue list shows Sub GO). */
     bool hasSubGoSteps() const;
-    /** How many sub-cues step @a index has: its chase's steps; 0 when it
-     *  isn't a chase. */
+    /** How many sub-cues step @a index has: its chase's steps (the cue's
+     *  own look, a head, not counted); 0 when it isn't a chase. */
     int subCueCount(int index) const;
+    /** Step @a index's sub-cues as steps, in sub-cue order (its chase's
+     *  steps less a head); empty when it isn't a chase. */
+    QList<ChaserStep> subCueSteps(int index) const;
     /** Sub-cue @a subIndex of step @a index: the inner step's own cue
      *  number, else "<parent>.<n>" counting from 1 ("4.2"). Empty for one
      *  that isn't there. */
@@ -326,6 +334,30 @@ public:
      *  (ChaserStep::SubGoFollow): set with setSubCueHeld(). */
     void setSubCueFollow(bool follow);
 
+    /** As a cue's sub-cues in the Show Tree (0.7, SUBCUES_DESIGN.md §2.1):
+     *  this chase's step 0 is the cue's own look, which GO plays by itself,
+     *  and its sub-cues are steps 1... . Every sub-cue index of the outer
+     *  chase (subCueCount(), subCue(), currentSubCueIndex(), jumpToSubCue()
+     *  ...) counts the sub-cues only, from 0: the cue's own look is -1.
+     *  Saved as SubCueHead="1" (an older build plays step 0 as the first
+     *  sub-cue, which is what GO plays). */
+    void setSubCueHead(bool head);
+    bool subCueHead() const { return m_subCueHead; }
+    /** At the last sub-cue, Sub GO goes to the first again (the cue's
+     *  "At the end: Loop to .1"); else it does nothing (Stop). Saved as
+     *  SubCueEnd="Loop", which an older build ignores. */
+    void setSubCueLoop(bool loop);
+    bool subCueLoop() const { return m_subCueLoop; }
+    /** The step playing is held as sub-cues and is on the cue's own look
+     *  (its chase has a head, on step 0): Sub GO plays the first sub-cue. */
+    bool isOnCueOwnLook() const;
+    /** Sub Back can go somewhere from what plays: a sub-cue before, or the
+     *  cue's own look from the first sub-cue. */
+    bool canSubBack() const;
+    /** The inner step of sub-cue @a subIndex of a chase (the head, if any,
+     *  counted), for the runner. */
+    int subCueStepIndex(int subIndex) const { return subIndex < 0 ? subIndex : subIndex + (m_subCueHead ? 1 : 0); }
+
     /** About to be started again in this tick, having just been stopped (a
      *  step's chase whose next step is the same chase): until the new run
      *  starts, actions are kept for it, and the run being torn down neither
@@ -340,6 +372,8 @@ private:
 
     bool m_subCueHeld = false;
     bool m_subCueFollow = false;
+    bool m_subCueHead = false;
+    bool m_subCueLoop = false;
     bool m_restarting = false;
 
 public:
@@ -421,8 +455,31 @@ public:
      *  now in its place. currentStepIndex() is then the step before. */
     bool holdsRemovedStep() const;
 
-    /** Compute next step for manual fading */
-    int computeNextStep(int currentStepIndex) const;
+    /** The step after @a currentStepIndex, while running: what a GO plays
+     *  -- or, @a byItself, what the list goes on to when the step's hold runs
+     *  out. They differ only in a loop that runs until GO (LinkUntilGo). */
+    int computeNextStep(int currentStepIndex, bool byItself = false) const;
+
+    /*********************************************************************
+     * Link and Loop (docs/design/CUE_LINK_LOOP.md)
+     *********************************************************************/
+    /** Where step @a at of @a steps links or loops to (ChaserStep::linkTo),
+     *  past skipped steps. False: it doesn't -- no link, the step linked to
+     *  gone, the step skipped, a link to itself or a loop going forward. */
+    static bool resolveLink(const QList<ChaserStep> &steps, int at, int *to, int *times = nullptr);
+    typedef ChaserLoopState LoopState;
+    /** The innermost loop the step playing is in; false: none, or stopped. */
+    bool currentLoop(LoopState *out = nullptr) const;
+    /** Where Back goes when it isn't the step before: the step a link or a
+     *  loop brought this one from; -1: the step before, as ever. */
+    int cameFrom() const;
+    /** Any step links or loops. */
+    bool hasLinks() const;
+    /** The steps from @a from on, in the order the list goes on to play
+     *  them, each once: links followed, a counted loop's earlier steps when
+     *  it still has to go round. Skipped ones are in it (as the callers of a
+     *  plain walk expect) unless a link passes them. */
+    QList<int> stepsAhead(int from) const;
 
     /** Run this chaser under an external (show/timecode) clock: its cues advance
      *  only when a ShowRunner steps them from the show clock (or the operator

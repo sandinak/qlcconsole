@@ -380,6 +380,12 @@ QString MidiPlugin::inputDeviceLocation(quint32 input) const
 #endif
 }
 
+QString MidiPlugin::inputUsbId(quint32 input) const
+{
+    MidiInputDevice *dev = inputDevice(input);
+    return dev != NULL ? dev->usbId() : QString();
+}
+
 MidiInputDevice* MidiPlugin::inputDevice(quint32 input) const
 {
     if (input < quint32(m_enumerator->inputDevices().size()))

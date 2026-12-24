@@ -24,12 +24,16 @@
 #include "controlowners.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
+#include "qlcinputprofile.h"
 #include "qlcioplugin.h"
 #include "inputpatch.h"
 #include "showstatus.h"
 #include "universe.h"
 #include "controlmap.h"
 #include "controlsurfaceswindow.h"
+#include "surfaceautopatch.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "doc.h"
 #include <QPointer>
 #include <QWidget>
@@ -54,6 +58,11 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
         connect(iom, &InputOutputMap::offlinePatchesChanged, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::pluginConfigurationChanged, this, &InputDeviceNotices::schedule);
         connect(iom, &InputOutputMap::inputSlotChanged, this, &InputDeviceNotices::schedule);
+    /* Another venue applied: its own boards are expected here now, the
+       last venue's are not (SurfaceAutoPatch::expectedHere()). */
+    if (m_doc != nullptr && m_doc->programmer() != nullptr && m_doc->programmer()->venueCorrections() != nullptr)
+        connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::activeVenueChanged,
+                this, &InputDeviceNotices::schedule);
     }
     /* The stop's first value after a replug taken for the device's state
        dump: said where the replug is said, never only in a debug log. */
@@ -77,10 +86,10 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     schedule();
 }
 
-QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
+QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
 {
     QList<Device> list;
-    InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr;
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
     if (iom == nullptr)
         return list;
 
@@ -105,6 +114,8 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.plugin = ip->pluginName();
             d.name = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
             d.connected = true;
+            d.profile = ip->profileName();
+            d.otherPort = ip->profile() != nullptr && ip->profile()->isOtherPortOf(ip->inputName());
             d.slotCount = slotNames.count();
             d.slotPosition = uni->inputSlotLive() + 1;
             d.slotDevices = slotNames;
@@ -117,7 +128,7 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
                 continue;
             /* Its plugin not installed here is another matter (the
                readiness entry for kept patches says so). */
-            QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(rec.plugin);
+            QLCIOPlugin *plugin = doc->ioPluginCache()->plugin(rec.plugin);
             if (plugin == nullptr || plugin->linesAreHardware() == false)
                 continue;
             Device d;
@@ -125,9 +136,13 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
             d.plugin = rec.plugin;
             d.name = rec.uid;
             d.connected = false;
+            d.profile = rec.profile;
+            if (const QLCInputProfile *p = iom->profile(rec.profile))
+                d.otherPort = p->isOtherPortOf(rec.uid);
             d.slotCount = slotNames.count();
             d.slotDevices = slotNames;
             d.sameNameHere = plugin->inputs().contains(rec.uid);
+            d.otherDesk = !d.sameNameHere && !SurfaceAutoPatch::expectedHere(doc, rec.uid);
             // One that no universe has: only that one may take over (round-8 review).
             d.spareHere = d.sameNameHere && iom->hasFreeInputDevice(plugin, rec.uid);
             if (d.spareHere && uni->hasInputSlot() == false)
@@ -318,6 +333,11 @@ void InputDeviceNotices::settleNow()
         const QMap<quint32, Device>::const_iterator was = m_said.constFind(d.universe);
         const bool seen = was != m_said.constEnd();
         const bool known = seen && was->name == d.name;
+        /* Another desk's device, never here: the show carries it for that
+           desk, and nothing is missing here. (One that was live here this
+           session has been seen here, so it is never otherDesk.) */
+        if (d.connected == false && d.otherDesk)
+            continue;
         if (d.connected == false && d.slotCount > 1)
         {
             // A controller slot with none of its devices here.
@@ -412,7 +432,7 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
     QString first;
     foreach (const Device &d, now)
     {
-        if (d.connected)
+        if (d.connected || d.otherDesk)
             continue;
         universes << d.universe;
         // The footer's plain line: waiting for its own device, when one of that name is here.
@@ -454,13 +474,19 @@ void InputDeviceNotices::watchSticks(QLCIOPlugin *plugin)
             this, SLOT(slotSticksCentred(quint32,int)), Qt::UniqueConnection);
 }
 
-QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+QString InputDeviceNotices::plainName(const QString &device)
 {
-    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
-    QString name = int(input) < inputs.size() ? inputs.at(int(input)).trimmed() : QString();
+    QString name = device.trimmed();
     const int paren = name.lastIndexOf(QLatin1String(" ("));
     if (paren > 0 && name.endsWith(QLatin1Char(')')))
         name.truncate(paren);
+    return name;
+}
+
+QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+{
+    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
+    const QString name = plainName(int(input) < inputs.size() ? inputs.at(int(input)) : QString());
     return name.isEmpty() ? tr("The controller") : name;
 }
 

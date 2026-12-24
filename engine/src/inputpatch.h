@@ -121,6 +121,10 @@ public:
      *  that goes away and comes back is found again by it, whatever line it
      *  then turns up on -- see InputOutputMap::followInputDevices(). */
     QString inputUID() const { return m_inputUID; }
+    /** The USB vendor:product ID of its device when it was patched
+     *  (QLCIOPlugin::inputUsbId(); empty: not known). Saved with the show,
+     *  so another computer knows the board by it whatever its port name. */
+    QString usbId() const { return m_usbId; }
 
     /** Assigned input profile instance */
     QLCInputProfile* profile() const;
@@ -198,6 +202,7 @@ private:
     quint32 m_pluginLine;
     /** The line's name when it was patched (inputUID()) */
     QString m_inputUID;
+    QString m_usbId;
     quint64 m_deviceId = 0;
     /** The reference of an input profile if activated by the user (otherwise NULL) */
     QLCInputProfile* m_profile;

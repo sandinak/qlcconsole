@@ -18,7 +18,7 @@
 | `lesson-2-4-start.qlcc` · `lesson-2-4-finish.qlcc` | 2.4: 1.0.6 *Dance Break* (Block): Steps in Chorus Colour with *Step Sparkle* in White; StepTops Blue, 25%; TrussW-RGB Blue with *Truss Wave* (effect palettes in *01-Everybody Scream*). |
 | `lesson-2-5-start.qlcc` · `lesson-2-5-finish.qlcc` | 2.5: 1.0.7 *Fan* (Block): Truss-Spots White, Full, aimed at the Riser Line, marked in 1.0.6 Dance Break (Out, Aim Riser Line); 1.0.8 *Button*: Spread −5, Red, fade in 1 s. |
 | `lesson-2-6-start.qlcc` · `lesson-2-6-finish.qlcc` | 2.6: the Hits section (*Red Stab*, *Glow*, *Faces*) and its Virtual Console page, a Toggle button each. |
-| `lesson-2-7-start.qlcc` · `lesson-2-7-finish.qlcc` | 2.7: the chorus's sub-cues 1.0.2.1 *Chorus*, 1.0.2.2 *Stomp* (Lanterns White, Full; Sub GO), 1.0.2.3 *Stomp Out* (Out; auto-follow 0.5 s). |
+| `lesson-2-7-start.qlcc` · `lesson-2-7-finish.qlcc` | 2.7: the chorus's sub-cues 1.0.2.1 *Stomp* (Lanterns White, Full; Sub GO), 1.0.2.2 *Stomp Out* (Out; auto-follow 0.5 s). |
 | `lesson-3-5-start.qlcc` · `lesson-3-5-finish.qlcc` | 3.5 (from 2.7's finish): the list follows timecode, with a time on every cue but the Flash (Pose 00:00:02:00 … Button 00:02:20:00). |
 | `lesson-3-8-start.qlcc` · `lesson-3-8-finish.qlcc` | 3.8 (from 3.5's finish): numbering Show.Part.Iteration, songs *Everybody Scream* and *Slow Dance* (2.0.1, 2.0.2; Block at section start), a group master on Lanterns, an override hit *Hush* (Lanterns 25%) with its Virtual Console button. |
 | `lesson-3-9-start.qlcc` · `lesson-3-9-finish.qlcc` | 3.9: 3.8's finish with three faults in the start (Slow Dance doesn't Block, the Lanterns master at 0, a hit *Spare* no button fires); the finish has them mended (Block on, master full, *Spare* accepted with a note in Show Review). |
@@ -45,7 +45,9 @@ Every lesson file opens at the level its lesson needs, saved in the show
 (`Level` on `<Workspace>`; nothing is written at Standard). **Student**
 covers Levels 0 to 2 and lessons 3.8 and 3.9: the Show Tree, the Library,
 Run, the Lighting Studio for looking and selecting, the Virtual Console for
-pressing, and Venue Focus. **Standard** is the whole app as the shipped
+pressing (Make VC Page builds its page), a group's Group master tick, and
+Venue Focus; Connections, surface Set Up… and the Virtual Console's own
+editing are read only. **Standard** is the whole app as the shipped
 view has it, and is what 3.5 (show control, timecode) and 3.6 (Focus This
 Cue, the Venues) start at, because those lessons edit what Student only
 reads; so does the classroom show, for the patch, definitions, plot and

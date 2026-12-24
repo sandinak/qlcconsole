@@ -135,16 +135,13 @@ to this computer, not the show; a cue's **Fast** belongs to the show.
 
 ## GO from the game controller (Pad Run)
 
-> **Windows: not yet.** On Windows Pad Run, the pad's focus, walk and
-> follow spot are off. The emergency stop (LB + RB + LT + RT) works on every
-> pad, in every state, whatever its role. The pad does not arm or run cues,
-> start the venue focus (LT + Menu), walk the show or Quiet Refine, or move
-> the follow spot: each press says *Running the show from a controller is
-> macOS/Linux for now.* on the footer's chip. Controls you bind yourself in
-> the Control Map or the Virtual Console still work from the pad (there is
-> no Run map there to keep a trigger off). The focus,
-> walk and follow spot tools on the screen, by mouse and keyboard, work as
-> everywhere. A Windows check on the bench comes first.
+> **Windows** (since 0.7): an Xbox controller is read through XInput and a
+> DualShock 4 or DualSense through Windows' joystick driver, both into the
+> same layout as on a Mac, so the arm chord, GO, the hit and the emergency
+> stop (LB + RB + LT + RT) are the same buttons. Plug the pad in or switch it
+> on while the app runs and it is found. With two Xbox pads, each takes the
+> next free XInput player (the ring on the pad shows which); give the Run
+> role to the one whose presses you see on the Controller test.
 
 Stand anywhere with an Xbox, DualShock 4 or DualSense controller and run
 the show from it. The controller has two **roles**:
@@ -812,7 +809,8 @@ GO still goes on to cue 5.
   what every older show has) runs the chase on by itself, as ever.
   **Sub GO** holds each of its steps until a Sub GO.
 - **Playing.** GO into cue 4 plays its first sub-cue (past skipped ones)
-  and holds there — the chase's own holds aren't counted. **Sub GO** plays
+  and holds there (a Show Tree cue's sub-cues differ: GO plays the cue's
+  own look first, [Sub-cues](show-tree.md#sub-cues)) — the chase's own holds aren't counted. **Sub GO** plays
   the next sub-cue with its own fade; **Sub Back** the one before. At the
   last (or first) one they do nothing. **GO** goes on to cue 5 whatever
   sub-cues are left, and **Back** to cue 3; the chase stops either way, as
@@ -894,6 +892,8 @@ and switch to **Operate**. The **Run** tab says where the show was:
   got: GO plays the cue as GO from the cue before would (its first
   sub-cue), then **Sub GO** on to where you were.
 
+On another tab, a line above the tabs says the same, with **Go to Run**.
+
 Nothing is ever played by itself: the offer only LOADs, and only from the
 Run tab. The pad and the phone's Run page don't show it or accept it — once
 it is loaded they show the cue on standby like any other.
@@ -944,10 +944,10 @@ digits it holds (4.2, not 4.199999809).
 
 ## MIDI Show Control — QLab's MIDI cue
 
-> **Windows: not yet.** On Windows, MIDI Show Control in and MIDI timecode in
-> are refused (the page says *Running the show from a controller is
-> macOS/Linux for now.*). ALL OFF and STOP from MSC still work. Art-Net and
-> LTC timecode, and OSC, are not affected.
+> **Windows** (since 0.7): MIDI Show Control in and MIDI timecode in work as
+> on a Mac. QLab on a Mac reaches a Windows computer over network MIDI
+> (rtpMIDI) or a USB MIDI interface; on one Windows computer, a loopback
+> port (loopMIDI) carries it between programs.
 
 1. **Connections**: patch the MIDI port QLab sends on as an **input** of any
    universe (the same as for MIDI timecode).

@@ -42,6 +42,8 @@ private slots:
 
     void theSettingIsUsedUnlessTheEnvironmentSaysOtherwise();
     void aRunningUniverseTakesAChangeAtItsNextFrame();
+    void theRealtimeLimitFollowsTheCoresAndTheRate();
+    void aShowPastTheLimitRunsStandardThreads();
     void theRigIsTheShowsSize();
     void abOnTheShowsRig_data();
     void abOnTheShowsRig();

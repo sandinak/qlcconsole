@@ -59,6 +59,10 @@
 #define protected public
 #include "app.h"
 #include "showlevel.h"
+#include "showsettingsdialog.h"
+#include "showwebaccess.h"
+#include "showoperate.h"
+#include "outputrulekeeper.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
 #include "venuecorrections.h"
@@ -86,6 +90,7 @@
 #include "preshowcheck.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
+#include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
 #include "showmanager/songtempodialog.h"
@@ -93,11 +98,15 @@
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
+#include "surfacelayout.h"
 #include "cuecallsdialog.h"
 #include "crewcalls.h"
 #include "showtreecontroller.h"
 #include "fixturemanager.h"
 #include "fixturegroup.h"
+#include "tipsdialog.h"
+#include "gelpicker.h"
 
 #include "windowsanity_test.h"
 
@@ -293,8 +302,32 @@ QWidget *heldPlot(App *)
 }
 
 /* The structures the Lighting Studio editors open on, and a venue. */
-quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0;
+quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
+
+/** Show Settings ▸ Hazards (modal, as in Design), then QR on the row of a
+ *  spotter whose phone can pair: phones on, a PIN, an address. */
+void openSpotterQr(App *a)
+{
+    Doc *doc = a->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    if (!doc->operateSettings()->hasPin())
+        doc->operateSettings()->setPin(QStringLiteral("4321"));
+    if (k->spotterPlan().people.size() < 2)
+        k->addSpotter(QStringLiteral("SL pyro"));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    k->setSpotterPlan(plan);
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, QStringList());
+    ShowSettingsDialog *d = new ShowSettingsDialog(doc, a, ShowSettingsDialog::Hazards);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->setModal(true);
+    d->show();
+    QPushButton *qr = d->findChild<QPushButton *>(QStringLiteral("hazardSpotterQr"));
+    if (qr != nullptr)
+        qr->click();
+    ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+}
 
 /* One row per window. A new dialog: one row here, opened the way the app
    opens it (its slot, its menu item, its static open()), key = its class
@@ -308,6 +341,20 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->slotAppSettings(); })
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
+         // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
+         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"), openSpotterQr)
+         // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
+         << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
+                TipsDialog *d = new TipsDialog(a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
+         // Look Editor ▸ Colour ▸ Swatch Book… (LookEditor::slotGelBook), on a gel.
+         << row("GelPicker", QStringLiteral("Swatch Book"), [](App *a) {
+                GelPicker *d = new GelPicker(a, QStringLiteral("L201"));
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
          << row("UnsavedChangesDialog", QStringLiteral("Unsaved changes"),
                 [](App *a) { a->slotShowUnsavedChanges(); })
          << row("AddressTool", QStringLiteral("Address tool"), [](App *a) { a->slotAddressTool(); }, RemembersPlace)
@@ -365,6 +412,10 @@ QList<Row> windows()
                 [](App *a) { studio(a)->slotEditPlatform(g_deck); })
          << row("monitor/monitor.cpp#Pipe", QStringLiteral("Pipe"),
                 [](App *a) { studio(a)->slotEditPipe(g_pipe); })
+         << row("monitor/monitor.cpp#House Floor", QStringLiteral("House Floor"),
+                [](App *a) { studio(a)->slotEditHouseArea(g_house); })
+         << row("monitor/monitor.cpp#Number Line", QStringLiteral("Number Line"),
+                [](App *a) { studio(a)->slotAddNumberLine(); })
          << row("monitor/monitor.cpp#Manage Trusses", QStringLiteral("Manage Trusses"),
                 [](App *a) { studio(a)->slotManageTrusses(); })
          << row("NetworkReportDialog", QStringLiteral("Network Report"),
@@ -420,6 +471,15 @@ QList<Row> windows()
                 d->setAttribute(Qt::WA_DeleteOnClose);
                 d->show();
             })
+         // Connections: right-click an Art-Net node, its port or a USB universe ▸ Find RDM Devices…
+         // (ConnectionsTree::openRdmDevices()). No plugin: opening it sends nothing.
+         << row("RdmDevicesDialog", QStringLiteral("RDM devices"), [](App *a) {
+                RdmDevicesDialog *d = new RdmDevicesDialog(a->doc(), a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 1, 0, 0);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 2, 1, -1);
+                d->show();
+            })
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
          << row("SurfaceSetupDialog", QStringLiteral("Controller setup"),
                 [](App *a) { SurfaceSetupDialog::open(a->doc(), a); })
@@ -433,6 +493,13 @@ QList<Row> windows()
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A board set up whose keys do other jobs than their printed names (the X-Touch's
+         // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).
+         << row("LabelStripOffer", QStringLiteral("Print label strips"), [](App *a) {
+                LabelStripOffer *o = new LabelStripOffer(a->doc(), 0,
+                                                         SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch")), a);
+                o->show();
             })
          // A footer surfaces chip ▸ ▾ ▸ a board ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),
@@ -860,6 +927,11 @@ QStringList runRow(App *app, const Row &r, QString *what = nullptr)
         if (QWidget *m = QApplication::activeModalWidget())
             if (fresh.contains(m))
                 w = m;
+        // One opened over another new one (a QR over Show Settings): that one.
+        for (QWidget *f : fresh)
+            for (QWidget *p = f->parentWidget(); p != nullptr; p = p->parentWidget())
+                if (p == w)
+                    w = f;
         found = true;
         done = true;              // before anything that spins the event loop
         if (what != nullptr)
@@ -1016,6 +1088,7 @@ void WindowSanity_Test::initTestCase()
     pipe->setName(QStringLiteral("Boom"));
     pipe->setHeight(3.0f);
     g_pipe = pipe->id();
+    g_house = props->addHouseArea(HouseArea::Rake, 0.0f, 8.0f);   // the dialog at its tallest
     g_venue = m_app->doc()->programmer()->venueCorrections()->addVenue(QStringLiteral("Window Hall"));
 
     m_app->doc()->resetModified();

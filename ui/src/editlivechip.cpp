@@ -28,6 +28,7 @@
 #include "surfacepages.h"
 #include "showoperate.h"
 #include "showlevel.h"
+#include "statecolours.h"
 #include "controlmap.h"
 #include "editlive.h"
 #include "footericons.h"
@@ -43,7 +44,6 @@ const char *kOnStyle = "QToolButton { color: #ffffff; background: #c62828; font-
 /* Below its level: the face of a greyed control, but the button stays
    enabled so a click always lands (build 4910: greyed by setEnabled(false)
    the chip took no click at all) and is answered with the Switch. */
-const char *kLevelStyle = "QToolButton { color: #909090; font-weight: bold; padding: 0 6px; border: none; }";
 const char *kLeftStyle = "QToolButton { color: #000000; background: #f5a623; font-weight: bold; "
                          "padding: 0 6px; border: none; border-radius: 3px; }";
 }
@@ -193,7 +193,9 @@ void EditLiveChip::refresh()
         }
         else
         {
-            FooterChips::setStyle(m_chip, QLatin1String(kLevelStyle));
+            // Hidden by the show level: secondary text, the theme's own grey.
+            FooterChips::setStyle(m_chip, QStringLiteral("QToolButton { %1 padding: 0 6px; border: none; }")
+                                              .arg(StateColours::textStyle(StateColours::Muted, true)));
             m_chip->setText(tr("Edit Live · %1").arg(ShowLevel::name(ShowLevel::levelOf(levelKey()))));
             m_chip->setToolTip(ShowLevel::whyHidden(levelKey()));
         }

@@ -42,6 +42,25 @@ private slots:
     void aFixturePatchedUnderAHeldChannelLeavesOneChannel();
     /** Closed while it shows: the cue list lets go before the engine */
     void theCueListLetsGoBeforeTheEngine();
+    /** Over Park; the levels go with the show that had them */
+    void theDeskIsOverParkAndEndsWithTheShow();
+    /** A hazard: never above 0, in any mode, armed or not, from any way in;
+     *  a held light that becomes one is dropped */
+    void aHazardIsNeverRaised();
+    /** Its channels: greyed, padlock, the reason, Off; both views */
+    void theCueListLetsGoBeforeTheEngine();
+    void aHazardsChannelsAreLocked();
+    void aLaserWithNoClassIsLocked();
+    /** A curtain: moved by hand over a stop's hold; let go of, it stays */
+    void operateOnlyLooks();
+    void anArmedHazardByHand();
+    void itOpensByFixtureWithAScrollBar();
+    void aCurtainStaysWhereTheDeskLeftIt();
+    /** STOP ALL is over the desk: all of it let go of, its playbacks
+     *  stopped; a head and a curtain stay where they are */
+    void stopAllLetsGoOfTheDesk();
+    /** The footer's words, and letting go of all of it */
+    void whatIsHeldIsNamedAndLetGoOf();
 
 private:
     Doc* m_doc;

@@ -83,6 +83,7 @@
 #include "showtreecontroller.h"
 #include "showtreeview.h"
 #include "workbenchcommand.h"
+#include "treekeepview.h"
 #include "collectioneditor.h"
 #include "efxeditor.h"
 #include "rgbmatrixeditor.h"
@@ -134,6 +135,7 @@
 #include <QTreeWidgetItemIterator>
 #include "lookstackcheck.h"
 #include "speedmasters.h"
+#include "fadeshape.h"
 
 
 namespace
@@ -296,18 +298,9 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
     }
 
-    /* Once, on a first run -- queued, so it lands after the window is up.
-       Never on a headless platform ("offscreen", or "minimal" under xvfb):
-       nobody can dismiss a dialog there (it hung a CI test for five
-       minutes). QLC_NO_RECOVERY_PROMPT, which scripted runs set, skips it
-       too; the flag isn't consumed then, so the first real run still shows
-       it. */
-    const QString platform = QGuiApplication::platformName();
-    if (platform != QLatin1String("offscreen") && platform != QLatin1String("minimal")
-        && !qEnvironmentVariableIsSet("QLC_NO_RECOVERY_PROMPT")
-        && takeFirstRunGuideFlag())
-        QMetaObject::invokeMethod(this, [this]() { showProgrammingGuide(); },
-                                  Qt::QueuedConnection);
+    /* "Building a look" is no longer a dialog on first run (UX-30): the
+       first time Build opens, a tip in the footer offers it (Tips::
+       buildIntro(), App::noteTabSwitch()); the Workbench's ? still opens it. */
 
     // Estimated electrical load of what is lit (Design mode only); the
     // readout is the app status-bar chip, this just drives the timer.
@@ -910,6 +903,7 @@ QWidget *ProgrammingManager::buildEffectsSection()
         for (QTreeWidgetItemIterator it(m_effectsList); *it; ++it)
             if ((*it)->childCount() == 0)
                 (*it)->setHidden(!text.isEmpty() && !(*it)->text(0).contains(text, Qt::CaseInsensitive));
+        TreeKeepView::reveal(m_effectsList);    // stay on what is selected
     });
     // A click (or Return) opens it: an effect palette in the designer, a
     // classic effect in the Workbench with its own editor.
@@ -3016,20 +3010,6 @@ void ProgrammingManager::slotFollowSpotPinChanged(bool visible, float xMeters, f
         mon->setFollowSpotPin(visible, xMeters, yMeters);
 }
 
-/* True exactly once, ever: the first time anybody asks. Consuming the flag as
- * it answers is the whole point -- a first-run hint that forgets to record
- * itself is a hint that nags on every launch, and that failure is invisible to
- * whoever wrote it because their own flag is already set. */
-bool ProgrammingManager::takeFirstRunGuideFlag()
-{
-    static const QString key = QStringLiteral("programming/guideSeen");
-    QSettings s;
-    if (s.value(key, false).toBool())
-        return false;
-    s.setValue(key, true);
-    return true;
-}
-
 /* The full explanation, on demand.
  *
  * Shown once on a first run and thereafter only when asked for, so the panel is
@@ -3269,8 +3249,13 @@ void ProgrammingManager::slotStampBundle(const QString &bundleName)
 
         scene->addPalette(paletteId);
         // Restore the look's fade override carried by the bundle (if any).
-        if (entry.fadeIn >= 0 || entry.fadeOut >= 0)
-            scene->setPaletteFade(paletteId, entry.fadeIn, entry.fadeOut);
+        Scene::PaletteFade timing;
+        timing.fadeInMs = entry.fadeIn;
+        timing.fadeOutMs = entry.fadeOut;
+        timing.delayMs = uint(entry.delay);
+        timing.shape = FadeShape::fromString(entry.curve, FadeShape::Inherit);
+        if (!timing.isEmpty())
+            scene->setPaletteFade(paletteId, timing);
     }
 
     m_doc->setModified();

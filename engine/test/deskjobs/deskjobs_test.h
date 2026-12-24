@@ -56,10 +56,14 @@ private slots:
     /** A board seeded before them gets the two once; its other keys stay
      *  as the person left them, and a cleared one stays cleared. */
     void aBoardSeededBeforeGetsRecordAndUpdateOnce();
+    /** An X-Touch set up by an older build gets Fire Hit on DROP once, and
+     *  never on a key the show uses. */
+    void anXTouchSeededBeforeGetsFireHitOnce();
     /** LOOP keeps the encoders' turns in the open cue; FF alone is refused
      *  (two controls), LATCH + FF updates; in Operate both are refused and
      *  said, and the cue is untouched. */
     void theRecordKeyKeepsTheBoardsTurnsInDesignOnly();
+    void aDesignOperateKeyTakesShiftToLeaveOperate();
     void consoleJobsAreNeverWrittenToTheShow();
     void aNewShowHasNoConsoleJobs();
     void twoBoardsEachKeepTheirBlackout();

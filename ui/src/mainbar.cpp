@@ -20,11 +20,13 @@
 #include <QHBoxLayout>
 #include <QToolButton>
 #include <QAction>
+#include <QMenu>
 #include <QLayout>
 
 #include "mainbar.h"
 #include "apputil.h"
 #include "blindstyle.h"
+#include "statecolours.h"
 #include "doc.h"
 
 #define KTabToolsProperty "mainBarTabTools"
@@ -116,7 +118,11 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
         "QWidget#modeSwitch[inStatusBar=\"true\"] QToolButton { padding: 1px 5px; }"));
 
     if (m_doc != nullptr)
+    {
         connect(m_doc, &Doc::modeChanged, this, &ShowControls::syncMode);
+        connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowControls::syncMode);
+    }
+    connect(StateColours::instance(), &StateColours::changed, this, &ShowControls::syncMode);
     if (m_modeAction != nullptr)
         connect(m_modeAction, &QAction::changed, this, &ShowControls::syncMode);
     syncMode();
@@ -183,15 +189,29 @@ void ShowControls::describeButton(QToolButton *b, QAction *a)
     b->setAccessibleName(keys.isEmpty() ? name : tr("%1 (%2)").arg(name, keys));
 }
 
+void ShowControls::setModeMenu(QMenu *menu)
+{
+    m_mode->setMenu(menu);
+    m_mode->setPopupMode(menu != nullptr ? QToolButton::MenuButtonPopup : QToolButton::DelayedPopup);
+}
+
 void ShowControls::syncMode()
 {
-    const bool operate = m_doc != nullptr && m_doc->mode() == Doc::Operate;
+    const bool rehearsal = m_doc != nullptr && m_doc->isRehearsalMode();
+    const bool operate = m_doc != nullptr && m_doc->mode() == Doc::Operate && !rehearsal;
     const QString keys = m_modeAction != nullptr
             ? m_modeAction->shortcut().toString(QKeySequence::NativeText) : QString();
-    const QString now = operate ? tr("Operate") : tr("Design");
+    const QString now = rehearsal ? tr("Rehearsal") : operate ? tr("Operate") : tr("Design");
     m_mode->setText(now);
     m_mode->setChecked(operate);
-    QString tip = operate ? tr("Operate mode: the show runs. Click to go back to Design.")
+    /* Rehearsal in its own colour (StateColours::Rehearse): the show runs,
+       editing is open. Over the switch's own sheet, on this button only. */
+    m_mode->setStyleSheet(rehearsal ? QStringLiteral("QToolButton#modeToggle { %1 }")
+                                          .arg(StateColours::chipStyle(StateColours::Rehearse))
+                                    : QString());
+    QString tip = rehearsal ? tr("Rehearsal mode: the show runs for real and editing is open; Stop takes one "
+                                 "press. Click to go back to Design; \342\226\276 for Operate.")
+                : operate ? tr("Operate mode: the show runs. Click to go back to Design.")
                           : tr("Design mode: build and edit the show. Click to switch to Operate.");
     if (!keys.isEmpty())
         tip = tr("%1 (%2)").arg(tip, keys);

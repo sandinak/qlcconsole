@@ -36,6 +36,8 @@
 #include <QMenuBar>
 #include <QScreen>
 #include <QSplitter>
+#include <QSettings>
+#include <QToolBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -63,6 +65,9 @@
 #include "videoprovider.h"
 #include "showfunction.h"
 #include "viewerdock.h"
+#include "functionstreewidget.h"
+#include "stagepane.h"
+#include "structurestudioview.h"
 #include "track.h"
 #include "video.h"
 #include "show.h"
@@ -1154,6 +1159,284 @@ void TimelineViewer_Test::noNewMenuItem()
     QCOMPARE(menuItems(m_app), none);
 }
 
+void TimelineViewer_Test::theRigSitsBesideTheViewer()
+{
+    const int none = menuItems(m_app);
+    QVERIFY(makeShowWithClip() != nullptr);
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(!sm()->rigShown());
+    QVERIFY(sm()->rigPane() == nullptr);            // nothing made till asked for
+
+    QToolButton *rig = sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerRig"));
+    QVERIFY(rig != nullptr);
+    QCOMPARE(rig->text(), QStringLiteral("Rig"));
+    QVERIFY(rig->isVisible());
+    QVERIFY(!rig->isChecked());
+    rig->click();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(rig->isChecked());
+    StagePane *pane = sm()->rigPane();
+    QVERIFY(pane != nullptr);
+    QVERIFY(pane->isVisible());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    QCOMPARE(pane->window(), static_cast<QWidget *>(m_app));
+    // The Rig Overview's own picture, live.
+    QVERIFY(pane->view() != nullptr);
+    QVERIFY(pane->view()->liveValues());
+
+    // Side by side: the rig right of the viewer, on the same strip, both
+    // above the tracks, each a fair share of the width.
+    const QRect dock(sm()->viewerDock()->mapTo(m_app, QPoint(0, 0)), sm()->viewerDock()->size());
+    const QRect rigAt(pane->mapTo(m_app, QPoint(0, 0)), pane->size());
+    const int tracksTop = sm()->m_showview->mapTo(m_app, QPoint(0, 0)).y();
+    QVERIFY2(rigAt.left() >= dock.right(), qPrintable(QStringLiteral("viewer %1,%2 %3x%4, rig %5,%6 %7x%8")
+        .arg(dock.x()).arg(dock.y()).arg(dock.width()).arg(dock.height())
+        .arg(rigAt.x()).arg(rigAt.y()).arg(rigAt.width()).arg(rigAt.height())));
+    QVERIFY(qAbs(rigAt.top() - dock.top()) <= 2);
+    QVERIFY(qAbs(rigAt.height() - dock.height()) <= 2);
+    QVERIFY(rigAt.bottom() < tracksTop);
+    QVERIFY2(rigAt.width() >= 200 && dock.width() >= 200,
+             qPrintable(QStringLiteral("viewer %1 wide, rig %2").arg(dock.width()).arg(rigAt.width())));
+    QCOMPARE(menuItems(m_app), none);               // no new menu bar item
+
+    // The rig's × hides it; the viewer stays, the button lets go.
+    QToolButton *close = pane->findChild<QToolButton *>(QStringLiteral("stagePaneClose"));
+    QVERIFY(close != nullptr && close->isVisible());
+    close->click();
+    settle();
+    QVERIFY(!sm()->rigShown());
+    QVERIFY(!pane->isVisible());
+    QVERIFY(!rig->isChecked());
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    // The viewer takes the strip again.
+    QVERIFY(sm()->viewerDock()->width() >= sm()->m_viewerRow->width() - 4);
+    QCOMPARE(menuItems(m_app), none);
+
+    // The Student-level pane (Run tab, Show Tree) has no ×.
+    StagePane student(m_app->doc());
+    QToolButton *noClose = student.findChild<QToolButton *>(QStringLiteral("stagePaneClose"));
+    QVERIFY(noClose != nullptr);
+    QVERIFY(noClose->isHidden());
+}
+
+void TimelineViewer_Test::theRigWithoutTheViewer()
+{
+    // A show with no video: no viewer, the rig from the track area's right-click.
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Lights only"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    Track *track = new Track();
+    track->setName(QStringLiteral("Cues"));
+    lights->addTrack(track);
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(lights->id()));
+    settle();
+    QCOMPARE(sm()->m_show, lights);
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+
+    QMenu menu;
+    sm()->fillContextMenu(&menu, lights->tracks().first(), nullptr);
+    QAction *show = menu.findChild<QAction *>(QStringLiteral("showRig"));
+    QVERIFY(show != nullptr);
+    QCOMPARE(show->text(), QStringLiteral("Show Rig Above the Tracks"));
+    QVERIFY(show->isCheckable() && !show->isChecked());
+    show->trigger();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(sm()->m_viewerRow->isVisible());
+    QVERIFY(sm()->rigPane()->isVisible());
+    const QRect rigAt(sm()->rigPane()->mapTo(m_app, QPoint(0, 0)), sm()->rigPane()->size());
+    QVERIFY(rigAt.bottom() < sm()->m_showview->mapTo(m_app, QPoint(0, 0)).y());
+    QVERIFY(rigAt.height() >= 100);
+    // Alone, it has the strip.
+    QVERIFY(sm()->rigPane()->width() >= sm()->m_viewerRow->width() - 4);
+
+    // Blank sidebar space has it too, ticked now; unticked it goes.
+    QMenu blank;
+    sm()->fillContextMenu(&blank, nullptr, nullptr);
+    QAction *again = blank.findChild<QAction *>(QStringLiteral("showRig"));
+    QVERIFY(again != nullptr && again->isChecked());
+    again->trigger();
+    settle();
+    QVERIFY(!sm()->rigShown());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+
+    // A video show: the viewer moved to its own window, the rig stays in the tab.
+    QVERIFY(makeShowWithClip() != nullptr);
+    sm()->setRigShown(true);
+    settle();
+    ViewerDock *dock = sm()->viewerDock();
+    dock->breakOut();
+    settle();
+    QVERIFY(dock->isBrokenOut());
+    QVERIFY(sm()->rigPane()->isVisible());
+    QCOMPARE(sm()->rigPane()->window(), static_cast<QWidget *>(m_app));
+    QVERIFY(sm()->m_viewerRow->isVisible());
+    QVERIFY(sm()->rigPane()->width() >= sm()->m_viewerRow->width() - 4);
+    // Back: side by side again.
+    dock->putBack();
+    settle();
+    QVERIFY(dock->isVisible());
+    QVERIFY(sm()->rigPane()->isVisible());
+    QVERIFY(sm()->rigPane()->mapTo(m_app, QPoint(0, 0)).x() >= dock->mapTo(m_app, QPoint(dock->width(), 0)).x() - 1);
+    // The viewer hidden by its ×: the rig keeps the strip.
+    sm()->setViewerShown(false);
+    settle();
+    QVERIFY(sm()->rigPane()->isVisible());
+    QVERIFY(sm()->m_viewerRow->isVisible());
+}
+
+void TimelineViewer_Test::theRigIsSavedWithTheShow()
+{
+    QVERIFY(makeShowWithClip() != nullptr);
+    sm()->setRigShown(true);
+    settle();
+    QSplitter *row = sm()->m_viewerRow;
+    const int total = row->sizes().value(0) + row->sizes().value(1);
+    QVERIFY(total > 500);
+    row->setSizes(QList<int>() << total - 380 << 380);
+    settle();
+    QCOMPARE(sm()->rigWidth(), 380);
+    const int height = sm()->viewerHeight();
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("rig.qxw"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray xml = f.readAll();
+        QVERIFY2(xml.contains("Rig=\"1\" RigWidth=\"380\""), xml.right(600).constData());
+    }
+
+    // A new show: none.
+    m_app->clearDocument();
+    settle();
+    QVERIFY(!sm()->rigShown());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+
+    // Read back: beside the viewer, at its width and the strip's height.
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->rigPane()->isVisible());
+    QVERIFY2(qAbs(sm()->rigWidth() - 380) <= 4, qPrintable(QStringLiteral("width %1").arg(sm()->rigWidth())));
+    QVERIFY2(qAbs(sm()->viewerHeight() - height) <= 4,
+             qPrintable(QStringLiteral("height %1 for %2").arg(sm()->viewerHeight()).arg(height)));
+
+    // Hidden and saved: no Rig, hidden when read back.
+    sm()->setRigShown(false);
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(!f.readAll().contains("Rig=\"1\""));
+    }
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(!sm()->rigShown());
+    QVERIFY(sm()->viewerShown());
+
+    // A show with no video and the rig on: saved, and read back on.
+    m_app->clearDocument();
+    settle();
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Lights only"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    sm()->updateShowsCombo();
+    settle();
+    sm()->setRigShown(true);
+    settle();
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    settle();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(sm()->rigPane()->isVisible());
+}
+
+void TimelineViewer_Test::theViewMenuTurnsEachPartOnAndOff()
+{
+    const int none = menuItems(m_app);
+    // A show with no video: nothing above the tracks.
+    Show *lights = new Show(m_app->doc());
+    lights->setName(QStringLiteral("Lights only"));
+    QVERIFY(m_app->doc()->addFunction(lights));
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(lights->id()));
+    settle();
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(!sm()->rigShown());
+
+    // On the Timeline's toolbar, by Edit: View, with its three parts.
+    QToolButton *view = sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"));
+    QVERIFY(view != nullptr);
+    QCOMPARE(view->text(), QStringLiteral("View"));
+    QVERIFY(view->menu() != nullptr);
+    QStringList items;
+    for (QAction *a : view->menu()->actions())
+        if (!a->isSeparator())
+            items << a->text();
+    QCOMPARE(items, QStringList({ QStringLiteral("Video"), QStringLiteral("Rig"), QStringLiteral("Functions List") }));
+    QAction *video = view->menu()->findChild<QAction *>(QStringLiteral("viewVideo"));
+    QAction *rig = view->menu()->findChild<QAction *>(QStringLiteral("viewRig"));
+    QAction *funcs = view->menu()->findChild<QAction *>(QStringLiteral("viewFunctions"));
+    QVERIFY(video != nullptr && rig != nullptr && funcs != nullptr);
+    emit view->menu()->aboutToShow();
+    QVERIFY(!video->isChecked());
+    QVERIFY(!rig->isChecked());
+    QVERIFY(funcs->isChecked());
+
+    // Rig: on, above the tracks, alone.
+    rig->trigger();
+    settle();
+    QVERIFY(sm()->rigShown());
+    QVERIFY(sm()->rigPane()->isVisible());
+    // Video: the viewer beside it, saying there is none here.
+    video->trigger();
+    settle();
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    QVERIFY(sm()->rigPane()->mapTo(m_app, QPoint(0, 0)).x()
+            >= sm()->viewerDock()->mapTo(m_app, QPoint(sm()->viewerDock()->width(), 0)).x() - 1);
+    // Ticked as they are, also after the viewer's own × and the rig's.
+    emit view->menu()->aboutToShow();
+    QVERIFY(video->isChecked() && rig->isChecked());
+    sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerHide"))->click();
+    sm()->rigPane()->findChild<QToolButton *>(QStringLiteral("stagePaneClose"))->click();
+    settle();
+    emit view->menu()->aboutToShow();
+    QVERIFY(!video->isChecked() && !rig->isChecked());
+    QVERIFY(sm()->m_viewerRow->isHidden());
+
+    // Functions List: off and on, kept per computer.
+    QVERIFY(sm()->m_funcTree->isVisible());
+    funcs->trigger();
+    settle();
+    QVERIFY(!sm()->m_funcTree->isVisible());
+    QVERIFY(!sm()->functionsListShown());
+    QCOMPARE(QSettings().value(QStringLiteral("showmanager/functionsList")).toBool(), false);
+    emit view->menu()->aboutToShow();
+    QVERIFY(!funcs->isChecked());
+    funcs->trigger();
+    settle();
+    QVERIFY(sm()->m_funcTree->isVisible());
+    QCOMPARE(QSettings().value(QStringLiteral("showmanager/functionsList")).toBool(), true);
+
+    QCOMPARE(menuItems(m_app), none);           // no new menu bar item
+}
+
 bool TimelineViewer_Test::activateMain()
 {
     m_app->raise();
@@ -1303,6 +1586,78 @@ void TimelineViewer_Test::eachModesRouting()
         QVERIFY(waitUntil([&]() { return !anyOutputWindow(); }, 3000));
     }
     sm()->slotStopPlayback();
+    settle();
+}
+
+void TimelineViewer_Test::videoMuteCutsSoundAndDisableClearsTheViewer()
+{
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 0) != nullptr);
+    Track *track = m_show->tracks().first();
+    track->setPlayMode(Track::PlayBuild);
+    TrackItem *ti = trackItemOf(track);
+    QVERIFY(ti != nullptr);
+
+    // The right-click menu has Disable, off.
+    {
+        QMenu menu;
+        ti->buildContextMenu(&menu);
+        QAction *off = menu.findChild<QAction *>(QStringLiteral("trackDisabled"));
+        QVERIFY(off != nullptr);
+        QVERIFY(off->isCheckable() && !off->isChecked());
+    }
+
+    moveTo(0);
+    QVERIFY(activateMain());
+    sm()->slotStartPlayback();
+    QVERIFY(waitUntil([&]() { return m_video->isRunning(); }, 6000));
+    VideoWidget *out = VideoProvider::instance()->widget(m_video->id());
+    QVERIFY(out != nullptr);
+    QVERIFY(waitUntil([&]() { return out->isPlaying(); }, 4000) || !m_canDecode);
+    QVERIFY(!out->soundMuted());
+
+    // Mute: it plays on, its sound cut; the viewer still follows it.
+    ti->toggleMute();
+    QVERIFY(track->isMute());
+    QVERIFY(waitUntil([&]() { return out->soundMuted(); }, 2000));
+    pump(300);
+    QVERIFY2(m_video->isRunning(), "mute stopped the video");
+    if (m_canDecode)
+    {
+        QVERIFY(out->isPlaying());
+        QVERIFY2(viewer()->following() != nullptr, "the viewer stood still on a muted video");
+    }
+    // Unmute: heard again, never stopped.
+    ti->toggleMute();
+    QVERIFY(waitUntil([&]() { return !out->soundMuted(); }, 2000));
+    QVERIFY(m_video->isRunning());
+
+    // Disable (the menu's): it stops and the viewer lets go of it.
+    {
+        QMenu menu;
+        ti->buildContextMenu(&menu);
+        QAction *off = menu.findChild<QAction *>(QStringLiteral("trackDisabled"));
+        QVERIFY(off != nullptr);
+        off->trigger();
+    }
+    QVERIFY(track->isDisabled());
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY2(waitUntil([&]() { return !m_video->isRunning(); }, 3000), "a disabled track's video plays on");
+    QVERIFY(waitUntil([&]() { return viewer()->following() == nullptr; }, 2000));
+    QCOMPARE(viewer()->message(), tr("No video under the playhead"));
+    // The output stops on the GUI thread, after the function: wait for it.
+    QVERIFY(waitUntil([&]() { return !out->isPlaying(); }, 2000));
+    /* Bench 12-15 XT20 (start / stop lag): a stopped clip is paused, not
+       unloaded, so the next start shows its first frame in ~17 ms instead
+       of ~117 (AVFoundation, dink, 2026-12-15). */
+    if (m_canDecode)
+        QVERIFY2(out->isWarm(), "a stopped clip was unloaded");
+
+    // Enabled again: it comes back where the show is.
+    track->setDisabled(false);
+    QVERIFY(waitUntil([&]() { return m_video->isRunning(); }, 3000));
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return !m_video->isRunning(); }, 4000);
+    QVERIFY(!m_video->isSoundMuted());
     settle();
 }
 
@@ -1803,6 +2158,59 @@ void TimelineViewer_Test::viewerShots()
         settle();
         QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("viewer-novideo-%1.png").arg(at))));
     }
+}
+
+void TimelineViewer_Test::rigShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    QVERIFY(QDir().mkpath(dir));
+    /* A real rig to look at: the rainbow movers from the repo's
+       test workspaces (a bare rig otherwise), the clip on a show of its own */
+    const QString rigShow = QFileInfo(QStringLiteral(TIMELINEVIEWER_CLIP)).dir()
+                                .filePath(QStringLiteral("../../../test-workspaces/rainbow-movers.qlcc"));
+    if (QFile::exists(rigShow))
+    {
+        QCOMPARE(m_app->loadXML(rigShow), QFile::NoError);
+        if (m_app->doc()->mode() != Doc::Design)
+            m_app->doc()->setMode(Doc::Design);
+        bringShowsForward();
+        settle();
+    }
+    QVERIFY(makeShowWithClip() != nullptr);
+    sm()->setRigShown(true);
+    for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
+        m_app->resize(z);
+        settle();
+        moveTo(2500);
+        if (m_canDecode)
+            waitForFrameAt(1500);
+        settle();
+        QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("rig-beside-viewer-%1.png").arg(at))));
+        sm()->setViewerShown(false);
+        settle();
+        QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("rig-alone-%1.png").arg(at))));
+        sm()->setViewerShown(true);
+        settle();
+    }
+    // The toolbar's View menu, open.
+    m_app->resize(QSize(1280, 800));
+    settle();
+    QToolButton *view = sm()->m_toolbar->findChild<QToolButton *>(QStringLiteral("timelineViewMenu"));
+    QVERIFY(view != nullptr);
+    QMenu *menu = view->menu();
+    QTimer::singleShot(300, menu, [menu, dir]() {
+        menu->grab().save(QDir(dir).filePath(QStringLiteral("view-menu.png")));
+        menu->window()->grab().save(QDir(dir).filePath(QStringLiteral("view-menu-window.png")));
+        menu->close();
+    });
+    QTimer::singleShot(200, this, [this, dir]() {
+        m_app->grab().save(QDir(dir).filePath(QStringLiteral("view-menu-app.png")));
+    });
+    view->showMenu();
 }
 
 QTEST_MAIN(TimelineViewer_Test)

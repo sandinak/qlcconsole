@@ -312,10 +312,10 @@ QHash<QString, QWidget *> RunTabStable_Test::runControls()
     QHash<QString, QWidget *> c {
         { QStringLiteral("GO"), rt->m_go },
         { QStringLiteral("Back"), rt->m_back },
-        { QStringLiteral("Sub GO"), rt->m_subGo },
-        { QStringLiteral("Sub Back"), rt->m_subBack },
         { QStringLiteral("Pause"), rt->m_pause },
         { QStringLiteral("Stop"), rt->m_stop },
+        { QStringLiteral("STOP ALL"), rt->m_stopAllBtn },
+        { QStringLiteral("Blackout"), rt->m_blackoutBtn },
         { QStringLiteral("Load"), rt->m_loadBtn },
         { QStringLiteral("Load cue box"), rt->m_loadCue },
         { QStringLiteral("cue list"), rt->m_tree },
@@ -325,6 +325,12 @@ QHash<QString, QWidget *> RunTabStable_Test::runControls()
         { QStringLiteral("Spotters"), rt->m_hazardSpotters },
         { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
     };
+    // R1 (0.7): the sub pair is there only while the list has sub-cues.
+    if (rt->listHasSubCues())
+    {
+        c.insert(QStringLiteral("Sub GO"), rt->m_subGo);
+        c.insert(QStringLiteral("Sub Back"), rt->m_subBack);
+    }
     for (QSlider *f : masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")))
         c.insert(QStringLiteral("group master %1").arg(f->accessibleName()), f);
     for (QWidget *col : masters->findChildren<QWidget *>())
@@ -432,7 +438,8 @@ void RunTabStable_Test::noMessageMovesAControl()
                 m_app->grab().save(QStringLiteral("%1/runtab-%2-%3.png").arg(dir, at, name));
         };
         const QHash<QString, QRect> quiet = snapshot();
-        for (const char *name : { "GO", "Back", "Sub GO", "Stop", "cue list" })
+        // Sub GO only with sub-cues (R1, 0.7); the tab's own STOP ALL always.
+        for (const char *name : { "GO", "Back", "Stop", "STOP ALL", "cue list" })
             if (quiet.value(QString::fromLatin1(name)).isEmpty())
                 failures << QStringLiteral("%1: %2 is not on the screen with no message").arg(at, QString::fromLatin1(name));
         if (masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")).size() != 2

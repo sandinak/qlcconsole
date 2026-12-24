@@ -103,6 +103,9 @@
 #include "rehearsal.h"
 #include "videoviewer.h"
 #include "viewerdock.h"
+#include "stagepane.h"
+#include "structurestudioview.h"
+#include "monitor.h"
 #include "operatelock.h"
 #include "video.h"
 #include <QXmlStreamWriter>
@@ -238,6 +241,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotTrackDelete(Track*)));
     connect(m_showview, &MultiTrackView::trackModified,
             m_doc, &Doc::setModified);
+    // A track disabled or enabled: the viewer shows what plays now.
+    connect(m_showview, &MultiTrackView::trackModified, this,
+            [this]() { QTimer::singleShot(0, this, [this]() { updateViewer(); }); });
     connect(m_showview, &MultiTrackView::trackRenamed, this, [this](Track *t) {
         if (m_show != NULL)
             m_show->trackRenamed(t);
@@ -279,19 +285,37 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             menu.exec(m_funcTree->viewport()->mapToGlobal(pos));
     });
     m_funcTree->setMaximumWidth(280);
+    // Hidden from View ▸ Functions List: kept per computer.
+    m_funcTree->setVisible(QSettings().value(QStringLiteral("showmanager/functionsList"), true).toBool());
     timelineSplit->addWidget(m_funcTree);
     /* The viewer above the tracks (Q442): the frame under the playhead,
        playing or not. Hidden until a show has a video on its timeline. */
     m_viewerSplit = new QSplitter(Qt::Vertical, this);
     m_viewerSplit->setObjectName(QStringLiteral("viewerSplit"));
     m_viewerSplit->setChildrenCollapsible(false);
-    m_viewerDock = new ViewerDock(tr("Viewer"), m_viewerSplit);
+    /* The strip above the tracks: the viewer, and the rig beside it (0.7,
+       "can we show both the video and the rig view?"). Hidden while
+       neither is on show. */
+    m_viewerRow = new QSplitter(Qt::Horizontal, m_viewerSplit);
+    m_viewerRow->setObjectName(QStringLiteral("viewerRow"));
+    m_viewerRow->setChildrenCollapsible(false);
+    m_viewerDock = new ViewerDock(tr("Viewer"), m_viewerRow);
     m_viewerDock->viewer()->setMessage(tr("No video under the playhead"));
-    m_viewerSplit->addWidget(m_viewerDock);
+    m_viewerRow->addWidget(m_viewerDock);
+    m_rigButton = new QToolButton();
+    m_rigButton->setObjectName(QStringLiteral("viewerRig"));
+    m_rigButton->setAutoRaise(true);
+    m_rigButton->setCheckable(true);
+    m_rigButton->setText(tr("Rig"));
+    m_rigButton->setToolTip(tr("The rig beside the video: what the lights do at this moment"));
+    connect(m_rigButton, &QToolButton::toggled, this, [this](bool on) { setRigShown(on); });
+    m_viewerDock->addBarWidget(m_rigButton);
+    m_viewerSplit->addWidget(m_viewerRow);
     m_viewerSplit->addWidget(m_showview);
     m_viewerSplit->setStretchFactor(0, 0);
     m_viewerSplit->setStretchFactor(1, 1);
     m_viewerDock->hide();
+    m_viewerRow->hide();
     connect(m_viewerDock, &ViewerDock::hideRequested, this, [this]() { setViewerShown(false); });
     connect(m_viewerDock, &ViewerDock::brokenOutChanged, this, [this](bool out)
     {
@@ -300,12 +324,18 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             m_viewerDock->setVisible(m_viewerShown);
         else
             m_viewerShown = true;
+        syncViewerRow();
         updateViewer();
     });
     connect(m_viewerSplit, &QSplitter::splitterMoved, this, [this]()
     {
-        if (m_viewerDock->isVisible())
+        if (m_viewerRow->isVisible())
             m_viewerHeight = m_viewerSplit->sizes().value(0);
+    });
+    connect(m_viewerRow, &QSplitter::splitterMoved, this, [this]()
+    {
+        if (m_rigPane != nullptr && m_rigPane->isVisible() && m_viewerDock->isVisible())
+            m_rigWidth = m_viewerRow->sizes().value(1);
     });
     timelineSplit->addWidget(m_viewerSplit);
     timelineSplit->setStretchFactor(0, 0);
@@ -770,6 +800,37 @@ void ShowManager::initToolbar()
     m_editButton->setMenu(editButtonMenu);
     m_editAction = m_toolbar->addWidget(m_editButton);
 
+    /* "View" — what the page shows, each part on or off: the video, the
+       rig beside it, the functions list (his ask 2026-12-22: the Rig on
+       the viewer's far right went unseen on a wide window). */
+    m_viewButton = new QToolButton(m_toolbar);
+    m_viewButton->setObjectName(QStringLiteral("timelineViewMenu"));
+    m_viewButton->setText(tr("View"));
+    m_viewButton->setIcon(QIcon(":/tabview.png"));
+    m_viewButton->setToolTip(tr("What the Timeline shows: the video, the rig, the functions list"));
+    m_viewButton->setPopupMode(QToolButton::InstantPopup);
+    QMenu *viewButtonMenu = new QMenu(m_viewButton);
+    m_viewVideoAction = viewButtonMenu->addAction(tr("Video"));
+    m_viewVideoAction->setObjectName(QStringLiteral("viewVideo"));
+    m_viewVideoAction->setCheckable(true);
+    m_viewVideoAction->setToolTip(tr("The viewer above the tracks: the frame under the playhead"));
+    connect(m_viewVideoAction, &QAction::triggered, this, [this](bool on) { setViewerShown(on); });
+    m_viewRigAction = viewButtonMenu->addAction(tr("Rig"));
+    m_viewRigAction->setObjectName(QStringLiteral("viewRig"));
+    m_viewRigAction->setCheckable(true);
+    m_viewRigAction->setToolTip(tr("The Rig Overview's live picture above the tracks, beside the video"));
+    connect(m_viewRigAction, &QAction::triggered, this, [this](bool on) { setRigShown(on); });
+    viewButtonMenu->addSeparator();
+    m_viewFunctionsAction = viewButtonMenu->addAction(tr("Functions List"));
+    m_viewFunctionsAction->setObjectName(QStringLiteral("viewFunctions"));
+    m_viewFunctionsAction->setCheckable(true);
+    m_viewFunctionsAction->setToolTip(tr("The functions to drag onto a track, left of the tracks"));
+    connect(m_viewFunctionsAction, &QAction::triggered, this, [this](bool on) { setFunctionsListShown(on); });
+    connect(viewButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateViewMenu);
+    m_viewButton->setMenu(viewButtonMenu);
+    m_toolbar->addWidget(m_viewButton);
+    updateViewMenu();
+
     // Flanking stretches center the transport cluster below, the way a DAW
     // (e.g. Logic) centers its transport regardless of what's docked left/right.
     QWidget *leftStretch = new QWidget(this);
@@ -1015,6 +1076,8 @@ void ShowManager::applyToolbarLabelMode()
         m_showButton->setToolButtonStyle(shown);
     if (m_editButton)
         m_editButton->setToolButtonStyle(shown);
+    if (m_viewButton)
+        m_viewButton->setToolButtonStyle(shown);
     if (m_lengthButton)
         m_lengthButton->setToolButtonStyle(shown);
     if (m_playStopButton)
@@ -1053,7 +1116,7 @@ void ShowManager::applyTransportCompaction(int level)
         m_timeDivisionButton->setLabel(level < 1 || m_overflowStage >= 1 ? tr("Time division") : QString());
     if (m_showsButton != nullptr)
         m_showsButton->setMaxValueWidth(level >= 3 ? 110 : level >= 1 ? 150 : 220);
-    for (QToolButton *b : { m_showButton, m_editButton, m_playStopButton, m_followMtcButton })
+    for (QToolButton *b : { m_showButton, m_editButton, m_viewButton, m_playStopButton, m_followMtcButton })
         if (b != nullptr)
             b->setToolButtonStyle(style);
     if (m_toolbar != nullptr)
@@ -2383,6 +2446,14 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
         }
         menu->addSeparator();
     }
+    else
+        menu->addSeparator();
+    // The rig above the tracks, beside the viewer: a show with no video too.
+    QAction *rig = mk(tr("Show Rig Above the Tracks"), "showRig");
+    rig->setCheckable(true);
+    rig->setChecked(m_rigShown);
+    rig->setToolTip(tr("The Rig Overview's live picture above the tracks, beside the video"));
+    connect(rig, &QAction::triggered, this, [this](bool on) { setRigShown(on); });
 }
 
 void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
@@ -5126,6 +5197,8 @@ void ShowManager::slotDocClearing()
     m_viewerStateFromShow = false;
     m_viewerPreferred.clear();
     m_viewerHeight = 0;
+    m_rigWidth = 0;
+    setRigShown(false);
     setViewerShown(false);
 }
 
@@ -5522,24 +5595,125 @@ void ShowManager::setViewerShown(bool shown)
         // Nothing decoded or copied while nobody sees it.
         m_viewerDock->viewer()->follow(nullptr);
         m_viewerDock->viewer()->setSource(QString());
+        syncViewerRow();
         return;
     }
     if (m_viewerDock->isBrokenOut())
         m_viewerDock->floatingWindow()->show();
-    else if (!m_viewerDock->isVisible() || m_viewerDock->isHidden())
-    {
+    else if (m_viewerDock->isHidden())
         m_viewerDock->show();
+    syncViewerRow();
+    updateViewer();
+}
+
+void ShowManager::syncViewerRow(bool reapply)
+{
+    if (m_viewerRow == nullptr)
+        return;
+    const bool viewerIn = m_viewerShown && !m_viewerDock->isBrokenOut();
+    const bool rigIn = m_rigShown && m_rigPane != nullptr;
+    if (!viewerIn && !rigIn)
+    {
+        m_viewerRow->hide();
+        return;
+    }
+    if (m_viewerRow->isHidden() || reapply)
+    {
+        m_viewerRow->show();
         // Its height as it was; first time, a third of the timeline.
         const int total = qMax(1, m_viewerSplit->height());
         const int h = m_viewerHeight > 0 ? m_viewerHeight : qMax(120, total / 3);
         m_viewerSplit->setSizes(QList<int>() << h << qMax(1, total - h));
     }
-    updateViewer();
+    if (viewerIn && rigIn)
+    {
+        // Side by side: the rig at its width; first time, half the strip.
+        // (Not laid out yet: the page's width, which it will have.)
+        const int total = qMax(2, qMax(m_viewerRow->width(), m_viewerSplit->width()));
+        const int w = m_rigWidth > 0 ? qMin(m_rigWidth, total - 160) : total / 2;
+        m_viewerRow->setSizes(QList<int>() << qMax(1, total - w) << qMax(1, w));
+    }
+}
+
+void ShowManager::setRigShown(bool shown)
+{
+    if (m_viewerRow == nullptr)
+        return;
+    if (shown && m_rigPane == nullptr)
+    {
+        m_rigPane = new StagePane(m_doc, m_viewerRow);
+        m_rigPane->setObjectName(QStringLiteral("timelineRig"));
+        m_rigPane->setCloseable(true);
+        m_rigPane->hide();
+        m_viewerRow->addWidget(m_rigPane);
+        m_viewerRow->setStretchFactor(0, 1);
+        m_viewerRow->setStretchFactor(1, 1);
+        connect(m_rigPane, &StagePane::closeRequested, this, [this]() { setRigShown(false); });
+        connect(m_rigPane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+        // The chip says the timeline's show while it plays.
+        m_rigPane->setLiveSource([this](bool *playing) -> QString {
+            if (m_show == NULL || !m_show->isRunning())
+                return QString();
+            *playing = true;
+            return tr("LIVE · Timeline: %1").arg(m_show->name());
+        });
+    }
+    if (m_rigShown != shown && !shown && m_rigPane != nullptr && m_rigPane->isVisible()
+        && m_viewerDock->isVisible())
+        m_rigWidth = m_viewerRow->sizes().value(1);
+    m_rigShown = shown;
+    if (m_rigButton != nullptr && m_rigButton->isChecked() != shown)
+    {
+        const QSignalBlocker block(m_rigButton);
+        m_rigButton->setChecked(shown);
+    }
+    if (m_rigPane != nullptr)
+        m_rigPane->setVisible(shown);
+    syncViewerRow();
+    if (shown && m_rigPane != nullptr)
+        QTimer::singleShot(0, m_rigPane, [this]() {
+            if (m_rigPane != nullptr && m_rigPane->isVisible())
+                m_rigPane->view()->fitToRig();
+        });
+}
+
+bool ShowManager::functionsListShown() const
+{
+    return m_funcTree != nullptr && !m_funcTree->isHidden();
+}
+
+void ShowManager::setFunctionsListShown(bool shown)
+{
+    if (m_funcTree == nullptr)
+        return;
+    m_funcTree->setVisible(shown);
+    QSettings().setValue(QStringLiteral("showmanager/functionsList"), shown);
+    updateViewMenu();
+}
+
+void ShowManager::updateViewMenu()
+{
+    if (m_viewVideoAction != nullptr)
+        m_viewVideoAction->setChecked(m_viewerShown);
+    if (m_viewRigAction != nullptr)
+        m_viewRigAction->setChecked(m_rigShown);
+    if (m_viewFunctionsAction != nullptr)
+        m_viewFunctionsAction->setChecked(functionsListShown());
+}
+
+int ShowManager::rigWidth() const
+{
+    if (m_rigPane != nullptr && m_rigPane->isVisible() && m_viewerDock->isVisible())
+        return m_viewerRow->sizes().value(1);
+    return m_rigWidth;
 }
 
 int ShowManager::viewerHeight() const
 {
-    if (m_viewerDock != nullptr && m_viewerDock->isVisible())
+    if (m_viewerRow != nullptr && m_viewerRow->isVisible())
         return m_viewerSplit->sizes().value(0);
     return m_viewerHeight;
 }
@@ -5569,7 +5743,7 @@ void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
     if (doc == nullptr || m_viewerDock == nullptr)
         return;
     // A show that never had a viewer: nothing, so its file does not change.
-    if (!m_viewerShown && !m_viewerStateFromShow && !docHasVideoClips())
+    if (!m_viewerShown && !m_rigShown && !m_viewerStateFromShow && !docHasVideoClips())
         return;
     doc->writeStartElement(KXMLViewer);
     doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown ? QStringLiteral("1") : QStringLiteral("0"));
@@ -5581,6 +5755,12 @@ void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
     const QByteArray geometry = m_viewerDock->windowGeometry();
     if (!geometry.isEmpty())
         doc->writeAttribute(QStringLiteral("Geometry"), QString::fromLatin1(geometry.toBase64()));
+    // The rig beside it: only once it has been on show.
+    if (m_rigShown)
+        doc->writeAttribute(QStringLiteral("Rig"), QStringLiteral("1"));
+    const int rw = rigWidth();
+    if (rw > 0)
+        doc->writeAttribute(QStringLiteral("RigWidth"), QString::number(rw));
     doc->writeEndElement();
 }
 
@@ -5599,9 +5779,15 @@ void ShowManager::loadViewerState(const QXmlStreamAttributes &attrs)
     const bool out = attrs.value(QStringLiteral("Window")).toInt() != 0;
     if (!shown || !out)
         m_viewerDock->putBack();
-    // Shown again at its saved height (setViewerShown() reads it).
+    const int rw = attrs.value(QStringLiteral("RigWidth")).toInt();
+    if (rw > 0)
+        m_rigWidth = rw;
+    // Shown again at its saved height (syncViewerRow() reads it).
     m_viewerDock->hide();
+    m_viewerRow->hide();
+    setRigShown(attrs.value(QStringLiteral("Rig")).toInt() != 0);
     setViewerShown(shown);
+    syncViewerRow(true);
     if (shown && out)
         m_viewerDock->breakOut();
 }
@@ -5614,6 +5800,9 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
     // Top track first, as the timeline draws them.
     foreach (Track *t, m_show->tracks())
     {
+        // A disabled track plays nothing: nothing of it is under the playhead.
+        if (t->isDisabled())
+            continue;
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());

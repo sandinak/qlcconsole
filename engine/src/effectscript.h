@@ -171,6 +171,13 @@ public:
      *  out with the target distances, only when the heads or where they
      *  stand change. Declared as `effect.floorPlace = true`. */
     bool        wantsFloorPlace() const { return m_wantsFloorPlace; }
+    /** It brings up the floor lights under the look's Aim target (the
+     *  follow spot's subject, FloorFollow): lights that cannot point, in or
+     *  on what people walk on, join it as the fixture type "floor", and
+     *  each such cell gets "floorLevel", 0..1, by the look's floorLights
+     *  and floorRadius -- worked out again when the subject or the heads
+     *  move. Declared as `effect.floorFollow = true`. */
+    bool        wantsFloorFollow() const { return m_wantsFloorFollow; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -232,6 +239,11 @@ public:
         };
         QList<Condition> activeWhen;
 
+        /** `tune: true`: a Tune it setting (the 0.7 depth plan, UX-86),
+         *  kept under the layer page's More Effect Settings fold until the
+         *  person opens it (open as built at Advanced). */
+        bool tune = false;
+
         /** What a person reads for this parameter: a name, never a sentence or
          *  an identifier. The script's own `label`; else the description up to a
          *  "(", " -- " or ":" when that is short; else the name, "panRate" ->
@@ -292,7 +304,8 @@ public:
                       const QJSValue &palettes,
                       const QJSValue &params,
                       QJSValue       &state,
-                      const QJSValue &data);
+                      const QJSValue &data,
+                      bool            packedAnswers = false);
 
     /** Create a fresh empty state object in this engine. */
     QJSValue newState();
@@ -312,6 +325,7 @@ private:
     QJSEngine m_engine;
     QJSValue  m_script;   // the object returned by the IIFE
     QJSValue  m_tickFn;   // the tick() function ref
+    int       m_packedSaid = -1;  //!< what __packedAnswers was last set to (-1: never)
 
     QString     m_filePath;
     QString     m_name, m_description, m_notes, m_author, m_wled;
@@ -325,6 +339,7 @@ private:
     bool        m_takesHostSpread = false;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
+    bool        m_wantsFloorFollow = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;

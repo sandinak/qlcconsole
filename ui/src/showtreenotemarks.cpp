@@ -212,6 +212,11 @@ void ShowTreeView::syncNotesPane(bool fromLibrary)
 
 void ShowTreeView::applyNoteMarks()
 {
+    applyNoteMarksIn(nullptr);
+}
+
+void ShowTreeView::applyNoteMarksIn(QTreeWidgetItem *root)
+{
     if (m_tree == nullptr || m_st == nullptr)
         return;
     // One row: its mark (✎, with the number of open notes) and tooltip line.
@@ -254,12 +259,12 @@ void ShowTreeView::applyNoteMarks()
             setTipSuffix(item, markColumn, oldSuffix, suffix);
         item->setData(0, NoteTipRole, suffix);
     };
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+    for (QTreeWidgetItem *row : treeRows(root))
     {
         NoteKind kind;
         quint32 target, cue;
-        const bool noted = rowNoteItem(*it, &kind, &target, &cue);
-        mark(*it, FlagsCol, noted, kind, target);
+        const bool noted = rowNoteItem(row, &kind, &target, &cue);
+        mark(row, FlagsCol, noted, kind, target);
     }
     // The Library: a palette, a reusable layer or cue, a group set.
     if (m_library != nullptr)

@@ -123,6 +123,7 @@ bool EffectScript::load(const QString &path)
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
     m_wantsFloorPlace = false;
+    m_wantsFloorFollow = false;
     m_wantsCueTime = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
@@ -265,6 +266,7 @@ bool EffectScript::parseMeta()
     m_cycleParam = jsText(m_script.property("cycleParam"));
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
+    m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
 
@@ -387,6 +389,7 @@ bool EffectScript::parseMeta()
                         def.activeWhen << c;
                 }
             }
+            def.tune = item.property("tune").toBool();
             if (!def.name.isEmpty())
                 m_params.append(def);
         }
@@ -550,10 +553,19 @@ QJSValue EffectScript::callTick(const QJSValue &fixtures,
                                  const QJSValue &palettes,
                                  const QJSValue &params,
                                  QJSValue       &state,
-                                 const QJSValue &data)
+                                 const QJSValue &data,
+                                 bool            packedAnswers)
 {
     if (!m_valid || !m_tickFn.isCallable())
         return QJSValue();
+    /* Whether the caller reads answers as numbers (EFFECTSCRIPT_API.md
+       "Answers as numbers"): only it may be handed them. Told when it
+       changes, not every tick. */
+    if (m_packedSaid != int(packedAnswers))
+    {
+        m_engine.globalObject().setProperty(QStringLiteral("__packedAnswers"), packedAnswers);
+        m_packedSaid = int(packedAnswers);
+    }
 
     QJSValueList args;
     args << fixtures << inputs << palettes << params << state << data;

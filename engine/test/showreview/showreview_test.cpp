@@ -1202,6 +1202,25 @@ void ShowReview_Test::fix20fix21()
     rp.laserClass = 2;                      // Class 2: a light anyway
     m_doc->monitorProperties()->setFixtureRigProps(laser->id(), rp);
     QVERIFY(quiet("FIX-21"));
+
+    // FIX-27, FIX-28: a hazard by its definition, its channels marked or not.
+    QVERIFY(quiet("FIX-27"));               // a light
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(fires("FIX-27"));
+    QVERIFY(quiet("FIX-28"));
+    for (const QLCChannel *ch : wash->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    wash->fixtureDef()->setHazardMarks(marks);
+    QVERIFY(quiet("FIX-27"));
+    QVERIFY(fires("FIX-28"));               // on at every value
+    wash->fixtureDef()->setHazardMarks(HazardMarks());
 }
 
 void ShowReview_Test::aLaserThatMayNotBeHeldOff()
@@ -1227,31 +1246,38 @@ void ShowReview_Test::aLaserThatMayNotBeHeldOff()
     par("Par 1", 0);
     QVERIFY(quiet("FIX-26"));
 
-    // "Laser off" at 0: only its class is missing.
+    // "Laser off" at 0: held dark, whatever its class (none is FIX-27's).
     Fixture *cs = add("Laserworld/Laserworld-CS-1000RGB.qxf", "CS-1000RGB", 20);
     QVERIFY(cs != nullptr);
     QVERIFY(FixtureRest::laserDarkAtZero(cs));
-    QVERIFY(fires("FIX-26"));
-    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
-    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
-    QVERIFY(!findings("FIX-26").first().message.contains("beam off"));
+    QVERIFY(FixtureRest::isHazard(cs));
+    QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-27"));
     setClass(cs, 4);
     QVERIFY(quiet("FIX-26"));
-    setClass(cs, 1);
-    QVERIFY(quiet("FIX-26"));
 
-    // Its maker's manual lists no off value: said with a class too.
+    // Its maker's manual lists no off value: said with a class and without.
     Fixture *dual = add("Chauvet/Chauvet-Scorpion-Dual.qxf", "10-Channel", 60);
     QVERIFY(dual != nullptr);
     QVERIFY(!FixtureRest::laserDarkAtZero(dual));
-    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
+    QVERIFY(fires("FIX-26"));
+    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
     QVERIFY(findings("FIX-26").first().message.contains("beam off"));
     setClass(dual, 3);
     QCOMPARE(findings("FIX-26").size(), 1);
-    QVERIFY(!findings("FIX-26").first().message.contains("no laser class"));
-    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
-    setClass(dual, 2);
+    // Every channel marked by somebody: FIX-28 says it, once.
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    for (const QLCChannel *ch : dual->fixtureMode()->channels())
+    {
+        HazardMarks::Channel c;
+        c.reviewed = true;
+        c.output << HazardMarks::Range { 0, 255 };
+        marks.channels.insert(ch->name(), c);
+    }
+    dual->fixtureDef()->setHazardMarks(marks);
     QVERIFY(quiet("FIX-26"));
+    QVERIFY(fires("FIX-28"));
 
     // The library's: which have no off value the app can see.
     QStringList none;
@@ -1582,6 +1608,21 @@ void ShowReview_Test::pal05()
     g->resignFixture(a->id());              // a group now empty
     QVERIFY(fires("PAL-05"));
     QVERIFY(findings("PAL-05").first().message.contains("empty"));
+
+    // A Stage Group with no light in it any more.
+    g->assignFixture(a->id());
+    QVERIFY(quiet("PAL-05"));
+    MonitorProperties *props = m_doc->monitorProperties();
+    props->createGroup(5, "Balcony", MonitorProperties::defaultLayerId);
+    props->setFixturePosition(a->id(), 0, 0, QVector3D(1000, 3000, 0));
+    props->setFixtureGroup(a->id(), 5);
+    Target stage;
+    stage.sets = { st->pickStageGroup(5) };
+    st->addLayer(cue, stage);
+    QVERIFY(quiet("PAL-05"));
+    props->setFixtureGroup(a->id(), 0);
+    QTRY_VERIFY(fires("PAL-05"));
+    QVERIFY(findings("PAL-05").first().message.contains("Balcony"));
 }
 
 /****************************************************************************
@@ -1812,6 +1853,49 @@ void ShowReview_Test::pwr09()
     Fixture *p = par("Par 1", 20);
     QVERIFY(p != nullptr);
     QVERIFY(quiet("PWR-09"));
+}
+
+/* With house floors drawn, the audience is on them: their eyes are below
+   3 m above the floor under them, wherever the stage's edge is. */
+void ShowReview_Test::pwr09UsesTheHouseFloors()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridSize(QVector3D(10, 3, 8));   // the stage's front edge is 8 m downstage
+    // The pencil laser of pwr09(): at 5 m, 20 degrees down, 2.8 m up at the edge.
+    Fixture *l = laser("Laser 1", 0, QLCPhysical::LaserEmission, 10, QVector3D(5, 2, 5), 20);
+    QVERIFY(l != nullptr);
+    QVERIFY(fires("PWR-09"));
+
+    // The seats a metre below the deck from the edge on: the beam comes
+    // down to 2 m (eye height over that floor) about 2 m past the edge.
+    const quint32 house = mp->addHouseArea(HouseArea::Flat, -10.0f, 8.0f);
+    HouseArea a = mp->houseArea(house);
+    a.width = 30.0f;
+    a.depth = 20.0f;
+    a.height = -1.0f;
+    mp->setHouseArea(a);
+    QVERIFY2(fires("PWR-09"), "beam over the house floor below eye height");
+    QVERIFY(findings("PWR-09").first().message.contains("house floor"));
+
+    // The house drawn far back: the beam lands on the deck first (15.7 m
+    // downstage), past the stage's edge but short of any seat: quiet now.
+    a.y = 20.0f;
+    mp->setHouseArea(a);
+    QVERIFY(quiet("PWR-09"));
+
+    // A rake rising high at the back meets the beam's height later on:
+    // its back rows' eyes are higher, so it fires again.
+    a.y = 8.0f;
+    a.kind = HouseArea::Rake;
+    a.height = 0.0f;
+    a.backHeight = 6.0f;
+    mp->setHouseArea(a);
+    QVERIFY(fires("PWR-09"));
+
+    // Gone: exactly the old rule (past the edge, below 3 m).
+    mp->removeHouseArea(house);
+    QVERIFY(fires("PWR-09"));
+    QVERIFY(!findings("PWR-09").first().message.contains("house floor"));
 }
 
 void ShowReview_Test::cue03()
@@ -2430,7 +2514,8 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     const ReviewFinding f = findings("CUE-15").first();
     QCOMPARE(f.severity, ReviewFinding::Note);
-    QVERIFY2(f.message.contains("Chorus") && f.message.contains("1 sub-cue"), qPrintable(f.message));
+    // GO plays Chorus itself (0.7), so both wait for Sub GO.
+    QVERIFY2(f.message.contains("Chorus") && f.message.contains("2 sub-cue"), qPrintable(f.message));
     // A Cue Runner shows Sub GO unless it is turned off.
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\"/>"));
     QVERIFY(quiet("CUE-15"));
@@ -2438,9 +2523,15 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\" SubGo=\"0\"><SubGo><Key>J</Key></SubGo></CueRunner>"));
     QVERIFY(quiet("CUE-15"));
-    // The second sub-cue follows by itself: nothing waits for Sub GO.
+    // One follows by itself: the other still waits for Sub GO.
     console(QString());
     QVERIFY(st->setSubCueFollow(second, true, 500));
+    QVERIFY(fires("CUE-15"));
+    QVERIFY2(findings("CUE-15").first().message.contains("1 sub-cue"), qPrintable(findings("CUE-15").first().message));
+    // Both follow (the first after the cue's own look): nothing waits.
+    const ShowTree::CueList *subs = st->cueList(st->subCueList(cue));
+    QVERIFY(subs != nullptr);
+    QVERIFY(st->setSubCueFollow(subs->cues.first().id, true, 500));
     QVERIFY(quiet("CUE-15"));
 }
 
@@ -2530,6 +2621,38 @@ void ShowReview_Test::cue18()
     QCOMPARE(f.jump, QString("sharefades"));
     QVERIFY(st->shareReusableFades(f.jumpData.first().toUInt()));
     QVERIFY(quiet("CUE-18"));
+}
+
+/* CUE-19: a loop until GO with a cue that waits for GO never goes round. */
+void ShowReview_Test::cue19()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (const char *name : { "Dusk", "Sunset", "Night", "Opener" })
+        cues << st->addCue(lid, int(cues.count()) - 1, name);
+    auto hold = [&](int i, uint ms) {
+        ShowTree::Cue c = *st->cue(cues[i]);
+        c.hold = ms;
+        st->setCue(c);
+    };
+    hold(0, 1000);
+    hold(2, 1000);
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    const ReviewFinding f = findings("CUE-19").first();
+    QVERIFY2(f.message.contains("Night") && f.message.contains("Sunset"), qPrintable(f.message));
+    // Skipped, a number of times, or on Auto-follow: nothing to say.
+    st->setCuesSkipped({ cues[1] }, true);
+    QVERIFY(quiet("CUE-19"));
+    st->setCuesSkipped({ cues[1] }, false);
+    QVERIFY(st->setCueLink(cues[2], cues[0], 3));
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    hold(1, 0);
+    QVERIFY(quiet("CUE-19"));
 }
 
 /****************************************************************************

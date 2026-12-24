@@ -60,6 +60,7 @@
   #include "hidlinuxjoystick.h"
 #elif defined(WIN32) || defined (Q_OS_WIN)
   #include "win32/hidwindowsjoystick.h"
+  #include "win32/hidwinhotplug.h"
 #elif defined (__APPLE__) || defined(Q_OS_MACOS)
   #include "hidosxjoystick.h"
   #include "hidosxhotplug.h"
@@ -362,6 +363,18 @@ void HIDPlugin::init()
                                      });
 #endif
 
+#if defined(WIN32) || defined(Q_OS_WIN)
+    /* The app's hotplug monitor is off unless turned on (and watches USB
+       only), so a pad plugged in or switched on was never listed until the
+       next restart. Windows tells every window a device came or went:
+       rescan then, and once more a moment later -- an XInput pad's slot
+       can come after its HID entry. */
+    m_winHotplug = new HIDWinHotplug([this]() {
+                                         scheduleRescan();
+                                         QTimer::singleShot(2500, this, [this]() { scheduleRescan(0); });
+                                     });
+#endif
+
     /* And whatever any notification missed (a Mac asleep through it, App
        Nap): a device whose system entry is gone (isStale()) rescans, so a
        controller that went is never left patched and silent. */
@@ -657,6 +670,10 @@ HIDPlugin::~HIDPlugin()
 #if defined (__APPLE__) || defined(Q_OS_MACOS)
     delete m_osxHotplug;
     m_osxHotplug = nullptr;
+#endif
+#if defined(WIN32) || defined(Q_OS_WIN)
+    delete m_winHotplug;
+    m_winHotplug = nullptr;
 #endif
     while (m_devices.isEmpty() == false)
     {

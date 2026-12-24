@@ -168,6 +168,9 @@ public:
     /** @reimp */
     bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params) override;
 
+    /** @reimp */
+    QString rdmProblem(quint32 universe, quint32 line) const override;
+
 signals:
     void rdmValueChanged(quint32 universe, quint32 line, QVariantMap data);
 

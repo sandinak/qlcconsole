@@ -82,8 +82,8 @@ VIEW is note 51.
 |---|---|---|---|---|
 | **MIDI** (62) | **Cues** | 1 | the group masters you assign | PLAY GO, REW Back |
 | **INPUTS** (63) | **Timeline** | 1 | the Timeline's tracks (8 a bank) | a DAW's, counts on the display |
-| **AUDIO** (64) | **Show Tree** | 2 | the selected cue's layers / their attributes | cue to cue |
-| **A.INST** (65) | **Build** | 2 | the Workbench's layers | as Cues |
+| **AUDIO** (64) | **Show Tree** | 2 (built) | the selected cue's layers / their attributes | cue to cue |
+| **A.INST** (65) | **Build** | 2 (built) | the Workbench's layers | as Cues |
 | AUX (66) | **Pages** (per user) | 3 | this computer's fader pages | as Cues |
 | BUSES, OUTPUTS, USER, GLOBAL | spare | -- | -- | -- |
 | TRACK (40) | Cues / Timeline toggle | exists | -- | -- |
@@ -109,7 +109,7 @@ before.
 | F1-F8 | this computer's console keys (Sub GO, Prev / Next Song, ...) |
 | RECORD / Shift + REPLACE | Record into Cue / Update Cue |
 | faders 1-8 | **the group masters you assign**; an empty strip does nothing, "--" on its scribble strip, motor parked at 0 |
-| MUTE / SEL | flash / select the strip's group |
+| MUTE / SOLO / SEL | mute (black; again: back) / flash / select the strip's group (bench XT5 / XT6, 0.7: MUTE was the flash) |
 | SEL held + V-Pot turned, pushed (Design) | give the strip a group (scribble strip shows the pick) |
 | BANK / CHANNEL | nothing (said: the strips are yours, no banks) |
 | master | Grand Master |
@@ -187,7 +187,7 @@ docked there edits it):
 | strips 1-8 | the cue's layers, 8 a bank (BANK / CHANNEL) |
 | fader + motor | the layer's level (CONTROL_MAP_PLACES B3: picked up, able to go to full) |
 | SOLO | the layer's **Solo** (the existing per-layer Solo, a confirmed win) |
-| MUTE | the layer off / on in this cue |
+| MUTE | the layer left out of the **preview** (Solo's opposite; decided 2026-12-13, question 7): Design only, nothing saved |
 | SEL | the layer opened in the Workbench; its fixtures the selection |
 | REC | store the layer (Record into Cue) |
 | V-Pots + rings | the open layer's attributes: intensity, colour, shutter, pan / tilt ... (the encoder bank's banks; Shift + BANK steps them; rings follow the value) |
@@ -200,6 +200,13 @@ docked there edits it):
 
 The Workbench stack (`WorkbenchStack`): strips = its layers, as above,
 plus **+ Scene / + EFX** on F-keys with SHIFT. Same attribute V-Pots.
+
+**Built** (2026-12-13, `BoardTransport::Build`, `BuildHandler` installed by
+the app on Build's Workbench): **BU** on the display; a cue's own layer
+rides; a scene's, a member's or an effect's fader has no job ("--",
+question 8); SEL selects the row; SOLO / MUTE only on cue layers; UNDO is
+Build's shared undo; **SHIFT + F1** = + Scene (a new empty one, not the
+picker), **SHIFT + F2** = + EFX; F1-F8 alone stay the console keys; no jog.
 
 ### Run per cue: faders that change with the cue
 
@@ -244,14 +251,22 @@ key (PageSet's checker already refuses a page job on GM, STOP, GO, Back).
 The P1-M's notes 62-69 are its user keys (*Green 1-8*) with jobs, so it
 gets no `"modeKeys"`; it keeps FLIP.
 
-**MUTE's flash is at full whatever the group's master says** (bench X7,
+**The flash is SOLO's, MUTE mutes** (bench XT5 / XT6, 2026-12-15, for 0.7:
+"shouldn't mute black out, not full? ... I'd think solo would flash"). In
+Cues **MUTE** takes its strip's group to black as a mixer's mute
+(`GroupMasters::setMuted()`: the group's intensity channels scaled to 0,
+master or none, until MUTE again; not saved, a new show lets go) and blinks
+while it is; the fader keeps its place and the Run tab says *MUTED*. A held
+**SOLO** is the flash below (a flash over a muted group is seen while held).
+
+**The flash is at full whatever the group's master says** (bench X7,
 build 6334). A group master scales every layer, so a Flash under a master at
 118 of 255 (or at the bottom) came out dim or dark; `GroupMasters::setFlashed()`
 now lifts the master off the channels of a group while it is flashed (the
-Grand Master still applies), and the footer says what a held MUTE flashes, or
+Grand Master still applies), and the footer says what a held SOLO flashes, or
 that its group has no dimmer or colour channel to flash.
 
-**MUTE's flash (follow-up).** A held MUTE flashes its strip's group
+**SOLO's flash (follow-up).** A held SOLO (MUTE before 0.7) flashes its strip's group
 through `ControlMap::setGroupFlash` directly, not through `ControlMap::press`
 with a FlashGroup binding, so it skips the place check a map job gets
 (`placeLive`, Q424). In Cues a strip's group master has no place (it is the
@@ -271,7 +286,63 @@ patched again, and its lamp follows the map (an emergency stop drops it).
 | 5 | 3 | per-user pages, Shift + F-key paging | 3 | Medium: power users; ships after 2 is benched |
 | 6 | 3 | strip colours, GLOBAL / spare keys | 1 | Low |
 
-## Open questions for Branson
+## Decided (Branson, 2026-12-13)
+
+The six questions below were answered:
+
+1. **Mode keys**: MIDI = Cues, INPUTS = Timeline, AUDIO = Show Tree,
+   A.INST = Build, AUX = Pages (the default).
+2. **NUDGE** stays a toggle.
+3. **CLICK** stays a beat on its own lamp.
+4. **Pages** (phase 3) use **BANK ◀ ▶** in Pages mode; SHIFT + F-keys
+   keep their jobs.
+5. **Show Tree mode's jog** steps cues on the screen only, never GO / Back.
+6. **Per-cue faders** (later): a strip with no job in the new cue falls
+   back to the next wider live binding; with none it is empty, "--" on its
+   scribble strip.
+
+The board is for editing convenience now (not in the February show's
+rack) and a selling point for the release later in 2027.
+
+**Built** on `feat/next-xtouch-edit-modes` (next release line): the
+layer-level ride engine (`LayerRides`, CONTROL_MAP_PLACES B3 without layer
+places yet) and Show Tree mode on AUDIO (`BoardTransport::ShowTree`,
+`engine/src/boardtransportedit.cpp`; the X-Touch layout's SAVE / UNDO /
+CANCEL / ENTER became transport keys, owned only in Show Tree mode). What
+the build settled that the table above left open: REC on any strip and
+ENTER store everything the board changed (the rides and the V-Pots' Record
+into Cue), not one strip's; the V-Pot push keeps the Encoder bank's rule
+(held while turning: fine; a tap: home), not "push twice"; the strips stay
+named in Operate but every edit there is refused, said, its lamp dark.
+
+7. **MUTE in Show Tree mode** (decided 2026-12-13): a Design-only
+   **preview mute**, the opposite of Solo. MUTE leaves that layer (and its
+   child layers) out of the cue preview, so you see the cue without it;
+   again, it is back. Several layers may be muted; another cue in preview
+   lets go of them. Nothing in the show changes and nothing is saved or
+   undone (`ShowTreeController::setPreviewMute`). Built.
+8. **Build mode's faders** (decided 2026-12-13): on a Show Tree cue loaded
+   in the Workbench the faders ride its layers as in Show Tree mode; on a
+   scene, collection or other function layer the fader does nothing and
+   the strip shows "--". SEL, the V-Pots and + Scene / + EFX work there.
+   Riding a scene layer's intensity (Store into the scene's dimmer values)
+   is a possible later slice.
+
+## How question 7 was put (for the record)
+
+   The tree
+   has no operation that turns a layer off in one cue and back on: Release
+   (`setLayerRelease`) stops a layer *tracking on after* the cue, Untrack
+   From This Cue keeps it out of this cue and the ones after it, Delete
+   removes it, and the preview's Solo is the opposite (only that layer).
+   None is "off here, on again, the cues after unchanged". So MUTE is left
+   unassigned in Show Tree mode (free for the Control Map). Options: (a) a
+   new per-cue, per-layer *Off* flag in the model (a tree change, saved);
+   (b) MUTE = Untrack From This Cue / Track Again (exists, but changes the
+   cues after); (c) MUTE = a Design-only preview mute (the opposite of Solo,
+   not saved: nothing in the show changes); (d) leave it free.
+
+## Open questions for Branson (answered 2026-12-13, see above)
 
 1. **Which mode on which key?** Default: MIDI = Cues, INPUTS = Timeline,
    AUDIO = Show Tree, A.INST = Build, AUX = Pages.

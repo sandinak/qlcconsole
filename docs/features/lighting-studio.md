@@ -102,13 +102,22 @@ see [Printing the plot](plot-drawing.md).
 ![The plot with the stage pieces on: the centre mark and dashed centre line, the curtain line selected, the apron as its own rounded deck in front of it with its depth dimensioned, the FOH truss labelled with its distance downstage of the curtain line, and the number line along the front of the apron](../images/lighting-studio-stage-marks.png)
 
 The marks a crew spikes and focuses by are **stage pieces**: objects on
-the plot, on their own **Stage** layer in the Plot layers panel. Each one
-has a row there with its own eye (shown or hidden) and lock, and the
-layer's eye and lock work on all of them at once, like any layer. The
-Stage layer can be hidden and locked but not removed, and new things are
-never put on it. In a show with a Stage layer of its own (for its risers,
-say) the pieces' layer is called **Stage Lines**. Showing or hiding a piece
-is one undo step.
+the plot. The lines are what any stage already has, so you switch them on
+and off from the footer's **Show ▸ Stage Lines**, on the plot and on the Rig
+Overview: **Centre Line / DSC Mark**, **Curtain Line**, **Number Line** and
+**Upstage Line**. They aren't on any layer, so no layer's eye or lock
+touches them; each has a lock of its own on its right-click menu. Showing or
+hiding one is one undo step, and they're saved with the show. (The plot's
+list starts with **Centre Cross**, the teal cross through the middle of the
+grid, which is remembered on this computer instead.)
+
+The **apron** is real deck, so it is in the **Plot Layers** panel, on the
+main deck's layer, with its own eye and lock.
+
+A show from 0.6 kept these on a layer called **Stage** or **Stage Lines**.
+It opens looking the same: the lines come off that layer, one that was
+hidden or locked with the layer is hidden or locked by itself, and the layer
+goes if nothing else is on it.
 
 - **Centre line / DSC mark:** a spike on the front edge of the stage at
   centre, labelled **CL** straight over it, and, if you want it, the centre
@@ -145,12 +154,12 @@ is one undo step.
 (a rubber band never picks them up, so dragging a selection box across the
 stage leaves them alone). Drag the **curtain line**, the **upstage line**
 or the **number line** up or downstage to move it; drag the **apron's front edge** to make it
-deeper or shallower. Each drag is one undo step. A locked piece, or one on a
-locked Stage layer, stays where it is. The centre line doesn't move: it's
+deeper or shallower. Each drag is one undo step. A locked piece stays where
+it is, and so does the apron while its deck's layer is locked. The centre line doesn't move: it's
 always the middle of the stage grid.
 
-**Properties.** Double-click a piece, or right-click it (on the plot or in
-Plot layers) and choose **Properties…**. Every distance is typed and shown in
+**Properties.** Double-click a piece, or right-click it and choose
+**Edit Curtain Line…** (or whichever it is). Every distance is typed and shown in
 the show's unit, with what it means written under it:
 
 - **Curtain line:** **Auto**, or how far upstage of the front of the deck it
@@ -163,7 +172,7 @@ the show's unit, with what it means written under it:
   negative distance puts it upstage of the curtain line.
 - **Apron:** **Auto**, or its **Depth** from the curtain line and its
   **Front curve**; and its **Height** (the main deck's, or one you set:
-  0 is the floor).
+  0 is the stage deck).
 - **Centre line / DSC mark:** the mark, the full-depth line, or both.
 
 Each also has **Shown** and **Lock**. OK keeps the changes as one undo step;
@@ -179,9 +188,37 @@ of the stage** is the front of the deck, or of the apron when it reaches
 further. On **Auto** the **curtain line** follows the most downstage **Main
 drape** across the centre line, or a **Proscenium** if there is no main
 drape; with neither, it sits 4 ft upstage of the front of the deck.
-The **number line** sits at the front of the stage. A line you've set
+The **number line** sits at the front of the stage, and never at or behind
+the curtain line or a proscenium: when the only decks are risers behind the
+curtain, it's 1' in front of the curtain line or the proscenium's face,
+whichever is further downstage, and the centre mark is there too. Target positions are read from the
+number line, so they change with it: in a show from 0.6 with only risers, set
+it by hand (untick **Auto**) to keep the old ones. A line you've set
 stays where it is on the plan: move a deck or the other line and it stays
 put, and the distance shown changes to match.
+
+#### A number line on the floor
+
+The number line above is the plot's own reference. A show choir often has a
+real one: a numbered strip laid across the stage. **Add ▸ Add Scenery ▸
+Number Line…** adds it as an object of the show's, on the **Layer** you
+pick, so it hides, locks, groups, moves and deletes like anything else you
+add. The Rig Overview draws it on the floor, or on the deck it lies on. You
+can have several.
+
+- **Length** and **Strip depth:** its size. Drag a corner on the plot to
+  change them by hand.
+- **A mark every:** how far apart the marks are. They are counted out from
+  **CL** in the middle: 1, 2, 3… With a mark every 1' the numbers are feet;
+  with one every 2' the second mark reads 2 and is 4' from centre.
+- **Stage left of centre** and **Downstage of curtain line:** where its
+  middle is. 0 stage left of centre puts it on the centre line.
+- **Rotation:** turned about its middle.
+
+Target positions are still measured from the plot's own number line. **In
+0.6** a show with an added number line opens and plays as usual, but the
+line isn't drawn, and saving the show in 0.6 drops it. The stage's own lines
+are kept.
 
 #### The apron
 
@@ -195,8 +232,9 @@ put, and the distance shown changes to match.
 5. **Front curve:** how far the middle of its front reaches past its
    corners; 0 is a straight front.
 6. **Height:** **Auto** is the main deck's height; untick it to set your
-   own. **0 is the floor**: an apron at floor height in front of a raised
-   stage. Lights stood on the apron stand at its height.
+   own. **0 is the stage deck** heights are measured from: an apron at 0 in
+   front of a raised platform sits below it. Lights stood on the apron stand
+   at its height.
 
 The apron is its own piece. It starts at the curtain line and runs
 downstage by its depth, as wide as the main deck, as high as it until you
@@ -241,7 +279,14 @@ at the height of the deck at the front of the stage, with the same
 **Apron** dimension and the same **FOH · … DS of curtain line** labels by
 the trusses and pipes over the audience. In a small Rig Overview window it
 keeps the lines and leaves out those words, so they don't crowd the rig.
-Its **Plot Layers** menu lists the pieces under **Stage**, each with a tick.
+At 45°, what stands in front of a line covers it there: a tower, scenery or
+a closed curtain. The covered part is drawn faint so you can still follow
+it, and the labels stay readable. **Show ▸ Stage Lines ▸ Show Through
+Towers and Scenery** draws the lines over everything instead; it's a setting
+of the computer, not of the show. A number line you added is on the floor,
+so it's always covered by what stands in front of it. The Rig Overview's
+**Show ▸ Stage Lines** has the same ticks as the plot's, and its **Plot
+Layers** menu has the apron, under its deck's layer.
 They're saved with the show; an older show opens with them off, and a show
 saved with the old **Show ▸ Stage marks** menu opens with the same marks in
 the same places, the apron it tinted now its own deck on **Auto**.
@@ -525,29 +570,63 @@ locked one you select shows its outline dashed in red and a line under it
 saying what holds it and where to lift it (**Layer locked — unlock it in
 Plot layers**).
 
+### Finding something in Plot layers
+
+Type in **Search the tree…** above the list. A name that matches shows with
+the layer and folder it is in; a layer, folder or structure that matches
+opens on everything in it ("Fly" lists what is on the Fly layer). Pick what
+you were after and clear the search: the list stays on it, and what the
+search opened closes again.
+
 ### Grouping stage features
 
-![Group ▸ on the plot's right-click menu: New Group, the groups on the layer, Remove from Group](../images/lighting-studio-group-menu.png)
+![Group ▸ on the plot's right-click menu: a new group, the groups on the layer, and taking things out of one](../images/lighting-studio-group-menu.png)
 
 Two risers and the steps up to them, the band's decks, a set of legs:
-file them as one group and they select and move as one. Right-click the
-plot, any of them, or a structure's Studio canvas ▸ **Group**:
+file them as one **Stage Group** and they select, move and lock as one.
+Right-click the plot, any of them, or a structure's Studio canvas ▸ **Group**:
 
-- **New Group** (Ctrl/⌘+G on the plot) makes the group at once, named
-  "Group 3" and the like, and puts the name in place in Plot layers to type
-  over (when that list is open). It files what is
+- **New Stage Group (Move Together)** (Ctrl/⌘+G on the plot) makes the group at once, named
+  "Stage Group 3" and the like, and puts the name in place in Plot layers to
+  type over (when that list is open). It files what is
   selected in the new group, on their layer (inside the group they already
   share, if they share one). A truss or deck goes with what is on it, and a
   whole group selected goes in whole.
+- **New Fixture Group (Light Together)…**, when there are lights in what is
+  selected, makes one name to light them by. Nothing moves: each light stays
+  on its feature and in its Stage Group. Lights on different features, or in
+  different Stage Groups, can only light together, so then **New Stage Group**
+  is greyed and says why (*These lights are on 2 features*), and Ctrl/⌘+G
+  makes the fixture group.
 - **The groups on that layer** follow, by name: pick one to add what is
   selected to it. One they are all in already is ticked.
-- **Remove from Group** takes them out of the group they are in, one level
-  out; they stay where they are, on the same layer.
+- **Remove from “Band”** (the group's name) takes them out of the group they
+  are in, one level out; they stay where they are, on the same layer.
+- **Edit “Band” in Studio…** arranges the group's lights in Top, Front and
+  Side views and turns them as one ([Edit a Stage Group in the
+  Studio](other-improvements.md#edit-a-stage-group-in-the-studio)).
 - **Ungroup** (Ctrl/⌘+Shift+G, on the plot's menu) dissolves a whole group.
+  What was in it stays, one level out.
 
 Each is one undo step. A locked group, a locked layer or a locked plot
-greys what it stops, and the item says why (**Group “Band” is locked:
-unlock it in Plot layers**). In Plot layers they are groups too.
+greys what it stops, and the item says why (**Stage Group “Band” is locked:
+unlock it first**). In Operate no group changes.
+
+**When cues use the Stage Group**, a light joining or leaving it would change
+them. You are asked first ([Stage Groups in a
+cue](show-tree.md#stage-groups-in-a-cue)). Dissolving the group leaves those
+cues the lights it had.
+
+**Stage Group or fixture group?** They do different jobs:
+
+| | Stage Group | Fixture group |
+|---|---|---|
+| Made in | Plot layers, or the plot (Ctrl/⌘+G) | Fixtures tab, the Show Tree's Library, or the plot |
+| Holds | anything on the plot: risers, scenery, lights, other Stage Groups | lights |
+| A light is in | one at a time (they nest) | as many as you like |
+| In a cue | its lights, following the plot | its lights |
+| For | placing: select, move and lock together | lighting: looks and effects. Lights in it can also be mounted on one feature together |
+| In Plot layers | a teal folder with what is in it: a truss, tower, boom, riser, scenery or fountain (the riser when it is mixed), and *· stage group* | a yellow folder with its kind of light on it (the box, in the Classic QLC+ view), and *· fixture group* |
 
 ### People on the stage
 
@@ -890,8 +969,9 @@ outer 8" high and the inner 14", 4" apart:
 
 It is built as one thing, on one layer: a click on any part selects the
 whole fountain, which drags and turns (**]** / **[**) as one, flame and all,
-and a layer or group lock holds all of it (and lifts from any of its
-pieces). Double-click a part to work on it alone (**Esc**, or a click
+and **Lock** holds all of it (its padlock is on the fountain's own row;
+a layer or group lock holds it too, and lifts from any of its pieces).
+Double-click a part to work on it alone (**Esc**, or a click
 outside, comes back out), or pick its row in Plot layers. Light pointed at the inner wall — pars
 in the gap, washing it — lands on its face.
 
@@ -917,8 +997,8 @@ wall is aimed up at the middle of the flame. One put in the **gap** between
 the outer and inner wall is aimed at the inner wall instead — at the
 nearest point of its outside face, half way up — so it washes the wall and
 leaves the silk to the pars inside. Change either on Fixture Properties'
-Aim & Beam tab. Drag it
-out of the base to take it out.
+Aim & Beam tab. Once in, it goes where the fountain goes: move it in the
+fountain's editor, or right-click ▸ **Mounting & Masking ▸ Unmount** to take it out.
 
 **A WLED set in the fountain.** A pixel fixture mounted in it (a WLED
 string, a pixel tape) gets a **Pixel path** in its properties: **Inner wall
@@ -1360,7 +1440,7 @@ body still moves it, and a locked fixture, layer or plot does not turn.
 
 **Right-click a fixture** on the plot for **Facing (pan zero) ▸**
 (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting Height…**
-(its height above the floor, in your units from Settings → General → Units;
+(its height above the stage deck, in your units from Settings → General → Units;
 type `12' 6"` or `3.8 m`, either works), **Unmount from "…"** and **Mount on ▸**. These are
 the plot's own and come first. Under them is the fixture's own menu —
 **Fixture Properties…**, **Locate**, **Why is this on?**, **Patch…**, **LED
@@ -1433,8 +1513,18 @@ with the editor locked, nor with the boom, its stand, its layer or the plot
 locked.
 
 **Mount on acts on the selection.** Right-click one of several selected
-fixtures → **Mount on → Truss**, **Boom**, **Hanger**, **Tower** or **Deck**
-and every selected fixture goes there.
+fixtures → **Mount on → Truss**, **Boom**, **Tower**, **Deck** or
+**Fountain** and every selected fixture goes there, in one undo step. (A
+**Hanger** holds one light, so it is offered for one.)
+
+**A fixture group in one go.** Right-click the fixture group in Plot layers →
+**Mount on ▸**, and all its lights go on that feature. Its row then says where
+they are: *· on Fountain SR*, or *· 5 of 6 on Fountain SR*. A group whose
+lights are on several features (*· on 3 features*) is for lighting: it has no
+Mount on and no Lock of its own.
+
+**Already on something else?** Mounting lights that are on another feature
+asks first (**Already Mounted**) and names it: **Move Them** or **Cancel**.
 
 **Hanging a fixture.** Right-click a fixture on the plot → **Mount on →
 Hanger** and pick the hanger (listed with what it hangs off), or choose the
@@ -1458,24 +1548,21 @@ inch (a few centimetres) inside, so it is clearly on that deck. This is the clea
 put a row of fixtures on a set of steps without any of them floating.
 
 **Dragging onto structures: hold Shift.** A plain drag **only moves** a
-fixture. To hang it on the truss or pipe — or stand it on the deck — you
+free fixture. To hang it on the truss or pipe — or stand it on the deck — you
 drop it over, **hold Shift as you let go**. While you drag, the fixture's
 outline turns **green** whenever letting go would attach it (pressing or
-releasing Shift updates it at once), and **red** while you are pulling one
-off the truss it is on. Several selected fixtures dragged together all hang
-on the truss when the one under the pointer goes green, each where it
-landed along it, so their spacing is kept.
+releasing Shift updates it at once). Several selected fixtures dragged
+together all hang on the truss when the one under the pointer goes green, each
+where it landed along it, so their spacing is kept.
 
-- **Coming off needs no Shift.** Drag a fixture well off its truss, or off
-  every deck, and it comes off, as before.
+- **A mounted fixture isn't dragged on the plot.** It goes where its feature
+  goes. Drag one and it stays, and the status line says what it is on. Move it
+  in that feature's editor (double-click the feature), or right-click ▸
+  **Mounting & Masking ▸ Unmount** to set it free where it is.
 - **The Inventory panel is unchanged.** Dragging a fixture in from the
   Inventory and dropping it on a truss or deck still places it there —
   placing it is the point of that drag.
-- **Height counts.** A fixture already mounted on something else (a tower,
-  a deck, a riser, a pipe) is only offered a truss or pipe within 20 in
-  of its own height, Shift or not — a light at the foot of a tower is
-  not hung on the bar 8 ft above it just because it is under it on the
-  plan. A free-standing fixture is hung by where you drop it.
+- **A free fixture is hung by where you drop it**, whatever its height was.
 
 **Patching like structures alike.** Right-click a truss, tower, deck or
 pipe → **Patch Others Like This (N)…** — "like this" being the other
@@ -1501,7 +1588,7 @@ pressing **Duplicate**:
 - **Hangers and child bars.** A truss's hangers and the child bars hung
   from it (with the hangers on those bars), or a tower's hangers, are copied
   onto each target with the same place, arm, drop, face and run, together
-  with the lights hung on them; they take the target's layer and plot group
+  with the lights hung on them; they take the target's layer and Stage Group
   and a name that follows the same rule as the lights. The preview counts
   them. **Replace** takes the target's own hangers and child bars off with
   its lights, and Undo puts them back.
@@ -1516,13 +1603,13 @@ pressing **Duplicate**:
   taken, off the end of the universe or kept by the venue is left unpatched
   and says why in the preview. *Leave them unpatched* puts them in the
   inventory.
-- **Groups.** Fixture groups (Fixture Manager) and plot groups are
+- **Groups.** Fixture groups (Fixture Manager) and Stage Groups are
   decided separately: **add the copies to the same groups**, or **make a
   parallel group** for each structure ("T2 All Spots"). A group named for
   the structure ("T1 Spots") always gets a parallel group, since adding T2's
-  lights to T1's group would be wrong; T1's own plot group is swapped for the
+  lights to T1's group would be wrong; T1's own Stage Group is swapped for the
   target's.
-  *Decided, can change:* fixture groups default to adding, plot groups to
+  *Decided, can change:* fixture groups default to adding, Stage Groups to
   parallel.
 - **A target that already has fixtures** is asked about, target by target:
   **Skip it** (the default; nothing is removed or doubled), **Add
@@ -1539,6 +1626,12 @@ Calibrate ▸ Test orientation**:
 the first pose centres pan and tilt, and is named for how the fixture is
 mounted — **Straight down** hung, **Straight up** upright, **Straight out**
 on a side arm — following Orientation as you change it.
+**Aim at 0° (stage front)** puts it level, pointing downstage at the
+audience; **Aim at centre stage (level)** puts it level, at its own height,
+pointing at the middle of the stage. Use the two together to set Facing and
+the invert switches for certain: a head can point the right way downstage
+with pan inverted, but not at centre stage from off to one side as well.
+A head right over centre stage has no bearing to it and points downstage.
 While **Test** is on, the tested head is the only thing that moves: every
 other fixture goes dark and holds where it was when you pressed it, so a cue
 that was live underneath (or a highlight, or a scene restarted as you adjust
@@ -1635,7 +1728,7 @@ as an ellipsoidal — exactly as if that symbol were set: its icon in the
 fixture lists (the Fixture Manager, Build's groups and fixtures, the Show
 Tree's Library and layers), and its shape, proportions and lens marks on
 the plot and in the studio. A group whose fixtures all come out as one symbol
-shows that symbol's icon with the group badge. A symbol you set still wins, and
+shows that symbol's icon on the group folder. A symbol you set still wins, and
 the output-rules badge still shows. Turning it off draws them as before. It belongs to the show and is
 saved with it (only when on), so the plot looks the same on every computer;
 a new show starts with it off. Turning it on or off is one ⌘Z.
@@ -1656,14 +1749,28 @@ Channel are set by Number… (right-click on the plot).
 
 ## Locks
 
-Two locks hold things still: the **object's own**, and its **layer's**.
-Either one is enough.
+**Locked** means it can't move. **Mounted** means it goes where its feature
+goes. Those are two different things, and a light is held by one or the
+other:
+
+- **A feature** (truss, boom, tower, deck, fountain, scenery) can be
+  **locked**. Unlock it to move it, and everything mounted on it follows.
+- **A mounted light** has no lock of its own: what it is on holds it. On the
+  plot it can't be dragged off by accident. Move it in its feature's editor,
+  which works even while the feature is locked, or **Unmount** it (right-click ▸ **Mounting & Masking**).
+- **A free light** can be locked where it stands, like anything else.
+- **A Stage Group's** Lock is a shortcut: it locks everything in it, at every
+  level, and Unlock unlocks everything in it, a thing you locked on its own
+  included.
+
+An object is held by its **own lock** or its **layer's**. Either is enough.
 
 | Lock | Set from | Freezes |
 |---|---|---|
 | **Object lock** | An object's right-click menu → **Lock Position** / **Unlock Position** (**Lock Their Positions** for several), or a power source's or network node's own toggle | That one object. It stays selectable, so you can unlock it again; its Plot layers row shows a padlock |
 | **Layer lock** | An object's right-click menu → **Lock Layer "Rig"** (named for its layer), or the layer's padlock in the Plot layers panel | Everything on that layer. On the plot it is click-through: a click, a rubber band or Select All passes it by and reaches what is under it. Select it from the Plot layers tree to inspect it (Properties and the right-click menu work); it still can't be moved or deleted |
-| **Group position lock** | The Plot layers panel / group properties | Every member's position, but they stay selectable (locking a parent group locks its children too) |
+| **Stage Group lock** | Its row in Plot layers, or a member's right-click menu → **Lock** / **Unlock** (one undo step) | Everything in it, at every level. The row shows a padlock when all of it is locked, or *1 of 2 locked* |
+| **Mounted light** | The light's right-click menu → **Lock “Truss 1”** / **Unlock “Truss 1”** | What it is on, with everything on that |
 | **Global layout lock** | The 🔒 "Edit Plot" toolbar button | The whole plot at once, aim targets included, still selectable. **Targets Stay Adjustable**, beside the button while the plot is locked, lets aim targets be dragged anyway. The arrow on the button opens **Always Start with the Plot Locked** |
 
 **Dragging something locked** moves nothing and says why on the plot's
@@ -1685,7 +1792,7 @@ plot is locked, and it is there whether the plot is locked or not.
 
 ### What holds it: the Plot layers list
 
-![Plot layers with the plot locked: each layer's lock held by the plot, the Stage layer locked on its own as well, a truss locked on its own, a stage piece held from above](../images/lighting-studio-plot-locked-layers.png)
+![Plot layers with the plot locked: each layer's lock held by the plot, one layer locked on its own as well, a truss locked on its own, the apron held from above](../images/lighting-studio-plot-locked-layers.png)
 
 A lock that comes **from above** is drawn apart from the row's own: the
 padlock faded, with a small **up-arrow** in a blue disc, and a dashed
@@ -1698,14 +1805,14 @@ outline. A row's own lock is the padlock as always.
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
 3. **An object locked on its own:** 🔒 after its name.
-4. **Held by its layer** (or the plot): a stage piece's lock is drawn held
-   from above while the Stage layer or the plot holds it. An object row
+4. **Held by its layer** (or the plot): the apron's lock is drawn held
+   from above while its deck's layer or the plot holds it. An object row
    shows **↑🔒** after its name when its own lock is off but its layer or a
    group holds it.
 
 Each object's tooltip lists everything holding it, nearest first:
-**Locked on its own**, **Held by group "Booms"'s lock**, **Held by layer
-"Rig"'s lock**, **Held by the plot lock**. The plot's lock isn't repeated
+**Locked on its own**, **Held by layer "Rig"'s lock**, **Held by the plot
+lock**. A mounted light's says **Mounted on “Truss 1”: moved in its editor**. The plot's lock isn't repeated
 as a ↑🔒 on every object: the layer rows show it. On the plot, an object's
 right-click menu says **Held by the plot lock — Edit Plot to move** while the
 plot is locked.
@@ -1734,11 +1841,13 @@ when the show doesn't say where something came from, it stays there, on an
 ordinary unlocked layer you can rename or empty. Locks that only repeated a
 locked layer's are dropped (the layer still holds those objects).
 
-Fixtures don't carry a lock of their own — a fixture's movability comes
-from its layer and whatever it's mounted on. **Locking a truss's layer
-locks the fixtures riding it, everywhere** — the main 2D plot and every
-per-object Lighting Studio editor honor it, not just whichever view you set
-the lock from.
+**Shows from 0.6 with a locked group.** A group's lock was its own there.
+Opening such a show locks each thing in the group instead, so the same things
+are held; from then on you can unlock any one of them.
+
+**A locked feature's editor** still opens. Its position, turn and size are
+greyed, with a line saying why, and the lights on it can still be moved. A
+locked **layer** or a locked **plot** holds the lights in the editor too.
 
 The 🔒/🔓 toggle inside a per-object editor is a separate, session-only
 convenience — it starts locked every time the editor opens, purely so a
@@ -1767,8 +1876,8 @@ props, images and nodes:
 - **A right-click on part of the selection acts on all of it**:
   **Lock N Items** / **Unlock N Items**, **Move to Layer**, **Duplicate N
   Items**, **Delete N Items…** — one undo step each, an assembly counted
-  as one item. A fixture has no lock of its own (its layer or what it hangs
-  on holds it), so Lock counts the rest. **Edit…** opens the one you
+  as one item. A mounted light has no lock of its own (what it is on holds
+  it), so Lock counts the rest. **Edit…** opens the one you
   right-clicked. A right-click outside the selection selects just that item
   first.
 - **Duplicate** (right-click, or **Cmd/Ctrl+D** on the plot) copies the
@@ -1792,8 +1901,8 @@ props, images and nodes:
 - **A group is selected as a group**: click its row in **Plot Layers**, or
   right-click a member ▸ **Select Group “name”**. Drag any of it and all
   of it moves; click one member again (no drag) to pick it out.
-- Groups are kept as they were: **Group ▸ New Group** and **Ungroup**
-  make and split them, and locks hold as before. A new group of one member
+- **Group ▸ New Stage Group** and **Ungroup** make and split
+  [Stage Groups](#grouping-stage-features). A new group of one member
   and something else moves that member into the new group (the rest of its
   group stays); a whole group selected nests inside the new one.
   **Move Selection Here** in Plot layers does the same: a whole group goes
@@ -1802,7 +1911,8 @@ props, images and nodes:
 - **The plot's footer bar**: **Grid** (stage size, units, subdivisions);
   **Snap** (below); **Show** — **Rulers**, **Fixture Labels**, **Fixtures
   on the rig** (hide the mounted fixtures while you place structures),
-  **Stage Centre Lines** (the teal cross) and the beam and reach views;
+  **Stage Lines** (the centre cross, and the centre, curtain, number and
+  upstage lines) and the beam and reach views;
   **⌖ 0,0**, where the rulers read 0 (click a point, **Stage Centre**,
   **Downstage Centre** or the top-left corner); **Overlay** (Normal,
   Power, DMX, Network, Owner, Stage only); **View** (Top, Front, Side)
@@ -1816,8 +1926,7 @@ props, images and nodes:
   selection moves by the same amount as the piece you drag, so it keeps
   its shape.
 - **Group ▸** (right-click the plot, any object, or a structure's Studio
-  canvas) files things in the plot's groups, which Plot layers lists as
-  groups and which select and move as one from a row or **Select Group**.
+  canvas) files things in Stage Groups, which Plot layers lists and which select and move as one from a row or **Select Group**.
   See [Grouping stage features](#grouping-stage-features).
   **Ungroup** (Ctrl/⌘+Shift+G) dissolves a whole group.
 - **Align Fixtures ▸** (two or more selected) and **Distribute Fixtures
@@ -1825,7 +1934,9 @@ props, images and nodes:
   what the plot draws: **Same X** and **Same Y** line up the fixtures'
   centres, **Left**, **Right**, **Upstage** and **Downstage** line up those
   edges, and **Distribute** spaces the centres evenly between the outer
-  two. A fixture's hanging height is kept, and one Undo puts them back.
+  two. A fixture's hanging height is kept, and one Undo puts them back. A
+  mounted light slides along what it is on until it lines up. One that can't
+  reach the line stays where it is, and the status line names it.
 - **What you pick is the programmer's selection.** A click or rubber band
   on the plot, or a click in the Rig Overview or a structure's editor, is
   what the Workbench edits and what Flash, Park and Highlight work on —
@@ -1835,7 +1946,7 @@ props, images and nodes:
   offering the rest: click it or press **Tab**, **Esc** to leave it. See
   [One selection](build.md#one-selection).
 - **Selection ▸** on a fixture's right-click menu: **New Layer from
-  Selection**, **Add to Current Layer** and **Create Fixture Group from
+  Selection**, **Add to Current Layer** and **New Fixture Group from
   Selection…**. **Move to Layer ▸ New Map Layer from Selection…** (in the layers part of
   the menu) moves the selection onto a new layer of the plot.
 - **Select All** (Ctrl/⌘+A, or **More → Select All**) selects every
@@ -1846,14 +1957,17 @@ props, images and nodes:
   with it), or everything one dialog did when you pressed OK.
 - **Copy and paste** (Ctrl/⌘+C, Ctrl/⌘+V; **Copy Selected**, **Paste Here**,
   **Duplicate Selected**) — trusses, decks, targets, scenery (walls, drapes, the
-  cyc), towers, booms and stands. A truss brings the
-  fixtures hung on it as new copies, and the paste asks what they get:
+  cyc), towers, booms, stands and whole fountains. A feature brings the
+  fixtures mounted on it as new copies, and the paste asks what they get:
   **Patch at next free addresses** (after the originals, in their universe;
   when that universe has no room the rest go on into the next, and any
   that still don't fit stay unpatched), **Leave unpatched** (address them
-  later with **Patch Others Like This**), **Truss only** (the truss
-  without its fixtures), or **Cancel** (nothing is pasted). The plot's status line says what happened, and one Undo takes
-  the truss and its fixtures away.
+  later with **Patch Others Like This**), **Without fixtures** (**Truss
+  only** for a truss), or **Cancel** (nothing is pasted). A fixture group
+  whose lights all came along is copied too ("SR Fountain LEDs copy"). The
+  copy is not locked, whatever the original was. The plot's status line says
+  what happened, and one Undo takes it all away. Hangers and the lights on
+  them are not copied this way; **Duplicate Setup to…** brings them.
 - **Rotate** — right-click → **Rotate…** (an angle, clockwise seen from
   above; less than 0 the other way), or **]** / **[** for 15° clockwise /
   anticlockwise and **}** / **{** for 1°. The selection — a group, or
@@ -1947,8 +2061,12 @@ all of them, not just the last one clicked. Click a group's row (a group,
 a fill's set) to select everything in it; on the plot a click picks one
 member at a time.
 
-Right-click a layer for **New Group** (named in place) or **New Layer**;
-right-click a group for **New Group Inside**. **Move to Layer** on a
+Right-click a layer for **New Stage Group** (named in place) or **New Layer**;
+right-click a Stage Group for **Lock**, **New Stage Group Inside** or
+**Dissolve Stage Group**. **To move a group up a level**, drag its row to the
+line just above the group it is in (or below it, when that one is closed), or
+onto the layer's own row. Dissolving a group leaves what was in it, one level
+up. Both undo in one step. **Move to Layer** on a
 truss, tower or riser that carries things moves it with everything on it.
 
 ## Beams, footprint, and coverage
@@ -2280,6 +2398,58 @@ green and blue all at 0 it puts out nothing).
   off. The bundled **Generic → Silk Flame (relay)** is one channel for a DMX
   relay pack.
 
+### The house: floors below the stage deck
+
+Every height in the show is measured from the **stage deck**, the way a crew
+measures trims: the top of the deck is 0. Draw the stage as the bare floor
+(risers and platforms on it), not as a raised platform, so that 0 stays the
+deck. The house in front of the stage is often not at the deck's height:
+a flat house floor 3' 6" (1.07 m) below a raised stage, rows of seats on a
+rake, an orchestra pit. **Add ▸ Add Scenery ▸ House Floor…** draws one. The
+deck is everywhere a house floor is not.
+
+Its dialog sets the **name**, the **kind**, where it is (X, the edge nearest
+the stage as Y, **width** and **depth** away from the stage) and its **floor
+height** from the deck. Below the deck is negative: a house 3' 6" below the
+stage is −3' 6".
+
+- **Flat floor**: one height over the whole area.
+- **Raked floor**: a height at the front (nearest the stage) and another at
+  the back, with a straight slope between them. The back may be higher than
+  the deck.
+- **Pit**: one height, like a flat floor, named as a pit.
+
+Where two overlap, the one added later is on top. Add a pit after the house
+floor it is cut into.
+
+What it changes:
+
+- **Things in the house stand on its floor.** A riser on the house floor
+  rises from it, and a person or a mark there stands on it. A target dragged
+  from the deck into the house keeps its height above what it stands on.
+- **Beams land on it.** A front light's beam that runs past the stage edge
+  lands on the house floor, or on the face of the stage, not in mid-air at
+  the deck's height. This is the same in the Studio, the Rig Overview, a
+  laser's scan window and Show Review.
+- **Heights can go below 0** as far down as the lowest house floor: a
+  fixture's **Set Mounting Height…**, a target's Z and a truss's height.
+- **Show Review's audience check** (PWR-09, PWR-10) treats the house floors as
+  where the audience is. Their eyes are anything lower than 10 ft (3 m) above
+  the floor under them, so the back rows of a rake count higher up. With no
+  house floor drawn it works as before: everything downstage of the stage's
+  front edge, below 10 ft (3 m).
+
+On the plot a house floor is a blue dashed area under everything else, with
+its name and height. In Top it is its rectangle. In Front and Side it is the
+space between its floor and the deck. In the Rig Overview it is drawn as a
+floor with walls up to the deck. **Drag its outline or the small square at its
+centre** to move it: X and Y in Top, up and down in Front and Side (a rake
+keeps its slope). **Double-click** bare plot inside it, or right-click it, to
+**Edit** or **Delete** it. Every change is one undo step.
+
+House floors are saved **in the show**, with the plot. Towers and stands
+still stand at the deck's height for now, wherever they are.
+
 ### No-light zones
 
 Some places must stay dark: the orchestra pit, the conductor, a camera
@@ -2299,9 +2469,10 @@ Front and Side views. Its inside takes no clicks, so the plot under it
 stays selectable; **drag its outline or the small square at its centre**
 to move it (X and Y in Top; X and the bottom in Front; Y and the bottom in
 Side), one undo step. **Double-click** bare plot inside it, or right-click it,
-to **Edit** or **Remove** it. A beam stops at the stage floor, so a pit's
-zone must reach up to 0 to catch what comes down into it. Every change is one
-undo step.
+to **Edit** or **Remove** it. A beam stops at the stage deck, so a pit's
+zone must reach up to 0 to catch what comes down into it, unless the pit is
+drawn as a [house floor](#the-house-floors-below-the-stage-deck): then a beam
+goes down into the pit and stops on its floor. Every change is one undo step.
 
 The zones are saved **in the show** with the rest of the plot, not in the
 venue file (decided, can change: a venue file carries only the power today).

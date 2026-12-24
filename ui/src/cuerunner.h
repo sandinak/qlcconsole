@@ -26,6 +26,7 @@
 #include <QWidget>
 
 #include "showcontrol.h"
+#include "remotestatus.h"
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
@@ -40,6 +41,8 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QShortcut;
+class QFrame;
 class QLineEdit;
 class QScrollArea;
 class VCButton;
@@ -183,6 +186,55 @@ public:
     QPushButton *resumeLoadButton() const { return m_resumeLoad; }
     QPushButton *resumeDismissButton() const { return m_resumeDismiss; }
 
+    /*********************************************************************
+     * The Run tab at a glance (R1, docs/design/RUN_AT_A_GLANCE.md)
+     *********************************************************************/
+    /** The two panes over the list: ON STAGE (the Live fill, the cue in
+     *  large type, its fade) and STANDBY (the Standby outline, what GO
+     *  plays, its timing and note). Full size only; null on the VC sizes. */
+    QWidget *onStagePane() const { return m_onStage; }
+    QWidget *standbyPane() const { return m_standbyPane; }
+    /** Their words: "1.0.0  Pose", "ON STAGE"; "1.0.2  Chorus", "STANDBY · GO
+     *  plays this"; the standby's "fade 2s · Note: …" line. */
+    QString onStageName() const;
+    QString onStageCaption() const;
+    QString standbyName() const;
+    QString standbyCaption() const;
+    QString standbyInfo() const;
+    /** "Space" under GO (Operate: Space is GO anywhere in the window). */
+    QLabel *goKeyLabel() const { return m_goKey; }
+    /** R2: the ready light in the header (ReadyLight's badge; hidden when
+     *  the app made none). A click opens Before the House Opens. */
+    QLabel *readyBadge() const { return m_ready; }
+    /** The safety strip under the buttons: its own STOP ALL and Blackout,
+     *  away from GO, 44 pt tall. They trigger the window's actions
+     *  (setSafetyActions()). */
+    QToolButton *stopAllButton() const { return m_stopAllBtn; }
+    QToolButton *blackoutButton() const { return m_blackoutBtn; }
+    /** The window's Stop All and Blackout actions, given once by the App. */
+    static void setSafetyActions(QAction *stopAll, QAction *blackout);
+    /** S: the stage pane beside the list (Student level), or null. */
+    class StagePane *stagePane() const { return m_stagePane; }
+    /** Whether the list has sub-cues: Sub GO and Sub Back are shown only
+     *  then (or while Sub GO fires the cue's hits), keeping their room. */
+    bool listHasSubCues() const { return m_hasSubCues; }
+
+    /*********************************************************************
+     * The recovery strip (R3)
+     *********************************************************************/
+    /** What just happened and the way back, in the message row, Operate
+     *  only: after a Stop ("Stopped at 1.0.3 Scream (8:41 PM)." Load 1.0.3
+     *  as Standby), a Back ("Went back from 1.0.4 to 1.0.3." Load 1.0.4 as
+     *  Standby), Stop All, or a Blackout (Blackout Off). Its buttons take no
+     *  focus, so Space stays GO; nothing plays until GO. Gone on the next
+     *  GO, on Dismiss, or when the blackout is let go. */
+    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout };
+    Recovery recovery() const { return m_recovery; }
+    bool isRecoveryShown() const;
+    QString recoveryText() const;
+    QPushButton *recoveryButton() const { return m_recoverAct; }
+    QPushButton *recoveryDismissButton() const { return m_recoverDismiss; }
+
     static QString sizeToString(Size size);
     static Size stringToSize(const QString &str);
 
@@ -276,6 +328,24 @@ public slots:
     bool loadPicked();
     /** Bring everything up to date (also on a timer while shown). */
     void refresh();
+    /** Rehearse a cue list on its own (REHEARSAL_MODE.md A; Full only):
+     *  list @p listId (followed first; invalid: the one followed), with
+     *  the start box when @p ask. While one runs, ends it. False: refused
+     *  (why said) or cancelled. */
+    bool rehearseList(quint32 listId = 0xFFFFFFFF, bool ask = true);
+    /** The list rehearsal this tab hosts; null until the first */
+    class ListRehearse *listRehearse() const { return m_listRehearse; }
+    QToolButton *rehearseButton() const { return m_rehearseBtn; }
+    /** Rehearsal mode keeps each list's run (REHEARSAL_MODE.md B; Full only) */
+    class RehearsalRun *rehearsalRun() const { return m_run; }
+    /** Keep Timing: the followed list's kept run becomes its calling
+     *  reference (one undo step). Shown in Rehearsal mode, or while a run
+     *  is kept. */
+    QToolButton *keepTimingButton() const { return m_keepTimingBtn; }
+    /** N in Rehearsal mode: a note on the live cue of the followed list
+     *  (the Show Tree's notes), asked for when @p text is empty. False:
+     *  no live cue, or nothing written. */
+    bool noteLiveCue(const QString &text = QString());
 
 signals:
     /** It follows another list (the VC widget saves it). */
@@ -284,6 +354,8 @@ signals:
     void layoutEdited();
     /** What the actions can do changed (canGo() ...). */
     void statesChanged();
+    /** A line for the status bar (a list rehearsal's) */
+    void said(const QString &text);
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -373,8 +445,24 @@ private:
     /** Board Q352/Q353, Full only: each hazard, its kind and whether it is
      *  armed, held or out now; hidden while the show has none. */
     QWidget *m_hazardBox = nullptr;
+    QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
     QLabel *m_hazardList = nullptr;
+    /** Each spotter: SAFE, ARMED..., NO PHONE, or DROPPED once a phone that
+     *  was there has gone (spotterChips()) */
+    QLabel *m_spotterRow = nullptr;
+    QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
+    quint32 m_hazardNextCue = 0xFFFFFFFF;
+    /** Every other remote (RemoteStatus): boards, game controllers, crew
+     *  stations, phone pages; its box hidden until the show has one. */
+    QWidget *m_remoteBox = nullptr;
+    QLabel *m_remoteRow = nullptr;
+    RemoteStatus m_remotes;
+    void refreshRemotes();
+    /** The spotters' chips, as rich text; empty with no named spotter.
+     *  @p needed: whom the next cue waits for. */
+    QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;
@@ -429,6 +517,12 @@ private:
     void refreshPhoneGo();
     QToolButton *m_phoneGoBtn = nullptr;
     QToolButton *m_focusCallsBtn = nullptr;
+    QToolButton *m_rehearseBtn = nullptr;
+    QToolButton *m_keepTimingBtn = nullptr;
+    class RehearsalRun *m_run = nullptr;
+    void refreshKeepTiming();
+    class ListRehearse *m_listRehearse = nullptr;
+    void refreshRehearse();
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */
     QToolButton *m_padRunBtn = nullptr;
     QToolButton *m_editLiveBtn = nullptr;
@@ -504,6 +598,45 @@ private:
     QPushButton *m_resumeDismiss = nullptr;
     /** The CueResume whose offerChanged() this runner follows. */
     QPointer<QObject> m_resumeFollowed;
+
+    /* R1: the panes, GO's key, the safety strip. */
+    void refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, int standby,
+                       bool loaded, int loadedSub, int progress, bool heldDeleted);
+    void applyGlanceColours();
+    QFrame *m_onStage = nullptr;
+    QLabel *m_onStageCaption = nullptr;
+    QLabel *m_onStageName = nullptr;
+    QProgressBar *m_onStageFade = nullptr;
+    QFrame *m_standbyPane = nullptr;
+    QLabel *m_standbyCaption = nullptr;
+    QLabel *m_standbyName = nullptr;
+    QLabel *m_standbyInfo = nullptr;
+    QLabel *m_goKey = nullptr;
+    QLabel *m_ready = nullptr;
+    QToolButton *m_stopAllBtn = nullptr;
+    QToolButton *m_blackoutBtn = nullptr;
+    QShortcut *m_spaceGo = nullptr;
+    void refreshSpaceGo();
+    bool m_hasSubCues = false;
+
+    /* R3: the recovery strip. */
+    void setRecovery(Recovery kind, const QString &text, const QString &action, const QString &cue);
+    void clearRecovery();
+    void onCueTaken(int command, quint32 chaserId, int fromStep, int step);
+    void onListStopped(quint32 chaserId);
+    void onBlackoutChanged(bool on);
+    /** S: the stage beside the list at Student level (Full only). */
+    void syncStagePane();
+    class QHBoxLayout *m_midRow = nullptr;
+    class StagePane *m_stagePane = nullptr;
+    QFrame *m_recoverBar = nullptr;
+    QLabel *m_recoverText = nullptr;
+    QPushButton *m_recoverAct = nullptr;
+    QPushButton *m_recoverDismiss = nullptr;
+    Recovery m_recovery = NoRecovery;
+    QString m_recoverCue;
+    /** The step last seen playing (updateStates()): what a Stop stopped. */
+    int m_lastPlayingStep = -1;
 };
 
 /** @} */

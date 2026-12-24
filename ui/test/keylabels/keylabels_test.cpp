@@ -23,6 +23,10 @@
 #include <QDir>
 #include <QFile>
 #include <QtTest>
+#include <functional>
+#include <QHash>
+#include <QJsonObject>
+#include <QJsonDocument>
 
 #include "keylabels_test.h"
 #include "surfacekeylabels.h"
@@ -32,6 +36,25 @@
 namespace
 {
 using KL = SurfaceKeyLabels;
+
+const QString kXTouch = QStringLiteral("Behringer X-Touch");
+
+/** The X-Touch's jobs as the app gives them (its F-keys, its view keys picking the mode). */
+QString xTouchJob(quint32 ch)
+{
+    static const QHash<quint32, QString> jobs = {
+        { 182, QStringLiteral("Sub GO") }, { 183, QStringLiteral("◀ Song") }, { 184, QStringLiteral("Song ▶") },
+        { 185, QStringLiteral("Blind") }, { 186, QStringLiteral("Store") }, { 187, QStringLiteral("Blackout") },
+        { 188, QStringLiteral("Fade") }, { 189, QStringLiteral("Clear") },
+        { 190, QStringLiteral("Cues") }, { 191, QStringLiteral("Timeline") },
+    };
+    return jobs.value(ch);
+}
+
+QList<KL::Strip> stripsOf(const SurfaceLayout &layout, const std::function<QString(quint32)> &job)
+{
+    return KL::stripsOf(KL::pagesOf(layout, PageSet(), job));
+}
 
 QList<KL::Page> pagesOfBoard(const QString &profile, const QStringList &names = { QStringLiteral("Now") })
 {
@@ -413,6 +436,182 @@ void KeyLabels_Test::noLegendIsEverElided()
         }
 }
 
+void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
+{
+    const SurfaceLayout layout = SurfaceLayout::forProfile(kXTouch);
+    QVERIFY(layout.isValid());
+    /* CONTROL to ENTER and MARKER to SOLO can take one too, once their keys
+       have jobs (the owner's board, 12-23: three rows of seven right of the
+       faders, 18.33 mm apart; MARKER to SOLO on 9 mm tape). */
+    QCOMPARE(layout.labelStrips().size(), 4);
+    const QList<KL::Strip> hazard = stripsOf(layout, [](quint32 ch) {
+        return ch == 206 ? QStringLiteral("Hazard arm") : ch == 205 ? QStringLiteral("Hazard hold")
+             : ch == 207 ? QStringLiteral("Hazard kill") : ch == 215 ? QStringLiteral("Fire Hit") : xTouchJob(ch);
+    });
+    QCOMPARE(hazard.size(), 4);
+    QCOMPARE(hazard.at(2).name, QStringLiteral("CONTROL to ENTER"));
+    QCOMPARE(hazard.at(2).keys.first().face, QStringLiteral("TOUCH"));
+    QCOMPARE(hazard.at(2).keys.last().face, QStringLiteral("GROUP"));
+    QVERIFY(qAbs(hazard.at(2).pitchMm - 18.33) < 0.01);
+    // Two lines: the SHIFT row's names (no tape fits their 5 mm gap) over the CONTROL row's, on 9 mm.
+    const KL::Strip &two = hazard.at(2);
+    QVERIFY(two.twoLines());
+    QCOMPARE(two.tapeMm, 9);
+    QCOMPARE(two.upper.size(), two.keys.size());
+    QCOMPARE(two.upper.at(0).face, QStringLiteral("READ"));      // over TOUCH
+    {
+        const QList<KL::Strip> withSave = stripsOf(layout, [](quint32 ch) {
+            return ch == 206 ? QStringLiteral("Hazard arm") : ch == 208 ? QStringLiteral("Save show") : xTouchJob(ch);
+        });
+        const KL::Strip *row = nullptr;
+        for (const KL::Strip &st : withSave)
+            if (st.name == QLatin1String("CONTROL to ENTER"))
+                row = &st;
+        QVERIFY(row != nullptr);
+        // LATCH below, SAVE above it a column on: the strip spans both.
+        QStringList lower, upper;
+        for (int i = 0; i < row->keys.size(); ++i)
+        {
+            lower << row->keys.at(i).face;
+            upper << row->upper.at(i).face;
+        }
+        QVERIFY2(lower.contains(QStringLiteral("LATCH")) && upper.contains(QStringLiteral("SAVE")),
+                 qPrintable(lower.join(QLatin1Char(' ')) + QStringLiteral(" / ") + upper.join(QLatin1Char(' '))));
+        // Ink in both halves of the 7 mm print: the upper line and the lower.
+        const QImage img = KL::stripLabel(*row, 12).convertToFormat(QImage::Format_Grayscale8);
+        if (qEnvironmentVariableIsSet("QLC_SHOT_DIR"))
+            KL::stripLabel(*row, 12).save(qEnvironmentVariable("QLC_SHOT_DIR") + QStringLiteral("/xtouch-two-line-strip.png"));
+        QCOMPARE(img.height(), int(7.0 * KL::kTapeDpi / 25.4));
+        auto ink = [&img](int y0, int y1) {
+            int n = 0;
+            for (int y = y0; y < y1; ++y)
+                for (int x = 2; x < img.width() - 2; ++x)
+                    n += qGray(img.pixel(x, y)) < 128 ? 1 : 0;
+            return n;
+        };
+        const int tick = int(1.2 * KL::kTapeDpi / 25.4) + 1;
+        QVERIFY(ink(tick, img.height() / 2) > 40);
+        QVERIFY(ink(img.height() / 2, img.height() - tick) > 40);
+    }
+    QCOMPARE(hazard.at(3).name, QStringLiteral("MARKER to SOLO"));
+    QCOMPARE(hazard.at(3).tapeMm, 9);
+    QVERIFY(qAbs(hazard.at(3).centresMm.value(1, 99) - hazard.at(3).centresMm.value(0) - 18.33) < 0.01
+            || hazard.at(3).keys.size() == 1);
+    const QList<KL::Strip> strips = stripsOf(layout, xTouchJob);
+    QCOMPARE(strips.size(), 2);
+
+    const KL::Strip &f = strips.at(0);
+    QCOMPARE(f.name, QStringLiteral("F1 to F8"));
+    QCOMPARE(f.keys.size(), 8);
+    QStringList faces, texts;
+    for (const KL::Key &k : f.keys)
+    {
+        faces << k.face;
+        texts << KL::stripText(k);
+    }
+    QCOMPARE(faces, QStringList({ "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8" }));
+    QCOMPARE(texts.first(), QStringLiteral("Sub GO"));
+    QCOMPARE(texts.last(), QStringLiteral("Clear"));
+    // Measured on the owner's X-Touch: F1's centre to F8's 110 mm, the printed names 5 mm high.
+    QVERIFY(f.measured);
+    QVERIFY(qAbs(7 * f.pitchMm - 110) < 0.1);
+    QCOMPARE(f.bandMm, 5.0);
+    QVERIFY(qAbs(f.lengthMm - 8 * f.pitchMm) < 0.01);
+    for (int i = 0; i < f.centresMm.size(); ++i)
+        QVERIFY(qAbs(f.centresMm.at(i) - (i + 0.5) * f.pitchMm) < 0.01);
+
+    // MIDI and INPUTS pick the mode; AUDIO to USER do nothing here, so the strip stops at INPUTS.
+    const KL::Strip &m = strips.at(1);
+    QCOMPARE(m.name, QStringLiteral("MIDI to USER"));
+    QCOMPARE(m.keys.size(), 2);
+    QCOMPARE(m.keys.at(0).face, QStringLiteral("MIDI"));
+    QCOMPARE(KL::stripText(m.keys.at(0)), QStringLiteral("Cues"));
+    QCOMPARE(KL::stripText(m.keys.at(1)), QStringLiteral("Timeline"));
+    QVERIFY(qAbs(m.lengthMm - 2 * m.pitchMm) < 0.01);
+}
+
+void KeyLabels_Test::noStripWhereTheNamesFit()
+{
+    const SurfaceLayout layout = SurfaceLayout::forProfile(kXTouch);
+    QHash<quint32, QString> faces;
+    for (const SurfaceLayout::Control &c : layout.controls())
+        faces.insert(c.channel, c.face);
+    // No jobs at all; every job its own name, in another case and with other punctuation.
+    QVERIFY(stripsOf(layout, [](quint32) { return QString(); }).isEmpty());
+    QVERIFY(stripsOf(layout, [&](quint32 ch) { return faces.value(ch).toLower() + QStringLiteral("."); }).isEmpty());
+    // Only F3 and F6 differ: the strip runs F3 to F6, F4 and F5 printing their own names.
+    const QList<KL::Strip> some = stripsOf(layout, [&](quint32 ch) {
+        return ch == 184 ? QStringLiteral("Song ▶") : ch == 187 ? QStringLiteral("Blackout") : faces.value(ch);
+    });
+    QCOMPARE(some.size(), 1);
+    QCOMPARE(some.first().keys.size(), 4);
+    QCOMPARE(some.first().keys.first().face, QStringLiteral("F3"));
+    QCOMPARE(KL::stripText(some.first().keys.at(1)), QStringLiteral("F4"));
+    QVERIFY(qAbs(some.first().lengthMm - 4 * some.first().pitchMm) < 0.01);
+    QVERIFY(!KL::needsLabel(some.first().keys.at(1)));
+    QVERIFY(KL::needsLabel(some.first().keys.first()));
+}
+
+void KeyLabels_Test::aMeasuredSpacingWins()
+{
+    QFile f(QStringLiteral(":/surfacelayouts/Behringer-X-Touch.layout.json"));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    root.insert(QStringLiteral("keys"), QJsonDocument::fromJson(
+        R"({"surface": "prelabelled", "strips": [{"name": "F1 to F8", "keys": [182, 183, 184, 185, 186, 187, 188, 189],
+            "pitchMm": 19.5, "bandMm": 4}]})").object());
+    QString error;
+    const SurfaceLayout layout = SurfaceLayout::fromJson(QJsonDocument(root).toJson(), &error);
+    QVERIFY2(layout.isValid(), qPrintable(error));
+    QCOMPARE(layout.labelStrips().size(), 1);
+    const QList<KL::Strip> strips = stripsOf(layout, xTouchJob);
+    QCOMPARE(strips.size(), 1);
+    QVERIFY(strips.first().measured);
+    QCOMPARE(strips.first().pitchMm, 19.5);
+    QCOMPARE(strips.first().bandMm, 4.0);
+    QVERIFY(qAbs(strips.first().lengthMm - 8 * 19.5) < 0.01);
+    QVERIFY(qAbs(strips.first().centresMm.at(7) - 7.5 * 19.5) < 0.01);
+}
+
+void KeyLabels_Test::aStripPrintsAtTheTapesSize()
+{
+    const QList<KL::Strip> strips = stripsOf(SurfaceLayout::forProfile(kXTouch), xTouchJob);
+    QCOMPARE(strips.size(), 2);
+    const double pxMm = KL::kTapeDpi / 25.4;
+    for (int tape : KL::tapeWidths())
+    {
+        const QImage img = KL::stripLabel(strips.first(), tape);
+        QVERIFY(qAbs(img.width() - strips.first().lengthMm * pxMm) <= 1);
+        QCOMPARE(img.height(), int(KL::printableMm(tape) * pxMm));
+        // Cut lines at both ends, top to bottom; ink in the middle of the first cell (its words).
+        for (int y = 0; y < img.height(); ++y)
+        {
+            QCOMPARE(qGray(img.pixel(0, y)), 0);
+            QCOMPARE(qGray(img.pixel(img.width() - 1, y)), 0);
+        }
+        int ink = 0;
+        const int cellW = int(strips.first().pitchMm * pxMm);
+        for (int x = 4; x < cellW - 4; ++x)
+            for (int y = 0; y < img.height(); ++y)
+                ink += qGray(img.pixel(x, y)) == 0 ? 1 : 0;
+        QVERIFY2(ink > 20, "the first key's job is printed");
+    }
+    QTemporaryDir dir;
+    QString error;
+    const QString pdf = dir.filePath(QStringLiteral("strips.pdf"));
+    QVERIFY2(KL::writeStripPdf(pdf, strips, 12, &error), qPrintable(error));
+    // A page a strip, as long as the longest by the tape's width.
+    const QString text = pdfOf(pdf);
+    QCOMPARE(text.count(QRegularExpression(QStringLiteral("/Type\\s*/Page(?![A-Za-z])"))), 2);
+    const QStringList pngs = KL::writeStripPngs(dir.path(), strips, 12, &error);
+    QCOMPARE(pngs.size(), 2);
+    QVERIFY(pngs.first().endsWith(QStringLiteral("F1_to_F8-tape12.png")));
+    QVERIFY(QImage(pngs.first()).width() > 0);
+    // Nothing to print: said, no PDF.
+    QVERIFY(!KL::writeStripPdf(dir.filePath(QStringLiteral("none.pdf")), QList<KL::Strip>(), 12, &error));
+    QVERIFY(!error.isEmpty());
+}
+
 void KeyLabels_Test::samples()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -430,6 +629,15 @@ void KeyLabels_Test::samples()
         { QStringLiteral("PMJ Black 1"), QStringLiteral("pmj-cover"), KL::FullCover },
         { QStringLiteral("PreSonus FaderPort 2"), QStringLiteral("faderport2"), KL::Auto },
     };
+    // The X-Touch's label strips on each tape.
+    for (int tape : KL::tapeWidths())
+    {
+        const QList<KL::Strip> strips = stripsOf(SurfaceLayout::forProfile(kXTouch), xTouchJob);
+        QString error;
+        QVERIFY2(KL::writeStripPdf(QStringLiteral("%1/sample-xtouch-strips-tape%2.pdf").arg(dir).arg(tape), strips, tape, &error),
+                 qPrintable(error));
+        QCOMPARE(KL::writeStripPngs(QStringLiteral("%1/sample-xtouch").arg(dir), strips, tape, &error).size(), strips.size());
+    }
     for (const Sample &s : samples)
         for (KL::Paper paper : { KL::Letter, KL::A4 })
         {

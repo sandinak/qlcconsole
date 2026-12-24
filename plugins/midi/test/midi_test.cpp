@@ -31,6 +31,7 @@
 #define private public
 #include "midi_test.h"
 #include "midiprotocol.h"
+#include "midiusbid.h"
 #include "midimtcdecoder.h"
 #include "midisysexassembler.h"
 
@@ -232,6 +233,19 @@ void Midi_Test::onlyBoardsThatAreHereAreLines()
     // The key the bench and the plugin share.
     QCOMPARE(QString::fromLatin1(MidiEndpointFilter::testBenchOwnerKey()),
              QStringLiteral("org.qlcconsole.testBenchOwner"));
+}
+
+/* A port's USB vendor:product ID, as the Mac and Linux readers give it and
+   as Windows' device interface path names it (PORTABLE_DESKS.md phase 2). */
+void Midi_Test::usbIdText()
+{
+    QCOMPARE(MidiUsbId::text(0x09E8, 0x0028), QString("09e8:0028"));
+    QCOMPARE(MidiUsbId::text(0x1a86, 0x752d), QString("1a86:752d"));
+    QCOMPARE(MidiUsbId::text(0, 0), QString());
+    QCOMPARE(MidiUsbId::fromDevicePath("\\\\?\\USB#VID_09E8&PID_0028&MI_01#7&2a1b&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\GLOBAL"),
+             QString("09e8:0028"));
+    QCOMPARE(MidiUsbId::fromDevicePath("\\\\?\\swd#mmdevapi#{0.0.1.00000000}"), QString());
+    QCOMPARE(MidiUsbId::fromDevicePath("vid_zzzz&pid_0028"), QString());
 }
 
 void Midi_Test::aValueIsSaidAtOnceOnItsLine()

@@ -11,6 +11,7 @@
     // Takes the host's spread (fixture.phase, inputs._spread) in place of its own.
     effect.hostSpread = "spread";
     effect.description = "Beam zoom pulse / chase — narrow to wide and back";
+    effect.tab         = "Beam";
     effect.apiVersion  = 1;
     effect.version     = 1;
     effect.fixtureTypes = ["moving", "spot", "beam"];

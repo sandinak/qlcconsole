@@ -20,6 +20,7 @@
 #include <QGuiApplication>
 #include <QDesktopServices>
 #include <QMouseEvent>
+#include <QLocale>
 #include <QSettings>
 #include <QFileInfo>
 #include <QWidget>
@@ -90,6 +91,10 @@ void UpdateManager::setFooterLabel(QLabel *label)
 
 QString UpdateManager::footerText() const
 {
+    // Held for the show: one quiet line, whatever was found or staged.
+    if ((m_state == Available || m_state == Ready) && UpdateChecker::isHeld())
+        return tr("Update %1 held until %2").arg(m_release.version,
+                  QLocale().toString(UpdateChecker::holdUntil(), QLocale::ShortFormat));
     switch (m_state)
     {
         case Available:
@@ -190,6 +195,8 @@ bool UpdateManager::periodicCheckWanted(const QDateTime &nowLocal) const
         return false;
     if (m_doc != nullptr && m_doc->mode() == Doc::Operate)
         return false;
+    if (UpdateChecker::isHeld(nowLocal.date()))
+        return false;
     if (isOffHours(nowLocal.time()) == false)
         return false;
     return m_checker->isCheckDue(nowLocal.toUTC());
@@ -207,6 +214,10 @@ bool UpdateManager::launchCheckWanted() const
     if (m_state != NoUpdate && m_state != Failed)
         return false;
     if (m_doc != nullptr && m_doc->mode() == Doc::Operate)
+        return false;
+    // The show hold: nothing is looked for until it ends (Help > Check
+    // for Updates... still asks when the person does).
+    if (UpdateChecker::isHeld())
         return false;
     return m_checker->isLaunchCheckDue();
 }
@@ -271,6 +282,14 @@ void UpdateManager::install()
         return;
     if (m_release.isValid() == false)
         return;
+    // Held for the show: not even downloaded ("Install automatically"
+    // included) -- the dialog says why and until when.
+    if (UpdateChecker::isHeld())
+    {
+        updateFooter();
+        emit stateChanged();
+        return;
+    }
 
     QString why;
     if (UpdateInstaller::method(&why) == UpdateInstaller::NoInstall)

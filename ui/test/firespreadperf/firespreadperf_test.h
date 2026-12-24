@@ -46,6 +46,19 @@ private slots:
     /** A head the front has not reached costs next to nothing to read */
     void anUnreachedHeadCostsNothingToRead();
 
+    /** Burning over the whole rig, a tick of the effect fits the engine's
+     *  50 Hz tick with room to spare, and writes each channel once at most
+     *  (thread CPU time, the least of up to four runs) */
+    void theBurningRigFitsTheEngineTick();
+
+    /** The same burning frame on the engine's side: the runner's publish
+     *  (GUI thread) and its writeDMX() -- composed, turned into fade
+     *  channels, handed to the faders -- on the MasterTimer thread, every
+     *  tick of it (thread CPU time, the least of up to four runs) */
+    void theBurningRigReachesTheFadersInTime();
+    void numberAnswersWriteWhatObjectsDid_data();
+    void numberAnswersWriteWhatObjectsDid();
+
     /** Burning, every head and every pixel flickers on its own: no bands
      *  or diagonal stripes across a bar or the rig (the Rig Overview and a
      *  dump of each head's values to QLC_SHOT_DIR) */

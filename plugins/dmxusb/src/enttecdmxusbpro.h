@@ -126,8 +126,26 @@ private:
     /** Extract the widget's unique serial number (printed on the bottom) */
     bool extractSerial();
 
+    /** Read the firmware version (Get Widget Parameters, label 3) */
+    bool extractFirmware();
+
+public:
+    /** The firmware version as the widget gave it (MSB.LSB, e.g. 0x012C
+     *  for 1.44); 0 when it didn't say */
+    quint16 firmwareVersion() const { return m_firmware; }
+
+    /** "1.44" for 0x012C */
+    static QString firmwareText(quint16 version);
+
+    /** An Enttec USB Pro (not a Mk2, not a DMXKing) with Enttec's DMX-only
+     *  firmware: 1.x. Enttec's API: the DMX-only firmware takes every
+     *  message but Send RDM (label 7), Send RDM Discovery Request (label
+     *  11) and receive RDM; the DMX/RDM firmware is 2.x (2.4). */
+    bool dmxOnlyFirmware() const;
+
 private:
     QString m_proSerial;
+    quint16 m_firmware = 0;
 
     /************************************************************************
      * Input
@@ -192,6 +210,9 @@ public:
 
     /** @reimp */
     bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params) override;
+
+    /** @reimp */
+    QString rdmProblem() const override;
 
 signals:
     void rdmValueChanged(quint32 universe, quint32 line, QVariantMap data);

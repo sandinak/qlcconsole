@@ -353,6 +353,8 @@ void Collection::preRun(MasterTimer *timer)
             function->setFadePriority(m_hitOverride && fadePriority() == Universe::Auto
                                       ? int(Universe::HitOverride) : fadePriority());
             function->setInheritedSpeedMaster(effectiveSpeedMaster());
+            // The curve of the fades it is started with: its cue's.
+            function->setInheritedFadeShape(inheritedFadeShape() != 0 ? inheritedFadeShape() : hitFadeShape());
             // A Show Tree hit's own fades, unless what started it gave some.
             uint fadeIn = overrideFadeInSpeed(), fadeOut = overrideFadeOutSpeed();
             if (fadeIn == defaultSpeed() && m_hitFadeIn != 0)

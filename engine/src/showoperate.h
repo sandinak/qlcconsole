@@ -56,8 +56,8 @@ namespace ShowPin
  * The show's Operate settings (File ▸ Show Settings): whether opening it
  * goes straight to Operate, and a PIN that going back to Design asks for.
  * Saved with the show as <Operate OpenIn="1" PinHash="..." LockDesign="0"
- * RemoteGo="1" PreshowFirst="0"/> (LockDesign and PreshowFirst only when off,
- * RemoteGo only when on) under the
+ * RemoteGo="1" PreshowFirst="0" LockPatch="1"/> (LockDesign and PreshowFirst
+ * only when off, RemoteGo and LockPatch only when on) under the
  * Engine, only when either is set, so a show without them saves as before.
  * QLC+ 4 skips the element.
  */
@@ -103,6 +103,15 @@ public:
     bool preshowFirst() const { return m_preshowFirst; }
     void setPreshowFirst(bool on);
 
+    /** The show's connections and fixtures are locked, in Design too: the
+     *  Connections and Fixtures tabs read only, and anything else that would
+     *  change the patch asks to unlock first (ui: PatchLock). Off by default.
+     *  It stops edits by hand only: playback, output, a venue and boards
+     *  that connect are as without it. A show from before 0.7, or opened in
+     *  one, has no lock. */
+    bool lockPatch() const { return m_lockPatch; }
+    void setLockPatch(bool on);
+
     /** What a copy of the show is written with instead of the open show's
      *  own Operate settings (Make Student Handout). */
     struct SaveOverride
@@ -131,6 +140,7 @@ private:
     bool m_lockDesign = true;
     bool m_remoteGo = false;
     bool m_preshowFirst = true;
+    bool m_lockPatch = false;
     QString m_pinHash;
     const SaveOverride *m_saveOverride = nullptr;
 };

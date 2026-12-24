@@ -34,6 +34,7 @@ add_library(${module_name}
     menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
+    groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
     sortmemory.cpp sortmemory.h
@@ -52,6 +53,7 @@ add_library(${module_name}
     chaserwalker.cpp chaserwalker.h
     colourswatchbutton.cpp colourswatchbutton.h
     stagecolourpicker.cpp stagecolourpicker.h
+    olanodecheck.cpp olanodecheck.h
     wledconfigcheck.cpp wledconfigcheck.h
     wleddevicewrite.cpp wleddevicewrite.h
     wleddiscovery.cpp wleddiscovery.h
@@ -190,6 +192,8 @@ add_library(${module_name}
     positiontool.cpp positiontool.h positiontool.ui
     preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
+    rdmsession.cpp rdmsession.h
+    rdmdevicesdialog.cpp rdmdevicesdialog.h
     remapwidget.cpp remapwidget.h
     rgbitem.cpp rgbitem.h
     rgbmatrixeditor.cpp rgbmatrixeditor.h rgbmatrixeditor.ui
@@ -203,13 +207,14 @@ add_library(${module_name}
     effectbrowser.cpp effectbrowser.h
     effectfit.cpp effectfit.h
     effectorigin.cpp effectorigin.h
-    effectrows.cpp effectrows.h
+    effectrows.cpp effectrows.h effectrowsboard.h
     effectparamslider.cpp effectparamslider.h
     attributesections.cpp attributesections.h
     effectrunsmenu.cpp effectrunsmenu.h
     effectdesigner.cpp effectdesigner.h
     effectspage.cpp effectspage.h
     fadetimespin.cpp fadetimespin.h
+    gelpicker.cpp gelpicker.h
     lookeditor.cpp lookeditor.h lookeditorencoders.cpp
     undogesture.cpp undogesture.h
     blindstyle.h
@@ -247,6 +252,7 @@ add_library(${module_name}
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
+    remotestatus.cpp remotestatus.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h
@@ -276,20 +282,31 @@ add_library(${module_name}
     selectionmenu.cpp selectionmenu.h
     selectionhintchip.cpp selectionhintchip.h
     previewkeep.h
+    morefold.cpp morefold.h
     showtreeview.cpp showtreeview.h
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeboardedit.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreelink.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
+    statecolours.cpp statecolours.h
+    readylight.cpp readylight.h
+    valuenudge.cpp valuenudge.h
+    stagepane.cpp stagepane.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h
+    tips.cpp tips.h
+    tipchip.cpp tipchip.h
+    conversiontour.cpp conversiontour.h
+    tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
+    onlinefixturelibrary.cpp onlinefixturelibrary.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h
     updateinstaller.cpp updateinstaller.h

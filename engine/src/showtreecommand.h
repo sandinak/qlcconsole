@@ -30,6 +30,7 @@
 #include "showtreemodel.h"
 
 class Doc;
+class FixtureGroup;
 
 /** @addtogroup engine Engine
  * @{
@@ -81,11 +82,26 @@ class Doc;
  *   palette colour "Amber 2" #ffb000 [in "01-Song"]   a new palette (R2)
  *   palette "Amber 2" rename "Amber" · move "01-Song" · dup · delete · edit
  *   palette folder "01-Song" [rename "02-Song" | delete]
+ *   section ["Old"] rename "New" · list ["Old"] rename "New" · rename "New"
+ *
+ * Names need no quotes where what is typed can only be the name (`cue + Big
+ * chorus block`); where it could be more, the line is refused and says how
+ * to quote it. A new word reads a name with Reader::freeName() (something
+ * may follow it) or Reader::restName() (nothing may).
  *   look "Hit 1" [in "Hits"]     select that busking look, or make it (R3)
  *   vcpage                       Make VC page: a button per look
  *   adopt "Old Scene"            Adopt as look: a scene becomes a look
  *   wb [<cue number>]           the selected cue (or layer), or that cue, in the
  *                                Workbench, docked in the tab (W3)
+ *   delete · delete 0.0.3 thru 0.0.5 · delete layer Towers   the selected layer
+ *                                (else cue), cues, or the cue's layers
+ *   renumber 0.0.3 to 0.0.5 · renumber song [from 1] [step 1]
+ *   move 0.0.3 after 0.0.7       as a drag: numbered to fit its new place
+ *   fade 3 0.0.3 thru 0.0.5      hold, track, block, cueonly, default too: the
+ *                                cues named, not the selected one
+ *   note Wait for the bow · needswork [off] [0.0.3 …]
+ *   timecode 00:01:23:10 [0.0.3] · called at 1:02.5 [0.0.3]
+ *   add USTs [to Towers] · remove USTs [from Towers]   a layer's groups
  *   dup · undo · redo
  *
  * Names are the Library's (groups, fixtures, palettes, functions), matched
@@ -120,6 +136,10 @@ public:
         quint32 cue = 0xFFFFFFFF;
         /** The layer selected in the cue (invalid: none): what `name` names. */
         quint32 layer = 0xFFFFFFFF;
+        /** The song section whose row is selected (ShowTree::sectionId();
+         *  empty: none): what `section rename` and `name` name. With a cue
+         *  selected `section rename` names the song that cue is in. */
+        QString section;
         /** The layers selected in the tree, (cue, layer):
          *  a command starting with an attribute (`colour Blue`, `dimmer 45`)
          *  or `release on|off` acts on all of them. */
@@ -153,6 +173,9 @@ public:
          *  or a cue it names isn't there. The one command line's fallback
          *  (suggest(), then AI Assist) starts from these. */
         bool unparsed = false;
+        /** Nothing ran: a name typed without quotes could be more than a
+         *  name. The message has the line to type; no spell-check, no AI. */
+        bool needsQuotes = false;
         /** The line's word is hidden at the show's level (the UI's gate):
          *  the registry key. The message says so; nothing ran. */
         QString levelKey;
@@ -293,7 +316,7 @@ public:
     /** `vcpage`: Make VC page for the looks of Looks section @a listId in
      *  @a folder ("": all of them) -- the VC is the UI's. Returns false
      *  (and @a message why) when nothing was made. */
-    typedef std::function<bool(quint32 listId, const QString &folder, QString *message)> VcPageMaker;
+    typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
 
 public:
@@ -307,6 +330,17 @@ public:
     QStringList colourMacroNames() const;
 
 private:
+    /** "“x” could be more than a name…": @a before and the name in quotes. */
+    static QString quoteHint(const QString &before, const QString &name);
+    /** Where in @a text an attribute and a value it takes stand (`colour
+     *  Blue`, `spread 5`); -1: nowhere. */
+    int lookAt(const QString &text) const;
+    /** Does @a name, typed without quotes, hold a look for lights (`colour
+     *  Blue`, `Towers blue`)? */
+    bool readsAsLook(const QString &name) const;
+    /** Does @a name, typed without quotes after a cue's number, read as a
+     *  command meant for that cue? */
+    bool readsAsCommand(const QString &name) const;
     Result runParsed(const QString &line, const Context &context);
     /** What Tab would do with @a line: the text before the word, the
      *  matches (sorted), and whether the word was begun with a quote. */
@@ -323,6 +357,13 @@ private:
 
     QStringList groupNames() const;
     QStringList setNames() const;
+    /** The Stage Groups with lights in them, by lower-case name, and their
+     *  names as written. */
+    QHash<QString, quint32> stageGroups() const;
+    QStringList stageGroupNames() const;
+    /** Fixture group @a grp (null: a new one) named @a name, made of @a of's
+     *  groups, which it follows, and its fixtures. */
+    FixtureGroup *makeGroup(FixtureGroup *grp, const QString &name, const ShowTree::Target &of);
     /** Stage targets (points, areas, lines) by name: what `aim` takes. */
     QStringList stageTargetNames() const;
     /** Groups (and, for those in a folder, "Movers/Front/Spots"), then
@@ -331,6 +372,9 @@ private:
     /** The Colour palette that plays ring slot @p slot by name, else a new
      *  one named so (added to @p madeNew). */
     quint32 macroPalette(const QString &slot, QList<quint32> *madeNew);
+    /** The Colour palette that is gel/temperature @p source, else a new one
+     *  named after it ("L201 Full C.T. Blue", "3200 K"; @p madeNew). */
+    quint32 gelPalette(const QString &source, QList<quint32> *madeNew);
     QStringList functionNames() const;
     QStringList listNames(const Context &context) const;
     QStringList paletteNames(const QString &key) const;
@@ -341,6 +385,11 @@ private:
      *  names / folders. */
     QStringList paletteFolders() const;
     QStringList lookNames(const Context &context) const;
+    /** The hits' numbers for Tab: the selected cue's "H1", then every cue's of the list, "1.1.2.H1" */
+    QStringList hitCodes(const Context &context) const;
+    /** The hit @a code names in @a context (ShowTreeController::hitOfCode()): "1.1.2.H1" in the
+     *  selected list, "H1" at the selected cue (a selected hit's own; none: the cue on stage). */
+    quint32 hitOfCode(const QString &code, const Context &context) const;
     QStringList lookFolderNames(const Context &context) const;
     /** "colour" -> QLCPalette::Color for `palette <type>`; Undefined: no. */
     static int paletteTypeWord(const QString &word);
@@ -348,6 +397,8 @@ private:
     /** `palette …` and `look …`: palette housekeeping and the Looks
      *  section (R2, R3). */
     Result runPalette(const QString &line, const Context &context);
+    /** A hit by its number, @a code: selects @a hit (invalid: says there is none); @a rest renames it. */
+    Result runHitCode(const QString &rest, const QString &code, quint32 hit, const Context &context);
     Result runLook(const QString &line, const Context &context);
     QStringList cueNumbers(const Context &context) const;
     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
@@ -361,6 +412,8 @@ private:
     static QStringList attributeWords();
     /** "colour" -> ShowTree::KeyColour; empty: not an attribute. */
     static QString attributeKey(const QString &word);
+    /** What attributeKey() gives `step` (Step Between): a word, not a look's key. */
+    static const QString &stepWordKey();
 
     Doc *m_doc;
     ShowTreeController *m_st;

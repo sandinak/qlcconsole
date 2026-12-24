@@ -125,6 +125,8 @@ public:
      *  them) and on Windows (a repeat's name carries its "2- " unit
      *  number: ControllerJobs::midiIdentityFor() reads it). */
     QString inputDeviceLocation(quint32 input) const override;
+    /** @reimp The port's USB vendor:product ID, where the system says it. */
+    QString inputUsbId(quint32 input) const override;
 
     /** @reimp */
     void sendFeedBack(quint32 universe, quint32 output, quint32 channel, uchar value, const QVariant &params) override;

@@ -116,6 +116,8 @@ bool Chaser::copyFrom(const Function* function)
     m_steps = chaser->m_steps;
     m_goQuantize = chaser->m_goQuantize;
     m_cueListNumber = chaser->m_cueListNumber;
+    m_subCueHead = chaser->m_subCueHead;
+    m_subCueLoop = chaser->m_subCueLoop;
     m_fadeInMode = chaser->m_fadeInMode;
     m_fadeOutMode = chaser->m_fadeOutMode;
     m_holdMode = chaser->m_holdMode;
@@ -575,6 +577,12 @@ bool Chaser::isSubGoStep(int index) const
     return stepSubCues(index) != ChaserStep::Auto && subCueChase(index) != NULL;
 }
 
+bool Chaser::goPlaysFirstSubCue(int index) const
+{
+    const Chaser *inner = isSubGoStep(index) ? subCueChase(index) : NULL;
+    return inner != NULL && inner->subCueHead() == false;
+}
+
 bool Chaser::hasSubGoSteps() const
 {
     const int count = stepsCount();
@@ -587,7 +595,18 @@ bool Chaser::hasSubGoSteps() const
 int Chaser::subCueCount(int index) const
 {
     const Chaser *inner = subCueChase(index);
-    return inner == NULL ? 0 : inner->stepsCount();
+    return inner == NULL ? 0 : qMax(0, inner->stepsCount() - (inner->subCueHead() ? 1 : 0));
+}
+
+QList<ChaserStep> Chaser::subCueSteps(int index) const
+{
+    const Chaser *inner = subCueChase(index);
+    if (inner == NULL)
+        return QList<ChaserStep>();
+    QList<ChaserStep> steps = inner->steps();
+    if (inner->subCueHead() && !steps.isEmpty())
+        steps.removeFirst();
+    return steps;
 }
 
 QString Chaser::subCue(int index, int subIndex) const
@@ -598,9 +617,10 @@ QString Chaser::subCue(int index, int subIndex) const
     QString own;
     {
         QMutexLocker locker(&inner->m_stepListMutex);
-        if (subIndex < 0 || subIndex >= inner->m_steps.count())
+        const int at = inner->subCueStepIndex(subIndex);
+        if (subIndex < 0 || at >= inner->m_steps.count())
             return QString();
-        own = inner->m_steps.at(subIndex).cueNumber.trimmed();
+        own = inner->m_steps.at(at).cueNumber.trimmed();
     }
     if (own.isEmpty() == false)
         return own;
@@ -662,7 +682,40 @@ int Chaser::currentSubCue(int *step, const Chaser **inner) const
         *step = index;
     if (inner != NULL)
         *inner = chase;
-    return chase->currentStepIndex();
+    // The cue's own look (a head, step 0) is no sub-cue: -1.
+    const int at = chase->currentStepIndex();
+    return at < 0 ? at : at - (chase->subCueHead() ? 1 : 0);
+}
+
+bool Chaser::isOnCueOwnLook() const
+{
+    if (isRunning() == false)
+        return false;
+    const int index = currentStepIndex();
+    const Chaser *chase = subCueChase(index);
+    return chase != NULL && isSubGoStep(index) && chase->subCueHead() && chase->isRunning()
+           && chase->currentStepIndex() == 0;
+}
+
+/* The inner step Sub GO (@a delta along the list) or Sub Back plays from
+   inner step @a from of @a inner: the next playable one; at the end of a
+   Loop chase, the first sub-cue; never back onto the head going forward. */
+static int subTarget(const Chaser *inner, int from, bool forward)
+{
+    const bool back = inner->direction() == Function::Backward;
+    const int delta = (forward != back) ? 1 : -1;
+    int to = inner->nextPlayableStep(from, delta);
+    const int head = inner->subCueHead() ? 1 : 0;
+    if (forward && (to < 0 || to < head) && inner->subCueLoop())
+    {
+        to = back ? inner->nextPlayableStep(inner->stepsCount(), -1)
+                  : inner->nextPlayableStep(head - 1, 1);
+        if (to == from || to < head)
+            to = -1;
+    }
+    if (forward && to >= 0 && to < head)
+        to = -1;
+    return to;
 }
 
 int Chaser::nextSubCueIndex() const
@@ -670,9 +723,11 @@ int Chaser::nextSubCueIndex() const
     int step = -1;
     const Chaser *inner = NULL;
     const int current = currentSubCue(&step, &inner);
-    if (current < 0 || inner == NULL || isSubGoStep(step) == false)
+    if (inner == NULL || isSubGoStep(step) == false || inner->currentStepIndex() < 0)
         return -1;
-    return inner->nextPlayableStep(current, inner->direction() == Function::Backward ? -1 : 1);
+    (void)current;
+    const int to = subTarget(inner, inner->currentStepIndex(), true);
+    return to < 0 ? -1 : to - (inner->subCueHead() ? 1 : 0);
 }
 
 int Chaser::previousSubCueIndex() const
@@ -682,7 +737,34 @@ int Chaser::previousSubCueIndex() const
     const int current = currentSubCue(&step, &inner);
     if (current < 0 || inner == NULL || isSubGoStep(step) == false)
         return -1;
-    return inner->nextPlayableStep(current, inner->direction() == Function::Backward ? 1 : -1);
+    const int to = subTarget(inner, inner->currentStepIndex(), false);
+    return to < 0 ? -1 : to - (inner->subCueHead() ? 1 : 0);
+}
+
+bool Chaser::canSubBack() const
+{
+    if (previousSubCueIndex() >= 0)
+        return true;
+    // From the first sub-cue: back to the cue's own look.
+    int step = -1;
+    const Chaser *inner = NULL;
+    return currentSubCue(&step, &inner) >= 0 && inner != NULL && inner->subCueHead() && isSubGoStep(step);
+}
+
+void Chaser::setSubCueHead(bool head)
+{
+    if (m_subCueHead == head)
+        return;
+    m_subCueHead = head;
+    emit changed(this->id());
+}
+
+void Chaser::setSubCueLoop(bool loop)
+{
+    if (m_subCueLoop == loop)
+        return;
+    m_subCueLoop = loop;
+    emit changed(this->id());
 }
 
 int Chaser::nextPlayableStep(int from, int delta) const
@@ -783,6 +865,10 @@ bool Chaser::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(QStringLiteral("GoQuantize"), goQuantizeToString(m_goQuantize));
     if (m_cueListNumber.isEmpty() == false)
         doc->writeAttribute(QStringLiteral("CueList"), m_cueListNumber);
+    if (m_subCueHead)
+        doc->writeAttribute(QStringLiteral("SubCueHead"), QStringLiteral("1"));
+    if (m_subCueLoop)
+        doc->writeAttribute(QStringLiteral("SubCueEnd"), QStringLiteral("Loop"));
 
     /* Save Tempo type */
     saveXMLTempoType(doc);
@@ -848,6 +934,9 @@ bool Chaser::loadXML(QXmlStreamReader &root)
 
     m_goQuantize = stringToGoQuantize(root.attributes().value(QStringLiteral("GoQuantize")).toString());
     m_cueListNumber = root.attributes().value(QStringLiteral("CueList")).toString().trimmed();
+    m_subCueHead = root.attributes().value(QStringLiteral("SubCueHead")).toString() == QLatin1String("1");
+    m_subCueLoop = root.attributes().value(QStringLiteral("SubCueEnd")).toString()
+                   .compare(QLatin1String("Loop"), Qt::CaseInsensitive) == 0;
 
     /* Load chaser contents */
     while (root.readNextStartElement())
@@ -1036,13 +1125,104 @@ bool Chaser::holdsRemovedStep() const
     return m_runner != NULL && m_runner->holdsRemovedStep();
 }
 
-int Chaser::computeNextStep(int currentStepIndex) const
+bool Chaser::resolveLink(const QList<ChaserStep> &steps, int at, int *to, int *times)
+{
+    if (at < 0 || at >= steps.count())
+        return false;
+    const ChaserStep &step = steps.at(at);
+    // A skipped step isn't in the list, nor is what it says comes after it.
+    if (step.linkTo == Function::invalidId() || step.skip)
+        return false;
+    int target = -1;
+    for (int i = 0; i < steps.count(); ++i)
+        if (steps.at(i).fid == step.linkTo && (target < 0 || qAbs(i - at) < qAbs(target - at)))
+            target = i;
+    if (target < 0)
+        return false;
+    const bool loop = step.linkTimes != ChaserStep::LinkAlways;
+    if (loop && target > at)
+        return false;
+    // To a skipped step: the first one after it that plays.
+    while (target < steps.count() && steps.at(target).skip)
+        ++target;
+    if (target >= steps.count() || (!loop && target == at))
+        return false;
+    if (to != nullptr)
+        *to = target;
+    if (times != nullptr)
+        *times = step.linkTimes;
+    return true;
+}
+
+bool Chaser::hasLinks() const
+{
+    QMutexLocker locker(&m_stepListMutex);
+    for (const ChaserStep &step : m_steps)
+        if (step.linkTo != Function::invalidId())
+            return true;
+    return false;
+}
+
+int Chaser::cameFrom() const
+{
+    QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+    return m_runner != NULL ? m_runner->cameFrom() : -1;
+}
+
+bool Chaser::currentLoop(LoopState *out) const
+{
+    QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+    return m_runner != NULL && m_runner->currentLoop(out);
+}
+
+QList<int> Chaser::stepsAhead(int from) const
+{
+    QHash<quint32, int> passes;
+    {
+        QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+        if (m_runner != NULL)
+            passes = m_runner->loopPasses();
+    }
+    const QList<ChaserStep> all = steps();
+    QList<int> out;
+    QSet<int> seen;
+    int resume = -1;                // the step after a loop gone round
+    int at = from;
+    while (at >= 0 && at < all.count())
+    {
+        if (seen.contains(at))
+        {
+            if (resume < 0)
+                break;
+            at = resume;
+            resume = -1;
+            continue;
+        }
+        seen.insert(at);
+        out << at;
+        int to = -1, times = 0;
+        if (!resolveLink(all, at, &to, &times))
+            ++at;
+        else if (times == ChaserStep::LinkAlways)
+            at = to;
+        else if (times > 0 && passes.value(all.at(at).fid) + 1 < times)
+        {
+            resume = at + 1;
+            at = to;
+        }
+        else
+            ++at;
+    }
+    return out;
+}
+
+int Chaser::computeNextStep(int currentStepIndex, bool byItself) const
 {
     int ret = m_startupAction.m_stepIndex;
     {
         QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
         if (m_runner != NULL)
-            ret = m_runner->computeNextStep(currentStepIndex);
+            ret = m_runner->computeNextStep(currentStepIndex, byItself);
     }
     return ret;
 }

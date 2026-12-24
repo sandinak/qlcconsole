@@ -27,13 +27,17 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QToolBar>
+#include <QWidgetAction>
 #include <QToolButton>
 #include <QAction>
 #include <QEvent>
 #include <QApplication>
 
 #include "patchlock.h"
+#include "showoperate.h"
+#include "showsettingsdialog.h"
 
 namespace
 {
@@ -41,6 +45,7 @@ const char *kLockedProp = "patchLockSaved";       // the control's state before 
 const char *kTipProp = "patchLockTip";
 const char *kEditProp = "patchLockEdit";          // a view's edit triggers before
 const char *kDragProp = "patchLockDrag";
+const char *kWatchedProp = "patchLockWatched";   // an action whose enabling we follow
 
 /* Controls that only change what is shown, not the patch. */
 bool isViewOnly(const QObject *o)
@@ -59,7 +64,20 @@ bool menuItemIsReadOnly(const QAction *a)
         QStringLiteral("Collapse"), QStringLiteral("Expand"), QStringLiteral("Patch List"),
         QStringLiteral("Check Mapping"), QStringLiteral("Test Controller"),
         QStringLiteral("Select"), QStringLiteral("Find"), QStringLiteral("Locate"),
-        QStringLiteral("Show"), QStringLiteral("Copy") };
+        QStringLiteral("Show"), QStringLiteral("Copy"), QStringLiteral("View") };
+    const QString t = QString(a->text()).remove(QLatin1Char('&')).trimmed();
+    for (const QString &s : starts)
+        if (t.startsWith(s))
+            return true;
+    return false;
+}
+
+/* ...and one that looks or checks: greyed in Operate, not by the show's lock. */
+bool menuItemChecks(const QAction *a)
+{
+    static const QStringList starts = {
+        QStringLiteral("Fixture Properties"), QStringLiteral("Test Fixture"), QStringLiteral("Reset"),
+        QStringLiteral("Export"), QStringLiteral("Rescan") };
     const QString t = QString(a->text()).remove(QLatin1Char('&')).trimmed();
     for (const QString &s : starts)
         if (t.startsWith(s))
@@ -79,9 +97,15 @@ class MenuGuard : public QObject
 public:
     bool eventFilter(QObject *o, QEvent *e) override
     {
-        if (e->type() != QEvent::Show || !o->isWidgetType())
+        if ((e->type() != QEvent::Show && e->type() != QEvent::EnabledChange) || !o->isWidgetType())
             return false;
         QWidget *w = static_cast<QWidget *>(o);
+        if (e->type() == QEvent::EnabledChange)
+        {
+            for (PatchLock *l : all())
+                l->lockEnabled(w);
+            return false;
+        }
         const bool isMenu = qobject_cast<QMenu *>(w) != nullptr;
         for (PatchLock *l : all())
             if (l->isLocked())
@@ -102,8 +126,12 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     , m_doc(doc)
     , m_bar(new QWidget(page))
     , m_design(nullptr)
+    , m_unlock(nullptr)
+    , m_lockAction(nullptr)
     , m_text(nullptr)
     , m_locked(false)
+    , m_operate(false)
+    , m_applying(false)
 {
     setObjectName(QStringLiteral("patchLock"));
     m_bar->setObjectName(QStringLiteral("patchLockBar"));
@@ -115,7 +143,7 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     m_bar->setPalette(pal);
     QHBoxLayout *lay = new QHBoxLayout(m_bar);
     lay->setContentsMargins(8, 2, 8, 2);
-    m_text = new QLabel(QString::fromUtf8("\xF0\x9F\x94\x92 ") + sentence(), m_bar);
+    m_text = new QLabel(m_bar);
     m_text->setObjectName(QStringLiteral("patchLockText"));
     m_text->setForegroundRole(QPalette::WindowText);
     lay->addWidget(m_text, 1);
@@ -124,7 +152,24 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     m_design->setToolTip(tr("Go to Design mode (asks for the show's PIN when it has one)."));
     connect(m_design, &QPushButton::clicked, this, &PatchLock::designRequested);
     lay->addWidget(m_design);
+    m_unlock = new QPushButton(tr("Unlock"), m_bar);
+    m_unlock->setObjectName(QStringLiteral("patchLockUnlock"));
+    m_unlock->setToolTip(tr("Unlock this show's connections and fixtures until you lock them again "
+                            "(asks for the show's PIN when it has one)."));
+    connect(m_unlock, &QPushButton::clicked, this, [this]() {
+        ShowSettingsDialog::unlockPatch(m_doc, m_page);
+    });
+    lay->addWidget(m_unlock);
     m_bar->hide();
+
+    m_lockAction = new QAction(QIcon(QStringLiteral(":/lock.png")), tr("Lock"), this);
+    m_lockAction->setObjectName(QStringLiteral("patchLockAction"));
+    m_lockAction->setToolTip(tr("Lock this show's connections and fixtures, so they don't change by "
+                                "mistake. Saved with the show; Unlock is at the top of both tabs."));
+    connect(m_lockAction, &QAction::triggered, this, [this]() {
+        if (m_doc != nullptr && m_doc->operateSettings() != nullptr)
+            m_doc->operateSettings()->setLockPatch(true);
+    });
 
     if (QBoxLayout *box = qobject_cast<QBoxLayout *>(page->layout()))
         box->insertWidget(0, m_bar);
@@ -139,7 +184,15 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
         qApp->installEventFilter(guard);
     }
     if (doc != nullptr)
+    {
         connect(doc, &Doc::modeChanged, this, [this]() { refresh(); });
+        connect(doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
+            const bool was = m_locked;
+            refresh();
+            if (m_locked != was)
+                emit showLockChanged();
+        });
+    }
 }
 
 PatchLock *PatchLock::attach(QWidget *page, Doc *doc)
@@ -157,6 +210,25 @@ PatchLock *PatchLock::of(const QWidget *page)
 {
     return page == nullptr ? nullptr
                            : qobject_cast<PatchLock *>(page->property("patchLock").value<QObject *>());
+}
+
+bool PatchLock::lockedAt(const QWidget *w)
+{
+    for (; w != nullptr; w = w->parentWidget())
+        if (const PatchLock *l = of(w))
+            return l->isLocked();
+    return false;
+}
+
+bool PatchLock::isPatchLocked(const Doc *doc)
+{
+    return doc != nullptr && (doc->mode() == Doc::Operate
+                              || (doc->operateSettings() != nullptr && doc->operateSettings()->lockPatch()));
+}
+
+QString PatchLock::showSentence()
+{
+    return tr("This show's connections and fixtures are locked. Unlock to change them");
 }
 
 QString PatchLock::sentence()
@@ -194,16 +266,38 @@ bool PatchLock::isLocked() const
 
 void PatchLock::refresh()
 {
-    const bool locked = m_doc != nullptr && m_doc->mode() == Doc::Operate;
+    const bool operate = m_doc != nullptr && m_doc->mode() == Doc::Operate;
+    const bool locked = isPatchLocked(m_doc);
+    /* Off, or from Operate's lock to the show's: what the lock that held had
+       greyed comes back first (m_operate still says which: they keep
+       different things). */
+    if (m_locked && (!locked || operate != m_operate))
+        applyTo(false);
     m_locked = locked;
+    m_operate = operate;
+    m_text->setText(QString::fromUtf8("\xF0\x9F\x94\x92 ") + reason());
+    m_design->setVisible(operate);
+    m_unlock->setVisible(!operate);
     m_bar->setVisible(locked);
+    m_lockAction->setVisible(!locked);
     applyTo(locked);
+}
+
+bool PatchLock::isKept(const QObject *o) const
+{
+    return o == m_lockAction || isViewOnly(o) || (!m_operate && o->property("patchLockKeepDesign").toBool());
+}
+
+bool PatchLock::isReadOnlyItem(const QAction *a) const
+{
+    return isKept(a) || menuItemIsReadOnly(a) || (!m_operate && menuItemChecks(a));
 }
 
 void PatchLock::applyTo(bool locked)
 {
     if (m_page == nullptr)
         return;
+    QScopedValueRollback<bool> applying(m_applying, true);
     const QList<QWidget *> widgets = m_page->findChildren<QWidget *>();
     for (QWidget *w : widgets)
         lockOne(w, locked);
@@ -215,8 +309,25 @@ void PatchLock::applyTo(bool locked)
 
 void PatchLock::lockAction(QAction *a, bool locked)
 {
-    if (a->isSeparator() || a->menu() != nullptr || isViewOnly(a) || menuItemIsReadOnly(a))
+    if (a->isSeparator() || a->menu() != nullptr || isReadOnlyItem(a))
         return;
+    /* A toolbar's holder of a widget: the widget is greyed itself (lockOne).
+       A hidden one reads as disabled, and would come back so. */
+    if (qobject_cast<QWidgetAction *>(a) != nullptr)
+        return;
+    if (locked && !a->property(kWatchedProp).toBool())
+    {
+        /* The page enables it as its selection changes: greyed again, and on
+           once the lock is off. */
+        a->setProperty(kWatchedProp, true);
+        connect(a, &QAction::enabledChanged, this, [this, a](bool on) {
+            if (!on || !m_locked || m_applying || isReadOnlyItem(a) || !a->property(kLockedProp).isValid())
+                return;
+            QScopedValueRollback<bool> applying(m_applying, true);
+            a->setProperty(kLockedProp, true);
+            a->setEnabled(false);
+        });
+    }
     if (locked)
     {
         if (!a->property(kLockedProp).isValid())
@@ -225,7 +336,7 @@ void PatchLock::lockAction(QAction *a, bool locked)
             a->setProperty(kTipProp, a->toolTip());
         }
         a->setEnabled(false);
-        a->setToolTip(sentence());
+        a->setToolTip(reason());
     }
     else if (a->property(kLockedProp).isValid())
     {
@@ -247,7 +358,7 @@ void PatchLock::lockOne(QWidget *w, bool locked)
 {
     if (w == nullptr)
         return;
-    const QString tip = sentence();
+    const QString tip = reason();
     auto lock = [&](QObject *o, bool wasEnabled, const QString &oldTip, auto setEnabled, auto setTip) {
         if (locked)
         {
@@ -273,7 +384,7 @@ void PatchLock::lockOne(QWidget *w, bool locked)
     for (QObject *p = w; p != nullptr; p = p->parent())
         if (p == m_bar)
             return;
-    if (isViewOnly(w))
+    if (isKept(w))
         return;
     QWidget *par = w->parentWidget();
     if (qobject_cast<QAbstractButton *>(w) != nullptr || qobject_cast<QAbstractSpinBox *>(w) != nullptr
@@ -322,11 +433,11 @@ void PatchLock::lockMenu(QObject *o)
     QWidget *pw = menu->parentWidget();
     if (pw == nullptr || (pw != m_page && !m_page->isAncestorOf(pw)))
         return;
-    const QString tip = sentence();
+    const QString tip = reason();
     const QList<QAction *> actions = menu->actions();
     for (QAction *a : actions)
     {
-        if (a->isSeparator() || menuItemIsReadOnly(a))
+        if (a->isSeparator() || isReadOnlyItem(a))
             continue;
         a->setEnabled(false);
         a->setToolTip(tip);
@@ -338,5 +449,17 @@ void PatchLock::lockLate(QWidget *w)
     QWidget *pw = w->parentWidget();
     if (m_page == nullptr || !m_locked || pw == nullptr || (w != m_page && !m_page->isAncestorOf(w)))
         return;
+    QScopedValueRollback<bool> applying(m_applying, true);
     lockOne(w, true);
+}
+
+void PatchLock::lockEnabled(QWidget *w)
+{
+    // Only one we greyed: enabled by the page since.
+    if (!m_locked || m_applying || !w->isEnabled() || !w->property(kLockedProp).isValid()
+        || m_page == nullptr || !m_page->isAncestorOf(w))
+        return;
+    QScopedValueRollback<bool> applying(m_applying, true);
+    w->setProperty(kLockedProp, true);
+    w->setEnabled(false);
 }

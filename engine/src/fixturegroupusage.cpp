@@ -58,6 +58,29 @@ FixtureGroupUsage::FixtureGroupUsage(Doc *doc)
         connect(gm, &GroupMasters::changed, this, stale);
 }
 
+QList<FixtureGroupUsage::Use> FixtureGroupUsage::cues(const QList<quint32> &groupIds) const
+{
+    QList<quint32> all = groupIds;
+    for (int i = 0; i < all.count(); ++i)
+        for (const FixtureGroup *g : m_doc->fixtureGroups())
+            if (g->follows().contains(all.at(i)) && !all.contains(g->id()))
+                all << g->id();
+    QList<Use> out;
+    QSet<quint32> seen;
+    for (quint32 gid : std::as_const(all))
+        for (const Use &u : uses(gid))
+        {
+            if (u.kind != CueUse || seen.contains(u.id))
+                continue;
+            seen.insert(u.id);
+            Use cue = u;
+            if (!u.plain.isEmpty())
+                cue.name = u.plain;
+            out << cue;
+        }
+    return out;
+}
+
 QString FixtureGroupUsage::kindName(Kind kind)
 {
     switch (kind)
@@ -66,13 +89,13 @@ QString FixtureGroupUsage::kindName(Kind kind)
         case EffectUse: return tr("Effects");
         case CueUse: return tr("Show Tree cues");
         case LookUse: return tr("Looks");
-        case SetUse: return tr("Group sets");
+        case SetUse: return tr("Old sets");
         case MasterUse: return tr("Group master");
         case SurfaceUse: return tr("Control surface");
         case VirtualConsoleUse: return tr("Virtual Console");
         case FocusUse: return tr("Focus calls");
         case ParentUse: return tr("In groups");
-        case StageUse: return tr("Stage groups");
+        case StageUse: return tr("Stage Groups");
         case KindCount: break;
     }
     return QString();
@@ -119,12 +142,14 @@ void FixtureGroupUsage::rebuild() const
     m_named.clear();
     ++m_builds;
     QList<QPair<quint32, Use>> all;
-    auto add = [&all](quint32 group, Kind kind, quint32 id, const QString &name, quint32 list = 0xFFFFFFFF) {
+    auto add = [&all](quint32 group, Kind kind, quint32 id, const QString &name, quint32 list = 0xFFFFFFFF,
+                      const QString &plain = QString()) {
         Use u;
         u.kind = kind;
         u.id = id;
         u.list = list;
         u.name = name;
+        u.plain = plain;
         all.append({ group, u });
     };
     const quint32 none = FixtureGroup::invalidId();
@@ -208,7 +233,7 @@ void FixtureGroupUsage::rebuild() const
                     }
                     for (auto it = byLayer.constBegin(); it != byLayer.constEnd(); ++it)
                         add(it.key(), list.looks ? LookUse : CueUse, cue.id,
-                            tr("%1 (%2)").arg(label, it.value()), list.id);
+                            tr("%1 (%2)").arg(label, it.value()), list.id, label);
                 }
     }
 
@@ -248,7 +273,7 @@ void FixtureGroupUsage::rebuild() const
                 add(tag - 1, ParentUse, parent->id(), parent->name());
     }
 
-    // Stage groups bound to a group.
+    // Stage Groups bound to a group.
     if (MonitorProperties *mp = m_doc->monitorProperties())
         for (const MonitorProperties::MonitorGroup &mg : mp->groups())
             if (mg.boundFxGroup != 0)

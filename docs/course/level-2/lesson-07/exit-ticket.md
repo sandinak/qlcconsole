@@ -13,7 +13,8 @@ Name: ______________________
 
    ____________________________________________________________
 
-2. Why did **1.0.2.1 Chorus** play without you pressing Sub GO?
+2. After **1.0.2.2 Stomp Out**, what does Sub GO do? What would you
+   change so that every Sub GO stomps again?
 
    ____________________________________________________________
 

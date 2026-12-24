@@ -58,6 +58,7 @@
 #include "pmjlamplogdialog.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
+#include "showlevel.h"
 #include "doc.h"
 
 namespace
@@ -206,6 +207,8 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
                                   "does (layout, controls, triggers, options), its desk (GO, Back, STOP, "
                                   "Grand Master) and the Hazard buttons, in a window of its own."));
         connect(deskWindow, &QPushButton::clicked, this, [this]() { openControlSurfaces(); });
+        // Read at Student, set up at Standard (CONTROL_SCOPES §3).
+        ShowLevel::instance()->bind(deskWindow, QStringLiteral("surfaces.setup"));
         head->addWidget(deskWindow, 0, Qt::AlignTop);
         outer->addLayout(head);
     }
@@ -365,6 +368,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
             m_pmjFeedback->setToolTip(tr("Send the PMJ's lamps back to its own output. With no single "
                                          "match, opens Connections to pick one."));
             m_pmjFeedback->hide();
+            ShowLevel::instance()->bind(m_pmjFeedback, QStringLiteral("surfaces.setup"));
             connect(m_pmjFeedback, &QPushButton::clicked, this, &ControlSurfacesPanel::patchPmjFeedback);
             v->addWidget(m_pmjFeedback);
             grid->addWidget(box, r, 2, Qt::AlignTop);
@@ -388,6 +392,10 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         else
             grid->addWidget(btn, r, 2, Qt::AlignTop);
         m_buttons.insert(key, btn);
+        /* The rows are read at Student; each Set Up… is greyed, saying its
+           level (CONTROL_SCOPES §3, WORKSPACE_LEVELS.md §2). Rescan and the
+           Lamp Log stay: they look, and change nothing in the show. */
+        ShowLevel::instance()->bind(btn, QStringLiteral("surfaces.setup"));
         ++r;
     }
     /* The Board Log also goes to a file a run (BoardLogWriter), so a bug

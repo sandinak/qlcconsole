@@ -48,6 +48,8 @@
 #include <QShowEvent>
 #include <QResizeEvent>
 #include <QComboBox>
+#include <QCompleter>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QStyle>
 #include <QRegularExpression>
@@ -55,6 +57,7 @@
 #include <QPainter>
 
 #include "connectionstree.h"
+#include "rdmdevicesdialog.h"
 #include "qlcinputprofile.h"
 #include "controlsurfacespanel.h"
 #include "surfaceautopatch.h"
@@ -72,6 +75,7 @@
 #include "inputdevicenotices.h"
 #include "inputoutputmap.h"
 #include "patchundo.h"
+#include "patchlock.h"
 #include "inputoutputmanager.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
@@ -79,10 +83,12 @@
 #include "fixture.h"
 #include "wleddiscovery.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "wleddevicesdialog.h"
 #include <QLineEdit>
 #include "doc.h"
 #include "qlcconfig.h"
+#include "showlevel.h"
 
 /* What a row represents, and enough identity to act on it. Kept on the item
    rather than inferred from depth, because "device" and "universe" are both
@@ -175,7 +181,9 @@ static QString broadcastText(const QString &lineName, const QString &network = Q
 #define COL_PROTO    11   // appended: moved beside Output (applyUniverseColumns)
 #define COL_COUNT   12
 
-#define SETTINGS_UNIVERSE_COLUMNS "connections/universeColumns"
+#define SETTINGS_UNIVERSE_COLUMNS "connections/universeColumns2"
+// The set saved before Target and P (bench M10): read once, as a start.
+#define SETTINGS_UNIVERSE_COLUMNS_V1 "connections/universeColumns"
 
 /** How a protocol is shown to an operator, as opposed to QLCIOPlugin::name()
  *  -- the identity string this same protocol is saved and matched by in the
@@ -198,14 +206,6 @@ static QString portAddressText(quint32 pa)
     return UniversePatcher::portAddressText(pa);
 }
 
-/** By universe's Output cell, short: "ArtNet 172.18.2.62 U1" -- the
- *  protocol (sACN by that name), where it goes, the far end's universe;
- *  the whole sentence is on hover. */
-static QString shortProtocol(const QString &pluginName)
-{
-    return pluginName == QLatin1String("E1.31") ? QObject::tr("sACN") : pluginName;
-}
-
 /** An Art-Net port address, short: the universe alone while net and
  *  subnet are 0 ("1" for 0:0:1, "15" for 0:0:15), else the app's
  *  net:subnet:universe ("0:1:3"). The tooltip and the pane keep 0:0:1. */
@@ -214,11 +214,6 @@ static QString shortPortAddress(quint32 pa)
     if ((pa & 0x7FF0) == 0)
         return QString::number(pa & 0x0F);
     return UniversePatcher::portAddressText(pa);
-}
-
-static QString shortUniverse(quint32 pa)
-{
-    return QObject::tr("U%1").arg(shortPortAddress(pa));
 }
 
 namespace
@@ -708,6 +703,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
        interface and redraws immediately. */
     m_rescan = new QPushButton(tr("Rescan"), this);
     m_rescan->setObjectName(QStringLiteral("connRescan"));
+    m_rescan->setProperty("patchLockKeepDesign", true);
     m_rescan->setToolTip(tr("Ask every interface for devices now. Discovery is "
                             "continuous anyway; this just skips the wait."));
     connect(m_rescan, SIGNAL(clicked()), this, SLOT(slotRescan()));
@@ -822,13 +818,14 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_tree->setColumnCount(COL_COUNT);
     m_tree->setHeaderLabels(QStringList()
                             << tr("Device") << tr("Detail") << tr("Carries")
-                            << tr("Output") << tr("IP") << tr("U") << tr("Mode")
+                            << tr("Target") << tr("IP") << tr("U") << tr("Mode")
                             << tr("Input") << tr("Profile") << tr("Feedback") << tr("PT") << tr("P"));
     {
         const char *tips[COL_COUNT - COL_OUTPUT] = {
-            QT_TR_NOOP("Output: the protocol and interface this universe goes out on, and "
-                       "the universe it is on at the far end. ⚠ in red: it cannot be "
-                       "reached now (hover the cell for why)"),
+            QT_TR_NOOP("Target: where this universe goes -- the node's IP, broadcast or "
+                       "multicast for a network protocol, the device for USB and MIDI. P "
+                       "beside it says the protocol, U the universe at the far end. ⚠ in "
+                       "red: it cannot be reached now (hover the cell for why)"),
             QT_TR_NOOP("Where it is sent: the node's IP (Art-Net), the unicast address or "
                        "multicast (sACN)"),
             QT_TR_NOOP("The universe on the far end: net:subnet:universe (Art-Net), the sACN "
@@ -839,8 +836,8 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
             QT_TR_NOOP("The input profile on that input"),
             QT_TR_NOOP("Feedback: where values are sent back to, with its address"),
             QT_TR_NOOP("Passthrough: input forwarded straight to the output"),
-            QT_TR_NOOP("Protocol, one letter: A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, "
-                       "O OSC. Click to change it; hover a letter for the name"),
+            QT_TR_NOOP("Protocol, one letter: A Art-Net, S sACN, W WLED, U USB DMX, M MIDI, "
+                       "O OSC, L OLA, B Loopback. Click to change it; hover a letter for the name"),
         };
         for (int c = COL_OUTPUT; c < COL_COUNT; c++)
             m_tree->headerItem()->setToolTip(c, tr(tips[c - COL_OUTPUT]));
@@ -942,6 +939,12 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
             if (m_byUniverse != nullptr && m_byUniverse->isChecked())
                 refresh();
         });
+    /* An OLA node read (or changed): the universe's Output says what is wrong there. */
+    if (OlaNodeCheck *ola = OlaNodeCheck::instance())
+        connect(ola, &OlaNodeCheck::changed, this, [this]() {
+            if (m_byUniverse != nullptr && m_byUniverse->isChecked())
+                refresh();
+        });
     m_panePlaceholder = new QLabel(tr("Select a universe on the left to see and change where "
                                       "it goes."), this);
     m_panePlaceholder->setObjectName(QStringLiteral("connectionsPanePlaceholder"));
@@ -953,6 +956,16 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_paneStack->setObjectName(QStringLiteral("connectionsPaneStack"));
     m_paneStack->addWidget(m_panePlaceholder);
     m_paneStack->addWidget(m_connPane);
+    /* At Student the wiring is read, not changed (WORKSPACE_LEVELS.md §2,
+       Connections): the universe's pane greyed with its values in view,
+       the undo and test buttons greyed, nothing edited in place, and the
+       right-click a read-only menu (readOnlyMenu()). Rescan stays: it
+       changes nothing, and finds the interface a student just plugged in. */
+    ShowLevel::instance()->bind(m_connPane, QStringLiteral("connections.edit"));
+    ShowLevel::instance()->bind(m_undo, QStringLiteral("connections.edit"));
+    ShowLevel::instance()->bind(m_testButton, QStringLiteral("connections.test"));
+    connect(ShowLevel::instance(), &ShowLevel::changed, this, &ConnectionsTree::applyLevel);
+    applyLevel();
     /* Its own minimum height would hold the whole page tall; it scrolls.
        Its width: its fields' (layoutSide()). */
     m_paneStack->setMinimumSize(340, 1);
@@ -2069,6 +2082,7 @@ void ConnectionsTree::refresh()
                        the interface. */
                     QTreeWidgetItem *parentItem = litem;
                     QString targetText;
+                    const bool oneWay = plugin->name() == QLatin1String("DDP");
                     if (output)
                     {
                         QString addr;
@@ -2109,12 +2123,21 @@ void ConnectionsTree::refresh()
                                        node's row does, so both kinds of target
                                        read the same way and the only difference
                                        is whether it answered. */
-                                    ghost->setText(COL_DETAIL,
-                                        tr("%1 · not heard from").arg(addr));
-                                    ghost->setBackground(COL_NAME,
-                                        QBrush(QColor(245, 166, 35, 40)));
-                                    ghost->setForeground(COL_DETAIL,
-                                                         QBrush(QColor("#a06000")));
+                                    /* DDP is one way: a device it goes to
+                                       never answers on it, so its silence
+                                       says nothing -- not a warning. */
+                                    if (oneWay)
+                                        ghost->setText(COL_DETAIL,
+                                            tr("%1 · sent by DDP, which doesn't answer back").arg(addr));
+                                    else
+                                    {
+                                        ghost->setText(COL_DETAIL,
+                                            tr("%1 · not heard from").arg(addr));
+                                        ghost->setBackground(COL_NAME,
+                                            QBrush(QColor(245, 166, 35, 40)));
+                                        ghost->setForeground(COL_DETAIL,
+                                                             QBrush(QColor("#a06000")));
+                                    }
                                     ghostNodes.insert(addr, ghost);
                                 }
                                 /* Same three levels as a discovered node. A
@@ -2241,7 +2264,7 @@ void ConnectionsTree::refresh()
                        tint rather than text colour: the row already uses text
                        colour for the over-512 warning, and two meanings on one
                        channel is how colour coding stops meaning anything. */
-                    if (parentItem != litem)
+                    if (parentItem != litem && !oneWay)
                     {
                         const bool heard = (parentItem->parent() != NULL)
                             && ghostNodes.values().contains(parentItem->parent()) == false;
@@ -2467,12 +2490,22 @@ void ConnectionsTree::refresh()
             {
                 QTreeWidgetItem *ghostLine = new QTreeWidgetItem(pitem);
                 ghostLine->setText(COL_NAME, it.key());
-                ghostLine->setText(COL_DETAIL, tr("input · not connected — kept, reconnects by itself"));
+                /* Not expected here: another desk's (never on this computer)
+                   or another venue's own (SurfaceAutoPatch::belongsElsewhere()). */
+                const bool otherDesk = !SurfaceAutoPatch::expectedHere(m_doc, it.key());
+                ghostLine->setText(COL_DETAIL, otherDesk
+                    ? tr("input · another desk's or venue's — not used here, kept for it")
+                    : tr("input · not connected — kept, reconnects by itself"));
                 ghostLine->setForeground(COL_NAME, absentBrush);
                 ghostLine->setForeground(COL_DETAIL, absentBrush);
                 ghostLine->setData(COL_NAME, ROLE_LINENAME, it.key());
                 ghostLine->setData(COL_NAME, ROLE_PLUGIN, plugin->name());
-                setRowTooltip(ghostLine, tr(
+                setRowTooltip(ghostLine, otherDesk ? tr(
+                    "<b>%1</b><br>Not used here: this computer has never had it (another "
+                    "desk's), or had it only at another venue (that room's own board). The "
+                    "show keeps its patch for it -- nothing is missing here. Plug it in here "
+                    "and it is patched again by itself.")
+                    .arg(it.key().toHtmlEscaped()) : tr(
                     "<b>%1</b><br>Not connected: switched off, asleep, out of range or "
                     "unplugged. Its universe stays patched to it -- profile and controller "
                     "roles too -- and picks it up again by itself the moment it is back, "
@@ -2732,7 +2765,10 @@ void ConnectionsTree::refresh()
         {
             QTreeWidgetItem *it = stack.takeFirst();
             const int k = it->data(COL_NAME, ROLE_KIND).toInt();
-            if (k == KIND_DEVICE)
+            // A DDP device can't answer: neither heard nor silent.
+            if (k == KIND_DEVICE && it->text(COL_DETAIL).contains(tr("doesn't answer back")))
+                ;
+            else if (k == KIND_DEVICE)
             {
                 nodes++;
                 if (it->text(COL_DETAIL).contains(tr("not heard from")))
@@ -3065,6 +3101,13 @@ static bool pluginSupportsTargetsIn(Doc *doc, const QString &pluginName)
 void ConnectionsTree::slotContextMenu(const QPoint &pos)
 {
     QTreeWidgetItem *item = m_tree->itemAt(pos);
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+    {
+        QMenu *ro = readOnlyMenu(item);
+        ro->exec(m_tree->viewport()->mapToGlobal(pos));
+        delete ro;
+        return;
+    }
     if (item == NULL)
     {
         // Empty space — "add a universe" isn't a property of any existing
@@ -3349,6 +3392,10 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
            offering something that cannot stick. */
         QAction *addPort = manual
             ? menu.addAction(tr("Add a Port…")) : NULL;
+        QAction *rdm = rdmPlugin(devPlugin) != NULL && manual == false
+            ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
         QAction *forget = NULL;
         if (manual)
         {
@@ -3369,6 +3416,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         }
         else if (addPort != NULL && pick1 == addPort)
             addManualPort(addr);
+        else if (rdm != NULL && pick1 == rdm)
+            openRdmDevices(devPlugin, lineItem->data(COL_NAME, ROLE_LINE).toUInt(), addr, -1);
         else if (forget != NULL && pick1 == forget)
             forgetTarget(addr);
         return;
@@ -3392,6 +3441,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
                               && pluginSupportsTargetsIn(m_doc, plugin))
                 ? menu.addAction(UniversePatcher::retargetText(plugin)) : NULL;
             QAction *unp = menu.addAction(tr("Unpatch from This Interface"));
+            QLCIOPlugin *portPlugin = rdmPlugin(plugin);
+            QAction *rdm = portPlugin != NULL && addr.isEmpty() == false
+                ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+            if (rdm != NULL)
+                rdm->setObjectName(QStringLiteral("connFindRdm"));
             menu.addSeparator();
             QAction *del = menu.addAction(tr("Delete Universe…"));
         del->setObjectName(QStringLiteral("connDeleteUniverse"));
@@ -3399,6 +3453,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             QAction *c = menu.exec(m_tree->viewport()->mapToGlobal(pos));
             if (handleUniversalMenuAction(c, item, collapseAll, expandAll, addUniv, delUniv))
                 return;
+            if (rdm != NULL && c == rdm)
+            {
+                openRdmDevices(portPlugin, line, addr, qint64(portAddr));
+                return;
+            }
             if (retgt != NULL && c == retgt)
                 retargetPatch(uni, plugin, line);
             else if (c == ren)
@@ -3417,6 +3476,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         const bool manual = (iom != NULL && iom->isManualTarget(addr));
 
         QAction *p = menu.addAction(tr("Patch a Universe to This Port…"));
+        QLCIOPlugin *portPlugin = manual ? NULL : rdmPlugin(plugin);
+        QAction *rdm = portPlugin != NULL && addr.isEmpty() == false
+            ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
         QAction *rmPort = NULL;
         if (manual)
         {
@@ -3429,6 +3493,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             return;
         if (pick2 == p)
             patchUniverseToPort(plugin, line, addr, portAddr);
+        else if (rdm != NULL && pick2 == rdm)
+            openRdmDevices(portPlugin, line, addr, qint64(portAddr));
         else if (rmPort != NULL && pick2 == rmPort)
         {
             iom->removeManualPort(addr, portAddr);
@@ -3734,6 +3800,12 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         QAction *rmDup = duplicate >= 0 ? menu.addAction(tr("Remove the Duplicate Output")) : NULL;
         QAction *rmBc = broadcast >= 0 && broadcast != duplicate
                         ? menu.addAction(tr("Remove the Broadcast Output")) : NULL;
+        /* RDM through where this universe goes: the way to a wired line
+           (a USB Pro), and to a node by its patch */
+        QLCIOPlugin *uniPlugin = output ? rdmPlugin(plugin) : NULL;
+        QAction *rdm = uniPlugin != NULL ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
 
         FeedbackMenu fb = addFeedbackActions(menu, uni);
         menu.addSeparator();
@@ -3750,6 +3822,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (another != NULL && chosen == another)
         {
             addAnotherOutput(uni);
+            return;
+        }
+        if (rdm != NULL && chosen == rdm)
+        {
+            openRdmUniverse(uniPlugin, line, uni);
             return;
         }
         if (rmDup != NULL && chosen == rmDup)
@@ -3785,6 +3862,107 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
     handleUniversalMenuAction(chosen, item, collapseAll, expandAll, addUniv, delUniv);
 }
 
+QLCIOPlugin *ConnectionsTree::rdmPlugin(const QString &name) const
+{
+    if (m_doc->ioPluginCache() == NULL)
+        return NULL;
+    return rdmPlugin(m_doc->ioPluginCache()->plugin(name));
+}
+
+QLCIOPlugin *ConnectionsTree::rdmPlugin(QLCIOPlugin *p)
+{
+    return (p != NULL && (p->capabilities() & QLCIOPlugin::RDM)) ? p : NULL;
+}
+
+/* The QLC+ universe whose output goes to Port-Address @a pa at @a address
+   on @a p's @a line (Art-Net's own default: the universe's number), or -1 */
+static qint64 patchedUniverseFor(Doc *doc, QLCIOPlugin *p, quint32 line,
+                                 const QString &address, quint32 pa)
+{
+    InputOutputMap *io = doc != NULL ? doc->inputOutputMap() : NULL;
+    if (io == NULL)
+        return -1;
+    qint64 broadcast = -1;
+    for (quint32 u = 0; u < io->universesCount(); u++)
+    {
+        for (int i = 0; i < io->outputPatchesCount(u); i++)
+        {
+            OutputPatch *op = io->outputPatch(u, i);
+            if (op == NULL || op->plugin() != p || op->output() != line)
+                continue;
+            const QMap<QString, QVariant> pp = op->getPluginParameters();
+            const quint32 out = pp.contains(QStringLiteral("outputUni"))
+                    ? pp.value(QStringLiteral("outputUni")).toUInt() : u;
+            if (out != pa)
+                continue;
+            const QString ip = pp.value(QStringLiteral("outputIP")).toString().trimmed();
+            if (ip == address)
+                return qint64(u);
+            if (ip.isEmpty() && broadcast < 0)
+                broadcast = qint64(u);   // sent to everyone: this node too
+        }
+    }
+    return broadcast;
+}
+
+void ConnectionsTree::openRdmDevices(QLCIOPlugin *p, quint32 line, const QString &address,
+                                     qint64 selectPort)
+{
+    if (p == NULL)
+        return;
+    RdmDevicesDialog *dlg = new RdmDevicesDialog(m_doc, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+
+    /* Every port of the node, as the node reports them, so one window shows
+       the whole node (DMX-Workshop's per-output view) */
+    int select = -1;
+    QSet<quint32> added;
+    for (const QLCIOPlugin::Device &dev : p->discoveredDevices())
+    {
+        if (dev.address != address)
+            continue;
+        for (int i = 0; i < dev.portLabels.count() && i < dev.portUniverses.count(); i++)
+        {
+            const quint32 pa = dev.portUniverses.at(i);
+            if (added.contains(pa))
+                continue;   // ports sharing a Port-Address are one on the wire
+            added.insert(pa);
+            const quint32 devLine = dev.line == QLCIOPlugin::invalidLine() ? line : dev.line;
+            const int idx = dlg->addNodePort(p, devLine, address, dev.name,
+                                             dev.portNumbers.value(i, i + 1), pa,
+                                             patchedUniverseFor(m_doc, p, devLine, address, pa));
+            if (selectPort >= 0 && pa == quint32(selectPort))
+                select = idx;
+        }
+        break;
+    }
+    /* A port the node has not described (yet): that one alone */
+    if (selectPort >= 0 && added.contains(quint32(selectPort)) == false)
+        select = dlg->addNodePort(p, line, address, QString(), 1, quint32(selectPort),
+                                  patchedUniverseFor(m_doc, p, line, address, quint32(selectPort)));
+    if (dlg->portCount() == 0)
+    {
+        delete dlg;
+        return;
+    }
+    if (select >= 0)
+        dlg->selectPort(select);
+    dlg->show();
+}
+
+void ConnectionsTree::openRdmUniverse(QLCIOPlugin *p, quint32 line, quint32 universe)
+{
+    if (p == NULL)
+        return;
+    RdmDevicesDialog *dlg = new RdmDevicesDialog(m_doc, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    Universe *u = m_doc->inputOutputMap() != NULL ? m_doc->inputOutputMap()->universe(universe) : NULL;
+    const QString name = u != NULL && u->name().isEmpty() == false
+            ? tr("U%1 %2").arg(universe + 1).arg(u->name()) : tr("U%1").arg(universe + 1);
+    dlg->addUniversePort(p, line, universe, tr("%1 (by its patch)").arg(name));
+    dlg->show();
+}
+
 bool ConnectionsTree::isUniverseRow(const QTreeWidgetItem *item)
 {
     if (item == NULL)
@@ -3796,8 +3974,14 @@ bool ConnectionsTree::isUniverseRow(const QTreeWidgetItem *item)
 
 void ConnectionsTree::slotItemDoubleClicked(QTreeWidgetItem *item, int column)
 {
-    if (isUniverseRow(item) == false)
+    // editItem() below goes past the edit triggers the lock takes away.
+    if (isUniverseRow(item) == false || PatchLock::lockedAt(this))
         return;
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+    {
+        ShowLevel::instance()->offer(QStringLiteral("connections.edit"));
+        return;
+    }
     /* No window: the universe's whole connection is in the pane beside the
        list once the row is selected ("do not need to pop a window on double
        click of a universe if we have an editing window right there").
@@ -4201,6 +4385,38 @@ bool ConnectionsTree::handleUniversalMenuAction(QAction *chosen, QTreeWidgetItem
         return true;
     }
     return false;
+}
+
+void ConnectionsTree::applyLevel()
+{
+    const bool edit = ShowLevel::shown(QStringLiteral("connections.edit"));
+    m_tree->setEditTriggers(edit ? (QAbstractItemView::SelectedClicked | QAbstractItemView::EditKeyPressed)
+                                 : QAbstractItemView::NoEditTriggers);
+    // At Student the pane is read: its hint says so.
+    if (m_panePlaceholder != nullptr)
+        m_panePlaceholder->setText(edit ? tr("Select a universe on the left to see and change where "
+                                             "it goes.")
+                                        : tr("Select a universe on the left to see where it goes."));
+}
+
+QMenu *ConnectionsTree::readOnlyMenu(QTreeWidgetItem *item)
+{
+    /* What a student may do here: read the paperwork. The rest is one
+       greyed line that says its level and, clicked, offers the switch. */
+    QMenu *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("connectionsReadOnlyMenu"));
+    menu->setToolTipsVisible(true);
+    const QVariant uniVar = item != nullptr ? item->data(COL_NAME, ROLE_UNIVERSE) : QVariant();
+    if (uniVar.isValid())
+    {
+        const quint32 uni = uniVar.toUInt();
+        menu->addAction(tr("Patch List for U%1…").arg(uni + 1), this, [this, uni]() { openPatchList(uni); });
+        menu->addSeparator();
+    }
+    QAction *edit = menu->addAction(tr("Patch, Rename, Add or Delete…"));
+    edit->setObjectName(QStringLiteral("connectionsEditLine"));
+    ShowLevel::instance()->bind(edit, QStringLiteral("connections.edit"));
+    return menu;
 }
 
 void ConnectionsTree::openPatchList(quint32 universe)
@@ -6260,12 +6476,28 @@ QStringList ConnectionsTree::shownUniverseColumns() const
        universe's settings beside it, and a column away. */
     const QVariant v = QSettings().value(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS));
     if (v.isValid() == false)
-        /* The output side: P, IP, Mode beside Output (U, in Output's own
-           text too, is opt-in); then the input side, which scrolls in from
-           the right. A saved set is kept as it was. */
+    {
+        /* The output side: P, Target, U (Mode, rarely changed, is in the
+           pane and opt-in here); then the input side, which scrolls in from
+           the right. A set saved before Target (bench M10) keeps its input
+           side, with U added, and its Mode dropped: it was the lone "S"
+           read as a protocol. */
+        const QVariant old = QSettings().value(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS_V1));
+        if (old.isValid())
+        {
+            QStringList keys = old.toStringList();
+            keys.removeAll(QStringLiteral("ip"));
+            keys.removeAll(QStringLiteral("mode"));
+            foreach (const QString &k, QStringList() << QStringLiteral("output")
+                                                     << QStringLiteral("proto") << QStringLiteral("u"))
+                if (keys.contains(k) == false)
+                    keys << k;
+            return keys;
+        }
         return QStringList() << QStringLiteral("output") << QStringLiteral("proto")
-                             << QStringLiteral("ip") << QStringLiteral("mode")
+                             << QStringLiteral("u")
                              << QStringLiteral("input") << QStringLiteral("pt");
+    }
     return v.toStringList();
 }
 
@@ -6294,8 +6526,11 @@ void ConnectionsTree::applyUniverseColumns()
        detail was"). Its trouble and its whole text are on the Output cell. */
     for (int c = COL_OUTPUT; c < COL_COUNT; c++)
     {
-        const bool on = byUniverse
-                        && (c == COL_OUTPUT || shown.contains(keys.value(c - COL_OUTPUT)));
+        /* Target and its protocol's letter always; IP never -- Target
+           says it, and edits it (bench M10). */
+        const bool on = byUniverse && c != COL_IP
+                        && (c == COL_OUTPUT || c == COL_PROTO
+                            || shown.contains(keys.value(c - COL_OUTPUT)));
         m_tree->setColumnHidden(c, on == false);
     }
     m_tree->setColumnHidden(COL_DETAIL, byUniverse);
@@ -6316,11 +6551,14 @@ void ConnectionsTree::applyUniverseColumns()
     const int at = byUniverse ? COL_DETAIL : COL_OUTPUT;
     if (header->visualIndex(COL_OUTPUT) != at)
         header->moveSection(header->visualIndex(COL_OUTPUT), at);
-    /* The protocol's letter sits just after the output, then IP, U, Mode. */
-    if (byUniverse && header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) + 1)
-        header->moveSection(header->visualIndex(COL_PROTO),
-                            header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
-                                ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
+    /* The protocol's letter sits just before Target ("A 172.18.2.61"),
+       then U and Mode after it. */
+    if (byUniverse && header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) - 1)
+    {
+        const int from = header->visualIndex(COL_PROTO);
+        const int to = header->visualIndex(COL_OUTPUT);
+        header->moveSection(from, from > to ? to : to - 1);
+    }
     /* The spare width: Carries' in the wiring (its last column); By
        universe, Output's -- the one cell that says where a universe goes,
        elided in the middle when even that is short (PatchCellDelegate), so
@@ -6343,9 +6581,12 @@ void ConnectionsTree::fillColumnsMenu(QMenu *menu)
 {
     const QStringList keys = universeColumnKeys();
     const QStringList shown = shownUniverseColumns();
-    /* Output is always shown (applyUniverseColumns()): not offered. */
+    /* Target and P are always shown, IP never (applyUniverseColumns()):
+       not offered. */
     for (int c = COL_OUTPUT + 1; c < COL_COUNT; c++)
     {
+        if (c == COL_IP || c == COL_PROTO)
+            continue;
         const QString key = keys.value(c - COL_OUTPUT);
         QAction *a = menu->addAction(m_tree->headerItem()->text(c));
         a->setCheckable(true);
@@ -6419,9 +6660,11 @@ QString ConnectionsTree::wledOutputText(OutputPatch *op, quint32 universe) const
             }
         }
     }
-    QString text = mac.isEmpty() == false ? tr("WLED %1").arg(macText(mac))
-                 : ip.isEmpty() == false ? tr("WLED %1").arg(ip)
-                 : tr("WLED");
+    /* Target: the device, by its MAC when known, else its IP (P beside it
+       says WLED). */
+    QString text = mac.isEmpty() == false ? macText(mac)
+                 : ip.isEmpty() == false ? ip
+                 : tr("no device yet");
     /* "+ 1 backup": the lanterns mirroring it. */
     const int backups = WledDevicesDialog::fromParameters(pp).count() - 1;
     if (backups > 0)
@@ -6547,10 +6790,11 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
     InputOutputMap *iomap = m_doc->inputOutputMap();
     if (u == NULL || iomap == NULL)
         return legs;
-    // The Output cell's: "DMX USB Enttec Pro", no separator.
-    auto shortLineText = [iomap](const QString &plugin, const QString &lineName) {
+    /* The Target cell's: the device itself ("Enttec DMX USB Pro", the
+       operator's alias first), the protocol being P's letter beside it. */
+    auto deviceText = [iomap](const QString &plugin, const QString &lineName) {
         const QString alias = iomap->lineAlias(plugin, lineName);
-        return tr("%1 %2").arg(shortProtocol(plugin), alias.isEmpty() ? lineName : alias);
+        return alias.isEmpty() ? lineName : alias;
     };
     for (int i = 0; i < u->outputPatchesCount(); i++)
     {
@@ -6566,7 +6810,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
         const QMap<QString, QVariant> pp = op->getPluginParameters();
         l.out = op->pluginName() == QLatin1String("WLED")
                 ? wledOutputText(op, u->id())
-                : shortLineText(op->pluginName(), op->outputName());
+                : deviceText(op->pluginName(), op->outputName());
         /* A WLED the show could not set up when it was patched: said with
            why, never a bare WLED beside a right IP. */
         if (op->pluginName() == QLatin1String("WLED") && WledConfigCheck::instance() != nullptr)
@@ -6585,23 +6829,19 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
                 l.ip = pp.contains(QStringLiteral("outputIP"))
                        ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast");
                 l.mode = pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
-                /* Only what is needed: the protocol, where it goes and the
-                   far end's universe, "ArtNet 172.18.2.62 U1" or
-                   "ArtNet broadcast U0" -- never this computer's
-                   interface IP; the whole sentence on hover.
+                /* Target is only where it goes, "172.18.2.62" or
+                   "broadcast" -- never this computer's interface IP; P
+                   says the protocol, U the far end's universe, the whole
+                   sentence on hover.
                    Art-Net's port address is the QLC+ universe's own number
                    until one is set (ArtNetController::addUniverse()). */
-                QString dest = l.ip;
                 const quint32 pa = pp.value(QStringLiteral("outputUni"), u->id()).toUInt();
                 if (pp.contains(QStringLiteral("outputUni"))
                         || op->pluginName() == QLatin1String("ArtNet"))
-                {
-                    dest += QLatin1Char(' ') + shortUniverse(pa);
                     l.uniDefault = shortPortAddress(pa);
-                }
                 if (pp.contains(QStringLiteral("outputUni")))
                     l.uni = l.uniDefault;
-                l.out = tr("%1 %2").arg(shortProtocol(op->pluginName()), dest);
+                l.out = l.ip;
                 l.broadcast = pp.contains(QStringLiteral("outputIP")) == false;
                 l.unicast = !l.broadcast;
                 destKey += QLatin1Char('|') + pp.value(QStringLiteral("outputIP")).toString()
@@ -6616,8 +6856,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
                 const QString n = QString::number(pp.value(QStringLiteral("universe"), u->id() + 1).toInt());
                 l.uni = n;
                 l.mode = pp.value(QStringLiteral("transmitMode"), QStringLiteral("Full")).toString();
-                l.out = tr("%1 %2 U%3").arg(shortProtocol(op->pluginName()),
-                                            multicast || ucast.isEmpty() ? tr("multicast") : ucast, n);
+                l.out = multicast || ucast.isEmpty() ? tr("multicast") : ucast;
                 destKey += QLatin1Char('|') + l.ip + QLatin1Char('|') + n;
             }
             break;
@@ -6627,6 +6866,21 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
             default:
                 destKey += QLatin1Char('|') + pp.value(QStringLiteral("outputIP")).toString();
             break;
+        }
+        /* An OLA node at that address that does not take what this sends,
+           or sends it nowhere (OlaNodeCheck): said on the leg. */
+        if (OlaNodeCheck *ola = OlaNodeCheck::instance())
+        {
+            const bool artnet = op->pluginName() == QLatin1String("ArtNet");
+            if (artnet || op->pluginName() == QLatin1String("E1.31"))
+            {
+                foreach (const OlaNodeCheck::Finding &f, ola->findingsFor(u->id()))
+                {
+                    if (f.problems.isEmpty() == false && f.target.ip == l.ip
+                        && (f.target.protocol == OlaNodeCheck::ArtNet) == artnet)
+                        l.trouble << tr("OLA node: %1").arg(f.problems.join(QStringLiteral("; ")));
+                }
+            }
         }
         l.key = op->pluginName() + QLatin1Char('|') + destKey;
         /* An interface that is not here: kept, waiting for it. */
@@ -6651,14 +6905,14 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
         if (p.params.contains(QStringLiteral("outputIP")))
         {
             const QString ip = p.params.value(QStringLiteral("outputIP")).toString();
-            l.out = tr("%1 %2 %3").arg(shortProtocol(p.plugin), ip, shortUniverse(pa));
+            l.out = ip;
             l.ip = ip;
             l.uni = shortPortAddress(pa);
             l.unicast = true;
             l.tip = tr("%1 → %2 · universe %3").arg(p.plugin, ip, portAddressText(pa));
         }
         else
-            l.out = tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+            l.out = p.uid.isEmpty() ? p.plugin : p.uid;
         l.key = p.plugin + QLatin1Char('|') + p.uid + QLatin1Char('|')
                 + p.params.value(QStringLiteral("outputIP")).toString() + QLatin1Char('|')
                 + QString::number(pa);
@@ -6751,8 +7005,10 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
     return legs;
 }
 
-/** A protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB,
-    O OSC; any other its first letter), the full name for the tooltip. */
+/** A protocol as one letter (A Art-Net, S sACN, W WLED, D DDP, U a USB DMX
+    interface -- DMX USB, uDMX, Peperoni, Velleman --, M MIDI, O OSC, L OLA,
+    B Loopback; any other its first letter), the full name for the tooltip. The letter
+    says how a universe leaves; Target beside it says where. */
 static QString protocolLetter(const QString &plugin)
 {
     const QString n = plugin.toLower();
@@ -6762,19 +7018,23 @@ static QString protocolLetter(const QString &plugin)
         return QStringLiteral("S");
     if (n.contains(QLatin1String("wled")))
         return QStringLiteral("W");
+    if (n == QLatin1String("ddp"))
+        return QStringLiteral("D");
     if (n.contains(QLatin1String("midi")))
         return QStringLiteral("M");
-    if (n.contains(QLatin1String("dmx usb")) || n.contains(QLatin1String("dmxusb")))
-        return QStringLiteral("D");
+    if (n.contains(QLatin1String("dmx usb")) || n.contains(QLatin1String("dmxusb"))
+            || n == QLatin1String("udmx") || n == QLatin1String("peperoni")
+            || n == QLatin1String("velleman"))
+        return QStringLiteral("U");
     if (n.contains(QLatin1String("osc")))
         return QStringLiteral("O");
+    /* OLA is L (his pick, bench M10: O is OSC); Loopback, the one other
+       L, is B. */
+    if (n == QLatin1String("ola"))
+        return QStringLiteral("L");
+    if (n == QLatin1String("loopback"))
+        return QStringLiteral("B");
     return plugin.isEmpty() ? QString() : plugin.left(1).toUpper();
-}
-
-/** A transmit mode as one letter (Standard S, Full F, Partial P). */
-static QString modeLetter(const QString &mode)
-{
-    return mode.isEmpty() ? QString() : mode.left(1).toUpper();
 }
 
 void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) const
@@ -6814,8 +7074,10 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         markUnreachable(item, l.trouble);
         markWarning(item, l.warnings);
         item->setText(COL_IP, l.ip);
-        item->setText(COL_U, l.uni);
-        item->setText(COL_MODE, modeLetter(l.mode));
+        // Its own column now, Target no longer saying it: the default too.
+        item->setText(COL_U, l.uni.isEmpty() ? l.uniDefault : l.uni);
+        // Spelled out: a lone "S" (Standard) beside P read as sACN (bench M10).
+        item->setText(COL_MODE, l.mode);
         item->setToolTip(COL_MODE, l.mode);
         item->setText(COL_PROTO, protocolLetter(l.plugin));
         item->setToolTip(COL_PROTO, displayPluginName(l.plugin));
@@ -6845,7 +7107,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setText(COL_IP, l.ip);
             // Beside another output, an Art-Net one's own number is said.
             child->setText(COL_U, l.uni.isEmpty() ? l.uniDefault : l.uni);
-            child->setText(COL_MODE, modeLetter(l.mode));
+            child->setText(COL_MODE, l.mode);
             markUnreachable(child, l.trouble);
             markWarning(child, l.warnings);
             foreach (const QString &t, l.trouble)
@@ -6854,6 +7116,18 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                 warned << tr("Output %1: %2").arg(n + 1).arg(t);
         }
         item->setText(COL_OUTPUT, tr("%n outputs", "", legs.count()));
+        /* P: each protocol it leaves by, once ("A·S"). */
+        QStringList letters, names;
+        foreach (const OutputLegCells &l, legs)
+        {
+            const QString letter = protocolLetter(l.plugin);
+            if (letter.isEmpty() == false && letters.contains(letter) == false)
+                letters << letter;
+            if (names.contains(displayPluginName(l.plugin)) == false)
+                names << displayPluginName(l.plugin);
+        }
+        item->setText(COL_PROTO, letters.join(QStringLiteral("·")));
+        item->setToolTip(COL_PROTO, names.join(QStringLiteral(", ")));
         markUnreachable(item, all);
         markWarning(item, warned);
     }
@@ -7086,13 +7360,12 @@ void ConnectionsTree::fitOutputColumn()
     if (m_tree == nullptr || m_byUniverse == nullptr || m_byUniverse->isChecked() == false
             || m_tree->isColumnHidden(COL_OUTPUT))
         return;
-    /* Ahead of the optional columns: the room after the name is Output's;
-       IP, U and the rest scroll in beyond it when the list is narrow. */
-    /* Carries and Mode beside it too, when shown: their text whole, never
-       cut by the list's edge ("Standar"); Output elides in the middle first. */
+    /* The room after the name, P, U and Mode is Target's: their text
+       whole, never cut by the list's edge ("Standar"); Target elides in the
+       middle first, and the input side scrolls in beyond it. */
     int others = m_tree->header()->sectionSize(COL_NAME);
     /* Carries is the last column By universe (applyUniverseColumns()). */
-    foreach (int c, QList<int>() << COL_MODE)
+    foreach (int c, QList<int>() << COL_PROTO << COL_U << COL_MODE)
         if (m_tree->isColumnHidden(c) == false)
             others += m_tree->header()->sectionSize(c);
     const int need = outputColumnNeed();
@@ -7119,7 +7392,9 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
         const ConnectionEditor::Kind lk = ConnectionEditor::kindOf(pl);
         switch (index.column())
         {
-            case COL_OUTPUT: case COL_PROTO:
+            case COL_PROTO:
+                return true;
+            case COL_OUTPUT:
                 return true;
             case COL_IP: case COL_U:
                 return lk == ConnectionEditor::KindTargets || lk == ConnectionEditor::KindSacn;
@@ -7153,7 +7428,9 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
         return false;
     switch (index.column())
     {
-        case COL_OUTPUT: case COL_PROTO: case COL_INPUT: case COL_PT:
+        case COL_PROTO: case COL_INPUT: case COL_PT:
+            return true;
+        case COL_OUTPUT:
             return true;
         case COL_IP: case COL_U:
             return k == ConnectionEditor::KindTargets || k == ConnectionEditor::KindSacn;
@@ -7192,11 +7469,85 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
         combo->setProperty("startValue", combo->currentData().toString());
         return combo;
     };
+    /* P: the protocols, each by its letter and name ("A  ArtNet"), so the
+       list reads as the column does. */
+    auto protocolList = [parent, &form]() {
+        QComboBox *combo = new QComboBox(parent);
+        for (int i = 0; i < form.m_protocolCombo->count(); i++)
+        {
+            const QString plugin = form.m_protocolCombo->itemData(i).toString();
+            const QString letter = protocolLetter(plugin);
+            combo->addItem(plugin.isEmpty() ? form.m_protocolCombo->itemText(i)
+                                            : tr("%1  %2").arg(letter, displayPluginName(plugin)),
+                           plugin);
+        }
+        combo->setCurrentIndex(qMax(0, combo->findData(form.pickedPluginName())));
+        combo->setProperty("startValue", combo->currentData().toString());
+        return combo;
+    };
+    const ConnectionEditor::Kind kind = ConnectionEditor::kindOf(form.pickedPlugin());
     switch (index.column())
     {
-        case COL_OUTPUT:
         case COL_PROTO:
-            return copyList(form.m_protocolCombo, form.pickedPluginName());
+            return protocolList();
+        case COL_OUTPUT:
+            /* Target: what the cell shows, edited (bench M10: a protocol
+               list over "ArtNet 172.18.2.61 U0" did not look right). */
+            if (kind == ConnectionEditor::KindTargets || kind == ConnectionEditor::KindSacn)
+            {
+                QLineEdit *edit = new QLineEdit(parent);
+                const QString text = kind == ConnectionEditor::KindTargets ? form.m_targetIP->text()
+                                                                         : form.m_sacnIP->text();
+                edit->setPlaceholderText(kind == ConnectionEditor::KindTargets
+                    ? tr("A node's IP, or empty: broadcast") : tr("A receiver's IP, or empty: multicast"));
+                /* The nodes heard, offered as it is typed (and all of them
+                   on the down arrow). */
+                QStringList heard;
+                foreach (const UniversePatcher::TargetPortChoice &c, form.m_ports)
+                    if (c.address.isEmpty() == false && heard.contains(c.address) == false)
+                        heard << c.address;
+                if (heard.isEmpty() == false)
+                {
+                    QCompleter *completer = new QCompleter(heard, edit);
+                    completer->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
+                    edit->setCompleter(completer);
+                }
+                edit->setText(text);
+                edit->setProperty("startValue", text);
+                return edit;
+            }
+            if (kind == ConnectionEditor::KindDevice || kind == ConnectionEditor::KindMidi)
+            {
+                /* The devices this protocol has here, by line. */
+                QComboBox *combo = new QComboBox(parent);
+                for (int i = 0; i < form.m_interfaceCombo->count(); i++)
+                    combo->addItem(form.m_interfaceCombo->itemText(i), QString::number(i));
+                combo->setCurrentIndex(qMax(0, form.m_interfaceCombo->currentIndex()));
+                combo->setProperty("startValue", combo->currentData().toString());
+                return combo;
+            }
+            if (kind == ConnectionEditor::KindWled)
+            {
+                /* The primary lantern's address, typed: never waiting on
+                   discovery (this computer may not be on its network, or
+                   the lantern not on, while the show is written). Backups
+                   stay in the WLED devices window. */
+                QLineEdit *edit = new QLineEdit(parent);
+                const QString text = wledPrimaryIp(universe, index.sibling(index.row(), COL_NAME)
+                                                                  .data(ROLE_LEGID).toString());
+                edit->setPlaceholderText(tr("The WLED's IP, e.g. 172.18.2.187"));
+                const QStringList known = WledDevicesDialog::suggestionsFor(m_doc, QHash<QString, quint32>());
+                if (known.isEmpty() == false)
+                {
+                    QCompleter *completer = new QCompleter(known, edit);
+                    completer->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
+                    edit->setCompleter(completer);
+                }
+                edit->setText(text);
+                edit->setProperty("startValue", text);
+                return edit;
+            }
+            return protocolList();          // nowhere yet: first, how it leaves
         case COL_MODE:
         {
             QComboBox *from = form.m_transmitMode;
@@ -7255,11 +7606,111 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
     }
 }
 
+OutputPatch *ConnectionsTree::wledPatch(quint32 universe, const QString &legId) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (u == nullptr)
+        return nullptr;
+    for (int i = 0; i < u->outputPatchesCount(); i++)
+    {
+        OutputPatch *op = u->outputPatch(i);
+        if (op == nullptr || op->pluginName() != QLatin1String("WLED"))
+            continue;
+        if (legId.isEmpty() == false && ConnectionEditor::legIdentity(
+                u, op->isPending() ? ConnectionEditor::PickKept : ConnectionEditor::PickLive, i) != legId)
+            continue;
+        return op;
+    }
+    return nullptr;
+}
+
+QString ConnectionsTree::wledPrimaryIp(quint32 universe, const QString &legId) const
+{
+    OutputPatch *op = wledPatch(universe, legId);
+    if (op == nullptr)
+        return QString();
+    const QList<WledDevicesDialog::Device> devices =
+        WledDevicesDialog::fromParameters(op->getPluginParameters());
+    return devices.isEmpty() ? QString() : devices.first().ip;
+}
+
+bool ConnectionsTree::setWledPrimaryIp(quint32 universe, const QString &legId, const QString &value,
+                                       QString *error)
+{
+    OutputPatch *op = wledPatch(universe, legId);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (op == nullptr || iom == nullptr)
+    {
+        if (error != nullptr)
+            *error = tr("That output changed: nothing was done.");
+        return false;
+    }
+    const QString ip = value.trimmed();
+    if (WledDevicesDialog::validAddress(ip) == false)
+    {
+        if (error != nullptr)
+            *error = tr("\"%1\" is not an address a WLED can be reached at: type its IP, "
+                        "such as 172.18.2.187.").arg(ip);
+        return false;
+    }
+    /* Every other WLED universe's devices: one lantern, one universe. */
+    QHash<QString, quint32> elsewhere;
+    for (quint32 n = 0; n < iom->universesCount(); n++)
+    {
+        Universe *other = iom->universe(n);
+        if (n == universe || other == nullptr)
+            continue;
+        for (int i = 0; i < other->outputPatchesCount(); i++)
+        {
+            OutputPatch *p = other->outputPatch(i);
+            if (p == nullptr || p->pluginName() != QLatin1String("WLED"))
+                continue;
+            foreach (const WledDevicesDialog::Device &d,
+                     WledDevicesDialog::fromParameters(p->getPluginParameters()))
+            {
+                if (d.ip.isEmpty() == false)
+                    elsewhere.insert(d.ip, n);
+            }
+        }
+    }
+    QList<WledDevicesDialog::Device> devices =
+        WledDevicesDialog::fromParameters(op->getPluginParameters());
+    const QList<WledDevicesDialog::Device> before = devices;
+    if (devices.isEmpty())
+    {
+        WledDevicesDialog::Device d;
+        d.address = 1;
+        d.channels = 15;
+        devices << d;
+    }
+    devices[0].ip = ip;
+    if (devices == before)
+        return true;                        // as it was: no step
+    const QString problem = WledDevicesDialog::problem(devices, elsewhere);
+    if (problem.isEmpty() == false)
+    {
+        if (error != nullptr)
+            *error = problem;
+        return false;
+    }
+    if (iom->patchUndo() != nullptr)
+        iom->patchUndo()->capture(QList<quint32>() << universe,
+                                  tr("WLED address of universe %1").arg(universe + 1));
+    WledDevicesDialog::apply(op, devices);
+    m_doc->setModified();
+    /* As the WLED devices window does: set up for this show now, the pane
+       saying how that went -- or, the lantern not reachable yet, saying so
+       on the row, the address kept. */
+    if (WledConfigCheck *check = WledConfigCheck::instance())
+        check->setUpUniverse(universe);
+    refresh();
+    return true;
+}
+
 bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &value, QString *error,
                                  const QString &legId)
 {
-    if (column == COL_PROTO)
-        column = COL_OUTPUT;
     InputOutputMap *iom = m_doc->inputOutputMap();
     Universe *u = iom != nullptr ? iom->universe(universe) : nullptr;
     if (u == nullptr)
@@ -7290,14 +7741,32 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
         form.setLeg(universe, pick, at);
     }
     const ConnectionEditor::Kind kind = ConnectionEditor::kindOf(form.pickedPlugin());
+    /* Target is the IP for a network protocol, the device for USB and
+       MIDI, and, with nothing patched, the protocol to start from. */
+    if (column == COL_OUTPUT && kind == ConnectionEditor::KindWled)
+        return setWledPrimaryIp(universe, legId, value, error);
+    if (column == COL_OUTPUT)
+        column = kind == ConnectionEditor::KindTargets || kind == ConnectionEditor::KindSacn ? COL_IP
+               : kind == ConnectionEditor::KindNone ? COL_PROTO : COL_OUTPUT;
     switch (column)
     {
-        case COL_OUTPUT:
+        case COL_PROTO:
         {
             const int i = form.m_protocolCombo->findData(value);
             if (i < 0)
                 return false;
             form.m_protocolCombo->setCurrentIndex(i);
+        }
+        break;
+        case COL_OUTPUT:
+        {
+            if (kind != ConnectionEditor::KindDevice && kind != ConnectionEditor::KindMidi)
+                return false;
+            bool ok = false;
+            const int line = value.toInt(&ok);
+            if (ok == false || line < 0 || line >= form.m_interfaceCombo->count())
+                return false;
+            form.m_interfaceCombo->setCurrentIndex(line);
         }
         break;
         case COL_IP:
@@ -7359,7 +7828,7 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
     /* A protocol that sends to nodes, picked for a universe with nowhere to
        send yet: nothing is applied (never a broadcast by default). The pane
        takes the pick, with Send To next. */
-    if (column == COL_OUTPUT && form.awaitingDestination()
+    if (column == COL_PROTO && form.awaitingDestination()
             && m_connPane != nullptr && m_paneStack != nullptr)
     {
         const bool shown = m_paneStack->currentWidget() == m_connPane;

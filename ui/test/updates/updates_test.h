@@ -64,6 +64,7 @@ private slots:
     void downloadWithoutSumsRefused();
 
     void nothingInstallsDuringShow();
+    void showHoldStopsChecksDownloadsAndInstalls();
     void cleanupAfterUpdate();
     void windowsScript();
     void dialogStates();

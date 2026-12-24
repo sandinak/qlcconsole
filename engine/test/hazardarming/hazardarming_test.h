@@ -126,6 +126,7 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();
     void spotterStatusIsOnlyRead();
@@ -178,6 +179,7 @@ private slots:
     void aRowRemovedNeverLetsABurstRun();
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
+    void anUnclassedLaserIsDarkUntilArmed();
     /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
     void confirmsUndoRestoresExactly();
     /* The third review of 947ac54ae (each fails there). */
@@ -404,10 +406,23 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void byHandOffIsWhatItsDefinitionSays();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
     void stopsAndOpeningDisarm();
+    /** A hazard whose definition says 0 is not off is sent the value that is
+     *  (docs/design/HAZARD_MARKS.md): disarmed, and by a cue that sets it out. */
+    void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
@@ -449,7 +464,6 @@ private slots:
      *  tap and a press never let go are refused. */
     void theHoldIsLearnedFromAPressHeld();
     /** 10: a GO in Blind grants nothing. */
-    void blindNeverFreezesAHazardOn();
     void aGoInBlindGrantsNothing();
     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
      *  are flagged in Show Review. */

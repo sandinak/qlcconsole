@@ -1531,8 +1531,16 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 break;
             }
             /* Patched as its LEDs, it is the other way round: it hears
-               Art-Net or sACN, never the WLED output. */
-            if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
+               Art-Net or sACN (or DDP), never the WLED output. */
+            if (WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx)
+                && r == PatchPlanner::WledOtherOutput)
+                line = QCoreApplication::translate("AppUtil", "%1 is sent its LEDs by DDP, but %2 goes "
+                                                   "out as %3: it needs the DDP output")
+                           .arg(fx->name(), uni,
+                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
+                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                   : detail);
+            else if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
                 && detail == QLatin1String("WLED"))
                 line = QCoreApplication::translate("AppUtil", "%1 is patched as its LEDs, but %2 goes out "
                                                    "through WLED's API: it needs Art-Net or sACN")
@@ -1549,7 +1557,8 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 QCoreApplication::translate("AppUtil", "A WLED driven by its own API hears only a "
                                             "universe sent to its IP through the WLED output; one "
                                             "patched as its LEDs, only Art-Net or sACN universes sent "
-                                            "to it, one after another. Give It Its Own Universe moves "
+                                            "to it, one after another (or, by DDP, its universes "
+                                            "through the DDP output). Give It Its Own Universe moves "
                                             "each to its own (one undo)."),
                 items, ids);
     }

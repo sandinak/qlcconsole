@@ -73,6 +73,7 @@ class Doc;
 #define KXMLFixtureBehavesAs        QStringLiteral("BehavesAs")
 #define KXMLFixtureHazardKeep       QStringLiteral("HazardKeep")
 #define KXMLFixtureOwner            QStringLiteral("Owner")
+#define KXMLFixtureRdmUid           QStringLiteral("RdmUid")
 
 #define KXMLFixtureChannelModifier  QStringLiteral("Modifier")
 #define KXMLFixtureChannelIndex     QStringLiteral("Channel")
@@ -223,11 +224,14 @@ public:
     QString macAddress() const { return m_macAddress; }
     void setMacAddress(const QString &mac) { m_macAddress = mac; }
 
-    /** How a Network fixture is sent to: Art-Net (or sACN) DMX, or WLED's
+    /** How a Network fixture is sent to: Art-Net (or sACN) DMX, WLED's
      *  own JSON API -- its look's state, sent only when it changes, for WLED
-     *  on Wi-Fi (the WLED output plugin). The patch planner gives each its
-     *  universe's output accordingly. Meaningless for a DMX fixture. */
-    enum Transport { ArtNetTransport = 0, WledTransport = 1 };
+     *  on Wi-Fi (the WLED output plugin) -- or DDP, WLED's own pixel
+     *  protocol: a WLED patched as its LEDs, sent as one run of LEDs with no
+     *  universes on the device (the DDP output plugin). The patch planner
+     *  gives each its universe's output accordingly. Meaningless for a DMX
+     *  fixture. */
+    enum Transport { ArtNetTransport = 0, WledTransport = 1, DdpTransport = 2 };
     Transport transport() const { return Transport(m_transport); }
     void setTransport(Transport t) { m_transport = int(t); }
 
@@ -822,6 +826,27 @@ public:
 
 protected:
     std::atomic<int> m_owner { RigOwner::Unset };
+
+    /*********************************************************************
+     * RDM (docs/design/RDM_DISCOVERY.md §5)
+     *********************************************************************/
+public:
+    /** The RDM UID of the physical unit this fixture is, as 12 upper-case
+     *  hex digits (ESTA id first), or empty when not known. Set when a
+     *  device found by RDM is matched to the fixture, so a unit that
+     *  moved address is told from another unit at that address. Main
+     *  thread only. */
+    QString rdmUid() const { return m_rdmUid; }
+    /** Set it (anything not 12 hex digits clears it); emits changed() when
+     *  it differs. */
+    void setRdmUid(const QString &uid);
+
+    /** @a uid as 12 upper-case hex digits, or empty if it is not a UID
+     *  ("7a70:00000001" and "7A7000000001" are the same) */
+    static QString normalizedRdmUid(const QString &uid);
+
+protected:
+    QString m_rdmUid;
 
 public:
     QRectF degreesRange(int head) const;

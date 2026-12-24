@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "MIDI Comet";
     effect.description = "Each note fires a comet; direction follows the melody";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "WLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["midi"];

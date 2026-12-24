@@ -184,6 +184,9 @@ public:
      *  + toward stage left; y + downstage): the show's centre line and
      *  upstage line less the room's. Zero when @p datum is not set. */
     static QPointF offsetFor(const Datum &datum, const MonitorProperties *show);
+    /** This show's Stage Group for one a venue names: @p id when it has that
+     *  name, else the only one of the name; 0 for none. */
+    static quint32 stageGroupNamed(const MonitorProperties *props, quint32 id, const QString &name);
     /** The offset the house rig on the rig now is placed by (mm). */
     QPointF offset() const { return m_offset; }
     /** With the venue applied: line its room up by @p datum now -- every
