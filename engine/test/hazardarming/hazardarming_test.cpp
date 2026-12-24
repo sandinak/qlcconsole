@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <atomic>
+#include <thread>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QSignalSpy>
@@ -33,6 +35,7 @@
 #include "mastertimer.h"
 #include "universe.h"
 #include "outputrulekeeper.h"
+#include "channelmodifier.h"
 #include "chaser.h"
 #undef protected
 #undef private
@@ -409,6 +412,43 @@ void HazardArming_Test::twoKindsGuessedSetAndLoaded()
     QVERIFY(!buf.data().contains("BehavesAs"));
 }
 
+void HazardArming_Test::offIsWhatItsDefinitionSays()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("1-Down")));
+    Fixture *hazer = named("Hazer");
+    giveType(hazer, QStringLiteral("Test"), QStringLiteral("Odd laser"), QLCFixtureDef::Effect);
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    HazardMarks::Channel c;
+    c.reviewed = true;
+    c.output << HazardMarks::Range { 0, 9 } << HazardMarks::Range { 21, 255 };
+    marks.channels.insert(QStringLiteral("Output"), c);
+    hazer->fixtureDef()->setHazardMarks(marks);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    m_doc->setMode(Doc::Operate);
+    tick(2);
+    QCOMPARE(at("Hazer"), 10);              // disarmed, no cue yet: off is 10
+    go();                                   // the preset sets it out
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);
+    k->armHazards();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);              // armed, its cue sets it out: 0 would fire it
+    go();                                   // the blast
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    k->disarmHazards(QStringLiteral("the test"));
+    tick(3);
+    QCOMPARE(at("Hazer"), 10);
+    // Unmarked, off is 0 as before.
+    hazer->fixtureDef()->setHazardMarks(HazardMarks());
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+}
+
 void HazardArming_Test::aBurstFiresOnlyWhileHeld()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
@@ -543,6 +583,388 @@ void HazardArming_Test::armedRunningStaysOnUntilKill()
     QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
     tick(5);
     QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theSimpleDeskTurnsARunningHazardOff()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const uint abs = named("Hazer")->universeAddress();
+    QCOMPARE(k->hazardAt(abs), hazer);
+    QCOMPARE(k->hazardAt(named("Stage wash")->universeAddress()), Fixture::invalidId());
+    QVERIFY(k->hazardDeskReason(hazer).contains(QStringLiteral("Hazard arm")));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));          // armed
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->hazardLive(hazer));
+
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->hazardLive(hazer));
+    // A light the desk holds is no business of the hazard's.
+    k->setDeskLevels({ { abs, 0 }, { named("Stage wash")->universeAddress(), 255 } });
+    // Held off: a GO that sets it does nothing.
+    go();
+    waitForCheck();
+    QCOMPARE(m_chaser->currentStepIndex(), 2);
+    QCOMPARE(at("Hazer"), 0);
+    // Let go of, still armed: off, not back on by itself.
+    k->setDeskLevels({});
+    waitForCheck();
+    QVERIFY(k->hazardsArmed());
+    QCOMPARE(at("Hazer"), 0);
+    // Armed again changes nothing either.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    if (!k->hazardsArmed())
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    // The next GO that sets it (Low haze) turns it on.
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 50);
+    m_doc->setMode(Doc::Design);
+}
+
+/* By hand on the Simple Desk (owner, 2026-12-23): only in Rehearsal, only
+   while armed, and what closes it takes the level away for good. */
+void HazardArming_Test::byHandARunningHazardIsNeverLeftUp()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const uint abs = named("Hazer")->universeAddress();
+    QString why;
+    // Design, armed or not; Operate, armed or not; Rehearsal, not armed.
+    QVERIFY(!k->setHandLevel(abs, 200, &why) && !why.isEmpty());
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 200));
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 200));
+    k->killHazards();
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!k->setHandLevel(abs, 200));
+    QVERIFY(!k->setHandLevel(named("Stage wash")->universeAddress(), 200));    // no hazard: not here
+    k->armHazards();
+    QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(why));
+    tick(1);
+    QCOMPARE(at("Hazer"), 200);
+    QVERIFY(k->hazardLive(hazer));
+    QVERIFY(k->setHandLevel(abs, 90));
+    tick(1);
+    QCOMPARE(at("Hazer"), 90);
+
+    k->releaseHand(hazer);
+
+    // Each way out: dark by the next frame, before the main thread's event
+    // loop turns, and arming again brings nothing back.
+    const QList<QPair<QString, std::function<void()> > > ways = {
+        { "Kill", [k]() { k->killHazards(); } },
+        { "disarmed", [k]() { k->disarmHazards(QStringLiteral("a test")); } },
+        { "disarmed from another thread", [k]() {
+              std::thread([k]() { k->disarmHazards(QStringLiteral("a test")); }).join(); } },
+        { "the emergency stop", [k]() { k->emergencyStop(); } },
+        { "Operate", [this]() { m_doc->setRehearsalMode(false); } },
+        { "Design", [this]() { m_doc->setMode(Doc::Design); } },
+        { "Rehearse", [k]() { k->setRehearsing(true); } },
+        { "the lockout", [k]() { k->setHazardLockout(true); } },
+        { "Blind", [this]() { m_doc->inputOutputMap()->setOutputInhibited(true); } },
+        { "Blackout", [this]() { m_doc->inputOutputMap()->setBlackout(true); } },
+        { "parked", [this, hazer]() { m_doc->programmer()->parkFixtures({ hazer }); } },
+        { "moved", [this]() { named("Hazer")->setAddress(20); } },
+        { "let go of", [k, hazer]() { k->releaseHand(hazer); } },
+        { "Off on the desk", [k, abs]() { k->setDeskLevels({ { abs, 0 } }); } },
+    };
+    for (const auto &way : ways)
+    {
+        k->setDeskLevels({});
+        k->setRehearsing(false);
+        k->setHazardLockout(false);
+        m_doc->inputOutputMap()->setOutputInhibited(false);
+        m_doc->inputOutputMap()->setBlackout(false);
+        m_doc->programmer()->unparkFixtures({ hazer });
+        named("Hazer")->setAddress(abs);
+        k->rebuild();
+        m_doc->setRehearsalMode(true);
+        k->armHazards();
+        tick(1);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+        QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(way.first + ": " + why));
+        tick(1);
+        QVERIFY2(at("Hazer") == 200, qPrintable(way.first));
+        way.second();
+        tick(1);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+        QCoreApplication::processEvents();
+        QVERIFY2(k->handLevels().isEmpty(), qPrintable(way.first));
+        // Nor raised in it: ACTIVE would stand beside a unit that is dark.
+        if (way.first == QLatin1String("Blackout"))
+            QVERIFY(!k->setHandLevel(abs, 200, &why) && why.contains(QLatin1String("Blackout")));
+        // Everything open again: nothing waited up.
+        k->setRehearsing(false);
+        k->setHazardLockout(false);
+        m_doc->inputOutputMap()->setOutputInhibited(false);
+        m_doc->inputOutputMap()->setBlackout(false);
+        m_doc->setRehearsalMode(true);
+        k->armHazards();
+        tick(2);
+        QVERIFY2(at("Hazer") == 0, qPrintable(way.first));
+    }
+    m_doc->setMode(Doc::Design);
+}
+
+/* Blind keeps the last frame on the rig, where no Kill reaches it: a hazard
+   its cue has on goes to safe in it, and a Kill pressed in Blind stands. */
+void HazardArming_Test::blindNeverFreezesAHazardOn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    m_doc->setMode(Doc::Operate);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    Universe *u = iom->universesSnapshot().at(0);
+    iom->setOutputInhibited(true);
+    const QByteArray rig = u->heldBaseFrame();
+    const int hazer = int(named("Hazer")->address());
+    QCOMPARE(int(uchar(rig.at(hazer))), 0);
+    // The rest of the frame is the look from before Blind.
+    bool lit = false;
+    for (int c = 0; c < rig.size(); ++c)
+        lit = lit || rig.at(c) != 0;
+    QVERIFY(lit);
+    tick(3);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 0);
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
+    // Upside down on the wire: its off is 255 out, a raw 0 would be full on.
+    ChannelModifier inverted;
+    inverted.setModifierMap({ qMakePair(uchar(0), uchar(255)), qMakePair(uchar(255), uchar(0)) });
+    u->setChannelModifier(ushort(hazer), &inverted);
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    iom->setOutputInhibited(true);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 255);
+    iom->setOutputInhibited(false);
+    u->setChannelModifier(ushort(hazer), nullptr);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);
+    iom->setOutputInhibited(true);
+    k->killHazards();
+    iom->setOutputInhibited(false);
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Where its definition says 0 is not off: the desk's Off, the bottom of its
+   slider and Blind all send the value that is (10 here), never 0. */
+void HazardArming_Test::byHandOffIsWhatItsDefinitionSays()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    Fixture *hazer = named("Hazer");
+    const uint abs = hazer->universeAddress();
+    giveType(hazer, QStringLiteral("Test"), QStringLiteral("Odd laser"), QLCFixtureDef::Effect);
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    HazardMarks::Channel c;
+    c.reviewed = true;
+    c.output << HazardMarks::Range { 0, 9 } << HazardMarks::Range { 21, 255 };
+    marks.channels.insert(QStringLiteral("Output"), c);
+    hazer->fixtureDef()->setHazardMarks(marks);
+    k->rebuild();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    tick(2);
+    QCOMPARE(at("Hazer"), 10);
+    // Off on the desk.
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("Hazer"), 10);
+    k->setDeskLevels({});
+    // By hand: up, and down to the bottom.
+    QString why;
+    QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(why));
+    tick(1);
+    QCOMPARE(at("Hazer"), 200);
+    QVERIFY(k->hazardLive(hazer->id()));
+    QVERIFY(k->setHandLevel(abs, 0));
+    tick(1);
+    QCOMPARE(at("Hazer"), 10);
+    QVERIFY(!k->hazardLive(hazer->id()));
+    QCOMPARE(int(k->handLevels().value(abs)), 10);
+    // Blind, with it up.
+    QVERIFY(k->setHandLevel(abs, 200));
+    tick(1);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    iom->setOutputInhibited(true);
+    QCOMPARE(int(uchar(iom->universesSnapshot().at(0)->heldBaseFrame().at(int(hazer->address())))), 10);
+    m_doc->setMode(Doc::Design);
+}
+
+/* The hand has it: its cue does not, nor when let go of, until a GO. */
+void HazardArming_Test::byHandOverItsCue()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("Hazer")->universeAddress();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the hazer to full, by its cue
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->setHandLevel(abs, 40));
+    tick(1);
+    QCOMPARE(at("Hazer"), 40);
+    go();                                   // tracks on: still the hand's
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 40);
+    k->releaseHand(named("Hazer")->id());
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    go();                                   // Low haze: its cue's again
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 50);
+    // Kept off on the desk: not raised by hand until let go of there.
+    k->setDeskLevels({ { abs, 0 } });
+    QVERIFY(!k->setHandLevel(abs, 200));
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A Burst by hand: only while its hold is down, and to its limit. */
+void HazardArming_Test::byHandABurstNeedsItsHold()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("CO2 jet")->universeAddress();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    QVERIFY(!k->setHandLevel(abs, 255));                    // armed is not held
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->setHandLevel(abs, 255));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    // Let go of on the input's thread: dark by the next frame; held again
+    // before the level is taken away, it does not come back.
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    tick(2);
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(k->handLevels().isEmpty());
+    // Its limit, however the fader is pumped under one press.
+    k->m_handBursts[named("CO2 jet")->id()].press = k->pressCount(1);
+    k->m_handBursts[named("CO2 jet")->id()].usedMs = k->handLimitMs(named("CO2 jet")->id()) - 150;
+    QVERIFY(k->setHandLevel(abs, 255));
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 255);
+    std::this_thread::sleep_for(std::chrono::milliseconds(170));
+    tick(1);                                                // the output's own thread
+    QCOMPARE(at("CO2 jet"), 0);
+    QTRY_VERIFY(k->handLevels().isEmpty());
+    QString why;
+    QVERIFY(!k->setHandLevel(abs, 255, &why));
+    QVERIFY2(why.contains(QStringLiteral("limit")), qPrintable(why));
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->setHandLevel(abs, 255));                     // a new press: afresh
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+/* The master lockout: over every arm, hold, cue and key, kept on this
+   computer, and off it leaves everything disarmed. */
+void HazardArming_Test::theLockoutStopsEverything()
+{
+    auto clean = qScopeGuard([]() { QSettings().remove(QStringLiteral("hazards/lockout")); });
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardLockout, QStringLiteral("4-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(m_pmj->tap(QStringLiteral("4-Down")));          // locked out
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(k->hazardsLockedOut() && !k->hazardsArmed());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: LOCKED OUT"));
+    QVERIFY(k->hazardDeskReason(named("Hazer")->id()).contains(QStringLiteral("locked out")));
+    // The Arm key, a hold, a phone's arm, a GO: nothing.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->setSpotterArmed(K::kBoardOperator, true));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(!k->hazardHeld());
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 0);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Kept on this computer: another start of the app reads it.
+    {
+        Doc other(nullptr);
+        QVERIFY(other.outputRuleKeeper()->hazardsLockedOut());
+    }
+    // Off: disarmed, the hold still down counts only once let go of.
+    QVERIFY(m_pmj->tap(QStringLiteral("4-Down")));
+    QVERIFY(!k->hazardsLockedOut() && !k->hazardsArmed() && !k->hazardHeld());
+    tick(2);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->hazardHeld());
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theSimpleDeskEndsABurst()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const uint abs = named("CO2 jet")->universeAddress();
+    QVERIFY(k->hazardDeskReason(named("CO2 jet")->id()).contains(QStringLiteral("Hazard hold")));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));        // after its standby call
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("CO2 jet"), 0);
+    // Let go of with the Hold still down: over, its span with it.
+    k->setDeskLevels({});
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    go();                                   // the cue that tracks it on
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);             // a burst needs a new press
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
 }
 
@@ -1460,6 +1882,83 @@ void HazardArming_Test::aGoStillFiresInDesignAndOperate()
         m_chaser->stop(FunctionParent::master());
         tick(3);
     }
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::blackoutCutsABurstOnAnyChannel_data()
+{
+    QTest::addColumn<bool>("dimmer");
+    QTest::newRow("a dimmer channel") << true;
+    QTest::newRow("any other channel") << false;
+}
+
+void HazardArming_Test::blackoutCutsABurstOnAnyChannel()
+{
+    QFETCH(bool, dimmer);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
+    const int address = int(named("CO2 jet")->address());
+    if (!dimmer)
+    {
+        // Latest value wins, as a jet's "Fire" channel is patched.
+        QList<Universe *> ua = iom->claimUniverses();
+        ua.at(0)->setChannelCapability(ushort(address), QLCChannel::Effect);
+        iom->releaseUniverses(false);
+    }
+    auto sent = [&]() { return int(uchar(m_stub->m_universe.at(address))); };
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    go();                                   // the blast, held
+    waitForCheck();
+    QCOMPARE(sent(), 255);
+    iom->setBlackout(true);
+    QCOMPARE(sent(), 0);
+    tick(3);
+    QCOMPARE(sent(), 0);
+    // Let go with the hold still down: it does not fire again, now or later.
+    iom->setBlackout(false);
+    QCOMPARE(sent(), 0);
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 0);
+    iom->setBlackout(true);
+    // STOP ALL under it: nothing comes back when Blackout goes off.
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    tick(3);
+    QCOMPARE(sent(), 0);
+    iom->setBlackout(false);
+    tick(3);
+    QCOMPARE(sent(), 0);
+    m_pmj->release(QStringLiteral("1-Down"));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::blackoutCutsARunningHazardUntilTheNextGo()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, m_stub->name(), QString(), 0));
+    const int address = int(named("Hazer")->address());
+    auto sent = [&]() { return int(uchar(m_stub->m_universe.at(address))); };
+    m_doc->setMode(Doc::Operate);
+    m_doc->outputRuleKeeper()->armHazards();
+    go();
+    waitForCheck();
+    go();                                   // the blast: the hazer on
+    waitForCheck();
+    QCOMPARE(sent(), 255);
+    iom->setBlackout(true);
+    QCOMPARE(sent(), 0);
+    iom->setBlackout(false);
+    QCOMPARE(sent(), 0);
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 0);
+    QVERIFY(m_doc->outputRuleKeeper()->hazardsArmed());
+    go();                                   // "After" tracks it on
+    waitForCheck();
+    tick(2 * Universe::kCutSteadyFrames);
+    QCOMPARE(sent(), 255);
     m_doc->setMode(Doc::Design);
 }
 
@@ -2692,6 +3191,38 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     QVERIFY(!k->armedFor(hazer));
 }
 
+void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("waiting for Spotter 1 and Spotter 2"));
+    QVERIFY(!k->anyHazardArmed());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED"));
+    // One of two: the hazer stays dark, so nothing says ARMED (it did, 2026-12-23).
+    QVERIFY(k->setSpotterArmed(one, true));
+    QVERIFY(k->hazardsArmed() && !k->armedFor(hazer));
+    QVERIFY(!k->anyHazardArmed());
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 1 armed, waiting for Spotter 2"));
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: DISARMED · waiting for Spotter 2"));
+    // Both.
+    QVERIFY(k->setSpotterArmed(two, true));
+    QVERIFY(k->anyHazardArmed());
+    QCOMPARE(k->hazardState(), K::HazardsArmed);
+    QVERIFY(k->armingText(hazer).isEmpty());
+    QCOMPARE(k->hazardChipText(), QStringLiteral("Hazards: ARMED"));
+    // One lets go: disarmed again.
+    QVERIFY(k->setSpotterArmed(one, false));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("Spotter 2 armed, waiting for Spotter 1"));
+    QVERIFY(k->hazardState() != K::HazardsArmed);
+    // Nobody on its list.
+    QVERIFY(k->setSpottersOf(hazer, {}));
+    QCOMPARE(k->armingText(hazer), QStringLiteral("no spotter, so it never fires"));
+}
+
 /*****************************************************************************
  * Hazard workflow H4 (board Q413/Q414): the spotter status, read from the keeper
  *****************************************************************************/
@@ -3753,6 +4284,30 @@ void HazardArming_Test::theLsoComesFromAnyUnit()
     QVERIFY(K::newTypeFor(plain).needsLso);
     QVERIFY(K::newTypeFor(strong).needsLso);
     QCOMPARE(K::newTypeFor(plain).kind, int(Fixture::HazardRunningBehaviour));
+}
+
+/* The owner's rule (2026-12-23, "lock unclassed lasers"): a laser whose
+   definition gives no class is a hazard, held dark until armed, and Behaves
+   as can't make it a light. (Train check for PR 132 + 140 + 141.) */
+void HazardArming_Test::anUnclassedLaserIsDarkUntilArmed()
+{
+    K *k = m_doc->outputRuleKeeper();
+    Fixture *beam = typedUnit(m_doc, QStringLiteral("Unlabelled beam"), QStringLiteral("No Label Laser"), 60,
+                              QLCFixtureDef::Laser);
+    QCOMPARE(FixtureRest::behaviour(beam), Fixture::HazardRunningBehaviour);
+    beam->setBehaviourSetting(Fixture::LightBehaviour);     // Behaves as: Light
+    QCOMPARE(FixtureRest::behaviour(beam), Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    QVERIFY(k->hazards().contains(beam->id()));
+    QVERIFY(!k->hazardsArmed());
+    Scene *sc = new Scene(m_doc);
+    sc->setValue(beam->id(), 0, 255);
+    m_doc->addFunction(sc);
+    sc->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    QCOMPARE(at("Unlabelled beam"), 0);
+    sc->stop(FunctionParent::master());
+    tick(2);
 }
 
 void HazardArming_Test::confirmsUndoRestoresExactly()
@@ -6414,6 +6969,221 @@ void HazardArming_Test::aLetGoOnlyTheFastPathSawSpendsThePress()
     k->setHazardHold(false);
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
+}
+
+/****************************************************************************
+ * A device read on its own thread, the main thread busy
+ ****************************************************************************/
+
+void HazardArming_Test::readByDevice(const QString &control, uchar value)
+{
+    const quint32 line = quint32(m_pmj->line()), channel = m_pmj->channelOf(control);
+    IOPluginStub *stub = m_stub;
+    // As MidiPlugin: at once, then slotValueChanged() queued to its thread.
+    emit stub->inputReadAtOnce(line, channel, value);
+    QMetaObject::invokeMethod(stub, [stub, line, channel, value]() {
+        stub->emitValueChanged(UINT_MAX, line, channel, value);
+    }, Qt::QueuedConnection);
+}
+
+qint64 HazardArming_Test::darkDuringStall(const char *fixture, int at, int stall,
+                                          const std::function<void()> &onDevice)
+{
+    const Fixture *f = named(fixture);
+    Universe *uni = m_doc->inputOutputMap()->universesSnapshot().at(int(f->universe()));
+    const int address = int(f->address());
+    std::atomic<bool> done { false };
+    std::atomic<qint64> pressed { -1 }, dark { -1 };
+    QElapsedTimer clock;
+    clock.start();
+    // The output's own thread: a frame each 5 ms.
+    std::thread output([&]() {
+        while (!done)
+        {
+            uni->processFaders();
+            if (pressed >= 0 && dark < 0 && uchar(uni->postGMValues()->at(address)) == 0)
+                dark = clock.elapsed();
+            QThread::msleep(5);
+        }
+    });
+    std::thread device([&]() {
+        QThread::msleep(ulong(at));
+        pressed = clock.elapsed();
+        onDevice();
+    });
+    QThread::msleep(ulong(stall));          // the main thread: no event is handled
+    done = true;
+    device.join();
+    output.join();
+    return dark < 0 ? -1 : dark - pressed;
+}
+
+void HazardArming_Test::aKillNeverWaitsForABusyMainThread()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    const int logged = int(k->hazardLog().size());
+
+    const qint64 ms = darkDuringStall("Hazer", 100, 2000, [this]() {
+        readByDevice(QStringLiteral("3-Down"), 127);
+        readByDevice(QStringLiteral("3-Down"), 0);
+    });
+    qInfo("Kill to 0 at the output, main thread stalled 2 s: %lld ms", ms);
+    QVERIFY2(ms >= 0 && ms < 300, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+
+    // The stall over: the Kill finished, once, and nothing undone.
+    waitForCheck();
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->killPending());
+    QCOMPARE(at("Hazer"), 0);
+    QCOMPARE(int(k->hazardLog().mid(logged).filter(QStringLiteral("Kill")).size()), 1);
+    QVERIFY(k->hazardLog().mid(logged).filter(QStringLiteral("nothing was armed")).isEmpty());
+    // Armed again on purpose: the Kill's copy does not take it away.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    waitForCheck();
+    QVERIFY(k->hazardsArmed());
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aLetGoNeverWaitsForABusyMainThread()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
+    waitForCheck();
+    QVERIFY(k->hazardHeld());
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+
+    const qint64 ms = darkDuringStall("CO2 jet", 100, 1500, [this]() {
+        readByDevice(QStringLiteral("1-Down"), 0);
+        // Pressed and let go again, all of it while nobody listened.
+        readByDevice(QStringLiteral("1-Down"), 127);
+        readByDevice(QStringLiteral("1-Down"), 0);
+    });
+    qInfo("Hold let go to 0 at the output, main thread stalled 1.5 s: %lld ms", ms);
+    QVERIFY2(ms >= 0 && ms < 300, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+    // The stale press never holds, not even until its let-go is heard.
+    bool heldBetween = false;
+    const QMetaObject::Connection watch = connect(m_doc->inputOutputMap(), &InputOutputMap::inputValueChanged, this,
+                                                  [&]() { heldBetween = heldBetween || k->hazardHeld(); });
+    waitForCheck();
+    disconnect(watch);
+    QVERIFY(!heldBetween);
+    QVERIFY(!k->hazardHeld());
+    QCOMPARE(at("CO2 jet"), 0);
+    // A press that stands does hold.
+    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
+    waitForCheck();
+    QVERIFY(k->hazardHeld());
+    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 0); }).join();
+    waitForCheck();
+    QVERIFY(!k->hazardHeld());
+    // As does one from a source with no thread of its own, after that.
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
+    QVERIFY(k->hazardHeld());
+    QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::atOnceOnlyEverMakesSafe()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    const quint32 line = quint32(m_pmj->line());
+    auto atOnce = [this](quint32 onLine, const char *control, uchar value) {
+        const quint32 ch = m_pmj->channelOf(QLatin1String(control));
+        std::thread([this, onLine, ch, value]() { emit m_stub->inputReadAtOnce(onLine, ch, value); }).join();
+    };
+    atOnce(line, "1-Down", 127);
+    atOnce(line, "2-Down", 127);
+    QVERIFY(!k->hazardHeld());
+    QVERIFY(!k->hazardsArmed());
+    // Armed the ordinary way; another line's Kill, and another control, are not ours.
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    atOnce(line + 1, "3-Down", 127);
+    atOnce(line, "4-Down", 127);
+    atOnce(line, "3-Down", 0);              // the Kill let go: nothing
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(!k->killPending());
+    atOnce(line, "3-Down", 127);
+    QVERIFY(!k->hazardsArmed());
+    QTRY_VERIFY(!k->killPending());         // finished with no copy ever heard
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aReplugKeepsTheKillAtOnce()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);
+    go();
+    waitForCheck();
+    std::thread([this]() { readByDevice(QStringLiteral("1-Down"), 127); }).join();
+    waitForCheck();
+    go();
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 255);
+    QVERIFY(m_pmj->unplug());
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(!k->hazardHeld());
+    QVERIFY(m_pmj->plug());
+    waitForCheck();
+    QVERIFY(m_doc->deskRecord()->isLive(D::HazardKill));
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    QVERIFY(k->hazardsArmed());
+    std::thread([this]() { readByDevice(QStringLiteral("3-Down"), 127); }).join();
+    QVERIFY(!k->hazardsArmed());            // no event handled since
+    waitForCheck();
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aPatchGoesWhileItsDeviceSends()
+{
+    QVERIFY(bindRole(D::HazardKill, QStringLiteral("3-Down")));
+    const quint32 line = quint32(m_pmj->line()), ch = m_pmj->channelOf(QStringLiteral("3-Down"));
+    std::atomic<bool> done { false };
+    std::thread device([&]() {
+        while (!done)
+        {
+            emit m_stub->inputReadAtOnce(line, ch, 127);
+            emit m_stub->inputReadAtOnce(line, ch, 0);
+        }
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (int i = 0; i < 200; ++i)
+    {
+        iom->setInputPatch(kBoardUniverse, QString(), QString(), QLCIOPlugin::invalidLine());
+        iom->setInputPatch(kBoardUniverse, m_stub->name(), QString(), line);
+    }
+    done = true;
+    device.join();
+    QCoreApplication::processEvents();
+    QVERIFY(iom->inputPatch(kBoardUniverse) != nullptr);
+    // One ear on the plugin, however often it was patched.
+    int taps = 0;
+    for (const QObject *o : m_stub->children())
+        taps += o->inherits("HazardInputTap") ? 1 : 0;
+    QCOMPARE(taps, 1);
 }
 
 QTEST_GUILESS_MAIN(HazardArming_Test)

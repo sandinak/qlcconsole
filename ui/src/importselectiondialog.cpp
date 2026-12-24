@@ -24,6 +24,7 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 
+#include "sortmemory.h"
 #include "importselectiondialog.h"
 #include "doc.h"
 #include "fixture.h"
@@ -51,27 +52,27 @@ ImportSelectionDialog::ImportSelectionDialog(QWidget *parent, Doc *sourceDoc)
     QTabWidget *tabs = new QTabWidget(this);
     root->addWidget(tabs, 1);
 
-    auto makeTree = [this]() {
+    auto makeTree = [this](const QString &key) {
         QTreeWidget *tree = new QTreeWidget(this);
         tree->setColumnCount(2);
         tree->setHeaderLabels(QStringList() << tr("Name") << tr("ID"));
         tree->setRootIsDecorated(false);
         tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
         tree->setSortingEnabled(true);
-        tree->sortByColumn(KColumnName, Qt::AscendingOrder);
+        SortMemory::remember(tree, key, KColumnName);
         return tree;
     };
 
-    m_fixtureTree = makeTree();
+    m_fixtureTree = makeTree(QStringLiteral("import/fixtures"));
     tabs->addTab(m_fixtureTree, tr("Fixtures"));
 
-    m_groupTree = makeTree();
+    m_groupTree = makeTree(QStringLiteral("import/groups"));
     tabs->addTab(m_groupTree, tr("Fixture Groups"));
 
-    m_functionTree = makeTree();
+    m_functionTree = makeTree(QStringLiteral("import/functions"));
     tabs->addTab(m_functionTree, tr("Functions"));
 
-    m_paletteTree = makeTree();
+    m_paletteTree = makeTree(QStringLiteral("import/palettes"));
     tabs->addTab(m_paletteTree, tr("Palettes"));
 
     QDialogButtonBox *buttons = new QDialogButtonBox(

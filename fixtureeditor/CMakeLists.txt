@@ -24,6 +24,7 @@ add_executable(${module_name} WIN32
     app.cpp app.h
     capabilitywizard.cpp capabilitywizard.h capabilitywizard.ui
     editchannel.cpp editchannel.h editchannel.ui
+    edithazard.cpp edithazard.h
     edithead.cpp edithead.h edithead.ui
     editmode.cpp editmode.h editmode.ui
     editphysical.cpp editphysical.h editphysical.ui

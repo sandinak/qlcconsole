@@ -500,6 +500,7 @@
   <Name>Drop</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>FireHit</Role>
  </Channel>
  <Channel Number="216">
   <Name>Replace</Name>
