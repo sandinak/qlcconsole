@@ -153,6 +153,7 @@ private slots:
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
+    void aBlackoutTapHeardLateIsStillATap();
     /** Every board job is saved with the show and loads back the same. */
     void theBoardJobsRoundTripThroughTheShowFile();
     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a
