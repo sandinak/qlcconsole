@@ -568,23 +568,26 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        Surfaces... is one item more, an exception decided Q420 (a Logic-style
        home for boards; Desk Set-Up was never in File). Student 76 since
        2026-12-18: View > Tips is one item more, the owner's pick (both View >
-       Tips and Settings > General > Tips, docs/design/TIPS.md). */
-    const int kBefore = 99;
+       Tips and Settings > General > Tips, docs/design/TIPS.md). 100 and 77
+       since 2026-12-23: Help > What Wins is one item more, asked for by the
+       owner ("have off the help readily available"), at every level. */
+    const int kBefore = 100;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 76, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 77, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
 
     const int atStandard = menuCount(m_app, &standard);
     // 69 since 2026-12-03: Control > Control Surfaces... (Q420's decided exception).
-    QVERIFY2(atStandard <= 69, qPrintable(standard.join(QStringLiteral(", "))));
+    // 70 since 2026-12-23: Help > What Wins, as above.
+    QVERIFY2(atStandard <= 70, qPrintable(standard.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int atStudent = menuCount(m_app, &student);
-    QVERIFY2(atStudent <= 52, qPrintable(student.join(QStringLiteral(", "))));
+    QVERIFY2(atStudent <= 53, qPrintable(student.join(QStringLiteral(", "))));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     // Advanced adds only inside Settings and Help ▸ Troubleshooting.
     QCOMPARE(menuCount(m_app, &advanced), atStandard);
