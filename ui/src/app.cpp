@@ -47,6 +47,10 @@
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "footerbar.h"
+#include "tipchip.h"
+#include "conversiontour.h"
+#include "tips.h"
+#include "encoderbank.h"
 #include "controllearndialog.h"
 #include "placementcheck.h"
 #include "functionliveeditdialog.h"
@@ -57,6 +61,7 @@
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
 #include "footericons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -66,6 +71,7 @@
 #include "pmjlamplogdialog.h"
 #include "deskrecord.h"
 #include "boardtransport.h"
+#include "workbenchstack.h"
 #include "editlivechip.h"
 #include "surfacemap.h"
 #include "functionselection.h"
@@ -90,6 +96,7 @@
 #include "universe.h"
 #include <climits>
 #include "inputdevicenotices.h"
+#include "groupedits.h"
 #include "systemtuning.h"
 #include "ioplugincache.h"
 #include "patchundo.h"
@@ -125,6 +132,9 @@
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
+#include "effectrowsboard.h"
+#include "statecolours.h"
+#include "readylight.h"
 #include "patchlock.h"
 #include "previewkeep.h"
 #include "keytriggers.h"
@@ -159,6 +169,7 @@
 #include "fixture.h"
 #include "qlcchannel.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "controllerkeepalive.h"
 #include "padrun.h"
 #include "refinepanel.h"
@@ -205,6 +216,7 @@
 #include "windowspace.h"
 #include "windowplacement.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "wleddiscovery.h"
 #include "controlsurfaceengine.h"
 #include "pmjoverlay.h"
@@ -231,6 +243,9 @@
 #include <QFrame>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QTreeWidget>
+#include <QDateTime>
+#include <QSet>
 #ifdef QLC_AI_ASSIST
 #include "aiassist.h"
 #include "mcpserver.h"
@@ -356,7 +371,8 @@ App::App()
 {
     QCoreApplication::setOrganizationName("qlcplus");
     QCoreApplication::setOrganizationDomain("qlcplus.org");
-    QCoreApplication::setApplicationName(APPNAME);
+    // A bench build keeps its own settings (QLC_SETTINGS_NAME: docs/dev/BENCH_APP.md).
+    QCoreApplication::setApplicationName(QStringLiteral(QLC_SETTINGS_NAME));
     installSettingsTitle();
     // A dialog stays on its main window's Space on a Cmd-Tab back (macOS).
     WindowSpace::install();
@@ -489,6 +505,9 @@ App::~App()
         m_viewNotice->hide();
         m_viewNotice->setParent(centralWidget());
     }
+
+    // The Show Tree's Rehearse… points at this App's Run tab: not once it is gone.
+    ShowTreeView::setListRehearser(ShowTreeView::ListRehearser());
 
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
@@ -898,11 +917,11 @@ void App::init()
     QWidget* w = new InputOutputManager(m_tab, m_doc);
     addTab(w, QIcon(":/input_output.png"), tr("Connections"));
     if (PatchLock *lock = PatchLock::of(w))
-        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
+        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesignAsked);
     w = new FixtureManager(m_tab, m_doc);
     addTab(w, QIcon(":/fixture.png"), tr("Fixtures"));
     if (PatchLock *lock = PatchLock::of(w))
-        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
+        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesignAsked);
     // Lighting Studio (Monitor) used to be a lazily-created standalone
     // window (Qt::Window flag), created on first use via createAndShow()
     // and destroyed on close (WA_DeleteOnClose) — inconsistent with every
@@ -924,6 +943,53 @@ void App::init()
         // Operate: the Workbench's Play Live is said in the footer (one status source).
         if (Workbench *bench = pm->workbench())
             connect(bench, &Workbench::playLiveChanged, this, [this]() { updateStageIndicator(); });
+        /* A board's Build mode (XTOUCH_RUN_MODES.md, A.INST on the X-Touch):
+           the strips are the Workbench's layers, SEL selects a row, UNDO is
+           Build's, SHIFT + F1 / F2 add a scene / an EFX. */
+        BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+        if (Workbench *bench = pm->workbench(); bench != nullptr && bt != nullptr)
+        {
+            QPointer<Workbench> b(bench);
+            QPointer<ProgrammingManager> p(pm);
+            BoardTransport::BuildHandler h;
+            h.layers = [b]() {
+                QList<BoardTransport::BuildLayer> out;
+                if (b.isNull() || b->stack() == nullptr)
+                    return out;
+                const Doc *doc = b->stack()->doc();
+                for (const WorkbenchStack::Layer &l : b->stack()->layers())
+                {
+                    BoardTransport::BuildLayer bl;
+                    const Function *f = doc->function(l.functionId);
+                    bl.name = !l.label.isEmpty() ? l.label : f != nullptr ? f->name() : QString();
+                    if (l.kind == WorkbenchStack::Layer::CueLayer && !l.tracked)
+                    {
+                        bl.cueId = l.cueId;
+                        bl.layerId = l.layerId;
+                    }
+                    out << bl;
+                }
+                return out;
+            };
+            h.title = [b]() { return b.isNull() || b->stack() == nullptr ? QString() : b->stack()->title(); };
+            h.openLayer = [b](int index) {
+                if (!b.isNull())
+                    b->boardSelectLayer(index);
+            };
+            h.openLayerIndex = [b]() { return b.isNull() ? -1 : b->boardSelectedLayer(); };
+            h.addNew = [b](bool efx, QString *why) { return !b.isNull() && b->boardAddNew(efx, why); };
+            h.undoText = [p]() { return p.isNull() ? QString() : p->undoText(); };
+            h.undo = [p]() {
+                if (p.isNull())
+                    return QString();
+                const QString what = p->undoText();
+                if (!what.isEmpty())
+                    QMetaObject::invokeMethod(p.data(), "slotUndo");
+                return what;
+            };
+            bt->setBuildHandler(h);
+            connect(bench, &Workbench::boardStateChanged, bt, &BoardTransport::buildChanged);
+        }
         connect(pm, &ProgrammingManager::powerEstimateChanged, this,
                 [this](double amps, double kw, bool overload, const QString &detail) {
             if (m_statusPowerLabel == NULL)
@@ -1007,6 +1073,9 @@ void App::init()
         // The venue applied, in the footer (board Q129).
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
+        // Another venue: its own boards are expected, the last one's are not.
+        connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
+                this, [this]() { updateOutputReadiness(); });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);
@@ -1048,6 +1117,53 @@ void App::init()
             });
         // Its programmer strip's Save Positions saves, as Build's does.
         connect(tree->programmerStrip(), &ProgrammerStrip::requestSave, this, &App::slotFileSave);
+        /* A board's Show Tree mode (XTOUCH_RUN_MODES.md phase 2): its jog moves
+           the tree's selection, SEL opens a layer in the Workbench, SAVE saves. */
+        if (BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr)
+        {
+            QPointer<ShowTreeView> t(tree);
+            BoardTransport::EditHandler h;
+            h.showCue = [t](quint32 cueId) {
+                if (!t.isNull())
+                    t->selectNode(cueId);
+            };
+            // Own layers and layers carried in alike (bench walk XB14, 12-20).
+            h.openLayer = [t](quint32 cueId, quint32 layerId) {
+                if (!t.isNull())
+                    t->openLayerForBoard(cueId, layerId);
+            };
+            h.openLayerId = [t]() -> quint32 {
+                return t.isNull() ? ShowTree::invalidId() : t->boardOpenLayer();
+            };
+            QPointer<App> self(this);
+            h.save = [self](QString *why) {
+                if (self.isNull())
+                    return false;
+                const bool ok = self->slotFileSave() == QFile::NoError && !self->m_doc->isModified();
+                if (!ok && why != nullptr)
+                    *why = tr("the show was not saved (see the window)");
+                return ok;
+            };
+            // ▼ past a layer's lights: its effect's settings on the faders, as its page lists them.
+            Doc *doc = m_doc;
+            h.effectSettings = [doc](quint32 cueId, quint32 layerId) {
+                return EffectRowsBoard::settings(doc, cueId, layerId);
+            };
+            h.setEffectSetting = [doc](quint32 cueId, quint32 layerId, const QString &key, const QString &param,
+                                       double value) {
+                return EffectRowsBoard::set(doc, cueId, layerId, key, param, value);
+            };
+            h.effectChoices = [doc](quint32 cueId, quint32 layerId, int *current) {
+                return EffectRowsBoard::choices(doc, cueId, layerId, current);
+            };
+            h.chooseEffect = [doc](quint32 cueId, quint32 layerId, int index) {
+                return EffectRowsBoard::choose(doc, cueId, layerId, index);
+            };
+            h.effectName = [doc](quint32 cueId, quint32 layerId) {
+                return EffectRowsBoard::effectName(doc, cueId, layerId);
+            };
+            bt->setEditHandler(h);
+        }
         w = tree;
     }
     addTab(w, ItemIcons::showTreeIcon(), tr("Show Tree"));
@@ -1068,6 +1184,16 @@ void App::init()
        other home. */
     w = new CueRunner(m_doc, CueRunner::Full, m_tab);
     w->setObjectName(QStringLiteral("runTab"));
+    connect(static_cast<CueRunner *>(w), &CueRunner::said, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 8000);
+    });
+    // The Show Tree's list ▸ Rehearse…: on the Run tab, which hosts it.
+    ShowTreeView::setListRehearser([this, run = QPointer<CueRunner>(static_cast<CueRunner *>(w))](quint32 listId) {
+        if (run.isNull())
+            return false;
+        showContext(tr("Run"));
+        return run->rehearseList(listId);
+    });
     addTab(w, ItemIcons::runIcon(), tr("Run"));
     /* The view (View ▸ Workspace): qlcconsole until a show says otherwise
        (Classic, for someone who said new shows start there). Functions has
@@ -1087,6 +1213,8 @@ void App::init()
     connect(ShowLevel::instance(), &ShowLevel::changed, this, &App::applyShowLevel,
             Qt::UniqueConnection);
     connect(ShowLevel::instance(), &ShowLevel::switchOffered, this, &App::offerLevelSwitch,
+            Qt::UniqueConnection);
+    connect(ShowLevel::instance(), &ShowLevel::switchRequested, this, &App::requestLevel,
             Qt::UniqueConnection);
     setWorkspaceView(newShowView(), false);
     // Load and apply the tab label mode preference.
@@ -1121,6 +1249,7 @@ void App::init()
     // Build the native menu bar now that the workspace tabs exist, so the
     // View menu can offer accurate "jump to tab" entries.
     initMenuBar();
+    initTips();
 
     /* Shift-click a tab: its view in a window of its own (eventFilter()). It
        was a double-click, which broke views out by accident. */
@@ -1158,6 +1287,15 @@ void App::init()
         });
     connect(m_inputNotices, &InputDeviceNotices::notice,
             this, &App::showInputDeviceNotice);
+    // Lights added to a fixture group cues use: said, with Undo.
+    GroupEdits::setNotice([app = QPointer<App>(this)](const QString &text, const std::function<void()> &undo) {
+        if (!app.isNull())
+            app->showViewNotice(text, tr("Undo"), [app, undo]() {
+                if (!app.isNull())
+                    app->hideViewNotice();
+                undo();
+            });
+    });
     /* After a sleep: "Slept 40 s, finding devices…" while they come back
        (phase R); each one back, or not, is said as usual after it. */
     if (m_doc->programmer() != nullptr && m_doc->programmer()->controllerKeepAlive() != nullptr)
@@ -1215,6 +1353,31 @@ void App::init()
                            [this, ap, universe]() {
                 hideViewNotice();
                 ap->undo(universe);
+            });
+            /* Keys that do other jobs here than the names printed beside them
+               (the X-Touch's F-keys): offer label strips, once a computer, after
+               the board has settled (not in the tests' offscreen runs). */
+            if (QGuiApplication::platformName() != QLatin1String("offscreen"))
+                QTimer::singleShot(3000, this, [this, universe]() {
+                    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+                    if (ip != nullptr && ip->isPatched())
+                        LabelStripOffer::offer(m_doc, universe, ip->profileName(), this);
+                });
+        });
+        /* A show opened: a board whose printed label strips no longer say
+           what its keys do here (the show gave a key another job) is offered
+           new ones, the changed rows only (LabelStripOffer::changes()). */
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+                return;
+            QTimer::singleShot(3000, this, [this]() {
+                InputOutputMap *iom = m_doc->inputOutputMap();
+                for (quint32 u = 0; u < iom->universesCount(); ++u)
+                {
+                    InputPatch *ip = iom->inputPatch(u);
+                    if (ip != nullptr && ip->isPatched() && !LabelStripOffer::due(ip->profileName()))
+                        LabelStripOffer::offer(m_doc, u, ip->profileName(), this);
+                }
             });
         });
         // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
@@ -1697,6 +1860,9 @@ void App::clearDocument()
     // loaded one sets its own, loadXML()).
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
+    m_convertedFrom.clear();
+    if (m_conversionTour != nullptr)
+        m_conversionTour->withdraw();       // it counted the last show
     m_showTreeNoticeDismissed = false;
     m_webNoticePending.clear();         // of the show that is going
     hideViewNotice();
@@ -1711,6 +1877,7 @@ void App::clearDocument()
     m_doc->resetModified();
     m_doc->inputOutputMap()->startUniverses();
     m_doc->masterTimer()->start();
+    Tips::instance()->showOpened();     // the quiet start, for a new show
 }
 
 void App::applyUnitPreference(bool fromShow)
@@ -1732,6 +1899,7 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    Tips::instance()->setDoc(m_doc);
     /* A board's first set-up leaves a key the show hears (a VC widget...) to
        the show: the lookup is there before any patch or show is read. */
     ConsoleJobsOffer::installTakenProvider(m_doc);
@@ -1743,10 +1911,14 @@ void App::initDoc()
     connect(m_doc, SIGNAL(needAutosave()), this, SLOT(slotDocAutosave()));
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged(Doc::Mode)));
     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::updateLiveEditActions);
+    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::applyTabLabelMode);
     connect(m_doc, SIGNAL(loadProgress(QString,int)), this, SLOT(slotLoadProgress(QString,int)));
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
     m_cueResume = new CueResume(m_doc, QString(), m_doc);
+    // Loaded, dismissed, or a GO took it away: its notice goes with it.
+    connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
+    connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
     // Computer keys bound in the Control Map (watching only while one is).
     new KeyTriggers(m_doc, this);
 #ifdef QLC_AI_ASSIST
@@ -1935,6 +2107,31 @@ void App::initDoc()
     connect(m_doc, &Doc::fixtureChanged, wledRecheck, recheckWled);
     connect(m_doc, &Doc::fixtureRemoved, wledRecheck, recheckWled);
     wledRecheck->start();
+
+    /* Each OLA node a universe is sent to by address (unicast Art-Net or
+       sACN) read for whether it takes what it is sent (OlaNodeCheck): what
+       does not match goes in the footer, on the universe in Connections and
+       in its settings. Read only: a node is patched on its own OLA page. */
+    OlaNodeCheck *olaCheck = new OlaNodeCheck(m_doc, this);
+    QTimer *olaRecheck = new QTimer(this);
+    olaRecheck->setSingleShot(true);
+    olaRecheck->setInterval(1500);
+    connect(olaRecheck, &QTimer::timeout, olaCheck, &OlaNodeCheck::checkNow);
+    connect(m_doc, &Doc::loaded, olaRecheck, [olaRecheck]() { olaRecheck->start(); });
+    olaRecheck->start();
+    ShowStatus::instance()->setAction("ola.config", tr("Open OLA Page"),
+        [](QWidget *, const QVariantList &items) {
+            OlaNodeCheck *check = OlaNodeCheck::instance();
+            if (check == nullptr)
+                return;
+            QSet<QString> opened;
+            foreach (const QVariant &v, items)
+                if (opened.contains(v.toString()) == false)
+                {
+                    opened.insert(v.toString());
+                    QDesktopServices::openUrl(QUrl(check->baseUrl(v.toString())));
+                }
+        });
     // Once at startup too: files skipped while the libraries loaded (in cloud
     // storage, not on this computer) are worth saying with no show open.
     fixtureReadiness->start();
@@ -1959,7 +2156,9 @@ void App::initDoc()
         });
     /* A WLED found at another IP than the show has: sent there (one undo). */
     ShowStatus::instance()->setAction("wled.moved", tr("Follow It"),
-        [](QWidget *parent, const QVariantList &items) {
+        [this](QWidget *parent, const QVariantList &items) {
+            if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, parent, tr("Send to the WLED's new IP")))
+                return;
             if (WledDiscovery *found = WledDiscovery::instance())
             {
                 foreach (const QVariant &v, items)
@@ -2222,6 +2421,36 @@ void App::initDoc()
     ShowStatus::instance()->setAction("outputs.problems", tr("Open Connections"), openConnections);
     // The Fixture Manager's universe rows: "Show in Connections".
     ShowStatus::instance()->setAction("connections.universe", tr("Show in Connections"), openConnections);
+    /* The fixes that change what the level keeps for Standard (WORKSPACE_
+       LEVELS.md §2, Show Status and Review): below it, the footer's list and
+       Show Review say the level with the switch, and open nothing. Opening
+       Connections stays: a student reads the wiring there. Release and
+       Download Now stay: they put the rig back, or fetch a file. */
+    {
+        static const struct { const char *status; const char *level; } kFixLevels[] = {
+            { "wled.config",            "connections.edit" },
+            { "wled.moved",             "connections.edit" },
+            { "wled.route",             "connections.edit" },
+            { "network.route",          "connections.edit" },
+            { "artnet.ports",           "connections.edit" },
+            { "fixtures.unpatched",     "fixtures.inventory" },
+            { "fixtures.clash",         "fixtures.inventory" },
+            { "fixtures.duplicates",    "fixtures.inventory" },
+            { "fixtures.output",        "fixtures.rules" },
+            { "fixtures.buried",        "studio.structures" },
+            { "fixtures.offrow",        "studio.structures" },
+            { "definitions.failed",     "fixtures.tools" },
+            { "definitions.outofdate",  "fixtures.tools" },
+            { "definitions.duplicates", "fixtures.tools" },
+            { "embedded.showonly",      "fixtures.tools" },
+            { "embedded.differ",        "fixtures.tools" },
+            { "fixtures.nodefinition",  "fixtures.tools" },
+        };
+        for (const auto &f : kFixLevels)
+            ShowStatus::instance()->setActionLevel(QString::fromLatin1(f.status), QString::fromLatin1(f.level));
+        ShowStatus::instance()->setActionLevel(SystemTuning::statusKey(), QStringLiteral("settings.performance"));
+        ShowStatus::instance()->setActionLevel(QStringLiteral("input.devices"), QStringLiteral("surfaces.setup"));   // InputDeviceNotices
+    }
 #ifdef DEBUG_SPEED
     speedTime.start();
 #endif
@@ -2354,6 +2583,19 @@ void App::initDoc()
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     connect(m_doc->showControl(), &ShowControl::subGoSaid, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    /* A board's Design / Operate key (bench XT25). Into Operate: the mode
+       button's way, its checks and all. Back to Design: the board's SHIFT
+       held with the key was the confirmation (bench 12-17: "the SHIFT is the
+       gut check"), so a quiet show goes straight back; a running show or a
+       PIN still asks (slotModeDesign()), as they protect the show. The
+       screen's mode button keeps its question. Queued: never inside the
+       board's key handling. */
+    connect(m_doc->controlMap(), &ControlMap::modeSwitchAsked, this, [this](bool toOperate) {
+        if (toOperate && m_doc->mode() == Doc::Design)
+            slotModeOperate();
+        else if (!toOperate && m_doc->mode() == Doc::Operate)
+            slotModeDesign();
+    }, Qt::QueuedConnection);
 }
 
 void App::watchDefinitionFolder()
@@ -2444,6 +2686,14 @@ void App::updateOutputReadiness()
                  && m_doc->ioPluginCache()->plugin(p.pluginName)->linesAreHardware())
         {
             // A controller or MIDI device away: InputDeviceNotices' own entry.
+            continue;
+        }
+        else if ((p.kind == QLatin1String("input") || p.kind == QLatin1String("feedback"))
+                 && SurfaceAutoPatch::belongsElsewhere(m_doc, p.universe))
+        {
+            /* The input (and its board's feedback) of a device not expected
+               here: another desk's, or another venue's own board. Kept for
+               it, and nothing is missing here. */
             continue;
         }
         else if (p.missingInterface.isEmpty() == false)
@@ -2624,9 +2874,16 @@ void App::slotUnsavedJump(const ChangeJournal::Subject &subject)
     }
 }
 
+QString App::appTitle()
+{
+    // A bench build says so in every title: "qlcconsole (X-Touch bench)".
+    const QString bench = QLCFile::benchName();
+    return bench.isEmpty() ? QStringLiteral(APPNAME) : QStringLiteral("%1 (%2)").arg(QStringLiteral(APPNAME), bench);
+}
+
 void App::updateWindowTitle()
 {
-    QString caption(APPNAME);
+    QString caption(appTitle());
 
     if (fileName().isEmpty() == false)
         caption += QString(" - ") + QDir::toNativeSeparators(fileName());
@@ -2658,6 +2915,8 @@ void App::slotTabChanged(int index)
     if (m_mainBar != NULL)
         m_mainBar->hostTabTools(m_tab->currentWidget());
     updateWindowTitle();
+    noteTabSwitch(m_tab->currentWidget());
+    dropResumeNotice();
 }
 
 void App::slotDocAutosave()
@@ -2774,12 +3033,29 @@ bool App::offerPreshowFirst()
 
 void App::slotModeOperate()
 {
+    // Rehearsal -> Operate: it already runs; the lock goes back on.
+    if (m_doc->isRehearsalMode())
+    {
+        m_doc->setMode(Doc::Operate);
+        return;
+    }
     /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
        used to be offered only once you were already in Operate). Its Go to
        Operate comes back here; Close stays in Design. */
     if (offerPreshowFirst())
         return;
 
+    if (!askBeforeLive())
+        return;
+    m_doc->setMode(Doc::Operate);
+
+    // The tab in front stays in front, whichever it is (his ask 2026-12-22;
+    // Q441 used to go to Run).
+    pointToCueResume();
+}
+
+bool App::askBeforeLive()
+{
     // Mirror slotModeDesign()'s "there's something you might lose" checkpoint
     // in the other direction — but only when there's something genuinely
     // worth flagging: uncommitted programmer values (colors/positions/etc.
@@ -2800,7 +3076,7 @@ void App::slotModeOperate()
                          QMessageBox::Yes,
                          QMessageBox::No);
         if (result == QMessageBox::No)
-            return;
+            return false;
     }
 
     /* A Teaching show that looks like a real one (real output let through
@@ -2826,45 +3102,83 @@ void App::slotModeOperate()
             if (lock->hasPin()
                 && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                                                   tr("Enter the PIN to turn Teaching mode off.")))
-                return;
+                return false;
             teach->setEnabled(false);
         }
         else if (answer == QMessageBox::No)
             m_teachingOperateAnswered = true;
         else
-            return;
-    }
-    m_doc->setMode(Doc::Operate);
-
-    /* Operate is for running the show: land on the Run tab (Q441, the
-       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
-       a start nobody is there for (-p, kiosk). */
-    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
-        landOnRunTab();
-}
-
-bool App::landOnRunTab()
-{
-    const QString run = tr("Run");
-    if (m_tab == nullptr || !tabInView(run) || levelHiddenTabs().contains(run)
-        || CueRunner::runTabChaser(m_doc) == nullptr)
-        return false;
-    // A show run from the Virtual Console stays there (a VC show, Classic's
-    // way), and so does one run from the Timeline (a timeline show: its
-    // transport and Operate rules are there; bench 12-15 M8): in front here,
-    // or in its own window.
-    const QStringList stay = { tr("Virtual Console"), tr("Shows") };
-    const int at = m_tab->currentIndex();
-    if (at >= 0 && stay.contains(m_tab->tabBar()->tabData(at).toString()))
-        return false;
-    foreach (DetachedContext *dw, findChildren<DetachedContext *>())
-    {
-        QWidget *w = dw->centralWidget();
-        if (w != NULL && stay.contains(w->property("tabLabel").toString()) && dw->isVisible())
             return false;
     }
-    showContext(run);
     return true;
+}
+
+void App::slotModeRehearsal()
+{
+    if (m_doc->isRehearsalMode())
+        return;
+    if (m_doc->mode() == Doc::Operate)
+    {
+        // Operate -> Rehearsal opens the show to edits: the show's PIN, as
+        // leaving Operate for Design asks.
+        ShowOperate *lock = m_doc->operateSettings();
+        if (lock != nullptr && lock->locksDesign()
+            && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
+                    tr("This show is locked in Operate. Enter its PIN to go to Rehearsal.")))
+            return;
+        m_doc->setRehearsalMode(true);
+        return;
+    }
+    // Design -> Rehearsal goes live: what going live asks, not the
+    // pre-show page (it is not the house opening).
+    if (!askBeforeLive())
+        return;
+    m_doc->setRehearsalMode(true);
+    pointToCueResume();
+}
+
+void App::syncModeMenu()
+{
+    if (m_modeMenu == nullptr)
+        return;
+    m_modeDesignAction->setChecked(m_doc->mode() == Doc::Design);
+    m_modeRehearsalAction->setChecked(m_doc->isRehearsalMode());
+    m_modeOperateAction->setChecked(m_doc->isLocked());
+}
+
+void App::pointToCueResume()
+{
+    /* After a crash only the Run tab offers the cue the show was on
+       (CueRunner::refreshResume()): with another tab in front, say so and
+       offer the way there. Never a jump. */
+    const QString run = tr("Run");
+    if (m_doc->mode() != Doc::Operate || m_doc->isKiosk() || m_cueResume == nullptr
+        || !m_cueResume->offerShown() || m_tab == nullptr
+        || !tabInView(run) || levelHiddenTabs().contains(run))
+        return;
+    const int at = m_tab->currentIndex();
+    if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == run)
+        return;
+    m_resumeNotice = m_cueResume->offerText();
+    showViewNotice(m_resumeNotice, tr("Go to Run"), [this, run]() {
+        hideViewNotice();
+        showContext(run);
+    });
+}
+
+void App::dropResumeNotice()
+{
+    if (m_resumeNotice.isEmpty() || m_viewNotice == nullptr)
+        return;
+    // The Run tab's own offer says it, with the buttons that load it.
+    const int at = m_tab->currentIndex();
+    const bool onRun = at >= 0 && m_tab->tabBar()->tabData(at).toString() == tr("Run");
+    if (m_cueResume->offerShown() && !onRun)
+        return;
+    const bool still = m_viewNotice->property("wanted").toBool() && m_viewNoticeText->text() == m_resumeNotice;
+    m_resumeNotice.clear();
+    if (still)
+        hideViewNotice();
 }
 
 void App::openShowSettings(int page)
@@ -3022,7 +3336,7 @@ void App::slotModeDesign()
     /* A show locked with a PIN (File ▸ Show Settings) stays in Operate
        unless it is given. */
     ShowOperate *lock = m_doc->operateSettings();
-    if (m_doc->mode() == Doc::Operate && lock != nullptr && lock->locksDesign()
+    if (m_doc->isLocked() && lock != nullptr && lock->locksDesign()
         && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                 tr("This show is locked in Operate. Enter its PIN to go back to Design.")))
         return;
@@ -3051,6 +3365,34 @@ void App::slotModeDesign()
     m_doc->setMode(Doc::Design);
 }
 
+void App::slotModeDesignAsked()
+{
+    ShowOperate *lock = m_doc->operateSettings();
+    const bool pinLocked = lock != nullptr && lock->locksDesign();
+    /* Bench XT25 (0.7): a press on Operate took a quiet show back to Design
+       with no word. Leaving Operate always asks now; a running show or a
+       PIN asks in slotModeDesign() instead, so the person meets one
+       question. Staying is the default (Return and Esc). */
+    if (m_doc->mode() == Doc::Operate && !pinLocked && m_doc->masterTimer()->runningFunctions() == 0)
+    {
+        QMessageBox box(QMessageBox::Question, tr("Leave Operate"),
+                        tr("Go back to Design? The console keys, the boards and the Run tab stop running "
+                           "the show and edit it instead."),
+                        QMessageBox::NoButton, this);
+        box.setObjectName(QStringLiteral("leaveOperateBox"));
+        QPushButton *stay = box.addButton(tr("Stay in Operate"), QMessageBox::RejectRole);
+        QPushButton *go = box.addButton(tr("Go to Design"), QMessageBox::AcceptRole);
+        stay->setObjectName(QStringLiteral("stayInOperate"));
+        go->setObjectName(QStringLiteral("goToDesign"));
+        box.setDefaultButton(stay);
+        box.setEscapeButton(stay);
+        box.exec();
+        if (box.clickedButton() != go)
+            return;
+    }
+    slotModeDesign();
+}
+
 void App::updateLiveEditActions()
 {
     /* Live Edit edits the show in Operate: not in Design, and not in a show
@@ -3059,8 +3401,9 @@ void App::updateLiveEditActions()
        (a show loaded from web access in Operate brings its own). */
     if (m_liveEditAction == nullptr || m_doc == nullptr)
         return;
+    // Rehearsal mode leaves the show open: no PIN stands in the way there.
     const bool locked = m_doc->operateSettings() != nullptr
-                        && m_doc->operateSettings()->locksDesign();
+                        && m_doc->operateSettings()->locksDesign() && !m_doc->isRehearsalMode();
     const bool on = m_doc->mode() == Doc::Operate && !locked;
     m_liveEditAction->setEnabled(on);
     m_liveEditVirtualConsoleAction->setEnabled(on);
@@ -3084,8 +3427,10 @@ void App::slotModeToggle()
 {
     if (m_doc->mode() == Doc::Design)
         slotModeOperate();
+    else if (m_unattendedOperate)
+        slotModeDesign();           // the phone's toggle: nobody at the console to answer
     else
-        slotModeDesign();
+        slotModeDesignAsked();
 }
 
 void App::slotModeChanged(Doc::Mode mode)
@@ -3240,6 +3585,45 @@ void App::initActions()
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
 
+    /* The mode button's ▾ (REHEARSAL_MODE.md B): the three modes by name.
+       Not in the Control menu (its item count stays flat): the button and
+       Ctrl+Alt+F12 reach Rehearsal. */
+    m_modeMenu = new QMenu(this);
+    m_modeMenu->setObjectName(QStringLiteral("modeMenu"));
+    QActionGroup *modes = new QActionGroup(m_modeMenu);
+    m_modeDesignAction = m_modeMenu->addAction(tr("Design"), this, [this]() {
+        if (m_doc->mode() != Doc::Design)
+            slotModeDesign();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction = m_modeMenu->addAction(tr("Rehearsal"), this, [this]() {
+        slotModeRehearsal();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction->setObjectName(QStringLiteral("modeRehearsal"));
+    m_modeRehearsalAction->setShortcut(QKeySequence(QStringLiteral("CTRL+ALT+F12")));
+    m_modeRehearsalAction->setToolTip(tr("Rehearsal mode: the show runs for real with editing open"));
+    addAction(m_modeRehearsalAction);      // the shortcut works from anywhere
+    m_modeOperateAction = m_modeMenu->addAction(tr("Operate"), this, [this]() {
+        if (!m_doc->isLocked())
+            slotModeOperate();
+        syncModeMenu();
+    });
+    for (QAction *a : { m_modeDesignAction, m_modeRehearsalAction, m_modeOperateAction })
+    {
+        a->setCheckable(true);
+        modes->addAction(a);
+    }
+    connect(m_doc, &Doc::modeChanged, this, [this]() { syncModeMenu(); });
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this](bool on) {
+        syncModeMenu();
+        updateLiveEditActions();
+        if (on)
+            statusBar()->showMessage(tr("Rehearsal mode: the show runs for real and editing is open. "
+                                        "Stop takes one press; a double-click goes to a cue."), 8000);
+    });
+    syncModeMenu();
+
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
     // NOT Cmd+M — macOS reserves that for Minimize, which swallowed it.
     m_controlMonitorAction->setShortcut(QKeySequence("CTRL+SHIFT+M"));
@@ -3378,6 +3762,8 @@ void App::initActions()
                                         "fog and haze off, effects stopped. Its arrow: Fade and Stop.")
             .arg(m_controlPanicAction->shortcut().toString(QKeySequence::NativeText)));
     connect(m_controlPanicAction, SIGNAL(triggered(bool)), this, SLOT(slotControlPanic()));
+    // The Run tab's own STOP ALL and Blackout (R1) trigger these.
+    CueRunner::setSafetyActions(m_controlPanicAction, m_controlBlackoutAction);
 
     m_fadeAndStopMenu = new QMenu();
     QAction *fade1 = new QAction(tr("Fade 1 Second and Stop"), this);
@@ -3607,6 +3993,7 @@ void App::initToolBar()
     m_showControls = new ShowControls(m_doc, m_controlPanicAction, m_controlBlackoutAction,
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
+    m_showControls->setModeMenu(m_modeMenu);
 }
 
 QString App::showControlsPlacementKey()
@@ -4055,6 +4442,16 @@ void App::initMenuBar()
     m_footerMenu->setObjectName(QStringLiteral("viewFooterMenu"));
     m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows"));
     connect(m_footerMenu, &QMenu::aboutToShow, this, &App::populateFooterMenu);
+    /* View ▸ Tips (docs/design/TIPS.md): this computer's switch, the same
+       one as Settings ▸ General ▸ Tips (the owner chose both, 2026-12-18). */
+    m_viewTipsAction = viewMenu->addAction(tr("Tips"));
+    m_viewTipsAction->setObjectName(QStringLiteral("viewTips"));
+    m_viewTipsAction->setCheckable(true);
+    m_viewTipsAction->setChecked(Tips::enabled());
+    m_viewTipsAction->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                    "did. Never in Operate. Settings ▸ General ▸ Tips brings back the ones "
+                                    "you've seen."));
+    connect(m_viewTipsAction, &QAction::toggled, this, [](bool on) { Tips::instance()->setEnabled(on); });
 
     viewMenu->addSeparator();
     // Blind: what the screens show against the stage -- Design mutes the
@@ -4287,7 +4684,16 @@ void App::initMenuBar()
             bug->setObjectName(QStringLiteral("reportBug"));
             continue;
         }
-        helpMenu->addAction(g.first, this, [topic]() { HelpBrowser::open(topic); });
+        helpMenu->addAction(g.first, this, [this, topic]() {
+            HelpBrowser::open(topic);
+            /* The third guide opened from the menu: F1 opens the one for
+               what is in front (a tip, once). */
+            if (topic == QStringLiteral("getting-started.md") || topic == QStringLiteral("README.md"))
+            {
+                if (++m_helpGuideOpens >= 3)
+                    Tips::instance()->trigger(Tips::f1Help());
+            }
+        });
     }
     helpMenu->addSeparator();
     helpMenu->addAction(m_helpIndexAction);
@@ -4493,6 +4899,9 @@ void App::reloadRecentFiles()
 
 void App::offerQlcPlusSettings()
 {
+    // A bench build takes nothing in from elsewhere (docs/dev/BENCH_APP.md).
+    if (QLCFile::isBenchBuild())
+        return;
     QSettings own;
     if (LegacySettings::wasOffered(own))
         return;
@@ -5008,6 +5417,12 @@ void App::importWorkspaceFile(const QString &fn)
         delete scratchDoc;
         return;
     }
+    if (!fixtures.isEmpty()
+        && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+    {
+        delete scratchDoc;
+        return;
+    }
 
     QxwImportResult result = QxwImporter::import(scratchDoc, m_doc, fixtures, groups, functions, palettes);
     delete scratchDoc;
@@ -5016,6 +5431,8 @@ void App::importWorkspaceFile(const QString &fn)
 
 void App::importConfigFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import a configuration")))
+        return;
     ConfigImportDialog dialog(this, m_doc, path);
     if (dialog.exec() != QDialog::Accepted)
         return;
@@ -5049,6 +5466,8 @@ void App::importConfigFile(const QString &path)
 
 void App::importFixtureListFile(const QString &path)
 {
+    if (!ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch")))
+        return;
     const int added = FixtureManager::importFixtureList(m_doc, path);
     if (added < 0)
     {
@@ -5129,7 +5548,9 @@ void App::importEosShow(const QString &asciiPath)
     ImportSelectionDialog picker(this, scratchDoc);
     picker.setWindowTitle(tr("Import from the Eos show"));
     picker.selectAll();
-    if (picker.exec() != QDialog::Accepted)
+    if (picker.exec() != QDialog::Accepted
+        || (!picker.selectedFixtures().isEmpty()
+            && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Import fixtures into the patch"))))
     {
         delete scratchDoc;
         return;
@@ -5328,6 +5749,7 @@ QFile::FileError App::slotFileSaveAs()
     /* Save the document and set workspace name */
     if (renewKeeper != nullptr)
         renewKeeper->beginCopySave();
+    const QString savedFrom = fileName();
     QFile::FileError error = saveXML(fn);
     if (renewKeeper != nullptr)
     {
@@ -5360,6 +5782,10 @@ QFile::FileError App::slotFileSaveAs()
         if (asFile.exists() && autosaveHeld(asfName) == false)
             asFile.remove();
     }
+
+    // A QLC+ show became a .qlcc: say so, and offer the view that goes with it.
+    if (error == QFile::NoError)
+        noticeSavedAsQlcc(savedFrom, fn);
 
     updateFileOpenMenu(fn);
     return error;
@@ -5740,6 +6166,8 @@ void App::pushBlindLevels()
     // (intensity channels, not a Grand Master exempt one or a relay); the
     // Grand Master and Blackout stay out: this view shows the cue, not the rig.
     const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
+    const QMap<uint, uchar> desk = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->deskLevels()
+                                                                       : QMap<uint, uchar>();
     foreach (Fixture *fixture, m_doc->fixtures())
     {
         QByteArray v = levels.value(fixture->id());
@@ -5752,6 +6180,11 @@ void App::pushBlindLevels()
         if (!set && uni != nullptr && FixtureRest::freezesOnStop(fixture))
             for (int c = 0; c < v.size(); ++c)
                 v[c] = char(uni->channelSnapshot(int(fixture->address()) + c).preGM);
+        // What the Simple Desk holds is over the cue here too, last.
+        if (!desk.isEmpty() && fixture->isPatched())
+            for (auto it = desk.lowerBound(fixture->universeAddress());
+                 it != desk.constEnd() && it.key() < fixture->universeAddress() + fixture->channels(); ++it)
+                v[int(it.key() - fixture->universeAddress())] = char(it.value());
         if (uni != nullptr)
             for (int c = 0; c < v.size(); ++c)
             {
@@ -6146,8 +6579,8 @@ QList<QWidget *> App::statusChipsByPriority() const
         busking ? m_statusOverridesChip : nullptr,
         goHeld ? m_statusStandby : nullptr,
         m_statusPadRoleLabel, m_statusFollowLabel, m_statusModeLabel, m_statusHazardLabel, m_statusLevelLabel,
-        m_statusShowOnlyLabel, busking ? nullptr : m_statusOverridesChip, m_statusTestChip, m_statusProgrammerLabel,
-        m_statusGrandMasterBox, m_statusMastersHeldLabel, m_statusReviewLabel, m_venueChip,
+        m_statusShowOnlyLabel, busking ? nullptr : m_statusOverridesChip, m_statusSimpleDeskChip, m_statusTestChip,
+        m_statusProgrammerLabel, m_statusGrandMasterBox, m_statusMastersHeldLabel, m_statusReviewLabel, m_venueChip,
         m_statusSelectionLabel, m_statusPadModeLabel,
         goHeld ? nullptr : m_statusStandby, m_statusTeachingLabel, m_statusSpeedMasters, m_statusRigNetLabel, m_statusUpdateLabel,
         m_statusShowTreeNotice, m_statusTimecodeLabel, m_statusLoadLabel,
@@ -7277,11 +7710,14 @@ void App::setWorkspaceView(WorkspaceView view, bool markModified)
     m_workspaceView = view;
     // Raw scenes and effects are offered Assign to Control… only in Classic (Q325).
     ControlLearnDialog::setClassicView(view == ClassicView);
+    ItemIcons::setClassicView(view == ClassicView);        // QLC+'s own fixture group icon there
     m_openTabs.clear();
     m_functionsWindowShown = (m_workspaceView != ClassicView && !m_customTabs.isEmpty()
                                   ? m_customTabs : workspaceViewTabs(view)).contains(tr("Functions"));
     if (changed)
         hideViewNotice();
+    if (m_conversionTour != nullptr && view == ClassicView)
+        m_conversionTour->withdraw();       // its tabs are gone
     {
         // Levels don't apply in Classic QLC+ (Q344): applyShowLevel() below.
         const QSignalBlocker quiet(ShowLevel::instance());
@@ -7530,6 +7966,11 @@ void App::chooseWorkspaceView(WorkspaceView view)
         }
         m_classicAllowed = true;
     }
+    if (view == ConsoleView && m_workspaceView == ClassicView)
+    {
+        switchFromClassic();
+        return;
+    }
     setWorkspaceView(view);
 }
 
@@ -7605,7 +8046,7 @@ void App::updateLevelActions()
                      "Everything else is one Switch away");
             break;
         case ShowLevel::Advanced:
-            tip = tr("Standard, and the expert tools: the effect script editor");
+            tip = tr("Standard, and the expert tools: the effect script editor and its settings");
             break;
         case ShowLevel::Standard:
         default:
@@ -7834,6 +8275,7 @@ bool App::noticeWebEditsRebuilt()
 
 void App::settleOpenedShow()
 {
+    Tips::instance()->showOpened(fileName());   // the quiet start; a Teaching show's seen list
     m_doc->resetModified();
     if (m_doc->showTree()->webEditsRebuilt())
         m_doc->setModified();
@@ -8024,7 +8466,69 @@ bool App::offerConsoleViewAfterUpgrade()
     showViewNotice(tr("This show now has a Show Tree. The qlcconsole view shows it, with the "
                       "Lighting Studio and Run, beside the QLC+ tabs you know."),
                    tr("Switch to the qlcconsole View"),
-                   [this]() { setWorkspaceView(ConsoleView); });
+                   [this]() { switchFromClassic(); });
+    return true;
+}
+
+/*****************************************************************************
+ * A QLC+ show moves over (docs/design/QLC_CONVERSION.md)
+ *****************************************************************************/
+
+bool App::noticeSavedAsQlcc(const QString &from, const QString &to)
+{
+    if (!from.endsWith(KExtWorkspace, Qt::CaseInsensitive)
+        || !to.endsWith(KExtWorkspaceConsole, Qt::CaseInsensitive))
+        return false;
+    m_convertedFrom = from;
+    // A line that is up already (a warning about the save) is not covered.
+    if (m_workspaceView != ClassicView || m_doc->mode() != Doc::Design || !m_doc->showTree()->listsRunning().isEmpty()
+        || (m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()))
+        return false;
+    showViewNotice(tr("Saved as %1. %2 stays as it was. The qlcconsole view adds the Show Tree, the "
+                      "Lighting Studio and Run.")
+                       .arg(QFileInfo(to).fileName(), QFileInfo(from).fileName()),
+                   tr("Switch to the qlcconsole View"), [this]() { switchFromClassic(); },
+                   tr("Stay in Classic QLC+"), []() {});
+    return true;
+}
+
+void App::switchFromClassic()
+{
+    setWorkspaceView(ConsoleView);
+    // Tips off is no walkthrough either; the Help page still has it.
+    if (!ConversionTour::seen() && Tips::enabled() && !m_doc->fixtures().isEmpty())
+        startConversionTour();
+}
+
+bool App::conversionTourMayShow() const
+{
+    if (m_doc == nullptr || m_tab == nullptr || m_workspaceView == ClassicView
+        || m_doc->mode() != Doc::Design || m_doc->inputOutputMap()->rehearsalHold())
+        return false;
+    return m_doc->showTree() == nullptr || m_doc->showTree()->listsRunning().isEmpty();
+}
+
+bool App::startConversionTour()
+{
+    if (!conversionTourMayShow())
+        return false;
+    if (m_conversionTour == nullptr)
+    {
+        m_conversionTour = new ConversionTour(m_tab, centralWidget());
+        m_conversionTour->setStayCheck([this]() { return conversionTourMayShow(); });
+        /* Only a tab that is on the bar: no level notice, no window raised,
+           and a preview that runs keeps running. */
+        m_conversionTour->setOpener([this](const QString &label) {
+            PreviewKeep keep;
+            for (int t = 0; t < m_tab->count(); ++t)
+                if (m_tab->tabBar()->tabData(t).toString() == label)
+                    m_tab->setCurrentIndex(t);
+        });
+    }
+    const bool qlcc = fileName().endsWith(KExtWorkspaceConsole, Qt::CaseInsensitive);
+    const bool qxw = qlcc && !m_convertedFrom.isEmpty() && QFileInfo::exists(m_convertedFrom);
+    m_conversionTour->start(ConversionTour::stepsFor(m_doc, qlcc ? fileName() : QString(),
+                                                     qxw ? m_convertedFrom : QString()));
     return true;
 }
 
@@ -8363,7 +8867,7 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
     detachedWindow->resize(800, 600);
     // Identify both the showfile and which tab this window holds — a
     // detached window otherwise carries no title at all.
-    QString title(APPNAME);
+    QString title(appTitle());
     if (fileName().isEmpty() == false)
         title += QString(" - ") + QDir::toNativeSeparators(fileName());
     else
@@ -8954,6 +9458,9 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     m_classicAllowed = false;
     m_loadedCreator.clear();
     m_upgradeOfferMade = false;
+    m_convertedFrom.clear();
+    if (m_conversionTour != nullptr)
+        m_conversionTour->withdraw();       // it counted the last show
     m_showTreeNoticeDismissed = false;      // P45: back each time the show opens
 
     /* N2 (outputpatch.h): a legacy <Fixture> outside <Engine> marks one at
@@ -9103,6 +9610,10 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
             setCustomTabs(loaded, false);
         }
     }
+    /* The level was set with changed() blocked (above): say it now, with
+       the view on the window, so a show saved at Student opens with the
+       Student cue page and stage pane, not Standard's (2026-12-20 pass). */
+    ShowLevel::instance()->announceLoaded();
 
     if (goToConsole == true)
         // Force the active window to be Virtual Console
@@ -9681,8 +10192,9 @@ void App::applyTabLabelMode()
                 o = k;
         if (o < 0)
             continue;
-        /* Operate locks the patch: those two tabs wear a lock (PatchLock). */
-        const bool patchTab = m_doc != NULL && m_doc->mode() == Doc::Operate
+        /* Operate, or the show's own lock, holds the patch: those two tabs
+           wear a lock (PatchLock). */
+        const bool patchTab = PatchLock::isPatchLocked(m_doc)
                               && (m_tabOriginals.at(o).first == tr("Connections")
                                   || m_tabOriginals.at(o).first == tr("Fixtures"));
         const QString origText = (patchTab ? QString::fromUtf8("\xF0\x9F\x94\x92 ") : QString())
@@ -10133,6 +10645,10 @@ void App::applyTheme()
        never reached), and stay up while they are pointed at. */
     QToolTip::setPalette(toolTipPalette(qApp->palette()));
     AppUtil::installToolTipKeeper();
+    /* The state colours (live, standby, warn, risk, blind, muted) are solved
+       against the palette just set; anything that baked one into a
+       stylesheet hears changed() and asks again. */
+    StateColours::setTheme(m_theme);
 
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
@@ -10996,7 +11512,9 @@ void App::initStatusBar()
     m_statusTeachingLabel = new QLabel(tr("TEACHING"), this);
     m_statusTeachingLabel->setObjectName(QStringLiteral("footerTeaching"));
     m_statusTeachingLabel->setCursor(Qt::PointingHandCursor);
-    FooterChips::setStyle(m_statusTeachingLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    // The Student chips' blue, written once for TEACHING and the level chip.
+    const QString studentBlue = QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }");
+    FooterChips::setStyle(m_statusTeachingLabel, studentBlue);
     m_statusTeachingLabel->setProperty("helpTopic", QStringLiteral("teaching.md"));
     m_statusTeachingLabel->installEventFilter(this);
     m_statusTeachingLabel->hide();
@@ -11006,7 +11524,7 @@ void App::initStatusBar()
     m_statusLevelLabel = new QLabel(this);
     m_statusLevelLabel->setObjectName(QStringLiteral("footerLevel"));
     m_statusLevelLabel->setCursor(Qt::PointingHandCursor);
-    FooterChips::setStyle(m_statusLevelLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusLevelLabel, studentBlue);
     m_statusLevelLabel->setProperty("helpTopic", QStringLiteral("getting-started.md#levels"));
     m_statusLevelLabel->installEventFilter(this);
     m_statusLevelLabel->hide();
@@ -11060,6 +11578,14 @@ void App::initStatusBar()
         };
         preshow.quickFocus = [this](QWidget *) { slotFocusMode(); };
         PreshowCheck::setHooks(preshow);
+        /* One "is the show ready?" light (R2) for the Run tab and the footer,
+           from the page above; a drop in Operate is said once (UX-53). */
+        ReadyLight *ready = new ReadyLight(m_doc, this);
+        connect(ready, &ReadyLight::changed, this, &App::updateStatusBar);
+        connect(ready, &ReadyLight::dropped, this, [this](const QString &text) {
+            if (ProgrammerController *pc = m_doc->programmer())
+                emit pc->operatorAnnounce(text, ControllerScheme::ImportantPriority);
+        });
         connect(m_doc->showReview(), &ShowReview::reviewed, this, &App::updateReviewStatus);
         connect(m_doc->showReview(), &ShowReview::acceptancesChanged, this, &App::updateReviewStatus);
         m_reviewTimer = new QTimer(this);
@@ -11142,6 +11668,10 @@ void App::initStatusBar()
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
             statusBar()->showMessage(why, 8000);
         });
+        if (SimpleDesk *desk = SimpleDesk::instance())
+            connect(desk, &SimpleDesk::said, this, [this](const QString &line) {
+                statusBar()->showMessage(line, 15000);
+            });
         /* A show opened with hazards its cues fire: said once, so a hazer
            that stays dark is never a surprise (053p review). */
         connect(m_doc, &Doc::loaded, this, [this]() {
@@ -11207,7 +11737,7 @@ void App::initStatusBar()
         close->setToolTip(tr("Dismiss (it comes back when the show is next opened)"));
         row->addWidget(close);
         connect(m_statusShowTreeButton, &QPushButton::clicked, this, [this]() {
-            setWorkspaceView(ConsoleView);
+            switchFromClassic();
         });
         connect(close, &QToolButton::clicked, this, [this]() {
             m_showTreeNoticeDismissed = true;
@@ -11304,6 +11834,14 @@ void App::initStatusBar()
     // rightward off the mode label. The status bar's built-in message area
     // supplies the balancing stretch on their right, so the two chips sit
     // centred between the mode label and the right-hand permanent chip group.
+    /* The tip chip (docs/design/TIPS.md): at the end of the left-hand
+       chips, so a tip coming or going moves none of them. */
+    if (m_tipChip == nullptr)
+    {
+        m_tipChip = new TipChip(sb);
+        sb->addWidget(m_tipChip, 0);
+    }
+
     QWidget *centreSpacer = new QWidget(this);
     sb->addWidget(centreSpacer, 1);
 
@@ -11549,15 +12087,65 @@ void App::initStatusBar()
     addFooterChip(sb, m_statusTestChip, QStringLiteral("test"), true);
     updateTestChip();
 
+    /* The Simple Desk over everything: how many channels it holds, from
+       every tab, and the way to let go of them. */
+    m_statusSimpleDeskChip = new QToolButton(this);
+    m_statusSimpleDeskChip->setObjectName("footerSimpleDesk");
+    m_statusSimpleDeskChip->setAutoRaise(true);
+    m_statusSimpleDeskChip->setPopupMode(QToolButton::InstantPopup);
+    m_statusSimpleDeskChip->setProperty("helpTopic", QStringLiteral("other-improvements.md#simple-desk-wins"));
+    QMenu *deskMenu = new QMenu(m_statusSimpleDeskChip);
+    m_statusSimpleDeskChip->setMenu(deskMenu);
+    connect(deskMenu, &QMenu::aboutToShow, this, [this, deskMenu]() {
+        deskMenu->clear();
+        SimpleDesk *desk = SimpleDesk::instance();
+        if (desk == nullptr)
+            return;
+        const QList<uint> held = desk->heldChannels();
+        connect(deskMenu->addAction(tr("Let Go of All")), &QAction::triggered, this, []() {
+            if (SimpleDesk::instance() != nullptr)
+                SimpleDesk::instance()->releaseAll();
+        });
+        deskMenu->addSeparator();
+        const int shown = held.size() > 30 ? 30 : int(held.size());
+        for (int i = 0; i < shown; ++i)
+        {
+            const uint address = held.at(i);
+            connect(deskMenu->addAction(tr("Let Go of %1").arg(desk->heldText(address))), &QAction::triggered,
+                    this, [address]() {
+                if (SimpleDesk::instance() != nullptr)
+                    SimpleDesk::instance()->resetChannel(address);
+            });
+        }
+        if (held.size() > shown)
+            deskMenu->addAction(tr("and %1 more").arg(held.size() - shown))->setEnabled(false);
+    });
+    m_statusSimpleDeskChip->hide();
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        updateSimpleDeskChip();
+        updateHazardFooter();
+    });
+    addFooterChip(sb, m_statusSimpleDeskChip, QStringLiteral("simpledesk"), true);
+    if (m_doc != NULL && m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::deskLevelsChanged, this, [this]() {
+            updateSimpleDeskChip();
+            // The Blind view shows the cue with the desk over it, as the stage will.
+            if (m_blindView)
+                pushBlindLevels();
+        });
+    updateSimpleDeskChip();
+
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
-       nothing is learned. A click opens Control ▸ Control Surfaces… ▸ Desk Roles. */
+       nothing is learned. A click opens Control ▸ Control Surfaces… on the tab
+       of the role it names (Desk Roles or Hazards). */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);
     });
-    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this]() {
-        ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::DeskRolesTab);
+    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this](bool hazards) {
+        ControlSurfacesWindow::open(m_doc, this, hazards ? ControlSurfacesWindow::HazardsTab
+                                                         : ControlSurfacesWindow::DeskRolesTab);
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
@@ -11664,6 +12252,7 @@ void App::initStatusBar()
     {
         const int h = fontMetrics().height() + 4;
         const QList<QWidget *> items = { m_statusSelectionLabel, m_statusPadModeLabel, m_statusOverridesChip, m_statusTestChip,
+                                         m_statusSimpleDeskChip,
                                          m_statusDeskChip, m_statusSurfaceChips, m_statusEditLive,
                                          m_statusFollowLabel, m_statusStage,
                                          m_statusProgrammerLabel, m_statusDirtyLabel };
@@ -12503,11 +13092,10 @@ QString App::standbyNextText(const ShowControl *sc, const Chaser *list)
         return tr("Next: (end of %1)").arg(list->name());
 
     const int sub = sc->standbySubCue(list);
-    const Chaser *named = sub < 0 ? list : list->subCueChase(next);
     const int index = sub < 0 ? next : sub;
     const QString cue = ShowControl::cueName(list, next, sub);
     QString text = tr("Next: %1").arg(cue);
-    const QList<ChaserStep> steps = named != NULL ? named->steps() : QList<ChaserStep>();
+    const QList<ChaserStep> steps = sub < 0 ? list->steps() : list->subCueSteps(next);
     const Doc *doc = list->doc();
     if (doc != NULL && index < steps.count())
     {
@@ -12540,7 +13128,7 @@ QString App::standbySubCueText(const Chaser *list)
     if (list == NULL || !list->isRunning())
         return QString();
     const int step = list->currentStepIndex();
-    if (!list->isSubGoStep(step) || list->currentSubCueIndex() < 0)
+    if (!list->isSubGoStep(step) || (list->currentSubCueIndex() < 0 && !list->isOnCueOwnLook()))
         return QString();
     const int sub = list->nextSubCueIndex();
     if (sub < 0)
@@ -12913,6 +13501,29 @@ void App::updateTestChip()
     m_statusTestChip->show();
 }
 
+void App::updateSimpleDeskChip()
+{
+    if (m_statusSimpleDeskChip == nullptr || m_doc == nullptr || m_doc->outputRuleKeeper() == nullptr)
+        return;
+    FooterChips::setStyle(m_statusSimpleDeskChip, QStringLiteral("QToolButton { %1 padding: 0 6px; border: none; }"
+                                                                 "QToolButton::menu-indicator { image: none; }")
+                                                      .arg(StateColours::textStyle(StateColours::Risk, true)));
+    const int held = int(m_doc->outputRuleKeeper()->deskLevels().size());
+    if (held > 0)
+    {
+        m_statusSimpleDeskChip->setText(tr("Simple Desk Holds %1").arg(held));
+        m_statusSimpleDeskChip->setToolTip(tr("Channels set by hand on the Simple Desk win over every cue, effect, "
+                                              "Park and preview until you let go of them. Click to see which, and "
+                                              "to let go."));
+    }
+    if (m_statusSimpleDeskChip->isHidden() == (held > 0))
+    {
+        m_statusSimpleDeskChip->setVisible(held > 0);
+        if (m_statusFitTimer != nullptr)
+            m_statusFitTimer->start();
+    }
+}
+
 void App::updateFollowChip()
 {
     if (m_statusFollowLabel == nullptr || m_doc == nullptr || m_doc->programmer() == nullptr)
@@ -13266,12 +13877,32 @@ void App::updateStatusBar()
             return;
         }
         m_statusModeLabel->setProperty("previewOnly", false);
-        if (entries.isEmpty() && !notes.isEmpty())
+        /* One "is the show ready?" light (R2): the Run tab's badge, word and
+           symbol -- READY, CHECK n, STAGE AT RISK -- in the footer too. Its
+           verdict is Before the House Opens' (ReadyLight); a footer entry it
+           has not looked at yet counts at once. */
+        ReadyLight *rl = ReadyLight::instance();
+        ReadyLight::Verdict verdict = rl != nullptr ? rl->verdict() : ReadyLight::Ready;
+        int checks = rl != nullptr ? rl->checkCount() : 0;
+        foreach (const ShowStatus::Entry &e, entries)
+        {
+            if (e.severity == ShowStatus::Error)
+                verdict = ReadyLight::AtRisk;
+            else if (verdict == ReadyLight::Ready)
+                verdict = ReadyLight::Check;
+        }
+        if (verdict == ReadyLight::Check)
+            checks = qMax(checks, int(entries.count()));
+        const QString style = QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; }")
+            .arg(StateColours::chipStyle(verdict == ReadyLight::AtRisk ? StateColours::Risk
+                                         : verdict == ReadyLight::Check ? StateColours::Warn
+                                                                        : StateColours::Live));
+        if (verdict == ReadyLight::Ready && !notes.isEmpty())
         {
             setChipText(m_statusModeLabel, m_statusMessage.isEmpty()
-                ? tr("Ready · %n note(s)", "", notes.count())
+                ? ReadyLight::badgeTextFor(verdict, 0) + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count())
                 : m_statusMessage + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count()));
-            FooterChips::setStyle(m_statusModeLabel, QString());
+            FooterChips::setStyle(m_statusModeLabel, m_statusMessage.isEmpty() ? style : QString());
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             QStringList lines;
             foreach (const ShowStatus::Entry &e, notes)
@@ -13279,29 +13910,37 @@ void App::updateStatusBar()
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
         }
-        else if (entries.isEmpty() == false)
+        else if (verdict != ReadyLight::Ready)
         {
-            setChipText(m_statusModeLabel, entries.count() == 1
-                ? tr("Not ready")
-                : tr("Not ready (%1)").arg(entries.count()));
-            FooterChips::setStyle(m_statusModeLabel, "QLabel { color: #e04030; font-weight: bold; }");
+            setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, checks));
+            FooterChips::setStyle(m_statusModeLabel, style);
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
 
             QStringList lines;
+            if (rl != nullptr && !rl->line().isEmpty())
+                lines << rl->line();
             foreach (const ShowStatus::Entry &e, all)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
+            if (entries.isEmpty() && rl != nullptr && !rl->detail().isEmpty())
+                lines << rl->detail();
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
+            m_statusModeLabel->setProperty("readyLight", true);
         }
         else
         {
-            FooterChips::setStyle(m_statusModeLabel, QString());
-            m_statusModeLabel->setToolTip(QString());
+            m_statusModeLabel->setToolTip(rl != nullptr ? rl->line() : QString());
             m_statusModeLabel->setCursor(Qt::ArrowCursor);
             if (m_statusMessage.isEmpty())
-                setChipText(m_statusModeLabel, tr("Ready"));
+            {
+                setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
+                FooterChips::setStyle(m_statusModeLabel, style);
+            }
             else
+            {
                 setChipText(m_statusModeLabel, m_statusMessage);
+                FooterChips::setStyle(m_statusModeLabel, QString());
+            }
         }
     }
 }
@@ -13455,6 +14094,8 @@ void App::updateHazardFooter()
     QString colour = st == OutputRuleKeeper::HazardsDisarmed
                          ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
                          : QStringLiteral("#d32f2f");
+    if (k->hazardsLockedOut())
+        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
     QString extra;
     switch (look)
     {
@@ -13474,6 +14115,9 @@ void App::updateHazardFooter()
     const QString full = k->hazardChipText();
     if (full != text)
         tip << full << QString();
+    if (k->hazardsLockedOut())
+        tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
+                  "on the Run tab.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
@@ -13484,7 +14128,7 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": out now") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE") : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())
@@ -13958,4 +14602,104 @@ void App::clearStatusMessage()
 {
     m_statusMessage.clear();
     updateStatusBar();
+}
+
+/*****************************************************************************
+ * Tips (docs/design/TIPS.md)
+ *****************************************************************************/
+
+bool App::tipsBusy() const
+{
+    if (QApplication::activeModalWidget() != nullptr)
+        return true;
+    return m_viewNotice != nullptr && m_viewNotice->isVisible();
+}
+
+void App::initTips()
+{
+    Tips *tips = Tips::instance();
+    tips->setDoc(m_doc);
+    tips->setBusyCheck([this]() { return tipsBusy(); });
+    QPointer<App> self(this);
+    HelpBrowser::setConversionTour([self]() { return !self.isNull() && self->startConversionTour(); });
+
+    /* View ▸ Tips follows the switch, wherever it was turned. */
+    connect(tips, &Tips::activeChanged, this, [this](bool) {
+        if (m_viewTipsAction == nullptr)
+            return;
+        const QSignalBlocker block(m_viewTipsAction);
+        m_viewTipsAction->setChecked(Tips::enabled());
+    });
+
+    /* Build: the first time it opens (it was a dialog on first run; UX-30). */
+    tips->setShowMe(Tips::buildIntro(), [this]() { ProgrammingManager::showGuide(this); });
+
+    /* F1: Show Me is F1's own help, for what is in front. */
+    tips->setShowMe(Tips::f1Help(), [this]() { slotHelpContext(); });
+
+    /* A game pad: a light aimed from an encoder bank's Position with no
+       game pad connected. */
+    if (m_doc->controlMap() != nullptr && m_doc->controlMap()->encoderBank() != nullptr)
+    {
+        connect(m_doc->controlMap()->encoderBank(), &EncoderBank::adjusted, this,
+                [this](int bank, int, int, bool) {
+            if (bank != EncoderBank::PositionBank || m_doc->programmer() == nullptr)
+                return;
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
+    }
+    // The same from a light's own V-Pot inside a layer (BoardTransport's, not the bank's).
+    if (m_doc->programmer() != nullptr && m_doc->programmer()->boardCueEdit() != nullptr)
+        connect(m_doc->programmer()->boardCueEdit(), &BoardCueEdit::aimedFromBoard, this, [this]() {
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
+
+    /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
+       Student level (its right-click menu, which Show Me opens). */
+    if (ShowTreeView *view = ShowTreeView::instance())
+    {
+        connect(view, &ShowTreeView::deletedByHand, this, []() {
+            Tips::instance()->trigger(Tips::undoDelete());
+        });
+        QPointer<ShowTreeView> v(view);
+        connect(view->tree(), &QTreeWidget::itemSelectionChanged, this, [v]() {
+            if (!v.isNull() && v->currentKind() == ShowTreeView::CueNode)
+                Tips::instance()->trigger(Tips::cueRightClick());
+        });
+        tips->setShowMe(Tips::cueRightClick(), [v]() {
+            if (v.isNull())
+                return;
+            QTreeWidgetItem *item = v->tree()->currentItem();
+            if (item == nullptr)
+                return;
+            const QRect r = v->tree()->visualItemRect(item);
+            emit v->tree()->customContextMenuRequested(QPoint(r.left() + 24, r.center().y()));
+        });
+    }
+}
+
+void App::noteTabSwitch(QWidget *page)
+{
+    if (page == nullptr)
+        return;
+    if (qobject_cast<ProgrammingManager *>(page) != nullptr)
+        Tips::instance()->trigger(Tips::buildIntro());
+
+    /* The same two tabs, back and forth, 6 times in 2 minutes: Shift-click
+       puts one in a window of its own (when that is on). */
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_tabSwitches.append(qMakePair(page, now));
+    while (!m_tabSwitches.isEmpty() && now - m_tabSwitches.first().second > 2 * 60 * 1000)
+        m_tabSwitches.removeFirst();
+    while (m_tabSwitches.size() > 6)
+        m_tabSwitches.removeFirst();
+    if (m_tabSwitches.size() < 6 || !shiftClickBreaksOut())
+        return;
+    QSet<QWidget *> pages;
+    for (const auto &s : m_tabSwitches)
+        pages.insert(s.first);
+    if (pages.size() == 2 && Tips::instance()->trigger(Tips::tabWindow()))
+        m_tabSwitches.clear();
 }

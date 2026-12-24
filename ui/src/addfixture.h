@@ -144,7 +144,7 @@ protected:
     quint32 m_channelsValue;
     bool m_invalidAddressFlag;
     bool m_inventoryMode;
-    class QComboBox *m_connectionCombo;
+    class QComboBox *m_connectionCombo = nullptr;
     class QLineEdit *m_ipEdit;
     class QLabel *m_ipRangeLabel = nullptr;     ///< "One each: .60 to .63"
     void updateIpRange();
@@ -296,6 +296,33 @@ protected:
      *  verbatim, so it warns when that name is taken; a multi add auto-numbers
      *  to avoid collisions, so the warning stays hidden. */
     void checkNameConflict();
+
+    /*********************************************************************
+     * Search online (docs/features/fixture-library.md)
+     *********************************************************************/
+public:
+    /** The "Search online" box under the search field. */
+    class QCheckBox *onlineCheck() const { return m_onlineCheck; }
+
+protected:
+    /** The online results for the search text, under "Online" at the end
+     *  of the tree: only what this computer doesn't have already. */
+    void fillOnline();
+    /** Put the count/status line back: fixtures found, or online status. */
+    void updateStatusLine();
+
+protected slots:
+    void slotOnlineToggled(bool on);
+    void slotOnlineIndexReady();
+    void slotOnlineIndexFailed(const QString &reason);
+    void slotOnlineInstalled(class QLCFixtureDef *def);
+    void slotOnlineFailed(const QString &reason);
+
+protected:
+    class QCheckBox *m_onlineCheck = nullptr;
+    QString m_onlineStatus;            ///< "Getting ...", a failure; empty = count
+    QString m_countText;               ///< "Fixtures found: N"
+    bool m_onlineError = false;
 };
 
 /** @} */

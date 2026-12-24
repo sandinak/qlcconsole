@@ -23,6 +23,7 @@
 #include <QTextStream>
 
 #include "showrunner.h"
+#include "video.h"
 #include "qlcfile.h"
 #include "function.h"
 #include "chaser.h"
@@ -386,6 +387,9 @@ void ShowRunner::releaseChild(Function *f)
     Chaser *c = qobject_cast<Chaser *>(f);
     if (c != NULL)
         c->setShowClocked(false);
+    // A video let go by the show is heard again on its next run.
+    if (Video *v = qobject_cast<Video *>(f))
+        v->setSoundMuted(false);
     m_childStartMs.remove(f);
     m_childIds.remove(f);
 }
@@ -394,11 +398,25 @@ bool ShowRunner::trackSilent(Track *track, bool anySolo) const
 {
     if (track == NULL)
         return true;
-    if (track->isMute())
+    if (track->isMute() || track->isDisabled())
         return true;
     if (anySolo && track->isSolo() == false && track->isSoloSafe() == false)
         return true;
     return false;
+}
+
+bool ShowRunner::ridesSilence(const Function *f)
+{
+    return f != NULL && f->type() == Function::VideoType;
+}
+
+bool ShowRunner::playsOnTrack(const Function *f, const Track *track) const
+{
+    if (track == NULL)
+        return false;
+    if (m_lastDisabled.contains(track->id()))
+        return false;
+    return m_lastSilent.contains(track->id()) == false || ridesSilence(f);
 }
 
 Track *ShowRunner::trackForFunction(Function *f) const
@@ -443,6 +461,9 @@ void ShowRunner::startChild(ShowFunction *sf, Track *track, quint32 offset)
     if (f->type() == Function::AudioType)
         offset += sf->sourceOffset();
     f->start(m_doc->masterTimer(), functionParent(), offset);
+    // A video on a muted / solo-silenced track plays on with its sound cut.
+    if (Video *v = qobject_cast<Video *>(f))
+        v->setSoundMuted(m_lastSilent.contains(track->id()));
     m_runningQueue.append(QPair<Function *, quint32>(f, sf->startTime() + sf->duration(m_doc)));
     m_childStartMs.insert(f, sf->startTime());
     m_childIds.insert(f, f->id());
@@ -457,45 +478,64 @@ void ShowRunner::enforceLiveMuteSolo()
     foreach (Track *track, m_show->tracks())
         if (track != NULL && track->isSolo()) { anySolo = true; break; }
 
-    QSet<quint32> silentNow;
+    QSet<quint32> silentNow, disabledNow;
     foreach (Track *track, m_show->tracks())
-        if (track != NULL && track->id() != Track::invalidId() && trackSilent(track, anySolo))
+    {
+        if (track == NULL || track->id() == Track::invalidId())
+            continue;
+        if (trackSilent(track, anySolo))
             silentNow.insert(track->id());
+        if (track->isDisabled())
+            disabledNow.insert(track->id());
+    }
 
-    if (silentNow == m_lastSilent)
+    if (silentNow == m_lastSilent && disabledNow == m_lastDisabled)
         return; // no change — nothing to do
 
-    // Tracks that JUST went silent: stop their running children.
+    const QSet<quint32> wasSilent = m_lastSilent;
+    const QSet<quint32> wasDisabled = m_lastDisabled;
+    // From here on the gate (playsOnTrack, startChild) reads the new state.
+    m_lastSilent = silentNow;
+    m_lastDisabled = disabledNow;
+
+    auto changed = [&](quint32 id) {
+        return silentNow.contains(id) != wasSilent.contains(id)
+               || disabledNow.contains(id) != wasDisabled.contains(id);
+    };
+
+    // Running children of tracks that changed: stop what no longer plays; a
+    // video that plays on gets its sound cut or back.
     for (int i = m_runningQueue.count() - 1; i >= 0; i--)
     {
         Function *f = m_runningQueue.at(i).first;
         Track *track = trackForFunction(f);
-        if (track == NULL)
+        if (track == NULL || changed(track->id()) == false)
             continue;
-        const bool nowSilent = silentNow.contains(track->id());
-        const bool wasSilent = m_lastSilent.contains(track->id());
-        if (nowSilent && wasSilent == false)
+        if (playsOnTrack(f, track) == false)
         {
             releaseChild(f);
             f->stop(functionParent());
             m_runningQueue.removeAt(i);
         }
+        else if (Video *v = qobject_cast<Video *>(f))
+        {
+            v->setSoundMuted(silentNow.contains(track->id()));
+        }
     }
 
-    // Tracks that JUST became audible: start their cues active at this position.
+    // Tracks that changed: start what plays now and is active at this
+    // position (startChild skips what already runs).
     foreach (Track *track, m_show->tracks())
     {
-        if (track == NULL || track->id() == Track::invalidId())
+        if (track == NULL || track->id() == Track::invalidId() || changed(track->id()) == false)
             continue;
-        const bool nowSilent = silentNow.contains(track->id());
-        const bool wasSilent = m_lastSilent.contains(track->id());
-        if (nowSilent || wasSilent == false)
-            continue; // only tracks that transitioned silent -> audible
 
         foreach (ShowFunction *sf, track->showFunctions())
         {
             Function *f = m_doc->function(sf->functionID());
             if (f == NULL || f->tempoType() != Function::Time || sf->cueTimes())
+                continue;
+            if (playsOnTrack(f, track) == false)
                 continue;
             const quint32 start = sf->startTime();
             const quint32 end = start + sf->duration(m_doc);
@@ -503,16 +543,9 @@ void ShowRunner::enforceLiveMuteSolo()
                 continue; // clamped: authored past the show's end handle
             if (m_elapsedTime < start || m_elapsedTime >= end)
                 continue; // not active at the current position
-            // Skip if already running.
-            bool running = false;
-            for (int i = 0; i < m_runningQueue.count(); i++)
-                if (m_runningQueue.at(i).first == f) { running = true; break; }
-            if (running == false)
-                startChild(sf, track, m_elapsedTime - start);
+            startChild(sf, track, m_elapsedTime - start);
         }
     }
-
-    m_lastSilent = silentNow;
 }
 
 void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
@@ -761,7 +794,7 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
             // wires it all. A silent track's cue is SKIPPED here (mute/solo);
             // enforceLiveMuteSolo() starts it if the track is later un-silenced.
             Track *track = trackForFunction(f);
-            if (track != NULL && m_lastSilent.contains(track->id()) == false)
+            if (playsOnTrack(f, track))
             {
                 startChild(sf, track, functionTimeOffset);
                 srDbg(QString("[START] '%1' type=%2 at elapsed=%3 offset=%4 running=%5 prio=%6")
@@ -804,7 +837,7 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
             // live un-mute restart (they're legacy vs the timecode model), but a
             // muted beat track still stays silent.
             Track *track = trackForFunction(f);
-            if (track != NULL && m_lastSilent.contains(track->id()) == false)
+            if (playsOnTrack(f, track))
                 startChild(sf, track, functionTimeOffset);
             m_currentBeatFunctionIndex++;
         }

@@ -34,7 +34,12 @@
 #include <QMap>
 #include <QSet>
 #include <QPushButton>
+#include <QDialog>
+#include <QMenu>
+#include <QResizeEvent>
+#include <QStyledItemDelegate>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -61,6 +66,18 @@ namespace
 {
 std::function<void()> s_afterPin;
 const char *kRed = "color: #c62828; font-weight: bold;";
+const char *kTickedChip = "QToolButton { border: 2px solid #43a047; border-radius: 10px; padding: 2px 8px; "
+                          "font-weight: bold; }";
+const char *kUntickedChip = "QToolButton { border: 1px dashed #8a8a8a; border-radius: 10px; padding: 2px 8px; } "
+                            "QToolButton::menu-indicator { image: none; }";
+
+/** The spotters' rows are widgets: the item under one draws nothing. */
+class RowDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *, const QStyleOptionViewItem &, const QModelIndex &) const override {}
+};
 }
 
 void HazardSettingsPage::setAfterPinHook(const std::function<void()> &hook)
@@ -83,11 +100,11 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_typesOpened = m_types;
 
     QVBoxLayout *root = new QVBoxLayout(this);
-    QLabel *intro = new QLabel(tr("Who must hold each hazard before it fires. A Burst (flame, CO2, confetti) fires "
-                                  "only while every spotter ticked on its row holds; a Running one (haze, a "
-                                  "laser) only once every one of them has armed it. The Board operator holds "
-                                  "and arms with this computer's keys (Control ▸ Control Surfaces… ▸ Hazards); everyone else "
-                                  "from their phone (web access, then /spotter). Saved with the show."), this);
+    QLabel *intro = new QLabel(tr("Everyone ticked on a hazard has to hold it (flame, CO2, confetti) or arm it (haze, a "
+                                  "laser) before it fires."), this);
+    intro->setToolTip(tr("The Board operator holds and arms with this computer's keys (Control ▸ Control "
+                         "Surfaces… ▸ Hazards); everyone else from their phone (web access, then /spotter). "
+                         "Saved with the show."));
     intro->setObjectName(QStringLiteral("hazardSettingsIntro"));
     intro->setWordWrap(true);
     root->addWidget(intro);
@@ -100,35 +117,47 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_readOnlyLine->hide();
     root->addWidget(m_readOnlyLine);
 
-    QHBoxLayout *top = new QHBoxLayout();
-    // The spotters: the Board operator and the named people.
+    // The spotters: the Board operator and the named people, each with their hazards.
     QGroupBox *people = new QGroupBox(tr("Spotters"), this);
     QVBoxLayout *pl = new QVBoxLayout(people);
     /* Hazard workflow H2 (board Q410 A): the phone path in one tick. */
+    QHBoxLayout *phoneRow = new QHBoxLayout();
     m_phones = new QCheckBox(tr("Spotters use their phones"), people);
     m_phones->setObjectName(QStringLiteral("hazardPhones"));
     m_phones->setToolTip(tr("Spotters hold, arm and kill from their phones. Ticking it starts web access if it "
                             "is off, reachable from the network (the show network only when this computer is "
                             "on it), and needs a PIN. Each spotter then has a QR that pairs their phone to "
                             "their name, working at once."));
-    pl->addWidget(m_phones);
+    phoneRow->addWidget(m_phones);
+    phoneRow->addStretch(1);
+    pl->addLayout(phoneRow);
+    QHBoxLayout *addressRow = new QHBoxLayout();
+    m_addressLabel = new QLabel(people);
+    m_addressLabel->setObjectName(QStringLiteral("hazardPhonesAddress"));
+    m_addressLabel->setWordWrap(true);
+    m_addressLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    addressRow->addWidget(m_addressLabel, 1);
+    m_phonesDetails = new QToolButton(people);
+    m_phonesDetails->setObjectName(QStringLiteral("hazardPhonesDetails"));
+    m_phonesDetails->setText(tr("Details"));
+    m_phonesDetails->setCheckable(true);
+    m_phonesDetails->setAutoRaise(true);
+    m_phonesDetails->setToolTip(tr("Web access, the PIN and the phones' network, in full. They show by themselves "
+                                   "when something keeps a phone out."));
+    connect(m_phonesDetails, &QToolButton::toggled, this, &HazardSettingsPage::refreshPhones);
+    addressRow->addWidget(m_phonesDetails);
+    pl->addLayout(addressRow);
     m_phonesStatus = new QLabel(people);
     m_phonesStatus->setObjectName(QStringLiteral("hazardPhonesStatus"));
     m_phonesStatus->setWordWrap(true);
     m_phonesStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
     pl->addWidget(m_phonesStatus);
-    m_addressLabel = new QLabel(people);
-    m_addressLabel->setObjectName(QStringLiteral("hazardPhonesAddress"));
-    m_addressLabel->setWordWrap(true);
-    m_addressLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    pl->addWidget(m_addressLabel);
     m_phonesNote = new QLabel(people);
     m_phonesNote->setObjectName(QStringLiteral("hazardPhonesNote"));
     m_phonesNote->setWordWrap(true);
     m_phonesNote->setStyleSheet(QStringLiteral("color: #a06000; font-weight: bold;"));
     m_phonesNote->hide();
     pl->addWidget(m_phonesNote);
-    QHBoxLayout *phoneRow = new QHBoxLayout();
     m_setPin = new QPushButton(tr("Set PIN…"), people);
     m_setPin->setObjectName(QStringLiteral("hazardPhonesSetPin"));
     m_setPin->setToolTip(tr("The show's PIN (also in the General tab): a phone asks for it before it can hold, "
@@ -145,68 +174,67 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
                            "each with its role, name and address. Through the print dialog (Save as PDF "
                            "there)."));
     m_print->hide();
-    m_newQr = new QPushButton(tr("New QR"), people);
+    /* A spotter's QR, large, in a window of its own: QR on their row. */
+    m_qrBox = new QDialog(this);
+    m_qrBox->setObjectName(QStringLiteral("hazardQrWindow"));
+    m_newQr = new QPushButton(tr("New QR"), m_qrBox);
     m_newQr->setObjectName(QStringLiteral("hazardPhonesNewQr"));
     m_newQr->setToolTip(tr("Give the spotter picked a new QR (a lost card): the old one stops working at once "
                            "and a phone paired by it is let go."));
     phoneRow->addWidget(m_setPin);
     phoneRow->addWidget(m_addressPick);
     phoneRow->addWidget(m_print);
-    phoneRow->addWidget(m_newQr);
-    phoneRow->addStretch(1);
-    pl->addLayout(phoneRow);
     m_list = new QListWidget(people);
     m_list->setObjectName(QStringLiteral("hazardSpotterList"));
-
     m_list->setAccessibleName(tr("The show's spotters"));
-    m_list->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    // Add, Rename and Remove above the list: in view on a 1024x640 screen.
+    /* Each row is a widget (rebuildList()): the name, their hazards, their
+       phone, QR, Rename and Remove. The item keeps the name and the id. */
+    m_list->setItemDelegate(new RowDelegate(m_list));
+    m_list->setSelectionMode(QAbstractItemView::NoSelection);
+    m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_list->setFocusPolicy(Qt::NoFocus);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_list->viewport()->installEventFilter(this);
+    pl->addWidget(m_list);
     QHBoxLayout *addRow = new QHBoxLayout();
     m_name = new QLineEdit(people);
     m_name->setObjectName(QStringLiteral("hazardSpotterName"));
-    m_name->setPlaceholderText(tr("Name (SL pyro, LSO…)"));
+    m_name->setPlaceholderText(tr("New spotter's name (SL pyro, LSO…)"));
     m_name->setAccessibleName(tr("New spotter's name"));
-    addRow->addWidget(m_name, 1);
+    m_name->setMaximumWidth(m_name->fontMetrics().averageCharWidth() * 50);
+    addRow->addWidget(m_name, 2);
     m_add = new QPushButton(tr("Add"), people);
     m_add->setObjectName(QStringLiteral("hazardSpotterAdd"));
     m_add->setToolTip(tr("Add a spotter with the name typed: they hold from their phone."));
     addRow->addWidget(m_add);
+    addRow->addStretch(1);
     pl->addLayout(addRow);
-    QHBoxLayout *editRow = new QHBoxLayout();
-    m_rename = new QPushButton(tr("Rename"), people);
-    m_rename->setObjectName(QStringLiteral("hazardSpotterRename"));
-    m_rename->setToolTip(tr("Rename the spotter picked: their hazards and their phone stay theirs."));
-    m_remove = new QPushButton(tr("Remove"), people);
-    m_remove->setObjectName(QStringLiteral("hazardSpotterRemove"));
-    m_remove->setToolTip(tr("Take the spotter picked out of the show and off every hazard's list. A hazard "
-                            "left with nobody never fires."));
-    editRow->addWidget(m_rename);
-    editRow->addWidget(m_remove);
-    editRow->addStretch(1);
-    pl->addLayout(editRow);
-    /* The names, plainly; the selected spotter's QR larger beside them, with
-       the address it sends the phone to as text under it. */
-    QHBoxLayout *listRow = new QHBoxLayout();
-    listRow->addWidget(m_list, 1);
-    QVBoxLayout *qrCol = new QVBoxLayout();
-    m_qr = new QLabel(people);
+    root->addWidget(people);
+
+    QVBoxLayout *qrCol = new QVBoxLayout(m_qrBox);
+    m_qr = new QLabel(m_qrBox);
     m_qr->setObjectName(QStringLiteral("hazardPhonesQr"));
     m_qr->setAlignment(Qt::AlignCenter);
     m_qr->setAccessibleName(tr("The selected spotter's QR code"));
-    m_qrCaption = new QLabel(people);
+    m_qrCaption = new QLabel(m_qrBox);
     m_qrCaption->setObjectName(QStringLiteral("hazardPhonesQrCaption"));
     m_qrCaption->setWordWrap(true);
     m_qrCaption->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     m_qrCaption->setTextInteractionFlags(Qt::TextSelectableByMouse);
     qrCol->addWidget(m_qr);
     qrCol->addWidget(m_qrCaption);
-    qrCol->addStretch(1);
-    listRow->addLayout(qrCol, 0);
-    pl->addLayout(listRow, 1);
-    top->addWidget(people, 3);
+    QHBoxLayout *qrButtons = new QHBoxLayout();
+    QPushButton *qrClose = new QPushButton(tr("Close"), m_qrBox);
+    qrClose->setDefault(true);
+    connect(qrClose, &QPushButton::clicked, m_qrBox, &QDialog::hide);
+    qrButtons->addWidget(m_newQr);
+    qrButtons->addStretch(1);
+    qrButtons->addWidget(qrClose);
+    qrCol->addLayout(qrButtons);
 
     // Each hazard and its spotters, as chips.
-    QGroupBox *hazards = new QGroupBox(tr("Who holds each hazard"), this);
+    QGroupBox *hazards = new QGroupBox(tr("Hazards"), this);
     QVBoxLayout *hl = new QVBoxLayout(hazards);
     m_noHazards = new QLabel(tr("This show has no hazard yet. Set a fixture's Behaves as to Hazard (Burst or "
                                 "Running) in Fixture Properties; it starts on the Board operator."), hazards);
@@ -220,16 +248,33 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_rowsHost = new QWidget(scroll);
     m_rows = new QGridLayout(m_rowsHost);
     scroll->setWidget(m_rowsHost);
-    hl->addWidget(scroll, 1);
-    top->addWidget(hazards, 3);
-    root->addLayout(top, 3);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->installEventFilter(this);
+    m_rowsScroll = scroll;
+    hl->addWidget(scroll);
+    root->addWidget(hazards);
 
     /* Hazard workflow H3 (board Q407 C): each hazard TYPE's risk profile,
        once for every unit of it. The unit's own Behaves as (Fixture
        Properties) still wins; a type with no row is what its definition
        and name suggest. */
-    QGroupBox *typeBox = new QGroupBox(tr("Hazard types"), this);
+    m_typeFold = new QToolButton(this);
+    m_typeFold->setObjectName(QStringLiteral("hazardTypesFold"));
+    m_typeFold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_typeFold->setAutoRaise(true);
+    m_typeFold->setCheckable(true);
+    m_typeFold->setToolTip(tr("What every unit of a fixture type is: its kind of hazard, Burst limit, clearance "
+                              "and whether it needs a laser safety officer. Click to open or fold away."));
+    root->addWidget(m_typeFold, 0, Qt::AlignLeft);
+    QGroupBox *typeBox = new QGroupBox(this);
     typeBox->setObjectName(QStringLiteral("hazardTypesBox"));
+    connect(m_typeFold, &QToolButton::toggled, this, [this, typeBox](bool open) {
+        m_typeFold->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+        typeBox->setVisible(open);
+    });
+    // Folded away until a type has a row.
+    m_typeFold->setArrowType(Qt::RightArrow);
+    typeBox->hide();
     QVBoxLayout *tl = new QVBoxLayout(typeBox);
     QLabel *typeIntro = new QLabel(tr("One row per kind of fixture: every unit of it is this kind of hazard "
                                       "(a unit's own Behaves as still wins). A Burst limit here cuts a burst "
@@ -257,7 +302,6 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_typeTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_typeTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
-    m_typeTable->setMinimumHeight(m_typeTable->fontMetrics().height() * 5);
     tl->addWidget(m_typeTable);
     QHBoxLayout *typeAddRow = new QHBoxLayout();
     m_typeAdd = new QComboBox(typeBox);
@@ -271,7 +315,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     typeAddRow->addWidget(m_typeAdd, 1);
     typeAddRow->addWidget(m_typeAddButton);
     tl->addLayout(typeAddRow);
-    root->addWidget(typeBox, 2);
+    root->addWidget(typeBox);
     connect(m_typeAddButton, &QPushButton::clicked, this, [this]() {
         if (m_typeAdd->currentIndex() >= 0)
             addType(m_typeAdd->currentData().toString());
@@ -284,9 +328,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_cues->setObjectName(QStringLiteral("hazardCueNeeds"));
     m_cues->setAccessibleName(tr("Cues that fire hazards and the spotters each needs"));
     m_cues->setSelectionMode(QAbstractItemView::NoSelection);
-    m_cues->setMinimumHeight(m_cues->fontMetrics().height() * 4);
     cl->addWidget(m_cues);
-    root->addWidget(cues, 1);
+    root->addWidget(cues);
 
     m_problems = new QLabel(this);
     m_problems->setObjectName(QStringLiteral("hazardSettingsProblems"));
@@ -299,6 +342,17 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_message->setStyleSheet(QStringLiteral("color: #a06000;"));
     m_message->hide();
     root->addWidget(m_message);
+    /* The page is as tall as its people, hazards and cues: the boxes keep small
+       margins of their own, so it fits a laptop's window unscrolled on every
+       platform's style (a Mac's are the widest). */
+    for (QVBoxLayout *box : { pl, hl, cl })
+    {
+        box->setContentsMargins(9, 5, 9, 5);
+        box->setSpacing(4);
+    }
+    root->setSpacing(6);
+    // Every box as tall as what it holds, so the page fits a laptop's screen.
+    root->addStretch(1);
 
     connect(m_add, &QPushButton::clicked, this, [this]() {
         if (addSpotter(m_name->text()))
@@ -306,15 +360,6 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     });
     connect(m_name, &QLineEdit::returnPressed, m_add, &QPushButton::click);
     connect(m_name, &QLineEdit::textChanged, this, &HazardSettingsPage::updateButtons);
-    connect(m_rename, &QPushButton::clicked, this, [this]() {
-        if (QListWidgetItem *item = m_list->currentItem())
-            if (item->flags() & Qt::ItemIsEditable)
-                m_list->editItem(item);
-    });
-    connect(m_remove, &QPushButton::clicked, this, [this]() {
-        if (QListWidgetItem *item = m_list->currentItem())
-            removeSpotter(item->data(Qt::UserRole).toUInt());
-    });
     connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateButtons(); showQr(); });
     connect(m_phones, &QCheckBox::toggled, this, [this](bool on) {
         if (m_updating)
@@ -353,6 +398,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     }
     if (ShowOperate *op = m_doc->operateSettings())
         connect(op, &ShowOperate::settingsChanged, this, &HazardSettingsPage::pinChanged);
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        connect(k, &OutputRuleKeeper::hazardsChanged, this, &HazardSettingsPage::refreshPhoneBadges);
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         const quint32 id = item->data(Qt::UserRole).toUInt();
         const QString text = item->text();
@@ -567,10 +614,8 @@ void HazardSettingsPage::showQr()
     const QListWidgetItem *item = m_list->currentItem();
     const quint32 id = item != nullptr ? item->data(Qt::UserRole).toUInt() : OutputRuleKeeper::kNoSpotter;
     const QString link = qrLive(id) ? spotterLink(id) : QString();
-    // A small window gets a smaller code, so it and its address stay in view.
-    const QWidget *top = window();
-    const int scale = top != nullptr && top->height() < 700 ? 3 : 4;
-    const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, scale);
+    const QImage qr = link.isEmpty() ? QImage() : QrEncoder::image(link, 5);
+    m_qrBox->setWindowTitle(id == OutputRuleKeeper::kNoSpotter ? tr("QR") : tr("QR for %1").arg(nameOf(id)));
     if (qr.isNull())
     {
         m_qr->clear();
@@ -683,6 +728,14 @@ void HazardSettingsPage::refreshPhones()
     m_phonesStatus->setTextFormat(Qt::RichText);
     m_phonesStatus->setText(lines.join(QStringLiteral("<br>")));
     m_phonesStatus->setStyleSheet(style);
+    /* In full when asked, and by itself while something keeps a phone out or
+       needs a look; else the address line says enough. */
+    const bool fine = m_plan.phones && web != nullptr && web->isEnabled() && web->network()
+                      && web->state() != ShowWebAccess::Failed && pin && !address.isEmpty()
+                      && !web->phoneHostOffShowNetwork()
+                      && (crewNet ? !web->crewNetworkUnusable() : !web->showNetworks().isEmpty());
+    m_phonesDetails->setVisible(fine);
+    m_phonesStatus->setVisible(!fine || m_phonesDetails->isChecked());
     // What is owed or pending, in words, right under the status lines.
     QStringList notes;
     const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
@@ -699,12 +752,13 @@ void HazardSettingsPage::refreshPhones()
     m_phonesNote->setText(notes.join(QLatin1Char(' ')));
     m_phonesNote->setVisible(!notes.isEmpty());
     m_addressLabel->setVisible(m_plan.phones && !address.isEmpty());
-    m_addressLabel->setText(tr("Phones open: %1").arg(address));
+    m_addressLabel->setText(pin ? tr("PIN set. Phones open %1").arg(address) : tr("Phones open %1").arg(address));
     m_setPin->setText(pin ? tr("Change PIN…") : tr("Set PIN…"));
     m_setPin->setEnabled(!m_readOnly && static_cast<bool>(m_askPin));
     m_setPin->setVisible(static_cast<bool>(m_askPin));
     m_print->setVisible(static_cast<bool>(m_printer));
     m_newQr->setVisible(m_plan.phones);
+    refreshPhoneBadges();
     m_updating = was;
     updateButtons();
     showQr();
@@ -715,10 +769,9 @@ void HazardSettingsPage::setReadOnly(bool readOnly)
     m_readOnly = readOnly;
     m_readOnlyLine->setVisible(readOnly);
     m_name->setEnabled(!readOnly);
-    m_list->setEditTriggers(readOnly ? QAbstractItemView::NoEditTriggers
-                                     : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     for (QToolButton *b : std::as_const(m_chips))
         b->setEnabled(!readOnly);
+    rebuildList();
     rebuildTypes();
     refreshPhones();
     updateButtons();
@@ -909,6 +962,8 @@ void HazardSettingsPage::rebuildList()
                                                              : OutputRuleKeeper::kNoSpotter;
     const QSignalBlocker block(m_list);
     m_list->clear();
+    m_phoneBadges.clear();
+    m_qrButtons.clear();
     QListWidgetItem *board = new QListWidgetItem(tr("%1 (this computer's keys)")
                                                      .arg(OutputRuleKeeper::boardOperatorName()));
     board->setData(Qt::UserRole, OutputRuleKeeper::kBoardOperator);
@@ -916,6 +971,7 @@ void HazardSettingsPage::rebuildList()
     board->setToolTip(tr("Built in: whoever runs this computer. Holds with its Hazard hold key and arms with "
                          "its Hazard arm key (Control ▸ Control Surfaces… ▸ Hazards). Cannot be renamed or removed."));
     m_list->addItem(board);
+    m_list->setItemWidget(board, spotterRow(OutputRuleKeeper::kBoardOperator));
     for (int i = 0; i < m_plan.people.size(); ++i)
     {
         const OutputRuleKeeper::Spotter &p = m_plan.people.at(i);
@@ -923,17 +979,222 @@ void HazardSettingsPage::rebuildList()
         item->setData(Qt::UserRole, p.id);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
         item->setToolTip(i < OutputRuleKeeper::kMaxSpotters
-                             ? tr("Holds and arms from their phone. Double-click to rename.")
+                             ? tr("Holds and arms from their phone.")
                              : tr("No hold: a show has at most %1 spotters besides the Board operator, so "
                                   "their hazards never fire. Remove one above.").arg(OutputRuleKeeper::kMaxSpotters));
         m_list->addItem(item);
+        m_list->setItemWidget(item, spotterRow(p.id));
         if (p.id == current)
             m_list->setCurrentItem(item);
     }
     if (m_list->currentItem() == nullptr && current == OutputRuleKeeper::kBoardOperator)
         m_list->setCurrentItem(board);
+    layoutSpotterRows();
+    refreshPhoneBadges();
 }
 
+QWidget *HazardSettingsPage::spotterRow(quint32 id)
+{
+    const bool board = id == OutputRuleKeeper::kBoardOperator;
+    const QString who = nameOf(id);
+    QWidget *row = new QWidget();
+    row->setObjectName(QStringLiteral("hazardSpotterRow%1").arg(id));
+    QHBoxLayout *h = new QHBoxLayout(row);
+    h->setContentsMargins(8, 3, 8, 3);
+    const int nameWidth = row->fontMetrics().averageCharWidth() * 24;
+    // The buttons act on this row's spotter: the one picked from then on.
+    auto pick = [this, id]() {
+        for (int i = 0; i < m_list->count(); ++i)
+            if (m_list->item(i)->data(Qt::UserRole).toUInt() == id)
+                m_list->setCurrentRow(i);
+    };
+    QLineEdit *name = nullptr;
+    if (board)
+    {
+        QLabel *l = new QLabel(QStringLiteral("<b>%1</b><br>%2").arg(who.toHtmlEscaped(), tr("this computer's keys")),
+                               row);
+        l->setFixedWidth(nameWidth);
+        h->addWidget(l);
+    }
+    else
+    {
+        name = new QLineEdit(who, row);
+        name->setObjectName(QStringLiteral("hazardSpotterRowName%1").arg(id));
+        name->setAccessibleName(tr("%1's name").arg(who));
+        name->setToolTip(tr("Click to rename: their hazards and their phone stay theirs."));
+        name->setFrame(false);
+        name->setReadOnly(m_readOnly);
+        QFont bold = name->font();
+        bold.setBold(true);
+        name->setFont(bold);
+        name->setFixedWidth(nameWidth);
+        name->setCursorPosition(0);
+        h->addWidget(name);
+        connect(name, &QLineEdit::editingFinished, this, [this, id, name]() {
+            const QString text = name->text();
+            if (text == nameOf(id))
+                return;
+            // Once the edit is done with (the rows are laid out again); refused, back to the name it had.
+            QMetaObject::invokeMethod(this, [this, id, text]() {
+                if (text != nameOf(id) && !renameSpotter(id, text))
+                    rebuildList();
+            }, Qt::QueuedConnection);
+        });
+    }
+
+    // Their hazards, each with a ✕, and + Hazard for the others.
+    QWidget *chips = new QWidget(row);
+    FlowLayout *flow = new FlowLayout(chips, 0);
+    QMenu *menu = new QMenu(chips);
+    int held = 0;
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    for (quint32 fid : k != nullptr ? k->hazards() : QList<quint32>())
+    {
+        const Fixture *fx = m_doc->fixture(fid);
+        if (fx == nullptr)
+            continue;
+        auto set = [this, fid, id](bool on) {
+            QMetaObject::invokeMethod(this, [this, fid, id, on]() { setOnList(fid, id, on); }, Qt::QueuedConnection);
+        };
+        if (!m_plan.listOf(fid).contains(id))
+        {
+            connect(menu->addAction(fx->name()), &QAction::triggered, this, [set]() { set(true); });
+            continue;
+        }
+        ++held;
+        QToolButton *b = new QToolButton(chips);
+        b->setObjectName(QStringLiteral("hazardOfSpotter_%1_%2").arg(id).arg(fid));
+        b->setText(tr("%1  ✕").arg(fx->name()));
+        b->setAccessibleName(tr("Take %1 off %2").arg(who, fx->name()));
+        b->setToolTip(tr("Click to take %1 off %2.").arg(who, fx->name()));
+        b->setStyleSheet(QString::fromLatin1(kTickedChip));
+        b->setEnabled(!m_readOnly);
+        connect(b, &QToolButton::clicked, this, [set]() { set(false); });
+        flow->addWidget(b);
+    }
+    if (!menu->isEmpty())
+    {
+        QToolButton *add = new QToolButton(chips);
+        add->setObjectName(QStringLiteral("hazardAddTo%1").arg(id));
+        add->setText(tr("+ Hazard"));
+        add->setAccessibleName(tr("Give %1 a hazard").arg(who));
+        add->setToolTip(tr("Pick a hazard %1 must hold or arm.").arg(who));
+        add->setPopupMode(QToolButton::InstantPopup);
+        add->setMenu(menu);
+        add->setStyleSheet(QString::fromLatin1(kUntickedChip));
+        add->setEnabled(!m_readOnly);
+        flow->addWidget(add);
+    }
+    if (held == 0 && menu->isEmpty())
+        flow->addWidget(new QLabel(tr("no hazard"), chips));
+    h->addWidget(chips, 1);
+    if (board)
+        return row;
+
+    QLabel *badge = new QLabel(row);
+    badge->setObjectName(QStringLiteral("hazardSpotterPhone%1").arg(id));
+    badge->setAlignment(Qt::AlignCenter);
+    h->addWidget(badge);
+    m_phoneBadges.insert(id, badge);
+    QPushButton *qr = new QPushButton(tr("QR"), row);
+    qr->setObjectName(QStringLiteral("hazardSpotterQr"));
+    qr->setAccessibleName(tr("%1's QR").arg(who));
+    qr->setToolTip(tr("Show the QR that pairs %1's phone, large enough to scan from here.").arg(who));
+    connect(qr, &QPushButton::clicked, this, [this, pick]() {
+        pick();
+        showQr();
+        m_qrBox->show();
+        m_qrBox->raise();
+        m_qrBox->activateWindow();
+    });
+    h->addWidget(qr);
+    m_qrButtons.insert(id, qr);
+    QPushButton *rename = new QPushButton(tr("Rename"), row);
+    rename->setObjectName(QStringLiteral("hazardSpotterRename"));
+    rename->setAccessibleName(tr("Rename %1").arg(who));
+    rename->setToolTip(tr("Rename %1: their hazards and their phone stay theirs.").arg(who));
+    rename->setEnabled(!m_readOnly);
+    connect(rename, &QPushButton::clicked, this, [pick, name]() {
+        pick();
+        name->setFocus();
+        name->selectAll();
+    });
+    h->addWidget(rename);
+    QPushButton *remove = new QPushButton(tr("Remove"), row);
+    remove->setObjectName(QStringLiteral("hazardSpotterRemove"));
+    remove->setAccessibleName(tr("Remove %1").arg(who));
+    remove->setToolTip(tr("Take %1 out of the show and off every hazard's list. A hazard left with nobody "
+                          "never fires.").arg(who));
+    remove->setEnabled(!m_readOnly);
+    connect(remove, &QPushButton::clicked, this, [this, id]() {
+        QMetaObject::invokeMethod(this, [this, id]() { removeSpotter(id); }, Qt::QueuedConnection);
+    });
+    h->addWidget(remove);
+    for (QPushButton *b : { qr, rename, remove })
+        b->setAutoDefault(false);
+    return row;
+}
+
+void HazardSettingsPage::layoutSpotterRows()
+{
+    // Each row as tall as its hazards need; five in view, more scroll.
+    const int width = m_list->viewport()->width();
+    int height = 2 * m_list->frameWidth();
+    for (int i = 0; i < m_list->count(); ++i)
+    {
+        const QWidget *row = m_list->itemWidget(m_list->item(i));
+        if (row == nullptr || row->layout() == nullptr)
+            continue;
+        const int h = qMax(row->minimumSizeHint().height(), row->layout()->totalHeightForWidth(width));
+        const QSignalBlocker block(m_list);
+        m_list->item(i)->setSizeHint(QSize(0, h));
+        if (i < 5)
+            height += h;
+    }
+    m_list->doItemsLayout();
+    m_list->setFixedHeight(height);
+}
+
+void HazardSettingsPage::layoutHazardRows()
+{
+    // As tall as its hazards, about six; more scroll in their own box.
+    if (m_rowsScroll == nullptr || m_rows == nullptr)
+        return;
+    const int all = m_rows->totalHeightForWidth(m_rowsScroll->viewport()->width());
+    m_rowsScroll->setFixedHeight(qMin(all, m_rowsScroll->fontMetrics().height() * 20));
+}
+
+bool HazardSettingsPage::eventFilter(QObject *obj, QEvent *e)
+{
+    if (m_list != nullptr && obj == m_list->viewport() && e->type() == QEvent::Resize)
+    {
+        const QResizeEvent *re = static_cast<QResizeEvent *>(e);
+        if (re->size().width() != re->oldSize().width())
+            QMetaObject::invokeMethod(this, &HazardSettingsPage::layoutSpotterRows, Qt::QueuedConnection);
+    }
+    if (m_rowsScroll != nullptr && obj == m_rowsScroll->viewport() && e->type() == QEvent::Resize)
+    {
+        const QResizeEvent *re = static_cast<QResizeEvent *>(e);
+        if (re->size().width() != re->oldSize().width())
+            QMetaObject::invokeMethod(this, &HazardSettingsPage::layoutHazardRows, Qt::QueuedConnection);
+    }
+    return QWidget::eventFilter(obj, e);
+}
+
+void HazardSettingsPage::refreshPhoneBadges()
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    for (auto it = m_phoneBadges.constBegin(); it != m_phoneBadges.constEnd(); ++it)
+    {
+        const bool here = k != nullptr && k->spotterPhoneHere(it.key());
+        it.value()->setText(here ? tr("Phone here") : tr("No phone"));
+        QFont f = it.value()->font();
+        f.setBold(here);
+        it.value()->setFont(f);
+        it.value()->setVisible(m_plan.phones);
+        m_qrButtons.value(it.key())->setVisible(m_plan.phones);
+    }
+}
 
 void HazardSettingsPage::rebuildRows()
 {
@@ -946,6 +1207,7 @@ void HazardSettingsPage::rebuildRows()
     m_rowsHost->setObjectName(QStringLiteral("hazardRows"));
     m_rows = new QGridLayout(m_rowsHost);
     m_rows->setColumnStretch(1, 1);
+    m_rows->setColumnMinimumWidth(0, fontMetrics().averageCharWidth() * 24);
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     const QList<quint32> hazards = k != nullptr ? k->hazards() : QList<quint32>();
     QList<quint32> everyone { OutputRuleKeeper::kBoardOperator };
@@ -1030,30 +1292,26 @@ void HazardSettingsPage::rebuildRows()
         if (type != nullptr && type->clearanceMm > 0.0)
             needs->setText(needs->text() + QStringLiteral(" · ")
                            + tr("keep clear %1").arg(MeasurementUnits::formatLength(type->clearanceMm)));
-        hv->addWidget(needs);
         m_needs.insert(fid, needs);
-        m_rows->addWidget(head, row, 0, Qt::AlignTop);
+        m_rows->addWidget(head, row, 0, Qt::AlignVCenter);
 
         QWidget *chips = new QWidget(m_rowsHost);
         FlowLayout *flow = new FlowLayout(chips, 0);
         for (quint32 s : std::as_const(everyone))
         {
-            const QString who = nameOf(s);
+            const QString person = nameOf(s);
             const bool on = list.contains(s);
             QToolButton *b = new QToolButton(chips);
             b->setObjectName(QStringLiteral("hazardChip_%1_%2").arg(fid).arg(s));
             b->setCheckable(true);
             b->setChecked(on);
             // The word says it, never the colour alone.
-            b->setText(on ? QStringLiteral("✓ %1").arg(who) : who);
-            b->setAccessibleName(tr("%1 on %2's list").arg(who, fx->name()));
+            b->setText(on ? QStringLiteral("✓ %1").arg(person) : person);
+            b->setAccessibleName(tr("%1 on %2's list").arg(person, fx->name()));
             b->setToolTip(on ? tr("%1 must %2 %3. Click to take them off its list.")
-                                   .arg(who, burst ? tr("hold") : tr("arm"), fx->name())
-                             : tr("Click: %1 must %2 %3 too.").arg(who, burst ? tr("hold") : tr("arm"), fx->name()));
-            b->setStyleSheet(on ? QStringLiteral("QToolButton { border: 2px solid #43a047; border-radius: 10px; "
-                                                 "padding: 2px 8px; font-weight: bold; }")
-                                : QStringLiteral("QToolButton { border: 1px dashed #8a8a8a; border-radius: 10px; "
-                                                 "padding: 2px 8px; }"));
+                                   .arg(person, burst ? tr("hold") : tr("arm"), fx->name())
+                             : tr("Click: %1 must %2 %3 too.").arg(person, burst ? tr("hold") : tr("arm"), fx->name()));
+            b->setStyleSheet(QString::fromLatin1(on ? kTickedChip : kUntickedChip));
             b->setEnabled(!m_readOnly);
             connect(b, &QToolButton::toggled, this, [this, fid, s](bool checked) {
                 // Laid out again once this chip is done with (it is deleted).
@@ -1063,13 +1321,20 @@ void HazardSettingsPage::rebuildRows()
             flow->addWidget(b);
             m_chips.insert(qMakePair(fid, s), b);
         }
-        m_rows->addWidget(chips, row, 1);
+        QVBoxLayout *who = new QVBoxLayout();
+        who->setSpacing(2);
+        who->addWidget(chips);
+        who->addWidget(needs);
+        m_rows->addLayout(who, row, 1);
         ++row;
     }
     m_rows->setRowStretch(row, 1);
     m_noHazards->setVisible(row == 0);
     if (scroll != nullptr)
         scroll->setWidget(m_rowsHost);      // the old host deleted
+    if (scroll != nullptr)
+        scroll->setVisible(row > 0);
+    layoutHazardRows();
 }
 
 void HazardSettingsPage::rebuildCues()
@@ -1081,6 +1346,7 @@ void HazardSettingsPage::rebuildCues()
     if (k != nullptr && st != nullptr)
     {
         const QList<quint32> hazards = k->hazards();
+        const QSet<quint32> hazardSet(hazards.cbegin(), hazards.cend());
         for (const ShowTree::Production &p : st->productions())
             for (const ShowTree::CueList &l : p.lists)
             {
@@ -1088,7 +1354,7 @@ void HazardSettingsPage::rebuildCues()
                     continue;
                 for (int i = 0; i < l.cues.size(); ++i)
                 {
-                    const QHash<quint32, QByteArray> levels = st->cueLevels(l.cues.at(i).id);
+                    const QHash<quint32, QByteArray> levels = st->cueLevels(l.cues.at(i).id, hazardSet);
                     QStringList fires;
                     QList<quint32> need;
                     bool never = false;
@@ -1135,6 +1401,9 @@ void HazardSettingsPage::rebuildCues()
         QListWidgetItem *none = new QListWidgetItem(tr("No cue fires a hazard yet."), m_cues);
         none->setFlags(Qt::ItemIsEnabled);
     }
+    // As tall as its cues, up to four; more scroll.
+    const int cueRow = qMax(m_cues->sizeHintForRow(0), m_cues->fontMetrics().height());
+    m_cues->setFixedHeight(cueRow * qBound(1, m_cues->count(), 4) + 2 * m_cues->frameWidth() + 4);
     m_problems->setText(problems.join(QLatin1Char(' ')));
     m_problems->setVisible(!problems.isEmpty());
 }
@@ -1144,8 +1413,6 @@ void HazardSettingsPage::updateButtons()
     const QListWidgetItem *item = m_list->currentItem();
     const bool person = item != nullptr && item->data(Qt::UserRole).toUInt() != OutputRuleKeeper::kBoardOperator;
     m_add->setEnabled(!m_readOnly && !m_name->text().simplified().isEmpty());
-    m_rename->setEnabled(!m_readOnly && person);
-    m_remove->setEnabled(!m_readOnly && person);
     if (m_newQr != nullptr)
     {
         // No QR can be shown while the crew network cannot be used: nor a new one made to show.
@@ -1404,6 +1671,16 @@ void HazardSettingsPage::rebuildTypes()
     m_typeTable->resizeColumnsToContents();
     m_typeTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
     m_typeTable->setVisible(!m_types.isEmpty());
+    // As tall as its rows, up to four; more scroll.
+    int tableHeight = m_typeTable->horizontalHeader()->sizeHint().height() + 2 * m_typeTable->frameWidth()
+                      + m_typeTable->horizontalScrollBar()->sizeHint().height();
+    for (int row = 0; row < qMin(4, m_typeTable->rowCount()); ++row)
+        tableHeight += m_typeTable->rowHeight(row);
+    m_typeTable->setFixedHeight(tableHeight);
+    m_typeFold->setText(m_types.isEmpty() ? tr("Hazard Types (None Set)") : tr("Hazard Types (%1)").arg(m_types.size()));
+    if (!m_types.isEmpty() && !m_typesSeen)
+        m_typeFold->setChecked(true);
+    m_typesSeen = !m_types.isEmpty();
     m_typesNone->setVisible(m_types.isEmpty());
     m_typeAdd->clear();
     for (auto it = withoutRow.constBegin(); it != withoutRow.constEnd(); ++it)

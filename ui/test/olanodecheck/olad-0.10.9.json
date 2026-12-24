@@ -1,0 +1,291 @@
+{
+ "_comment": "Answers of a real olad 0.10.9 (Ubuntu 24.04 package), 2026-12-15: E1.31 universe 1 into OLA universe 1 \"Stage L\" out as Art-Net 0:0:1; Art-Net 0:0:2 into universe 2 out on the Dummy port; Art-Net 0:0:3 into universe 3 and E1.31 universe 5 into universe 5, neither with an output; universe 7 an ESP Net output alone.",
+ "server_stats": {
+  "broadcast": "172.18.2.255",
+  "config_dir": "/etc/ola",
+  "hostname": "olapi",
+  "hw_address": "b8:27:eb:00:00:01",
+  "instance_name": "OLA Server",
+  "ip": "172.18.2.218",
+  "quit_enabled": true,
+  "subnet": "255.255.255.0",
+  "up_since": "Tue Dec 15 00:40:35 2026",
+  "version": "0.10.9"
+ },
+ "universe_plugin_list": {
+  "plugins": [
+   {
+    "active": true,
+    "enabled": true,
+    "id": 1,
+    "name": "Dummy"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 2,
+    "name": "ArtNet"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 3,
+    "name": "ShowNet"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 4,
+    "name": "ESP Net"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 5,
+    "name": "Serial USB"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 6,
+    "name": "Enttec Open DMX"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 7,
+    "name": "SandNet"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 8,
+    "name": "StageProfi"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 9,
+    "name": "Pathport"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 11,
+    "name": "E1.31 (sACN)"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 12,
+    "name": "USB"
+   },
+   {
+    "active": false,
+    "enabled": false,
+    "id": 13,
+    "name": "FTDI USB DMX"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 14,
+    "name": "OSC"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 15,
+    "name": "SPI"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 16,
+    "name": "KiNET"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 17,
+    "name": "KarateLight"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 18,
+    "name": "Milford Instruments"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 19,
+    "name": "Renard"
+   },
+   {
+    "active": false,
+    "enabled": false,
+    "id": 20,
+    "name": "UART native DMX"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 21,
+    "name": "Open Pixel Control"
+   },
+   {
+    "active": true,
+    "enabled": true,
+    "id": 22,
+    "name": "GPIO"
+   }
+  ],
+  "universes": [
+   {
+    "id": 1,
+    "input_ports": 1,
+    "name": "Stage L",
+    "output_ports": 1,
+    "rdm_devices": 0
+   },
+   {
+    "id": 2,
+    "input_ports": 1,
+    "name": "Universe 2",
+    "output_ports": 1,
+    "rdm_devices": 6
+   },
+   {
+    "id": 3,
+    "input_ports": 1,
+    "name": "Universe 3",
+    "output_ports": 0,
+    "rdm_devices": 0
+   },
+   {
+    "id": 5,
+    "input_ports": 1,
+    "name": "Universe 5",
+    "output_ports": 0,
+    "rdm_devices": 0
+   },
+   {
+    "id": 7,
+    "input_ports": 0,
+    "name": "Universe 7",
+    "output_ports": 1,
+    "rdm_devices": 0
+   }
+  ]
+ },
+ "universe_info": {
+  "1": {
+   "id": 1,
+   "input_ports": [
+    {
+     "description": "E1.31 Universe 1",
+     "device": "E1.31 (DMX over ACN) [172.18.2.218]",
+     "id": "7-I-0",
+     "is_output": false,
+     "priority": {
+      "current_mode": "inherit",
+      "priority_capability": "full",
+      "value": 100
+     }
+    }
+   ],
+   "merge_mode": "LTP",
+   "name": "Stage L",
+   "output_ports": [
+    {
+     "description": "ArtNet Universe 0:0:1",
+     "device": "ArtNet [172.18.2.218]",
+     "id": "2-O-1",
+     "is_output": true,
+     "priority": {}
+    }
+   ]
+  },
+  "2": {
+   "id": 2,
+   "input_ports": [
+    {
+     "description": "ArtNet Universe 0:0:2",
+     "device": "ArtNet [172.18.2.218]",
+     "id": "2-I-0",
+     "is_output": false,
+     "priority": {
+      "current_mode": "static",
+      "priority_capability": "static",
+      "value": 100
+     }
+    }
+   ],
+   "merge_mode": "LTP",
+   "name": "Universe 2",
+   "output_ports": [
+    {
+     "description": "Dummy Port",
+     "device": "Dummy Device",
+     "id": "1-O-0",
+     "is_output": true,
+     "priority": {}
+    }
+   ]
+  },
+  "3": {
+   "id": 3,
+   "input_ports": [
+    {
+     "description": "ArtNet Universe 0:0:3",
+     "device": "ArtNet [172.18.2.218]",
+     "id": "2-I-1",
+     "is_output": false,
+     "priority": {
+      "current_mode": "static",
+      "priority_capability": "static",
+      "value": 100
+     }
+    }
+   ],
+   "merge_mode": "LTP",
+   "name": "Universe 3",
+   "output_ports": []
+  },
+  "5": {
+   "id": 5,
+   "input_ports": [
+    {
+     "description": "E1.31 Universe 5",
+     "device": "E1.31 (DMX over ACN) [172.18.2.218]",
+     "id": "7-I-1",
+     "is_output": false,
+     "priority": {
+      "current_mode": "inherit",
+      "priority_capability": "full",
+      "value": 100
+     }
+    }
+   ],
+   "merge_mode": "LTP",
+   "name": "Universe 5",
+   "output_ports": []
+  },
+  "7": {
+   "id": 7,
+   "input_ports": [],
+   "merge_mode": "LTP",
+   "name": "Universe 7",
+   "output_ports": [
+    {
+     "description": "EspNet universe 7",
+     "device": "ESP Net [172.18.2.218]",
+     "id": "4-O-0",
+     "is_output": true,
+     "priority": {}
+    }
+   ]
+  }
+ }
+}

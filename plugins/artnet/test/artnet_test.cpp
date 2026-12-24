@@ -3083,11 +3083,12 @@ void ArtNet_Test::rdmCommandsGoToThePatchedNode()
     QByteArray d = sink.last().data();
     QCOMPARE(sink.last().destinationAddress(), QHostAddress("172.18.2.10"));
     QCOMPARE(artOpCode(d), ARTNET_TODREQUEST);
-    QCOMPARE(d.size(), 25);
+    QCOMPARE(d.size(), 56);                 // Address is the spec's [32]
     QCOMPARE(int(uchar(d.at(21))), 0x01);   // Net
     QCOMPARE(int(uchar(d.at(22))), 0x00);   // TodFull
     QCOMPARE(int(uchar(d.at(23))), 0x01);   // AddCount
     QCOMPARE(int(uchar(d.at(24))), 0x05);   // Address
+    QCOMPARE(d.mid(25), QByteArray(31, char(0)));
     QCOMPARE(ctrl->getPacketSentNumber(), sent + 1);
 
     // Mute and un-mute mean nothing to Art-Net: not sent
@@ -3145,9 +3146,12 @@ void ArtNet_Test::rdmRepliesReachTheSignal()
     QCOMPARE(rdm.count(), 1);
     QCOMPARE(rdm.last().at(0).toUInt(), 0x0193u);
     QVariantMap values = rdm.last().at(2).toMap();
-    QCOMPARE(values.size(), 3);
+    QCOMPARE(values.size(), 6);
     QCOMPARE(values.value("DISCOVERY_COUNT").toInt(), 2);
     QCOMPARE(values.value("UID-1").toString(), QString("7A70DEADBEEF"));
+    QCOMPARE(values.value("NODE_IP").toString(), QString("172.18.2.10"));
+    QCOMPARE(values.value("PORT_ADDRESS").toUInt(), 0x0193u);
+    QCOMPARE(values.value("BIND_INDEX").toInt(), 0);
 
     // An empty table: the count alone
     ArtNetPacketizer ap;
@@ -3161,12 +3165,182 @@ void ArtNet_Test::rdmRepliesReachTheSignal()
     QCOMPARE(rdm.count(), 2);
     QCOMPARE(rdm.last().at(0).toUInt(), 0x0003u);
     QVERIFY(!rdm.last().at(2).toMap().isEmpty());
+    QCOMPARE(rdm.last().at(2).toMap().value("NODE_IP").toString(), QString("172.18.2.10"));
+    QCOMPARE(rdm.last().at(2).toMap().value("PORT_ADDRESS").toUInt(), 0x0003u);
 
     // A bad checksum: none
     QByteArray bad = artRdmReply(PID_DMX_START_ADDRESS, QByteArray::fromHex("002a"));
     bad[bad.size() - 1] = char(bad.at(bad.size() - 1) ^ 0x01);
     ctrl->handlePacket(bad, node);
     QCOMPARE(rdm.count(), 2);
+}
+
+/* A table of devices as a node sends it: @a uids (12 hex digits each) in
+   one ArtTodData, block @a block of a table @a total long. */
+static QByteArray todBlock(quint32 portAddress, const QStringList &uids, int total,
+                           int block, int bindIndex = 0)
+{
+    QByteArray tod = artHeader(ARTNET_TODDATA, 28);
+    tod[12] = char(0x01);
+    tod[20] = char(bindIndex);
+    tod[21] = char(portAddress >> 8);
+    tod[23] = char(portAddress & 0xff);
+    tod[24] = char(total >> 8);
+    tod[25] = char(total & 0xff);
+    tod[26] = char(block);
+    tod[27] = char(uids.count());
+    for (const QString &uid : uids)
+        tod += QByteArray::fromHex(uid.toLatin1());
+    return tod;
+}
+
+void ArtNet_Test::rdmToAPortNeedsNoPatch()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    sink.clear();
+    const quint64 sent = ctrl->getPacketSentNumber();
+
+    /* Nothing patched on this line: a node's port 0:1:2 is still reached,
+       flush first, then the request, both unicast to the node */
+    QVERIFY(ctrl->sendRDMToPort(QHostAddress("172.18.2.218"), 0x0012, DISCOVERY_COMMAND,
+                                QVariantList(), true));
+    QCOMPARE(sink.count(), 2);
+    QCOMPARE(artOpCode(sink.at(0).data()), ARTNET_TODCONTROL);
+    QCOMPARE(int(uchar(sink.at(0).data().at(22))), 0x01);      // AtcFlush
+    QCOMPARE(int(uchar(sink.at(0).data().at(23))), 0x12);
+    QCOMPARE(artOpCode(sink.at(1).data()), ARTNET_TODREQUEST);
+    QCOMPARE(int(uchar(sink.at(1).data().at(24))), 0x12);
+    QCOMPARE(sink.at(0).destinationAddress(), QHostAddress("172.18.2.218"));
+    QCOMPARE(sink.at(1).destinationAddress(), QHostAddress("172.18.2.218"));
+    QCOMPARE(ctrl->getPacketSentNumber(), sent + 2);
+
+    /* No flush: the request alone */
+    QVERIFY(ctrl->sendRDMToPort(QHostAddress("172.18.2.218"), 0x0012, DISCOVERY_COMMAND,
+                                QVariantList()));
+    QCOMPARE(sink.count(), 3);
+    QCOMPARE(artOpCode(sink.last().data()), ARTNET_TODREQUEST);
+
+    /* A GET to a device on that port: an ArtRdm there */
+    QVERIFY(ctrl->sendRDMToPort(QHostAddress("172.18.2.218"), 0x0012, GET_COMMAND,
+                                QVariantList({ QString("7a7000000001"), PID_DEVICE_INFO })));
+    QCOMPARE(sink.count(), 4);
+    QCOMPARE(artOpCode(sink.last().data()), ARTNET_RDM);
+    QCOMPARE(int(uchar(sink.last().data().at(23))), 0x12);
+    QCOMPARE(sink.last().data().mid(26, 6), QByteArray::fromHex("7a7000000001"));
+
+    /* A null node is the broadcast */
+    QVERIFY(ctrl->sendRDMToPort(QHostAddress(), 0x0012, DISCOVERY_COMMAND, QVariantList()));
+    QCOMPARE(sink.last().destinationAddress(), QHostAddress("172.18.2.255"));
+
+    /* A held line sends nothing, not even the flush */
+    ctrl->m_held.store(true);
+    const int before = sink.count();
+    QVERIFY(!ctrl->sendRDMToPort(QHostAddress("172.18.2.218"), 0x0012, DISCOVERY_COMMAND,
+                                 QVariantList(), true));
+    QCOMPARE(sink.count(), before);
+    ctrl->m_held.store(false);
+}
+
+void ArtNet_Test::rdmTodControlFlushBytes()
+{
+    ArtNetPacketizer p;
+    QByteArray d;
+    p.setupArtNetTodControl(d, 0x0193);
+    QCOMPARE(d.size(), 24);
+    QCOMPARE(d.left(8), QByteArray("Art-Net\0", 8));
+    QCOMPARE(artOpCode(d), ARTNET_TODCONTROL);
+    QCOMPARE(int(uchar(d.at(11))), 14);                         // ProtVer
+    QCOMPARE(d.mid(12, 9), QByteArray(9, char(0)));
+    QCOMPARE(int(uchar(d.at(21))), 0x01);                        // Net
+    QCOMPARE(int(uchar(d.at(22))), 0x01);                        // AtcFlush
+    QCOMPARE(int(uchar(d.at(23))), 0x93);                        // Address
+}
+
+void ArtNet_Test::rdmTodInBlocksIsSaidOnce()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    QSignalSpy rdm(ctrl, SIGNAL(rdmValueChanged(quint32,quint32,QVariantMap)));
+    const QHostAddress node("172.18.2.218");
+
+    /* 3 UIDs in two blocks (as a 250-device table would come in 200 + 50) */
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000001", "7a7000000002" }, 3, 0), node));
+    QCOMPARE(rdm.count(), 0);
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000003" }, 3, 1), node));
+    QCOMPARE(rdm.count(), 1);
+    QVariantMap v = rdm.last().at(2).toMap();
+    QCOMPARE(v.value("DISCOVERY_COUNT").toInt(), 3);
+    QCOMPARE(v.value("UID-2").toString(), QString("7A7000000003"));
+
+    /* A block sent twice is not two devices */
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000001", "7a7000000002" }, 3, 0), node));
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000001", "7a7000000002" }, 3, 0), node));
+    QCOMPARE(rdm.count(), 1);
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000003" }, 3, 1), node));
+    QCOMPARE(rdm.count(), 2);
+    QCOMPARE(rdm.last().at(2).toMap().value("DISCOVERY_COUNT").toInt(), 3);
+
+    /* Two nodes on the same Port-Address are two tables */
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "4d4800000001" }, 2, 0), QHostAddress("172.18.2.30")));
+    QVERIFY(ctrl->handlePacket(todBlock(1, { "7a7000000009" }, 1, 0), node));
+    QCOMPARE(rdm.count(), 3);
+    QCOMPARE(rdm.last().at(2).toMap().value("NODE_IP").toString(), QString("172.18.2.218"));
+
+    /* A refusal (TodNak) is said as one */
+    QByteArray nak = todBlock(1, QStringList(), 0, 0);
+    nak[22] = char(0xff);
+    QVERIFY(ctrl->handlePacket(nak, node));
+    QCOMPARE(rdm.count(), 4);
+    QVERIFY(rdm.last().at(2).toMap().value("TOD_NAK").toBool());
+}
+
+void ArtNet_Test::rdmRepliesNameThePatchedUniverse()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    QSignalSpy rdm(ctrl, SIGNAL(rdmValueChanged(quint32,quint32,QVariantMap)));
+
+    /* QLC+ universe 4 goes to port-address 0x12 at the OLA node; universe
+       7 to 0x12 by broadcast */
+    ctrl->addUniverse(4, ArtNetController::Output);
+    ctrl->setOutputIPAddress(4, "172.18.2.218");
+    ctrl->setOutputUniverse(4, 0x12);
+    ctrl->addUniverse(7, ArtNetController::Output);
+    ctrl->setOutputUniverse(7, 0x12);
+
+    QVERIFY(ctrl->handlePacket(todBlock(0x12, { "7a7000000001" }, 1, 0), QHostAddress("172.18.2.218")));
+    QCOMPARE(rdm.last().at(0).toUInt(), 4u);
+    QCOMPARE(ctrl->universeForPort(QHostAddress("172.18.2.218"), 0x12), 4u);
+    /* Another node on that port: the broadcast's universe */
+    QCOMPARE(ctrl->universeForPort(QHostAddress("172.18.2.99"), 0x12), 7u);
+    /* A port nothing is patched to: its own number, as before */
+    QCOMPARE(ctrl->universeForPort(QHostAddress("172.18.2.218"), 0x30), 0x30u);
+}
+
+void ArtNet_Test::rdmTodAssemblyStaysBounded()
+{
+    QObject owner;
+    QList<QNetworkDatagram> sink;
+    ArtNetController *ctrl = sinkController(&owner, &sink);
+    QSignalSpy rdm(ctrl, SIGNAL(rdmValueChanged(quint32,quint32,QVariantMap)));
+
+    /* A thousand half tables (lost blocks, a fuzzer): nothing said, and
+       what is held never grows past a few dozen */
+    for (int i = 0; i < 1000; i++)
+        ctrl->handlePacket(todBlock(quint32(i), { "7a7000000001" }, 500, 0),
+                           QHostAddress("172.18.2.218"));
+    QCOMPARE(rdm.count(), 0);
+    QVERIFY(ctrl->m_todAssembly.size() <= 64);
+
+    /* A block promising more than the table: no more than the total kept */
+    ctrl->handlePacket(todBlock(0x7000, { "7a7000000001", "7a7000000002", "7a7000000003" }, 2, 1),
+                       QHostAddress("172.18.2.218"));
+    QCOMPARE(rdm.count(), 1);
+    QCOMPARE(rdm.last().at(2).toMap().value("DISCOVERY_COUNT").toInt(), 2);
 }
 
 void ArtNet_Test::pollTickDrivesTheNodeWatchAndOffSubnetPolls()
@@ -3813,4 +3987,96 @@ void ArtNet_Test::rdmMoreRepliesParse()
     v.clear();
     QVERIFY(!rdm.parsePacket(own, v));
     QVERIFY(!rdm.parsePacket(QByteArray(), v));
+}
+
+/* A bare RDM response (no start code), checksummed as parsePacket checks
+   it: any response type and command class. */
+static QByteArray rdmResponse(quint8 responseType, quint8 commandClass, quint16 pid,
+                              const QByteArray &payload)
+{
+    QByteArray rdm;
+    rdm.append(char(RDM_SC_SUB_MESSAGE));
+    rdm.append(char(24 + payload.size()));
+    rdm.append(QByteArray::fromHex("7a7000000001"));
+    rdm.append(QByteArray::fromHex("4d4812345678"));
+    rdm.append(char(0x01));
+    rdm.append(char(responseType));
+    rdm.append(char(0x00));
+    rdm.append(char(0x00)).append(char(0x00));
+    rdm.append(char(commandClass));
+    rdm.append(char(pid >> 8)).append(char(pid & 0xff));
+    rdm.append(char(payload.size()));
+    rdm.append(payload);
+    quint16 cs = RDM_START_CODE;
+    for (char c : rdm)
+        cs += uchar(c);
+    rdm.append(char(cs >> 8)).append(char(cs & 0xff));
+    return rdm;
+}
+
+void ArtNet_Test::rdmNackTimerAndSetRepliesAreNotData()
+{
+    RDMProtocol rdm;
+    QVariantMap v;
+
+    /* A NACK for DEVICE_INFO carries a reason, not a device's info */
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_NACK_REASON, GET_COMMAND_RESPONSE,
+                                        PID_DMX_START_ADDRESS, QByteArray::fromHex("0006")), v));
+    QCOMPARE(v.value("RESPONSE_TYPE").toInt(), int(RESPONSE_TYPE_NACK_REASON));
+    QCOMPARE(v.value("NACK_REASON").toInt(), int(NR_DATA_OUT_OF_RANGE));
+    QVERIFY(!v.contains("DMX_START_ADDRESS"));
+    QCOMPARE(v.value("PID").toInt(), int(PID_DMX_START_ADDRESS));
+
+    /* ACK_TIMER: ask again after 0x0003 tenths of a second */
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK_TIMER, GET_COMMAND_RESPONSE,
+                                        PID_DMX_START_ADDRESS, QByteArray::fromHex("0003")), v));
+    QCOMPARE(v.value("ACK_TIMER_MS").toInt(), 300);
+    QVERIFY(!v.contains("DMX_START_ADDRESS"));
+
+    /* A SET's ACK: no data, and an empty one is not an empty label */
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, SET_COMMAND_RESPONSE,
+                                        PID_DEVICE_LABEL, QByteArray()), v));
+    QCOMPARE(v.value("COMMAND_CLASS").toInt(), int(SET_COMMAND_RESPONSE));
+    QVERIFY(!v.contains("DEVICE_LABEL"));
+
+    /* A GET's ACK still decodes */
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, GET_COMMAND_RESPONSE,
+                                        PID_DMX_START_ADDRESS, QByteArray::fromHex("0011")), v));
+    QCOMPARE(v.value("DMX_START_ADDRESS").toInt(), 17);
+    QCOMPARE(v.value("RESPONSE_TYPE").toInt(), int(RESPONSE_TYPE_ACK));
+
+    /* A NACK too short for its reason: parsed, no reason made up */
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_NACK_REASON, GET_COMMAND_RESPONSE,
+                                        PID_DEVICE_INFO, QByteArray()), v));
+    QVERIFY(!v.contains("NACK_REASON"));
+}
+
+void ArtNet_Test::rdmLabelsAndIdentifyParse()
+{
+    RDMProtocol rdm;
+    QVariantMap v;
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, GET_COMMAND_RESPONSE,
+                                        PID_DEVICE_LABEL, QByteArray("SL Spot 3")), v));
+    QCOMPARE(v.value("DEVICE_LABEL").toString(), QString("SL Spot 3"));
+
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, GET_COMMAND_RESPONSE,
+                                        PID_SOFTWARE_VERSION_LABEL, QByteArray("v2.1.0")), v));
+    QCOMPARE(v.value("SOFTWARE_VERSION_LABEL").toString(), QString("v2.1.0"));
+
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, GET_COMMAND_RESPONSE,
+                                        PID_IDENTIFY_DEVICE, QByteArray(1, char(1))), v));
+    QCOMPARE(v.value("IDENTIFY").toBool(), true);
+
+    /* An empty label is a label (a device with none set) */
+    v.clear();
+    QVERIFY(rdm.parsePacket(rdmResponse(RESPONSE_TYPE_ACK, GET_COMMAND_RESPONSE,
+                                        PID_DEVICE_LABEL, QByteArray()), v));
+    QVERIFY(v.contains("DEVICE_LABEL"));
+    QVERIFY(v.value("DEVICE_LABEL").toString().isEmpty());
 }

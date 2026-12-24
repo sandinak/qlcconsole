@@ -155,6 +155,12 @@ private slots:
     void pollIsAnsweredOncePerUniverse();
     void rdmCommandsGoToThePatchedNode();
     void rdmRepliesReachTheSignal();
+    /* RDM to a node's port, patched or not (docs/design/RDM_DISCOVERY.md) */
+    void rdmToAPortNeedsNoPatch();
+    void rdmTodControlFlushBytes();
+    void rdmTodInBlocksIsSaidOnce();
+    void rdmRepliesNameThePatchedUniverse();
+    void rdmTodAssemblyStaysBounded();
     void pollTickDrivesTheNodeWatchAndOffSubnetPolls();
     void problemsChangedIsNeverEmittedUnderTheLock();
     void steadySendsAnnounceNothing();
@@ -177,6 +183,8 @@ private slots:
     void rdmSetCommandsCarryTheirValues();
     void rdmDiscoveryRepliesAreDecoded();
     void rdmMoreRepliesParse();
+    void rdmNackTimerAndSetRepliesAreNotData();
+    void rdmLabelsAndIdentifyParse();
 
 public slots:
     /* Not a test: connected to problemsChanged() by

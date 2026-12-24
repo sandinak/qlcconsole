@@ -18,6 +18,7 @@
 */
 
 #include <QNetworkAccessManager>
+#include <QCheckBox>
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QNetworkProxy>
@@ -35,6 +36,7 @@
 #include <QSettings>
 #include <QLineEdit>
 #include <QComboBox>
+#include <QStandardItemModel>
 #include <QSpinBox>
 #include <QLabel>
 #include <QHostAddress>
@@ -52,6 +54,9 @@
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include "addfixture.h"
+#include "onlinefixturelibrary.h"
+#include "statecolours.h"
+#include "fixtureindex.h"
 #include "apputil.h"
 #include "patchplanner.h"
 #include "doc.h"
@@ -88,6 +93,24 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     m_addrErrorLabel->hide();
     m_nameErrorLabel->hide();
 
+    /* Search online: definitions this computer doesn't have, from the QLC+
+       fixture library and the Open Fixture Library, under the search box. */
+    m_onlineCheck = new QCheckBox(tr("Search online"), this);
+    m_onlineCheck->setObjectName(QStringLiteral("m_onlineCheck"));
+    m_onlineCheck->setToolTip(tr("Also list fixtures from the QLC+ fixture library and the "
+                                 "Open Fixture Library that aren't on this computer. Picking "
+                                 "one downloads it, checks it and adds it to your Fixtures "
+                                 "folder; saving the show keeps a copy in it."));
+    m_onlineCheck->setChecked(OnlineFixtureLibrary::enabled());
+    if (QGridLayout *grid = qobject_cast<QGridLayout *>(layout()))
+    {
+        grid->removeWidget(m_searchEdit);
+        QHBoxLayout *row = new QHBoxLayout();
+        row->addWidget(m_searchEdit, 1);
+        row->addWidget(m_onlineCheck);
+        grid->addLayout(row, 0, 1);
+    }
+
     /* Connection: DMX (through a converter node / wireless receiver) or
        Network (the fixture speaks ArtNet/sACN itself and takes a unicast IP). */
     m_connectionCombo = new QComboBox(m_propertiesGroup);
@@ -95,11 +118,16 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     m_connectionCombo->addItem(tr("DMX"), connectionKey(Fixture::Dmx, Fixture::ArtNetTransport));
     m_connectionCombo->addItem(tr("Network (ArtNet/sACN)"), connectionKey(Fixture::Network, Fixture::ArtNetTransport));
     m_connectionCombo->addItem(tr("Network (WLED, JSON over Wi-Fi)"), connectionKey(Fixture::Network, Fixture::WledTransport));
+    m_connectionCombo->addItem(tr("Network (WLED pixels, DDP)"), connectionKey(Fixture::Network, Fixture::DdpTransport));
+    m_connectionCombo->setItemData(m_connectionCombo->count() - 1,
+        tr("A WLED as its LEDs, sent by DDP, WLED's own pixel protocol: one run of LEDs "
+           "with no universes to set on the device. For WLED models."), Qt::ToolTipRole);
     m_connectionCombo->setToolTip(tr("DMX fixtures hang off a node or wireless receiver. "
                                      "Network fixtures are their own endpoint and are "
-                                     "sent to at their own IP -- as Art-Net DMX, or for "
-                                     "WLED on Wi-Fi, as its look's state through WLED's "
-                                     "own API, only when it changes."));
+                                     "sent to at their own IP -- as Art-Net DMX, as DDP "
+                                     "for a WLED's LEDs, or for WLED on Wi-Fi, as its "
+                                     "look's state through WLED's own API, only when it "
+                                     "changes."));
     m_ipEdit = new QLineEdit(m_propertiesGroup);
     m_ipEdit->setPlaceholderText(tr("unicast IP, e.g. 172.18.2.41"));
     m_ipEdit->setEnabled(false);
@@ -194,7 +222,7 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     connect(m_connectionCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) {
                 m_ipEdit->setEnabled(connection() == Fixture::Network);
-                // The pixel modes are offered on Network (ArtNet/sACN) only.
+                // The pixel modes are offered on Network (ArtNet/sACN) and DDP only.
                 if (m_fixtureDef != NULL)
                 {
                     const QString was = m_modeCombo->currentText();
@@ -246,6 +274,14 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
             this, SLOT(slotSearchFilterChanged(QString)));
     connect(m_diptoolButton, SIGNAL(clicked()),
             this, SLOT(slotDiptoolButtonClicked()));
+    OnlineFixtureLibrary *online = OnlineFixtureLibrary::instance();
+    connect(m_onlineCheck, &QCheckBox::toggled, this, &AddFixture::slotOnlineToggled);
+    connect(online, &OnlineFixtureLibrary::indexReady, this, &AddFixture::slotOnlineIndexReady);
+    connect(online, &OnlineFixtureLibrary::indexFailed, this, &AddFixture::slotOnlineIndexFailed);
+    connect(online, &OnlineFixtureLibrary::installed, this, &AddFixture::slotOnlineInstalled);
+    connect(online, &OnlineFixtureLibrary::failed, this, &AddFixture::slotOnlineFailed);
+    if (m_onlineCheck->isChecked())
+        online->load();
 
     /* Fill fixture definition tree (and select a fixture def) */
     if (fxi != NULL)
@@ -256,7 +292,8 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     else
         fillTree(KXMLFixtureGeneric, KXMLFixtureGeneric);
 
-    m_fixturesCount->setText(tr("Fixtures found: %1").arg(m_fxiCount));
+    m_countText = tr("Fixtures found: %1").arg(m_fxiCount);
+    updateStatusLine();
 
     /* Fill universe combo with available universes */
     m_universeCombo->addItems(m_doc->inputOutputMap()->universeNames());
@@ -419,7 +456,8 @@ void AddFixture::buildPixelPreview()
     if (!pixelModePicked(&rgbw) || m_ledsSpin == NULL)
         return;
     const int leds = m_ledsSpin->value();
-    QLCFixtureDef *def = WledFixture::pixelDefinition(m_fixtureDef, leds, rgbw, 0);
+    const bool ddp = connection() == Fixture::Network && transport() == Fixture::DdpTransport;
+    QLCFixtureDef *def = WledFixture::pixelDefinition(m_fixtureDef, leds, rgbw, ddp ? -1 : 0);
     m_mode = def->modes().first();
     delete m_pixelDef;
     m_pixelDef = def;
@@ -443,7 +481,16 @@ void AddFixture::buildPixelPreview()
 
     // Where they go: one universe, or a run of them as WLED takes them.
     const WledFixture::UniverseSpan span = WledFixture::universeSpan(leds, rgbw, 0);
-    if (span.leds.size() > 1)
+    if (ddp)
+    {
+        const int n = WledFixture::ddpUniverseCount(leds, rgbw);
+        m_ledsInfoLabel->setText(n > 1 ? tr("%1 channels: one run of LEDs by DDP, over %2 universes "
+                                            "of its own in this show. Nothing to set on the WLED "
+                                            "but to listen.").arg(channels).arg(n)
+                                       : tr("%1 channels: one run of LEDs by DDP, one universe of "
+                                            "its own in this show.").arg(channels));
+    }
+    else if (span.leds.size() > 1)
         m_ledsInfoLabel->setText(tr("%1 channels: %2 universes of its own, one after another, "
                                     "%3 LEDs each from channel 1 (the last %4), as WLED takes them.")
                                      .arg(channels).arg(span.leds.size())
@@ -575,7 +622,14 @@ void AddFixture::updateAddressFields()
     if (m_ownUniverseLabel != NULL)
     {
         bool rgbw = false;
-        if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL)
+        if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL && transport() == Fixture::DdpTransport)
+        {
+            const int n = WledFixture::ddpUniverseCount(m_ledsSpin->value(), rgbw);
+            m_ownUniverseLabel->setText(n > 1 ? tr("Gets %1 universes of its own, one after another, "
+                                                   "sent to its IP as DDP.").arg(n)
+                                              : tr("Gets a universe of its own, sent to its IP as DDP."));
+        }
+        else if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL)
         {
             const int n = WledFixture::universeSpan(m_ledsSpin->value(), rgbw, 0).leds.size();
             m_ownUniverseLabel->setText(n > 1 ? tr("Gets %1 universes of its own, one after another, "
@@ -736,6 +790,8 @@ void AddFixture::fillTree(const QString& selectManufacturer,
     /* Sort the tree A-Z BEFORE appending a generic entries */
     m_tree->sortItems(0, Qt::AscendingOrder);
 
+    fillOnline();
+
     /* Create a parent for the generic devices */
     parent = new QTreeWidgetItem(m_tree);
     parent->setText(KColumnName, KXMLFixtureGeneric);
@@ -776,6 +832,25 @@ void AddFixture::fillTree(const QString& selectManufacturer,
 
 void AddFixture::fillModeCombo(const QString& text)
 {
+    /* DDP carries a WLED's LEDs: offered for a WLED model only. Another
+       model picked while it is chosen goes back to Network (ArtNet/sACN). */
+    if (m_connectionCombo != NULL)
+    {
+        const bool wled = m_fixtureDef != NULL
+            && m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0;
+        const int ddpIndex = m_connectionCombo->findData(connectionKey(Fixture::Network, Fixture::DdpTransport));
+        if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_connectionCombo->model()))
+            if (QStandardItem *item = model->item(ddpIndex))
+                item->setEnabled(wled);
+        if (!wled && ddpIndex >= 0 && m_connectionCombo->currentIndex() == ddpIndex)
+        {
+            // Fills the modes again, for Art-Net.
+            m_connectionCombo->setCurrentIndex(
+                m_connectionCombo->findData(connectionKey(Fixture::Network, Fixture::ArtNetTransport)));
+            return;
+        }
+    }
+
     m_modeCombo->clear();
 
     if (m_fixtureDef == NULL)
@@ -795,9 +870,14 @@ void AddFixture::fillModeCombo(const QString& text)
             m_modeCombo->addItem(it.next()->name(), index++);
 
         /* A WLED on the network by Art-Net or sACN can be patched as its
-           LEDs: a head per LED, as many as it drives. */
-        if (m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0
-            && connection() == Fixture::Network && transport() == Fixture::ArtNetTransport)
+           LEDs: a head per LED, as many as it drives. By DDP that is all it
+           can be: DDP carries LEDs, so the definition's own modes go. */
+        const bool wled = m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0;
+        const bool ddp = connection() == Fixture::Network && transport() == Fixture::DdpTransport;
+        if (wled && ddp)
+            m_modeCombo->clear();
+        if (wled && connection() == Fixture::Network
+            && (transport() == Fixture::ArtNetTransport || ddp))
         {
             m_modeCombo->addItem(WledFixture::pixelModeName(false), -1);
             m_modeCombo->setItemData(m_modeCombo->count() - 1,
@@ -1163,6 +1243,24 @@ void AddFixture::slotSelectionChanged()
     /* If there is no valid selection (user has selected only a
        manufacturer or nothing at all) don't let him press OK. */
     QTreeWidgetItem* item = m_tree->currentItem();
+    /* An online fixture: fetch it; it is selected as a local one when it
+       has been checked and installed (slotOnlineInstalled). */
+    if (item != NULL && item->data(KColumnName, Qt::UserRole).isValid())
+    {
+        const int i = item->data(KColumnName, Qt::UserRole).toInt();
+        const QList<FixtureIndex::Entry> found =
+            OnlineFixtureLibrary::instance()->index().search(m_searchEdit->text());
+        if (i >= 0 && i < found.size())
+        {
+            const FixtureIndex::Entry e = found.at(i);
+            m_onlineStatus = tr("Getting %1 %2 from the %3...")
+                                 .arg(e.manufacturer, e.model, FixtureIndex::sourceLabel(e.source));
+            m_onlineError = false;
+            updateStatusLine();
+            OnlineFixtureLibrary::instance()->download(e, m_doc->fixtureDefCache());
+        }
+        item = NULL;
+    }
     if (item == NULL || item->parent() == NULL)
     {
         /* Reset the selected fixture pointer */
@@ -1303,7 +1401,9 @@ void AddFixture::slotTreeDoubleClicked(QTreeWidgetItem* item)
 {
     /* Select and accept (click OK for the user) */
     slotSelectionChanged();
-    if (item != NULL && item->parent() != NULL)
+    // An online fixture is still downloading: nothing to add yet.
+    if (item != NULL && item->parent() != NULL
+        && !item->data(KColumnName, Qt::UserRole).isValid())
         accept();
 }
 
@@ -1394,4 +1494,112 @@ void AddFixture::checkOverlapping(bool mayMove)
     // Show overlapping error
     m_addrErrorLabel->show();
     m_invalidAddressFlag = true;
+}
+
+/*****************************************************************************
+ * Search online
+ *****************************************************************************/
+
+void AddFixture::fillOnline()
+{
+    if (m_onlineCheck == NULL || !m_onlineCheck->isChecked())
+        return;
+    const QString text = m_searchEdit->text().trimmed();
+    if (text.isEmpty())
+        return;
+    OnlineFixtureLibrary *online = OnlineFixtureLibrary::instance();
+    const QList<FixtureIndex::Entry> found = online->index().search(text);
+
+    QTreeWidgetItem *parent = new QTreeWidgetItem(m_tree);
+    parent->setText(KColumnName, tr("Online"));
+    parent->setFlags(parent->flags() & ~Qt::ItemIsSelectable);
+    QFont bold = parent->font(KColumnName);
+    bold.setBold(true);
+    parent->setFont(KColumnName, bold);
+    int shown = 0;
+    for (int i = 0; i < found.size(); i++)
+    {
+        const FixtureIndex::Entry &e = found.at(i);
+        if (m_doc->fixtureDefCache()->fixtureDef(e.manufacturer, e.model) != NULL)
+            continue;       // already here: listed above
+        QTreeWidgetItem *child = new QTreeWidgetItem(parent);
+        child->setText(KColumnName, e.manufacturer + QLatin1Char(' ') + e.model);
+        child->setText(KColumnSource, FixtureIndex::sourceLabel(e.source));
+        child->setData(KColumnName, Qt::UserRole, i);
+        QStringList modes;
+        for (const FixtureIndex::Mode &m : e.modes)
+            modes << tr("%1 (%n ch)", "", m.channels).arg(m.name);
+        child->setToolTip(KColumnName, tr("%1 from the %2\nModes: %3")
+                                           .arg(e.type, FixtureIndex::sourceLabel(e.source),
+                                                modes.join(QStringLiteral(", "))));
+        shown++;
+    }
+    if (shown == 0)
+    {
+        QTreeWidgetItem *none = new QTreeWidgetItem(parent);
+        none->setFlags(Qt::NoItemFlags);
+        none->setText(KColumnName, online->index().isEmpty()
+                                       ? (online->isLoading() ? tr("Loading the online fixture list...")
+                                                              : tr("The online fixture list isn't available"))
+                                       : tr("No other matches online"));
+    }
+    parent->setExpanded(true);
+}
+
+void AddFixture::updateStatusLine()
+{
+    if (m_onlineStatus.isEmpty())
+    {
+        m_fixturesCount->setStyleSheet(QString());
+        m_fixturesCount->setText(m_countText);
+        return;
+    }
+    m_fixturesCount->setStyleSheet(m_onlineError ? StateColours::textStyle(StateColours::Warn) : QString());
+    m_fixturesCount->setText(m_onlineStatus);
+}
+
+void AddFixture::slotOnlineToggled(bool on)
+{
+    OnlineFixtureLibrary::setEnabled(on);
+    if (on)
+        OnlineFixtureLibrary::instance()->load();
+    m_onlineStatus.clear();
+    updateStatusLine();
+    slotSearchFilterChanged(m_searchEdit->text());
+}
+
+void AddFixture::slotOnlineIndexReady()
+{
+    if (m_onlineCheck->isChecked() && !m_searchEdit->text().trimmed().isEmpty())
+        slotSearchFilterChanged(m_searchEdit->text());
+}
+
+void AddFixture::slotOnlineIndexFailed(const QString &reason)
+{
+    if (!m_onlineCheck->isChecked())
+        return;
+    m_onlineStatus = reason;
+    m_onlineError = true;
+    updateStatusLine();
+    slotSearchFilterChanged(m_searchEdit->text());
+}
+
+void AddFixture::slotOnlineInstalled(QLCFixtureDef *def)
+{
+    if (def == NULL)
+        return;
+    m_onlineStatus = tr("%1 %2 is now in your Fixtures folder.").arg(def->manufacturer(), def->model());
+    m_onlineError = false;
+    updateStatusLine();
+    m_tree->blockSignals(true);
+    fillTree(def->manufacturer(), def->model());
+    m_tree->blockSignals(false);
+    slotSelectionChanged();
+}
+
+void AddFixture::slotOnlineFailed(const QString &reason)
+{
+    m_onlineStatus = reason;
+    m_onlineError = true;
+    updateStatusLine();
 }

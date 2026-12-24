@@ -470,8 +470,8 @@ void SelectionSync_Test::plotMenu()
     plot->buildItemMenu(&menu, QStringLiteral("fixture"), m_fixtures[0], place, QPointF());
     const QStringList texts = menuTree(&menu);
     QVERIFY2(texts.contains("Selection ▸ New Layer from Selection"), qPrintable(texts.join(" | ")));
-    QVERIFY2(texts.contains("Selection ▸ Create Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
-    QVERIFY2(!texts.contains("Create Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Selection ▸ New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
+    QVERIFY2(!texts.contains("New Fixture Group from Selection…"), qPrintable(texts.join(" | ")));
     QVERIFY2(texts.contains("Move to Layer ▸ New Map Layer from Selection…"), qPrintable(texts.join(" | ")));
     QVERIFY2(!texts.contains("New Layer from Selection…"), qPrintable(texts.join(" | ")));
 }

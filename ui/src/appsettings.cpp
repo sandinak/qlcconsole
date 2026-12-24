@@ -23,6 +23,7 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateEdit>
 #include <QSettings>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -33,10 +34,15 @@
 #include <QLineEdit>
 
 #include <QFormLayout>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QTimer>
 #include <QTabWidget>
 
+#include "statecolours.h"
 #include "showfeatures.h"
 #include "appsettings.h"
+#include "wledconfigcheck.h"
 #include "showtreeview.h"
 #include "measurementunits.h"
 #include "monitor.h"
@@ -54,8 +60,13 @@
 #include "speedmastersfooter.h"
 #include "legacysettings.h"
 #include "systemtuningpage.h"
+#include "systemtuning.h"
+#include "mastertimer.h"
 #include "apputil.h"
 #include "transportclick.h"
+#include "showlevel.h"
+#include "tips.h"
+#include "tipsdialog.h"
 #ifdef QLC_AI_ASSIST
 #include "aisettingspage.h"
 #endif
@@ -324,6 +335,44 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         mainLayout->addWidget(viewGroup);
     }
 
+    // Tips (docs/design/TIPS.md): this computer's, the same switch as
+    // View ▸ Tips. Show Tips Again and All Tips… act at once.
+    {
+        QGroupBox *tipsGroup = new QGroupBox(tr("Tips"), this);
+        tipsGroup->setObjectName(QStringLiteral("settingsTipsGroup"));
+        tipsGroup->setProperty("helpTopic", QStringLiteral("getting-started.md#tips"));
+        QVBoxLayout *tipsLayout = new QVBoxLayout(tipsGroup);
+        m_tipsCheck = new QCheckBox(tr("Show tips"), tipsGroup);
+        m_tipsCheck->setObjectName(QStringLiteral("settingsShowTips"));
+        m_tipsCheck->setChecked(Tips::enabled());
+        m_tipsCheck->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                   "did. Tips show in Design, never in Operate. The same switch as View ▸ Tips."));
+        tipsLayout->addWidget(m_tipsCheck);
+        QHBoxLayout *tipsRow = new QHBoxLayout();
+        QPushButton *again = new QPushButton(tr("Show Tips Again"), tipsGroup);
+        again->setObjectName(QStringLiteral("settingsShowTipsAgain"));
+        again->setToolTip(tr("Every tip you've seen or turned off can show again, and the offers you "
+                             "answered Never to ask again. Nothing saved in a show changes."));
+        QLabel *againDone = new QLabel(tipsGroup);
+        againDone->setObjectName(QStringLiteral("settingsShowTipsAgainDone"));
+        connect(again, &QPushButton::clicked, this, [againDone]() {
+            Tips::instance()->showAgain();
+            againDone->setText(tr("Done: tips and offers will show again."));
+        });
+        QPushButton *all = new QPushButton(tr("All Tips…"), tipsGroup);
+        all->setObjectName(QStringLiteral("settingsAllTips"));
+        all->setToolTip(tr("Every tip, each with its own box and Show Me"));
+        connect(all, &QPushButton::clicked, this, [this]() {
+            TipsDialog dlg(this);
+            dlg.exec();
+        });
+        tipsRow->addWidget(again);
+        tipsRow->addWidget(all);
+        tipsRow->addWidget(againDone, 1);
+        tipsLayout->addLayout(tipsRow);
+        mainLayout->addWidget(tipsGroup);
+    }
+
     // At start: the last show, again (this computer's).
     {
         QGroupBox *startGroup = new QGroupBox(tr("At Start"), this);
@@ -517,6 +566,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
 
     // --- Effects ---
     QGroupBox *fxGroup = new QGroupBox(tr("Effects"), advancedPage);
+    fxGroup->setObjectName(QStringLiteral("settingsEffects"));
     QHBoxLayout *fxLayout = new QHBoxLayout(fxGroup);
     fxLayout->addWidget(new QLabel(tr("Effect script editor:"), fxGroup));
     m_scriptEditorCombo = new QComboBox(fxGroup);
@@ -535,6 +585,57 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     fxLayout->addWidget(m_scriptEditorCombo);
     fxLayout->addStretch();
     advLayout->addWidget(fxGroup);
+
+    // --- Advanced: Engine (this computer; the Advanced level, Q343) ---
+    // The engine's timing: what the frame rate and the timer thread are
+    // here, and the diagnostics to paste in a report. Both settings apply
+    // from the app's next start: the engine's frame never changes mid-run.
+    {
+        QGroupBox *engineGroup = new QGroupBox(tr("Engine (this computer)"), advancedPage);
+        engineGroup->setObjectName(QStringLiteral("settingsEngine"));
+        engineGroup->setProperty("helpTopic", QStringLiteral("system-tuning.md#the-engine-settings--advanced-advanced-level"));
+        QFormLayout *form = new QFormLayout(engineGroup);
+        m_frameRateCombo = new QComboBox(engineGroup);
+        m_frameRateCombo->setObjectName(QStringLiteral("settingsFrameRate"));
+        const uint saved = MasterTimer::savedFrameRate();
+        for (uint hz : MasterTimer::offeredFrameRates())
+            m_frameRateCombo->addItem(hz == 50 ? tr("%1 frames a second (standard)").arg(hz)
+                                               : tr("%1 frames a second").arg(hz), hz);
+        if (m_frameRateCombo->findData(saved) < 0)      // set by hand, or the stress tool
+            m_frameRateCombo->addItem(tr("%1 frames a second").arg(saved), saved);
+        m_frameRateCombo->setCurrentIndex(m_frameRateCombo->findData(saved));
+        m_frameRateCombo->setToolTip(tr("How often the engine works out and sends every universe. More "
+                                        "frames make fast effects and fades smoother and cost more of "
+                                        "the computer in proportion (100 is twice 50's work); fewer "
+                                        "suit a slow computer or slow DMX interfaces. From the next start."));
+        form->addRow(tr("Frame rate"), m_frameRateCombo);
+        m_timerPriorityCombo = new QComboBox(engineGroup);
+        m_timerPriorityCombo->setObjectName(QStringLiteral("settingsTimerPriority"));
+        m_timerPriorityCombo->addItem(tr("Real-time (recommended)"), true);
+        m_timerPriorityCombo->addItem(tr("Normal"), false);
+        m_timerPriorityCombo->setCurrentIndex(MasterTimer::realtimeWanted() ? 0 : 1);
+        m_timerPriorityCombo->setToolTip(tr("Real-time: the thread that sends every frame runs ahead of "
+                                            "everything else, so frames leave on time on a busy computer. "
+                                            "Normal: it waits its turn like any program (for a computer "
+                                            "shared with audio software that needs it more). From the next start."));
+        form->addRow(tr("Output thread priority"), m_timerPriorityCombo);
+        QPushButton *diag = new QPushButton(tr("Copy Engine Diagnostics"), engineGroup);
+        diag->setObjectName(QStringLiteral("settingsCopyDiagnostics"));
+        diag->setToolTip(tr("Copies the engine's frame rate, its timer's scheduling, a frame's cost, late "
+                            "and dropped frames and each universe's outputs, to paste in a report."));
+        connect(diag, &QPushButton::clicked, this, [this, diag]() {
+            QGuiApplication::clipboard()->setText(SystemTuning::engineDiagnostics(m_app->doc()));
+            diag->setText(tr("Copied"));
+            QTimer::singleShot(1500, diag, [diag]() { diag->setText(tr("Copy Engine Diagnostics")); });
+        });
+        form->addRow(QString(), diag);
+        QLabel *engineInfo = new QLabel(tr("The frame rate and priority apply the next time the app starts."),
+                                        engineGroup);
+        engineInfo->setWordWrap(true);
+        engineInfo->setStyleSheet(StateColours::textStyle(StateColours::Muted) + QStringLiteral(" font-size: 10px;"));
+        form->addRow(engineInfo);
+        advLayout->addWidget(engineGroup);
+    }
 
     // --- Show Tree ---
     // Record as new cue: what to record when the selected cue, the list's
@@ -573,6 +674,22 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         m_duplicateCombo->setCurrentIndex(idx < 0 ? 0 : idx);
     }
     stLayout->addRow(tr("Duplicate in a tracking list:"), m_duplicateCombo);
+    // Where a cue picked in Design plays: the bar's On stage | Screens only.
+    m_previewWhereCombo = new QComboBox(stGroup);
+    m_previewWhereCombo->setObjectName(QStringLiteral("settingsPreviewWhere"));
+    m_previewWhereCombo->addItem(tr("On stage"), QStringLiteral("stage"));
+    m_previewWhereCombo->addItem(tr("Screens only while a list runs"), QStringLiteral("auto"));
+    m_previewWhereCombo->addItem(tr("Screens only"), QStringLiteral("screens"));
+    m_previewWhereCombo->setToolTip(tr("Where a cue you pick in Design plays. On stage: on the rig. Screens only: "
+                                       "in the rig views, the stage keeps what it has. While a list runs: "
+                                       "Screens only while a cue list is running, On stage when none is. "
+                                       "The cue page's On stage | Screens only switch still changes it "
+                                       "for now."));
+    {
+        const int idx = m_previewWhereCombo->findData(ShowTreeView::previewWhereSetting());
+        m_previewWhereCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+    }
+    stLayout->addRow(tr("Preview in Design:"), m_previewWhereCombo);
     // Move in black is set on the Show Tree's MIB button, its one switch (Q91).
     mainLayout->addWidget(stGroup);
 
@@ -639,6 +756,14 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     netInfo->setWordWrap(true);
     netInfo->setStyleSheet("color: gray; font-size: 10px;");
     netLayout->addWidget(netInfo);
+    m_wledMaxBriCheck = new QCheckBox(tr("Fix on Device sets WLED pixels to full brightness"), netGroup);
+    m_wledMaxBriCheck->setObjectName(QStringLiteral("settingsWledForceMaxBrightness"));
+    m_wledMaxBriCheck->setChecked(WledConfigCheck::forceMaxBrightness());
+    m_wledMaxBriCheck->setToolTip(tr("Off (the default): a WLED's own brightness still scales "
+                                     "what this show sends its LEDs. On: Fix on Device turns on its "
+                                     "\"Force max brightness\", so the show's levels go out as sent "
+                                     "-- brighter, and more current. A setting of this machine."));
+    netLayout->addWidget(m_wledMaxBriCheck);
     mainLayout->addWidget(netGroup);
     updateTransmitAnywayButton();
 
@@ -672,6 +797,46 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                 "the next time you quit qlcconsole -- never during a show. "
                                 "Off: the footer says an update is there and you choose."));
     updLayout->addWidget(m_updateAuto);
+
+    // The show hold (a lockout while the show is finalised and run): its
+    // own row, not under "Check for updates" -- it also stops an install
+    // found by hand or staged before the hold.
+    {
+        const QDate today = QDate::currentDate();
+        const QDate until = UpdateChecker::holdUntil();
+        const bool on = until.isValid() && until >= today;
+        QDate from = UpdateChecker::holdFrom();
+        if (on == false || from.isValid() == false)
+            from = today;
+        QHBoxLayout *holdRow = new QHBoxLayout();
+        m_updateHold = new QCheckBox(tr("Hold updates for a show, from"), updGroup);
+        m_updateHold->setObjectName(QStringLiteral("settingsUpdateHold"));
+        m_updateHold->setChecked(on);
+        m_updateHold->setToolTip(tr("From the final rehearsals to the last performance: between these "
+                                    "dates (both included) qlcconsole does not look for, download or "
+                                    "install an update, whatever is set above. Help > Check for "
+                                    "Updates... still shows what is out."));
+        holdRow->addWidget(m_updateHold);
+        m_updateHoldFrom = new QDateEdit(from, updGroup);
+        m_updateHoldFrom->setObjectName(QStringLiteral("settingsUpdateHoldFrom"));
+        m_updateHoldFrom->setCalendarPopup(true);
+        holdRow->addWidget(m_updateHoldFrom);
+        holdRow->addWidget(new QLabel(tr("to"), updGroup));
+        m_updateHoldUntil = new QDateEdit(on ? until : today.addDays(28), updGroup);
+        m_updateHoldUntil->setObjectName(QStringLiteral("settingsUpdateHoldUntil"));
+        m_updateHoldUntil->setCalendarPopup(true);
+        m_updateHoldUntil->setMinimumDate(m_updateHoldFrom->date());
+        holdRow->addWidget(m_updateHoldUntil);
+        holdRow->addStretch();
+        updLayout->addLayout(holdRow);
+        // The end never before the start.
+        connect(m_updateHoldFrom, &QDateEdit::dateChanged, m_updateHoldUntil, &QDateEdit::setMinimumDate);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldFrom, &QWidget::setEnabled);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldUntil, &QWidget::setEnabled);
+        m_updateHoldFrom->setEnabled(on);
+        m_updateHoldUntil->setEnabled(on);
+    }
+
     connect(m_updateCheck, &QCheckBox::toggled, m_updateChannel, &QWidget::setEnabled);
     connect(m_updateCheck, &QCheckBox::toggled, m_updateAuto, &QWidget::setEnabled);
     m_updateChannel->setEnabled(m_updateCheck->isChecked());
@@ -702,6 +867,25 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     connect(m_autosaveEnabledCheck, &QCheckBox::toggled,
             m_autosaveIntervalSpin, &QSpinBox::setEnabled);
     m_autosaveIntervalSpin->setEnabled(m_autosaveEnabledCheck->isChecked());
+
+    /* The level (WORKSPACE_LEVELS.md §2, Settings): General and Appearance
+       are everyone's. Advanced, Performance and AI Assist show at Student
+       greyed, under a banner with the switch, so a student can still read
+       what is set (Auto-open shutters' tick, lesson 1.3). At Standard the
+       effect script editor's choice and the Scripts box stay greyed: they
+       are Advanced's, with the script editor (Q343). */
+    ShowLevel *level = ShowLevel::instance();
+    level->bindPage(m_advancedPage, QStringLiteral("settings.advanced"));
+    level->bindPage(m_performancePage, QStringLiteral("settings.performance"));
+#ifdef QLC_AI_ASSIST
+    level->bindPage(m_aiPage, QStringLiteral("settings.ai"));
+#endif
+    if (QWidget *scripts = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsScripts")))
+        level->bind(scripts, QStringLiteral("settings.scripts"));
+    if (QWidget *fx = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEffects")))
+        level->bind(fx, QStringLiteral("settings.scripts"));
+    if (QWidget *engine = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine")))
+        level->bind(engine, QStringLiteral("settings.engine"));
 }
 
 AppSettings::~AppSettings()
@@ -787,6 +971,10 @@ void AppSettings::slotTransmitAnyway()
 
 void AppSettings::accept()
 {
+    // Tips: this computer's switch (View ▸ Tips follows it)
+    if (m_tipsCheck != nullptr)
+        Tips::instance()->setEnabled(m_tipsCheck->isChecked());
+
     // The show's rig networks (saved with it) and this machine's gate choice
     {
         QStringList bad;
@@ -804,6 +992,7 @@ void AppSettings::accept()
             m_app->doc()->setModified();
         }
         QSettings().setValue(App::rigNetworkGateSettingKey(), m_rigOnlyCheck->isChecked());
+        WledConfigCheck::setForceMaxBrightness(m_wledMaxBriCheck->isChecked());
         ioMap->setTransmitGateEnabled(m_rigOnlyCheck->isChecked());
     }
 
@@ -813,6 +1002,18 @@ void AppSettings::accept()
     if (m_onAtOpenCombo != nullptr)
         m_app->doc()->outputRuleKeeper()->setOnAtOpenWhen(
             OutputRuleKeeper::OnAtOpenWhen(m_onAtOpenCombo->currentData().toInt()));
+
+    // The engine (this computer's; from the next start). Only when it is
+    // shown: a greyed box is read, never written.
+    if (m_frameRateCombo != nullptr && ShowLevel::shown(QStringLiteral("settings.engine")))
+    {
+        const uint hz = m_frameRateCombo->currentData().toUInt();
+        if (hz != MasterTimer::savedFrameRate())
+            MasterTimer::setSavedFrameRate(hz);
+        const bool rt = m_timerPriorityCombo->currentData().toBool();
+        if (rt != MasterTimer::realtimeWanted())
+            MasterTimer::setRealtimeWanted(rt);
+    }
 
     // Scripts: running programs (this computer's)
     if (m_allowProgramsCheck->isChecked() != Script::programsAllowed())
@@ -867,6 +1068,7 @@ void AppSettings::accept()
     QSettings().setValue(ShowTreeView::recordSettingKey(false), m_recordDesignCombo->currentData().toString());
     QSettings().setValue(ShowTreeView::recordSettingKey(true), m_recordPerformCombo->currentData().toString());
     QSettings().setValue(ShowTreeView::duplicateSettingKey(), m_duplicateCombo->currentData().toString());
+    ShowTreeView::setPreviewWhereSetting(m_previewWhereCombo->currentData().toString());
     const MeasurementUnits::LengthUnit unit =
             MeasurementUnits::LengthUnit(m_unitsCombo->currentData().toInt());
     if (unit != MeasurementUnits::preferredLength())
@@ -886,6 +1088,10 @@ void AppSettings::accept()
         UpdateChecker::setCheckEnabled(m_updateCheck->isChecked());
         UpdateChecker::setChannel(UpdateChecker::Channel(m_updateChannel->currentData().toInt()));
         UpdateChecker::setAutoInstall(m_updateAuto->isChecked());
+        if (m_updateHold->isChecked())
+            UpdateChecker::setHold(m_updateHoldFrom->date(), m_updateHoldUntil->date());
+        else
+            UpdateChecker::setHold(QDate(), QDate());
     }
 
     static_cast<SystemTuningPage *>(m_performancePage)->apply();

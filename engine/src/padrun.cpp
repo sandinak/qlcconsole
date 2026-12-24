@@ -662,7 +662,7 @@ bool PadRun::padRunSupported()
 {
     switch (Platform(g_platform.load()))
     {
-    case PlatformWindows:
+    case PlatformRefused:
         return false;
     case PlatformOther:
         return true;
@@ -678,16 +678,13 @@ bool PadRun::padRunSupported()
     case PlatformReal:
         break;
     }
-#ifdef Q_OS_WIN
-    return false;
-#else
+    // Every platform since 0.7 (Windows was refused for 0.5/0.6, board Q257).
     return true;
-#endif
 }
 
 QString PadRun::notSupportedText()
 {
-    return tr("Running the show from a controller is macOS/Linux for now.");
+    return tr("Running the show from a controller is turned off on this computer.");
 }
 
 bool PadRun::setArmed(bool on, quint32 universe)
@@ -970,8 +967,14 @@ void PadRun::letGoFinishedOneShots()
 {
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     EffectScriptRunner *esr = m_doc != nullptr ? m_doc->effectScriptRunner() : nullptr;
-    if (st == nullptr || esr == nullptr || m_doc->mode() != Doc::Operate)
+    if (st == nullptr || esr == nullptr)
         return;
+    /* At a run's end too, not a blink later: what is under the hit comes
+       straight back. (Here: the Doc makes the runner after this.) */
+    connect(esr, &EffectScriptRunner::runsEnded, this, &PadRun::letGoFinishedOneShots, Qt::UniqueConnection);
+    /* In Design too: a hit fired there from its key stayed on after its run,
+       its button lit, and the next press did nothing. The hit picked in the
+       tree is no part of this: a preview plays the hit's looks, not the hit. */
     bool any = false;
     for (quint32 h : allHits())
     {
@@ -2211,7 +2214,8 @@ QString PadRun::hitText() const
         return QString();
     const ShowTreeController *st = m_doc->showTree();
     const ShowTree::Cue *c = st->cue(hit);
-    QString name = c != nullptr ? c->name : QString();
+    // A cue's hit with its number: "Hit ▸ H1 Ahhh".
+    QString name = c == nullptr ? QString() : st->hitNumber(hit).isEmpty() ? c->name : st->hitName(hit);
     if (name.isEmpty())
         if (const Function *f = m_doc->function(st->lookFunction(hit)))
             name = f->name();

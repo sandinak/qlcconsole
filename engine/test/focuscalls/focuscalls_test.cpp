@@ -3126,6 +3126,7 @@ void FocusCalls_Test::callsComeFromTheShowsTargets()
     FocusCalls *fc = m_doc->programmer()->focusCalls();
     QCOMPARE(fc->count(), 0);
     QVERIFY(fc->hasOrCanBuild());
+    QVERIFY(fc->canBuildFromShow());        // found without building them
 
     const QList<FocusCall> built = fc->callsFromShow();
     QCOMPARE(built.size(), 2);
@@ -3222,4 +3223,8 @@ void FocusCalls_Test::withNothingToBuildFromItSaysWhy()
     look.palettes << st->aimPaletteFor(m_doc->monitorProperties()->stageTargets().first()->id());
     QVERIFY(st->setLayerLook(cue, layer, look));
     QVERIFY(!fc->hasOrCanBuild());
+    // The quick answer agrees with building them: a layer aimed at a target
+    // with no lights in it is none.
+    QVERIFY(!fc->canBuildFromShow());
+    QVERIFY(fc->callsFromShow().isEmpty());
 }

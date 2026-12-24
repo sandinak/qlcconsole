@@ -259,12 +259,17 @@ void EditLive::clearAll()
 
 qreal EditLive::listIntensity() const
 {
+    return listIntensityOf(m_cue);
+}
+
+qreal EditLive::listIntensityOf(quint32 cueId) const
+{
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || m_cue == kInvalid)
+    if (st == nullptr || cueId == kInvalid)
         return 1.0;
     // The cue's list (and, for a sub-cue, its cue's list): each one's master.
     qreal scale = 1.0;
-    quint32 cue = m_cue;
+    quint32 cue = cueId;
     for (int depth = 0; depth < 2 && cue != kInvalid; ++depth)
     {
         const CueList *list = st->listOfCue(cue);
@@ -363,6 +368,8 @@ bool EditLive::begin(int bank, int slot, QList<quint32> *fixtures)
 
 bool EditLive::isIntensity(quint32 fixture, quint32 channel) const
 {
+    if (channel == VirtualDimmer)
+        return true;
     Fixture *f = m_doc->fixture(fixture);
     const QLCChannel *qch = f != nullptr ? f->channel(channel) : nullptr;
     return qch != nullptr && qch->group() == QLCChannel::Intensity;
@@ -592,6 +599,14 @@ EditLive::Snapshot EditLive::snapshot() const
     QSet<quint32> fixtures;
     for (const Trim &t : s.trims)
         fixtures.insert(t.fixture);
+    /* A fixture with no dimmer whose intensity was trimmed (and not its
+       colour): its level is its virtual dimmer, stored as a Dimmer look
+       (docs/design/VIRTUAL_DIMMER.md), the trim's ratio of its colour. */
+    QSet<quint32> intensity, colour;
+    for (const Trim &t : s.trims)
+        (t.bank == EncoderBank::IntensityBank ? intensity : colour).insert(t.fixture);
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool virtualsRead = false;
     for (quint32 fid : fixtures)
     {
         Fixture *f = m_doc->fixture(fid);
@@ -604,6 +619,31 @@ EditLive::Snapshot EditLive::snapshot() const
             s.base.insert(chanKey(fid, ch), m_base->value(fid, ch));
             s.look.insert(chanKey(fid, ch), m_look.value(chanKey(fid, ch)));
         }
+        if (!intensity.contains(fid) || colour.contains(fid) || levelChannel(f) != VirtualDimmer)
+            continue;
+        if (!virtualsRead)
+        {
+            if (ShowTreeController *st = m_doc->showTree())
+                virtuals = st->cueVirtualDimmers(m_cue);
+            virtualsRead = true;
+        }
+        const auto vd = virtuals.constFind(fid);
+        int was = 0, now = 0;
+        for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+        {
+            was = qMax(was, int(m_base->value(fid, e)));
+            now = qMax(now, int(m_trim->value(fid, e)));
+        }
+        // Lit by the cue, and dimmed (not brought up from black, which
+        // makes a white of its own): a level of the look's colour.
+        if (vd == virtuals.constEnd() || was == 0)
+            continue;
+        const qreal scale = s.scale.value(fid, 1.0);
+        const int base = qBound(0, qRound(vd->level * scale), 255);
+        const quint64 k = chanKey(fid, VirtualDimmer);
+        s.base.insert(k, uchar(base));
+        s.values.insert(k, uchar(qBound(0, qRound(double(base) * now / was), 255)));
+        s.look.insert(k, vd->level);
     }
     return s;
 }
@@ -736,6 +776,66 @@ bool EditLive::store(QString *why)
     push();
     emit changed();
     return true;
+}
+
+quint32 EditLive::levelChannel(const Fixture *f)
+{
+    if (f == nullptr)
+        return QLCChannel::invalid();
+    const quint32 ch = dimmerChannel(f);
+    if (ch != QLCChannel::invalid())
+        return ch;
+    return QLCPalette::virtualDimmerChannels(f).isEmpty() ? QLCChannel::invalid() : VirtualDimmer;
+}
+
+bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why, bool inThisCue)
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || levels.isEmpty())
+    {
+        if (why != nullptr)
+            *why = tr("Nothing to store.");
+        return false;
+    }
+    const QHash<quint32, QByteArray> cue = st->cueLevels(cueId);
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool virtualsRead = false;
+    Snapshot s;
+    s.cue = cueId;
+    s.label = tr("Store layer level (cue %1)").arg(cueText(cueId));
+    s.inThisCue = inThisCue;
+    for (const RideLevel &r : levels)
+    {
+        Fixture *f = m_doc->fixture(r.fixture);
+        const quint32 ch = levelChannel(f);
+        if (ch == QLCChannel::invalid())
+            continue;
+        if (ch == VirtualDimmer && !virtualsRead)
+        {
+            virtuals = st->cueVirtualDimmers(cueId);
+            virtualsRead = true;
+        }
+        Trim t;
+        t.fixture = r.fixture;
+        t.bank = EncoderBank::IntensityBank;
+        t.slot = 0;
+        t.from = float(r.from) / 255.0f;
+        t.to = float(r.to) / 255.0f;
+        s.trims << t;
+        const quint64 k = chanKey(r.fixture, ch);
+        const QByteArray look = cue.value(r.fixture);
+        s.values.insert(k, r.to);
+        s.base.insert(k, r.from);
+        // A virtual dimmer's look is the level its Dimmer look gives it.
+        if (ch == VirtualDimmer)
+            s.look.insert(k, virtuals.contains(r.fixture) ? virtuals.value(r.fixture).level : int(r.from));
+        else
+            s.look.insert(k, int(ch) < look.size() ? int(uchar(look.at(int(ch)))) : 0);
+        s.scale.insert(r.fixture, r.scale);
+        if (r.layer != kInvalid)
+            s.layerOf.insert(r.fixture, r.layer);
+    }
+    return storeSnapshot(s, why);
 }
 
 bool EditLive::storeLeftBehind(QString *why)
@@ -903,6 +1003,20 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
        it (the lower layer wins what two set). None sets it: the most
        specific layer that lights the fixture. */
     auto layerFor = [&](quint32 fid, const QString &key) {
+        /* A layer ride: the ridden layer when it sets the key on the
+           fixture (two layers that both set a dimmer: the one ridden). */
+        int wantLit = -1;
+        const quint32 want = snap.layerOf.value(fid, kInvalid);
+        for (int i = 0; want != kInvalid && i < rc.layers.size(); ++i)
+        {
+            const ResolvedLayer &l = rc.layers.at(i);
+            if (l.layerId != want || l.target.isOpaque() || !st->targetFixtures(l.target).contains(fid))
+                continue;
+            const auto v = l.values.constFind(key);
+            if (v != l.values.constEnd() && !v->look.none)
+                return i;
+            wantLit = i;
+        }
         int best = -1, bestDepth = -1, lit = -1;
         for (int i = 0; i < rc.layers.size(); ++i)
         {
@@ -919,7 +1033,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
                 bestDepth = l.depth;
             }
         }
-        return best >= 0 ? best : lit;
+        return best >= 0 ? best : wantLit >= 0 ? wantLit : lit;
     };
 
     struct Group
@@ -935,7 +1049,10 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         Fixture *f = m_doc->fixture(t.fixture);
         if (f == nullptr)
             continue;
-        const QString key = lookKey(f, t.bank, t.slot);
+        // A ride on a fixture with no dimmer: its level, a Dimmer look.
+        const bool virtualLevel = t.bank == EncoderBank::IntensityBank
+                                  && snap.values.contains(chanKey(t.fixture, VirtualDimmer));
+        const QString key = virtualLevel ? KeyDimmer : lookKey(f, t.bank, t.slot);
         const int layer = key.isEmpty() ? -1 : layerFor(t.fixture, key);
         if (layer < 0)
         {
@@ -964,7 +1081,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             return out;
         if (key == KeyDimmer)
         {
-            const quint32 ch = dimmerChannel(f);
+            const quint32 ch = snap.values.contains(chanKey(fid, VirtualDimmer)) ? VirtualDimmer : dimmerChannel(f);
             const int ceiling = f->levelCeiling(ch);
             out.type = QLCPalette::Dimmer;
             out.values << qBound(0, lookNow(fid, ch) * 255 / ceiling, 255);
@@ -1036,7 +1153,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             return d;
         if (key == KeyDimmer)
         {
-            const quint32 ch = dimmerChannel(f);
+            const quint32 ch = snap.values.contains(chanKey(fid, VirtualDimmer)) ? VirtualDimmer : dimmerChannel(f);
             const int ceiling = f->levelCeiling(ch);
             d << double(lookNow(fid, ch) - lookWas(fid, ch)) * 255.0 / ceiling;
         }
@@ -1146,13 +1263,17 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
     };
 
     // The channels a look of @p key sets on @p f.
-    auto keyChannels = [](Fixture *f, const QString &key) {
+    auto keyChannels = [&snap](Fixture *f, const QString &key) {
         QList<quint32> out;
         auto add = [&out](quint32 ch) {
             if (ch != QLCChannel::invalid() && !out.contains(ch))
                 out << ch;
         };
-        if (key == KeyDimmer)
+        // A virtual dimmer: its colour emitters are what is held on stage.
+        if (key == KeyDimmer && snap.values.contains(chanKey(f->id(), VirtualDimmer)))
+            for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+                add(e);
+        else if (key == KeyDimmer)
             add(dimmerChannel(f));
         else if (key == KeyColour)
         {
@@ -1190,7 +1311,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
     };
 
     QStringList notes;
-    st->beginBatch(tr("Store Edit Live trims (cue %1)").arg(cueText(snap.cue)));
+    st->beginBatch(snap.label.isEmpty() ? tr("Store Edit Live trims (cue %1)").arg(cueText(snap.cue)) : snap.label);
     bool ok = true;
     for (const Group &g : std::as_const(groups))
     {
@@ -1208,6 +1329,21 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         }
         else if (!rl.own && rl.fromCue != kInvalid)
             placeCue = rl.fromCue;
+        if (snap.inThisCue && placeCue != snap.cue)
+        {
+            /* A tracked value moved on this cue is set in this cue
+               (SURFACE_STATE_COLOURS.md §1, D15): an own layer of the
+               target holding just what was moved; its other values keep
+               tracking, and the earlier cue is left as it is. */
+            placeCue = snap.cue;
+            placeLayer = kInvalid;
+            if (const ShowTree::Cue *here = st->cue(snap.cue))
+                for (const ShowTree::Layer &l : here->layers)
+                    if (l.target == rl.target && l.parent == kInvalid)
+                        placeLayer = l.id;
+            if (placeLayer == kInvalid)
+                placeLayer = st->addLayer(snap.cue, rl.target, rl.name);
+        }
         const ShowTree::Cue *pc = st->cue(placeCue);
         if (pc == nullptr)
         {

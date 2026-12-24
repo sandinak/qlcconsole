@@ -27,6 +27,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <climits>
 #include "qlcengine_export.h"
 #include "controlmap.h"
 #include "encoderbank.h"
@@ -123,6 +124,26 @@ public:
     /** This computer has had @p device set up (by itself, or patched by hand
      *  in some show) before. */
     static bool seenHere(const QString &device);
+    /** Record that @p device was live here, with @p venue applied (empty:
+     *  none). Any input device on a hardware line, a board or not. */
+    static void markSeenHere(const QString &device, const QString &venue = QString());
+    /** @p device goes where this computer goes: seen here with no venue
+     *  applied, at two venues or more, or before venues were recorded. */
+    static bool travelsHere(const QString &device);
+    /** Whether @p device belongs here with @p venue applied: it travels with
+     *  this computer, or it is the own board of that venue (only ever live
+     *  here while it was applied). False for a device never seen here:
+     *  another desk's. A device not expected is not missing when absent. */
+    static bool expectedHere(const QString &device, const QString &venue);
+    static bool expectedHere(const Doc *doc, const QString &device);
+    /** The venue applied in @p doc (empty: none). */
+    static QString venueOf(const Doc *doc);
+    /** @p universe's input is kept for a device not expected here
+     *  (expectedHere() false): another desk's, or another venue's own board.
+     *  It is not warned about, and kept in the show, untouched. False for a
+     *  live input, no input, or a device that is expected (that one is
+     *  missing). */
+    static bool belongsElsewhere(const Doc *doc, quint32 universe);
     /** The layouts that fit @p device, the default first (empty: none). */
     QStringList layoutsFor(const QString &device) const;
 
@@ -179,7 +200,9 @@ public:
         NoBoard,                    ///< no control surface here (or none kept)
         BoardPresent,               ///< plugged in
         BoardUnpluggedUsed,         ///< unplugged, the show uses it (usedBy()): worth a chip
-        BoardUnpluggedDefaultOnly   ///< unplugged, only its auto set-up: not worth one
+        BoardUnpluggedDefaultOnly,  ///< unplugged, only its auto set-up: not worth one
+        BoardElsewhere              ///< kept for a board not expected here
+                                    ///< (belongsElsewhere()): another desk's or venue's, not missing
     };
     BoardState boardState(quint32 universe) const;
     /** Every universe whose board is in @p state (ascending). */
@@ -222,6 +245,10 @@ signals:
 
 private:
     void slotPluginChanged(const QString &pluginName);
+    /** Every device live now (or @p universe's) is seen here at the venue applied. */
+    void markLiveHere(quint32 universe = UINT_MAX);
+    /** A venue renamed: the devices seen at it were seen at the new name. */
+    void renameSeenVenue(const QString &from, const QString &to);
     /** Not Now (board Q398 A): a board gone from every port is asked about again when it comes back. */
     void forgetGoneAsks();
     /** @p universe's controller slot set: a pad set up by itself on

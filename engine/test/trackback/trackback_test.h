@@ -106,6 +106,9 @@ private slots:
     void noPreviewControlClosesTheCurtain();
     void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
     void aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt();
+    /** cueLevels() of a few fixtures: each one's bytes as the whole
+     *  cue's, worked out from only the scenes that set them. */
+    void aFewFixturesLevelsAreTheirsInTheWholeCue();
     /** Park wins over cues, the edit hold and the stop's release. */
     void parkWinsOverHoldsAndCues();
     /** The field: guessed (old shows load unchanged), set, saved; the

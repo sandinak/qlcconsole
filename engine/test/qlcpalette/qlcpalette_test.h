@@ -36,6 +36,7 @@ private slots:
 
     void colorHelpers();
     void aLevelNeverLandsInASharedStrobe();
+    void aGelNeverLandsInASharedStrobe();
     void aNoStrobeModifierIsNotLimitedTwice();
 
     void load();
@@ -76,6 +77,9 @@ private slots:
     /** A look can name a ring slot that is no colour (a chase): the ring
      *  plays it, everything else the look's colour; saved with the show. */
     void aLookCanNameARingMacro();
+
+    /** isFollowSpotEffect(): by the script's file name, never its folder. */
+    void aFollowSpotIsToldByItsScript();
 };
 
 #endif

@@ -112,6 +112,7 @@
 #include "focusmenu.h"
 #include "aimsolver.h"
 #include "panturn.h"
+#include "focusobservation.h"
 #include "powerdistribution.h"
 #include "networktopology.h"
 #include "networkgearcatalog.h"
@@ -224,6 +225,7 @@ static QList<quint32> studioMenuFixtures(const StructureStudioView *view, quint3
 #include "showtreecontroller.h"
 #include "blockingview.h"
 #include "monitorproperties.h"
+#include "floorfollow.h"
 
 #define SETTINGS_VSPLITTER "monitor/vsplitter2"
 #define SETTINGS_LAYERS_PANEL "monitor/layerspanel3"
@@ -232,6 +234,7 @@ static QList<quint32> studioMenuFixtures(const StructureStudioView *view, quint3
 #define SETTINGS_CENTERLINES "monitor/centerlines"
 #define SETTINGS_ALLTARGETS "monitor/allTargets"
 #define SETTINGS_LINEOFSIGHT "monitor/lineOfSightBeams"
+#define SETTINGS_LINESTHROUGH "monitor/rig/stageLinesThrough"
 #define SETTINGS_MOVESPEED "monitor/moveSpeed"
 #define SETTINGS_MOUNTEDFIXTURES "monitor/mountedfixtures"
 #define SETTINGS_STUDIOROTATION "monitor/studiorotation"
@@ -758,6 +761,12 @@ void Monitor::initGraphicsView()
     }
     // A drag on something held still says why on the status line (Q178).
     connect(m_graphicsView, &MonitorGraphicsView::dragRefused, this, &Monitor::showNotice);
+    // A plot edit that would change a cue asks first.
+    if (m_doc->showTree() != nullptr)
+        m_doc->showTree()->setStageAsker(
+            [view = QPointer<MonitorGraphicsView>(m_graphicsView)](const QList<ShowTreeController::StageChange> &changes) {
+                return view.isNull() ? ShowTreeController::FollowThem : view->askStageChange(changes);
+            });
     connect(m_graphicsView, &MonitorGraphicsView::notice, this, &Monitor::showNotice);
     m_graphicsView->setRenderHint(QPainter::Antialiasing);
     m_graphicsView->setAcceptDrops(true);
@@ -854,6 +863,9 @@ void Monitor::initGraphicsView()
             m_layersPanel->followMapSelection(objects);
     });
     connect(m_graphicsView, &MonitorGraphicsView::groupCreated, this, [this](quint32 gid) {
+        showNotice(tr("Made “%1”, a Stage Group: it moves together. %2 undoes it")
+                       .arg(m_doc->monitorProperties()->group(gid).name,
+                            QKeySequence(QKeySequence::Undo).toString(QKeySequence::NativeText)));
         if (m_layersPanel == nullptr || !m_layersPanel->isVisible())
             return;
         m_layersPanel->reload();
@@ -875,6 +887,8 @@ void Monitor::initGraphicsView()
             this, SLOT(slotFixtureMoved(quint32,QPointF)));
     connect(m_graphicsView, &MonitorGraphicsView::centrePanRequested, this,
             [this](const QList<quint32> &ids) { centrePanOnStage(ids); });
+    connect(m_graphicsView, &MonitorGraphicsView::takeFitRequested, this,
+            [this](quint32 fid) { takeFittedOffsets(fid); });
     connect(m_graphicsView, SIGNAL(viewClicked(QMouseEvent*)),
             this, SLOT(slotViewClicked()));
     connect(m_graphicsView, &MonitorGraphicsView::fixtureDoubleClicked,
@@ -901,6 +915,12 @@ void Monitor::initGraphicsView()
             this, &Monitor::slotRemoveNoLightZone);
     connect(m_graphicsView, &MonitorGraphicsView::zoneMoved,
             this, &Monitor::slotMoveNoLightZone);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaDoubleClicked,
+            this, &Monitor::slotEditHouseArea);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaRemoveRequested,
+            this, &Monitor::slotRemoveHouseArea);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaMoved,
+            this, &Monitor::slotMoveHouseArea);
     connect(m_graphicsView, &MonitorGraphicsView::standRemoveRequested,
             this, &Monitor::slotStandRemoveRequested);
     connect(m_graphicsView, &MonitorGraphicsView::sceneryRemoveRequested,
@@ -1377,6 +1397,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         sightBeams->setChecked(on);
         StructureStudioView::setLineOfSightBeams(on);
     }
+    StructureStudioView::setStageLinesThrough(QSettings().value(SETTINGS_LINESTHROUGH, false).toBool());
     connect(sightBeams, &QAction::toggled, this, [this](bool on) {
         StructureStudioView::setLineOfSightBeams(on);
         QSettings().setValue(SETTINGS_LINEOFSIGHT, on);
@@ -1431,8 +1452,17 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         });
     }
 
-    QAction *centerBtn = showMenu->addAction(tr("Stage Centre Lines"));
+    /* The lines any stage has: on no layer, as nobody added them. The teal
+       cross is this computer's way of looking; the rest are the show's. */
+    QMenu *linesMenu = showMenu->addMenu(tr("Stage Lines"));
+    linesMenu->setObjectName(QStringLiteral("stageLinesMenu"));
+    linesMenu->setToolTipsVisible(true);
+    QAction *centerBtn = linesMenu->addAction(tr("Centre Cross"));
+    centerBtn->setObjectName(QStringLiteral("showCentreCross"));
+    centerBtn->setToolTip(tr("The teal cross through the middle of the grid. Remembered on this "
+                             "computer; the lines below are saved with the show."));
     centerBtn->setCheckable(true);
+    m_graphicsView->addStageLineActions(linesMenu);
     connect(centerBtn, &QAction::toggled, this, [this](bool on) {
         m_graphicsView->setCenterLinesVisible(on);
         QSettings().setValue(SETTINGS_CENTERLINES, on);
@@ -1440,9 +1470,9 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     /* Where each target is ("SL 2.4 · US 3.1 m"), written beside it on the
        plot and the Rig Overview: a way of looking, so it is here with the
-       other view toggles. The stage marks it measures from are objects on
-       the plot's Stage layer now (Q147), shown, set and dragged there. On
-       unless turned off; the show's, but no undo step. */
+       other view toggles. The lines it measures from are in Stage Lines,
+       above, and are set and dragged on the plot. On unless turned off; the
+       show's, but no undo step. */
     {
         QAction *positionsAct = showMenu->addAction(tr("Target Positions"));
         positionsAct->setObjectName(QStringLiteral("showTargetPositions"));
@@ -2112,6 +2142,13 @@ bool Monitor::numberInPlotOrder(const QList<quint32> &fids, QWidget *parent)
     NumberInPlotOrderDialog dlg(m_doc, fids, parent != nullptr ? parent : this);
     if (dlg.exec() != QDialog::Accepted)
         return false;
+    // Unit numbers alone are not the patch; new addresses are.
+    const QList<PlotNumbering::Row> rows = dlg.rows();
+    const bool patches = std::any_of(rows.constBegin(), rows.constEnd(),
+                                     [](const PlotNumbering::Row &r) { return r.patch; });
+    if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, parent != nullptr ? parent : this,
+                                                           tr("Patch fixtures in plot order")))
+        return false;
     const QByteArray before = rigSnapshot();
     QString why;
     if (!PlotNumbering::apply(m_doc, dlg.rows(), &why))
@@ -2198,6 +2235,37 @@ QStringList Monitor::centrePanOnStage(const QList<quint32> &fids)
     m_doc->setModified();
     sayTurnChanges(changes, false);
     return changes;
+}
+
+bool Monitor::takeFittedOffsets(quint32 fid)
+{
+    const FocusFit fit = FocusFit::fit(m_doc, fid);
+    QString why;
+    if (!fit.apply(m_doc, &why))
+    {
+        showNotice(why);
+        return false;
+    }
+    /* Its own undo step, both ways through FocusFit::setHeadOffsets(), so
+       a venue's correction follows the rig (a rig snapshot would not). */
+    QPointer<Doc> doc(m_doc);
+    const float wasPan = fit.nowPanOffsetDeg, wasTilt = fit.nowTiltOffsetDeg;
+    const float pan = fit.panOffsetDeg, tilt = fit.tiltOffsetDeg;
+    pushUndoCallback([doc, fid, wasPan, wasTilt]() {
+        if (doc)
+            FocusFit::setHeadOffsets(doc, fid, wasPan, wasTilt);
+    }, [doc, fid, pan, tilt]() {
+        if (doc)
+            FocusFit::setHeadOffsets(doc, fid, pan, tilt);
+    });
+    const Fixture *fx = m_doc->fixture(fid);
+    QString text = tr("%1 takes the offsets its %n points fit. Undo puts them back.", "", fit.points)
+                   .arg(fx != nullptr ? fx->name() : QString());
+    if (!fit.agrees())
+        text += QLatin1Char(' ') + tr("They still miss by up to %1: check where it hangs.")
+                                   .arg(MonitorProperties::formatStageDistance(fit.worstMissM));
+    showNotice(text);
+    return true;
 }
 
 QStringList Monitor::faceAndCentreOnStage(const QMap<quint32, float> &facings, const QList<quint32> &fids)
@@ -2790,6 +2858,12 @@ void Monitor::initGraphicsToolbar()
         sceneryMenu->addSeparator();
         QAction *zoneAct = sceneryMenu->addAction(tr("No-light Zone…"), this, [this]() { slotAddNoLightZone(); });
         zoneAct->setObjectName(QStringLiteral("addNoLightZoneAction"));
+        /* The house's own floor, when it is not at the deck's height: one
+           entry for all three (flat, rake, pit), picked in its dialog. */
+        QAction *houseAct = sceneryMenu->addAction(tr("House Floor…"), this, [this]() { slotAddHouseArea(); });
+        houseAct->setObjectName(QStringLiteral("addHouseAreaAction"));
+        QAction *numberAct = sceneryMenu->addAction(tr("Number Line…"), this, [this]() { slotAddNumberLine(); });
+        numberAct->setObjectName(QStringLiteral("addNumberLineAction"));
         addMenu->addAction(tr("Add Fountain…"), this, [this]() { slotAddFountain(); });
         addMenu->addAction(QIcon(":/image.png"), tr("Add Image"),
                            this, SLOT(slotAddImage()));
@@ -2888,8 +2962,9 @@ void Monitor::initGraphicsToolbar()
 
     // Group / ungroup the selection (also Cmd/Ctrl+G, Cmd/Ctrl+Shift+G, and the
     // right-click menu). Enabled state is driven by the current selection.
-    m_groupAction = new QAction(QIcon(":/group.png"), tr("New Group"), this);
-    m_groupAction->setToolTip(tr("Put the selected items in a new group so they select and move together (Ctrl+G)"));
+    m_groupAction = new QAction(ItemIcons::stageGroupIcon(), tr("Group the Selection"), this);
+    m_groupAction->setToolTip(tr("A new Stage Group of what is selected, to move together (Ctrl+G). Lights that are in different "
+                                 "places make a Fixture Group, to light together: nothing moves"));
     m_groupAction->setEnabled(false);
     connect(m_groupAction, SIGNAL(triggered()), this, SLOT(slotGroupItems()));
     moreMenu->addAction(m_groupAction);
@@ -4079,6 +4154,25 @@ void Monitor::showStageOverview()
             allAct->setChecked(m_allTargets);
         });
     }
+    if (m_graphicsView != NULL)
+    {
+        // The plot's own list (its centre cross is not drawn here).
+        QMenu *linesMenu = showMenu->addMenu(tr("Stage Lines"));
+        linesMenu->setObjectName(QStringLiteral("rigStageLinesMenu"));
+        m_graphicsView->addStageLineActions(linesMenu);
+        linesMenu->addSeparator();
+        QAction *through = linesMenu->addAction(tr("Show Through Towers and Scenery"));
+        through->setObjectName(QStringLiteral("rigStageLinesThrough"));
+        through->setCheckable(true);
+        through->setChecked(StructureStudioView::stageLinesThrough());
+        through->setToolTip(tr("On: the stage lines are drawn over everything. Off: what stands in "
+                               "front of a line covers it, and the covered part is faint"));
+        linesMenu->setToolTipsVisible(true);
+        connect(through, &QAction::toggled, &dlg, [](bool on) {
+            QSettings().setValue(SETTINGS_LINESTHROUGH, on);
+            StructureStudioView::setStageLinesThrough(on);
+        });
+    }
     bar->addWidget(showBtn);
 
     /* View: the point of view, and under it the named cameras (Capture's saved
@@ -4145,7 +4239,7 @@ void Monitor::showStageOverview()
        switch as the Studio's eye (saved with the show), so the two agree --
        and in any mode, since it is how you look at the rig, not a change to
        it. Rebuilt each time it opens, so it is the show's layers as they are;
-       the Stage layer lists its pieces under it, each with its own tick. */
+       the apron is under its deck's layer, with its own tick. */
     QToolButton *layersBtn = new QToolButton(footer);
     layersBtn->setObjectName(QStringLiteral("rigLayers"));
     layersBtn->setText(tr("Plot Layers"));
@@ -4170,10 +4264,10 @@ void Monitor::showStageOverview()
             a->setChecked(lyr.visible);
             const quint32 id = lyr.id;
             connect(a, &QAction::toggled, layersMenu, [setShown, id](bool on) { setShown(id, on); });
-            if (!props->hasStageLayer() || id != props->stageLayerId())
+            if (id != props->apronLayerId())
                 continue;
-            foreach (MonitorProperties::StagePiece piece, MonitorProperties::stagePieces())
             {
+                const MonitorProperties::StagePiece piece = MonitorProperties::ApronPiece;
                 QAction *pa = layersMenu->addAction(QStringLiteral("    ") + MonitorProperties::stagePieceName(piece));
                 pa->setObjectName(QStringLiteral("rigStagePiece%1").arg(int(piece)));
                 pa->setCheckable(true);
@@ -4587,7 +4681,7 @@ void Monitor::updatePlotRotButton()
 void Monitor::slotGroupItems()
 {
     if (m_graphicsView != NULL)
-        m_graphicsView->newGroupNow(m_graphicsView->selectedMapObjects());
+        m_graphicsView->groupNow(m_graphicsView->selectedMapObjects());
 }
 
 void Monitor::slotRotateSelection()
@@ -4668,7 +4762,7 @@ bool Monitor::askPlacementLayer(quint32 *layerId)
     QList<MonitorProperties::MonitorLayer> open;
     foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
     {
-        if (!l.locked && l.id != m_props->stageLayerId())
+        if (!l.locked)
             open << l;
     }
     const QString activeName = m_props->layer(active).name;
@@ -5006,13 +5100,17 @@ bool Monitor::duplicateSelected()
     const QList<PlatformClip> platforms = m_platformClipboard;
     const QList<TargetClip> targets = m_targetClipboard;
     const QList<StructureClip> structures = m_structureClipboard;
+    const QStringList assemblies = m_assemblyClipboard;
+    const QList<QByteArray> groups = m_groupClipboard;
     const int pasted = m_pasteCount;
     m_trussClipboard.clear(); m_fixtureClipboard.clear(); m_platformClipboard.clear();
     m_targetClipboard.clear(); m_structureClipboard.clear();
+    m_assemblyClipboard.clear(); m_groupClipboard.clear();
     slotCopySelected();
     const bool done = clipboardHasFeatures() && pasteClipboard(0.5f, 0.5f);
     m_trussClipboard = trusses; m_fixtureClipboard = fixtures; m_platformClipboard = platforms;
     m_targetClipboard = targets; m_structureClipboard = structures;
+    m_assemblyClipboard = assemblies; m_groupClipboard = groups;
     m_pasteCount = pasted;
     if (m_pasteAction)
         m_pasteAction->setEnabled(clipboardHasFeatures());
@@ -5054,7 +5152,22 @@ bool Monitor::clipboardHasFeatures() const
 void Monitor::slotCopySelected()
 {
     QList<TrussClip>    trusses;
-    QList<quint32>      trussIds;   // parallel to trusses
+    QList<CopiedFeature> hosts;     // what lights can come along on
+    /* A fountain is copied as the one object it is: its parts go into an
+       assembly of their own. */
+    QList<quint32>      assemblyIds;
+    QStringList         assemblies;
+    auto assemblyIndex = [&](quint32 groupId) -> int {
+        const quint32 gid = m_props->assemblyOf(groupId);
+        if (gid == 0)
+            return -1;
+        if (!assemblyIds.contains(gid))
+        {
+            assemblyIds << gid;
+            assemblies << m_props->group(gid).name;
+        }
+        return int(assemblyIds.indexOf(gid));
+    };
     QList<PlatformClip> platforms;
     QList<TargetClip>   targets;
     QList<StructureClip> structures;
@@ -5078,31 +5191,49 @@ void Monitor::slotCopySelected()
         if (SceneryItem *si = dynamic_cast<SceneryItem *>(gi))
         {
             if (Scenery *sc = m_props->scenery(si->sceneryId()))
+            {
                 structures << clipOf(StructureClip::SceneryKind, [sc](QXmlStreamWriter *w) { sc->saveXML(w); });
+                structures.last().assembly = assemblyIndex(sc->groupId());
+                structures.last().origin = QPointF(sc->originX(), sc->originY());
+            }
             continue;
         }
         if (TowerItem *twi = dynamic_cast<TowerItem *>(gi))
         {
             if (Tower *tw = m_props->tower(twi->towerId()))
+            {
                 structures << clipOf(StructureClip::TowerKind, [tw](QXmlStreamWriter *w) { tw->saveXML(w); });
+                structures.last().assembly = assemblyIndex(tw->groupId());
+                structures.last().origin = QPointF(tw->originX(), tw->originY());
+                hosts << CopiedFeature{ QStringLiteral("tower"), tw->id(), int(structures.size()) - 1 };
+            }
             continue;
         }
         if (PipeItem *pii = dynamic_cast<PipeItem *>(gi))
         {
             if (Pipe *pp = m_props->pipe(pii->pipeId()))
+            {
                 structures << clipOf(StructureClip::PipeKind, [pp](QXmlStreamWriter *w) { pp->saveXML(w); });
+                structures.last().assembly = assemblyIndex(pp->groupId());
+                structures.last().origin = QPointF(pp->originX(), pp->originY());
+                hosts << CopiedFeature{ QStringLiteral("pipe"), pp->id(), int(structures.size()) - 1 };
+            }
             continue;
         }
         if (StandItem *sti = dynamic_cast<StandItem *>(gi))
         {
             if (Stand *st = m_props->stand(sti->standId()))
+            {
                 structures << clipOf(StructureClip::StandKind, [st](QXmlStreamWriter *w) { st->saveXML(w); });
+                structures.last().assembly = assemblyIndex(st->groupId());
+                structures.last().origin = QPointF(st->originX(), st->originY());
+            }
             continue;
         }
         if (TrussItem *ti = dynamic_cast<TrussItem *>(gi))
         {
             Truss *t = ti->truss();
-            trussIds.append(t->id());
+            hosts << CopiedFeature{ QStringLiteral("truss"), t->id(), int(trusses.size()) };
             TrussClip c;
             c.name = t->name();   c.type = int(t->type());
             c.origin = t->origin(); c.direction = t->direction();
@@ -5114,6 +5245,8 @@ void Monitor::slotCopySelected()
         {
             StagePlatform *p = pi->platform();
             PlatformClip c;
+            hosts << CopiedFeature{ QStringLiteral("platform"), p->id(), int(platforms.size()) };
+            c.assembly = assemblyIndex(p->groupId());
             c.name = p->name();
             c.originX = p->originX(); c.originY = p->originY();
             c.width = p->width(); c.depth = p->depth(); c.height = p->height();
@@ -5148,18 +5281,27 @@ void Monitor::slotCopySelected()
     if (trusses.isEmpty() && platforms.isEmpty() && targets.isEmpty() && structures.isEmpty())
         return;   // nothing copyable selected: keep any previous clipboard
 
-    /* A truss comes with what hangs on it (shortcuts.md: structures copy
-       "with their fixtures"), each kept by value: the original may be
-       edited or deleted before the paste. */
+    /* A feature comes with the lights on it, each kept by value: the
+       original may be edited or deleted before the paste. */
     QList<FixtureClip> fixtures;
-    for (int i = 0; i < trussIds.size(); ++i)
+    QList<quint32> copied;
+    foreach (const CopiedFeature &host, hosts)
         foreach (Fixture *fx, m_doc->fixtures())
         {
             const FixtureRigProps rp = m_props->fixtureRigProps(fx->id());
-            if (rp.trussId != trussIds.at(i) || !m_props->containsFixture(fx->id()))
+            const bool on = host.kind == QLatin1String("truss") ? rp.trussId == host.id
+                          : host.kind == QLatin1String("pipe") ? rp.onPipe() && rp.pipeId == host.id
+                          : host.kind == QLatin1String("tower") ? rp.onTower() && rp.towerId == host.id
+                          : (rp.onRiser() && rp.riserPlatformId == host.id)
+                            || (rp.onDeck() && rp.deckPlatformId == host.id);
+            if (!on || rp.onHanger() || !m_props->containsFixture(fx->id()) || copied.contains(fx->id()))
                 continue;
+            copied << fx->id();
             FixtureClip c;
-            c.truss = i;
+            c.source = fx->id();
+            c.kind = host.kind;
+            c.feature = host.index;
+            c.assembly = assemblyIndex(m_props->fixtureGroup(fx->id()));
             QXmlStreamWriter w(&c.xml);
             w.writeStartDocument();
             fx->saveXML(&w);
@@ -5172,12 +5314,31 @@ void Monitor::slotCopySelected()
             c.channels = fx->channels();
             fixtures.append(c);
         }
+    /* A fixture group that is all on what was copied is copied too: the
+       copies are lit as a group of their own, never as part of the
+       original's. One that spans other features stays as it is. */
+    QList<QByteArray> groups;
+    foreach (FixtureGroup *fg, m_doc->fixtureGroups())
+    {
+        const QList<quint32> in = fg->fixtureList();
+        bool whole = !in.isEmpty();
+        foreach (quint32 fid, in)
+            whole = whole && copied.contains(fid);
+        if (!whole)
+            continue;
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        fg->saveXML(&w);
+        groups << xml;
+    }
 
     m_trussClipboard    = trusses;
     m_fixtureClipboard  = fixtures;
     m_platformClipboard = platforms;
     m_targetClipboard   = targets;
     m_structureClipboard = structures;
+    m_assemblyClipboard = assemblies;
+    m_groupClipboard    = groups;
     m_pasteCount        = 0;
 
     if (m_pasteAction)
@@ -5189,22 +5350,24 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
     if (!clipboardHasFeatures())
         return false;
 
-    /* A truss that brings fixtures: ask what their copies get before
+    /* Features that bring lights: ask what their copies get before
        anything is made -- Cancel pastes nothing. */
     PasteFixtures withFixtures = PasteUnpatched;
-    int bringing = 0;
+    const int bringing = int(m_fixtureClipboard.size());
+    bool trussesOnly = true;
     foreach (const FixtureClip &c, m_fixtureClipboard)
-        if (c.truss >= 0 && c.truss < m_trussClipboard.size())
-            ++bringing;
+        trussesOnly = trussesOnly && c.kind == QLatin1String("truss");
     if (bringing > 0)
     {
         if (m_pasteFixturesAsk)
             withFixtures = m_pasteFixturesAsk(bringing);
         else
         {
-            QMessageBox box(QMessageBox::Question, tr("Paste truss"),
-                            bringing == 1 ? tr("Paste 1 fixture with the truss")
-                                          : tr("Paste %1 fixtures with the truss").arg(bringing),
+            QMessageBox box(QMessageBox::Question, trussesOnly ? tr("Paste truss") : tr("Paste"),
+                            trussesOnly ? (bringing == 1 ? tr("Paste 1 fixture with the truss")
+                                                         : tr("Paste %1 fixtures with the truss").arg(bringing))
+                                        : bringing == 1 ? tr("The copy brings 1 fixture with it")
+                                                        : tr("The copy brings %1 fixtures with it").arg(bringing),
                             QMessageBox::NoButton, this);
             box.setInformativeText(tr("Patch the copies at the next free addresses after the "
                                       "originals, or leave them unpatched to address later "
@@ -5212,8 +5375,9 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
             QPushButton *patchBtn = box.addButton(tr("Patch at next free addresses"),
                                                   QMessageBox::AcceptRole);
             QPushButton *leaveBtn = box.addButton(tr("Leave unpatched"), QMessageBox::AcceptRole);
-            QPushButton *bareBtn = box.addButton(tr("Truss only"), QMessageBox::AcceptRole);
-            bareBtn->setToolTip(tr("The truss without its fixtures"));
+            QPushButton *bareBtn = box.addButton(trussesOnly ? tr("Truss only") : tr("Without fixtures"),
+                                                 QMessageBox::AcceptRole);
+            bareBtn->setToolTip(tr("The copy without its fixtures"));
             box.addButton(QMessageBox::Cancel);
             box.setDefaultButton(patchBtn);
             box.exec();
@@ -5223,6 +5387,10 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
                                                            : PasteCancelled;
         }
         if (withFixtures == PasteCancelled)
+            return false;
+        // The copies are new fixtures, patched or not: a locked show asks.
+        if (withFixtures == PasteUnpatched
+            && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Paste fixtures")))
             return false;
         // Patching the copies changes the patch: a Teaching show asks first.
         if (withFixtures == PastePatched
@@ -5235,7 +5403,21 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         return false;
     }
 
-    QList<quint32> newTrussIds, newPlatformIds, newTargetIds, newPaletteIds, newFixtureIds;
+    QList<quint32> newTrussIds, newPlatformIds, newTargetIds, newPaletteIds, newFixtureIds, newGroupIds;
+    QList<quint32> newStructureIds;             // parallel to m_structureClipboard
+
+    // The rig before anything is made: what the structures' undo puts back.
+    const QByteArray structuresBefore = m_structureClipboard.isEmpty() && m_assemblyClipboard.isEmpty()
+        ? QByteArray() : rigSnapshot();
+
+    QList<quint32> newAssemblyIds;
+    foreach (const QString &name, m_assemblyClipboard)
+    {
+        const quint32 gid = m_props->nextGroupId();
+        m_props->createGroup(gid, name + tr(" copy"), layer, 0);
+        m_props->setGroupAssembly(gid, true);
+        newAssemblyIds << gid;
+    }
 
     foreach (const TrussClip &c, m_trussClipboard)
     {
@@ -5250,49 +5432,6 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         t->setLocked(false);   // a duplicate must be movable, even if the source was locked
         t->setLayerId(layer);
         newTrussIds.append(t->id());
-    }
-
-    /* The fixtures on the copied trusses: new fixtures, same definition, mode
-       and settings, a name of their own, hung at the same place on the copy.
-       Made unpatched; the LD's answer above decides whether they are then
-       patched after their originals (patchPastedFixtures()) or left for
-       Patch Others Like This / the Patch dialog. */
-    QList<int> newFixtureClips;                 // parallel to newFixtureIds
-    for (int ci = 0; ci < m_fixtureClipboard.size(); ++ci)
-    {
-        const FixtureClip &c = m_fixtureClipboard.at(ci);
-        if (c.truss < 0 || c.truss >= newTrussIds.size() || withFixtures == PasteTrussOnly)
-            continue;
-        QXmlStreamReader r(c.xml);
-        while (!r.atEnd() && !r.isStartElement())
-            r.readNext();
-        Fixture *fx = new Fixture(m_doc);
-        if (!r.isStartElement() || !fx->loadXML(r, m_doc, m_doc->fixtureDefCache()))
-        {
-            delete fx;
-            continue;
-        }
-        fx->setPatched(false);
-        fx->setAddressClash(false);
-        fx->setName(m_doc->uniqueFixtureName(fx->name()));
-        if (!m_doc->addFixture(fx))
-        {
-            delete fx;
-            continue;
-        }
-        const quint32 fid = fx->id();
-        FixtureRigProps rp = c.rig;
-        rp.trussId = newTrussIds.at(c.truss);
-        m_props->setFixtureRigProps(fid, rp);
-        FixturePreviewItem item = c.item;
-        item.m_baseItem.m_position += QVector3D(dxM * 1000.0f, dyM * 1000.0f, 0.0f);
-        item.m_baseItem.m_layerId = layer;
-        item.m_baseItem.m_groupId = 0;      // the original's map group isn't the copy's
-        m_props->setFixtureProperties(fid, item);
-        const QVector3D at = item.m_baseItem.m_position;
-        m_graphicsView->addFixture(fid, QPointF(at.x(), at.y()));
-        newFixtureIds.append(fid);
-        newFixtureClips.append(ci);
     }
 
     foreach (const PlatformClip &c, m_platformClipboard)
@@ -5316,6 +5455,7 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
                         StagePlatform::Climb(c.climb));
         p->setPropBox(c.propBox);
         p->setLayerId(layer);
+        p->setGroupId(newAssemblyIds.value(c.assembly, 0));
         newPlatformIds.append(p->id());
     }
 
@@ -5360,20 +5500,24 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
 
     m_graphicsView->updateTrusses();
     /* Scenery, towers, booms and stands: each a new object loaded from the
-       copy, offset and named like the rest, on the active layer. One undo
-       step of its own (the rig as it was before them). */
-    const QByteArray structuresBefore = m_structureClipboard.isEmpty() ? QByteArray() : rigSnapshot();
+       copy, offset and named like the rest, on the active layer. */
     foreach (const StructureClip &c, m_structureClipboard)
     {
         QXmlStreamReader r(c.xml);
         if (!r.readNextStartElement())
+        {
+            newStructureIds << UINT_MAX;
             continue;
+        }
         auto place = [&](auto *obj) {
             obj->loadXML(r);
             obj->setName(obj->name() + tr(" copy"));
             obj->setOriginX(obj->originX() + dxM);
             obj->setOriginY(obj->originY() + dyM);
             obj->setLayerId(layer);
+            obj->setLocked(false);
+            obj->setGroupId(newAssemblyIds.value(c.assembly, 0));
+            newStructureIds << obj->id();
         };
         switch (c.kind)
         {
@@ -5384,13 +5528,95 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         }
     }
 
+    /* The lights on the copied features: new fixtures, same definition, mode
+       and settings, a name of their own, hung at the same place on the copy.
+       Made unpatched; the LD's answer above decides whether they are then
+       patched after their originals (patchPastedFixtures()) or left for
+       Patch Others Like This / the Patch dialog. */
+    QHash<quint32, quint32> copyOf;             // original -> copy
+    QList<int> newFixtureClips;                 // parallel to newFixtureIds
+    for (int ci = 0; ci < m_fixtureClipboard.size(); ++ci)
+    {
+        const FixtureClip &c = m_fixtureClipboard.at(ci);
+        const QList<quint32> &made = c.kind == QLatin1String("truss") ? newTrussIds
+                                   : c.kind == QLatin1String("platform") ? newPlatformIds : newStructureIds;
+        if (c.feature < 0 || c.feature >= made.size() || withFixtures == PasteTrussOnly)
+            continue;
+        const quint32 host = made.at(c.feature);
+        QXmlStreamReader r(c.xml);
+        while (!r.atEnd() && !r.isStartElement())
+            r.readNext();
+        Fixture *fx = new Fixture(m_doc);
+        if (!r.isStartElement() || !fx->loadXML(r, m_doc, m_doc->fixtureDefCache()))
+        {
+            delete fx;
+            continue;
+        }
+        fx->setPatched(false);
+        fx->setAddressClash(false);
+        fx->setName(m_doc->uniqueFixtureName(fx->name()));
+        if (!m_doc->addFixture(fx))
+        {
+            delete fx;
+            continue;
+        }
+        const quint32 fid = fx->id();
+        FixtureRigProps rp = c.rig;
+        rp.locked = false;
+        if (c.kind == QLatin1String("truss"))
+            rp.trussId = host;
+        else if (c.kind == QLatin1String("pipe"))
+            rp.pipeId = host;
+        else if (c.kind == QLatin1String("tower"))
+            rp.towerId = host;
+        else if (rp.onRiser())
+            rp.riserPlatformId = host;
+        else
+            rp.deckPlatformId = host;
+        m_props->setFixtureRigProps(fid, rp);
+        FixturePreviewItem item = c.item;
+        item.m_baseItem.m_position += QVector3D(dxM * 1000.0f, dyM * 1000.0f, 0.0f);
+        item.m_baseItem.m_layerId = layer;
+        // Never the original's Stage Group: the copy's own fountain, or none.
+        item.m_baseItem.m_groupId = newAssemblyIds.value(c.assembly, 0);
+        m_props->setFixtureProperties(fid, item);
+        const QVector3D at = item.m_baseItem.m_position;
+        m_graphicsView->addFixture(fid, QPointF(at.x(), at.y()));
+        newFixtureIds.append(fid);
+        newFixtureClips.append(ci);
+        copyOf.insert(c.source, fid);
+    }
+
+    // Their fixture groups: the same grid, holding the copies.
+    foreach (const QByteArray &xml, m_groupClipboard)
+    {
+        if (copyOf.isEmpty())
+            break;
+        QXmlStreamReader r(xml);
+        FixtureGroup *fg = new FixtureGroup(m_doc);
+        if (!r.readNextStartElement() || !fg->loadXML(r))
+        {
+            delete fg;
+            continue;
+        }
+        fg->setName(fg->name() + tr(" copy"));
+        const QMap<QLCPoint, GroupHead> heads = fg->headsMap();
+        fg->reset();
+        for (auto it = heads.constBegin(); it != heads.constEnd(); ++it)
+            if (copyOf.contains(it.value().fxi))
+                fg->assignHead(it.key(), GroupHead(copyOf.value(it.value().fxi), it.value().head));
+        if (fg->fixtureList().isEmpty() || !m_doc->addFixtureGroup(fg))
+        {
+            delete fg;
+            continue;
+        }
+        newGroupIds << fg->id();
+    }
+
     m_graphicsView->updatePlatforms();
     m_graphicsView->updateTargets();
     if (m_layersPanel) m_layersPanel->reload();   // show the copies in the tree
     m_doc->setModified();
-    if (!structuresBefore.isEmpty())
-        pushRigUndo(structuresBefore);
-
     /* Patched before the undo entry is made: the entry deletes the pasted
        fixtures, patch and all, so one Ctrl+Z still takes the whole paste. */
     QString patchedNotice;
@@ -5398,8 +5624,9 @@ bool Monitor::pasteClipboard(float dxM, float dyM)
         patchedNotice = patchPastedFixtures(newFixtureIds, newFixtureClips);
 
     // Register the paste on the canvas undo stack so Ctrl+Z removes the copies.
-    m_graphicsView->recordFeaturePaste(newTrussIds, newPlatformIds,
-                                       newTargetIds, newPaletteIds, newFixtureIds);
+    m_graphicsView->recordFeaturePaste(newTrussIds, newPlatformIds, newTargetIds,
+                                       newPaletteIds, newFixtureIds, newGroupIds, structuresBefore);
+    m_graphicsView->refreshItemLayerState();
     if (!newFixtureIds.isEmpty())
     {
         m_graphicsView->refreshFixtureLabels();
@@ -6502,6 +6729,8 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
                 tr("Add a bar to this stand first, then drop fixtures on it."));
             return;
         }
+        if (!confirmMountOnStructure(fids, kind, id, boomId))
+            return;
         pushUndo();
         foreach (quint32 fid, fids)
         {
@@ -6640,14 +6869,15 @@ QWidget *Monitor::makeStudioPane(QDialog *dlg, int kind, quint32 id,
         if (onPlot && m_doc->mode() == Doc::Design)
         {
             m.addSeparator();
-            QMenu *groupMenu = m.addMenu(QIcon(":/group.png"), tr("Group"));
+            QMenu *groupMenu = m.addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
             groupMenu->setObjectName(QStringLiteral("studioGroupMenu"));
             groupMenu->menuAction()->setObjectName(QStringLiteral("studioGroup"));
             m_graphicsView->fillGroupMenu(groupMenu, { qMakePair(studioKind, id) });
             // Ctrl+G is the plot's: not offered where it does nothing.
             for (QAction *a : groupMenu->actions())
             {
-                if (a->objectName() == QLatin1String("plotNewGroup"))
+                if (a->objectName() == QLatin1String("plotNewGroup")
+                    || a->objectName() == QLatin1String("plotNewFixtureGroup"))
                     a->setShortcut(QKeySequence());
             }
         }
@@ -6673,6 +6903,19 @@ quint32 Monitor::structureBoomId(int kind, quint32 id) const
             if (p->standId() == id) return p->id();
     }
     return Pipe::invalidId();
+}
+
+bool Monitor::confirmMountOnStructure(const QList<quint32> &fids, int kind, quint32 id, quint32 boomId)
+{
+    switch (kind)
+    {
+        case 0:
+        case 4: return m_graphicsView->confirmMountMove(fids, QStringLiteral("pipe"), boomId);
+        case 1: return m_graphicsView->confirmMountMove(fids, QStringLiteral("tower"), id);
+        case 2: return m_graphicsView->confirmMountMove(fids, QStringLiteral("truss"), id);
+        case 3: return m_graphicsView->confirmMountMove(fids, QStringLiteral("platform"), id);
+        default: return true;
+    }
 }
 
 void Monitor::mountFixtureOnStructure(quint32 fid, int kind, quint32 id, quint32 boomId)
@@ -6939,6 +7182,8 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     if (!ok) return;
     FixtureGroup *g = m_doc->fixtureGroup(ids.value(names.indexOf(pick)));
     if (g == nullptr) return;
+    if (!confirmMountOnStructure(g->fixtureList(), kind, id, boomId))
+        return;
     foreach (quint32 fid, g->fixtureList())
         mountFixtureOnStructure(fid, kind, id, boomId);
     if (view) view->reload();
@@ -6950,7 +7195,7 @@ void Monitor::studioAddFixture(int kind, quint32 id, StructureStudioView *view)
     if (kind == 5)   // studio group
     {
         QMessageBox::information(this, tr("Add Fixtures"),
-            tr("Add fixtures to a studio group with 'Group settings… → Add fixtures'."));
+            tr("Add fixtures to a Stage Group with 'Group settings… → Add fixtures'."));
         return;
     }
     // A stand needs a boom/bar to hang fixtures on; a pipe IS the boom.
@@ -6996,14 +7241,8 @@ void Monitor::studioAddFixture(int kind, quint32 id, StructureStudioView *view)
     foreach (QListWidgetItem *it, list->selectedItems())
         chosen << it->data(Qt::UserRole).toUInt();
 
-    // Some may already be on ANOTHER feature — moving them detaches them there.
-    int mountedElsewhere = 0;
-    foreach (quint32 fid, chosen) if (fixtureIsMounted(fid)) ++mountedElsewhere;
-    if (mountedElsewhere > 0 &&
-        QMessageBox::question(this, tr("Move Fixtures"),
-            tr("%1 of the chosen fixtures are already on another feature. "
-               "Move them here (detach them from where they are)?").arg(mountedElsewhere),
-            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+    // Some may already be on ANOTHER feature: said first.
+    if (!confirmMountOnStructure(chosen, kind, id, boomId))
         return;
 
     foreach (quint32 fid, chosen)
@@ -7653,6 +7892,129 @@ void Monitor::slotAddImage()
     slotEditImage(id);
 }
 
+void Monitor::slotAddNumberLine()
+{
+    quint32 layer = 0;
+    if (!askPlacementLayer(&layer))
+        return;
+    /* On the centre line, just upstage of the front edge, where a show
+       choir lays it; the dialog moves it. */
+    RigEditSession edit(this);
+    const quint32 id = m_props->addNumberLine(m_props->numberLineY() - 0.3048f);
+    MonitorProperties::MonitorImage line = m_props->image(id);
+    line.layerId = layer;
+    m_props->setImage(line);
+    m_graphicsView->updateImages();
+    if (!editNumberLine(id))
+    {
+        edit.cancel();                  // refused: the line it added goes with it
+        m_graphicsView->updateImages();
+    }
+}
+
+bool Monitor::editNumberLine(quint32 id)
+{
+    const MonitorProperties::MonitorImage was = m_props->image(id);
+    const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
+    const double toD = isFeet ? 3.28084 : 1.0;
+    const double frD = isFeet ? (1.0 / 3.28084) : 1.0;
+
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("numberLineDialog"));
+    dlg.setProperty("helpTopic", QStringLiteral("lighting-studio.md#a-number-line-on-the-floor"));
+    dlg.setWindowTitle(tr("Number Line — %1").arg(was.name));
+    QFormLayout *form = new QFormLayout(&dlg);
+    QLineEdit *nameEdit = new QLineEdit(was.name, &dlg);
+    nameEdit->setObjectName(QStringLiteral("numberLineName"));
+    form->addRow(tr("Name:"), nameEdit);
+
+    QComboBox *layerCb = new QComboBox(&dlg);
+    layerCb->setObjectName(QStringLiteral("numberLineLayer"));
+    foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+        if (!l.locked || l.id == was.layerId)
+            layerCb->addItem(l.name, l.id);
+    layerCb->setCurrentIndex(qMax(0, layerCb->findData(was.layerId)));
+    // In a folder, it is on the folder's layer.
+    layerCb->setEnabled(was.groupId == 0);
+    if (was.groupId != 0)
+        layerCb->setToolTip(tr("It is in a group, so it stays on the group's layer"));
+    form->addRow(tr("Layer:"), layerCb);
+
+    auto mk = [&](const QString &obj, double metres, double lo, double hi) {
+        QDoubleSpinBox *s = new FeetInchesSpinBox(isFeet, &dlg);
+        s->setObjectName(obj);
+        s->setRange(lo * toD, hi * toD);
+        s->setValue(metres * toD);
+        return s;
+    };
+    const double cx = double(m_props->stageCentre().x()), curtain = double(m_props->curtainLineY());
+    QDoubleSpinBox *length = mk(QStringLiteral("numberLineLength"), double(was.width), 0.3, 100.0);
+    QDoubleSpinBox *every = mk(QStringLiteral("numberLineSpacing"), double(was.spacing), 0.1, 10.0);
+    QDoubleSpinBox *deep = mk(QStringLiteral("numberLineDepth"), double(was.height), 0.05, 2.0);
+    QDoubleSpinBox *across = mk(QStringLiteral("numberLineAcross"),
+                                double(was.originX + was.width / 2.0f) - cx, -100.0, 100.0);
+    QDoubleSpinBox *down = mk(QStringLiteral("numberLineDown"),
+                              double(was.originY + was.height / 2.0f) - curtain, -100.0, 100.0);
+    QDoubleSpinBox *turn = new QDoubleSpinBox(&dlg);
+    turn->setObjectName(QStringLiteral("numberLineRotation"));
+    turn->setRange(-360.0, 360.0);
+    turn->setDecimals(1);
+    turn->setSuffix(QString::fromUtf8("°"));
+    turn->setValue(double(was.rotation));
+    every->setToolTip(tr("How far apart the marks are. They are counted out from the middle: 1, 2, 3…"));
+    across->setToolTip(tr("Where its middle is: 0 is on the centre line, negative is stage right"));
+    down->setToolTip(tr("Negative is upstage of the curtain line"));
+    form->addRow(tr("Length:"), length);
+    form->addRow(tr("A mark every:"), every);
+    form->addRow(tr("Strip depth:"), deep);
+    form->addRow(tr("Stage left of centre:"), across);
+    form->addRow(tr("Downstage of curtain line:"), down);
+    form->addRow(tr("Rotation:"), turn);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    form->addRow(bb);
+
+    // Live: the line follows its fields. A field left alone changes nothing.
+    auto apply = [&]() {
+        MonitorProperties::MonitorImage now = was;
+        const QString name = nameEdit->text().trimmed();
+        if (!name.isEmpty())
+            now.name = name;
+        now.layerId = layerCb->currentData().toUInt();
+        auto value = [&](QDoubleSpinBox *s, float old, double base) {
+            const double v = s->value() * frD + base;
+            return qAbs(v - double(old)) < 0.0005 ? old : float(v);
+        };
+        const float mx = was.originX + was.width / 2.0f, my = was.originY + was.height / 2.0f;
+        now.width = value(length, was.width, 0.0);
+        now.height = value(deep, was.height, 0.0);
+        now.spacing = value(every, was.spacing, 0.0);
+        now.originX = value(across, mx, cx) - now.width / 2.0f;
+        now.originY = value(down, my, curtain) - now.height / 2.0f;
+        now.rotation = float(turn->value());
+        m_props->setImage(now);
+        m_graphicsView->updateImages();
+        stageMarksChanged();
+    };
+    connect(nameEdit, &QLineEdit::textChanged, &dlg, apply);
+    connect(layerCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, apply);
+    for (QDoubleSpinBox *s : { length, every, deep, across, down, turn })
+        connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, apply);
+
+    if (dlg.exec() != QDialog::Accepted)
+    {
+        m_props->setImage(was);
+        m_graphicsView->updateImages();
+        stageMarksChanged();
+        return false;
+    }
+    apply();
+    if (m_layersPanel) m_layersPanel->reload();
+    m_doc->setModified();
+    return true;
+}
+
 void Monitor::buildFirstSteps(QWidget *over)
 {
     /* A bar along the top of the plot while the show has nothing on it: the
@@ -7823,6 +8185,12 @@ void Monitor::slotEditImage(quint32 id)
         return;
     RigEditSession edit(this);
     MonitorProperties::MonitorImage img = m_props->image(id);
+    if (img.numberLine)
+    {
+        if (!editNumberLine(id))
+            edit.cancel();
+        return;
+    }
 
     const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
     const double toD  = isFeet ? 3.28084 : 1.0;
@@ -7973,6 +8341,153 @@ void Monitor::slotEditNoLightZone(quint32 zoneId)
         edit.cancel();
 }
 
+void Monitor::houseAreasChanged()
+{
+    /* A deck standing in the house stands on its floor, and the lights on
+       it with it. */
+    m_graphicsView->updateHouseAreas();
+    m_graphicsView->updatePlatforms();
+    m_graphicsView->refreshRiserFixtures();
+}
+
+void Monitor::slotAddHouseArea()
+{
+    /* Where it starts: across the stage's width, from the stage's front edge
+       downstage -- the house in front of the stage. The dialog says which
+       kind it is and moves it. */
+    RigEditSession edit(this);
+    const float width = qMax(4.0f, m_props->gridSize().x() * m_props->gridUnitMetres());
+    const QVector3D c = m_props->stageCentre();
+    const quint32 id = m_props->addHouseArea(HouseArea::Flat, c.x() - width / 2.0f, m_props->downstageEdgeY());
+    HouseArea a = m_props->houseArea(id);
+    a.width = width;
+    a.depth = 8.0f;
+    m_props->setHouseArea(a);
+    m_graphicsView->updateHouseAreas();
+    if (!editHouseArea(id))
+    {
+        edit.cancel();                  // refused: the area it added goes with it
+        houseAreasChanged();
+    }
+}
+
+void Monitor::slotRemoveHouseArea(quint32 areaId)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);
+    m_props->removeHouseArea(areaId);
+    houseAreasChanged();
+    m_doc->setModified();
+}
+
+void Monitor::slotMoveHouseArea(quint32 areaId, float dx, float dy, float dz)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);              // one drag, one undo step
+    HouseArea a = m_props->houseArea(areaId);
+    a.x += dx;
+    a.y += dy;
+    a.height += dz;                         // a rake keeps its slope
+    a.backHeight += dz;
+    m_props->setHouseArea(a);
+    houseAreasChanged();
+    m_doc->setModified();
+}
+
+void Monitor::slotEditHouseArea(quint32 areaId)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);
+    if (!editHouseArea(areaId))
+        edit.cancel();
+}
+
+bool Monitor::editHouseArea(quint32 areaId)
+{
+    HouseArea a = m_props->houseArea(areaId);
+    const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
+    const double toDisp   = isFeet ? 3.28084 : 1.0;
+    const double fromDisp = isFeet ? (1.0 / 3.28084) : 1.0;
+
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("houseAreaDialog"));
+    dlg.setWindowTitle(tr("House Floor — %1").arg(a.name));
+    QFormLayout *form = new QFormLayout(&dlg);
+    QLineEdit *nameEdit = new QLineEdit(a.name, &dlg);
+    nameEdit->setObjectName(QStringLiteral("houseName"));
+    form->addRow(tr("Name:"), nameEdit);
+    QComboBox *kindCb = new QComboBox(&dlg);
+    kindCb->setObjectName(QStringLiteral("houseKind"));
+    kindCb->addItem(tr("Flat floor — one height"), int(HouseArea::Flat));
+    kindCb->addItem(tr("Raked floor — rising toward the back"), int(HouseArea::Rake));
+    kindCb->addItem(tr("Pit — an orchestra pit"), int(HouseArea::Pit));
+    kindCb->setCurrentIndex(qMax(0, kindCb->findData(a.kind)));
+    form->addRow(tr("Kind:"), kindCb);
+    auto mk = [&](const QString &obj, double v, double lo, double hi) {
+        QDoubleSpinBox *s = new FeetInchesSpinBox(isFeet, &dlg);
+        s->setObjectName(obj);
+        s->setRange(lo * toDisp, hi * toDisp);
+        s->setValue(v * toDisp);
+        return s;
+    };
+    const double range = isFeet ? 164.0 : 50.0;
+    QDoubleSpinBox *xs = mk(QStringLiteral("houseX"), double(a.x), -range, range);
+    QDoubleSpinBox *ys = mk(QStringLiteral("houseY"), double(a.y), -range, range);
+    QDoubleSpinBox *ws = mk(QStringLiteral("houseWidth"), double(a.width), 0.1, range);
+    QDoubleSpinBox *ds = mk(QStringLiteral("houseDepth"), double(a.depth), 0.1, range);
+    QDoubleSpinBox *hs = mk(QStringLiteral("houseHeight"), double(a.height), -20.0, 20.0);
+    QDoubleSpinBox *bs = mk(QStringLiteral("houseBackHeight"), double(a.backHeight), -20.0, 20.0);
+    form->addRow(tr("X (stage right edge):"), xs);
+    form->addRow(tr("Y (edge nearest the stage):"), ys);
+    form->addRow(tr("Width (across):"), ws);
+    form->addRow(tr("Depth (away from the stage):"), ds);
+    QLabel *hLabel = new QLabel(&dlg);
+    form->addRow(hLabel, hs);
+    QLabel *bLabel = new QLabel(tr("Floor height at the back:"), &dlg);
+    form->addRow(bLabel, bs);
+    auto kindChanged = [&]() {
+        const bool rake = kindCb->currentData().toInt() == HouseArea::Rake;
+        hLabel->setText(rake ? tr("Floor height at the front (nearest the stage):") : tr("Floor height:"));
+        bLabel->setVisible(rake);
+        bs->setVisible(rake);
+    };
+    kindChanged();
+    connect(kindCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, kindChanged);
+    QLabel *hint = new QLabel(tr("Heights are measured from the stage deck, which is 0, the way trims are "
+                                 "measured. A floor below the deck is negative. Lights, people and risers "
+                                 "in the house stand on this floor, and beams stop on it."), &dlg);
+    hint->setWordWrap(true);
+    form->addRow(hint);
+    QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(btns);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return false;
+    const int oldKind = a.kind;
+    a.kind = kindCb->currentData().toInt();
+    const QString typed = nameEdit->text().trimmed();
+    if (!typed.isEmpty())
+        a.name = typed;
+    // A name it was given by its old kind follows the new kind.
+    if (a.kind != oldKind && a.name == HouseArea::defaultName(oldKind))
+        a.name = HouseArea::defaultName(a.kind);
+    a.x = float(xs->value() * fromDisp);
+    a.y = float(ys->value() * fromDisp);
+    a.width = float(ws->value() * fromDisp);
+    a.depth = float(ds->value() * fromDisp);
+    a.height = float(hs->value() * fromDisp);
+    a.backHeight = a.kind == HouseArea::Rake ? float(bs->value() * fromDisp) : a.height;
+    m_props->setHouseArea(a);
+    houseAreasChanged();
+    m_doc->setModified();
+    return true;
+}
+
 bool Monitor::editNoLightZone(quint32 zoneId)
 {
     NoLightZone z = m_props->noLightZone(zoneId);
@@ -8014,7 +8529,8 @@ bool Monitor::editNoLightZone(quint32 zoneId)
     form->addRow(tr("Depth (downstage):"), ds);
     form->addRow(tr("Bottom (a pit is below 0):"), fs);
     form->addRow(tr("Height above the bottom:"), hs);
-    QLabel *hint = new QLabel(tr("A beam stops at the stage floor, so a pit's zone has to reach up to it. "
+    QLabel *hint = new QLabel(tr("A beam stops at the stage deck, so a pit's zone has to reach up to it "
+                                 "(unless the pit is drawn as a house floor: then a beam goes down into it). "
                                  "Show Review checks every cue for lit beams crossing it."), &dlg);
     hint->setWordWrap(true);
     form->addRow(hint);
@@ -8242,8 +8758,9 @@ void Monitor::slotImageRemoveRequested(quint32 id)
 {
     if (!m_props->hasImage(id))
         return;
-    if (QMessageBox::question(this, tr("Remove Image"),
-            tr("Remove image '%1'?").arg(m_props->image(id).name),
+    const MonitorProperties::MonitorImage img = m_props->image(id);
+    if (QMessageBox::question(this, img.numberLine ? tr("Remove Number Line") : tr("Remove Image"),
+            (img.numberLine ? tr("Remove number line '%1'?") : tr("Remove image '%1'?")).arg(img.name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
     m_props->removeImage(id);
@@ -8528,10 +9045,11 @@ void Monitor::slotEditTarget(quint32 tid)
     form->addRow(tr("Y (downstage):"), ySpin);
 
     QDoubleSpinBox *zSpin = new FeetInchesSpinBox(isFeet_t, &dlg);
-    zSpin->setRange(0, isFeet_t ? 65.6 : 20.0);
+    zSpin->setRange(double(m_props->lowestGround()) * toDisp_t, isFeet_t ? 65.6 : 20.0);
     zSpin->setValue(double(t->z()) * toDisp_t);
-    zSpin->setToolTip(tr("ABSOLUTE aim height above the stage floor for this "
-                         "target (used by Pan/Tilt aim palettes). 0 = floor."));
+    zSpin->setToolTip(tr("ABSOLUTE aim height above the stage deck for this "
+                         "target (used by Pan/Tilt aim palettes). 0 = the deck; "
+                         "below it (negative) only over a lower house floor."));
     form->addRow(tr("Z (height):"), zSpin);
 
     // Follow-spot subject/user height — when a follow spot drives a fixture it
@@ -8605,6 +9123,14 @@ void Monitor::slotEditTarget(quint32 tid)
         if (tw != nullptr)
             boundCombo->addItem(tr("Tower — %1").arg(tw->name()),
                                 QString("tower:%1").arg(tw->id()));
+    /* A light in the floor (an uplight, a step bar): a focus point on the
+       measured plot (docs/design/FLOOR_FOLLOW.md). Only those, so the list
+       stays short; one already followed stays listed whatever it is. */
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && (FloorFollow::isFloorLight(m_doc, fx->id())
+                              || (t->boundType() == QLatin1String("fixture") && t->boundId() == fx->id())))
+            boundCombo->addItem(tr("Light — %1").arg(fx->name()),
+                                QString("fixture:%1").arg(fx->id()));
     if (t->isBound())
     {
         const int ix = boundCombo->findData(QString("%1:%2")
@@ -8648,7 +9174,8 @@ void Monitor::slotEditTarget(quint32 tid)
     auto syncRows = [&]() {
         const StageTarget::Kind k =
             StageTarget::Kind(kindCombo->currentData().toInt());
-        boundCombo->setEnabled(k == StageTarget::Kind::Structure);
+        // A bare mark can stand on a light (a focus point); a structure follows one.
+        boundCombo->setEnabled(k == StageTarget::Kind::Structure || k == StageTarget::Kind::None);
         const bool sized = StageTarget::hasFootprintKind(k);
         /* A band instrument has a size of its own: a footprint still empty, or
            still the last instrument's, becomes this one's. */
@@ -8792,7 +9319,13 @@ void Monitor::slotEditTarget(quint32 tid)
             || t->kind() == StageTarget::Kind::Staff)
             t->setPersonHeight(float(personSpin->value() * fromDisp_t));
         const QString bound = boundCombo->currentData().toString();
-        if (t->kind() == StageTarget::Kind::Structure && bound.isEmpty() == false)
+        /* A structure kind or a bare mark follows what Follows names (the
+           list is offered to both: picking a riser for a mark and seeing it
+           stay put was bench NF1); any target can stand on a light (a focus
+           point). */
+        if (bound.isEmpty() == false
+            && (t->kind() == StageTarget::Kind::Structure || t->kind() == StageTarget::Kind::None
+                || bound.startsWith(QLatin1String("fixture:"))))
         {
             const QStringList parts = bound.split(QLatin1Char(':'));
             if (parts.size() == 2)
@@ -8944,6 +9477,28 @@ void Monitor::slotAddStand()
     slotEditStand(s->id());
 }
 
+/* A locked feature opens in its editor, and its lights move there; its own
+   place, turn and size stay as they are until it is unlocked. Called last,
+   after everything else that greys these fields. */
+static void holdWhileLocked(QFormLayout *form, bool locked, const QList<QWidget *> &fields)
+{
+    if (!locked)
+        return;
+    const QString why = Monitor::tr("Locked: unlock it on the plot to change its position, turn or size. "
+                                    "Lights on it can still be moved here.");
+    for (QWidget *w : fields)
+    {
+        if (w == nullptr)
+            continue;
+        w->setEnabled(false);
+        w->setToolTip(why);
+    }
+    QLabel *note = new QLabel(QString::fromUtf8("\xF0\x9F\x94\x92 ") + why);
+    note->setObjectName(QStringLiteral("featureLockedNote"));
+    note->setWordWrap(true);
+    form->insertRow(0, note);
+}
+
 void Monitor::slotEditStand(quint32 sid)
 {
     Stand *s = m_props->stand(sid);
@@ -9013,6 +9568,7 @@ void Monitor::slotEditStand(quint32 sid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
+    holdWhileLocked(form, s->locked(), { oxSpin, oySpin, rotSpin, hSpin, brSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -9920,6 +10476,7 @@ void Monitor::slotEditTower(quint32 tid)
     dlgL->addWidget(bodyPane, 1);
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
+    holdWhileLocked(form, t->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, facingSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10245,6 +10802,7 @@ void Monitor::slotEditPipe(quint32 bid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
+    holdWhileLocked(form, b->locked(), { oxSpin, oySpin, hSpin, bzSpin, runSpin, upBoomSpin, crossbarStandoffSpin, standChk, brSpin, trussCombo, trussOffSpin, standCombo, standHtChk, standHtSpin });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10613,6 +11171,7 @@ void Monitor::slotEditPlatform(quint32 pid)
     dlgL->addWidget(bb);
     dlg.resize(940, 560);
 
+    holdWhileLocked(form, p->locked(), { oxSpin, oySpin, wSpin, dSpin, hSpin, curveSpin, facingSpin, shapeCombo, countSpin, riseSpin, runSpin, stepWSpin, climbCombo });
     if (dlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -10670,6 +11229,8 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
     QMenu *sceneryMenu = addMenu->addMenu(tr("Scenery"));
     foreach (int kind, Scenery::kinds())
         sceneryMenu->addAction(Scenery::kindName(kind), this, [this, kind]() { slotAddScenery(kind); });
+    sceneryMenu->addSeparator();
+    sceneryMenu->addAction(tr("Number Line…"), this, [this]() { slotAddNumberLine(); });
     addMenu->addAction(tr("Fountain…"), this, [this]() { slotAddFountain(); });
     addMenu->addSeparator();
     addMenu->addAction(tr("Target Position"),
@@ -10700,7 +11261,7 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
         QMenu *groupMenu = cm.addMenu(ContextMenu::Organise, tr("Group"), QStringLiteral("plotGroup"));
         groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
         groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
-        groupMenu->setIcon(QIcon(":/group.png"));
+        groupMenu->setIcon(ItemIcons::stageGroupIcon());
         m_graphicsView->fillGroupMenu(groupMenu, picked);
         groupMenu->menuAction()->setEnabled(!picked.isEmpty());
     }
@@ -10764,9 +11325,11 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
             else if (!m_platformClipboard.isEmpty())
                 refM = QPointF(m_platformClipboard.first().originX,
                                m_platformClipboard.first().originY);
-            else
+            else if (!m_targetClipboard.isEmpty())
                 refM = QPointF(m_targetClipboard.first().x,
                                m_targetClipboard.first().y);
+            else if (!m_structureClipboard.isEmpty())
+                refM = m_structureClipboard.first().origin;
 
             QPointF curMm = m_graphicsView->pixelsToRealPosition(scenePos.x(), scenePos.y());
             pasteClipboard(float(curMm.x() / 1000.0) - refM.x(),
@@ -12031,7 +12594,7 @@ void Monitor::slotEditTruss(quint32 tid)
     form->addRow(tr("Origin Y:"), originY);
 
     QDoubleSpinBox *originZ = new FeetInchesSpinBox(isFeet_e, &editDlg);
-    originZ->setRange(0, zMax_e);
+    originZ->setRange(double(m_props->lowestGround()) * toDisp_e, zMax_e);   // from the deck
     originZ->setValue(t->origin().z() * toDisp_e);
     form->addRow(tr("Height Z:"), originZ);
 
@@ -12403,6 +12966,7 @@ void Monitor::slotEditTruss(quint32 tid)
     connect(btns, &QDialogButtonBox::accepted, &editDlg, &QDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, &editDlg, &QDialog::reject);
 
+    holdWhileLocked(form, t->locked(), { typeCb, originX, originY, originZ, dirAngle, lenSpin, widthSpin, standCb, endStandCb, parentCb, alongSpin, faceCb, standoffSpin, runCb });
     if (editDlg.exec() != QDialog::Accepted)
     {
         edit.cancel();
@@ -12511,7 +13075,7 @@ void Monitor::slotAddTruss()
     form->addRow(tr("Origin Y (downstage):"), originY);
 
     QDoubleSpinBox *originZ = new FeetInchesSpinBox(isFeet_a, &dlg);
-    originZ->setRange(0, zMax_a);
+    originZ->setRange(double(m_props->lowestGround()) * toDisp_a, zMax_a);   // from the deck
     originZ->setValue(6.0 * toDisp_a);
     form->addRow(tr("Height Z:"), originZ);
 
@@ -14353,6 +14917,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         QLabel *conn = new QLabel(fxi->connection() == Fixture::Network
                                       ? (fxi->transport() == Fixture::WledTransport
                                              ? tr("WLED on the network, at %1").arg(fxi->ipAddress())
+                                             : fxi->transport() == Fixture::DdpTransport
+                                             ? tr("WLED pixels by DDP, at %1").arg(fxi->ipAddress())
                                              : tr("Art-Net / sACN, at %1").arg(fxi->ipAddress()))
                                       : tr("DMX"), fixtureBox);
         conn->setObjectName(QStringLiteral("fixtureConnection"));
@@ -14478,12 +15044,13 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     laserClassCb->addItem(tr("Not set"), 0);
     laserClassCb->addItem(tr("Class 1"), 1);
     laserClassCb->addItem(tr("Class 2"), 2);
-    laserClassCb->addItem(tr("Class 3R"), 3);
+    laserClassCb->addItem(tr("Class 3R (3a, IIIa on older US labels)"), 3);
     laserClassCb->addItem(tr("Class 3B"), 4);
     laserClassCb->addItem(tr("Class 4"), 5);
     laserClassCb->setToolTip(tr("The laser's power class, as its label says (Not set: its definition's). "
                                 "Show Review treats 1, 2 and 3R reaching the audience as a note, 3B and 4 "
-                                "as a warning; 3R and up behave as a Hazard unless you say otherwise."));
+                                "as a warning; 3R and up behave as a Hazard. A lower class here doesn't make "
+                                "one its definition says is a hazard into a light: set that in the Fixture Editor."));
     fields->insertBeforeDmx(tr("Laser class:"), laserClassCb);    // what it is, not where it points
 
     QDoubleSpinBox *panOffsetSpin = new QDoubleSpinBox;
@@ -14611,6 +15178,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     testModeCb->setObjectName(QStringLiteral("testOrientation"));
     testModeCb->addItem(centredPoseName(fxId), QVariant(0));
     testModeCb->addItem(tr("Aim at 0° (stage front)"),  QVariant(1));
+    testModeCb->addItem(tr("Aim at centre stage (level)"), QVariant(3));
     testModeCb->addItem(tr("Aim at target:"),            QVariant(2));
     /* The centred pose is straight down only for a hung fixture: say what it
        is for this one, and follow its Orientation as it is changed here. */
@@ -14622,6 +15190,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                               "straight up for an upright one -- confirms physical position.\n"
                               "Aim at 0° (stage front): pans the fixture to aim horizontally\n"
                               "toward downstage (0°) given the current panZeroDir setting.\n"
+                              "Aim at centre stage (level): pans it to aim horizontally at the\n"
+                              "middle of the stage, at its own height -- a second bearing to\n"
+                              "check the facing and pan direction against, from any side.\n"
                               "Aim at target: aims at a stage target using rig geometry —\n"
                               "adjust offsets/panZero until it tracks the target correctly."));
     // Target picker — only visible when mode == 2
@@ -14919,14 +15490,28 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                 outPan  = panMax / 2.0f + panOffset;
                 outTilt = tiltMax / 2.0f + tiltOffset;
             }
-        } else if (mode == 1) {
+        } else if (mode == 1 || mode == 3) {
             /* Level, straight downstage: a point far out front at the head's
-               own height, through the same solver. */
+               own height, through the same solver. Level at centre stage
+               (mode 3): the middle of the stage at the head's own height --
+               a second bearing, so a facing that is right for downstage by
+               luck (pan inverted on a head hung square to the front) shows
+               up. A head right over centre stage has no bearing to it: it
+               aims downstage, as mode 1. */
             AimSolver::Frame frame;
             if (AimSolver::frameFor(m_doc, fxId_dlg, frame))
             {
+                QVector3D toward(0.0f, 1000.0f, 0.0f);
+                if (mode == 3)
+                {
+                    const QVector3D centre = m_props->stageCentre();
+                    const QVector3D flat(centre.x() - frame.position.x(),
+                                         centre.y() - frame.position.y(), 0.0f);
+                    if (flat.length() > 0.05f)
+                        toward = flat.normalized() * 1000.0f;
+                }
                 const AimSolver::Solution sol =
-                    AimSolver::solve(frame, frame.position + QVector3D(0.0f, 1000.0f, 0.0f));
+                    AimSolver::solve(frame, frame.position + toward);
                 outPan = sol.panDeg;
                 outTilt = sol.tiltDeg;
             }

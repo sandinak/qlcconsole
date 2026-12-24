@@ -31,6 +31,7 @@
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
+class QLCIOPlugin;
 class QMenu;
 class QTreeWidget;
 class QTimer;
@@ -137,8 +138,14 @@ private slots:
      *  universe patch cell, or the name). No window: the universe's
      *  connection is already in the pane beside the list. */
     void slotItemDoubleClicked(class QTreeWidgetItem *item, int column);
+    /** The level (WORKSPACE_LEVELS.md): at Student nothing is edited in
+     *  place. */
+    void applyLevel();
 
 private:
+    /** The right-click at Student: the patch list, and one greyed line for
+     *  the editing that is at Standard. The caller owns it. */
+    QMenu *readOnlyMenu(class QTreeWidgetItem *item);
     /** Universe ids patched to this plugin line. */
     QList<quint32> universesOn(const QString &pluginName, quint32 line, bool output) const;
     /** Universe ids whose FEEDBACK is routed to this plugin line. */
@@ -146,9 +153,18 @@ private:
 
     /** A universe's row: a patched, pending or unpatched universe. */
     static bool isUniverseRow(const QTreeWidgetItem *item);
-    /** A WLED output leg as the By universe Output cell reads it: "WLED:
-     *  <MAC>", else "WLED: <IP>", else "WLED" (+ its backups). */
+    /** A WLED output leg as the By universe Target cell reads it: its
+     *  MAC, else its IP, else "no device yet" (+ its backups). */
     QString wledOutputText(class OutputPatch *op, quint32 universe) const;
+    /** @p universe's WLED output (the one @p legId names, else the
+     *  first), or null. */
+    class OutputPatch *wledPatch(quint32 universe, const QString &legId) const;
+    /** Its primary lantern's IP, as typed (empty: none yet). */
+    QString wledPrimaryIp(quint32 universe, const QString &legId) const;
+    /** Target typed on a WLED row: the primary's IP set, no discovery
+     *  needed (bench M10), one step of Undo Patch Change; backups kept. */
+    bool setWledPrimaryIp(quint32 universe, const QString &legId, const QString &value,
+                          QString *error);
     /** A By universe row's Output it cannot reach now: ⚠, red, and why. */
     static void markUnreachable(QTreeWidgetItem *item, const QStringList &reasons);
     static void markWarning(QTreeWidgetItem *item, const QStringList &reasons);
@@ -348,6 +364,14 @@ private:
     /** Unicast a discovery probe at every address we believe in but have not
         heard from, so "silent" means no answer rather than no question. */
     void probeUnheardTargets();
+
+    /** RDM (docs/design/RDM_DISCOVERY.md): @a p if it speaks RDM, else NULL */
+    QLCIOPlugin *rdmPlugin(const QString &name) const;
+    static QLCIOPlugin *rdmPlugin(QLCIOPlugin *p);
+    /** The RDM Devices window on a node's ports (@a selectPort its
+     *  Port-Address to start on, or -1), or through a universe's patch */
+    void openRdmDevices(QLCIOPlugin *p, quint32 line, const QString &address, qint64 selectPort);
+    void openRdmUniverse(QLCIOPlugin *p, quint32 line, quint32 universe);
 
     static QString itemPath(class QTreeWidgetItem *item);
     /** Put the list back at @p value after a rebuild. */

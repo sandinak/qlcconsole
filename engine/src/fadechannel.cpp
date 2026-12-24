@@ -23,6 +23,7 @@
 
 #include "qlcfixturemode.h"
 #include "fadechannel.h"
+#include "fadeshape.h"
 #include "qlcchannel.h"
 #include "universe.h"
 #include "fixture.h"
@@ -50,6 +51,7 @@ FadeChannel::FadeChannel(const FadeChannel& ch)
     , m_universe(ch.m_universe)
     , m_primaryChannel(ch.m_primaryChannel)
     , m_channelCount(ch.m_channelCount)
+    , m_shape(ch.m_shape)
     , m_address(ch.m_address)
     , m_mixDepth(ch.m_mixDepth)
     , m_channelRef(ch.m_channelRef)
@@ -97,6 +99,7 @@ FadeChannel &FadeChannel::operator=(const FadeChannel &fc)
         m_primaryChannel = fc.m_primaryChannel;
         std::copy(fc.m_channels, fc.m_channels + kMaxChannels, m_channels);
         m_channelCount = fc.m_channelCount;
+        m_shape = fc.m_shape;
         m_channelRef = fc.m_channelRef;
         m_address = fc.m_address;
         m_mixDepth = fc.m_mixDepth;
@@ -399,6 +402,7 @@ void FadeChannel::setFadeTime(uint ms)
 {
     m_fadeTime = ms;
     m_delay = 0;
+    m_shape = FadeShape::Linear;
 }
 
 uint FadeChannel::fadeTime() const
@@ -454,7 +458,9 @@ uchar FadeChannel::calculateCurrent(uint fadeTime, uint elapsedTime)
     {
         bool rampUp = m_target > m_start ? true : false;
         m_current = rampUp ? m_target - m_start : m_start - m_target;
-        m_current = m_current * (qreal(elapsedTime) / qreal(fadeTime));
+        const qreal progress = qreal(elapsedTime) / qreal(fadeTime);
+        m_current = m_current * (m_shape == FadeShape::Linear ? progress
+                                                              : FadeShape::at(m_shape, progress));
         m_current = rampUp ? m_start + m_current : m_start - m_current;
         //qDebug() << "channel" << channel() << "start" << m_start << "target" << m_target << "current" << m_current << "fade" << fadeTime << "elapsed" << elapsedTime ;
     }

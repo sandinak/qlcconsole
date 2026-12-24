@@ -50,6 +50,7 @@ private slots:
     void profileMissingWarns();
     void nothingAppliedWhenAProblem();
     void operateRefused();
+    void aLockedShowRefusesIt();
     void fixturesAreNotTouched();
 
     void oneUndoStepThroughAPlan();

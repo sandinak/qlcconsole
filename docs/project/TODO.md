@@ -98,10 +98,20 @@ docs/design/DEPTH_PLAN.md, on next):
 
 | Item | Branch / PR | State |
 |---|---|---|
-| DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
+| Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
+| Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
+| Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
+| Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
+| Fade curves and a delay per look (console parity G3; ROI: a mover's visible move and a slow colour turn look natural, "light, then colour" without a follow cue; on the existing cue and look models, no new menu bar item) | `claude/project-thread-vm76gn` | built; pool `--strict` left |
+| Mirror Ball effect: a turning mirror ball's spots across the steps, fences, tower bars and washes, by where each light stands (his ask 2026-12-20; ROI: a look the show asked for, one effect script, no new model) | `claude/project-thread-rzn9k9` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
+| DDP: the Patch dialog patches a DDP WLED on its own universes out as DDP | `claude/project-thread-k758a2` | built 12-23; pool `--strict` left |
+| Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |
 | Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
+| Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
 - **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
@@ -133,6 +143,15 @@ an ROI line and a depth line first, STRATEGY.md guardrails 2 and 9):
 - **Control surfaces CS4–CS8** and the bench passes no surface has had
   since the Build era ("Control surfaces" below).
 - **Controller looks per pad type**, Steam Deck first (needs his Deck).
+- **Effects run across** (was "Grid follows the plot"; his picks 2026-12-22):
+  one setting on a fixture group, *The stage, from the front* / *The stage,
+  from above* / *This group's own grid*. Built with PR #79.
+- **Lesson 2.3 for 0.7**: Make Set… becomes a fixture group; change the
+  lesson, its show files and the course glossary with the 0.7 release, not
+  before (students are on 0.6). Then empty `EXPECTED_STALE` in
+  `tools/check-course-ui-names.py`.
+- **Ruler markers** (his idea 2026-12-22): marks on the plot's rulers that
+  draw a line to line things up to, like the number line.
 - **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and
   the cue-list clip's leftovers ("Cue lists on the timeline" below).
 - Q265 from the 2026-11-18 decisions: a Build scene dropped on a cue lands
@@ -199,8 +218,32 @@ a depth line before it is built.
    - **Nine stock definitions too unclear to fix from the file alone**, listed
      in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
      maker's manual.
+9. **Assign Spotter on a fixture or a Fixture Group** (owner, 2026-12-23,
+   for after the February show; ROI: a hazard gets its spotters where the
+   light is patched, on the lists Show Settings ▸ Hazards already keeps, one
+   right-click row; depth: Standard). Right-click ▸ Assign Spotter ▸ ticks
+   the show's spotters; the people themselves stay in Show Settings. A group
+   is one row there, its members take its spotters: one that joins gets
+   them, one that leaves keeps what it had, and either change disarms it and
+   shows in Show Review. It is never left with nobody without saying so.
 
 ### Later (after 0.8, not scheduled)
+
+- **Channels held from the Virtual Console, second only to the Simple Desk**
+  (owner, 2026-12-23): channels mapped to pages on a board through the
+  Virtual Console, held over cues, effects, previews and Park, and under the
+  Simple Desk. The place is kept in the order (`Universe::FaderPriority`,
+  between Park and Desk). Today's sliders keep mixing with cues as they do;
+  what a "held" control is, and how it lets go, is to be agreed first.
+- **Hazards marked by channel and range** (owner, 2026-12-23): a definition
+  says which values of which channel are safe, arm or fire; a laser of class
+  3R and up is dangerous at any intensity, so every channel that can make it
+  emit is held at its safe value. Until then the app holds 0 on every
+  channel, which a few lasers' manuals do not promise is dark.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
@@ -726,11 +769,12 @@ universes, Fix on Device for Multi RGB, the route finding, both-ways said.
 - [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
   "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
   DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
-  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
-    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
-    Fix on Device, a chase).
-  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
-    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [x] Checked on the real WLED 16.0.1 (OfficeStaff, 172.18.2.100) by DDP
+    2026-12-18: raw DDP and the app's Add Fixture / DDP output / Fix on
+    Device, colours read back exact (headless harness on dink).
+  - [x] The Patch dialog's planner gives a DDP pixel WLED its own run of
+    universes from channel 1 and Apply aims them out as DDP (2026-12-23,
+    PatchPlanner::ddpUniverses()).
   - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
     WLED model is offered; a generic pixel definition would need its own
     mode list.
@@ -947,8 +991,6 @@ feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
   16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
 - Free-fly still beats against the effect runner's own 20 ms timer (JS
   ticks on the main thread), as every effect does.
-- An effect inside an override hit is still under the hit's own
-  (HitOverride) faders.
 - A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done

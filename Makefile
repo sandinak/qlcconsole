@@ -13,7 +13,7 @@ SHELL := /bin/bash
 DEV_APP ?= $(HOME)/Applications/qlcconsole-dev.app
 export DEV_APP
 
-.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations pi dmg release-check beta release attach publish
+.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc bench-rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations pi dmg release-check beta release attach publish
 
 help:
 	@v=$$(cat VERSION); \
@@ -61,6 +61,7 @@ help:
 	echo "  make translations  Refresh every .ts catalogue from the sources (lupdate,"; \
 	echo "                  ./translate.sh update). Translates nothing; run it every release."; \
 	echo "  make rc HOSTS=\"dink kronk local\" [ARCH=native]"; \
+	echo "  make bench-rc HOSTS=...   a bench build BESIDE qlcconsole.app (docs/dev/BENCH_APP.md)"; \
 	echo "                  A TEST build of a committed HEAD that holds origin/main: built"; \
 	echo "                  (no DMG), Developer ID signed, NOT notarized, installed as"; \
 	echo "                  /Applications/qlcconsole.app on each host over ssh (old -> .prev)."; \
@@ -170,6 +171,12 @@ dmg:
 rc:
 	@[ -n "$(HOSTS)" ] || { echo 'usage: make rc HOSTS="dink kronk local" [ARCH=native]'; exit 1; }
 	@QLC_ARCH="$(ARCH)" platforms/macos/make-rc.sh $(HOSTS)
+
+# A bench build beside the real app (docs/dev/BENCH_APP.md): own settings,
+# user folder, bundle id and name; never touches /Applications/qlcconsole.app.
+bench-rc:
+	@[ -n "$(HOSTS)" ] || { echo 'usage: make bench-rc HOSTS="newaudio" [BENCH=xtbench NAME="X-Touch bench"] [ARCH=native]'; exit 1; }
+	@BENCH_SUFFIX="$(or $(BENCH),xtbench)" BENCH_NAME="$(or $(NAME),X-Touch bench)" QLC_ARCH="$(ARCH)" platforms/macos/make-rc.sh $(HOSTS)
 
 install-test:
 	@[ -n "$(HOSTS)" ] || { echo 'usage: make install-test HOSTS="dink local"'; exit 1; }

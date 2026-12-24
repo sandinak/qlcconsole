@@ -41,6 +41,10 @@ private slots:
     void proSendsTheClosingFrameBeforeClosing();
     /** Review 12: a rescan (DMXUSB::rescanWidgets()) on a two-port Pro */
     void review12_aRescanSendsTheClosingFrameOnEveryPortOfAPro();
+
+    void aProOnDmxOnlyFirmwareSaysRdmCannotWork();
+    void aProOnDmxRdmFirmwareHasNothingAgainstRdm();
+    void otherProStyleWidgetsAreNotJudgedByEnttecsNumbers();
 };
 
 #endif

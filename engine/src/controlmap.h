@@ -43,6 +43,7 @@ class BoardTransport;
 class P1mScreen;
 class SurfacePages;
 class EditLive;
+class LayerRides;
 class BlackoutKeyGuard;
 class OutputLayer;
 class Chaser;
@@ -190,7 +191,19 @@ public:
         /** Update Cue (id 0): the same changes kept where the cue's values
          *  come from (the cue it tracks them from), so they track on from
          *  there (BoardCueEdit::update()). Design only; guarded: Shift held. */
-        UpdateCueTarget
+        UpdateCueTarget,
+        /** Design / Operate (id 0; bench XT25, 0.7): a board's own switch
+         *  for the app's mode, the mode button's job. In Design a press
+         *  asks for Operate; in Operate it takes two controls (Shift held,
+         *  the board's rule for a mode switch) and the screen asks before
+         *  it leaves (App::slotModeDesignAsked()). Lit while in Operate. */
+        DesignOperateTarget,
+        /** Fire Hit (id 0; the X-Touch's DROP, owner 2026-12-23): the next
+         *  hit of the cue in edit, in turn from H1, played while the key is
+         *  held (ShowTreeController::nextHitToFire(), pressHit()). In
+         *  Design it plays over the cue in preview; in Operate it takes the
+         *  armed hits in turn, as a game controller's RT does. */
+        FireHitTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -215,7 +228,11 @@ public:
         LampStandby,    //!< dim: a press would fire it
         LampRunning,    //!< bright: what it fires is running
         LampHeld,       //!< two blinks: the double-GO guard held a command
-        LampStopped     //!< the emergency stop's own light, after a stop
+        LampStopped,    //!< the emergency stop's own light, after a stop
+        /** Blinks where the board can (bright elsewhere): something waits
+         *  for this key -- Sub GO's next sub-cue or a hit it would fire
+         *  (bench XT15: "perhaps it should be blinking?") */
+        LampWaiting
     };
     Q_ENUM(Lamp)
 
@@ -364,6 +381,8 @@ public:
     /** A job that writes into the show (Record into Cue, Update Cue):
      *  never from a surface in Operate (rule 8), refused and said there. */
     static bool isEditJob(TargetType type) { return type == RecordCueTarget || type == UpdateCueTarget; }
+    /** Fire Hit: a console key added after Record and Update (DeskRecord seeds it on its own). */
+    static bool isHitJob(TargetType type) { return type == FireHitTarget; }
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
@@ -379,7 +398,7 @@ public:
     /** One of this computer's console jobs (board Q431 A, docs/design/
      *  SURFACES_STATIC.md): Sub GO, Fade and stop, Blackout, Blind, Next /
      *  Previous song, Edit Live's Store, Clear the selection, Tap N, Effect
-     *  speed N, Effect size, Timeline Cycle, Record into Cue, Update Cue. Kept by DeskRecord, per board,
+     *  speed N, Effect size, Timeline Cycle, Record into Cue, Update Cue, Fire Hit. Kept by DeskRecord, per board,
      *  in this computer's settings, never in the show; a show's own copy of
      *  one (an old show's) is a fallback where this computer has none. Flash
      *  a group, a group's level and Spotter status stay the show's. */
@@ -391,7 +410,8 @@ public:
             case NextSongTarget: case PreviousSongTarget: case EditLiveStoreTarget:
             case ClearSelectionTarget: case TapTarget: case EffectSpeedTarget:
             case EffectSizeTarget: case CycleTimelineTarget:
-            case RecordCueTarget: case UpdateCueTarget:
+            case RecordCueTarget: case UpdateCueTarget: case DesignOperateTarget:
+            case FireHitTarget:
                 return true;
             default:
                 return false;
@@ -509,6 +529,8 @@ public:
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
+    /** The layer rides (CONTROL_MAP_PLACES B3): a fader on a Show Tree layer. */
+    LayerRides *layerRides() const { return m_layerRides; }
     /** The Blackout key guard (board Q369): every board key that turns
      *  Blackout on or off goes through it -- this map's Blackout job, the
      *  PMJ's O, a VC Blackout button played from a board. */
@@ -1130,6 +1152,10 @@ signals:
     void refused(const QString &why);
     /** A control fired its target: what it did, in words. */
     void fired(const QString &what);
+    /** A board's Design / Operate key (DesignOperateTarget) asks the app to
+     *  go to Operate (@a toOperate) or back to Design: the app's own way,
+     *  with its questions (App::slotModeOperate(), slotModeDesignAsked()). */
+    void modeSwitchAsked(bool toOperate);
     /** The stop's control was seen moving like a fader (or its state
      *  changed): the panel shows it. */
     void stopStateChanged();
@@ -1234,6 +1260,8 @@ private:
     /** Whether @a place is live by what plays (the hits' rule), not by what
      *  is selected in Design. */
     bool placeRuns(const Place &place) const;
+    /** Design: cue @a cueId, or a sub-cue of it, is selected in the Show Tree. */
+    bool isCueSelected(quint32 cueId) const;
     /** A hit binding on control @a k whose place is live but which may not
      *  fire (its own place is not live). Null: none. */
     const Binding *refusedHitOn(quint64 k) const;
@@ -1274,6 +1302,10 @@ private:
     void noteFaderTouch(quint32 universe, quint32 channel, uchar value);
     /** What a board job's light says (lamp()). */
     Lamp jobLamp(const Binding &b) const;
+    /** Sub GO's light (jobLamp()): waiting while a press would fire the
+     *  next sub-cue or a hit, standby while it would turn an "on" hit off,
+     *  off when it would do nothing. */
+    Lamp subGoLamp() const;
     /** The fader job on control @a k (null: none). */
     const Binding *faderJobOn(quint64 k) const;
     /** Flash group @a groupId at full (on) or let go. */
@@ -1290,7 +1322,7 @@ private:
      *  learnSawLatching() read. */
     void observeLearn(quint64 k, uchar value);
     /** Starts, stops or toggles (start: 1, stop: 0, toggle: -1) a function. */
-    void actOnFunction(quint32 fid, int how, const QString &what);
+    void actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId = 0xFFFFFFFF);
     void goList(const Binding &b, bool stop);
     /** The cue list @a b GOes: for a cue, its step and sub-cue in it
      *  (@a subCue -1: a main cue). Null: it has none (or a sub-cue the
@@ -1329,6 +1361,7 @@ private:
     SurfacePages *m_surfacePages = nullptr;
     P1mScreen *m_p1mScreen = nullptr;
     EditLive *m_editLive = nullptr;
+    LayerRides *m_layerRides = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;
     /** Bound controls seen as a game pad's (notePadControls()): sticky, so
      *  one stays refused after its pad has gone. */
@@ -1350,6 +1383,8 @@ private:
     /** the press a learn heard, until its release */
     QSet<quint64> m_swallow;
     /** Momentary functions a press started (the release stops only those) */
+    /** The hit each held Fire Hit control plays, by its key(). */
+    QHash<quint64, quint32> m_fireHeld;
     QSet<quint32> m_heldStarted;
     /** presses that started something (their release lets go; a refused
      *  press has nothing to let go) */

@@ -128,8 +128,9 @@ const QList<CueSpec> kSongCues = {
     { "1.1.2", "Verse In" }, { "1.1.5", "Verse Lift" }, { "1.1.5.5", "Verse Point" },
     { "1.2.3", "Chorus In" }, { "1.2.8", "Chorus Out" },
 };
-/* Chorus In's sub-cues: Sub GO plays them in turn (the first one plays with
-   GO onto the cue), each a look of its own on the Wash. */
+/* Chorus In's sub-cues: Sub GO plays them in turn after GO plays Chorus In
+   (0.7; the committed file is older: there the first played with GO, and
+   opening folds it into Chorus In), each a look of its own on the Wash. */
 struct SubSpec { QString name; bool full; QString colour; };
 const QList<SubSpec> kSubCues = {
     { "Chorus Sting", true, "Red" }, { "Chorus Lift", true, "Amber" }, { "Chorus Drop", false, "Blue" },
@@ -816,15 +817,22 @@ void PadBenchShow_Test::check(const QString &path, bool play)
         QVERIFY(subs != invalidId());
         const CueList *sl = st->cueList(subs);
         QVERIFY(sl != nullptr);
-        QCOMPARE(sl->cues.count(), kSubCues.count());
-        for (int i = 0; i < kSubCues.count(); ++i)
+        QVERIFY(!sl->firstWithGo);
+        // The committed file is from before 0.7, when GO played Chorus In
+        // with Chorus Sting: opened, the Sting is folded into Chorus In
+        // (GO lights what it did) and Sub GO starts at Chorus Lift.
+        const int folded = sl->cues.count() == kSubCues.count() - 1 ? 1 : 0;
+        QCOMPARE(sl->cues.count(), kSubCues.count() - folded);
+        for (int i = folded; i < kSubCues.count(); ++i)
         {
-            QCOMPARE(sl->cues.at(i).name, kSubCues.at(i).name);
-            QVERIFY(!sl->cues.at(i).follow);
-            QCOMPARE(sl->cues.at(i).layers.count(), 1);
+            QCOMPARE(sl->cues.at(i - folded).name, kSubCues.at(i).name);
+            QVERIFY(!sl->cues.at(i - folded).follow);
+            QCOMPARE(sl->cues.at(i - folded).layers.count(), 1);
         }
-        QCOMPARE(st->cueNumber(*sl, 0), QStringLiteral("1.2.3.1"));
-        QCOMPARE(st->cueNumber(*sl, 2), QStringLiteral("1.2.3.3"));
+        QCOMPARE(st->cueNumber(*sl, 0), folded ? QStringLiteral("1.2.3.2") : QStringLiteral("1.2.3.1"));
+        QCOMPARE(st->cueNumber(*sl, sl->cues.count() - 1), QStringLiteral("1.2.3.3"));
+        if (folded)
+            QVERIFY(!st->notesOfCue(chorus->id).isEmpty());
     }
 
     /* The run-through takes ~9 s of real time (cue 3 holds 8 s): played

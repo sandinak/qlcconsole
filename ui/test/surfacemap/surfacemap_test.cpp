@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QDialogButtonBox>
 #include <QApplication>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -27,6 +28,7 @@
 #include <QSettings>
 #include <QLabel>
 #include <QDir>
+#include <QFileInfo>
 #include <QStatusBar>
 #include <QCheckBox>
 #include <QToolTip>
@@ -63,7 +65,11 @@
 #include "show.h"
 #include "boardtransport.h"
 #include "deskrecord.h"
+#include "collection.h"
 #include "controlmap.h"
+#include "mastertimer.h"
+#include "qlcpalette.h"
+#include "controllearndialog.h"
 #include "outputrulekeeper.h"
 #include "spotterstatus.h"
 #include "virtualconsole.h"
@@ -103,6 +109,7 @@
 #include <QImage>
 #include <QFile>
 #include <memory>
+#include <thread>
 #include <QContextMenuEvent>
 #include "surfacekeylabels.h"
 #include "measurementunits.h"
@@ -288,8 +295,12 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues")) && !maps.titleText(0).contains(QStringLiteral("No group")),
              qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
-    QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash"));
-    QVERIFY2(mv->toolTipFor(mute1).contains(QStringLiteral("Flash Front")), qPrintable(mv->toolTipFor(mute1)));
+    // Bench XT5 / XT6: MUTE takes the group to black, SOLO flashes it.
+    const quint32 solo1 = 128 + 8;
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Mute"));
+    QVERIFY2(mv->toolTipFor(mute1).contains(QStringLiteral("Mute Front (black)")), qPrintable(mv->toolTipFor(mute1)));
+    QCOMPARE(mv->jobText(solo1), QStringLiteral("Flash"));
+    QVERIFY2(mv->toolTipFor(solo1).contains(QStringLiteral("Flash Front")), qPrintable(mv->toolTipFor(solo1)));
     QCOMPARE(mv->jobText(sel1), QStringLiteral("Select"));
     QVERIFY(mv->toolTipFor(sel1).contains(QStringLiteral("Select Front")));
     QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
@@ -299,7 +310,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     // The table says the same.
     bool rowSays = false;
     for (const SurfaceMapView::Row &r : mv->rows())
-        rowSays = rowSays || (r.channel == mute1 && r.job == QStringLiteral("Flash"));
+        rowSays = rowSays || (r.channel == solo1 && r.job == QStringLiteral("Flash"));
     QVERIFY(rowSays);
 
     // In the Timeline the strips are tracks, live, header and labels.
@@ -786,7 +797,9 @@ void SurfaceMap_Test::theP1mLabelsAreNeverCut()
                     for (const QString &legend : { QStringLiteral("M"), QStringLiteral("□") })
                         QVERIFY2(mv->paintedLabel(144 + quint32(i)) != legend && mv->paintedLabel(152 + quint32(i)) != legend,
                                  "a key with a job shows its printed legend");
-                QVERIFY(mv->paintedLabel(144).startsWith(QStringLiteral("Fl")));
+                // Bench XT5 / XT6: MUTE mutes (black), SOLO flashes.
+                QVERIFY2(mv->paintedLabel(144).startsWith(QStringLiteral("Mu")), qPrintable(mv->paintedLabel(144)));
+                QVERIFY2(mv->paintedLabel(136).startsWith(QStringLiteral("Fl")), qPrintable(mv->paintedLabel(136)));
                 QVERIFY(mv->paintedLabel(152).startsWith(QStringLiteral("Sel")));
             }
             // UX-16: no two keys of one strip read the same (Flash and Select, not "Front" twice).
@@ -2336,7 +2349,7 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     QCOMPARE(stripOrder(), QStringList({ QStringLiteral("groupMaster%1").arg(spots->id()),
                                          QStringLiteral("groupMaster%1").arg(wash->id()) }));
 
-    // R1.1: strip 2's master at a quarter; MUTE 2 held flashes it at full, and says so where he reads it.
+    // R1.1: strip 2's master at a quarter; SOLO 2 held (MUTE's job until bench XT6) flashes it at full, and says so.
     wash->setMasterLevel(64);
     settle();
     QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
@@ -2352,10 +2365,10 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
         return f != nullptr ? f->value() : -1;
     };
     motors();
-    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.press(QStringLiteral("Solo 2")));
     settle();
     QVERIFY(cm->isFlashing(wash->id()));
-    QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
+    QVERIFY2(footerSays().contains(QStringLiteral("SOLO 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
     QCOMPARE(levelOf(wash->id()), QStringLiteral("FLASH"));
     // The flash shows on both faders, the master's own level untouched (his 2026-12-11 retest).
     motors();
@@ -2367,12 +2380,12 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     settle();
     QCOMPARE(int(wash->masterLevel()), 64);
     const QString log = doc->surfaceSetup()->boardLog()->text(3);
-    QVERIFY2(log.contains(QStringLiteral("MUTE 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
-    // R1.2: MUTE 1 as well; each let go goes back to its own master.
-    QVERIFY(xint.press(QStringLiteral("Mute 1")));
+    QVERIFY2(log.contains(QStringLiteral("SOLO 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
+    // R1.2: SOLO 1 as well; each let go goes back to its own master.
+    QVERIFY(xint.press(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(cm->isFlashing(spots->id()) && cm->isFlashing(wash->id()));
-    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Solo 2")));
     settle();
     QVERIFY(!cm->isFlashing(wash->id()));
     QVERIFY(cm->isFlashing(spots->id()));
@@ -2383,12 +2396,33 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     QCOMPARE(runFader(wash->id()), 64);
     QCOMPARE(int(wash->masterLevel()), 64);
     QCOMPARE(motor.value(513, -1), 255);        // strip 1 still held
-    QVERIFY(xint.release(QStringLiteral("Mute 1")));
+    QVERIFY(xint.release(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(!cm->isFlashing(spots->id()));
     motors();
     QCOMPARE(motor.value(513, -1), 255);        // AT-Spots' master is at full: back to it
     QCOMPARE(int(spots->masterLevel()), 255);
+
+    /* Bench XT5: MUTE 2 takes the group to black, and again brings it back.
+       The Run tab says MUTED on its fader; the motor and the master stay
+       where they are (a mixer's mute: the fader keeps its place). */
+    motors();
+    motor.clear();
+    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(doc->groupMasters()->isMuted(wash->id()));
+    QVERIFY(!cm->isFlashing(wash->id()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("MUTED"));
+    QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2: USt-W-ALL is dark")), qPrintable(footerSays()));
+    motors();
+    QCOMPARE(motor.value(4609, -1), -1);         // no motor sent: the fader stays put
+    QCOMPARE(int(wash->masterLevel()), 64);
+    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(!doc->groupMasters()->isMuted(wash->id()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
 
     // R1.3: F1 (Sub GO) with the Run tab's list not playing: never silent.
     QTest::qWait(1100);         // one line a second per key (ControlMap::say())
@@ -2412,7 +2446,7 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
 
 /* Shots for review (QLC_SHOT_DIR): the Run tab's group masters with his
    X-Touch's strips (fader 1 a group made after fader 2's), idle and with
-   MUTE 2 held, at the three window sizes. */
+   SOLO 2 held (the flash, bench XT6), at the three window sizes. */
 void SurfaceMap_Test::theRunTabsGroupMastersShots()
 {
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -2473,14 +2507,14 @@ void SurfaceMap_Test::theRunTabsGroupMastersShots()
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-%1.png").arg(tag)));
         if (strip->isVisible() && !strip->size().isEmpty())
             QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-%1.png").arg(tag)));
-        QVERIFY(xint.press(QStringLiteral("Mute 2")));
+        QVERIFY(xint.press(QStringLiteral("Solo 2")));
         settle();
         QTest::qWait(100);
         settle();
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-mute2-held-%1.png").arg(tag)));
         if (strip->isVisible() && !strip->size().isEmpty())
             QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-mute2-held-%1.png").arg(tag)));
-        QVERIFY(xint.release(QStringLiteral("Mute 2")));
+        QVERIFY(xint.release(QStringLiteral("Solo 2")));
         settle();
     }
     doc->resetModified();
@@ -5464,6 +5498,228 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
+{
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    QSettings().remove(LabelStripOffer::settingKey(xt));
+    QSettings().remove(LabelStripOffer::wordsKey(xt));
+    auto settingsBack = qScopeGuard([xt]() {
+        QSettings().remove(LabelStripOffer::settingKey(xt));
+        QSettings().remove(LabelStripOffer::wordsKey(xt));
+    });
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice board(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, xt, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    settle();
+    QWidget parent;
+    QVERIFY(LabelStripOffer::due(xt));
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the X-Touch");
+    QVERIFY(o->isVisible());
+    QVERIFY(!o->isModal());
+    const QList<SurfaceKeyLabels::Strip> strips = o->strips();
+    QStringList names;
+    for (const SurfaceKeyLabels::Strip &st : strips)
+        names << st.name;
+    // MARKER to SOLO too: REPLACE is this computer's Shift+Update.
+    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER"), QStringLiteral("MARKER to SOLO") }));
+    // What the map gives the keys: F1's job, MIDI picking the Cues mode.
+    QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
+    QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
+    QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
+    QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("F1 to F8")));
+    // One window a board.
+    QCOMPARE(LabelStripOffer::offer(m_doc, 0, xt, &parent), o.data());
+
+    // Not Now: asked again the next time.
+    o->notNow();
+    QCOMPARE(o->answer(), LabelStripOffer::NotNow);
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(LabelStripOffer::due(xt));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    // Don't Ask Again: never again on this computer.
+    o->never();
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(!LabelStripOffer::due(xt));
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);
+
+    // Print Label Strips…: Print Key Labels on its strips, 12 mm tape; not asked again.
+    QSettings().remove(LabelStripOffer::settingKey(xt));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    o->print();
+    QVERIFY(!LabelStripOffer::due(xt));
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());     // the dialog keeps the board's map it reads
+    QVERIFY(dlg->rowStrips());
+    QCOMPARE(dlg->tapeMm(), 12);
+    QCOMPARE(dlg->strips().size(), 3);
+    QVERIFY(dlg->stockLine().contains(QStringLiteral("F1 to F8")));
+    QVERIFY(!dlg->sizeLine().isEmpty());
+    // One label a key, as before.
+    dlg->setRowStrips(false);
+    QVERIFY(!dlg->rowStrips());
+    dlg->setRowStrips(true);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QStringList made;
+        QString error;
+        QVERIFY2(dlg->savePngs(dir + QStringLiteral("/xtouch-strips"), &made, &error), qPrintable(error));
+        QVERIFY2(dlg->savePdf(dir + QStringLiteral("/xtouch-strips/xtouch-strips-tape12.pdf"), &error), qPrintable(error));
+        dlg->setTapeMm(24);
+        QVERIFY2(dlg->savePngs(dir + QStringLiteral("/xtouch-strips"), &made, &error), qPrintable(error));
+        dlg->setTapeMm(12);
+        dlg->resize(640, 360);
+        dlg->show();
+        settle();
+        QVERIFY(dlg->grab().save(dir + QStringLiteral("/xtouch-strips/print-key-labels-strips.png")));
+    }
+    delete dlg;
+}
+
+/* The owner, 2026-12-23: "does our labeling system handle that case?" -- a
+   key given another job after its strip was printed (the hazard keys on
+   LATCH, TOUCH, GROUP). What a printed strip said is kept; when a key's job
+   differs (or a row needs a strip it never had), the board offers new
+   strips for those rows only, naming the keys. A row that names a narrower
+   tape (9 mm) prints on it, after the 12 mm rows, and the print step says
+   which tape to load. The map says why each key's light is on. */
+void SurfaceMap_Test::theXTouchOffersNewStripsWhenAKeysJobChanges()
+{
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    auto clear = [xt]() {
+        QSettings().remove(LabelStripOffer::settingKey(xt));
+        QSettings().remove(LabelStripOffer::wordsKey(xt));
+    };
+    clear();
+    auto settingsBack = qScopeGuard(clear);
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice board(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, xt, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    settle();
+    QWidget parent;
+    const QString mode = LabelStripOffer::modeOf(m_doc, 0);
+
+    // Printed: what the strips said kept; offered again only when a key changes.
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    const QList<SurfaceKeyLabels::Strip> printed = o->strips();
+    QVERIFY(o->changedKeys().isEmpty());
+    o->close();
+    QTRY_VERIFY(o.isNull());
+    LabelStripOffer::notePrinted(xt, mode, printed);
+    QVERIFY(!LabelStripOffer::due(xt));
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);
+    QVERIFY(LabelStripOffer::changes(xt, mode, printed).isEmpty());
+
+    // F1's job was another when it was printed: that key named, its row offered.
+    QVariantMap kept = QSettings().value(LabelStripOffer::wordsKey(xt)).toMap();
+    QVariantMap row = kept.value(QStringLiteral("F1 to F8")).toMap();
+    QStringList words = row.value(QStringLiteral("words")).toStringList();
+    QVERIFY(!words.isEmpty());
+    const QString f1 = words.first().section(QLatin1Char('='), 0, 0);
+    words[0] = f1 + QStringLiteral("=Old job");
+    row.insert(QStringLiteral("words"), words);
+    kept.insert(QStringLiteral("F1 to F8"), row);
+    QSettings().setValue(LabelStripOffer::wordsKey(xt), kept);
+    QStringList rows;
+    const QStringList changed = LabelStripOffer::changes(xt, mode, printed, &rows);
+    QCOMPARE(rows, QStringList({ QStringLiteral("F1 to F8") }));
+    QCOMPARE(changed.size(), 1);
+    QVERIFY2(changed.first().startsWith(f1 + QStringLiteral(": ")) && changed.first().endsWith(QStringLiteral("was Old job")),
+             qPrintable(changed.first()));
+    // Read in another of the board's modes: not compared (its keys say other things there).
+    QVERIFY(LabelStripOffer::changes(xt, mode + QStringLiteral("9"), printed).isEmpty());
+
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no reprint offer");
+    QCOMPARE(o->changedRows(), rows);
+    QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("was Old job")));
+    o->print();
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());
+    // Only the changed row.
+    QCOMPARE(dlg->strips().size(), 1);
+    QCOMPARE(dlg->strips().first().name, QStringLiteral("F1 to F8"));
+    // Saved: kept as printed, nothing to offer.
+    const QString tmp = QDir::temp().absoluteFilePath(QStringLiteral("qlc-strips-%1").arg(QCoreApplication::applicationPid()));
+    QString error;
+    QVERIFY2(dlg->savePngs(tmp, nullptr, &error), qPrintable(error));
+    QDir(tmp).removeRecursively();
+    QVERIFY(LabelStripOffer::changes(xt, mode, dlg->strips()).isEmpty());
+    delete dlg;
+
+    // A hazard key learned on LATCH: its row needs a strip now, offered.
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY(desk->learn(DeskRecord::HazardArm));
+    QVERIFY(board.noteOn(1, 78, 127));
+    QVERIFY(board.noteOn(1, 78, 0));
+    settle();
+    QVERIFY(desk->isLive(DeskRecord::HazardArm));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the hazard key's row");
+    QVERIFY2(o->changedRows().contains(QStringLiteral("CONTROL to ENTER")), qPrintable(o->changedRows().join(QLatin1Char('|'))));
+    // The map says why LATCH's light is its job's, and MARKER's is kept off.
+    QVERIFY2(!o->view()->toolTipFor(206).contains(QStringLiteral("kept off")), qPrintable(o->view()->toolTipFor(206)));
+    QVERIFY2(o->view()->toolTipFor(212).contains(QStringLiteral("Another program lit it")),
+             qPrintable(o->view()->toolTipFor(212)));
+    o->never();
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);   // Don't Ask Again: no reprint either
+    desk->clear(DeskRecord::HazardArm);
+
+    // Tape a row: a narrow row's 9 mm (7 mm printed), after the 12 mm rows, said.
+    // (SAVE and ENTER are not one row on the board, owner 12-23: no such strip.)
+    const SurfaceLayout xtLayout = SurfaceLayout::forProfile(xt);
+    for (const SurfaceLayout::LabelStrip &ls : xtLayout.labelStrips())
+    {
+        QVERIFY(ls.name != QLatin1String("SAVE to ENTER"));
+        if (ls.name == QLatin1String("MARKER to SOLO"))
+            QCOMPARE(ls.tapeMm, 9);        // the 10 mm gap over the transport keys
+    }
+    QCOMPARE(SurfaceKeyLabels::printableMm(9), 7.0);
+    QVERIFY(SurfaceKeyLabels::tapeWidths().contains(9));
+    SurfaceKeyLabels::Strip a, b, c;
+    a.name = QStringLiteral("F1 to F8");
+    b.name = QStringLiteral("Narrow row");
+    b.tapeMm = 9;
+    c.name = QStringLiteral("MIDI to USER");
+    for (SurfaceKeyLabels::Strip *st : { &a, &b, &c })
+    {
+        st->pitchMm = 15.71;
+        st->lengthMm = 4 * 15.71;
+        SurfaceKeyLabels::Key k;
+        k.face = QStringLiteral("SAVE");
+        k.text = QStringLiteral("Store");
+        st->keys << k;
+        st->centresMm << 7.85;
+    }
+    const auto groups = SurfaceKeyLabels::byTape({ a, b, c }, 12);
+    QCOMPARE(groups.size(), 2);
+    QCOMPARE(groups.at(0).first, 12);
+    QCOMPARE(groups.at(0).second.size(), 2);
+    QCOMPARE(groups.at(1).first, 9);
+    QCOMPARE(SurfaceKeyLabels::loadLine({ a, b, c }, 12),
+             QStringLiteral("Load 12 mm tape: F1 to F8, MIDI to USER. Then 9 mm: Narrow row."));
+    // The 9 mm strip is 7 mm high at the tape's 180 dpi; the 12 mm one 9 mm.
+    QCOMPARE(SurfaceKeyLabels::stripLabel(b, 12).height(), int(7.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
+    QCOMPARE(SurfaceKeyLabels::stripLabel(a, 12).height(), int(9.0 * SurfaceKeyLabels::kTapeDpi / 25.4));
+    QStringList made = SurfaceKeyLabels::writeStripPngs(tmp, { a, b }, 12);
+    QCOMPARE(made.size(), 2);
+    QVERIFY(made.at(1).endsWith(QStringLiteral("-tape9.png")));
+    const QString pdf = tmp + QStringLiteral("/mixed.pdf");
+    QVERIFY(SurfaceKeyLabels::writeStripPdf(pdf, { a, b }, 12));
+    QVERIFY(QFileInfo(pdf).size() > 0);
+    QDir(tmp).removeRecursively();
+}
+
 void SurfaceMap_Test::siteBoardShots_data()
 {
     QTest::addColumn<QString>("port");
@@ -5523,6 +5779,340 @@ void SurfaceMap_Test::siteBoardShots()
     QVERIFY2(whole != nullptr, "no map of the board");
     QVERIFY(whole->grab().save(QStringLiteral("%1/site-board-%2.png").arg(dir, out)));
     m_stub->m_hasFeedback = false;
+}
+
+/* Assign to Control… with a board's key (the X-Touch's DROP, 2026-12-23): it
+   is pressed, assigned, kept, and fires the hit in Design, in every mode of
+   the board, for an unnamed hit too. */
+namespace
+{
+    /** Ticks of the show, the UI taking its events between them. */
+    void runTicks(Doc *doc, int n = 4)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            settle();
+            // Off the main thread, as the show's: an effect that ends takes
+            // the universes, which a tick here would still hold.
+            std::thread tick([doc]() { doc->masterTimer()->timerTick(); });
+            tick.join();
+        }
+        settle();
+    }
+}
+
+void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+{
+    /* Dink, 2026-12-23: a hit assigned to the X-Touch's DROP; the window said
+       "Free" until OK, and the key then showed nothing on stage: the hit
+       played under the cue in preview, which covered it. */
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    // DROP comes with Fire Hit: cleared on the board's map, a hit can have it.
+    QVERIFY(m_doc->deskRecord()->clearJob(3, 215));
+    settle();
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QString());
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    lookAt(hit, 255);
+    lookAt(cue, 64);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target target = ControlMap::hit(hit);
+    // An unnamed hit has something to be called by.
+    const QString name = cm->targetName(target);
+    QVERIFY2(name.contains(QLatin1Char('1')), qPrintable(name));
+    {
+        ControlLearnDialog d(m_doc, target);
+        d.show();
+        QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        QVERIFY(!ok->isEnabled());
+        QCOMPARE(d.rowOf(3, 215)->text(1), QStringLiteral("Free"));
+        // The board's own in its edit modes: said on a key that is free now.
+        QVERIFY2(d.rowOf(3, 209)->text(1).startsWith("Free · the board's "), qPrintable(d.rowOf(3, 209)->text(1)));
+        QVERIFY(d.rowOf(3, 209)->text(1).contains("Show Tree and Build"));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        settle();
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        settle();
+        QCOMPARE(d.channel(), quint32(215));
+        QVERIFY(cm->binding(target) == nullptr);        // nothing is kept before OK
+        // The row and the button say so the moment it is pressed.
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (not saved until you press Assign Drop)"));
+        QCOMPARE(ok->text(), QStringLiteral("Assign Drop"));
+        QVERIFY(ok->isEnabled());
+        d.setMode(ControlMap::Momentary);
+        d.accept();
+    }
+    QVERIFY(cm->binding(target) != nullptr);
+    QCOMPARE(cm->binding(target)->channel, quint32(215));
+    {
+        ControlLearnDialog d(m_doc, target);
+        QCOMPARE(d.rowOf(3, 215)->text(1), name + QStringLiteral(" (this one)"));
+    }
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    BoardTransport *bt = cm->transport();
+    for (BoardTransport::Mode m : { BoardTransport::Cues, BoardTransport::ShowTree, BoardTransport::Build })
+    {
+        QVERIFY(bt->mode(3) == m || bt->setMode(3, m));
+        settle();
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+        QVERIFY(xint.press(QStringLiteral("Drop")));
+        runTicks(m_doc);
+        QVERIFY(f->isRunning());
+        QVERIFY(f->startedOnlyByPreview());     // no machinery, no hazard
+        QCOMPARE(outAt(m_doc, 0), 255);
+        QCOMPARE(st->firedHits(), QList<quint32>() << hit);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampRunning));
+        QVERIFY(xint.release(QStringLiteral("Drop")));
+        runTicks(m_doc);
+        QVERIFY(!f->isRunning());
+        QVERIFY(st->firedHits().isEmpty());
+        QCOMPARE(outAt(m_doc, 0), 64);
+        QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    }
+    // A tap whose press and release arrive before the show's next tick.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QCOMPARE(outAt(m_doc, 0), 64);
+    // The hit itself picked: a press plays it from its start, and it stays in preview.
+    st->pickCue(hit);
+    cm->setSelectedTargets({ target });
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 255);
+    const quint32 look = qobject_cast<const Collection *>(f)->functions().first();
+    QSignalSpy again(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
+    auto starts = [&]() {
+        int n = 0;
+        for (const QList<QVariant> &a : again)
+            n += a.first().toUInt() == look ? 1 : 0;
+        return n;
+    };
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 1 && f->isRunning()));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 255);
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QCOMPARE(outAt(m_doc, 0), 255);
+    // A tap on it never leaves it held on.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    QTRY_VERIFY((runTicks(m_doc, 1), starts() == 2));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    // Left on (a Toggle), it goes with the cue it was fired over.
+    cm->setMode(target, ControlMap::Toggle);
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QVERIFY(f->isRunning());
+    st->pickCue(show.cues.at(1));
+    runTicks(m_doc);
+    QVERIFY(!f->isRunning());
+    QVERIFY(st->firedHits().isEmpty());
+    const Scene *s = qobject_cast<const Scene *>(m_doc->function(look));
+    QVERIFY(s != nullptr && !s->editOverride());
+    // With the cue run by GO the hit fires for real, as before.
+    st->pickCue(cue);
+    ShowControl::Request r;
+    r.command = ShowControl::Go;
+    r.chaser = st->cueList(show.list)->chaser;
+    QVERIFY(m_doc->showControl()->run(r, ShowControl::RouteKey));
+    runTicks(m_doc, 8);
+    QCOMPARE(st->previewState(), ShowTreeController::PreviewState::Held);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc, 6);
+    QVERIFY(f->isRunning());
+    QVERIFY(!f->startedOnlyByPreview());
+    QCOMPARE(outAt(m_doc, 0), 255);
+}
+
+void SurfaceMap_Test::theXTouchsDropFiresTheCuesHitsInTurn()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    settle();
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Binding *drop = cm->deskJobOn(3, 215);
+    QVERIFY2(drop != nullptr, "DROP has no job");
+    QCOMPARE(int(drop->target.type), int(ControlMap::FireHitTarget));
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    auto lookAt = [&](quint32 in, int level) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer);
+        p->setValue(level);
+        m_doc->addPalette(p);
+        st->setLayerLook(in, st->addLayer(in, front), st->lookForPalette(p->id()));
+    };
+    auto held = [&]() {
+        if (!xint.press(QStringLiteral("Drop")))
+            return -1;
+        runTicks(m_doc);
+        const int out = outAt(m_doc, 0);
+        const int lamp = int(cm->controlLamp(3, 215));
+        xint.release(QStringLiteral("Drop"));
+        for (int i = 0; i < 40; ++i)        // past the shortest a tap shows
+        {
+            QTest::qWait(10);
+            runTicks(m_doc, 1);
+        }
+        return lamp == int(ControlMap::LampRunning) ? out : -2;
+    };
+    const quint32 cue = show.cues.at(0);
+    const quint32 other = show.cues.at(1);
+    lookAt(cue, 64);
+    lookAt(other, 32);
+    // No hits: dark, and a press fires nothing.
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampOff));
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 64);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("One")), 200);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Two")), 250);
+    lookAt(st->addHit(ShowTree::HitScope::Cue, other, QStringLiteral("Three")), 150);
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    QCOMPARE(held(), 200);
+    QCOMPARE(outAt(m_doc, 0), 64);          // let go: the cue is back
+    QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+    QCOMPARE(held(), 250);
+    QCOMPARE(held(), 200);                  // round again
+    st->restartHitTurn();                   // a Replay
+    QCOMPARE(held(), 200);
+    // Another cue: its own first hit.
+    st->pickCue(other);
+    cm->setSelectedTargets({ ControlMap::cue(other) });
+    runTicks(m_doc);
+    QCOMPARE(held(), 150);
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    QCOMPARE(held(), 200);
+    // A quick tap shows for a moment, then the cue is back.
+    QVERIFY(xint.press(QStringLiteral("Drop")));
+    QVERIFY(xint.release(QStringLiteral("Drop")));
+    runTicks(m_doc);
+    QCOMPARE(outAt(m_doc, 0), 250);
+    QTRY_VERIFY((runTicks(m_doc, 1), outAt(m_doc, 0) == 64));
+}
+
+void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+{
+    const JobShow show = jobShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowTree::Target front;
+    front.groups << show.front->id();
+    const quint32 cue = show.cues.at(0);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Flash"));
+    QLCPalette *p = new QLCPalette(QLCPalette::Effect);
+    p->setScriptPath(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("effectscripts/dimmer-phaser.js"));
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    p->setEffectParamValue(QStringLiteral("__durationMs"), 700);
+    m_doc->addPalette(p);
+    st->setLayerLook(hit, st->addLayer(hit, front), st->lookForPalette(p->id()));
+    const ControlMap::Target target = ControlMap::hit(hit);
+    cm->setBinding(ControlMap::Binding(3, 60, target, ControlMap::Momentary));
+    settle();
+    st->pickCue(cue);
+    cm->setSelectedTargets({ ControlMap::cue(cue) });
+    runTicks(m_doc);
+    const Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    // The look the hit plays may be its own copy.
+    const Scene *look = qobject_cast<const Scene *>(m_doc->function(qobject_cast<const Collection *>(f)->functions().first()));
+    QVERIFY(look != nullptr && look->palettes().size() == 1);
+    p = m_doc->palette(look->palettes().first());
+    QVERIFY(p != nullptr);
+    auto tap = [&](int ticks) {
+        cm->handleInput(3, 60, 255);
+        runTicks(m_doc, ticks);
+        cm->handleInput(3, 60, 0);
+        runTicks(m_doc);
+    };
+    for (int ticks : { 0, 2 })      // let go of before the show's next tick, and after
+    {
+        QElapsedTimer t;
+        t.start();
+        tap(ticks);
+        QVERIFY(f->isRunning());
+        QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+        QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(st->firedHits().isEmpty());
+    }
+    // Held past its end: let go of, it is over at once, and the next tap plays it again.
+    cm->handleInput(3, 60, 255);
+    for (int i = 0; i < 100; ++i)
+    {
+        QTest::qWait(10);
+        runTicks(m_doc, 1);
+    }
+    cm->handleInput(3, 60, 0);
+    QTRY_VERIFY_WITH_TIMEOUT((runTicks(m_doc, 1), !f->isRunning()), 400);
+    tap(2);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    // An effect that loops is only on while held.
+    p->setEffectParamValue(QStringLiteral("__runs"), 0);
+    QVERIFY(!st->hitPlaysToEnd(hit));
+    tap(2);
+    QVERIFY(!f->isRunning());
+    // A hazard: letting go always stops it.
+    p->setEffectParamValue(QStringLiteral("__runs"), 1);
+    QVERIFY(st->hitPlaysToEnd(hit));
+    for (Fixture::Behaviour b : { Fixture::HazardBurstBehaviour, Fixture::HazardRunningBehaviour,
+                                  Fixture::MachineryBehaviour })
+    {
+        show.dimmer->setBehaviourSetting(b);
+        QVERIFY(!st->hitPlaysToEnd(hit));
+        tap(2);
+        QVERIFY(!f->isRunning());
+        QVERIFY(st->pressHit(hit));
+        runTicks(m_doc);
+        st->releaseHit(hit);
+        runTicks(m_doc);
+        QVERIFY(!f->isRunning());
+    }
 }
 
 QTEST_MAIN(SurfaceMap_Test)

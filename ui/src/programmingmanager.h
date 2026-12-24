@@ -262,8 +262,6 @@ public:
     /** The programmer's tools (ProgrammerStrip, the Show Tree's too). */
     class ProgrammerStrip *programmerStrip() const { return m_strip; }
 private:
-    /** True exactly once, ever -- and records that it has answered. */
-    static bool takeFirstRunGuideFlag();
 
     /** Dispatches controller button actions from ProgrammerController. */
     void slotButtonAction(const QString &action);

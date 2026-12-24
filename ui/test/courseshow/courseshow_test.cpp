@@ -19,6 +19,7 @@
 
 #include <QDockWidget>
 #include "../common/fixtureeditor.h"
+#include "../common/leaveoperate.h"
 #include <QMenuBar>
 #include <QtMath>
 #include <QTextDocument>
@@ -1929,8 +1930,9 @@ void CourseShow_Test::lessonFiveRunsTheShow()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\x00\x00\x00", 3), kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.0"), kRigWait);
     qInfo().noquote() << "[L5] after Stop:" << run->nowText() << "| next:" << run->nextText();
-    // Back to Design: nothing runs, so it doesn't ask.
+    // Back to Design: nothing runs, and it still asks (bench XT25, 0.7).
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -2214,6 +2216,7 @@ void CourseShow_Test::lessonFiveOperate()
                             .arg(sinceStop.elapsed())
                             .arg(running.isEmpty() ? QStringLiteral("nothing") : running.join(QStringLiteral(", ")))));
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -2386,6 +2389,7 @@ void CourseShow_Test::lessonHouseLights()
     settle(100);
     QCOMPARE(doc->mode(), Doc::Operate);
     QTRY_COMPARE_WITH_TIMEOUT(out("Stage Power"), 255, kRigWait);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -3324,9 +3328,8 @@ void CourseShow_Test::lessonFocusAndCalibration()
         m_app->resize(1280, 800);
     }
 
-    /* Part A: the stage marks, by the names the handout uses -- rows on
-       the Stage layer in Plot layers, each turned on with its eye -- and
-       Show ▸ Target positions, on already. */
+    /* Part A: the stage marks, by the names the handout uses -- ticks in
+       Show ▸ Stage Lines -- and Show ▸ Target positions, on already. */
     Monitor *studio = Monitor::instance();
     QVERIFY(studio != nullptr);
     QVERIFY(studio->m_layersPanel != nullptr);
@@ -3339,15 +3342,18 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CentrePiece), QStringLiteral("Centre line / DSC mark"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::CurtainPiece), QStringLiteral("Curtain line"));
     QCOMPARE(MonitorProperties::stagePieceName(MonitorProperties::NumberPiece), QStringLiteral("Number line"));
-    for (int piece : { int(MonitorProperties::CentrePiece), int(MonitorProperties::CurtainPiece),
-                       int(MonitorProperties::NumberPiece) })
+    QMenu *lines = studio->findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    for (const char *name : { "Centre Line / DSC Mark", "Curtain Line", "Number Line" })
     {
-        QWidget *row = studio->findChild<QWidget *>(QStringLiteral("stagePieceToggles%1").arg(piece));
-        QVERIFY2(row != nullptr, qPrintable(QString::number(piece)));
-        QToolButton *eye = row->findChild<QToolButton *>(QStringLiteral("stagePieceEye"));
-        QVERIFY(eye != nullptr);
-        if (!eye->isChecked())
-            eye->click();
+        QAction *line = nullptr;
+        for (QAction *a : lines->actions())
+            if (a->text() == QLatin1String(name))
+                line = a;
+        QVERIFY2(line != nullptr, name);
+        if (!line->isChecked())
+            line->trigger();
         settle(50);
     }
     settle(50);
@@ -3363,11 +3369,11 @@ void CourseShow_Test::lessonFocusAndCalibration()
     QVERIFY(target.contains("Center") && target.contains("Soloist DS"));
     // As the handout reads them off the plot, and as a call says them.
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position()),
-             QString::fromUtf8("SL 1' \302\267 DS 1' 1\""));
+             QString::fromUtf8("SL 1' \302\267 US 3' 3\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Center"])->position()),
-             QString::fromUtf8("SL 1' \302\267 US 6' \302\267 \342\206\221 1' 4\""));
+             QString::fromUtf8("SL 1' \302\267 US 10' 4\" \302\267 \342\206\221 1' 4\""));
     QCOMPARE(props->stagePositionText(props->stageTarget(target["Soloist DS"])->position(),
-                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, DS 1"));
+                                      MonitorProperties::SpokenOffset), QStringLiteral("SL 1, US 3"));
     qInfo().noquote() << "[3.6] apron" << props->apronDepth() << "m";
     if (!dir.isEmpty())
     {
@@ -4004,6 +4010,7 @@ void CourseShow_Test::lessonPictures()
         }
         press(run, "crStop");
         QTest::qWait(800);
+        answerLeaveOperate();   // leaving Operate always asks (bench XT25)
         m_app->m_modeToggleAction->trigger();      // Design again
         settle(300);
         QCOMPARE(dc->mode(), Doc::Design);
@@ -4854,25 +4861,14 @@ static bool lessonTwoThreeByMouse(Doc *doc, ShowTreeView *view, const QString &s
         LESSON_STEP(sr != nullptr && sl != nullptr, "no Trusses SR / SL");
         sr->setSelected(true);
         sl->setSelected(true);
-        answerNextInputDialog(QStringLiteral("Truss Sides"));
-        // Right-click one of them (the selection stays).
-        bool chose = false;
-        QTimer::singleShot(100, [&chose]() {
-            for (QWidget *w : QApplication::topLevelWidgets())
-                if (QMenu *m = qobject_cast<QMenu *>(w))
-                    if (m->isVisible())
-                        for (QAction *a : m->actions())
-                            if (a->text() == QStringLiteral("Make Set…"))
-                            {
-                                chose = true;
-                                m->close();
-                                a->trigger();
-                                return;
-                            }
-        });
-        emit lib->customContextMenuRequested(lib->visualItemRect(sl).center());
+        /* The lesson, and its show files, are for 0.6, where this is Make Set…;
+           0.7 plays such a set and makes no new ones by hand. The lesson moves
+           to a fixture group with the 0.7 release. */
+        LESSON_STEP(st->addGroupSet(QStringLiteral("Truss Sides"),
+                                    { sr->data(0, ShowTreeView::IdRole).toUInt(),
+                                      sl->data(0, ShowTreeView::IdRole).toUInt() }) != ShowTree::invalidId(),
+                    "make the set");
         settle(200);
-        LESSON_STEP(chose, "Make set…");
         QTreeWidgetItem *set = libraryRow(lib, "Truss Sides");
         qInfo().noquote() << "[2.3] the set in the Library:" << (set ? set->text(0) : QString("none"));
         LESSON_STEP(set != nullptr, "no Truss Sides in the Library");
@@ -5494,10 +5490,9 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
     return true;
 }
 
-/* Lesson 2.7, sub-cues: stomps inside the chorus. 1.0.2 Chorus gets
-   sub-cues: 1.0.2.1 Chorus (as it is: it plays with GO), 1.0.2.2 Stomp
-   (Lanterns White, Full; Sub GO), 1.0.2.3 Stomp Out (Lanterns Out;
-   auto-follow after 0.5 s). */
+/* Lesson 2.7, sub-cues: stomps inside the chorus. 1.0.2 Chorus (GO plays
+   it as it is, 0.7) gets sub-cues: 1.0.2.1 Stomp (Lanterns White, Full;
+   Sub GO), 1.0.2.2 Stomp Out (Lanterns Out; auto-follow after 0.5 s). */
 static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &shots = QString())
 {
     ShowTreeController *st = doc->showTree();
@@ -5521,7 +5516,6 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     settle(100);
     struct Sub { QString name; QString group, colour, level; bool follow; QString wait; };
     const QList<Sub> plan = {
-        { "Chorus", QString(), QString(), QString(), false, QString() },
         { "Stomp", "Lanterns", "White", "Full", false, QString() },
         { "Stomp Out", "Lanterns", QString(), "Out", true, "0.5" },
     };
@@ -6064,6 +6058,7 @@ void CourseShow_Test::lessonTwoSixFiresAHit()
     run = runTab(m_app);
     press(run, "crStop");
     QTest::qWait(500);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -6101,8 +6096,8 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
 {
     if (kLevelTwoLessons < 7)
         QSKIP("not written yet");
-    // Lesson 2.7, played: the chorus loaded and GO (1.0.2.1 plays with it);
-    // Sub GO: the stomp; half a second later Stomp Out by itself; GO: the
+    // Lesson 2.7, played: the chorus loaded and GO (the chorus itself, 0.7);
+    // Sub GO: the stomp (1.0.2.1); half a second later Stomp Out by itself; GO: the
     // flash, which doesn't get the lanterns (sub-cues are cue-only).
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
@@ -6154,8 +6149,9 @@ void CourseShow_Test::lessonTwoSevenExtension()
 {
     if (kLevelTwoLessons < 7)
         QSKIP("not written yet");
-    // Lesson 2.7's extension: a fourth sub-cue after Stomp Out, Red, Full
-    // on Sub GO -- and the number it gets beside the main cue 1.0.2.5.
+    // Lesson 2.7's extension: a third sub-cue after Stomp Out, Red, Full
+    // on Sub GO -- and the number it gets beside the main cue 1.0.2.5;
+    // then At the end: Loop to .1 on the chorus.
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
     ShowTreeController *st = doc->showTree();
@@ -6174,7 +6170,7 @@ void CourseShow_Test::lessonTwoSevenExtension()
     const CueList *sl = st->listOfCue(id);
     QVERIFY(sl != nullptr && sl->isSubCues());
     const QString label = st->cueLabel(*sl, sl->indexOf(id));
-    qInfo().noquote() << "[2.7x] the fourth sub-cue:" << label;
+    qInfo().noquote() << "[2.7x] the third sub-cue:" << label;
     QLineEdit *box = stFind<QLineEdit>(view, "stCueName");
     box->setText(QStringLiteral("Stomp 2"));
     QTest::keyClick(box, Qt::Key_Return);
@@ -6182,7 +6178,18 @@ void CourseShow_Test::lessonTwoSevenExtension()
     QVERIFY(dropPaletteOnRow(doc, view, "⤳ Lanterns", "Red").startsWith(QStringLiteral("Red → layer Lanterns")));
     QVERIFY(dropPaletteOnRow(doc, view, "Lanterns", "Full").startsWith(QStringLiteral("Full → layer Lanterns")));
     QCOMPARE(stFind<QComboBox>(view, "stSubCueAdvance")->currentIndex(), 0);     // Sub GO
-    QVERIFY(label.startsWith(QStringLiteral("1.0.2.4")));
+    QVERIFY(label.startsWith(QStringLiteral("1.0.2.3")));
+    // At the end: Loop to .1, on the chorus's page (or any sub-cue's).
+    QComboBox *end = stFind<QComboBox>(view, "stSubCueEnd");
+    QVERIFY(end != nullptr);
+    QVERIFY(clickCueTabOf(view, end));                                        // the Timing tab
+    settle(50);
+    QVERIFY(end->isVisibleTo(view));
+    QCOMPARE(end->currentIndex(), 0);                                         // Stop
+    end->setCurrentIndex(1);
+    emit end->activated(1);
+    settle(50);
+    QVERIFY(st->subCueLoop(id));
     doc->resetModified();
 }
 
@@ -6599,6 +6606,7 @@ void CourseShow_Test::lessonThreeFiveFollowsTheTimecode()
     doc->operateSettings()->setRemoteGo(false);
     press(run, "crStop");
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     doc->resetModified();
@@ -6639,6 +6647,8 @@ void CourseShow_Test::lessonThreeEightRunsTheShow()
     // GO plays it, then GO again: into the second song.
     QTreeWidgetItem *button = runRow(run, "1.0.8");
     QVERIFY(button != nullptr);
+    run->cueTree()->scrollToItem(button);       // the list may be shorter than the show
+    QCoreApplication::processEvents();
     const QPoint at = run->cueTree()->visualItemRect(button).center();
     QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
@@ -6680,6 +6690,7 @@ void CourseShow_Test::lessonThreeEightRunsTheShow()
     run = runTab(m_app);
     press(run, "crStop");
     QTest::qWait(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     doc->resetModified();

@@ -924,6 +924,127 @@ void FixtureGroup_Test::subGroupTagsCoverGroupZero()
     QCOMPARE(grp.headSubGroup(QLCPoint(1, 0)), quint32(0));
 }
 
+/** Fixtures 0..n-1 in m_doc, one head each. */
+static QList<quint32> makeFixtures(Doc *doc, int n)
+{
+    QList<quint32> ids;
+    for (int i = 0; i < n; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QStringLiteral("L%1").arg(i));
+        fxi->setAddress(quint32(i));
+        fxi->setChannels(1);
+        doc->addFixture(fxi);
+        ids << fxi->id();
+    }
+    return ids;
+}
+
+/* Towers made of SL and SR: a light added to SL is in Towers, one taken out
+   leaves it, a light of Towers' own stays, and what stays keeps its place. */
+void FixtureGroup_Test::aGroupFollowsTheGroupsItIsMadeOf()
+{
+    const QList<quint32> f = makeFixtures(m_doc, 6);
+    auto add = [this](const QString &name, const QList<quint32> &ids) {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        QMap<QLCPoint, GroupHead> heads;
+        for (int i = 0; i < ids.size(); ++i)
+            heads.insert(QLCPoint(i, 0), GroupHead(ids.at(i), 0));
+        g->restoreState(QSize(qMax(1, int(ids.size())), 1), heads, QMap<QLCPoint, quint32>());
+        m_doc->addFixtureGroup(g);
+        return g;
+    };
+    FixtureGroup *sl = add("SL", { f[0], f[1] });
+    FixtureGroup *sr = add("SR", { f[2] });
+    FixtureGroup *towers = add("Towers", { f[5] });     // one of its own
+    towers->setFollows({ sl->id(), sr->id() });
+    auto in = [&f](const FixtureGroup *g) {
+        QString s;
+        for (int i = 0; i < f.size(); ++i)
+            if (g->fixtureList().contains(f.at(i)))
+                s += QString::number(i);
+        return s;
+    };
+    QCOMPARE(in(towers), QString("0125"));
+    QCOMPARE(towers->head(QLCPoint(0, 0)).fxi, f[5]);
+
+    // Put somewhere by hand: it stays there through the changes below.
+    const QLCPoint was = towers->headsMap().key(GroupHead(f[0], 0));
+    const QLCPoint hand(7, 7);
+    QMap<QLCPoint, GroupHead> heads = towers->headsMap();
+    QMap<QLCPoint, quint32> tags = towers->headSubGroupMap();
+    heads.insert(hand, heads.take(was));
+    tags.insert(hand, tags.take(was));
+    towers->restoreState(QSize(8, 8), heads, tags);
+
+    QVERIFY(sl->assignFixture(f[3], QLCPoint(2, 0)));
+    QCOMPARE(in(towers), QString("01235"));
+    sl->resignFixture(f[1]);
+    QCOMPARE(in(towers), QString("0235"));
+    QCOMPARE(towers->head(hand).fxi, f[0]);
+
+    // In both: leaving one is not leaving the other.
+    QVERIFY(sr->assignFixture(f[3], QLCPoint(1, 0)));
+    sl->resignFixture(f[3]);
+    QCOMPARE(in(towers), QString("0235"));
+    sr->resignFixture(f[3]);
+    QCOMPARE(in(towers), QString("025"));
+
+    // At any remove.
+    FixtureGroup *rig = add("Rig", {});
+    rig->setFollows({ towers->id() });
+    QCOMPARE(in(rig), QString("025"));
+    QVERIFY(sr->assignFixture(f[4], QLCPoint(1, 0)));
+    QCOMPARE(in(rig), QString("0245"));
+
+    // A fixture deleted goes everywhere, and SR deleted leaves its lights.
+    m_doc->deleteFixture(f[4]);
+    QCOMPARE(in(rig), QString("025"));
+    m_doc->deleteFixtureGroup(sr->id());
+    QCOMPARE(in(towers), QString("025"));
+    QCOMPARE(towers->follows(), QList<quint32>({ sl->id() }));
+
+    // Switched off: its own from then on.
+    towers->setFollows({});
+    QVERIFY(sl->assignFixture(f[1], QLCPoint(1, 0)));
+    QCOMPARE(in(towers), QString("025"));
+}
+
+void FixtureGroup_Test::followingIsSavedAndNeverGoesRound()
+{
+    const QList<quint32> f = makeFixtures(m_doc, 2);
+    QList<FixtureGroup *> g;
+    for (int i = 0; i < 3; ++i)
+    {
+        g << new FixtureGroup(m_doc);
+        m_doc->addFixtureGroup(g.last());
+    }
+    g[0]->assignFixture(f[0]);
+    g[1]->setFollows({ g[0]->id() });
+    g[2]->setFollows({ g[1]->id() });
+    g[0]->setFollows({ g[0]->id(), g[2]->id() });       // itself, and round
+    QVERIFY(g[0]->follows().isEmpty());
+
+    auto written = [](FixtureGroup *grp) {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        grp->saveXML(&w);
+        return xml;
+    };
+    // One that says neither is written as before.
+    QVERIFY(!written(g[0]).contains("Follow"));
+    g[1]->setPlotView(FixtureGroup::PlotAbove);
+    const QByteArray xml = written(g[1]);
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    FixtureGroup back(m_doc);
+    QVERIFY(back.loadXML(r));
+    QCOMPARE(back.follows(), QList<quint32>({ g[0]->id() }));
+    QCOMPARE(int(back.plotView()), int(FixtureGroup::PlotAbove));
+    QCOMPARE(back.fixtureList(), QList<quint32>({ f[0] }));     // what an older build reads
+}
+
 /** Three groups of one light each in @p doc (0, 1, 2), then an empty one. */
 static QList<FixtureGroup *> threeGroupsAndOneMore(Doc *doc, QList<quint32> *fixtures)
 {

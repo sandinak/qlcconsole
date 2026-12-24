@@ -23,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QObject>
+#include <QColor>
 #include <QMutex>
 #include <QHash>
 #include <QList>
@@ -229,6 +230,23 @@ public:
      *  one level for all (a fan in the old look is not kept). A Show Tree
      *  cue only: false in Build scenes, or with no dimmer in the scope. */
     bool nudgeLevel(float dLevel);
+    /** The scope's level set to @p level (0..255), kept as nudgeLevel()'s
+     *  (a board's fader on one fixture, BoardCueEdit::setFixtureLevel()). */
+    bool setLevel(float level);
+    /** One part of the scope's colour set to @p value (0..255): @p part
+     *  0-5 = red, green, blue, white, amber, UV. From what the cue gives
+     *  the scope's first fixture with colour; kept as one Colour look (the
+     *  open-layer faders, docs/design/SURFACE_STATE_COLOURS.md §3). False:
+     *  not active, nothing with that part, a Build scene, or no change
+     *  (@p value already there: no edit is made). @p from (six parts,
+     *  -1 = unknown) is where a new mix starts: what a board's faders
+     *  show, so the parts not moved stay as they were seen. */
+    bool setColourPart(int part, int value, const QList<int> &from = QList<int>());
+    /** The colour mixed for the scope now, part @p part (0..255): pending,
+     *  else what the cue gives its first fixture; -1: none. */
+    int colourPart(int part) const;
+    /** A part pending for @p fid (setColourPart()). */
+    bool pendingColourPart(quint32 fid, int part, int &value) const;
     /** "Level 60%." for the change pending here; empty when none. */
     QString levelPhrase() const;
 
@@ -409,9 +427,15 @@ private:
         float level = 0.0f;            ///< 0..255
         quint32 colour = 0xFFFFFFFF;
         quint32 gobo = 0xFFFFFFFF;
+        /** A colour mixed part by part (a board's faders, setColourPart()):
+         *  kept as one Colour look; over a stepped palette. */
+        bool hasMix = false;
+        QColor rgb, wauv;
     };
 
     const ShowTree::Cue *cue() const;
+    /** nudgeLevel() / setLevel(): @p value a step, or (@p absolute) the level. */
+    bool changeLevel(float value, bool absolute);
     /* Build scenes (refinescene.cpp). */
     class Scene *sceneAt(quint32 sceneId) const;
     QList<quint32> sceneFixtures() const;
@@ -456,6 +480,10 @@ private:
     /** The intensity the cue gives @p fid's @p channel (its Dimmer look,
      *  else the output as it was before Refine dimmed it), 0..255. */
     int cueLevel(quint32 fid, quint32 channel);
+    /** A light with no dimmer (colour emitters only): its virtual dimmer's
+     *  level in this cue (0-255), and @p full its emitters at full; -1 when
+     *  the cue lights no colour on it (ShowTreeController::cueVirtualDimmers()). */
+    int virtualDimmer(quint32 fid, QHash<quint32, uchar> *full = nullptr) const;
     void onFlashTick();
     void say(const QString &text, int priority = ControllerScheme::WherePriority)
     { emit announce(text, priority); }

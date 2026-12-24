@@ -22,6 +22,7 @@
 #include <QtEndian>
 #include <QThread>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <cstring>
 
 #include "functionparent.h"
@@ -266,6 +267,7 @@ struct RouteScope
 
 bool ShowControl::run(const Request &request, Route route)
 {
+    const QScopedValueRollback<bool> momentary(m_subGoMomentary, request.held && subGoReleases(route));
     /* Rehearse: a GO is scored, not sent (setRehearse()); the clock's own
        GOs are parked. ALL OFF is never its to take. */
     if (request.command != AllOff)
@@ -295,13 +297,20 @@ bool ShowControl::run(const Request &request, Route route)
     return execute(request);
 }
 
-void ShowControl::setRehearse(const Rehearse &rehearse)
+void ShowControl::setRehearse(const Rehearse &rehearse, bool sendsOut)
 {
     std::shared_ptr<const Rehearse> next;
     if (rehearse)
         next = std::make_shared<const Rehearse>(rehearse);
     QMutexLocker locker(&m_rehearseLock);
     m_rehearse.swap(next);
+    m_rehearseSends = bool(m_rehearse) && sendsOut;
+}
+
+bool ShowControl::rehearsalHoldsOut() const
+{
+    QMutexLocker locker(&m_rehearseLock);
+    return bool(m_rehearse) && !m_rehearseSends;
 }
 
 bool ShowControl::rehearsing() const
@@ -702,7 +711,7 @@ bool ShowControl::execute(const Request &request)
                 /* A deleted cue held until GO: the list stands on the cue
                    before it (the runner plays that one); none, it stays. */
                 const bool held = chaser->holdsRemovedStep();
-                int to = held ? from : playable(from + dir);
+                int to = held ? from : chaser->cameFrom() >= 0 ? chaser->cameFrom() : playable(from + dir);
                 if (held && to < 0)
                     return finish(true, tr("the deleted cue was the first: it stays until GO"));
                 if (to < 0 && from >= 0 && chaser->runOrder() == Function::SingleShot)
@@ -787,15 +796,22 @@ bool ShowControl::execute(const Request &request)
             }
             // Not yet started (GO into the cue this very moment): the
             // runner steps it once it has, so there's nothing to check.
-            if (chaser->currentSubCueIndex() >= 0)
+            // On the cue's own look (0.7: GO plays it by itself), Sub GO
+            // plays the first sub-cue and Sub Back has nowhere to go.
+            const bool ownLook = chaser->isOnCueOwnLook();
+            if (chaser->currentSubCueIndex() >= 0 || ownLook)
             {
                 const int target = request.command == SubGo ? chaser->nextSubCueIndex()
                                                             : chaser->previousSubCueIndex();
-                if (target < 0)
+                if (target < 0 && request.command == SubBack && !ownLook && chaser->canSubBack())
+                    what += tr(" cue %1").arg(parent);     // back to the cue's own look
+                else if (target < 0)
                     return finish(false, request.command == SubGo
                                          ? tr("end of %1").arg(parent)
-                                         : tr("%1 is at its first sub-cue").arg(parent));
-                what += tr(" cue %1").arg(chaser->subCue(current, target));
+                                         : ownLook ? tr("%1 is on its own look").arg(parent)
+                                                   : tr("%1 is at its first sub-cue").arg(parent));
+                else
+                    what += tr(" cue %1").arg(chaser->subCue(current, target));
             }
             noteRunList();
             if (request.command == SubGo)
@@ -905,7 +921,7 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
        says when it is let go (a board's key, the Run tab's button). From any
        other (⌥⌘↩, the pad, a VC cue list, the web page, OSC) nothing would
        ever let it go, so it plays as a Toggle there. */
-    const bool flash = hitIsFlash(hit) && subGoReleases(route);
+    const bool flash = (hitIsFlash(hit) || m_subGoMomentary) && subGoReleases(route);
     if (f->isRunning() && flash)
     {
         // Held on already (another control holds it): this press does nothing.
@@ -1387,7 +1403,7 @@ void ShowControl::sendOut(const Chaser *chaser, int step, const QString &cue)
     if (!messages.isEmpty() && m_doc != nullptr && m_doc->teachingSettings() != nullptr)
     {
         const bool blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
-        const QString why = rehearsing() ? tr("Rehearse")
+        const QString why = rehearsalHoldsOut() ? tr("Rehearse")
                                        : m_doc->teachingSettings()->showControlHeldBecause(blind);
         if (!why.isEmpty())
         {

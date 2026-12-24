@@ -21,6 +21,7 @@
 #define HAZARDARMING_TEST_H
 
 #include <QObject>
+#include <functional>
 #include <QTemporaryDir>
 
 class Doc;
@@ -125,6 +126,7 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();
     void spotterStatusIsOnlyRead();
@@ -177,6 +179,7 @@ private slots:
     void aRowRemovedNeverLetsABurstRun();
     /** 4: the LSO is on when any unit of the type is a strong laser. */
     void theLsoComesFromAnyUnit();
+    void anUnclassedLaserIsDarkUntilArmed();
     /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
     void confirmsUndoRestoresExactly();
     /* The third review of 947ac54ae (each fails there). */
@@ -403,10 +406,23 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void byHandOffIsWhatItsDefinitionSays();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
     void stopsAndOpeningDisarm();
+    /** A hazard whose definition says 0 is not off is sent the value that is
+     *  (docs/design/HAZARD_MARKS.md): disarmed, and by a cue that sets it out. */
+    void offIsWhatItsDefinitionSays();
     /** The spotter's board unplugged: every hazard safe and disarmed. */
     void theSpottersDeviceLostDisarms();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
@@ -510,7 +526,33 @@ private slots:
      *  it unstamped: nothing fires. */
     void aStartDuringFadeAndStopNeverFires();
 
+    /* A board or a game controller read on a thread of its own, the main
+       thread busy: QLCIOPlugin::inputReadAtOnce(). */
+    /** Kill pressed 100 ms into a 2 s stall: off at the output within
+     *  300 ms, not when the stall ends; its copy, heard after, is no
+     *  second Kill, and a fresh Arm then counts. */
+    void aKillNeverWaitsForABusyMainThread();
+    /** The Hold let go mid-stall: the same; the press it was read with, heard
+     *  after the stall, holds nothing; a fresh press does. */
+    void aLetGoNeverWaitsForABusyMainThread();
+    /** At once only ever makes safe: a press of Hold or Arm holds and arms
+     *  nothing, another line's or control's Kill is not ours. */
+    void atOnceOnlyEverMakesSafe();
+    /** The board unplugged with the Hold down, back on another line: off,
+     *  its old line heard no more, its Kill at once again. */
+    void aReplugKeepsTheKillAtOnce();
+    /** Patches unpatched and patched again while a device thread sends
+     *  values without a pause: none lands on a patch that has gone. */
+    void aPatchGoesWhileItsDeviceSends();
+
 private:
+    /** @p control read by its device's thread at @p value (0..127), as the
+     *  MIDI plugin says it: at once, then its copy queued to the main thread. */
+    void readByDevice(const QString &control, uchar value);
+    /** Runs @p onDevice on a device's thread @p at ms into a main thread
+     *  stalled for @p stall ms, the output running on its own thread; how
+     *  long until @p fixture was at 0 on it (-1: not while stalled). */
+    qint64 darkDuringStall(const char *fixture, int at, int stall, const std::function<void()> &onDevice);
     static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();

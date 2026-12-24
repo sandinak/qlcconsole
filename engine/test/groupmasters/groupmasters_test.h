@@ -41,6 +41,7 @@ private slots:
     void theGrandMasterMultipliesWithIt();
     void anOverrideHitIsScaledToo();
     void aFlashIsAtFullWhateverTheGroupMasterSays();
+    void aMutedGroupIsDarkWhateverItsMaster();
     void overlappingGroupsMultiply();
     void partOfAFixtureLeavesItsOtherHeads();
     void parkAndIgnoreGmAreNotScaled();

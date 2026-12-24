@@ -531,6 +531,44 @@ void OutputRules_Test::parkBeatsFocusAndFlash()
     QCOMPARE(tickFrame(dim), 0);
 }
 
+void OutputRules_Test::theSimpleDeskBeatsParkNotSafety()
+{
+    Fixture *spot = addSpot("Spot", 20);
+    QVERIFY(spot != nullptr);
+    const int dim = 20;
+    ParkEffect park(m_doc);
+    OutputLayer desk(m_doc, Universe::Desk, FadeChannel::Override, QStringLiteral("Simple Desk"));
+
+    startFocus(spot->id(), 0.6f);
+    park.parkFixture(spot->id(), { { 0, 50 } });
+    QCOMPARE(frame(dim), 50);
+    desk.set({ OutputLayer::Level { spot->id(), 0, 200 } });
+    QCOMPARE(frame(dim), 200);
+    // Parked again, after the desk took it: the desk still.
+    park.unparkFixture(spot->id());
+    park.parkFixture(spot->id(), { { 0, 60 } });
+    QCOMPARE(frame(dim), 200);
+
+    // A Park goes past the Grand Master; the desk over it doesn't.
+    m_doc->inputOutputMap()->setGrandMasterValue(0);
+    QCOMPARE(frame(dim), 0);
+    desk.clear();
+    QCOMPARE(frame(dim), 60);
+    m_doc->inputOutputMap()->setGrandMasterValue(255);
+    desk.set({ OutputLayer::Level { spot->id(), 0, 200 } });
+    QCOMPARE(frame(dim), 200);
+
+    // A hazard now: its hold is over the desk, whichever came first.
+    spot->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    m_doc->outputRuleKeeper()->rebuild();
+    QCOMPARE(frame(dim), 0);
+    desk.clear();
+    desk.set({ OutputLayer::Level { spot->id(), 0, 200 } });
+    QCOMPARE(frame(dim), 0);
+    desk.clear();
+    m_doc->programmer()->focusSession()->stop();
+}
+
 void OutputRules_Test::focusAndFlashBeatHighlight()
 {
     Fixture *spot = addSpot("Spot", 20);
@@ -1915,6 +1953,13 @@ void OutputRules_Test::blackoutByKindOfThing()
     def->setManufacturer(QStringLiteral("Test"));
     def->setModel(QStringLiteral("Blackout %1").arg(QLatin1String(QTest::currentDataTag())));
     def->setType(QLCFixtureDef::FixtureType(type));
+    if (type == QLCFixtureDef::Laser)
+    {
+        // With no class it would be a hazard, dark until armed.
+        QLCPhysical ph = def->physical();
+        ph.setLaserClass(QLCPhysical::LaserClass2);
+        def->setPhysical(ph);
+    }
     QLCChannel *ch = new QLCChannel();
     ch->setName(QStringLiteral("Out"));
     ch->setGroup(QLCChannel::Group(group));

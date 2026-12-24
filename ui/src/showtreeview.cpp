@@ -62,6 +62,8 @@
 #include <QTextDocument>
 #include <QListWidget>
 #include <QKeyEvent>
+#include <QDateTime>
+#include <QTimer>
 #include <QSettings>
 #include <QMimeData>
 #include <QLabel>
@@ -114,6 +116,9 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "morefold.h"
+#include "rehearsal.h"
+#include "cuelistclip.h"
 #include "cuecallsdialog.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
@@ -123,6 +128,8 @@
 #include "editkeys.h"
 #include "changejournal.h"
 #include "contextmenus.h"
+#include "creategroupsdialog.h"
+#include "headtypegroups.h"
 #include "whyonpanel.h"
 #include "effectrunsmenu.h"
 #include "controllearndialog.h"
@@ -135,6 +142,10 @@
 #include "programmingmanager.h"
 #include "inputoutputmap.h"
 #include "paletteops.h"
+#include "stagepane.h"
+#include "monitor.h"
+#include "statecolours.h"
+#include "valuenudge.h"
 #include "palettenaming.h"
 #include "stagecolourpicker.h"
 #include "usedby.h"
@@ -158,6 +169,7 @@
 #include "vccuelist.h"
 #include "vcbutton.h"
 #include "vcframe.h"
+#include "fadeshape.h"
 
 using namespace ShowTree;
 
@@ -315,6 +327,8 @@ class ShowTreeWidget;
 class ShowTreeWidget final : public QTreeWidget
 {
 public:
+    ShowTreeView *view() const { return m_view; }
+
     ShowTreeWidget(ShowTreeView *view, QWidget *parent)
         : QTreeWidget(parent), m_view(view)
     {
@@ -607,6 +621,7 @@ protected:
 
     void mousePressEvent(QMouseEvent *e) override
     {
+        m_view->noteTreeTouched();
         if (e->button() == Qt::LeftButton)
         {
             QTreeWidgetItem *item = itemAt(e->position().toPoint());
@@ -619,6 +634,45 @@ protected:
                 }
         }
         QTreeWidget::mousePressEvent(e);
+        /* A: a click on a layer's chip in the Looks column opens that
+           value's popover (B), once the row is selected. */
+        if (e->button() == Qt::LeftButton)
+            if (QTreeWidgetItem *item = itemAt(e->position().toPoint()))
+            {
+                const QModelIndex at = indexAt(e->position().toPoint());
+                const int kind = item->data(0, ShowTreeView::KindRole).toInt();
+                if (at.column() == ShowTreeView::LooksCol
+                    && (kind == ShowTreeView::LayerNode || kind == ShowTreeView::TrackedLayerNode))
+                {
+                    const QRect cell = visualRect(at);
+                    const auto chips = ShowTreeView::layoutLookChips(
+                        cell, item->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList(), fontMetrics());
+                    for (const auto &c : chips)
+                        if (c.first.contains(e->position().toPoint()))
+                        {
+                            const QString key = c.second.value(QStringLiteral("key")).toString();
+                            const QPersistentModelIndex row(at.siblingAtColumn(0));
+                            if (!key.isEmpty())
+                                QTimer::singleShot(0, this, [this, row, key]() {
+                                    if (QTreeWidgetItem *it = row.isValid() ? itemFromIndex(row) : nullptr)
+                                        m_view->openValuePopover(it, key);
+                                });
+                            break;
+                        }
+                }
+            }
+    }
+
+    void wheelEvent(QWheelEvent *e) override
+    {
+        m_view->noteTreeTouched();
+        QTreeWidget::wheelEvent(e);
+    }
+
+    void keyPressEvent(QKeyEvent *e) override
+    {
+        m_view->noteTreeTouched();
+        QTreeWidget::keyPressEvent(e);
     }
 
     bool viewportEvent(QEvent *e) override
@@ -956,9 +1010,93 @@ public:
         if (reserve > 0)
             option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight,
                                                           qMax(10, option->rect.width() - reserve - 8));
+        // A: the live cue's number has ▶ before it (and the bar, paint()).
+        if (index.column() == 0 && isLiveRow(index))
+            option->text = QStringLiteral("\u25b6 ") + option->text;
+    }
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (index.column() == ShowTreeView::LooksCol)
+        {
+            const QVariantList chips = index.data(ShowTreeView::LooksRole).toList();
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, index);
+            opt.text.clear();
+            const QWidget *w = opt.widget;
+            (w != nullptr ? w->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &opt, p, w);
+            if (!chips.isEmpty())
+                paintChips(p, opt, chips);
+            return;
+        }
+        QStyledItemDelegate::paint(p, option, index);
+        /* A: the cue playing now -- a 4 px bar in the Live fill at the row's
+           left edge (with ▶ before its number): where the eyes are, not
+           only in the footer's Stage chip. */
+        if (index.column() == 0 && isLiveRow(index))
+            p->fillRect(QRect(0, option.rect.top(), 4, option.rect.height()),
+                        StateColours::fill(StateColours::Live, m_tree->palette()));
     }
 
 private:
+    bool isLiveRow(const QModelIndex &index) const
+    {
+        const QModelIndex first = index.siblingAtColumn(0);
+        return first.data(ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+               && m_tree->view() != nullptr
+               && m_tree->view()->isLiveCue(first.data(ShowTreeView::IdRole).toUInt());
+    }
+
+    void paintChips(QPainter *p, const QStyleOptionViewItem &opt, const QVariantList &chips) const
+    {
+        p->save();
+        const bool selected = opt.state & QStyle::State_Selected;
+        QColor ink = opt.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
+        QFont f = opt.font;
+        const bool tracked = chips.first().toMap().value(QStringLiteral("tracked")).toBool();
+        if (tracked)
+        {
+            f.setItalic(true);
+            if (!selected)
+                ink = opt.palette.color(QPalette::Disabled, QPalette::Text);
+        }
+        p->setFont(f);
+        const QFontMetrics fm(f);
+        const QColor edge = opt.palette.color(QPalette::Mid);
+        for (const auto &c : ShowTreeView::layoutLookChips(opt.rect, chips, fm))
+        {
+            const QVariantMap m = c.second;
+            const QString kind = m.value(QStringLiteral("kind")).toString();
+            const QString text = m.value(QStringLiteral("drawn")).toString();
+            QRect r = c.first;
+            if (kind == QLatin1String("colour"))
+            {
+                const QRect sw(r.left(), r.center().y() - 6, 12, 12);
+                p->setPen(edge);
+                p->setBrush(m.value(QStringLiteral("colour")).value<QColor>());
+                p->drawRect(sw.adjusted(0, 0, -1, -1));
+                if (!text.isEmpty())
+                {
+                    p->setPen(ink);
+                    p->drawText(r.adjusted(16, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, text);
+                }
+            }
+            else if (kind == QLatin1String("level"))
+            {
+                p->setPen(QPen(ink, 1));
+                p->setBrush(Qt::NoBrush);
+                p->drawRoundedRect(QRectF(r).adjusted(0.5, 2.5, -0.5, -2.5), 3, 3);
+                p->drawText(r, Qt::AlignCenter | Qt::TextSingleLine, text);
+            }
+            else
+            {
+                p->setPen(ink);
+                p->drawText(r, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, text);
+            }
+        }
+        p->restore();
+    }
+
     ShowTreeWidget *m_tree;
 };
 
@@ -1058,6 +1196,8 @@ protected:
             e->ignore();
     }
 public:
+    /** ShowTreeView::setOfRow() */
+    std::function<quint32(const QTreeWidgetItem *)> setOfRow;
 
 protected:
     QMimeData *mimeData(const QList<QTreeWidgetItem *> &items) const override
@@ -1077,7 +1217,14 @@ protected:
                 case ShowTreeView::LibFixture: xs << id; ++x; break;
                 case ShowTreeView::LibPalette: ps << id; ++p; break;
                 case ShowTreeView::LibFunction: fs << id; ++f; break;
-                case ShowTreeView::LibSet: ss << id; ++t; break;
+                case ShowTreeView::LibSet:
+                case ShowTreeView::LibStage:
+                    if (const quint32 pick = setOfRow ? setOfRow(item) : invalidId(); pick != invalidId())
+                    {
+                        ss << pick;
+                        ++t;
+                    }
+                    break;
                 case ShowTreeView::LibTarget: ts << id; ++a; break;
                 case ShowTreeView::LibReusable: rs << id; ++u; break;
                 case ShowTreeView::LibBlocking: bs << id; ++b; break;
@@ -1637,6 +1784,13 @@ QString venueFocusCueTip()
  * Construction
  ****************************************************************************/
 
+static ShowTreeView::ListRehearser s_listRehearser;
+
+void ShowTreeView::setListRehearser(const ListRehearser &rehearser)
+{
+    s_listRehearser = rehearser;
+}
+
 ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     : QWidget(parent)
     , m_doc(doc)
@@ -1837,6 +1991,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     headerRow->addSpacing(12);
     m_hint = new DropHintLabel(header);
     m_hint->setObjectName("stDropHint");
+    connect(m_hint, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (link == QLatin1String("step:offer"))
+            takeStepOffer();
+    });
     headerRow->addWidget(m_hint);
     main->addWidget(header);
     MainBar::registerTabTools(this, header);
@@ -1893,8 +2051,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_commander->setRecordChooser([this](quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen) {
         return chooseRecordSource(cueId, choices, chosen);
     });
-    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, QString *message) {
-        return makeVcPage(listId, folder, message);
+    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, quint32 hitId, QString *message) {
+        return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
     });
     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
     // section 4): its questions, else the grammar above, unchanged.
@@ -2080,6 +2238,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     setupTreeSearch();
     tree->setItemDelegate(new ShowTreeDelegate(tree));
     m_tree->installEventFilter(this);
+    // A: the live bar follows what plays, on every list (4 a second, only
+    // while the tab shows).
+    m_liveTimer = new QTimer(this);
+    m_liveTimer->setInterval(250);
+    connect(m_liveTimer, &QTimer::timeout, this, &ShowTreeView::refreshLiveCues);
     // ⌘C / ⌘V / ⌘D: cues and layers, in the tree only -- the command line
     // and the page's fields keep their own copy and paste.
     {
@@ -2138,7 +2301,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     /* One letter each, the full name and meaning on hover ("the new
        columns are too wide .. S for sets .. T for tracks .. R for
        releases with mouseover on title"). */
-    m_tree->setHeaderLabels({ tr("Show"), tr(""), tr("S"), tr("T"), tr("R"), tr("M"), tr("F") });
+    m_tree->setHeaderLabels({ tr("Show"), tr(""), tr("S"), tr("T"), tr("R"), tr("M"), tr("F"), tr("Looks") });
+    // A: the Looks column reads after the info column, before the flags.
+    m_tree->header()->moveSection(LooksCol, SetsCol);
+    m_tree->headerItem()->setToolTip(LooksCol, tr("Looks. What each cue and layer looks like: its colours, "
+                                                  "level and position (grey: carried in). Click one to change "
+                                                  "it: this cue, from here on, or everywhere."));
     {
         // What each column is, on its header (Q104).
         const QStringList tips = {
@@ -2197,7 +2365,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         menu.exec(m_tree->header()->mapToGlobal(pos));
     });
     for (const QString &c : QSettings().value(QStringLiteral("showtree/hiddenColumns")).toStringList())
-        if (c.toInt() >= SetsCol && c.toInt() < TreeColumnCount)
+        if (c.toInt() >= SetsCol && c.toInt() < TreeColumnCount)   // LooksCol too: it can be hidden
             m_hiddenColumns.insert(c.toInt());
     // The names get the room (Branson, 2026-10-21: the "tracked from …"
     // column grew to its text and covered the layer names). The badge
@@ -2228,7 +2396,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         int flags = 0;
         for (int c = SetsCol; c < TreeColumnCount; ++c)
             if (!m_tree->header()->isSectionHidden(c))
-                flags += m_tree->header()->sectionSize(c);
+                flags += m_tree->header()->sectionSize(c);   // the Looks column's too
         m_badgeWidth = qMax(24, section == 0 ? m_tree->viewport()->width() - flags - size : size);
         QSettings().setValue(SETTINGS_BADGE_COLUMN, m_badgeWidth);
         m_badgeChosen = true;
@@ -2403,7 +2571,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
             const quint32 listId = currentListId();
             QString msg;
-            makeVcPage(listId, currentLookFolder(), &msg);
+            makeVcPage(listId, currentLookFolder(), &msg, currentHitPlace());
             m_hint->setText(msg);
         });
         connect(m_listConvert, &QPushButton::clicked, this, [this]() {
@@ -2536,10 +2704,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m->setToolTipsVisible(true);
             connect(m, &QMenu::aboutToShow, this, [this, m]() { fillCueFocusMenu(m); });
             focus->setMenu(m);
-            QHBoxLayout *head = new QHBoxLayout();
-            head->addStretch(1);
-            head->addWidget(focus);
-            f->addRow(head);
+            // C: in the context bar, before ⓘ (no row of its own).
+            ContextBar &cb = m_contextBars.last();
+            focus->setParent(cb.row->parentWidget());
+            cb.row->insertWidget(0, focus);
         }
         /* The cue page's many rows go in tabs (Edit | Tracking | Timing | Notes),
            wherever it shows: the tree's own inspector and the Workbench docked
@@ -2887,6 +3055,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             tl->addWidget(m_cueTcLearn);
         }
         f->addRow(tr("At timecode"), m_cueTcRow);
+        // Rehearse a list: when its GO is due, from a kept run or typed here.
+        m_cueCalledAt = new QLineEdit(inner);
+        m_cueCalledAt->setObjectName("stCueCalledAt");
+        m_cueCalledAt->setPlaceholderText(tr("m:ss.s -- not called"));
+        m_cueCalledAt->setToolTip(tr("When Rehearse calls this cue's GO, from the list's first called GO "
+                                     "(m:ss.s). Kept from a run in Rehearsal mode (Keep Timing on the Run "
+                                     "tab) or typed. Empty: not called. Nothing fires from it."));
+        f->addRow(tr("Called at"), m_cueCalledAt);
+        connect(m_cueCalledAt, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueCalledAtEdited);
         connect(m_cueTc, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueTimecodeEdited);
         connect(m_cueTcLearn, &QPushButton::clicked, this, &ShowTreeView::slotCueTimecodeLearn);
         buildTimecodeRows();        // Q198: anchors, section starts (showtreetimecode.cpp)
@@ -2949,6 +3126,22 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         }
         f->addRow(tr("Fade in"), m_cueFadeIn);
         f->addRow(tr("Fade out"), m_cueFadeOut);
+        // How both get there (0.7): straight unless a cue says otherwise.
+        m_cueCurve = new QComboBox(inner);
+        m_cueCurve->setObjectName("stCueCurve");
+        for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+        {
+            m_cueCurve->addItem(FadeShape::label(shape), shape);
+            m_cueCurve->setItemData(shape, FadeShape::hint(shape), Qt::ToolTipRole);
+        }
+        m_cueCurve->setToolTip(tr("How this cue's fades get there, in and out. Smooth starts and ends gently, "
+                                  "which suits moving lights and long crossfades. A look can have its own: its "
+                                  "⋯ ▸ Fade In / Out ▸ Fade Curve."));
+        f->addRow(tr("Fade curve"), m_cueCurve);
+        connect(m_cueCurve, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
+            if (!m_inspectorUpdating && m_pageCue != invalidId())
+                m_st->setCuesFadeShape({ m_pageCue }, m_cueCurve->currentData().toInt());
+        });
         // 0.4: an override hit wins over the show, intensity too.
         m_hitOverride = new QCheckBox(tr("Override: wins over everything the show plays"), inner);
         m_hitOverride->setObjectName("stHitOverride");
@@ -3003,6 +3196,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(m_cueFollowSecs, &QDoubleSpinBox::editingFinished, this, [this]() { commitPendingCueEdits(); });
             m_cueFollowSecs->installEventFilter(this);
         }
+        buildCueThenRow(inner, f);
         {
             // P6: a sub-cue goes on by Sub GO, or by itself after a wait.
             m_cueAdvanceRow = new QWidget(inner);
@@ -3013,8 +3207,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_cueAdvance->addItem(tr("Sub GO (⌥⌘↩)"), 0);
             m_cueAdvance->addItem(tr("Auto-follow after"), 1);
             m_cueAdvance->setToolTip(tr("Sub GO: it waits for Sub GO. Auto-follow: it goes on by itself the wait "
-                                        "after the sub-cue before it has faded in. The first sub-cue plays with "
-                                        "GO."));
+                                        "after the sub-cue before it has faded in (the first: after the cue's "
+                                        "own look, which GO plays by itself)."));
             m_cueWait = seconds();
             m_cueWait->setObjectName("stSubCueWait");
             h->addWidget(m_cueAdvance);
@@ -3044,10 +3238,25 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(m_cueSubCues, &QLabel::linkActivated, this, [this](const QString &link) {
                 if (link == QLatin1String("new"))
                     newSubCue();
+                else if (link == QLatin1String("ownstep"))
+                    makeCueOwnStep();
                 else
                     selectNode(link.toUInt());
             });
             f->addRow(tr("Sub-cues"), m_cueSubCues);
+            // 0.7: what Sub GO does at the last sub-cue.
+            m_subEnd = new QComboBox(inner);
+            m_subEnd->setObjectName("stSubCueEnd");
+            m_subEnd->addItem(tr("Stop"), 0);
+            m_subEnd->addItem(tr("Loop to .1"), 1);
+            m_subEnd->setToolTip(tr("At the last sub-cue, Sub GO does nothing (Stop) or goes to the first "
+                                    "sub-cue again (Loop to .1). GO still goes to the next cue."));
+            f->addRow(tr("At the end"), m_subEnd);
+            connect(m_subEnd, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+                if (m_inspectorUpdating || m_pageCue == invalidId())
+                    return;
+                m_st->setSubCueLoop(m_pageCue, m_subEnd->currentData().toInt() == 1);
+            });
         }
         m_cueLooks = new QLabel(inner);
         m_cueLooks->setWordWrap(true);
@@ -3125,6 +3334,19 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueNext = new QLabel(inner);
         m_cueNext->setWordWrap(true);
         f->addRow(tr("Next cue receives"), m_cueNext);
+        // Redesign B, then the depth plan (D1): at Student and Standard, what the
+        // cue page keeps folded (closed).
+        m_cueMore = new MoreFold(tr("Cue Settings"), QString(), inner);
+        m_cueMore->setObjectName("stCueMore");
+        m_cueMore->setToolTip(tr("The cue's other settings: its text colour, reuse, blocking, "
+                                 "Skip and the rest. Most shows never need them."));
+        connect(m_cueMore, &QToolButton::toggled, this, &ShowTreeView::setCueMoreOpen);
+        f->addRow(QString(), m_cueMore);
+        m_cueMoreLevel = new QLabel(inner);
+        m_cueMoreLevel->setObjectName("stCueMoreLevel");
+        m_cueMoreLevel->setWordWrap(true);
+        m_cueMoreLevel->setText(tr("The greyed ones are Standard level: View ▸ Workspace ▸ Standard."));
+        f->addRow(QString(), m_cueMoreLevel);
         registerCueTabs();
         for (QLineEdit *e : { m_cueNumber, m_cueName })
             connect(e, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueEdited);
@@ -3156,9 +3378,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_layerPage->setObjectName("stLayerPage");
     {
         QVBoxLayout *v = new QVBoxLayout(m_layerPage);
-        v->addWidget(makePageRig(m_layerPage, QStringLiteral("stLayer")));
-        // The title first (the page's first label), laid out under the strip.
+        // The title first (the page's first label), laid out under the bar.
         m_layerTitle = new QLabel(m_layerPage);
+        v->addWidget(makePageRig(m_layerPage, QStringLiteral("stLayer")));
         m_layerTitle->setObjectName("stLayerTitle");
         /* "This cue": what the layer does in this cue, right under Play /
            Solo but a strip of its own -- they preview, this programs. */
@@ -3196,7 +3418,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             const QStringList parts = link.split(QLatin1Char(':'));
             if (parts.count() != 3)
                 return;
-            const quint32 id = parts.at(2).toUInt();
+            quint32 id = parts.at(2).toUInt();
             if (parts.at(0) == QLatin1String("rm"))
             {
                 const quint32 cueId = currentCueId(), layerId = currentId();
@@ -3213,14 +3435,21 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                     {
                         Target t = l->target;
                         t.sets.removeAll(id);
-                        m_st->setLayerTarget(cueId, layerId, t, tr("Remove a set from layer"));
+                        m_st->setLayerTarget(cueId, layerId, t, tr("Remove %1 from layer").arg(m_st->groupSet(id) != nullptr ? m_st->groupSet(id)->name
+                                                                                              : tr("a set")));
                     }
                 }
                 return;
             }
             // Show it in the Library (All).
-            const int kind = parts.at(1) == QLatin1String("g") ? LibGroup
-                             : parts.at(1) == QLatin1String("s") ? LibSet : LibFixture;
+            int kind = parts.at(1) == QLatin1String("g") ? LibGroup
+                       : parts.at(1) == QLatin1String("s") ? LibSet : LibFixture;
+            if (kind == LibSet)
+                if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+                {
+                    kind = LibStage;
+                    id = gs->stage;
+                }
             for (QTreeWidgetItemIterator it(m_library); *it; ++it)
             {
                 if ((*it)->data(0, KindRole).toInt() != kind || (*it)->data(0, IdRole).toUInt() != id)
@@ -3317,6 +3546,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         fh->addWidget(m_newPalette);
         v->addLayout(fh);
         m_library = new LibraryWidget(lib);
+        static_cast<LibraryWidget *>(m_library)->setOfRow =
+            [this](const QTreeWidgetItem *item) { return setOfRow(item); };
         m_library->setObjectName("stLibrary");
         m_library->setHeaderHidden(true);
         m_library->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3394,6 +3625,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     split->setStretchFactor(1, kDefaultTreeShare);
     split->setStretchFactor(2, kDefaultPageShare);
     setupNotes(vsplit);     // Q212: notes under the page (showtreenotemarks.cpp)
+    // S: at Student level, the stage under the page.
+    m_pageSplit = vsplit;
+    if (ShowLevel *lv = ShowLevel::instance())
+        connect(lv, &ShowLevel::changed, this, &ShowTreeView::syncStagePane);
+    syncStagePane();
     {
         QSettings settings;
         const QVariant state = settings.value(SETTINGS_SPLITTER);
@@ -3463,6 +3699,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(sc, &QShortcut::activated, this, &ShowTreeView::slotDelete);
     }
 
+    // Whatever resolves were kept are of the tree as it was: first to go.
+    connect(m_st, &ShowTreeController::changed, this, [this]() { m_buildResolved.clear(); });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
     connect(m_st, &ShowTreeController::sectionNumberClash, this, [this](const QStringList &keys) {
         m_hint->setText(tr("Two songs now share the number %1: one song's section is hidden until you renumber "
@@ -3484,6 +3722,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
+    // Settings ▸ Show Tree ▸ Preview in Design: where a pick plays to start
+    // with ("auto" follows the run from the live timer).
+    if (previewWhereSetting() != QLatin1String("auto"))
+        m_screensOnly = previewWhereSetting() == QLatin1String("screens");
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowTreeView::updatePageRig);
     if (m_doc->inputOutputMap() != nullptr)
         connect(m_doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged,
                 this, &ShowTreeView::slotPreviewChanged);
@@ -3505,6 +3748,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::fixtureGroupAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::fixtureGroupRemoved, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::fixtureGroupChanged, m_libraryTimer, kickTimer);
+    // Said on every step of a drag in the Studio: once it has settled.
+    QTimer *stageTimer = new QTimer(this);
+    stageTimer->setSingleShot(true);
+    stageTimer->setInterval(300);
+    connect(m_doc, &Doc::stageGroupsChanged, stageTimer, kickTimer);
+    connect(stageTimer, &QTimer::timeout, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteRemoved, m_libraryTimer, kickTimer);
     if (m_doc->monitorProperties() != nullptr)
@@ -3537,6 +3786,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::fixtureRemoved, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::fixtureChanged, fixtureTimer, kickTimer);
     connect(m_doc, &Doc::loaded, this, &ShowTreeView::reload);
+    if (m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this, &ShowTreeView::refreshHazardBadges);
     // Another show: a setting moving in the last one is not this one's.
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_holdEffectRows = false;
@@ -3588,6 +3839,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     {
         ShowLevel *lv = ShowLevel::instance();
         connect(lv, &ShowLevel::changed, this, &ShowTreeView::updateBridgeBanner);
+        // Advanced shows raw values beside palette names: read the page again.
+        connect(lv, &ShowLevel::changed, this, [this]() {
+            if (!m_reloading)
+                updateInspector();
+        });
         lv->bind(findChild<QWidget *>(QStringLiteral("stOpenWorkbench")), QStringLiteral("showtree.workbench"));
         for (QWidget *w : { static_cast<QWidget *>(m_listMib), static_cast<QWidget *>(m_cueNoMib),
                             static_cast<QWidget *>(m_moveInBlack) })
@@ -3596,12 +3852,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         lv->bind(m_cueColour, QStringLiteral("showtree.cue.textcolour"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueTcRow), static_cast<QWidget *>(m_listFollowTc),
                             static_cast<QWidget *>(m_prodTimecode), static_cast<QWidget *>(m_listTcClock),
-                            m_cueTlRow })
+                            m_cueTlRow, static_cast<QWidget *>(m_cueCalledAt) })
             lv->bind(w, QStringLiteral("showtree.timecode"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueFocusCall), static_cast<QWidget *>(m_cueRefine) })
             lv->bind(w, QStringLiteral("showtree.focuscue"));
         for (QWidget *w : { static_cast<QWidget *>(m_listConvert), static_cast<QWidget *>(m_listDetach) })
             lv->bind(w, QStringLiteral("showtree.reuse"));
+        // Redesign B: the cue page's Student form.
+        connect(lv, &ShowLevel::changed, this, &ShowTreeView::applyStudentCuePage);
+        applyStudentCuePage();
     }
 
     mirrorFormTips(m_listForm);
@@ -3990,6 +4249,7 @@ void ShowTreeView::slotTreeChanged()
         m_heldTreeChange = true;    // shown when the slider lets go
         return;
     }
+    const ResolveScope resolveOnce(this);     // the tree and its page: each list resolved once
     buildTree();
     updateInspector();
     updateButtons();
@@ -4072,10 +4332,22 @@ void ShowTreeView::foldLevel(QTreeWidgetItem *item, bool openAll)
 
 void ShowTreeView::saveExpanded()
 {
+    /* A row with no rows under it is never opened (buildTree), so its
+       isExpanded() says nothing: it keeps what it was. An empty Hits folder
+       stays open, and the hits dropped on it show (2026-12-19). */
+    const QSet<quint32> was(m_expanded.cbegin(), m_expanded.cend());
     m_expanded.clear();
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         const int savedKind = (*it)->data(0, KindRole).toInt();
+        if ((*it)->childCount() == 0)
+        {
+            const quint32 id = (*it)->data(0, IdRole).toUInt();
+            if (savedKind != LookFolderNode && savedKind != SectionNode && was.contains(id)
+                && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
         if (savedKind == LookFolderNode || savedKind == SectionNode)
         {
             // A look folder by its path, a song section by its key: open
@@ -4135,8 +4407,139 @@ static QColor readableGrey(const QPalette &pal)
     return text;
 }
 
+ShowTreeView::ResolveScope::ResolveScope(const ShowTreeView *view)
+    : m_view(view)
+{
+    ++m_view->m_resolveScope;
+}
+
+ShowTreeView::ResolveScope::~ResolveScope()
+{
+    if (--m_view->m_resolveScope == 0)
+        m_view->m_buildResolved.clear();
+}
+
+QList<ResolvedCue> ShowTreeView::resolvedOf(const CueList &list) const
+{
+    if (m_resolveScope == 0)
+        return m_st->resolved(list);
+    // One building of the tree: each list resolved once, not again for
+    // each cue row's tooltip (twice a row: what tracks in, what the next
+    // cue receives) -- most of an undo's rebuild on CoupDeGras (2026-12-18).
+    auto it = m_buildResolved.constFind(list.id);
+    if (it == m_buildResolved.constEnd())
+        it = m_buildResolved.insert(list.id, m_st->resolved(list));
+    return it.value();
+}
+
+QList<QTreeWidgetItem *> ShowTreeView::treeRows(QTreeWidgetItem *root) const
+{
+    QList<QTreeWidgetItem *> out;
+    QTreeWidgetItem *top = root != nullptr ? root : m_tree->invisibleRootItem();
+    QList<QTreeWidgetItem *> todo;
+    for (int i = top->childCount() - 1; i >= 0; --i)
+        todo << top->child(i);
+    while (!todo.isEmpty())
+    {
+        QTreeWidgetItem *item = todo.takeLast();
+        out << item;
+        for (int i = item->childCount() - 1; i >= 0; --i)
+            todo << item->child(i);
+    }
+    return out;
+}
+
+/* What a row is, to find it again among the new rows: its kind and the
+   ids and keys that tell it from its siblings. */
+static QString rowKey(const QTreeWidgetItem *item)
+{
+    QString key;
+    for (int role : { int(ShowTreeView::KindRole), int(ShowTreeView::IdRole), int(ShowTreeView::CueRole),
+                      int(ShowTreeView::TargetRole), int(ShowTreeView::FolderRole),
+                      int(ShowTreeView::SectionRole), int(ShowTreeView::ScopeRole), int(ShowTreeView::PlaceRole) })
+    {
+        key += item->data(0, role).toString();
+        key += QLatin1Char('|');
+    }
+    return key;
+}
+
+/* Whether a row reads differently: Qt's own roles and the tree's, in every
+   column. Only to know whether to draw it again (the new row's data is
+   always taken); serialising each row (QTreeWidgetItem::write()) cost
+   more than the rebuild saved. */
+static bool rowLooksDifferent(const QTreeWidgetItem *a, const QTreeWidgetItem *b)
+{
+    if (a->flags() != b->flags())
+        return true;
+    const int columns = qMax(a->columnCount(), b->columnCount());
+    static const QList<int> roles = [] {
+        QList<int> r;
+        for (int role = Qt::DisplayRole; role <= Qt::ForegroundRole; ++role)
+            r << role;
+        for (int k = 0; k <= 64; ++k)
+            r << Qt::UserRole + k;
+        return r;
+    }();
+    for (int c = 0; c < columns; ++c)
+        for (int role : roles)
+            if (a->data(c, role) != b->data(c, role))
+                return true;
+    return false;
+}
+
+void ShowTreeView::patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh)
+{
+    const QList<QTreeWidgetItem *> wanted = fresh->takeChildren();
+    QHash<QString, QList<QTreeWidgetItem *>> stays;     // old rows not yet matched, by key, in order
+    for (int i = 0; i < old->childCount(); ++i)
+        stays[rowKey(old->child(i))] << old->child(i);
+    QList<QTreeWidgetItem *> matched;
+    matched.reserve(wanted.size());
+    for (QTreeWidgetItem *w : wanted)
+    {
+        QList<QTreeWidgetItem *> &same = stays[rowKey(w)];
+        matched << (same.isEmpty() ? nullptr : same.takeFirst());
+    }
+    // Rows gone: out first, so the kept ones' places can be checked below.
+    for (auto it = stays.constBegin(); it != stays.constEnd(); ++it)
+        for (QTreeWidgetItem *gone : it.value())
+            delete old->takeChild(old->indexOfChild(gone));
+    for (int i = 0; i < wanted.size(); ++i)
+    {
+        QTreeWidgetItem *w = wanted.at(i);
+        QTreeWidgetItem *keep = matched.at(i);
+        if (keep == nullptr)
+        {
+            old->insertChild(i, w);         // new: in as it was built, rows under it too
+            continue;
+        }
+        if (old->indexOfChild(keep) != i)
+        {
+            // Moved (a cue renumbered, rows reordered): to its new place.
+            const bool open = keep->isExpanded();
+            old->insertChild(i, old->takeChild(old->indexOfChild(keep)));
+            if (open)
+                keep->setExpanded(true);
+        }
+        // Its text and data, always (no signal for each); drawn again when
+        // it is on screen and reads differently.
+        const bool redraw = m_onScreen.contains(keep) && rowLooksDifferent(keep, w);
+        *keep = *w;
+        if (redraw)
+        {
+            const QRect r = m_tree->visualItemRect(keep);
+            m_tree->viewport()->update(QRect(0, r.top(), m_tree->viewport()->width(), r.height()));
+        }
+        patchRows(keep, w);
+        delete w;
+    }
+}
+
 void ShowTreeView::buildTree()
 {
+    ++m_buildCount;
+    const ResolveScope resolveOnce(this);
     // A production added or removed shows or hides the switcher (Q75).
     updateProductionSwitcher();
     m_reloading = true;
@@ -4159,18 +4562,41 @@ void ShowTreeView::buildTree()
     if (!first)
         saveExpanded();
 
-    m_tree->clear();
+    /* Built off the view, then patched into it (patchRows()): the rows that
+       stay keep their place and state, and only those that changed are
+       drawn again. Clearing and refilling the view made every edit, undo
+       and redo lay out and paint the whole tree -- most of an undo on
+       CoupDeGras once the rest was fast (2026-12-19). */
+    QTreeWidgetItem *const fresh = new QTreeWidgetItem();
+    const std::unique_ptr<QTreeWidgetItem> freshOwner(fresh);
     QFont boldFont = m_tree->font();
     boldFont.setBold(true);
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     const QBrush skipGrey(readableGrey(m_tree->palette()));
+    /* The show's hazards: a cue that has one above off, and the layer that
+       sets it, say whom it needs. Nothing is worked out for a show with
+       none, nor for a cue no layer of which lights one. */
+    m_hazardKey = hazardKey();
+    const QList<quint32> hazardIds = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->hazards()
+                                                                          : QList<quint32>();
+    const QSet<quint32> hazardSet(hazardIds.cbegin(), hazardIds.cend());
+    auto onHazards = [&](const Target &target) {
+        QList<quint32> out;
+        if (hazardSet.isEmpty() || target.isOpaque())
+            return out;
+        const QList<quint32> lit = m_st->targetFixtures(target);
+        for (quint32 id : hazardIds)
+            if (lit.contains(id))
+                out << id;
+        return out;
+    };
 
     /* Scoped hits (Q154): a hit lives under a cue, a list, its production
-       (the Hits section, with folders) or at the top (everywhere). Each
-       place that has hits gets a "Hits" row holding them. The Hits
-       sections come after their lists, so every place's row is made. */
+       (the Hits section, with folders) or at the top (everywhere). A cue's
+       and a list's are rows straight under it; the top's (and a song's)
+       have a "Hits" row over them. The Hits sections come after their
+       lists, so every place's row is made. */
     QHash<quint32, QTreeWidgetItem *> placeItems;
-    QHash<quint32, QTreeWidgetItem *> hitGroups;
     // A song's section row and its hits' row (Q422), by "list:key".
     QHash<QString, QTreeWidgetItem *> songItems;
     QHash<QString, QTreeWidgetItem *> songHitGroups;
@@ -4207,7 +4633,7 @@ void ShowTreeView::buildTree()
         {
             if (globalHits == nullptr)
             {
-                globalHits = new QTreeWidgetItem(m_tree);
+                globalHits = new QTreeWidgetItem(fresh);
                 globalHits->setText(0, tr("Hits"));
                 globalHits->setText(1, tr("everywhere"));
                 globalHits->setFont(0, boldFont);
@@ -4221,30 +4647,13 @@ void ShowTreeView::buildTree()
             }
             return globalHits;
         }
-        if (QTreeWidgetItem *have = hitGroups.value(hit.scopeOf))
-            return have;
-        QTreeWidgetItem *place = placeItems.value(hit.scopeOf);
-        if (place == nullptr)
-            return nullptr;
-        QTreeWidgetItem *g = new QTreeWidgetItem(place);
-        g->setText(0, tr("Hits"));
-        g->setIcon(0, ItemIcons::hitIcon());
-        g->setData(0, KindRole, HitsNode);
-        g->setData(0, IdRole, sectionId);
-        g->setData(0, ScopeRole, int(hit.scope));
-        g->setData(0, PlaceRole, hit.scopeOf);
-        g->setToolTip(0, hit.scope == HitScope::Cue
-                         ? tr("Hits for this cue: armed only while it is live. A VC button holding one of "
-                              "them fires it here instead of a wider one.")
-                         : tr("Hits for this cue list: armed while it runs (or is the main list, nothing "
-                              "else running)."));
-        hitGroups.insert(hit.scopeOf, g);
-        return g;
+        // A cue's hits sit straight under it, numbered (1.1.2.H1); a list's under the list.
+        return placeItems.value(hit.scopeOf);
     };
 
     for (const Production &prod : m_st->productions())
     {
-        QTreeWidgetItem *pi = new QTreeWidgetItem(m_tree);
+        QTreeWidgetItem *pi = new QTreeWidgetItem(fresh);
         pi->setText(0, prod.name);
         pi->setFont(0, boldFont);
         pi->setData(0, KindRole, ProductionNode);
@@ -4311,7 +4720,7 @@ void ShowTreeView::buildTree()
                                             "is pre-positioned for its cues.");
                 li->setToolTip(1, QStringList({ li->toolTip(1), tip }).join(QStringLiteral("\n\n")).trimmed());
             }
-            const QList<ResolvedCue> resolved = m_st->resolved(list);
+            const QList<ResolvedCue> resolved = resolvedOf(list);
 
             // A Looks section: its folders (nested, first) and the VC
             // buttons firing each look.
@@ -4487,6 +4896,50 @@ void ShowTreeView::buildTree()
                     if (carried > 0)
                         ci->setText(TracksCol, QString::number(carried));
                 }
+                /* A: what the cue looks like, folded -- its layers' colours as
+                   swatches (six, then +N); each layer's row has its own. */
+                if (!list.looks && i < resolved.count())
+                {
+                    QVariantList chips;
+                    QStringList names;
+                    QSet<QRgb> seen;
+                    int more = 0;
+                    for (const ResolvedLayer &rl : resolved.at(i).layers)
+                    {
+                        if (rl.release)
+                            continue;
+                        QVariantList one;
+                        QStringList words;
+                        lookChipsFor(rl, false, &one, &words);
+                        for (const QVariant &v : std::as_const(one))
+                        {
+                            const QVariantMap m = v.toMap();
+                            if (m.value(QStringLiteral("kind")).toString() != QLatin1String("colour"))
+                                continue;
+                            const QColor c = m.value(QStringLiteral("colour")).value<QColor>();
+                            if (seen.contains(c.rgb()))
+                                continue;
+                            seen.insert(c.rgb());
+                            if (chips.count() >= 6)
+                            {
+                                ++more;
+                                continue;
+                            }
+                            QVariantMap swatch = m;
+                            swatch.insert(QStringLiteral("text"), QString());   // swatches only on a cue
+                            chips << swatch;
+                            names << m.value(QStringLiteral("text")).toString();
+                        }
+                    }
+                    if (more > 0)
+                        chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("more") },
+                                               { QStringLiteral("text"), tr("+%1").arg(more) } });
+                    if (!chips.isEmpty())
+                    {
+                        ci->setData(LooksCol, LooksRole, chips);
+                        ci->setText(LooksCol, names.join(QStringLiteral(", ")));
+                    }
+                }
                 // A follow spot in it: "follow", lit while it follows.
                 QVariantList followPals;
                 for (const Layer &layer : cue.layers)
@@ -4522,6 +4975,46 @@ void ShowTreeView::buildTree()
                                                           "cue's Edit tab turns it off.")
                                                            .arg(cue.hold / 1000.0) })
                                .join(QStringLiteral("\n\n")).trimmed();
+                }
+                // Link and Loop: what plays after it isn't the row below.
+                if (cue.link != invalidId())
+                {
+                    badges << m_st->cueLinkText(cue.id);
+                    badgeTip = QStringList({ badgeTip, cue.isLink()
+                                ? tr("Link: after this cue the list goes on to that one.")
+                                : cue.loop == Cue::LoopUntilGo
+                                  ? tr("Loop: from here the cues go round again by themselves until a GO, which "
+                                       "plays the cue below.")
+                                  : tr("Loop: the cues from there to here play that many times, then the list goes "
+                                       "on to the cue below.") })
+                               .join(QStringLiteral("\n\n")).trimmed();
+                }
+                // A hazard out in it: the red H and the spotters it needs.
+                QList<quint32> cueHazards;
+                if (!hazardSet.isEmpty())
+                {
+                    bool may = list.looks || i >= resolved.count() || !cue.includes.isEmpty();
+                    if (!may)
+                        for (const ResolvedLayer &rl : resolved.at(i).layers)
+                            may = may || (!rl.release && (rl.target.isOpaque() || !onHazards(rl.target).isEmpty()));
+                    if (may)
+                    {
+                        const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id, hazardSet);
+                        for (quint32 id : hazardIds)
+                        {
+                            const QByteArray v = levels.value(id);
+                            if (std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))
+                                cueHazards << id;
+                        }
+                    }
+                }
+                if (!cueHazards.isEmpty())
+                {
+                    QString hazardTip;
+                    const QString badge = hazardBadge(cueHazards, &hazardTip);
+                    badges.prepend(badge);
+                    ci->setData(FlagsCol, HazardPieceRole, badge);
+                    badgeTip = QStringList({ hazardTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed();
                 }
                 if (!list.looks && cue.skip)
                     badges.prepend(tr("skip"));
@@ -4620,6 +5113,23 @@ void ShowTreeView::buildTree()
                             yi->setData(FlagsCol, FollowPalettesRole, layerFollow);
                         }
                     }
+                    // It sets a hazard that is out in this cue.
+                    if (!cueHazards.isEmpty() && !layer.release)
+                    {
+                        QList<quint32> mine;
+                        for (quint32 id : onHazards(layer.target))
+                            if (cueHazards.contains(id))
+                                mine << id;
+                        if (!mine.isEmpty())
+                        {
+                            QString hazardTip;
+                            const QString badge = hazardBadge(mine, &hazardTip);
+                            yi->setText(FlagsCol, yi->text(FlagsCol).isEmpty() ? badge
+                                        : badge + QStringLiteral(", ") + yi->text(FlagsCol));
+                            yi->setData(FlagsCol, HazardPieceRole, badge);
+                            yi->setToolTip(FlagsCol, hazardTip);
+                        }
+                    }
                     for (int c = SetsCol; c < FlagsCol; ++c)
                         yi->setTextAlignment(c, Qt::AlignCenter);
                     /* A house role the room lacks (docs/design/VENUE_ROLES_DATUM.md
@@ -4663,6 +5173,20 @@ void ShowTreeView::buildTree()
                     yi->setData(0, KindRole, LayerNode);
                     yi->setData(0, IdRole, layer.id);
                     yi->setData(0, CueRole, cue.id);
+                    // A: its values at a glance, as it plays in this cue.
+                    if (i < resolved.count())
+                        if (const ResolvedLayer *rl = resolved.at(i).layer(layer.target))
+                        {
+                            QVariantList chips;
+                            QStringList words;
+                            lookChipsFor(*rl, false, &chips, &words);
+                            if (!chips.isEmpty())
+                            {
+                                yi->setData(LooksCol, LooksRole, chips);
+                                yi->setText(LooksCol, words.join(QStringLiteral(" · ")));
+                                yi->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
+                            }
+                        }
                 }
                 // What else is on stage in this cue: tracked, included, base.
                 if (i < resolved.count())
@@ -4713,6 +5237,18 @@ void ShowTreeView::buildTree()
                         ti->setData(0, IdRole, rl.layerId);
                         ti->setData(0, CueRole, cue.id);
                         ti->setData(0, TargetRole, rl.target.signature());
+                        // A: what it carries in, grey and italic.
+                        {
+                            QVariantList chips;
+                            QStringList words;
+                            lookChipsFor(rl, true, &chips, &words);
+                            if (!chips.isEmpty())
+                            {
+                                ti->setData(LooksCol, LooksRole, chips);
+                                ti->setText(LooksCol, words.join(QStringLiteral(" · ")));
+                                ti->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
+                            }
+                        }
                     }
                 }
 
@@ -4720,7 +5256,7 @@ void ShowTreeView::buildTree()
                 if (!list.isSubCues() && !list.looks)
                     if (const CueList *subs = m_st->cueList(m_st->subCueList(cue.id)))
                     {
-                        const QList<ResolvedCue> subResolved = m_st->resolved(*subs);
+                        const QList<ResolvedCue> subResolved = resolvedOf(*subs);
                         for (int k = 0; k < subs->cues.count(); ++k)
                             addCue(*subs, k, subResolved, ci);
                     }
@@ -4728,8 +5264,8 @@ void ShowTreeView::buildTree()
                 {
                     // ↳ .1 Hit · Sub GO / auto 0.5s, fade 1.5s.
                     QStringList sb;
-                    if (i == 0)
-                        sb << tr("with GO");
+                    if (i == 0 && list.firstWithGo)
+                        sb << tr("with GO (older show)");
                     else if (cue.follow)
                         sb << tr("auto %1s").arg(cue.wait / 1000.0);
                     else
@@ -4754,7 +5290,7 @@ void ShowTreeView::buildTree()
                 {
                     ci->setIcon(0, style()->standardIcon(QStyle::SP_MediaSkipForward));
                     const QString why = tr("Skipped: GO passes over it. It tracks as if it weren't in the list; "
-                                           "a jump straight to it still plays it. Right-click \u25b8 Unskip cue "
+                                           "a jump straight to it still plays it. Right-click ▸ Unskip cue "
                                            "(or \u2318/) puts it back.");
                     for (int c = 0; c < TreeColumnCount; ++c)
                     {
@@ -4793,7 +5329,7 @@ void ShowTreeView::buildTree()
                     sectionItem = new QTreeWidgetItem(li);
                     sectionItem->setText(0, sectionTitle(sec));
                     sectionItem->setFont(0, boldFont);
-                    sectionItem->setFirstColumnSpanned(true);
+                    sectionItem->setData(0, SpannedRole, true);     // set in the view (patchRows())
                     sectionItem->setData(0, KindRole, SectionNode);
                     sectionItem->setData(0, IdRole, list.id);
                     sectionItem->setData(0, SectionRole, sectionRole(sec));
@@ -4809,25 +5345,67 @@ void ShowTreeView::buildTree()
     }
     // The hits for everywhere: last, after the productions.
     if (globalHits != nullptr)
-        m_tree->addTopLevelItem(m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(globalHits)));
-
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        fresh->addChild(fresh->takeChild(fresh->indexOfChild(globalHits)));
+    /* The rows' marks on the new rows, before they meet the view: a row
+       whose marks are as they were is then the same row, not drawn again
+       (and marks set in the view had it measure each row). */
+    applyBackwashMarksIn(fresh);
+    refreshFollowBadgesIn(fresh);
+    applyNoteMarksIn(fresh);
+    // The rows on screen now: only they are compared, to draw again those
+    // that changed (finding any row's place is a walk of the rows above).
+    m_onScreen.clear();
+    for (QTreeWidgetItem *row = m_tree->itemAt(0, 0); row != nullptr; row = m_tree->itemBelow(row))
     {
-        QTreeWidgetItem *item = *it;
+        m_onScreen.insert(row);
+        if (m_tree->visualItemRect(row).bottom() >= m_tree->viewport()->height())
+            break;
+    }
+    /* Nothing current or selected while the rows change: removing the
+       current row has the view make its neighbour current and selected,
+       unseen by the page and the Control Map, so a second Delete took a
+       cue nobody picked (review, 2026-12-19). The selection is put back
+       below, as when the tree was cleared and built again. */
+    m_tree->selectionModel()->clear();
+    patchRows(m_tree->invisibleRootItem(), fresh);
+    m_onScreen.clear();
+
+    /* Open what is to be open, fold the rest: a row kept from before is
+       mostly as it was (m_expanded is what was open), a new one folded.
+       Only a row with rows under it: each setExpanded() finds the row's
+       place among its siblings (a walk of them), and calling it on every
+       row -- the hundreds of layer rows of a long list -- cost a tenth of
+       an undo's rebuild on CoupDeGras (2026-12-18). */
+    for (QTreeWidgetItem *item : treeRows(nullptr))
+    {
         const int kind = item->data(0, KindRole).toInt();
+        if (kind == SectionNode && item->isFirstColumnSpanned() != item->data(0, SpannedRole).toBool())
+            item->setFirstColumnSpanned(item->data(0, SpannedRole).toBool());
+        if (item->childCount() == 0)
+        {
+            /* Nothing to open yet, but a list that is empty on the first
+               build still counts as open, so its first cue shows
+               (saveExpanded() keeps a row with no rows as it was). */
+            const quint32 id = item->data(0, IdRole).toUInt();
+            if (first && (kind == ProductionNode || kind == ListNode) && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
+        bool open = false;
         if (kind == HitsNode)
-            item->setExpanded(true);
+            open = true;
         else if (kind == LookFolderNode || kind == SectionNode)
-            item->setExpanded(!m_collapsedFolders.contains(QStringLiteral("%1:%2")
-                                                           .arg(item->data(0, IdRole).toUInt())
-                                                           .arg(item->data(0, kind == SectionNode ? SectionRole
-                                                                                                  : FolderRole)
-                                                                .toString())));
+            open = !m_collapsedFolders.contains(QStringLiteral("%1:%2")
+                                                .arg(item->data(0, IdRole).toUInt())
+                                                .arg(item->data(0, kind == SectionNode ? SectionRole
+                                                                                       : FolderRole)
+                                                     .toString()));
         else if (first)
-            item->setExpanded(kind == ProductionNode || kind == ListNode);
+            open = kind == ProductionNode || kind == ListNode;
         else
-            item->setExpanded(m_expanded.contains(item->data(0, IdRole).toUInt())
-                              && kind != TrackedLayerNode);
+            open = m_expanded.contains(item->data(0, IdRole).toUInt()) && kind != TrackedLayerNode;
+        if (item->isExpanded() != open)
+            item->setExpanded(open);
     }
 
     if (selSection)
@@ -4883,9 +5461,6 @@ void ShowTreeView::buildTree()
     for (const QPair<quint32, quint32> &sel : alsoSelected)
         if (QTreeWidgetItem *item = findItem(sel.first, sel.second))
             item->setSelected(true);
-    applyBackwashMarks();
-    refreshFollowBadges();
-    applyNoteMarks();
     measureInfoColumn();
     fitTreeColumns();          // the info column follows what is in it
     if (m_searching)
@@ -5002,9 +5577,15 @@ void ShowTreeView::slotTreeSelectionChanged()
     m_lastPickedCue = picked;
     if (isPick)
         m_previewStopped = false;       // another cue picked plays (Stop was for the one before)
+    bool pickNow = false;
     if (isPick && !isWorkbenchDocked())
-        m_st->pickCue(picked);
-    syncPreview();
+    {
+        if (m_screensOnly)
+            m_st->markEdited(picked);   // C: the rig views follow; the stage doesn't
+        else
+            pickNow = true;             // in syncPreview(): one start, not a pick and a preview
+    }
+    syncPreview(pickNow);
     if (currentListId() != m_libraryList || currentSectionKey() != m_librarySection)
         m_libraryTimer->start();
     workbenchFollowTree();
@@ -5016,11 +5597,13 @@ void ShowTreeView::slotTreeSelectionChanged()
 void ShowTreeView::pickCurrentCue()
 {
     const quint32 cueId = currentCueId();
-    if (cueId == invalidId() || m_doc->mode() != Doc::Design)
+    if (cueId == invalidId() || m_doc->isLocked())
         return;
     m_lastPickedCue = cueId;
     if (Workbench *bench = isWorkbenchDocked() ? dockedWorkbench() : nullptr)
         bench->playPicked();
+    else if (m_screensOnly)
+        m_st->markEdited(cueId);
     else
         m_st->pickCue(cueId);
 }
@@ -5057,6 +5640,11 @@ void ShowTreeView::showEvent(QShowEvent *ev)
     returnLibrary();
     QWidget::showEvent(ev);
     syncPreview();
+    if (m_liveTimer != nullptr)
+    {
+        refreshLiveCues();
+        m_liveTimer->start();
+    }
     // W3: docked when the tab was left: docked again.
     if (m_wb != nullptr)
         QTimer::singleShot(0, this, [this]() {
@@ -5074,6 +5662,8 @@ void ShowTreeView::hideEvent(QHideEvent *ev)
         m_st->stopPreview();
     // W3: Build gets its Workbench back while the tab is away.
     suspendWorkbench();
+    if (m_liveTimer != nullptr)
+        m_liveTimer->stop();
     QWidget::hideEvent(ev);
 }
 
@@ -5121,7 +5711,7 @@ void ShowTreeView::styleCueDropZone()
         .arg(quiet.name()));
 }
 
-void ShowTreeView::syncPreview()
+void ShowTreeView::syncPreview(bool pick)
 {
     // A cue, or a layer in one, plays that cue; the controller decides
     // whether it may (Design mode, its list not running for real).
@@ -5135,8 +5725,10 @@ void ShowTreeView::syncPreview()
     const quint32 cueId = currentCueId();
     // Solo first: the cue then starts as only its layer, no flash of the rest.
     syncSolo(isVisible() ? cueId : invalidId());
-    if (!isVisible() || cueId == invalidId() || m_previewStopped)
+    if (!isVisible() || cueId == invalidId() || m_previewStopped || m_screensOnly)
         m_st->stopPreview();
+    else if (pick)
+        m_st->pickCue(cueId);       // a pick and its preview are one (it was both: the curtains worked out twice)
     else
         m_st->previewCue(cueId);
     slotPreviewChanged();
@@ -5192,6 +5784,7 @@ void ShowTreeView::slotPreviewChanged()
         m_previewPlayAction->setVisible(m_st->previewState() == ShowTreeController::PreviewState::Held
                                     && !isWorkbenchDocked());
     updatePageRig();
+    markLiveRows();         // a hit fired over the cue in edit: its row at once
 }
 
 void ShowTreeView::updateButtons()
@@ -5250,7 +5843,55 @@ QString ShowTreeView::lookText(const Look &look) const
             own << paletteName(p);
         text += tr(" in %1").arg(own.join(QStringLiteral(" + ")));
     }
-    return text;
+    const QString timing = timingText(look);
+    return timing.isEmpty() ? text : tr("%1 · %2").arg(text, timing);
+}
+
+QString ShowTreeView::rawPaletteText(const QLCPalette *p)
+{
+    if (p == nullptr || p->values().isEmpty())
+        return QString();
+    switch (p->type())
+    {
+        case QLCPalette::Dimmer:
+            return tr("DMX %1").arg(p->intValue1());
+        case QLCPalette::Color:
+        {
+            QString text = p->rgbValue().isValid() ? p->rgbValue().name(QColor::HexRgb).toUpper() : QString();
+            const QColor w = p->wauvValue();
+            if (w.isValid() && (w.red() || w.green() || w.blue()))
+                text += tr(" W%1 A%2 UV%3").arg(w.red()).arg(w.green()).arg(w.blue());
+            return text;
+        }
+        case QLCPalette::Pan:
+        case QLCPalette::Tilt:
+        case QLCPalette::Zoom:
+            return tr("%1°").arg(double(p->floatValue1()), 0, 'g', 4);
+        case QLCPalette::PanTilt:
+            return p->values().count() < 2 ? QString()
+                   : tr("pan %1°, tilt %2°").arg(p->values().at(0).toDouble(), 0, 'g', 4)
+                                            .arg(p->values().at(1).toDouble(), 0, 'g', 4);
+        default:
+            return QString();
+    }
+}
+
+QString ShowTreeView::rawLookText(const Look &look) const
+{
+    // Advanced only, and not in Classic QLC+ (which acts as Advanced for
+    // its own tabs, not for this line).
+    if (!ShowLevel::shown(QStringLiteral("values.rawbesidenames")) || !ShowLevel::instance()->applies())
+        return QString();
+    if (look.none || !look.value.isEmpty())
+        return QString();       // a typed value is already its value
+    QStringList raw;
+    for (quint32 pid : look.palettes)
+    {
+        const QString r = rawPaletteText(m_doc->palette(pid));
+        if (!r.isEmpty())
+            raw << r;
+    }
+    return raw.join(QStringLiteral(" + "));
 }
 
 QString ShowTreeView::originText(const CueList &list, const ResolvedValue &value) const
@@ -5363,6 +6004,9 @@ void ShowTreeView::updateInspector()
     // Q60: a time typed on the page goes to the cue it was typed for, not
     // lost to the page showing another.
     commitPendingCueEdits();
+    // The page's panels share one resolve of the list (and the tree's, when
+    // a rebuild just made it): it was worked out again for each.
+    const ResolveScope resolveOnce(this);
     m_inspectorUpdating = true;
     m_pageCue = invalidId();
     m_multi.clear();
@@ -5384,7 +6028,7 @@ void ShowTreeView::updateInspector()
 
     if (kind == LookFolderNode || kind == HitsNode || (kind == ListNode && m_st->isLooks(id)))
     {
-        showLooksPage(id, currentLookFolder());
+        showLooksPage(id, currentLookFolder(), currentHitPlace());
         m_inspectorUpdating = false;
         return;
     }
@@ -5507,7 +6151,7 @@ void ShowTreeView::updateInspector()
     }
     else
     {
-        const QList<ResolvedCue> resolved = m_st->resolved(*list);
+        const QList<ResolvedCue> resolved = resolvedOf(*list);
         const Cue &cue = list->cues.at(index);
         const Layer *own = kind == LayerNode ? cue.layer(id) : nullptr;
         const ResolvedLayer *rl = nullptr;
@@ -5623,6 +6267,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         const bool cueRows = !list.looks;
         setCueRow(m_cueFadeIn, true);
         setCueRow(m_cueFadeOut, true);
+        setCueRow(m_cueCurve, true);
         m_cueFadeIn->setToolTip(list.looks ? tr("How long the hit takes to come up when a button fires it.")
                                            : QString());
         m_cueFadeOut->setToolTip(list.looks ? tr("How long the hit takes to go when the button lets it go.")
@@ -5635,14 +6280,26 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                             m_cueBlockingRow })
             setCueRow(w, cueRows);
         setCueRow(m_cueTcRow, cueRows && !list.isSubCues());
+        setCueRow(m_cueCalledAt, cueRows && !list.isSubCues());
         setCueRow(m_cueTlRow, cueRows && !list.isSubCues());
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
+        setCueRow(m_cueThenRow, cueRows && !list.isSubCues());
+        showCueThen(list, index);
         // Only where it means something: a cue that fires a Burst hazard.
         bool firesBurst = false;
+        // The hazards' levels in this cue, worked out once and for them
+        // alone (not every look of the cue) -- on every pick.
+        QHash<quint32, QByteArray> hazardLevels;
+        if (cueRows && m_doc->outputRuleKeeper() != nullptr)
+        {
+            const QList<quint32> hz = m_doc->outputRuleKeeper()->hazards();
+            if (!hz.isEmpty())
+                hazardLevels = m_st->cueLevels(cue.id, QSet<quint32>(hz.cbegin(), hz.cend()));
+        }
         if (cueRows && m_doc->outputRuleKeeper() != nullptr)
         {
             const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            const QHash<quint32, QByteArray> &levels = hazardLevels;
             for (quint32 id : k->hazards())
             {
                 const QByteArray v = levels.value(id);
@@ -5659,7 +6316,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
             needs = k->spottersForCue(cue.id);
             bool fires = !needs.isEmpty();
-            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            const QHash<quint32, QByteArray> &levels = hazardLevels;
             for (quint32 id : k->hazards())
             {
                 const QByteArray v = levels.value(id);
@@ -5717,6 +6374,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                 setCueRow(w, false);
         setCueRow(m_cueAdvanceRow, sub);
         setCueRow(m_cueSubCues, !list.looks && !sub);
+        setCueRow(m_subEnd, !list.looks && m_st->subCueList(sub ? list.subOf : cue.id) != invalidId());
         if (list.looks)
         {
             m_lookFiredBy->setProperty("hitId", cue.id);
@@ -5725,6 +6383,11 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                          "Over a running cue list it mixes as any function does -- the "
                                          "highest intensity wins, the last started sets the rest."));
         }
+    }
+    {
+        // At the end (0.7): the cue's sub-cues', on its page and each sub-cue's.
+        QSignalBlocker block(m_subEnd);
+        m_subEnd->setCurrentIndex(!list.looks && m_st->subCueLoop(cue.id) ? 1 : 0);
     }
     m_cueNumber->setText(cue.number);
     m_cueNumber->setPlaceholderText(QString::number(index + 1));
@@ -5735,8 +6398,15 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         m_cueAdvance->setCurrentIndex(cue.follow ? 1 : 0);
         m_cueWait->setValue(cue.wait / 1000.0);
         m_cueWait->setEnabled(cue.follow);
-        m_cueAdvance->setEnabled(index > 0);
-        m_cueAdvance->setToolTip(index == 0 ? tr("The first sub-cue plays with GO.") : m_cueAdvance->toolTip());
+        // An older show's cue kept on the rule before 0.7: its first plays
+        // with GO, so its Advance means nothing.
+        const bool withGo = index == 0 && list.firstWithGo;
+        m_cueAdvance->setEnabled(!withGo);
+        m_cueAdvance->setToolTip(withGo ? tr("Older show: the first sub-cue plays with GO. Make the cue a step of "
+                                             "its own (its Sub-cues line) to have GO play it by itself.")
+                                        : tr("Sub GO: it waits for Sub GO. Auto-follow: it goes on by itself the "
+                                             "wait after the one before it has faded in (the first: after the "
+                                             "cue's own look, which GO plays by itself)."));
     }
     else if (!list.looks)
     {
@@ -5745,11 +6415,21 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             for (int k = 0; k < sl->cues.count(); ++k)
                 subs << QStringLiteral("<a href=\"%1\">%2</a>").arg(sl->cues.at(k).id)
                         .arg(m_st->cueLabel(*sl, k).toHtmlEscaped());
-        m_cueSubCues->setText((subs.isEmpty() ? tr("none") : subs.join(QStringLiteral(" · ")))
-                              + QStringLiteral(" · <a href=\"new\">%1</a>").arg(tr("+ Sub-cue")));
+        const bool withGo = m_st->subCuesFirstWithGo(cue.id);
+        const QString number = m_st->cueNumber(list, index);
+        QString text = (subs.isEmpty() ? tr("none") : subs.join(QStringLiteral(" · ")))
+                       + QStringLiteral(" · <a href=\"new\">%1</a>").arg(tr("+ Sub-cue"));
+        if (withGo)
+            text += QStringLiteral("<br>") + tr("Older show: the first plays with GO.")
+                    + QStringLiteral(" <a href=\"ownstep\">%1</a>")
+                          .arg(tr("Make %1 a step of its own").arg(number).toHtmlEscaped());
+        m_cueSubCues->setText(text);
         m_cueSubCues->setToolTip(subs.isEmpty() ? QString()
-                                 : tr("GO plays the first; Sub GO the next. Cue-only: the next cue starts from "
-                                      "this cue's own state, however far Sub GO got."));
+                                 : withGo ? tr("Older show: GO plays the first sub-cue with this cue; Sub GO the "
+                                               "next. Cue-only: the next cue starts from this cue's own state, "
+                                               "however far Sub GO got.")
+                                 : tr("GO plays this cue's own look; Sub GO then .1, .2... Cue-only: the next "
+                                      "cue starts from this cue's own state, however far Sub GO got."));
     }
     m_cueName->setText(cue.name);
     m_cueNote->setText(cue.note);
@@ -5759,6 +6439,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                                                                            : tr("Block")));
     m_cueFadeIn->setValue(cue.fadeIn / 1000.0);
     m_cueFadeOut->setValue(cue.fadeOut / 1000.0);
+    m_cueCurve->setCurrentIndex(qMax(0, m_cueCurve->findData(cue.fadeShape)));
     m_cueHold->setValue(int(cue.hold) < 0 ? -1 : cue.hold / 1000.0);
     syncCueFollow();
     {
@@ -5795,6 +6476,9 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         QSignalBlocker block(m_cueTc);
         if (!m_cueTc->hasFocus())
             m_cueTc->setText(cue.timecode < 0 ? QString() : TimecodeCues::format(cue.timecode, tcFps()));
+        QSignalBlocker blockCalled(m_cueCalledAt);
+        if (!m_cueCalledAt->hasFocus())
+            m_cueCalledAt->setText(cue.calledAt < 0 ? QString() : CueListClip::formatTime(cue.calledAt));
         qint32 now = -1;
         const CueList *of = m_st->listOfCue(cue.id);
         m_cueTcLearn->setEnabled(of != nullptr && learnPosition(of->id, &now));
@@ -5843,7 +6527,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         if (isEffectKey(l.key) && !l.none)
         {
             if (cueResolved.isEmpty())
-                cueResolved = m_st->resolved(list);
+                cueResolved = resolvedOf(list);
             QList<Target> on;
             if (index < cueResolved.count())
                 for (const ResolvedLayer &rl : cueResolved.at(index).layers)
@@ -5867,7 +6551,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     rows->clearDropRow();
     rows->clear();
     rows->targets.clear();
-    const QList<ResolvedCue> resolved = m_st->resolved(list);
+    const QList<ResolvedCue> resolved = resolvedOf(list);
     const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
     for (const ResolvedLayer &rl : resolved.at(index).layers)
     {
@@ -5938,8 +6622,87 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         updateCueTabTitles(carried, cue.timecode >= 0,
                            !cue.note.trimmed().isEmpty() || cue.needsWork || cue.focusCall);
     }
+    /* The depth plan (D2): the Tune it rows this cue sets, away from their
+       default, are marked (Timing ●'s convention) and are what More Cue
+       Settings counts. A row that is only there when it has something
+       (Sub GO's hits, controls here) counts while it is there. */
+    m_cueSet.clear();
+    markCueRowSet(m_cueColour, !cue.colour.isEmpty());
+    markCueRowSet(m_cueCurve, cue.fadeShape != FadeShape::Linear);
+    markCueRowSet(m_cueBlockingRow, cue.blocking != invalidId());
+    markCueRowSet(m_cueReuse, cue.reusable != invalidId());
+    markCueRowSet(m_hitOverride, list.looks && cue.override);
+    markCueRowSet(m_cueSubGoRow, m_cueRowWanted.value(m_cueSubGoRow, true));
+    markCueRowSet(m_cueControls, m_cueRowWanted.value(m_cueControls, true));
+    markCueRowSet(m_cueSkip, cue.skip);
+    markCueRowSet(m_cueFast, cue.fast);
+    markCueRowSet(m_cueThenRow, cue.link != invalidId());
+    markCueRowSet(m_cueNoMib, cue.noMoveInBlack);
+    markCueRowSet(m_cueTcRow, cue.timecode >= 0);
+    markCueRowSet(m_cueCalledAt, cue.calledAt >= 0);
+    markCueRowSet(m_cueSpotterResume, cue.spotterResume);
     applyCueTabs();
     m_pages->setCurrentWidget(m_cuePage);
+}
+
+void ShowTreeView::markCueRowSet(QWidget *row, bool set)
+{
+    if (row == nullptr || m_cueForm == nullptr)
+        return;
+    if (set)
+        m_cueSet.insert(row);
+    QLabel *label = qobject_cast<QLabel *>(m_cueForm->labelForField(row));
+    if (label == nullptr || label->text().isEmpty())
+        return;     // a row with no label (a check box) says it itself
+    if (!label->property("depthBase").isValid())
+        label->setProperty("depthBase", label->text());
+    const QString base = label->property("depthBase").toString();
+    label->setText(set ? tr("%1 ●").arg(base) : base);
+    label->setToolTip(set ? tr("Set on this cue (not the default). Right-click for Reset to Default.")
+                          : QString());
+    label->setContextMenuPolicy(Qt::CustomContextMenu);
+    if (!label->property("depthMenu").toBool())
+    {
+        label->setProperty("depthMenu", true);
+        connect(label, &QWidget::customContextMenuRequested, this, [this, row, label](const QPoint &at) {
+            if (!m_cueSet.contains(row) || !cueRowResettable(row))
+                return;
+            QMenu menu(label);
+            QAction *reset = menu.addAction(tr("Reset to Default"));
+            reset->setObjectName(QStringLiteral("stCueRowReset"));
+            if (menu.exec(label->mapToGlobal(at)) == reset)
+                resetCueRow(row);
+        });
+    }
+}
+
+bool ShowTreeView::cueRowResettable(QWidget *row) const
+{
+    return row == m_cueColour || row == m_cueBlockingRow || row == m_hitOverride || row == m_cueSkip
+           || row == m_cueFast || row == m_cueNoMib || row == m_cueThenRow || row == m_cueCurve;
+}
+
+bool ShowTreeView::resetCueRow(QWidget *row)
+{
+    if (m_pageCue == invalidId() || !cueRowResettable(row) || !m_cueSet.contains(row))
+        return false;
+    // Through the row's own control, so it is the edit (and the undo step)
+    // a person makes there.
+    if (row == m_cueColour)
+        return m_st->setCuesColour({ m_pageCue }, QString());
+    if (row == m_cueCurve)
+        return m_st->setCuesFadeShape({ m_pageCue }, FadeShape::Linear);
+    if (row == m_cueBlockingRow)
+        return m_st->setCuesBlocking({ m_pageCue }, invalidId());
+    if (row == m_cueThenRow)
+        return m_st->setCueLink(m_pageCue, invalidId(), Cue::LoopNone);
+    QAbstractButton *box = qobject_cast<QAbstractButton *>(row);
+    if (box == nullptr)
+        box = row->findChild<QAbstractButton *>();
+    if (box == nullptr || !box->isChecked())
+        return false;
+    box->click();
+    return true;
 }
 
 QString ShowTreeView::cueTabName(CueTab t)
@@ -5963,13 +6726,160 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueFollowRow, m_cueThenRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
-    put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
+    put({ m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
+    put({ m_cueMore, m_cueMoreLevel }, CueEditTab);
+    m_cueRowTabBase = m_cueRowTab;
+    // The rows as built: Standard's order, and Student's starting point.
+    m_cueRowOrder.clear();
+    for (int r = 0; r < m_cueForm->rowCount(); ++r)
+    {
+        QLayoutItem *it = m_cueForm->itemAt(r, QFormLayout::SpanningRole);
+        if (it == nullptr)
+            it = m_cueForm->itemAt(r, QFormLayout::FieldRole);
+        QWidget *w = it != nullptr ? it->widget() : nullptr;
+        if (w == nullptr)
+        {
+            // A row of a bare layout can't be moved by its widget: keep the order as is.
+            qWarning() << "ShowTreeView: cue page row" << r << "has no widget; the Student page keeps it in place";
+            m_cueRowOrder.clear();
+            break;
+        }
+        m_cueRowOrder << w;
+    }
+    // What Student keeps behind More Cue Settings: not a lesson's, and
+    // Timing's rows (the tab folds; its fades are on Edit already).
+    m_cueFoldRows = { m_cueCurve, m_cueThenRow, m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
+                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
+                      m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
+    m_cueFoldRows.remove(nullptr);
+}
+
+bool ShowTreeView::s_cueMoreOpen = false;
+
+void ShowTreeView::orderCueRows(const QList<QWidget *> &order)
+{
+    QFormLayout *f = m_cueForm;
+    for (int i = 0; i < order.count(); ++i)
+    {
+        int row = -1;
+        QFormLayout::ItemRole role = QFormLayout::FieldRole;
+        f->getWidgetPosition(order.at(i), &row, &role);
+        if (row < 0 || row == i)
+            continue;
+        const bool visible = f->isRowVisible(row);
+        QFormLayout::TakeRowResult taken = f->takeRow(row);
+        QWidget *label = taken.labelItem != nullptr ? taken.labelItem->widget() : nullptr;
+        QWidget *field = taken.fieldItem != nullptr ? taken.fieldItem->widget() : nullptr;
+        if (role == QFormLayout::SpanningRole)
+            f->insertRow(i, field != nullptr ? field : label);
+        else
+            f->insertRow(i, label, field);
+        delete taken.labelItem;
+        delete taken.fieldItem;
+        f->setRowVisible(i, visible);
+    }
+}
+
+void ShowTreeView::applyStudentCuePage()
+{
+    if (m_cueForm == nullptr || m_cueMore == nullptr)
+        return;
+    ShowLevel *lv = ShowLevel::instance();
+    const bool student = lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
+    /* The depth plan (D1, decided 2026-12-19): Standard folds the cue
+       page's Tune it rows too, in the Student order; Timing stays its own
+       tab there. Advanced (and Classic) is the page as built. */
+    const bool folded = student || (lv != nullptr && lv->applies()
+                                    && lv->effectiveLevel() == ShowLevel::Standard);
+    if (student == m_cueStudent && folded == m_cueFolded && !m_cueRowOrder.isEmpty())
+    {
+        applyCueTabs();
+        return;
+    }
+    m_cueStudent = student;
+    m_cueFolded = folded;
+    // Timing's rows join Edit at Student (behind the fold); back as built after.
+    m_cueRowTab = m_cueRowTabBase;
+    if (student)
+        for (auto it = m_cueRowTab.begin(); it != m_cueRowTab.end(); ++it)
+            if (it.value() == CueTimingTab)
+                it.value() = CueEditTab;
+    if (!m_cueRowOrder.isEmpty())
+    {
+        QList<QWidget *> order = m_cueRowOrder;
+        if (folded)
+        {
+            // Name, then the lights, then the timing, then the fold (the
+            // curve first in it, next to the fades it shapes).
+            const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
+                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel,
+                                          m_cueCurve, m_cueThenRow };
+            for (QWidget *w : up)
+                order.removeAll(w);
+            int at = order.indexOf(m_cueName) + 1;
+            for (QWidget *w : up)
+                order.insert(at++, w);
+        }
+        orderCueRows(order);
+    }
+    QSignalBlocker block(m_cueMore);
+    m_cueMore->setChecked(s_cueMoreOpen);
+    applyCueTabs();
+}
+
+void ShowTreeView::setCueMoreOpen(bool open)
+{
+    s_cueMoreOpen = open;
+    if (m_cueMore != nullptr && m_cueMore->isChecked() != open)
+    {
+        QSignalBlocker block(m_cueMore);
+        m_cueMore->setChecked(open);
+    }
+    applyCueTabs();
+}
+
+bool ShowTreeView::foldsOnEdit(QWidget *w) const
+{
+    // A Tune it row folds where it sits on Edit: at Standard, Timing's rows
+    // stay on their own tab, open.
+    return m_cueFoldRows.contains(w) && m_cueRowTab.value(w, CueEditTab) == CueEditTab;
+}
+
+bool ShowTreeView::cueRowShown(QWidget *w) const
+{
+    if (!m_cueRowWanted.value(w, true) || !inCueTab(w))
+        return false;
+    if (w == m_cueMore || w == m_cueMoreLevel)
+        return false;   // updateCueMore() decides
+    return !(m_cueFolded && !s_cueMoreOpen && foldsOnEdit(w));
+}
+
+void ShowTreeView::updateCueMore()
+{
+    if (m_cueMore == nullptr)
+        return;
+    int wanted = 0, set = 0;
+    bool greyed = false;
+    for (QWidget *w : std::as_const(m_cueFoldRows))
+        if (foldsOnEdit(w) && m_cueRowWanted.value(w, true))
+        {
+            // D2: the count is what this cue sets there, not how many rows.
+            if (m_cueSet.contains(w))
+                ++set;
+            ++wanted;
+            greyed = greyed || w->property("levelGreyed").toBool();
+        }
+    const bool onEdit = !m_cueTabsFilter || s_cueTab == CueEditTab;
+    const bool show = m_cueFolded && wanted > 0 && onEdit;
+    m_cueMore->setCount(set);
+    m_cueForm->setRowVisible(m_cueMore, show);
+    m_cueForm->setRowVisible(m_cueMoreLevel, show && s_cueMoreOpen && greyed);
 }
 
 void ShowTreeView::fillSubGoHits(const QList<quint32> &hits)
@@ -6016,7 +6926,11 @@ void ShowTreeView::setCueRow(QWidget *w, bool wanted)
     if (w == nullptr)
         return;
     m_cueRowWanted.insert(w, wanted);
-    m_cueForm->setRowVisible(w, wanted && inCueTab(w));
+    if (w == m_cueMore || w == m_cueMoreLevel)
+        return;
+    m_cueForm->setRowVisible(w, cueRowShown(w));
+    if (m_cueFoldRows.contains(w))
+        updateCueMore();
 }
 
 bool ShowTreeView::inCueTab(QWidget *w) const
@@ -6066,7 +6980,9 @@ void ShowTreeView::applyCueTabs()
     m_cueTabsSyncing = false;
     m_cueForm->setRowVisible(m_cueTabBar, m_cueTabsFilter);
     for (auto it = m_cueRowTab.constBegin(); it != m_cueRowTab.constEnd(); ++it)
-        m_cueForm->setRowVisible(it.key(), m_cueRowWanted.value(it.key(), true) && inCueTab(it.key()));
+        if (it.key() != m_cueMore && it.key() != m_cueMoreLevel)
+            m_cueForm->setRowVisible(it.key(), cueRowShown(it.key()));
+    updateCueMore();
 }
 
 void ShowTreeView::updateCueTabTitles(int tracked, bool timing, bool notes)
@@ -6085,6 +7001,17 @@ void ShowTreeView::showCueTab(CueTab tab)
 {
     if (tab < 0 || tab >= CueTabCount)
         return;
+    // Student: Timing's rows are on Edit, behind More Cue Settings.
+    if (m_cueStudent && tab == CueTimingTab)
+    {
+        tab = CueEditTab;
+        s_cueMoreOpen = true;
+        if (m_cueMore != nullptr)
+        {
+            QSignalBlocker block(m_cueMore);
+            m_cueMore->setChecked(true);
+        }
+    }
     s_cueTab = tab;
     applyCueTabs();
 }
@@ -6092,6 +7019,7 @@ void ShowTreeView::showCueTab(CueTab tab)
 void ShowTreeView::forgetCueTab()
 {
     s_cueTab = CueEditTab;
+    s_cueMoreOpen = false;      // and More Cue Settings starts closed again
 }
 
 ShowTreeView::CueTab ShowTreeView::cueTab() const
@@ -6147,7 +7075,7 @@ QString ShowTreeView::nextCueText(quint32 cueId) const
         return tr("%1nothing of this cue (skipped): what %2 passes on").arg(via, m_st->cueLabel(*list, before));
     }
 
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     QStringList parts;
     for (const ResolvedLayer &rl : resolved.at(index).passOn)
     {
@@ -6253,7 +7181,7 @@ QString ShowTreeView::cueTrackedText() const
     if (list == nullptr)
         return QString();
     const int index = list->indexOf(m_pageCue);
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     if (index < 0 || index >= resolved.count())
         return QString();
     QStringList out;
@@ -6269,7 +7197,7 @@ QString ShowTreeView::cueTrackingTip(quint32 cueId) const
     if (list == nullptr || list->looks)
         return QString();
     const int index = list->indexOf(cueId);
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     if (index < 0 || index >= resolved.count())
         return QString();
     const Cue &cue = list->cues.at(index);
@@ -6345,15 +7273,16 @@ void ShowTreeView::fitTreeColumns()
     const QFontMetrics fm = m_tree->header()->fontMetrics();
     QHash<int, int> want;
     int total = 0;
-    for (int c = SetsCol; c < TreeColumnCount; ++c)
+    for (int c = SetsCol; c <= FlagsCol; ++c)
         if (m_hiddenColumns.contains(c))
             m_tree->header()->hideSection(c);
         else
         {
             /* T holds "⤳ 12" on a carried row (Q222). F is as wide as what
                it says, up to 80 ("skip, no MIB" ends in "…", the tooltip
-               has it all): a fixed 80 cut a layer's name at 1280 (UX-36). */
-            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, 80)
+               has it all): a fixed 80 cut a layer's name at 1280 (UX-36).
+               With hazards in the show, up to 160: their spotters' names. */
+            const int w = (c == FlagsCol) ? qBound(24, m_flagsNeeds, m_hazardKey.isEmpty() ? 80 : 160)
                           : qMax(24, fm.horizontalAdvance(c == TracksCol ? QStringLiteral("⤳ 99")
                                                                          : QStringLiteral("99")) + 12);
             want.insert(c, w);
@@ -6377,6 +7306,24 @@ void ShowTreeView::fitTreeColumns()
        set -- and, until its width is set by hand, InfoCol is no wider than
        the widest text in it: empty, it gave a layer's name nothing ("Tow…"
        at 1024 wide, UX-36). */
+    /* A: the Looks column takes a share of what is left, 160 px at least
+       (its chips fold from the right below that), up to 320; in a pane too
+       narrow for it and the names, it folds away (the row's tooltip keeps
+       the looks). */
+    if (m_hiddenColumns.contains(LooksCol))
+        m_tree->header()->hideSection(LooksCol);
+    else
+    {
+        const int looks = qBound(160, room * 3 / 10, 320);
+        if (room - looks < 220)
+            m_tree->header()->hideSection(LooksCol);
+        else
+        {
+            m_tree->header()->showSection(LooksCol);
+            m_tree->header()->resizeSection(LooksCol, looks);
+            room -= looks;
+        }
+    }
     const int infoWant = m_badgeChosen ? m_badgeWidth : qMin(m_badgeWidth, qMax(24, m_infoNeeds));
     const int badges = qBound(24, infoWant, qMax(24, room * 2 / 5));
     m_tree->header()->resizeSection(NameCol, qMax(40, room - badges));
@@ -6752,6 +7699,13 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 origin = origin.isEmpty() ? with : QStringLiteral("%1 · %2").arg(origin, with);
             }
         }
+        // Advanced (Q343): the raw value beside the palette's name.
+        if (!addEffect && rl->values.contains(key) && !rl->values.value(key).look.none)
+        {
+            const QString raw = rawLookText(rl->values.value(key).look);
+            if (!raw.isEmpty())
+                text = tr("%1 [%2]").arg(text, raw);
+        }
         value->setText(origin.isEmpty() ? text : QStringLiteral("%1 — %2").arg(text, origin));
         value->setWordWrap(true);
         // A one-off value set here: "Make reusable" right by it, one click
@@ -7043,8 +7997,41 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
     const QLCPalette *fx = EffectRows::effectPalette(m_doc, v.look);
     const quint32 fxId = fx == nullptr ? QLCPalette::invalidId() : fx->id();
-    for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, v, originText(list, v), span))
+    /* The depth rule (UX-86): an effect's Tune it settings (a script's
+       `tune: true`) go last, under one More Effect Settings fold -- closed
+       at Student and Standard until opened (the session keeps it), the page
+       as built at Advanced. Closed, it counts the ones set away from their
+       default. */
+    QList<EffectRows::Row> all = EffectRows::rows(m_doc, rl, key, v, originText(list, v), span);
+    std::stable_partition(all.begin(), all.end(), [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
+    const ShowLevel *lv = ShowLevel::instance();
+    const bool foldTune = lv->applies() && lv->effectiveLevel() != ShowLevel::Advanced;
+    const bool tuneOpen = !foldTune || MoreFold::sessionOpen(QStringLiteral("effectTune"));
+    bool folded = false;
+    for (const EffectRows::Row &r : all)
     {
+        if (foldTune && r.editable && r.def.tune && !folded)
+        {
+            folded = true;
+            int set = 0;
+            for (const EffectRows::Row &t : all)
+                if (t.editable && t.def.tune && qAbs(t.value - double(t.def.defaultValue)) > 1e-6)
+                    ++set;
+            MoreFold *fold = new MoreFold(tr("Effect Settings"), QStringLiteral("effectTune"), m_rowsHost);
+            fold->setObjectName(QStringLiteral("stEffectMore:%1").arg(key));
+            fold->setToolTip(tr("The effect's finer settings. Open, they stay open for every effect "
+                                "until the show is closed."));
+            fold->setCount(set);
+            connect(fold, &QToolButton::toggled, this, [this]() {
+                // after the click: rebuilding the page deletes this button
+                QTimer::singleShot(0, this, &ShowTreeView::slotTreeChanged);
+            });
+            m_rows->addWidget(fold, row, 0, 1, 5, Qt::AlignLeft);
+            m_rowText << QStringLiteral("%1 | %2").arg(fold->text(), tuneOpen ? tr("open") : tr("closed"));
+            ++row;
+        }
+        if (!tuneOpen && r.editable && r.def.tune)
+            continue;
         QLabel *label = new QLabel(r.label, m_rowsHost);
         AttributeSections::makeChild(label);        // the effect's children, inset under it
         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
@@ -7808,7 +8795,7 @@ private:
 /* An effect's own fade time as its menu reads it: "1.5s". */
 static QString fadeLabel(int ms)
 {
-    return QStringLiteral("%1s").arg(QString::number(qMax(0, ms) / 1000.0, 'f', ms % 1000 == 0 ? 0 : 1));
+    return QStringLiteral("%1s").arg(QString::number(qMax(0, ms) / 1000.0, 'g', 5));
 }
 
 void ShowTreeView::attributeMenu(quint32 cueId, quint32 layerId, const Target &target,
@@ -7994,58 +8981,9 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
         own->addAction(tr("None of Its Own"), this, [this, cueId, layerId, key, target]() {
             setEffectOwn(cueId, layerId, key, {}, target);
         });
-
-        // How it comes in and goes: its depth over the look under it.
-        Look here;
-        if (effectLookHere(cueId, layerId, key, target, &here))
-        {
-            QMenu *fades = menu.addMenu(tr("Fade In / Out"));
-            fades->setObjectName("stEffectFades");
-            fades->setToolTipsVisible(true);
-            const bool follow = here.fadeIn == Look::FadeFollowCue && here.fadeOut == Look::FadeFollowCue;
-            const bool snap = here.fadeIn == Look::FadeSnap && here.fadeOut == Look::FadeSnap;
-            QAction *a = fades->addAction(tr("With the Cue's Fades"), this, [this, cueId, layerId, key, target]() {
-                setEffectFades(cueId, layerId, key, Look::FadeFollowCue, Look::FadeFollowCue, target);
-            });
-            a->setCheckable(true);
-            a->setChecked(follow);
-            a->setToolTip(tr("The effect comes up over the cue's fade in and goes over its fade out."));
-            a = fades->addAction(tr("At Once"), this, [this, cueId, layerId, key, target]() {
-                setEffectFades(cueId, layerId, key, Look::FadeSnap, Look::FadeSnap, target);
-            });
-            a->setCheckable(true);
-            a->setChecked(snap);
-            a->setToolTip(tr("The effect starts and stops at full, whatever the cue's fades."));
-            a = fades->addAction(follow || snap ? tr("Own Times…")
-                                                : tr("Own times (%1 in, %2 out)…")
-                                                  .arg(fadeLabel(here.fadeIn), fadeLabel(here.fadeOut)),
-                                 this, [this, cueId, layerId, key, target, here]() {
-                QWidget *box = new QWidget;
-                QHBoxLayout *h = new QHBoxLayout(box);
-                h->setContentsMargins(0, 0, 0, 0);
-                auto spin = [box, h](const QString &label, const QString &name, int ms) {
-                    h->addWidget(new QLabel(label, box));
-                    QDoubleSpinBox *sp = new QDoubleSpinBox(box);
-                    sp->setObjectName(name);
-                    sp->setRange(0.0, 600.0);
-                    sp->setDecimals(1);
-                    sp->setSingleStep(0.5);
-                    sp->setSuffix(tr(" s"));
-                    sp->setValue(ms >= 0 ? ms / 1000.0 : 0.0);
-                    h->addWidget(sp);
-                    return sp;
-                };
-                QDoubleSpinBox *in = spin(tr("Fade in"), "stEffectFadeIn", here.fadeIn);
-                QDoubleSpinBox *out = spin(tr("Fade out"), "stEffectFadeOut", here.fadeOut);
-                openDockedPicker(tr("Effect fades"), box, in, [this, cueId, layerId, key, target, in, out]() {
-                    setEffectFades(cueId, layerId, key, qRound(in->value() * 1000.0),
-                                   qRound(out->value() * 1000.0), target);
-                });
-            });
-            a->setCheckable(true);
-            a->setChecked(!follow && !snap);
-        }
     }
+    // How it comes in and goes, where not simply with the cue.
+    addLookTiming(&menu, cueId, layerId, key, target);
     if (key != QLatin1String("Effect."))
     {
         menu.addSeparator();
@@ -8473,6 +9411,24 @@ void ShowTreeView::slotCueTimecodeEdited()
     m_cueTc->setText(c == nullptr || c->timecode < 0 ? QString() : TimecodeCues::format(c->timecode, tcFps()));
 }
 
+void ShowTreeView::slotCueCalledAtEdited()
+{
+    if (m_inspectorUpdating || m_pageCue == invalidId())
+        return;
+    const QString text = m_cueCalledAt->text().trimmed();
+    qint32 ms = -1;
+    if (!text.isEmpty() && !Rehearsal::parseTime(text, &ms))
+    {
+        m_cueCalledAt->setStyleSheet(QStringLiteral("QLineEdit { %1 }").arg(StateColours::outlineStyle(StateColours::Risk, 1)));
+        m_cueCalledAt->setToolTip(tr("Not a time: write m:ss.s, for example 1:02.5, or seconds."));
+        return;
+    }
+    m_cueCalledAt->setStyleSheet(QString());
+    m_st->setCueCalledAt(m_pageCue, ms);
+    const Cue *c = m_st->cue(m_pageCue);
+    m_cueCalledAt->setText(c == nullptr || c->calledAt < 0 ? QString() : CueListClip::formatTime(c->calledAt));
+}
+
 void ShowTreeView::slotCueTimecodeLearn()
 {
     if (m_inspectorUpdating || m_pageCue == invalidId())
@@ -8543,7 +9499,7 @@ bool ShowTreeView::setCuesSkipped(const QList<quint32> &cueIds, bool skip)
 {
     if (cueIds.isEmpty() || !m_st->setCuesSkipped(cueIds, skip))
         return false;
-    m_hint->setText(skip ? tr("Skipped %1: GO passes over it (⌘/ or right-click \u25b8 Unskip puts it back; a jump "
+    m_hint->setText(skip ? tr("Skipped %1: GO passes over it (⌘/ or right-click ▸ Unskip puts it back; a jump "
                               "still plays it)")
                            .arg(cueIds.count() == 1 ? tr("1 cue") : tr("%1 cues").arg(cueIds.count()))
                          : tr("Unskipped %1: GO plays it again")
@@ -8858,14 +9814,9 @@ void ShowTreeView::slotNewCueList()
 
 void ShowTreeView::slotNewCue()
 {
-    if (currentKind() == HitsNode)
-    {
-        newHit();
-        return;
-    }
     if (selectionInLooks())
     {
-        newLook();
+        newHit();       // where the selected one lives: a cue's, its cue's next number
         return;
     }
     quint32 listId = invalidId();
@@ -8927,8 +9878,8 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
             groups << id;
         else if (kind == LibFixture && !fixtures.contains(id))
             fixtures << id;
-        else if (kind == LibSet && !sets.contains(id))
-            sets << id;
+        else if (const quint32 set = setOfRow(item); set != invalidId() && !sets.contains(set))
+            sets << set;
     }
     if (groups.isEmpty() && fixtures.isEmpty() && sets.isEmpty())
     {
@@ -8939,34 +9890,196 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
     return dropTargets(cueId, groups, fixtures, separate, sets);
 }
 
-quint32 ShowTreeView::makeSetFromLibrary(const QString &name)
+quint32 ShowTreeView::setOfRow(const QTreeWidgetItem *item) const
+{
+    const int kind = item->data(0, KindRole).toInt();
+    const quint32 id = item->data(0, IdRole).toUInt();
+    return kind == LibSet ? id : kind == LibStage ? m_st->pickStageGroup(id) : invalidId();
+}
+
+QString ShowTreeView::orderChange(const Target &target, const QList<quint32> &newOrder) const
+{
+    const Target ex = m_st->expandTarget(target);
+    /* Several groups and nothing loose already run as the rig stands, and
+       one group by its grid: both are kept. Loose lights ran in the order
+       they were picked, and beside a group not at all. */
+    const bool effects = !ex.fixtures.isEmpty();
+    const bool fans = m_st->targetFixtures(target) != newOrder;
+    const QStringList cues = effects || fans ? m_st->orderedUses(target, effects, fans) : QStringList();
+    if (cues.isEmpty())
+        return QString();
+    const QString named = cues.count() > 4 ? tr("%1 and %2 more").arg(cues.mid(0, 3).join(QStringLiteral(", ")))
+                                                                 .arg(cues.count() - 3)
+                                           : cues.join(QStringLiteral(", "));
+    return cues.count() == 1
+        ? tr("The effect or fan in cue %1 will run across the lights in a different order.").arg(named)
+        : tr("The effects or fans in cues %1 will run across the lights in a different order.").arg(named);
+}
+
+/** The lights of @a groups and @a fixtures as one fixture group, planned. */
+static HeadTypeGroups::Planned planOneGroup(Doc *doc, const Target &ex, const QString &name)
+{
+    HeadTypeGroups::Options opt;
+    opt.split = HeadTypeGroups::OneGroup;
+    opt.groupIds = ex.groups;
+    opt.follow = true;
+    opt.baseName = name;
+    const QList<HeadTypeGroups::Planned> plan = HeadTypeGroups::plan(doc, ex.fixtures, opt);
+    return plan.isEmpty() ? HeadTypeGroups::Planned() : plan.first();
+}
+
+/** The fixtures of @a heads as the group will list them. */
+static QList<quint32> orderIn(const QMap<QLCPoint, GroupHead> &heads)
+{
+    QList<quint32> out;
+    for (const GroupHead &gh : heads)
+        if (!out.contains(gh.fxi))
+            out << gh.fxi;
+    return out;
+}
+
+bool ShowTreeView::convertSet(quint32 setId)
+{
+    const GroupSet *gs = m_st->groupSet(setId);
+    if (gs == nullptr || gs->stage != 0)
+        return false;
+    Target t;
+    t.sets << setId;
+    const Target ex = m_st->expandTarget(t);
+    const QString name = gs->name;
+    const HeadTypeGroups::Planned plan = planOneGroup(m_doc, ex, name);
+    if (plan.heads.isEmpty())
+        return false;
+    const QString change = orderChange(t, orderIn(plan.heads));
+    if (!change.isEmpty()
+        && QMessageBox::question(this, tr("Turn into a Fixture Group"), change,
+                                 QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
+        return false;
+    const QList<FixtureGroup *> made = HeadTypeGroups::create(m_doc, { plan });
+    if (made.isEmpty())
+        return false;
+    // Its effects ran as the rig stands, seen whichever way it spreads wider.
+    if (ex.groups.count() > 1)
+        made.first()->setPlotView(FixtureGroup::PlotAuto);
+    const quint32 gid = made.first()->id();
+    QString why;
+    if (!m_st->replaceGroupSet(setId, gid, &why))
+    {
+        m_doc->deleteFixtureGroup(gid);
+        QMessageBox::information(this, tr("Turn into a Fixture Group"), why);
+        return false;
+    }
+    m_st->noteGroupStep(gid, QByteArray());
+    noteRecent(LibGroup, gid);
+    m_hint->setText(tr("%1 is a fixture group now, in every cue that used the set").arg(name));
+    return true;
+}
+
+bool ShowTreeView::collapseLayer(quint32 cueId, quint32 layerId)
+{
+    const Cue *cue = m_st->cue(cueId);
+    const Layer *layer = cue == nullptr ? nullptr : cue->layer(layerId);
+    if (layer == nullptr || layer->target.isOpaque())
+        return false;
+    const Target t = layer->target;
+    const Target ex = m_st->expandTarget(t);
+    const QString name = layer->name.isEmpty() ? m_st->targetLabel(t) : layer->name;
+    const HeadTypeGroups::Planned plan = planOneGroup(m_doc, ex, name);
+    if (plan.heads.isEmpty())
+        return false;
+
+    quint32 gid = FixtureGroup::invalidId();
+    bool made = false;
+    // One with exactly these lights: that one, unless a new one is wanted.
+    if (const FixtureGroup *same = m_doc->fixtureGroup(plan.sameAs))
+    {
+        QMessageBox box(QMessageBox::Question, tr("Make This Layer One Fixture Group"),
+                        tr("“%1” already has exactly these lights.").arg(same->name()),
+                        QMessageBox::NoButton, this);
+        box.setInformativeText(orderChange(t, same->fixtureList()));
+        QPushButton *use = box.addButton(tr("Use “%1”").arg(same->name()), QMessageBox::AcceptRole);
+        QPushButton *fresh = box.addButton(tr("Make a New Group…"), QMessageBox::ActionRole);
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(use);
+        box.exec();
+        if (box.clickedButton() == use)
+            gid = same->id();
+        else if (box.clickedButton() != fresh)
+            return false;
+    }
+    if (gid == FixtureGroup::invalidId())
+    {
+        QStringList notes;
+        const QString change = orderChange(t, orderIn(plan.heads));
+        if (!change.isEmpty())
+            notes << change;
+        for (quint32 set : t.sets)
+            if (const GroupSet *gs = m_st->groupSet(set); gs != nullptr && gs->stage != 0)
+                notes << tr("The new group has the lights %1 has now. It won't change when "
+                            "%1 changes in the Lighting Studio.").arg(gs->name);
+        CreateGroupsDialog dlg(m_doc, ex.fixtures, ex.groups, name, this);
+        dlg.setOneOnly(tr("Make This Layer One Fixture Group"), notes.join(QLatin1Char('\n')));
+        if (ex.groups.count() > 1)
+            dlg.keepEffectsAsTheyRan();
+        if (dlg.exec() != QDialog::Accepted || dlg.createdGroups().isEmpty())
+            return false;
+        gid = dlg.createdGroups().first()->id();
+        made = true;
+    }
+    Target to;
+    to.groups << gid;
+    if (!m_st->setLayerTarget(cueId, layerId, to, tr("Make layer one fixture group")))
+    {
+        if (made)
+            m_doc->deleteFixtureGroup(gid);
+        QMessageBox::information(this, tr("Make This Layer One Fixture Group"),
+                                 tr("Not changed: a layer inside this one, or the one it is inside, "
+                                    "would no longer fit."));
+        return false;
+    }
+    if (made)
+        m_st->noteGroupStep(gid, QByteArray());
+    noteRecent(LibGroup, gid);
+    return true;
+}
+
+quint32 ShowTreeView::createGroupFromLibrary()
 {
     QList<quint32> groups, fixtures;
+    auto take = [](QList<quint32> &into, const QList<quint32> &ids) {
+        for (quint32 id : ids)
+            if (!into.contains(id))
+                into << id;
+    };
     for (QTreeWidgetItem *item : m_library->selectedItems())
     {
         const int kind = item->data(0, KindRole).toInt();
         const quint32 id = item->data(0, IdRole).toUInt();
-        if (kind == LibGroup && !groups.contains(id))
-            groups << id;
-        else if (kind == LibFixture && !fixtures.contains(id))
-            fixtures << id;
+        if (kind == LibGroup)
+            take(groups, { id });
+        else if (kind == LibFixture)
+            take(fixtures, { id });
+        else if (kind == LibStage)
+            take(fixtures, m_st->stageLights(id));      // its lights, as they are now
         else if (kind == LibSet)
             if (const GroupSet *gs = m_st->groupSet(id))
             {
-                for (quint32 g : gs->groups)
-                    if (!groups.contains(g))
-                        groups << g;
-                for (quint32 f : gs->fixtures)
-                    if (!fixtures.contains(f))
-                        fixtures << f;
+                take(groups, gs->groups);
+                take(fixtures, gs->fixtures);
             }
     }
-    if (groups.isEmpty() && fixtures.isEmpty())
+    const QList<FixtureGroup *> made = CreateGroupsDialog::createFrom(m_doc, fixtures, groups, QString(), this);
+    if (made.isEmpty())
         return invalidId();
-    const quint32 id = m_st->addGroupSet(name, groups, fixtures);
-    if (id != invalidId())
-        noteRecent(LibSet, id);
-    return id;
+    QList<quint32> ids;
+    for (const FixtureGroup *g : made)
+        ids << g->id();
+    noteRecent(LibGroup, ids.first());
+    m_libraryTimer->stop();
+    reloadLibrary();
+    selectLibraryGroups(ids);
+    m_hint->setText(tr("Made %1: drag it onto a cue").arg(made.first()->name()));
+    return ids.first();
 }
 
 QList<quint32> ShowTreeView::selectedLibraryGroups() const
@@ -9009,8 +10122,8 @@ int ShowTreeView::selectSimilarLibraryGroups()
     if (like.isEmpty())
         return 0;
     const int n = selectLibraryGroups(FixtureManager::similarGroups(m_doc, like));
-    // What to do with them: a group set (Make set), offered next.
-    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → Make set… to keep them as a group set")
+    // What to do with them: a fixture group of them, offered next.
+    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
                                 .arg(n)
                           : tr("No other group like it (same folder, same fixtures, as many heads)"));
     return n;
@@ -9177,7 +10290,10 @@ void ShowTreeView::slotDelete()
             return;
         }
         if (deleteSelected())
+        {
+            emit deletedByHand();
             return;
+        }
     }
     const NodeKind kind = currentKind();
     const quint32 id = currentId();
@@ -9209,9 +10325,11 @@ void ShowTreeView::slotDelete()
         break;
         case CueNode:
             m_st->removeCue(id);
+            emit deletedByHand();
         break;
         case LayerNode:
             m_st->removeLayer(currentCueId(), id);
+            emit deletedByHand();
         break;
         default:
         break;
@@ -9621,6 +10739,35 @@ bool ShowTreeView::selectTracked(quint32 cueId, const QString &signature)
     return false;
 }
 
+bool ShowTreeView::openLayerForBoard(quint32 cueId, quint32 layerId)
+{
+    if (m_st.isNull() || m_st->cue(cueId) == nullptr)
+        return false;
+    if (m_st->cue(cueId)->layer(layerId) != nullptr)
+        return openInWorkbench(cueId, layerId) || selectNode(layerId, cueId);
+    // Carried in: the tree lists it under this cue by its target.
+    ShowTree::ResolvedCue rc;
+    if (m_st->resolvedCue(cueId, &rc))
+        for (const ShowTree::ResolvedLayer &rl : rc.layers)
+            if (rl.layerId == layerId && rl.layerId != invalidId())
+            {
+                const QString signature = rl.target.signature();
+                return openInWorkbench(cueId, invalidId(), signature) || selectTracked(cueId, signature);
+            }
+    return selectNode(layerId, cueId);
+}
+
+quint32 ShowTreeView::boardOpenLayer() const
+{
+    const QList<QTreeWidgetItem *> sel = m_tree->selectedItems();
+    if (sel.size() != 1)
+        return invalidId();
+    const int kind = sel.first()->data(0, KindRole).toInt();
+    if (kind != LayerNode && kind != TrackedLayerNode)
+        return invalidId();
+    return sel.first()->data(0, IdRole).toUInt();
+}
+
 QStringList ShowTreeView::cueLayerItems() const
 {
     QStringList out;
@@ -9675,7 +10822,30 @@ bool ShowTreeView::dropMime(quint32 cueId, quint32 layerId, const QMimeData *mim
         m_st->endBatch(done);
     }
     else if (!pals.isEmpty())
+    {
+        /* A second colour onto a layer that has one: offered, once, to step
+           between them (G2's one-action path; the drop itself is as ever). */
+        QList<quint32> had;
+        if (const Cue *c = layerId == invalidId() ? nullptr : m_st->cue(cueId))
+            if (const Layer *l = c->layer(layerId))
+                if (const Look *look = l->look(KeyColour))
+                    if (!look->none)
+                        had = look->palettes;
+        m_stepOffer = StepOffer();
         done = dropPalettes(cueId, layerId, pals, layerId == invalidId() ? target : Target());
+        const QLCPalette *now = pals.count() == 1 ? m_doc->palette(pals.first()) : nullptr;
+        const QLCPalette *was = had.count() == 1 ? m_doc->palette(had.first()) : nullptr;
+        if (done && now != nullptr && was != nullptr && now != was && now->type() == QLCPalette::Color
+            && was->type() == QLCPalette::Color && !m_st->isInlinePalette(was->id()))
+        {
+            m_stepOffer.cue = cueId;
+            m_stepOffer.layer = layerId;
+            m_stepOffer.colours = { was->id(), now->id() };
+            m_hint->setText(tr("%1 → %2. <a href=\"step:offer\">Step between %3 and %2?</a>")
+                                .arg(was->name().toHtmlEscaped(), now->name().toHtmlEscaped(),
+                                     was->name().toHtmlEscaped()));
+        }
+    }
     else if (targets && layerId != invalidId())
         done = dropTargetsOnLayer(cueId, layerId, groups, fixtures, sets);
     else if (targets && !target.isEmpty())
@@ -9688,6 +10858,48 @@ bool ShowTreeView::dropMime(quint32 cueId, quint32 layerId, const QMimeData *mim
     if (done && stayOnCue && !(currentKind() == CueNode && currentId() == cueId))
         selectNode(cueId);
     return done;
+}
+
+bool ShowTreeView::stepBetween(quint32 cueId, quint32 layerId, const Target &carried, const QList<quint32> &colours)
+{
+    if (m_st->cue(cueId) == nullptr)
+    {
+        m_hint->setText(tr("Select a cue or a layer in the tree first"));
+        return false;
+    }
+    QStringList names;
+    for (quint32 pid : colours)
+        if (const QLCPalette *p = m_doc->palette(pid))
+            names << p->name();
+    m_st->beginBatch(tr("Step Between %1").arg(names.join(QStringLiteral(", "))));
+    QString why;
+    const Look look = m_st->stepBetweenLook(colours, QMap<QString, double>(), &why);
+    bool ok = !look.key.isEmpty();
+    quint32 lid = layerId;
+    if (ok && lid == invalidId() && !carried.isEmpty())
+        lid = m_st->addLayer(cueId, carried);         // a carried-in layer: brought in
+    if (ok)
+        ok = lid == invalidId() ? m_st->setCueLook(cueId, look) : m_st->setLayerLook(cueId, lid, look);
+    m_st->endBatch(ok);
+    m_stepOffer = StepOffer();
+    if (!ok)
+    {
+        m_hint->setText(why.isEmpty() ? tr("Couldn't step between those.") : why);
+        return false;
+    }
+    m_hint->setText(tr("Stepping between %1, a second each: its settings are on the layer's effect rows")
+                        .arg(names.join(QStringLiteral(", "))));
+    if (lid != invalidId())
+        selectNode(lid, cueId);
+    return true;
+}
+
+bool ShowTreeView::takeStepOffer()
+{
+    const StepOffer offer = m_stepOffer;
+    if (offer.colours.count() < 2)
+        return false;
+    return stepBetween(offer.cue, offer.layer, Target(), offer.colours);
 }
 
 bool ShowTreeView::dropTargetsOnTracked(quint32 cueId, const Target &target, const QList<quint32> &groups,
@@ -10249,8 +11461,8 @@ bool ShowTreeView::dockedPickerOpen() const
     return m_picker != nullptr && !m_picker->isHidden();
 }
 
-bool ShowTreeView::effectLookHere(quint32 cueId, quint32 layerId, const QString &key,
-                                  const Target &target, Look *out) const
+bool ShowTreeView::lookHere(quint32 cueId, quint32 layerId, const QString &key,
+                            const Target &target, Look *out) const
 {
     const Cue *cue = m_st->cue(cueId);
     const CueList *list = m_st->listOfCue(cueId);
@@ -10284,6 +11496,19 @@ bool ShowTreeView::effectLookHere(quint32 cueId, quint32 layerId, const QString 
     return true;
 }
 
+bool ShowTreeView::setLookTiming(quint32 cueId, quint32 layerId, const QString &key, const Look &timing,
+                                 const Target &target)
+{
+    if (isMulti(cueId, layerId))
+        return forEachEdited(cueId, layerId, tr("Set how %1 fades").arg(keyLabel(key)),
+                             [&](quint32 c, quint32 l) { return setLookTiming(c, l, key, timing); });
+    Look look;
+    if (!lookHere(cueId, layerId, key, target, &look) || look.palettes.isEmpty() || look.sameTiming(timing))
+        return false;
+    look.takeTiming(timing);
+    return applyLook(cueId, layerId, target, look);
+}
+
 bool ShowTreeView::setEffectFades(quint32 cueId, quint32 layerId, const QString &key,
                                   int fadeIn, int fadeOut, const Target &target)
 {
@@ -10292,13 +11517,123 @@ bool ShowTreeView::setEffectFades(quint32 cueId, quint32 layerId, const QString 
             return setEffectFades(c, l, key, fadeIn, fadeOut);
         });
     Look look;
-    if (!isEffectKey(key) || !effectLookHere(cueId, layerId, key, target, &look))
-        return false;
-    if (look.fadeIn == fadeIn && look.fadeOut == fadeOut)
+    if (!isEffectKey(key) || !lookHere(cueId, layerId, key, target, &look))
         return false;
     look.fadeIn = fadeIn;
     look.fadeOut = fadeOut;
-    return applyLook(cueId, layerId, target, look);
+    return setLookTiming(cueId, layerId, key, look, target);
+}
+
+QString ShowTreeView::timingText(const Look &look)
+{
+    QStringList bits;
+    if (look.delay > 0)
+        bits << tr("delay %1").arg(fadeLabel(int(look.delay)));
+    // An effect's own times have never been in its row's text.
+    if (!isEffectKey(look.key) && look.fadeIn == Look::FadeSnap && look.fadeOut == Look::FadeSnap)
+        bits << tr("at once");
+    else if (!isEffectKey(look.key))
+    {
+        if (look.fadeIn != Look::FadeFollowCue)
+            bits << tr("in %1").arg(fadeLabel(look.fadeIn));
+        if (look.fadeOut != Look::FadeFollowCue)
+            bits << tr("out %1").arg(fadeLabel(look.fadeOut));
+    }
+    if (look.fadeShape != FadeShape::Inherit)
+        bits << FadeShape::label(look.fadeShape);
+    return bits.join(QStringLiteral(", "));
+}
+
+void ShowTreeView::addLookTiming(QMenu *menu, quint32 cueId, quint32 layerId, const QString &key,
+                                 const Target &target)
+{
+    Look here;
+    if (key == KeyFormation || isLineParamKey(key) || !lookHere(cueId, layerId, key, target, &here)
+        || here.palettes.isEmpty())
+        return;
+    const bool effect = isEffectKey(key);
+    QMenu *fades = menu->addMenu(tr("Fade In / Out"));
+    fades->setObjectName(effect ? "stEffectFades" : "stLookFades");
+    fades->setToolTipsVisible(true);
+    // Each item changes its own part of @a here and leaves the rest.
+    auto times = [this, cueId, layerId, key, target, here](int in, int out) {
+        Look t = here;
+        t.fadeIn = in;
+        t.fadeOut = out;
+        setLookTiming(cueId, layerId, key, t, target);
+    };
+    const bool follow = here.fadeIn == Look::FadeFollowCue && here.fadeOut == Look::FadeFollowCue;
+    const bool snap = here.fadeIn == Look::FadeSnap && here.fadeOut == Look::FadeSnap;
+    QAction *a = fades->addAction(tr("With the Cue's Fades"), this,
+                                  [times]() { times(Look::FadeFollowCue, Look::FadeFollowCue); });
+    a->setCheckable(true);
+    a->setChecked(follow);
+    a->setToolTip(effect ? tr("The effect comes up over the cue's fade in and goes over its fade out.")
+                         : tr("It fades in and out on the cue's times."));
+    a = fades->addAction(tr("At Once"), this, [times]() { times(Look::FadeSnap, Look::FadeSnap); });
+    a->setCheckable(true);
+    a->setChecked(snap);
+    a->setToolTip(effect ? tr("The effect starts and stops at full, whatever the cue's fades.")
+                         : tr("It snaps, whatever the cue's fades."));
+    auto shown = [](int ms) { return ms == Look::FadeFollowCue ? tr("the cue's") : fadeLabel(ms); };
+    a = fades->addAction(follow || snap ? tr("Own Times…")
+                                        : tr("Own times (%1 in, %2 out)…").arg(shown(here.fadeIn), shown(here.fadeOut)),
+                         this, [this, effect, key, times, here]() {
+        QWidget *box = new QWidget;
+        QHBoxLayout *h = new QHBoxLayout(box);
+        h->setContentsMargins(0, 0, 0, 0);
+        auto spin = [box, h](const QString &label, const QString &name, int ms) {
+            h->addWidget(new QLabel(label, box));
+            FadeTimeSpin *sp = new FadeTimeSpin(box, tr("the cue's"));
+            sp->setObjectName(name);
+            sp->setSingleStep(0.5);
+            sp->setMs(ms == Look::FadeFollowCue ? -1 : qMax(0, ms));
+            h->addWidget(sp);
+            return sp;
+        };
+        FadeTimeSpin *in = spin(tr("Fade in"), effect ? "stEffectFadeIn" : "stLookFadeIn", here.fadeIn);
+        FadeTimeSpin *out = spin(tr("Fade out"), effect ? "stEffectFadeOut" : "stLookFadeOut", here.fadeOut);
+        openDockedPicker(effect ? tr("Effect fades") : tr("%1 fades").arg(keyLabel(key)), box, in, [times, in, out]() {
+            const int i = in->ms(), o = out->ms();
+            times(i < 0 ? Look::FadeFollowCue : i, o < 0 ? Look::FadeFollowCue : o);
+        });
+    });
+    a->setCheckable(true);
+    a->setChecked(!follow && !snap);
+
+    fades->addSeparator();
+    a = fades->addAction(here.delay == 0 ? tr("Delay…") : tr("Delay (%1)…").arg(fadeLabel(int(here.delay))),
+                         this, [this, cueId, layerId, key, target, here]() {
+        FadeTimeSpin *sp = new FadeTimeSpin;
+        sp->setObjectName("stLookDelay");
+        sp->setSingleStep(0.5);
+        sp->setMs(int(here.delay));
+        openDockedPicker(tr("%1 delay").arg(keyLabel(key)), sp, sp, [this, cueId, layerId, key, target, here, sp]() {
+            Look t = here;
+            t.delay = uint(sp->ms());
+            setLookTiming(cueId, layerId, key, t, target);
+        });
+    });
+    a->setObjectName("stLookDelayAction");
+    a->setCheckable(true);
+    a->setChecked(here.delay > 0);
+    a->setToolTip(tr("How long it waits after GO before it starts to fade in: the light changes, then the colour."));
+
+    QMenu *curve = fades->addMenu(tr("Fade Curve"));
+    curve->setObjectName("stLookCurve");
+    curve->setToolTipsVisible(true);
+    for (int shape = FadeShape::Inherit; shape <= FadeShape::EaseOut; ++shape)
+    {
+        a = curve->addAction(shape == FadeShape::Inherit ? tr("The Cue's") : FadeShape::label(shape), this,
+                             [this, cueId, layerId, key, target, here, shape]() {
+            Look t = here;
+            t.fadeShape = shape;
+            setLookTiming(cueId, layerId, key, t, target);
+        });
+        a->setCheckable(true);
+        a->setChecked(here.fadeShape == shape);
+        a->setToolTip(shape == FadeShape::Inherit ? tr("The curve set on the cue's page.") : FadeShape::hint(shape));
+    }
 }
 
 bool ShowTreeView::setEffectOwn(quint32 cueId, quint32 layerId, const QString &key,
@@ -10496,6 +11831,13 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
             QFont f = value->font();
             f.setItalic(true);
             value->setFont(f);
+        }
+        // Advanced (Q343): the raw value beside the palette's name.
+        if (have > 0 && same && have == rls.count())
+        {
+            const QString raw = rawLookText(first);
+            if (!raw.isEmpty())
+                text = tr("%1 [%2]").arg(text, raw);
         }
         value->setText(origin.isEmpty() ? text : QStringLiteral("%1 — %2").arg(text, origin));
         value->setWordWrap(true);
@@ -10872,6 +12214,13 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
         split->setEnabled(own->pieces().count() > 1);
         split->setToolTip(tr("One layer per group (and one on its fixtures), each with these looks; "
                              "it keeps tracking as before"));
+        QAction *asOne = structure->addAction(tr("Make This Layer One Fixture Group"), this,
+                                              [this, cueId, layerId]() { collapseLayer(cueId, layerId); });
+        asOne->setObjectName(QStringLiteral("stCollapseLayer"));
+        asOne->setEnabled(!own->target.isOpaque()
+                          && own->target.groups.count() + own->target.fixtures.count() + own->target.sets.count() > 1);
+        asOne->setToolTip(tr("Everything this layer lights becomes one fixture group, and the layer uses it. "
+                             "Its looks stay as they are"));
         // A child layer (§3.5) on part of it: a member of its set, a group
         // inside it, or what the Library has selected.
         if (!own->target.isOpaque())
@@ -10909,8 +12258,8 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
                         groups << id;
                     else if (k == LibFixture && !fixtures.contains(id))
                         fixtures << id;
-                    else if (k == LibSet && !sets.contains(id))
-                        sets << id;
+                    else if (const quint32 set = setOfRow(it); set != invalidId() && !sets.contains(set))
+                        sets << set;
                 }
                 QString why = tr("Select groups in the Library first.");
                 if (!dropChildLayers(cueId, layerId, groups, fixtures, sets, false, &why))
@@ -11251,9 +12600,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         {
             const QString folder = m_st->cue(cueId) == nullptr ? QString() : m_st->cue(cueId)->folder;
             const quint32 listId = list->id;
-            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
+            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, cueId]() {
                 QString msg;
-                makeVcPage(listId, folder, &msg);
+                makeVcPage(listId, folder, &msg, hitPlaceFor(cueId));
                 m_hint->setText(msg);
             }, QStringLiteral("stMakeVcPageMenu"));
         }
@@ -11348,6 +12697,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                                            : (hit ? tr("Duplicate %1 Hits") : tr("Duplicate %1 Cues")).arg(cues.count()),
                  [this]() { duplicateOrAddCue(); }, QStringLiteral("stDuplicateCue"))
             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+        quint32 hitCue = invalidId();
+        if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
+        {
+            QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
+                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
+            int next = 1;
+            bool tidied = true;
+            for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))
+                tidied = tidied && m_st->cue(h)->hitNo == next++;
+            tidy->setEnabled(!tidied);
+            tidy->setToolTip(tidied ? tr("This cue's hits are H1, H2, H3… in order already")
+                                    : tr("Number this cue's hits H1, H2, H3… in the order they are in now"));
+        }
         if (hit && single)
             menu.add(ContextMenu::Edit, tr("Rename Hit"), [this]() { startRename(); }, QStringLiteral("stRenameHit"));
 
@@ -11378,6 +12740,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                 m_st->setMainList(id);
                 m_st->setCurrentProduction(pid);
             }, QStringLiteral("stPlayOnGo"));
+        if (l != nullptr && !l->isSubCues())
+        {
+            // Rehearse a list on its own clock, on the Run tab (greyed, saying why).
+            QAction *rh = menu.add(ContextMenu::Kind, tr("Rehearse…"), [id]() {
+                if (s_listRehearser)
+                    s_listRehearser(id);
+            }, QStringLiteral("stRehearseList"));
+            const QString why = Rehearsal::listBlockedReason(m_doc, id);
+            rh->setEnabled(why.isEmpty() && bool(s_listRehearser));
+            rh->setToolTip(why.isEmpty() ? tr("Call this list's cues at their times on the Run tab: GO on each, "
+                                              "scored early, on time, late or missed. Real output is held.")
+                                         : why);
+        }
         menu.add(ContextMenu::Kind, tr("Detach to Plain Chaser…"), [this, id]() { detachListToChaser(id); },
                  QStringLiteral("stDetachList"));
         if (m_st->canRestoreOriginal(id))
@@ -11400,9 +12775,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
         // A Hits section or a folder of hits.
         const quint32 listId = currentListId();
         const QString folder = currentLookFolder();
-        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
+        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, where = currentHitPlace()]() {
             QString msg;
-            makeVcPage(listId, folder, &msg);
+            makeVcPage(listId, folder, &msg, where);
             m_hint->setText(msg);
         }, QStringLiteral("stMakeVcPageMenu"));
         if (kind == LookFolderNode)
@@ -12321,9 +13696,16 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 {
     if (mime == nullptr)
         return;
-    auto note = [this, mime](const char *type, int kind) {
+    auto note = [this, mime](const char *type, int noted) {
         for (quint32 id : idsFromMime(mime, type))
         {
+            int kind = noted;
+            if (kind == LibSet)
+                if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+                {
+                    kind = LibStage;
+                    id = gs->stage;
+                }
             const QPair<int, quint32> key(kind, id);
             m_recent.removeAll(key);
             m_recent.prepend(key);
@@ -12340,6 +13722,13 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 void ShowTreeView::noteRecent(int kind, quint32 id, const QString &label)
 {
     Q_UNUSED(label)
+    // A picked Stage Group is itself in the Library, not the set that holds it.
+    if (kind == LibSet)
+        if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+        {
+            kind = LibStage;
+            id = gs->stage;
+        }
     const QPair<int, quint32> key(kind, id);
     m_recent.removeAll(key);
     m_recent.prepend(key);
@@ -12457,6 +13846,7 @@ void ShowTreeView::reloadLibrary()
     auto add = [this](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
         QString text;
         QIcon icon;
+        QList<quint32> leftOut;
         if (kind == LibGroup)
         {
             const FixtureGroup *g = m_doc->fixtureGroup(id);
@@ -12511,8 +13901,17 @@ void ShowTreeView::reloadLibrary()
                     members << fg->name();
             if (!gs->fixtures.isEmpty())
                 members << tr("%n fixture(s)", "", int(gs->fixtures.count()));
-            text = tr("%1 (%2)").arg(gs->name, members.join(QStringLiteral(" + ")));
+            text = tr("%1 (old set: %2)").arg(gs->name, members.join(QStringLiteral(" + ")));
             icon = ItemIcons::targetsIcon(m_doc, gs->groups, gs->fixtures);
+        }
+        else if (kind == LibStage)
+        {
+            const MonitorProperties *mp = m_doc->monitorProperties();
+            const QList<quint32> lights = m_st->stageLights(id, &leftOut);
+            if (mp == nullptr || !mp->hasGroup(id) || lights.isEmpty())
+                return nullptr;
+            text = tr("%1 (%2)").arg(mp->group(id).name).arg(lights.count());
+            icon = ItemIcons::stageGroupIcon();
         }
         else if (kind == LibReusable)
         {
@@ -12540,6 +13939,19 @@ void ShowTreeView::reloadLibrary()
         item->setData(0, IdRole, id);
         if (isPinned(kind, id))
             item->setText(0, QStringLiteral("★ ") + text);
+        if (kind == LibStage)
+        {
+            QStringList names;
+            for (quint32 fid : leftOut)
+                if (const Fixture *f = m_doc->fixture(fid))
+                    names << f->name();
+            item->setToolTip(0, names.isEmpty()
+                ? tr("The lights that stand together here in the Lighting Studio. A cue on it "
+                     "follows: a light added there is in the cue.")
+                : tr("The lights that stand together here in the Lighting Studio. A cue on it "
+                     "follows: a light added there is in the cue.\nLeft out, because they are "
+                     "not lights: %1").arg(names.join(QStringLiteral(", "))));
+        }
         return item;
     };
 
@@ -12549,11 +13961,17 @@ void ShowTreeView::reloadLibrary()
 
     // Fills a Library section with what @a u counts: most used first, then
     // by kind (groups, then values) and name.
-    auto fillUsage = [&add](QTreeWidgetItem *into, const ShowTreeController::Usage &u) {
+    auto fillUsage = [this, &add](QTreeWidgetItem *into, const ShowTreeController::Usage &u) {
         struct Entry { int kind; quint32 id; int count; };
         QList<Entry> entries;
         for (auto it = u.sets.constBegin(); it != u.sets.constEnd(); ++it)
-            entries << Entry { LibSet, it.key(), it.value() };
+        {
+            const GroupSet *gs = m_st->groupSet(it.key());
+            if (gs != nullptr && gs->stage != 0)
+                entries << Entry { LibStage, gs->stage, it.value() };
+            else
+                entries << Entry { LibSet, it.key(), it.value() };
+        }
         for (auto it = u.groups.constBegin(); it != u.groups.constEnd(); ++it)
             entries << Entry { LibGroup, it.key(), it.value() };
         for (auto it = u.fixtures.constBegin(); it != u.fixtures.constEnd(); ++it)
@@ -12666,27 +14084,6 @@ void ShowTreeView::reloadLibrary()
         }
     }
 
-    // Group sets (§1): named sets of groups, made here (Make set).
-    QTreeWidgetItem *setsFolder = folder(all, tr("Group sets"));
-    setsFolder->setData(0, PathRole, QStringLiteral("Group sets"));
-    setsFolder->setToolTip(0, tr("Select groups below, right-click → Make set… (e.g. Towers = SL + SR); "
-                                 "then drag the set onto a cue like a group"));
-    {
-        QList<GroupSet> gsl = m_st->groupSets();
-        std::sort(gsl.begin(), gsl.end(), [](const GroupSet &a, const GroupSet &b) {
-            return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
-        });
-        for (const GroupSet &gs : gsl)
-            add(setsFolder, LibSet, gs.id);
-        if (gsl.isEmpty())
-        {
-            QTreeWidgetItem *none = new QTreeWidgetItem(setsFolder);
-            none->setText(0, tr("(none yet: select groups, right-click → Make set…)"));
-            none->setFlags(Qt::ItemIsEnabled);
-            none->setData(0, KindRole, LibFolder);
-        }
-    }
-
     // Reusable layers and cues (P4): drop one on a cue for a use there.
     {
         QTreeWidgetItem *reuse = folder(all, tr("Reusable"));
@@ -12716,7 +14113,9 @@ void ShowTreeView::reloadLibrary()
 
     // Groups in the Fixture Manager's folders (FixtureGroup::path), nested
     // the same way: folders first, then the groups, each by name.
-    QTreeWidgetItem *groups = folder(all, tr("Groups"));
+    QTreeWidgetItem *groups = folder(all, tr("Fixture Groups"));
+    groups->setToolTip(0, tr("Lights grouped to be lit together. To make one, select lights or groups, "
+                             "right-click → New Fixture Group"));
     groups->setData(0, PathRole, QStringLiteral("Groups"));
     QHash<QString, QTreeWidgetItem *> groupFolders;
     std::function<QTreeWidgetItem *(const QString &)> groupFolder = [&](const QString &path) {
@@ -12753,12 +14152,77 @@ void ShowTreeView::reloadLibrary()
         return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
     });
     for (const FixtureGroup *g : gl)
-        add(groupFolder(groupPath(g)), LibGroup, g->id());
+    {
+        // Its fixtures under it, in the group's order: one is a layer on its
+        // own by a drag, and the filter finds it by name ("wand") inside the
+        // group it belongs to.
+        QTreeWidgetItem *gi = add(groupFolder(groupPath(g)), LibGroup, g->id());
+        if (gi == nullptr)
+            continue;
+        QList<quint32> members;
+        for (quint32 fid : g->fixtureList())
+            if (!members.contains(fid))
+                members << fid;
+        for (quint32 fid : members)
+            add(gi, LibFixture, fid);
+    }
 
-    // Fixtures in no group (a WLED just added, a spare): a row each, so a
+    // Sets from before 0.7: they play on, until each is made a fixture group.
+    {
+        QList<GroupSet> gsl;
+        for (const GroupSet &gs : m_st->groupSets())
+            if (gs.stage == 0)
+                gsl << gs;
+        std::sort(gsl.begin(), gsl.end(), [](const GroupSet &a, const GroupSet &b) {
+            return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+        });
+        for (const GroupSet &gs : gsl)
+            if (QTreeWidgetItem *row = add(groups, LibSet, gs.id))
+                row->setToolTip(0, tr("A set made in an earlier version. It plays as it did. Right-click → "
+                                      "Turn into a Fixture Group"));
+    }
+
+    // Stage Groups (the Lighting Studio's Plot layers) with lights in them,
+    // nested as they are there, their own lights under each.
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+    {
+        QTreeWidgetItem *stage = nullptr;
+        std::function<void(quint32, QTreeWidgetItem *, int)> fill = [&](quint32 parentId, QTreeWidgetItem *into,
+                                                                        int guard) {
+            QList<MonitorProperties::MonitorGroup> inside = mp->childGroups(parentId);
+            std::sort(inside.begin(), inside.end(),
+                      [](const MonitorProperties::MonitorGroup &a, const MonitorProperties::MonitorGroup &b) {
+                return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+            });
+            for (const MonitorProperties::MonitorGroup &g : std::as_const(inside))
+            {
+                const QList<quint32> lights = m_st->stageLights(g.id);
+                if (lights.isEmpty())
+                    continue;
+                if (stage == nullptr)
+                {
+                    stage = folder(all, tr("Stage Groups"));
+                    stage->setData(0, PathRole, QStringLiteral("Stage Groups"));
+                    stage->setToolTip(0, tr("Things that stand together, grouped in the Lighting Studio. Drag "
+                                            "one onto a cue to light every light in it"));
+                }
+                QTreeWidgetItem *row = add(into != nullptr ? into : stage, LibStage, g.id);
+                if (row == nullptr)
+                    continue;
+                if (guard > 0)
+                    fill(g.id, row, guard - 1);
+                for (quint32 fid : lights)
+                    if (mp->stageGroupOf(fid) == g.id)
+                        add(row, LibFixture, fid);
+            }
+        };
+        fill(0, nullptr, 32);
+    }
+
+    // Fixtures in no fixture group (a WLED just added, a spare): a row each, so a
     // layer can target one without a group made first. Only the patched,
-    // ungrouped ones, to keep this short; a grouped fixture is reached by
-    // its group, a staged one waits in the Fixture Manager's inventory.
+    // ungrouped ones, to keep this short; a grouped fixture is under its
+    // group's row, a staged one waits in the Fixture Manager's inventory.
     {
         QSet<quint32> grouped;
         for (const FixtureGroup *g : m_doc->fixtureGroups())
@@ -12775,9 +14239,9 @@ void ShowTreeView::reloadLibrary()
             std::sort(loose.begin(), loose.end(), [](const Fixture *x, const Fixture *y) {
                 return x->name().compare(y->name(), Qt::CaseInsensitive) < 0;
             });
-            QTreeWidgetItem *fx = folder(all, tr("Ungrouped"));
+            QTreeWidgetItem *fx = folder(all, tr("Not in a Group"));
             fx->setData(0, PathRole, QStringLiteral("Fixtures"));
-            fx->setToolTip(0, tr("Patched fixtures that are in no group. Drag one onto a cue like a group: the layer "
+            fx->setToolTip(0, tr("Patched fixtures that are in no fixture group. Drag one onto a cue like a group: the layer "
                                  "is just that fixture. Type a name or model in the filter to find one."));
             for (const Fixture *f : loose)
                 if (QTreeWidgetItem *it = add(fx, LibFixture, f->id()))
@@ -12870,7 +14334,9 @@ void ShowTreeView::slotFilterChanged(const QString &text)
             any |= apply(item->child(i), match && !text.isEmpty());
         const bool show = match || any || kind == LibSection;
         item->setHidden(!show);
-        if (!text.isEmpty() && any)
+        // A group found by its own name stays shut (its fixtures are there to
+        // open); one found by a fixture in it ("wand") opens to show it.
+        if (!text.isEmpty() && any && !(kind == LibGroup && match))
             item->setExpanded(true);
         return match || any;
     };
@@ -12908,6 +14374,8 @@ void ShowTreeView::slotLibraryContextMenu(const QPoint &pos)
    docs/design/CONTEXT_MENUS.md): a fixture group or fixture gets the same
    menu here as in the Fixtures tab, Build and the Plot (ContextMenus::rig),
    with the Library's own Pin and Make Set… beside it. */
+static void libraryTarget(const ShowTreeView *view, QTreeWidget *tree, quint32 *cue, quint32 *layer, Target *carried);
+
 void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
 {
     if (item == nullptr || out == nullptr)
@@ -13001,7 +14469,8 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         menu.add(ContextMenu::Remove, tr("Delete…"), [this, id]() { deleteReusable(id); });
         return;
     }
-    if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet)
+    if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet
+        && kind != LibStage)
         return;
     if (!item->isSelected())
         m_library->setCurrentItem(item);
@@ -13016,22 +14485,13 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
             selFixtures << sid;
     }
 
-    // ---- The Library's own grouping: Make Set…, right after Select All
-    //      Similar (the groups like these, made a set) ----
-    // Make set (§1): the groups (and fixtures) selected, as one named set.
-    if (kind == LibGroup || kind == LibFixture || kind == LibSet)
-    {
-        QAction *make = menu.add(ContextMenu::Place, tr("Make Set…"), [this]() {
-            bool ok = false;
-            const QString n = QInputDialog::getText(this, tr("Make Set"),
-                                                    tr("Name of the set (e.g. Towers):"), QLineEdit::Normal,
-                                                    QString(), &ok);
-            if (ok && !n.trimmed().isEmpty())
-                makeSetFromLibrary(n.trimmed());
-        }, QStringLiteral("stMakeSet"));
-        make->setToolTip(tr("A named set of the groups selected (⌘-click several), reusable by name "
-                            "in any cue"));
-    }
+    // ---- The Library's grouping: a fixture group of what is selected ----
+    auto createGroup = [this]() { createGroupFromLibrary(); };
+    // Several picked: on top, not only in Selection \u25b8.
+    const int picked = int(m_library->selectedItems().count());
+    if (kind == LibSet || kind == LibStage || picked > 1)
+        menu.add(ContextMenu::Organise, ContextMenus::createGroupFromSelectionText(), createGroup,
+                 QStringLiteral("ctxCreateGroupFromSelection"));
 
     // ---- A fixture group or fixture: the canon's menu, as everywhere ----
     if (kind == LibGroup || kind == LibFixture)
@@ -13041,10 +14501,11 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         place.changed = [this]() { reloadLibrary(); };
         if (kind == LibGroup)
         {
-            // The groups like these, selected -- for Make Set…, right below.
+            // The groups like these, selected -- for New Fixture Group, right below.
             place.selectSimilar = [this]() { selectSimilarLibraryGroups(); };
         }
-        place.offerCreateGroup = false;     // Make Set… is the Library's grouping
+        place.offerCreateGroup = picked < 2;
+        place.createGroup = createGroup;    // stage groups and old sets selected too
         if (!selGroups.isEmpty())
             place.changed = [this, selGroups]() {
                 m_libraryTimer->stop();
@@ -13061,6 +14522,9 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     });
     if (kind == LibSet)
     {
+        menu.add(ContextMenu::Kind, tr("Turn into a Fixture Group"), [this, id]() { convertSet(id); },
+                 QStringLiteral("stConvertSet"))
+            ->setToolTip(tr("Makes a fixture group of its lights and uses it in every cue this set is in"));
         if (!selGroups.isEmpty() || !selFixtures.isEmpty())
             menu.add(ContextMenu::Kind, tr("Set Members to the %n Selected Group(s)", "",
                                            int(selGroups.count() + selFixtures.count())),
@@ -13105,6 +14569,24 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         };
         place.moveTo = [this](const QList<quint32> &ids, const QString &folder) { dropPalettesOnFolder(ids, folder); };
         place.remove = [this](const QList<quint32> &) { deleteLibrarySelection(); };
+        /* Step Between (G2): two or more colour palettes selected step on
+           the layer (or cue) selected in the tree, in the order selected. */
+        QList<quint32> colours;
+        for (quint32 pid : pids)
+            if (const QLCPalette *p = m_doc->palette(pid))
+                if (p->type() == QLCPalette::Color)
+                    colours << pid;
+        if (colours.count() >= 2 && colours.count() == pids.count() && m_libraryHost == nullptr)
+        {
+            QAction *step = menu.add(ContextMenu::Place, tr("Step Between"), [this, colours]() {
+                quint32 cue, layer;
+                Target carried;
+                libraryTarget(this, m_tree, &cue, &layer, &carried);
+                stepBetween(cue, layer, carried, colours);
+            }, QStringLiteral("stStepBetween"));
+            step->setToolTip(tr("The layer selected in the tree steps through these colours, a second each, each light "
+                                "a step on from the next (a Palette Steps effect)"));
+        }
         ContextMenus::palette(menu, m_doc, pids, place);
     }
     if (kind == LibFunction)
@@ -13802,6 +15284,20 @@ bool ShowTreeView::convertSelectedCues(int toMain, quint32 cueId)
     return ok;
 }
 
+bool ShowTreeView::makeCueOwnStep()
+{
+    if (m_pageCue == invalidId())
+        return false;
+    commitPendingCueEdits();
+    const quint32 current = m_pageCue;
+    QString msg;
+    const bool ok = m_st->makeCueOwnStep(current, &msg);
+    if (ok)
+        selectNode(current);
+    m_hint->setText(msg);
+    return ok;
+}
+
 bool ShowTreeView::hitPlaceOf(QTreeWidgetItem *item, HitScope *scope, quint32 *place, QString *song) const
 {
     if (item == nullptr)
@@ -14096,8 +15592,71 @@ QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
     return out;
 }
 
-bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *message)
+ShowTreeView::HitPlace ShowTreeView::hitPlaceFor(quint32 hitId) const
 {
+    HitPlace at;
+    if (!m_st->isLook(hitId))
+        return at;
+    at.scope = m_st->hitScope(hitId, &at.of, &at.song);
+    // Songs off: a file's song hit sits in its production's Hits section.
+    if (at.scope == HitScope::Section && !ShowTree::songPlaces())
+        at.scope = HitScope::Production;
+    return at;
+}
+
+ShowTreeView::HitPlace ShowTreeView::currentHitPlace() const
+{
+    HitPlace at;
+    const QTreeWidgetItem *item = m_tree->currentItem();
+    if (item == nullptr || item->data(0, KindRole).toInt() != HitsNode)
+        return at;
+    at.scope = HitScope(item->data(0, ScopeRole).toInt());
+    at.of = item->data(0, PlaceRole).toUInt();
+    at.song = item->data(0, SectionRole).toString();
+    return at;
+}
+
+QList<quint32> ShowTreeView::hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const
+{
+    if (where.scope != HitScope::Production)
+        return m_st->hitsAt(where.scope, where.of, where.song);
+    QList<quint32> out;
+    for (quint32 id : m_st->looksIn(listId, folder))
+        if (hitPlaceFor(id).scope == HitScope::Production)
+            out << id;
+    return out;
+}
+
+QString ShowTreeView::hitPlaceText(const HitPlace &where) const
+{
+    switch (where.scope)
+    {
+    case HitScope::Global:
+        return tr("everywhere");
+    case HitScope::Section:
+        return m_st->songPlace(where.of, where.song);
+    case HitScope::Cue:
+        if (const CueList *l = m_st->listOfCue(where.of))
+            return m_st->cueLabel(*l, l->indexOf(where.of));
+        break;
+    case HitScope::List:
+        if (const CueList *l = m_st->cueList(where.of))
+            return l->name;
+        break;
+    case HitScope::Production:
+        break;
+    }
+    return QString();
+}
+
+bool ShowTreeView::makeVcPage(quint32 listId, const QString &inFolder, QString *message, const HitPlace &where)
+{
+    /* A folder is the production's own. A place's page is kept under a name
+       of its own ("@2:17"), so it is updated the next time as a folder's is. */
+    const bool ofProduction = where.scope == HitScope::Production;
+    const QString folder = ofProduction ? inFolder
+                                        : QStringLiteral("@%1:%2%3").arg(int(where.scope)).arg(where.of)
+                                              .arg(where.song.isEmpty() ? QString() : QLatin1Char(':') + where.song);
     auto say = [message](const QString &text) {
         if (message != nullptr)
             *message = text;
@@ -14111,7 +15670,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
     const CueList *list = m_st->cueList(listId);
     quint32 prodId = invalidId();
     m_st->cueList(listId, &prodId);
-    const QList<quint32> looks = m_st->looksIn(listId, folder);
+    const QList<quint32> looks = hitsThere(listId, inFolder, where);
     if (list == nullptr || !list->looks || looks.isEmpty())
     {
         say(tr("No hits there yet."));
@@ -14129,14 +15688,15 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
         b->setForegroundColor(qGray(c.rgb()) > 140 ? QColor(Qt::black) : QColor(Qt::white));
     };
     auto makeButton = [&](VCFrame *frame, quint32 lookId, const QPoint &at) -> VCButton * {
-        const int i = list->indexOf(lookId);
+        // Its own list: everywhere's hits are kept in any production.
+        const CueList *in = m_st->listOfCue(lookId);
         const quint32 fid = m_st->lookFunction(lookId);
-        if (i < 0 || fid == invalidId())
+        if (in == nullptr || fid == invalidId())
             return nullptr;
         VCButton *b = new VCButton(frame, m_doc);
         vc->placeWidget(b, frame);
         b->setHit(lookId);
-        b->setCaption(m_st->cueLabel(*list, i));
+        b->setCaption(m_st->cueLabel(*in, in->indexOf(lookId)));
         b->setAction(VCButton::Toggle);
         b->move(at);
         b->resize(QSize(size, size));
@@ -14154,18 +15714,30 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
     if (frame != nullptr)
     {
         QList<quint32> mine = m_st->lookVcButtons(listId, folder);
-        QSet<quint32> lookFids;
-        for (quint32 lookId : looks)
-            lookFids.insert(m_st->lookFunction(lookId));
+        /* By the hit it fires, not its function: that is none while the
+           hit's place is not live. An older show's button has only that. */
+        auto hitsOf = [this](const VCButton *b) {
+            const quint32 plays = m_st->lookOfFunction(b->function());
+            return !b->hits().isEmpty() ? b->hits() : plays == invalidId() ? QList<quint32>() : QList<quint32>({ plays });
+        };
         QSet<quint32> have;
         int removed = 0;
         for (VCButton *b : frame->findChildren<VCButton *>(QString(), Qt::FindDirectChildrenOnly))
         {
-            if (lookFids.contains(b->function()))
+            bool here = false, elsewhere = false;
+            for (quint32 its : hitsOf(b))
             {
-                have.insert(b->function());
-                continue;
+                if (looks.contains(its))
+                    have.insert(its);
+                here = here || looks.contains(its);
+                elsewhere = elsewhere || (m_st->isLook(its) && hitPlaceFor(its).scope != HitScope::Production);
             }
+            if (here)
+                continue;
+            /* A page made when Hits still listed every hit of the show: the
+               button of one that lives under a cue, a list or a song stays. */
+            if (ofProduction && elsewhere)
+                continue;
             if (mine.contains(b->id()))
             {
                 // One it made, for a look gone (deleted, or filed elsewhere).
@@ -14188,7 +15760,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
         };
         for (quint32 lookId : looks)
         {
-            if (have.contains(m_st->lookFunction(lookId)))
+            if (have.contains(lookId))
                 continue;
             QRect r;
             do
@@ -14227,8 +15799,9 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
 
     frame = new VCFrame(contents, m_doc, true);
     vc->placeWidget(frame, contents);
-    frame->setCaption(folder.isEmpty() ? tr("Hits — %1").arg(prod == nullptr ? QString() : prod->name)
-                                       : tr("Hits — %1").arg(folder));
+    frame->setCaption(tr("Hits — %1").arg(!ofProduction ? hitPlaceText(where)
+                                          : !folder.isEmpty() ? folder
+                                          : prod == nullptr ? QString() : prod->name));
     frame->setHeaderVisible(true);
     frame->move(QPoint(10, y));
     frame->resize(QSize(10 + cols * (size + gap), header + rows * (size + gap) + 4));
@@ -14289,7 +15862,7 @@ quint32 ShowTreeView::adoptAsLook(quint32 functionId)
     return id;
 }
 
-void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
+void ShowTreeView::showLooksPage(quint32 listId, const QString &folder, const HitPlace &where)
 {
     const CueList *list = m_st->cueList(listId);
     if (list == nullptr)
@@ -14313,14 +15886,15 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
     m_listDetach->hide();
     m_listForm->setRowVisible(m_listScript, false);
     m_listVcPage->show();
-    const QList<quint32> looks = m_st->looksIn(listId, folder);
+    const QList<quint32> looks = hitsThere(listId, folder, where);
     m_listVcPage->setEnabled(!looks.isEmpty());
-    m_listTitle->setText(folder.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(folder));
+    const QString place = where.scope == HitScope::Production ? folder : hitPlaceText(where);
+    m_listTitle->setText(place.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(place));
     QStringList lines;
     for (quint32 id : looks)
     {
         const QStringList fired = lookFiredBy(id);
-        lines << QStringLiteral("• %1%2").arg(m_st->cueLabel(*list, list->indexOf(id)),
+        lines << QStringLiteral("• %1%2").arg(m_st->hitName(id),
                                              fired.isEmpty() ? QString() : QStringLiteral(" — ") + fired.join(QStringLiteral(", ")));
     }
     m_listInfo->setText(tr("%n hit(s) here.", "", int(looks.count()))
@@ -14358,7 +15932,7 @@ void ShowTreeView::lookLinkActivated(const QString &link)
     if (link == QLatin1String("vcpage"))
     {
         QString msg;
-        makeVcPage(list->id, list->cue(lookId)->folder, &msg);
+        makeVcPage(list->id, list->cue(lookId)->folder, &msg, hitPlaceFor(lookId));
         m_hint->setText(msg);
     }
     else if (link == QLatin1String("folder"))
@@ -14950,6 +16524,8 @@ ShowTreeCommand::Context ShowTreeView::commandContext()
     ctx.list = currentListId();
     ctx.cue = currentCueId();
     ctx.layer = currentKind() == LayerNode ? currentId() : invalidId();
+    if (currentKind() == SectionNode)
+        ctx.section = m_tree->currentItem()->data(0, SectionRole).toString();
     ctx.layers = selectedLayerRefs();
     ctx.recentPalettes = recentPalettes();
     return ctx;
@@ -14980,7 +16556,7 @@ bool ShowTreeView::runCommand(const QString &line)
         ShowLevel::instance()->offer(r.levelKey, r.message);
         return false;
     }
-    if (!r.ok && r.help.isEmpty())
+    if (!r.ok && r.help.isEmpty() && !r.needsQuotes)
     {
         bool sent = false;
         if (oneLineFallback(line, ctx, &r, &sent))
@@ -15412,4 +16988,538 @@ void ShowTreeView::fillCueBlocking()
     m_cueBlocking->setCurrentIndex(qMax(0, at));
     if (m_cueBlockingRename != nullptr)
         m_cueBlockingRename->setEnabled(mp->hasBlockingSet(m_st->cueBlocking(cue->id)));
+}
+
+/****************************************************************************
+ * Cue at a glance (A): the Looks column, the live cue
+ ****************************************************************************/
+
+void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantList *chips, QStringList *words) const
+{
+    auto chip = [tracked](const QString &kind, const QString &key, const QString &text, const QColor &c,
+                          quint32 pid) {
+        QVariantMap m;
+        m.insert(QStringLiteral("kind"), kind);
+        m.insert(QStringLiteral("key"), key);
+        m.insert(QStringLiteral("text"), text);
+        m.insert(QStringLiteral("tracked"), tracked);
+        m.insert(QStringLiteral("palette"), pid);
+        if (c.isValid())
+            m.insert(QStringLiteral("colour"), c);
+        return m;
+    };
+    // A one-off's name says where it was made ("#ff8000-ish · 1.0.1 Towers"):
+    // the chip says only its value.
+    auto shortName = [](const QString &name) { return name.section(QStringLiteral(" · "), 0, 0); };
+
+    // Colour: a swatch each (colour 1, 2, 3), the first named.
+    const ResolvedValue colour = rl.values.value(KeyColour);
+    if (!colour.look.none)
+    {
+        bool first = true;
+        for (quint32 pid : colour.look.palettes)
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || p->type() != QLCPalette::Color)
+                continue;
+            chips->append(chip(QStringLiteral("colour"), KeyColour, first ? shortName(p->name()) : QString(),
+                               p->rgbValue(), pid));
+            if (first)
+                words->append(shortName(p->name()));
+            first = false;
+        }
+    }
+    // Dimmer: Full, Out or a percent.
+    const ResolvedValue dimmer = rl.values.value(KeyDimmer);
+    if (!dimmer.look.none && !dimmer.look.palettes.isEmpty())
+        if (const QLCPalette *p = m_doc->palette(dimmer.look.palettes.first()))
+            if (p->type() == QLCPalette::Dimmer && !p->values().isEmpty())
+            {
+                const int v = p->value().toInt();
+                const QString text = v >= 255 ? tr("Full") : v <= 0 ? tr("Out")
+                                                : tr("%1%").arg(qRound(v * 100.0 / 255.0));
+                chips->append(chip(QStringLiteral("level"), KeyDimmer, text, QColor(), p->id()));
+                words->append(text);
+            }
+    // Position: the aim or palette's name, with ◎.
+    const ResolvedValue pos = rl.values.value(KeyPosition);
+    if (!pos.look.none && !pos.look.palettes.isEmpty())
+        if (const QLCPalette *p = m_doc->palette(pos.look.palettes.first()))
+        {
+            const QString text = QStringLiteral("◎ ") + shortName(p->name());
+            chips->append(chip(QStringLiteral("position"), KeyPosition, text, QColor(), p->id()));
+            words->append(text);
+        }
+}
+
+QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect, const QVariantList &chips,
+                                                               const QFontMetrics &fm)
+{
+    QList<QPair<QRect, QVariantMap>> out;
+    if (chips.isEmpty())
+        return out;
+    const int pad = 4, gap = 6, swatch = 12;
+    const int width = rect.width() - 2 * pad;
+    QList<QVariantMap> colours, rest;
+    for (const QVariant &v : chips)
+    {
+        const QVariantMap m = v.toMap();
+        (m.value(QStringLiteral("kind")).toString() == QLatin1String("colour") ? colours : rest) << m;
+    }
+    auto restWidth = [&fm](const QVariantMap &m) {
+        const QString t = m.value(QStringLiteral("text")).toString();
+        return fm.horizontalAdvance(t) + (m.value(QStringLiteral("kind")).toString() == QLatin1String("level") ? 10 : 2);
+    };
+    // Fold from the right: the position first, then the level; the swatches last.
+    QList<QVariantMap> shownRest = rest;
+    auto restTotal = [&]() {
+        int w = 0;
+        for (const QVariantMap &m : std::as_const(shownRest))
+            w += restWidth(m) + gap;
+        return w;
+    };
+    const int swatches = colours.count() * (swatch + 3);
+    while (!shownRest.isEmpty() && swatches + restTotal() > width)
+    {
+        int drop = -1;
+        for (int i = 0; i < shownRest.count(); ++i)
+            if (shownRest.at(i).value(QStringLiteral("kind")).toString() == QLatin1String("position"))
+                drop = i;
+        shownRest.removeAt(drop >= 0 ? drop : shownRest.count() - 1);
+    }
+    int x = rect.left() + pad;
+    const int textRoom = width - swatches - restTotal();
+    for (int i = 0; i < colours.count(); ++i)
+    {
+        QVariantMap m = colours.at(i);
+        const QString t = m.value(QStringLiteral("text")).toString();
+        int w = swatch + 3;
+        // The first colour's name after the swatches, elided to what is left.
+        if (i == colours.count() - 1)
+        {
+            const QString named = colours.first().value(QStringLiteral("text")).toString();
+            if (!named.isEmpty() && textRoom > 30)
+            {
+                const QString drawn = fm.elidedText(named, Qt::ElideRight, textRoom - 4);
+                m.insert(QStringLiteral("drawn"), drawn);
+                w += fm.horizontalAdvance(drawn) + 4;
+            }
+        }
+        Q_UNUSED(t)
+        if (x + swatch > rect.right())
+            break;
+        out << qMakePair(QRect(x, rect.top(), w, rect.height()), m);
+        x += w;
+    }
+    if (!colours.isEmpty())
+        x += gap;
+    for (QVariantMap m : std::as_const(shownRest))
+    {
+        const int w = restWidth(m);
+        m.insert(QStringLiteral("drawn"), m.value(QStringLiteral("text")));
+        out << qMakePair(QRect(x, rect.top(), w, rect.height()), m);
+        x += w + gap;
+    }
+    return out;
+}
+
+void ShowTreeView::noteTreeTouched()
+{
+    m_treeTouchedAt = QDateTime::currentMSecsSinceEpoch();
+}
+
+void ShowTreeView::refreshLiveCues()
+{
+    applyPreviewWhere(false);
+    markLiveRows();
+}
+
+void ShowTreeView::markLiveRows()
+{
+    QSet<quint32> live;
+    for (const Production &p : m_st->productions())
+        for (const CueList &l : p.lists)
+        {
+            const quint32 c = m_st->runningCue(l.id);
+            if (c != invalidId())
+                live.insert(c);
+            // A hit that is on now, fired in Design or Operate, wears it too.
+            if (l.looks)
+                for (const Cue &h : l.cues)
+                    if (const Function *f = m_doc->function(h.collection))
+                        if (f->isRunning())
+                            live.insert(h.id);
+        }
+    if (live == m_liveCues)
+        return;
+    const QSet<quint32> fresh = live - m_liveCues;
+    m_liveCues = live;
+    if (m_tree == nullptr)
+        return;
+    m_tree->viewport()->update();
+    /* Auto-reveal: the new live cue scrolled into view -- never selected --
+       unless a hand was on the tree in the last kRevealQuietMs. */
+    const bool quiet = m_treeTouchedAt < 0
+                       || QDateTime::currentMSecsSinceEpoch() - m_treeTouchedAt > kRevealQuietMs;
+    if (!quiet || fresh.isEmpty())
+        return;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->data(0, KindRole).toInt() == CueNode && fresh.contains((*it)->data(0, IdRole).toUInt()))
+        {
+            bool shown = true;
+            for (QTreeWidgetItem *up = (*it)->parent(); up != nullptr; up = up->parent())
+                shown = shown && up->isExpanded();
+            if (shown)
+                m_tree->scrollToItem(*it, QAbstractItemView::EnsureVisible);
+            break;
+        }
+}
+
+/****************************************************************************
+ * The value popover (B): scope, nudge, done
+ ****************************************************************************/
+
+bool ShowTreeView::openValuePopover(QTreeWidgetItem *item, const QString &key)
+{
+    if (item == nullptr || (key != KeyColour && key != KeyDimmer))
+        return false;
+    const int kind = item->data(0, KindRole).toInt();
+    if (kind != LayerNode && kind != TrackedLayerNode)
+        return false;
+    const quint32 cueId = item->data(0, CueRole).toUInt();
+    const CueList *list = m_st->listOfCue(cueId);
+    const Cue *cue = m_st->cue(cueId);
+    if (list == nullptr || cue == nullptr)
+        return false;
+    const int at = list->indexOf(cueId);
+    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    if (at < 0 || at >= resolved.count())
+        return false;
+    quint32 layerId = invalidId();
+    const ResolvedLayer *rl = nullptr;
+    if (kind == LayerNode)
+    {
+        layerId = item->data(0, IdRole).toUInt();
+        const Layer *l = cue->layer(layerId);
+        if (l == nullptr)
+            return false;
+        rl = resolved.at(at).layer(l->target);
+    }
+    else
+    {
+        const QString sig = item->data(0, TargetRole).toString();
+        for (const ResolvedLayer &r : resolved.at(at).layers)
+            if (r.target.signature() == sig)
+                rl = &r;
+    }
+    if (rl == nullptr)
+        return false;
+    const ResolvedValue now = rl->values.value(key);
+    const QLCPalette *p = now.look.none || now.look.palettes.isEmpty() ? nullptr : m_doc->palette(now.look.palettes.first());
+
+    m_popCue = cueId;
+    m_popLayer = layerId;
+    m_popTarget = rl->target;
+    m_popKey = key;
+    m_popScope = ScopeThisCue;     // never remembered as Everywhere
+    m_popColour = m_popWas = QColor();
+    m_popLevel = m_popLevelWas = -1;
+    if (key == KeyColour)
+        m_popColour = m_popWas = p != nullptr && p->type() == QLCPalette::Color ? p->rgbValue() : QColor(Qt::white);
+    else
+        m_popLevel = m_popLevelWas = p != nullptr && p->type() == QLCPalette::Dimmer
+                                     ? qRound(p->value().toInt() * 100.0 / 255.0) : 100;
+
+    // Shared: a named palette used in more than this one place.
+    m_popShared = QLCPalette::invalidId();
+    m_popSharedUse.clear();
+    if (p != nullptr && !m_st->isInlinePalette(p->id()) && m_doc->paletteOps() != nullptr)
+    {
+        const QList<PaletteOps::Use> uses = m_doc->paletteOps()->usage(p->id());
+        if (uses.count() > 1)
+        {
+            m_popShared = p->id();
+            m_popSharedUse = PaletteOps::usageSummary(uses);
+        }
+    }
+
+    // Where a change here tracks to: the cues after it carrying the same value.
+    m_popTracksTo.clear();
+    if (list->mode == ListMode::Tracking && !list->looks)
+    {
+        int last = -1;
+        for (int j = at + 1; j < resolved.count(); ++j)
+        {
+            const ResolvedLayer *next = resolved.at(j).layer(rl->target);
+            if (next == nullptr || !next->values.contains(key))
+                break;
+            const ResolvedValue v = next->values.value(key);
+            if (v.origin != Origin::Tracked || v.look != now.look)
+                break;
+            last = j;
+        }
+        if (last >= 0)
+            m_popTracksTo = m_st->cueNumber(*list, last);
+    }
+
+    // The editor: the value now, the nudges, the scope.
+    QWidget *editor = new QWidget();
+    editor->setObjectName(QStringLiteral("stValuePopover"));
+    QVBoxLayout *v = new QVBoxLayout(editor);
+    v->setContentsMargins(0, 0, 0, 0);
+    QHBoxLayout *nowRow = new QHBoxLayout();
+    QWidget *swatch = new QWidget(editor);
+    swatch->setObjectName(QStringLiteral("stPopSwatch"));
+    swatch->setFixedSize(24, 24);
+    swatch->setVisible(key == KeyColour);
+    m_popSwatch = swatch;
+    nowRow->addWidget(swatch);
+    QLabel *nowText = new QLabel(editor);
+    nowText->setObjectName(QStringLiteral("stPopNow"));
+    m_popNow = nowText;
+    nowRow->addWidget(nowText, 1);
+    v->addLayout(nowRow);
+
+    QHBoxLayout *nudges = new QHBoxLayout();
+    auto nudgeButton = [this, editor, nudges](const QString &text, const QString &how, const QString &tip) {
+        QPushButton *b = new QPushButton(text, editor);
+        b->setObjectName(QStringLiteral("stNudge_") + how);
+        b->setToolTip(tip);
+        connect(b, &QPushButton::clicked, this, [this, how]() {
+            nudgePopover(how, QApplication::keyboardModifiers() & Qt::ShiftModifier);
+        });
+        nudges->addWidget(b);
+    };
+    if (key == KeyColour)
+    {
+        nudgeButton(tr("Cooler"), QStringLiteral("cooler"),
+                    tr("Toward blue: %1 K along the colour-temperature line").arg(ValueNudge::kKelvinStep));
+        nudgeButton(tr("Warmer"), QStringLiteral("warmer"),
+                    tr("Toward amber: %1 K along the colour-temperature line").arg(ValueNudge::kKelvinStep));
+        nudges->addSpacing(16);
+        nudgeButton(tr("Paler"), QStringLiteral("paler"), tr("Less saturated: %1%").arg(ValueNudge::kSaturationStep));
+        nudgeButton(tr("Deeper"), QStringLiteral("deeper"), tr("More saturated: %1%").arg(ValueNudge::kSaturationStep));
+    }
+    else
+    {
+        nudgeButton(tr("−%1%").arg(ValueNudge::kLevelStep), QStringLiteral("down"),
+                    tr("Down %1% (Shift: %2%)").arg(ValueNudge::kLevelStep).arg(ValueNudge::kFineLevelStep));
+        nudgeButton(tr("+%1%").arg(ValueNudge::kLevelStep), QStringLiteral("up"),
+                    tr("Up %1% (Shift: %2%)").arg(ValueNudge::kLevelStep).arg(ValueNudge::kFineLevelStep));
+    }
+    QPushButton *reset = new QPushButton(tr("↶ Reset"), editor);
+    reset->setObjectName(QStringLiteral("stNudge_reset"));
+    reset->setToolTip(tr("Back to the value it had when this opened"));
+    connect(reset, &QPushButton::clicked, this, [this]() { nudgePopover(QStringLiteral("reset")); });
+    nudges->addStretch(1);
+    nudges->addWidget(reset);
+    v->addLayout(nudges);
+
+    QHBoxLayout *scope = new QHBoxLayout();
+    scope->addWidget(new QLabel(tr("Apply to:"), editor));
+    m_popScopes.clear();
+    for (int sc : { int(ScopeThisCue), int(ScopeFromHere), int(ScopeEverywhere) })
+    {
+        QRadioButton *r = new QRadioButton(popoverScopeText(sc), editor);
+        r->setObjectName(QStringLiteral("stPopScope%1").arg(sc));
+        r->setChecked(sc == m_popScope);
+        r->setVisible(sc != ScopeEverywhere || popoverOffersEverywhere());
+        // This cue and From here on are one where nothing tracks on.
+        if (sc == ScopeFromHere && m_popTracksTo.isEmpty())
+            r->setVisible(false);
+        connect(r, &QRadioButton::toggled, this, [this, sc](bool on) {
+            if (on)
+                setPopoverScope(sc);
+        });
+        scope->addWidget(r);
+        m_popScopes << r;
+    }
+    scope->addStretch(1);
+    v->addLayout(scope);
+
+    const QString where = rl->name.isEmpty() ? m_st->targetLabel(rl->target) : rl->name;
+    QString title = tr("%1 · %2 in %3").arg(where, keyLabel(key), m_st->cueLabel(*list, at));
+    if (m_doc->isLocked())
+        title = tr("Blind: reaches the stage on GO · %1").arg(title);
+    refreshPopover();
+    openDockedPicker(title, editor, nullptr, [this]() { applyPopover(); });
+    return true;
+}
+
+QString ShowTreeView::popoverScopeText(int scope) const
+{
+    switch (scope)
+    {
+    case ScopeThisCue:
+        return tr("This cue");
+    case ScopeFromHere:
+        return m_popTracksTo.isEmpty() ? tr("From here on") : tr("From here on (tracks to %1)").arg(m_popTracksTo);
+    case ScopeEverywhere:
+    {
+        const QLCPalette *p = m_doc->palette(m_popShared);
+        return p == nullptr ? tr("Everywhere")
+                            : tr("Everywhere “%1” (%2)").arg(p->name(), m_popSharedUse);
+    }
+    }
+    return QString();
+}
+
+void ShowTreeView::setPopoverScope(int scope)
+{
+    if (scope == ScopeEverywhere && !popoverOffersEverywhere())
+        return;
+    if (scope == ScopeFromHere && m_popTracksTo.isEmpty())
+        scope = ScopeThisCue;
+    m_popScope = scope;
+    for (int i = 0; i < m_popScopes.count(); ++i)
+        if (!m_popScopes.at(i).isNull() && m_popScopes.at(i)->isChecked() != (i == scope))
+            m_popScopes.at(i)->setChecked(i == scope);
+    refreshPopover();
+}
+
+void ShowTreeView::nudgePopover(const QString &how, bool fine)
+{
+    if (how == QLatin1String("reset"))
+    {
+        m_popColour = m_popWas;
+        m_popLevel = m_popLevelWas;
+    }
+    else if (m_popKey == KeyColour && m_popColour.isValid())
+    {
+        if (how == QLatin1String("warmer"))
+            m_popColour = ValueNudge::warmer(m_popColour);
+        else if (how == QLatin1String("cooler"))
+            m_popColour = ValueNudge::cooler(m_popColour);
+        else if (how == QLatin1String("paler"))
+            m_popColour = ValueNudge::paler(m_popColour);
+        else if (how == QLatin1String("deeper"))
+            m_popColour = ValueNudge::deeper(m_popColour);
+    }
+    else if (m_popKey == KeyDimmer && m_popLevel >= 0)
+    {
+        const int step = fine ? ValueNudge::kFineLevelStep : ValueNudge::kLevelStep;
+        if (how == QLatin1String("up"))
+            m_popLevel = ValueNudge::level(m_popLevel, step);
+        else if (how == QLatin1String("down"))
+            m_popLevel = ValueNudge::level(m_popLevel, -step);
+    }
+    refreshPopover();
+}
+
+void ShowTreeView::refreshPopover()
+{
+    if (m_popNow.isNull())
+        return;
+    QString text;
+    const QLCPalette *shared = m_doc->palette(m_popShared);
+    if (m_popKey == KeyColour)
+    {
+        text = m_popColour == m_popWas ? tr("Now: %1").arg(m_popWas.name())
+                                       : tr("Now: %1 → %2").arg(m_popWas.name(), m_popColour.name());
+        if (!m_popSwatch.isNull())
+            m_popSwatch->setStyleSheet(QStringLiteral("QWidget#stPopSwatch { background: %1; "   // colour-ok: the value itself
+                                                      "border: 1px solid palette(mid); }").arg(m_popColour.name()));
+    }
+    else
+        text = m_popLevel == m_popLevelWas ? tr("Now: %1%").arg(m_popLevelWas)
+                                           : tr("Now: %1% → %2%").arg(m_popLevelWas).arg(m_popLevel);
+    if (shared != nullptr)
+        text += QStringLiteral("  ") + tr("(shared “%1” · %2)").arg(shared->name(), m_popSharedUse);
+    m_popNow->setText(text);
+}
+
+void ShowTreeView::applyPopover()
+{
+    const bool changed = m_popKey == KeyColour ? m_popColour != m_popWas : m_popLevel != m_popLevelWas;
+    if (!changed || m_popCue == invalidId())
+        return;
+    const CueList *list = m_st->listOfCue(m_popCue);
+    if (list == nullptr)
+        return;
+    const QString what = keyLabel(m_popKey);
+
+    if (m_popScope == ScopeEverywhere)
+    {
+        QLCPalette *p = m_doc->palette(m_popShared);
+        if (p == nullptr || m_doc->paletteOps() == nullptr)
+            return;
+        const QColor colour = m_popColour;
+        const int level = m_popLevel;
+        const QString key = m_popKey;
+        m_doc->paletteOps()->valueStep(tr("Change %1 everywhere").arg(p->name()), p->id(), [p, colour, level, key]() {
+            if (key == KeyColour)
+                p->setValue(QLCPalette::colorToString(colour, QColor(Qt::black)));
+            else
+                p->setValue(qBound(0, qRound(level * 255.0 / 100.0), 255));
+        });
+        return;
+    }
+
+    // What the next cue carries now: put back after this one (This cue).
+    const int at = list->indexOf(m_popCue);
+    quint32 restoreCue = invalidId();
+    Look restore;
+    if (m_popScope == ScopeThisCue && list->mode == ListMode::Tracking && !list->looks && !m_popTracksTo.isEmpty())
+    {
+        const QList<ResolvedCue> resolved = m_st->resolved(*list);
+        const int next = playedAfter(*list, at);
+        if (at >= 0 && at < resolved.count() && next > at && next < resolved.count())
+            if (const ResolvedLayer *rl = resolved.at(at).layer(m_popTarget))
+            {
+                restore = rl->values.value(m_popKey).look;
+                restoreCue = list->cues.at(next).id;
+            }
+    }
+
+    m_st->beginBatch(m_popScope == ScopeThisCue ? tr("%1 in this cue only").arg(what)
+                                                : tr("%1 from here on").arg(what));
+    bool ok = false;
+    if (m_popLayer != invalidId())
+        ok = m_popKey == KeyColour ? setOneOffColour(m_popCue, m_popLayer, m_popColour)
+                                   : setOneOffDimmer(m_popCue, m_popLayer, m_popLevel);
+    else
+    {
+        // A carried-in layer: set in this cue, on its target.
+        const quint32 pid = m_popKey == KeyColour
+            ? valuePalette(m_popCue, invalidId(), m_popTarget, QLCPalette::Color,
+                           { QLCPalette::colorToString(m_popColour, QColor(Qt::black)) },
+                           tr("%1-ish").arg(m_popColour.name()))
+            : valuePalette(m_popCue, invalidId(), m_popTarget, QLCPalette::Dimmer,
+                           { qBound(0, qRound(m_popLevel * 255.0 / 100.0), 255) }, tr("%1%").arg(m_popLevel));
+        ok = pid != QLCPalette::invalidId() && applyLook(m_popCue, invalidId(), m_popTarget, m_st->lookForPalette(pid));
+    }
+    if (ok && restoreCue != invalidId() && !restore.palettes.isEmpty())
+        ok = m_st->setTargetLook(restoreCue, m_popTarget, restore) && ok;
+    m_st->endBatch(ok);
+}
+
+/* S (docs/design/STUDENT_STAGE.md): the Rig Overview's picture under the
+   cue page at Student level -- every pick shows there at once, with no
+   window to find. Made the first time the level asks for it. */
+void ShowTreeView::syncStagePane()
+{
+    const bool want = StagePane::wantedAtThisLevel();
+    if (want && m_stagePane == nullptr && m_pageSplit != nullptr)
+    {
+        m_stagePane = new StagePane(m_doc, m_pageSplit);
+        m_pageSplit->insertWidget(m_pageSplit->indexOf(m_pages) + 1, m_stagePane);
+        m_pageSplit->setStretchFactor(m_pageSplit->indexOf(m_stagePane), 2);
+        connect(m_stagePane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+        QList<int> sizes = m_pageSplit->sizes();
+        const int at = m_pageSplit->indexOf(m_stagePane);
+        const int pages = m_pageSplit->indexOf(m_pages);
+        if (at >= 0 && pages >= 0 && sizes.value(pages) > 0)
+        {
+            // Cue page 60%, stage 40%.
+            const int both = sizes[pages];
+            sizes[pages] = both * 3 / 5;
+            sizes[at] = both - sizes[pages];
+            m_pageSplit->setSizes(sizes);
+        }
+    }
+    if (m_stagePane != nullptr)
+        m_stagePane->setVisible(want);
 }

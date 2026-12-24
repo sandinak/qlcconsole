@@ -306,19 +306,21 @@ public:
     bool isArmed() const { return m_armed; }
     /** The pad that armed, whose presses count (UINT_MAX: not armed). */
     quint32 armedUniverse() const { return m_armed ? m_armUniverse : UINT_MAX; }
-    /** Whether this platform runs the show from a controller: false on
-     *  Windows for 0.5.0 (board Q257: the HID plugin's hotplug and the MIDI
-     *  SysEx input behave differently there; a Windows bench check comes
-     *  first, a 0.5.x item). Refused there: arming, so every cue command
-     *  and hit, MIDI Show Control cue commands and MIDI timecode in. Never
-     *  refused: the stop (the pad's four together, MSC ALL OFF and STOP). */
+    /** Whether this platform runs the show from a controller: every one
+     *  since 0.7. Windows was refused for 0.5 and 0.6 (board Q257): its MIDI
+     *  input took no SysEx (no MSC, no MTC full frames), an Xbox pad's
+     *  triggers shared one winmm axis and pads were not seen coming and
+     *  going. Kept as the one switch that turns it off: where it is off,
+     *  arming (so every cue command and hit), MIDI Show Control cue
+     *  commands and MIDI timecode in are refused. Never refused: the stop
+     *  (the pad's four together, MSC ALL OFF and STOP). */
     static bool padRunSupported();
-    /** The words every refusal on Windows says. */
+    /** The words every refusal says. */
     static QString notSupportedText();
     /** What padRunSupported() reads: the real platform (Auto: also the
-     *  QLC_PADRUN_PLATFORM=any the test guard sets, so the tests that arm
-     *  run on every platform), or one chosen by a test. */
-    enum Platform { PlatformAuto, PlatformReal, PlatformWindows, PlatformOther };
+     *  QLC_PADRUN_PLATFORM=any the test guard sets), or one chosen by a
+     *  test -- PlatformRefused, where it is off, for the refusals. */
+    enum Platform { PlatformAuto, PlatformReal, PlatformRefused, PlatformOther };
     static void setPlatformForTest(Platform platform);
     /** Arm or disarm as the chord on @p universe would (the chord's own
      *  end, and for tests); refused while a tool has the pad or walking. */

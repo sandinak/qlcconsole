@@ -20,6 +20,7 @@
 #include <QtTest>
 
 #include "fadechannel_test.h"
+#include "fadeshape.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcchannel.h"
@@ -417,6 +418,66 @@ void FadeChannel_Test::calculateCurrent()
     QCOMPARE(fch.calculateCurrent(200, 198), uchar(103));
     QCOMPARE(fch.calculateCurrent(200, 199), uchar(102));
     QCOMPARE(fch.calculateCurrent(200, 200), uchar(101));
+}
+
+/* Fade curves (0.7): smooth, ease in and ease out bend the way between the
+   levels, never the levels or the time; up and down mirror each other; and a
+   channel nobody gave a curve fades as it always did. */
+void FadeChannel_Test::aCurveShapesTheFadeAndLandsOnItsLevel()
+{
+    auto at = [](int shape, int from, int to, uint elapsed) {
+        FadeChannel fc;
+        fc.setStart(from);
+        fc.setTarget(to);
+        fc.setFadeTime(1000);
+        fc.setFadeShape(shape);
+        return int(fc.calculateCurrent(1000, elapsed));
+    };
+    for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+    {
+        QCOMPARE(at(shape, 0, 200, 0), 0);
+        QCOMPARE(at(shape, 0, 200, 1000), 200);
+        QCOMPARE(at(shape, 250, 50, 1000), 50);
+        int last = 0;
+        for (uint ms = 0; ms <= 1000; ms += 20)
+        {
+            const int up = at(shape, 0, 200, ms);
+            QVERIFY2(up >= last, qPrintable(QString("curve %1 goes back at %2 ms").arg(shape).arg(ms)));
+            QVERIFY(qAbs(up + at(shape, 200, 0, ms) - 200) <= 1);      // what one gives up the other takes
+            last = up;
+        }
+    }
+    // A quarter, half and three quarters of the way through.
+    QCOMPARE(at(FadeShape::Linear, 0, 200, 250), 50);
+    QVERIFY(qAbs(at(FadeShape::SCurve, 0, 200, 250) - 31) <= 1);
+    QVERIFY(qAbs(at(FadeShape::SCurve, 0, 200, 500) - 100) <= 1);
+    QVERIFY(qAbs(at(FadeShape::SCurve, 0, 200, 750) - 169) <= 1);
+    QVERIFY(qAbs(at(FadeShape::EaseIn, 0, 200, 500) - 50) <= 1);
+    QVERIFY(qAbs(at(FadeShape::EaseOut, 0, 200, 500) - 150) <= 1);
+
+    // Straight, set or never set, is the same to the last bit.
+    FadeChannel plain, straight;
+    QCOMPARE(plain.fadeShape(), int(FadeShape::Linear));
+    for (FadeChannel *fc : { &plain, &straight })
+    {
+        fc->setStart(13);
+        fc->setTarget(147);
+    }
+    straight.setFadeShape(FadeShape::Linear);
+    for (uint ms = 0; ms <= 1300; ms += 7)
+        QCOMPARE(plain.calculateCurrent(1300, ms), straight.calculateCurrent(1300, ms));
+
+    // Timed again by something that knows no curves: straight again.
+    straight.setFadeShape(FadeShape::EaseIn);
+    QCOMPARE(straight.fadeShape(), int(FadeShape::EaseIn));
+    straight.setFadeTime(500);
+    QCOMPARE(straight.fadeShape(), int(FadeShape::Linear));
+
+    // In a file: the names, and an unknown one (a later build's) is straight.
+    for (int shape = FadeShape::Linear; shape <= FadeShape::EaseOut; ++shape)
+        QCOMPARE(FadeShape::fromString(FadeShape::toString(shape)), shape);
+    QCOMPARE(FadeShape::fromString("Bouncy"), int(FadeShape::Linear));
+    QCOMPARE(FadeShape::fromString("Bouncy", FadeShape::Inherit), int(FadeShape::Inherit));
 }
 
 QTEST_APPLESS_MAIN(FadeChannel_Test)

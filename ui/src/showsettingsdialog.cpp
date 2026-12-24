@@ -27,10 +27,13 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QMessageBox>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QScreen>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QScrollArea>
 #include <QShortcut>
@@ -129,6 +132,12 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
                                       "On: nothing is sent while Blind is on."));
     m_holdBlindControl->setChecked(teach->holdShowControlInBlind());
     tl->addWidget(m_holdBlindControl);
+    m_tipsForStudents = new QCheckBox(tr("Tips for students, even where the computer has them off (instructor)"), tbox);
+    m_tipsForStudents->setObjectName(QStringLiteral("showSettingsTipsForStudents"));
+    m_tipsForStudents->setToolTip(tr("Tips in the footer show in this show on any computer, and a student "
+                                     "can't turn them off. Each class's copy gets its tips fresh."));
+    m_tipsForStudents->setChecked(teach->tipsForStudents());
+    tl->addWidget(m_tipsForStudents);
     QFormLayout *lf = new QFormLayout();
     m_lesson = new QLineEdit(teach->lesson(), tbox);
     m_lesson->setObjectName(QStringLiteral("showSettingsLesson"));
@@ -174,7 +183,8 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
 
     QLabel *note = new QLabel(tr("One PIN for the show. It keeps curious hands off: going back to "
                                  "Design from Operate asks for it (if ticked), and so does turning "
-                                 "Teaching mode off or letting real output through. It is not a lock "
+                                 "Teaching mode off, letting real output through or unlocking the "
+                                 "show's connections and fixtures. It is not a lock "
                                  "against someone who can edit the show file. Keep a copy without "
                                  "the PIN."), pbox);
     note->setWordWrap(true);
@@ -270,6 +280,28 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     connect(m_teaching, &QCheckBox::toggled, this, &ShowSettingsDialog::updateEnabled);
     updatePinText();
     updateEnabled();
+    fitToScreen();
+}
+
+/** Opens as large as its tallest page needs, and never larger than the
+ *  screen it opens on (WindowPlacement then keeps it on that screen). */
+void ShowSettingsDialog::fitToScreen()
+{
+    const QWidget *anchor = parentWidget() != nullptr ? parentWidget()->window() : nullptr;
+    const QScreen *on = anchor != nullptr ? anchor->screen() : screen();
+    if (on == nullptr)
+        return;
+    // Room for the title bar, and for the main window to be seen behind it.
+    const QSize room = on->availableGeometry().size() - QSize(40, 60);
+    const int width = qMin(room.width(), qMax(sizeHint().width(), fontMetrics().averageCharWidth() * 150));
+    int page = 0;
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (const QScrollArea *area = qobject_cast<const QScrollArea *>(m_tabs->widget(i)))
+            if (const QWidget *w = area->widget(); w != nullptr && w->layout() != nullptr)
+                page = qMax(page, w->layout()->totalHeightForWidth(width - 60));
+    // The tab bar, the buttons and the margins around the page.
+    const int around = sizeHint().height() - m_tabs->sizeHint().height() + m_tabs->tabBar()->sizeHint().height() + 24;
+    resize(width, qMin(room.height(), qMax(sizeHint().height(), page + around)));
 }
 
 static bool s_testMode = false;
@@ -327,6 +359,7 @@ void ShowSettingsDialog::updateEnabled()
     m_allowOutput->setEnabled(m_teaching->isChecked());
     m_allowShowControl->setEnabled(m_teaching->isChecked());
     m_holdBlindControl->setEnabled(m_teaching->isChecked());
+    m_tipsForStudents->setEnabled(m_teaching->isChecked());
     m_lesson->setEnabled(m_teaching->isChecked());
     m_link->setEnabled(m_teaching->isChecked());
     m_reset->setEnabled(m_doc->teachingSettings()->enabled()
@@ -518,6 +551,21 @@ void ShowSettingsDialog::accept()
     }
 }
 
+void ShowSettingsDialog::keyPressEvent(QKeyEvent *e)
+{
+    /* Return in a text box comes here after the box has had it (a new
+       spotter's name is added by then), and QDialog would press OK: the
+       window closed on a name just typed, or one refused, its reason
+       unread (the owner, 2026-12-23). */
+    if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)
+        && qobject_cast<QPushButton *>(focusWidget()) == nullptr)
+    {
+        e->accept();
+        return;
+    }
+    QDialog::keyPressEvent(e);
+}
+
 void ShowSettingsDialog::reject()
 {
     /* Cancel: every change that worked at once, taken back last first. A
@@ -558,7 +606,9 @@ bool ShowSettingsDialog::applyAll()
     // through, or sent in Blind again.
     const bool letsControl = on && ((!teach->allowShowControl() && m_allowShowControl->isChecked())
                                     || (teach->holdShowControlInBlind() && !m_holdBlindControl->isChecked()));
-    if ((off || lets || letsControl) && op->hasPin()
+    // Tips for students is the instructor's either way.
+    const bool tipsChange = on && teach->tipsForStudents() != m_tipsForStudents->isChecked();
+    if ((off || lets || letsControl || tipsChange) && op->hasPin()
         && !askForPin(this, op->pinHash(),
                       off ? tr("Enter the PIN to turn Teaching mode off.")
                           : lets ? tr("Enter the PIN to let real output through.")
@@ -652,6 +702,7 @@ bool ShowSettingsDialog::applyAll()
     teach->setAllowOutput(m_teaching->isChecked() && m_allowOutput->isChecked());
     teach->setAllowShowControl(m_teaching->isChecked() && m_allowShowControl->isChecked());
     teach->setHoldShowControlInBlind(m_teaching->isChecked() && m_holdBlindControl->isChecked());
+    teach->setTipsForStudents(m_teaching->isChecked() && m_tipsForStudents->isChecked());
     if (m_teaching->isChecked())
         teach->setLesson(m_lesson->text().trimmed(), m_link->text().trimmed());
 
@@ -712,8 +763,43 @@ int &ShowSettingsDialog::patchQuestions()
     return count;
 }
 
+bool ShowSettingsDialog::unlockPatch(Doc *doc, QWidget *parent)
+{
+    ShowOperate *op = doc != nullptr ? doc->operateSettings() : nullptr;
+    if (op == nullptr || !op->lockPatch())
+        return true;
+    if (op->hasPin()
+        && !askForPin(parent, op->pinHash(), tr("Enter the PIN to unlock the show's connections and fixtures.")))
+        return false;
+    op->setLockPatch(false);
+    return true;
+}
+
+bool ShowSettingsDialog::confirmPatchUnlock(Doc *doc, QWidget *parent, const QString &what)
+{
+    if (doc == nullptr || doc->operateSettings() == nullptr || !doc->operateSettings()->lockPatch())
+        return true;
+    if (s_testMode)
+    {
+        patchQuestions()++;
+        QStringList &answers = testAnswers();
+        return !answers.isEmpty() && answers.takeFirst() == QLatin1String("yes") && unlockPatch(doc, parent);
+    }
+    QMessageBox box(QMessageBox::Question, tr("Connections and fixtures are locked"),
+                    tr("This show's connections and fixtures are locked, so they don't change by mistake.\n\n"
+                       "%1? They stay unlocked until you lock them again.").arg(what),
+                    QMessageBox::Yes | QMessageBox::Cancel, parent);
+    box.setObjectName(QStringLiteral("patchLockedBox"));
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.button(QMessageBox::Yes)->setText(tr("Unlock and Change"));
+    return box.exec() == QMessageBox::Yes && unlockPatch(doc, parent);
+}
+
 bool ShowSettingsDialog::confirmPatchChange(Doc *doc, QWidget *parent, const QString &what)
 {
+    // Locked: unlocking it for this is the answer, a Teaching show's too.
+    if (doc != nullptr && doc->operateSettings() != nullptr && doc->operateSettings()->lockPatch())
+        return confirmPatchUnlock(doc, parent, what);
     if (doc == nullptr || doc->teachingSettings() == nullptr || !doc->teachingSettings()->enabled())
         return true;
     if (s_testMode)

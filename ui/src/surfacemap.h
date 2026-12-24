@@ -80,6 +80,9 @@ public:
     void setMinCell(int cell);
     int minCell() const { return m_minCell; }
     quint32 universe() const { return m_universe; }
+    Doc *doc() const { return m_doc; }
+    /** Why @p channel's light is on or off now, in words (its tooltip's last line). */
+    QString lampWords(quint32 channel, bool boardOwns, bool hasJob) const;
     /** A job's brief word in fewer letters, from a small hand-made table that
      *  any board's map uses where a key has no room for it ("Blackout" is
      *  "B.Out", "Timeline" "Tline"); the word itself when it has no entry. */
@@ -161,6 +164,9 @@ public:
     /** What the control does apart from the page on now (the desk's, the
      *  board's or the show's job); empty when the page gives it its job. */
     QString jobTextNoPage(quint32 channel) const;
+    /** The few words of jobTextNoPage() a mixer board's drawing has room for
+     *  ("Sub GO", "Shift+Fade"), a printed strip's; empty: none shorter. */
+    QString briefTextNoPage(quint32 channel) const;
     /** The control the table and the drawing both have selected (-1: none). */
     qint64 selected() const { return m_selected; }
     void setSelected(qint64 channel);

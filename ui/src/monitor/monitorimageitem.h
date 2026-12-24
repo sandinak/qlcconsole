@@ -3,7 +3,7 @@
   monitorimageitem.h
 
   Interactive 2-D representation of a placeable MonitorProperties::MonitorImage
-  on the Monitor canvas. Draws the image scaled to its rectangle; movable when
+  on the Monitor canvas -- a picture, or a number line on the floor. Draws the image scaled to its rectangle; movable when
   unlocked. Only shown in the view matching its plane (Floor/Front/Side).
 
   Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,6 +17,7 @@
 #define MONITORIMAGEITEM_H
 
 #include <QGraphicsItem>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QObject>
 
@@ -52,7 +53,13 @@ public:
     /** On-screen size in scene pixels (its current rectangle). */
     QSizeF pixelSize() const { return QSizeF(m_pxW, m_pxH); }
 
+    /** A screen pixel in scene pixels at the view's zoom: a number line whose
+     *  numbers would be too small to read shows them over its strip instead. */
+    void setScreenPixel(qreal onePx);
+    bool numbersOverStrip() const;
+
     QRectF boundingRect() const override;
+    QPainterPath shape() const override;
     void   paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                  QWidget *widget) override;
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
@@ -68,15 +75,20 @@ signals:
     void itemDropped(MonitorImageItem *item);
 
 private:
+    void paintNumberLine(QPainter *painter, qreal zoom) const;
     /** Which corner handle (if any) the point (item coords) is over: 0 = none,
      *  1 = TL, 2 = TR, 3 = BL, 4 = BR. */
     int cornerAt(const QPointF &pt) const;
+    /** The picture or strip itself, without a number line's numbers over it. */
+    QRectF stripRect() const;
 
     Doc    *m_doc;
     quint32 m_id;
     float   m_pxW = 0.0f;
     float   m_pxH = 0.0f;
     QPixmap m_pixmap;
+    bool    m_numberLine = false;
+    qreal   m_onePx = 1.0;           ///< a screen pixel, in scene pixels
 
     float   m_rotationDeg = 0.0f;    ///< current display rotation
     bool    m_dragMoved = false;     ///< the pointer dragged it since the press

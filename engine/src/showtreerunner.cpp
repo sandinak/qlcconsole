@@ -23,7 +23,10 @@
    "Towers → Red, spread +5; BackStage in → Green, Intensity 45%". */
 
 #include "showtreecontroller.h"
+#include <QThread>
 #include <QLocale>
+#include <QHash>
+#include <QSet>
 
 #include "qlcpalette.h"
 #include "function.h"
@@ -46,12 +49,75 @@ quint32 ShowTreeController::cueOfStep(quint32 listId, int step, int subStep) con
     return subs->cues.at(subStep).id;
 }
 
+QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const
+{
+    QList<quint32> out;
+    const Cue *c = cue(cueId);
+    if (c == nullptr)
+        return out;
+    /* As the tree builds them (ShowTreeView): a child goes under its parent
+       when the parent came before it in the cue's list, otherwise at the top. */
+    QHash<quint32, QList<quint32>> children;
+    QList<quint32> tops;
+    QSet<quint32> placed;
+    for (const Layer &l : c->layers)
+    {
+        if (l.parent != invalidId() && placed.contains(l.parent))
+            children[l.parent] << l.id;
+        else
+            tops << l.id;
+        placed.insert(l.id);
+    }
+    QList<quint32> stack;
+    for (int i = int(tops.size()) - 1; i >= 0; --i)
+        stack << tops.at(i);
+    while (!stack.isEmpty())
+    {
+        const quint32 id = stack.takeLast();
+        out << id;
+        const QList<quint32> kids = children.value(id);
+        for (int i = int(kids.size()) - 1; i >= 0; --i)
+            stack << kids.at(i);
+    }
+    return out;
+}
+
+ShowTreeController::ReadCache::ReadCache(const ShowTreeController *st)
+    : m_st(st)
+{
+    if (m_st == nullptr)
+        return;
+    if (m_st->m_readCacheDepth++ == 0)
+        m_st->m_readCacheThread = QThread::currentThread();
+}
+
+ShowTreeController::ReadCache::~ReadCache()
+{
+    if (m_st == nullptr)
+        return;
+    if (--m_st->m_readCacheDepth == 0)
+    {
+        m_st->m_readCacheThread = nullptr;
+        m_st->m_readResolved.clear();
+        m_st->m_readLevels.clear();
+        m_st->m_readDimmers.clear();
+    }
+}
+
+bool ShowTreeController::readCached() const
+{
+    return m_readCacheDepth > 0 && m_readCacheThread == QThread::currentThread();
+}
+
 bool ShowTreeController::resolvedCue(quint32 cueId, ResolvedCue *out) const
 {
     const CueList *list = listOfCue(cueId);
     if (list == nullptr)
         return false;
-    const QList<ResolvedCue> rs = resolved(*list);
+    const bool cached = readCached();
+    if (cached && !m_readResolved.contains(list->id))
+        m_readResolved.insert(list->id, resolved(*list));
+    const QList<ResolvedCue> rs = cached ? m_readResolved.value(list->id) : resolved(*list);
     const int at = list->indexOf(cueId);
     if (at < 0 || at >= rs.count())
         return false;
@@ -194,7 +260,7 @@ QString ShowTreeController::hitLogLine(quint32 hitId) const
     const Cue *c = list == nullptr ? nullptr : list->cue(hitId);
     if (c == nullptr)
         return tr("HIT \u2192 (no such hit)");
-    QString head = tr("HIT \u2192 '%1'").arg(c->name);
+    QString head = tr("HIT \u2192 '%1'").arg(hitNumber(hitId).isEmpty() ? c->name : hitName(hitId));
     const QString place = hitPlace(hitId);
     if (!place.isEmpty())
         head += QStringLiteral(" (") + place + QLatin1Char(')');

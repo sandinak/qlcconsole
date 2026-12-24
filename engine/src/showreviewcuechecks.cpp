@@ -290,6 +290,14 @@ static void pal05(ReviewContext &ctx, QList<ReviewFinding> &out)
                             fp += "e" + QByteArray::number(gid) + ',';
                         }
                     }
+                    // A Stage Group with no lights in it now, as in a room that has none of it.
+                    for (quint32 sid : l.target.sets)
+                        if (const GroupSet *gs = doc->showTree()->groupSet(sid);
+                            gs != nullptr && gs->stage != 0 && gs->fixtures.isEmpty())
+                        {
+                            gone << tr("Stage Group '%1' (no lights in it)").arg(gs->name);
+                            fp += "s" + QByteArray::number(sid) + ',';
+                        }
                     for (quint32 fid : l.target.fixtures)
                         if (doc->fixture(fid) == nullptr)
                         {
@@ -794,6 +802,29 @@ static void cue08(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
 }
 
+/* CUE-19: a loop until GO with a cue in it that waits for GO: the list stops
+   at that cue, and the GO it waits for leaves the loop, so it never goes
+   round (docs/design/CUE_LINK_LOOP.md). */
+static void cue19(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (const auto &pl : plainLists(ctx.doc()))
+    {
+        const CueList &list = *pl.second;
+        for (int i = 0; i < list.cues.count(); ++i)
+        {
+            const Cue &cue = list.cues.at(i);
+            const QList<quint32> waits = ctx.doc()->showTree()->loopCuesOnGo(cue.id);
+            if (cue.skip || waits.isEmpty())
+                continue;
+            out << ReviewContext::make(QStringLiteral("CUE-19"), ReviewFinding::Warning,
+                tr("The loop until GO ending at %1 never goes round: %2 waits for GO, and that GO leaves the loop.")
+                    .arg(ctx.cueText(list, i), ctx.cueText(list, list.indexOf(waits.first()))),
+                { cueKey(list, cue.id) }, QByteArray("waits"), QStringLiteral("cue"),
+                QVariantList() << waits.first());
+        }
+    }
+}
+
 /* CUE-18: a reusable whose uses have effect fades of their own. A show
    saved before an effect's fades were shared by every use (0.4.12) keeps
    each use's as saved; the operator makes them one with a click. */
@@ -1046,6 +1077,9 @@ QList<ShowReview::Check> ShowReviewChecks::treeChecks()
              "saved before they did, the uses can have different fades: each keeps its own, as "
              "saved, and a change to one use's fades stays that use's, until they are made one."),
           cue18 },
+        { QStringLiteral("CUE-19"), tr("A loop that never goes round"), S::Cues,
+          tr("A loop until GO goes round by itself, so its cues are on Auto-follow. One that waits "
+             "for GO stops it there, and the GO goes on past the loop."), cue19 },
         { QStringLiteral("VC-01"), tr("Hits that fight in one place"), S::Hits,
           tr("Two hits in the same place that set the same attribute on the same lights: the "
              "stage depends on which was pressed last. Give them different places, or different "

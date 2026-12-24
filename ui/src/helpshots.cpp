@@ -1348,14 +1348,14 @@ QList<HelpShots::Shot> HelpShots::shots()
         /* A stage with an apron built on in front of it, and the FOH
            electric out over the audience, for this picture only: the demo
            is a bare floor. */
-        const float u = mon->m_props->gridUnitMetres();
-        const QVector3D grid = mon->m_props->gridSize();
+        // In metres, whatever unit the plot's grid is in.
+        const QVector3D floor = mon->m_props->gridSize() * mon->m_props->gridUnitMetres();
         StagePlatform *deck = mon->m_props->addPlatform();
         deck->setName(QStringLiteral("Deck"));
-        deck->setOriginX(1.0f * u);
-        deck->setOriginY(0.5f * u);
-        deck->setWidth((grid.x() - 2.0f) * u);
-        deck->setDepth((grid.z() - 3.0f) * u);
+        deck->setOriginX(1.0f);
+        deck->setOriginY(0.5f);
+        deck->setWidth(floor.x() - 2.0f);
+        deck->setDepth(floor.z() - 3.0f);
         deck->setHeight(0.9f);
         deck->setColor(QColor(40, 44, 52));
         mon->setProperty("helpShotDeck", deck->id());
@@ -1364,13 +1364,13 @@ QList<HelpShots::Shot> HelpShots::shots()
         mon->m_props->setStageMarks(MonitorProperties::CentreMarkFlag | MonitorProperties::CentreLineFlag
                                     | MonitorProperties::CurtainLineFlag
                                     | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-        mon->m_props->setApronDepth(mon->m_props->autoApronDepth() + 1.5f * u);
-        mon->m_props->setApronFrontCurve(0.5f * u);
+        mon->m_props->setApronDepth(mon->m_props->autoApronDepth() + 1.5f);
+        mon->m_props->setApronFrontCurve(0.5f);
         Truss *foh = mon->m_props->addTruss();
         foh->setName(QStringLiteral("FOH"));
         foh->setType(Truss::Horizontal);
-        foh->setOrigin(QVector3D(3.0f * u, (grid.z() - 0.4f) * u, 6.0f));
-        foh->setLength((grid.x() - 6.0f) * u);
+        foh->setOrigin(QVector3D(3.0f, floor.z() - 0.4f, 6.0f));
+        foh->setLength(floor.x() - 6.0f);
         mon->setProperty("helpShotFoh", foh->id());
         mon->m_graphicsView->updateTrusses();
         mon->m_graphicsView->updatePlatforms();
@@ -1556,8 +1556,10 @@ QList<HelpShots::Shot> HelpShots::shots()
         if (mon == NULL || mon->m_layersPanel == NULL)
             return f;
         MonitorProperties *p = mon->m_props;
-        // The Stage layer locked on its own, the DS truss too; then the plot.
-        p->setLayerLocked(p->stageLayerId(), true);
+        // A layer locked on its own (for this picture only), the DS truss too; then the plot.
+        const quint32 fly = p->addLayer(QStringLiteral("Fly"));
+        mon->setProperty("helpShotLayer", fly);
+        p->setLayerLocked(fly, true);
         quint32 ds = Truss::invalidId();
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
@@ -1581,7 +1583,7 @@ QList<HelpShots::Shot> HelpShots::shots()
             QTreeWidgetItem *row = tree->topLevelItem(i);
             QWidget *w = tree->itemWidget(row, 1);
             QToolButton *b = w != NULL ? w->findChild<QToolButton *>(QStringLiteral("layerLock")) : NULL;
-            if (row->data(0, Qt::UserRole + 1).toUInt() == p->stageLayerId())
+            if (row->data(0, Qt::UserRole + 1).toUInt() == fly)
                 stageLock = b;
             else if (freeLock == NULL)
                 freeLock = b;
@@ -1607,7 +1609,9 @@ QList<HelpShots::Shot> HelpShots::shots()
             return;
         MonitorProperties *p = mon->m_props;
         mon->m_lockAction->setChecked(false);
-        p->setLayerLocked(p->stageLayerId(), false);
+        if (mon->property("helpShotLayer").isValid())
+            p->removeLayer(mon->property("helpShotLayer").toUInt());
+        mon->setProperty("helpShotLayer", QVariant());
         foreach (Truss *t, p->trusses())
             if (t->name() == QLatin1String("DS Truss"))
                 mon->m_graphicsView->setItemLocked(QStringLiteral("truss"), t->id(), false);

@@ -40,15 +40,15 @@ that have one. Change both files together.
 | Units & numbers | UX-01, UX-02, UX-03, UX-04, UX-05, UX-06, UX-63 | 7 | 5 |
 | Words | UX-07, UX-08, UX-09, UX-10, UX-11, UX-12, UX-13, UX-14, UX-15, UX-16, UX-17, UX-18, UX-19, UX-77, UX-84 | 15 | 9 |
 | Context-awareness | UX-20, UX-21, UX-22, UX-23, UX-24, UX-25, UX-82 | 7 | 6 |
-| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33 | 8 | 6 |
+| Feedback & state | UX-26, UX-27, UX-28, UX-29, UX-30, UX-31, UX-32, UX-33, UX-85 | 9 | 7 |
 | Layout | UX-34, UX-35, UX-36, UX-37, UX-38, UX-39, UX-40, UX-78, UX-79, UX-80, UX-81 | 11 | 9 |
 | Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76 | 6 | 0 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86 | 7 | 1 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 52 tests, 23 review, 6 walker, 3 manual. 52 of 84 enforced.
+Main check: 54 tests, 23 review, 6 walker, 3 manual. 54 of 86 enforced.
 
 ## Units & numbers
 
@@ -1130,3 +1130,21 @@ fixed on 2026-10-27 and found again on 2026-11-06 (UX-01).
    be written.
 5. **A rule that turns out wrong** is changed with his answer cited, not
    deleted quietly.
+
+### UX-85 Tips: once, in Design, with an off switch
+
+A tip is one sentence in the footer's tip chip, shown once, in Design only (never in Operate, while a list runs, or in a rehearsal), from the one tip table, with Got It, Don't Show This Tip, Turn Off Tips and Show Tips Again.
+
+- **Why:** 2026-12-18: "we might wanna think about the tips holistically across the app .. obviously never in operate .. but also a way to disable them"; the X-Touch thread wanted a one-time game pad tip, and Build's guide was a dialog on first run (UX-30).
+- **Check:** `tips_test::noTipInOperate`, `tips_test::aTipGoesWhenOperateStarts`, `tips_test::gotItSticks`, `tips_test::turnOffTipsStopsAll`, `tips_test::showTipsAgainBringsThemBack` (enforced)
+- **Right:** `Footer in Design: Tip: F1 opens the Help for whatever you're looking at. [Show Me] [Got It] ⋯`
+- **Wrong:** `A dialog on first run, or a tip in Operate`
+
+### UX-86 Use it first, Tune it folded
+
+A feature has a one-action default path (Use it), at most five named choices on its page (Shape it), and everything else behind one counted More (N) row and on the command line (Tune it); a page shows at most seven main controls above that row. Student and Standard start it closed, Advanced shows the page as built.
+
+- **Why:** 2026-12-19, approving the 0.7 depth plan: "I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people." The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.
+- **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
+- **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
+- **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`

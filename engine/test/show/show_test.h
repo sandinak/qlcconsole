@@ -43,6 +43,7 @@ private slots:
     void tracks();
     void duration();
     void load();
+    void aShowNeverHoldsItself();
     void save();
     void followTimecode();
     void markers();

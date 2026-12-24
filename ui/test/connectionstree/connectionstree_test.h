@@ -171,6 +171,7 @@ private slots:
      *  and Undo Patch Change (Ctrl+Z there) puts either back */
     /** Operate: the patch is locked on Connections too. */
     void operateLocksTheConnectionsTab();
+    void theShowsLockHoldsInDesign();
     void ctrlNAddsAndCtrlDDeletesAUniverseAndUndoPutsItBack();
 
     /* One connection window (ConnectionEditor): a double-click on a
@@ -185,6 +186,9 @@ private slots:
     void theMapHoverNamesFixtureModeAndChannel();
     void aUniversesMenuHasNoEditConnection();
     void byUniverseOutputSaysWhereEachProtocolGoes();
+    void targetSaysOnlyWhereItGoes();
+    void doubleClickEditsWhatTheCellShows();
+    void columnsSavedBeforeTargetKeepTheirInputSide();
     void aTargetsNameDoesNotOutliveIt();
     void theUniverseGridSaysTheAddressUnderThePointer();
     void aWledNotSetUpSaysWhyOnItsUniverse();

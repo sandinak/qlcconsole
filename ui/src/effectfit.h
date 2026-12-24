@@ -58,6 +58,7 @@ public:
         bool shutter = false;
         bool uv = false;
         bool freeRotate = false;    ///< a head turns endlessly on pan or tilt (FreeRotation)
+        bool laser = false;         ///< a laser with patterns (FixtureRest::hasLaserPatterns)
         int heads = 1;
     };
     static Caps capsOf(const Fixture *fixture);

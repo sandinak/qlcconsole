@@ -19,6 +19,9 @@
 #include "spreadlayer.h"
 #include <QMutex>
 #include <QJSValue>
+#include <QJSNumberCoercion>
+#include <QVarLengthArray>
+#include <QByteArray>
 
 #include "beamocclusion.h"
 #include <QColor>
@@ -38,12 +41,14 @@
 #include "headlayout.h"
 #include <array>
 #include "scenetransition.h"
+#include "scenevalue.h"
 
 #include "followspotframing.h"
 
 class Doc;
 class Scene;
 class Fixture;
+class QLCFixtureMode;
 class QLCPalette;
 class StageTarget;
 
@@ -79,6 +84,8 @@ public:
         bool    showOnly = false; // on a Show-only fixture (set by the runner)
         int     gateSet = -1;    // the runner's gates of the scenes it plays for
         quint32 stamp = 0;       // Show only: the latest stamp of those that are the show
+        int     over = 0;        // > 0: it plays for an override hit, over that hit's own
+                                 // values: the runner's place for it (overHit())
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
@@ -119,6 +126,15 @@ public:
     bool endsByRuns() const;
     /** ...and has: it holds its last frame. Main thread. */
     bool runDone() const { return m_oneShotDone; }
+    /** It plays for hits only, and a hit lets go once its runs are over
+     *  (PadRun::letGoFinishedOneShots()): Release keeps the last frame until
+     *  then. Letting go here showed the hit's own look, at full, for the
+     *  moment the hit took to stop. Main thread. */
+    void setEndsItsHit(bool ends) { m_endsItsHit = ends; }
+    /** The override hit it plays for: the runner's place for it, 0 for none
+     *  (EffectScriptRunner::placeOverHits()). Main thread. */
+    int overHit() const { return m_overHit; }
+    void setOverHit(int place) { m_overHit = place; }
     /** Every scene it plays: the one it is bound to first. */
     QList<quint32> sceneIds() const { return QList<quint32>() << m_sceneId << m_alsoScenes; }
     /** The scenes the last tick played: their fixtures have had a frame of
@@ -157,8 +173,13 @@ public:
     /** Depth from 0 (@p fromZero: a fresh start) or from where it is now
      *  (the look came back while it was going) up to 1 over @p ms, @p
      *  alreadyMs of which have passed (its scene started that long ago).
-     *  From then on its release fade lowers the depth, not the envelope. */
-    void fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero);
+     *  From then on its release fade lowers the depth, not the envelope.
+     *  @p waitMs: it stays where it is that long first (its look's delay,
+     *  Scene::PaletteFade); a run that ends starts when the wait is over. */
+    void fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero, uint waitMs = 0);
+    /** The curve its depth follows, in and out (FadeShape::Shape). */
+    void setDepthShape(int shape) { m_depthShape = shape; }
+    int depthShape() const { return m_depthShape; }
     /** Its depth now, 0..1: 1 without a depth fade. */
     float depth() const;
     /** On a depth fade (fadeDepthIn() was called). */
@@ -255,8 +276,15 @@ public:
     /** True if the script reacts to an input data channel (midi/audio/joystick):
      *  such an effect can safely idle when its frame is empty and wake on input.
      *  A purely time-driven effect (no data channels) returns false and always
-     *  ticks. */
-    bool canIdle() const { return !m_script.dataChannelKeys().isEmpty(); }
+     *  ticks. Nor does a follow spot that brings up the floor lights: those
+     *  follow the subject, which moves with no input of the runner's (the
+     *  pad's glide, a drag on the plot), and a Nearest frame is all zeros
+     *  but one cell -- it froze there (bench 0.7.0, NF4/NF5). */
+    bool canIdle() const;
+
+    /** Tick on the next frame even if the last one drove nothing: a setting
+     *  changed (reloadParamsFromPalette(), setOverride()). */
+    void wake();
 
     /** Drop the last tick's writes so writeDMX() stops asserting them. Any
         runTick() bail-out must call this, or the effect's final frame stays
@@ -329,6 +357,12 @@ public:
      *  on the first read of a tick; public so a test can time it. */
     void buildSceneBaseValues() const;
     void addSceneBaseValues(Scene *scene) const;
+    /** addSceneBaseValues()' own part: @p scene's looks as it paints them. */
+    void collectSceneBase(Scene *scene, QHash<quint64, uchar> &mine) const;
+    /** The scene lighting @p fid with a look of @p type (a
+     *  QLCPalette::PaletteType) where @p scene's looks leave it out
+     *  (Scene::addBaseScene), running now; null: none. */
+    Scene *baseSceneFor(const Scene *scene, quint32 fid, int type) const;
     /** ...which this does, once a tick. Only inside a tick: the base values
      *  belong to one (prepareSceneBase() arms it), so parseIntents() or
      *  buildFixturesArray() called on their own -- as tests do -- see what
@@ -387,6 +421,15 @@ public:
      *  this one rule (no live overrides). */
     static void sceneLookColours(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
                                  QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Where an answer's key @p name is read from (0 .. intentKeyCount() - 1),
+     *  or -1 for a key the host ignores. */
+    static int intentKeyPlace(QStringView name);
+    static int intentKeyCount();
+
+    /** A laser's pattern channel in @p mode (into @p channel) and the DMX
+     *  value of each pattern it can be set to, in order: the "pattern"
+     *  intent's index picks one. Empty: no pattern channel. */
+    static QList<uchar> patternSlots(const QLCFixtureMode *mode, quint32 &channel);
 private:
     /** The fixtures and groups the look is on, before any type filter:
      *  what this scene writes (less any it leaves out for this effect). */
@@ -404,8 +447,46 @@ private:
     QJSValue buildParamsObject() const;
     QJSValue buildDataChannelsObject() const;
 
+    /** One key of a head's answer, as its number: what every reader of an
+     *  answer asks of it (set or not, its number, its whole number as JS
+     *  would make it). */
+    struct IntentValue
+    {
+        double v = 0.0;
+        bool set = false;
+        bool isUndefined() const { return !set; }
+        double toNumber() const { return v; }
+        int toInt() const { return QJSNumberCoercion::toInteger(v); }
+    };
+    /** The effect's own Colour and Dimmer looks, put on every answer that
+     *  gives none of its own (ownLook()); dimmer -1 when it has none. */
+    struct OwnLook
+    {
+        QList<QColor> colours;
+        double dimmer = -1.0;
+    };
+    /** A script's answers as numbers (EFFECTSCRIPT_API.md "Answers as
+     *  numbers"): { keys: [...], values: Float64Array } -- a row a head, a
+     *  column a key, NaN for a key a head does not give. valid when
+     *  @p answer is one; values points into bytes, kept here. */
+    struct PackedAnswers
+    {
+        bool valid = false;
+        QVarLengthArray<int, 8> places;     //!< each column's IntentKey place, -1 ignored
+        int rows = 0;
+        const double *values = nullptr;
+        QByteArray bytes;
+        QVector<double> aligned;            //!< bytes copied, when not aligned for a double
+    };
+    PackedAnswers packedAnswers(const QJSValue &answer) const;
+    /** Whether the script may answer as numbers (on; a test turns it off
+     *  to hold both forms of answer to the same DMX). */
+    bool m_numberAnswers = true;
+    static bool isPackedAnswer(const QJSValue &answer);
+
     QList<DmxWrite> parseIntents(const QJSValue &intents,
-                                 const QList<EffectCell> &cells) const;
+                                 const QList<EffectCell> &cells,
+                                 const OwnLook *own = nullptr) const;
 
     /* What the script is handed is kept from tick to tick: building a JS
        object for every head of every fixture, every tick, was most of what
@@ -475,6 +556,10 @@ private:
        the mode it had: the answer walks every channel of every fixture, and
        effectiveCells() asks once a tick. */
     mutable QHash<quint32, QPair<const void *, bool>> m_typeMatch;
+    /* Which fixtures could be floor lights (FloorFollow::cannotPoint()),
+       by fixture and mode, for the type "floor": the same walk of every
+       channel, kept the same way. Where it stands is asked each time. */
+    mutable QHash<quint32, QPair<const void *, bool>> m_floorCandidate;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -523,6 +608,17 @@ private:
      *  {x0, y0, x1, y1} (metres), handed in as "_floorBox". */
     QJSValue         m_floorBox;
     quint64          m_placesWorkedOut = 0;
+    /** EffectScript::wantsFloorFollow(): the floor cells (indexes into the
+     *  cells) and where each stands on the floor (metres), found again when
+     *  the cells or where they stand change; their "floorLevel" was worked
+     *  out for this subject and these settings. */
+    QVector<int>     m_floorCells;
+    QVector<QPointF> m_floorPoints;
+    bool             m_floorBuilt = false;
+    bool             m_floorAimed = false;
+    QVector3D        m_floorSubject;
+    int              m_floorMode = -1;
+    double           m_floorRadius = -1.0;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the
@@ -568,6 +664,8 @@ private:
     QList<DmxWrite>  m_lastResults;
     bool             m_lastFrameEmpty = false; //!< last tick drove nothing (idle hint)
     bool             m_oneShotDone = false;     //!< it has run as many times as it runs (EffectRuns)
+    bool             m_endsItsHit = false;      //!< setEndsItsHit()
+    int              m_overHit = 0;             //!< setOverHit()
     bool             m_scriptRelease = false;   //!< the script's own onFinish is "release"
     int              m_runIndex = 0;            //!< which run a repeating one-shot script is on
     int              m_runLenMs = 0;            //!< this tick's run length (resolvedDurationMs())
@@ -618,6 +716,8 @@ private:
     float            m_depthTo = 1.0f;
     qint64           m_depthStartMs = 0;
     uint             m_depthMs = 0;
+    int              m_depthShape = 0;      //!< setDepthShape()
+    qint64           m_waitEndMs = -1;      //!< on m_depthClock: the wait before a run that ends; -1: none
     QElapsedTimer    m_depthClock;
     qint64           m_depthTestMs = -1;    //!< setDepthClock()
     /* A release that goes both ways (startFadeOut(down, up, keys)): the
@@ -675,6 +775,29 @@ private:
     mutable bool m_sceneBaseBuilt = false;
     bool m_sceneBaseArmed = false;      //!< a tick has asked for them
     mutable int m_sceneBaseHint = 0;
+    /* Kept from tick to tick while nothing they come from has changed:
+       QLCPalette::lookRevision(), the scenes and their palettes in order
+       (m_sceneBaseKey) the same, every look that aims (an Aim or Formation
+       follows targets and the rig) pointing to the same values as when
+       they were worked out (m_sceneBaseAims), and at most kSceneBaseMaxAge
+       ticks old, so a change nothing told us of shows within half a
+       second. */
+    quint32 m_sceneBaseRevision = 0;
+    QVector<quint32> m_sceneBaseKey;
+    mutable QVector<QList<SceneValue>> m_sceneBaseAims;
+    /** An Aim or Formation: its values follow targets and the rig. */
+    static bool pointsSomewhere(const QLCPalette *p);
+    /** What palette @p p gives the scene's groups, then its fixtures. */
+    QList<SceneValue> paletteBase(Scene *scene, QLCPalette *p, const QList<quint32> &groups,
+                                  const QList<quint32> &fixtures, const QList<quint32> &orderedPalettes) const;
+    /** Every aiming look's values now, in the order buildSceneBaseValues()
+     *  meets them. */
+    QVector<QList<SceneValue>> sceneBaseAims() const;
+    int m_sceneBaseAge = 0;
+    static constexpr int kSceneBaseMaxAge = 25;
+    /** The scenes it plays, the one it is bound to last, each followed by
+     *  its palettes in order (Scene::runtimePalettes()). */
+    QVector<quint32> sceneBaseKey() const;
     //!< how many writes the LAST tick made (parseIntents() reserves that
     //!< many, rather than growing from nothing)
     mutable int m_writeHint = 0;

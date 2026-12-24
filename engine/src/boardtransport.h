@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include "qlcengine_export.h"
 #include "surfacelamps.h"
@@ -94,7 +95,163 @@ class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 public:
     explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
 
-    enum Mode { Cues = 0, Timeline };
+    /** Cues and Timeline run the show; ShowTree edits the selected cue's
+     *  layers from the strips, Build the Workbench's layers
+     *  (docs/design/XTOUCH_RUN_MODES.md, phase 2). */
+    enum Mode { Cues = 0, Timeline, ShowTree, Build,
+                /** The speed masters (USER on the X-Touch, owner 2026-12-18):
+                 *  a strip a master, the last the main beat clock. A run
+                 *  control: any mode, Design or Operate, saves nothing; its
+                 *  key again goes back to the mode it came from
+                 *  (boardtransportspeed.cpp). */
+                Speed };
+    /** ShowTree or Build: the strips are layers to edit. */
+    static bool isEditMode(Mode m) { return m == ShowTree || m == Build; }
+
+    /** One setting of an effect on a layer, as the layer page lists it
+     *  (the Effect level's faders, left to right). */
+    struct EffectSetting
+    {
+        QString key;            ///< the effect look's key ("Effect.Dimmer")
+        QString param;          ///< the script parameter
+        QString label;          ///< what a person reads ("Speed")
+        QString text;           ///< its value as the page writes it ("2.0", "Sine")
+        double min = 0.0, max = 1.0, value = 0.0;
+        int choices = 0;        ///< a list's length (0: a number)
+        /** A rate (cycles per second, 0 to 20): the fader's travel even per
+         *  factor, not per step, so its slow end is not crushed into the
+         *  bottom few millimetres (bench walk XB20, 12-20: 0.2 of 0-20 sat
+         *  in the bottom three steps). The bottom is the setting's minimum. */
+        bool logScale = false;
+        bool tracked = false;   ///< carried in, not this cue's own
+        quint32 fromCue = 0xFFFFFFFF;
+    };
+    /** A setting's fader position (0-255) and back. */
+    static int effectPosition(const EffectSetting &s);
+    static double effectValueAt(const EffectSetting &s, int position);
+
+    /** The Show Tree the UI shows (ShowTreeView): what Show Tree mode's
+     *  SEL, jog and SAVE reach. Any member may be empty. */
+    struct EditHandler
+    {
+        /** The jog: cue @a cueId selected on the screen (never GO). */
+        std::function<void(quint32 cueId)> showCue;
+        /** SEL: layer @a layerId of cue @a cueId opened in the Workbench. */
+        std::function<void(quint32 cueId, quint32 layerId)> openLayer;
+        /** The layer open in the Workbench or on the page (SEL's lamp). */
+        std::function<quint32()> openLayerId;
+        /** SAVE: the show saved. False (@a why): not saved. */
+        std::function<bool(QString *why)> save;
+        /** The Effect level: the settings of the effects on layer @a layerId
+         *  of cue @a cueId, in the order the layer page lists them. */
+        std::function<QList<EffectSetting>(quint32 cueId, quint32 layerId)> effectSettings;
+        /** A fader on the Effect level: @a param of effect @a key set to
+         *  @a value in that cue (its own; a shared effect forked for it
+         *  first), one undo step a gesture. False: nothing changed. */
+        std::function<bool(quint32 cueId, quint32 layerId, const QString &key, const QString &param,
+                           double value)> setEffectSetting;
+        /** The jog on the Effect level (spare-keys plan step 4): the
+         *  effects the layer's first effect can be swapped for, in turn
+         *  order, and in @a current the one it plays (-1: none of them). */
+        std::function<QStringList(quint32 cueId, quint32 layerId, int *current)> effectChoices;
+        /** That effect swapped for effectChoices()' @a index in this cue
+         *  (its own copy), one Show Tree step. False: nothing changed. */
+        std::function<bool(quint32 cueId, quint32 layerId, int index)> chooseEffect;
+        /** The layer's first effect as the show names it ("Breathe"; empty: none). */
+        std::function<QString(quint32 cueId, quint32 layerId)> effectName;
+    };
+    void setEditHandler(const EditHandler &handler);
+    void clearEditHandler() { setEditHandler(EditHandler()); }
+    /** The cue Show Tree mode edits: the Show Tree's selection (invalid: none). */
+    quint32 editCue() const;
+    /** The layers of editCue() in the Show Tree's order (each once). */
+    QList<quint32> editLayers() const;
+    /** The Show Tree layer on strip @p strip in Show Tree or Build mode
+     *  (invalid: none, or a Workbench layer that is not a cue's). */
+    quint32 stripLayer(quint32 universe, int strip) const;
+    /** The cue's hit on strip @p strip (Show Tree mode, the cue's level,
+     *  after its layers; invalid: none). */
+    quint32 stripHit(quint32 universe, int strip) const;
+    /** A hit's level as its fader shows it: set and not stored yet, else
+     *  the highest of its lights' (hazards left out); -1: none to set. */
+    int hitLevel(quint32 hitId) const;
+    bool hasHitRides() const { return !m_hitRides.isEmpty(); }
+
+    /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
+     *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
+     *  the open layer) that layer's lights, a fader each. */
+    enum class Level { Cue = 0, Layer, Colour, Effect };
+    Level level(quint32 universe) const;
+    /** At the Layer level, the layer the faders are inside (invalid: none). */
+    quint32 openLayer(quint32 universe) const;
+    /** At the Layer level, the light on strip @p strip (invalid: none). */
+    quint32 stripFixture(quint32 universe, int strip) const;
+    /** Inside a layer, the light picked (◀ / ▶, SEL); invalid: none. */
+    quint32 pickedLight(quint32 universe) const;
+    /** A board is inside a layer (any level below the cue's): a game pad's
+     *  sticks aim there (ProgrammerController::routeFocusInput()). True with
+     *  @p fixtureId the light picked on it (invalid: the whole layer). */
+    bool aimTarget(quint32 *fixtureId = nullptr) const;
+    /** At the Colour level, the parts on the faders left to right (0-5: red,
+     *  green, blue, white, amber, UV, as the lights have them). */
+    QList<int> colourParts(quint32 universe, bool anyLevel = false) const;
+    /** What each light's V-Pot turns at the Layer level
+     *  (boardtransportvpots.cpp): its position (pan, push: tilt), or, after
+     *  the board's colour key (the X-Touch's AUX), its colour part by part,
+     *  or, after its beam key (BUSES), zoom, focus and gobo. The key again,
+     *  or leaving the layer: position. */
+    enum class VPots { Position = 0, Colour, Beam };
+    VPots vpotFamily(quint32 universe) const;
+    /** The part light @p fixtureId's V-Pot can turn in @p family, in turn
+     *  order (BoardCueEdit::LightPart values; none: it has no such part). */
+    QList<int> vpotParts(quint32 fixtureId, VPots family) const;
+    /** Strip @p strip's V-Pot part now (a BoardCueEdit::LightPart; -1: its
+     *  light has none in the family). */
+    int vpotPart(quint32 universe, int strip) const;
+    /** How long a strip's lower line shows its V-Pot's part after a turn
+     *  or push in the Position family (the other families show it always). */
+    static constexpr int kVPotShowMs = 1500;
+    /** The Effect level's jog swapped the layer's effect and ENTER has not
+     *  kept it yet (it plays on stage; UNDO / CANCEL put the one before
+     *  back). */
+    bool effectPickPending(quint32 universe) const;
+
+    /** One row of the Workbench's stack (Build mode's strips). */
+    struct BuildLayer
+    {
+        QString name;
+        /** A Show Tree cue's own layer: the fader rides it. Invalid: a
+         *  scene, a collection's member, an effect, a layer carried in
+         *  (the fader has no job: "NoFdr"). */
+        quint32 cueId = 0xFFFFFFFF;
+        quint32 layerId = 0xFFFFFFFF;
+    };
+    /** The Workbench the UI shows (Build's): what Build mode's strips are
+     *  and what SEL, UNDO and SHIFT + F1 / F2 reach. Any member may be
+     *  empty. */
+    struct BuildHandler
+    {
+        /** The stack's layers in its order (none: nothing loaded). */
+        std::function<QList<BuildLayer>()> layers;
+        /** What is loaded ("" nothing). */
+        std::function<QString()> title;
+        /** SEL: layer @a index selected in the Workbench (its fixtures the
+         *  selection, the V-Pots turn it). */
+        std::function<void(int index)> openLayer;
+        /** The layer selected in the Workbench (-1: none; SEL's lamp). */
+        std::function<int()> openLayerIndex;
+        /** SHIFT + F1 / F2: + Scene (a new empty one) / + EFX on the
+         *  selected layer. False (@a why): nothing made. */
+        std::function<bool(bool efx, QString *why)> addNew;
+        /** UNDO: Build's own undo; what it undid (""  nothing to undo). */
+        std::function<QString()> undo;
+        /** What UNDO would undo ("" nothing; its lamp). */
+        std::function<QString()> undoText;
+    };
+    void setBuildHandler(const BuildHandler &handler);
+    void clearBuildHandler() { setBuildHandler(BuildHandler()); }
+    /** Build mode's strip @p strip: its Workbench layer (false: none). */
+    bool buildLayerOn(quint32 universe, int strip, BuildLayer *layer) const;
 
     /** The Timeline the UI shows (ShowManager): what the transport plays
      *  in Timeline mode. Any member may be empty. */
@@ -155,8 +312,18 @@ public:
     bool anyClickOn() const { return !m_click.isEmpty(); }
     /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
     bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
+    /** Turning the jog does something now in this board's mode (SCRUB, the
+     *  key beside it, is lit then and dark when it is not, owner 12-23):
+     *  the Timeline's playhead, the Show Tree's cue to cue, an open
+     *  effect's swap. */
+    bool jogActs(quint32 universe) const;
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
+    /** Speed mode's Listen (REC on the main clock's strip): tests stand in
+     *  for the audio input (@p isOn, @p set); empty: the real beat
+     *  generator (InputOutputMap::Audio). */
+    void setListenHook(const std::function<bool()> &isOn, const std::function<void(bool)> &set)
+    { m_listenIsOn = isOn; m_listenSet = set; }
     /** The ten characters of a Mackie timecode display for @p ms of @p show:
      *  "  1 1 1000" style (bars, beat, sixteenth, ticks) or time (hours,
      *  minutes, seconds, frames at 30 per second). */
@@ -190,6 +357,10 @@ public:
      *  Cues is a show job, said by the map as any other). @p brief: the
      *  few letters a key on the drawing has room for ("Mute 1", "Play"). */
     QString jobWords(quint32 universe, quint32 channel, Mode in, bool brief = false) const;
+    /** "Save in its Show Tree and Build modes": what @p channel does in the
+     *  board's modes it is not in now, where a trigger on it would not
+     *  fire; empty when it is no mode's key, or this object's now. */
+    QString otherModesText(quint32 universe, quint32 channel) const;
     /** Whether @p channel of @p universe is this object's now: ControlMap
      *  and DeskRecord neither fire nor light it. */
     bool owns(quint32 universe, quint32 channel) const;
@@ -242,18 +413,82 @@ public:
      *  does is on (the mode, a track muted, the Timeline playing). Read
      *  from the state its press reads. */
     SurfaceLamps::State keyLamp(quint32 universe, quint32 channel) const;
+    /** One state per strip, the same on every board with strips
+     *  (docs/design/SURFACE_STATE_COLOURS.md §2, boardtransportstate.cpp):
+     *  each layout shows it with what its hardware has -- a colour scribble
+     *  strip's backlight (the X-Touch), else the text markers on the lower
+     *  line. */
+    enum class StripState
+    {
+        Spare = 0,  ///< no job: off, blank
+        Own,        ///< the layer's own value in this cue (a group master, a track): white, its value
+        Tracked,    ///< a value carried in from an earlier cue: blue, "T 0.0.3"
+        Changed,    ///< ridden here, not stored yet: green, its value + "*"
+        Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
+        Nothing,    ///< a layer is here but its fader has nothing to ride: magenta, and why (nothingText())
+        Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
+        Muted,      ///< Cues: its group muted (MUTE): red, "MUTE"
+        Hit,        ///< Show Tree: a hit of the cue, after its layers: yellow, "H1 Stab" over "80%"
+        Hazard      ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+    };
+    /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
+     *  value comes from. */
+    StripState stripState(quint32 universe, int strip, quint32 *fromCue = nullptr) const;
+    /** The strip's SEL is lit as engaged (its layer open, its group or
+     *  track selected): the lower line inverted where the board can. */
+    bool stripSelected(quint32 universe, int strip) const;
+    static QString stripStateName(StripState s);
+    /** Strip @p strip's lower line marker for @p s (Show Tree and Build):
+     *  @p level the layer's level (0-255, -1: none on stage), @p fromCue
+     *  the Tracked value's cue. */
+    QString stripMarker(StripState s, int level, quint32 fromCue) const;
+    /** Why strip @p strip (StripState::Nothing) has nothing to ride, for its
+     *  lower line: "NoDim" (no dimmer or colour: a curtain, a function),
+     *  "NoFdr" (Build: a row that is not a cue's layer), "LetGo" (released
+     *  in this cue). Five characters: ">" goes before the selected one's. */
+    QString nothingText(quint32 universe, int strip) const;
+    /** A hazard layer's lower line (StripState::Hazard): "SAFE" in Design,
+     *  where a hazard never goes out (the fader sets the level its cue
+     *  will use, ENTER stores it); "ACTIVE" while one of its hazards is
+     *  out; "*" after either while set and not stored. */
+    QString hazardText(quint32 universe, int strip) const;
+    /** The X-Touch's backlight colour code for @p s (0 off, 1 red, 2
+     *  green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white), +0x20 (the lower line inverted)
+     *  when @p selected. */
+    static uchar xtouchColour(StripState s, bool selected);
+    /** The X-Touch backlight of colour part @p part (0-5: R G B W A UV):
+     *  the part's own colour (red, green, blue, white, yellow, magenta). */
+    static uchar xtouchPartColour(int part);
+    /** Behringer's colour scribble strip SysEx: F0 00 00 66 14 72 and one
+     *  colour byte per strip (8), F7. */
+    static QByteArray xtouchStripColours(const QList<uchar> &colours);
+
     /** The strip and transport keys of a board (those with a lamp). */
     static QList<quint32> lampKeysOf(const SurfaceLayout &l);
     /** How many lamp messages this object's keys were sent (tests). */
     int lampMessages() const { return m_lamps.messages(); }
 
 public slots:
+    /** Every board refreshed once this turn (many changes, one pass). */
+    void queueRefresh();
+    /** Layer rides let go of (@p layers, because of @p reason: "GO",
+     *  "another cue", "stop"...): said in the footer and in each Show Tree /
+     *  Build board's Log, so a fader that stops riding is never silent
+     *  (bench NX2). */
+    void ridesDropped(const QStringList &layers, const QString &reason);
+    /** What the Workbench holds changed (its stack, its layers, the row
+     *  selected): Build mode's strips are read afresh. */
+    void buildChanged();
     /** One input value (InputOutputMap::inputValueChanged). */
     void handleInput(quint32 universe, quint32 channel, uchar value);
 
 signals:
     void modeChanged(quint32 universe);
     void pageChanged(quint32 universe);
+    /** What chipText() says changed (into a layer, its colour...): the
+     *  footer chip follows (bench walk XB15, 12-20: it still read "layers
+     *  1-4" inside Washes). */
+    void chipChanged(quint32 universe);
     /** A press that did nothing or something worth saying, in words (the footer). */
     void said(const QString &text);
 
@@ -272,6 +507,120 @@ private:
     bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void moveFader(quint32 universe, int strip, uchar value);
     void stripLights(quint32 universe);
+    /** Show Tree mode (boardtransportedit.cpp). */
+    void moveLayerFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    void pressLayerStrip(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    bool pressEditKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    void jogCues(quint32 universe, const SurfaceLayout &l, int steps);
+    QStringList layerNames(quint32 universe, QStringList *levels) const;
+    void layerMotors(quint32 universe);
+    SurfaceLamps::State editLamp(quint32 universe, quint32 channel) const;
+    bool ownsInShowTree(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
+    /** Refused in Operate, said (at most every two seconds per board). */
+    bool designOnly(quint32 universe, const SurfaceLayout &l, const QString &what);
+    /** A cue's hits on its strips, after its layers (boardtransporthits.cpp). */
+    QList<quint32> editHits() const;
+    QList<quint32> hitFixtures(quint32 hitId) const;
+    QHash<quint32, int> hitStoredLevels(quint32 hitId) const;
+    QString hitMarker(quint32 universe, int strip) const;
+    void moveHitFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    bool storeHitRides(QStringList *notes, QStringList *refused);
+    /** @p key: 0 SEL, 1 MUTE, 2 SOLO. */
+    void pressHitStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
+    SurfaceLamps::State hitKeyLamp(quint32 universe, int strip, int key) const;
+    bool enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId);
+    bool leaveHit(quint32 universe, const SurfaceLayout &l);
+    void followHitSolo();
+    void endHitSolo();
+    /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
+    QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
+    /** The open layer's name, as its own cue resolves it. */
+    QString openLayerName(quint32 universe) const;
+    /** Where ▼ goes in from: the open layer and its cue (Show Tree: the
+     *  tree's; Build: the Workbench row selected, if a cue's layer). False:
+     *  none (@p why, said). */
+    bool levelSource(quint32 universe, quint32 *cue, quint32 *layer, QString *why = nullptr) const;
+    /** Open-layer faders (boardtransportlevels.cpp). */
+    QList<quint32> openFixtures(quint32 universe) const;
+    int fixtureLevel(quint32 universe, quint32 fixtureId) const;
+    StripState fixtureState(quint32 universe, int strip, quint32 *fromCue) const;
+    QStringList fixtureNames(quint32 universe, QStringList *levels) const;
+    void fixtureMotors(quint32 universe);
+    void moveFixtureFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    void pressFixtureStrip(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    void pickLight(quint32 universe, const SurfaceLayout &l, int index);
+    bool enterLayer(quint32 universe, const SurfaceLayout &l);
+    void leaveLayer(quint32 universe, const SurfaceLayout &l, const QString &why = QString());
+    /** Back to the Cue level when the cue, the mode or the layer changed. */
+    void checkOpenLevel(quint32 universe);
+    /** ▲ ▼ ◀ ▶ (the layout's "up", "down", "left", "right"): true when taken. */
+    bool pressNavKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    void openLayerOf(quint32 universe, const SurfaceLayout &l, quint32 layer);
+    SurfaceLamps::State navLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    SurfaceLamps::State fixtureKeyLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    /** The Colour level: the lights its faders mix (the picked one, else the layer's). */
+    QList<quint32> colourFixtures(quint32 universe) const;
+    int colourValue(quint32 universe, int part, bool withPending = true) const;
+    StripState colourState(quint32 universe, int strip, quint32 *fromCue) const;
+    void enterColour(quint32 universe, const SurfaceLayout &l);
+    void leaveColour(quint32 universe, const SurfaceLayout &l);
+    /** The Effect level: the open layer's effect settings (@p anyLevel:
+     *  whatever the level, for ▼'s lamp). */
+    QList<EffectSetting> effectSettings(quint32 universe, bool anyLevel = false) const;
+    void moveEffectFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value, int handBefore);
+    void enterEffect(quint32 universe, const SurfaceLayout &l);
+    void leaveEffect(quint32 universe, const SurfaceLayout &l);
+    /** Build mode (boardtransportedit.cpp). */
+    QList<BuildLayer> buildLayers() const;
+    /** The layers ShowTree or Build mode pages through. */
+    int editCount(quint32 universe) const;
+    /** The cue the strip's layer is of (Show Tree: editCue()). */
+    quint32 stripCue(quint32 universe, int strip) const;
+    /** The strip's layer name ("" none). */
+    QString stripName(quint32 universe, int strip) const;
+    bool pressBuildKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    /** Speed mode (boardtransportspeed.cpp): the speed master on strip
+     *  @p strip (0..), -1 none; the last strip is the main clock. */
+    int speedMasterOn(quint32 universe, int strip) const;
+    bool isSpeedClockStrip(quint32 universe, int strip) const;
+    bool ownsInSpeed(const SurfaceLayout &l, quint32 channel) const;
+    /** A Speed-mode strip control: true when it took it. */
+    bool speedInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
+    SurfaceLamps::State speedLamp(quint32 universe, quint32 channel) const;
+    StripState speedState(quint32 universe, int strip) const;
+    QStringList speedNames(quint32 universe, QStringList *lower) const;
+    void speedMotors(quint32 universe);
+    QString speedModeText(quint32 universe) const;
+    QString speedJobWords(quint32 universe, const SurfaceLayout &l, quint32 channel, bool brief) const;
+    /** The Layer level's V-Pots and the colour / beam keys
+     *  (boardtransportvpots.cpp): true when it took the control. */
+    bool vpotInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
+    bool ownsVPots(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    void pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family);
+    /** The light's colour part @p part (0-5) as the cue gives it, or pending
+     *  (-1: the light has none). */
+    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending) const;
+    /** Part @p part of light @p fixtureId now (0-255, -1 unknown). */
+    int vpotPartValue(quint32 universe, quint32 fixtureId, int part) const;
+    /** "42%", "Star": part @p part's value as a person reads it. */
+    QString vpotValueText(quint32 universe, quint32 fixtureId, int part) const;
+    /** "P 42%", "R 100%", "Go Star": the strip's lower line for its part. */
+    QString vpotPartText(quint32 universe, int strip) const;
+    /** The strip's lower line shows its V-Pot's part now. */
+    bool vpotPartShown(quint32 universe, int strip) const;
+    static QString lightPartName(int part);
+    static QString vpotFamilyName(VPots family);
+    /** The effect key (the X-Touch's OUTPUTS): the open layer's effect on
+     *  the faders, the jog swapping it; again: back up. */
+    void pressEffectKey(quint32 universe, const SurfaceLayout &l);
+    void jogEffect(quint32 universe, const SurfaceLayout &l, int steps);
+    /** ENTER / UNDO / CANCEL while the jog's swap is not kept: true when it took the key. */
+    bool effectPickKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    /** The jog's swap kept (@p keep) or put back, the picker done. */
+    void endEffectPick(quint32 universe, bool keep);
+    /** Listen: the main clock follows the beat heard on the audio input. */
+    bool isListening() const;
     /** A board that speaks Mackie Control (the X-Touch) */
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
@@ -293,6 +642,9 @@ private:
     QString shortName(quint32 universe) const;
     /** Every key's lamp (keyLamp()), sent where it changed (all with @p force). */
     void lampKeys(quint32 universe, bool force = false);
+    /** ENTER pressed with nothing to store: its lamp lit for a moment. */
+    void flashEnter(quint32 universe);
+    static constexpr int kEnterFlashMs = 300;
     /** Whether REW (@p forward false) or FF would move the Timeline's
      *  playhead now, with SHIFT where it takes it (boardtransportlamps.cpp;
      *  keyLamp() reads it). */
@@ -301,7 +653,61 @@ private:
     Doc *m_doc;
     /** The keys' lamps as sent (the lamp rule: only a change goes out). */
     SurfaceLampWriter m_lamps { m_doc };
+    /** Boards whose idle lamps (keys nobody here lights) were sent dark since
+     *  they came (lampKeys(): another program's lights, Logic's, never linger). */
+    QSet<quint32> m_lampsSwept;
     TimelineHandler m_timeline;
+    EditHandler m_edit;
+    BuildHandler m_build;
+    mutable QList<BuildLayer> m_buildLayers;    ///< buildLayers(), until buildChanged()
+    mutable bool m_buildCached = false;
+    QHash<quint32, int> m_layerOffset;  ///< Show Tree mode: the first strip's index into editLayers() (the Layer level: its lights)
+    /** A board inside a layer (the Layer level): the cue and layer, the
+     *  cue level's bank to go back to, the light picked (-1 none). */
+    struct Open
+    {
+        quint32 cue = 0xFFFFFFFF;
+        quint32 layer = 0xFFFFFFFF;
+        int cueOffset = 0;
+        int pick = -1;
+        bool colour = false;    ///< the Colour level (▼ inside the layer)
+        bool effect = false;    ///< the Effect level (▼ past the lights / colour)
+        int lightOffset = 0;    ///< the lights' first strip, back from the Effect level
+        int vpots = 0;          ///< what each light's V-Pot turns (VPots)
+        QHash<int, int> vpart;  ///< a light's place in the layer -> its V-Pot's part (an index in vpotParts())
+    };
+    QHash<quint32, Open> m_open;
+    QHash<quint32, int> m_hitRides;         ///< a hit's level set on its fader, not stored yet (0-255)
+    QHash<quint32, quint32> m_hitPick;      ///< universe -> the hit SEL picked
+    struct HitSolo
+    {
+        quint32 cue = 0xFFFFFFFF, hit = 0xFFFFFFFF;
+        QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
+    };
+    HitSolo m_hitSolo;
+    QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
+    QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
+    QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
+    QHash<quint32, qint64> m_noJobAt;   ///< Build mode's "this fader has no job", its last word per board
+    QHash<quint32, qint64> m_enterFlashAt; ///< ENTER with nothing to store: when (flashEnter())
+    QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
+    QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
+    QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
+    /** The Effect level's jog (pressEffectKey()): the Show Tree's undo depth
+     *  before its first swap, the choice it started on and is on now, and
+     *  the stamp of its swap step (anything else done since: not undone). */
+    struct EffectPick
+    {
+        quint32 cue = 0xFFFFFFFF;
+        quint32 layer = 0xFFFFFFFF;
+        int depth = 0;
+        int start = -1;
+        int at = -1;
+        QString startName;
+        quint64 stamp = 0;
+        bool changed = false;
+    };
+    QHash<quint32, EffectPick> m_effectPick;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
@@ -327,10 +733,17 @@ private:
     qint64 m_jogSeekAt = 0;             ///< when the spin's last seek restarted the show (wall ms)
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
+    QHash<quint32, int> m_speedFrom;    ///< Speed mode: the mode its key goes back to
+    QHash<quint32, QString> m_chipSent; ///< chipText() as chipChanged() last said it
+    std::function<bool()> m_listenIsOn;     ///< setListenHook()
+    std::function<void(bool)> m_listenSet;
+    /** A following master tapped on its own: what it followed (source,
+     *  ratio), until its V-Pot's push puts it back. */
+    QHash<int, QPair<int, double>> m_speedWasFollowing;
     /** A strip being given a group: universe -> (strip, the candidate's
      *  place in groupIds(), -1 none) */
     QHash<quint32, QPair<int, int>> m_assign;
-    QHash<quint64, quint32> m_flashing;  ///< a MUTE held: the group it flashes
+    QHash<quint64, quint32> m_flashing;  ///< a SOLO held (Cues): the group it flashes
     QTimer *m_displayTimer = nullptr;
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */

@@ -310,6 +310,7 @@ private:
         QMap<QString, double> paramValues;
         QMap<QString, QString> paramStrings;
         QString colourMacro;
+        QString colourSource;     ///< a gel or temperature (QLCPalette::colourSource())
         QString goboName;
         QMap<QString, int> goboValues;
     };

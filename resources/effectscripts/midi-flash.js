@@ -11,6 +11,7 @@
     effect.apiVersion  = 1;
     effect.name        = "MIDI Flash";
     effect.description = "Whole-rig flash driven by the loudest played note";
+    effect.tab         = "Sound & MIDI";
     effect.author      = "WLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.dataChannels = ["midi"];

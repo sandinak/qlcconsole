@@ -191,6 +191,10 @@ public:
         /** "display": "mcu": a Mackie Control scribble strip (the P1-M's
          *  D2 / D4) is written with the strips' names. */
         bool mcuDisplay = false;
+        /** "display": {"kind": "mcu", "colour": "xtouch"}: the scribble
+         *  strips have Behringer's backlight colours too (the strip state
+         *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
+        QString displayColour;
         int count() const { return int(faders.size()); }
     };
 
@@ -251,6 +255,26 @@ public:
     };
     KeySurface keySurface() const { return m_keySurface; }
     const QList<KeySize> &keySizes() const { return m_keySizes; }
+    /** A row of keys whose names are printed on the board beside them (the
+     *  X-Touch's F1 to F8, its MIDI to USER row): a tape strip, made by
+     *  Print Key Labels…, goes over those names when the keys do other jobs
+     *  here. "keys": {"strips": [{"name": "F1 to F8", "keys": [182, ...],
+     *  "pitchMm": 0, "bandMm": 0}]}: @a channels left to right, @a pitchMm
+     *  one key's centre to the next and @a bandMm the height of the printed
+     *  names, as measured on the board (0: not measured; the drawing's
+     *  spacing times unitMm() then). */
+    struct LabelStrip
+    {
+        QString name;
+        QList<quint32> channels;
+        double pitchMm = 0;
+        double bandMm = 0;
+        int tapeMm = 0;     ///< the tape the row takes (a narrow gap: 9); 0: the one chosen
+        /** The row above, key over key (its names' gap too small for a strip):
+         *  printed as a second line on this one, ▲ over ▼. Empty: one line. */
+        QList<quint32> upper;
+    };
+    const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */
     int keySizeIndex(const Control &c) const;
     /** What its Board Log says when the board is set up ("setupNote"):
@@ -454,6 +478,7 @@ private:
     double m_unitMm = 0;
     KeySurface m_keySurface = SurfaceUnknown;
     QList<KeySize> m_keySizes;
+    QList<LabelStrip> m_labelStrips;
     QList<Control> m_controls;
     QList<Section> m_sections;
     QList<Printed> m_printed;

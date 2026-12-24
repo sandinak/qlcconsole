@@ -75,7 +75,10 @@ STALE_UNFIXED = set()
 
 # Known-wrong lesson text whose fix is on a course branch not yet merged.
 # Delete each entry when its branch merges.
-EXPECTED_STALE = set()
+# Lesson 2.3 makes a Set, as 0.6 has it (the students' version until 0.7 is
+# out); in 0.7 it is a fixture group. The lesson and its show files change
+# with the 0.7 release.
+EXPECTED_STALE = {"Make Set…", "Group sets"}
 
 SEP = re.compile(r"\s*[▸→]\s*")
 BOLD = re.compile(r"\*\*((?:(?!\n[ \t]*\n).)+?)\*\*", re.S)

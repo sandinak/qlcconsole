@@ -90,8 +90,8 @@ ShowTreeView::NewHerePlan ShowTreeView::planNewHere() const
             plan.groups << id;
         else if (kind == LibFixture && !plan.fixtures.contains(id))
             plan.fixtures << id;
-        else if (kind == LibSet && !plan.sets.contains(id))
-            plan.sets << id;
+        else if (const quint32 set = setOfRow(item); set != invalidId() && !plan.sets.contains(set))
+            plan.sets << set;
     }
     const bool targets = !plan.groups.isEmpty() || !plan.fixtures.isEmpty() || !plan.sets.isEmpty();
     const bool inLibrary = focus != nullptr && (focus == m_library || m_library->isAncestorOf(focus));

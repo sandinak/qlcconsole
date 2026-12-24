@@ -291,6 +291,18 @@ public:
     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
      *  offer (once per show) the qlcconsole view. True: offered. */
     bool offerConsoleViewAfterUpgrade();
+    /** Save As took the .qxw @p from to the .qlcc @p to: in Classic QLC+,
+     *  say so and offer the qlcconsole view. Never switched for them, and
+     *  never over a line already up. True: offered. */
+    bool noticeSavedAsQlcc(const QString &from, const QString &to);
+    /** Classic QLC+ to the qlcconsole view, asked for by the person: the
+     *  switch, then once on a computer what changed (ConversionTour). */
+    void switchFromClassic();
+    /** Show what changed from QLC+ (the Help page's button too). False when
+     *  it can't: Classic QLC+, not Design, a list running, a rehearsal. */
+    bool startConversionTour();
+    bool conversionTourMayShow() const;
+    class ConversionTour *conversionTour() const { return m_conversionTour; }
     /** File ▸ Upgrade This Show… (and the Run tab's offer) only while the
      *  show has something to upgrade (ShowConverter::hasUpgradeWork()):
      *  checked again a moment after the show changes, and as File opens. */
@@ -417,10 +429,13 @@ private:
     void applyClassicChrome();
     /** Whether @p label is a tab of the current view. */
     bool tabInView(const QString &label) const;
-    /** The Design -> Operate switch lands on the Run tab (board Q441), when
-     *  the view has it, the level shows it, there is a cue list to run and
-     *  the Virtual Console isn't the tab in front. Returns whether it did. */
-    bool landOnRunTab();
+    /** Going to Operate or Rehearsal leaves the tab in front where it is.
+     *  After a crash, with another tab in front, a notice says which cue the
+     *  show was on and offers the Run tab, where it can be loaded. */
+    void pointToCueResume();
+    /** That notice goes once the offer has, or the Run tab is in front. */
+    void dropResumeNotice();
+    QString m_resumeNotice;                 //!< its words while it may show
 public:
     /** The show's own tab set, empty for the view's default (View ▸ Tabs…). */
     QStringList customTabs() const;
@@ -566,6 +581,18 @@ public:
     /** Fit the footer at once (a test; it is otherwise queued). */
     void fitFooterNow() { fitStatusBar(); }
 
+    /** Tips (docs/design/TIPS.md): the footer's tip chip, and View ▸ Tips,
+     *  this computer's switch (the same as Settings ▸ General ▸ Tips). */
+    class TipChip *tipChip() const { return m_tipChip; }
+    QAction *viewTipsAction() const { return m_viewTipsAction; }
+    /** Wire the tips' triggers and Show Me, once the tabs and menus exist. */
+    void initTips();
+    /** A tab came to the front (@p page): the tab-window tip watches for
+     *  the same two tabs swapped back and forth (6 times in 2 minutes). */
+    void noteTabSwitch(QWidget *page);
+    /** True while a dialog or a notice is up: no tip then. */
+    bool tipsBusy() const;
+
 private:
     int m_theme = ThemeDefault;
     // Captured once, before any theme is ever applied (QApplication always
@@ -674,6 +701,8 @@ private:
      *  name — so the title bar always identifies both the open file and
      *  which tab is showing, even before any edit has happened. */
     void updateWindowTitle();
+    /** The title every window starts with: APPNAME, and a bench build's name */
+    static QString appTitle();
 
 private:
     void initDoc();
@@ -709,7 +738,18 @@ public:
 public slots:
     void slotModeOperate();
     void slotModeDesign();
+    /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
+     *  the patch lock's button, a board's Design / Operate key): it always
+     *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
+     *  asks there (Keep Running / Stop the Show and Edit), a show locked
+     *  with a PIN asks for its PIN: one question, never two. */
+    void slotModeDesignAsked();
     void slotModeToggle();
+    /** Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as
+     *  in Operate with the lock off. From Design: the questions going live
+     *  asks (programmer edits, Teaching), not Before the House Opens; from
+     *  Operate: the show's PIN if it has one. */
+    void slotModeRehearsal();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
         Teaching's question on the console (the PIN still applies). */
     void slotModeToggleFromWeb();
@@ -856,6 +896,7 @@ public:
     /** The footer chip "Testing channels: N held" (Connections' Test mode);
      *  hidden while Test is off. */
     QToolButton *testChannelsChip() const { return m_statusTestChip; }
+    QToolButton *simpleDeskChip() const { return m_statusSimpleDeskChip; }
     /** The footer's chip for this computer's desk (DeskChip). */
     class DeskChip *deskChip() const { return m_statusDeskChip; }
     class SurfaceChips *surfaceChips() const { return m_statusSurfaceChips; }
@@ -1108,6 +1149,15 @@ private:
     QAction* m_fileSaveAsAction;
 
     QAction* m_modeToggleAction;
+    /** The mode button's ▾ (Design, Rehearsal, Operate) and ⌥⌘F12 */
+    QMenu *m_modeMenu = nullptr;
+    QAction *m_modeDesignAction = nullptr;
+    QAction *m_modeRehearsalAction = nullptr;
+    QAction *m_modeOperateAction = nullptr;
+    void syncModeMenu();
+    /** What going live asks first (unsaved programmer edits, a Teaching
+     *  show that looks real); false: the person said no */
+    bool askBeforeLive();
     QAction* m_controlMonitorAction;
     QAction* m_addressToolAction;
     QAction* m_rigOverviewAction;
@@ -1573,6 +1623,10 @@ private:
     /** "Testing channels: N held": Test mode on Connections' DMX map is on
      *  (hidden otherwise); a click turns it off. */
     class QToolButton* m_statusTestChip = nullptr;
+    /** "Simple Desk Holds 3": shown while it holds any channel. Its menu
+     *  lists each one and lets go of it, or of all. */
+    class QToolButton* m_statusSimpleDeskChip = nullptr;
+    void updateSimpleDeskChip();
     /** Add @p chip to the footer with its icon (FooterBadge) before it. */
     void addFooterChip(class QStatusBar *sb, QWidget *chip, const QString &id, bool permanent = false,
                        bool withBadge = true);
@@ -1582,6 +1636,12 @@ private:
     QHash<QObject *, class FooterBadge *> m_footerBadgeOf;
     QSet<QString> m_footerHidden;
     class QMenu *m_footerMenu = nullptr;
+    class TipChip *m_tipChip = nullptr;
+    class ConversionTour *m_conversionTour = nullptr;   ///< made when first shown
+    QString m_convertedFrom;        ///< the .qxw this show was saved as a .qlcc from
+    QAction *m_viewTipsAction = nullptr;
+    int m_helpGuideOpens = 0;                   ///< Help guides opened from the menu (the F1 tip)
+    QList<QPair<QWidget *, qint64>> m_tabSwitches; ///< recent tab switches (the tab-window tip)
     class DeskChip* m_statusDeskChip = nullptr;
     class SurfaceChips* m_statusSurfaceChips = nullptr;
     class EditLiveChip* m_statusEditLive = nullptr;

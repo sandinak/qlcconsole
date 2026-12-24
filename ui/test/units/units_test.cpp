@@ -694,6 +694,7 @@ void Units_Test::dialogsFollowThePreference()
         { QStringLiteral("Curtain Line"), true, [mon](QWidget *) {
               mon->editStagePiece(MonitorProperties::CurtainPiece); }, {} },
         { QStringLiteral("Apron"), true, [mon](QWidget *) { mon->editStagePiece(MonitorProperties::ApronPiece); }, {} },
+        { QStringLiteral("Number Line"), true, [mon](QWidget *) { mon->slotAddNumberLine(); }, {} },
         { QStringLiteral("Network Topology"), true, {}, [doc]() -> QWidget * {
               return new NetworkTopologyDialog(doc, 0); } },
         { QStringLiteral("Network Report"), false, {}, [doc]() -> QWidget * { return new NetworkReportDialog(doc); } },

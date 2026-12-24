@@ -203,7 +203,10 @@ public:
 
     /** Enable/disable the possibility to move this item.
      *  When disabled the item stays selectable (lock mode) */
-    void setMovable(bool movable);
+    /** Whether a drag moves it, and -- on its own, since a light mounted on a
+     *  feature turns but does not move -- whether the rig may be edited. */
+    void setMovable(bool movable, bool editable);
+    void setMovable(bool movable) { setMovable(movable, movable); }
 
     /** Mark this fixture as bound to a truss (shows cyan border). */
     void setBoundToTruss(bool b) { m_boundToTruss = b; update(); }

@@ -72,6 +72,7 @@
 #include "controlmap.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
+#include "showlevel.h"
 
 #define SETTINGS_VC_SIZE "virtualconsole/size"
 
@@ -166,6 +167,22 @@ VirtualConsole::VirtualConsole(QWidget* parent, Doc* doc)
 
     // Nothing is selected
     updateActions();
+
+    /* At Student the console is pressed, not built (WORKSPACE_LEVELS.md
+       §2, Virtual Console): Make VC Page builds a class's pages. Every add,
+       edit, look and stacking action and the Settings are greyed, saying
+       the level; a click on a widget in Design says it too (VCWidget). */
+    {
+        ShowLevel *level = ShowLevel::instance();
+        QList<QAction *> design;
+        for (QActionGroup *g : { m_addActionGroup, m_editActionGroup, m_bgActionGroup, m_fgActionGroup,
+                                 m_fontActionGroup, m_frameActionGroup, m_stackingActionGroup })
+            design << g->actions();
+        design << m_functionWizardAction << m_editSwapAction;
+        for (QAction *a : design)
+            level->bind(a, QStringLiteral("vc.design"));
+        level->bind(m_toolsSettingsAction, QStringLiteral("vc.settings"));
+    }
 
     // Show Review and AI Assist read what this console holds through the
     // VcIndex, without the widgets: save into memory, read back
@@ -1273,6 +1290,12 @@ void VirtualConsole::slotToolsSettings()
 
 void VirtualConsole::editSettings(QWidget *parent, const QString &page)
 {
+    // The hub's Grand Master Set Up… and the like land here: said, not opened.
+    if (!ShowLevel::shown(QStringLiteral("vc.settings")))
+    {
+        ShowLevel::instance()->offer(QStringLiteral("vc.settings"));
+        return;
+    }
     VCPropertiesEditor vcpe(parent != nullptr ? parent : this, m_properties, m_doc->inputOutputMap());
     if (!page.isEmpty())
         if (QWidget *w = vcpe.m_tab->findChild<QWidget *>(page))

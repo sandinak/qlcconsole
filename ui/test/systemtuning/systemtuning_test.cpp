@@ -792,6 +792,53 @@ void SystemTuning_Test::universeThreadsAdviceFollowsTheNumbers()
     QCOMPARE(find(SystemTuning::check(p), QStringLiteral("universes"))->status, SystemTuning::CanImprove);
 }
 
+void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
+{
+    SystemTuning::Probe p = macProbe();
+    p.patchedUniverses = p.universeThreads = 1024;
+    p.universeRealtimeLimit = 905;
+    p.universePriority = Universe::PriorityRealtime;
+    p.universeScheduling = Universe::ThreadsNormal;
+
+    SystemTuningPage page(m_doc);
+    page.setProbe([&p]() { return p; });
+    QLabel *note = page.findChild<QLabel *>(QStringLiteral("tuningUniverseThreadsNote"));
+    QVERIFY(note != nullptr);
+    page.resize(900, 760);
+    page.show();
+    QApplication::processEvents();
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        page.grab().save(shots + QStringLiteral("/performance-1024.png"));
+    }
+    QCOMPARE(note->isHidden(), false);
+    QCOMPARE(note->text(), QStringLiteral("This show runs as Standard: it has 1024 universes, and this "
+                                          "computer runs up to 905 in Real-time."));
+    QList<SystemTuning::Item> items = SystemTuning::check(p);
+    const SystemTuning::Item *u = find(items, QStringLiteral("universes"));
+    QCOMPARE(u->status, SystemTuning::Good);
+    QCOMPARE(u->state, QStringLiteral("Standard for this show: 1024 universes, and this computer runs "
+                                      "up to 905 in Real-time"));
+    QVERIFY(u->what.contains(QLatin1String("Smaller shows still use Real-time")));
+    QVERIFY(u->howTo.isEmpty());        // nothing to do about it
+
+    /* At the limit: Real-time, and no note */
+    p.patchedUniverses = p.universeThreads = 905;
+    p.universeScheduling = Universe::ThreadsRealtime;
+    page.refresh();
+    QCOMPARE(note->isHidden(), true);
+    QCOMPARE(find(SystemTuning::check(p), QStringLiteral("universes"))->state,
+             QStringLiteral("real-time (Real-time)"));
+
+    /* The environment asked for it: it is what runs */
+    p.universeThreads = 1024;
+    p.universePriorityOverridden = true;
+    page.refresh();
+    QCOMPARE(note->isHidden(), true);
+}
+
 void SystemTuning_Test::universeThreadsAreSavedPerComputer()
 {
     qunsetenv("QLC_UNIVERSE_SCHED");

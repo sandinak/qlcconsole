@@ -52,6 +52,7 @@
 #include "iopluginstub.h"
 #include "virtualconsole.h"
 #include "showoperate.h"
+#include "cuerunner.h"
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "deskchip.h"
@@ -85,6 +86,8 @@
 #include "qlcpalette.h"
 #include <QApplication>
 #include <QListWidget>
+#include <QMenu>
+#include <QScreen>
 #include <QToolButton>
 #include <QScopeGuard>
 #include <QShortcut>
@@ -246,6 +249,122 @@ void DeskSetup_Test::theOnTickTurnsOneRoleOff()
     QVERIFY(desk->isLive(D::Go));
 }
 
+/* The owner, 2026-12-22: the footer said "USB2.0-MIDI Port 1 not connected" and
+   nothing said which key was on it, nor let it be taken off. */
+void DeskSetup_Test::aKeyOnADeviceGoneIsNamedAndCleared()
+{
+    D *desk = m_doc->deskRecord();
+    DeskChip chip(m_doc);
+    QSignalSpy setUp(&chip, &DeskChip::setUpRequested);
+    D::Binding hold;
+    hold.identity = QStringLiteral("midi:USB2.0-MIDI Port 1");
+    hold.device = QStringLiteral("USB2.0-MIDI Port 1");
+    hold.plugin = QStringLiteral("MIDI");
+    hold.channel = 60;
+    hold.control = QStringLiteral("Note 60");
+    QVERIFY(desk->setBinding(D::HazardHold, hold));
+    QCOMPARE(desk->state(D::HazardHold), D::NotConnected);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(chip.text(), QStringLiteral("Desk: Hazard hold on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("▸ Hazards.")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 1);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The show has a hazard it is for: red, before any other warning.
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QVERIFY(m_doc->addFixture(jet));
+    QTRY_COMPARE(chip.colour(), DeskChip::HazardDead);
+    QCOMPARE(chip.text(), QStringLiteral("Hazard hold can't be pressed"));
+    QVERIFY(!chip.isHidden());
+    QVERIFY2(chip.toolTip().contains(QStringLiteral("USB2.0-MIDI Port 1 is not connected")), qPrintable(chip.toolTip()));
+    chip.click();
+    QCOMPARE(setUp.count(), 2);
+    QCOMPARE(setUp.last().first().toBool(), true);
+    // The Run tab's Hazards box says it too.
+    {
+        CueRunner run(m_doc, CueRunner::Full);
+        QLabel *dead = run.findChild<QLabel *>(QStringLiteral("crHazardDead"));
+        QVERIFY(dead != nullptr);
+        QVERIFY(!dead->isHidden());
+        QVERIFY2(dead->text().contains(QStringLiteral("Hazard hold can't be pressed: USB2.0-MIDI Port 1 is not connected")),
+                 qPrintable(dead->text()));
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+        {
+            QVERIFY(QDir().mkpath(shots));
+            run.resize(1000, 700);
+            run.show();
+            ControlSurfacesWindow win(m_doc);
+            win.resize(900, 560);
+            win.show();
+            win.showTab(ControlSurfacesWindow::HazardsTab);
+            QTest::qWait(300);
+            QVERIFY(run.grab().save(shots + QStringLiteral("/hazard-key-run-tab.png")));
+            QVERIFY(win.grab().save(shots + QStringLiteral("/hazard-key-clear.png")));
+            chip.adjustSize();
+            QVERIFY(chip.grab().save(shots + QStringLiteral("/hazard-key-footer.png")));
+        }
+        QVERIFY(desk->clear(D::HazardHold));
+        QVERIFY(dead->isHidden());
+        QCOMPARE(chip.colour(), DeskChip::Hidden);
+        QVERIFY(desk->setBinding(D::HazardHold, hold));
+    }
+    QVERIFY(m_doc->deleteFixture(jet->id()));
+    QTRY_COMPARE(chip.colour(), DeskChip::Amber);
+    // Two keys on it: one warning, counted.
+    D::Binding kill = hold;
+    kill.channel = 61;
+    QVERIFY(desk->setBinding(D::HazardKill, kill));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: 2 keys on USB2.0-MIDI Port 1 not connected"));
+    QVERIFY(desk->clear(D::HazardKill));
+
+    // Clear, on the Hazards page: the warning goes at once, kept so in the settings.
+    DeskSetupPanel panel(m_doc, nullptr, DeskSetupPanel::HazardsOnly);
+    panel.show();
+    QPushButton *clear = panel.clearButton(D::HazardHold);
+    QVERIFY(!clear->isHidden());
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    QVERIFY2(panel.clearButton(D::HazardArm)->isHidden(), "Clear offered on a key that is not set");
+    clear->click();
+    QVERIFY(!desk->isSet(D::HazardHold));
+    QCOMPARE(chip.colour(), DeskChip::Hidden);
+    QVERIFY(!D(m_doc).isSet(D::HazardHold));
+    // Undo, in its place.
+    QCOMPARE(clear->text(), QStringLiteral("Undo"));
+    clear->click();
+    QCOMPARE(desk->binding(D::HazardHold), hold);
+    QCOMPARE(chip.colour(), DeskChip::Amber);
+    QCOMPARE(clear->text(), QStringLiteral("Clear"));
+    // Another key given that control since: no Undo that would share it.
+    clear->click();
+    QVERIFY(desk->setBinding(D::HazardKill, hold));
+    QVERIFY(clear->isHidden());
+    QVERIFY(desk->clear(D::HazardKill));
+    // Nor once the page is left.
+    QVERIFY(!clear->isHidden());
+    panel.hide();
+    panel.show();
+    QVERIFY(clear->isHidden());
+
+    // GO's warning opens Desk Roles; the show's PIN guards Clear.
+    learnGo();
+    QVERIFY(desk->setOn(D::Go, false));
+    chip.click();
+    QCOMPARE(setUp.last().first().toBool(), false);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
+    bool answer = false;
+    DeskSetupPanel::setPinAsker([&answer](QWidget *, const QString &) { return answer; });
+    panel.clearButton(D::Go)->click();
+    QVERIFY(desk->isSet(D::Go));
+    answer = true;
+    panel.clearButton(D::Go)->click();
+    QVERIFY(!desk->isSet(D::Go));
+    QVERIFY2(desk->isLocked(), "the PIN stayed open after Clear");
+}
+
 void DeskSetup_Test::thePinGuardsThePanel()
 {
     learnGo();
@@ -380,7 +499,7 @@ void DeskSetup_Test::theChipIsGreenAmberOrRed()
     m_stub->m_lineNames = QStringList() << QStringLiteral("nanoKONTROL2");
     desk->rebind();
     QCOMPARE(chip.colour(), DeskChip::Amber);
-    QVERIFY(chip.text().contains("not connected"));
+    QCOMPARE(chip.text(), QStringLiteral("Desk: GO on APC MINI not connected"));
     // Plugged in again: grey with Patch It, with nothing else to refresh it.
     m_stub->m_lineNames = QStringList() << QStringLiteral("APC MINI") << QStringLiteral("nanoKONTROL2");
     desk->rebind();
@@ -1554,6 +1673,74 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
 }
 
+void DeskSetup_Test::showSettingsOpensWithinTheScreen()
+{
+    // On every page: no taller or wider than the screen, title bar and all (it was, 2026-12-23).
+    for (const ShowSettingsDialog::Page page : { ShowSettingsDialog::General, ShowSettingsDialog::Hazards,
+                                                 ShowSettingsDialog::Crew })
+    {
+        ShowSettingsDialog dlg(m_doc, nullptr, page);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        const QSize room = dlg.screen()->availableGeometry().size();
+        QVERIFY2(dlg.height() <= room.height() - 40 && dlg.width() <= room.width(),
+                 qPrintable(QStringLiteral("%1x%2 on %3x%4").arg(dlg.width()).arg(dlg.height())
+                                .arg(room.width()).arg(room.height())));
+        // Large enough to use, not the few rows a scroll area asks for.
+        QVERIFY(dlg.height() >= qMin(500, room.height() - 60));
+    }
+}
+
+void DeskSetup_Test::returnInABoxKeepsShowSettingsOpen()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    dlg.activateWindow();
+    auto type = [&](const char *name, const QString &text, int key) {
+        QLineEdit *box = dlg.findChild<QLineEdit *>(QString::fromLatin1(name));
+        QVERIFY2(box != nullptr, name);
+        box->setFocus();
+        QTRY_VERIFY2(box->hasFocus(), name);
+        box->selectAll();
+        QTest::keyClicks(box, text);
+        QTest::keyClick(box, Qt::Key(key));
+        QVERIFY2(dlg.isVisible(), name);
+    };
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Return);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    QCOMPARE(k->spotterPeople().first().name, QStringLiteral("SL spotter"));
+    // Refused (taken): still open, so its reason is read.
+    type("hazardSpotterName", QStringLiteral("SL spotter"), Qt::Key_Enter);
+    QCOMPARE(k->spotterPeople().size(), 1);
+    dlg.tabs()->setCurrentIndex(2);
+    type("crewStationName", QStringLiteral("House"), Qt::Key_Return);
+    QCOMPARE(m_doc->crewCalls()->stations().size(), 1);
+    dlg.tabs()->setCurrentIndex(0);
+    if (QCheckBox *teaching = dlg.findChild<QCheckBox *>(QStringLiteral("showSettingsTeaching")))
+        teaching->setChecked(true);
+    QLineEdit *lesson = dlg.findChild<QLineEdit *>(QStringLiteral("showSettingsLesson"));
+    QVERIFY(lesson != nullptr);
+    if (lesson->isEnabled())
+        type("showSettingsLesson", QStringLiteral("2.8"), Qt::Key_Return);
+    // On OK itself, Return is OK.
+    QDialogButtonBox *btns = dlg.findChild<QDialogButtonBox *>();
+    QVERIFY(btns != nullptr);
+    QPushButton *ok = btns->button(QDialogButtonBox::Ok);
+    ok->setFocus();
+    QTRY_VERIFY(ok->hasFocus());
+    QTest::keyClick(ok, Qt::Key_Return);
+    QVERIFY(!dlg.isVisible());
+}
+
 void DeskSetup_Test::aStationOrSpotterAddedHasItsQrAtOnce()
 {
     ShowSettingsDialog::setTestMode(true);
@@ -1970,6 +2157,36 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(srItem->text(), QStringLiteral("SR pyro"));
     srItem->setText(QStringLiteral("SR flame"));
     QTRY_VERIFY(page->needsLabel(jetId)->text().contains(QStringLiteral("SR flame")));
+    /* From the spotter's side: their row shows their hazards, + Hazard gives
+       them another and a hazard's ✕ takes it off; the hazard's row follows. */
+    auto ofSpotter = [page](quint32 spotter, quint32 fixture) {
+        return page->findChild<QToolButton *>(QStringLiteral("hazardOfSpotter_%1_%2").arg(spotter).arg(fixture));
+    };
+    QVERIFY(ofSpotter(sl, jetId) != nullptr);
+    QVERIFY(ofSpotter(sl, flameId) == nullptr);
+    QToolButton *give = page->findChild<QToolButton *>(QStringLiteral("hazardAddTo%1").arg(sl));
+    QVERIFY(give != nullptr && give->menu() != nullptr);
+    QCOMPARE(give->menu()->actions().size(), 2);        // the flame and the hazer: not the jet, theirs already
+    for (QAction *a : give->menu()->actions())
+        if (a->text() == QStringLiteral("Flame bar 1"))
+        {
+            a->trigger();
+            break;
+        }
+    QTRY_VERIFY(page->chip(flameId, sl)->isChecked());
+    QTRY_VERIFY(ofSpotter(sl, flameId) != nullptr);
+    ofSpotter(sl, flameId)->click();
+    QTRY_VERIFY(!page->chip(flameId, sl)->isChecked());
+    // Renamed on their row, too.
+    QLineEdit *rowName = page->findChild<QLineEdit *>(QStringLiteral("hazardSpotterRowName%1").arg(sr));
+    QVERIFY(rowName != nullptr);
+    QCOMPARE(rowName->text(), QStringLiteral("SR flame"));
+    // On a laptop's screen (1280x800) the whole page shows, unscrolled.
+    dlg.resize(1100, 700);
+    QCoreApplication::processEvents();
+    if (QScrollArea *whole = dlg.findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll")))
+        QTRY_VERIFY2(whole->verticalScrollBar()->maximum() == 0,
+                     qPrintable(QStringLiteral("%1 px past the window").arg(whole->verticalScrollBar()->maximum())));
     // The flame left with nobody: said, in words and in bold red.
     page->chip(flameId, OutputRuleKeeper::kBoardOperator)->click();
     QTRY_COMPARE(page->needsLabel(flameId)->text(), QStringLiteral("No spotter: never fires"));

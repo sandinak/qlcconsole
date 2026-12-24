@@ -18,6 +18,7 @@
 */
 
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QFileInfo>
 #include <QtTest>
 
@@ -40,7 +41,14 @@
 #include "fixture.h"
 #include "chaser.h"
 #include "effectscriptcache.h"
+#include "effectscriptrunner.h"
 #include "doc.h"
+#include "showtreecontroller.h"
+#include "showtreemodel.h"
+#include "qlcpalette.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include <QTemporaryDir>
 
 void ShowPlayback_Test::init()
 {
@@ -280,6 +288,280 @@ void ShowPlayback_Test::hisShowPlaysAsItReads()
                      qPrintable(QString("wash channel %1 breathes in run 1 (%2 levels), not in run 2 (%3)")
                                 .arg(ch).arg(one.size()).arg(two.size())));
     }
+}
+
+/****************************************************************************
+ * A layer's effect over a child's own level (owner 2026-12-18)
+ ****************************************************************************/
+
+namespace
+{
+/* An effect palette from a one-line script: every cell @p intent. */
+QLCPalette *scriptEffect(Doc *doc, QTemporaryDir &dir, const QString &name, const QString &intent)
+{
+    QFile js(dir.filePath(name + ".js"));
+    if (!js.open(QIODevice::WriteOnly))
+        return nullptr;
+    js.write(QString("(function() { var e = {}; e.apiVersion = 1; e.name = '%1';"
+                     " e.tick = function(fixtures) { var out = [];"
+                     " for (var i = 0; i < fixtures.length; i++) out.push(%2);"
+                     " return out; }; return e; })()").arg(name, intent).toUtf8());
+    js.close();
+    QLCPalette *p = new QLCPalette(QLCPalette::Effect, doc);
+    p->setName(name);
+    p->setScriptPath(js.fileName());
+    doc->addPalette(p);
+    return p;
+}
+
+quint32 levelLook(Doc *doc, int level, const QString &name)
+{
+    QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, doc);
+    p->setName(name);
+    p->setValue(level);
+    doc->addPalette(p);
+    return p->id();
+}
+
+quint32 colourLook(Doc *doc, const QColor &c, const QString &name)
+{
+    QLCPalette *p = new QLCPalette(QLCPalette::Color, doc);
+    p->setName(name);
+    p->setValue(QLCPalette::colorToString(c, QColor(Qt::black)));
+    doc->addPalette(p);
+    return p->id();
+}
+
+FixtureGroup *groupOf(Doc *doc, const QString &name, const QList<quint32> &fixtures)
+{
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName(name);
+    doc->addFixtureGroup(g);
+    for (quint32 f : fixtures)
+        g->assignFixture(f);
+    return g;
+}
+
+ShowTree::Target groupTarget(quint32 groupId)
+{
+    ShowTree::Target t;
+    t.groups << groupId;
+    return t;
+}
+
+/* Two RGB bars with no dimmer at 100 and 103, and three one-channel
+   dimmers at 0, 1, 2. */
+void smallRig(Doc *doc, QList<quint32> &dims, QList<quint32> &bars)
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QString("Dim %1").arg(i + 1));
+        f->setAddress(quint32(i));
+        f->setUniverse(0);
+        f->setChannels(1);
+        doc->addFixture(f);
+        dims << f->id();
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *bar = new Fixture(doc);
+        bar->setName(QString("Bar %1").arg(i + 1));
+        QLCFixtureDef *def = bar->genericRGBPanelDef(1, Fixture::RGB, false);
+        QLCFixtureMode *mode = bar->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100);
+        bar->setFixtureDefinition(def, mode);
+        bar->setUniverse(0);
+        bar->setAddress(quint32(100 + i * 3));
+        doc->addFixture(bar);
+        bars << bar->id();
+    }
+}
+}
+
+/* A dimmer effect on a layer scales each light from that light's own
+   level: a child at 20% under a layer at Full breathes between 0 and 20%,
+   not up to Full; an RGB bar's colour the same, from its child's Half. A
+   light nothing gives a level still scales from full. The effect is x0.25
+   so each answer is told apart (the old base gives the Full's 64, a light
+   the effect misses keeps its own level). */
+void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
+{
+    QList<quint32> dims, bars;
+    smallRig(m_doc, dims, bars);
+    QTemporaryDir dir;
+    QLCPalette *quarter = scriptEffect(m_doc, dir, "Quarter", "{ dimmer: 0.25 }");
+    QVERIFY(quarter != nullptr);
+    FixtureGroup *all = groupOf(m_doc, "All", { dims[0], dims[1] });
+    FixtureGroup *one = groupOf(m_doc, "One", { dims[1] });
+    FixtureGroup *alone = groupOf(m_doc, "Alone", { dims[2] });
+    FixtureGroup *row = groupOf(m_doc, "Bars", bars);
+    FixtureGroup *first = groupOf(m_doc, "Bar 1", { bars[0] });
+    const quint32 full = levelLook(m_doc, 255, "Full");
+    const quint32 low = levelLook(m_doc, 52, "20%");
+    const quint32 half = levelLook(m_doc, 128, "Half");
+    const quint32 blue = colourLook(m_doc, Qt::blue, "Blue");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 parent = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(quarter->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(one->id()));
+    QVERIFY(child != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(low)));
+    const quint32 bare = st->addLayer(c1, groupTarget(alone->id()));
+    QVERIFY(st->setLayerLook(c1, bare, st->lookForPalette(quarter->id())));
+    const quint32 bp = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(quarter->id())));
+    const quint32 bc = st->addChildLayer(c1, bp, groupTarget(first->id()));
+    QVERIFY(bc != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, bc, st->lookForPalette(half)));
+
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    tick(25);
+    const QByteArray f = frame();
+    auto at = [&f](int addr) { return int(uchar(f.at(addr))); };
+    auto closeTo = [](int got, int want) { return qAbs(got - want) <= 2; };
+    const QString got = QString("All's light %1 (want 64), the effect alone %2 (want 64), Bar 2 blue %3 (want 64), "
+                                "the child's 20% light %4 (want 13), Bar 1 at Half blue %5 (want 32)")
+                            .arg(at(0)).arg(at(2)).arg(at(105)).arg(at(1)).arg(at(102));
+    QVERIFY2(closeTo(at(0), 64) && closeTo(at(2), 64) && closeTo(at(105), 64), qPrintable(got));
+    QVERIFY2(closeTo(at(1), 13), qPrintable(got));
+    QVERIFY2(closeTo(at(102), 32), qPrintable(got));
+    stop(ch);
+}
+
+/* The same in a show saved and opened again, with no edit since: where the
+   effect takes each light's level is never in the file, so it is worked out
+   as the show opens (a child at 20% breathed up to full until the first
+   edit). A lower layer over some of the lights counts as a child does. */
+void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevelInAReopenedShow()
+{
+    QList<quint32> dims, bars;
+    smallRig(m_doc, dims, bars);
+    QTemporaryDir dir;
+    QLCPalette *quarter = scriptEffect(m_doc, dir, "Quarter", "{ dimmer: 0.25 }");
+    QVERIFY(quarter != nullptr);
+    FixtureGroup *all = groupOf(m_doc, "All", { dims[0], dims[1], dims[2] });
+    FixtureGroup *one = groupOf(m_doc, "One", { dims[1] });
+    FixtureGroup *over = groupOf(m_doc, "Over", { dims[2] });
+    FixtureGroup *row = groupOf(m_doc, "Bars", bars);
+    FixtureGroup *first = groupOf(m_doc, "Bar 1", { bars[0] });
+    const quint32 full = levelLook(m_doc, 255, "Full");
+    const quint32 low = levelLook(m_doc, 52, "20%");
+    const quint32 half = levelLook(m_doc, 128, "Half");
+    const quint32 blue = colourLook(m_doc, Qt::blue, "Blue");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 parent = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(quarter->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(one->id()));
+    QVERIFY(child != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(low)));
+    const quint32 lower = st->addLayer(c1, groupTarget(over->id()));
+    QVERIFY(st->setLayerLook(c1, lower, st->lookForPalette(half)));
+    const quint32 bp = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(quarter->id())));
+    const quint32 bc = st->addChildLayer(c1, bp, groupTarget(first->id()));
+    QVERIFY(bc != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, bc, st->lookForPalette(half)));
+
+    auto play = [this, listId]() {
+        Chaser *ch = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(listId)->chaser));
+        if (ch == nullptr)
+            return QList<int>();
+        go(ch);
+        tick(25);
+        const QByteArray f = frame();
+        stop(ch);
+        QList<int> out;
+        for (int addr : { 0, 1, 2, 102, 105 })
+            out << int(uchar(f.at(addr)));
+        return out;
+    };
+    // All's light, the child's 20%, the lower layer's Half, Bar 1 at Half, Bar 2.
+    const QList<int> want{ 64, 13, 32, 32, 64 };
+    auto check = [&want](const QList<int> &got, const char *when) {
+        bool ok = got.count() == want.count();
+        QStringList g, w;
+        for (int v : got)
+            g << QString::number(v);
+        for (int i = 0; i < want.count(); ++i)
+        {
+            w << QString::number(want.at(i));
+            ok = ok && qAbs(got.at(i) - want.at(i)) <= 2;
+        }
+        if (!ok)
+            qWarning().noquote() << when << "got" << g.join(' ') << "want" << w.join(' ');
+        return ok;
+    };
+    QVERIFY(check(play(), "as made"));
+
+    const QString path = dir.filePath("reopened.qlcc");
+    QFile out(path);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    QXmlStreamWriter w(&out);
+    w.writeStartDocument();
+    w.writeStartElement("Workspace");
+    QVERIFY(m_doc->saveXML(&w));
+    w.writeEndElement();
+    w.writeEndDocument();
+    out.close();
+
+    // The show names its script: found again as one in the user's folder is.
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(dir.path()));
+    QVERIFY(loadShow(path));
+    QVERIFY(check(play(), "reopened"));
+}
+
+/* ...and a child with only a Colour keeps its parent's Dimmer: a colour
+   effect on a layer at Half lights an RGB bar whose child sets only its
+   colour at half too, not full. */
+void ShowPlayback_Test::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect()
+{
+    QList<quint32> dims, bars;
+    smallRig(m_doc, dims, bars);
+    QTemporaryDir dir;
+    QLCPalette *red = scriptEffect(m_doc, dir, "Red", "{ r: 255, g: 0, b: 0 }");
+    QVERIFY(red != nullptr);
+    FixtureGroup *row = groupOf(m_doc, "Bars", bars);
+    FixtureGroup *first = groupOf(m_doc, "Bar 1", { bars[0] });
+    const quint32 blue = colourLook(m_doc, Qt::blue, "Blue");
+    const quint32 green = colourLook(m_doc, Qt::green, "Green");
+    const quint32 half = levelLook(m_doc, 128, "Half");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 parent = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(half)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(red->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(first->id()));
+    QVERIFY(child != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(green)));
+
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    tick(25);
+    const QByteArray f = frame();
+    const int bar1 = uchar(f.at(100)), bar2 = uchar(f.at(103));
+    const QString got = QString("red: Bar 1 (child, Green only) %1, Bar 2 %2, want 128 both (the layer's Half)")
+                            .arg(bar1).arg(bar2);
+    QVERIFY2(qAbs(bar2 - 128) <= 2, qPrintable(got));
+    QVERIFY2(qAbs(bar1 - 128) <= 2, qPrintable(got));
+    stop(ch);
 }
 
 QTEST_GUILESS_MAIN(ShowPlayback_Test)

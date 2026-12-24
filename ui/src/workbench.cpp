@@ -38,6 +38,7 @@
 #include "functioneditorguard.h"
 #include "app.h"
 #include "workbench.h"
+#include "statecolours.h"
 #include "previewkeep.h"
 #include "whyonpanel.h"
 #include "blindstyle.h"
@@ -201,6 +202,8 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     connect(m_rows, &QTreeWidget::itemSelectionChanged, this, &Workbench::slotRowsSelectionChanged);
     connect(m_rows, &ProgrammingOutline::scenesEdited, this, &Workbench::scenesEdited);
     connect(m_rows, &ProgrammingOutline::layersEdited, this, &Workbench::layersChanged);
+    connect(m_rows, &QTreeWidget::itemSelectionChanged, this, &Workbench::boardStateChanged);
+    connect(m_rows, &ProgrammingOutline::layersEdited, this, &Workbench::boardStateChanged);
     connect(m_rows, &ProgrammingOutline::openRequested, this, &Workbench::open);
     connect(m_rows, &ProgrammingOutline::editGroupLayoutRequested, this, &Workbench::showGroupLayout);
     connect(m_rows, &ProgrammingOutline::refineRequested, this,
@@ -263,6 +266,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         clear();
     });
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged()));
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &Workbench::slotModeChanged);
     // One selection (Q201): fixtures picked anywhere -- the Lighting Studio,
     // the 2D plot, the Fixture Manager, a VC button -- are what this edits,
     // whichever tab is in front.
@@ -416,6 +420,15 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->setContentsMargins(4, 4, 4, 4);
     m_headerLayout->setSpacing(2);
 
+    /* Docked in the Show Tree: a band naming it and what it holds, in the
+       Blind role (edits here don't reach the stage until played), so it
+       reads as the Workbench and not as more of the tree (bench NX9). */
+    m_dockBand = new QLabel(head);
+    m_dockBand->setObjectName(QStringLiteral("workbenchDockBand"));
+    m_dockBand->hide();
+    m_headerLayout->addWidget(m_dockBand);
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() { updateHeader(); });
+
     QHBoxLayout *crumbRow = new QHBoxLayout;
     m_backBtn = new QToolButton(head);
     m_backBtn->setObjectName(QStringLiteral("workbenchBack"));
@@ -498,7 +511,7 @@ void Workbench::buildHeader(QWidget *column)
     m_playBtn->setObjectName(QStringLiteral("workbenchPlay"));
     m_playBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(m_playBtn, &QToolButton::clicked, this, [this]() {
-        if (m_doc->mode() == Doc::Operate)
+        if (m_doc->isLocked())
         {
             // Operate: Blind <-> Play Live, one click each way.
             setPlayLive(!m_playLive);
@@ -905,6 +918,8 @@ void Workbench::setStackImpl(WorkbenchStack *stack, History history)
             }
         });
         connect(m_stack, &WorkbenchStack::layersReplaced, this, &Workbench::stackLayersReplaced);
+        connect(m_stack, &WorkbenchStack::changed, this, &Workbench::boardStateChanged);
+        connect(m_stack, &WorkbenchStack::layersReplaced, this, &Workbench::boardStateChanged);
     }
     {
         QSignalBlocker block(m_rows);
@@ -935,6 +950,7 @@ void Workbench::setStackImpl(WorkbenchStack *stack, History history)
     startOperate();
     updateOnRig();
     emit loaded(loadedFunction());
+    emit boardStateChanged();
 }
 
 void Workbench::clear()
@@ -1104,8 +1120,36 @@ void Workbench::selectLayer(int index)
  * The header and the add bar
  ****************************************************************************/
 
+QString Workbench::dockBandText() const
+{
+    return m_dockBand != nullptr && m_returnTo ? m_dockBand->text() : QString();
+}
+
+void Workbench::flashDockBand()
+{
+    if (m_dockBand == nullptr || !m_returnTo)
+        return;
+    m_dockFlash = true;
+    updateHeader();
+    QTimer::singleShot(900, this, [this]() {
+        m_dockFlash = false;
+        updateHeader();
+    });
+}
+
 void Workbench::updateHeader()
 {
+    if (m_dockBand != nullptr)
+    {
+        m_dockBand->setVisible(bool(m_returnTo));
+        m_dockBand->setText(m_stack == nullptr ? tr("Workbench · nothing loaded")
+                                               : tr("Workbench · %1").arg(m_stack->title()));
+        // Lit for a moment in the Standby role: it answered.
+        m_dockBand->setStyleSheet(QStringLiteral("QLabel { %1 padding: 3px 8px; border-radius: 3px; }")
+                                  .arg(StateColours::chipStyle(m_dockFlash ? StateColours::Standby
+                                                                           : StateColours::Blind)));
+        m_dockBand->setProperty("lit", m_dockFlash);
+    }
     // ↩ what was loaded before, or where the Workbench was opened from.
     if (!m_back.isEmpty())
     {
@@ -1234,9 +1278,9 @@ void Workbench::updateOnRig()
     const bool canPlay = m_stack != nullptr && m_stack->previewFunction() != Function::invalidId();
     // Operate: only the run is live -- a cue's Play and Solo stay in view,
     // greyed, saying why (they were hidden, and seemed gone).
-    const bool design = m_doc->mode() == Doc::Design;
+    const bool design = !m_doc->isLocked();
     const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
-                                "stage on GO. Switch to Design to preview.");
+                                "stage on GO. Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
     if (m_soloBtn != nullptr)
     {
@@ -1291,14 +1335,14 @@ void Workbench::updateOnRig()
         onRigStyle(m_onRig, QString());
         if (!canPlay)
             onRigText(m_onRig, QString());
-        else if (m_doc->mode() != Doc::Design && m_stack->playsItself())
+        else if (m_doc->isLocked() && m_stack->playsItself())
         {
             // Operate: only the run is live; a cue edited here is blind
             // (docs/design/LIVE_BLIND.md) -- blue, as Blind is everywhere.
             onRigText(m_onRig, tr("Blind: edits reach the stage on GO"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
         }
-        else if (m_doc->mode() != Doc::Design)
+        else if (m_doc->isLocked())
         {
             onRigText(m_onRig, tr("Blind: edits stay off the stage"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
@@ -1519,6 +1563,26 @@ quint32 Workbench::addNew(Function::Type type)
         }
     }
     return made;
+}
+
+bool Workbench::boardAddNew(bool efx, QString *why)
+{
+    QString no;
+    if (m_stack == nullptr)
+        no = tr("nothing is loaded in the Workbench");
+    else if (!m_stack->readOnlyReason().isEmpty())
+        no = m_stack->readOnlyReason();
+    else if (!m_stack->canAddLayers())
+        no = tr("%1 takes no new layers").arg(m_stack->title());
+    if (no.isEmpty() && addNew(efx ? Function::EFXType : Function::SceneType) != Function::invalidId())
+    {
+        emit boardStateChanged();
+        return true;
+    }
+    if (why != nullptr)
+        *why = no.isEmpty() ? (efx ? tr("no EFX made (select a layer with fixtures first)") : tr("no scene made"))
+                            : no;
+    return false;
 }
 
 QString Workbench::newHereLabel() const
@@ -2377,6 +2441,10 @@ void Workbench::refreshAll()
     Function *root = m_doc->function(m_previewFunction);
     if (root != nullptr && membersOf(root) != m_previewMembers)
         restartPreview();
+    /* An undo, a redo, a rename: the rows were rebuilt, a board's Build mode
+       reads them again (bench NX8: UNDO took the new scene from the rows,
+       its strip kept the name). */
+    emit boardStateChanged();
 }
 
 void Workbench::selectFixtures(const QList<quint32> &fixtureIds)
@@ -2652,7 +2720,7 @@ QStringList Workbench::effectSignature(Scene *scene) const
 void Workbench::startPreview()
 {
     // What is loaded plays, in Design only: never over a running show.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr)
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr)
     {
         updateOnRig();
         return;
@@ -2715,7 +2783,7 @@ void Workbench::refreshPreview()
 {
     // An edit, applied WITHOUT a stop/start (rapid start/stop on the timer
     // thread races): reset the scene's runtime so the next write re-reads it.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr
         || m_ownPreview)
         return;
     Function *root = m_doc->function(m_stack->previewFunction());
@@ -2754,7 +2822,7 @@ void Workbench::startOperate()
     /* Operate: the preview can't run, so what is loaded is started directly,
        all channels live; a followspot effect look steers pan/tilt over it.
        No isRunning() guard: a stop lands on the next tick. */
-    if (m_doc->mode() != Doc::Operate || !isVisible() || m_stack == nullptr)
+    if (!m_doc->isLocked() || !isVisible() || m_stack == nullptr)
         return;
     // A cue edited in Live is blind (the tree's rule): nothing started here.
     if (m_stack->playsItself())
@@ -2775,7 +2843,7 @@ void Workbench::startOperate()
 
 void Workbench::setPlayLive(bool live)
 {
-    if (m_doc->mode() != Doc::Operate)
+    if (!m_doc->isLocked())
         live = false;
     if (live && (m_stack == nullptr || m_stack->playsItself()))
         live = false;
@@ -2810,11 +2878,15 @@ void Workbench::stopOperate()
 
 void Workbench::slotModeChanged()
 {
-    if (m_doc->mode() == Doc::Design)
+    if (!m_doc->isLocked())
     {
         /* Operate -> Design: the app stopped every function before the mode
            changed, so the operate run is already gone. Forget it and start a
-           fresh preview (a start only: no start/stop race). */
+           fresh preview (a start only: no start/stop race). Operate ->
+           Rehearsal mode: nothing was stopped, so what Play Live started
+           stops first; then it previews as Design does. */
+        if (m_doc->mode() == Doc::Operate)
+            stopOperate();
         m_operateFunction = Function::invalidId();
         m_previewFunction = Function::invalidId();
         const bool wasLive = m_playLive;
@@ -2876,7 +2948,7 @@ void Workbench::holdForRun(QStringList *held)
 
 void Workbench::playPicked()
 {
-    if (m_doc->mode() != Doc::Design || !m_heldByRun)
+    if (m_doc->isLocked() || !m_heldByRun)
         return;
     m_previewHeld = false;
     m_heldByRun = false;

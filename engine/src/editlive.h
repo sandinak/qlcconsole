@@ -105,6 +105,8 @@ public:
      *  the trims' intensity channels follow it, so what Edit Live puts on
      *  stage is never brighter than the cue would play. */
     qreal listIntensity() const;
+    /** The same for the list(s) of cue @p cueId (1.0: none). */
+    qreal listIntensityOf(quint32 cueId) const;
     /** "Spot 1 · Red · 40% → 62%" */
     QString trimText(const Trim &t) const;
 
@@ -147,6 +149,39 @@ public:
     void forgetLeftBehind();
     static int leftBehindMs() { return 30000; }
 
+    /** One fixture of a layer ride (LayerRides, CONTROL_MAP_PLACES B3):
+     *  its dimmer on stage before (@p from) and with (@p to) the ride, at
+     *  the list master @p scale it was picked up at; @p layer the ridden
+     *  layer. */
+    struct RideLevel
+    {
+        quint32 fixture = 0;
+        quint32 layer = 0xFFFFFFFF;
+        uchar from = 0;
+        uchar to = 0;
+        qreal scale = 1.0;
+    };
+    /** The channel a RideLevel's level is on, for a fixture with no dimmer:
+     *  its virtual dimmer (the colour emitters scaled together,
+     *  QLCPalette::virtualDimmerChannels()), stored as a Dimmer look. */
+    static constexpr quint32 VirtualDimmer = 0xFFFFFFFE;
+    /** The channel a level is on for @p f: its dimmer (the master, else
+     *  the first head's), else VirtualDimmer when it has colour emitters,
+     *  else QLCChannel::invalid(). */
+    static quint32 levelChannel(const Fixture *f);
+
+    /** Store layer rides into cue @p cueId: each fixture's dimmer into the
+     *  look that sets it there -- the ridden layer when it sets it -- through
+     *  the trims' own path, as one undo step. A value that tracks in from an
+     *  earlier cue (docs/design/SURFACE_STATE_COLOURS.md §1): with
+     *  @p inThisCue, set in @p cueId on an own layer of that target holding
+     *  only what was ridden (made when the cue has none; the layer's other
+     *  values keep tracking), else written into the earlier cue it tracks
+     *  from (SHIFT + ENTER, D22's Update). Works in Design and Operate (who
+     *  may store is the caller's to ask); does not need Edit Live on.
+     *  False (@p why): nothing stored. */
+    bool storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why = nullptr, bool inThisCue = false);
+
     /** The last Store's note ("Stored Intensity into Warm in cue 1.0.1"). */
     QString lastNote() const { return m_note; }
 
@@ -174,6 +209,13 @@ private:
         QHash<quint64, uchar> base;     //!< on stage before the trim
         QHash<quint64, int> look;       //!< the look's level (cueLevels())
         QHash<quint32, qreal> scale;    //!< the list master when the fixture was first touched
+        /** A layer ride's: per fixture, the layer stored into when it sets
+         *  the key (none: the layer that sets it, as for a trim). */
+        QHash<quint32, quint32> layerOf;
+        QString label;                  //!< the undo step's (empty: the trims')
+        /** A value tracked in from an earlier cue is set in this cue (an
+         *  own layer), not in the cue it tracks from (storeRide()). */
+        bool inThisCue = false;
     };
     /** A Store, held on stage until the cue changes: its undo step (by
      *  stamp) and what it put there. In the undo history: held (unless

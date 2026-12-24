@@ -43,6 +43,7 @@
 #include "showembedding.h"
 
 #include "monitorproperties.h"
+#include "floorfollow.h"
 #include "blocking.h"
 #include "powerdistribution.h"
 #include "networktopology.h"
@@ -267,7 +268,7 @@ Doc::Doc(QObject* parent, int universes)
     // timecode source that the Show timeline can follow.
     connect(m_ioMap, &InputOutputMap::inputTimeCodeChanged, this,
             [this](quint32 universe, quint32 ms, uchar fps) {
-        // Windows (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
+        // Turned off (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
         if (!PadRun::padRunSupported())
         {
             const InputPatch *ip = m_ioMap->inputPatch(universe);
@@ -483,6 +484,7 @@ void Doc::clearContents()
     while (palIt.hasNext() == true)
     {
         QLCPalette *palette = m_palettes.take(palIt.next());
+        QLCPalette::touchLooks();
         emit paletteRemoved(palette->id());
         delete palette;
     }
@@ -518,6 +520,7 @@ void Doc::clearContents()
         // pointer (was a use-after-free / shutdown crash).
         m_fixturesListCacheUpToDate = false;
         delete fxi;
+        QLCPalette::touchLooks();
         emit fixtureRemoved(fxID);
     }
     m_fixturesListCacheUpToDate = false;
@@ -540,6 +543,7 @@ void Doc::clearContents()
     if (m_showEmbedding != nullptr)
         m_showEmbedding->restoreComputer();
 
+    QLCPalette::touchLooks();
     emit cleared();
 }
 
@@ -1113,6 +1117,7 @@ bool Doc::isModified() const
 void Doc::setModified()
 {
     m_modified = true;
+    QLCPalette::touchLooks();           // any edit: kept look values worked out again
     if (m_changeJournal != nullptr)
         m_changeJournal->noteModified();
 
@@ -1145,15 +1150,41 @@ void Doc::resetModified()
 
 void Doc::setMode(Doc::Mode mode)
 {
+    applyMode(mode, false);
+}
+
+void Doc::setRehearsalMode(bool on)
+{
+    applyMode(Operate, on);
+}
+
+void Doc::applyMode(Doc::Mode mode, bool rehearsal)
+{
+    rehearsal = rehearsal && mode == Operate;
     /* Don't do mode switching twice */
-    if (m_mode == mode)
+    if (m_mode == mode && m_rehearsalMode == rehearsal)
         return;
+    const bool modeChange = m_mode != mode;
+    const bool rehearsalChange = m_rehearsalMode != rehearsal;
 
     // Test values never go live: Test ends before the mode becomes Operate.
     if (mode == Operate && m_testChannels != NULL)
         m_testChannels->setOn(false);
 
     m_mode = mode;
+    if (rehearsalChange)
+    {
+        // Whole seconds, as a note's time is written.
+        const QDateTime now = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch());
+        if (rehearsal)
+        {
+            m_rehearsalFrom = now;
+            m_rehearsalTo = QDateTime();
+        }
+        else
+            m_rehearsalTo = now;
+    }
+    m_rehearsalMode = rehearsal;
 
     // Leaving Operate (→ Design) drops any held last look: you're building
     // again, not running a show.
@@ -1162,14 +1193,22 @@ void Doc::setMode(Doc::Mode mode)
 
 
     // Show-mode Lock is part of Operate (board Q80): programmer parameter
-    // writes and timeline edits are locked while the show runs.
+    // writes and timeline edits are locked while the show runs. Rehearsal
+    // runs the show with the lock off.
     if (m_programmer != NULL)
-        m_programmer->setShowLocked(mode == Operate);
+        m_programmer->setShowLocked(isLocked());
 
-    if (mode == Operate)
+    if (isLocked())
         m_autosaveTimer.stop();
     else if (m_modified)
         m_autosaveTimer.start();
+
+    if (!modeChange)
+    {
+        if (rehearsalChange)
+            emit rehearsalModeChanged(m_rehearsalMode);
+        return;
+    }
 
     // Run startup function
     if (m_mode == Operate && m_startupFunctionId != Function::invalidId())
@@ -1188,6 +1227,8 @@ void Doc::setMode(Doc::Mode mode)
     }
 
     emit modeChanged(m_mode);
+    if (rehearsalChange)
+        emit rehearsalModeChanged(m_rehearsalMode);
 }
 
 void Doc::setLastLookEnabled(bool enable)
@@ -1452,6 +1493,7 @@ bool Doc::addFixture(Fixture* fixture, quint32 id, bool crossUniverse)
         applyFixtureToUniverses(fixture, crossUniverse);
     }
 
+    QLCPalette::touchLooks();
     emit fixtureAdded(id);
     m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Added fixture %1").arg(fixture->name()), ChangeJournal::ToFixture, id);
     setModified();
@@ -1837,6 +1879,7 @@ bool Doc::deleteFixture(quint32 id)
             m_monitorProps->removeFixture(id);
             // The glass goes with the unit; a reused id starts with none.
             m_monitorProps->clearGoboSwaps(id);
+            m_monitorProps->clearFocusObservations(id);
         }
 
         if (m_powerDist != NULL)
@@ -1845,6 +1888,7 @@ bool Doc::deleteFixture(quint32 id)
         m_programmer->removeFromProgrammerSelection(QList<quint32>() << id);
         m_programmer->unparkFixtures(QList<quint32>() << id);
 
+        QLCPalette::touchLooks();
         emit fixtureRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed fixture %1").arg(fxi->name()));
         setModified();
@@ -1897,6 +1941,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setOwner(fixture->owner());
+        newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());
         newFixture->setOutputRules(fixture->outputRules());
 
@@ -2093,6 +2138,7 @@ int Doc::totalPowerConsumption(int& fuzzy) const
 
 void Doc::slotFixtureChanged(quint32 id)
 {
+    QLCPalette::touchLooks();
     /* Keep track of fixture addresses */
     Fixture* fxi = fixture(id);
 
@@ -2197,6 +2243,11 @@ bool Doc::deleteFixtureGroup(quint32 id)
         FixtureGroup* grp = m_fixtureGroups.take(id);
         Q_ASSERT(grp != NULL);
 
+        // Its lights stay in the groups made of it.
+        const QList<FixtureGroup *> left = m_fixtureGroups.values();
+        for (FixtureGroup *other : left)
+            other->stopFollowing(id);
+
         // Its number is not given to another group.
         if (id + 1 != FixtureGroup::invalidId())
             m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, id + 1);
@@ -2259,6 +2310,15 @@ void Doc::slotFixtureGroupChanged(quint32 id)
 {
     setModified();
     emit fixtureGroupChanged(id);
+
+    /* Groups made of it keep up, and it with the groups it is made of. Not
+       while loading: the file has their heads, and not every group is here. */
+    if (m_loadStatus == Loading)
+        return;
+    const QList<FixtureGroup *> groups = m_fixtureGroups.values();
+    for (FixtureGroup *grp : groups)
+        if (grp->id() == id || grp->follows().contains(id))
+            grp->syncFollowed();
 }
 
 /*********************************************************************
@@ -2375,6 +2435,7 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
         palette->setID(id);
         m_palettes[id] = palette;
 
+        QLCPalette::touchLooks();
         emit paletteAdded(id);
         setModified();
     }
@@ -2410,6 +2471,7 @@ bool Doc::deletePalette(quint32 id)
                     other->clearEffectPaletteBinding(it.key());
         }
 
+        QLCPalette::touchLooks();
         emit paletteRemoved(id);
         setModified();
         delete palette;
@@ -2699,8 +2761,14 @@ MonitorProperties *Doc::monitorProperties()
     if (m_monitorProps == NULL)
     {
         m_monitorProps = new MonitorProperties();
+        /* A target on a light stands where the light is (FloorFollow). */
+        m_monitorProps->setFixturePointResolver([this](quint32 fid, QVector3D &at) {
+            return FloorFollow::markPoint(this, fid, at);
+        });
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
+        connect(m_monitorProps, &MonitorProperties::stageGroupsChanged, this, &Doc::stageGroupsChanged);
+        connect(m_monitorProps, &MonitorProperties::rigPropsChanged, this, [this](quint32) { emit stageGroupsChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the
            MasterTimer): the scenes that stay up re-aim, here. */
         connect(m_monitorProps, &MonitorProperties::liveBlockingChanged,
@@ -2981,6 +3049,12 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        that only tracks a Once effect through must know it does;
        ShowTreeController::learnLayerScenes()). Afresh: a listener may have
        asked during the load, before postLoad(). A rebuild just baked it. */
+    /* Sub-cues from before 0.7 (GO played the first sub-cue): made to play
+       the same at every press now that GO plays the cue's own look by
+       itself (ShowTreeController::migrateSubCues(); it bakes what it
+       changed). Not from a damaged file. */
+    if (!doc.hasError())
+        m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
 
@@ -2988,7 +3062,11 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        when it only mirrored the layer is put right, and its "Locked" layer
        taken apart (MonitorProperties::migrateLegacyLocks()). */
     if (m_monitorProps != NULL)
+    {
         m_monitorProps->migrateLegacyLocks(powerDistribution(), networkTopology());
+        // The stage pieces' own layer, from before Show > Stage Lines.
+        m_monitorProps->dropOldStageLayer(powerDistribution(), networkTopology());
+    }
 
     /* A timecode source naming no universe of this show is as good as none:
        "any", as before it was saved. */
@@ -3013,6 +3091,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     }
 
     m_loadStatus = Loaded;
+    QLCPalette::touchLooks();
     emit loaded();
 
     /* Cut short (a truncated copy, a disk that filled up while saving) or

@@ -3022,6 +3022,7 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         QVERIFY(view->cueTabsShown());
         for (int t = 0; t < ShowTreeView::CueTabCount; ++t)
         {
+            qInfo().noquote() << "[WBPANE]" << tag << "tab" << t;
             view->showCueTab(ShowTreeView::CueTab(t));
             QTest::qWait(150);
             QVERIFY(bench->findChild<QWidget *>("workbenchHeader")->isVisible());
@@ -3042,11 +3043,15 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
                 QVERIFY(app->grab().save(QDir(shots).filePath(
                     QStringLiteral("cue-workbench-tab%1-%2.png").arg(t).arg(tag))));
         }
+        qInfo().noquote() << "[WBPANE]" << tag << "closing";
         view->showCueTab(ShowTreeView::CueEditTab);
         QVERIFY(view->closeWorkbench());
+        qInfo().noquote() << "[WBPANE]" << tag << "closed";
     }
     app->doc()->resetModified();
+    qInfo().noquote() << "[WBPANE] deleting the app";
     delete app;
+    qInfo().noquote() << "[WBPANE] app deleted";
 }
 
 /* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):
@@ -3110,13 +3115,16 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
         { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
-                                      "stCueFollowRow", "stCueBlocking" } },
+                                      "stCueCurve", "stCueFollowRow", "stCueBlocking" } },
         { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
         { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },
         { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
+    // Edit's Tune it rows (text colour, blocking) are behind More Cue
+    // Settings at Standard (the depth plan, D1): opened, as a person would.
+    view.setCueMoreOpen(true);
     for (auto it = byTab.cbegin(); it != byTab.cend(); ++it)
     {
         // One click on the tab, and everything it holds is there...

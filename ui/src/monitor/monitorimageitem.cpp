@@ -33,7 +33,46 @@ MonitorImageItem::MonitorImageItem(Doc *doc, quint32 imageId, QGraphicsItem *par
     // fixtures 1-2, grid lines 1-2) so a background image doesn't cover the plot.
     setZValue(-2.0);
     const MonitorProperties::MonitorImage img = m_doc->monitorProperties()->image(m_id);
-    setSource(img.source);
+    m_numberLine = img.numberLine;
+    if (m_numberLine)
+        setZValue(-0.7);        // laid on the deck: over it, under the rig
+    else
+        setSource(img.source);
+}
+
+/* A number line on the floor: a strip marked and numbered out from its
+   middle, to scale, turned with the strip. The numbers are painted to scale
+   too while they can be read, else over the strip at a size that can. */
+void MonitorImageItem::paintNumberLine(QPainter *painter, qreal zoom) const
+{
+    const MonitorProperties::MonitorImage line = m_doc->monitorProperties()->image(m_id);
+    const QRectF r = stripRect();
+    const QColor ink(240, 210, 110);            // spike-tape yellow
+    painter->fillRect(r, QColor(30, 28, 20, 190));
+    if (line.width <= 0.0f)
+        return;
+    const qreal unitPx = qreal(line.spacing) * m_pxW / qreal(line.width);
+    const int marks = line.numberLineMarks();
+    const int stride = MonitorProperties::numberLineStride(unitPx * zoom);
+    const bool over = numbersOverStrip();
+    QFont f = painter->font();
+    f.setPixelSize(qMax(1, qRound(over ? 10.0 * m_onePx : r.height() * 0.62)));
+    f.setBold(true);
+    painter->setFont(f);
+    for (int k = -marks; k <= marks; ++k)
+    {
+        const qreal x = r.center().x() + k * unitPx;
+        const bool numbered = (k % stride) == 0;
+        QPen pen(ink, numbered ? 1.6 : 1.0);
+        pen.setCosmetic(true);
+        painter->setPen(pen);
+        painter->drawLine(QPointF(x, r.bottom()), QPointF(x, r.bottom() - r.height() * (numbered ? 0.3 : 0.18)));
+        if (!numbered)
+            continue;
+        const QRectF at = over ? QRectF(x - 20.0 * m_onePx, r.top() - 14.0 * m_onePx, 40.0 * m_onePx, 14.0 * m_onePx)
+                               : QRectF(x - r.height() * 2.0, r.top(), r.height() * 4.0, r.height() * 0.72);
+        painter->drawText(at, Qt::AlignCenter, MonitorProperties::numberLineLabel(k));
+    }
 }
 
 void MonitorImageItem::setSource(const QString &path)
@@ -66,14 +105,41 @@ void MonitorImageItem::setMovable(bool movable)
     setCursor(movable ? AppUtil::nativeCursorShape(Qt::SizeAllCursor) : Qt::ArrowCursor);
 }
 
-QRectF MonitorImageItem::boundingRect() const
+QRectF MonitorImageItem::stripRect() const
 {
     return QRectF(0, 0, m_pxW, m_pxH);
 }
 
+QRectF MonitorImageItem::boundingRect() const
+{
+    const QRectF r = stripRect();
+    return numbersOverStrip() ? r.adjusted(-20.0 * m_onePx, -14.0 * m_onePx, 20.0 * m_onePx, 0) : r;
+}
+
+QPainterPath MonitorImageItem::shape() const
+{
+    QPainterPath path;
+    path.addRect(stripRect());      // the numbers over it are not a handle
+    return path;
+}
+
+bool MonitorImageItem::numbersOverStrip() const
+{
+    return m_numberLine && m_pxH * 0.62 < 9.0 * m_onePx;
+}
+
+void MonitorImageItem::setScreenPixel(qreal onePx)
+{
+    if (!m_numberLine || qFuzzyCompare(onePx, m_onePx))
+        return;
+    prepareGeometryChange();
+    m_onePx = onePx;
+    update();
+}
+
 int MonitorImageItem::cornerAt(const QPointF &pt) const
 {
-    const QRectF r = boundingRect();
+    const QRectF r = stripRect();
     if (QRectF(r.left(),           r.top(),            HANDLE_SIZE, HANDLE_SIZE).contains(pt)) return 1; // TL
     if (QRectF(r.right() - HANDLE_SIZE, r.top(),            HANDLE_SIZE, HANDLE_SIZE).contains(pt)) return 2; // TR
     if (QRectF(r.left(),           r.bottom() - HANDLE_SIZE, HANDLE_SIZE, HANDLE_SIZE).contains(pt)) return 3; // BL
@@ -84,8 +150,10 @@ int MonitorImageItem::cornerAt(const QPointF &pt) const
 void MonitorImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                              QWidget *)
 {
-    const QRectF r = boundingRect();
-    if (!m_pixmap.isNull())
+    const QRectF r = stripRect();
+    if (m_doc->monitorProperties()->image(m_id).numberLine)
+        paintNumberLine(painter, QStyleOptionGraphicsItem::levelOfDetailFromTransform(painter->worldTransform()));
+    else if (!m_pixmap.isNull())
         painter->drawPixmap(r.toRect(), m_pixmap);
     else
     {

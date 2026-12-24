@@ -388,6 +388,19 @@ signals:
     void valueChanged(quint32 universe, quint32 input, quint32 channel, uchar value, const QString& key = 0);
 
     /**
+     * The same value, said on the device's own thread as it is read, before
+     * valueChanged() for it is queued to the plugin's (main) thread. Only for
+     * what must never wait for a busy main thread: the spotter's Hold let go
+     * and their Kill (InputPatch, HazardFastPath). A plugin whose devices are
+     * read on their own thread emits it, ahead of each value it will also
+     * send as valueChanged(); connect to it directly, and do next to nothing.
+     *
+     * Never for a value the plugin may still change or hold back (a stick's
+     * rest and dead zone): that one goes out as valueChanged() alone.
+     */
+    void inputReadAtOnce(quint32 input, quint32 channel, uchar value);
+
+    /**
      * Tells that an absolute timeline position has been received on an input
      * line (e.g. MIDI Time Code). Unlike valueChanged() this carries a full
      * 32-bit position rather than a single channel value, so it is delivered
@@ -758,6 +771,17 @@ public:
     { Q_UNUSED(input); return 0; }
 
     /**
+     * The USB vendor and product ID of input line @p input's device, as
+     * "vvvv:pppp" in lower-case hex ("09e8:0028": an Akai APC40 mkII), so a
+     * board is known on another computer whose system names its port
+     * differently (macOS "APC40 mkII", Linux "APC40 mkII MIDI 1", Windows
+     * "2- APC40 mkII"; docs/design/PORTABLE_DESKS.md). Empty when the plugin
+     * can't tell, or the device is not on USB (the default).
+     */
+    virtual QString inputUsbId(quint32 input) const
+    { Q_UNUSED(input); return QString(); }
+
+    /**
      * The device that replaced device @p id where it was -- the same
      * physical device re-enumerated at its own path or port (a power
      * cycle, a sleep) -- following any chain of such replacements: its
@@ -926,6 +950,28 @@ public:
      */
     virtual bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params);
 
+    /**
+     * Send a RDM command to one port of one discovered device (a node),
+     * whether or not any universe is patched there: what a rig-setup tool
+     * needs, since a new node or a spare port has no patch. @a target is the
+     * device's address as discoveredDevices() gives it, @a port its
+     * protocol universe for that port (Device::portUniverses). With
+     * @a flush, discovery asks the device to search its line again first.
+     * Replies come by rdmValueChanged() and carry NODE_IP and PORT_ADDRESS.
+     * Default: not supported (false).
+     */
+    virtual bool sendRDMToPort(quint32 line, const QString &target, quint32 port,
+                               uchar command, QVariantList params, bool flush = false);
+
+    /**
+     * Why RDM can't work on output @a line, in words for the person at the
+     * desk, before anything is sent: e.g. an Enttec USB Pro whose firmware
+     * is the DMX-only build, which never answers RDM (a search would only
+     * pause the line's DMX and find nothing). Empty: nothing known against.
+     */
+    virtual QString rdmProblem(quint32 universe, quint32 line) const
+    { Q_UNUSED(universe) Q_UNUSED(line) return QString(); }
+
 signals:
     /**
      * Notify the listeners that some RDM information has been processed
@@ -994,11 +1040,11 @@ private:
 /* The interface's identity, bumped whenever its virtual table changes
    (review 13 L6: 0.4.8 added flushOutput(), forgetOutput() and the
    closing-frame source; 0.4.9 inputDeviceLocation(); 0.4.13
-   inputDeviceId()): a plugin built
+   inputDeviceId(); 0.7.0 sendRDMToPort(); 0.7.0.2 inputUsbId()): a plugin built
    against an older one is refused
    by QPluginLoader -- it would call through the wrong slots -- rather than
    loaded. Every in-tree plugin names it with this macro. */
-#define QLCIOPlugin_iid "org.qlcconsole.QLCIOPlugin/0.4.13.1"
+#define QLCIOPlugin_iid "org.qlcconsole.QLCIOPlugin/0.7.0.2"
 
 Q_DECLARE_INTERFACE(QLCIOPlugin, QLCIOPlugin_iid)
 

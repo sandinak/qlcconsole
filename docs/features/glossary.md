@@ -13,9 +13,9 @@ app's.
 | **Upstage / downstage (US / DS)** | Toward the back / the front of the stage. |
 | **Stage left / stage right (SL / SR)** | The performers' left / right as they face the audience. |
 | **Centre line, DSC / CL** | The line down the middle of the stage; downstage centre is where it meets the front. [Stage marks](lighting-studio.md#stage-marks-centre-line-curtain-line-number-line) |
-| **Curtain line** | Where the main curtain hangs, across the stage (also the setting line; the plaster line is the proscenium's). A piece on the plot's Stage layer. |
-| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Units**, for spiking and focusing. A piece on the Stage layer. |
-| **Apron** | The stage downstage of the curtain line. A piece on the Stage layer, with its depth and front curve. |
+| **Curtain line** | Where the main curtain hangs, across the stage (also the setting line; the plaster line is the proscenium's). On the plot it is in **Show ▸ Stage Lines**. |
+| **Number line** | A line across the front of the stage numbered out from the centre, in the units set in **Settings ▸ Units**, for spiking and focusing. The plot's own is in **Show ▸ Stage Lines**; a real one laid on the floor is **Add ▸ Add Scenery ▸ Number Line…**. |
+| **Apron** | The stage downstage of the curtain line. On the main deck's plot layer, with its depth and front curve. |
 | **Stage pieces** | The centre line and DSC mark, curtain line, number line and apron: each shown, locked and moved on its own. |
 | **Cyc (cyclorama)** | The large cloth across the back of the stage, lit to fill the background with colour. |
 | **Truss / tower / boom / pipe** | What lights hang on: a metal frame, a standing frame, an upright pipe on a base, a plain bar. [Stage structures](lighting-studio.md#stage-structures) |
@@ -36,7 +36,7 @@ app's.
 | **Inventory (staged fixture)** | A fixture in the show with no address yet: it can be placed, grouped and programmed, and sends nothing until patched. [Inventory](fixture-manager.md#inventory-design-the-rig-before-patching) |
 | **Fixture group** | A named set of fixtures used together (*Towers*), laid out as a grid of heads for effects. [Creating a group](fixture-manager.md#creating-a-group) |
 | **Sub-group** | Which group a block of heads pasted into another group came from, so it can be moved and rebuilt as one. |
-| **Group set** | One name for several groups, used as one layer. |
+| **Group set** | One name for several groups, in shows made before 0.7. Now a fixture group does that. [Older sets](show-tree.md#group-sets-from-older-shows) |
 | **Mount / face / orientation** | What a fixture hangs or stands on; which side of it the fixture faces; upright or hung. [Mounting a fixture](lighting-studio.md#mounting-a-fixture) |
 | **Hanger** | The clamp, arm and chain a fixture hangs from on a truss or tower. |
 | **Bar** | A short truss hung on another truss. |
@@ -44,6 +44,8 @@ app's.
 | **Placement: Inside** | A fixture centred inside its structure rather than on its face. |
 | **Plane** | Which view the Lighting Studio shows: Top, Front, Side or Angled (a structure's editor also has Back). [The four planes](lighting-studio.md#the-four-planes) |
 | **Plot layer** | Things on the plot you hide or lock together. **Layer lock** holds a whole layer (nothing on it can be selected); an object's own **Lock Position** leaves it selectable. [Plot layers](lighting-studio.md#plot-layers) |
+| **Locked / Mounted** | Locked: it can't move. Mounted: it goes where the truss, tower, deck or fountain it is on goes, and is moved in that feature's editor. [Locks](lighting-studio.md#locks) |
+| **Stage Group** | Things on the plot filed together in Plot layers, to select, move and lock as one. A cue can pick one: it lights the lights in it. A **fixture group** is lights only, from anywhere, for looks and effects. [Grouping stage features](lighting-studio.md#grouping-stage-features) |
 | **Shift-drop** | Holding Shift as you drop a fixture over a structure, to hang or stand it there; a plain drop only moves it. |
 | **Count badge** | The numbered circle a structure's fixtures collapse into when they would hide it on screen. |
 | **Rig Overview** | The whole rig in 3D, lit by the show (**⇧⌘R**). |
@@ -106,6 +108,7 @@ app's.
 | **Include** | A cue that plays another cue's layers inside it. |
 | **Move in black (MIB)** | Turning a light to its next place while it is dark, so the audience never sees it swing. [Move in black](show-tree.md#move-in-black) |
 | **Fade / hold / follow** | How long a change takes / how long a cue waits before the next plays by itself / a cue that plays by itself. |
+| **Delay / fade curve** | How long one look waits after GO before it fades / whether a fade runs straight, or starts or ends gently. [Fade curves and delays](show-tree.md#fade-curves-and-delays) |
 | **Sub-cue** | A cue inside a cue (1.0.2.1) for stomps and stings within a section; **Sub GO** steps them. [Sub-cues](show-tree.md#sub-cues) |
 | **Hit** | A look kept ready to fire by hand over the running list, for busking; where it lives is when it can fire. [Hits](show-tree.md#hits-busking) |
 | **Override hit** | A hit that wins over everything on its lights, brightness too. |
