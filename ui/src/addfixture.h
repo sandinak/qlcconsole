@@ -194,6 +194,16 @@ protected:
     void fillTree(const QString& selectManufacturer,
                   const QString& selectModel);
 
+    /** Every word typed in the search box is in "manufacturer model", in any
+     *  order ("american mega"); an empty search matches all. */
+    bool matchesSearch(const QString &manufacturer, const QString &model) const;
+
+    /** Return in the search box: pick the first match when none is picked. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+    /** The model picked before the search hid it, and its mode. */
+    QString m_pickedManuf, m_pickedModel, m_pickedMode;
+
     /** Fill all modes of the current fixture to the mode combo */
     void fillModeCombo(const QString& text = QString());
 

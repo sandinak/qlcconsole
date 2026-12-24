@@ -28,6 +28,7 @@
 #include <QTimer>
 #include <QDialogButtonBox>
 #include <QTreeWidgetItem>
+#include <QKeyEvent>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QMessageBox>
@@ -282,6 +283,7 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     connect(online, &OnlineFixtureLibrary::failed, this, &AddFixture::slotOnlineFailed);
     if (m_onlineCheck->isChecked())
         online->load();
+    m_searchEdit->installEventFilter(this);     // Return picks a match
 
     /* Fill fixture definition tree (and select a fixture def) */
     if (fxi != NULL)
@@ -291,9 +293,6 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     }
     else
         fillTree(KXMLFixtureGeneric, KXMLFixtureGeneric);
-
-    m_countText = tr("Fixtures found: %1").arg(m_fxiCount);
-    updateStatusLine();
 
     /* Fill universe combo with available universes */
     m_universeCombo->addItems(m_doc->inputOutputMap()->universeNames());
@@ -363,6 +362,10 @@ AddFixture::~AddFixture()
     delete m_pixelDef;
     QSettings settings;
     settings.setValue(SETTINGS_GEOMETRY, saveGeometry());
+
+    // A search opens what it finds: that isn't what the user keeps open.
+    if (!m_searchEdit->text().trimmed().isEmpty())
+        return;
 
     QList<QVariant> expanded;
     QTreeWidgetItem * root = m_tree->invisibleRootItem();
@@ -731,8 +734,9 @@ void AddFixture::fillTree(const QString& selectManufacturer,
 
     /* Clear the tree of any previous data */
     m_tree->clear();
+    m_fxiCount = 0;
 
-    QString filter = m_searchEdit->text().toLower();
+    const bool filtering = !m_searchEdit->text().trimmed().isEmpty();
     const QHash<QString, QLCFixtureDef *> defs = AppUtil::definitionsByName(m_doc->fixtureDefCache());
     m_tree->setColumnCount(2);
     m_tree->setHeaderLabels(QStringList() << tr("Fixture Model") << tr("Source"));
@@ -758,10 +762,8 @@ void AddFixture::fillTree(const QString& selectManufacturer,
         {
             model = modit.next();
 
-            if (filter.isEmpty() == false &&
-                manuf.toLower().contains(filter) == false &&
-                model.toLower().contains(filter) == false)
-                    continue;
+            if (matchesSearch(manuf, model) == false)
+                continue;
 
             if (manufAdded == false)
             {
@@ -779,9 +781,9 @@ void AddFixture::fillTree(const QString& selectManufacturer,
                 parent->setExpanded(true);
                 m_tree->setCurrentItem(child);
             }
-            else if (expanded.indexOf(manuf) != -1)
+            else if (filtering || expanded.indexOf(manuf) != -1)
             {
-                parent->setExpanded(true);
+                parent->setExpanded(true);      // a search shows its matches
             }
             m_fxiCount++;
         }
@@ -808,16 +810,19 @@ void AddFixture::fillTree(const QString& selectManufacturer,
             parent->setExpanded(true);
             m_tree->setCurrentItem(child);
         }
-        else if (expanded.indexOf(manuf) != -1)
-        {
+        // The generic types are always listed; a search counts its matches.
+        const bool matches = matchesSearch(KXMLFixtureGeneric, model);
+        if (filtering ? matches : expanded.indexOf(KXMLFixtureGeneric) != -1)
             parent->setExpanded(true);
-        }
-        m_fxiCount++;
+        if (matches)
+            m_fxiCount++;
     }
 
     /* Create a child for generic dimmer device */
     child = new QTreeWidgetItem(parent);
     child->setText(KColumnName, KXMLFixtureGeneric);
+    if (filtering && matchesSearch(KXMLFixtureGeneric, KXMLFixtureGeneric))
+        parent->setExpanded(true);
 
     parent->sortChildren(0, Qt::AscendingOrder);
 
@@ -828,6 +833,21 @@ void AddFixture::fillTree(const QString& selectManufacturer,
         parent->setExpanded(true);
         m_tree->setCurrentItem(child);
     }
+
+    m_countText = tr("Fixtures found: %1").arg(m_fxiCount);
+    updateStatusLine();
+}
+
+bool AddFixture::matchesSearch(const QString &manufacturer, const QString &model) const
+{
+    QString text = manufacturer + QLatin1Char(' ') + model;
+    if (manufacturer == KXMLFixtureGeneric && model == KXMLFixtureGeneric)
+        text += QLatin1Char(' ') + KXMLFixtureDimmer;     // it is the dimmer
+    const QStringList words = m_searchEdit->text().simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &word : words)
+        if (!text.contains(word, Qt::CaseInsensitive))
+            return false;
+    return true;
 }
 
 void AddFixture::fillModeCombo(const QString& text)
@@ -1233,9 +1253,76 @@ void AddFixture::slotGapSpinChanged(int value)
 
 void AddFixture::slotSearchFilterChanged(QString)
 {
+    /* What is picked stays picked only while the search lists it: OK, or
+       Return in the search box, added a model that was no longer shown.
+       Clearing the search brings it back. A fixture being edited stays
+       what it is until another model is picked. */
+    QTreeWidgetItem *current = m_tree->currentItem();
+    if (current != NULL && current->parent() != NULL && current->flags().testFlag(Qt::ItemIsSelectable)
+        && !current->data(KColumnName, Qt::UserRole).isValid())
+    {
+        m_pickedManuf = current->parent()->text(KColumnName);
+        m_pickedModel = current->text(KColumnName);
+        m_pickedMode = m_modeCombo->currentText();
+    }
+    const bool keep = !m_pickedModel.isEmpty() && matchesSearch(m_pickedManuf, m_pickedModel);
+    const bool wasPicked = m_buttonBox->standardButtons().testFlag(QDialogButtonBox::Ok);
+
     m_tree->blockSignals(true);
-    fillTree("", "");
+    fillTree(keep ? m_pickedManuf : QString(), keep ? m_pickedModel : QString());
+    if (!keep)
+        m_tree->setCurrentItem(NULL);
     m_tree->blockSignals(false);
+
+    const QTreeWidgetItem *now = m_tree->currentItem();
+    const bool picked = now != NULL && now->parent() != NULL;
+    if (m_fixtureID != Fixture::invalidId() || picked == wasPicked)
+        return;
+    const bool typing = m_searchEdit->hasFocus();
+    slotSelectionChanged();
+    if (picked)
+    {
+        const int mode = m_modeCombo->findText(m_pickedMode);
+        if (mode > 0)
+        {
+            m_modeCombo->setCurrentIndex(mode);
+            slotModeActivated(mode);
+        }
+    }
+    if (typing)
+        m_searchEdit->setFocus();       // picking goes on to the name; typing goes on here
+}
+
+bool AddFixture::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_searchEdit && event->type() == QEvent::KeyPress
+        && !m_buttonBox->standardButtons().testFlag(QDialogButtonBox::Ok))
+    {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter)
+        {
+            /* Nothing picked: Return picks the first match (a second one adds
+               it) and never presses Cancel. Not an online one: picking that
+               downloads it. */
+            for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            {
+                QTreeWidgetItem *maker = m_tree->topLevelItem(i);
+                for (int j = 0; j < maker->childCount(); ++j)
+                {
+                    QTreeWidgetItem *model = maker->child(j);
+                    if (model->data(KColumnName, Qt::UserRole).isValid()
+                        || !model->flags().testFlag(Qt::ItemIsSelectable)
+                        || !matchesSearch(maker->text(KColumnName), model->text(KColumnName)))
+                        continue;
+                    m_tree->setCurrentItem(model);
+                    m_tree->scrollToItem(model);
+                    return true;
+                }
+            }
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void AddFixture::slotSelectionChanged()
