@@ -1,0 +1,266 @@
+From 17f1874ec4c394103c41634aa1a5bae56bc8f280 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 02:56:51 +0000
+Subject: [PATCH] dink: a look row has a Delete: effect, colour, dimmer,
+ position and the rest
+
+"no delete effect" (2026-12-24, an effect in a hit, build 7084). The row's
+menu ends with "Delete Dimmer Effect from This Layer" for every kind of look.
+It is Clear (inherit) under the name people look for, greyed with the reason
+on a value set in another cue.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwyk1dunGGtit1XPjy
+---
+ ui/src/showtreeview.cpp                    |  46 ++++++++
+ ui/src/showtreeview.h                      |   5 +
+ ui/test/contextmenus/contextmenus_test.cpp | 118 ++++++++++++++++++++-
+ ui/test/contextmenus/contextmenus_test.h   |   2 +
+ 4 files changed, 169 insertions(+), 2 deletions(-)
+
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 4ac37c93..c4e8c468 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -8692,6 +8692,44 @@ void ShowTreeView::addSaveAsFormation(QMenu *m, quint32 cueId, quint32 layerId,
+     });
+ }
+ 
++/* What is set on a look row goes with a Delete that says what it takes and
++   from where ("no delete effect", 2026-12-24): last in its menu, above the
++   palette's own Delete Palette…, which takes it from the whole show. The same
++   edit as Clear (inherit), for whoever looks for a delete. Greyed, with the
++   reason, where nothing is set here: a value from another cue is not this
++   row's to delete. */
++void ShowTreeView::addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
++                                 const QString &source)
++{
++    const QList<QPair<quint32, quint32>> refs = isMulti(cueId, layerId)
++        ? m_multi : QList<QPair<quint32, quint32>>({ qMakePair(cueId, layerId) });
++    bool set = false, off = false;
++    for (const QPair<quint32, quint32> &ref : refs)
++    {
++        const Cue *c = m_st->cue(ref.first);
++        const Layer *l = c == nullptr ? nullptr : c->layer(ref.second);
++        const Look *look = l == nullptr ? nullptr : l->look(key);
++        if (look != nullptr)
++            (look->none ? off : set) = true;
++    }
++    const QString what = menuItemCase(keyLabel(key));
++    QAction *a = menu.add(ContextMenu::Remove, refs.count() > 1 ? tr("Delete %1 from %2 Layers").arg(what).arg(refs.count())
++                                                  : tr("Delete %1 from This Layer").arg(what),
++                                 [this, cueId, layerId, key]() { clearAttribute(cueId, layerId, key); },
++                                 QStringLiteral("stDeleteLook"));
++    if (a == nullptr)
++        return;
++    a->setEnabled(set);
++    if (set)
++        a->setToolTip(tr("Takes it out of this layer only. What an earlier cue set here plays again, if there is any."));
++    else if (off)
++        a->setToolTip(tr("It is off here, so there is nothing to delete. Clear (inherit) takes the off away."));
++    else if (!source.isEmpty())
++        a->setToolTip(tr("It is set in cue %1, not here. None (off here) stops it in this cue.").arg(source));
++    else
++        a->setToolTip(tr("Nothing is set here"));
++}
++
+ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const Target &target,
+                                  const QString &onlyKey)
+ {
+@@ -8731,6 +8769,12 @@ void ShowTreeView::lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, co
+        itself is a look row: fillAttributeMenu(), with its palette's menu.) */
+     auto finishCanon = [&]() {
+         ContextMenu::fileAsPlace(menu);
++        if (!onlyKey.isEmpty())
++        {
++            ContextMenu cm(menu);
++            addDeleteLook(cm, cueId, layerId, onlyKey);
++            cm.finish();
++        }
+         menu->setToolTipsVisible(true);
+     };
+     // A Formation palette (Q197): all three at once, shared. On the
+@@ -9108,6 +9152,8 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
+     // Build, the Library and the Workbench (ContextMenus::palette).
+     ContextMenu::fileAsPlace(&menu);
+     ContextMenu cm(&menu);
++    if (key != QLatin1String("Effect."))
++        addDeleteLook(cm, cueId, layerId, key, source);
+     if (!rowTarget.isEmpty() && key != QLatin1String("Effect."))
+         if (const CueList *list = m_st->listOfCue(cueId))
+         {
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 2f6a2006..0d23223c 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -1364,6 +1364,11 @@ private:
+      *  for the palette set there (ContextMenus::palette) */
+     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                            const ShowTree::Target &rowTarget, const QString &key);
++    /** The look row's Delete, at the bottom of its menu: takes @p key out of
++     *  the layer (or of every selected one). Greyed with the reason when it
++     *  isn't set there; @p source: the cue it comes from, if any. */
++    void addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
++                       const QString &source = QString());
+     void includesMenu(QMenu *menu, quint32 cueId);
+     /** A line's Spread / Grouping / Cross (D16): submenus that set them on
+      *  the layer (or the carried-in @a target, or the cue). */
+diff --git a/ui/test/contextmenus/contextmenus_test.cpp b/ui/test/contextmenus/contextmenus_test.cpp
+index dccf4683..48f949a3 100644
+--- a/ui/test/contextmenus/contextmenus_test.cpp
++++ b/ui/test/contextmenus/contextmenus_test.cpp
+@@ -1321,7 +1321,9 @@ void ContextMenus_Test::aPaletteHasOneMenuEverywhere()
+         view.fillAttributeMenu(&menu, show.cue, show.layer, ShowTree::Target(), show.target,
+                                QStringLiteral("Dimmer"));
+         VERIFY_CANON(&menu);
+-        QCOMPARE(ContextMenu::kindBlock(&menu), canon);
++        QStringList kind = ContextMenu::kindBlock(&menu);
++        QVERIFY(kind.removeOne("stDeleteLook"));      // the row's own, above Delete Palette…
++        QCOMPARE(kind, canon);
+         // Used By ▸ names the cue it is in.
+         QMenu *used = menu.findChild<QMenu *>("ctxUsedBy");
+         QVERIFY(used != nullptr && !used->actions().isEmpty());
+@@ -1406,6 +1408,118 @@ void ContextMenus_Test::aLookRowPutsItsOwnItemsOnTop()
+     QCOMPARE(acts.last()->text(), QString("Delete Palette…"));
+ }
+ 
++/* "no delete effect" (his show 2026-12-24, on a one-off effect in a hit):
++   every look row of a layer has a Delete at the bottom, named for what it
++   takes and from where. It takes it, in one undo step, and nothing else;
++   where nothing is set here it is greyed with the reason. */
++void ContextMenus_Test::aLookRowHasADelete()
++{
++    m_doc->setMode(Doc::Design);
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 pid = halfPalette(m_doc);
++    const TreeShow show = makeTreeShow(m_doc, m_groupA, pid);
++    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, show.cue, "Hit 4");
++    QVERIFY(hit != ShowTree::invalidId());
++    const quint32 layer = st->addLayer(hit, show.target);
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1200, 800);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++
++    const quint32 effect = st->createInlinePalette(QLCPalette::Effect, QVariantList(), "Breathe · Hit 4 StepTops");
++    QVERIFY(view.dropPalettes(hit, layer, { effect }));
++    const QString effectKey = st->keyForPalette(effect);
++    QVERIFY(ShowTree::isEffectKey(effectKey));
++    auto paletteOf = [this](QLCPalette::PaletteType type, const QString &name, const QVariantList &values) {
++        QLCPalette *p = new QLCPalette(type);
++        p->setName(name);
++        p->setValues(values);
++        m_doc->addPalette(p);
++        return p->id();
++    };
++    const quint32 colour = paletteOf(QLCPalette::Color, "Red", { "#ff0000" });
++    const quint32 position = paletteOf(QLCPalette::PanTilt, "Out", { 10, 20 });
++    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(pid)));
++    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(colour)));
++    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(position)));
++    QVERIFY(st->setLayerLook(hit, layer, ShowTreeController::lineParamLook(ShowTree::KeyGrouping, "pairs")));
++
++    auto fill = [&](QMenu *menu, quint32 cue, quint32 l, const QString &key) {
++        if (ShowTree::isLineParamKey(key))
++            view.lineParamMenu(menu, cue, l, ShowTree::Target(), key);
++        else
++            view.fillAttributeMenu(menu, cue, l, l == ShowTree::invalidId() ? show.target : ShowTree::Target(),
++                                   show.target, key);
++    };
++    const QList<QPair<QString, QString>> rows = {
++        { effectKey, "Delete " + QString(effectKey == "Effect.Other" ? "Effect" : ShowTree::keyLabel(effectKey))
++                     .replace(" effect", " Effect") + " from This Layer" },
++        { ShowTree::KeyColour, "Delete Colour from This Layer" },
++        { ShowTree::KeyDimmer, "Delete Dimmer from This Layer" },
++        { ShowTree::KeyPosition, "Delete Position from This Layer" },
++        { ShowTree::KeyGrouping, "Delete Grouping from This Layer" } };
++    for (const auto &row : rows)
++    {
++        QMenu menu;
++        fill(&menu, hit, layer, row.first);
++        VERIFY_CANON(&menu);
++        QAction *del = menu.findChild<QAction *>("stDeleteLook");
++        QVERIFY2(del != nullptr, qPrintable(row.first));
++        QCOMPARE(del->text(), row.second);
++        QVERIFY(del->isEnabled());
++        // At the bottom: only the palette's own Delete Palette… is below it.
++        const QList<QAction *> acts = menu.actions();
++        for (int i = acts.indexOf(del) + 1; i < acts.size(); ++i)
++            QCOMPARE(acts.at(i)->objectName(), QString("ctxDeletePalette"));
++        const int looks = st->cue(hit)->layer(layer)->looks.size();
++        const int steps = st->undoDepth();
++        del->trigger();
++        QVERIFY2(st->cue(hit)->layer(layer)->look(row.first) == nullptr, qPrintable(row.first));
++        QCOMPARE(st->cue(hit)->layer(layer)->looks.size(), looks - 1);
++        QCOMPARE(st->undoDepth(), steps + 1);
++        QMenu after;
++        fill(&after, hit, layer, row.first);
++        QVERIFY(!after.findChild<QAction *>("stDeleteLook")->isEnabled());
++        QVERIFY(st->undo());
++        QVERIFY(st->cue(hit)->layer(layer)->look(row.first) != nullptr);
++    }
++    // A named palette stays in the show.
++    QVERIFY(m_doc->palette(colour) != nullptr);
++
++    // Carried in from cue One: nothing here to delete, and it says where from.
++    {
++        QMenu menu;
++        fill(&menu, show.cue2, ShowTree::invalidId(), ShowTree::KeyDimmer);
++        VERIFY_CANON(&menu);
++        QAction *del = menu.findChild<QAction *>("stDeleteLook");
++        QVERIFY(del != nullptr && !del->isEnabled());
++        QVERIFY2(del->toolTip().startsWith("It is set in cue "), qPrintable(del->toolTip()));
++    }
++    // Off here is not something set: Clear (inherit) is what lifts it.
++    QVERIFY(view.setAttributeNone(hit, layer, ShowTree::KeyColour));
++    {
++        QMenu menu;
++        fill(&menu, hit, layer, ShowTree::KeyColour);
++        QAction *del = menu.findChild<QAction *>("stDeleteLook");
++        QVERIFY(del != nullptr && !del->isEnabled());
++        QVERIFY2(del->toolTip().contains("Clear (inherit)"), qPrintable(del->toolTip()));
++    }
++    // Several layers: from all of them, counted, one step.
++    view.showMultiLayerPage({ qMakePair(show.cue, show.layer), qMakePair(hit, layer) });
++    {
++        QMenu menu;
++        fill(&menu, hit, layer, ShowTree::KeyDimmer);
++        QAction *del = menu.findChild<QAction *>("stDeleteLook");
++        QVERIFY(del != nullptr && del->isEnabled());
++        QCOMPARE(del->text(), QString("Delete Dimmer from 2 Layers"));
++        const int steps = st->undoDepth();
++        del->trigger();
++        QVERIFY(st->cue(hit)->layer(layer)->look(ShowTree::KeyDimmer) == nullptr);
++        QVERIFY(st->cue(show.cue)->layer(show.layer)->look(ShowTree::KeyDimmer) == nullptr);
++        QCOMPARE(st->undoDepth(), steps + 1);
++    }
++}
++
+ /* vc-context-menu: a line row's ⋯ (Spread / Grouping / Cross) by the
+    canon -- all of it the row's own, filed on top, each value in Title Case
+    ("Each light" reads "Each Light"), Clear (inherit) and Save as
+@@ -1433,7 +1547,7 @@ void ContextMenus_Test::aLineRowFollowsTheCanon()
+         QMenu menu;
+         view.lineParamMenu(&menu, cue, layer, ShowTree::Target(), key);
+         VERIFY_CANON(&menu);
+-        QVERIFY(ContextMenu::kindBlock(&menu).isEmpty());
++        QCOMPARE(ContextMenu::kindBlock(&menu), QStringList({ "stDeleteLook" }));
+         const QStringList own = ContextMenu::contextItems(&menu);
+         QVERIFY2(own.contains("Clear (inherit)") && own.last() == QString("Save as Formation…"),
+                  qPrintable(own.join(" | ")));
+diff --git a/ui/test/contextmenus/contextmenus_test.h b/ui/test/contextmenus/contextmenus_test.h
+index b52f10d3..b60e54f2 100644
+--- a/ui/test/contextmenus/contextmenus_test.h
++++ b/ui/test/contextmenus/contextmenus_test.h
+@@ -59,6 +59,8 @@ private slots:
+     void aPaletteHasOneMenuEverywhere();
+     void severalPalettesDuplicateInOneStep();
+     void aLookRowPutsItsOwnItemsOnTop();
++    /** "no delete effect" (2026-12-24) */
++    void aLookRowHasADelete();
+     /** vc-context-menu: a line row's ⋯ and the cue's Line ⋯ */
+     void aLineRowFollowsTheCanon();
+     void aFunctionHasOneMenuEverywhere();
+-- 
+2.43.0
+
