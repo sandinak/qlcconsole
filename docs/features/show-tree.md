@@ -229,14 +229,15 @@ shows.
 
 - **Looks column.** Beside the flag columns, each layer row shows what it
   sets: a swatch and the colour's name, the level (*Full*, *Out*, *50%*) and
-  the position (*◎ Centre*). A layer with a colour and no level in the cue
+  the position (*◎ Centre*), and an effect by name (*fx Color Chase*). A layer with a colour and no level in the cue
   says *no level*: its lights stay dark until a Dimmer is set, here or on
   another layer (click it to set one; the layer page's Dimmer row says the
   same). A hit's colour isn't marked, as it plays over a lit cue. A tracked
   row shows what it carries in, grey
-  and italic. A cue row shows its colours as swatches (six, then *+N*).
-  On a narrow tree the position goes first, then the level; the swatches
-  stay. Right-click the header to hide the column.
+  and italic. A cue row shows its colours as swatches (six, then *+N*) and
+  the effect running in it (*fx ×2* for two; hover for the names).
+  On a narrow tree an effect shortens to *fx*, then the position goes, then
+  the effect and the level; the swatches stay. Right-click the header to hide the column.
 - **The live cue.** The cue playing now on any list has a green bar at its
   left edge and **▶** before its name. The tree scrolls it into view, never
   selects it, and leaves the scroll alone for 10 s after you touch the tree.

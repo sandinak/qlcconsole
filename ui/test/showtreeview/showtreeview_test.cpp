@@ -12930,6 +12930,61 @@ void ShowTreeView_Test::aColourWithNoLevelSaysItStaysDark()
     QTRY_VERIFY(!darkChip(ShowTreeView::LayerNode, c1));
 }
 
+/* An effect showed nowhere in the Looks column, so a cue whose only change
+   was one read as the cue before it. */
+void ShowTreeView_Test::theLooksColumnShowsEffects()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, m_doc);
+    fx->setName(QString::fromUtf8("Confetti · 1.0.2 Two"));     // a one-off's name
+    m_doc->addPalette(fx);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 c3 = st->addCue(list, 1, "Three");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 l1 = st->addLayer(c1, tgt);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(colour(Qt::blue, "Blue"))));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    const quint32 l2 = st->addLayer(c2, tgt);
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(fx->id())));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto effectOn = [&view](int kind, quint32 cue) {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        {
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() != kind
+                || (*it)->data(0, kind == ShowTreeView::CueNode ? ShowTreeView::IdRole
+                                                               : ShowTreeView::CueRole).toUInt() != cue)
+                continue;
+            for (const QVariant &v : (*it)->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList())
+                if (v.toMap().value("kind").toString() == QLatin1String("effect"))
+                    return v.toMap().value("text").toString();
+        }
+        return QString();
+    };
+    QCOMPARE(effectOn(ShowTreeView::LayerNode, c2), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::TrackedLayerNode, c3), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::CueNode, c2), QString("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::CueNode, c1), QString());
+    QVERIFY(rowOf(view.tree(), ShowTreeView::CueNode, c2)->toolTip(ShowTreeView::LooksCol).contains("fx Confetti"));
+    QCOMPARE(effectOn(ShowTreeView::LayerNode, c1), QString());
+
+    // Narrow: it shortens to "fx" before the colour's name or the level goes.
+    const QFontMetrics fm{QFont()};
+    const QVariantList chips = rowOf(view.tree(), ShowTreeView::LayerNode, l2, c2)
+                                   ->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList();
+    const int narrow = 60 + fm.horizontalAdvance("Blue") + fm.horizontalAdvance("Full") + fm.horizontalAdvance("fx");
+    QStringList drawn;
+    for (const auto &c : ShowTreeView::layoutLookChips(QRect(0, 0, narrow, 20), chips, fm))
+        drawn << c.second.value("drawn").toString();
+    QCOMPARE(drawn, QStringList({ "Blue", "Full", "fx" }));
+}
+
 /* A (docs/design/CUE_AT_A_GLANCE.md): the Looks column says what each
    layer sets -- a swatch and name, the level, the position -- and what a
    tracked row carries in, greyed. */

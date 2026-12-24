@@ -2306,7 +2306,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     // A: the Looks column reads after the info column, before the flags.
     m_tree->header()->moveSection(LooksCol, SetsCol);
     m_tree->headerItem()->setToolTip(LooksCol, tr("Looks. What each cue and layer looks like: its colours, "
-                                                  "level and position (grey: carried in). Click one to change "
+                                                  "level, position and effects (grey: carried in). Click one to change "
                                                   "it: this cue, from here on, or everywhere."));
     {
         // What each column is, on its header (Q104).
@@ -4901,6 +4901,7 @@ void ShowTreeView::buildTree()
                 {
                     QVariantList chips;
                     QStringList names;
+                    QStringList effects;
                     QSet<QRgb> seen;
                     int more = 0;
                     for (const ResolvedLayer &rl : resolved.at(i).layers)
@@ -4913,6 +4914,9 @@ void ShowTreeView::buildTree()
                         for (const QVariant &v : std::as_const(one))
                         {
                             const QVariantMap m = v.toMap();
+                            if (m.value(QStringLiteral("kind")).toString() == QLatin1String("effect")
+                                && !effects.contains(m.value(QStringLiteral("text")).toString()))
+                                effects << m.value(QStringLiteral("text")).toString();
                             if (m.value(QStringLiteral("kind")).toString() != QLatin1String("colour"))
                                 continue;
                             const QColor c = m.value(QStringLiteral("colour")).value<QColor>();
@@ -4933,6 +4937,15 @@ void ShowTreeView::buildTree()
                     if (more > 0)
                         chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("more") },
                                                { QStringLiteral("text"), tr("+%1").arg(more) } });
+                    // An effect runs in it: "fx", the names in the tooltip.
+                    if (!effects.isEmpty())
+                    {
+                        chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("effect") },
+                                               { QStringLiteral("text"), effects.count() == 1 ? effects.first()
+                                                                         : tr("fx ×%1").arg(effects.count()) } });
+                        names << effects;
+                        ci->setToolTip(LooksCol, names.join(QStringLiteral("\n")));
+                    }
                     if (!chips.isEmpty())
                     {
                         ci->setData(LooksCol, LooksRole, chips);
@@ -4994,10 +5007,13 @@ void ShowTreeView::buildTree()
                 const QString trackingTip = list.looks ? QString() : cueTrackingTip(cue.id);
                 for (int c = InfoCol; c < TreeColumnCount; ++c)
                 {
-                    ci->setForeground(c, grey);
+                    if (c != LooksCol)     // an effect's name reads as the layers' do
+                        ci->setForeground(c, grey);
                     if (c >= SetsCol && c < FlagsCol)
                         ci->setTextAlignment(c, Qt::AlignCenter);
-                    ci->setToolTip(c, QStringList({ trackingTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed());
+                    // Its colours and effects by name first (set above).
+                    const QString looksTip = c == LooksCol ? ci->toolTip(c) : QString();
+                    ci->setToolTip(c, QStringList({ looksTip, trackingTip, badgeTip }).join(QStringLiteral("\n\n")).trimmed());
                 }
                 // Needs work stands out among the grey flags (Q192): that
                 // badge alone, not the rest of the row's flags.
@@ -17042,6 +17058,19 @@ void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantL
             chips->append(chip(QStringLiteral("position"), KeyPosition, text, QColor(), p->id()));
             words->append(text);
         }
+    // Its effects, by name: a cue whose only change is an effect looked as
+    // if nothing had changed.
+    for (auto it = rl.values.constBegin(); it != rl.values.constEnd(); ++it)
+    {
+        if (!isEffectKey(it.key()) || it.value().look.none || it.value().look.palettes.isEmpty())
+            continue;
+        const QLCPalette *p = m_doc->palette(it.value().look.palettes.first());
+        if (p == nullptr)
+            continue;
+        const QString text = tr("fx %1").arg(shortName(p->name()));
+        chips->append(chip(QStringLiteral("effect"), it.key(), text, QColor(), p->id()));
+        words->append(text);
+    }
 }
 
 QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect, const QVariantList &chips,
@@ -17071,6 +17100,12 @@ QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect
         return w;
     };
     const int swatches = colours.count() * (swatch + 3);
+    // Effects shorten to "fx" before a colour loses its name or a level goes.
+    const QString firstName = colours.isEmpty() ? QString() : colours.first().value(QStringLiteral("text")).toString();
+    const int nameRoom = firstName.isEmpty() ? 0 : fm.horizontalAdvance(firstName) + 8;
+    for (int i = shownRest.count() - 1; i >= 0 && swatches + nameRoom + restTotal() > width; --i)
+        if (shownRest.at(i).value(QStringLiteral("kind")).toString() == QLatin1String("effect"))
+            shownRest[i].insert(QStringLiteral("text"), tr("fx"));
     while (!shownRest.isEmpty() && swatches + restTotal() > width)
     {
         int drop = -1;
