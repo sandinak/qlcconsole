@@ -179,6 +179,9 @@ public:
      *  the highest of its lights' (hazards left out); -1: none to set. */
     int hitLevel(quint32 hitId) const;
     bool hasHitRides() const { return !m_hitRides.isEmpty(); }
+    bool hasMoveRides() const { return !m_moveRides.isEmpty(); }
+    /** Where target @p targetId's fader stands (0-255): how far it goes in the cue in edit. */
+    int moveLevel(quint32 targetId) const;
 
     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
@@ -550,6 +553,11 @@ private:
     /** @p key: 0 SEL, 1 MUTE, 2 SOLO, 3 REC. */
     void pressMoveStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
     SurfaceLamps::State moveKeyLamp(quint32 universe, int strip, int key) const;
+    void moveMoveFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    bool storeMoveRides(QStringList *notes, QStringList *refused);
+    void dropMoveRides();
+    void followMovePreview();
+    void endMoveSolo();
     void endHitSolo();
     /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
     QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
@@ -714,6 +722,15 @@ private:
         QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
     };
     HitSolo m_hitSolo;
+    QHash<quint32, qreal> m_moveRides;      ///< target -> how far its fader has it go, not stored yet (0-1)
+    QSet<quint32> m_moveMuted;              ///< targets MUTE leaves where they come from (the preview)
+    struct MoveSolo
+    {
+        quint32 cue = 0xFFFFFFFF, target = 0xFFFFFFFF;
+        QList<quint32> muted;               ///< the cue's layers SOLO muted (unmuted when it ends)
+    };
+    MoveSolo m_moveSolo;
+    quint32 m_moveCue = 0xFFFFFFFF;         ///< the cue m_moveRides / m_moveMuted are for
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light
     QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
