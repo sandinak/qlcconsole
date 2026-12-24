@@ -449,6 +449,11 @@ public:
      *  a listener asking layerScene(), is thrown away); layerScene() too,
      *  the first time, if nothing did. */
     void learnLayerScenes(bool fresh = false) const;
+    /** Where an effect takes its lights' own levels from, in the scenes that
+     *  are no longer the tree's (a detached list or layer, a cloned cue):
+     *  never saved, so Doc::loadXML() calls it as a show opens; the bake
+     *  and plainCopy() too. Nothing is made or changed. */
+    void linkPlainEffectBases();
     /** The layers @a target's @a key is ONE effect / ONE formation with in
      *  cue @a cueId (itself included; fewer than two: on its own). */
     QList<ShowTree::Target> spanMembers(quint32 cueId, const ShowTree::Target &target,

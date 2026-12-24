@@ -6159,6 +6159,42 @@ void ShowTreeController::linkEffectBases(const QList<ScenePlan> &plans, const QH
     }
 }
 
+/* The same for what is no longer the tree's: a detached list's cues, a
+   detached layer in a cue, a cue cloned in the Function Manager. Their
+   scenes still leave out what a scene beside them in their Collection
+   lights, and no plan says so any more: read from the scenes themselves.
+   A generated scene in a generated Collection is linked from its plan,
+   above, in the bake's order: not again here. */
+void ShowTreeController::linkPlainEffectBases()
+{
+    for (const Function *f : m_doc->functions())
+    {
+        const Collection *coll = qobject_cast<const Collection *>(f);
+        if (coll == nullptr)
+            continue;
+        const bool trees = m_generatedCollections.contains(coll->id());
+        QList<ScenePlan> plans;
+        QHash<int, quint32> sceneAt;
+        bool any = false;
+        for (quint32 fid : coll->functions())
+        {
+            const Scene *scene = qobject_cast<const Scene *>(m_doc->function(fid));
+            if (scene == nullptr)
+                continue;
+            ScenePlan plan;
+            plan.layer = int(plans.count());
+            plan.palettes = scene->palettes();
+            if (!trees || !m_generatedScenes.contains(fid))
+                plan.excluded = scene->excludedFixtures();
+            any = any || !plan.excluded.isEmpty();
+            sceneAt.insert(plan.layer, fid);
+            plans << plan;
+        }
+        if (any)
+            linkEffectBases(plans, sceneAt);
+    }
+}
+
 QList<ShowTreeController::ScenePlan> ShowTreeController::bakePlan(const CueList &list,
                                                                   const QList<ResolvedCue> &resolved,
                                                                   int index, const QHash<quint32, int> &order)
@@ -6735,6 +6771,7 @@ void ShowTreeController::bake()
     for (auto it = m_planCache.begin(); it != m_planCache.end();)
         it = plannedCues.contains(it.key()) ? std::next(it) : m_planCache.erase(it);
 
+    linkPlainEffectBases();
     m_baking = false;
 
     // The current production's main list may have a (new) chaser now.
@@ -7139,7 +7176,10 @@ int ShowTreeController::ownCopyOneOffs(Scene *scene)
 
 Function *ShowTreeController::plainCopy(quint32 fid, QList<quint32> *made)
 {
-    return plainCopy(fid, made, 0);
+    Function *copy = plainCopy(fid, made, 0);
+    if (copy != nullptr)
+        linkPlainEffectBases();
+    return copy;
 }
 
 Function *ShowTreeController::plainCopy(quint32 fid, QList<quint32> *made, int depth)
