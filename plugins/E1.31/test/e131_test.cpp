@@ -20,6 +20,10 @@
 #include <QRegularExpression>
 #include <QNetworkInterface>
 #include <QUdpSocket>
+#include <QElapsedTimer>
+#include <QLoggingCategory>
+#include <atomic>
+#include <thread>
 
 #include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
@@ -525,6 +529,55 @@ void E131_Test::aHeldLineNeverRetriesTheClosingFrame()
     QVERIFY2(rx.waitForReadyRead(200) == false, "a held E1.31 line sent its unsent closing frame");
 }
 
+static quint16 freeUdpPort()
+{
+    QUdpSocket s;
+    s.bind(QHostAddress::LocalHost, 0);
+    return s.localPort();
+}
+
+/* The next (channel, value) list the input gave for one datagram. */
+static QList<QPair<int, int> > channelsOf(const QSignalSpy &spy)
+{
+    QList<QPair<int, int> > out;
+    for (const QList<QVariant> &a : spy)
+        out << qMakePair(a.at(2).toInt(), a.at(3).toInt());
+    return out;
+}
+
+void E131_Test::aUnicastSourceDrivesTheInput()
+{
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, {});
+    ctrl->addUniverse(4, E131Controller::Input);
+    const quint16 port = freeUdpPort();
+    ctrl->setInputUCastPort(4, port);
+    ctrl->setInputMulticast(4, false);
+    ctrl->setInputUniverse(4, 300);      // over 255: both universe bytes
+    QSignalSpy spy(ctrl, &E131Controller::valueChanged);
+
+    E131Packetizer source { QString() };
+    QUdpSocket tx;
+    auto send = [&](int universe, const QByteArray &values) {
+        QByteArray packet;
+        source.setupE131Dmx(packet, universe, 100, values);
+        tx.writeDatagram(packet, QHostAddress::LocalHost, port);
+    };
+    typedef QList<QPair<int, int> > Channels;
+
+    send(300, QByteArray("\x00\xff\x07", 3));
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 3000);
+    QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 255) << qMakePair(2, 7));
+    QCOMPARE(spy.first().at(0).toUInt(), 4u);
+    spy.clear();
+
+    // Another universe's packet first, then only what changed, in a packet
+    // that carries two channels: the third keeps its level.
+    send(301, QByteArray(512, char(99)));
+    send(300, QByteArray("\x00\x80", 2));
+    QTRY_COMPARE_WITH_TIMEOUT(ctrl->getPacketReceivedNumber(), quint64(3), 3000);
+    QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
+}
 QTEST_MAIN(E131_Test)
 
 void E131_Test::dmxPacketsAreBoundedByTheDatagramAndAUniverse()
