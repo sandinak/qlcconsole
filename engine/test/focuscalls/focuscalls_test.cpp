@@ -1650,6 +1650,46 @@ void FocusCalls_Test::anUnreadableVenueFileIsSaidAndKept()
     QVERIFY(v->hasVenue("Lincoln HS"));
 }
 
+void FocusCalls_Test::venuesChangedElsewhereAreKept()
+{
+    const QString show = m_dir->filePath("Shared.qlcc");
+    const QString path = VenueCorrections::sidecarPath(show);
+    const QDir dir(m_dir->path());
+    const QStringList kept = { "Shared (other copy *).venues.xml" };
+    const auto read = [](const QString &p) {
+        QFile f(p);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    QSignalSpy said(v, &VenueCorrections::otherVersionKept);
+    v->setShowFile(show, true);     // no venues yet
+
+    // Our own writes, one after the other: nothing to keep.
+    QCOMPARE(v->addVenue("Lincoln HS"), QString("Lincoln HS"));
+    QCOMPARE(v->addVenue("Gym"), QString("Gym"));
+    QCOMPARE(dir.entryList(kept).size(), 0);
+
+    // The other computer focuses and its file comes in.
+    QByteArray theirs = read(path);
+    QVERIFY(theirs.contains("Gym"));
+    theirs.replace("Gym", "Aud");
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(theirs);
+    }
+    QCOMPARE(v->addVenue("Hall"), QString("Hall"));
+    QCOMPARE(dir.entryList(kept).size(), 1);
+    QCOMPARE(read(dir.filePath(dir.entryList(kept).first())), theirs);
+    QVERIFY(read(path).contains("Hall"));
+    QCOMPARE(said.count(), 1);
+    QCOMPARE(QFileInfo(said.first().first().toString()).fileName(), dir.entryList(kept).first());
+
+    // Kept once: the next write is ours again.
+    QCOMPARE(v->addVenue("Church"), QString("Church"));
+    QCOMPARE(dir.entryList(kept).size(), 1);
+}
+
 void FocusCalls_Test::unsavedWorkIsNeverDiscarded()
 {
     Fixture *a = makeSpot(m_doc, "Spot 3", 2.0f, 2.0f);

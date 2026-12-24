@@ -30,6 +30,7 @@
 #include <cmath>
 
 #include "venuecorrections.h"
+#include "qlcfile.h"
 #include "showtreecontroller.h"
 #include "houserole.h"
 #include "monitorproperties.h"
@@ -301,6 +302,8 @@ void VenueCorrections::loadForReview(const QString &showFile)
 bool VenueCorrections::load(QString *why)
 {
     const QString path = filePath();
+    m_diskPath = path;
+    m_diskFingerprint.clear();
     if (path.isEmpty() || !QFile::exists(path))
     {
         m_venues.clear();
@@ -315,7 +318,9 @@ bool VenueCorrections::load(QString *why)
             *why = tr("Cannot read %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
         return false;
     }
-    return fromXml(f.readAll(), why);
+    const QByteArray xml = f.readAll();
+    m_diskFingerprint = QLCFile::fingerprintOf(xml);
+    return fromXml(xml, why);
 }
 
 bool VenueCorrections::save(QString *why)
@@ -329,6 +334,9 @@ bool VenueCorrections::save(QString *why)
     }
     if (!keepUnreadable(why))
         return false;
+    const QByteArray xml = toXml();
+    if (!keepOtherVersion(xml, why))
+        return false;
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
     {
@@ -336,15 +344,42 @@ bool VenueCorrections::save(QString *why)
             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
         return false;
     }
-    f.write(toXml());
+    f.write(xml);
     if (!f.commit())
     {
         if (why != nullptr)
             *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
         return false;
     }
+    m_diskPath = path;
+    m_diskFingerprint = QLCFile::fingerprintOf(xml);
     m_rewriteUnsaved = false;
     m_writeFailed = false;
+    return true;
+}
+
+bool VenueCorrections::keepOtherVersion(const QByteArray &writing, QString *why)
+{
+    /* The show folder is synced between computers: a focus recorded on
+       another one is in this file and nowhere else. Never written over; kept
+       under a name of its own, and said. */
+    const QString path = filePath();
+    if (path != m_diskPath || !QFile::exists(path))
+        return true;
+    const QByteArray there = QLCFile::fingerprint(path);
+    if (there == m_diskFingerprint || there == QLCFile::fingerprintOf(writing))
+        return true;
+    const QString aside = QLCFile::otherCopyName(path, QStringLiteral(".venues.xml"));
+    if (!QFile::copy(path, aside))
+    {
+        if (why != nullptr)
+            *why = tr("Cannot keep a copy of %1: another computer changed it, and it is not written over.")
+                       .arg(QDir::toNativeSeparators(path));
+        return false;
+    }
+    m_diskFingerprint = there;
+    qWarning() << "[Venues]" << path << "was changed elsewhere; that version kept as" << aside;
+    emit otherVersionKept(aside);
     return true;
 }
 

@@ -87,6 +87,16 @@ private slots:
     /** Nothing writes over the autosave before the answer, nor at all when
      *  nobody can be asked (which leaves the files untouched) */
     void theAutosaveIsNotWrittenOverBeforeTheChoice();
+    /** Two computers, one synced folder: Save never writes over what the
+     *  other one saved. Save As, Replace (the other version kept beside it)
+     *  and Cancel; a save that can't ask fails and writes nothing. */
+    void aShowChangedOnDiskIsNeverSavedOver();
+    /** Same contents with a new date, a file gone, our own saves: no question */
+    void onlyAnotherVersionAsks();
+    /** A recovered autosave made before the other computer saved asks too */
+    void aRecoveredAutosaveKnowsWhatItWasMadeFrom();
+    /** Said in Design while the show is open, once a version */
+    void aChangeOnDiskIsSaidBeforeTheSave();
     void aWebLoadThatIsNotAShowKeepsTheShow();
     void aWebLoadReplacesTheShowAndIsMarkedFromTheWeb();
     /** crash-resume-cue: GOs in Operate leave the cue each list is on

@@ -485,6 +485,10 @@ signals:
     /** A hazard's pin in a stored house fixture could not be written beside
      *  the show (@p why): kept in memory, retried on the next save */
     void storedCopiesUnsaved(const QString &why);
+    /** The venue file had been changed by something else (another computer,
+     *  through a synced folder) since it was read here: that version was
+     *  kept beside the show as @p file before this one was written */
+    void otherVersionKept(const QString &file);
     void activeVenueChanged(const QString &name);
     void venuesChanged();
     /** renameVenue(): before activeVenueChanged(), so what is kept by the
@@ -519,6 +523,11 @@ private:
      *  aside by the first save (keepUnreadable()) */
     QString m_unreadableWhy;
     bool keepUnreadable(QString *why);
+    /** What the venue file at m_diskPath held when last read or written here
+     *  (QLCFile::fingerprint()): anything else there now is not ours */
+    QString m_diskPath;
+    QByteArray m_diskFingerprint;
+    bool keepOtherVersion(const QByteArray &writing, QString *why);
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;
