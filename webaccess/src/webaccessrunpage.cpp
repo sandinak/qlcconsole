@@ -197,11 +197,17 @@ function cue(n,o,sub){
   (x.notes||[]).forEach(function(e){var d=document.createElement('div'),b=document.createElement('b');
     b.textContent=e.kind+': ';d.appendChild(b);d.appendChild(document.createTextNode(e.text));
     if(e.done)d.className='done';h.appendChild(d)})}
-function canSend(){return st.remote&&st.hasList&&(unlocked||!st.pin)}
+/* The console's clock, asked for twice a second: a GO says when it was
+   pressed by it, and is not played once it is old (a stalled Wi-Fi delivers
+   what was sent seconds ago, all at once). Quiet for two seconds: no link. */
+var stamp=null,heard=-1,wasLinked=true,seen=false;
+function linked(){return !!ws&&ws.readyState===1&&(stamp===null||performance.now()-heard<2000)}
+function lost(){return seen&&!linked()}
+function canSend(){return !lost()&&st.remote&&st.hasList&&(unlocked||!st.pin)}
 /* STOP needs no PIN (board Q323): a locked page can always stop the list. */
 function canStop(){return st.remote&&st.hasList&&(unlocked||!st.pin||st.listStopNeedsPin===false)}
 /* Blind and Solo need no cue list: the remote's rules alone. */
-function canRig(){return st.remote&&(unlocked||!st.pin)}
+function canRig(){return !lost()&&st.remote&&(unlocked||!st.pin)}
 function paint(){
   $('where').textContent=st.hasList?((st.production?st.production+' · ':'')+st.list):(st.remote===undefined?'Connecting…':'No main cue list');
   var m=$('mode');m.textContent=st.mode||'';m.className='chip'+(st.mode==='LIVE'?' live':'');
@@ -219,6 +225,8 @@ function paint(){
   $('hold').textContent=st.paused?'RESUME':'HOLD';
   $('hold').className=st.paused?'paused':'';
   masters(ok);
+  $('dot').className=ws&&ws.readyState===1&&!lost()?'on':'';
+  if(lost())msg(NOLINK);else if($('msg').textContent===NOLINK)msg('');
   var off='GO from the phone is off in Show Settings.';
   if(st.remote===false)msg(off);
   else if($('msg').textContent===off)msg('');
@@ -269,18 +277,31 @@ function masters(ok){
     if(!touching[m.id]){r.i.value=m.level;r.o.textContent=m.level+'%'}});
   Object.keys(mrows).forEach(function(k){if(!seen[k]){box.removeChild(mrows[k].d);delete mrows[k]}})}
 function askPin(err){$('lock').className='show';$('pinerr').textContent=err||'';}
+var NOLINK='NO LINK: GO is not sent. Reconnecting\u2026';
 function send(t){if(ws&&ws.readyState===1)ws.send(t)}
+function gone(){$('dot').className='';ws=null;stamp=null;heard=-1;
+    if(stopSending)stopNotDone('STOP NOT CONFIRMED','Stop not confirmed: the connection to the console dropped. Stop from the laptop.');setTimeout(connect,retry);retry=Math.min(retry*2,8000)}
+/* Twice a second: ask for the clock, say when the link goes or comes back,
+   and give up on a socket the Wi-Fi left open (a new one is made). */
+function beat(){
+  if(ws&&ws.readyState===1)send('QLC+RUN|beat');
+  var now=linked();if(now!==wasLinked){wasLinked=now;if(st.remote!==undefined)paint()}
+  if(ws&&stamp!==null&&performance.now()-heard>4000){var dead=ws;
+    dead.onopen=dead.onclose=dead.onerror=dead.onmessage=null;try{dead.close()}catch(e){}
+    gone();msg(NOLINK)}}
+setInterval(beat,500);
 function connect(){
   var u=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS';
   ws=new WebSocket(u);
-  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+RUN|hello');
+  ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+RUN|beat');send('QLC+RUN|hello');
     var p=load('pin');if(p)send('QLC+RUN|pin|'+p)};
-  ws.onclose=function(){$('dot').className='';ws=null;
-    if(stopSending)stopNotDone('STOP NOT CONFIRMED','Stop not confirmed: the connection to the console dropped. Stop from the laptop.');setTimeout(connect,retry);retry=Math.min(retry*2,8000)};
+  ws.onclose=gone;
   ws.onerror=function(){try{ws.close()}catch(e){}};
   ws.onmessage=function(e){
     var p=String(e.data).split('|');
     if(p[0]!=='RUN')return;
+    heard=performance.now();
+    if(p[1]==='beat'){stamp=p[2];seen=true;if(!wasLinked)beat();return}
     if(p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
     else if(p[1]==='pin'){
       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
@@ -291,7 +312,8 @@ function connect(){
     else if(p[1]==='ack'){
       if(p[2]==='alloff'){stopAck(p[3]);return}
       if(p[2]==='note'&&window.QWalk){QWalk.ack(p[3]);if(p[3]!=='needpin')return}
-      if(p[3]==='refused')msg('Refused: GO from the phone is off.');
+      if(p[3]==='late')msg('Too late: that was pressed a while ago, so it was not played. Press again.');
+      else if(p[3]==='refused')msg('Refused: GO from the phone is off.');
       else if(p[3]==='needpin'){unlocked=false;askPin('')}
       else if(p[3]==='nothing'&&p[2]==='solo')msg('Solo needs a cue playing in the Show Tree preview.');
       else if(p[3]==='nothing')msg(st.goHeld||'Nothing to play.');
@@ -301,7 +323,12 @@ function connect(){
 var pendingPin='';
 $('pinok').onclick=function(){pendingPin=$('pin').value;send('QLC+RUN|pin|'+pendingPin)};
 $('pin').onkeydown=function(e){if(e.key==='Enter')$('pinok').onclick()};
-function cmd(c){send('QLC+RUN|'+c)}
+/* What moves the show carries its time; what stops it always goes. */
+var TIMED={go:1,back:1,subgo:1,subback:1,resume:1,hit:1,standby:1};
+function cmd(c){
+  if(!TIMED[c.split('|')[0]]){send('QLC+RUN|'+c);return}
+  if(!linked()){msg(NOLINK);return}
+  send(stamp===null?'QLC+RUN|'+c:'QLC+RUN|at|'+stamp+'|'+c)}
 $('go').onclick=function(){cmd('go');if(navigator.vibrate)navigator.vibrate(30)};
 $('back').onclick=function(){cmd('back')};
 $('subgo').onclick=function(){cmd('subgo')};

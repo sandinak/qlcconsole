@@ -3421,6 +3421,52 @@ void WebAccess_Test::thePinIsAskedOncePerSession()
     sc->setRunHandler(nullptr);
 }
 
+void WebAccess_Test::aLateGoFromThePageIsNotPlayed()
+{
+    runShow();
+    m_doc->operateSettings()->setRemoteGo(true);
+    ShowControl *sc = m_doc->showControl();
+    QList<ShowControl::Command> played;
+    sc->setRunHandler([&](const ShowControl::Request &r, ShowControl::Route route) {
+        if (route == ShowControl::RouteWeb)
+            played << r.command;
+        return true;
+    });
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    auto stamp = [&]() {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|beat"));
+        if (!QTest::qWaitFor([&]() { return heardAn(heard, QStringLiteral("RUN|beat|")); }))
+            return QString();
+        return heard.filter(QStringLiteral("RUN|beat|")).last().section(QLatin1Char('|'), 2);
+    };
+    const QString now = stamp();
+    QVERIFY(!now.isEmpty());
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|go").arg(now));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|ok")));
+    QCOMPARE(played, QList<ShowControl::Command>{ ShowControl::Go });
+    // The same press, arriving after a stall: refused, and said.
+    QTest::qWait(WebAccessRun::kLateMs + 100);
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|go").arg(now));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|late")));
+    // Nonsense for a stamp, or one from the future (another run of the console), plays nothing.
+    for (const char *bad : { "x", "99999999999" })
+    {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|back").arg(QLatin1String(bad)));
+        QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|back|late")));
+    }
+    QCOMPARE(played.size(), 1);
+    // Companion and a wired remote send no stamp: as ever.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|back"));
+    QTRY_COMPARE(played.size(), 2);
+    dropPage(ws);
+    sc->setRunHandler(nullptr);
+}
+
 void WebAccess_Test::tooManyWrongPinsLockTheGate()
 {
     runShow();

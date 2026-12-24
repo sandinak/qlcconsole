@@ -164,6 +164,8 @@ private slots:
     void goFromThePageIsTheWebRoute();
     void remoteGoIsOffByDefault();
     void thePinIsAskedOncePerSession();
+    /** QLC+RUN|at|<stamp>|go: played when fresh, never when it is old. */
+    void aLateGoFromThePageIsNotPlayed();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();

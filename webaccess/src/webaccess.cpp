@@ -853,6 +853,33 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
         return;
 
     const QString what = cmdList.at(1);
+    if (!m_runClock.isValid())
+        m_runClock.start();
+    if (what == QLatin1String("beat"))
+    {
+        // The page's link check, and the clock its next GO is stamped by.
+        conn->webSocketWrite(QStringLiteral("RUN|beat|%1").arg(m_runClock.elapsed()));
+        return;
+    }
+    if (what == QLatin1String("at"))
+    {
+        /* QLC+RUN|at|<stamp>|<command...>: pressed when the console's clock
+           (the last beat the page heard) read <stamp>. A Wi-Fi that stalled
+           delivers it seconds later, onto another moment of the show: not
+           played, and the page says so. Without a stamp (Companion, a wired
+           remote) a command goes as it always did. */
+        bool ok = false;
+        const qint64 age = m_runClock.elapsed() - cmdList.value(2).toLongLong(&ok);
+        if (cmdList.count() < 4)
+            return;
+        if (!ok || age < 0 || age > WebAccessRun::kLateMs)
+        {
+            conn->webSocketWrite(QStringLiteral("RUN|ack|%1|late").arg(cmdList.at(3)));
+            return;
+        }
+        handleRunCommand(conn, user, QStringList(cmdList.first()) + cmdList.mid(3));
+        return;
+    }
     if (what == QLatin1String("hello"))
     {
         m_runClients.insert(conn);

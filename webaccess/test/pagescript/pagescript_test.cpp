@@ -176,7 +176,10 @@ void PageScript_Test::focusState(const QJsonObject &state)
 
 QStringList PageScript_Test::sent()
 {
-    return js(QStringLiteral("__take()")).toVariant().toStringList();
+    QStringList out = js(QStringLiteral("__take()")).toVariant().toStringList();
+    // The Run page's link check, twice a second: only the late GO test looks at it.
+    out.removeAll(QStringLiteral("QLC+RUN|beat"));
+    return out;
 }
 
 QString PageScript_Test::text(const QString &id)
@@ -1503,6 +1506,46 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
 /* Mid-show (the failure review, 2026-12-23): Wi-Fi gone without closing the
    socket left the page on NO LINK until somebody reloaded it, and a right PIN
    was forgotten when the console was locked by somebody else's tries. */
+void PageScript_Test::aGoAfterAStalledLinkIsNotSent()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("RUN|beat|1000"));
+    hear(QStringLiteral("RUN|state|{\"remote\":true,\"hasList\":true,\"mode\":\"LIVE\",\"running\":true}"));
+    sent();
+    auto click = [this](const char *id) { js(QStringLiteral("document.getElementById('%1').onclick()").arg(QLatin1String(id))); };
+    // Pressed on a live link: with the console's own clock.
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1000|go") });
+    js(QStringLiteral("__advance(500)"));
+    hear(QStringLiteral("RUN|beat|1500"));
+    click("back");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1500|back") });
+    // Quiet for over two seconds, the socket still open: said, and nothing goes.
+    for (int i = 0; i < 5; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY2(text(QStringLiteral("msg")).startsWith(QStringLiteral("NO LINK")), qPrintable(text(QStringLiteral("msg"))));
+    QVERIFY(js(QStringLiteral("document.getElementById('go').disabled")).toBool());
+    click("go");
+    QCOMPARE(sent(), QStringList());
+    // STOP is still tried: stopping late does no harm.
+    click("stop");
+    click("stop");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|stop") });
+    // Back: the words go and GO works.
+    hear(QStringLiteral("RUN|beat|4100"));
+    QCOMPARE(text(QStringLiteral("msg")), QString());
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|4100|go") });
+    hear(QStringLiteral("RUN|ack|go|late"));
+    QVERIFY(text(QStringLiteral("msg")).startsWith(QStringLiteral("Too late")));
+    // Four quiet seconds: a new link is made, by itself.
+    js(QStringLiteral("window.__first=__ws()"));
+    for (int i = 0; i < 12; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY(!js(QStringLiteral("window.__first===__ws()")).toBool());
+}
+
 void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
 {
     QTest::addColumn<int>("which");
