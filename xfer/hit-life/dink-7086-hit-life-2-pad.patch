@@ -1,0 +1,205 @@
+diff --git a/docs/features/gamepad-remote.md b/docs/features/gamepad-remote.md
+index 5b9dafde8..8eed56e9c 100644
+--- a/docs/features/gamepad-remote.md
++++ b/docs/features/gamepad-remote.md
+@@ -396,7 +396,7 @@ show from any pad.
+ ### Check jobs with two real pads
+ 
+ Two pads (say a DualSense and an Xbox pad), the show in Operate with a
+-cue list of at least three cues, a toggle hit on the production, and a
++cue list of at least three cues, a hit with a Hold of 60 s on the production, and a
+ [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) on a Pre-show
+ list. Set pad A to **Run cues** only and pad B to **Focus** only.
+ 
+@@ -407,7 +407,7 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
+    and the voice says "Hold LT and press Menu to begin."
+ 3. On B, press Menu alone. *Expected:* nothing starts; the chip says
+    *To start the venue focus, hold LT and press Menu.*
+-4. On A, pull RT (the toggle hit comes on). On B, hold LT and press
++4. On A, pull RT (a hit with a Hold of 60 s comes on). On B, hold LT and press
+    Menu. *Expected:* the calls start; **Pad: FOCUS · B**, blue, only B's
+    light blue; A's light its own colour; the hit still on.
+ 5. On A, hold LT and press A, then B, X, Y. *Expected:* nothing plays;
+diff --git a/docs/features/show-control.md b/docs/features/show-control.md
+index a3dabfd02..e69b9c762 100644
+--- a/docs/features/show-control.md
++++ b/docs/features/show-control.md
+@@ -347,10 +347,12 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
+   shows the same line under its ARMED banner while its controller is
+   armed. With no hit to fire (none armed here, or Design) nothing is
+   shown.
+-- The voice says its name ("Breathe."). Press again and it lets go
+-  ("Breathe off."). A one-shot (an effect that runs once) lets go by itself when
+-  its run ends: the cue's own levels come back, the line reads **Hit ▸ Breathe**
+-  again, and the next pull plays it afresh. Only a toggle hit reads **off**.
++- The voice says its name ("Breathe."). Keep RT pulled and the hit stays up;
++  let go and it waits out its [Hold](show-tree.md#hits-busking), then fades out
++  by itself (a one-shot, an effect that runs once, when its run ends): the cue's
++  own levels come back, the line reads **Hit ▸ Breathe** again, and the next
++  pull plays it afresh. Pull again while it is still up and it lets go early
++  ("Breathe off."): the line reads **off** then.
+ - Two or more hits at the narrowest place take turns, one a press. The
+   console's controller and the phone page's share the turn, so the hit
+   each names is the one it fires.
+diff --git a/engine/src/padrun.cpp b/engine/src/padrun.cpp
+index 27c29eb49..ea075e61f 100644
+--- a/engine/src/padrun.cpp
++++ b/engine/src/padrun.cpp
+@@ -1154,6 +1154,7 @@ void PadRun::clear(bool four)
+     else
+     {
+         m_held.clear();
++        letHeldHit();
+         for (Pad &p : m_pads)
+         {
+             p.stopFired = false;
+@@ -1216,6 +1217,21 @@ QString PadRun::toolOverFocus() const
+     return QString();
+ }
+ 
++void PadRun::letHeldHit()
++{
++    if (rtDown() || m_doc == nullptr || m_doc->showTree() == nullptr)
++        return;
++    m_doc->showTree()->letHits(QStringLiteral("pad"));
++}
++
++bool PadRun::rtDown() const
++{
++    for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
++        if (it.value().rt.isDown())
++            return true;
++    return false;
++}
++
+ bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
+ {
+     /* Each line keeps its own reading (its trigger hysteresis); the pad's
+@@ -1231,6 +1247,7 @@ bool PadRun::noteHeld(quint32 universe, GamepadRole::Role role, uchar value)
+             /* RT's press is the pad's: not when another line of it has RT
+                down already (one pull, one hit). */
+             rtPressed = line.rt.update(value / 255.0f) && !downElsewhere(universe, role);
++            letHeldHit();
+             break;
+         default:                        break;
+     }
+@@ -1317,6 +1334,7 @@ void PadRun::forgetPad(quint32 universe)
+        holds all four of a stop that really fired, so a squeeze completed
+        afresh -- on a line that joins mid-squeeze too -- stops. */
+     m_held.remove(universe);
++    letHeldHit();
+     m_walkTriggers.remove(universe);
+     // The walk's modifier and level, if it was the walker's pad.
+     if (isWalking() && m_pc != nullptr && m_pc->controllerOwner() != UINT_MAX
+@@ -2113,6 +2131,9 @@ bool PadRun::fireHit()
+     if (f == nullptr)
+         return refuse(tr("No hit armed."));
+     nextHitTurn();
++    // Kept pulled, the hit stays up past its own time, as from any control.
++    if (rtDown())
++        st->holdHit(pick, QStringLiteral("pad"));
+     f->start(m_doc->masterTimer(), FunctionParent::master());
+     const ShowTree::Cue *c = st->cue(pick);
+     m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
+diff --git a/engine/src/padrun.h b/engine/src/padrun.h
+index 6740fa117..34e195e85 100644
+--- a/engine/src/padrun.h
++++ b/engine/src/padrun.h
+@@ -790,6 +790,9 @@ private:
+     /** One of the four (LB, RB, LT, RT) read into m_held: the bumpers, the
+      *  triggers' hysteresis, the spent chord. True on RT's press. */
+     bool noteHeld(quint32 universe, GamepadRole::Role role, uchar value);
++    /** RT is up on every line: the hit it held ends in its own time. */
++    void letHeldHit();
++    bool rtDown() const;
+     /** The pad on @p universe: its identity (ControllerJobs) when that
+      *  tells one pad from another, else the universe itself. It does not
+      *  change when the pad's other line comes or goes, so a pad listed
+diff --git a/ui/test/padhit/padhit_test.cpp b/ui/test/padhit/padhit_test.cpp
+index 2351c58fc..ab17a38e3 100644
+--- a/ui/test/padhit/padhit_test.cpp
++++ b/ui/test/padhit/padhit_test.cpp
+@@ -200,6 +200,10 @@ void PadHit_Test::makeShow()
+         const quint32 id = st->addHit(ShowTree::HitScope::Cue, cue, QString::fromUtf8(name));
+         QVERIFY(id != ShowTree::invalidId());
+         QVERIFY(st->setLayerLook(id, st->addLayer(id, h, QString::fromUtf8(name)), st->lookForPalette(full->id())));
++        // A long Hold: these stay on until a pull lets them go.
++        ShowTree::Cue held = *st->cue(id);
++        held.hold = 60000;
++        QVERIFY(st->setCue(held));
+     };
+     addHit(m_cues.at(0), "Staff Slam");
+     addHit(m_cues.at(0), "Thunder");
+@@ -514,6 +518,60 @@ void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
+     QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+ }
+ 
++void PadHit_Test::aHitStaysUpWhileRtIsHeld()
++{
++    Doc *doc = m_app->doc();
++    ShowTreeController *st = doc->showTree();
++    PadRun *run = doc->programmer()->padRun();
++    doc->masterTimer()->stopAllFunctions();
++    settle(100);
++    // Ballad's one hit, with no Hold of its own.
++    const quint32 breathe = st->hitsAt(ShowTree::HitScope::Cue, m_cues.at(1)).value(0, ShowTree::invalidId());
++    QVERIFY(st->cue(breathe) != nullptr);
++    const ShowTree::Cue was = *st->cue(breathe);
++    ShowTree::Cue none = was;
++    none.hold = 0;
++    QVERIFY(st->setCue(none));
++    doc->setMode(Doc::Operate);
++    settle(50);
++    run->setEnabled(true);
++    if (!run->isArmed())
++        chord(true);
++    QVERIFY(run->isArmed());
++    Undo undo;
++    undo.f = [&]() {
++        doc->masterTimer()->stopAllFunctions();
++        st->setCue(was);
++        doc->setMode(Doc::Design);
++        run->setEnabled(false, false);
++        settle(50);
++    };
++    go();
++    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
++    go();
++    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
++    settle(50);
++    Function *f = doc->function(st->lookFunction(breathe));
++    QVERIFY(f != nullptr);
++
++    // Pulled and kept: up well past its own time, off once let go.
++    value(kRT, 255);
++    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
++    settle(900);
++    QVERIFY(f->isRunning());
++    QCOMPARE(level(1), 255);
++    value(kRT, 0);
++    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
++
++    // A tap: up, then off by itself.
++    tap(kRT);
++    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
++    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
++}
++
+ void PadHit_Test::aOneShotHitEndsOnItsOwnTimeNotAtTheGo()
+ {
+     Doc *doc = m_app->doc();
+diff --git a/ui/test/padhit/padhit_test.h b/ui/test/padhit/padhit_test.h
+index a70dc83ca..cd7f32dbc 100644
+--- a/ui/test/padhit/padhit_test.h
++++ b/ui/test/padhit/padhit_test.h
+@@ -48,6 +48,7 @@ private slots:
+     void aHitPlayingWhenAGoComesCompletes();
+     /** A one-shot hit ends on its own time, not at the GO, then lets go by
+      *  itself and the cue's levels return (Q239). */
++    void aHitStaysUpWhileRtIsHeld();
+     void aOneShotHitEndsOnItsOwnTimeNotAtTheGo();
+     /** Board Q250 with the hit rule: pad A (Run cues only) fires a
+      *  one-shot, then pad B (Focus only) starts the venue focus. The
