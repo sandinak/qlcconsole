@@ -257,6 +257,24 @@ gp_selftest() {
     printf '# c\nbrm2 # x\n' > "$tmp/maint.txt"
     GATE_MAINT="$tmp/maint.txt"
     in_maint brm2 && ! in_maint brm && ok "maintenance list: brm2 yes, brm no" || no "maintenance list: brm2 yes, brm no"
+    # Nothing else usable: the fallback to this Mac keeps maint.txt, bench and LOW MEMORY.
+    probe() { case "${N[$1]}" in far) echo down ;; *) echo "8 0.5 0 0 yes 0 32768 0 0" ;; esac; }
+    N=(here far); DEST=(local far.example); QTP=(/q /q); XPATH=(- -); MINS=(30 30); FLAGS=("" "")
+    survey 1
+    [ "$LOCAL" = 0 ] && [ -z "$(local_block)" ] && ok "fallback: a plain local Mac may run" || no "fallback: a plain local Mac may run ($(local_block))"
+    printf 'here\n' > "$tmp/maint.txt"; GATE_MAINT="$tmp/maint.txt"
+    survey 1
+    [ ${#ALL_LIST[@]} = 0 ] && [ "$(local_block)" = "this Mac is in maintenance (maint.txt)" ] \
+        && ok "fallback: not to a local Mac in maint.txt" || no "fallback: not to a local Mac in maint.txt ($(local_block))"
+    : > "$tmp/maint.txt"; FLAGS=("bench" "")
+    survey 1
+    [ ${#ALL_LIST[@]} = 0 ] && [ "$(local_block)" = "this Mac is a bench Mac" ] \
+        && ok "fallback: not to a local bench Mac" || no "fallback: not to a local bench Mac ($(local_block))"
+    GATE_AUTO_BENCH=1 survey 1
+    [ -z "$(local_block)" ] && ok "...unless GATE_AUTO_BENCH=1" || no "...unless GATE_AUTO_BENCH=1"
+    FLAGS=("" ""); probe() { case "${N[$1]}" in far) echo down ;; *) echo "8 0.5 0 0 yes 30000 32768 0 0" ;; esac; }
+    survey 1
+    [ "$(local_block)" = "this Mac is LOW MEMORY" ] && ok "fallback: not to a local Mac LOW MEMORY" || no "fallback: not to a local Mac LOW MEMORY"
     GATE_MAINT=/nonexistent
     # Editing the clone mid-run must not break a run: it runs on its copy.
     mkdir -p "$tmp/clone/platforms/macos"
@@ -418,7 +436,7 @@ survey() { # <quiet>
     # (started in the background before the auto queue), which froze a queued
     # run until its Linux leg finished (2026-12-02: 8 min with val idle).
     wait "${pids[@]}"
-    FREE_LIST=(); ALL_LIST=(); LOCAL=-1; LOCALLOW=0
+    FREE_LIST=(); ALL_LIST=(); LOCAL=-1; LOCALLOW=0; LOCALOFF=""
     [ "$1" = 1 ] || printf '%-10s %-24s %s\n' host ssh state >&2
     local freel="" alll=""
     for ((i = 0; i < ${#N[@]}; i++)); do
@@ -439,8 +457,10 @@ survey() { # <quiet>
             state="load $l on $p perf cores, score $score"
             if in_maint "${N[i]}"; then
                 state="in maintenance (maint.txt), only by name (--remote ${N[i]}); $state"
+                [ "${DEST[i]}" = local ] && LOCALOFF="in maintenance (maint.txt)"
             elif flag "$i" bench && [ "${GATE_AUTO_BENCH:-0}" != 1 ]; then
                 state="bench Mac, only by name (--remote ${N[i]}); $state"
+                [ "${DEST[i]}" = local ] && LOCALOFF="a bench Mac"
             else
                 alll="$alll$score $i
 "
@@ -458,6 +478,15 @@ survey() { # <quiet>
     while read -r score i; do [ -n "$i" ] && FREE_LIST+=("$i"); done < <(printf '%s' "$freel" | sort -n -k1,1 -s)
     while read -r score i; do [ -n "$i" ] && ALL_LIST+=("$i"); done < <(printf '%s' "$alll" | sort -n -k1,1 -s)
     return 0
+}
+# Why this Mac may not take a gate when nothing else can (empty: it may). The
+# fallback to "local" keeps the rules auto keeps for every other host: a Mac
+# that is LOW MEMORY, in maint.txt or a bench Mac is not picked by default
+# just because the network dropped (2026-12-24: on dink, the lead Mac, a blip
+# would have started a full gate there).
+local_block() {
+    if [ "${LOCALLOW:-0}" = 1 ]; then echo "this Mac is LOW MEMORY"
+    elif [ -n "${LOCALOFF:-}" ]; then echo "this Mac is $LOCALOFF"; fi
 }
 
 # The auto queue: every waiting auto run has a ticket in ~/gates-queue (this
@@ -514,7 +543,8 @@ if [ "$WANT" = auto ] || [ "$STATUS" = 1 ]; then
         AUTOWAIT=1
     elif [ "$BEST" -lt 0 ]; then
         [ "$LOCAL" -ge 0 ] || { echo >&2 "gate-pool.sh: nothing free and no local host in $CONF"; exit 2; }
-        [ "${LOCALLOW:-0}" = 1 ] && { echo >&2 "gate-pool.sh: nothing free, and this Mac is LOW MEMORY (above): not running here"; exit 2; }
+        why=$(local_block)
+        [ -z "$why" ] || { echo >&2 "gate-pool.sh: nothing free, and $why (above): not running here"; exit 2; }
         BEST=$LOCAL
         [ "$STATUS" = 1 ] && echo >&2 "nothing free (a run would wait for the first host to free up)" \
             || echo >&2 "nothing usable: falling back to ${N[BEST]} (this Mac)"
@@ -619,9 +649,10 @@ if [ "${AUTOWAIT:-0}" = 1 ] && [ -z "$LXT" ]; then
         ROUND=$((ROUND + 1))
         if [ ${#ALL_LIST[@]} -eq 0 ]; then
             [ "$LOCAL" -ge 0 ] || fail 99 "no host to run on"
-            if [ "$LOCALLOW" = 1 ]; then       # not even here: wait for a host to come back
-                [ "$WAITED" -lt "$PATIENCE" ] || fail 99 "no host to run on for ${WAITED}s, and this Mac is LOW MEMORY"
-                [ $((WAITED % 300)) -lt "$POLL" ] && echo "waiting for any host: none can be used, and this Mac is LOW MEMORY (${WAITED}s so far)"
+            why=$(local_block)
+            if [ -n "$why" ]; then       # not even here: wait for a host to come back
+                [ "$WAITED" -lt "$PATIENCE" ] || fail 99 "no host to run on for ${WAITED}s, and $why"
+                [ $((WAITED % 300)) -lt "$POLL" ] && echo "waiting for any host: none can be used, and $why (${WAITED}s so far)"
                 sleep "$POLL"; WAITED=$((WAITED + POLL)); continue
             fi
             ALL_LIST=("$LOCAL"); FREE_LIST=("$LOCAL")
