@@ -58,6 +58,7 @@
 #include "qlcfixturedef.h"
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
 #include "addrgbpanel.h"
 #include "lengthinputdialog.h"
 #include "lengthspinbox.h"
@@ -723,6 +724,16 @@ void Units_Test::dialogsFollowThePreference()
               doc->addFixture(flame);
               flame->setHazardWords(4572.0, QString());
               return new ShowSettingsDialog(doc, nullptr, ShowSettingsDialog::Hazards); } },
+        // And typed: Fixture Properties ▸ Edit Limits….
+        { QStringLiteral("Hazard Limits"), true, {}, [doc]() -> QWidget * {
+              Fixture *jet = new Fixture(doc);
+              jet->setName(QStringLiteral("SL jet"));
+              jet->setChannels(1);
+              jet->setAddress(210);
+              doc->addFixture(jet);
+              jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+              jet->setHazardWords(4572.0, QString());
+              return new HazardLimitsDialog(doc, { jet->id() }); } },
     };
 
     QStringList problems;

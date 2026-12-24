@@ -126,6 +126,9 @@ private slots:
      *  with Clear Kept Protections… (and a link to it): Design only, the
      *  show's PIN asked, clears and is one undo step. */
     void keptProtectionsCanBeClearedFromTheHazardRow();
+    /** Fixture Properties ▸ Edit Limits…: a Burst limit, an LSO, a clearance
+     *  and notes; several at once, "mixed" left alone; looser asks the PIN. */
+    void aHazardsLimitsAreEditedInFixtureProperties();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

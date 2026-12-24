@@ -1627,23 +1627,33 @@ whose definition or name says Burst goes back to needing a hold, and the
 shorter Burst limit and the farther clearance win. It is done one line at a
 time, never by **Fix All Safe**.
 
-**What a fixture then carries** is said on its row in **Show Settings ▸
-Hazards**:
+**What one hazard needs beyond its definition** is set in **Fixture
+Properties ▸ Hazard limits ▸ Edit Limits…** (pick several fixtures to set
+them together; what they differ on reads *mixed* and stays until you change
+it), and is said on its row in **Show Settings ▸ Hazards**:
 
-- **A Burst limit**: the longest it stays out in one span. It cuts **sooner**
-  than the cue's own Burst limit, never later: a cue set to 0.6 s still cuts
-  at 0.6 s under a fixture's 30 s.
-- **An LSO**: it fires only with a spotter **besides the Board operator** on
-  its list, a laser safety officer, who arms it too. Without one its row says
-  *Never fires until then*, and Show Review errors (FIX-22).
-- **Clearance** (**keep clear …**): how far everyone keeps clear when it
-  fires, in the units of **Settings ▸ Units**; and its **notes** (permit,
-  PPE, fuel). Both are for the crew to read and gate nothing.
+- **Burst limit** (a Burst): the longest it stays out in one span. It cuts
+  **sooner** than the cue's own Burst limit, never later: a cue set to 0.6 s
+  still cuts at 0.6 s under a fixture's 30 s. **The cue's** leaves it to the
+  cue.
+- **Needs a laser safety officer (LSO)** (a Running one): it fires only with
+  a spotter **besides the Board operator** on its list, who arms it too.
+  Without one its row says *Never fires until then*, and Show Review errors
+  (FIX-22).
+- **Keep clear**: how far everyone keeps clear when it fires, typed in the
+  units of **Settings ▸ Units**; and **Notes** (permit, protective gear,
+  fuel). Both are for the crew to read and stop nothing.
 
-These go with the fixture (a duplicate, a paste, an import, a remap) and go
-when it is deleted. To let go of the limit and the LSO, press **Clear Kept
-Protections…** on its row: in Design only, it asks the show's PIN when there
-is one, disarms every hazard and is one undo step (**Edit ▸ Undo**).
+**OK** sets them at once, as one step **Undo** takes back; Cancel in Fixture
+Properties does not. A changed limit or LSO disarms every hazard. A longer
+limit, none, or no LSO where one was needed asks the show's PIN when there is
+one (and Undo never loosens one in such a show). In Design only. A venue's
+own copy of a house fixture follows, and keeps a stricter limit of its own
+until you let it go here.
+
+They go with the fixture (a duplicate, a paste, an import, a remap) and go
+when it is deleted. **Clear Kept Protections…** on its row in Show Settings
+lets go of the limit and the LSO together, with the same PIN.
 
 **The order**, for each unit: the definition decides, and its own **Behaves
 as** in Fixture Properties can only make it more hazardous; for a definition

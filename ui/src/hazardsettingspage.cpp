@@ -1174,7 +1174,7 @@ void HazardSettingsPage::rebuildRows()
             keptLine->setObjectName(QStringLiteral("hazardKept%1").arg(fid));
             keptLine->setWordWrap(true);
             keptLine->setTextFormat(Qt::RichText);
-            keptLine->setText(tr("Kept from an older show: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
+            keptLine->setText(tr("Its own limits: %1 (<a href=\"clear\">Clear Kept Protections…</a>)")
                                   .arg(kept.join(tr(" and ")).toHtmlEscaped()));
             keptLine->setTextInteractionFlags(m_readOnly ? Qt::NoTextInteraction : Qt::TextBrowserInteraction);
             connect(keptLine, &QLabel::linkActivated, this, [this, fid]() {
@@ -1184,7 +1184,7 @@ void HazardSettingsPage::rebuildRows()
             QToolButton *clear = new QToolButton(head);
             clear->setObjectName(QStringLiteral("hazardClearKept%1").arg(fid));
             clear->setText(tr("Clear Kept Protections…"));
-            clear->setToolTip(tr("Let go of what %1 kept from an older show (%2): disarms every hazard, asks "
+            clear->setToolTip(tr("Let go of %1's own limits (%2): disarms every hazard, asks "
                                  "the show's PIN when it has one, and is one undo step. In Design only.")
                                   .arg(fx->name(), kept.join(tr(" and "))));
             clear->setEnabled(!m_readOnly && m_doc->mode() == Doc::Design);
@@ -1361,7 +1361,7 @@ bool HazardSettingsPage::clearKept(quint32 fixtureId)
     const ShowOperate *op = m_doc->operateSettings();
     if (op != nullptr && op->hasPin()
         && !ShowSettingsDialog::askForPin(this, op->pinHash(),
-                                          tr("Enter the PIN to clear what %1 kept from an older show.")
+                                          tr("Enter the PIN to clear %1's own limits.")
                                               .arg(fx->name())))
     {
         say(tr("Not cleared: the PIN was not given."));

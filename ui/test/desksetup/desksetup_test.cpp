@@ -65,6 +65,8 @@
 #include "fixture.h"
 #include "outputrulekeeper.h"
 #include "showsettingsdialog.h"
+#include "hazardlimitsdialog.h"
+#include "lengthspinbox.h"
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
 #include "crewcalls.h"
@@ -2339,6 +2341,75 @@ void DeskSetup_Test::theHazardsPageHasNoTypesButSaysAnOldOne()
     const QString needs = dlg.hazardsPage()->needsLabel(laser->id())->text();
     QVERIFY2(needs.contains(QStringLiteral("laser safety officer")) && needs.contains(row.notes)
                  && needs.contains(MeasurementUnits::formatLength(4572.0)), qPrintable(needs));
+}
+
+void DeskSetup_Test::aHazardsLimitsAreEditedInFixtureProperties()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() { ShowSettingsDialog::setTestMode(false); });
+    Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
+    Fixture *flame2 = typedFixture(m_doc, QStringLiteral("SL flame"), QStringLiteral("Stage Flame"), 110);
+    Fixture *hazer = typedFixture(m_doc, QStringLiteral("Hazer"), QStringLiteral("Hazer Box"), 120);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::behaviour(hazer), Fixture::HazardRunningBehaviour);
+    flame2->setHazardWords(0.0, QStringLiteral("Propane"));
+    QVERIFY(HazardLimitsDialog::words(m_doc, flame->id()).isEmpty());
+
+    // One flame: a limit, no LSO field; a clearance typed in feet.
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.show();
+        QVERIFY(dlg.limitField()->isVisible());
+        QVERIFY(!dlg.lsoBox()->isVisible());
+        dlg.limitField()->setValue(2.0);
+        dlg.clearanceField()->setValue(4572.0);
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            dlg.grab().save(QDir(shots).filePath(QStringLiteral("hazard-limits.png")));
+        dlg.accept();
+        QCOMPARE(dlg.result(), int(QDialog::Accepted));
+    }
+    QCOMPARE(k->effectiveLimitMs(flame), 2000u);
+    QVERIFY2(HazardLimitsDialog::words(m_doc, flame->id()).contains(QStringLiteral("keep clear"))
+                 && HazardLimitsDialog::words(m_doc, flame->id()).startsWith(QStringLiteral("cut after 2")),
+             qPrintable(HazardLimitsDialog::words(m_doc, flame->id())));
+
+    // All three: what differs reads mixed and stays; an LSO is only the hazer's.
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id(), flame2->id(), hazer->id() });
+        dlg.show();
+        QCOMPARE(dlg.limitField()->text(), QStringLiteral("mixed"));
+        QCOMPARE(dlg.notesField()->placeholderText(), QStringLiteral("mixed"));
+        dlg.lsoBox()->click();
+        dlg.accept();
+    }
+    QCOMPARE(k->effectiveLimitMs(flame), 2000u);
+    QCOMPARE(k->effectiveLimitMs(flame2), 0u);
+    QCOMPARE(flame2->hazardNotes(), QStringLiteral("Propane"));
+    QVERIFY(k->needsLsoFor(hazer));
+    QVERIFY(!k->needsLsoFor(flame));
+
+    // Stricter asks nothing; looser asks the show's PIN, and stays as it was without it.
+    m_doc->operateSettings()->setPin(QStringLiteral("4321"));
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.limitField()->setValue(1.0);
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 1000u);
+    }
+    {
+        HazardLimitsDialog dlg(m_doc, { flame->id() });
+        dlg.limitField()->setValue(5.0);
+        ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 1000u);
+        QVERIFY2(dlg.messageLine()->text().contains(QStringLiteral("PIN")), qPrintable(dlg.messageLine()->text()));
+        ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+        dlg.accept();
+        QCOMPARE(k->effectiveLimitMs(flame), 5000u);
+    }
 }
 
 void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()

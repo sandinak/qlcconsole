@@ -230,6 +230,10 @@ private slots:
     /** 3: each venue copy's own kept values come back with the undo of a
      *  Clear, and the log names what the copies had. */
     void undoingAClearRestoresEachCopysOwn();
+    /** A unit's own limits set by hand (Fixture Properties ▸ Edit Limits…):
+     *  they gate, disarm, reach the venue copies (a stricter copy kept) and
+     *  are refused in Operate or out of range. */
+    void aUnitsLimitsAreSetByHand();
     /** 4: a row change only the copies needed, with the venues file not
      *  writable, is refused. */
     void aCopiesOnlyPinThatCannotBeWrittenIsRefused();

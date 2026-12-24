@@ -135,3 +135,5 @@ read, saved and followed as before, so opening one changes nothing. FIX-29 moves
 a row onto its fixtures on request, one at a time: the kind (when the unit would
 otherwise come out looser), the shorter Burst limit, the LSO, the farther
 clearance and the notes, in every venue's copy too (`moveTypeToFixtures()`).
+New ones are set per unit, in Fixture Properties ▸ Edit Limits…
+(`OutputRuleKeeper::setUnitLimits()`).

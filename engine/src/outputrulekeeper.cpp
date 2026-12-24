@@ -2619,6 +2619,71 @@ bool OutputRuleKeeper::clearUnitKeep(quint32 fixtureId, UnitKeep *was)
     return true;
 }
 
+OutputRuleKeeper::UnitLimits OutputRuleKeeper::unitLimits(quint32 fixtureId) const
+{
+    UnitLimits l;
+    if (const Fixture *fx = m_doc->fixture(fixtureId))
+    {
+        l.limitMs = fx->hazardKeepLimitMs();
+        l.lso = fx->hazardKeepLso();
+        l.clearanceMm = fx->hazardClearanceMm();
+        l.notes = fx->hazardNotes();
+    }
+    return l;
+}
+
+bool OutputRuleKeeper::setUnitLimits(quint32 fixtureId, const UnitLimits &limits, bool loosenCopies, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    Fixture *fx = m_doc->fixture(fixtureId);
+    if (fx == nullptr)
+        return refuse(tr("That fixture is gone."));
+    if (m_doc->mode() == Doc::Operate)
+        return refuse(tr("Not changed: the show is running (Operate). Press Design first."));
+    if (limits.limitMs != 0 && (limits.limitMs < kTypeLimitMinMs || limits.limitMs > kTypeLimitMaxMs))
+        return refuse(tr("Not changed: a Burst limit is from %1 to %2.")
+                          .arg(limitText(kTypeLimitMinMs), limitText(kTypeLimitMaxMs)));
+    if (!qIsFinite(limits.clearanceMm) || limits.clearanceMm < 0.0 || limits.clearanceMm > kTypeClearanceMaxMm)
+        return refuse(tr("Not changed: that distance to keep clear is out of range."));
+    const UnitLimits was = unitLimits(fixtureId);
+    if (limits == was)
+        return true;
+    const bool gates = limits.limitMs != was.limitMs || limits.lso != was.lso;
+    const QString name = fx->name();
+    AwayHold hold(this);
+    fx->setHazardKeep(limits.limitMs, limits.lso);
+    fx->setHazardWords(limits.clearanceMm, limits.notes);
+    // Its venue copies too, or switched back it would have the old ones.
+    rewriteStoredCopies(fixtureId, [&limits, loosenCopies](Fixture *copy) {
+        UnitLimits to = limits;
+        if (!loosenCopies)
+        {
+            UnitLimits own;
+            own.limitMs = copy->hazardKeepLimitMs();
+            own.lso = copy->hazardKeepLso();
+            to = limits.tightestWith(own);
+        }
+        copy->setHazardKeep(to.limitMs, to.lso);
+        copy->setHazardWords(to.clearanceMm, to.notes);
+        return true;
+    });
+    if (gates)
+    {
+        disarmHazards(tr("%1's limits were changed").arg(name));
+        logHazard(tr("%1's limits set by hand: Burst limit %2, %3")
+                      .arg(name, limits.limitMs > 0 ? limitText(limits.limitMs) : tr("the cue's"),
+                           limits.lso ? tr("needs an LSO") : tr("no LSO needed")));
+    }
+    m_doc->setModified();
+    layHazards();
+    emitHazardsChanged();
+    return true;
+}
+
 bool OutputRuleKeeper::restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep)
 {
     Fixture *fx = m_doc->fixture(fixtureId);

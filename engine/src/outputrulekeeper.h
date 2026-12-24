@@ -617,6 +617,42 @@ public:
     std::shared_ptr<UnitKeep> clearUnitKeepTracked(quint32 fixtureId);
     /** clearUnitKeep()'s undo: @p keep put back (only ever tighter). Main thread. */
     bool restoreUnitKeep(quint32 fixtureId, const UnitKeep &keep);
+    /** What a hazard carries of its own, set by hand (Fixture Properties ▸
+     *  Edit Limits…): a Burst limit (ms, 0: the cue's alone), the need for
+     *  an LSO, how far to keep clear (mm, 0: not said) and notes. */
+    struct UnitLimits
+    {
+        uint limitMs = 0;
+        bool lso = false;
+        double clearanceMm = 0.0;
+        QString notes;
+
+        bool operator==(const UnitLimits &o) const
+        {
+            return limitMs == o.limitMs && lso == o.lso && notes == o.notes
+                   && qAbs(clearanceMm - o.clearanceMm) < 0.05;
+        }
+        /** Less protected than @p o: a longer or no limit, or no LSO */
+        bool looserThan(const UnitLimits &o) const
+        {
+            return (o.limitMs > 0 && (limitMs == 0 || limitMs > o.limitMs)) || (o.lso && !lso);
+        }
+        /** These, with the shorter limit of the two and an LSO either needs */
+        UnitLimits tightestWith(const UnitLimits &o) const
+        {
+            UnitLimits t = *this;
+            t.limitMs = limitMs == 0 ? o.limitMs : o.limitMs == 0 ? limitMs : qMin(limitMs, o.limitMs);
+            t.lso = lso || o.lso;
+            return t;
+        }
+    };
+    UnitLimits unitLimits(quint32 fixtureId) const;
+    /** Set unit @p fixtureId's limits, in the show and its venue copies (a
+     *  copy's stricter limit or LSO is let go only with @p loosenCopies). A
+     *  changed limit or LSO disarms every hazard; the change is logged.
+     *  Refused (false, @p why) in Operate and for a value out of range.
+     *  Asking the PIN for a looser one is the caller's. Main thread. */
+    bool setUnitLimits(quint32 fixtureId, const UnitLimits &limits, bool loosenCopies, QString *why = nullptr);
     /** @p fx's Burst limit beyond its cue's: its row's and its own kept
      *  one, the shorter (0: none). Main thread (its row: any). */
     uint effectiveLimitMs(const Fixture *fx) const;

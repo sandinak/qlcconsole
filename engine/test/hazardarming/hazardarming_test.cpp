@@ -4520,6 +4520,72 @@ void HazardArming_Test::undoingAClearRestoresEachCopysOwn()
     QVERIFY(house->hazardKeepLso());
 }
 
+void HazardArming_Test::aUnitsLimitsAreSetByHand()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    house->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    // Grand Hall's copy is stricter: 500 ms.
+    house->setHazardKeep(500, false);
+    QByteArray stored;
+    {
+        QXmlStreamWriter w(&stored);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = stored;
+            venue.rig.fixtures << hf;
+        }
+    house->setHazardKeep(0, false);
+
+    K::UnitLimits l;
+    l.limitMs = 2000;
+    l.clearanceMm = 4572.0;
+    l.notes = QStringLiteral("Permit 12");
+    QVERIFY(k->setUnitLimits(house->id(), l, false));
+    QCOMPARE(k->effectiveLimitMs(house), 2000u);
+    QVERIFY(k->unitLimits(house->id()) == l);
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("House glitter's limits set by hand")));
+    QByteArray copy = v->houseFixtureCopy(b, house->id());
+    QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("ClearanceMm=\"4572.0\"") && copy.contains("Permit 12"),
+             copy.constData());
+    // Let go here: the copy follows.
+    l.limitMs = 0;
+    QVERIFY(l.looserThan(k->unitLimits(house->id())));
+    QVERIFY(k->setUnitLimits(house->id(), l, true));
+    copy = v->houseFixtureCopy(b, house->id());
+    QVERIFY2(!copy.contains("LimitMs") && copy.contains("ClearanceMm"), copy.constData());
+
+    // Refused: out of range, and while the show runs.
+    K::UnitLimits bad = l;
+    bad.limitMs = 5;
+    QString why;
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true, &why));
+    QVERIFY(!why.isEmpty());
+    bad = l;
+    bad.clearanceMm = qQNaN();
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true));
+    m_doc->setMode(Doc::Operate);
+    bad = l;
+    bad.lso = true;
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(k->unitLimits(house->id()) == l);
+}
+
 void HazardArming_Test::aCopiesOnlyPinThatCannotBeWrittenIsRefused()
 {
     K *k = m_doc->outputRuleKeeper();
