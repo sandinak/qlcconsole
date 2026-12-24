@@ -939,7 +939,10 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     const int restarts = starts.load() - 1;
     QVERIFY2(restarts >= 1 && restarts <= 6,
              qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
-    QVERIFY(m_show->isRunning());
+    /* Still playing. A seek stops the show and queues it again, so it reads
+       stopped until the timer's next tick: on a busy host the last seek can
+       have only just gone (CI, 2026-12-24). */
+    QTRY_VERIFY(m_show->isRunning());
     // Five seconds on from where it was, plus what it played meanwhile.
     auto landed = [&]() {
         const qint64 to = m_manager->m_showview->getTimeFromCursor();
