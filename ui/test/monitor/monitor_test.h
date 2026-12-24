@@ -489,6 +489,7 @@ private slots:
 
     /** The Studio's Inventory panel lists staged fixtures that are not on the plot yet. */
     void inventoryPanelListsEveryFixtureNotOnThePlot();
+    void theInventoryFollowsThePlotBeingRefilled();
     /** Dragging a staged fixture onto the plot places it where it was dropped. */
     void droppingAnInventoryFixtureOnThePlotPlacesIt();
     /** ...and dropping it onto a truss mounts it there, as a dragged fixture would. */
@@ -652,6 +653,7 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
@@ -1010,6 +1012,9 @@ private slots:
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();
+    void aSlippedClickMovesNothing();
+    void undoPutsADraggedLightBackInEveryView_data();
+    void undoPutsADraggedLightBackInEveryView();
     /** A drag on anything held still -- the plot locked, or its layer --
      *  moves, hides, deletes and stores nothing, in plan or elevation: a
      *  locked riser in a tight deck used to be snapped, pushed off its
@@ -1040,6 +1045,7 @@ private slots:
     /** Picked on the plot, picked in Plot layers: one row per object (where
      *  it is, not each fixture group listing it besides), only the branches
      *  holding them opened, the first scrolled into view */
+    void closedRowsInLayersStayClosed();
     void plotSelectionOpensOnlyItsBranchesInLayers();
     /** Plot layers' "Selected only" (off by default): the selection and
      *  what holds it, following the plot */
@@ -1135,6 +1141,7 @@ private slots:
     void shiftAddsAndALockHoldsInTheOneRule();
     void groupingOrLayeringOneMemberLeavesItsGroup();
     void aBuiltAssemblySelectsAndMovesWhole();
+    void aRowInAnAssemblyPicksOnlyItself();
     void aRightClickActsOnTheWholeSelection();
     void targetsDuplicateAndCopyPaste();
 

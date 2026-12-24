@@ -32,6 +32,7 @@
 
 #include <QMap>
 #include <QFont>
+#include <algorithm>
 #include "showfeatures.h"
 #include "patchlist.h"
 #include "treekeepview.h"
@@ -882,6 +883,7 @@ void FixtureTreeWidget::refreshFixtureName(quint32 id)
     if (fxi == NULL)
         return;
     const bool was = blockSignals(true);      // not an edit: no itemChanged
+    QList<QTreeWidgetItem *> rows;
     for (QTreeWidgetItemIterator it(this); *it != NULL; ++it)
     {
         QTreeWidgetItem *item = *it;
@@ -908,9 +910,37 @@ void FixtureTreeWidget::refreshFixtureName(quint32 id)
             item->setData(KColumnName, PROP_LOOK, int(drawnStageLook(fxi)));
         }
         updateBehavesColumn(item, fxi);
+        rows << item;
+    }
+    /* Where it is patched ("this edit to 25 and 28 didn't change the
+       listing"). After the walk: the tree is sorted by address, so a new one
+       moves its row. One that belongs under another universe, or in or out of
+       the Inventory, needs the tree built again. */
+    bool elsewhere = false;
+    foreach (QTreeWidgetItem *item, rows)
+    {
+        updateAddressColumns(item, fxi);
+        for (QTreeWidgetItem *up = item->parent(); up != NULL; up = up->parent())
+        {
+            const QVariant uni = up->data(KColumnName, PROP_UNIVERSE);
+            if (uni.isValid())
+                elsewhere = elsewhere || !fxi->isPatched() || uni.toUInt() != fxi->universe();
+            else if (up->data(KColumnName, PROP_INVENTORY).isValid()
+                     || up->data(KColumnName, PROP_CLASHES).isValid())
+                elsewhere = elsewhere || fxi->isPatched();
+        }
     }
     blockSignals(was);
     updateBehavesColumnShown();
+    // Not where channels are being ticked: a rebuild would drop the ticks.
+    if (elsewhere && !m_channelSelection && !m_rebuildQueued)
+    {
+        m_rebuildQueued = true;     // once, for however many moved
+        QTimer::singleShot(0, this, [this]() {
+            if (m_rebuildQueued)    // not built since by who made the change
+                updateTree();
+        });
+    }
 }
 
 namespace
@@ -962,6 +992,56 @@ QTreeWidgetItem *FixtureTreeWidget::groupItem(quint32 id) const
     return NULL;
 }
 
+void FixtureTreeWidget::updateAddressColumns(QTreeWidgetItem *item, const Fixture *fixture)
+{
+    if (m_uniColumn > 0)
+    {
+        // An inventory fixture's universe is a placeholder, not a fact.
+        item->setText(m_uniColumn, fixture->isPatched() ? QString("%1").arg(fixture->universe() + 1)
+                                                        : QString::fromUtf8("\xE2\x80\x94"));
+        item->setTextAlignment(m_uniColumn, Qt::AlignHCenter | Qt::AlignVCenter);
+    }
+
+    if (m_addressColumn > 0 && !fixture->addressClash())
+    {
+        // Redrawn in place after a clash was given a home: plain again.
+        item->setData(m_addressColumn, Qt::ForegroundRole, QVariant());
+        item->setToolTip(m_addressColumn, QString());
+    }
+    if (m_addressColumn > 0 && fixture->addressClash())
+    {
+        item->setText(m_addressColumn, tr("clashes at %1").arg(PatchList::dmxAddress(fixture->universe(), fixture->address() + 1)));
+        item->setForeground(m_addressColumn, QBrush(QColor(220, 70, 70)));
+        Fixture *owner = m_doc->fixture(m_doc->fixtureForAddress(fixture->universeAddress()));
+        item->setToolTip(m_addressColumn,
+            tr("The show file patches it at universe %1, address %2, which %3 already uses. "
+               "It is loaded unpatched so it cannot write over it -- give it a home with "
+               "Patch…, or drag it onto a universe.")
+                .arg(fixture->universe() + 1).arg(fixture->address() + 1)
+                .arg(owner != NULL ? owner->name() : tr("another fixture")));
+    }
+    else if (m_addressColumn > 0 && !fixture->isPatched())
+    {
+        item->setText(m_addressColumn, fixture->connection() == Fixture::Network
+                          ? (fixture->ipAddress().isEmpty() ? tr("unpatched (network)")
+                                                            : tr("unpatched (%1)").arg(fixture->ipAddress()))
+                          : tr("unpatched"));
+    }
+    else if (m_addressColumn > 0)
+    {
+        QString s;
+        if (fixture->channels() > 1)
+        {
+            item->setText(m_addressColumn, s.asprintf("%.3d - %.3d", fixture->address() + 1,
+                                                      fixture->address() + fixture->channels()));
+        }
+        else
+        {
+            item->setText(m_addressColumn, s.asprintf("%.3d", fixture->address() + 1));
+        }
+    }
+}
+
 void FixtureTreeWidget::updateFixtureItem(QTreeWidgetItem* item, Fixture* fixture)
 {
     Q_ASSERT(item != NULL);
@@ -987,46 +1067,7 @@ void FixtureTreeWidget::updateFixtureItem(QTreeWidgetItem* item, Fixture* fixtur
         item->setFlags(Qt::NoItemFlags);
     }
 
-    if (m_uniColumn > 0)
-    {
-        // An inventory fixture's universe is a placeholder, not a fact.
-        item->setText(m_uniColumn, fixture->isPatched() ? QString("%1").arg(fixture->universe() + 1)
-                                                        : QString::fromUtf8("\xE2\x80\x94"));
-        item->setTextAlignment(m_uniColumn, Qt::AlignHCenter | Qt::AlignVCenter);
-    }
-
-    if (m_addressColumn && fixture->addressClash())
-    {
-        item->setText(m_addressColumn, tr("clashes at %1").arg(PatchList::dmxAddress(fixture->universe(), fixture->address() + 1)));
-        item->setForeground(m_addressColumn, QBrush(QColor(220, 70, 70)));
-        Fixture *owner = m_doc->fixture(m_doc->fixtureForAddress(fixture->universeAddress()));
-        item->setToolTip(m_addressColumn,
-            tr("The show file patches it at universe %1, address %2, which %3 already uses. "
-               "It is loaded unpatched so it cannot write over it -- give it a home with "
-               "Patch…, or drag it onto a universe.")
-                .arg(fixture->universe() + 1).arg(fixture->address() + 1)
-                .arg(owner != NULL ? owner->name() : tr("another fixture")));
-    }
-    else if (m_addressColumn && !fixture->isPatched())
-    {
-        item->setText(m_addressColumn, fixture->connection() == Fixture::Network
-                          ? (fixture->ipAddress().isEmpty() ? tr("unpatched (network)")
-                                                            : tr("unpatched (%1)").arg(fixture->ipAddress()))
-                          : tr("unpatched"));
-    }
-    else if (m_addressColumn)
-    {
-        QString s;
-        if (fixture->channels() > 1)
-        {
-            item->setText(m_addressColumn, s.asprintf("%.3d - %.3d", fixture->address() + 1,
-                                                      fixture->address() + fixture->channels()));
-        }
-        else
-        {
-            item->setText(m_addressColumn, s.asprintf("%.3d", fixture->address() + 1));
-        }
-    }
+    updateAddressColumns(item, fixture);
 
     if (m_headsColumn > 0)
         item->setText(m_headsColumn, QString::number(fixture->heads()));
@@ -1386,6 +1427,7 @@ static void applyExpansion(QTreeWidgetItem *it, const QString &parentKey, const 
 
 void FixtureTreeWidget::updateTree()
 {
+    m_rebuildQueued = false;
     const Selection keep = currentSelection();
     /* The view stays where it was: scroll position and which rows were open
        (a rebuild would otherwise jump to the top and re-open its defaults). */
@@ -1445,8 +1487,24 @@ void FixtureTreeWidget::updateTree()
         groupsRoot->setExpanded(true);
         m_groupFolders[QString()] = groupsRoot;
 
-        foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+        /* By name in every folder, folders among them: a group has no address,
+           universe or model, so a sort on those columns ties and keeps this
+           order. It used to be the order they were made in ("everytime I
+           start the fixture groups are unsorted"). Put in order here, not
+           with sortChildren(): that lays the whole view out per folder. */
+        QList<QPair<QStringList, FixtureGroup *> > byPlace;
+        foreach (FixtureGroup *grp, m_doc->fixtureGroups())
+            byPlace << qMakePair(grp->path().split('/', Qt::SkipEmptyParts) << grp->name(), grp);
+        std::stable_sort(byPlace.begin(), byPlace.end(), [](const auto &a, const auto &b) {
+            const int n = qMin(a.first.size(), b.first.size());
+            for (int i = 0; i < n; i++)
+                if (const int cmp = a.first.at(i).compare(b.first.at(i), Qt::CaseInsensitive))
+                    return cmp < 0;
+            return a.first.size() < b.first.size();
+        });
+        for (const auto &place : byPlace)
         {
+            FixtureGroup *grp = place.second;
             // Nest the group under its folder path (if any), under the root.
             QTreeWidgetItem* grpItem = new QTreeWidgetItem(groupFolderItem(grp->path()));
             updateGroupItem(grpItem, grp);

@@ -20,6 +20,8 @@
 #include <QDir>
 #include <QTreeWidgetItemIterator>
 #include <QScrollBar>
+#include <QHeaderView>
+#include <QSettings>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QMenu>
@@ -124,6 +126,91 @@ void FixtureManager_Test::init()
 void FixtureManager_Test::cleanup()
 {
     delete m_doc;
+}
+
+/* "everytime I start the fixture groups are unsorted" (2026-12-23): the tab
+   opens sorted by address, groups have none, so they came in the order they
+   were made. */
+void FixtureManager_Test::groupsAreByNameUnderTheAddressSort()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    const QList<QPair<QString, QString> > made = {
+        { "Wash", "" }, { "Apron", "" }, { "Movers", "" }, { "Zip", "Floor" }, { "Bars", "Floor" } };
+    for (const auto &m : made)
+    {
+        FixtureGroup *grp = new FixtureGroup(m_doc);
+        grp->setName(m.first);
+        grp->setPath(m.second);
+        QVERIFY(m_doc->addFixtureGroup(grp));
+    }
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.m_fixtures_tree->updateTree();
+    QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);    // by address
+    const QList<QTreeWidgetItem *> roots =
+        mgr.m_fixtures_tree->findItems(QStringLiteral("Fixture Groups"), Qt::MatchExactly);
+    QCOMPARE(roots.size(), 1);
+    auto names = [](const QTreeWidgetItem *parent) {
+        QStringList out;
+        for (int i = 0; i < parent->childCount(); i++)
+            out << parent->child(i)->text(0);
+        return out;
+    };
+    QCOMPARE(names(roots.first()), QStringList({ "Apron", "Floor", "Movers", "Wash" }));
+    QCOMPARE(names(roots.first()->child(1)), QStringList({ "Bars", "Zip" }));
+
+    // The toolbar's Add Fixture to Group… list reads the same way.
+    QStringList menu;
+    foreach (QAction *a, mgr.m_groupMenu->actions())
+        if (a->data().isValid() && !a->isSeparator() && a->data().toULongLong() != 0)
+            menu << a->text();
+    QCOMPARE(menu, QStringList({ "Apron", "Bars", "Movers", "Wash", "Zip" }));
+}
+
+void FixtureManager_Test::aClickedSortIsKeptForTheNextStart()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    auto click = [](FixtureManager &mgr, int column) {
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QTest::mouseClick(h->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          QPoint(h->sectionViewportPosition(column) + h->sectionSize(column) / 2,
+                                 h->height() / 2));
+    };
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        // A sort the program does is not the person's choice.
+        mgr.m_fixtures_tree->sortByColumn(1, Qt::DescendingOrder);
+        QVERIFY(!QSettings().contains(QStringLiteral("listsort/fixtures/column")));
+        click(mgr, 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+    }
+    Qt::SortOrder left;
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QCOMPARE(h->sortIndicatorSection(), 0);
+        const Qt::SortOrder was = h->sortIndicatorOrder();
+        click(mgr, 0);                                        // the other way round
+        left = h->sortIndicatorOrder();
+        QVERIFY(left != was);
+    }
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorOrder(), left);
+    }
+    // A column the list does not have: the list's own sort.
+    QSettings().setValue(QStringLiteral("listsort/fixtures/column"), 99);
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);
+    }
+    QSettings().remove(QStringLiteral("listsort"));
+    QVERIFY(!m_doc->isModified());                            // never the show's
 }
 
 void FixtureManager_Test::aRefusedCircuitDropSaysWhy()
