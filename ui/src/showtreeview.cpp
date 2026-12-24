@@ -2660,7 +2660,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         QFormLayout *f = new QFormLayout(inner);
         m_cueForm = f;
         /* The Mac keeps a form's fields at the size they ask for, and gives a
-           wrapped line's row the height it needs at the full width: his Hit
+           wrapped line's row the height it needs at the full width: the owner's Hit
            4's When and Sub GO lost their top and bottom (2026-12-23). */
         f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         cueScroll->setWidget(inner);
