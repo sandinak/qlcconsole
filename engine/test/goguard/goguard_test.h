@@ -95,6 +95,14 @@ private slots:
      *  step, Fast="1") and read back; a show without it reads Off. */
     void fastIsSavedAndLoaded();
 
+    /** Rule 7: a double press plays one cue; the third press in a row and
+     *  every one after it go, from every source, until the pressing stops. */
+    void pressingOnCatchesUp();
+    /** Rule 7: what is not one person pressing on is held as before: other
+     *  sources' GOs, a switch's bounce, GOs naming a cue, a GO after a Back
+     *  or a Stop, a cue the runner has not begun. */
+    void onlyPressingOnCatchesUp();
+
 private:
     Chaser *makeList(int steps, const QString &name);
     Chaser *makeSubCueList();

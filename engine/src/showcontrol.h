@@ -212,6 +212,17 @@ public:
      *      the same check and the same window, before they act.
      *   6. Timed on a command's arrival only: nothing on the DMX /
      *      MasterTimer path, nothing per frame.
+     *   7. Someone behind catches up by pressing GO, nothing else to
+     *      remember (his ask 2026-12-24): when a GO was held by rule 1 and
+     *      the same source presses again, its third press in a row or
+     *      later, that GO goes, and so does each one after it until the
+     *      pressing stops (catchUpGapMs() with no press). A double press
+     *      still plays one cue. Counted per source, so three people's one
+     *      GO each never add up; a repeat within pressMs() is a switch's
+     *      bounce, not a press; a GO naming a cue is not counted. Only a
+     *      GO after a GO: one after a Back or a Stop is held as rule 3
+     *      says, and either ends the catching up. A cue the runner has not
+     *      begun is still waited for.
      *
      *  decided: a list following timecode GOs at its cues' times; those GOs
      *  (RouteTimecode) are never held and open no window (can change).
@@ -271,6 +282,13 @@ public:
     /** Rule 1: a GO after a GO is held at least this long, ms, even
      *  once its cue has begun -- what "visibly begun" takes (Q328). */
     static constexpr int goBegunMs() { return 250; }
+    /** Rule 7: the press in a row, from one source, that is let through
+     *  once one was held. */
+    static constexpr int catchUpPresses() { return 3; }
+    /** Rule 7: presses further apart than this, ms, are not in a row. */
+    static constexpr int catchUpGapMs() { return 500; }
+    /** Rule 7: a repeat sooner than this, ms, is a bounce, not a press. */
+    static constexpr int pressMs() { return 50; }
     /** The window, ms; 0: off. Off in the engine alone: the console sets
      *  it from Settings (App, "showcontrol/goGuardMs"). */
     int goGuardMs() const;
@@ -331,9 +349,17 @@ private:
         bool fast = false;      ///< that step is Fast: no guard after it
         QString cue;            ///< its cue's name, for the hold's words
     };
+    /** Rule 7: plain GOs pressed in a row by one source on one list. */
+    struct GoPresses
+    {
+        qint64 at = 0;          ///< the last press
+        int count = 0;
+        bool held = false;      ///< one of them was held by rule 1
+    };
     mutable QMutex m_guardMutex;            ///< a command may arrive on a plugin's thread
     int m_goGuardMs = 0;
     QHash<quint32, GuardMark> m_guardMarks; ///< cue list -> the last command carried out
+    QHash<quint32, QHash<int, GoPresses>> m_goPresses;  ///< cue list -> route -> its presses
     QString m_heldText;
     qint64 m_heldAt = -1;
     GuardClock m_guardClock;

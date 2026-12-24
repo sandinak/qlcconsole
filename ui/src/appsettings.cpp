@@ -459,7 +459,8 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         m_goGuardSpin->setToolTip(tr("A second GO, Back, Sub GO, Sub Back or Stop on the same cue list within "
                                      "this long of one that played is held, from any source: the laptop, "
                                      "the pad, the phone, the VC, OSC. The Run tab, the footer, the phone and "
-                                     "the pad say whose was taken. Emergency stop and Blackout are never "
+                                     "the pad say whose was taken. To catch up, keep pressing GO: the third "
+                                     "press and each one after it go through. Emergency stop and Blackout are never "
                                      "held. Off turns it off."));
         guardLabel->setToolTip(m_goGuardSpin->toolTip());
         guardLabel->setBuddy(m_goGuardSpin);

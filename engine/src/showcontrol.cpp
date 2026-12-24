@@ -365,7 +365,10 @@ void ShowControl::setGoGuardMs(int ms)
     QMutexLocker lock(&m_guardMutex);
     m_goGuardMs = qBound(0, ms, maxGoGuardMs());
     if (m_goGuardMs == 0)
+    {
         m_guardMarks.clear();
+        m_goPresses.clear();
+    }
 }
 
 void ShowControl::setGuardClock(const GuardClock &clock)
@@ -373,6 +376,7 @@ void ShowControl::setGuardClock(const GuardClock &clock)
     QMutexLocker lock(&m_guardMutex);
     m_guardClock = clock;
     m_guardMarks.clear();
+    m_goPresses.clear();
     m_heldAt = -1;
     m_heldText.clear();
 }
@@ -433,7 +437,8 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
         return false;
     {
         QMutexLocker lock(&m_guardMutex);
-        if (m_goGuardMs <= 0 || m_guardMarks.isEmpty())
+        // A GO is counted even with no window open (rule 7).
+        if (m_goGuardMs <= 0 || (m_guardMarks.isEmpty() && request.command != Go))
             return false;
     }
     // Rule 4: the list it is for, as execute() finds it.
@@ -446,10 +451,27 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     const int playing = running ? chaser->currentStepIndex() : -1;
 
     QMutexLocker lock(&m_guardMutex);
+    const qint64 now = guardNow();
+    /* Rule 7: the plain GOs pressed in a row on this list by this source. A
+       repeat too close to be a finger (a switch's bounce) is not a press. */
+    GoPresses *presses = nullptr;
+    bool pressed = false;
+    if (request.command == Go && request.cue.isEmpty())
+    {
+        presses = &m_goPresses[chaser->id()][int(route)];
+        const qint64 gap = now - presses->at;
+        if (presses->count == 0 || gap < 0 || gap > catchUpGapMs())
+            *presses = GoPresses();
+        pressed = presses->count == 0 || gap >= pressMs();
+        if (pressed)
+        {
+            presses->at = now;
+            ++presses->count;
+        }
+    }
     const auto it = m_guardMarks.constFind(chaser->id());
     if (it == m_guardMarks.constEnd())
         return false;
-    const qint64 now = guardNow();
     const qint64 ago = now - it->at;
     // Capped at the setting, whatever the pair (rules 1 and 3).
     if (ago < 0 || ago >= m_goGuardMs)
@@ -469,6 +491,13 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
                            || (running && playing >= 0 && (playing == it->step || playing != it->from));
         if (begun && ago >= goBegunMs())
             return false;
+        /* Rule 7: one press was held and they pressed again: they mean it.
+           Not before the cue has begun: the runner has one GO waiting at a
+           time, so this one would take its place, not follow it. */
+        if (begun && pressed && presses->held && presses->count >= catchUpPresses())
+            return false;
+        if (pressed)
+            presses->held = true;
         if (it->step >= 0)
             starting = it->cue.isEmpty() ? QString::number(it->step + 1) : it->cue;
     }
@@ -489,10 +518,14 @@ void ShowControl::markTaken(quint32 chaserId, Command command, int step, int fro
     {
         // The emergency stop: whatever comes next is a fresh start.
         m_guardMarks.clear();
+        m_goPresses.clear();
         return;
     }
     if (!isGuarded(command) || route == RouteTimecode || m_goGuardMs <= 0 || chaserId == UINT_MAX)
         return;
+    // Rule 7: a Back or a Stop ends anyone's catching up.
+    if (command != Go)
+        m_goPresses.remove(chaserId);
     GuardMark mark;
     mark.at = guardNow();
     mark.route = route;

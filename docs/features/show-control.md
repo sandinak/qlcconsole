@@ -83,6 +83,14 @@ started has **begun** is **held**. The first plays; the second does nothing.
   a quarter of a second (0.25 s) has gone. It is never held longer than the
   setting (**1.0 s** by default, below). So a quick double press is held,
   but a GO called close behind a fast cue goes.
+- **Behind? Keep pressing GO.** A quick second GO is held, but if you press
+  a third time right after it, that GO goes, and so does every one after it:
+  one cue a press, until you stop pressing for half a second. So a nervous
+  double press never skips a cue, and nothing holds you back when you need
+  to catch up. The presses must come from one place: three people pressing
+  GO once each at the same moment still play one cue. If you are many cues
+  behind, **Load** the right cue and press GO instead, so the ones between
+  don't flash by.
 - **A cue with a wait before its fade** has begun when its wait starts,
   not when its fade does: a delayed cue never holds GO for its whole delay.
 - **Fast cues.** Tick **Fast: Next GO Never Held** on a cue's page in the
