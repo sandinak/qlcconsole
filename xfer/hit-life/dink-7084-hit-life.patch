@@ -1,0 +1,2097 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8f444dd0c..50de0b772 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -19,6 +19,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
++- **A hit's When, Sub GO and Cue looks lines are whole on a Mac** (his picture, 2026-12-23): their top and bottom were cut off. `ShowTreeView_Test`.
+ - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
+ - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+ - **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+diff --git a/docs/design/LIVE_BLIND.md b/docs/design/LIVE_BLIND.md
+index 6a03d108a..8369ec3a5 100644
+--- a/docs/design/LIVE_BLIND.md
++++ b/docs/design/LIVE_BLIND.md
+@@ -111,13 +111,22 @@ saying what is actually being visualized".
+   draw nothing (`ShowTreeController::runHeldOffStage()`); every cue of the
+   list, so an auto-follow never flashes through. The run keeps going and is
+   the stage again when the preview stops or the next GO takes it.
+-- **A selected hit shows over its cue** (2026-12-23, Branson: "when
+-  selecting a hit in a scene .. the tracked things revert .. including the
+-  curtain .. should probably hold those and show the hit"). It played alone
+-  until then. The cue under it (`ShowTreeController::cueUnderHit()`): the
+-  one it lives under, else the last cue up. Blind draws the same. An empty
+-  hit so shows its cue, no longer a dark rig; Solo on a hit is the hit
+-  alone, and an empty one then dark.
++- **A selected hit shows its cue, not itself** (2026-12-23, Branson: "this
++  should start with nothing cause the hit isn't fired right.. when I fire it
++  should go full and then fade out"; "a hit should have a lifetime .. that's
++  why it's a hit not a sub cue"). What shows is the cue it is fired over
++  (`ShowTreeController::cueUnderHit()`): the one it lives under, else the
++  last cue up, with all it tracks, the curtain too (his report the same day,
++  when a hit picked played alone). For one day it showed over that cue as if
++  fired. Its key, its HITS button and Replay fire it; Solo is the hit alone,
++  steadily, and an empty one then dark. Blind, where nothing is fired, draws
++  the hit over its cue.
++- **A hit ends by itself** (`ShowTreeController::lifeStep()`): fade in, its
++  Hold (`Cue::hold`; "waits for GO" reads as 0), a Runs Once effect's run, a
++  looping wave's one cycle, then its fade out. Held by what fired it, it
++  stays up past that. **Decided (can change):** hazards, lasers, fog,
++  machinery and switches are left to their own rules (`hitStopsAtRelease()`);
++  a hit a chaser or a timeline plays ends as its step says.
+ - **A Run click in Design previews.** It was load-only; in Design it now
+   also shows the cue (what you click is what you see; GO plays the same).
+ - **Build's Workbench in Operate is unchanged**: what it loads plays live,
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index f5450a471..781295360 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3223,3 +3223,6 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Remotes status on Run | Surfaces, controllers, crew stations, Run page and focus remote: here, not here, dropped; one unpatched or another desk's is not listed | **InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped** (ui/test/inputdevicenotices), **HazardArmingShow_Test::theRunTabShowsTheStandbyCall** (ui/test/hazardarmingshow) | unplug a real board and close a crew phone | partial | medium | |
+ | Mnew | Show Settings fits the screen | Every page opens no larger than the screen; the Hazards page shows whole at 1100x700 | **DeskSetup_Test::showSettingsOpensWithinTheScreen**, **::theShowSettingsHazardsTabGivesEachHazardItsSpotters** (ui/test/desksetup) | none | covered | medium | |
+ | Mnew | A Runs Once hit plays at every press | Fired from its key (Start only, Momentary, Toggle), in Design and Operate, plain and Override, over a cue with the lights white: one pulse, no flash of the hit's own colour at its end, the cue back, the hit off; again at the next press. A looping one stays on until it is let go. Override: the hit's effect plays over the hit's colour, and an override hit fired later covers both. The hit picked in the tree stays shown. A key on a look that is no hit plays its run again. The Run tab's button, pressed twice, plays it twice | **HitRuns_Test** (engine/test/hitruns, new), **CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton** (ui/test/cuerunner, new) | none | covered | high | Not seen on a real X-Touch |
++| Mnew | A hit ends by itself | Tapped: full, its Hold, a fade, the cue back; held past its Hold: up until the release; from a key in each mode, HITS, Replay (twice in a row), Sub GO, a Flash button; a looping wave one cycle; a GO during a Hold goes at once | **HitRuns_Test::aHitEndsByItself**, **::aLoopingHitPlaysOneCycle**, **::subGoAndFlashPlayTheHitOut** (engine/test/hitruns), **ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp** (engine/test/showplayback) | on a real board | good | high | |
++| Mnew | A hit selected in Design is not on | Its cue shows, tracked looks and curtain too; fired over it, then off; Solo shows it | **HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired** (engine/test/hitruns), **ShowTree_Test::aPickedHitShowsOverItsCue** (engine/test/showtree) | | good | high | |
++| Mnew | A hit's page: Hold, and whole lines | Hold shows on a hit's page only, 0 makes no undo step; When, Sub GO, Cue looks are as tall as their text, laid out as a Mac does | **ShowTreeView_Test::theHitPageHasAHoldAndShowsItsLinesWhole** (ui/test/showtreeview) | the page on a Mac | good | med | |
+diff --git a/docs/features/control-surfaces.md b/docs/features/control-surfaces.md
+index a0df81a07..b8c865c62 100644
+--- a/docs/features/control-surfaces.md
++++ b/docs/features/control-surfaces.md
+@@ -844,8 +844,8 @@ Status are **this show's**.
+ |---|---|---|
+ | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
+ | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
+-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
+-| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. A tap shows for at least a fifth of a second, and an effect set to run once plays to its end ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
++| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit stays up while the key is held, whatever the hit's own Toggle, and always for its **Hold**; then it ends by itself: a look that stays on is a sub-cue's job. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
++| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. Let go, the hit waits out its **Hold** (a tap shows for at least a fifth of a second), an effect set to run once plays to its end, and it fades out ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
+ | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
+ | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
+ | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
+diff --git a/docs/features/effects.md b/docs/features/effects.md
+index 9bb08895a..1ce4c752c 100644
+--- a/docs/features/effects.md
++++ b/docs/features/effects.md
+@@ -191,8 +191,9 @@ whatever fired it: a console key, a button, the pad. The cue is back, and
+ the next press plays the hit again. At the end makes no difference there:
+ the effect keeps its last frame until the hit is off. A press on a
+ **Toggle** while it is still playing turns the hit off, as for any Toggle.
+-A Loop hit, or one with no effect, is on and off as ever. A hit you pick in
+-the Show Tree to work on stays shown when its run is over. A button or key
++A hit whose effect loops ends by itself too, after its
++[Hold](show-tree.md#hits-busking) and one cycle at least; held, it loops
++until you let go. A button or key
+ on a look or a collection that is no hit stays on after the run, and the
+ next press plays it again.
+ 
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index 696e67a85..1a0280199 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -190,7 +190,7 @@ from the Library lands in the tree right beside it.
+     so the GO you test it with plays the new time; **Esc** in the field
+     puts the old time back.
+   - **A layer** shows what it contains, then one row per attribute.
+-  - **A hit** shows its name, note, fade in / out, *Fired by* (the VC
++  - **A hit** shows its name, note, fade in / out, Hold, *Fired by* (the VC
+     buttons, **Make VC Page**, **Move to Folder…**), **When** (where it
+     lives, so when it fires, and whether it is armed now), its looks and
+     layers; **Hits** or a hit folder lists its hits and has **Make VC Page**.
+@@ -2451,7 +2451,7 @@ is always there and calls the same operations as the mouse.
+ | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
+ | `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
+ | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
+-| `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
++| `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again. A hit: its Hold, the least time it is up |
+ | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
+ | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
+ | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
+@@ -3004,27 +3004,37 @@ called them looks; they open as they were.)
+   Full`). Its page has no number, mode, includes, hold or *Next cue
+   receives*, and its layers no Release: **a hit never tracks** — it plays
+   only what it has.
+-- **Fade in / Fade out.** A hit's page has its own **Fade in** and **Fade
+-  out** (seconds): the hit comes up over its fade in when a button fires
+-  it, and goes away over its fade out when the button lets go (Flash) or
+-  turns it off (Toggle). 0, the default, snaps on and off. Both are saved
+-  with the show, undo like any edit, and come along when a cue is pasted
+-  into Hits. A hit played as a step of something else (a chaser, a
+-  timeline) takes that step's fades instead.
++- **Fade in / Hold / Fade out.** A hit ends by itself: that is what makes
++  it a hit and not a sub-cue. Fired, it comes up over its **Fade in**, stays
++  for its **Hold**, and goes over its **Fade out** (all in seconds on the
++  hit's page; 0, the default, for each). **Hold is the least time it is up:**
++  let go of the key early and the hit still waits it out, then fades; keep
++  the key held past it and the hit stays up until you let go, then fades.
++  With 0 a tap still shows for a fifth of a second. A Hold never delays a GO
++  or another hit. This is the same from a console key (Start only, Toggle or
++  Momentary), the **HITS** buttons, **Replay**, Sub GO and a Flash button. A
++  Toggle pressed again while the hit is up ends it early. A hit that reaches
++  a hazard, a laser, fog, machinery or a switch keeps its own rules: letting
++  go stops it at once, and nothing times it. All three are saved with the
++  show and undo like any edit; the fades come along when a cue is pasted
++  into Hits. A hit played as a step of something else (a chaser, a timeline)
++  takes that step's times instead. For something to stay on until you say
++  so, make a [sub-cue](#sub-cues).
+ - **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
+   Breathe) lets go by itself when every such effect has finished, in
+   Design and Operate, and the cue is back: the next press plays it again,
+   from a button, a console key (Start only, Toggle or Momentary) or the
+   pad. A press on a Toggle while it is still playing turns it off (see
+-  [Effects](effects.md)).
++  [Effects](effects.md)). With a longer **Hold**, it stays for that. A wave
++  that loops (a Breathe on Loop) plays one cycle at least; held, it goes on.
+ - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
+   each hit **armed right now**, the narrowest place first: the live
+   cue's hits, then the list's, the production's, and hits for
+   *everywhere* last. A button is captioned with the hit's name and coloured by
+   its first colour, as **Make VC Page** does. It fires the hit exactly as
+-  a VC button does: a **Toggle** turns it on and off (an *on* hit has a
+-  bold outline and the button turns it off), a **Flash** (when a VC button holds the
+-  hit as Flash) plays while pressed and lets go on release; the hit's **Fade in** and
++  a VC button does: a **Toggle** fires it (an *on* hit has a
++  bold outline and the button ends it early), a **Flash** (when a VC button holds the
++  hit as Flash) stays up while pressed; the hit's **Fade in**, **Hold** and
+   **Fade out** apply. Like every surface, the buttons work in **Operate**
+   only; in Design they are dimmed. With the Teaching show on, a press is
+   written to *What just happened*, as a VC button's is. The strip wraps
+@@ -3033,7 +3043,7 @@ called them looks; they open as they were.)
+   (the Run tab's, the X-Touch's or P1-M's **F1**, any control given Sub
+   GO) fires the hits made with **+ Hit for This Cue**, while that cue is
+   live: one hit, each Sub GO plays it as its own trigger would (a
+-  **Toggle** turns it on and off; a **Flash** -- a VC button holds it as
++  **Toggle** fires it, again ends it early; a **Flash** -- a VC button holds it as
+   Flash, or its control is held as Flash -- plays while Sub GO is held,
+   from a board's Sub GO key or the Run tab's button; from ⌥⌘↩, the pad,
+   a VC cue list, the phone page or OSC, which never say they are let go,
+@@ -3161,13 +3171,18 @@ called them looks; they open as they were.)
+   whichever of the room's lights fill each role; a layer on a role the
+   room lacks shows **none in** and the venue's name. See
+   [Roles](venues.md#roles-house-lights-and-stage-light-in-any-room).
+-- **Seeing it.** Selected in Design, a hit plays on the rig over its cue,
+-  as it does when you fire it: the cue it lives under stays up with all it
+-  tracks, the curtain too, and selecting something else takes only the hit
+-  away. A hit that lives anywhere else plays over the cue you had selected
+-  last (or the one a list is playing, after a GO). An empty hit shows just
+-  the cue. The line at the top of the tree and the footer say *Stab over 2.0.1
+-  Two*. **Solo** on its page shows the hit alone. In Operate nothing previews — what runs owns the stage.
++- **Seeing it.** Selected in Design, a hit is not on, as it isn't in the show
++  until you fire it: the rig shows the cue it lives under, with all that cue
++  tracks, the curtain too. A hit that lives anywhere else shows the cue you
++  had selected last (or the one a list is playing, after a GO). Its key, its
++  **HITS** button or **Replay** fires it over that cue, and it ends by
++  itself. While you edit it, the hit is fired again once a change to its
++  layers, looks, times or effect stops (**Replay After a Change**, on
++  Replay's arrow). **Solo** keeps the hit alone on the rig, or a layer of it,
++  to work on. The line at the top of the tree says *2.0.1 Two. Stab is not
++  fired: fire it, or Solo to see it*. In Operate nothing previews — what runs
++  owns the stage. In Blind, where nothing is fired, the screen draws the hit
++  over its cue.
+   **Record as New Cue → everything lit** records a hit a button fired as
+   its layers.
+ - **Copy to a Hit** (right-click a cue) freezes what the cue puts on stage —
+@@ -3773,8 +3788,8 @@ and *MIB · n* counts the lights a list set **On** is moving.
+ 
+ ## Limits and not yet
+ 
+-- **A hit has no fade, transition or speed master of its own** yet; a VC
+-  button's Flash and the hit's scenes' own settings are what there is. A
++- **A hit has no transition or speed master of its own** yet; its fades, its
++  Hold and its scenes' own settings are what there is. A
+   hit's MIDI trigger is set on its VC button.
+ - **Make VC Page** isn't on Undo (the console has its own Delete).
+ - **A Dimmer dims a colour it doesn't own** (no dimmer channel) only when
+diff --git a/engine/src/collection.cpp b/engine/src/collection.cpp
+index 505f7f34b..326fe4d81 100644
+--- a/engine/src/collection.cpp
++++ b/engine/src/collection.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include "mastertimer.h"
+ #include "collection.h"
++#include "showtreecontroller.h"
+ #include "monitorproperties.h"
+ #include "universe.h"
+ #include "function.h"
+@@ -556,7 +557,10 @@ void Collection::unFlash(MasterTimer *timer)
+     if (m_flashStarted && flashing())
+     {
+         m_flashStarted = false;
+-        stop(FunctionParent::master());
++        // A hit plays out (its Hold) and ends by itself; a hazard's stops now.
++        ShowTreeController *st = doc() != nullptr ? doc()->showTree() : nullptr;
++        if (st == nullptr || !st->hitPlaysOut(id()))
++            stop(FunctionParent::master());
+     }
+     Function::unFlash(timer);
+ }
+diff --git a/engine/src/controlmap.cpp b/engine/src/controlmap.cpp
+index 0cb089433..f6629dfd3 100644
+--- a/engine/src/controlmap.cpp
++++ b/engine/src/controlmap.cpp
+@@ -2127,6 +2127,11 @@ bool ControlMap::press(const Binding &b, bool placeLive)
+             const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
+             // What is running can always be let go; only a start is held back.
+             const bool running = f != nullptr && f->isRunning();
++            /* Held, a hit stays up past its own time, until the release,
++               whatever the control's mode. A Start only press while it is on
++               starts its time again. */
++            if (may && hit != 0xFFFFFFFF && b.mode != StopOnly && m_doc->showTree() != nullptr)
++                m_doc->showTree()->holdHit(hit, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
+             /* On, its effects' runs (Once, N times) over: the press plays them
+                again, as a button's and the pad's do. Start only did nothing. */
+             if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
+@@ -2221,6 +2226,8 @@ void ControlMap::release(const Binding &b)
+         releaseJob(b);
+         return;
+     }
++    if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
++        m_doc->showTree()->letHit(b.target.id, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
+     if (b.mode != Momentary)
+         return;
+     switch (b.target.type)
+@@ -2235,9 +2242,10 @@ void ControlMap::release(const Binding &b)
+                waits for the next tick, so it is not running yet. It is let go
+                of all the same (it stayed on before). */
+             Function *f = m_doc->function(fid);
+-            // An effect that runs once plays to its end, however short the press.
++            // A hit plays out, however short the press: its fade in, its
++            // Hold, an effect that runs once. Hazards and machinery stop now.
+             if (b.target.type == HitTarget && m_doc->showTree() != nullptr
+-                && m_doc->showTree()->hitPlaysToEnd(b.target.id))
++                && !m_doc->showTree()->hitStopsAtRelease(b.target.id))
+             {
+                 m_doc->showTree()->playOutHit(b.target.id);
+                 break;
+diff --git a/engine/src/effectinstance.cpp b/engine/src/effectinstance.cpp
+index f6da30f59..b3055d699 100644
+--- a/engine/src/effectinstance.cpp
++++ b/engine/src/effectinstance.cpp
+@@ -295,6 +295,16 @@ bool EffectInstance::endsByRuns() const
+     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
+ }
+ 
++int EffectInstance::loopCycleMs() const
++{
++    if (endsByRuns() || m_script.cycleParam().isEmpty())
++        return 0;
++    bool ok = false;
++    const double rate = paramValue(m_script.cycleParam(), &ok);
++    // A minute at most: a wave slowed to nothing must not hold a hit up.
++    return ok && rate > 0.0 ? int(qMin(1000.0 / rate, 60000.0)) : 0;
++}
++
+ void EffectInstance::restartRun()
+ {
+     if (m_fadingOut)
+diff --git a/engine/src/effectinstance.h b/engine/src/effectinstance.h
+index 35fbd792e..42a3a0bd9 100644
+--- a/engine/src/effectinstance.h
++++ b/engine/src/effectinstance.h
+@@ -124,6 +124,9 @@ public:
+     void sceneStarted();
+     /** It ends by itself (Once, N times, a one-shot) rather than looping. */
+     bool endsByRuns() const;
++    /** One cycle of a wave that loops (its script names a cycleParam), in
++     *  ms; 0: it ends by itself, or has no cycle. */
++    int loopCycleMs() const;
+     /** ...and has: it holds its last frame. Main thread. */
+     bool runDone() const { return m_oneShotDone; }
+     /** It plays for hits only, and a hit lets go once its runs are over
+diff --git a/engine/src/effectscriptrunner.cpp b/engine/src/effectscriptrunner.cpp
+index 9c9174c5e..490e01fd9 100644
+--- a/engine/src/effectscriptrunner.cpp
++++ b/engine/src/effectscriptrunner.cpp
+@@ -254,6 +254,19 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
+     return state;
+ }
+ 
++int EffectScriptRunner::cycleMs(quint32 fid) const
++{
++    QList<quint32> scenes;
++    sceneIdsOf(m_doc, fid, &scenes);
++    int longest = 0;
++    for (const EffectInstance *inst : m_instances)
++        if (!inst->isFadingOut())
++            for (quint32 s : scenes)
++                if (inst->sceneIds().contains(s))
++                    longest = qMax(longest, inst->loopCycleMs());
++    return longest;
++}
++
+ bool EffectScriptRunner::hasOneShot(quint32 fid) const
+ {
+     QList<quint32> scenes;
+diff --git a/engine/src/effectscriptrunner.h b/engine/src/effectscriptrunner.h
+index b131f7fce..f72798558 100644
+--- a/engine/src/effectscriptrunner.h
++++ b/engine/src/effectscriptrunner.h
+@@ -89,6 +89,10 @@ public slots:
+      *  N times), running or not (a collection's scenes are looked through). */
+     bool hasOneShot(quint32 fid) const;
+ 
++    /** One cycle of the longest looping wave function @p fid plays now, in
++     *  ms (a Breathe: floor to floor); 0 when it plays none. Main thread. */
++    int cycleMs(quint32 fid) const;
++
+     /** Start the finished Once / N-times effects of @p fid again -- a toggle
+      *  button pressed after its breath ended. Returns true when any restarted. */
+     bool restartOneShots(quint32 fid);
+diff --git a/engine/src/padrun.cpp b/engine/src/padrun.cpp
+index ab9a01604..c0b3bf97e 100644
+--- a/engine/src/padrun.cpp
++++ b/engine/src/padrun.cpp
+@@ -981,6 +981,9 @@ void PadRun::letGoFinishedOneShots()
+         Function *f = m_doc->function(st->lookFunction(h));
+         if (f == nullptr || !f->isRunning() || esr->oneShotState(f->id()) != 1)
+             continue;
++        // Its Hold is longer than its run: ShowTreeController ends it.
++        if (st->hitHoldLeft(h))
++            continue;
+         // Its run is over: stop it, and the cue's own levels come back.
+         f->stop(FunctionParent::master());
+         any = true;
+diff --git a/engine/src/showcontrol.cpp b/engine/src/showcontrol.cpp
+index 04b206df9..b82d14e30 100644
+--- a/engine/src/showcontrol.cpp
++++ b/engine/src/showcontrol.cpp
+@@ -940,8 +940,14 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
+     }
+     f->start(m_doc->masterTimer(), FunctionParent::master());
+     m_subGoStarted.insert(hit);
++    // It ends by itself: from then on it is no Sub GO's to let go of.
++    connect(f, qOverload<quint32>(&Function::stopped), this, [this, hit]() { m_subGoStarted.remove(hit); },
++            Qt::ConnectionType(Qt::AutoConnection | Qt::SingleShotConnection));
+     if (flash)
+         m_subGoHeld.append(qMakePair(hit, route));
++    // Held, any hit stays up past its own time, until the control's release.
++    if (subGoReleases(route))
++        st->holdHit(hit, QStringLiteral("subgo:%1").arg(int(route)));
+     // One hit: each press acts on it; several: the next press takes the next.
+     if (hits.count() > 1)
+         ++m_subGoTurn;
+@@ -951,6 +957,8 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
+ 
+ bool ShowControl::subGoRelease(Route route)
+ {
++    if (m_doc != nullptr && m_doc->showTree() != nullptr)
++        m_doc->showTree()->letHits(QStringLiteral("subgo:%1").arg(int(route)));
+     // The last Flash this route's control holds (each held one lets go on its own release).
+     int at = -1;
+     for (int i = m_subGoHeld.size() - 1; i >= 0 && at < 0; --i)
+@@ -964,7 +972,9 @@ bool ShowControl::subGoRelease(Route route)
+     m_subGoStarted.remove(hit);
+     if (f == nullptr || !f->isRunning())
+         return false;
+-    f->stop(FunctionParent::master());
++    // It plays out (its Hold), then ends by itself; a hazard's stops now.
++    if (!st->hitPlaysOut(f->id()))
++        f->stop(FunctionParent::master());
+     // A board key's release is said by the Control Map (ControlMap::fired).
+     if (route != RouteControlMap)
+         emit subGoSaid(tr("Sub GO: let go"));
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+index 777cf0457..74350e795 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -2383,10 +2383,15 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+             cue.hold = go ? Function::infiniteSpeed() : uint(qRound(secs * 1000));
+             if (cue.hold != c->hold)
+                 m_st->setCue(cue);
+-            res.message = go ? tr("%1 waits for GO.").arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+-                             : tr("%1 follows by itself after %2 s.")
+-                                   .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+-                                   .arg(secs);
++            if (list->looks)
++                res.message = tr("%1 holds %2 s, then fades out.")
++                                  .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
++                                  .arg(ShowTreeController::hitHoldMs(cue) / 1000.0);
++            else
++                res.message = go ? tr("%1 waits for GO.").arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
++                                 : tr("%1 follows by itself after %2 s.")
++                                       .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
++                                       .arg(secs);
+         }
+     }
+     else if (w0 == QLatin1String("fade"))
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 89f340175..15f714db2 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -217,9 +217,10 @@ ShowTreeController::ShowTreeController(Doc *doc)
+     if (m_doc->showControl() != nullptr)
+         connect(m_doc->showControl(), &ShowControl::mainCueListChanged,
+                 this, &ShowTreeController::slotMainCueListChanged);
+-    // A cue replayed: its hits from the first again (Fire Hit).
+-    connect(this, &ShowTreeController::replayed, this, [this](quint32, quint32 layerId) {
+-        if (layerId == invalidId())
++    // A cue replayed: its hits from the first again (Fire Hit). A hit
++    // replayed leaves the turn where it is.
++    connect(this, &ShowTreeController::replayed, this, [this](quint32 cueId, quint32 layerId) {
++        if (layerId == invalidId() && !isLook(cueId))
+             restartHitTurn();
+     });
+     // A production made current arms its hits (Q154).
+@@ -2485,8 +2486,10 @@ QList<Layer> ShowTreeController::recordLayers(quint32 cueId, RecordSource source
+                 const quint32 under = previewUnderCue();
+                 if (const CueList *ul = listOfCue(under))
+                     cueStage(*ul, under);
++                // (The hit itself only once fired: it is among those running.)
+                 if (const CueList *pl = listOfCue(m_previewCue))
+-                    cueStage(*pl, m_previewCue);
++                    if (!previewsUnfiredHit())
++                        cueStage(*pl, m_previewCue);
+             }
+             for (const Layer &l : out)
+                 if (l.target.isOpaque())
+@@ -7879,6 +7882,11 @@ quint32 ShowTreeController::previewUnderCue() const
+     return cueUnderHit(m_previewCue);
+ }
+ 
++bool ShowTreeController::previewsUnfiredHit() const
++{
++    return isLook(m_previewCue) && m_soloCue != m_previewCue;
++}
++
+ void ShowTreeController::pickCue(quint32 cueId)
+ {
+     // The latest action wins: a pick after GO takes the stage back (over
+@@ -8331,8 +8339,6 @@ void ShowTreeController::syncPreview()
+     }
+ 
+     QList<quint32> want;
+-    QList<quint32> under;               // a hit's: what the cue under it plays
+-    QSet<quint32> overrides;            // an override hit's own
+     PreviewState state = PreviewState::Off;
+     const CueList *list = m_previewCue == invalidId() ? nullptr : listOfCue(m_previewCue);
+     const Cue *c = list == nullptr ? nullptr : list->cue(m_previewCue);
+@@ -8371,21 +8377,24 @@ void ShowTreeController::syncPreview()
+                 for (quint32 fid : out)
+                     want.removeAll(fid);
+             }
+-        /* A hit never tracks, but it is fired over a cue: that cue stays up
+-           under it, all it tracks too (his bug, 2026-12-23: a hit picked
+-           dropped the tracked looks, and the curtain closed). First, so the
+-           hit's faders come after the cue's and win where both set one. */
+-        const quint32 underCue = previewUnderCue();
+-        if (underCue != invalidId())
+-        {
+-            m_upCue = underCue;
+-            if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(underCue)->collection)))
+-                for (quint32 fid : coll->functions())
+-                    if (m_doc->function(fid) != nullptr && !under.contains(fid) && !want.contains(fid))
+-                        under << fid;
+-            if (c->override)
+-                overrides = QSet<quint32>(want.constBegin(), want.constEnd());
+-            want = under + want;
++        /* A hit is not on until it is fired, as in the show (owner
++           2026-12-23: "this should start with nothing cause the hit isn't
++           fired"): its key, its HITS button or Replay plays it. What shows
++           is the cue it is fired over, all it tracks too (his bug, the same
++           day: a hit picked dropped the tracked looks, and the curtain
++           closed). Solo shows the hit, or a layer of it, to work on. */
++        if (previewsUnfiredHit())
++        {
++            want.clear();
++            const quint32 underCue = previewUnderCue();
++            if (const Cue *uc = cue(underCue))
++            {
++                m_upCue = underCue;
++                if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(uc->collection)))
++                    for (quint32 fid : coll->functions())
++                        if (m_doc->function(fid) != nullptr && !want.contains(fid))
++                            want << fid;
++            }
+         }
+         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
+     }
+@@ -8419,24 +8428,12 @@ void ShowTreeController::syncPreview()
+     // Before the pick's scenes start: the curtains held where the last
+     // frame left them, not a frame into the pick's fade.
+     syncMachineryHold(state);
+-    bool underStarts = false;
+     for (quint32 fid : want)
+     {
+         // start() is a no-op for a parent the function already has, and
+         // brings back one something else stopped (Stop all, a mode change).
+         if (Function *f = m_doc->function(fid))
+         {
+-            // An override hit replaces what is under it, as when fired
+-            // (Collection::preRun() lends its members the same priority).
+-            if (overrides.contains(fid) && !f->isRunning())
+-                f->setFadePriority(Universe::HitOverride);
+-            // The cue under a hit starting after the hit (Solo let go):
+-            // the hit goes back on top of it.
+-            if (under.contains(fid))
+-                underStarts = underStarts || !f->isRunning();
+-            else if (underStarts && f->isRunning())
+-                if (Scene *s = qobject_cast<Scene *>(f))
+-                    s->requestRaise();
+             startPreviewed(f);
+         }
+     }
+@@ -8553,7 +8550,9 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
+         if (list->looks)
+         {
+             // A hit never tracks from the hits before it: the cue under it.
+-            back << from;
++            // What it sets itself is not on until it is fired (Solo shows it).
++            if (m_soloCue == from)
++                back << from;
+             from = cueUnderHit(from);
+             continue;
+         }
+@@ -8591,6 +8590,7 @@ void ShowTreeController::slotModeChanged()
+     // Into Design the app has stopped every function (MasterTimer
+     // stopAllFunctions): what the preview ran is gone, start it afresh.
+     // Into Operate the preview stops -- Live edits are blind until GO.
++    m_hitHolds.clear();
+     if (m_doc->mode() == Doc::Design)
+     {
+         for (quint32 fid : m_previewRunning)
+@@ -8609,6 +8609,7 @@ void ShowTreeController::slotModeChanged()
+ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
+ {
+     noteListRuntime(fid);       // scoped hits (Q154): what is armed
++    hitStarted(fid);
+     // Holding a run off stage: what it starts now (an opaque layer's next
+     // step) is held too.
+     if (!m_runMuted.isEmpty())
+@@ -8646,6 +8647,7 @@ void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
+ {
+     noteListRuntime(fid);
+     firedHitStopped(fid);
++    hitStopped(fid);
+     // A list stopping changes what the header says; the hold stays until
+     // the next cue selected or Play (a Stop all never brings a preview
+     // back on stage by itself).
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index ab89563df..ee2d7e4fe 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2025,6 +2025,9 @@ public:
+     /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
+      *  hit plays alone: Solo, no cue was up). */
+     quint32 previewUnderCue() const;
++    /** The hit in edit is not on stage by being in edit: only fired
++     *  (firedHits()), or in Solo. */
++    bool previewsUnfiredHit() const;
+     /** Stop the preview (leaving the tab, nothing selected). */
+     void stopPreview();
+     /** The cue the preview was asked for (invalid: none). */
+@@ -2230,6 +2233,28 @@ public:
+     bool hitStopsAtRelease(quint32 hitId) const;
+     static constexpr int kHitTapMs = 200;
+ 
++    /** A hit ends by itself (owner 2026-12-23: "a hit should have a
++     *  lifetime"): it fades in, stays its Hold, plays a Runs Once effect to
++     *  its end and a wave for one cycle at least, then fades out. A control
++     *  that is held keeps it up past that, until it is let go of. A hit that
++     *  hitStopsAtRelease() keeps its own rules: what started it stops it.
++     *  Where hit @a hitId's Hold is not set: 0. */
++    static uint hitHoldMs(const ShowTree::Cue &hit);
++    /** How long @a hitId is up at least, its fade in included (its Runs
++     *  Once effects aside: those end when they end). */
++    uint hitLifeMs(quint32 hitId) const;
++    /** @a who (a control) holds @a hitId up, until letHit(). Pressed while
++     *  the hit is on, its time starts again. */
++    void holdHit(quint32 hitId, const QString &who);
++    void letHit(quint32 hitId, const QString &who);
++    /** @a who lets go of every hit it holds. */
++    void letHits(const QString &who);
++    /** Function @a fid is a hit that plays out once let go of (a Flash
++     *  button's release): lifeStep() stops it, not the caller. */
++    bool hitPlaysOut(quint32 fid);
++    /** @a hitId has a Hold, and is on until it is over. */
++    bool hitHoldLeft(quint32 hitId) const;
++
+ signals:
+     /** The preview started, stopped or moved to another cue. */
+     void previewChanged();
+@@ -2276,6 +2301,7 @@ private:
+     /** The hit in preview, stopping to play again; and what waits for it. */
+     quint32 m_refireHit = 0xFFFFFFFF;
+     bool m_refireHeld = false;
++    void startRefire(quint32 hitId);
+     void refireStep();
+     QTimer *m_refireTimer = nullptr;
+     /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
+@@ -2290,6 +2316,22 @@ private:
+     QTimer *m_releaseTimer = nullptr;
+     void releaseStep();
+     void letGoOfHit(quint32 hitId);
++    /** The hits running, each with when its time began (on its collection's
++     *  own clock); not those the lifetime leaves alone. */
++    QHash<quint32, quint32> m_hitLives;
++    QHash<quint32, QSet<QString>> m_hitHolds;   ///< holdHit(): who holds it
++    QTimer *m_lifeTimer = nullptr;
++    bool hitStarted(quint32 fid);
++    void hitStopped(quint32 fid);
++    /** Its time starts again, on already. */
++    void hitAgain(quint32 hitId);
++    /** @a hitId is not over yet, held or not. */
++    bool isHitLiving(quint32 hitId) const;
++    void lifeStep();
++    /** Hit @a hitId from its start, as a tap on its key plays it. */
++    bool replayHit(quint32 hitId);
++    /** What the hit in edit plays, as checkCueTimes() last saw it. */
++    QString m_hitSignature;
+ 
+     quint32 m_previewCue = 0xFFFFFFFF;
+     /** The cue (never a hit) last up in Design: what a hit picked next
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index 11da47729..5e6f2c466 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -840,6 +840,12 @@ bool ShowTreeController::fireHitOverPreview(quint32 hitId)
+         startFiredHit(hitId);
+         return true;
+     }
++    startRefire(hitId);
++    return true;
++}
++
++void ShowTreeController::startRefire(quint32 hitId)
++{
+     m_refireHit = hitId;
+     m_refireHeld = true;
+     if (m_refireTimer == nullptr)
+@@ -849,17 +855,20 @@ bool ShowTreeController::fireHitOverPreview(quint32 hitId)
+         connect(m_refireTimer, &QTimer::timeout, this, &ShowTreeController::refireStep);
+     }
+     m_refireTimer->start();
+-    return true;
+ }
+ 
+ void ShowTreeController::refireStep()
+ {
+     const quint32 hit = m_refireHit;
+     if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(lookFunction(hit))))
++    {
++        if (c->isRunning() && c->stopped())
++            return;
+         for (quint32 fid : c->functions())
+             if (const Function *f = m_doc->function(fid))
+                 if (f->isRunning() && f->stopped())
+                     return;             // not out yet
++    }
+     m_refireTimer->stop();
+     m_refireHit = invalidId();
+     const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+@@ -1080,7 +1089,9 @@ bool ShowTreeController::pressHit(quint32 hitId)
+     m_pressedHits.insert(hitId, m_pressClock.elapsed());
+     if (f->isRunning())
+     {
+-        // On already: a Runs Once effect that has finished plays again.
++        // On already: its time again, and a Runs Once effect that has
++        // finished plays again.
++        hitAgain(hitId);
+         if (m_doc->effectScriptRunner() != nullptr)
+             m_doc->effectScriptRunner()->restartOneShots(f->id());
+     }
+@@ -1127,10 +1138,8 @@ void ShowTreeController::releaseStep()
+     {
+         Function *f = m_doc->function(lookFunction(hitId));
+         const bool young = m_pressClock.elapsed() - m_pressedHits.value(hitId) < kHitTapMs;
+-        // A Runs Once effect still going plays out: a tap fires all of it.
+-        if (f != nullptr
+-            && (young || (f->isRunning() && m_doc->effectScriptRunner() != nullptr
+-                          && m_doc->effectScriptRunner()->oneShotState(f->id()) == 0)))
++        // A tap fires all of it: its fade in, its Hold, a Runs Once effect.
++        if (f != nullptr && (young || (f->isRunning() && isHitLiving(hitId))))
+             continue;
+         letGoOfHit(hitId);
+     }
+@@ -1147,3 +1156,187 @@ void ShowTreeController::letGoOfHit(quint32 hitId)
+         f->stop(FunctionParent::controlMap());
+     emit previewChanged();
+ }
++
++/****************************************************************************
++ * A hit ends by itself
++ ****************************************************************************/
++
++namespace
++{
++/* A time with no end, or a runaway one, is none here: a hit always ends. */
++uint hitTimeMs(uint ms)
++{
++    constexpr uint kLongestMs = 36000000;       // the Hold box's 10 hours
++    return ms > kLongestMs ? 0 : ms;
++}
++}
++
++uint ShowTreeController::hitHoldMs(const Cue &hit)
++{
++    return hitTimeMs(hit.hold);     // every cue is made with "waits for GO"
++}
++
++uint ShowTreeController::hitLifeMs(quint32 hitId) const
++{
++    const Cue *c = cue(hitId);
++    if (c == nullptr)
++        return 0;
++    uint in = hitTimeMs(c->fadeIn);
++    if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(c->collection)))
++        for (quint32 fid : coll->functions())
++            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
++            {
++                if (c->fadeIn == 0)     // else the hit's own is what it fades with
++                    in = qMax(in, hitTimeMs(s->fadeInSpeed()));
++                const auto fades = s->paletteFades();
++                for (const Scene::PaletteFade &pf : fades)
++                    in = qMax(in, pf.fadeInMs > 0 ? hitTimeMs(uint(pf.fadeInMs)) : 0);
++            }
++    // One tick more, so full is reached before it goes.
++    uint life = in + hitHoldMs(*c) + MasterTimer::tick();
++    if (const EffectScriptRunner *runner = m_doc->effectScriptRunner())
++        life = qMax(life, uint(runner->cycleMs(c->collection)));
++    return qMax(life, uint(kHitTapMs));
++}
++
++bool ShowTreeController::isHitLiving(quint32 hitId) const
++{
++    const Function *f = m_doc->function(lookFunction(hitId));
++    if (f == nullptr || !f->isRunning())
++        return false;
++    // Its clock is the timer's: started again since, it is back at 0.
++    const quint32 at = f->elapsed(), from = m_hitLives.value(hitId, 0);
++    if (at < from || at - from < hitLifeMs(hitId))
++        return true;
++    return m_doc->effectScriptRunner() != nullptr && m_doc->effectScriptRunner()->oneShotState(f->id()) == 0;
++}
++
++bool ShowTreeController::hitHoldLeft(quint32 hitId) const
++{
++    const Cue *c = cue(hitId);
++    return c != nullptr && hitHoldMs(*c) > 0 && m_hitLives.contains(hitId)
++           && (isHitLiving(hitId) || m_hitHolds.contains(hitId) || m_pressedHits.contains(hitId));
++}
++
++bool ShowTreeController::hitPlaysOut(quint32 fid)
++{
++    return hitStarted(fid);
++}
++
++bool ShowTreeController::hitStarted(quint32 fid)
++{
++    quint32 hitId = invalidId();
++    for (const Production &p : std::as_const(m_productions))
++        if (const CueList *l = p.looks())
++            for (const Cue &h : l->cues)
++                if (h.collection == fid)
++                    hitId = h.id;
++    if (hitId == invalidId() || hitStopsAtRelease(hitId))
++        return false;
++    if (!m_hitLives.contains(hitId))
++        m_hitLives.insert(hitId, 0);
++    if (m_lifeTimer == nullptr)
++    {
++        m_lifeTimer = new QTimer(this);
++        m_lifeTimer->setInterval(20);
++        connect(m_lifeTimer, &QTimer::timeout, this, &ShowTreeController::lifeStep);
++    }
++    m_lifeTimer->start();
++    return true;
++}
++
++void ShowTreeController::hitStopped(quint32 fid)
++{
++    const QList<quint32> hits = m_hitLives.keys();
++    for (quint32 hitId : hits)
++        if (lookFunction(hitId) == fid)
++        {
++            // Fired again since: on from here.
++            const Function *f = m_doc->function(fid);
++            if (f != nullptr && f->isRunning())
++                m_hitLives.insert(hitId, 0);
++            else
++                m_hitLives.remove(hitId);
++        }
++}
++
++void ShowTreeController::hitAgain(quint32 hitId)
++{
++    const Function *f = m_doc->function(lookFunction(hitId));
++    if (f != nullptr && f->isRunning() && m_hitLives.contains(hitId))
++        m_hitLives.insert(hitId, f->elapsed());
++}
++
++void ShowTreeController::holdHit(quint32 hitId, const QString &who)
++{
++    if (cue(hitId) == nullptr)
++        return;
++    m_hitHolds[hitId].insert(who);
++    hitAgain(hitId);
++}
++
++void ShowTreeController::letHit(quint32 hitId, const QString &who)
++{
++    const auto it = m_hitHolds.find(hitId);
++    if (it == m_hitHolds.end())
++        return;
++    it->remove(who);
++    if (it->isEmpty())
++        m_hitHolds.erase(it);
++}
++
++void ShowTreeController::letHits(const QString &who)
++{
++    const QList<quint32> held = m_hitHolds.keys();
++    for (quint32 hitId : held)
++        letHit(hitId, who);
++}
++
++void ShowTreeController::lifeStep()
++{
++    const QList<quint32> hits = m_hitLives.keys();
++    for (quint32 hitId : hits)
++    {
++        Function *f = m_doc->function(lookFunction(hitId));
++        if (f == nullptr || !f->isRunning())
++        {
++            m_hitLives.remove(hitId);
++            continue;
++        }
++        // Held: by a key or a button here, or a Flash button on a VC page.
++        // A chaser or a timeline playing it, or an editor's preview, ends it.
++        if (m_hitHolds.contains(hitId) || m_pressedHits.contains(hitId) || f->flashing() || f->startedAsChild()
++            || (f->startedOnlyByPreview() && !m_firedHits.contains(hitId)) || isHitLiving(hitId))
++            continue;
++        f->stop(FunctionParent::master());      // over its fade out
++        m_hitLives.remove(hitId);
++    }
++    if (m_hitLives.isEmpty())
++        m_lifeTimer->stop();
++}
++
++bool ShowTreeController::replayHit(quint32 hitId)
++{
++    Function *f = m_doc->function(lookFunction(hitId));
++    if (f == nullptr || m_doc->masterTimer() == nullptr)
++        return false;
++    endReplay();
++    m_previewHeld = false;          // the latest action wins, as Play
++    if (m_previewCue != hitId)
++        previewCue(hitId);
++    else
++        syncPreview();
++    if (!isPreviewOnStage())
++        return false;
++    if (f->isRunning())
++    {
++        // From its start: out first, then in again (refireStep()).
++        m_pressedHits.remove(hitId);
++        m_releasedHits.remove(hitId);
++        f->stop(FunctionParent::master());
++        m_firedOver = m_previewCue;
++        startRefire(hitId);
++        return true;
++    }
++    return fireHitOverPreview(hitId);
++}
+diff --git a/engine/src/showtreereplay.cpp b/engine/src/showtreereplay.cpp
+index fbac5bc68..78342a234 100644
+--- a/engine/src/showtreereplay.cpp
++++ b/engine/src/showtreereplay.cpp
+@@ -118,6 +118,18 @@ bool ShowTreeController::replay(quint32 cueId, quint32 layerId, QString *why)
+     if (m_doc->masterTimer() == nullptr)
+         return no(QString());
+ 
++    /* A hit is fired, as a tap on its key fires it: over its cue, to full,
++       then out by itself. (Soloed, it is up already: it goes out and comes
++       in again, as a cue's layer does.) */
++    if (isLook(cueId) && m_soloCue != cueId)
++    {
++        if (cueFunctions(cueId).isEmpty())
++            return no(tr("This hit plays nothing yet"));
++        if (!replayHit(cueId))
++            return false;
++        emit replayed(cueId, layerId);
++        return true;
++    }
+     if (layerId == invalidId() && m_soloCue == cueId)
+         layerId = m_soloLayer;      // Solo: it alone is what plays
+ 
+@@ -466,6 +478,25 @@ void ShowTreeController::checkCueTimes()
+         m_timesCue = m_previewCue;
+     }
+     m_times = now;
++    /* A hit in edit is not on stage: a layer or a look of it added, changed
++       or taken away is shown by firing it, once the change stops. */
++    QString signature;
++    ResolvedCue rc;
++    if (previewsUnfiredHit() && resolvedCue(m_previewCue, &rc))
++        for (const ResolvedLayer &rl : std::as_const(rc.layers))
++        {
++            signature += rl.target.signature() + QLatin1Char(':');
++            const QList<ShowTree::Look> looks = rl.playedLooks();
++            for (const ShowTree::Look &look : looks)
++                for (quint32 pid : look.palettes)
++                    signature += QStringLiteral("%1=%2,").arg(look.key).arg(pid);
++        }
++    if (same && signature != m_hitSignature && !signature.isEmpty())
++    {
++        m_settleCue = true;
++        armRefire();
++    }
++    m_hitSignature = signature;
+ }
+ 
+ void ShowTreeController::armRefire()
+@@ -494,8 +525,18 @@ void ShowTreeController::slotSettled()
+     m_settleCue = false;
+     if (m_doc->isLocked())
+         return;
+-    if (times && m_previewState == PreviewState::Playing && replay(m_previewCue))
++    if (times && (m_previewState == PreviewState::Playing || previewsUnfiredHit()) && replay(m_previewCue))
+         return;                 // its effects play from their start too
++    // An effect of the hit in edit: it is not on, so it is fired to show it.
++    if (previewsUnfiredHit())
++        for (quint32 fid : cueFunctions(m_previewCue))
++            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
++                for (quint32 pid : s->palettes())
++                    if (effects.contains(pid))
++                    {
++                        replay(m_previewCue);
++                        return;
++                    }
+     if (EffectScriptRunner *runner = m_doc->effectScriptRunner())
+         for (quint32 pid : effects)
+             runner->refireForEdit(pid);
+diff --git a/engine/test/controlmap/controlmap_test.cpp b/engine/test/controlmap/controlmap_test.cpp
+index b0e62fc31..86ca10371 100644
+--- a/engine/test/controlmap/controlmap_test.cpp
++++ b/engine/test/controlmap/controlmap_test.cpp
+@@ -1187,8 +1187,9 @@ void ControlMap_Test::aHitFires()
+     QVERIFY(m_doc->function(coll)->isRunning());
+     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(255)));
+     send(20, 0);
++    // However short the press, it is seen; then it ends by itself.
++    QTRY_VERIFY((tick(), !m_doc->function(coll)->isRunning()));
+     tick(3);
+-    QVERIFY(!m_doc->function(coll)->isRunning());
+     // Dim, not dark: the hit's place is live, so a press would fire it (CS3).
+     QCOMPARE(m_stub->m_feedback.last(), qMakePair(quint32(20), uchar(30)));
+ }
+@@ -4674,8 +4675,8 @@ void ControlMap_Test::subGoHoldsAFlashHit()
+     QVERIFY(f->isRunning());
+     tick(3);
+     QVERIFY2(f->isRunning(), "a held Flash let go before its release");
+-    send(kSub, 0); tick(4);
+-    QVERIFY(!f->isRunning());
++    send(kSub, 0);
++    QTRY_VERIFY((tick(), !f->isRunning()));
+     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+     tick(3);
+     m_doc->setMode(Doc::Design);
+@@ -4736,8 +4737,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
+     QVERIFY(!sc->subGoRelease(ShowControl::RouteKey));  // another route's release: not this one's
+     QVERIFY(f->isRunning());
+     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+-    tick(4);
+-    QVERIFY(!f->isRunning());
++    QTRY_VERIFY((tick(), !f->isRunning()));
+     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+     tick(3);
+     m_doc->setMode(Doc::Design);
+@@ -4779,11 +4779,10 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
+     QCOMPARE(sc->subGoHeldCount(), 2);
+     send(kSub, 0); tick(4);                         // the board's key let go: Ooh
+     QCOMPARE(sc->subGoHeldCount(), 1);
+-    QVERIFY(!f1->isRunning());
++    QTRY_VERIFY((tick(), !f1->isRunning()));
+     QVERIFY(f2->isRunning());
+     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+-    tick(4);
+-    QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
++    QTRY_VERIFY2((tick(), !f1->isRunning() && !f2->isRunning()), "a held Flash never let go");
+     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
+     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+     tick(3);
+diff --git a/engine/test/hitruns/hitruns_test.cpp b/engine/test/hitruns/hitruns_test.cpp
+index b60c94f44..0eec41007 100644
+--- a/engine/test/hitruns/hitruns_test.cpp
++++ b/engine/test/hitruns/hitruns_test.cpp
+@@ -302,7 +302,7 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
+     }
+ }
+ 
+-void HitRuns_Test::aLoopingHitStaysOn_data()
++void HitRuns_Test::aLoopingHitPlaysOneCycle_data()
+ {
+     QTest::addColumn<bool>("operate");
+     QTest::addColumn<int>("mode");
+@@ -312,9 +312,9 @@ void HitRuns_Test::aLoopingHitStaysOn_data()
+     QTest::addRow("Operate, Toggle, Override") << true << int(ControlMap::Toggle) << true;
+ }
+ 
+-/* A looping hit has no end of its own: Start only leaves it on, Toggle
+-   turns it off at the second press, Momentary at the release. */
+-void HitRuns_Test::aLoopingHitStaysOn()
++/* A wave that loops has no end of its own, the hit does: tapped, it plays
++   one cycle; held, it loops until the release. */
++void HitRuns_Test::aLoopingHitPlaysOneCycle()
+ {
+     QFETCH(bool, operate);
+     QFETCH(int, mode);
+@@ -326,29 +326,167 @@ void HitRuns_Test::aLoopingHitStaysOn()
+     m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(m_hit), ControlMap::Mode(mode) });
+     showCue(operate);
+     Function *hit = m_doc->function(st->lookFunction(m_hit));
++    int low = 0, high = 0;
++
++    frames();
++    press();
++    letGo();
++    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 3);
++    int top = 0;
++    const QList<Level> tapped = frames();
++    for (const Level &l : tapped)
++        top = qMax(top, l.red);
++    QVERIFY2(top > 200, qPrintable(QString::number(top)));
++    QTest::qWait(200);
++    redOver(200, &low, &high);
++    QCOMPARE(low, kCueWhite);
++    QCOMPARE(high, kCueWhite);
+ 
+     press();
+-    if (mode != ControlMap::Momentary)
+-        letGo();
+     QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
+     QTest::qWait(kRunMs * 2);
+-    int low = 0, high = 0;
+     redOver(kRunMs * 2, &low, &high);
+     QVERIFY(hit->isRunning());
+     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
+-
+-    if (mode != ControlMap::Momentary)
+-        press();
+     letGo();
++    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
+     QTest::qWait(200);
+-    QCOMPARE(hit->isRunning(), mode == ControlMap::StartOnly);
+-    if (mode == ControlMap::StartOnly)
+-        return;
+     redOver(200, &low, &high);
+     QCOMPARE(low, kCueWhite);
+     QCOMPARE(high, kCueWhite);
+ }
+ 
++void HitRuns_Test::aHitEndsByItself_data()
++{
++    QTest::addColumn<bool>("operate");
++    QTest::addColumn<int>("mode");
++    QTest::addColumn<int>("holdMs");
++    QTest::addRow("Design, Start only") << false << int(ControlMap::StartOnly) << 0;
++    QTest::addRow("Design, Start only, Hold") << false << int(ControlMap::StartOnly) << 500;
++    QTest::addRow("Design, Momentary, Hold") << false << int(ControlMap::Momentary) << 500;
++    QTest::addRow("Design, Toggle") << false << int(ControlMap::Toggle) << 0;
++    QTest::addRow("Operate, Start only") << true << int(ControlMap::StartOnly) << 0;
++    QTest::addRow("Operate, Toggle, Hold") << true << int(ControlMap::Toggle) << 500;
++}
++
++/* His Hit 4 (2026-12-23, "stuck full"): a colour and a fade out, no effect,
++   on a Start only key. Nothing ended it. Tapped, it goes to full, stays its
++   Hold and fades out by itself; held past its Hold, it is up until the
++   release. */
++void HitRuns_Test::aHitEndsByItself()
++{
++    QFETCH(bool, operate);
++    QFETCH(int, mode);
++    QFETCH(int, holdMs);
++    const int fadeMs = 400;
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
++    st->setHitsOverride({ id }, true);
++    ShowTree::Cue c = *st->cue(id);
++    c.fadeOut = uint(fadeMs);
++    if (holdMs > 0)
++        c.hold = uint(holdMs);
++    QVERIFY(st->setCue(c));
++    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(id), ControlMap::Mode(mode) });
++    showCue(operate);
++    const Function *hit = m_doc->function(st->lookFunction(id));
++    int low = 0, high = 0;
++
++    for (int time = 1; time <= 2; ++time)
++    {
++        frames();
++        press();
++        letGo();
++        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), qMax(holdMs, 200) + 500);
++        QTest::qWait(fadeMs + 200);
++        const QList<Level> f = frames();
++        int full = 0, between = 0;
++        for (const Level &l : f)
++        {
++            full += l.red == 255 ? 1 : 0;
++            between += l.red > kCueWhite && l.red < 255 ? 1 : 0;
++        }
++        // At full for its Hold (20 ms a frame at the fastest), then a fade, not a cut.
++        const QByteArray counts = QByteArray::number(full) + " at full, " + QByteArray::number(between) + " fading";
++        QVERIFY2(full >= (holdMs > 0 ? holdMs / 30 : 3), counts.constData());
++        QVERIFY2(between >= 5, counts.constData());
++        QCOMPARE(f.last().red, kCueWhite);
++        QCOMPARE(f.last().white, kCueWhite);
++    }
++
++    press();
++    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++    QTest::qWait(holdMs + 500);
++    redOver(200, &low, &high);
++    QCOMPARE(low, 255);                 // held: up
++    letGo();
++    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
++    QTest::qWait(fadeMs + 200);
++    redOver(100, &low, &high);
++    QCOMPARE(high, kCueWhite);
++}
++
++/* The same from the other ways to fire it: Sub GO, and a Flash button. */
++void HitRuns_Test::subGoAndFlashPlayTheHitOut()
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
++    st->setHitsOverride({ id }, true);
++    st->setHitsOnSubGo({ m_hit }, false);
++    ShowTree::Cue c = *st->cue(id);
++    c.hold = 500;
++    QVERIFY(st->setCue(c));
++    showCue(true);
++    Function *hit = m_doc->function(st->lookFunction(id));
++
++    ShowControl::Request sub;
++    sub.command = ShowControl::SubGo;
++    sub.chaser = st->cueList(m_list)->chaser;
++    for (bool held : { false, true })
++    {
++        QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteControlMap));
++        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++        if (held)
++            QTest::qWait(900);
++        else
++            QTest::qWait(200);
++        QVERIFY(hit->isRunning());
++        m_doc->showControl()->subGoRelease(ShowControl::RouteControlMap);
++        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
++    }
++
++    /* A hit's Hold holds back no GO: the cue goes at once, the hit on over
++       it still (someone behind has to catch up). */
++    const quint32 next = st->addCue(m_list, 0, "Next");
++    c.hold = 2000;
++    QVERIFY(st->setCue(c));
++    st->holdHit(id, "a key");
++    hit->start(m_doc->masterTimer(), FunctionParent::controlMap());
++    QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++    sub.command = ShowControl::Go;
++    QVERIFY(m_doc->showControl()->run(sub, ShowControl::RouteKey));
++    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), next, 500);
++    QVERIFY(hit->isRunning());
++    st->letHit(id, "a key");
++    hit->stop(FunctionParent::master());
++    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 500);
++    c.hold = 500;
++    QVERIFY(st->setCue(c));
++
++    for (bool held : { false, true })
++    {
++        hit->flash(m_doc->masterTimer(), false, false);
++        QTRY_VERIFY_WITH_TIMEOUT(hit->isRunning(), 1000);
++        QTest::qWait(held ? 900 : 100);
++        hit->unFlash(m_doc->masterTimer());
++        QTest::qWait(150);
++        QCOMPARE(hit->isRunning(), !held);      // tapped: its Hold is not over
++        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 1000);
++    }
++}
++
+ /* Two override hits on the same lights: the last fired wins, over the
+    first one's effect too; let go, and the first is back. */
+ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
+@@ -362,6 +500,9 @@ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
+     Function *second = m_doc->function(st->lookFunction(blue));
+     int low = 0, high = 0;
+ 
++    // Both held up, as by two keys.
++    st->holdHit(m_hit, "first");
++    st->holdHit(blue, "second");
+     first->start(m_doc->masterTimer(), FunctionParent::controlMap());
+     QTest::qWait(300);
+     redOver(kRunMs * 2, &low, &high);
+@@ -384,17 +525,65 @@ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
+     QCOMPARE(high, kCueWhite);
+ }
+ 
+-/* Picked in the tree to work on, the hit stays on stage when its run is
+-   over: nothing is let go of under the edit. */
+-void HitRuns_Test::theHitPickedInTheTreeStaysShown()
++/* Picked in the tree to work on, the hit is not on: it hasn't been fired
++   (owner, 2026-12-23). Its cue is. Its key, its HITS button and Replay each
++   play it, to full and out by itself; Solo keeps it up to work on. */
++void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
+ {
+     ShowTreeController *st = m_doc->showTree();
+-    st->pickCue(m_hit);
+-    QTest::qWait(kRunMs * 3);
++    const quint32 id = addHit("Bump", m_red->id(), Function::invalidId());
++    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(id), ControlMap::StartOnly });
++    showCue(false);
++    st->pickCue(id);
++    QTest::qWait(300);
+     int low = 0, high = 0;
++    redOver(200, &low, &high);
++    QCOMPARE(low, kCueWhite);
++    QCOMPARE(high, kCueWhite);
++    QVERIFY(st->previewsUnfiredHit());
++
++    for (int way = 0; way < 4; ++way)
++    {
++        const QByteArray name = QByteArray("way ") + QByteArray::number(way);
++        frames();
++        if (way == 0)
++        {
++            press();
++            letGo();
++        }
++        else if (way == 1)
++        {
++            st->pressHit(id);
++            st->releaseHit(id);
++        }
++        else
++        {
++            QVERIFY(st->replay(id));
++            if (way == 3)               // again while it is on: from its start
++            {
++                QTest::qWait(100);
++                QVERIFY(st->replay(id));
++            }
++        }
++        QTest::qWait(900);
++        const QList<Level> f = frames();
++        high = 0;
++        for (const Level &l : f)
++            high = qMax(high, l.red);
++        QVERIFY2(high == 255, name.constData());
++        QVERIFY2(f.last().red == kCueWhite, name.constData());
++        QVERIFY2(f.last().white == kCueWhite, name.constData());
++        QVERIFY2(!st->isHitOn(id), name.constData());
++    }
++
++    st->setPreviewSolo(id, ShowTree::invalidId());
++    QTest::qWait(300);
++    redOver(300, &low, &high);
++    QCOMPARE(low, 255);
++    st->setPreviewSolo(id, st->cue(id)->layers.first().id);
++    QTest::qWait(300);
+     redOver(300, &low, &high);
+-    QCOMPARE(low, 255);                 // its own look, as Release gives it back
+-    QCOMPARE(high, 255);
++    QCOMPARE(low, 255);
+ }
+ 
+ /* A key on a look itself (no hit) is on until it is stopped: its run over,
+diff --git a/engine/test/hitruns/hitruns_test.h b/engine/test/hitruns/hitruns_test.h
+index 6a848ca39..6794411b2 100644
+--- a/engine/test/hitruns/hitruns_test.h
++++ b/engine/test/hitruns/hitruns_test.h
+@@ -41,10 +41,13 @@ private slots:
+ 
+     void aRunsOnceHitPlaysAtEveryPress_data();
+     void aRunsOnceHitPlaysAtEveryPress();
+-    void aLoopingHitStaysOn_data();
+-    void aLoopingHitStaysOn();
++    void aLoopingHitPlaysOneCycle_data();
++    void aLoopingHitPlaysOneCycle();
+     void aLaterOverrideHitCoversTheFirstOnesEffect();
+-    void theHitPickedInTheTreeStaysShown();
++    void aHitEndsByItself_data();
++    void aHitEndsByItself();
++    void subGoAndFlashPlayTheHitOut();
++    void theHitPickedInTheTreeIsNotOnUntilFired();
+     void aStartOnlyKeyOnALookPlaysItsRunAgain();
+ 
+ private:
+diff --git a/engine/test/showplayback/showplayback_test.cpp b/engine/test/showplayback/showplayback_test.cpp
+index cabdbef4d..e0710e0ce 100644
+--- a/engine/test/showplayback/showplayback_test.cpp
++++ b/engine/test/showplayback/showplayback_test.cpp
+@@ -770,25 +770,30 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
+     tick(3);
+     LEVELS(255, 255, 52);
+ 
+-    // A hit: over the cue it lives under, which stays up. A plain one adds
+-    // to it (C to Full); an override one takes the lights (B to Half).
++    // A hit is fired: over the cue it lives under, which stays up, then out
++    // by itself. A plain one adds to it (C to Full); an override one takes
++    // the lights (B to Half). Picked, it is not on.
+     for (bool takes : { false, true })
+     {
+         const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, takes ? "Takes" : "Bump");
+         QVERIFY(hit != ShowTree::invalidId());
+         const quint32 layer = st->addLayer(hit, takes ? r.b : r.c);
+         QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(takes ? r.half : r.full)));
+-        const_cast<ShowTree::Cue *>(st->cue(hit))->override = takes;
++        if (takes)
++            QVERIFY(st->setHitsOverride({ hit }, true));
+         const int b = takes ? 128 : 255, c = takes ? 52 : 255;
+         st->pickCue(hit);
+         tick(10);
+-        LEVELS(255, b, c);
+-        QVERIFY(st->replay(hit));
+-        tick(10);
+         LEVELS(255, 255, 52);
+-        PLAYED_OUT();
++        for (int again = 0; again < 2; ++again)     // on already: from its start
++        {
++            QVERIFY(st->replay(hit));
++            tick(6);
++            LEVELS(255, b, c);
++        }
++        QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 3000);
+         tick(3);
+-        LEVELS(255, b, c);
++        LEVELS(255, 255, 52);
+     }
+     st->stopPreview();
+ }
+diff --git a/engine/test/showtree/showtree_test.cpp b/engine/test/showtree/showtree_test.cpp
+index 00345fe96..d7b57cd67 100644
+--- a/engine/test/showtree/showtree_test.cpp
++++ b/engine/test/showtree/showtree_test.cpp
+@@ -2585,43 +2585,33 @@ void ShowTree_Test::anEmptyHitShowsItsCueAndSoloShowsOnlyIt()
+     QCOMPARE(int(settle(3)[0]), 0);
+     QVERIFY(st->runHeldOffStage());
+ 
+-    // The hit with layers: both; Solo on its USTs layer -- only that.
++    // The hit with layers: not on either; Solo on its USTs layer -- only that.
+     st->pickCue(stab);
+-    v = settle(1);
++    v = settle(3);
+     QCOMPARE(int(v[0]), 255);
+-    QCOMPARE(int(v[2]), 255);
++    QCOMPARE(int(v[2]), 0);
+     st->setPreviewSolo(stab, stabUsts);
+     v = settle(3);
+     QCOMPARE(int(v[0]), 0);
+     QCOMPARE(int(v[2]), 255);
+     st->setPreviewSolo(invalidId(), invalidId());
+-    QCOMPARE(int(settle(1)[0]), 255);
++    QCOMPARE(int(settle(3)[0]), 255);
+ 
+-    // Mute, Solo's opposite (the board's MUTE): the hit without its USTs
+-    // layer, then with it again; nothing in the show changes.
++    // Mute, Solo's opposite (the board's MUTE), nothing in the show changes;
++    // another cue in preview lets go of it.
+     const int undoBefore = st->undoSteps().size();
+-    st->setPreviewMute(stab, stabUsts, true);
+-    QVERIFY(st->isPreviewMuted(stab, stabUsts));
+-    v = settle(3);
+-    QCOMPARE(int(v[0]), 255);
+-    QCOMPARE(int(v[2]), 0);
+-    st->setPreviewMute(stab, stabTowers, true);     // both: the cue under it
+-    QCOMPARE(st->previewFunctions().count(), 1);
+-    v = settle(3);
+-    QCOMPARE(int(v[0]), 255);
+-    QCOMPARE(int(v[2]), 0);
+-    st->setPreviewMute(stab, stabTowers, false);
+-    st->setPreviewMute(stab, stabUsts, false);
+-    v = settle(3);
+-    QCOMPARE(int(v[0]), 255);
+-    QCOMPARE(int(v[2]), 255);
+-    QCOMPARE(st->undoSteps().size(), undoBefore);
+-    // Another cue in preview lets go of the mutes: back on the hit, all of it.
+-    st->setPreviewMute(stab, stabUsts, true);
++    const quint32 towersLayer = st->cue(c1)->layers.first().id;
+     st->pickCue(c1);
+-    QVERIFY(!st->isPreviewMuted(stab, stabUsts));
++    st->setPreviewMute(c1, towersLayer, true);
++    QVERIFY(st->isPreviewMuted(c1, towersLayer));
++    QCOMPARE(int(settle(3)[0]), 0);
++    st->setPreviewMute(c1, towersLayer, false);
++    QCOMPARE(int(settle(3)[0]), 255);
++    st->setPreviewMute(c1, towersLayer, true);
+     st->pickCue(stab);
+-    QCOMPARE(int(settle(3)[2]), 255);
++    QVERIFY(!st->isPreviewMuted(c1, towersLayer));
++    QCOMPARE(int(settle(3)[0]), 255);
++    QCOMPARE(st->undoSteps().size(), undoBefore);
+ 
+     // The preview stopped: the run (One) is the stage again.
+     st->stopPreview();
+@@ -2664,29 +2654,41 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
+         return ok;
+     };
+ 
+-    // The hit picked first of all: over the cue it lives under.
++    /* Fired over what is picked, held and let go of: its own levels, then
++       the cue's again. */
++    auto fires = [&](quint32 hit, int a, int b, int c) {
++        const QHash<quint32, uchar> was = settle(1);
++        const bool on = st->fireHitOverPreview(hit) && shows(a, b, c);
++        m_doc->function(st->lookFunction(hit))->stop(FunctionParent::master());
++        return on && shows(int(was[0]), int(was[1]), int(was[2]));
++    };
++
++    // The hit picked first of all: the cue it lives under, all it tracks.
++    // The hit itself is not on until it is fired (owner 2026-12-23).
+     st->pickCue(stab);
+     QCOMPARE(st->previewUnderCue(), c2);
+-    QVERIFY(shows(255, 127, 255));
+-    // The cue: only the hit goes. And back.
++    QVERIFY(st->previewsUnfiredHit());
++    QVERIFY(shows(255, 127, 0));
++    QVERIFY(fires(stab, 255, 127, 255));
++    // The cue: the same. And back.
+     st->pickCue(c2);
+     QCOMPARE(st->previewUnderCue(), invalidId());
+     QVERIFY(shows(255, 127, 0));
+     st->pickCue(stab);
+-    QVERIFY(shows(255, 127, 255));
++    QVERIFY(shows(255, 127, 0));
+ 
+-    // Blind draws the same.
++    // Blind, where nothing is fired, draws the hit over its cue.
+     const QHash<quint32, QByteArray> blind = st->blindLevels(stab);
+     QCOMPARE(int(uchar(blind.value(m_fixtures[0]).at(0))), 255);
+     QCOMPARE(int(uchar(blind.value(m_fixtures[2]).at(0))), 255);
+     // The hit's own levels stay its own.
+     QVERIFY(!st->cueLevels(stab).contains(m_fixtures[0]));
+ 
+-    // Solo: the hit's layer alone, then over its cue again.
++    // Solo: the hit's layer alone, then its cue again.
+     st->setPreviewSolo(stab, stabUsts);
+     QVERIFY(shows(0, 0, 255));
+     st->setPreviewSolo(invalidId(), invalidId());
+-    QVERIFY(shows(255, 127, 255));
++    QVERIFY(shows(255, 127, 0));
+ 
+     // A plain hit at 0 leaves the cue's level up, as when it is fired; an
+     // override hit takes it down.
+@@ -2696,7 +2698,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
+     QVERIFY(shows(255, 0, 0));
+     QVERIFY(st->setHitsOverride({ dip }, true));
+     st->pickCue(dip);
+-    QVERIFY(shows(0, 127, 0));
++    QVERIFY(shows(255, 127, 0));
++    QVERIFY(fires(dip, 0, 127, 0));
+     QCOMPARE(int(uchar(st->blindLevels(dip).value(m_fixtures[0]).at(0))), 0);
+     // Let go of: the cue is as it was.
+     st->pickCue(c2);
+@@ -2706,7 +2709,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
+     st->pickCue(c1);
+     st->pickCue(anywhere);
+     QCOMPARE(st->previewUnderCue(), c1);
+-    QVERIFY(shows(255, 0, 127));
++    QVERIFY(shows(255, 0, 0));
++    QVERIFY(fires(anywhere, 255, 0, 127));
+ 
+     // A GO took the stage since: over what the list plays.
+     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+@@ -2716,9 +2720,10 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
+     QCoreApplication::processEvents();
+     st->pickCue(anywhere);
+     QCOMPARE(st->previewUnderCue(), c1);
+-    QVERIFY(shows(255, 0, 127));
++    QVERIFY(shows(255, 0, 0));
++    QVERIFY(fires(anywhere, 255, 0, 127));
+ 
+-    // Nothing up at all: alone.
++    // Nothing up at all: dark until fired, then alone.
+     st->stopPreview();
+     chaser->stop(FunctionParent::master());
+     settle(3);
+@@ -2727,7 +2732,9 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
+     QVERIFY(st->removeCue(c2));
+     st->pickCue(anywhere);
+     QCOMPARE(st->previewUnderCue(), invalidId());
+-    QVERIFY(shows(0, 0, 127));
++    QVERIFY(shows(0, 0, 0));
++    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
++    QVERIFY(fires(anywhere, 0, 0, 127));
+ }
+ 
+ /* docs/design/LIVE_BLIND.md, Design: "if I select something in the tree
+@@ -9947,14 +9954,17 @@ void ShowTree_Test::aLookBakesToACollectionOfItsOwn()
+     v = settle();
+     QCOMPARE(int(v[0]), 0);
+ 
+-    // Selected in Design: it previews; in Perform nothing does.
++    // Soloed in Design, it previews; in Perform nothing does.
+     st->previewCue(hit);
++    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
++    st->setPreviewSolo(hit, invalidId());
+     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
+     QCOMPARE(int(settle()[0]), 255);
+     m_doc->setMode(Doc::Operate);
+     QCoreApplication::processEvents();
+     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::NotDesign));
+     QCOMPARE(int(settle()[0]), 0);
++    st->setPreviewSolo(invalidId(), invalidId());
+     st->stopPreview();
+     m_doc->setMode(Doc::Design);
+ 
+@@ -10478,14 +10488,14 @@ void ShowTree_Test::aFlashButtonPlaysAHitWhileHeld()
+     stopAll();
+     QCOMPARE(settle(5).value(0), uchar(0));
+ 
+-    // Held: on. Released: off.
++    // Held: on. Released: it plays out (seen, however short the press), off.
+     fired->flash(m_doc->masterTimer(), false, false);
+     QVERIFY(fired->flashing());
+     QCOMPARE(settle(10).value(0), uchar(255));
+     fired->unFlash(m_doc->masterTimer());
+     QVERIFY(!fired->flashing());
+-    QCOMPARE(settle(10).value(0), uchar(0));
+-    QVERIFY(!fired->isRunning());
++    QTRY_COMPARE(settle(1).value(0), uchar(0));
++    QTRY_VERIFY((settle(1), !fired->isRunning()));
+ 
+     // Toggled on already: a flash on top doesn't turn it off on release.
+     fired->start(m_doc->masterTimer(), FunctionParent::master());
+diff --git a/engine/test/trackback/trackback_test.cpp b/engine/test/trackback/trackback_test.cpp
+index b231acbde..5fcce9f51 100644
+--- a/engine/test/trackback/trackback_test.cpp
++++ b/engine/test/trackback/trackback_test.cpp
+@@ -2085,8 +2085,11 @@ void TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt()
+         QCOMPARE(drawn(), 200);
+         QCOMPARE(rig(), stood);             // the real one never moves for a pick
+     }
+-    // The hit that sets the curtain says where it is.
++    // The hit that sets the curtain: not until it is fired. Soloed, it says
++    // where it is.
+     st->pickCue(closes);
++    QCOMPARE(drawn(), 200);
++    st->setPreviewSolo(closes, ShowTree::invalidId());
+     QCOMPARE(drawn(), 10);
+     QCOMPARE(rig(), stood);
+ }
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 81c26d1c7..408a6909c 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -6333,7 +6333,12 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
+             // A hit is shown over the cue that is up under it.
+             const quint32 under = tree->previewUnderCue();
+             if (const ShowTree::CueList *ul = tree->listOfCue(under))
+-                onRigCue = tr("%1 over %2").arg(onRigCue.value(), tree->cueLabel(*ul, ul->indexOf(under)));
++            {
++                // Not fired, the cue is all that is on.
++                const QString underCue = tree->cueLabel(*ul, ul->indexOf(under));
++                onRigCue = tree->firedHits().contains(tree->previewedCue())
++                               ? tr("%1 over %2").arg(onRigCue.value(), underCue) : underCue;
++            }
+         }
+     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
+     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
+diff --git a/ui/src/showtreeplay.cpp b/ui/src/showtreeplay.cpp
+index b2d59af42..b63220ff0 100644
+--- a/ui/src/showtreeplay.cpp
++++ b/ui/src/showtreeplay.cpp
+@@ -408,6 +408,11 @@ QString ShowTreeView::contextKindText() const
+         return QLocale().toString(ms / 1000.0, 'g', 4) + tr("s");
+     };
+     QStringList bits;
++    // A hit: no mode, and its Hold is the time it stays up.
++    if (m_st->isLook(cueId))
++        return QStringList({ tr("HIT"), tr("↑%1 ↓%2").arg(secs(cue->fadeIn), secs(cue->fadeOut)),
++                             tr("hold %1").arg(secs(ShowTreeController::hitHoldMs(*cue))) })
++            .join(QStringLiteral(" · "));
+     bits << tr("CUE");
+     switch (cue->mode)
+     {
+@@ -534,7 +539,7 @@ void ShowTreeView::updateHitButtons()
+             if (hits.isEmpty())
+                 continue;
+             QLabel *label = new QLabel(tr("HITS"), cb.hits);
+-            label->setToolTip(tr("Hold a button to play the hit over this cue"));
++            label->setToolTip(tr("Fire a hit over this cue; hold its button to keep it up"));
+             cb.hitsFlow->addWidget(label);
+             for (quint32 h : std::as_const(hits))
+             {
+@@ -547,8 +552,9 @@ void ShowTreeView::updateHitButtons()
+                 b->setProperty("hit", h);
+                 b->setText(b->fontMetrics().elidedText(text, Qt::ElideRight, 160).replace(QLatin1Char('&'), QStringLiteral("&&")));
+                 b->setAccessibleName(tr("Play hit %1").arg(text));
+-                b->setToolTip(tr("Hold to play %1 over this cue, as a preview: machinery and hazards stay as they "
+-                                 "are. After a GO it fires for real. An effect that runs once plays to its end.").arg(text));
++                b->setToolTip(tr("Fire %1 over this cue, as a preview: machinery and hazards stay as they are. "
++                                 "It plays its Hold and its effect, then fades out by itself; hold the button to "
++                                 "keep it up. After a GO it fires for real.").arg(text));
+                 connect(b, &QToolButton::pressed, this, [this, h]() { m_st->pressHit(h); });
+                 connect(b, &QToolButton::released, this, [this, h]() { m_st->releaseHit(h); });
+                 // Wide enough for its lit look, so it never moves as it is pressed.
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 4ac37c93e..4948be30f 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -2659,6 +2659,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         inner->stayOnCue = true;
+         QFormLayout *f = new QFormLayout(inner);
+         m_cueForm = f;
++        /* The Mac keeps a form's fields at the size they ask for, and gives a
++           wrapped line's row the height it needs at the full width: his Hit
++           4's When and Sub GO lost their top and bottom (2026-12-23). */
++        f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+         cueScroll->setWidget(inner);
+         f->addRow(makePageRig(inner, QStringLiteral("stCue")));
+         m_cueNumber = new QLineEdit(inner);
+@@ -2680,6 +2684,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+             s->setDecimals(2);
+             s->setRange(0, 3600);
+             s->setSuffix(ShowTreeView::tr(" s"));
++            s->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);   // as wide as a time, not the page
+             return s;
+         };
+         m_cueFadeIn = seconds();
+@@ -2788,7 +2793,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+             // Only as tall as its line and ticks: the form's spare height
+             // must not push the line down from its label (UX-34).
+             v->setAlignment(Qt::AlignTop);
+-            m_cueSubGoRow->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
++            m_cueSubGoRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+             m_cueSubGo = new QLabel(m_cueSubGoRow);
+             m_cueSubGo->setObjectName("stCueSubGo");
+             m_cueSubGo->setWordWrap(true);
+@@ -3126,6 +3131,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         }
+         f->addRow(tr("Fade in"), m_cueFadeIn);
+         f->addRow(tr("Fade out"), m_cueFadeOut);
++        // A hit's Hold shows here. A cue's is carried by m_cueHold (kept for
++        // the commit and revert paths, never shown): the Edit tab's "Next cue" row below is
++        // how a person sets it -- GO, or Auto-follow after N s (workflow
++        // evaluation F9: the Hold box's "∞ - waits for GO" and "0" were read
++        // as nothing).
++        f->addRow(tr("Hold"), m_cueHold);
++        f->setRowVisible(m_cueHold, false);
++        m_cueHold->setToolTip(tr("The least time the hit stays up once it is in, however short the press. "
++                                 "A key held longer keeps it up until you let go. Then it fades out by itself. "
++                                 "Hazards and machinery stop when you let go."));
+         // 0.4: an override hit wins over the show, intensity too.
+         m_hitOverride = new QCheckBox(tr("Override: wins over everything the show plays"), inner);
+         m_hitOverride->setObjectName("stHitOverride");
+@@ -3137,13 +3152,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+                 return;
+             m_st->setHitsOverride({ m_pageCue }, on);
+         });
+-        // The hold itself is carried by m_cueHold (kept for the commit and
+-        // revert paths, never shown): the Edit tab's "Next cue" row below is
+-        // how a person sets it -- GO, or Auto-follow after N s (workflow
+-        // evaluation F9: the Hold box's "∞ - waits for GO" and "0" were read
+-        // as nothing).
+-        f->addRow(tr("Hold"), m_cueHold);
+-        f->setRowVisible(m_cueHold, false);
+         {
+             m_cueFollowRow = new QWidget(inner);
+             m_cueFollowRow->setObjectName("stCueFollowRow");
+@@ -3246,6 +3254,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         m_cueLooks->setObjectName("stCueLooks");
+         {
+             QWidget *row = new QWidget(inner);
++            row->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+             QHBoxLayout *h = new QHBoxLayout(row);
+             h->setContentsMargins(0, 0, 0, 0);
+             h->addWidget(m_cueLooks, 1);
+@@ -3312,7 +3321,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         m_cueTracked->setTextFormat(Qt::RichText);
+         m_cueTracked->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // wraps; never widens the page
+         m_cueTracked->setTextInteractionFlags(Qt::TextSelectableByMouse);
+-        new WrapFitter(m_cueTracked);
++        for (QLabel *wrapped : { m_cueTracked, m_lookFiredBy, m_hitWhen, m_cueSubGo, m_cueReuse, m_cueLooks })
++        {
++            new WrapFitter(wrapped);
++            QSizePolicy wide = wrapped->sizePolicy();
++            if (wrapped != m_cueTracked)
++                wide.setHorizontalPolicy(QSizePolicy::Expanding);
++            wrapped->setSizePolicy(wide);
++        }
+         f->addRow(tr("Tracked in"), m_cueTracked);
+         m_cueNext = new QLabel(inner);
+         m_cueNext->setWordWrap(true);
+@@ -5741,8 +5757,14 @@ QString ShowTreeView::previewText() const
+     QString cue = list == nullptr ? QString() : m_st->cueLabel(*list, list->indexOf(cueId));
+     // A hit is shown over the cue that is up under it.
+     const quint32 underId = m_st->previewUnderCue();
+-    if (const CueList *ul = m_st->listOfCue(underId))
+-        cue = tr("%1 over %2").arg(cue, m_st->cueLabel(*ul, ul->indexOf(underId)));
++    const CueList *ul = m_st->listOfCue(underId);
++    const QString underCue = ul == nullptr ? QString() : m_st->cueLabel(*ul, ul->indexOf(underId));
++    // Picked, it is not on until it is fired.
++    if (m_st->isPreviewOnStage() && m_st->previewsUnfiredHit() && !m_st->firedHits().contains(cueId))
++        return underCue.isEmpty() ? tr("▶ On the rig: nothing. %1 is not fired: fire it, or Solo to see it").arg(cue)
++                                  : tr("▶ On the rig: %1. %2 is not fired: fire it, or Solo to see it").arg(underCue, cue);
++    if (ul != nullptr)
++        cue = tr("%1 over %2").arg(cue, underCue);
+     // A skipped cue plays when picked, as a jump to it does (GO passes over it).
+     if (m_st->isCueSkipped(cueId))
+         cue = tr("%1 (skipped: GO passes over it; played as picked)").arg(cue);
+@@ -5926,6 +5948,22 @@ static bool mayConvert(const CueList *list)
+     return false;
+ }
+ 
++uint ShowTreeView::holdOnPage(const Cue &c) const
++{
++    const uint ms = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
++    // A hit made with no Hold keeps "none" as it is written: no change to undo.
++    return ms == 0 && m_st->isLook(c.id) && ShowTreeController::hitHoldMs(c) == 0 ? c.hold : ms;
++}
++
++void ShowTreeView::showHoldOnPage(const Cue &c)
++{
++    // A hit's Hold is a time, 0 or more; a cue's may wait for GO.
++    const bool hit = m_st->isLook(c.id);
++    m_cueHold->setMinimum(hit ? 0 : -1);
++    m_cueHold->setSpecialValueText(hit ? QString() : tr("∞ — waits for GO"));
++    m_cueHold->setValue(hit ? ShowTreeController::hitHoldMs(c) / 1000.0 : int(c.hold) < 0 ? -1 : c.hold / 1000.0);
++}
++
+ void ShowTreeView::syncCueFollow()
+ {
+     if (m_cueFollowMode == nullptr)
+@@ -5965,7 +6003,7 @@ bool ShowTreeView::commitPendingCueEdits()
+         Cue cue = *c;
+         cue.fadeIn = uint(qRound(m_cueFadeIn->value() * 1000));
+         cue.fadeOut = uint(qRound(m_cueFadeOut->value() * 1000));
+-        cue.hold = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
++        cue.hold = holdOnPage(*c);
+         if (cue.fadeIn != c->fadeIn || cue.fadeOut != c->fadeOut || cue.hold != c->hold)
+             applied = m_st->setCue(cue);
+     }
+@@ -5991,7 +6029,7 @@ void ShowTreeView::revertCueTimes()
+     m_inspectorUpdating = true;
+     m_cueFadeIn->setValue(c->fadeIn / 1000.0);
+     m_cueFadeOut->setValue(c->fadeOut / 1000.0);
+-    m_cueHold->setValue(int(c->hold) < 0 ? -1 : c->hold / 1000.0);
++    showHoldOnPage(*c);
+     syncCueFollow();
+     if (m_cueWait != nullptr)
+         m_cueWait->setValue(c->wait / 1000.0);
+@@ -6266,9 +6304,10 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
+         const bool cueRows = !list.looks;
+         setCueRow(m_cueFadeIn, true);
+         setCueRow(m_cueFadeOut, true);
++        setCueRow(m_cueHold, list.looks);
+         m_cueFadeIn->setToolTip(list.looks ? tr("How long the hit takes to come up when a button fires it.")
+                                            : QString());
+-        m_cueFadeOut->setToolTip(list.looks ? tr("How long the hit takes to go when the button lets it go.")
++        m_cueFadeOut->setToolTip(list.looks ? tr("How long the hit takes to go, once its Hold is over and the button is up.")
+                                             : QString());
+         for (QWidget *w : { static_cast<QWidget *>(m_cueNumber), static_cast<QWidget *>(m_cueMode),
+                             static_cast<QWidget *>(m_cueBase), m_cueIncludes->parentWidget(),
+@@ -6435,7 +6474,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
+                                                                                            : tr("Block")));
+     m_cueFadeIn->setValue(cue.fadeIn / 1000.0);
+     m_cueFadeOut->setValue(cue.fadeOut / 1000.0);
+-    m_cueHold->setValue(int(cue.hold) < 0 ? -1 : cue.hold / 1000.0);
++    showHoldOnPage(cue);
+     syncCueFollow();
+     {
+         QSignalBlocker block(m_cueBase);
+@@ -6715,7 +6754,7 @@ void ShowTreeView::registerCueTabs()
+         for (QWidget *w : ws)
+             m_cueRowTab.insert(w, int(t));
+     };
+-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
++    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
+           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
+     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
+           m_cueNext }, CueTrackingTab);
+@@ -6806,7 +6845,7 @@ void ShowTreeView::applyStudentCuePage()
+         {
+             // Name, then the lights, then the timing, then the fold.
+             const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
+-                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel };
++                                          m_cueFadeOut, m_cueHold, m_cueFollowRow, m_cueMore, m_cueMoreLevel };
+             for (QWidget *w : up)
+                 order.removeAll(w);
+             int at = order.indexOf(m_cueName) + 1;
+@@ -9245,7 +9284,7 @@ void ShowTreeView::slotCueEdited()
+     cue.mode = CueMode(m_cueMode->currentData().toInt());
+     cue.fadeIn = uint(qRound(m_cueFadeIn->value() * 1000));
+     cue.fadeOut = uint(qRound(m_cueFadeOut->value() * 1000));
+-    cue.hold = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
++    cue.hold = holdOnPage(*c);
+     if (cue.number == c->number && cue.name == c->name && cue.note == c->note && cue.mode == c->mode
+         && cue.fadeIn == c->fadeIn && cue.fadeOut == c->fadeOut && cue.hold == c->hold)
+         return;
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 2f6a20065..d9a7c46d6 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -1664,6 +1664,9 @@ private:
+     QComboBox *m_cueFollowMode = nullptr;
+     QDoubleSpinBox *m_cueFollowSecs = nullptr;
+     void syncCueFollow();
++    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
++    uint holdOnPage(const ShowTree::Cue &c) const;
++    void showHoldOnPage(const ShowTree::Cue &c);
+     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
+      *  sub-cues line (+ Sub-cue). */
+     QComboBox *m_cueAdvance = nullptr;
+diff --git a/ui/src/treecuestack.cpp b/ui/src/treecuestack.cpp
+index 5b6006123..5e7db4e3f 100644
+--- a/ui/src/treecuestack.cpp
++++ b/ui/src/treecuestack.cpp
+@@ -245,6 +245,8 @@ QStringList TreeCueStack::infoLines() const
+     if (!l->looks)
+         head << (c->hold == Function::infiniteSpeed() ? tr("hold ∞ (waits for GO)")
+                                                       : tr("hold %1").arg(seconds(c->hold)));
++    else
++        head.insert(head.size() - 1, tr("hold %1").arg(seconds(ShowTreeController::hitHoldMs(*c))));
+     lines << head.join(QStringLiteral(" · "));
+ 
+     int own = 0, carried = 0;
+@@ -1132,6 +1134,8 @@ QString TreeCueStack::ownPreviewText() const
+         const QString text = m_view->previewText();
+         if (!text.isEmpty() && ownPreviewHeld())
+             return text;
++        if (!text.isEmpty() && st() != nullptr && st()->previewsUnfiredHit())
++            return text;            // a hit, over its cue: said already
+         if (!text.isEmpty())
+             return text + tr(" — in context");
+     }
+diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
+index 36a60dd2f..6c50552e0 100644
+--- a/ui/test/cuerunner/cuerunner_test.cpp
++++ b/ui/test/cuerunner/cuerunner_test.cpp
+@@ -667,8 +667,7 @@ void CueRunner_Test::aFlashHitPlaysWhilePressedAndLetsGo()
+     QVERIFY(f->isRunning());
+     QCOMPARE(settle()[0], uchar(255));
+     QTest::mouseRelease(b, Qt::LeftButton);
+-    settle(40);
+-    QVERIFY(!f->isRunning());
++    QTRY_VERIFY((settle(1), !f->isRunning()));     // its time played out
+     // The mode is read at the press: the VC button turned to Toggle since.
+     vcb->setAction(VCButton::Toggle);
+     b = theHitButton(runner, "Stab");
+@@ -709,16 +708,14 @@ void CueRunner_Test::aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes()
+     }
+     QCoreApplication::processEvents();
+     QVERIFY(theHitButton(runner, "Stab Two") != nullptr);
+-    settle(40);
+-    QVERIFY2(!f->isRunning(), "a held Flash outlived its button");
++    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived its button");
+     // Held, then Design comes.
+     pressDown(theHitButton(runner, "Stab Two"));
+     settle();
+     QVERIFY(f->isRunning());
+     m_doc->setMode(Doc::Design);
+     QCoreApplication::processEvents();
+-    settle(40);
+-    QVERIFY2(!f->isRunning(), "a held Flash outlived Operate");
++    QTRY_VERIFY2((settle(1), !f->isRunning()), "a held Flash outlived Operate");
+     delete vcb;
+ }
+ 
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 442084063..d6d5a5fd1 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -17,6 +17,8 @@
+   limitations under the License.
+ */
+ 
++#include <QFormLayout>
++#include <QProxyStyle>
+ #include <QScrollArea>
+ #include <QGridLayout>
+ #include "../common/fixtureeditor.h"
+@@ -7052,6 +7054,77 @@ static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
+     return nullptr;
+ }
+ 
++/* His Hit 4's page (2026-12-23): When, Sub GO and Cue looks were cut off top
++   and bottom. And a hit has a Hold, on its page alone: a cue has none there. */
++void ShowTreeView_Test::theHitPageHasAHoldAndShowsItsLinesWhole()
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 list = st->addCueList(st->addProduction("Coup De Gras"), "Production Show");
++    const quint32 cue = st->addCue(list, -1, "Solo Start");
++    const quint32 hit = st->addHit(HitScope::Cue, cue, "Hit 4");
++    // As a Mac lays a form out: its fields stay at the size they ask for.
++    class MacForms final : public QProxyStyle
++    {
++    public:
++        int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
++                      QStyleHintReturn *data) const override
++        {
++            return hint == SH_FormLayoutFieldGrowthPolicy ? int(QFormLayout::FieldsStayAtSizeHint)
++                                                          : QProxyStyle::styleHint(hint, option, widget, data);
++        }
++    };
++    const QString style = QApplication::style()->name();
++    QApplication::setStyle(new MacForms);
++    auto styleBack = qScopeGuard([style]() { QApplication::setStyle(style); });
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1200, 800);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++
++    QVERIFY(view.selectNode(cue));
++    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueHold");
++    QVERIFY(hold != nullptr && !hold->isVisibleTo(&view));
++    QVERIFY(view.selectNode(hit));
++    QVERIFY(clickCueTabOf(&view, hold));
++    QVERIFY(hold->isVisibleTo(&view));
++    QCOMPARE(hold->value(), 0.0);
++    QCOMPARE(hold->text(), QString("0.00 s"));
++    // Not set is no change: leaving the box makes no undo step.
++    const int steps = st->undoSteps().size();
++    emit hold->editingFinished();
++    QCOMPARE(st->undoSteps().size(), steps);
++    hold->setValue(1.5);
++    emit hold->editingFinished();
++    QCOMPARE(st->cue(hit)->hold, 1500u);
++    // The cue still waits for GO.
++    QVERIFY(view.selectNode(cue));
++    QCOMPARE(st->cue(cue)->hold, Function::infiniteSpeed());
++    QCOMPARE(hold->value(), -1.0);
++    QVERIFY(view.selectNode(hit));
++    QCOMPARE(hold->value(), 1.5);
++
++    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
++    for (int width : { 1000, 1200, 1500, 1900, 1100 })
++    {
++        view.resize(width, 800);
++        QTest::qWait(60);
++        for (const char *name : { "stHitWhen", "stCueSubGo", "stCueLooks", "stLookFiredBy", "stCueReuse" })
++        {
++            const QLabel *l = view.findChild<QLabel *>(name);
++            QVERIFY2(l != nullptr, name);
++            if (!l->isVisibleTo(&view))
++                continue;
++            const QString size = QString("%1 at %2: %3 px for %4").arg(name).arg(width).arg(l->height())
++                                     .arg(l->heightForWidth(l->width()));
++            QVERIFY2(l->height() >= l->heightForWidth(l->width()), qPrintable(size));
++            // And its row does not cut it.
++            QVERIFY2(l->parentWidget()->rect().contains(l->geometry()), qPrintable(size));
++        }
++        if (!shots.isEmpty())
++            view.grab().save(QString("%1/hitpage-%2.png").arg(shots).arg(width));
++    }
++}
++
+ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
+ {
+     ShowTreeController *st = m_doc->showTree();
+@@ -7275,7 +7348,7 @@ void ShowTreeView_Test::looksSectionInTheTree()
+     QVERIFY(hitIn->isVisibleTo(&view));
+     QVERIFY(clickCueTabOf(&view, hitOut));
+     QVERIFY(hitOut->isVisibleTo(&view));
+-    QVERIFY(!view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
++    QVERIFY(view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
+     hitIn->setValue(1.5);
+     hitOut->setValue(3);
+     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
+@@ -7307,9 +7380,12 @@ void ShowTreeView_Test::looksSectionInTheTree()
+     // Its layer page has no Release (a look never passes anything on).
+     QVERIFY(view.selectNode(layer, hit));
+     QVERIFY(!view.findChild<QCheckBox *>("stLayerRelease")->isVisibleTo(&view));
+-    // Selected in Design, it plays on the rig.
++    // Selected in Design, it is not on until it is fired; Solo shows it.
+     QCOMPARE(st->previewedCue(), hit);
++    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
++    st->setPreviewSolo(hit, invalidId());
+     QCOMPARE(int(settleDmx(m_doc)[0]), 255);
++    st->setPreviewSolo(invalidId(), invalidId());
+     // A cue's page still has them all.
+     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
+     QVERIFY(view.findChild<QLineEdit *>("stCueNumber")->isVisibleTo(&view));
+diff --git a/ui/test/showtreeview/showtreeview_test.h b/ui/test/showtreeview/showtreeview_test.h
+index 0ac80d3e6..7c0ca8e40 100644
+--- a/ui/test/showtreeview/showtreeview_test.h
++++ b/ui/test/showtreeview/showtreeview_test.h
+@@ -323,6 +323,7 @@ private slots:
+     void releaseTakesAFunctionLayer();
+     void theEditTabHasFadesAndTheNextCueRow();
+     void theHitPageFadeBoxesSetTheHitsFades();
++    void theHitPageHasAHoldAndShowsItsLinesWhole();
+     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
+     void duplicateGivesTheCopyItsOwnOneOffValues();
+     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index 4fb1b1708..418891831 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -1876,7 +1876,7 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
+     QVERIFY(hit != invalidId());
+     QCOMPARE(st->previewedCue(), hit);
+     QCOMPARE(st->previewUnderCue(), s.c2);
+-    QVERIFY2(view.previewText().contains(" over "), qPrintable(view.previewText()));
++    QVERIFY2(view.previewText().contains(" is not fired: "), qPrintable(view.previewText()));
+     QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
+     // Solo on it, on its page: the hit alone, so nothing.
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index 76f0ebe0a..fc54839d4 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -5675,8 +5675,8 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+         QCOMPARE(st->firedHits(), QList<quint32>() << hit);
+         QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampRunning));
+         QVERIFY(xint.release(QStringLiteral("Drop")));
+-        runTicks(m_doc);
+-        QVERIFY(!f->isRunning());
++        // However short the press, it is seen; then it ends by itself.
++        QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+         QVERIFY(st->firedHits().isEmpty());
+         QCOMPARE(outAt(m_doc, 0), 64);
+         QCOMPARE(int(cm->controlLamp(3, 215)), int(ControlMap::LampStandby));
+@@ -5684,14 +5684,13 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+     // A tap whose press and release arrive before the show's next tick.
+     QVERIFY(xint.press(QStringLiteral("Drop")));
+     QVERIFY(xint.release(QStringLiteral("Drop")));
+-    runTicks(m_doc);
+-    QVERIFY(!f->isRunning());
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+     QCOMPARE(outAt(m_doc, 0), 64);
+-    // The hit itself picked: a press plays it from its start, and it stays in preview.
++    // The hit itself picked: not on until it is fired, and off again after.
+     st->pickCue(hit);
+     cm->setSelectedTargets({ target });
+     runTicks(m_doc);
+-    QCOMPARE(outAt(m_doc, 0), 255);
++    QCOMPARE(outAt(m_doc, 0), 64);
+     const quint32 look = qobject_cast<const Collection *>(f)->functions().first();
+     QSignalSpy again(m_doc->masterTimer(), SIGNAL(functionStarted(quint32)));
+     auto starts = [&]() {
+@@ -5705,15 +5704,13 @@ void SurfaceMap_Test::aHitAssignedToTheXTouchsDropFiresInDesign()
+     runTicks(m_doc);
+     QCOMPARE(outAt(m_doc, 0), 255);
+     QVERIFY(xint.release(QStringLiteral("Drop")));
+-    runTicks(m_doc);
+-    QVERIFY(!f->isRunning());
+-    QCOMPARE(outAt(m_doc, 0), 255);
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
++    QCOMPARE(outAt(m_doc, 0), 64);
+     // A tap on it never leaves it held on.
+     QVERIFY(xint.press(QStringLiteral("Drop")));
+     QVERIFY(xint.release(QStringLiteral("Drop")));
+     QTRY_VERIFY((runTicks(m_doc, 1), starts() == 2));
+-    runTicks(m_doc);
+-    QVERIFY(!f->isRunning());
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+     // Left on (a Toggle), it goes with the cue it was fired over.
+     cm->setMode(target, ControlMap::Toggle);
+     st->pickCue(cue);
+@@ -5884,11 +5881,11 @@ void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
+     tap(2);
+     QVERIFY(f->isRunning());
+     QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+-    // An effect that loops is only on while held.
++    // An effect that loops: a tap plays one cycle of it, then it is over.
+     p->setEffectParamValue(QStringLiteral("__runs"), 0);
+     QVERIFY(!st->hitPlaysToEnd(hit));
+     tap(2);
+-    QVERIFY(!f->isRunning());
++    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+     // A hazard: letting go always stops it.
+     p->setEffectParamValue(QStringLiteral("__runs"), 1);
+     QVERIFY(st->hitPlaysToEnd(hit));
