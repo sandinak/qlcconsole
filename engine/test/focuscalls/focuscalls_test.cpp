@@ -1618,6 +1618,38 @@ void FocusCalls_Test::anOldVenueIsConfirmed()
     QVERIFY(!v->needsConfirm());
 }
 
+void FocusCalls_Test::anUnreadableVenueFileIsSaidAndKept()
+{
+    const QString show = m_dir->filePath("Spring.qlcc");
+    const QString path = VenueCorrections::sidecarPath(show);
+    // Half a file, as a sync cut short leaves it.
+    const QByteArray half = "<QlcVenues Version=\"1\" Show=\"Spring.qlcc\" Active=\"Lincoln HS\">"
+                            "<Venue Name=\"Lincoln HS\"><Fixture ID=\"0\" PanOfs=\"1.25\"";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(half);
+    }
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(show, true);
+    QVERIFY(v->activeVenue().isEmpty());
+    QVERIFY2(v->unreadableWhy().contains("not loaded"), "nothing said the venues were not loaded");
+
+    // The venue made again: the damaged file is beside it, byte for byte.
+    QCOMPARE(v->addVenue("Lincoln HS"), QString("Lincoln HS"));
+    QVERIFY(v->unreadableWhy().isEmpty());
+    const QDir dir(m_dir->path());
+    const QStringList aside = dir.entryList({ QFileInfo(path).fileName() + ".unreadable-*" }, QDir::Files);
+    QCOMPARE(aside.size(), 1);
+    QFile kept(dir.filePath(aside.first()));
+    QVERIFY(kept.open(QIODevice::ReadOnly));
+    QCOMPARE(kept.readAll(), half);
+    // And the new one opens.
+    v->setShowFile(show, true);
+    QVERIFY(v->unreadableWhy().isEmpty());
+    QVERIFY(v->hasVenue("Lincoln HS"));
+}
+
 void FocusCalls_Test::unsavedWorkIsNeverDiscarded()
 {
     Fixture *a = makeSpot(m_doc, "Spot 3", 2.0f, 2.0f);

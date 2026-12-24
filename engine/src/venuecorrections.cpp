@@ -225,8 +225,15 @@ void VenueCorrections::setShowFile(const QString &showFile, bool opened)
         reset();
         m_confirmed = false;
         m_showFile = showFile;
-        if (!load())
+        QString why;
+        if (!load(&why))
+        {
+            // Said by the caller, and kept from the next save (keepUnreadable()).
+            m_unreadableWhy = tr("This show's venues were not loaded (focus corrections, house rig). %1 The file "
+                                 "is kept as it is.").arg(why);
+            qWarning() << "[Venues]" << filePath() << "not loaded:" << why;
             return;
+        }
         // The venue it was focused for, applied again.
         QString wanted = m_active;
         // A practice left applied: the show opens on the venue it came from.
@@ -320,6 +327,8 @@ bool VenueCorrections::save(QString *why)
             *why = tr("Save the show first: a venue's corrections are kept next to it.");
         return false;
     }
+    if (!keepUnreadable(why))
+        return false;
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
     {
@@ -336,6 +345,26 @@ bool VenueCorrections::save(QString *why)
     }
     m_rewriteUnsaved = false;
     m_writeFailed = false;
+    return true;
+}
+
+bool VenueCorrections::keepUnreadable(QString *why)
+{
+    if (m_unreadableWhy.isEmpty())
+        return true;
+    /* Every venue's corrections may still be in it (a sync half done, one
+       bad line): set aside beside the show, never written over. */
+    const QString path = filePath();
+    const QString aside = path + QStringLiteral(".unreadable-")
+                          + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    if (QFile::exists(path) && !QFile::rename(path, aside))
+    {
+        if (why != nullptr)
+            *why = tr("Cannot set %1 aside: it could not be read, and is not written over.")
+                       .arg(QDir::toNativeSeparators(path));
+        return false;
+    }
+    m_unreadableWhy.clear();
     return true;
 }
 
@@ -1752,6 +1781,7 @@ void VenueCorrections::reset()
     m_unknown.clear();
     m_active.clear();
     // Another show: nothing of this one's is owed, held or failed.
+    m_unreadableWhy.clear();
     m_rewriteUnsaved = false;
     m_writeFailed = false;
     m_holdSaves = 0;

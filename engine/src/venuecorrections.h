@@ -409,6 +409,10 @@ public:
     QByteArray houseFixtureCopy(const QString &venue, quint32 id) const;
     /** A stored house fixture rewritten (a hazard's pin) is not on disk yet */
     bool hasUnsavedRewrites() const { return m_rewriteUnsaved; }
+
+    /** Why the show's venue file could not be read when it was opened, in
+     *  words; empty when it was (or there is none) */
+    QString unreadableWhy() const { return m_unreadableWhy; }
     /** The laser class a venue's stored plot gives house fixture @p id
      *  (FixtureRigProps::laserClass: 0 none, 3-5 = 3R, 3B, 4), the
      *  highest over every venue */
@@ -511,6 +515,10 @@ private:
     int m_holdSaves = 0;
     bool m_savePending = false;
     bool m_writeFailed = false;
+    /** The show's venue file could not be read at open: why, until it is set
+     *  aside by the first save (keepUnreadable()) */
+    QString m_unreadableWhy;
+    bool keepUnreadable(QString *why);
     /** Elements between the venues this build doesn't know, kept. */
     QList<QByteArray> m_unknown;
     QString m_active;
