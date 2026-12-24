@@ -1,0 +1,181 @@
+From 57dfb6dff8328e696fd6ea383add9b46c3494a6c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 16:03:23 +0000
+Subject: [PATCH] Blackout key: a tap heard late is still a tap
+
+The hold is timed from the press on the main thread. A release the board
+already sent can still wait in its input patch when the timer ends (a
+slow frame, a busy app): it is delivered first now, so the arming ends as
+a tap. Found looking into val's failure of
+everyBoardJobFiresFromTheBoard, which was the test's own timing: its 40 ms
+tap ran past a 150 ms hold on the loaded Intel host; the hold there is
+600 ms now.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwd73HjxW1wtX9PSgR
+---
+ CHANGELOG.md                           |  1 +
+ docs/dev/TEST_MAP.md                   |  1 +
+ engine/src/blackoutkeyguard.cpp        | 13 ++++++
+ ui/test/surfacemap/surfacemap_test.cpp | 59 +++++++++++++++++++++++++-
+ ui/test/surfacemap/surfacemap_test.h   |  1 +
+ 5 files changed, 73 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 56172263b..ce5f0bb85 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -170,6 +170,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **0.7: a Blackout key tap heard late is still a tap** (12-24): a guarded Blackout key's hold ends only after any let-go the board already sent is delivered, so a slow frame or a busy app can't turn a tap into a blackout. `SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap`.
+ - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
+ - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+ - **⌘Z takes back a group change.** Putting a light in a fixture group or a
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 486899d5e..99c72dd04 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -2434,6 +2434,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M1680 | Behaves as and Park on screen | A pick marks the relay and the drop held on the plot (the wash not), the relay drawn at the cue's 255 with 0 on the wire; Selection ▸ Park Here from the fixture's menu puts a P on the plot and lets go of the edit hold; the Fixtures list's Behaves as column (guess in italics, "· Parked"); the Run tab's Parked list and Unpark; Fixture Properties' Behaves as (Auto (Hazard) for a 3B laser) takes Light only with "3B" typed; shots at 3 sizes | **CurtainDraw_Test::behavesAsAndParkOnScreen** (ui/test/curtaindraw) | none | covered | high | New API (does not build on the base) |
+ | M1681 | Park Here / Unpark in the fixture menu | The plot's fixture menu has Park Here in its Selection ▸; once parked, Unpark and no Park Here; the menus keep to 14 items | **ContextMenus_Test::theRigViewFollowsTheCanon**, **::everyMenuKeepsTheLaws** (ui/test/contextmenus) | none | covered | medium | Fails on e7178a2f2 (no ctxParkHere) |
+ | M1682 | Behaves as: Show Review FIX-20 / FIX-21 | Quiet when guessed or set to its guess; FIX-20 (a note) for a Par set to Machinery; FIX-21 (a warning), not FIX-20, for a Class 3B laser set to Light; quiet once its class is 2; FIX-27 for a hazard with no channel marked, FIX-28 for one on at every value | **ShowReview_Test::fix20fix21** (engine/test/showreview) | none | covered | medium | New checks (FIX-20/21 do not exist on the base) |
++| Mnew | A Blackout key tap heard late is still a tap | guarded (Operate, 50 ms hold), the release read but waiting in the input patch when the hold ends: no blackout, "let go too soon"; a real hold still blacks out and back | **SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap** (ui/test/surfacemap) | — | covered | high | val gate, 2026-12-24 |
+ | Mnew | Hazard marks: saved, read, and never looser than said | The Hazard block's .qxf round trip; a channel missing, not confirmed, unreadable, said twice, or asked about at 0 is dangerous at every value; the stricter of two; what is proposed for the Starry laser | **HazardMarks_Test** savedAndLoaded, whatNobodySaidIsDangerous, rangesJoin, theStricterOfTwo, proposalsForTheStarry (engine/test/hazardmarks) | none | covered | high | New API (does not build on the base) |
+ | Mnew | Hazard marks: the definition decides | A laser with no class is a hazard, one of class 1-2M in its definition a light, the unit's class only raises it; Behaves as only raises a declared hazard; the show says it for 0.6; FIX-21, FIX-27, FIX-28 | **HazardMarks_Test** aLaserWithNoClassIsAHazard, aUnitCannotBeMadeLess, byChannelAndValue, theShowSaysItForOlderVersions, showReviewSaysIt | none | covered | high | New API (does not build on the base) |
+ | Mnew | Hazard marks: off is the definition's off value | Disarmed, armed under a cue that sets it out, and disarmed again: the wire has the marked off value (10), never 0; 0 again once unmarked | **HazardArming_Test::offIsWhatItsDefinitionSays** (engine/test/hazardarming) | none | covered | high | New API (does not build on the base) |
+diff --git a/engine/src/blackoutkeyguard.cpp b/engine/src/blackoutkeyguard.cpp
+index 989f79e57..f6cc21cea 100644
+--- a/engine/src/blackoutkeyguard.cpp
++++ b/engine/src/blackoutkeyguard.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include "blackoutkeyguard.h"
+ #include "inputoutputmap.h"
++#include "inputpatch.h"
+ #include "outputrulekeeper.h"
+ #include "doc.h"
+ 
+@@ -194,6 +195,18 @@ void BlackoutKeyGuard::slotHeld()
+ {
+     if (!isArming())
+         return;
++    /* The hold is timed on this thread from the press it was given. A
++       release the board has sent may still wait in its input patch (read,
++       not yet delivered: a slow frame, a busy main thread): it goes first,
++       so a tap is never taken for a hold because the app was late to hear
++       the let-go (val, Intel, 12-24: a 40 ms tap came in after the 150 ms
++       test hold). */
++    if (InputOutputMap *iom = m_doc != nullptr ? m_doc->inputOutputMap() : nullptr)
++        if (m_universe != 0xFFFFFFFF && m_universe < iom->universesCount())
++            if (InputPatch *ip = iom->inputPatch(m_universe))
++                ip->deliverNow();
++    if (!isArming())
++        return;     // it was let go of in time: release() said so
+     const QString source = m_source;
+     const bool target = m_target;
+     endArming();
+diff --git a/ui/test/surfacemap/surfacemap_test.cpp b/ui/test/surfacemap/surfacemap_test.cpp
+index dbe498ac8..2535cca15 100644
+--- a/ui/test/surfacemap/surfacemap_test.cpp
++++ b/ui/test/surfacemap/surfacemap_test.cpp
+@@ -36,6 +36,7 @@
+ #include <QRadioButton>
+ #include <QPointer>
+ #include <QtTest>
++#include <QThread>
+ 
+ #include "../../../engine/test/common/stdprelude.h"
+ #define private public
+@@ -2966,6 +2967,58 @@ void SurfaceMap_Test::aShowsGrandMasterOnAButtonIsDropped()
+     doc->resetModified();
+ }
+ 
++void SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap()
++{
++    /* A tap on a guarded Blackout key, with the app slow to hear the
++       let-go: the release is read from the board but still waits in the
++       input patch when the hold's timer runs out. It must count as let go
++       (not a hold): nothing blacks out. Forced here by running the timer's
++       end before the input is delivered. */
++    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
++    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
++    SurfaceMaps maps(m_doc);
++    settle();
++    ControlMap *cm = m_doc->controlMap();
++    InputOutputMap *iom = m_doc->inputOutputMap();
++    const quint32 kBlackout = kClip11;
++    const QString key = QStringLiteral("#%1").arg(kBlackout);
++    QString why;
++    QVERIFY2(maps.applyJob(0, kBlackout, QStringLiteral("blackout"), &why), qPrintable(why));
++    settle();
++    BlackoutKeyGuard *guard = cm->blackoutGuard();
++    guard->setHoldMs(50);
++    const auto back = qScopeGuard([this, guard]() {
++        guard->setHoldMs(BlackoutKeyGuard::kHoldMs);
++        m_doc->setMode(Doc::Design);
++    });
++    QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
++    m_doc->setMode(Doc::Operate);
++    settle();
++    QVERIFY(!iom->blackout());
++    QVERIFY(apc.press(key));
++    apc.settle();
++    QVERIFY(guard->isArming());
++    // Read from the board, waiting in the input patch for the app's next frame.
++    QVERIFY(apc.arrive(SimMidiDevice::bytesFor(kBlackout, 0)));
++    QVERIFY(guard->isArming());
++    QThread::msleep(80);                // the hold's time passes while the app is busy
++    QVERIFY(QMetaObject::invokeMethod(guard, "slotHeld", Qt::DirectConnection));
++    QVERIFY2(!iom->blackout(), "a tap heard late made a blackout");
++    QVERIFY(!guard->isArming());
++    QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the tap was not said as one");
++    settle();
++    QVERIFY(!iom->blackout());
++    // A real hold still works.
++    QVERIFY(apc.press(key));
++    QTRY_VERIFY2(iom->blackout(), "held in Operate, no blackout");
++    QVERIFY(apc.release(key));
++    settle();
++    QVERIFY(apc.press(key));
++    QTRY_VERIFY(!iom->blackout());
++    QVERIFY(apc.release(key));
++    settle();
++}
++
+ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
+ {
+     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+@@ -3021,12 +3074,14 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
+     settle();
+     QVERIFY(!iom->blackout());
+     BlackoutKeyGuard *guard = cm->blackoutGuard();
+-    guard->setHoldMs(150);
++    /* Well past the tap's 40 ms: on a loaded machine the test's own wait
++       ran past a 150 ms hold, so its "tap" was a hold (val, Intel, 12-24). */
++    guard->setHoldMs(600);
+     QSignalSpy guardSaid(guard, &BlackoutKeyGuard::said);
+     m_doc->setMode(Doc::Operate);
+     settle();
+     QVERIFY(apc.tap(key(kBlackout)));
+-    QTest::qWait(250);
++    QTest::qWait(700);
+     QVERIFY2(!iom->blackout(), "a single press in Operate made a blackout");
+     QVERIFY2(saidContains(guardSaid, QStringLiteral("let go too soon")), "the refusal was not said");
+     QVERIFY(apc.press(key(kBlackout)));
+diff --git a/ui/test/surfacemap/surfacemap_test.h b/ui/test/surfacemap/surfacemap_test.h
+index c61fb83c2..8ea11297d 100644
+--- a/ui/test/surfacemap/surfacemap_test.h
++++ b/ui/test/surfacemap/surfacemap_test.h
+@@ -160,6 +160,7 @@ private slots:
+     /** Each board job fires from a press on the simulated APC40; the
+      *  guarded ones refuse a single press and fire with Shift held. */
+     void everyBoardJobFiresFromTheBoard();
++    void aBlackoutTapHeardLateIsStillATap();
+     /** Every board job is saved with the show and loads back the same. */
+     void theBoardJobsRoundTripThroughTheShowFile();
+     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a
+-- 
+2.43.0
+
