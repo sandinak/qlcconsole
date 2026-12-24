@@ -749,6 +749,48 @@ private:
     int m_maxLines = 1;
 };
 
+/* The header's ready light (ReadyLight paints it). "No outputs: preview
+   only · 3 to check" gives way in a narrow window, ending in "…" (whole in
+   its tooltip); READY, CHECK n and STAGE AT RISK are never cut. */
+class CueRunnerReadyBadge final : public QLabel
+{
+public:
+    explicit CueRunnerReadyBadge(QWidget *parent) : QLabel(parent)
+    {
+        setProperty("layoutSanityElides", true);
+    }
+    QSize minimumSizeHint() const override
+    {
+        QSize s = QLabel::minimumSizeHint();
+        if (givesWay())
+            s.setWidth(qMin(s.width(), Padding + fontMetrics().horizontalAdvance(QStringLiteral("No outputs…"))));
+        return s;
+    }
+
+protected:
+    void paintEvent(QPaintEvent *ev) override
+    {
+        if (!givesWay() || width() >= QLabel::minimumSizeHint().width())
+        {
+            QLabel::paintEvent(ev);
+            return;
+        }
+        QPainter p(this);
+        drawFrame(&p);
+        const int room = width() - Padding;
+        style()->drawItemText(&p, QRect(Padding / 2, 0, room, height()), Qt::AlignLeft | Qt::AlignVCenter, palette(),
+                              isEnabled(), fontMetrics().elidedText(text(), Qt::ElideRight, room), foregroundRole());
+    }
+
+private:
+    enum { Padding = 20 };      // ReadyLight::badgeStyle()'s, both sides, with its line
+    static bool givesWay()
+    {
+        return ReadyLight::instance() != nullptr
+               && ReadyLight::instance()->shownVerdict() == ReadyLight::PreviewOnly;
+    }
+};
+
 /* A handle inside the runner: a bar between the info and the buttons
    (dragged up and down) or between GO and Sub GO (left and right). */
 /** The frame round the Run tab while Pad Run has a state (armed, stopped,
@@ -1600,7 +1642,7 @@ void CueRunner::buildFullLayout()
     head->addWidget(m_blind);
     /* R2: one "is the show ready?" light, the footer's own -- READY, CHECK n,
        STAGE AT RISK; a click opens Before the House Opens. */
-    m_ready = new QLabel(this);
+    m_ready = new CueRunnerReadyBadge(this);
     m_ready->setObjectName(QStringLiteral("crReady"));
     m_ready->setFont(hf);
     m_ready->setCursor(Qt::PointingHandCursor);
