@@ -1658,7 +1658,9 @@ void App::disableTimerResolutionThrottling()
 
 void App::closeEvent(QCloseEvent* e)
 {
-    if (m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
+    // Saved already, and nobody there to answer (App::finishSignal()).
+    const bool asks = !m_quitBySignal;
+    if (asks && m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
     {
         QMessageBox::warning(this,
                              tr("Cannot exit in Operate mode"),
@@ -1670,8 +1672,8 @@ void App::closeEvent(QCloseEvent* e)
 
     if (m_doc->isKiosk() == false)
     {
-        if (saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
-                                            "before closing the application?")) == true)
+        if (!asks || saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
+                                                     "before closing the application?")) == true)
         {
             e->accept();
             noteStuckControllersAtQuit();
@@ -1692,7 +1694,7 @@ void App::closeEvent(QCloseEvent* e)
     }
     else
     {
-        if (m_doc->isKiosk() == true)
+        if (asks && m_doc->isKiosk() == true)
         {
             int result = QMessageBox::warning(this, tr("Close the application?"),
                                               tr("Do you wish to close the application?"),
@@ -10924,22 +10926,27 @@ QPalette App::themePalette(int theme, const QPalette &base)
     return pal;
 }
 
+QString App::userDataFolder()
+{
+    QString userDir;
+#if defined(WIN32) || defined(Q_OS_WIN)
+    LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
+    GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
+    userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
+                              .arg(USERQLCPLUSDIR);
+    free(home);
+#else
+    userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
+#endif
+    return userDir;
+}
+
 QString App::autosaveFilePath() const
 {
     if (m_fileName.isEmpty())
     {
         // For unsaved documents, use a default location
-        QString userDir;
-#if defined(WIN32) || defined(Q_OS_WIN)
-        LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
-        GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
-        userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
-                                  .arg(USERQLCPLUSDIR);
-        free(home);
-#else
-        userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
-#endif
-        return userDir + QDir::separator() + "untitled.qxw.autosave";
+        return userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
     }
 
     return m_fileName + ".autosave";
@@ -10975,7 +10982,11 @@ void App::slotAutosave()
     /* Never over an autosave not yet offered (askAboutAutosave()) */
     if (autosaveHeld(autosavePath))
         return;
+    writeAutosave(autosavePath);
+}
 
+bool App::writeAutosave(const QString &autosavePath)
+{
     // Ensure directory exists
     QFileInfo fi(autosavePath);
     QDir dir = fi.absoluteDir();
@@ -10992,7 +11003,7 @@ void App::slotAutosave()
         qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
         autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
                                                       file.errorString()));
-        return;
+        return false;
     }
 
     QXmlStreamWriter doc(&file);
@@ -11038,7 +11049,7 @@ void App::slotAutosave()
         QFile::remove(tempFileName);
         autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
                                                        file.errorString()));
-        return;
+        return false;
     }
 
     // Move temp file to actual autosave file
@@ -11047,13 +11058,13 @@ void App::slotAutosave()
     {
         qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
         autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return;
+        return false;
     }
     if (!file.rename(autosavePath))
     {
         qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
         autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
-        return;
+        return false;
     }
 
     // Update last autosave time and the consolidated dirty/autosave/saved
@@ -11080,23 +11091,13 @@ void App::slotAutosave()
     }
 
     qDebug() << "[Autosave] Successfully saved to" << autosavePath;
+    return true;
 }
 
 void App::checkAutosaveRecovery()
 {
     // Check for autosave file for untitled documents
-    QString userDir;
-#if defined(WIN32) || defined(Q_OS_WIN)
-    LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
-    GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
-    userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
-                              .arg(USERQLCPLUSDIR);
-    free(home);
-#else
-    userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
-#endif
-
-    QString untitledAutosave = userDir + QDir::separator() + "untitled.qxw.autosave";
+    QString untitledAutosave = userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
     QFile autosaveFile(untitledAutosave);
 
     if (autosaveFile.exists())
