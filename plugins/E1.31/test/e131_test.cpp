@@ -554,7 +554,7 @@ void E131_Test::aUnicastSourceDrivesTheInput()
     ctrl->setInputUCastPort(4, port);
     ctrl->setInputMulticast(4, false);
     ctrl->setInputUniverse(4, 300);      // over 255: both universe bytes
-    QSignalSpy spy(ctrl, &E131Controller::valueChanged);
+    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
 
     E131Packetizer source { QString() };
     QUdpSocket tx;
@@ -599,7 +599,7 @@ void E131_Test::anInputFollowsItsMulticastAddress()
     ctrl->setInputUCastPort(0, port);
     ctrl->setInputMulticast(0, false);
     ctrl->setInputMCastAddress(0, "239.255.0.9", false);
-    QSignalSpy spy(ctrl, &E131Controller::valueChanged);
+    QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
     QByteArray packet;
     E131Packetizer(QString()).setupE131Dmx(packet, 1, 100, QByteArray(1, char(50)));
     QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
