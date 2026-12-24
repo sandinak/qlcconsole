@@ -373,6 +373,28 @@ void HIDRescan_Test::aQueuedValueFollowsItsDevice()
     m_plugin->closeInput(0, 5);
 }
 
+void HIDRescan_Test::aPadOnTwoUniversesOutlivesOneOfThem()
+{
+    const QString a = QStringLiteral("/dev/input/js0");
+    const QString name = QStringLiteral("Xbox Wireless Controller");
+    m_plugin->setTestBackend(quintptr(m_fake));
+    m_fake->list(a, 0x045e, 0x0b13, name, 0, 1, true);
+    m_plugin->rescanDevices();
+    QTRY_VERIFY_WITH_TIMEOUT(m_plugin->isScanning() == false && m_plugin->openingCount() == 0
+                                 && countOf(m_plugin->inputs(), name) == 1, 3000);
+    auto isRead = [&]() {
+        const int before = m_fake->reads();
+        return QTest::qWaitFor([&]() { return m_fake->reads() > before + 1; }, 500);
+    };
+    QVERIFY(m_plugin->openInput(0, 0));
+    QVERIFY(m_plugin->openInput(0, 4));
+    QVERIFY(isRead());
+    m_plugin->closeInput(0, 0);
+    QVERIFY2(isRead(), "unpatched from one universe, it is dead on the other");
+    m_plugin->closeInput(0, 4);
+    QVERIFY(!isRead());
+}
+
 void HIDRescan_Test::aMacsOwnDevicesAreNotControllers()
 {
     /* What `hidutil list` showed on evoms (an Apple-silicon MacBook Air,

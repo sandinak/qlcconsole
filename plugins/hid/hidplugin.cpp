@@ -727,10 +727,16 @@ bool HIDPlugin::openInput(quint32 input, quint32 universe)
 
 void HIDPlugin::closeInput(quint32 input, quint32 universe)
 {
+    /* Out of the map also when its device has gone; and a pad another
+       universe is patched to is still read. */
+    removeFromMap(universe, input, Input);
+    for (auto it = m_universesMap.constBegin(); it != m_universesMap.constEnd(); ++it)
+        if (it.key() != universe && it.value().inputLine == input)
+            return;
+
     HIDDevice* dev = device(input);
     if (dev != NULL)
     {
-        removeFromMap(universe, input, Input);
         dev->closeInput();
         disconnect(dev, &HIDDevice::valueChanged, this, &HIDPlugin::slotDeviceValue);
     }
