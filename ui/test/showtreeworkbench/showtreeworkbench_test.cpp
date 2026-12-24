@@ -1773,11 +1773,11 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
     settle(m_doc, 3);
     QCOMPARE(tag(), QString("Nothing playing"));
 
-    // A hit picked: by its name, not as the cue it hangs from.
+    // A hit picked: by its own number and name, not as the cue it hangs from.
     const quint32 hit = st->addHit(HitScope::Cue, s.c2, "Stab");
     QVERIFY(hit != invalidId());
     st->pickCue(hit);
-    QVERIFY2(tag().startsWith("PREVIEW \u00b7 Stab"), qPrintable(tag()));
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + st->hitCode(hit) + " Stab (plays nothing)");
     st->stopPreview();
     settle(m_doc, 2);
 
