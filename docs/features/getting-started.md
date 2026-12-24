@@ -157,6 +157,46 @@ tablet and setting up users.
 - A show kept in a **cloud folder** (iCloud, Dropbox, Synology…) is saved
   safely; see [Cloud storage](other-improvements.md#cloud-storage).
 
+### Save and quit from another computer
+
+With no one at the screen, a signal over ssh (Mac and Linux) saves the
+show:
+
+```
+pkill -USR1 -x qlcconsole    # save, and keep running
+pkill -USR2 -x qlcconsole    # save, then quit
+```
+
+- **In Design** the show is saved to its own file, as **Save** does.
+  Nothing is asked.
+- **In Operate and Rehearsal it never quits.** The unsaved changes go to
+  the show's recovery copy (*Show*.qlcc.autosave), the show's own file is
+  left alone, and the show runs on.
+- **If a save fails it stays open**, with the changes still in it.
+- A show never saved goes to its recovery copy, offered at the next start;
+  so does a show that opened damaged. Then it quits.
+- An open menu or dialog is closed first when quitting, as **Esc** does:
+  what was typed in it and not yet accepted is lost. **USR1** leaves it
+  open.
+- While a show is being opened, the signal waits for it, up to a minute.
+
+A plain `kill`, the terminal's Ctrl+C or a dropped terminal session does
+what **USR2** does. `kill -9` ends the app at once and saves nothing.
+
+**Did it work?** The last answer is one line in `last-signal.txt` in your
+user folder. On a Mac:
+
+```
+cat ~/Library/Application\ Support/qlcconsole/last-signal.txt
+2026-12-28T10:02:11 pid 4120 SIGUSR2: SAVED /Users/you/Show.qlcc; quitting
+```
+
+On Linux it is `~/.qlcconsole/last-signal.txt`. It starts **SAVED**,
+**NOTHING TO SAVE**, **RECOVERY COPY SAVED** or **NOT SAVED** with why, and
+ends **quitting** or **still running**. Check its time, and that
+`pgrep -x qlcconsole` prints nothing once it has quit. These need 0.7: an
+older version ends on any of these signals without saving.
+
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't

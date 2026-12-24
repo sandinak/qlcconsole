@@ -169,8 +169,7 @@ cp ShowChoir-Classroom.qlcc run.qlcc        # run a copy; the original stays pri
 QT_QPA_PLATFORM=offscreen ~/git/qlcconsole/build/main/qlcconsole -d 0 -o $HOME/qlc-smoke/run.qlcc > app.log 2>&1 &
 P=$!; sleep 30
 ps -o etime=,%cpu=,rss= -p $P
-# Clean quit: the app has no SIGTERM handler, so ask Qt to quit.
-sudo gdb -p $P -batch -ex "call (void)_ZN16QCoreApplication4quitEv()" >/dev/null 2>&1
+kill -USR2 $P                              # saves and quits (in Design)
 wait $P; echo exit=$?
 ```
 
