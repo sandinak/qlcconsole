@@ -6023,7 +6023,9 @@ void StructureStudioView::setBeams(bool on)
 void StructureStudioView::drawLaserBeam(QPainter &p, const QVector3D &apex, const QVector3D &dir,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     const QVector3D end = apex + d * float(beamThrow(apex, d));
@@ -6127,7 +6129,9 @@ void StructureStudioView::drawStarField(QPainter &p, quint32 fid, const Fixture 
                                         const QVector3D &dir, double halfAngleRad,
                                         const QColor &colour, double level) const
 {
-    if (level <= 0.01 || dir.isNull())
+    // Not cut off by the unit's share of the light: a 100 lm laser is all there
+    // at a third of its dimmer. What is off, the caller doesn't draw.
+    if (level <= 0.0 || dir.isNull())
         return;
     const QVector3D d = dir.normalized();
     QVector3D u = QVector3D::crossProduct(d, QVector3D(0, 0, 1));

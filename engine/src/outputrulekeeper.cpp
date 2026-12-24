@@ -153,6 +153,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         {
             QMutexLocker locker(&m_hazardMutex);
             m_firingNow.clear();
+            m_madeLive.clear();
         }
         // A show id or token made at the open is owed to the file.
         noteIdentityMadeAtLoad();
@@ -205,6 +206,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             QMutexLocker locker(&m_hazardMutex);
             m_startsAs.clear();
             m_firingNow.clear();
+            m_madeLive.clear();
         }
         forgetPhoneKillers(QSet<quint32>(), true);
         // And its hazard types (H3), and the away fixtures read for them.
@@ -2504,11 +2506,14 @@ void OutputRuleKeeper::changeFiring(const std::function<void()> &change, const Q
     {
         QMutexLocker locker(&m_hazardMutex);
         const QSet<quint32> wasDry = dryOnesLocked();
+        const ShowMode mode = showMode();
         change();
         settleFiringLocked(wasDry);
         const QSet<quint32> nowDry = dryOnesLocked();
         any = wasDry != nowDry;
         wet = !(wasDry - nowDry).isEmpty();
+        // A new mode starts over: nothing in it was switched yet.
+        m_madeLive = mode == showMode() ? (m_madeLive | (wasDry - nowDry)) - nowDry : QSet<quint32>();
     }
     if (any)
     {
@@ -2603,6 +2608,12 @@ void OutputRuleKeeper::clearFiringNow(quint32 fixtureId)
         setFiringNow(fixtureId, startsAs(fixtureId, showMode()));
     QMutexLocker locker(&m_hazardMutex);
     m_firingNow.remove(fixtureId);      // it is what it starts as: nothing changes
+}
+
+bool OutputRuleKeeper::madeLiveNow(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return m_madeLive.contains(fixtureId);
 }
 
 OutputRuleKeeper::FiringAlert OutputRuleKeeper::firingAlert(quint32 fixtureId) const
