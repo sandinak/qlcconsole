@@ -222,7 +222,10 @@ public:
      *      bounce, not a press; a GO naming a cue is not counted. Only a
      *      GO after a GO: one after a Back or a Stop is held as rule 3
      *      says, and either ends the catching up. A cue the runner has not
-     *      begun is still waited for.
+     *      begun is still waited for. Pressing on stops at the last cue:
+     *      a GO there within catchUpGapMs() of the press before is held,
+     *      whatever the window, so it neither ends the list nor, ended,
+     *      starts it again. A GO on its own there still ends the list.
      *
      *  decided: a list following timecode GOs at its cues' times; those GOs
      *  (RouteTimecode) are never held and open no window (can change).

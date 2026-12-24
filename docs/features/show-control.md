@@ -88,7 +88,9 @@ started has **begun** is **held**. The first plays; the second does nothing.
   one cue a press, until you stop pressing for half a second. So a nervous
   double press never skips a cue, and nothing holds you back when you need
   to catch up. The presses must come from one place: three people pressing
-  GO once each at the same moment still play one cue. If you are many cues
+  GO once each at the same moment still play one cue. Pressing on stops at
+  the last cue (*GO held: this is the last cue*): it never ends the list or
+  starts it again. If you are many cues
   behind, **Load** the right cue and press GO instead, so the ones between
   don't flash by.
 - **A cue with a wait before its fade** has begun when its wait starts,

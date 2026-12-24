@@ -1077,6 +1077,56 @@ void GoGuard_Test::onlyPressingOnCatchesUp()
     QCOMPARE(list->currentStepIndex(), 0);
 }
 
+void GoGuard_Test::pressingOnStopsAtTheLastCue()
+{
+    Chaser *list = makeList(3, "Main");
+    list->setRunOrder(Function::SingleShot);        // as every Show Tree list
+    ShowControl *sc = m_doc->showControl();
+    sc->setMainCueList(list->id());
+    // Mashed inside the guard's window, and slower than it.
+    for (int gap : { 100, 300, 450 })
+        for (ShowControl::Route source : sources())
+        {
+            const QByteArray who = name(source).toUtf8() + " every " + QByteArray::number(gap) + " ms";
+            stopAll();
+            m_now += 10000;
+            for (int i = 0; i < 12; ++i)
+            {
+                send(ShowControl::Go, source, list);
+                QVERIFY2(list->isRunning(), who + ": ran off the end");
+                m_now += gap;
+            }
+            QCOMPARE(list->currentStepIndex(), 2);
+            QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: this is the last cue"));
+
+            // The pressing stopped: a GO on its own ends the list ...
+            m_now += ShowControl::catchUpGapMs();
+            QVERIFY2(send(ShowControl::Go, source, list), who);
+            QVERIFY2(!list->isRunning(), who + ": the list did not end");
+            // ... and pressing on after it does not start it again.
+            for (int i = 0; i < 5; ++i)
+            {
+                m_now += gap;
+                QVERIFY2(!send(ShowControl::Go, source, list), who + ": started again");
+                QVERIFY(!list->isRunning());
+            }
+            QCOMPARE(sc->heldNotice(), QStringLiteral("GO held: the list has ended"));
+            m_now += 1000;
+            QVERIFY2(send(ShowControl::Go, source, list), who);
+            QCOMPARE(list->currentStepIndex(), 0);
+        }
+
+    // A Fast last cue: the one GO after it goes, as Fast says.
+    markFast(list, 2);
+    stopAll();
+    m_now += 10000;
+    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list, "3"));
+    QCOMPARE(list->currentStepIndex(), 2);
+    m_now += 100;
+    QVERIFY(send(ShowControl::Go, ShowControl::RouteKey, list));
+    QVERIFY(!list->isRunning());
+}
+
 void GoGuard_Test::fastIsSavedAndLoaded()
 {
     // The chaser step: Fast="1" when on, nothing when off.

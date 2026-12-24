@@ -449,6 +449,8 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     // Rule 1: where the list stands, read before the guard's lock.
     const bool running = chaser->isRunning();
     const int playing = running ? chaser->currentStepIndex() : -1;
+    // Rule 7: a GO now has no cue to play, it would end the list.
+    const bool atEnd = running && request.command == Go && standbyStep(chaser) < 0;
 
     QMutexLocker lock(&m_guardMutex);
     const qint64 now = guardNow();
@@ -473,6 +475,19 @@ bool ShowControl::holds(const Request &request, Route route, QString *text, quin
     if (it == m_guardMarks.constEnd())
         return false;
     const qint64 ago = now - it->at;
+    /* Rule 7: pressing on never runs off the end of the list, however long
+       since the last cue's GO -- nor starts it again, when the GO before
+       (it played no cue) ended it. Fast lets the one GO after it by. */
+    if (presses != nullptr && it->command == Go
+            && presses->count >= (it->fast ? catchUpPresses() : 2)
+            && (atEnd || (!running && it->step < 0)))
+    {
+        m_heldText = atEnd ? tr("GO held: this is the last cue") : tr("GO held: the list has ended");
+        m_heldAt = now;
+        *text = m_heldText;
+        *chaserId = chaser->id();
+        return true;
+    }
     // Capped at the setting, whatever the pair (rules 1 and 3).
     if (ago < 0 || ago >= m_goGuardMs)
         return false;

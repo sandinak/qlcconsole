@@ -102,6 +102,9 @@ private slots:
      *  sources' GOs, a switch's bounce, GOs naming a cue, a GO after a Back
      *  or a Stop, a cue the runner has not begun. */
     void onlyPressingOnCatchesUp();
+    /** Rule 7: pressing on stops at the last cue: it never ends the list,
+     *  nor starts it again; a GO on its own there still ends it. */
+    void pressingOnStopsAtTheLastCue();
 
 private:
     Chaser *makeList(int steps, const QString &name);
