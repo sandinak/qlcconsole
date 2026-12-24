@@ -182,8 +182,9 @@ PatchListDialog::PatchListDialog(Doc *doc, QWidget *parent)
     connect(doc, &Doc::fixtureAdded, late, qOverload<>(&QTimer::start));
     connect(doc, &Doc::fixtureRemoved, late, qOverload<>(&QTimer::start));
     connect(doc, &Doc::fixtureChanged, late, qOverload<>(&QTimer::start));
-    for (auto change : { &Doc::fixtureGroupAdded, &Doc::fixtureGroupRemoved, &Doc::fixtureGroupChanged })
-        connect(doc, change, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupAdded, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupRemoved, late, qOverload<>(&QTimer::start));
+    connect(doc, &Doc::fixtureGroupChanged, late, qOverload<>(&QTimer::start));
     connect(doc, &Doc::stageGroupsChanged, late, qOverload<>(&QTimer::start));
     connect(m_tree, &QWidget::customContextMenuRequested, this, &PatchListDialog::slotContextMenu);
     connect(btns, &QDialogButtonBox::rejected, this, &QDialog::reject);

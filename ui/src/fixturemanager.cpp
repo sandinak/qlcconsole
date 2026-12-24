@@ -351,8 +351,9 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
                 m_usesStale = true;
         });
         // The Groups column: a light in or out of a group of either kind.
-        for (auto change : { &Doc::fixtureGroupAdded, &Doc::fixtureGroupRemoved, &Doc::fixtureGroupChanged })
-            connect(m_doc, change, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::fixtureGroupAdded, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::fixtureGroupRemoved, m_usesTimer, qOverload<>(&QTimer::start));
+        connect(m_doc, &Doc::fixtureGroupChanged, m_usesTimer, qOverload<>(&QTimer::start));
         connect(m_doc, &Doc::stageGroupsChanged, m_usesTimer, qOverload<>(&QTimer::start));
         connect(usage, &FixtureGroupUsage::changed, m_usesTimer, qOverload<>(&QTimer::start));
         /* addSource() left the index stale with nobody told: read it, so the
