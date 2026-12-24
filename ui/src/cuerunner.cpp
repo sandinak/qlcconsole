@@ -760,6 +760,16 @@ public:
     {
         setProperty("layoutSanityElides", true);
     }
+    /* As wide as the window allows, never as what else the header happens to
+       say: the badge is the header's last, so if it gave way to the timecode
+       or the pad's state, LIVE and Phone GO would move with it. */
+    QSize sizeHint() const override
+    {
+        QSize s = QLabel::sizeHint();
+        if (givesWay() && parentWidget() != nullptr)
+            s.setWidth(qMin(s.width(), qMax(minimumSizeHint().width(), parentWidget()->width() / 5)));
+        return s;
+    }
     QSize minimumSizeHint() const override
     {
         QSize s = QLabel::minimumSizeHint();
@@ -2693,6 +2703,8 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
         if (m_padFrame->colour().isValid())
             m_padFrame->raise();
     }
+    if (m_ready != nullptr)
+        m_ready->updateGeometry();      // its share of the new width
     layoutPanel();
     syncStagePane();
     fitSide();
