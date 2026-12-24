@@ -170,6 +170,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+- **Before the House Opens no longer says the network outputs are sending when none is** (found on a Mac away from its show network, 2026-12-24): an output kept for a network that isn't here, or held, counted as sending, so **Local Network allowed** read *Ready*. It now reads *Check: can't tell yet*, and with only some sending it says how many (*1 of 2*). Settings ▸ Performance ▸ Local Network permission follows the same rule. `SystemTuning_Test::anOutputWaitingForItsNetworkIsNotSending`, `PreshowCheck_Test::localNetwork`.
 - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
 - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
 - **⌘Z takes back a group change.** Putting a light in a fixture group or a

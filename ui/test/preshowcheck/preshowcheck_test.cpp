@@ -244,7 +244,28 @@ void PreshowCheck_Test::localNetwork()
     s_calls.probe.failingOutputs = 1;
     page.refresh();
     QCOMPARE(page.line("localnetwork").state, PreshowCheck::Ready);
+    QCOMPARE(page.line("localnetwork").text, QString("Allowed: 1 of 2 network outputs are sending."));
     QVERIFY(page.fixButton("localnetwork") == nullptr);
+
+    // All sending.
+    s_calls.probe.failingOutputs = 0;
+    page.refresh();
+    QCOMPARE(page.line("localnetwork").text, QString("Allowed: the network outputs are sending."));
+
+    // Every output waits for a network that isn't here: nothing is sent, so
+    // the page must not say it is.
+    s_calls.probe.waitingOutputs = 2;
+    page.refresh();
+    QCOMPARE(page.line("localnetwork").state, PreshowCheck::Check);
+    QVERIFY(page.line("localnetwork").text.contains("no network output is sending"));
+    QVERIFY(!page.line("localnetwork").text.contains("Allowed"));
+
+    // One waits, the other is refused: still the permission.
+    s_calls.probe.waitingOutputs = 1;
+    s_calls.probe.failingOutputs = 1;
+    page.refresh();
+    QCOMPARE(page.line("localnetwork").state, PreshowCheck::NotReady);
+    s_calls.probe.waitingOutputs = 0;
 
     // No network output, or not a Mac: nothing to allow.
     s_calls.probe.networkOutputs = 0;

@@ -40,7 +40,7 @@ the lines also follow the footer as things change.
 | Line | What it reads | The fix |
 |---|---|---|
 | **Every universe reaches its node** | The footer's output entries: a universe with fixtures and no output, an output kept offline, a node that stopped answering, a WLED on the wrong universe ([When an output is in trouble](connections.md#when-an-output-is-in-trouble)) | **Open Connections** (or the entry's own fix) |
-| **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
+| **Local Network allowed** | macOS only, with Art-Net or sACN patched: every network output failing means macOS has most likely refused the app the network; **Check** when none is sending yet, because its network isn't here or it is held ([macOS](system-tuning.md#macos)) | **Settings ▸ Performance…** |
 | **Controllers connected** | Every pad or MIDI surface the show is patched to | **Show in Connections** |
 | **The list Run plays** | The list the Run tab, a board's GO and the pad play, with its cue count (none, an empty list or a deleted one is **Not ready**) | **Change…** (a menu of the show's lists), when there is more than one |
 | **The game pad's job** | A game pad connected, and whether it runs the show or is on **Tools** (where it can't GO) | **Use for Running** |
