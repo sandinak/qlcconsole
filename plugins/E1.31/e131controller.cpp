@@ -73,6 +73,8 @@ QString E131Controller::getNetworkIP()
 void E131Controller::addUniverse(quint32 universe, E131Controller::Type type)
 {
     qDebug() << "[E1.31] addUniverse - universe" << universe << ", type" << type;
+    // The other universes' threads read the map as they send (sendDmx())
+    QMutexLocker locker(&m_dataMutex);
     if (m_universeMap.contains(universe))
     {
         m_universeMap[universe].type |= (int)type;
@@ -106,6 +108,7 @@ void E131Controller::addUniverse(quint32 universe, E131Controller::Type type)
 
 void E131Controller::removeUniverse(quint32 universe, E131Controller::Type type)
 {
+    QMutexLocker locker(&m_dataMutex);
     if (m_universeMap.contains(universe))
     {
         UniverseInfo& info = m_universeMap[universe];

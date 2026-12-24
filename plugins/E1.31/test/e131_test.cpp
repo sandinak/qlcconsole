@@ -578,6 +578,51 @@ void E131_Test::aUnicastSourceDrivesTheInput()
     QTRY_COMPARE_WITH_TIMEOUT(ctrl->getPacketReceivedNumber(), quint64(3), 3000);
     QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
 }
+
+/* Universe 21 sends without a pause, as its thread does, while others are
+   patched and unpatched on the same line: the controller's one map of
+   universes was changed under it. */
+void E131_Test::patchingWhileSendingIsSafe()
+{
+    QUdpSocket node;
+    QVERIFY(node.bind(QHostAddress::LocalHost, 0));
+    QObject owner;
+    E131Controller *ctrl = testController(&owner, { 20 });
+    ctrl->setOutputMulticast(20, false);
+    ctrl->setOutputUCastAddress(20, "127.0.0.1");
+    ctrl->setOutputUCastPort(20, node.localPort());
+    // A debug line per universe would slow the patching a hundredfold
+    QLoggingCategory::setFilterRules("default.debug=false");
+    // "universe 20 unknown": the frame went to the default address instead
+    QTest::failOnWarning(QRegularExpression("unknown"));
+    std::atomic<bool> stop { false };
+    std::atomic<int> sent { 0 };
+    std::thread sender([&]() {
+        QByteArray dmx(8, char(0));
+        while (!stop)
+        {
+            dmx[0] = char(dmx.at(0) + 1);
+            ctrl->sendDmx(20, dmx);
+            sent++;
+        }
+    });
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 300)
+    {
+        for (quint32 u = 0; u < 40; u++)
+            ctrl->addUniverse(u, E131Controller::Output);
+        for (quint32 u = 0; u < 40; u++)
+            if (u != 20)
+                ctrl->removeUniverse(u, E131Controller::Output);
+    }
+    stop = true;
+    sender.join();
+    QLoggingCategory::setFilterRules(QString());
+    QVERIFY(sent.load() > 0);
+    QCOMPARE(ctrl->universesList(), QList<quint32>() << 20);
+}
+
 QTEST_MAIN(E131_Test)
 
 void E131_Test::dmxPacketsAreBoundedByTheDatagramAndAUniverse()

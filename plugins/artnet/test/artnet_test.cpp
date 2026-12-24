@@ -4080,3 +4080,33 @@ void ArtNet_Test::rdmLabelsAndIdentifyParse()
     QVERIFY(v.contains("DEVICE_LABEL"));
     QVERIFY(v.value("DEVICE_LABEL").toString().isEmpty());
 }
+
+/* sendDmx() reads the controller's one map of universes on its universe's
+   own thread, holding m_dataMutex. Patching another universe on the same line
+   waits its turn: it changed the map under a universe being sent. */
+void ArtNet_Test::patchingWhileSendingIsSafe()
+{
+    QObject owner;
+    ArtNetController *ctrl = testController(&owner, QHostAddress::LocalHost, { 0 });
+
+    for (bool patch : { true, false })
+    {
+        std::thread patching;
+        bool waited = false;
+        {
+            QMutexLocker sending(&ctrl->m_dataMutex);
+            // An input: an output would start this thread's poll timer
+            patching = std::thread([ctrl, patch]() {
+                if (patch)
+                    ctrl->addUniverse(1, ArtNetController::Input);
+                else
+                    ctrl->removeUniverse(1, ArtNetController::Input);
+            });
+            QTest::qSleep(50);
+            waited = ctrl->m_universeMap.contains(1) != patch;
+        }
+        patching.join();
+        QVERIFY2(waited, patch ? "a universe was added during a send" : "a universe was removed during a send");
+        QCOMPARE(ctrl->m_universeMap.contains(1), patch);
+    }
+}

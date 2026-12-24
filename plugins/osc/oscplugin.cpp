@@ -244,7 +244,8 @@ void OSCPlugin::writeUniverse(quint32 universe, quint32 output, const QByteArray
     if (output >= (quint32)m_IOmapping.count())
         return;
 
-    OSCController *controller = m_IOmapping[output].controller;
+    // at(): [] may copy the list, and every universe's thread is in here
+    OSCController *controller = m_IOmapping.at(output).controller;
     if (controller != NULL)
         controller->sendDmx(universe, data);
 }

@@ -338,7 +338,8 @@ void E131Plugin::writeUniverse(quint32 universe, quint32 output, const QByteArra
     if (output >= (quint32)m_IOmapping.count())
         return;
 
-    E131Controller *controller = m_IOmapping[output].controller;
+    // at(): [] may copy the list, and every universe's thread is in here
+    E131Controller *controller = m_IOmapping.at(output).controller;
     if (controller != NULL)
         controller->sendDmx(universe, data);
 }

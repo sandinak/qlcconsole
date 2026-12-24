@@ -186,6 +186,9 @@ private slots:
     void rdmNackTimerAndSetRepliesAreNotData();
     void rdmLabelsAndIdentifyParse();
 
+    /** Patching while the other universes send. */
+    void patchingWhileSendingIsSafe();
+
 public slots:
     /* Not a test: connected to problemsChanged() by
        problemsChangedIsNeverEmittedUnderTheLock(). */

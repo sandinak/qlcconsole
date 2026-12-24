@@ -17,6 +17,7 @@
 
 #include <QtTest>
 #include <QUdpSocket>
+#include <thread>
 #include <QRandomGenerator>
 #include <QtEndian>
 #include <cmath>
@@ -551,6 +552,35 @@ void OSC_Test::showOnlyMayNotUseIt()
 {
     OSCPlugin plugin;
     QCOMPARE(plugin.isNetworkDmxOutput(), false);
+}
+
+/* sendDmx() reads the controller's one map of universes on its universe's
+   own thread, holding m_dataMutex. Patching another universe on the same line
+   waits its turn: it changed the map under a universe being sent. */
+void OSC_Test::patchingWhileSendingIsSafe()
+{
+    OSCController c(QStringLiteral("127.0.0.1"), OSCController::Output, 0);
+    c.addUniverse(0, OSCController::Output);
+
+    for (bool patch : { true, false })
+    {
+        std::thread patching;
+        bool waited = false;
+        {
+            QMutexLocker sending(&c.m_dataMutex);
+            patching = std::thread([&c, patch]() {
+                if (patch)
+                    c.addUniverse(1, OSCController::Output);
+                else
+                    c.removeUniverse(1, OSCController::Output);
+            });
+            QTest::qSleep(50);
+            waited = c.m_universeMap.contains(1) != patch;
+        }
+        patching.join();
+        QVERIFY2(waited, patch ? "a universe was added during a send" : "a universe was removed during a send");
+        QCOMPARE(c.m_universeMap.contains(1), patch);
+    }
 }
 
 QTEST_GUILESS_MAIN(OSC_Test)
