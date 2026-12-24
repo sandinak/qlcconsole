@@ -396,7 +396,7 @@ bool ControlSearch_Test::plugXTouch()
     dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
     m_doc->ioPluginCache()->load(dir);
     for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
-        if (IOPluginStub *stub = qobject_cast<IOPluginStub *>(p))
+        if (IOPluginStub *stub = dynamic_cast<IOPluginStub *>(p))   // its metaobject is not exported on Windows
             m_stub = stub;
     if (m_stub == nullptr)
         return false;
