@@ -237,6 +237,12 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   **Light** or another kind that is less. It is not followed: the unit
   stays a hazard. Set **Behaves as** back to **Auto**; if the definition
   is wrong, edit it, or a copy of it, in the Fixture Editor.
+- **FIX-26** A laser that may still fire while it is held off (a warning):
+  a hazard laser whose definition names no off value at 0 and whose
+  **Hazard** tab nobody has confirmed, so the 0 the app holds it at may not
+  be dark. Look at the real unit with every channel at 0, on its key switch
+  until you have, then mark the tab, or accept it. A class 1 or 2 laser
+  isn't listed.
 - **FIX-27** A hazard whose channels aren't marked (a note, once per
   definition): nobody has confirmed, on the definition's **Hazard** tab,
   at which values some or all of its channels can cause output. Those

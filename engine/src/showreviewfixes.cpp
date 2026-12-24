@@ -66,6 +66,7 @@ const QHash<QString, Row> &rows()
     { "FIX-19", { F::GoThere, tr("Load the missing gobo into %f in Gobo Wheels, or choose another slot in the cues that use it.") } },
     { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally."), kSafety } },
     { "FIX-21", { F::GoThere, tr("Set Behaves as on %f back to Auto in Fixtures. Its definition makes it a hazard; to change that, edit the definition or a copy of it. This is a safety decision, so it is never done for you."), kSafety } },
+    { "FIX-26", { F::GoThere, tr("Look at the real %f with every channel at 0, on its key switch until you have. Then mark its channels in the Fixture Editor's Hazard tab, or accept this once you have seen it dark. Safety: never changed for you."), kSafety } },
     { "FIX-27", { F::GoThere, tr("Open the definition of %f in the Fixture Editor, Hazard tab, and confirm each channel against its manual. Safety: never confirmed for you."), kSafety } },
     { "FIX-28", { F::GoThere, tr("Find the value that turns %f off in its manual, or by trying it with the key switch in reach, and set it in the Fixture Editor's Hazard tab. Until then use its key switch. Safety: never guessed for you."), kSafety } },
     { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (Control ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },

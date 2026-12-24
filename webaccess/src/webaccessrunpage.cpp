@@ -58,6 +58,9 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #next .name{font-size:19px}
 #sub{color:var(--warn);font-size:17px;min-height:1.3em;margin:-2px 0 6px}
 #sub:empty{display:none}
+#nmach{font-size:15px;opacity:.85;margin-top:4px}
+#xmoves{color:var(--warn);font-size:17px;margin-top:4px}
+#nmach:empty,#xmoves:empty{display:none}
 main{flex:1;display:flex;flex-direction:column;justify-content:flex-start}
 #pad{margin-top:auto;padding:8px 0 14px}
 button{font:inherit;color:var(--fg);border:0;border-radius:18px;background:var(--card);border:1px solid var(--line);min-height:64px;width:100%;font-weight:700;letter-spacing:.04em}
@@ -120,9 +123,9 @@ button:disabled{opacity:.35}
 <div id="statusline"></div>
 <main>
 <div class="card" id="walk"><small id="walkcue">Walking</small><div class="row" id="noterow"><input id="note" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Note on this cue: type, or the keyboard's mic"><button id="notesend" disabled>NOTE</button></div><div id="notehint"></div></div>
-<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nnotes"></div></div>
+<div class="card" id="now"><small>On now</small><div class="num" id="nnum">&mdash;</div><div class="name" id="nname"></div><div id="nmach"></div><div id="nnotes"></div></div>
 <div id="sub"></div>
-<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xnotes"></div></div>
+<div class="card" id="next"><small>Next</small><div class="num" id="xnum">&mdash;</div><div class="name" id="xname"></div><div id="xmoves"></div><div id="xnotes"></div></div>
 <div class="card" id="status"><small>Show status</small><div id="slist"></div></div>
 <div class="card" id="masters"><small>Masters</small><div id="mlist"></div></div>
 </main>
@@ -215,6 +218,8 @@ function paint(){
   cue('n',st.now,st.now&&st.now.sub);
   if(!st.running)$('nnum').textContent='Stopped';
   cue('x',st.next);
+  $('nmach').textContent=st.machines||'';
+  $('xmoves').textContent=[st.goMoves,st.backMoves].filter(Boolean).join(' · ');
   if(st.hasList&&!st.next)$('xnum').textContent='End of the list';
   var s=st.subNext;$('sub').textContent=s?'Sub next: '+s.num+(s.name?' '+s.name:''):'';
   $('subrow').style.display=st.hasSub?'flex':'none';

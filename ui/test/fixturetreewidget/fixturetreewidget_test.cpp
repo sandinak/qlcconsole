@@ -695,3 +695,53 @@ void FixtureTreeWidget_Test::iconsFollowTheAutoLookSetting()
         QCOMPARE(image(row->icon(0)), todayGroup);
 }
 
+
+void FixtureTreeWidget_Test::anAddressChangedIsListed()
+{
+    // His fountain: 26 flame at 31, moved to 25 in Fixture Properties.
+    auto add = [this](const QString &name, quint32 address, int channels) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(channels);
+        f->setUniverse(2);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    while (m_doc->inputOutputMap()->universesCount() < 4)
+        m_doc->inputOutputMap()->addUniverse();
+    add("AT2-2", 18, 6);
+    Fixture *flame = add("Fountain 26 flame", 30, 1);
+    add("Between", 27, 2);
+    Fixture *wide = add("Wash", 32, 8);
+
+    FixtureTreeWidget tree(m_doc, FixtureTreeWidget::UniverseNumber | FixtureTreeWidget::AddressRange
+                                  | FixtureTreeWidget::ShowGroups);
+    tree.updateTree();
+    const int col = tree.m_addressColumn;
+    QVERIFY(col > 0);
+    tree.sortByColumn(col, Qt::AscendingOrder);
+    auto row = [&tree](Fixture *f) { return tree.fixtureItem(f->id()); };
+    QCOMPARE(row(flame)->text(col), QString("031"));
+    QCOMPARE(row(flame)->parent()->indexOfChild(row(flame)), 2);
+    row(flame)->setSelected(true);
+
+    // At once, in its place by address, still selected.
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ flame->id(), 2, 24 } }));
+    QCOMPARE(row(flame)->text(col), QString("025"));
+    QCOMPARE(row(flame)->parent()->indexOfChild(row(flame)), 1);
+    QVERIFY(row(flame)->isSelected());
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ wide->id(), 2, 99 } }));
+    QCOMPARE(row(wide)->text(col), QString("100 - 107"));
+
+    // To another universe: under that one.
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ flame->id(), 3, 0 } }));
+    QTRY_COMPARE(row(flame)->parent()->data(0, PROP_UNIVERSE).toUInt(), quint32(3));
+    QCOMPARE(row(flame)->text(col), QString("001"));
+    QVERIFY(row(flame)->isSelected());
+
+    // Back to the inventory.
+    QVERIFY(m_doc->unpatchFixture(flame->id()));
+    QTRY_VERIFY(row(flame)->parent()->data(0, PROP_INVENTORY).isValid());
+    QCOMPARE(row(flame)->text(col), QString("unpatched"));
+}

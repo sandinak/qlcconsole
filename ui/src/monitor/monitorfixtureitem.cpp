@@ -1349,13 +1349,20 @@ QRectF MonitorFixtureItem::boundingRect() const
     return rect;
 }
 
+qreal MonitorFixtureItem::clickMargin() const
+{
+    return (MOVEMENT_THICKNESS + 1) / qMax(qreal(1.0), m_viewScale);
+}
+
 QPainterPath MonitorFixtureItem::shape() const
 {
     // Hit-test / selection area = the fixture body (+ movement margin and
     // label), deliberately EXCLUDING the facing arrow's reach. boundingRect()
     // is enlarged to fit the arrow for repaint, but the arrow must never steal
     // clicks from fixtures it overlaps.
-    const qreal m = MOVEMENT_THICKNESS + 1;
+    /* Zoomed in, the margin stays its few pixels on SCREEN: grown with the
+       plot, it took clicks well inside the light next to it. */
+    const qreal m = clickMargin();
     QPainterPath path;
     path.setFillRule(Qt::WindingFill);     // a turned label may overlap the body
     path.addRect(QRectF(-m, -m, m_width + 2 * m, m_height + 2 * m));

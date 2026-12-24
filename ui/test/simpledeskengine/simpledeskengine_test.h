@@ -46,6 +46,7 @@ private slots:
      *  a held light that becomes one is dropped */
     void aHazardIsNeverRaised();
     /** Its channels: greyed, padlock, the reason, Off; both views */
+    void theCueListLetsGoBeforeTheEngine();
     void aHazardsChannelsAreLocked();
     void aLaserWithNoClassIsLocked();
     /** A curtain: moved by hand over a stop's hold; let go of, it stays */
