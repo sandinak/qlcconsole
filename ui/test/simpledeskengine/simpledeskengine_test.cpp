@@ -43,6 +43,7 @@
 #include <QSlider>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTreeView>
 #include <QSettings>
 #include <QStyle>
 #include <QLabel>
@@ -342,6 +343,26 @@ void SimpleDeskEngine_Test::aHazardIsNeverRaised()
     writeDesk(m_doc, &eng);
     QCOMPARE(outAt(m_doc, 70), 0);
     m_doc->setMode(Doc::Design);
+}
+
+/* Closed while it shows: its cue list goes on being asked for rows as the
+   window hides, after the engine and its cue stacks are gone (it crashed
+   on Windows). */
+void SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine()
+{
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk *desk = new SimpleDesk(nullptr, m_doc);
+    desk->show();
+    CueStack *cs = desk->m_engine->cueStack(desk->m_selectedPlayback);
+    cs->appendCue(Cue(QStringLiteral("One")));
+    QAbstractItemModel *list = desk->m_cueStackView->model();
+    QCOMPARE(list->rowCount(), 1);
+    bool empty = false, emptyInTime = false;
+    connect(list, &QAbstractItemModel::rowsRemoved, this, [&empty]() { empty = true; });
+    connect(desk->m_engine, &QObject::destroyed, this, [&]() { emptyInTime = empty; });
+    delete desk;
+    QVERIFY(emptyInTime);
 }
 
 void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()

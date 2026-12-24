@@ -605,9 +605,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
 
                 if (masterIntensityChannel != QLCChannel::invalid())
                 {
-                    const QLCChannel *ch = fixture->channel(masterIntensityChannel);
-                    int ceiling = (ch != NULL) ? int(ch->dimmerCeiling()) : 255;
-                    list << SceneValue(id, masterIntensityChannel, uchar(dValue * ceiling / 255));
+                    const uchar level = uchar(qBound(0, dValue, 255));
+                    list << SceneValue(id, masterIntensityChannel, fixture->levelToValue(masterIntensityChannel, level));
                 }
 
                 for (int i = 0; i < fixture->heads(); i++)
@@ -617,9 +616,8 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     quint32 headDimmerChannel = fixture->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, i);
                     if (headDimmerChannel != QLCChannel::invalid())
                     {
-                        const QLCChannel *ch = fixture->channel(headDimmerChannel);
-                        int ceiling = (ch != NULL) ? int(ch->dimmerCeiling()) : 255;
-                        list << SceneValue(id, headDimmerChannel, uchar(dValue * ceiling / 255));
+                        const uchar level = uchar(qBound(0, dValue, 255));
+                        list << SceneValue(id, headDimmerChannel, fixture->levelToValue(headDimmerChannel, level));
                     }
                 }
             }
@@ -655,6 +653,13 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     col.setGreen(startColor.green() + qRound(gDelta * factor));
                     col.setBlue(startColor.blue() + qRound(bDelta * factor));
                 }
+
+                /* An emitter's level, under a strobe that shares its channel
+                   (a laser whose Red is off / on / strobe): full colour is
+                   steady on, never the strobe. */
+                auto emitter = [&](quint32 ch, int level) {
+                    list << SceneValue(id, ch, fixture->levelToValue(ch, uchar(level)));
+                };
 
                 bool anyHead = false;
                 for (int i = 0; i < fixture->heads(); i++)
@@ -696,9 +701,9 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                         const QColor c = (setIdx == 0) ? col : lookColours.at(k);
                         const int wsub = (setIdx == 0) ? wSub : 0;
                         const QVector<quint32> &set = rgbSets.at(setIdx);
-                        list << SceneValue(id, set.at(0), uchar(qMax(0, c.red()   - wsub)));
-                        list << SceneValue(id, set.at(1), uchar(qMax(0, c.green() - wsub)));
-                        list << SceneValue(id, set.at(2), uchar(qMax(0, c.blue()  - wsub)));
+                        emitter(set.at(0), qMax(0, c.red()   - wsub));
+                        emitter(set.at(1), qMax(0, c.green() - wsub));
+                        emitter(set.at(2), qMax(0, c.blue()  - wsub));
                     }
                     /* CMY, a colour wheel and the white/amber/UV emitters are
                        the fixture's ONE colour: colour 1's. A second Colour look
@@ -738,17 +743,17 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                        the RGB heads' white LED, and left these dark. */
                     const bool whiteOnly = rgbSets.isEmpty() && cmyCh.size() != 3;
                     if (primary && whiteCh != QLCChannel::invalid())
-                        list << SceneValue(id, whiteCh, uchar(whiteOnly
+                        emitter(whiteCh, whiteOnly
                             ? qMax(emitters.red(), qMin(col.red(), qMin(col.green(), col.blue())))
-                            : emitters.red()));
+                            : emitters.red());
                     if (primary)
                     {
                         quint32 channel = fixture->channelNumber(QLCChannel::Amber, QLCChannel::MSB, i);
                         if (channel != QLCChannel::invalid())
-                            list << SceneValue(id, channel, uchar(emitters.green()));
+                            emitter(channel, emitters.green());
                         channel = fixture->channelNumber(QLCChannel::UV, QLCChannel::MSB, i);
                         if (channel != QLCChannel::invalid())
-                            list << SceneValue(id, channel, uchar(emitters.blue()));
+                            emitter(channel, emitters.blue());
                     }
                 }
                 /* A wheel or ring in no head is the whole fixture's: a look on
@@ -1251,21 +1256,11 @@ QLCPalette::ShutterIntent QLCPalette::capabilityShutterIntent(const QLCCapabilit
     {
         case QLCCapability::ShutterOpen: return ShutterIntentOpen;
         case QLCCapability::ShutterClose: return ShutterIntentClosed;
-        case QLCCapability::StrobeSlowToFast:
-        case QLCCapability::StrobeFastToSlow:
-        case QLCCapability::StrobeRandom:
-        case QLCCapability::StrobeRandomSlowToFast:
-        case QLCCapability::StrobeRandomFastToSlow:
-        case QLCCapability::StrobeFrequency:
-        case QLCCapability::StrobeFreqRange:
-        case QLCCapability::PulseSlowToFast:
-        case QLCCapability::PulseFastToSlow:
-        case QLCCapability::PulseFrequency:
-        case QLCCapability::PulseFreqRange:
-            return ShutterIntentStrobe;
         default:
             break;
     }
+    if (cap->isStrobe() || cap->isPulse())
+        return ShutterIntentStrobe;
     if (ShutterAutoOpen::isOpenName(cap))
         return ShutterIntentOpen;
 
@@ -1278,10 +1273,6 @@ QLCPalette::ShutterIntent QLCPalette::capabilityShutterIntent(const QLCCapabilit
         QStringLiteral("shutter blackout") };
     if (closedNames.contains(n))
         return ShutterIntentClosed;
-    // "Strobe off" / "No strobe" is the strobe not running: not a strobe.
-    if ((n.contains(QLatin1String("strobe")) || n.contains(QLatin1String("pulse")))
-        && !n.contains(QLatin1String("off")) && !n.contains(QLatin1String("no ")))
-        return ShutterIntentStrobe;
     return ShutterIntentOther;
 }
 

@@ -263,6 +263,7 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
     const Function *hit = m_doc->function(st->lookFunction(m_hit));
     QVERIFY(hit != nullptr);
 
+    int stalls = 0;
     for (int time = 1; time <= 2; ++time)
     {
         const QByteArray which = "press " + QByteArray::number(time);
@@ -278,16 +279,25 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
 
         // One pulse: up from the floor to the top and down again, all red...
         const QList<Level> f = frames();
-        int first = -1, top = -1, last = -1;
+        int first = -1, top = -1, last = -1, seen = 0;
         for (int i = 0; i < f.size(); ++i)
         {
             if (f.at(i).white >= 60)
                 continue;                                   // the cue, not the hit
+            ++seen;
             if (first < 0)
                 first = i;
             if (top < 0 || f.at(i).red > f.at(top).red)
                 top = i;
             last = i;
+        }
+        /* The run is on the wall clock. A machine that stood still through
+           half of it did not see the pulse: press again, three times at most. */
+        if (seen < kRunMs / 20 / 2 && stalls < 3)
+        {
+            ++stalls;
+            --time;
+            continue;
         }
         QVERIFY2(top >= 0, which.constData());
         const QByteArray levels = which + ": from " + QByteArray::number(f.at(first).red) + " to "

@@ -3596,7 +3596,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 // Base from the scene's Dimmer look; full if the scene sets none.
                 // A scale, not a set: two dimmer effects on it multiply.
-                const uchar base = sceneBaseValue(fid, miCh, 255);
+                const uchar base = sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
@@ -3624,7 +3624,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
                     if (!isEmitter) continue;
                     // Default to full so a fixture with no Colour look still
                     // flickers (user choice) rather than staying dark.
-                    const uchar base = sceneBaseValue(fid, c, 255);
+                    const uchar base = sceneBaseValue(fid, c, fxi->levelCeiling(c));
                     const uchar out = (uchar)qBound(0, (int)qRound(base * mul), 255);
                     writes.append({uniIdx, addrBase + (int)c,
                                    out, fxid, c, /*replace=*/true, mul, base});
@@ -3702,7 +3702,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         auto writeEmitter = [&](QLCChannel::PrimaryColour colour, uchar dmxValRaw) -> bool {
             // Scale colour output by the scene's actuation envelope (so the effect
             // ramps in/holds with the scene) and by the look's master Dimmer.
-            uchar dmxVal = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
+            const uchar level = (uchar)qBound(0, (int)qRound(dmxValRaw * envelope * lookColorMul * ownColourMul), 255);
             bool matched = false;
             // Only THIS head's channels — so a pixel effect colours one pixel, not
             // the whole (multi-head) fixture.
@@ -3719,6 +3719,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
                                    ch->group() == QLCChannel::Intensity);
                 if (isColourCh)
                 {
+                    // Under its strobe, where the two share the channel.
+                    const uchar dmxVal = fxi->levelToValue(c, level);
                     // Skip zero-value colour writes: they're HTP-merged (replace=false)
                     // so max(base,0) leaves the base untouched — writing them just
                     // churns the fader and, more importantly, keeps an idle frame
@@ -3786,7 +3788,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 uchar amt = (uchar)qBound(0, (int)qRound(av.toInt() * envelope), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
-                               amt, fxid, miCh, /*replace=*/true});
+                               fxi->levelToValue(miCh, amt),
+                               fxid, miCh, /*replace=*/true});
             }
             else
             {

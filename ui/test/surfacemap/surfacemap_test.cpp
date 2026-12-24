@@ -5869,6 +5869,15 @@ void SurfaceMap_Test::aTappedHitThatRunsOncePlaysToItsEnd()
         QVERIFY2(t.elapsed() >= 600, qPrintable(QString::number(t.elapsed())));
         QVERIFY(st->firedHits().isEmpty());
     }
+    // Tapped while the show's clock stands still for longer than a tap: it
+    // plays when the clock goes on. It was let go of before it had begun.
+    cm->handleInput(3, 60, 255);
+    cm->handleInput(3, 60, 0);
+    QTest::qWait(400);
+    runTicks(m_doc);
+    QVERIFY(f->isRunning());
+    QTRY_VERIFY((runTicks(m_doc, 1), !f->isRunning()));
+    QVERIFY(st->firedHits().isEmpty());
     // Held past its end: let go of, it is over at once, and the next tap plays it again.
     cm->handleInput(3, 60, 255);
     for (int i = 0; i < 100; ++i)

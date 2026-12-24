@@ -11079,7 +11079,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         }
     }
     if (mi != QLCChannel::invalid())
-        svs << SceneValue(fxi->id(), mi, 255);
+        svs << SceneValue(fxi->id(), mi, fxi->levelCeiling(mi));
 
     // For RGB/RGBW/LED wash fixtures: set every Intensity-group colour channel
     // (Red, Green, Blue, White, Amber, UV …) to 255 so the fixture emits
@@ -11095,7 +11095,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         if ((isColourGroup || isIntensityColour)
             && ch->colour() != QLCChannel::NoColour)
         {
-            svs << SceneValue(fxi->id(), c, 255);
+            svs << SceneValue(fxi->id(), c, fxi->levelCeiling(c));
         }
     }
 
@@ -11304,14 +11304,14 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
             && ch->colour() == QLCChannel::NoColour
             && !FixtureRest::isAtmosphereChannel(ch))
         {
-            svs << SceneValue(fxi->id(), c, uchar(level));
+            svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, uchar(level)));
             anyDimmer = true;
             if (mi == QLCChannel::invalid())
                 mi = c;
         }
     }
     if (mi != QLCChannel::invalid() && !anyDimmer)
-        svs << SceneValue(fxi->id(), mi, uchar(level));
+        svs << SceneValue(fxi->id(), mi, fxi->levelToValue(mi, uchar(level)));
 
     /* A fixture with no dimmer channel has to be dimmed through its emitters,
        or "50% locate" would be full brightness on exactly the LED washes most
@@ -11342,7 +11342,8 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
         case QLCChannel::UV:    v = colour.blue() / 4;                                       break;
         default: continue;
         }
-        svs << SceneValue(fxi->id(), c, uchar(qBound(0.0, v * k, 255.0)));
+        const uchar emitted = uchar(qBound(0.0, v * k, 255.0));
+        svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, emitted));
     }
 
     uchar shutterVal = 0;

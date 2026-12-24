@@ -33,6 +33,7 @@
 #include "mastertimer.h"
 #include "universe.h"
 #include "outputrulekeeper.h"
+#include "channelmodifier.h"
 #include "chaser.h"
 #undef protected
 #undef private
@@ -704,6 +705,18 @@ void HazardArming_Test::blindNeverFreezesAHazardOn()
     iom->setOutputInhibited(false);
     tick(3);
     QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
+    // Upside down on the wire: its off is 255 out, a raw 0 would be full on.
+    ChannelModifier inverted;
+    inverted.setModifierMap({ qMakePair(uchar(0), uchar(255)), qMakePair(uchar(255), uchar(0)) });
+    u->setChannelModifier(ushort(hazer), &inverted);
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    iom->setOutputInhibited(true);
+    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 255);
+    iom->setOutputInhibited(false);
+    u->setChannelModifier(ushort(hazer), nullptr);
+    tick(3);
+    QCOMPARE(at("Hazer"), 255);
     iom->setOutputInhibited(true);
     k->killHazards();
     iom->setOutputInhibited(false);

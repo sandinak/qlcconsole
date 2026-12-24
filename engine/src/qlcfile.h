@@ -255,6 +255,18 @@ public:
      */
     static bool isOnlineOnly(const QString &path);
 
+    /** What @p path holds now, as a fingerprint: SHA-256 in hex. Empty when
+     *  there is no such file; "unreadable" when it is there and can't be
+     *  read. Compared by contents, never by date: a synced folder changes
+     *  the dates of files that are the same. */
+    static QByteArray fingerprint(const QString &path);
+    static QByteArray fingerprintOf(const QByteArray &contents);
+
+    /** A free name beside @p path for the version another computer wrote:
+     *  "Show (other copy 20261224-101500).qlcc". @p ending is the part that
+     *  stays last (".venues.xml"); empty = the file's own. */
+    static QString otherCopyName(const QString &path, const QString &ending = QString());
+
     /** A file a loader skipped for being online-only (isOnlineOnly()), and
      *  every one skipped so far -- for the readiness footer. Thread-safe. */
     static void noteSkippedOnlineOnly(const QString &path);

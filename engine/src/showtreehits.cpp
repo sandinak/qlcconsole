@@ -1321,8 +1321,11 @@ void ShowTreeController::releaseStep()
     {
         Function *f = m_doc->function(lookFunction(hitId));
         const bool young = m_pressClock.elapsed() - m_pressedHits.value(hitId) < kHitTapMs;
+        // Started, its first tick not here yet (the show's clock was late): it
+        // has not been seen, so it is not over.
+        const bool waits = f != nullptr && !f->isRunning() && !f->stopped() && !f->sources().isEmpty();
         // A tap fires all of it: its fade in, its Hold, a Runs Once effect.
-        if (f != nullptr && (young || (f->isRunning() && isHitLiving(hitId))))
+        if (f != nullptr && (young || waits || (f->isRunning() && isHitLiving(hitId))))
             continue;
         letGoOfHit(hitId);
     }

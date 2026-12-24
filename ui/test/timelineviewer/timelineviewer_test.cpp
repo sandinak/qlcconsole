@@ -949,6 +949,45 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
 
 }
 
+void TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole()
+{
+    // On no track, as a cue list's clip: its own screen. Needs no decoder.
+    Video *video = new Video(m_app->doc());
+    video->setName(QStringLiteral("Backdrop"));
+    video->setFullscreen(true);
+    video->setScreen(QGuiApplication::screens().count());       // one past the last
+    QVERIFY(m_app->doc()->addFunction(video));
+    VideoWidget *vw = VideoProvider::instance()->widget(video->id());
+    QVERIFY(vw != nullptr);
+    QVideoWidget *out = vw->outputWidget();
+    const QRect desk = QGuiApplication::primaryScreen()->availableGeometry();
+
+    QVERIFY(QMetaObject::invokeMethod(vw, "slotPlaybackVideo"));
+    settle();
+    QVERIFY(out->isVisible());                  // a rehearsal at home still sees it
+    QVERIFY2(!out->isFullScreen(), "the clip is full screen over the console");
+    QVERIFY2(!out->windowFlags().testFlag(Qt::WindowStaysOnTopHint), "the clip stays on top of the console");
+    QVERIFY(out->width() <= desk.width() * 2 / 3 && out->height() <= desk.height() * 2 / 3);
+    QVERIFY2(out->windowTitle().contains("isn't connected"), qPrintable(out->windowTitle()));
+
+    // The projector plugged in (its screen is there now): the picture goes to it.
+    video->setScreen(0);
+    vw->screensChanged();
+    settle();
+    QVERIFY(out->isVisible() && out->isFullScreen());
+    QVERIFY(out->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+
+    // And out again while it plays.
+    video->setScreen(QGuiApplication::screens().count());
+    vw->screensChanged();
+    settle();
+    QVERIFY(out->isVisible() && !out->isFullScreen());
+    QVERIFY(QMetaObject::invokeMethod(vw, "slotStopVideo"));
+    settle();
+    QVERIFY(!out->isVisible());
+    m_app->doc()->deleteFunction(video->id());
+}
+
 void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
 {
     if (!m_canDecode)
