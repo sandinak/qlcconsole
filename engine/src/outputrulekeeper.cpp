@@ -4294,7 +4294,11 @@ void OutputRuleKeeper::applyHazardHold(int hold, bool down)
             return;
         if (fresh)
             holdPressed(hold);
-        if (hl.held.exchange(true, std::memory_order_acq_rel) && hl.shown)
+        const bool was = hl.held.exchange(true, std::memory_order_seq_cst);
+        // Let go at the device while this press was being taken: that stands.
+        if (hold == 0 && m_fast != nullptr && m_fast->letGoAtDevice())
+            hl.held.store(false, std::memory_order_seq_cst);
+        if (was && hl.shown)
             return;
         hl.shown = true;
     }
@@ -5169,8 +5173,10 @@ void OutputRuleKeeper::revokeHazards()
 void OutputRuleKeeper::setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                                          quint32 killUniverse, quint32 killChannel)
 {
-    m_fast->holdKey.store(holdUniverse == UINT_MAX ? HazardFastPath::kNone
-                                                   : HazardFastPath::key(holdUniverse, holdChannel));
+    const quint64 hold = holdUniverse == UINT_MAX ? HazardFastPath::kNone
+                                                  : HazardFastPath::key(holdUniverse, holdChannel);
+    if (m_fast->holdKey.exchange(hold) != hold)
+        m_fast->forgetDevice();
     m_fast->killKey.store(killUniverse == UINT_MAX ? HazardFastPath::kNone
                                                    : HazardFastPath::key(killUniverse, killChannel));
 }
