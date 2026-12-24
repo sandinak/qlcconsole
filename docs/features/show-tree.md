@@ -950,6 +950,11 @@ Each row shows its value, where it comes from, and four controls:
     would inherit.
   - **Clear (inherit)**: takes this layer's value away, so the row inherits
     again.
+  - **Delete … from This Layer**, at the bottom: the same, named for the
+    row, such as **Delete Dimmer Effect from This Layer** or **Delete Colour
+    from This Layer**. A palette from the Library stays in the show. It is
+    greyed on a value that comes from another cue: **None (off here)** stops
+    that one.
 
 Setting anything on a grey layer makes it this cue's own, in the same undo
 step, with its carried values kept.
@@ -2926,7 +2931,9 @@ A look row (its **⋯**, or a right-click on it in the Workbench) puts its own
 **Set to ▸**, **None (off here)** and **Clear (inherit)** on top, and the
 menu of the palette set there under them: **Edit Palette**, **Used By ▸**,
 **Move to Folder ▸**, **Save as Bundle…**, **Duplicate**, **Rename…**,
-**Delete Palette…** — the same as in the Library and Build.
+**Delete Palette…** — the same as in the Library and Build. Just above
+**Delete Palette…**, **Delete Colour from This Layer** (or Dimmer, Position,
+Dimmer Effect…) takes it off this layer only.
 
 ### New here
 

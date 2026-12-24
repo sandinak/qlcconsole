@@ -379,7 +379,8 @@ menu, and are listed for a follow-up.
   cue's Line ⋯): they pick a value, not an object, so there is no kind
   block. Every item is the row's own (`fileAsPlace`): the values, in
   Title Case in the menu (*Each Light*; the row shows the value as it
-  is), Spread…, Clear (inherit), Save as Formation…. The Formation row is
+  is), Spread…, Clear (inherit), Save as Formation…, and Delete Grouping from
+  This Layer at the bottom. The Formation row is
   a look row (`fillAttributeMenu`), and gains Save as Formation… on top,
   over the Formation palette's kind block.
 - **Functions tab** (QLC+'s Function Manager, hidden by default since
@@ -599,6 +600,14 @@ and `SelectionMenu` (Use in Cue ▸).
     2026-12-23, on an empty group: "no delete"). When something is in it the
     item says it is kept: `ContextMenus::deleteStageGroupsText()`, the same on
     a group's row in every tab and on the plot.
+13. **What is set on a cue's look row goes with a Delete too** (his show
+    2026-12-24, on an effect in a hit: "no delete effect"): *Delete Dimmer
+    Effect from This Layer*, *Delete Colour from This Layer*, last in the
+    menu (`ShowTreeView::addDeleteLook()`). It names what and from where, so
+    it is not mistaken for *Delete Palette…* under it, which takes the
+    palette from the whole show. It is the edit *Clear (inherit)* makes. On a
+    value from another cue, or one that is off here, it is greyed and its
+    tooltip says why.
 
 ### 6.3 A place's own
 

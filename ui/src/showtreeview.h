@@ -1369,6 +1369,11 @@ private:
      *  for the palette set there (ContextMenus::palette) */
     void fillAttributeMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                            const ShowTree::Target &rowTarget, const QString &key);
+    /** The look row's Delete, at the bottom of its menu: takes @p key out of
+     *  the layer (or of every selected one). Greyed with the reason when it
+     *  isn't set there; @p source: the cue it comes from, if any. */
+    void addDeleteLook(ContextMenu &menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const QString &source = QString());
     void includesMenu(QMenu *menu, quint32 cueId);
     /** A line's Spread / Grouping / Cross (D16): submenus that set them on
      *  the layer (or the carried-in @a target, or the cue). */

@@ -1963,7 +1963,8 @@ Every right-click menu has three parts, top to bottom:
    - making something from it and filing it;
    - Copy, Paste, Duplicate and Rename.
 3. **What takes something away**, in red: first **Remove from …**, which
-   leaves it in the show, and **Delete …** last.
+   leaves it in the show, and **Delete …** last. On a cue's look row that
+   is **Delete Colour from This Layer** (or Dimmer Effect, Position…).
 
 So a palette right-clicked in Build, in the Library, on a cue's look row or
 in the Workbench offers the same **Edit Palette**, **Used By ▸**, **Move to
