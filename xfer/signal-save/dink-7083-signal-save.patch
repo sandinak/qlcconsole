@@ -1,0 +1,1203 @@
+diff --git a/main/main.cpp b/main/main.cpp
+index a682e631..b649fdd0 100644
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -541,6 +541,11 @@ int main(int argc, char** argv)
+         }
+     }
+ 
++    /* kill -USR1 saves, kill -USR2 saves and quits, from another computer.
++       Only now: until the show is open there is nothing to save, and a
++       signal ends the app as it always did. */
++    app.listenForSignals();
++
+     const int rc = qapp.exec();
+     /* Web access goes before the App and its Doc: its network thread
+        answers a phone's beat, lift and KILL straight into the Doc's
+diff --git a/ui/src/CMakeLists.txt b/ui/src/CMakeLists.txt
+index 342f83d9..f54e9718 100644
+--- a/ui/src/CMakeLists.txt
++++ b/ui/src/CMakeLists.txt
+@@ -28,6 +28,8 @@ add_library(${module_name}
+     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
+     app.cpp app.h
+     appsettings.cpp appsettings.h
++    appsignals.cpp
++    signalwatcher.cpp signalwatcher.h
+     controllertestpanel.cpp controllertestpanel.h
+     mappingcheck.cpp mappingcheck.h
+     apputil.cpp apputil.h
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 6b347d69..fdf34ebe 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -1658,7 +1658,9 @@ void App::disableTimerResolutionThrottling()
+ 
+ void App::closeEvent(QCloseEvent* e)
+ {
+-    if (m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
++    // Saved already, and nobody there to answer (App::finishSignal()).
++    const bool asks = !m_quitBySignal;
++    if (asks && m_doc->mode() == Doc::Operate && m_doc->isKiosk() == false)
+     {
+         QMessageBox::warning(this,
+                              tr("Cannot exit in Operate mode"),
+@@ -1670,8 +1672,8 @@ void App::closeEvent(QCloseEvent* e)
+ 
+     if (m_doc->isKiosk() == false)
+     {
+-        if (saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
+-                                            "before closing the application?")) == true)
++        if (!asks || saveModifiedDoc(tr("Close"), tr("Do you wish to save the current workspace " \
++                                                     "before closing the application?")) == true)
+         {
+             e->accept();
+             noteStuckControllersAtQuit();
+@@ -1692,7 +1694,7 @@ void App::closeEvent(QCloseEvent* e)
+     }
+     else
+     {
+-        if (m_doc->isKiosk() == true)
++        if (asks && m_doc->isKiosk() == true)
+         {
+             int result = QMessageBox::warning(this, tr("Close the application?"),
+                                               tr("Do you wish to close the application?"),
+@@ -10924,22 +10926,27 @@ QPalette App::themePalette(int theme, const QPalette &base)
+     return pal;
+ }
+ 
++QString App::userDataFolder()
++{
++    QString userDir;
++#if defined(WIN32) || defined(Q_OS_WIN)
++    LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
++    GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
++    userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
++                              .arg(USERQLCPLUSDIR);
++    free(home);
++#else
++    userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
++#endif
++    return userDir;
++}
++
+ QString App::autosaveFilePath() const
+ {
+     if (m_fileName.isEmpty())
+     {
+         // For unsaved documents, use a default location
+-        QString userDir;
+-#if defined(WIN32) || defined(Q_OS_WIN)
+-        LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
+-        GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
+-        userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
+-                                  .arg(USERQLCPLUSDIR);
+-        free(home);
+-#else
+-        userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
+-#endif
+-        return userDir + QDir::separator() + "untitled.qxw.autosave";
++        return userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
+     }
+ 
+     return m_fileName + ".autosave";
+@@ -10975,7 +10982,11 @@ void App::slotAutosave()
+     /* Never over an autosave not yet offered (askAboutAutosave()) */
+     if (autosaveHeld(autosavePath))
+         return;
++    writeAutosave(autosavePath);
++}
+ 
++bool App::writeAutosave(const QString &autosavePath)
++{
+     // Ensure directory exists
+     QFileInfo fi(autosavePath);
+     QDir dir = fi.absoluteDir();
+@@ -10992,7 +11003,7 @@ void App::slotAutosave()
+         qWarning() << "[Autosave] Failed to open file for writing:" << tempFileName;
+         autosaveFailed(tr("couldn't open %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
+                                                       file.errorString()));
+-        return;
++        return false;
+     }
+ 
+     QXmlStreamWriter doc(&file);
+@@ -11038,7 +11049,7 @@ void App::slotAutosave()
+         QFile::remove(tempFileName);
+         autosaveFailed(tr("couldn't write %1 (%2)").arg(QDir::toNativeSeparators(tempFileName),
+                                                        file.errorString()));
+-        return;
++        return false;
+     }
+ 
+     // Move temp file to actual autosave file
+@@ -11047,13 +11058,13 @@ void App::slotAutosave()
+     {
+         qWarning() << "[Autosave] Could not remove old autosave file:" << autosavePath;
+         autosaveFailed(tr("couldn't replace %1").arg(QDir::toNativeSeparators(autosavePath)));
+-        return;
++        return false;
+     }
+     if (!file.rename(autosavePath))
+     {
+         qWarning() << "[Autosave] Could not rename temp file to:" << autosavePath;
+         autosaveFailed(tr("couldn't write %1").arg(QDir::toNativeSeparators(autosavePath)));
+-        return;
++        return false;
+     }
+ 
+     // Update last autosave time and the consolidated dirty/autosave/saved
+@@ -11080,23 +11091,13 @@ void App::slotAutosave()
+     }
+ 
+     qDebug() << "[Autosave] Successfully saved to" << autosavePath;
++    return true;
+ }
+ 
+ void App::checkAutosaveRecovery()
+ {
+     // Check for autosave file for untitled documents
+-    QString userDir;
+-#if defined(WIN32) || defined(Q_OS_WIN)
+-    LPTSTR home = (LPTSTR) malloc(256 * sizeof(TCHAR));
+-    GetEnvironmentVariable(TEXT("UserProfile"), home, 256);
+-    userDir = QString("%1/%2").arg(QString::fromUtf16(reinterpret_cast<char16_t*>(home)))
+-                              .arg(USERQLCPLUSDIR);
+-    free(home);
+-#else
+-    userDir = QString("%1/%2").arg(getenv("HOME")).arg(USERQLCPLUSDIR);
+-#endif
+-
+-    QString untitledAutosave = userDir + QDir::separator() + "untitled.qxw.autosave";
++    QString untitledAutosave = userDataFolder() + QDir::separator() + "untitled.qxw.autosave";
+     QFile autosaveFile(untitledAutosave);
+ 
+     if (autosaveFile.exists())
+diff --git a/ui/src/app.h b/ui/src/app.h
+index 600fde32..bac5cf30 100644
+--- a/ui/src/app.h
++++ b/ui/src/app.h
+@@ -45,6 +45,7 @@
+ #include "qlcui_export.h"
+ 
+ class QProgressDialog;
++class SignalWatcher;
+ class QDateTime;
+ class QSettings;
+ class QXmlStreamWriter;
+@@ -1383,6 +1384,9 @@ public:
+ private slots:
+     /** Slot called by autosave timer to perform autosave */
+     void slotAutosave();
++    /** Write the show's recovery copy to @a autosavePath, as it is now;
++     *  false when it could not (m_autosaveFailure says why) */
++    bool writeAutosave(const QString &autosavePath);
+     /** The status chip says the last autosave failed, and @a why on hover */
+     void autosaveFailed(const QString &why);
+ 
+@@ -1396,6 +1400,45 @@ private:
+     /** Remove autosave file for current document */
+     void removeAutosaveFile();
+ 
++    /** The user's qlcconsole folder (an unnamed show's autosave is there) */
++    static QString userDataFolder();
++
++    /*********************************************************************
++     * Saved, and quit, from outside (appsignals.cpp)
++     *********************************************************************/
++public:
++    /** From now on a Unix signal is answered (main() calls it once the show
++     *  is open): SIGUSR1 saves; SIGUSR2, SIGTERM, SIGHUP and SIGINT save and
++     *  quit. In Operate and Rehearsal each writes a recovery copy and the
++     *  show runs on. Work that could not be saved keeps the app open. */
++    void listenForSignals();
++
++    /** Where the answer to the last signal is written, one line */
++    static QString signalResultFile();
++
++private slots:
++    void slotSignalCaught(int signo);
++    /** Save and quit as asked, or look again in a moment */
++    void answerSignal();
++
++private:
++    /** Save without asking anything; true when closing now loses nothing */
++    bool saveForSignal(bool live, QString *said);
++    void finishSignal(const QString &said, bool quit);
++
++    SignalWatcher *m_signalWatcher = nullptr;
++    bool m_signalPending = false;
++    bool m_signalQuit = false;
++    QString m_signalName;
++    int m_signalCloses = 0;
++    QElapsedTimer m_signalClock;
++    /** How long a show being opened is waited for */
++    int m_signalPatienceMs = 60000;
++    /** closeEvent() asks nothing: the show was saved for a signal */
++    bool m_quitBySignal = false;
++    /** Ends the event loop; a test puts its own here */
++    std::function<void()> m_signalExit = []() { QCoreApplication::exit(0); };
++
+ public:
+     /** What to do with a saved show's autosave when the show is opened */
+     enum RecoveryChoice
+diff --git a/ui/src/appsignals.cpp b/ui/src/appsignals.cpp
+new file mode 100644
+index 00000000..2aa4ea52
+--- /dev/null
++++ b/ui/src/appsignals.cpp
+@@ -0,0 +1,208 @@
++/*
++  Q Light Controller Plus
++  appsignals.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++/* App's answer to a Unix signal: save, or save and quit, with nobody at the
++   screen (his ask 2026-12-24). Nothing here may ask a question. */
++
++#include <QCoreApplication>
++#include <QProgressDialog>
++#include <QStatusBar>
++#include <QDateTime>
++#include <QSaveFile>
++#include <QDebug>
++#include <QDir>
++#include <cstdio>
++
++#include "signalwatcher.h"
++#include "app.h"
++#include "doc.h"
++
++/** How often it looks again while something is in the way */
++#define SIGNAL_RETRY_MS 100
++/** Windows it closes before it gives up quitting (one may open the next) */
++#define SIGNAL_MAX_CLOSES 30
++
++void App::listenForSignals()
++{
++    if (m_signalWatcher != nullptr)
++        return;
++    m_signalWatcher = new SignalWatcher(this);
++    connect(m_signalWatcher, &SignalWatcher::caught, this, &App::slotSignalCaught);
++}
++
++QString App::signalResultFile()
++{
++    return QDir(userDataFolder()).filePath(QStringLiteral("last-signal.txt"));
++}
++
++void App::slotSignalCaught(int signo)
++{
++    const bool quit = SignalWatcher::asksToQuit(signo);
++    if (m_signalPending)
++    {
++        // Still busy with the last one: one answer for both, quitting if either asks.
++        if (quit && !m_signalQuit)
++        {
++            m_signalQuit = true;
++            m_signalName = SignalWatcher::name(signo);
++        }
++        return;
++    }
++    m_signalPending = true;
++    m_signalQuit = quit;
++    m_signalName = SignalWatcher::name(signo);
++    m_signalCloses = 0;
++    m_signalClock.start();
++    qDebug() << "[Signal]" << m_signalName << "received";
++    answerSignal();
++}
++
++void App::answerSignal()
++{
++    /* A show half read (or a long job with its progress bar up) is never
++       written over the whole one. */
++    if (m_startupWindow != nullptr || m_loadProgressDialog != nullptr
++        || m_doc->loadStatus() == Doc::Loading
++        || qobject_cast<QProgressDialog *>(QApplication::activeModalWidget()) != nullptr)
++    {
++        if (m_signalClock.elapsed() < m_signalPatienceMs)
++            QTimer::singleShot(SIGNAL_RETRY_MS, this, &App::answerSignal);
++        else
++            finishSignal(QStringLiteral("NOT SAVED: qlcconsole is busy (opening a show, or a long job)"), false);
++        return;
++    }
++
++    // Operate and Rehearsal: a signal never takes the stage dark.
++    const bool live = m_doc->mode() == Doc::Operate;
++    QString inTheWay;
++    if (m_signalQuit && !live)
++    {
++        /* An open menu or dialog is closed first, as Escape does, so what
++           opened it ends as cancelled and not in the middle of quitting. */
++        QWidget *w = QApplication::activePopupWidget();
++        if (w == nullptr)
++            w = QApplication::activeModalWidget();
++        if (w != nullptr && m_signalCloses < SIGNAL_MAX_CLOSES)
++        {
++            ++m_signalCloses;
++            w->close();
++            QTimer::singleShot(SIGNAL_RETRY_MS, this, &App::answerSignal);
++            return;
++        }
++        if (w != nullptr)
++            inTheWay = w->windowTitle().isEmpty() ? QStringLiteral("a window") : w->windowTitle();
++    }
++
++    QString said;
++    const bool safe = saveForSignal(live, &said);
++    if (m_signalQuit && live)
++        said += QStringLiteral(" (not quitting: the show is running, in Operate or Rehearsal)");
++    else if (m_signalQuit && !safe)
++        said += QStringLiteral(" (not quitting: that would lose work)");
++    else if (m_signalQuit && !inTheWay.isEmpty())
++        said += QStringLiteral(" (not quitting: \"%1\" is open and won't close)").arg(inTheWay);
++    finishSignal(said, m_signalQuit && !live && safe && inTheWay.isEmpty());
++}
++
++bool App::saveForSignal(bool live, QString *said)
++{
++    const QString show = QDir::toNativeSeparators(fileName());
++    if (!m_doc->isModified())
++    {
++        *said = QStringLiteral("NOTHING TO SAVE: no unsaved changes");
++        if (!show.isEmpty())
++            *said += QStringLiteral(" in ") + show;
++        return true;
++    }
++
++    /* Saved as Save does, less its questions: fixtures without a definition
++       here are saved as what they really are (confirmSaveWithoutDefinitions()).
++       A show with no name, or opened damaged (F2), has no file to save to: a
++       recovery copy, offered at the next open. */
++    QString failed;
++    if (!live && !fileName().isEmpty() && fileName() != m_damagedFile)
++    {
++        const QFile::FileError error = saveXML(fileName());
++        if (error == QFile::NoError && !m_doc->isModified())
++        {
++            removeAutosaveFile();
++            *said = QStringLiteral("SAVED ") + show;
++            return true;
++        }
++        failed = error != QFile::NoError ? QStringLiteral("could not write ") + show
++                                         : QStringLiteral("could not write the venues file beside ") + show;
++    }
++
++    // An autosave found at open and not offered yet is not written over.
++    QString copy = autosaveFilePath();
++    const bool offeredNext = !autosaveHeld(copy);
++    if (!offeredNext)
++        copy = keptAutosaveName(copy.chopped(int(qstrlen(".autosave"))), QDateTime::currentDateTime());
++    const bool copied = writeAutosave(copy);
++    const QString copyText = copied ? QStringLiteral("RECOVERY COPY SAVED ") + QDir::toNativeSeparators(copy)
++                                    : QStringLiteral("no recovery copy: ") + m_autosaveFailure;
++    if (!failed.isEmpty() || !copied)
++        *said = QStringLiteral("NOT SAVED: %1%2").arg(failed.isEmpty() ? QString() : failed + QStringLiteral("; "),
++                                                      copyText);
++    else
++        *said = copyText;
++    return failed.isEmpty() && copied && offeredNext;
++}
++
++void App::finishSignal(const QString &said, bool quit)
++{
++    const QString asked = m_signalName;
++    const bool askedToQuit = m_signalQuit;
++    m_signalPending = false;
++
++    /* Said where the person who sent it can read it: they are not at the
++       screen, and an app started from the Finder has no terminal. */
++    const auto report = [&asked](const QString &text) {
++        const QString line = QStringLiteral("%1 pid %2 %3: %4\n")
++                                 .arg(QDateTime::currentDateTime().toString(Qt::ISODate))
++                                 .arg(QCoreApplication::applicationPid())
++                                 .arg(asked, text);
++        fprintf(stderr, "%s", qPrintable(line));
++        fflush(stderr);
++        QDir().mkpath(userDataFolder());
++        QSaveFile file(signalResultFile());
++        if (!file.open(QIODevice::WriteOnly) || file.write(line.toUtf8()) < 0 || !file.commit())
++            qWarning() << "[Signal] could not write" << signalResultFile() << file.errorString();
++    };
++
++    if (quit)
++    {
++        report(said + QStringLiteral("; quitting"));
++        m_quitBySignal = true;
++        if (close())
++        {
++            // A help or detached window left open must not keep it running.
++            QTimer::singleShot(0, this, [this]() { m_signalExit(); });
++            return;
++        }
++        m_quitBySignal = false;
++        report(said + QStringLiteral("; still running: the main window did not close"));
++        return;
++    }
++
++    report(said + QStringLiteral("; still running"));
++    // And on the screen, for whoever is there.
++    if (askedToQuit || said.startsWith(QLatin1String("NOT SAVED")))
++        showViewNotice(tr("Asked from outside to save (%1): %2").arg(asked, said), QString(), nullptr);
++    else
++        statusBar()->showMessage(tr("Asked from outside to save (%1): %2").arg(asked, said), 15000);
++}
+diff --git a/ui/src/signalwatcher.cpp b/ui/src/signalwatcher.cpp
+new file mode 100644
+index 00000000..d2a801c2
+--- /dev/null
++++ b/ui/src/signalwatcher.cpp
+@@ -0,0 +1,160 @@
++/*
++  Q Light Controller Plus
++  signalwatcher.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QSocketNotifier>
++#include <QDebug>
++#include <QtGlobal>
++
++#include "signalwatcher.h"
++
++#if defined(Q_OS_UNIX)
++#include <cerrno>
++#include <csignal>
++#include <cstring>
++#include <fcntl.h>
++#include <unistd.h>
++
++namespace
++{
++
++struct Watched
++{
++    int signo;
++    const char *name;
++    bool keepIgnored;       // left alone when it was ignored at start (nohup)
++    bool installed;
++    struct sigaction before;
++};
++
++Watched s_watched[] = {
++    { SIGUSR1, "SIGUSR1", false, false, {} },
++    { SIGUSR2, "SIGUSR2", false, false, {} },
++    { SIGTERM, "SIGTERM", false, false, {} },
++    { SIGHUP,  "SIGHUP",  true,  false, {} },
++    { SIGINT,  "SIGINT",  true,  false, {} },
++};
++
++int s_pipe[2] = { -1, -1 };
++
++/* On whatever thread the system picks, at any moment: write(2) only. */
++void onSignal(int signo)
++{
++    const int kept = errno;
++    const unsigned char byte = static_cast<unsigned char>(signo);
++    const ssize_t n = ::write(s_pipe[1], &byte, 1);
++    (void)n;        // a full pipe already holds what is asked
++    errno = kept;
++}
++
++bool openPipe()
++{
++    if (::pipe(s_pipe) != 0)
++        return false;
++    for (int fd : s_pipe)
++    {
++        ::fcntl(fd, F_SETFD, FD_CLOEXEC);
++        ::fcntl(fd, F_SETFL, O_NONBLOCK);
++    }
++    return true;
++}
++
++} // namespace
++#endif
++
++SignalWatcher::SignalWatcher(QObject *parent)
++    : QObject(parent)
++{
++#if defined(Q_OS_UNIX)
++    if (s_pipe[0] != -1)
++    {
++        qWarning() << Q_FUNC_INFO << "already watching";
++        return;
++    }
++    if (!openPipe())
++    {
++        qWarning() << Q_FUNC_INFO << "no pipe:" << std::strerror(errno);
++        return;
++    }
++    m_notifier = new QSocketNotifier(s_pipe[0], QSocketNotifier::Read, this);
++    connect(m_notifier, &QSocketNotifier::activated, this, [this]() { readPipe(); });
++
++    for (Watched &w : s_watched)
++    {
++        w.installed = false;
++        if (::sigaction(w.signo, nullptr, &w.before) != 0
++            || (w.keepIgnored && w.before.sa_handler == SIG_IGN))
++            continue;
++        struct sigaction sa;
++        std::memset(&sa, 0, sizeof(sa));
++        sa.sa_handler = onSignal;
++        sigemptyset(&sa.sa_mask);
++        sa.sa_flags = SA_RESTART;
++        w.installed = ::sigaction(w.signo, &sa, nullptr) == 0;
++    }
++#endif
++}
++
++SignalWatcher::~SignalWatcher()
++{
++#if defined(Q_OS_UNIX)
++    if (m_notifier == nullptr)
++        return;
++    for (Watched &w : s_watched)
++    {
++        if (w.installed)
++            ::sigaction(w.signo, &w.before, nullptr);
++        w.installed = false;
++    }
++    delete m_notifier;
++    m_notifier = nullptr;
++    for (int &fd : s_pipe)
++    {
++        ::close(fd);
++        fd = -1;
++    }
++#endif
++}
++
++void SignalWatcher::readPipe()
++{
++#if defined(Q_OS_UNIX)
++    unsigned char bytes[64];
++    const ssize_t n = ::read(s_pipe[0], bytes, sizeof(bytes));
++    for (ssize_t i = 0; i < n; ++i)
++        emit caught(int(bytes[i]));
++#endif
++}
++
++QString SignalWatcher::name(int signo)
++{
++#if defined(Q_OS_UNIX)
++    for (const Watched &w : s_watched)
++        if (w.signo == signo)
++            return QString::fromLatin1(w.name);
++#endif
++    return QStringLiteral("signal %1").arg(signo);
++}
++
++bool SignalWatcher::asksToQuit(int signo)
++{
++#if defined(Q_OS_UNIX)
++    return signo != SIGUSR1;
++#else
++    Q_UNUSED(signo)
++    return false;
++#endif
++}
+diff --git a/ui/src/signalwatcher.h b/ui/src/signalwatcher.h
+new file mode 100644
+index 00000000..d260e555
+--- /dev/null
++++ b/ui/src/signalwatcher.h
+@@ -0,0 +1,71 @@
++/*
++  Q Light Controller Plus
++  signalwatcher.h
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef SIGNALWATCHER_H
++#define SIGNALWATCHER_H
++
++#include <QObject>
++#include <QString>
++
++#include "qlcui_export.h"
++
++class QSocketNotifier;
++
++/** @addtogroup ui UI
++ * @{
++ */
++
++/**
++ * The Unix signals someone sends from outside (kill, pkill, a logout), handed
++ * to the main thread: SIGUSR1, SIGUSR2, SIGTERM, SIGHUP and SIGINT. The
++ * handler itself only writes the signal's number to a pipe; caught() comes
++ * from the event loop, where a show can be saved. What each one does is App's
++ * business (App::answerSignal()).
++ *
++ * One at a time in a process; its handlers go back to what they were when it
++ * is deleted. SIGHUP or SIGINT already ignored (nohup, a background job)
++ * stays ignored. On Windows it does nothing.
++ */
++class QLC_UI_EXPORT SignalWatcher final : public QObject
++{
++    Q_OBJECT
++    Q_DISABLE_COPY(SignalWatcher)
++
++public:
++    explicit SignalWatcher(QObject *parent = nullptr);
++    ~SignalWatcher() override;
++
++    /** Whether the handlers are in place */
++    bool isActive() const { return m_notifier != nullptr; }
++
++    /** "SIGUSR1" and so on; "signal N" for one it doesn't watch */
++    static QString name(int signo);
++    /** SIGUSR1 only saves; every other one asks to quit as well */
++    static bool asksToQuit(int signo);
++
++signals:
++    void caught(int signo);
++
++private:
++    void readPipe();
++
++    QSocketNotifier *m_notifier = nullptr;
++};
++
++/** @} */
++
++#endif
+diff --git a/ui/test/CMakeLists.txt b/ui/test/CMakeLists.txt
+index 9b862316..78e65391 100644
+--- a/ui/test/CMakeLists.txt
++++ b/ui/test/CMakeLists.txt
+@@ -182,6 +182,7 @@ add_subdirectory(plotalignment)
+ add_subdirectory(palettegenerator)
+ add_subdirectory(positiontool)
+ add_subdirectory(rgbitem)
++add_subdirectory(signalsave)
+ add_subdirectory(simpledeskengine)
+ add_subdirectory(showonlyreview5)
+ add_subdirectory(speeddial)
+diff --git a/ui/test/signalsave/CMakeLists.txt b/ui/test/signalsave/CMakeLists.txt
+new file mode 100644
+index 00000000..1b6d3f3d
+--- /dev/null
++++ b/ui/test/signalsave/CMakeLists.txt
+@@ -0,0 +1,30 @@
++include(../../src/include_ui.cmake)
++
++set(module_name "signalsave_test")
++
++add_executable(${module_name} WIN32 MACOSX_BUNDLE
++    ${module_name}.cpp ${module_name}.h
++)
++
++target_include_directories(${module_name} PRIVATE
++    ../../../engine/src
++    ../../../plugins/interfaces
++    ../../src
++    ../../src/showmanager
++)
++
++include_ui_header(${module_name})
++
++target_link_libraries(${module_name} PRIVATE
++    Qt6::Core
++    Qt6::Gui
++    Qt6::Test
++    Qt6::Widgets
++    qlcplusengine
++    qlcplusui
++)
++
++target_link_libraries(${module_name} PRIVATE
++    Qt6::Qml
++)
++
+diff --git a/ui/test/signalsave/signalsave_test.cpp b/ui/test/signalsave/signalsave_test.cpp
+new file mode 100644
+index 00000000..381f5c43
+--- /dev/null
++++ b/ui/test/signalsave/signalsave_test.cpp
+@@ -0,0 +1,350 @@
++/*
++  Q Light Controller Plus
++  signalsave_test.cpp
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QtTest>
++#include <QSettings>
++#include <QMessageBox>
++#include <QDialog>
++#include <csignal>
++
++#include "signalsave_test.h"
++#include "../../../engine/test/common/stdprelude.h"
++#define private public
++#define protected public
++#include "app.h"
++#include "doc.h"
++#undef protected
++#undef private
++
++#include "signalwatcher.h"
++#include "fixture.h"
++
++#if !defined(Q_OS_UNIX)
++#define SIGUSR1 -1
++#define SIGUSR2 -1
++#define SIGHUP -1
++#endif
++
++static QByteArray contents(const QString &path)
++{
++    QFile f(path);
++    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
++}
++
++static bool addFixture(Doc *doc, const QString &name, quint32 address)
++{
++    Fixture *f = new Fixture(doc);
++    f->setName(name);
++    f->setChannels(1);
++    f->setAddress(address);
++    return doc->addFixture(f);
++}
++
++void SignalSave_Test::initTestCase()
++{
++#if !defined(Q_OS_UNIX)
++    QSKIP("Unix signals only");
++#endif
++    // Never the user's own folder and settings (as autosave_test).
++    QVERIFY(m_home.isValid());
++    m_realHome = qgetenv("HOME");
++    qputenv("HOME", m_home.path().toUtf8());
++    QSettings::setDefaultFormat(QSettings::IniFormat);
++    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_home.filePath("settings"));
++
++    m_app = new App();
++    m_app->init();
++    m_app->m_signalExit = [this]() { ++m_exits; };
++}
++
++void SignalSave_Test::cleanupTestCase()
++{
++    delete m_app;
++    m_app = nullptr;
++    if (!m_realHome.isEmpty())
++        qputenv("HOME", m_realHome);
++}
++
++/* Each test starts on a saved show of one fixture, "First", listening. */
++void SignalSave_Test::init()
++{
++    m_exits = 0;
++    m_dir = new QTemporaryDir;
++    QVERIFY(m_dir->isValid());
++    m_show = m_dir->filePath("Remote.qlcc");
++    QFile::remove(App::signalResultFile());
++
++    Doc *doc = m_app->doc();
++    doc->setMode(Doc::Design);
++    doc->clearContents();
++    QVERIFY(addFixture(doc, "First", 0));
++    QCOMPARE(m_app->saveXML(m_show), QFile::NoError);
++    QVERIFY(!doc->isModified());
++    m_app->listenForSignals();
++    QVERIFY(m_app->m_signalWatcher->isActive());
++}
++
++void SignalSave_Test::cleanup()
++{
++    Doc *doc = m_app->doc();
++    doc->setMode(Doc::Design);
++    doc->clearContents();
++    doc->resetModified();
++    m_app->m_heldAutosave.clear();
++    m_app->m_damagedFile.clear();
++    m_app->m_quitBySignal = false;
++    m_app->m_signalPatienceMs = 60000;
++    m_app->setFileName(QString());
++    QFile::remove(m_app->autosaveFilePath());
++    delete m_dir;
++    m_dir = nullptr;
++}
++
++bool SignalSave_Test::changeShow()
++{
++    return addFixture(m_app->doc(), "Changed", 10) && m_app->doc()->isModified();
++}
++
++QString SignalSave_Test::result() const
++{
++    return QString::fromUtf8(contents(App::signalResultFile()));
++}
++
++/* The signal itself, to this process, then its answer. */
++void SignalSave_Test::send(int signo)
++{
++#if defined(Q_OS_UNIX)
++    QCOMPARE(::raise(signo), 0);
++#else
++    Q_UNUSED(signo)
++#endif
++    QTRY_VERIFY(!result().isEmpty() && !m_app->m_signalPending);
++    QTest::qWait(20);       // a quit is one turn of the event loop later
++}
++
++void SignalSave_Test::theWatcherLeavesWhatWasIgnored()
++{
++#if defined(Q_OS_UNIX)
++    delete m_app->m_signalWatcher;
++    m_app->m_signalWatcher = nullptr;
++    const auto hup = ::signal(SIGHUP, SIG_IGN);
++    const auto usr = ::signal(SIGUSR1, SIG_IGN);
++    {
++        SignalWatcher w;
++        QVERIFY(w.isActive());
++        QSignalSpy caught(&w, &SignalWatcher::caught);
++        ::raise(SIGHUP);
++        ::raise(SIGUSR1);
++        QTRY_COMPARE(caught.count(), 1);
++        QTest::qWait(20);
++        QCOMPARE(caught.count(), 1);
++        QCOMPARE(caught.first().first().toInt(), int(SIGUSR1));
++    }
++    QVERIFY(::signal(SIGUSR1, usr) == SIG_IGN);
++    QVERIFY(::signal(SIGHUP, hup) == SIG_IGN);
++#endif
++}
++
++void SignalSave_Test::usr1SavesAndRunsOn()
++{
++    QVERIFY(changeShow());
++    m_app->slotAutosave();
++    QVERIFY(QFile::exists(m_show + ".autosave"));
++    send(SIGUSR1);
++    QVERIFY(contents(m_show).contains("Changed"));
++    QVERIFY(!m_app->doc()->isModified());
++    QVERIFY(!QFile::exists(m_show + ".autosave"));
++    QVERIFY2(result().contains("SIGUSR1: SAVED " + m_show + "; still running"), qPrintable(result()));
++    QCOMPARE(m_exits, 0);
++}
++
++void SignalSave_Test::nothingChangedWritesNothing()
++{
++    QVERIFY(QFile::remove(m_show));
++    send(SIGUSR1);
++    QVERIFY(!QFile::exists(m_show));
++    QVERIFY2(result().contains("NOTHING TO SAVE"), qPrintable(result()));
++    QFile::remove(App::signalResultFile());
++    send(SIGUSR2);
++    QVERIFY(!QFile::exists(m_show));
++    QCOMPARE(m_exits, 1);
++}
++
++void SignalSave_Test::theOthersSaveAndQuit_data()
++{
++    QTest::addColumn<int>("signo");
++    QTest::newRow("SIGUSR2") << int(SIGUSR2);
++    QTest::newRow("SIGTERM") << int(SIGTERM);
++    QTest::newRow("SIGHUP") << int(SIGHUP);
++    QTest::newRow("SIGINT") << int(SIGINT);
++}
++
++void SignalSave_Test::theOthersSaveAndQuit()
++{
++    QFETCH(int, signo);
++    m_app->show();
++    QVERIFY(changeShow());
++    send(signo);
++    QVERIFY(contents(m_show).contains("Changed"));
++    QCOMPARE(m_exits, 1);
++    QVERIFY(!m_app->isVisible());
++    QVERIFY2(result().contains(QString("%1: SAVED %2; quitting").arg(QTest::currentDataTag(), m_show)),
++             qPrintable(result()));
++}
++
++void SignalSave_Test::aRunningShowIsNeverQuit_data()
++{
++    QTest::addColumn<int>("signo");
++    QTest::addColumn<bool>("rehearsal");
++    QTest::newRow("Operate, SIGUSR1") << int(SIGUSR1) << false;
++    QTest::newRow("Operate, SIGUSR2") << int(SIGUSR2) << false;
++    QTest::newRow("Operate, SIGTERM") << int(SIGTERM) << false;
++    QTest::newRow("Rehearsal, SIGUSR2") << int(SIGUSR2) << true;
++}
++
++void SignalSave_Test::aRunningShowIsNeverQuit()
++{
++    QFETCH(int, signo);
++    QFETCH(bool, rehearsal);
++    Doc *doc = m_app->doc();
++    QVERIFY(changeShow());
++    doc->setMode(Doc::Operate);
++    doc->setRehearsalMode(rehearsal);
++    const QByteArray before = contents(m_show);
++    m_app->show();
++    send(signo);
++    QCOMPARE(m_exits, 0);
++    QVERIFY(m_app->isVisible());
++    QCOMPARE(doc->mode(), Doc::Operate);
++    QCOMPARE(doc->isRehearsalMode(), rehearsal);
++    QCOMPARE(contents(m_show), before);
++    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
++    QVERIFY(doc->isModified());
++    QVERIFY2(result().contains("RECOVERY COPY SAVED " + m_show + ".autosave")
++             && result().contains("still running"), qPrintable(result()));
++    m_app->hide();
++}
++
++void SignalSave_Test::aFailedSaveStaysOpen()
++{
++    QVERIFY(changeShow());
++    // A folder where the save writes first: it fails, for root too.
++    QVERIFY(QDir().mkpath(m_show + ".temp"));
++    const QByteArray before = contents(m_show);
++    m_app->show();
++    send(SIGUSR2);
++    QCOMPARE(m_exits, 0);
++    QVERIFY(m_app->isVisible());
++    QCOMPARE(contents(m_show), before);
++    QVERIFY(m_app->doc()->isModified());
++    QVERIFY2(result().contains("SIGUSR2: NOT SAVED: could not write"), qPrintable(result()));
++    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
++    m_app->hide();
++}
++
++void SignalSave_Test::aShowNeverSavedLeavesARecoveryCopy()
++{
++    m_app->setFileName(QString());
++    QVERIFY(changeShow());
++    send(SIGUSR2);
++    QVERIFY(contents(m_app->autosaveFilePath()).contains("Changed"));
++    QVERIFY2(result().contains("RECOVERY COPY SAVED"), qPrintable(result()));
++    QCOMPARE(m_exits, 1);
++}
++
++void SignalSave_Test::aDamagedShowIsNotSavedOver()
++{
++    m_app->m_damagedFile = m_show;
++    const QByteArray before = contents(m_show);
++    QVERIFY(changeShow());
++    send(SIGUSR2);
++    QCOMPARE(contents(m_show), before);
++    QVERIFY(contents(m_show + ".autosave").contains("Changed"));
++    QCOMPARE(m_exits, 1);
++}
++
++void SignalSave_Test::anAutosaveNotOfferedYetIsKept()
++{
++    const QString held = m_show + ".autosave";
++    QFile f(held);
++    QVERIFY(f.open(QIODevice::WriteOnly));
++    f.write("the last session's");
++    f.close();
++    m_app->m_heldAutosave = QFileInfo(held).absoluteFilePath();
++    QVERIFY(changeShow());
++    m_app->doc()->setMode(Doc::Operate);
++    send(SIGUSR1);
++    QCOMPARE(contents(held), QByteArray("the last session's"));
++    const QStringList kept = QDir(m_dir->path()).entryList({ "Remote.qlcc.autosave-*" });
++    QCOMPARE(kept.size(), 1);
++    QVERIFY(contents(m_dir->filePath(kept.first())).contains("Changed"));
++}
++
++void SignalSave_Test::anOpenQuestionIsCancelledNotAnswered()
++{
++    QVERIFY(changeShow());
++    QTimer::singleShot(0, this, []() { ::raise(SIGTERM); });
++    const int answer = QMessageBox::question(m_app, "Delete?", "Delete everything?",
++                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
++    QCOMPARE(answer, int(QMessageBox::No));
++    QCOMPARE(m_exits, 0);           // not in the middle of the question
++    QTRY_COMPARE(m_exits, 1);
++    QVERIFY(contents(m_show).contains("Changed"));
++}
++
++void SignalSave_Test::usr1LeavesAnOpenDialogAlone()
++{
++    QVERIFY(changeShow());
++    QDialog dlg(m_app);
++    dlg.setModal(true);
++    dlg.show();
++    send(SIGUSR1);
++    QVERIFY(dlg.isVisible());
++    QVERIFY(contents(m_show).contains("Changed"));
++}
++
++void SignalSave_Test::aShowBeingOpenedIsWaitedFor()
++{
++    Doc *doc = m_app->doc();
++    QVERIFY(changeShow());
++    const Doc::LoadStatus was = doc->m_loadStatus;
++    doc->m_loadStatus = Doc::Loading;
++    ::raise(SIGUSR1);
++    QTRY_VERIFY(m_app->m_signalPending);
++    ::raise(SIGUSR2);               // one more while it waits: one answer, and it quits
++    QTest::qWait(250);
++    const bool untouched = !contents(m_show).contains("Changed") && result().isEmpty();
++    doc->m_loadStatus = was;
++    QVERIFY(untouched);
++    QTRY_COMPARE(m_exits, 1);
++    QVERIFY(contents(m_show).contains("Changed"));
++    QVERIFY2(result().contains("SIGUSR2: SAVED"), qPrintable(result()));
++
++    // Still busy after the wait: said, nothing written.
++    QVERIFY(addFixture(doc, "Later", 20));
++    m_app->m_signalPatienceMs = 0;
++    QFile::remove(App::signalResultFile());
++    doc->m_loadStatus = Doc::Loading;
++    ::raise(SIGUSR2);
++    QTRY_VERIFY(!result().isEmpty());
++    doc->m_loadStatus = was;
++    QVERIFY2(result().contains("NOT SAVED: qlcconsole is busy"), qPrintable(result()));
++    QVERIFY(!contents(m_show).contains("Later"));
++    QCOMPARE(m_exits, 1);
++}
++
++QTEST_MAIN(SignalSave_Test)
+diff --git a/ui/test/signalsave/signalsave_test.h b/ui/test/signalsave/signalsave_test.h
+new file mode 100644
+index 00000000..e9d436a3
+--- /dev/null
++++ b/ui/test/signalsave/signalsave_test.h
+@@ -0,0 +1,77 @@
++/*
++  Q Light Controller Plus
++  signalsave_test.h
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef SIGNALSAVE_TEST_H
++#define SIGNALSAVE_TEST_H
++
++#include <QObject>
++#include <QTemporaryDir>
++
++class App;
++
++/** Saving and quitting from another computer (kill -USR1, -USR2...): real
++ *  signals, sent to this process. */
++class SignalSave_Test : public QObject
++{
++    Q_OBJECT
++
++private slots:
++    void initTestCase();
++    void init();
++    void cleanup();
++    void cleanupTestCase();
++
++    /** nohup's ignored SIGHUP stays ignored, and the handlers go back */
++    void theWatcherLeavesWhatWasIgnored();
++    /** SIGUSR1: the show's file has the change, the app runs on */
++    void usr1SavesAndRunsOn();
++    void nothingChangedWritesNothing();
++    /** SIGUSR2, SIGTERM, SIGHUP, SIGINT: saved, then the app ends */
++    void theOthersSaveAndQuit_data();
++    void theOthersSaveAndQuit();
++    /** Operate and Rehearsal: a recovery copy, the show's file untouched,
++     *  still running, still in its mode */
++    void aRunningShowIsNeverQuit_data();
++    void aRunningShowIsNeverQuit();
++    /** A save that fails keeps the app open, and says so */
++    void aFailedSaveStaysOpen();
++    /** No file name: the recovery copy the next start offers, then it quits */
++    void aShowNeverSavedLeavesARecoveryCopy();
++    /** Opened damaged: the original is not saved over */
++    void aDamagedShowIsNotSavedOver();
++    /** An autosave not offered yet is not written over either */
++    void anAutosaveNotOfferedYetIsKept();
++    /** A question on the screen: cancelled, never answered Yes; then saved */
++    void anOpenQuestionIsCancelledNotAnswered();
++    void usr1LeavesAnOpenDialogAlone();
++    /** While a show is being read nothing is written */
++    void aShowBeingOpenedIsWaitedFor();
++
++private:
++    void send(int signo);
++    bool changeShow();
++    QString result() const;
++
++    App *m_app = nullptr;
++    int m_exits = 0;
++    QString m_show;
++    QTemporaryDir *m_dir = nullptr;
++    QTemporaryDir m_home;
++    QByteArray m_realHome;
++};
++
++#endif
+diff --git a/ui/test/signalsave/test.sh b/ui/test/signalsave/test.sh
+new file mode 100755
+index 00000000..516bfe30
+--- /dev/null
++++ b/ui/test/signalsave/test.sh
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# Never on the real screen; QLC_TEST_REAL_SCREEN=1 to watch (platforms/linux/check-test-guard.sh).
++[ "${QLC_TEST_REAL_SCREEN:-}" = 1 ] || export QT_QPA_PLATFORM=offscreen
++export LD_LIBRARY_PATH=../../src:../../../engine/src
++export DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src
++if [ -x ./signalsave_test.app/Contents/MacOS/signalsave_test ]; then
++    exec ./signalsave_test.app/Contents/MacOS/signalsave_test
++else
++    exec ./signalsave_test
++fi
