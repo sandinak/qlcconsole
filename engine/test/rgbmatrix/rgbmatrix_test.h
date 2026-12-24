@@ -66,6 +66,20 @@ private slots:
     void aRunningMatrixWritesItsColour();
     void aScriptedMatrixStepsOnItsDuration();
     void aRunningMatrixTakesEditsAtOnce();
+    /** Dimmer, white, amber, UV and shutter modes write that channel and no
+     *  other; a CMY head gets the colour as CMY; a cell's dimmer opens under
+     *  the fixture's master */
+    void eachControlModeWritesItsOwnChannel_data();
+    void eachControlModeWritesItsOwnChannel();
+    void aCellOpensUnderTheMastersDimmer();
+    void theControlModeSurvivesASave();
+    /** The order of the steps, both ways; a single shot ends by itself */
+    void pingPongTurnsAtBothEnds();
+    void aSingleShotStopsAfterItsLastStep_data();
+    void aSingleShotStopsAfterItsLastStep();
+    void aPersistentMatrixPicksUpWhereItStopped();
+    /** Stopped with a fade out: down to nothing over it, then let go */
+    void aStoppedMatrixFadesOut();
 
 private:
     Doc* m_doc;
