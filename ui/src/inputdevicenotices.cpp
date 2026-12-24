@@ -24,6 +24,7 @@
 #include "controlowners.h"
 #include "inputoutputmap.h"
 #include "ioplugincache.h"
+#include "qlcinputprofile.h"
 #include "qlcioplugin.h"
 #include "inputpatch.h"
 #include "showstatus.h"
@@ -86,12 +87,7 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     schedule();
 }
 
-QList<InputDeviceNotices::Device> InputDeviceNotices::devices() const
-{
-    return devicesOf(m_doc);
-}
-
-QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(Doc *doc)
+QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(const Doc *doc)
 {
     QList<Device> list;
     InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
@@ -119,6 +115,8 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(Doc *doc)
             d.plugin = ip->pluginName();
             d.name = ip->inputUID().isEmpty() ? ip->inputName() : ip->inputUID();
             d.connected = true;
+            d.profile = ip->profileName();
+            d.otherPort = ip->profile() != nullptr && ip->profile()->isOtherPortOf(ip->inputName());
             d.slotCount = slotNames.count();
             d.slotPosition = uni->inputSlotLive() + 1;
             d.slotDevices = slotNames;
@@ -139,6 +137,9 @@ QList<InputDeviceNotices::Device> InputDeviceNotices::devicesOf(Doc *doc)
             d.plugin = rec.plugin;
             d.name = rec.uid;
             d.connected = false;
+            d.profile = rec.profile;
+            if (const QLCInputProfile *p = iom->profile(rec.profile))
+                d.otherPort = p->isOtherPortOf(rec.uid);
             d.slotCount = slotNames.count();
             d.slotDevices = slotNames;
             d.sameNameHere = plugin->inputs().contains(rec.uid);
@@ -515,13 +516,19 @@ void InputDeviceNotices::watchSticks(QLCIOPlugin *plugin)
             this, SLOT(slotSticksCentred(quint32,int)), Qt::UniqueConnection);
 }
 
-QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+QString InputDeviceNotices::plainName(const QString &device)
 {
-    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
-    QString name = int(input) < inputs.size() ? inputs.at(int(input)).trimmed() : QString();
+    QString name = device.trimmed();
     const int paren = name.lastIndexOf(QLatin1String(" ("));
     if (paren > 0 && name.endsWith(QLatin1Char(')')))
         name.truncate(paren);
+    return name;
+}
+
+QString InputDeviceNotices::controllerName(QLCIOPlugin *plugin, quint32 input)
+{
+    const QStringList inputs = plugin != nullptr ? plugin->inputs() : QStringList();
+    const QString name = plainName(int(input) < inputs.size() ? inputs.at(int(input)) : QString());
     return name.isEmpty() ? tr("The controller") : name;
 }
 

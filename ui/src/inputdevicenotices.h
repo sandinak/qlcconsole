@@ -82,6 +82,10 @@ public:
         /** Not connected, and a game controller whose pairing we can tell:
          *  "dualsense", "dualshock4", "xbox" (PadPairingHelp::kindOf()). */
         QString padKind;
+        QString profile;            ///< its input profile, empty for none
+        /** Another port of a board that has its own universe (X-Touch EXT,
+         *  its DIN jacks): never a device of its own on a list. */
+        bool otherPort = false;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */
@@ -89,8 +93,12 @@ public:
 
     /** Every input patched to a device (a plugin whose lines are hardware):
      *  the open ones, and the ones kept offline whose plugin is here. */
-    QList<Device> devices() const;
-    static QList<Device> devicesOf(Doc *doc);
+    QList<Device> devices() const { return devicesOf(m_doc); }
+    static QList<Device> devicesOf(const Doc *doc);
+
+    /** @p device without the address in brackets: "DualSense Wireless
+     *  Controller (aa-bb)" is "DualSense Wireless Controller". */
+    static QString plainName(const QString &device);
 
     /** The pad the last amber notice() said is missing, for its How to
      *  Connect… button; padKind is empty when it said none (a MIDI board).

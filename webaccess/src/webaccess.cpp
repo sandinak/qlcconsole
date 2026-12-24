@@ -90,6 +90,12 @@ WebAccess::~WebAccess()
     // The page list goes before the spotter page's teardown: it asks nothing of it.
     if (m_spotter != nullptr)
         m_spotter->setPhoneIds(nullptr);
+    // The server is off: no page is there (the Run tab's Remotes).
+    if (m_doc->webAccess() != nullptr)
+    {
+        m_doc->webAccess()->setRunClients(0);
+        m_doc->webAccess()->setFocusClients(0);
+    }
 }
 
 void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)

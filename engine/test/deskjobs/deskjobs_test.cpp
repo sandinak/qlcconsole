@@ -366,6 +366,39 @@ void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
     QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
 }
 
+void DeskJobs_Test::anXTouchSeededBeforeGetsFireHitOnce()
+{
+    patchBoards(true);
+    D *desk = m_doc->deskRecord();
+    desk->rebind();
+    QCoreApplication::processEvents();
+    const quint32 kDrop = 215;
+    QString job;
+    QVERIFY(desk->isDeskJobControl(1, kDrop, &job));
+    QCOMPARE(job, QStringLiteral("fireHit"));
+    auto olderBuild = [&]() {
+        desk->clearJob(1, kDrop);
+        QSettings().remove(D::settingsGroup() + QStringLiteral("/seededHitJobs"));
+    };
+    olderBuild();
+    QVERIFY(desk->clearJob(1, kRecord));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY2(desk->isDeskJobControl(1, kDrop), "a board seeded before Fire Hit never got it");
+    QVERIFY2(!desk->isDeskJobControl(1, kRecord), "a key cleared by hand came back");
+    // Once: cleared again, it stays cleared.
+    QVERIFY(desk->clearJob(1, kDrop));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY(!desk->isDeskJobControl(1, kDrop));
+    // The show uses DROP: it is left alone.
+    olderBuild();
+    m_doc->controlMap()->setBinding(CM::Binding(1, kDrop, CM::hit(7), CM::Momentary));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY(!desk->isDeskJobControl(1, kDrop));
+}
+
 /* Bench XT25 (0.7): "should there be a board switch for this?" A key may be
    given the app's Design / Operate switch (this computer's console job, or
    the show's). In Design one press asks for Operate; in Operate it takes
