@@ -437,14 +437,19 @@ QString ConsoleChannel::hazardWord(HazardMark mark)
     return QString();
 }
 
+StateColours::Role ConsoleChannel::hazardRole(HazardMark mark)
+{
+    if (mark == HazardOut)
+        return StateColours::Risk;
+    return mark == HazardArmed || mark == HazardHoldDown ? StateColours::Warn : StateColours::Safe;
+}
+
 QString ConsoleChannel::hazardStyle(HazardMark mark)
 {
-    const bool armed = mark == HazardArmed || mark == HazardHoldDown;
-    const QString back = mark == HazardOut ? QStringLiteral("#a30f0f")
-                         : armed ? QStringLiteral("#ffc93c") : QStringLiteral("#8fc49a");
-    return QStringLiteral("QGroupBox { background-color: %1; border: 1px solid #5c5c5c; border-radius: 4px; } "
+    const StateColours::Role role = hazardRole(mark);
+    return QStringLiteral("QGroupBox { background-color: %1; border: 1px solid palette(mid); border-radius: 4px; } "
                           "QLabel { color: %2; }")
-        .arg(back, mark == HazardOut ? QStringLiteral("white") : QStringLiteral("#1c1c1c"));
+        .arg(StateColours::fill(role).name(), StateColours::onFill(role).name());
 }
 
 void ConsoleChannel::setLocked(const QString &reason, HazardMark mark, LockKind kind)

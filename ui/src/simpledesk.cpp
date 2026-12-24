@@ -118,6 +118,7 @@ SimpleDesk::SimpleDesk(QWidget* parent, Doc* doc)
     connect(doc, &Doc::rehearsalModeChanged, this, &SimpleDesk::refreshLookOnly);
     connect(m_engine, &SimpleDeskEngine::heldChannelsChanged, this, &SimpleDesk::refreshChannelMarks,
             Qt::QueuedConnection);
+    connect(StateColours::instance(), &StateColours::changed, this, &SimpleDesk::refreshChannelMarks);
     if (doc->outputRuleKeeper() != nullptr)
         connect(doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, this,
                 &SimpleDesk::refreshChannelMarks, Qt::QueuedConnection);

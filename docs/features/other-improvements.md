@@ -83,7 +83,7 @@ From the top, what wins a channel:
 The **Grand Master**, **Blackout** and **Blind** still work on what the
 Simple Desk holds: they are there to take the rig down.
 
-**What it holds** is always in the footer: **Simple Desk holds 3**. Click it
+**What it holds** is always in the footer: **Simple Desk Holds 3**. Click it
 for the list, each with its address, fixture and level. **Let Go of All**
 gives every one back; a click on a line lets go of that one. Held channels
 are not saved in the show and end when another show opens.
@@ -110,9 +110,9 @@ make a unit more hazardous, never less.
 | **SAFE** | Green with hashes | Nothing arms or holds it |
 | **KEPT OFF** | Green with hashes | You turned it off here; it stays off until you let go |
 | **LOCKED OUT** | Green with hashes | The [lockout](fixture-manager.md#hazards-and-arming) is on |
-| **ARMED** | Yellow | A laser, haze or fog is armed, still off |
-| **HOLD DOWN** | Yellow | A flame, CO₂ or confetti's Hazard hold is down, still off |
-| **ACTIVE** | Dark red | It is firing |
+| **ARMED** | Amber | A laser, haze or fog is armed, still off |
+| **HOLD DOWN** | Amber | A flame, CO₂ or confetti's Hazard hold is down, still off |
+| **ACTIVE** | Red | It is firing |
 
 **By hand, in Rehearsal only.** To check that a unit answers, go to
 **Rehearsal** and have its spotter arm it, as for a cue. Its faders now work.
@@ -164,7 +164,7 @@ computer; the chips that report a safety state are always shown (marked
 | **Pad** (*always*) | The game controller: armed, disarmed, **Stopped** after an emergency stop | [Pad Run](show-control.md#go-from-the-game-controller-pad-run) |
 | **Follow spot** | A follow spot is following a performer | [Follow spots](stage-targets.md#follow-spot-behavior) |
 | **Overrides** (*always*) | Park, Highlight, Hold at end, Quick focus or Blind holding the rig over the show; a click clears them | [Overrides chip](#overrides-chip) |
-| **Simple Desk holds N** (*always*) | Channels held by hand over the show; a click lists them and lets go | [Simple Desk wins](#simple-desk-wins) |
+| **Simple Desk Holds N** (*always*) | Channels held by hand over the show; a click lists them and lets go | [Simple Desk wins](#simple-desk-wins) |
 | **Test** (*always*) | Test mode holding channels from Connections | [Connections](connections.md) |
 | **Desk: … not patched** (*always*) | This computer's desk (GO, Back, STOP, GM) has a board that this show has not patched yet | [This computer's desk](control-surfaces.md#this-computers-desk) |
 | **APC40**, **FaderPort**, … | One chip per board, never two for one board: its page; **▾** opens its menu (Map, Send to Board Again, Lamp Test, Board Log, Set Up) | [A board's menu](control-surfaces.md#a-boards-menu-and-its-board-log) |

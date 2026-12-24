@@ -1199,8 +1199,8 @@ void CueRunner::refreshHazards()
     const bool lockedOut = k != nullptr && k->hazardsLockedOut();
     m_hazardLockout->setChecked(lockedOut);
     m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
-    m_hazardLockout->setStyleSheet(lockedOut ? QStringLiteral("QPushButton { background: #2e7d46; color: #ffffff; "
-                                                              "font-weight: bold; }") : QString());
+    m_hazardLockout->setStyleSheet(lockedOut
+        ? QStringLiteral("QPushButton { %1 }").arg(StateColours::chipStyle(StateColours::Safe)) : QString());
     m_hazardLockout->setToolTip(lockedOut
         ? tr("No cue, phone, board or slider fires a hazard. Press to unlock: every hazard is then disarmed, "
              "and armed again only on purpose.")
@@ -1992,6 +1992,7 @@ void CueRunner::buildFullLayout()
         v->addWidget(m_hazardBox);
         if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
             connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);
+        connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshHazards);
         connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshHazards);
         refreshHazards();
     }

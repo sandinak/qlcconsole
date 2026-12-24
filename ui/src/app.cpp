@@ -12035,9 +12035,6 @@ void App::initStatusBar()
     m_statusSimpleDeskChip->setAutoRaise(true);
     m_statusSimpleDeskChip->setPopupMode(QToolButton::InstantPopup);
     m_statusSimpleDeskChip->setProperty("helpTopic", QStringLiteral("other-improvements.md#simple-desk-wins"));
-    FooterChips::setStyle(m_statusSimpleDeskChip, QStringLiteral(
-        "QToolButton { color: #ff5050; font-weight: bold; padding: 0 6px; border: none; }"
-        "QToolButton::menu-indicator { image: none; }"));
     QMenu *deskMenu = new QMenu(m_statusSimpleDeskChip);
     m_statusSimpleDeskChip->setMenu(deskMenu);
     connect(deskMenu, &QMenu::aboutToShow, this, [this, deskMenu]() {
@@ -12065,6 +12062,10 @@ void App::initStatusBar()
             deskMenu->addAction(tr("and %1 more").arg(held.size() - shown))->setEnabled(false);
     });
     m_statusSimpleDeskChip->hide();
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        updateSimpleDeskChip();
+        updateHazardFooter();
+    });
     addFooterChip(sb, m_statusSimpleDeskChip, QStringLiteral("simpledesk"), true);
     if (m_doc != NULL && m_doc->outputRuleKeeper() != nullptr)
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::deskLevelsChanged, this, [this]() {
@@ -13445,10 +13446,13 @@ void App::updateSimpleDeskChip()
 {
     if (m_statusSimpleDeskChip == nullptr || m_doc == nullptr || m_doc->outputRuleKeeper() == nullptr)
         return;
+    FooterChips::setStyle(m_statusSimpleDeskChip, QStringLiteral("QToolButton { %1 padding: 0 6px; border: none; }"
+                                                                 "QToolButton::menu-indicator { image: none; }")
+                                                      .arg(StateColours::textStyle(StateColours::Risk, true)));
     const int held = int(m_doc->outputRuleKeeper()->deskLevels().size());
     if (held > 0)
     {
-        m_statusSimpleDeskChip->setText(tr("Simple Desk holds %1").arg(held));
+        m_statusSimpleDeskChip->setText(tr("Simple Desk Holds %1").arg(held));
         m_statusSimpleDeskChip->setToolTip(tr("Channels set by hand on the Simple Desk win over every cue, effect, "
                                               "Park and preview until you let go of them. Click to see which, and "
                                               "to let go."));
@@ -14032,7 +14036,7 @@ void App::updateHazardFooter()
                          ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
                          : QStringLiteral("#d32f2f");
     if (k->hazardsLockedOut())
-        colour = QStringLiteral("#43a047");     // safe, whatever is held
+        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
     QString extra;
     switch (look)
     {

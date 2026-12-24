@@ -121,7 +121,7 @@ public:
     void releaseUniverse(int index);
     /** The footer's "simpledesk.held" entry, from what the desk holds. */
     void publishHeld();
-    /** What the desk holds, for the footer's chip: "Simple Desk holds 3" */
+    /** What the desk holds, for the footer's chip: "Simple Desk Holds 3" */
     QList<uint> heldChannels() const;
     /** "U4:1 Main drape 2 curtain, Open: 100%" */
     QString heldText(uint address) const;

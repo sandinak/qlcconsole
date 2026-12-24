@@ -389,7 +389,7 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
         view.setLiveValues(true);
         QVERIFY(qAbs(view.computeDrapePose(drape).open - 26.0 / 255.0) < 0.01);
         QVERIFY(m_app->simpleDeskChip()->isVisibleTo(m_app));
-        QCOMPARE(m_app->simpleDeskChip()->text(), QStringLiteral("Simple Desk holds 1"));
+        QCOMPARE(m_app->simpleDeskChip()->text(), QStringLiteral("Simple Desk Holds 1"));
         // One click lets go: it stays there on stage, drawn as the cue again.
         QMenu *menu = m_app->simpleDeskChip()->menu();
         emit menu->aboutToShow();

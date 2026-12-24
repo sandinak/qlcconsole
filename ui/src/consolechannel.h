@@ -29,6 +29,7 @@
 #include "qlcchannel.h"
 #include "dmxsource.h"
 #include "faderpickup.h"
+#include "statecolours.h"
 
 class QContextMenuEvent;
 class QIntValidator;
@@ -150,6 +151,8 @@ public:
     static QString hazardWord(HazardMark mark);
     /** The style sheet of a hazard's channel */
     static QString hazardStyle(HazardMark mark);
+    /** The state colour it is painted in */
+    static StateColours::Role hazardRole(HazardMark mark);
 
     /** What a hand may do with a channel said why of (setLocked()) */
     enum LockKind

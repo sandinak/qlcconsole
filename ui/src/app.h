@@ -1618,7 +1618,7 @@ private:
     /** "Testing channels: N held": Test mode on Connections' DMX map is on
      *  (hidden otherwise); a click turns it off. */
     class QToolButton* m_statusTestChip = nullptr;
-    /** "Simple Desk holds 3": shown while it holds any channel. Its menu
+    /** "Simple Desk Holds 3": shown while it holds any channel. Its menu
      *  lists each one and lets go of it, or of all. */
     class QToolButton* m_statusSimpleDeskChip = nullptr;
     void updateSimpleDeskChip();

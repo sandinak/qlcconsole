@@ -27,6 +27,7 @@
 
 #include "fixtureconsole.h"
 #include "consolechannel.h"
+#include "statecolours.h"
 #include "fixture.h"
 #include "apputil.h"
 #include "doc.h"
@@ -398,6 +399,7 @@ void FixtureConsole::setChannelsLocked(const QString &reason, ConsoleChannel::Ha
         m_hazardNote = new QLabel(this);
         m_hazardNote->setObjectName(QStringLiteral("hazardNote"));
         m_hazardNote->setAlignment(Qt::AlignCenter);
+        connect(StateColours::instance(), &StateColours::changed, this, &FixtureConsole::placeHazardNote);
     }
     if (m_hazardNote == nullptr)
         return;
@@ -423,14 +425,8 @@ void FixtureConsole::placeHazardNote()
     case ConsoleChannel::HazardOut: more = look ? tr("ACTIVE now") : tr("ACTIVE: Off stops it"); break;
     case ConsoleChannel::NoHazard: break;
     }
-    const bool armed = m_hazardMark == ConsoleChannel::HazardArmed
-                       || m_hazardMark == ConsoleChannel::HazardHoldDown;
-    const bool out = m_hazardMark == ConsoleChannel::HazardOut;
-    m_hazardNote->setStyleSheet(QStringLiteral("QLabel { background: %1; color: %2; border-radius: 3px; "
-                                               "padding: 0px 5px; font-weight: bold; }")
-                                    .arg(out ? QStringLiteral("#a30f0f") : armed ? QStringLiteral("#ffc93c")
-                                                                                 : QStringLiteral("#8fc49a"),
-                                         out ? QStringLiteral("white") : QStringLiteral("#1c1c1c")));
+    m_hazardNote->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; }")
+                                    .arg(StateColours::chipStyle(ConsoleChannel::hazardRole(m_hazardMark))));
     const int x = fontMetrics().horizontalAdvance(title()) + 22;
     // The word alone always fits: the fixture is made that wide.
     m_hazardNote->setText(ConsoleChannel::hazardWord(m_hazardMark));
