@@ -1439,7 +1439,7 @@ QString WebAccess::getFrameHTML(VCFrame *frame)
                    "<img src=\"check.png\" title=\"" + tr("Enable/Disable frame") + "\" width=\"27\"></a>\n";
 
             m_JScode += "frameDisableState[" + QString::number(frame->id()) + "] = " + QString::number(frame->isDisabled() ? 1 : 0) + ";\n";
-            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)));
+            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)), Qt::UniqueConnection);
         }
 
         m_JScode += "framesWidth[" + QString::number(frame->id()) + "] = " + QString::number(origSize.width()) + ";\n";
@@ -1465,7 +1465,7 @@ QString WebAccess::getFrameHTML(VCFrame *frame)
             m_JScode += "framesCurrentPage[" + QString::number(frame->id()) + "] = " + QString::number(frame->currentPage()) + ";\n";
             m_JScode += "framesTotalPages[" + QString::number(frame->id()) + "] = " + QString::number(frame->totalPagesNumber()) + ";\n";
 
-            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)));
+            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)), Qt::UniqueConnection);
         }
         m_JScode += "\n";
         str += "</div>\n";
@@ -1548,7 +1548,7 @@ QString WebAccess::getSoloFrameHTML(VCSoloFrame *frame)
                    "<img src=\"check.png\" title=\"" + tr("Enable/Disable Solo frame") + "\" width=\"27\"></a>\n";
 
             m_JScode += "frameDisableState[" + QString::number(frame->id()) + "] = " + QString::number(frame->isDisabled() ? 1 : 0) + ";\n";
-            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)));
+            connect(frame, SIGNAL(disableStateChanged(bool)), this, SLOT(slotFrameDisableStateChanged(bool)), Qt::UniqueConnection);
         }
 
         m_JScode += "framesWidth[" + QString::number(frame->id()) + "] = " + QString::number(origSize.width()) + ";\n";
@@ -1574,7 +1574,7 @@ QString WebAccess::getSoloFrameHTML(VCSoloFrame *frame)
 
             m_JScode += "framesCurrentPage[" + QString::number(frame->id()) + "] = " + QString::number(frame->currentPage()) + ";\n";
             m_JScode += "framesTotalPages[" + QString::number(frame->id()) + "] = " + QString::number(frame->totalPagesNumber()) + ";\n";
-            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)));
+            connect(frame, SIGNAL(pageChanged(int)), this, SLOT(slotFramePageChanged(int)), Qt::UniqueConnection);
         }
         m_JScode += "\n";
         str += "</div>\n";
@@ -1640,9 +1640,9 @@ QString WebAccess::getButtonHTML(VCButton *btn)
             htmlEscaped(btn->caption()) + "</a>\n</div>\n";
 
     connect(btn, SIGNAL(stateChanged(int)),
-            this, SLOT(slotButtonStateChanged(int)));
+            this, SLOT(slotButtonStateChanged(int)), Qt::UniqueConnection);
     connect(btn, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotButtonDisableStateChanged(bool)));
+            this, SLOT(slotButtonDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1738,9 +1738,9 @@ QString WebAccess::getSliderHTML(VCSlider *slider)
     str += "</div>\n";
 
     connect(slider, SIGNAL(valueChanged(QString)),
-            this, SLOT(slotSliderValueChanged(QString)));
+            this, SLOT(slotSliderValueChanged(QString)), Qt::UniqueConnection);
     connect(slider, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotSliderDisableStateChanged(bool)));
+            this, SLOT(slotSliderDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1772,7 +1772,7 @@ QString WebAccess::getLabelHTML(VCLabel *label)
             htmlEscaped(label->caption()) + "</div>\n</div>\n";
 
     connect(label, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotLabelDisableStateChanged(bool)));
+            this, SLOT(slotLabelDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -1811,7 +1811,7 @@ QString WebAccess::getAudioTriggersHTML(VCAudioTriggers *triggers)
     str += "</div></div>\n";
 
     connect(triggers, SIGNAL(captureEnabled(bool)),
-            this, SLOT(slotAudioTriggersToggled(bool)));
+            this, SLOT(slotAudioTriggersToggled(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2190,25 +2190,23 @@ QString WebAccess::getCueListHTML(VCCueList *cue)
     m_JScode += "isDisableCue[" + QString::number(cue->id()) + "] = " + QString::number(cue->isDisabled()) + ";\n";
 
     connect(cue, SIGNAL(stepChanged(int)),
-            this, SLOT(slotCueIndexChanged(int)));
+            this, SLOT(slotCueIndexChanged(int)), Qt::UniqueConnection);
     connect(cue, SIGNAL(stepNoteChanged(int, QString)),
-            this, SLOT(slotCueStepNoteChanged(int, QString)));
+            this, SLOT(slotCueStepNoteChanged(int, QString)), Qt::UniqueConnection);
     connect(cue, SIGNAL(progressStateChanged()),
-            this, SLOT(slotCueProgressStateChanged()));
-    connect(cue, SIGNAL(sideFaderButtonChecked()),
-            this, SLOT(slotSideFaderButtonChecked(bool)));
+            this, SLOT(slotCueProgressStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(sideFaderButtonToggled()),
-            this, SLOT(slotCueShowSideFaderPanel()));
+            this, SLOT(slotCueShowSideFaderPanel()), Qt::UniqueConnection);
     connect(cue, SIGNAL(sideFaderValueChanged()),
-            this, SLOT(slotCueSideFaderValueChanged()));
+            this, SLOT(slotCueSideFaderValueChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(playbackButtonClicked()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(stopButtonClicked()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(playbackStatusChanged()),
-            this, SLOT(slotCuePlaybackStateChanged()));
+            this, SLOT(slotCuePlaybackStateChanged()), Qt::UniqueConnection);
     connect(cue, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotCueDisableStateChanged(bool)));
+            this, SLOT(slotCueDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2248,7 +2246,7 @@ QString WebAccess::getClockHTML(VCClock *clock)
         str += "oncontextmenu=\"javascript:controlWatch(";
         str += QString::number(clock->id()) + ", 'R'); return false;\"";
         connect(clock, SIGNAL(timeChanged(quint32)),
-                this, SLOT(slotClockTimeChanged(quint32)));
+                this, SLOT(slotClockTimeChanged(quint32)), Qt::UniqueConnection);
     }
     else
     {
@@ -2282,7 +2280,7 @@ QString WebAccess::getClockHTML(VCClock *clock)
     str += "</a></div>\n";
 
     connect(clock, SIGNAL(disableStateChanged(bool)),
-            this, SLOT(slotClockDisableStateChanged(bool)));
+            this, SLOT(slotClockDisableStateChanged(bool)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2465,7 +2463,7 @@ QString WebAccess::getMatrixHTML(VCMatrix *matrix)
                 m_JScode += "m_initVal[" + slID + "] = "+QString::number(knob->value())+"; \n";
                 m_JScode += "m_isDragging[" + slID + "] = false;\n";
                 connect(matrix, SIGNAL(matrixControlKnobValueChanged(int, int)),
-                        this, SLOT(slotMatrixControlKnobValueChanged(int, int)));
+                        this, SLOT(slotMatrixControlKnobValueChanged(int, int)), Qt::UniqueConnection);
 
             }
         }
@@ -2477,11 +2475,11 @@ QString WebAccess::getMatrixHTML(VCMatrix *matrix)
     str += "</div>\n";
 
     connect(matrix, SIGNAL(sliderValueChanged(int)),
-            this, SLOT(slotMatrixSliderValueChanged(int)));
+            this, SLOT(slotMatrixSliderValueChanged(int)), Qt::UniqueConnection);
     connect(matrix, SIGNAL(mtxColorChanged(int)),
-            this, SLOT(slotMatrixColorChanged(int)));
+            this, SLOT(slotMatrixColorChanged(int)), Qt::UniqueConnection);
     connect(matrix, SIGNAL(animationValueChanged(QString)),
-            this, SLOT(slotMatrixAnimationValueChanged(QString)));
+            this, SLOT(slotMatrixAnimationValueChanged(QString)), Qt::UniqueConnection);
 
     return str;
 }
@@ -2641,7 +2639,7 @@ QString WebAccess::getGrandMasterSliderHTML()
     str += "</div>\n";
 
     connect(m_doc->inputOutputMap(), SIGNAL(grandMasterValueChanged(uchar)),
-            this, SLOT(slotGrandMasterValueChanged(uchar)));
+            this, SLOT(slotGrandMasterValueChanged(uchar)), Qt::UniqueConnection);
 
     return str;
 }

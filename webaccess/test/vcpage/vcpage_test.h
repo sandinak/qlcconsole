@@ -42,6 +42,8 @@ private slots:
     /** Every kind of control is on the page, a second page of a frame's too,
      *  with the show's names made safe */
     void thePageHasEveryControl();
+    /** Opened again and again, each change is still sent once */
+    void aReloadedPageHearsEachChangeOnce();
 
     void buttonsSlidersAndFrames();
     void aCueListFromThePage();

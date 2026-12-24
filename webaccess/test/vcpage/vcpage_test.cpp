@@ -196,6 +196,33 @@ void VCPage_Test::thePageHasEveryControl()
     QCOMPARE(html.count("<div"), html.count("</div>"));
 }
 
+void VCPage_Test::aReloadedPageHearsEachChangeOnce()
+{
+    VCFrame *frame = add<VCFrame>(m_vc, m_doc, 10, "Frame");
+    frame->setHeaderVisible(true);
+    frame->setMultipageMode(true);
+    frame->setTotalPagesNumber(3);
+    VCButton *button = add<VCButton>(m_vc, m_doc, 12, "Go", frame);
+    add<VCSlider>(m_vc, m_doc, 13, "Wash");
+    VCSlider *slider = qobject_cast<VCSlider *>(m_vc->widget(13));
+    slider->setSliderMode(VCSlider::Level);
+    m_doc->setMode(Doc::Operate);
+    for (int visit = 0; visit < 4; ++visit)
+        m_web->getVCHTML();
+
+    send({});
+    button->setState(VCButton::Active);
+    frame->slotNextPage();
+    slider->setSliderValue(99, false, true);
+    m_doc->inputOutputMap()->setGrandMasterValue(100);
+    const QStringList heard = send({});
+    QCOMPARE(heard.count("12|BUTTON|255"), 1);
+    QCOMPARE(heard.count("10|FRAME|1"), 1);
+    QCOMPARE(heard.filter("13|SLIDER|99").size(), 1);
+    QCOMPARE(heard.filter("GM_VALUE|100").size(), 1);
+    m_doc->setMode(Doc::Design);
+}
+
 void VCPage_Test::buttonsSlidersAndFrames()
 {
     Scene *scene = addScene(m_doc, "Wash");
