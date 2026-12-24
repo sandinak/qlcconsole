@@ -3536,7 +3536,9 @@ Before the House Opens' verdict in a word and a symbol: **◉ READY**,
 **▲ CHECK n** or **✕ STAGE AT RISK**. It looks again every few seconds and
 whenever the footer hears of a problem; click it for the page. If it drops
 while the show runs it pulses three times and says why once (*Stage at
-risk: Universe 2 reaches no node*), not again until it has been ready.
+risk: Universe 2 reaches no node*), not again until it has been ready. With
+nothing patched to an output it says **No outputs: preview only**, in grey,
+as the footer does: nothing on a stage is at risk.
 
 **The mode and Blind.** **DESIGN** / **LIVE** in the header is a button:
 click it to switch, as the mode button at the top of the main window does

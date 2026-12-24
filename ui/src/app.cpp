@@ -13798,22 +13798,20 @@ void App::updateStatusBar()
            a laptop session is told to ignore teaches people to ignore red.
            Universes "with no output" are what this chip already says. */
         const bool previewOnly = rigHasOutputs() == false;
+        ReadyLight *rl = ReadyLight::instance();
+        if (rl != nullptr)
+            rl->setNoOutputs(previewOnly);      // the Run tab's badge says the same
         if (previewOnly)
         {
-            QList<ShowStatus::Entry> toCheck;
-            foreach (const ShowStatus::Entry &e, entries)
-                if (e.key != QLatin1String("universes.nooutput"))
-                    toCheck << e;
-            if (toCheck.isEmpty() && m_statusMessage.isEmpty() == false)
+            const int toCheck = ReadyLight::toCheckCount(true);
+            if (toCheck == 0 && m_statusMessage.isEmpty() == false)
             {
                 setChipText(m_statusModeLabel, m_statusMessage);
                 FooterChips::setStyle(m_statusModeLabel, QString());
             }
             else
             {
-                setChipText(m_statusModeLabel, toCheck.isEmpty()
-                    ? tr("No outputs: preview only")
-                    : tr("No outputs: preview only · %n to check", "", toCheck.count()));
+                setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(ReadyLight::PreviewOnly, toCheck));
                 FooterChips::setStyle(m_statusModeLabel, "QLabel { color: #909090; }");
             }
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
@@ -13824,7 +13822,7 @@ void App::updateStatusBar()
             foreach (const ShowStatus::Entry &e, all)
                 if (e.key != QLatin1String("universes.nooutput"))
                     lines << (e.summary.isEmpty() ? e.key : e.summary);
-            lines << QString() << (toCheck.isEmpty() && notes.isEmpty()
+            lines << QString() << (toCheck == 0 && notes.isEmpty()
                                    ? tr("Click to open Connections") : tr("Click for details"));
             m_statusModeLabel->setToolTip(lines.join("\n"));
             m_statusModeLabel->setProperty("previewOnly", true);
@@ -13835,18 +13833,8 @@ void App::updateStatusBar()
            symbol -- READY, CHECK n, STAGE AT RISK -- in the footer too. Its
            verdict is Before the House Opens' (ReadyLight); a footer entry it
            has not looked at yet counts at once. */
-        ReadyLight *rl = ReadyLight::instance();
-        ReadyLight::Verdict verdict = rl != nullptr ? rl->verdict() : ReadyLight::Ready;
-        int checks = rl != nullptr ? rl->checkCount() : 0;
-        foreach (const ShowStatus::Entry &e, entries)
-        {
-            if (e.severity == ShowStatus::Error)
-                verdict = ReadyLight::AtRisk;
-            else if (verdict == ReadyLight::Ready)
-                verdict = ReadyLight::Check;
-        }
-        if (verdict == ReadyLight::Check)
-            checks = qMax(checks, int(entries.count()));
+        int checks = 0;
+        const ReadyLight::Verdict verdict = rl != nullptr ? rl->shownVerdict(&checks) : ReadyLight::Ready;
         const QString style = QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; }")
             .arg(StateColours::chipStyle(verdict == ReadyLight::AtRisk ? StateColours::Risk
                                          : verdict == ReadyLight::Check ? StateColours::Warn
