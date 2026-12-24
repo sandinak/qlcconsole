@@ -126,3 +126,8 @@ engine/test/beamocclusion
 # took 1.9 to 6.0 s (seven strict gates, 2026-12-15 to 12-19). The program
 # takes about 20-35 s a leg on a fast Mac.
 ui/test/monitor
+
+# hitruns plays 0.4 s breaths in real time and reads each one's levels from
+# the DMX frames of its run; on GitHub's Mac next to other tests one run gave
+# a single frame ("from 164 to 164"). About 30 s.
+engine/test/hitruns

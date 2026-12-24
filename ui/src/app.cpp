@@ -169,6 +169,7 @@
 #include "fixture.h"
 #include "qlcchannel.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "controllerkeepalive.h"
 #include "padrun.h"
 #include "refinepanel.h"
@@ -1153,6 +1154,15 @@ void App::init()
                                        double value) {
                 return EffectRowsBoard::set(doc, cueId, layerId, key, param, value);
             };
+            h.effectChoices = [doc](quint32 cueId, quint32 layerId, int *current) {
+                return EffectRowsBoard::choices(doc, cueId, layerId, current);
+            };
+            h.chooseEffect = [doc](quint32 cueId, quint32 layerId, int index) {
+                return EffectRowsBoard::choose(doc, cueId, layerId, index);
+            };
+            h.effectName = [doc](quint32 cueId, quint32 layerId) {
+                return EffectRowsBoard::effectName(doc, cueId, layerId);
+            };
             bt->setEditHandler(h);
         }
         w = tree;
@@ -1354,6 +1364,22 @@ void App::init()
                     if (ip != nullptr && ip->isPatched())
                         LabelStripOffer::offer(m_doc, universe, ip->profileName(), this);
                 });
+        });
+        /* A show opened: a board whose printed label strips no longer say
+           what its keys do here (the show gave a key another job) is offered
+           new ones, the changed rows only (LabelStripOffer::changes()). */
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+                return;
+            QTimer::singleShot(3000, this, [this]() {
+                InputOutputMap *iom = m_doc->inputOutputMap();
+                for (quint32 u = 0; u < iom->universesCount(); ++u)
+                {
+                    InputPatch *ip = iom->inputPatch(u);
+                    if (ip != nullptr && ip->isPatched() && !LabelStripOffer::due(ip->profileName()))
+                        LabelStripOffer::offer(m_doc, u, ip->profileName(), this);
+                }
+            });
         });
         // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
         connect(ap, &SurfaceAutoPatch::boardRemoved, this,
@@ -14630,6 +14656,12 @@ void App::initTips()
                 Tips::instance()->trigger(Tips::gamepadAims());
         });
     }
+    // The same from a light's own V-Pot inside a layer (BoardTransport's, not the bank's).
+    if (m_doc->programmer() != nullptr && m_doc->programmer()->boardCueEdit() != nullptr)
+        connect(m_doc->programmer()->boardCueEdit(), &BoardCueEdit::aimedFromBoard, this, [this]() {
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
 
     /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
        Student level (its right-click menu, which Show Me opens). */
