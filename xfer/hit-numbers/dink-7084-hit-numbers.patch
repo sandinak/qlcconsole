@@ -1,0 +1,2719 @@
+From 8876da1061f600d768773ca558521064cb10e161 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 19:37:53 +0000
+Subject: [PATCH 1/3] 0.7: a cue's hits have numbers, 1.1.2.H1, straight under
+ their cue
+
+Each hit of a cue gets a number when it is made and keeps it when others are
+deleted or reordered; the Hits row under cues and lists is gone. Run, Sub GO,
+the pad, the phone page and the cue sheet say H1 Name; the command line takes
+1.1.2.H1 and H1.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwemVmek2cgRgeMXC1
+---
+ CHANGELOG.md                                  |   1 +
+ docs/dev/TEST_MAP.md                          |   3 +-
+ docs/features/show-tree.md                    |  42 +++--
+ engine/src/controlmap.cpp                     |   4 +
+ engine/src/cuesheet.cpp                       |   4 +-
+ engine/src/padrun.cpp                         |   3 +-
+ engine/src/showreviewvcchecks.cpp             |   2 +-
+ engine/src/showtreecommand.cpp                | 126 +++++++++++++-
+ engine/src/showtreecommand.h                  |   7 +
+ engine/src/showtreecontroller.cpp             |  15 +-
+ engine/src/showtreecontroller.h               |  30 +++-
+ engine/src/showtreehits.cpp                   | 164 ++++++++++++++++++
+ engine/src/showtreemodel.cpp                  |   3 +
+ engine/src/showtreemodel.h                    |   7 +
+ engine/src/showtreerunner.cpp                 |   2 +-
+ engine/src/whyon.cpp                          |   6 +
+ engine/test/controlmap/controlmap_test.cpp    |  30 ++--
+ engine/test/cuesheet/cuesheet_test.cpp        |   4 +-
+ engine/test/showtree/showtree_test.cpp        | 156 +++++++++++++++++
+ engine/test/showtree/showtree_test.h          |   3 +
+ .../test/showtreeplay/showtreeplay_test.cpp   |   4 +-
+ engine/test/surfacesim/surfacesim_test.cpp    |   2 +-
+ ui/src/cuerunner.cpp                          |   4 +-
+ ui/src/hitmap.cpp                             |   2 +
+ ui/src/showtreeview.cpp                       |  49 +++---
+ ui/test/appviews/appviews_test.cpp            |  18 +-
+ ui/test/controlmapui/controlmapui_test.cpp    |  12 +-
+ ui/test/cuerunner/cuerunner_test.cpp          |  12 +-
+ ui/test/padhit/padhit_test.cpp                |  56 +++---
+ ui/test/showtreeview/showtreeview_test.cpp    |  36 ++--
+ ui/test/vcbutton/vcbutton_test.cpp            |   4 +-
+ webaccess/src/webaccessrun.cpp                |   3 +-
+ 32 files changed, 673 insertions(+), 141 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8f444dd0..17ff11a2 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -78,6 +78,7 @@ from being used again.
+ - **0.7: every other remote's status on the Run tab** (his ask 2026-12-23: "and any other remote control status as well during the run"): a **Remotes** row under the hazards with a chip for each control surface, game controller and crew station, the phone Run page (with Companion) and the focus remote: **HERE**, **STANDING BY**, **NOT HERE** or **DROPPED** (red for a surface or controller, amber for a phone). Hidden while the show has none; it never holds GO. `InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped`, `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: each spotter's status on the Run tab** (his ask 2026-12-23: "run tab SHOULD show spotter status"): one row in the Hazards box with a chip a spotter (**SAFE**, **ARMED**, **ACTIVE**, **NO PHONE**, and **DROPPED** in red when a phone that was there goes), and a hazard one of two has armed reads *DISARMED — Spotter 1 armed, waiting for Spotter 2*. What the next cue can't fire, and whom it waits for, is said before the GO. A hazard that is out reads **ACTIVE** (was *OUT NOW*). `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: Show Settings ▸ Hazards is two sections, Spotters and Hazards** (his ask 2026-12-23: "a spotters section .. and a hazards section that assigns spotters"): each spotter's row shows their hazards and gives or takes one there, with their phone, **QR**, **Rename** and **Remove** beside it; each hazard's row ticks its spotters. Hazard types fold away until one is set. **Show Settings opens within the screen on every page** (on his Mac it was taller than the screen, its title bar off the top). `DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters`, `::showSettingsOpensWithinTheScreen`.
++- **0.7: a cue's hits have numbers, 1.1.2.H1** (his ask 2026-12-23: "we need nomenclature for this .. 1.1.2.A .. or H1 or something", then "we can remove Hits as a submenu"): a hit under a cue is **1.1.2.H1**, the next **H2**, and sits straight under its cue in the Show Tree with no Hits row between. The Run tab's buttons, Sub GO, the pad, the phone page and the cue sheet say *H1 Ahhh*. A number stays with its hit when others are deleted or the order changes (his pick); **Renumber Hits** on a hit's right-click closes the gaps. Typed: `1.1.2.H1`, `hit H1`, `delete H2`, `renumber 1.1.2.H3 to H1`. A list's hits sit straight under the list; hits outside a cue go by their names. The numbers are saved in the show; 0.6 plays such a show the same and drops them when it saves. Help: show-tree.md "Hits". `ShowTree_Test::aCuesHitsAreNumbered`, `::hitNumbersAreSavedAndRead`, `::hitsByNumberOnTheCommandLine`, `ShowTreeView_Test::hitsLiveUnderTheirPlace`.
+ - **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
+ - **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
+ - **0.7: cues you fire yourself show on the Timeline** (his ask 2026-12-22: "how do I denote cue'd things on timeline vs things that fire because of the timeline"): on a cue list's clip a cue with no time is a rounded **GO** pill (*GO 1.0.3 Bows*) between its neighbours in cue order, where only a count said it was there; timed cues keep their ticks. Close together they share one (*GO ×3*). The pill has no time and fires nothing. `CueListClip_Test::goCuesStandBetweenTheirNeighbours`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index f5450a47..d524781f 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -1136,7 +1136,7 @@ branches bring their tests. Rows are written from those branches.
+ | M2219 | X-Touch run-mode keys and the DAW transport | MIDI picks Cues and INPUTS the Timeline (Shift + the key in Operate; refused with no Timeline open), the mode's key lit and the other dark, CU / TL on the assignment display; in the Timeline PLAY plays it and never GO (in Cues PLAY is GO), a lone STOP stops the Timeline, CYCLE loops (lit), MARKER marks, NUDGE makes FF step a beat, the timecode display counts bars and beats or shows the time (SMPTE / BEATS flip, lamps), CLICK flashes on the beat; the jog moves the playhead (a tenth of a second a click, x2-x8 turned faster, a frame with SCRUB lit; Shift: zoom; not while running in Operate nor under timecode) and the display follows; Shift + STOP is the emergency stop in both modes and a lone STOP never is | **SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt**, **::theXTouchsTimelineTransportIsADawsAndCounts**, **::theXTouchsShiftStopIsTheStopInEveryMode**, **::theXTouchsJogMovesThePlayhead** (engine/test/surfacesim) | the real X-Touch's display and lamps (bench-xtouch-modes.md) | covered | high | Fail on f87308028 (no mode keys, no display, NUDGE / MARKER / CLICK not the board's) |
+ | M2264 | The lamp rule: every functional board key lit, others dark | On every drawn board (FaderPort 2, LPD8, LPD8 mk2, P1-M, X-Touch, APC40 mkII, APC64, APC mini mk2, MaizeDMX): a key with no job dark, a trigger a press would fire live at the board's own level (lampLevels: dim, or on; an APC pad's brightness channel, the APC40's dim colour), running engaged (bright, or the board's blink), a cue not armed in Design dark and live in Operate, and on every lamp key the Control Map lights a lit lamp == a press that fires; on the X-Touch's and P1-M's own strip and transport keys (BoardTransport::keyLamp()) across Design / Operate, Cues / Timeline, playing, Shift held a live lamp == a press that changes something; the X-Touch's mode key blinks, the other is on, dark in Operate until SHIFT is held; a refresh with nothing new sends nothing, a resend sends all | **SurfaceSim_Test::everyBoardsKeysFollowTheLampRule**, **::aMixerBoardsKeysLightWhatAPressDoes**, **::theXTouchsKeysAreLitByWhatTheyDo** (engine/test/surfacesim) | each board's dim and blink on the hardware (control-surfaces.md, "The lamp rule, board by board") | covered | high | Fail on b266b5aaf (an X-Touch key that would act was dark; the APC pads' ready colour was velocity 15 at full) |
+ | M2220 | A mixer board's strips are group masters only when given | Set up, no strip of the P1-M or X-Touch is a group's (chip *Cues · no group masters*, map header *No group masters assigned: pick a strip*, empty strip's motor parked at 0, BANK pages nothing); a strip is given a group on the map or by SEL held + its V-Pot turned and pushed (Design only; SEL let go first changes nothing), one strip per group; MUTE flashes the strip's group; an older show's board-placed strip groups load as the show's own jobs, its bank dropped | **SurfaceSim_Test::theIconP1mStripsAreGroupMastersOnlyWhenGiven**, **::selAndVPotGiveAStripItsGroupMaster**, **::anOldShowsStripGroupsStayAsItsOwnJobs**, **::theIconP1mPagesItsStripsAndPlaysTheTimeline** (engine/test/surfacesim), **SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs** (ui/test/surfacemap) | the real board's scribble strip while picking | covered | high | Fail on f87308028 (the set-up gave groups 1-8 in order, BANK paged them) |
+-| M748 | A hit lives where it fires | Hit at cue/list/production/everywhere under a Hits row; + Hit buttons; drag moves, alt copies; page says When | ShowTreeView_Test::hitsLiveUnderTheirPlace (ui/test/showtreeview); ShowTree_Test (scoped hit scope/move/copy/undo/save/load, showtree_test.cpp ~8352) (engine/test/showtree) | covered | covered | med | Undo and save/load of scope covered in engine incl. old-show load. |
++| M748 | A hit lives where it fires | Hit at cue/list straight under it, production/everywhere under a Hits row; + Hit buttons; drag moves, alt copies; page says When | ShowTreeView_Test::hitsLiveUnderTheirPlace (ui/test/showtreeview); ShowTree_Test (scoped hit scope/move/copy/undo/save/load, showtree_test.cpp ~8352) (engine/test/showtree) | covered | covered | med | Undo and save/load of scope covered in engine incl. old-show load. |
+ | M749 | A hit lives where it fires | Armed only while its place is live (cue live, list running, production current) | ShowTreePlay_Test::hitsAreArmedWhileTheirPlaceIsLive (engine/test/showtreeplay) | covered | covered | high | None. |
+ | M750 | A hit lives where it fires | A hit held when its place ends lets go over its fade out | VCButton_Test::severalHitsFireTheArmedOne (hit let go when list stops, vcbutton_test.cpp ~1241); ShowTreePlay_Test::hitsFadeInAndOut; **ShowTreePlay_Test::aHeldCueHitLetsGoOverItsFadeOutWhenItsCueEnds**, **::aListHitDoesNothingWhileItsListIsntRunning** (new) | partial | covered | high | The let-go is driven by a stand-in for VCButton::slotShowTreeChanged; the DMX ramp over the fade out is asserted. |
+ | M751 | One VC button, several hits | Drag hits onto button / Add hit; fires narrowest armed hit; shows name; dimmed when none armed | VCButton_Test::severalHitsFireTheArmedOne, severalHitsSaveLoadAndDrop, firesAHitByIdentity, hitSavesAndLoads, pickerHasAHitsSection (ui/test/vcbutton); ShowTreePlay_Test::hitsAreArmedWhileTheirPlaceIsLive | covered | covered | high | Dimmed paint state not checked; minor. |
+@@ -3223,3 +3223,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Remotes status on Run | Surfaces, controllers, crew stations, Run page and focus remote: here, not here, dropped; one unpatched or another desk's is not listed | **InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped** (ui/test/inputdevicenotices), **HazardArmingShow_Test::theRunTabShowsTheStandbyCall** (ui/test/hazardarmingshow) | unplug a real board and close a crew phone | partial | medium | |
+ | Mnew | Show Settings fits the screen | Every page opens no larger than the screen; the Hazards page shows whole at 1100x700 | **DeskSetup_Test::showSettingsOpensWithinTheScreen**, **::theShowSettingsHazardsTabGivesEachHazardItsSpotters** (ui/test/desksetup) | none | covered | medium | |
+ | Mnew | A Runs Once hit plays at every press | Fired from its key (Start only, Momentary, Toggle), in Design and Operate, plain and Override, over a cue with the lights white: one pulse, no flash of the hit's own colour at its end, the cue back, the hit off; again at the next press. A looping one stays on until it is let go. Override: the hit's effect plays over the hit's colour, and an override hit fired later covers both. The hit picked in the tree stays shown. A key on a look that is no hit plays its run again. The Run tab's button, pressed twice, plays it twice | **HitRuns_Test** (engine/test/hitruns, new), **CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton** (ui/test/cuerunner, new) | none | covered | high | Not seen on a real X-Touch |
++| Mnew | A cue's hits have numbers: 1.1.2.H1 | Given when made (highest + 1), kept when others go or are reordered, follow the cue's number, next number at a new cue; Renumber Hits tidies; saved, and an older file counts from the top; typed 1.1.2.H1 / hit H1 selects, renames, notes, renumbers, deletes; no such number makes nothing | **ShowTree_Test::aCuesHitsAreNumbered, ::hitNumbersAreSavedAndRead, ::hitsByNumberOnTheCommandLine** (new); ShowTreeView_Test::hitsLiveUnderTheirPlace | none | covered | high |  |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index 696e67a8..c7b3aa4f 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -125,8 +125,9 @@ from the Library lands in the tree right beside it.
+   of a [reusable](#reusable-layers-and-cues) layer or cue shows **⟲** and
+   how many uses there are. Under the cue lists, **Hits** holds the
+   production's busking hits, in their folders; a hit that lives under a
+-  cue or a cue list is in a **Hits** row under it, and one for everywhere
+-  in a **Hits** row at the bottom of the tree ([Hits](#hits-busking)). A hit,
++  cue sits straight under it by its number, **1.1.2.H1**, a cue list's
++  straight under the list, and one for everywhere in a **Hits** row at the
++  bottom of the tree ([Hits](#hits-busking)). A hit,
+   and the **Hits** row over it, wears a yellow **lightning bolt**; a layer
+   wears what it lights (a fixture, a group), and a cue has no picture, so a
+   hit is never taken for either. A hit a VC button fires shows **VC ×1**.
+@@ -2498,6 +2499,7 @@ is always there and calls the same operations as the mouse.
+ | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
+ | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
+ | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
++| `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
+ | `vcpage` | **Make VC Page** for the selected hit's folder (else every hit) |
+ | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
+ | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
+@@ -2970,9 +2972,9 @@ called them looks; they open as they were.)
+ 
+   | It lives | Shown | Armed |
+   |---|---|---|
+-  | under a **cue** (or sub-cue) | a **Hits** row under the cue | while that cue is live |
++  | under a **cue** (or sub-cue) | straight under the cue, after its layers and sub-cues, by its number (**1.1.2.H1**) | while that cue is live |
+   | in a **song** (a section of a list) | a **Hits** row under the song's header | while the list's live cue is one of the song's cues -- never while the song is left out tonight |
+-  | under a **cue list** | a **Hits** row under the list | while the list runs; with nothing of its production running, while it is the current production's main list |
++  | under a **cue list** | straight under the list, after its cues, by its name | while the list runs; with nothing of its production running, while it is the current production's main list |
+   | in a **production** | the production's **Hits** section, in its folders | while the production is current (or none is) |
+   | at the **top** | **Hits** marked *everywhere*, at the bottom of the tree | always |
+ 
+@@ -2982,15 +2984,31 @@ called them looks; they open as they were.)
+   dimmed, crossed out, and does nothing. A hit a button is holding when
+   its place ends — GO moves on, the list stops, another production is
+   made current — lets go over its **Fade out**.
++- **A cue's hits have numbers.** The first hit of cue 1.1.2 is
++  **1.1.2.H1**, the next **1.1.2.H2**: say it on headset, write it on a cue
++  sheet, type it. The **H** says it is a hit, so it is never mistaken for
++  sub-cue 1.1.2.1. Where the cue is plain it is just **H1**: the Run tab's
++  buttons (*H1 Ahhh*), Sub GO, the pad, the phone page and the printed cue
++  sheet. **A number stays with its hit**: delete H1 and H2 is still H2; drag
++  them into another order and each keeps its own; a new hit takes the
++  number after the highest. Renumber the cue and its hits go with it
++  (1.1.5.H1). A hit moved or copied to another cue takes the next number
++  there. To close the gaps, right-click a hit ▸ **Renumber Hits**: H1, H2,
++  H3 in the order they are in; one hit's own, type `renumber 1.1.2.H3 to
++  H1`. A hit that is not a cue's (a list's, the production's, everywhere's)
++  has no number and goes by its name. The numbers are saved with the show.
++  An older show gets them when it opens, in tree order; 0.6 plays the hits
++  as before but drops the numbers when it saves, so they count from the top
++  again afterwards.
+ - **Make one.** **+ Hit** makes it where you are: right-click a cue →
+   **+ Hit for This Cue**, a cue list → **+ Hit for This List**, a
+-  production or its Hits section → **+ Hit**, a **Hits** row → **+ Hit**
+-  (another for that place), empty space under the tree → **+ Hit for
+-  everywhere**. The header's **+ Hit** (with a hit or a Hits row
++  production or its Hits section → **+ Hit**, a hit → **+ Hit** (another
++  for the same place), empty space under the tree → **+ Hit for
++  everywhere**. The header's **+ Hit** (with a hit or a Hits section
+   selected), ⌘N and `hit "Stab"` (the production's Hits) work too. The
+   first hit of a production makes its Hits section. Name it on its page.
+ - **Move it** to change when it fires: drag it onto a cue, a cue
+-  list, a production, a **Hits** row or another place's hit;
++  list, a production, a **Hits** section or another place's hit;
+   **⌥** copies it there instead. A hit a file has at a song is kept as it came and never fires
+   (song places come in a later build). Dragged onto a folder of the production's Hits section,
+   it is filed there and is the production's again (only those hits have
+@@ -3001,7 +3019,7 @@ called them looks; they open as they were.)
+ - **Build it as a cue.** A hit has the same layers, attribute rows,
+   child layers, group sets, effects, line aims and reusable layers as a cue,
+   and the same drops, pickers and commands (`Towers colour Red dimmer
+-  Full`). Its page has no number, mode, includes, hold or *Next cue
++  Full`). Its page has no cue number, mode, includes, hold or *Next cue
+   receives*, and its layers no Release: **a hit never tracks** — it plays
+   only what it has.
+ - **Fade in / Fade out.** A hit's page has its own **Fade in** and **Fade
+@@ -3020,7 +3038,7 @@ called them looks; they open as they were.)
+ - **Fire it from the Run tab.** Under GO, the Run tab shows a button for
+   each hit **armed right now**, the narrowest place first: the live
+   cue's hits, then the list's, the production's, and hits for
+-  *everywhere* last. A button is captioned with the hit's name and coloured by
++  *everywhere* last. A button is captioned with the hit's name (a cue's with its number, *H1 Ahhh*) and coloured by
+   its first colour, as **Make VC Page** does. It fires the hit exactly as
+   a VC button does: a **Toggle** turns it on and off (an *on* hit has a
+   bold outline and the button turns it off), a **Flash** (when a VC button holds the
+@@ -3039,13 +3057,13 @@ called them looks; they open as they were.)
+   a VC cue list, the phone page or OSC, which never say they are let go,
+   a Flash hit plays as a Toggle instead);
+   several, each Sub GO fires the next in tree order and wraps, the footer
+-  saying *Sub GO: hit Ooh (1 of 2)*. Only that cue's own hits count, not
++  saying *Sub GO: hit H1 Ooh (1 of 2)*. Only that cue's own hits count, not
+   the list's, the production's or those for everywhere. A cue with
+   sub-cues steps them as always; a cue with neither says *Sub GO: cue
+   1.1.2 has no sub-cues and no hits on Sub GO*. Like every hit, it fires in
+   **Operate** only; GO to another cue lets go of what Sub GO left on, and
+   the emergency stop stops it. The cue's page says what Sub GO does there
+-  (*Sub GO: fires hit Vocal*, *Sub GO: fires Ooh, Aah in turn*, *…its
++  (*Sub GO: fires hit H1 Vocal*, *Sub GO: fires H1 Ooh, H2 Aah in turn*, *…its
+   sub-cues*), the hit's page *Sub GO fires this while cue 1.1.2 is live*.
+ - **Choose which hits Sub GO takes.** On that cue's page, under the
+   **Sub GO** line, each of the cue's hits has a tick: Sub GO fires only
+diff --git a/engine/src/controlmap.cpp b/engine/src/controlmap.cpp
+index 0cb08943..cce65341 100644
+--- a/engine/src/controlmap.cpp
++++ b/engine/src/controlmap.cpp
+@@ -1279,6 +1279,10 @@ QString ControlMap::targetName(const Target &target) const
+             const ShowTree::Cue *c = st->cue(target.id);
+             if (c == nullptr)
+                 break;
++            // A cue's hit by its number: "Hit: 1.1.2.H1 Ahhh".
++            const QString code = st->hitCode(target.id);
++            if (!code.isEmpty())
++                return tr("Hit: %1").arg(QStringLiteral("%1 %2").arg(code, c->name).trimmed());
+             // One nobody named: by its place in its folder, never a bare "Hit:".
+             if (c->name.trimmed().isEmpty())
+             {
+diff --git a/engine/src/cuesheet.cpp b/engine/src/cuesheet.cpp
+index e936c07e..3488154a 100644
+--- a/engine/src/cuesheet.cpp
++++ b/engine/src/cuesheet.cpp
+@@ -50,8 +50,8 @@ QString joinNames(const ShowTreeController *st, const QList<quint32> &hitIds)
+ {
+     QStringList names;
+     for (quint32 id : hitIds)
+-        if (const Cue *c = st->cue(id))
+-            names << c->name;
++        if (st->cue(id) != nullptr)
++            names << st->hitName(id);       // "H1 Ahhh" at its cue
+     return names.join(QStringLiteral(", "));
+ }
+ 
+diff --git a/engine/src/padrun.cpp b/engine/src/padrun.cpp
+index ab9a0160..e4fa8dbf 100644
+--- a/engine/src/padrun.cpp
++++ b/engine/src/padrun.cpp
+@@ -2214,7 +2214,8 @@ QString PadRun::hitText() const
+         return QString();
+     const ShowTreeController *st = m_doc->showTree();
+     const ShowTree::Cue *c = st->cue(hit);
+-    QString name = c != nullptr ? c->name : QString();
++    // A cue's hit with its number: "Hit ▸ H1 Ahhh".
++    QString name = c == nullptr ? QString() : st->hitNumber(hit).isEmpty() ? c->name : st->hitName(hit);
+     if (name.isEmpty())
+         if (const Function *f = m_doc->function(st->lookFunction(hit)))
+             name = f->name();
+diff --git a/engine/src/showreviewvcchecks.cpp b/engine/src/showreviewvcchecks.cpp
+index c86b816b..5a5b1c80 100644
+--- a/engine/src/showreviewvcchecks.cpp
++++ b/engine/src/showreviewvcchecks.cpp
+@@ -104,7 +104,7 @@ static void vc03(ReviewContext &ctx, QList<ReviewFinding> &out)
+             if (fn != kInvalid && (functions.contains(fn) || mapped.contains(fn)
+                                    || !doc->getUsage(fn).isEmpty()))
+                 continue;
+-            const QString name = hit.name.isEmpty() ? st->cueLabel(*looks, looks->indexOf(hit.id)) : hit.name;
++            const QString name = st->cueLabel(*looks, looks->indexOf(hit.id));    // "1.1.2.H1 Ahhh"
+             out << ReviewContext::make(QStringLiteral("VC-03"), ReviewFinding::Warning,
+                 tr("Hit '%1' isn't on any button, key or input: nothing can fire it. Put it on a "
+                    "button, or make a VC page from the hits.").arg(name),
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+index 777cf045..79c622ab 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -344,13 +344,15 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
+               "palette Blue edit", "palette folder \"01-Song\"", "palette folder \"01-Song\" rename \"02-Song\"" },
+             { "colour", "look" }, { "pal" });
+         // hits (R3, named Q77): busking states beside the cue lists
+-        add("hit", "busking", "hit \"name\" [in <folder> | for cue <number> | for list]",
++        add("hit", "busking", "hit \"name\" [in <folder> | for cue <number> | for list] | hit 1.1.2.H1 | hit H1",
+             "Selects that hit of the selected production, or makes it in its Hits section (made too, the "
+             "first time); in files it in a folder. for cue 2.3 makes it a hit for that cue: it may fire only "
+             "while that cue is live (for list: while the selected list is); the cue has to exist. Then set "
+             "its layers as on a cue: Towers colour Blue. A hit never tracks; a VC button fires it. "
++            "A cue's hit has a number, 1.1.2.H1: typing it selects the hit, H1 is the selected cue's. It works "
++            "with a new name after it too (1.1.2.H1 rename \"Ahhh\"). "
+             "(look \"name\" still works.)",
+-            { "hit \"Hit 1\"", "hit \"Blackout Hit\" in \"Stings\"", "hit \"Slam\" for cue 2.3" },
++            { "hit \"Hit 1\"", "hit \"Blackout Hit\" in \"Stings\"", "hit \"Slam\" for cue 2.3", "hit 1.1.2.H1" },
+             { "vcpage", "adopt" });
+         add("look", "busking", "look \"name\" [in <folder>]",
+             "The old name for hit: the same command.",
+@@ -802,6 +804,59 @@ QStringList ShowTreeCommand::lookNames(const Context &context) const
+     return out;
+ }
+ 
++/** The cue whose hits a bare "H1" means: the selected cue, a selected hit's,
++    else the one on stage; and in @a listId the list a cue number is read in. */
++static quint32 hitCueOf(const ShowTreeController *st, const ShowTreeCommand::Context &context, quint32 *listId)
++{
++    quint32 cue = context.cue;
++    *listId = context.list;
++    if (st->isLooks(*listId))
++        *listId = st->mainList(context.production);
++    if (cue != invalidId() && st->isLook(cue))
++    {
++        quint32 at = invalidId();
++        const HitScope scope = st->hitScope(cue, &at);
++        cue = scope == HitScope::Cue ? at : invalidId();
++        if (scope == HitScope::List)
++            *listId = at;
++        else if (const CueList *l = st->listOfCue(cue))
++            *listId = l->id;
++    }
++    if (cue == invalidId())
++        cue = st->runningCue(*listId);
++    return cue;
++}
++
++quint32 ShowTreeCommand::hitOfCode(const QString &code, const Context &context) const
++{
++    quint32 listId = invalidId();
++    const quint32 cue = hitCueOf(m_st, context, &listId);
++    return m_st->hitOfCode(code, listId, cue);
++}
++
++QStringList ShowTreeCommand::hitCodes(const Context &context) const
++{
++    quint32 listId = invalidId();
++    const quint32 here = hitCueOf(m_st, context, &listId);
++    QStringList out;
++    if (here != invalidId())
++        for (quint32 h : m_st->hitsAt(HitScope::Cue, here))
++            out << m_st->hitNumber(h);
++    QStringList all;
++    for (quint32 h : m_st->allHits())
++    {
++        const QString code = m_st->hitCode(h);
++        if (!code.isEmpty() && m_st->hitOfCode(code, listId, invalidId()) == h)
++            all << code;
++    }
++    std::sort(all.begin(), all.end(), [](const QString &a, const QString &b) {
++        const int ia = int(a.lastIndexOf(QLatin1Char('.'))), ib = int(b.lastIndexOf(QLatin1Char('.')));
++        const int c = compareCueNumbers(a.left(ia), b.left(ib));
++        return c != 0 ? c < 0 : a.mid(ia + 2).toInt() < b.mid(ib + 2).toInt();
++    });
++    return out + all;
++}
++
+ QStringList ShowTreeCommand::lookFolderNames(const Context &context) const
+ {
+     return m_st->lookFolders(m_st->looksSection(context.production));
+@@ -862,6 +917,12 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+     // sub-cue), or a sub-cue of it ("4.2").
+     const CueList *main = list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
+     auto find = [&](const QString &num, const CueList **in) -> int {
++        if (ShowTreeController::isHitCode(num))
++        {
++            const quint32 hit = hitOfCode(num, ctx);        // "1.1.2.H1", "H1"
++            *in = hit == invalidId() ? nullptr : m_st->listOfCue(hit);
++            return *in == nullptr ? -1 : (*in)->indexOf(hit);
++        }
+         for (const CueList *l : { list, main })
+         {
+             if (l == nullptr)
+@@ -893,7 +954,8 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+         const CueList *in = nullptr;
+         const int from = find(tok, &in);
+         if (from < 0)
+-            return tr("%1 <cue> [thru <cue>]: no cue %2").arg(verb, tok);
++            return ShowTreeController::isHitCode(tok) ? tr("%1: no hit %2").arg(verb, tok.toUpper())
++                                                      : tr("%1 <cue> [thru <cue>]: no cue %2").arg(verb, tok);
+         int to = from;
+         if (t + 1 < tokens.count()
+             && tokens.at(t + 1).compare(QLatin1String("thru"), Qt::CaseInsensitive) == 0)
+@@ -902,10 +964,14 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
+             to = t + 2 < tokens.count() ? find(tokens.at(t + 2), &in2) : -1;
+             if (to < 0 || in2 != in)
+                 return tr("%1 <cue> thru <cue>: both cues of one list").arg(verb);
++            if (in->looks && !m_st->sameHitPlace(in->cues.at(from).id, in->cues.at(to).id))
++                return tr("%1 <hit> thru <hit>: both hits of one cue").arg(verb);
+             t += 2;
+         }
+         for (int k = qMin(from, to); k <= qMax(from, to); ++k)
+-            if (!cues->contains(in->cues.at(k).id))
++            // H1 thru H3: the hits of that cue only, whatever is between them in the section.
++            if (!cues->contains(in->cues.at(k).id)
++                && (!in->looks || m_st->sameHitPlace(in->cues.at(from).id, in->cues.at(k).id)))
+                 *cues << in->cues.at(k).id;
+     }
+     if (tokens.isEmpty())
+@@ -1157,6 +1223,21 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
+     }
+     if (w0 == QLatin1String("palette") || w0 == QLatin1String("pal"))
+         return runPalette(r.src, context);
++    {
++        // A cue's hit by its number: 1.1.2.H1, hit H1, cue 1.1.2.H1 rename "Ahhh".
++        Reader t = r;
++        if (w0 == QLatin1String("look") || w0 == QLatin1String("cue"))
++            t.word();
++        const QString code = t.word();
++        if (!buildMode && ShowTreeController::isHitCode(code))
++        {
++            const quint32 hit = hitOfCode(code, context);
++            // No such number, but a hit of that very name (hit h1): that one.
++            if (hit != invalidId() || w0 != QLatin1String("look")
++                || !lookNames(context).contains(code, Qt::CaseInsensitive))
++                return runHitCode(t.src.mid(t.i).trimmed(), code, hit, context);
++        }
++    }
+     if (w0 == QLatin1String("look") || w0 == QLatin1String("vcpage") || w0 == QLatin1String("adopt"))
+         return runLook(r.src, context);
+ 
+@@ -3167,6 +3248,41 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
+     return res;
+ }
+ 
++ShowTreeCommand::Result ShowTreeCommand::runHitCode(const QString &rest, const QString &code, quint32 hit,
++                                                    const Context &context)
++{
++    Result res;
++    res.context = context;
++    if (hit == invalidId())
++    {
++        res.message = tr("No hit %1.").arg(code.toUpper());
++        return res;
++    }
++    Reader r;
++    r.src = rest;
++    const bool renames = r.peek().toLower() == QLatin1String("rename");
++    if (renames)
++        r.word();
++    const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
++    const QString name = renames || inQuotes ? r.restName() : QString();
++    if (!r.atEnd() || (renames && name.isNull()))
++    {
++        res.message = tr("%1 [rename] \"name\"").arg(code.toUpper());
++        return res;
++    }
++    const QString was = m_st->hitCode(hit);
++    if (!name.isNull() && name != m_st->cue(hit)->name)
++        m_st->renameNode(hit, name);
++    const CueList *l = m_st->listOfCue(hit);
++    res.context.list = l->id;
++    m_st->cueList(l->id, &res.context.production);
++    res.context.cue = hit;
++    res.context.layer = invalidId();
++    res.ok = true;
++    res.message = QStringLiteral("✓ %1").arg(tr("hit %1").arg(m_st->cueLabel(*l, l->indexOf(hit))));
++    return res;
++}
++
+ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Context &context)
+ {
+     Result res;
+@@ -3690,7 +3806,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
+         r.word();
+         if (r.atEnd())
+         {
+-            *out = lookNames(context);
++            *out = hitCodes(context) + lookNames(context);
+             return true;
+         }
+         if (!nameOr(lookNames(context)))
+diff --git a/engine/src/showtreecommand.h b/engine/src/showtreecommand.h
+index 885ce3b3..3e7e7366 100644
+--- a/engine/src/showtreecommand.h
++++ b/engine/src/showtreecommand.h
+@@ -341,6 +341,11 @@ private:
+      *  names / folders. */
+     QStringList paletteFolders() const;
+     QStringList lookNames(const Context &context) const;
++    /** The hits' numbers for Tab: the selected cue's "H1", then every cue's of the list, "1.1.2.H1" */
++    QStringList hitCodes(const Context &context) const;
++    /** The hit @a code names in @a context (ShowTreeController::hitOfCode()): "1.1.2.H1" in the
++     *  selected list, "H1" at the selected cue (a selected hit's own; none: the cue on stage). */
++    quint32 hitOfCode(const QString &code, const Context &context) const;
+     QStringList lookFolderNames(const Context &context) const;
+     /** "colour" -> QLCPalette::Color for `palette <type>`; Undefined: no. */
+     static int paletteTypeWord(const QString &word);
+@@ -348,6 +353,8 @@ private:
+     /** `palette …` and `look …`: palette housekeeping and the Looks
+      *  section (R2, R3). */
+     Result runPalette(const QString &line, const Context &context);
++    /** A hit by its number, @a code: selects @a hit (invalid: says there is none); @a rest renames it. */
++    Result runHitCode(const QString &rest, const QString &code, quint32 hit, const Context &context);
+     Result runLook(const QString &line, const Context &context);
+     QStringList cueNumbers(const Context &context) const;
+     /** `<cue> [thru <cue>] [, <cue>…]` (@a rest) for @a verb: the cues named
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 89f34017..44e7b907 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -824,6 +824,7 @@ bool ShowTreeController::edit(const QString &label,
+         normalizeLooks(work);
+         m_clashKeys << rekeySections(m_productions, work);
+         followSongHits(m_productions, work);
++        numberHits(m_productions, work);
+         resolveAllTimecodes(work);
+         syncReusables(m_productions, work);
+         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
+@@ -844,6 +845,7 @@ bool ShowTreeController::edit(const QString &label,
+     normalizeLooks(work);
+     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
+     followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
++    numberHits(m_productions, work);
+     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
+ 
+     // A reusable's use edited: every use (P4).
+@@ -2004,6 +2006,7 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
+     if (songHit != nullptr)
+         *songHit = wasSong;
+     copy.collection = invalidId();
++    copy.hitNo = 0;                         // the next number at its cue
+     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
+     QHash<quint32, quint32> ids;
+     for (Layer &l : copy.layers)
+@@ -2046,6 +2049,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
+         Cue copy = *src;
+         copy.id = newId();
+         copy.collection = invalidId();
++        copy.hitNo = 0;                 // the next number at its cue
+         if (from->id != destId)
+             copy.includes.clear();          // a cue of another list
+         // Songs off: a song's hit is pasted as a hit of its list.
+@@ -4913,7 +4917,13 @@ QString ShowTreeController::cueLabel(const CueList &list, int index) const
+     if (index < 0 || index >= list.cues.count())
+         return QString();
+     const Cue &c = list.cues.at(index);
+-    // A look goes by its name alone: its number is only the tree's.
++    // A cue's hit: "1.1.2.H1 Ahhh". Any other look goes by its name alone.
++    if (list.looks && c.hitNo > 0)
++    {
++        const QString code = hitCode(c.id);
++        if (!code.isEmpty())
++            return c.name.isEmpty() ? code : QStringLiteral("%1 %2").arg(code, c.name);
++    }
+     if (list.looks)
+         return c.name.isEmpty() ? tr("Hit %1").arg(index + 1) : c.name;
+     const QString number = cueNumber(list, index);
+@@ -7622,6 +7632,9 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
+         }
+     }
+ 
++    // A file from before hits had numbers (or saved by an older build): in tree order.
++    numberHits(QList<Production>(), m_productions);
++
+     // Ids above anything in the tree, whatever the file said.
+     for (const Note &n : m_notes)
+         m_nextId = qMax(m_nextId, n.id + 1);
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index ab89563d..e705992f 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -1360,9 +1360,31 @@ public:
+      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
+      *  sub-cues, which Sub GO steps instead). */
+     QString hitSubGoText(quint32 hitId) const;
+-    /** Hit @a hitId as the tree names it: its name, or "Hit 4" when it has
+-     *  none (never an empty string in a sentence or on a button). */
++    /** Hit @a hitId on a button or in a sentence where its cue is plain: a
++     *  cue's hit "H1 Ahhh" ("H1" with no name), any other its name, or
++     *  "Hit 4" when it has none (never an empty string). */
+     QString hitName(quint32 hitId) const;
++
++    /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
++       of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
++       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
++       to another cue takes the next one there. */
++
++    /** "H1"; empty for a hit that is not a cue's (it goes by its name). */
++    QString hitNumber(quint32 hitId) const;
++    /** "1.1.2.H1"; empty as hitNumber(). */
++    QString hitCode(quint32 hitId) const;
++    /** Whether @a text is written as a hit's number: "1.1.2.H1", "h1". */
++    static bool isHitCode(const QString &text);
++    /** The hit @a code names: "1.1.2.H1" in cue list @a listId (or one of its
++     *  sub-cues), "H1" at cue @a cueId. Invalid: there is none. */
++    quint32 hitOfCode(const QString &code, quint32 listId, quint32 cueId) const;
++    /** Give a cue's hit another number there (1 or more). False (@a why) when
++     *  it is no cue's hit or another hit of the cue has it. One undo step. */
++    bool setHitNumber(quint32 hitId, int number, QString *why = nullptr);
++    /** Number cue @a cueId's hits 1, 2, 3 in tree order. One undo step;
++     *  false when they read so already. */
++    bool renumberHits(quint32 cueId);
+     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
+      *  "in cue list Main", "in DanceHysteria", "everywhere". */
+     QString hitPlace(quint32 hitId) const;
+@@ -2780,6 +2802,10 @@ private:
+      *  Manual head) takes its hits up to the list -- the list gone, to the
+      *  production. Same undo step. */
+     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
++    /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
++     *  those of @a old keep theirs, a new one that has none, or another's,
++     *  takes the next. */
++    static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+     void remapLegacySectionNotes();
+     /** Clashing keys of edits not yet announced (a batch tells at its end). */
+     QStringList m_clashKeys;
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index 11da4772..6b0a28e5 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -28,6 +28,7 @@
+ #include "fixture.h"
+ #include "fixturerest.h"
+ 
++#include <QRegularExpression>
+ #include <QTimer>
+ 
+ using namespace ShowTree;
+@@ -259,6 +260,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
+                     {
+                         // Into another production: its Hits section.
+                         Cue moved = l.cues.takeAt(i);
++                        moved.hitNo = 0;
+                         moved.scope = scope;
+                         moved.scopeOf = scopeOf;
+                         moved.scopeKey = scopeKey;
+@@ -280,6 +282,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
+                     Cue &c = l.cues[i];
+                     if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
+                         return false;
++                    c.hitNo = 0;            // the next number at its new cue
+                     c.scope = scope;
+                     c.scopeOf = scopeOf;
+                     c.scopeKey = scopeKey;
+@@ -316,6 +319,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
+         Cue copy = *src;
+         copy.id = newId();
+         copy.collection = invalidId();
++        copy.hitNo = 0;                     // the next number at its cue
+         copy.scope = scope;
+         copy.scopeOf = scopeOfFor(scope, placeId);
+         copy.scopeKey = scope == HitScope::Section ? songKey : QString();
+@@ -473,6 +477,13 @@ QString ShowTreeController::subGoText(quint32 cueId) const
+ 
+ QString ShowTreeController::hitName(quint32 hitId) const
+ {
++    // A cue's hit: "H1 Ahhh".
++    const QString number = hitNumber(hitId);
++    if (!number.isEmpty())
++    {
++        const QString name = cue(hitId)->name;
++        return name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, name);
++    }
+     // As the tree labels it: an unnamed hit is "Hit N" (bench R10.1).
+     if (const CueList *l = listOfCue(hitId))
+         return cueLabel(*l, l->indexOf(hitId));
+@@ -480,6 +491,159 @@ QString ShowTreeController::hitName(quint32 hitId) const
+     return c != nullptr ? c->name : QString();
+ }
+ 
++QString ShowTreeController::hitNumber(quint32 hitId) const
++{
++    const Cue *c = cue(hitId);
++    return c != nullptr && c->hitNo > 0 && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
++}
++
++QString ShowTreeController::hitCode(quint32 hitId) const
++{
++    const QString number = hitNumber(hitId);
++    const CueList *l = number.isEmpty() ? nullptr : listOfCue(cue(hitId)->scopeOf);
++    if (l == nullptr)
++        return QString();
++    return cueNumber(*l, l->indexOf(cue(hitId)->scopeOf)) + QLatin1Char('.') + number;
++}
++
++/** "1.1.2.H1": the cue ("1.1.2", empty for a bare "H1") and the number. */
++static const QRegularExpression &hitCodeForm()
++{
++    static const QRegularExpression re(QStringLiteral("^(?:(\\d+(?:\\.\\d+)*)\\.)?H([1-9]\\d{0,5})$"),
++                                       QRegularExpression::CaseInsensitiveOption);
++    return re;
++}
++
++bool ShowTreeController::isHitCode(const QString &text)
++{
++    return hitCodeForm().match(text.trimmed()).hasMatch();
++}
++
++quint32 ShowTreeController::hitOfCode(const QString &code, quint32 listId, quint32 cueId) const
++{
++    const QRegularExpressionMatch m = hitCodeForm().match(code.trimmed());
++    if (!m.hasMatch())
++        return invalidId();
++    const QString number = m.captured(1);
++    if (!number.isEmpty())
++    {
++        cueId = invalidId();
++        const CueList *list = cueList(listId);
++        const CueList *main = list != nullptr && list->isSubCues() ? listOfCue(list->subOf) : list;
++        if (main == nullptr || main->looks)
++            return invalidId();
++        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
++        {
++            if (compareCueNumbers(cueNumber(*main, i), number) == 0)
++                cueId = main->cues.at(i).id;
++        }
++        // No cue has it: a sub-cue ("4.2").
++        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
++            if (const CueList *subs = cueList(subCueList(main->cues.at(i).id)))
++                for (int k = 0; k < subs->cues.count() && cueId == invalidId(); ++k)
++                    if (compareCueNumbers(cueNumber(*subs, k), number) == 0)
++                        cueId = subs->cues.at(k).id;
++    }
++    if (cueId == invalidId())
++        return invalidId();
++    for (quint32 h : hitsAt(HitScope::Cue, cueId))
++        if (cue(h)->hitNo == m.captured(2).toInt())
++            return h;
++    return invalidId();
++}
++
++bool ShowTreeController::setHitNumber(quint32 hitId, int number, QString *why)
++{
++    quint32 cueId = invalidId();
++    if (hitNumber(hitId).isEmpty() || hitScope(hitId, &cueId) != HitScope::Cue || number < 1)
++    {
++        if (why != nullptr)
++            *why = number < 1 ? tr("A hit's number is H1 or more.")
++                              : tr("Only a cue's hit has a number: this one goes by its name.");
++        return false;
++    }
++    for (quint32 h : hitsAt(HitScope::Cue, cueId))
++        if (h != hitId && cue(h)->hitNo == number)
++        {
++            if (why != nullptr)
++                *why = tr("%1 is there already.").arg(hitName(h));
++            return false;
++        }
++    return edit(tr("Renumber hit"), [&](QList<Production> &ps) {
++        for (Production &p : ps)
++            if (CueList *l = p.looks())
++                for (Cue &c : l->cues)
++                    if (c.id == hitId && c.hitNo != number)
++                    {
++                        c.hitNo = number;
++                        return true;
++                    }
++        return false;
++    });
++}
++
++bool ShowTreeController::renumberHits(quint32 cueId)
++{
++    return edit(tr("Renumber hits"), [&](QList<Production> &ps) {
++        bool changed = false;
++        for (Production &p : ps)
++            if (CueList *l = p.looks())
++            {
++                int next = 1;
++                for (Cue &c : l->cues)
++                {
++                    if (c.scope != HitScope::Cue || c.scopeOf != cueId)
++                        continue;
++                    changed = changed || c.hitNo != next;
++                    c.hitNo = next++;
++                }
++            }
++        return changed;
++    });
++}
++
++void ShowTreeController::numberHits(const QList<Production> &old, QList<Production> &work)
++{
++    QHash<quint32, quint32> was;            // hit -> the cue it was numbered at
++    for (const Production &p : old)
++        if (const CueList *l = p.looks())
++            for (const Cue &c : l->cues)
++                if (c.scope == HitScope::Cue && c.hitNo > 0)
++                    was.insert(c.id, c.scopeOf);
++    QHash<quint32, QList<Cue *>> at;        // cue -> its hits, in tree order
++    for (Production &p : work)
++        if (CueList *l = p.looks())
++            for (Cue &c : l->cues)
++            {
++                if (c.scope == HitScope::Cue)
++                    at[c.scopeOf] << &c;
++                else
++                    c.hitNo = 0;
++            }
++    for (const QList<Cue *> &hits : std::as_const(at))
++    {
++        QSet<int> used;
++        int highest = 0;
++        // Those that had their number here first, then the rest that bring one.
++        for (bool had : { true, false })
++            for (Cue *c : hits)
++            {
++                if ((was.value(c->id, invalidId()) == c->scopeOf) != had || c->hitNo <= 0)
++                    continue;
++                if (used.contains(c->hitNo))
++                {
++                    c->hitNo = 0;
++                    continue;
++                }
++                used.insert(c->hitNo);
++                highest = qMax(highest, c->hitNo);
++            }
++        for (Cue *c : hits)
++            if (c->hitNo <= 0)
++                c->hitNo = ++highest;
++    }
++}
++
+ QString ShowTreeController::hitSubGoText(quint32 hitId) const
+ {
+     quint32 cueId = invalidId();
+diff --git a/engine/src/showtreemodel.cpp b/engine/src/showtreemodel.cpp
+index a8a86eaf..5cb8c004 100644
+--- a/engine/src/showtreemodel.cpp
++++ b/engine/src/showtreemodel.cpp
+@@ -1783,6 +1783,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
+                 doc->writeAttribute(QStringLiteral("Override"), QStringLiteral("1"));
+             if (list.looks && !cue.subGo)
+                 doc->writeAttribute(QStringLiteral("SubGo"), QStringLiteral("0"));
++            if (list.looks && cue.hitNo > 0)
++                doc->writeAttribute(QStringLiteral("Hit"), QString::number(cue.hitNo));
+             if (list.looks && cue.scope != HitScope::Production)
+             {
+                 doc->writeAttribute(QStringLiteral("Scope"), cue.scope == HitScope::Global ? QStringLiteral("Global")
+@@ -2130,6 +2132,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
+             {
+                 cue.folder = a.value(QStringLiteral("Folder")).toString();
+                 cue.override = a.value(QStringLiteral("Override")).toString() == QLatin1String("1");
++                cue.hitNo = qMax(0, a.value(QStringLiteral("Hit")).toInt());
+                 cue.subGo = a.value(QStringLiteral("SubGo")).toString() != QLatin1String("0");
+                 const QString scope = a.value(QStringLiteral("Scope")).toString();
+                 cue.scope = scope == QLatin1String("Global") ? HitScope::Global
+diff --git a/engine/src/showtreemodel.h b/engine/src/showtreemodel.h
+index 094931c7..88575bd9 100644
+--- a/engine/src/showtreemodel.h
++++ b/engine/src/showtreemodel.h
+@@ -377,6 +377,13 @@ namespace ShowTree
+         /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
+          *  "200", "#<head cue id>"). Saved as ScopeKey=. */
+         QString scopeKey;
++        /** A cue's hit: its number there, the 1 of "1.1.2.H1". Given when it
++         *  is made (one more than the highest at that cue) and its own from
++         *  then on: another hit deleted or moved, or a new order, never
++         *  changes it. 0 where it has none (a hit of a list, a production or
++         *  everywhere goes by its name). Saved as Hit=, which an older build
++         *  ignores and drops: read back, they count from the top again. */
++        int hitNo = 0;
+         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
+          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
+          *  it waits for Sub GO. After the cue's own look (0.7): the first
+diff --git a/engine/src/showtreerunner.cpp b/engine/src/showtreerunner.cpp
+index 47278be2..be0ce849 100644
+--- a/engine/src/showtreerunner.cpp
++++ b/engine/src/showtreerunner.cpp
+@@ -229,7 +229,7 @@ QString ShowTreeController::hitLogLine(quint32 hitId) const
+     const Cue *c = list == nullptr ? nullptr : list->cue(hitId);
+     if (c == nullptr)
+         return tr("HIT \u2192 (no such hit)");
+-    QString head = tr("HIT \u2192 '%1'").arg(c->name);
++    QString head = tr("HIT \u2192 '%1'").arg(hitNumber(hitId).isEmpty() ? c->name : hitName(hitId));
+     const QString place = hitPlace(hitId);
+     if (!place.isEmpty())
+         head += QStringLiteral(" (") + place + QLatin1Char(')');
+diff --git a/engine/src/whyon.cpp b/engine/src/whyon.cpp
+index 35f0a604..e1d7ae42 100644
+--- a/engine/src/whyon.cpp
++++ b/engine/src/whyon.cpp
+@@ -1404,7 +1404,13 @@ QString cueRef(Doc *doc, quint32 cueId)
+         return WhyOn::tr("a cue");
+     const ShowTree::Cue &c = list->cues.at(at);
+     if (list->looks)
++    {
++        // A cue's hit by its number too: hit 1.1.2.H1 “Ahhh”.
++        const QString code = st->hitCode(cueId);
++        if (!code.isEmpty())
++            return c.name.isEmpty() ? WhyOn::tr("hit %1").arg(code) : WhyOn::tr("hit %1 %2").arg(code, quoted(c.name));
+         return c.name.isEmpty() ? WhyOn::tr("a hit") : WhyOn::tr("hit %1").arg(quoted(c.name));
++    }
+     const QString number = st->cueNumber(*list, at);
+     return c.name.isEmpty() ? WhyOn::tr("cue %1").arg(number)
+                             : WhyOn::tr("cue %1 %2").arg(number, quoted(c.name));
+diff --git a/engine/test/controlmap/controlmap_test.cpp b/engine/test/controlmap/controlmap_test.cpp
+index b0e62fc3..46aad11b 100644
+--- a/engine/test/controlmap/controlmap_test.cpp
++++ b/engine/test/controlmap/controlmap_test.cpp
+@@ -4524,8 +4524,8 @@ void ControlMap_Test::subGoFiresTheCuesHits()
+     for (quint32 h : { stab, one, two, later })
+         QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
+     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
+-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit Stab"));
+-    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires Ooh, Aah in turn"));
++    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit H1 Stab"));
++    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
+     QVERIFY(st->hitSubGoText(stab).startsWith("Sub GO fires this while cue "));
+ 
+     const quint32 kSub = kNote + 6;
+@@ -4540,7 +4540,7 @@ void ControlMap_Test::subGoFiresTheCuesHits()
+     send(kSub, 127); send(kSub, 0); tick(2);
+     QVERIFY(on(stab));
+     QVERIFY(!on(later));
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Stab"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Stab"));
+     send(kSub, 127); send(kSub, 0); tick(4);
+     QVERIFY(!on(stab));
+     QVERIFY(!on(later));
+@@ -4550,12 +4550,12 @@ void ControlMap_Test::subGoFiresTheCuesHits()
+     QCOMPARE(st->runningCue(listId), cues.at(1));
+     send(kSub, 127); send(kSub, 0); tick(2);
+     QVERIFY(on(one) && !on(two));
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
+     send(kSub, 127); send(kSub, 0); tick(2);
+     QVERIFY(on(two));
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Aah (2 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H2 Aah (2 of 2)"));
+     send(kSub, 127); send(kSub, 0); tick(4);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
+     QVERIFY(!on(one));
+ 
+     // GO on: the hits Sub GO left on end with their cue.
+@@ -4585,7 +4585,7 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
+         litHit(m_doc, h);
+     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
+     QVERIFY(st->setHitsOnSubGo({ b }, false));
+-    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires Ooh, Yeah in turn"));
++    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires H1 Ooh, H3 Yeah in turn"));
+ 
+     const quint32 kSub = kNote + 6;
+     cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+@@ -4597,13 +4597,13 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
+     QCOMPARE(st->runningCue(listId), cues.at(0));
+ 
+     send(kSub, 127); send(kSub, 0); tick(2);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
+     send(kSub, 127); send(kSub, 0); tick(2);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Yeah (2 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H3 Yeah (2 of 2)"));
+     QVERIFY(on(a) && on(c));
+     QVERIFY2(!on(b), "Sub GO fired a hit not chosen for it");
+     send(kSub, 127); send(kSub, 0); tick(4);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh off (1 of 2)"));
+     QVERIFY(!on(b));
+ 
+     // None chosen: refused, with the reason on the footer.
+@@ -4632,7 +4632,7 @@ void ControlMap_Test::subGoNamesAnUnnamedHit()
+     litHit(m_doc, hit);
+     QVERIFY(st->cue(hit) != nullptr && st->cue(hit)->name.isEmpty());
+     const QString label = st->hitName(hit);
+-    QVERIFY2(QRegularExpression("^Hit \\d+$").match(label).hasMatch(), qPrintable(label));
++    QVERIFY2(QRegularExpression("^H\\d+$").match(label).hasMatch(), qPrintable(label));
+     QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit %1").arg(label));
+ 
+     const quint32 kSub = kNote + 6;
+@@ -4722,7 +4722,7 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
+         QVERIFY2(sc->run(r, route), qPrintable(ShowControl::routeName(route)));
+         tick(4);
+         QVERIFY2(!f->isRunning(), qPrintable("the second press did nothing: " + ShowControl::routeName(route)));
+-        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit Blinder off"));
++        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit H1 Blinder off"));
+     }
+ 
+     // The Run tab's button: a Flash. A second press while it is held says it did nothing.
+@@ -4858,7 +4858,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
+     send(kNote, 127); send(kNote, 0); tick(3);
+     QCOMPARE(st->runningCue(listId), cues.at(0));
+     send(kSub, 127); send(kSub, 0); tick(2);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
+ 
+     // GO on, then Back to the cue: Ooh again, not Aah.
+     send(kNote, 127); send(kNote, 0); tick(6);
+@@ -4870,7 +4870,7 @@ void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
+     tick(6);
+     QCOMPARE(st->runningCue(listId), cues.at(0));
+     send(kSub, 127); send(kSub, 0); tick(2);
+-    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
++    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit H1 Ooh (1 of 2)"));
+     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+     tick(3);
+     m_doc->setMode(Doc::Design);
+@@ -4921,7 +4921,7 @@ void ControlMap_Test::subGoFromAnotherThreadFiresTheHitOnTheMainThread()
+     tick(3);                                        // which the timer then plays
+     QVERIFY(f->isRunning());
+     QVERIFY2(saidOn == mainThread, "the hit's outcome was said off the main thread");
+-    QCOMPARE(said, QString("Sub GO: hit Stab"));
++    QCOMPARE(said, QString("Sub GO: hit H1 Stab"));
+     disconnect(sc, &ShowControl::commandHandled, this, nullptr);
+     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+     tick(3);
+diff --git a/engine/test/cuesheet/cuesheet_test.cpp b/engine/test/cuesheet/cuesheet_test.cpp
+index d697f2c5..663e46f0 100644
+--- a/engine/test/cuesheet/cuesheet_test.cpp
++++ b/engine/test/cuesheet/cuesheet_test.cpp
+@@ -315,10 +315,10 @@ void CueSheet_Test::subCuesHitsAndTimes()
+     QVERIFY(skip->skipped);
+     QCOMPARE(sr->kind, CueSheet::Row::SubCue);
+     QCOMPARE(sr->follow, QString("auto after 500ms"));
+-    QCOMPARE(flash->hits, QString("Flash"));
++    QCOMPARE(flash->hits, QString("H1 Flash"));
+     QVERIFY(b.hitsThroughout.contains("Blinder"));
+     QVERIFY(b.hitsThroughout.contains("Blackout"));
+-    QVERIFY(!b.hitsThroughout.contains("Flash"));
++    QVERIFY(!b.hitsThroughout.contains("H1 Flash"));
+ 
+     // The table says so, too.
+     const QList<QStringList> t = sheet.cueTable();
+diff --git a/engine/test/showtree/showtree_test.cpp b/engine/test/showtree/showtree_test.cpp
+index 00345fe9..5353caef 100644
+--- a/engine/test/showtree/showtree_test.cpp
++++ b/engine/test/showtree/showtree_test.cpp
+@@ -10403,6 +10403,162 @@ void ShowTree_Test::hitCommandMakesAndPlaysAHit()
+ 
+ /* `hit "Slam" for cue 2` makes a cue-scoped hit; a cue that doesn't exist
+    is refused with the reason and nothing is made. */
++/* A cue's hits are 1.1.2.H1, H2…: given when made, and each hit's own from
++   then on. */
++void ShowTree_Test::aCuesHitsAreNumbered()
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 prod = st->addProduction("Dance");
++    const quint32 list = st->addCueList(prod, "Main");
++    const quint32 c1 = st->addCueNumbered(list, "1.1.2", "Chorus");
++    const quint32 c2 = st->addCueNumbered(list, "1.1.3", "Verse");
++    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
++    const quint32 other = st->addHit(HitScope::Cue, c2, "Stab");
++    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
++    const quint32 c = st->addHit(HitScope::Cue, c1);
++    QCOMPARE(st->hitCode(a), QString("1.1.2.H1"));
++    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
++    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
++    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
++    QCOMPARE(st->hitName(a), QString("H1 Ahhh"));
++    QCOMPARE(st->hitName(c), QString("H3"));
++    const CueList *looks = st->cueList(st->looksSection(prod));
++    QCOMPARE(st->cueLabel(*looks, looks->indexOf(a)), QString("1.1.2.H1 Ahhh"));
++
++    // One deleted: the others keep theirs, the next made is after them. Undo brings it back as it was.
++    QVERIFY(st->removeCue(b));
++    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
++    const quint32 d = st->addHit(HitScope::Cue, c1, "Late");
++    QCOMPARE(st->hitCode(d), QString("1.1.2.H4"));
++    QVERIFY(st->undo());
++    QVERIFY(st->undo());
++    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
++
++    // The cue renumbered: its hits with it. A new order: nothing changes.
++    Cue cue = *st->cue(c1);
++    cue.number = "1.1.1";
++    QVERIFY(st->setCue(cue));
++    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
++    QVERIFY(st->moveCue(c, 0));
++    QCOMPARE(st->hitsAt(HitScope::Cue, c1).first(), c);
++    QCOMPARE(st->hitCode(c), QString("1.1.1.H3"));
++    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
++
++    // Moved to another cue: the next there. A copy too. Out of any cue: its name only.
++    QVERIFY(st->setHitScope({ a }, HitScope::Cue, c2));
++    QCOMPARE(st->hitCode(a), QString("1.1.3.H2"));
++    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
++    const quint32 dup = st->duplicateCue(other);
++    QCOMPARE(st->hitCode(dup), QString("1.1.3.H3"));
++    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
++    QVERIFY(st->setHitScope({ a }, HitScope::Production, prod));
++    QVERIFY(st->hitCode(a).isEmpty());
++    QCOMPARE(st->hitName(a), QString("Ahhh"));
++
++    // By hand, and tidied when asked.
++    QString why;
++    QVERIFY(!st->setHitNumber(c, 2, &why));
++    QVERIFY2(why.contains("H2 Slam"), qPrintable(why));
++    QVERIFY(st->setHitNumber(c, 7));
++    QCOMPARE(st->hitCode(c), QString("1.1.1.H7"));
++    QVERIFY(st->renumberHits(c1));
++    QCOMPARE(st->hitCode(c), QString("1.1.1.H1"));
++    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
++    QVERIFY(!st->renumberHits(c1));
++}
++
++void ShowTree_Test::hitNumbersAreSavedAndRead()
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 prod = st->addProduction("Dance");
++    const quint32 list = st->addCueList(prod, "Main");
++    const quint32 c1 = st->addCueNumbered(list, "2", "Two");
++    const quint32 a = st->addHit(HitScope::Cue, c1, "A");
++    const quint32 b = st->addHit(HitScope::Cue, c1, "B");
++    const quint32 c = st->addHit(HitScope::Cue, c1, "C");
++    QVERIFY(st->removeCue(a));
++
++    QByteArray xml;
++    {
++        QXmlStreamWriter w(&xml);
++        w.writeStartDocument();
++        st->saveXML(&w);
++        w.writeEndDocument();
++    }
++    auto load = [](const QByteArray &from, Doc *doc) {
++        QXmlStreamReader r(from);
++        return r.readNextStartElement() && doc->showTree()->loadXML(r);
++    };
++    Doc back(this);
++    QVERIFY(load(xml, &back));
++    QCOMPARE(back.showTree()->hitCode(b), QString("2.H2"));
++    QCOMPARE(back.showTree()->hitCode(c), QString("2.H3"));
++    // A file with no numbers (before 0.7, or saved by 0.6): they count from the top.
++    xml.replace(" Hit=\"2\"", "").replace(" Hit=\"3\"", "");
++    Doc old(this);
++    QVERIFY(load(xml, &old));
++    QCOMPARE(old.showTree()->hitCode(b), QString("2.H1"));
++    QCOMPARE(old.showTree()->hitCode(c), QString("2.H2"));
++}
++
++void ShowTree_Test::hitsByNumberOnTheCommandLine()
++{
++    ShowTreeController *st = m_doc->showTree();
++    ShowTreeCommand cmd(m_doc, st);
++    ShowTreeCommand::Context ctx;
++    ctx.production = st->addProduction("Dance");
++    ctx.list = st->addCueList(ctx.production, "Main");
++    const quint32 c1 = st->addCueNumbered(ctx.list, "1.1.2", "Chorus");
++    const quint32 c2 = st->addCueNumbered(ctx.list, "1.1.3", "Verse");
++    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
++    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
++    const quint32 stab = st->addHit(HitScope::Cue, c2, "Stab");
++    ctx.cue = c1;
++    auto selects = [&](const QString &line, const ShowTreeCommand::Context &from, quint32 hit) {
++        const ShowTreeCommand::Result r = cmd.run(line, from);
++        if (!r.ok || r.context.cue != hit)
++            qWarning() << line << r.message;
++        return r.ok && r.context.cue == hit;
++    };
++    QVERIFY(selects("1.1.2.H2", ctx, b));
++    QVERIFY(selects("hit 1.1.3.h1", ctx, stab));
++    QVERIFY(selects("cue 1.1.3.H1", ctx, stab));
++    QVERIFY(selects("hit H1", ctx, a));             // the selected cue's
++    QVERIFY(selects("H2", ctx, b));
++    ShowTreeCommand::Context onHit = cmd.run("1.1.3.H1", ctx).context;
++    QVERIFY(selects("H1", onHit, stab));            // beside a hit: its cue's
++    QVERIFY(selects("1.1.2.H1", onHit, a));
++
++    // Not there: said, and no hit called "H9" is made.
++    const int before = int(st->allHits().count());
++    ShowTreeCommand::Result r = cmd.run("hit H9", ctx);
++    QVERIFY(!r.ok);
++    QVERIFY2(r.message.contains("H9"), qPrintable(r.message));
++    QCOMPARE(int(st->allHits().count()), before);
++    // In quotes it is a name.
++    r = cmd.run("hit \"H9\"", ctx);
++    QVERIFY2(r.ok, qPrintable(r.message));
++    QCOMPARE(st->cue(r.context.cue)->name, QString("H9"));
++
++    // Renamed, noted, renumbered and deleted by number.
++    r = cmd.run("1.1.2.H1 rename Oooh", ctx);
++    QVERIFY2(r.ok, qPrintable(r.message));
++    QCOMPARE(st->cue(a)->name, QString("Oooh"));
++    r = cmd.run("note 1.1.2.H1 \"on the breath\"", ctx);
++    QVERIFY2(r.ok, qPrintable(r.message));
++    QCOMPARE(st->cue(a)->note, QString("on the breath"));
++    r = cmd.run("renumber 1.1.2.H1 to H2", ctx);
++    QVERIFY(!r.ok);                                 // Slam has it
++    r = cmd.run("renumber 1.1.2.H1 to H5", ctx);
++    QVERIFY2(r.ok, qPrintable(r.message));
++    QCOMPARE(st->hitCode(a), QString("1.1.2.H5"));
++    QVERIFY(!cmd.run("renumber 1.1.2.H5 to 4", ctx).ok);
++    r = cmd.run("delete H2", ctx);
++    QVERIFY2(r.ok, qPrintable(r.message));
++    QVERIFY(st->cue(b) == nullptr);
++    QVERIFY(st->cue(a) != nullptr && st->cue(c1) != nullptr);
++}
++
+ void ShowTree_Test::hitForCueCommand()
+ {
+     ShowTreeController *st = m_doc->showTree();
+diff --git a/engine/test/showtree/showtree_test.h b/engine/test/showtree/showtree_test.h
+index b89dfcfc..7c35e6be 100644
+--- a/engine/test/showtree/showtree_test.h
++++ b/engine/test/showtree/showtree_test.h
+@@ -291,6 +291,9 @@ private slots:
+     void recordLitTakesARunningLooksLayers();
+     void lookCommands();
+     void hitCommandMakesAndPlaysAHit();
++    void aCuesHitsAreNumbered();
++    void hitNumbersAreSavedAndRead();
++    void hitsByNumberOnTheCommandLine();
+     void hitForCueCommand();
+     void anOlderLooksSectionKeepsItsName();
+     void aFlashButtonPlaysAHitWhileHeld();
+diff --git a/engine/test/showtreeplay/showtreeplay_test.cpp b/engine/test/showtreeplay/showtreeplay_test.cpp
+index b8344267..2565d88c 100644
+--- a/engine/test/showtreeplay/showtreeplay_test.cpp
++++ b/engine/test/showtreeplay/showtreeplay_test.cpp
+@@ -2473,11 +2473,11 @@ void ShowTreePlay_Test::subGoHitChoiceSavesLoadsAndUndoes()
+     QVERIFY(!st->setHitsOnSubGo({ cueId }, false));          // a cue is no hit
+     QCOMPARE(st->subGoChosenHits(cueId), QList<quint32>({ ooh }));
+     QCOMPARE(st->subGoHits(cueId), QList<quint32>({ ooh, aah }));
+-    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires hit Ooh"));
++    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires hit H1 Ooh"));
+     QVERIFY2(st->hitSubGoText(aah).startsWith("Sub GO skips this on cue "), qPrintable(st->hitSubGoText(aah)));
+     QVERIFY(st->undo());
+     QVERIFY(st->isHitOnSubGo(aah));
+-    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires Ooh, Aah in turn"));
++    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
+     QVERIFY(st->redo());
+     QVERIFY(!st->isHitOnSubGo(aah));
+ 
+diff --git a/engine/test/surfacesim/surfacesim_test.cpp b/engine/test/surfacesim/surfacesim_test.cpp
+index 24aafc8f..878db756 100644
+--- a/engine/test/surfacesim/surfacesim_test.cpp
++++ b/engine/test/surfacesim/surfacesim_test.cpp
+@@ -6797,7 +6797,7 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
+     settle();
+     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
+     QVERIFY(!fired.isEmpty());
+-    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
++    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit H1 Vocal"));
+     QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
+     QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
+     m_doc->masterTimer()->timerTick();
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index 86e4ce7d..2f3ce439 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -4369,8 +4369,8 @@ void CueRunner::fitHitStrip()
+         const QFontMetrics fm(m_hitStrip->font());
+         int line = 0;
+         for (quint32 id : all)
+-            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
+-                line += fm.horizontalAdvance(c->name) + 32 + 6;
++            if (m_doc->showTree()->cue(id) != nullptr)
++                line += fm.horizontalAdvance(m_doc->showTree()->hitName(id)) + 32 + 6;
+         want = qMax(want, line > w ? 2 * row + 6 : row);
+     }
+     QSizePolicy keep = m_hitScroll->sizePolicy();
+diff --git a/ui/src/hitmap.cpp b/ui/src/hitmap.cpp
+index ef155005..573feb47 100644
+--- a/ui/src/hitmap.cpp
++++ b/ui/src/hitmap.cpp
+@@ -41,6 +41,8 @@ static QString hitName(const ShowTreeController *st, quint32 hit)
+     const ShowTree::Cue *c = st->cue(hit);
+     if (c == nullptr || !st->isLook(hit))
+         return tr("(deleted)");
++    if (!st->hitNumber(hit).isEmpty())
++        return st->hitName(hit);            // a cue's hit: "H1 Ahhh"
+     return c->name.isEmpty() ? tr("(unnamed)") : c->name;
+ }
+ 
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 4ac37c93..78ec7ce8 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -4585,11 +4585,11 @@ void ShowTreeView::buildTree()
+     };
+ 
+     /* Scoped hits (Q154): a hit lives under a cue, a list, its production
+-       (the Hits section, with folders) or at the top (everywhere). Each
+-       place that has hits gets a "Hits" row holding them. The Hits
+-       sections come after their lists, so every place's row is made. */
++       (the Hits section, with folders) or at the top (everywhere). A cue's
++       and a list's are rows straight under it; the top's (and a song's)
++       have a "Hits" row over them. The Hits sections come after their
++       lists, so every place's row is made. */
+     QHash<quint32, QTreeWidgetItem *> placeItems;
+-    QHash<quint32, QTreeWidgetItem *> hitGroups;
+     // A song's section row and its hits' row (Q422), by "list:key".
+     QHash<QString, QTreeWidgetItem *> songItems;
+     QHash<QString, QTreeWidgetItem *> songHitGroups;
+@@ -4640,25 +4640,8 @@ void ShowTreeView::buildTree()
+             }
+             return globalHits;
+         }
+-        if (QTreeWidgetItem *have = hitGroups.value(hit.scopeOf))
+-            return have;
+-        QTreeWidgetItem *place = placeItems.value(hit.scopeOf);
+-        if (place == nullptr)
+-            return nullptr;
+-        QTreeWidgetItem *g = new QTreeWidgetItem(place);
+-        g->setText(0, tr("Hits"));
+-        g->setIcon(0, ItemIcons::hitIcon());
+-        g->setData(0, KindRole, HitsNode);
+-        g->setData(0, IdRole, sectionId);
+-        g->setData(0, ScopeRole, int(hit.scope));
+-        g->setData(0, PlaceRole, hit.scopeOf);
+-        g->setToolTip(0, hit.scope == HitScope::Cue
+-                         ? tr("Hits for this cue: armed only while it is live. A VC button holding one of "
+-                              "them fires it here instead of a wider one.")
+-                         : tr("Hits for this cue list: armed while it runs (or is the main list, nothing "
+-                              "else running)."));
+-        hitGroups.insert(hit.scopeOf, g);
+-        return g;
++        // A cue's hits sit straight under it, numbered (1.1.2.H1); a list's under the list.
++        return placeItems.value(hit.scopeOf);
+     };
+ 
+     for (const Production &prod : m_st->productions())
+@@ -9915,14 +9898,9 @@ void ShowTreeView::slotNewCueList()
+ 
+ void ShowTreeView::slotNewCue()
+ {
+-    if (currentKind() == HitsNode)
+-    {
+-        newHit();
+-        return;
+-    }
+     if (selectionInLooks())
+     {
+-        newLook();
++        newHit();       // where the selected one lives: a cue's, its cue's next number
+         return;
+     }
+     quint32 listId = invalidId();
+@@ -12472,6 +12450,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
+                                            : (hit ? tr("Duplicate %1 Hits") : tr("Duplicate %1 Cues")).arg(cues.count()),
+                  [this]() { duplicateOrAddCue(); }, QStringLiteral("stDuplicateCue"))
+             ->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
++        quint32 hitCue = invalidId();
++        if (hit && single && m_st->hitScope(cueId, &hitCue) == HitScope::Cue)
++        {
++            QAction *tidy = menu.add(ContextMenu::Organise, tr("Renumber Hits"),
++                                     [this, hitCue]() { m_st->renumberHits(hitCue); }, QStringLiteral("stRenumberHits"));
++            int next = 1;
++            bool tidied = true;
++            for (quint32 h : m_st->hitsAt(HitScope::Cue, hitCue))
++                tidied = tidied && m_st->cue(h)->hitNo == next++;
++            tidy->setEnabled(!tidied);
++            tidy->setToolTip(tidied ? tr("This cue's hits are H1, H2, H3… in order already")
++                                    : tr("Number this cue's hits H1, H2, H3… in the order they are in now"));
++        }
+         if (hit && single)
+             menu.add(ContextMenu::Edit, tr("Rename Hit"), [this]() { startRename(); }, QStringLiteral("stRenameHit"));
+ 
+diff --git a/ui/test/appviews/appviews_test.cpp b/ui/test/appviews/appviews_test.cpp
+index c4bfb421..86ba1c6a 100644
+--- a/ui/test/appviews/appviews_test.cpp
++++ b/ui/test/appviews/appviews_test.cpp
+@@ -3495,15 +3495,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
+     lines.clear();
+     cm->handleInput(0, 41, 127);
+     cm->handleInput(0, 41, 0);
+-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
++    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
++    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
+     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+     footer->clearMessage();
+     lines.clear();
+     cm->handleInput(0, 41, 127);
+     cm->handleInput(0, 41, 0);
+-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
++    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
++    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
+     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
+ 
+     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
+@@ -3512,11 +3512,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
+     lines.clear();
+     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
+     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
+-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
++    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
++    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
+     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+     QVERIFY(sc->run(key, ShowControl::RouteKey));
+-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
++    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
+ 
+     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
+@@ -3529,11 +3529,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
+     footer->clearMessage();
+     lines.clear();
+     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
+-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
++    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
+-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
++    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
+ }
+ 
+ /* Bench 060b R1.9: an emergency stop always says so on the footer: this
+diff --git a/ui/test/controlmapui/controlmapui_test.cpp b/ui/test/controlmapui/controlmapui_test.cpp
+index 472e7b2b..c7139103 100644
+--- a/ui/test/controlmapui/controlmapui_test.cpp
++++ b/ui/test/controlmapui/controlmapui_test.cpp
+@@ -1981,7 +1981,7 @@ void ControlMapUi_Test::aHitsPageLearnsAndSaysSubGo()
+     QCoreApplication::processEvents();
+     QLabel *subGo = view.findChild<QLabel *>("stCueSubGo");
+     QVERIFY(subGo != nullptr);
+-    QCOMPARE(subGo->text(), QString("Sub GO: fires hit Vocal"));
++    QCOMPARE(subGo->text(), QString("Sub GO: fires hit H1 Vocal"));
+     QToolButton *learn = view.findChild<QToolButton *>("stHitLearn");
+     QVERIFY(learn != nullptr);
+     QVERIFY2(!learn->isVisibleTo(&view), "a cue's page shows the hit's Learn");
+@@ -2040,11 +2040,11 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
+     QVERIFY(line != nullptr && ticks != nullptr);
+     QVERIFY(ticks->isVisibleTo(&view));
+     QCOMPARE(ticks->count(), 2);
+-    QCOMPARE(ticks->item(0)->text(), QString("Ooh"));
+-    QCOMPARE(ticks->item(1)->text(), QString("Aah"));
++    QCOMPARE(ticks->item(0)->text(), QString("H1 Ooh"));
++    QCOMPARE(ticks->item(1)->text(), QString("H2 Aah"));
+     QCOMPARE(ticks->item(0)->checkState(), Qt::Checked);
+     QCOMPARE(ticks->item(1)->checkState(), Qt::Checked);
+-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
++    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
+     // The line sits on its label's line at every size, the ticks right
+     // under it: the row never takes the form's spare height (UX-34).
+     {
+@@ -2079,7 +2079,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
+     ticks->item(1)->setCheckState(Qt::Unchecked);
+     QTRY_VERIFY(!st->isHitOnSubGo(aah));
+     QVERIFY(st->isHitOnSubGo(ooh));
+-    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit Ooh"));
++    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit H1 Ooh"));
+     QCOMPARE(ticks->item(1)->checkState(), Qt::Unchecked);
+ 
+     // Undo: ticked again, on the page too.
+@@ -2087,7 +2087,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
+     QCoreApplication::processEvents();
+     QVERIFY(st->isHitOnSubGo(aah));
+     QTRY_COMPARE(ticks->item(1)->checkState(), Qt::Checked);
+-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
++    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
+ 
+     // None ticked: said, not a blank row.
+     ticks->item(0)->setCheckState(Qt::Unchecked);
+diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
+index 36a60dd2..505325c9 100644
+--- a/ui/test/cuerunner/cuerunner_test.cpp
++++ b/ui/test/cuerunner/cuerunner_test.cpp
+@@ -379,7 +379,7 @@ void CueRunner_Test::theRunTabShowsHitsThatOverride()
+     QCoreApplication::processEvents();
+     QCOMPARE(st->runningCue(ids[0]), ids[1]);
+     QVERIFY(hits->isVisibleTo(&runner));
+-    QCOMPARE(hits->text(), QString("HIT 1: Strobe \u21b3 overrides Blackout"));
++    QCOMPARE(hits->text(), QString("HIT 1: H1 Strobe \u21b3 overrides Blackout"));
+     runner.go();
+     settle();
+     QCoreApplication::processEvents();
+@@ -439,12 +439,12 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
+     settle();
+     QCoreApplication::processEvents();
+     QCOMPARE(st->runningCue(ids[0]), ids[2]);
+-    QCOMPARE(hitNames(runner), QStringList({ "Strobe", "Red", "Wash", "House Full" }));
++    QCOMPARE(hitNames(runner), QStringList({ "H1 Strobe", "Red", "Wash", "House Full" }));
+     runner.stop();
+     settle();
+     QCoreApplication::processEvents();
+     // Nothing running: no list's, no cue's.
+-    QVERIFY(!hitNames(runner).contains("Strobe"));
++    QVERIFY(!hitNames(runner).contains("H1 Strobe"));
+     QCOMPARE(hitNames(runner).last(), QString("House Full"));
+ }
+ 
+@@ -475,7 +475,7 @@ void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
+     settle();
+     QCoreApplication::processEvents();
+     QCOMPARE(st->runningCue(ids[0]), ids[2]);
+-    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
++    QVERIFY(hitNames(runner).contains("H1 Strobe"));     // its proxy was made
+     QCOMPARE(marked, 0);
+     QVERIFY(!m_doc->isModified());
+     runner.stop();
+@@ -774,7 +774,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
+     runner.go();
+     settle();
+     QCoreApplication::processEvents();
+-    QToolButton *b = theHitButton(runner, "Cue Stab");
++    QToolButton *b = theHitButton(runner, "H1 Cue Stab");
+     QVERIFY(b != nullptr);
+     const Function *f = m_doc->function(st->lookFunction(onCue));
+     QTest::mouseClick(b, Qt::LeftButton);
+@@ -786,7 +786,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
+     QCoreApplication::processEvents();
+     settle(60);
+     QVERIFY2(!f->isRunning(), "an on hit must let go when its place ends");
+-    QVERIFY(theHitButton(runner, "Cue Stab") == nullptr);
++    QVERIFY(theHitButton(runner, "H1 Cue Stab") == nullptr);
+     // A hit deleted while on: it is let go, and nothing is left running.
+     QTest::mouseClick(theHitButton(runner, "Wash"), Qt::LeftButton);
+     settle();
+diff --git a/ui/test/padhit/padhit_test.cpp b/ui/test/padhit/padhit_test.cpp
+index d18de756..02afbb61 100644
+--- a/ui/test/padhit/padhit_test.cpp
++++ b/ui/test/padhit/padhit_test.cpp
+@@ -302,20 +302,20 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+     // Opening: two hits take turns.
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+-    QTRY_COMPARE(run->armedHitText(), hit("Staff Slam (1 of 2)"));
+-    pull("Opening, before the first pull", hit("Staff Slam (1 of 2)"));
+-    QTRY_COMPARE(run->armedHitText(), hit("Staff Slam off (1 of 2)"));
+-    pull("Staff Slam on: the pull lets it go", hit("Staff Slam off (1 of 2)"));
+-    QTRY_COMPARE(run->armedHitText(), hit("Thunder (2 of 2)"));
+-    pull("Thunder's turn", hit("Thunder (2 of 2)"));
+-    QTRY_COMPARE(run->armedHitText(), hit("Thunder off (2 of 2)"));
+-    surfaces("Thunder on", hit("Thunder off (2 of 2)"), hit("Thunder off (2 of 2)"));
++    QTRY_COMPARE(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"));
++    pull("Opening, before the first pull", hit("H1 Staff Slam (1 of 2)"));
++    QTRY_COMPARE(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"));
++    pull("Staff Slam on: the pull lets it go", hit("H1 Staff Slam off (1 of 2)"));
++    QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
++    pull("Thunder's turn", hit("H2 Thunder (2 of 2)"));
++    QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder off (2 of 2)"));
++    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("Thunder off (2 of 2)"));
+ 
+     // The cue moves on: Ballad's one hit, no "1 of 1".
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+-    QTRY_COMPARE(run->armedHitText(), hit("Breathe"));
+-    surfaces("Ballad", hit("Breathe"), hit("Breathe"));
++    QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
++    surfaces("Ballad", hit("H1 Breathe"), hit("Breathe"));
+ 
+     /* At 1024 wide the Grand Master stays in the footer. Where the footer
+        has no room for both (it depends on the platform's font: macOS has
+@@ -330,9 +330,9 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+                      qPrintable(QString("GM squeezed at 1024 (chip '%1')").arg(chip->text())));
+         QCOMPARE(chip->text().contains(QString::fromUtf8("Hit ▸")), !m_app->m_padChipShort);
+         if (!m_app->m_padChipShort)
+-            QVERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸ Breathe")), qPrintable(chip->text()));
++            QVERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸ H1 Breathe")), qPrintable(chip->text()));
+         QVERIFY(chip->text().startsWith(QStringLiteral("Pad: ARMED")));
+-        QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("Breathe"), 3000);     // redrawn on the loop, not with the model
++        QTRY_COMPARE_WITH_TIMEOUT(line->text(), hit("H1 Breathe"), 3000);     // redrawn on the loop, not with the model
+         m_app->resize(1280, 800);
+         settle(300);
+         QTRY_VERIFY2(chip->text().contains(QString::fromUtf8("Hit ▸")), qPrintable(chip->text()));
+@@ -341,9 +341,9 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+ 
+     // Disarmed: the console says nothing; the page (its own arm) still knows.
+     chord(false);
+-    surfaces("disarmed", QString(), hit("Breathe"));
++    surfaces("disarmed", QString(), hit("H1 Breathe"));
+     chord(true);
+-    surfaces("armed again", hit("Breathe"), hit("Breathe"));
++    surfaces("armed again", hit("H1 Breathe"), hit("Breathe"));
+ 
+     // Finale: no hit -- nothing, not "none".
+     go();
+@@ -357,7 +357,7 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+     back.chaser = st->cueList(m_list)->chaser;
+     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+-    QTRY_COMPARE(run->armedHitText(), hit("Breathe"));
++    QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
+     value(kLB, 255);
+     value(kRB, 255);
+     value(kLT, 255);
+@@ -491,7 +491,7 @@ void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
+     // On to Ballad: only Breathe responds to RT; the first hit plays on.
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+     tap(kRT);
+     QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 2000);
+     QVERIFY(fired.last().at(0).toUInt() != hitId);
+@@ -834,21 +834,21 @@ void PadHit_Test::eachNewSetOfHitsStartsAtOneOfN()
+     // Opening: two hits. Pull one (Staff Slam on), let it go (turn 2: Thunder).
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"), 2000);
+     tap(kRT);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"), 2000);
+     tap(kRT);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H2 Thunder (2 of 2)"), 2000);
+     // On to a cue with a different set: its one hit, then back to Opening: 1 of 2.
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+     ShowControl::Request back;
+     back.command = ShowControl::Back;
+     back.chaser = st->cueList(m_list)->chaser;
+     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam (1 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"), 2000);
+     // And what it fires is hit 1, not the old turn's.
+     QSignalSpy fired(run, &PadRun::hitFired);
+     tap(kRT);
+@@ -908,12 +908,12 @@ void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+     settle(50);
+     tap(kRT);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe off"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe off"), 2000);
+     tap(kRT);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Breathe"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+     settle(50);
+ 
+     // Back to Opening, and the pull comes before the main thread has heard.
+@@ -924,17 +924,17 @@ void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
+     QVERIFY(doc->showControl()->run(back, ShowControl::RouteKey));
+     QVERIFY(spinUntil([&]() { return st->runningCue(m_list) == m_cues.at(0); }, 3000));
+     // A new set: 1 of 2, said and fired, though nothing has been told yet.
+-    QCOMPARE(run->armedHitText(), hit("Staff Slam (1 of 2)"));
++    QCOMPARE(run->armedHitText(), hit("H1 Staff Slam (1 of 2)"));
+     tap(kRT);
+     QCOMPARE(fired.count(), 1);
+     QCOMPARE(st->cue(fired.last().at(0).toUInt())->name, QString("Staff Slam"));
+     // Once heard, the turn the pull moved on stands: let go, Thunder is next.
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Staff Slam off (1 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"), 2000);
+     settle(300);                        // the one-shot tick and the queued news
+     tap(kRT);
+-    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("Thunder (2 of 2)"), 2000);
++    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H2 Thunder (2 of 2)"), 2000);
+     settle(300);
+-    QCOMPARE(run->armedHitText(), hit("Thunder (2 of 2)"));
++    QCOMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
+ }
+ 
+ void PadHit_Test::pictures()
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 44208406..01b27c35 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -7039,7 +7039,7 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
+ 
+ /* Scoped hits (Q154): + Hit makes a hit where it is to fire -- for the
+    selected cue, list or production, or (on empty space) for everywhere;
+-   each place lists its hits under a "Hits" row; a hit dragged to another
++   a cue's and a list's hits are rows straight under it; a hit dragged to another
+    place lives there (⌥ copies); its page says when it fires. */
+ static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
+ {
+@@ -7065,7 +7065,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
+     view.show();
+     QVERIFY(QTest::qWaitForWindowExposed(&view));
+ 
+-    // + Hit for this cue: under the cue, in a Hits row.
++    // + Hit for this cue: straight under the cue, by its number.
+     QVERIFY(view.selectNode(one));
+     const quint32 strobe = view.newHit();
+     QVERIFY(strobe != invalidId());
+@@ -7074,9 +7074,8 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
+     QCOMPARE(at, one);
+     QTreeWidgetItem *row = rowOf(view.tree(), strobe);
+     QVERIFY(row != nullptr);
+-    QCOMPARE(row->parent()->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::HitsNode));
+-    QCOMPARE(row->parent()->text(0), QString("Hits"));
+-    QCOMPARE(row->parent()->parent(), rowOf(view.tree(), one));
++    QCOMPARE(row->parent(), rowOf(view.tree(), one));
++    QCOMPARE(row->text(0), st->cueNumber(*st->cueList(list), 0) + ".H1");
+     // Its page says when.
+     QVERIFY(view.selectNode(strobe));
+     QLabel *when = view.findChild<QLabel *>("stHitWhen");
+@@ -7084,19 +7083,32 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
+     QVERIFY(when->isVisibleTo(&view));
+     QVERIFY2(when->text().startsWith("While it is live"), qPrintable(when->text()));
+     QVERIFY(when->text().contains("not armed now"));
+-    // + Hit on the Hits row: another for the same cue.
+-    view.tree()->setCurrentItem(rowOf(view.tree(), strobe)->parent());
+-    QCOMPARE(view.currentKind(), ShowTreeView::HitsNode);
+-    QCOMPARE(view.findChild<QToolButton *>("stNewCue")->text(), QString("+ Hit"));
+-    const quint32 second = view.newHit();
++    // + Hit on the bar, with that hit selected: another for the same cue, the next number.
++    QVERIFY(view.selectNode(strobe));
++    QToolButton *plus = view.findChild<QToolButton *>("stNewCue");
++    QCOMPARE(plus->text(), QString("+ Hit"));
++    plus->click();
++    const quint32 second = view.currentCueId();
++    QVERIFY(second != strobe);
+     QCOMPARE(st->hitScope(second, &at), HitScope::Cue);
+     QCOMPARE(at, one);
++    QCOMPARE(rowOf(view.tree(), second)->text(0), st->cueNumber(*st->cueList(list), 0) + ".H2");
++    // After the cue's sub-cues, never among them.
++    const quint32 sub = st->addSubCue(one, "Sub");
++    QVERIFY(sub != invalidId());
++    {
++        QTreeWidgetItem *cueRow = rowOf(view.tree(), one);
++        QVERIFY(cueRow->indexOfChild(rowOf(view.tree(), sub)) < cueRow->indexOfChild(rowOf(view.tree(), strobe)));
++        for (int i = 0; i < cueRow->childCount(); ++i)
++            QVERIFY(cueRow->child(i)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::HitsNode);
++    }
++    QVERIFY(st->undo());
+ 
+     // For the list, for the production, for everywhere.
+     QVERIFY(view.selectNode(list));
+     const quint32 red = view.newHit();
+     QCOMPARE(st->hitScope(red, &at), HitScope::List);
+-    QCOMPARE(rowOf(view.tree(), red)->parent()->parent(), rowOf(view.tree(), list));
++    QCOMPARE(rowOf(view.tree(), red)->parent(), rowOf(view.tree(), list));
+     QVERIFY(view.selectNode(prod));
+     const quint32 wash = view.newHit();
+     QCOMPARE(st->hitScope(wash), HitScope::Production);
+@@ -7115,7 +7127,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
+     QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), two), false, true, &hint));
+     QCOMPARE(st->hitScope(wash, &at), HitScope::Cue);
+     QCOMPARE(at, two);
+-    QCOMPARE(rowOf(view.tree(), wash)->parent()->parent(), rowOf(view.tree(), two));
++    QCOMPARE(rowOf(view.tree(), wash)->parent(), rowOf(view.tree(), two));
+     QVERIFY(st->undo());
+     QCOMPARE(st->hitScope(wash), HitScope::Production);
+     // ⌥: a copy for the list; the hit stays.
+diff --git a/ui/test/vcbutton/vcbutton_test.cpp b/ui/test/vcbutton/vcbutton_test.cpp
+index 241c54ed..ead823ac 100644
+--- a/ui/test/vcbutton/vcbutton_test.cpp
++++ b/ui/test/vcbutton/vcbutton_test.cpp
+@@ -1636,7 +1636,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
+     answers << 0;
+     QVERIFY(btn.addHitsAsking({ red }, nullptr));
+     const QString map = HitMap::sentence(m_doc, "HIT 1", btn.hits(), btn.samePlace());
+-    QVERIFY2(map.startsWith("HIT 1 fires Blackout everywhere, except Strobe in cue"), qPrintable(map));
++    QVERIFY2(map.startsWith("HIT 1 fires Blackout everywhere, except H1 Strobe in cue"), qPrintable(map));
+     QVERIFY2(map.contains("(overrides Blackout)"), qPrintable(map));
+     QVERIFY2(map.contains("Red in cue list Main (overrides Blackout)"), qPrintable(map));
+     QVERIFY2(map.contains("2 hits live in cue"), qPrintable(map));
+@@ -1681,7 +1681,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
+             e = x;
+     QCOMPARE(e.key, QString("hits.places"));
+     QCOMPARE(e.severity, ShowStatus::Ok);
+-    QVERIFY(e.items.join("\n").contains("HIT 1: Strobe (in cue"));
++    QVERIFY(e.items.join("\n").contains("HIT 1: H1 Strobe (in cue"));
+     QVERIFY(e.items.join("\n").contains("share a place"));
+     QCOMPARE(HitMap::buttonNames(strobe), QStringList({ "HIT 1" }));
+     QVERIFY(HitMap::overridesOnAButton(m_doc, strobe));
+diff --git a/webaccess/src/webaccessrun.cpp b/webaccess/src/webaccessrun.cpp
+index 67b6d77e..2dab0d2f 100644
+--- a/webaccess/src/webaccessrun.cpp
++++ b/webaccess/src/webaccessrun.cpp
+@@ -701,7 +701,8 @@ QByteArray WebAccessRun::stateJson() const
+             const Function *f = m_doc->function(st->lookFunction(h));
+             QJsonObject ho;
+             ho[QStringLiteral("id")] = int(h);
+-            ho[QStringLiteral("name")] = c != nullptr ? c->name : QString();
++            // A cue's hit with its number, as on the Run tab: "H1 Ahhh".
++            ho[QStringLiteral("name")] = c == nullptr ? QString() : st->hitNumber(h).isEmpty() ? c->name : st->hitName(h);
+             ho[QStringLiteral("on")] = f != nullptr && f->isRunning();
+             ho[QStringLiteral("armed")] = tier.contains(h);
+             hits.append(ho);
+-- 
+2.43.0
+
+
+From ad0465585999db4a1cf732499409e0c40bbadd0a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 19:47:32 +0000
+Subject: [PATCH 2/3] Run's override line and the last tests name a cue's hit
+ by its number
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwemVmek2cgRgeMXC1
+---
+ engine/test/cuesheet/cuesheet_test.cpp | 2 +-
+ ui/src/cuerunner.cpp                   | 4 ++--
+ ui/test/padhit/padhit_test.cpp         | 6 +++---
+ ui/test/vcbutton/vcbutton_test.cpp     | 2 +-
+ 4 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/engine/test/cuesheet/cuesheet_test.cpp b/engine/test/cuesheet/cuesheet_test.cpp
+index 663e46f0..ff9912de 100644
+--- a/engine/test/cuesheet/cuesheet_test.cpp
++++ b/engine/test/cuesheet/cuesheet_test.cpp
+@@ -323,7 +323,7 @@ void CueSheet_Test::subCuesHitsAndTimes()
+     // The table says so, too.
+     const QList<QStringList> t = sheet.cueTable();
+     QVERIFY(column(t, 7).at(2).startsWith("SKIPPED"));
+-    QCOMPARE(column(t, 8).at(3), QString("Flash"));
++    QCOMPARE(column(t, 8).at(3), QString("H1 Flash"));
+ }
+ 
+ void CueSheet_Test::trackingMarksWhatChanges()
+diff --git a/ui/src/cuerunner.cpp b/ui/src/cuerunner.cpp
+index 2f3ce439..10998596 100644
+--- a/ui/src/cuerunner.cpp
++++ b/ui/src/cuerunner.cpp
+@@ -4399,10 +4399,10 @@ void CueRunner::refreshHitsNow()
+         QStringList over;
+         for (quint32 h : hits)
+             if (h != armed && st->isHitArmed(h) && st->hitOverrides(armed, h) && st->cue(h) != nullptr)
+-                over << st->cue(h)->name;
++                over << st->hitName(h);
+         if (!over.isEmpty() && st->cue(armed) != nullptr)
+             lines << tr("%1: %2 \u21b3 overrides %3").arg(b->caption().isEmpty() ? tr("button") : b->caption(),
+-                                                         st->cue(armed)->name, over.join(QStringLiteral(", ")));
++                                                         st->hitName(armed), over.join(QStringLiteral(", ")));
+     }
+     m_hitsNow->setText(lines.join(QStringLiteral("\n")));
+     m_hitsNow->setVisible(!lines.isEmpty());
+diff --git a/ui/test/padhit/padhit_test.cpp b/ui/test/padhit/padhit_test.cpp
+index 02afbb61..2351c58f 100644
+--- a/ui/test/padhit/padhit_test.cpp
++++ b/ui/test/padhit/padhit_test.cpp
+@@ -309,13 +309,13 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+     QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
+     pull("Thunder's turn", hit("H2 Thunder (2 of 2)"));
+     QTRY_COMPARE(run->armedHitText(), hit("H2 Thunder off (2 of 2)"));
+-    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("Thunder off (2 of 2)"));
++    surfaces("Thunder on", hit("H2 Thunder off (2 of 2)"), hit("H2 Thunder off (2 of 2)"));
+ 
+     // The cue moves on: Ballad's one hit, no "1 of 1".
+     go();
+     QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+     QTRY_COMPARE(run->armedHitText(), hit("H1 Breathe"));
+-    surfaces("Ballad", hit("H1 Breathe"), hit("Breathe"));
++    surfaces("Ballad", hit("H1 Breathe"), hit("H1 Breathe"));
+ 
+     /* At 1024 wide the Grand Master stays in the footer. Where the footer
+        has no room for both (it depends on the platform's font: macOS has
+@@ -343,7 +343,7 @@ void PadHit_Test::everySurfaceNamesTheNextHit()
+     chord(false);
+     surfaces("disarmed", QString(), hit("H1 Breathe"));
+     chord(true);
+-    surfaces("armed again", hit("H1 Breathe"), hit("Breathe"));
++    surfaces("armed again", hit("H1 Breathe"), hit("H1 Breathe"));
+ 
+     // Finale: no hit -- nothing, not "none".
+     go();
+diff --git a/ui/test/vcbutton/vcbutton_test.cpp b/ui/test/vcbutton/vcbutton_test.cpp
+index ead823ac..6b37c46e 100644
+--- a/ui/test/vcbutton/vcbutton_test.cpp
++++ b/ui/test/vcbutton/vcbutton_test.cpp
+@@ -1645,7 +1645,7 @@ void VCButton_Test::hitButtonMapAsksAndChecks()
+     QCOMPARE(rows.count(), 4);
+     QCOMPARE(rows.at(0).when, QString("Always"));
+     QVERIFY(rows.at(1).note.contains("overrides Blackout, Red"));
+-    QVERIFY(rows.at(1).note.contains("shares its place with Pop"));
++    QVERIFY(rows.at(1).note.contains("shares its place with H2 Pop"));
+     QVERIFY(st->hitOverrides(strobe, red));
+     QVERIFY(!st->hitOverrides(red, strobe));
+     QVERIFY(st->sameHitPlace(strobe, pop));
+-- 
+2.43.0
+
+
+From 9352651023595138e4ace8e31185fb70963a129e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:34:54 +0000
+Subject: [PATCH 3/3] Hits: deleting one renames no other; a Hits row lists its
+ own hits only
+
+Also the numbering's tests and help fitted to dink 7084.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwemVmek2cgRgeMXC1
+---
+ CHANGELOG.md                                  |   4 +-
+ docs/dev/TEST_MAP.md                          |   2 +
+ docs/features/show-tree.md                    |  10 +-
+ engine/src/controlmap.cpp                     |   7 +-
+ engine/src/showtreecommand.cpp                |  13 +-
+ engine/src/showtreecommand.h                  |   2 +-
+ engine/src/showtreecontroller.cpp             |   2 +-
+ engine/src/showtreecontroller.h               |   3 +-
+ engine/src/showtreehits.cpp                   |  65 ++++++---
+ engine/src/showtreemodel.h                    |   4 +-
+ engine/test/showtree/showtree_test.cpp        |  94 +++++++++++--
+ engine/test/showtree/showtree_test.h          |   1 +
+ ui/src/showtreeplay.cpp                       |   4 +-
+ ui/src/showtreeview.cpp                       | 132 ++++++++++++++----
+ ui/src/showtreeview.h                         |  33 ++++-
+ ui/test/showtreeview/showtreeview_test.cpp    |  84 ++++++++++-
+ ui/test/showtreeview/showtreeview_test.h      |   1 +
+ .../showtreeworkbench_test.cpp                |   2 +-
+ 18 files changed, 372 insertions(+), 91 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 17ff11a2..82695591 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -19,6 +19,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+   Next Free** moves what is in conflict to the next free address.
+ 
+ ### Fixed
++- **Deleting a hit renames no other hit** (his report, 2026-12-23: "deleted a hit and it renamed this one for hit 4 to hit 3"): a hit without a name was called by its place in the list. It now keeps its number, also after save and open, and a key such as DROP keeps the hit it had. `ShowTree_Test::deletingAHitRenamesNoOther`.
++- **A Hits row lists its own hits** (his report, 2026-12-23: "it's reporting 4 hits here? there's only one on this cue"): its page, count and **Make VC Page** took every hit of the show. They now take only those that live there; on a cue's hit, that cue's. A VC page already made keeps its buttons. `ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly`.
+ - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
+ - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
+ - **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
+@@ -78,7 +80,7 @@ from being used again.
+ - **0.7: every other remote's status on the Run tab** (his ask 2026-12-23: "and any other remote control status as well during the run"): a **Remotes** row under the hazards with a chip for each control surface, game controller and crew station, the phone Run page (with Companion) and the focus remote: **HERE**, **STANDING BY**, **NOT HERE** or **DROPPED** (red for a surface or controller, amber for a phone). Hidden while the show has none; it never holds GO. `InputDeviceNotices_Test::theRunTabsRemotesSayWhatDropped`, `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: each spotter's status on the Run tab** (his ask 2026-12-23: "run tab SHOULD show spotter status"): one row in the Hazards box with a chip a spotter (**SAFE**, **ARMED**, **ACTIVE**, **NO PHONE**, and **DROPPED** in red when a phone that was there goes), and a hazard one of two has armed reads *DISARMED — Spotter 1 armed, waiting for Spotter 2*. What the next cue can't fire, and whom it waits for, is said before the GO. A hazard that is out reads **ACTIVE** (was *OUT NOW*). `HazardArmingShow_Test::theRunTabShowsTheStandbyCall`.
+ - **0.7: Show Settings ▸ Hazards is two sections, Spotters and Hazards** (his ask 2026-12-23: "a spotters section .. and a hazards section that assigns spotters"): each spotter's row shows their hazards and gives or takes one there, with their phone, **QR**, **Rename** and **Remove** beside it; each hazard's row ticks its spotters. Hazard types fold away until one is set. **Show Settings opens within the screen on every page** (on his Mac it was taller than the screen, its title bar off the top). `DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters`, `::showSettingsOpensWithinTheScreen`.
+-- **0.7: a cue's hits have numbers, 1.1.2.H1** (his ask 2026-12-23: "we need nomenclature for this .. 1.1.2.A .. or H1 or something", then "we can remove Hits as a submenu"): a hit under a cue is **1.1.2.H1**, the next **H2**, and sits straight under its cue in the Show Tree with no Hits row between. The Run tab's buttons, Sub GO, the pad, the phone page and the cue sheet say *H1 Ahhh*. A number stays with its hit when others are deleted or the order changes (his pick); **Renumber Hits** on a hit's right-click closes the gaps. Typed: `1.1.2.H1`, `hit H1`, `delete H2`, `renumber 1.1.2.H3 to H1`. A list's hits sit straight under the list; hits outside a cue go by their names. The numbers are saved in the show; 0.6 plays such a show the same and drops them when it saves. Help: show-tree.md "Hits". `ShowTree_Test::aCuesHitsAreNumbered`, `::hitNumbersAreSavedAndRead`, `::hitsByNumberOnTheCommandLine`, `ShowTreeView_Test::hitsLiveUnderTheirPlace`.
++- **0.7: a cue's hits have numbers, 1.1.2.H1** (his ask 2026-12-23: "we need nomenclature for this .. 1.1.2.A .. or H1 or something", then "we can remove Hits as a submenu"): a hit under a cue is **1.1.2.H1**, the next **H2**, and sits straight under its cue in the Show Tree with no Hits row between. The Run tab's buttons, Sub GO, the pad, the phone page and the cue sheet say *H1 Ahhh*. A number stays with its hit when others are deleted or the order changes (his pick); **Renumber Hits** on a hit's right-click closes the gaps. Typed: `1.1.2.H1`, `hit H1`. A list's hits sit straight under the list; hits outside a cue go by their names. The numbers are saved in the show; 0.6 plays such a show the same and drops them when it saves. Help: show-tree.md "Hits". `ShowTree_Test::aCuesHitsAreNumbered`, `::hitNumbersAreSavedAndRead`, `::hitsByNumberOnTheCommandLine`, `ShowTreeView_Test::hitsLiveUnderTheirPlace`.
+ - **0.7: two kinds of group, and no more Sets** (his pick 2026-12-22: "should all 3 of these groups exist .. or is there reason to collapse?"): a **Stage Group** says where things are and a cue can pick it (its lights only, never a flame, hazer, relay or motor beside them, following the plot); a **fixture group** is every other lighting pick, and one made of other groups keeps up with them (**Keep up with changes to SL, SR**, on by default). The Library lists **Fixture Groups** and **Stage Groups** apart; *Make Set…* is **New Fixture Group from Selection…**, and older shows' sets play as they did and **Turn into a Fixture Group**. **Layer Tools ▸ Make This Layer One Fixture Group** collapses a layer of separate picks. On the plot, **Group ▸** offers **New Stage Group (Move Together)** and **New Fixture Group (Light Together)…**, greying the first with the reason when the lights are in different places. A plot edit that would change a cue asks first: change the cues, keep their old lights, or cancel. *Studio Groups* are Stage Groups too: **Edit in Studio…** on one, and lights join or leave it without moving. Taking lights out of a fixture group asks first and names the cues; adding some says which change, with **Undo**. **Effects run across** on a fixture group: *The stage, from the front*, *The stage, from above* or *This group's own grid*. `StudioEdit_Test::aStageGroupIsEditedInTheStudio`, `ContextMenus_Test::editingAGroupSaysWhichCuesChange`, `::effectsRunAcrossTheStageOrItsGrid`, `ShowTree_Test::aStageGroupInACueIsItsLightsOnly`, `StudioEdit_Test::theGroupMenuOffersTheRightKind`, `StudioEdit_Test::aPlotEditAsksBeforeItChangesACue`, `ShowTreeView_Test::anOldSetAndALayerBecomeAFixtureGroup`.
+ - **0.7: the Patch dialog patches a WLED driven by DDP** (leftover of DDP, 2026-12-23): it gives a DDP pixel WLED a run of free universes of its own from channel 1, however many its LEDs take (no CONFLICT for a run past 512), says where they go ("universes 4-6 → 10.0.0.53 as DDP") and Apply aims each through the DDP output at its place in the run, one undo with the rest. Connections no longer calls a DDP device "not heard from" (DDP is one way: it can't answer), nor counts it as silent. `WledPixels_Test::thePatchDialogGivesADdpWledItsOwnRunOfUniversesOutAsDdp`.
+ - **0.7: cues you fire yourself show on the Timeline** (his ask 2026-12-22: "how do I denote cue'd things on timeline vs things that fire because of the timeline"): on a cue list's clip a cue with no time is a rounded **GO** pill (*GO 1.0.3 Bows*) between its neighbours in cue order, where only a count said it was there; timed cues keep their ticks. Close together they share one (*GO ×3*). The pill has no time and fires nothing. `CueListClip_Test::goCuesStandBetweenTheirNeighbours`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index d524781f..82d6d086 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3224,3 +3224,5 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Show Settings fits the screen | Every page opens no larger than the screen; the Hazards page shows whole at 1100x700 | **DeskSetup_Test::showSettingsOpensWithinTheScreen**, **::theShowSettingsHazardsTabGivesEachHazardItsSpotters** (ui/test/desksetup) | none | covered | medium | |
+ | Mnew | A Runs Once hit plays at every press | Fired from its key (Start only, Momentary, Toggle), in Design and Operate, plain and Override, over a cue with the lights white: one pulse, no flash of the hit's own colour at its end, the cue back, the hit off; again at the next press. A looping one stays on until it is let go. Override: the hit's effect plays over the hit's colour, and an override hit fired later covers both. The hit picked in the tree stays shown. A key on a look that is no hit plays its run again. The Run tab's button, pressed twice, plays it twice | **HitRuns_Test** (engine/test/hitruns, new), **CueRunner_Test::aRunsOnceHitPlaysAgainFromItsButton** (ui/test/cuerunner, new) | none | covered | high | Not seen on a real X-Touch |
+ | Mnew | A cue's hits have numbers: 1.1.2.H1 | Given when made (highest + 1), kept when others go or are reordered, follow the cue's number, next number at a new cue; Renumber Hits tidies; saved, and an older file counts from the top; typed 1.1.2.H1 / hit H1 selects, renames, notes, renumbers, deletes; no such number makes nothing | **ShowTree_Test::aCuesHitsAreNumbered, ::hitNumbersAreSavedAndRead, ::hitsByNumberOnTheCommandLine** (new); ShowTreeView_Test::hitsLiveUnderTheirPlace | none | covered | high |  |
++| Mnew | Deleting a hit renames no other | Unnamed hits of a list, a production and everywhere keep "Hit 4" (tree, collection, key name) when one before them goes, through save and open, a move within the production, a new hit and a deleted cue; each key fires the hit it did | **ShowTree_Test::deletingAHitRenamesNoOther** (engine/test/showtree) | none | covered | high | Fails before: Hit 4 became Hit 3 |
++| Mnew | A Hits row is its own hits only | The page, its count and Make VC Page on the production's and everywhere's Hits, a cue's hit and a list's; an older page keeps a cue's hit's button | **ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly** (ui/test/showtreeview) | none | covered | medium | |
+diff --git a/docs/features/show-tree.md b/docs/features/show-tree.md
+index c7b3aa4f..a87d299b 100644
+--- a/docs/features/show-tree.md
++++ b/docs/features/show-tree.md
+@@ -2499,8 +2499,8 @@ is always there and calls the same operations as the mouse.
+ | `palette Amber delete` · `delete anyway` | Delete: refused while something uses it (it says what), unless `anyway` — then every use is cleared with it (Undo puts them back) |
+ | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
+ | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
+-| `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
+-| `vcpage` | **Make VC Page** for the selected hit's folder (else every hit) |
++| `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. `1.1.2.H1 rename Ahhh` names it |
++| `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
+ | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
+ | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
+ | `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
+@@ -2994,8 +2994,7 @@ called them looks; they open as they were.)
+   number after the highest. Renumber the cue and its hits go with it
+   (1.1.5.H1). A hit moved or copied to another cue takes the next number
+   there. To close the gaps, right-click a hit ▸ **Renumber Hits**: H1, H2,
+-  H3 in the order they are in; one hit's own, type `renumber 1.1.2.H3 to
+-  H1`. A hit that is not a cue's (a list's, the production's, everywhere's)
++  H3 in the order they are in. A hit that is not a cue's (a list's, the production's, everywhere's)
+   has no number and goes by its name. The numbers are saved with the show.
+   An older show gets them when it opens, in tree order; 0.6 plays the hits
+   as before but drops the numbers when it saves, so they count from the top
+@@ -3094,7 +3093,8 @@ called them looks; they open as they were.)
+   `Productions/<production>/Hits/<folder>` in other function pickers; a
+   button given that collection in an older show fires it as before. **Make VC Page** (on Hits,
+   a folder, a hit's page, or `vcpage`) puts a frame on the Virtual Console
+-  with one Toggle button per hit there, captioned with its name and
++  with one Toggle button per hit there: on a production's **Hits** the hits
++  that live in the production, on a cue's hit that cue's. Each is captioned with its name and
+   coloured by its first colour. **Again**, it updates that frame: a button
+   for each hit added since, the buttons it made for hits since deleted (or
+   filed elsewhere) taken away; buttons you moved or resized and widgets of
+diff --git a/engine/src/controlmap.cpp b/engine/src/controlmap.cpp
+index cce65341..c9e4aa6a 100644
+--- a/engine/src/controlmap.cpp
++++ b/engine/src/controlmap.cpp
+@@ -1283,12 +1283,9 @@ QString ControlMap::targetName(const Target &target) const
+             const QString code = st->hitCode(target.id);
+             if (!code.isEmpty())
+                 return tr("Hit: %1").arg(QStringLiteral("%1 %2").arg(code, c->name).trimmed());
+-            // One nobody named: by its place in its folder, never a bare "Hit:".
++            // One nobody named: as the tree has it, never a bare "Hit:".
+             if (c->name.trimmed().isEmpty())
+-            {
+-                const ShowTree::CueList *l = st->listOfCue(target.id);
+-                return tr("Hit %1 (no name)").arg(l == nullptr ? 1 : l->indexOf(target.id) + 1);
+-            }
++                return tr("%1 (no name)").arg(st->hitName(target.id));
+             return tr("Hit: %1").arg(c->name);
+         }
+         case EmergencyStopTarget:
+diff --git a/engine/src/showtreecommand.cpp b/engine/src/showtreecommand.cpp
+index 79c622ab..2384c3f9 100644
+--- a/engine/src/showtreecommand.cpp
++++ b/engine/src/showtreecommand.cpp
+@@ -1031,6 +1031,17 @@ struct Reader
+         i = j < 0 ? src.length() : j + 1;
+         return s.isNull() ? QStringLiteral("") : s;
+     }
++    /** All that is left, quotes optional: a name nothing can follow. Null:
++     *  nothing, or something after the closing quote (atEnd() is false). */
++    QString restName()
++    {
++        const QString q = quoted();
++        if (!q.isNull())
++            return atEnd() ? q : QString();
++        const QString n = src.mid(i).trimmed();
++        i = int(src.length());
++        return n.isEmpty() ? QString() : n;
++    }
+     /** The longest of @a names the text goes on with (whole words; a '+'
+      *  or ',' also ends one), or quoted; empty: none. */
+     QString name(const QStringList &names)
+@@ -3430,7 +3441,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
+         if (!m_vcPageMaker)
+             return fail(tr("No Virtual Console here."));
+         QString msg;
+-        if (!m_vcPageMaker(section, folder, &msg))
++        if (!m_vcPageMaker(section, folder, m_st->isLook(ctx.cue) ? ctx.cue : invalidId(), &msg))
+             return fail(msg.isEmpty() ? tr("Couldn't make the VC page.") : msg);
+         res.message = msg;
+         res.keepSelection = true;
+diff --git a/engine/src/showtreecommand.h b/engine/src/showtreecommand.h
+index 3e7e7366..936a9e6e 100644
+--- a/engine/src/showtreecommand.h
++++ b/engine/src/showtreecommand.h
+@@ -293,7 +293,7 @@ public:
+     /** `vcpage`: Make VC page for the looks of Looks section @a listId in
+      *  @a folder ("": all of them) -- the VC is the UI's. Returns false
+      *  (and @a message why) when nothing was made. */
+-    typedef std::function<bool(quint32 listId, const QString &folder, QString *message)> VcPageMaker;
++    typedef std::function<bool(quint32 listId, const QString &folder, quint32 hitId, QString *message)> VcPageMaker;
+     void setVcPageMaker(const VcPageMaker &maker) { m_vcPageMaker = maker; }
+ 
+ public:
+diff --git a/engine/src/showtreecontroller.cpp b/engine/src/showtreecontroller.cpp
+index 44e7b907..034ffc00 100644
+--- a/engine/src/showtreecontroller.cpp
++++ b/engine/src/showtreecontroller.cpp
+@@ -4925,7 +4925,7 @@ QString ShowTreeController::cueLabel(const CueList &list, int index) const
+             return c.name.isEmpty() ? code : QStringLiteral("%1 %2").arg(code, c.name);
+     }
+     if (list.looks)
+-        return c.name.isEmpty() ? tr("Hit %1").arg(index + 1) : c.name;
++        return c.name.isEmpty() ? tr("Hit %1").arg(c.hitNo > 0 ? c.hitNo : index + 1) : c.name;
+     const QString number = cueNumber(list, index);
+     return c.name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c.name);
+ }
+diff --git a/engine/src/showtreecontroller.h b/engine/src/showtreecontroller.h
+index e705992f..5aa4a25c 100644
+--- a/engine/src/showtreecontroller.h
++++ b/engine/src/showtreecontroller.h
+@@ -2804,7 +2804,8 @@ private:
+     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+     /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
+      *  those of @a old keep theirs, a new one that has none, or another's,
+-     *  takes the next. */
++     *  takes the next. The hits that are not a cue's are numbered the same
++     *  way per Hits section, for the "Hit 4" one without a name goes by. */
+     static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+     void remapLegacySectionNotes();
+     /** Clashing keys of edits not yet announced (a batch tells at its end). */
+diff --git a/engine/src/showtreehits.cpp b/engine/src/showtreehits.cpp
+index 6b0a28e5..1f8e13cf 100644
+--- a/engine/src/showtreehits.cpp
++++ b/engine/src/showtreehits.cpp
+@@ -282,7 +282,8 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
+                     Cue &c = l.cues[i];
+                     if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
+                         return false;
+-                    c.hitNo = 0;            // the next number at its new cue
++                    if (scope == HitScope::Cue || c.scope == HitScope::Cue)
++                        c.hitNo = 0;        // the next number at its new cue
+                     c.scope = scope;
+                     c.scopeOf = scopeOf;
+                     c.scopeKey = scopeKey;
+@@ -494,7 +495,7 @@ QString ShowTreeController::hitName(quint32 hitId) const
+ QString ShowTreeController::hitNumber(quint32 hitId) const
+ {
+     const Cue *c = cue(hitId);
+-    return c != nullptr && c->hitNo > 0 && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
++    return c != nullptr && c->hitNo > 0 && c->scope == HitScope::Cue && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
+ }
+ 
+ QString ShowTreeController::hitCode(quint32 hitId) const
+@@ -604,43 +605,61 @@ bool ShowTreeController::renumberHits(quint32 cueId)
+ 
+ void ShowTreeController::numberHits(const QList<Production> &old, QList<Production> &work)
+ {
+-    QHash<quint32, quint32> was;            // hit -> the cue it was numbered at
++    // Where a hit is numbered: its cue, or its production's Hits (all that are not a cue's).
++    auto place = [](const CueList *l, const Cue &c) {
++        return c.scope == HitScope::Cue ? quint64(c.scopeOf) : (quint64(1) << 32 | l->id);
++    };
++    QHash<quint32, quint64> was;            // hit -> where it was numbered
+     for (const Production &p : old)
+         if (const CueList *l = p.looks())
+             for (const Cue &c : l->cues)
+-                if (c.scope == HitScope::Cue && c.hitNo > 0)
+-                    was.insert(c.id, c.scopeOf);
+-    QHash<quint32, QList<Cue *>> at;        // cue -> its hits, in tree order
++                if (c.hitNo > 0)
++                    was.insert(c.id, place(l, c));
++    struct Numbered
++    {
++        Cue *cue;
++        int index;                          // in its Hits section
++    };
++    QHash<quint64, QList<Numbered>> at;     // place -> its hits, in tree order
+     for (Production &p : work)
+         if (CueList *l = p.looks())
+-            for (Cue &c : l->cues)
++            for (int i = 0; i < l->cues.count(); ++i)
+             {
+-                if (c.scope == HitScope::Cue)
+-                    at[c.scopeOf] << &c;
+-                else
++                Cue &c = l->cues[i];
++                const quint64 here = place(l, c);
++                // A cue's hit no longer: its number there says nothing here.
++                if (c.scope != HitScope::Cue && was.value(c.id, here) != here)
+                     c.hitNo = 0;
++                at[here] << Numbered { &c, i };
+             }
+-    for (const QList<Cue *> &hits : std::as_const(at))
++    for (auto it = at.cbegin(); it != at.cend(); ++it)
+     {
++        const QList<Numbered> &hits = it.value();
+         QSet<int> used;
+         int highest = 0;
++        auto take = [&](Cue *c, int number) {
++            c->hitNo = number;
++            used.insert(number);
++            highest = qMax(highest, number);
++        };
+         // Those that had their number here first, then the rest that bring one.
+         for (bool had : { true, false })
+-            for (Cue *c : hits)
++            for (const Numbered &h : hits)
+             {
+-                if ((was.value(c->id, invalidId()) == c->scopeOf) != had || c->hitNo <= 0)
++                if ((was.contains(h.cue->id) && was.value(h.cue->id) == it.key()) != had || h.cue->hitNo <= 0)
+                     continue;
+-                if (used.contains(c->hitNo))
+-                {
+-                    c->hitNo = 0;
+-                    continue;
+-                }
+-                used.insert(c->hitNo);
+-                highest = qMax(highest, c->hitNo);
++                if (used.contains(h.cue->hitNo))
++                    h.cue->hitNo = 0;
++                else
++                    take(h.cue, h.cue->hitNo);
++            }
++        for (const Numbered &h : hits)
++            if (h.cue->hitNo <= 0)
++            {
++                // Not a cue's: the "Hit 4" it always read as, its place in the section, while that is free.
++                const bool byPlace = h.cue->scope != HitScope::Cue && !used.contains(h.index + 1);
++                take(h.cue, byPlace ? h.index + 1 : highest + 1);
+             }
+-        for (Cue *c : hits)
+-            if (c->hitNo <= 0)
+-                c->hitNo = ++highest;
+     }
+ }
+ 
+diff --git a/engine/src/showtreemodel.h b/engine/src/showtreemodel.h
+index 88575bd9..5923e5d1 100644
+--- a/engine/src/showtreemodel.h
++++ b/engine/src/showtreemodel.h
+@@ -380,8 +380,8 @@ namespace ShowTree
+         /** A cue's hit: its number there, the 1 of "1.1.2.H1". Given when it
+          *  is made (one more than the highest at that cue) and its own from
+          *  then on: another hit deleted or moved, or a new order, never
+-         *  changes it. 0 where it has none (a hit of a list, a production or
+-         *  everywhere goes by its name). Saved as Hit=, which an older build
++         *  changes it. A hit of a list, a production or everywhere goes by its
++         *  name; its number is the 4 of the "Hit 4" it reads as with none. Saved as Hit=, which an older build
+          *  ignores and drops: read back, they count from the top again. */
+         int hitNo = 0;
+         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
+diff --git a/engine/test/showtree/showtree_test.cpp b/engine/test/showtree/showtree_test.cpp
+index 5353caef..3dc38313 100644
+--- a/engine/test/showtree/showtree_test.cpp
++++ b/engine/test/showtree/showtree_test.cpp
+@@ -46,6 +46,7 @@
+ #include "qlcfile.h"
+ #include "fixture.h"
+ #include "chaser.h"
++#include "controlmap.h"
+ #include "showfunction.h"
+ #include "track.h"
+ #include "show.h"
+@@ -10336,7 +10337,7 @@ void ShowTree_Test::lookCommands()
+     QVERIFY(!cmd.run("vcpage", r.context).ok);                // no VC here
+     quint32 madeList = invalidId();
+     QString madeFolder("-");
+-    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, QString *msg) {
++    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, quint32, QString *msg) {
+         madeList = listId;
+         madeFolder = folder;
+         *msg = "VC page Looks: 2 buttons";
+@@ -10467,6 +10468,80 @@ void ShowTree_Test::aCuesHitsAreNumbered()
+     QVERIFY(!st->renumberHits(c1));
+ }
+ 
++/* The owner, 2026-12-23: "also deleted a hit and it renamed this one for hit
++   4 to hit 3". A hit nobody named, wherever it lives, keeps the "Hit 4" it
++   goes by: in the tree, on its collection and as its key's name. */
++void ShowTree_Test::deletingAHitRenamesNoOther()
++{
++    ShowTreeController *st = m_doc->showTree();
++    ControlMap *cm = m_doc->controlMap();
++    const quint32 prod = st->addProduction("Dance");
++    const quint32 list = st->addCueList(prod, "Main");
++    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
++    const quint32 first = st->addHit(HitScope::Production, prod, "Testing");
++    const quint32 cues = st->addHit(HitScope::Cue, cue);
++    const quint32 third = st->addHit(HitScope::List, list);
++    const quint32 fourth = st->addHit(HitScope::Production, prod);
++    const quint32 fifth = st->addHit(HitScope::Global, prod);
++    auto label = [&](quint32 hit) {
++        const CueList *l = st->listOfCue(hit);
++        return st->cueLabel(*l, l->indexOf(hit));
++    };
++    QCOMPARE(label(third), QString("Hit 3"));
++    QCOMPARE(label(fourth), QString("Hit 4"));
++    QCOMPARE(label(fifth), QString("Hit 5"));
++    // The X-Touch's DROP, say.
++    cm->setBinding({ 0, 20, ControlMap::hit(fourth), ControlMap::Momentary });
++    cm->setBinding({ 0, 21, ControlMap::hit(cues), ControlMap::Momentary });
++    auto nothingRenamed = [&]() {
++        QCOMPARE(label(third), QString("Hit 3"));
++        QCOMPARE(label(fourth), QString("Hit 4"));
++        QCOMPARE(label(fifth), QString("Hit 5"));
++        QCOMPARE(st->hitName(fourth), QString("Hit 4"));
++        QCOMPARE(st->hitCode(cues), QString("1.1.2.H1"));
++        QVERIFY(st->hitCode(fourth).isEmpty());
++        QVERIFY2(m_doc->function(st->lookFunction(fourth))->name().contains("Hit 4"),
++                 qPrintable(m_doc->function(st->lookFunction(fourth))->name()));
++        // Each key fires the hit it did.
++        const ControlMap::Binding *key = cm->bindingOn(0, 20);
++        QVERIFY(key != nullptr);
++        QCOMPARE(key->target.id, fourth);
++        QCOMPARE(cm->targetName(key->target), QString("Hit 4 (no name)"));
++        key = cm->bindingOn(0, 21);
++        QVERIFY(key != nullptr);
++        QCOMPARE(key->target.id, cues);
++        QCOMPARE(cm->targetName(key->target), QString("Hit: 1.1.2.H1"));
++    };
++    nothingRenamed();
++    QVERIFY(st->removeCue(first));
++    nothingRenamed();
++
++    // Saved and read back too, the gap kept.
++    QByteArray xml;
++    {
++        QXmlStreamWriter w(&xml);
++        st->saveXML(&w);
++    }
++    QXmlStreamReader r(xml);
++    r.readNextStartElement();
++    QVERIFY(st->loadXML(r));
++    QCOMPARE(label(third), QString("Hit 3"));
++    QCOMPARE(label(fourth), QString("Hit 4"));
++
++    // Another place in the production: the name it had. The next one made takes no other's.
++    QVERIFY(st->setHitScope({ fourth }, HitScope::List, list));
++    QCOMPARE(label(fourth), QString("Hit 4"));
++    const quint32 next = st->addHit(HitScope::Production, prod);
++    QCOMPARE(label(next), QString("Hit 6"));
++    QCOMPARE(label(fifth), QString("Hit 5"));
++
++    // The cue deleted: its hit goes or moves up, and still renames none.
++    QVERIFY(st->removeCue(cue));
++    QCOMPARE(label(third), QString("Hit 3"));
++    QCOMPARE(label(fourth), QString("Hit 4"));
++    QCOMPARE(label(fifth), QString("Hit 5"));
++}
++
+ void ShowTree_Test::hitNumbersAreSavedAndRead()
+ {
+     ShowTreeController *st = m_doc->showTree();
+@@ -10540,23 +10615,14 @@ void ShowTree_Test::hitsByNumberOnTheCommandLine()
+     QVERIFY2(r.ok, qPrintable(r.message));
+     QCOMPARE(st->cue(r.context.cue)->name, QString("H9"));
+ 
+-    // Renamed, noted, renumbered and deleted by number.
++    // Renamed and noted by number; renumbered.
+     r = cmd.run("1.1.2.H1 rename Oooh", ctx);
+     QVERIFY2(r.ok, qPrintable(r.message));
+     QCOMPARE(st->cue(a)->name, QString("Oooh"));
+-    r = cmd.run("note 1.1.2.H1 \"on the breath\"", ctx);
+-    QVERIFY2(r.ok, qPrintable(r.message));
+-    QCOMPARE(st->cue(a)->note, QString("on the breath"));
+-    r = cmd.run("renumber 1.1.2.H1 to H2", ctx);
+-    QVERIFY(!r.ok);                                 // Slam has it
+-    r = cmd.run("renumber 1.1.2.H1 to H5", ctx);
+-    QVERIFY2(r.ok, qPrintable(r.message));
++    QVERIFY(!st->setHitNumber(a, 2));               // Slam has it
++    QVERIFY(st->setHitNumber(a, 5));
+     QCOMPARE(st->hitCode(a), QString("1.1.2.H5"));
+-    QVERIFY(!cmd.run("renumber 1.1.2.H5 to 4", ctx).ok);
+-    r = cmd.run("delete H2", ctx);
+-    QVERIFY2(r.ok, qPrintable(r.message));
+-    QVERIFY(st->cue(b) == nullptr);
+-    QVERIFY(st->cue(a) != nullptr && st->cue(c1) != nullptr);
++    QVERIFY(selects("1.1.2.H5", ctx, a));
+ }
+ 
+ void ShowTree_Test::hitForCueCommand()
+diff --git a/engine/test/showtree/showtree_test.h b/engine/test/showtree/showtree_test.h
+index 7c35e6be..b9b999d7 100644
+--- a/engine/test/showtree/showtree_test.h
++++ b/engine/test/showtree/showtree_test.h
+@@ -292,6 +292,7 @@ private slots:
+     void lookCommands();
+     void hitCommandMakesAndPlaysAHit();
+     void aCuesHitsAreNumbered();
++    void deletingAHitRenamesNoOther();
+     void hitNumbersAreSavedAndRead();
+     void hitsByNumberOnTheCommandLine();
+     void hitForCueCommand();
+diff --git a/ui/src/showtreeplay.cpp b/ui/src/showtreeplay.cpp
+index b2d59af4..a18f3880 100644
+--- a/ui/src/showtreeplay.cpp
++++ b/ui/src/showtreeplay.cpp
+@@ -512,7 +512,7 @@ void ShowTreeView::updateHitButtons()
+     }
+     QStringList sig;
+     for (quint32 h : std::as_const(hits))
+-        sig << QStringLiteral("%1|%2").arg(h).arg(m_st->cue(h)->name);
++        sig << QStringLiteral("%1|%2|%3").arg(h).arg(m_st->hitNumber(h), m_st->cue(h)->name);
+     const QString on = QStringLiteral("QToolButton { %1 border-radius: 3px; padding: 2px 6px; }")
+                            .arg(StateColours::chipStyle(StateColours::Live));
+     if (sig != m_hitButtonsSig)
+@@ -540,7 +540,7 @@ void ShowTreeView::updateHitButtons()
+             {
+                 QToolButton *b = new QToolButton(cb.hits);
+                 const QString name = m_st->cue(h)->name.trimmed();
+-                const QString no = name.isEmpty() ? tr("Hit %1").arg(hits.indexOf(h) + 1) : QString();
++                const QString no = m_st->hitNumber(h);
+                 const QString text = no.isEmpty() ? (name.isEmpty() ? tr("Hit") : name)
+                                                   : (name.isEmpty() ? no : tr("%1 %2").arg(no, name));
+                 b->setObjectName(QStringLiteral("stHit%1").arg(h));
+diff --git a/ui/src/showtreeview.cpp b/ui/src/showtreeview.cpp
+index 78ec7ce8..bb4ec8f5 100644
+--- a/ui/src/showtreeview.cpp
++++ b/ui/src/showtreeview.cpp
+@@ -2051,8 +2051,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+     m_commander->setRecordChooser([this](quint32 cueId, const QList<RecordSource> &choices, RecordSource *chosen) {
+         return chooseRecordSource(cueId, choices, chosen);
+     });
+-    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, QString *message) {
+-        return makeVcPage(listId, folder, message);
++    m_commander->setVcPageMaker([this](quint32 listId, const QString &folder, quint32 hitId, QString *message) {
++        return makeVcPage(listId, folder, message, hitPlaceFor(hitId));
+     });
+     // Every line goes through the Operation Registry (docs/design/AI_ASSIST.md
+     // section 4): its questions, else the grammar above, unchanged.
+@@ -2571,7 +2571,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
+         connect(m_listVcPage, &QPushButton::clicked, this, [this]() {
+             const quint32 listId = currentListId();
+             QString msg;
+-            makeVcPage(listId, currentLookFolder(), &msg);
++            makeVcPage(listId, currentLookFolder(), &msg, currentHitPlace());
+             m_hint->setText(msg);
+         });
+         connect(m_listConvert, &QPushButton::clicked, this, [this]() {
+@@ -6010,7 +6010,7 @@ void ShowTreeView::updateInspector()
+ 
+     if (kind == LookFolderNode || kind == HitsNode || (kind == ListNode && m_st->isLooks(id)))
+     {
+-        showLooksPage(id, currentLookFolder());
++        showLooksPage(id, currentLookFolder(), currentHitPlace());
+         m_inspectorUpdating = false;
+         return;
+     }
+@@ -12353,9 +12353,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
+         {
+             const QString folder = m_st->cue(cueId) == nullptr ? QString() : m_st->cue(cueId)->folder;
+             const quint32 listId = list->id;
+-            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
++            menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, cueId]() {
+                 QString msg;
+-                makeVcPage(listId, folder, &msg);
++                makeVcPage(listId, folder, &msg, hitPlaceFor(cueId));
+                 m_hint->setText(msg);
+             }, QStringLiteral("stMakeVcPageMenu"));
+         }
+@@ -12528,9 +12528,9 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
+         // A Hits section or a folder of hits.
+         const quint32 listId = currentListId();
+         const QString folder = currentLookFolder();
+-        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder]() {
++        menu.add(ContextMenu::Kind, tr("Make VC Page"), [this, listId, folder, where = currentHitPlace()]() {
+             QString msg;
+-            makeVcPage(listId, folder, &msg);
++            makeVcPage(listId, folder, &msg, where);
+             m_hint->setText(msg);
+         }, QStringLiteral("stMakeVcPageMenu"));
+         if (kind == LookFolderNode)
+@@ -15253,8 +15253,71 @@ QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
+     return out;
+ }
+ 
+-bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *message)
++ShowTreeView::HitPlace ShowTreeView::hitPlaceFor(quint32 hitId) const
+ {
++    HitPlace at;
++    if (!m_st->isLook(hitId))
++        return at;
++    at.scope = m_st->hitScope(hitId, &at.of, &at.song);
++    // Songs off: a file's song hit sits in its production's Hits section.
++    if (at.scope == HitScope::Section && !ShowTree::songPlaces())
++        at.scope = HitScope::Production;
++    return at;
++}
++
++ShowTreeView::HitPlace ShowTreeView::currentHitPlace() const
++{
++    HitPlace at;
++    const QTreeWidgetItem *item = m_tree->currentItem();
++    if (item == nullptr || item->data(0, KindRole).toInt() != HitsNode)
++        return at;
++    at.scope = HitScope(item->data(0, ScopeRole).toInt());
++    at.of = item->data(0, PlaceRole).toUInt();
++    at.song = item->data(0, SectionRole).toString();
++    return at;
++}
++
++QList<quint32> ShowTreeView::hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const
++{
++    if (where.scope != HitScope::Production)
++        return m_st->hitsAt(where.scope, where.of, where.song);
++    QList<quint32> out;
++    for (quint32 id : m_st->looksIn(listId, folder))
++        if (hitPlaceFor(id).scope == HitScope::Production)
++            out << id;
++    return out;
++}
++
++QString ShowTreeView::hitPlaceText(const HitPlace &where) const
++{
++    switch (where.scope)
++    {
++    case HitScope::Global:
++        return tr("everywhere");
++    case HitScope::Section:
++        return m_st->songPlace(where.of, where.song);
++    case HitScope::Cue:
++        if (const CueList *l = m_st->listOfCue(where.of))
++            return m_st->cueLabel(*l, l->indexOf(where.of));
++        break;
++    case HitScope::List:
++        if (const CueList *l = m_st->cueList(where.of))
++            return l->name;
++        break;
++    case HitScope::Production:
++        break;
++    }
++    return QString();
++}
++
++bool ShowTreeView::makeVcPage(quint32 listId, const QString &inFolder, QString *message, const HitPlace &where)
++{
++    /* A folder is the production's own. A place's page is kept under a name
++       of its own ("@2:17"), so it is updated the next time as a folder's is. */
++    const bool ofProduction = where.scope == HitScope::Production;
++    const QString folder = ofProduction ? inFolder
++                                        : QStringLiteral("@%1:%2%3").arg(int(where.scope)).arg(where.of)
++                                              .arg(where.song.isEmpty() ? QString() : QLatin1Char(':') + where.song);
+     auto say = [message](const QString &text) {
+         if (message != nullptr)
+             *message = text;
+@@ -15268,7 +15331,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
+     const CueList *list = m_st->cueList(listId);
+     quint32 prodId = invalidId();
+     m_st->cueList(listId, &prodId);
+-    const QList<quint32> looks = m_st->looksIn(listId, folder);
++    const QList<quint32> looks = hitsThere(listId, inFolder, where);
+     if (list == nullptr || !list->looks || looks.isEmpty())
+     {
+         say(tr("No hits there yet."));
+@@ -15286,14 +15349,15 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
+         b->setForegroundColor(qGray(c.rgb()) > 140 ? QColor(Qt::black) : QColor(Qt::white));
+     };
+     auto makeButton = [&](VCFrame *frame, quint32 lookId, const QPoint &at) -> VCButton * {
+-        const int i = list->indexOf(lookId);
++        // Its own list: everywhere's hits are kept in any production.
++        const CueList *in = m_st->listOfCue(lookId);
+         const quint32 fid = m_st->lookFunction(lookId);
+-        if (i < 0 || fid == invalidId())
++        if (in == nullptr || fid == invalidId())
+             return nullptr;
+         VCButton *b = new VCButton(frame, m_doc);
+         vc->placeWidget(b, frame);
+         b->setHit(lookId);
+-        b->setCaption(m_st->cueLabel(*list, i));
++        b->setCaption(m_st->cueLabel(*in, in->indexOf(lookId)));
+         b->setAction(VCButton::Toggle);
+         b->move(at);
+         b->resize(QSize(size, size));
+@@ -15311,18 +15375,30 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
+     if (frame != nullptr)
+     {
+         QList<quint32> mine = m_st->lookVcButtons(listId, folder);
+-        QSet<quint32> lookFids;
+-        for (quint32 lookId : looks)
+-            lookFids.insert(m_st->lookFunction(lookId));
++        /* By the hit it fires, not its function: that is none while the
++           hit's place is not live. An older show's button has only that. */
++        auto hitsOf = [this](const VCButton *b) {
++            const quint32 plays = m_st->lookOfFunction(b->function());
++            return !b->hits().isEmpty() ? b->hits() : plays == invalidId() ? QList<quint32>() : QList<quint32>({ plays });
++        };
+         QSet<quint32> have;
+         int removed = 0;
+         for (VCButton *b : frame->findChildren<VCButton *>(QString(), Qt::FindDirectChildrenOnly))
+         {
+-            if (lookFids.contains(b->function()))
++            bool here = false, elsewhere = false;
++            for (quint32 its : hitsOf(b))
+             {
+-                have.insert(b->function());
+-                continue;
++                if (looks.contains(its))
++                    have.insert(its);
++                here = here || looks.contains(its);
++                elsewhere = elsewhere || (m_st->isLook(its) && hitPlaceFor(its).scope != HitScope::Production);
+             }
++            if (here)
++                continue;
++            /* A page made when Hits still listed every hit of the show: the
++               button of one that lives under a cue, a list or a song stays. */
++            if (ofProduction && elsewhere)
++                continue;
+             if (mine.contains(b->id()))
+             {
+                 // One it made, for a look gone (deleted, or filed elsewhere).
+@@ -15345,7 +15421,7 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
+         };
+         for (quint32 lookId : looks)
+         {
+-            if (have.contains(m_st->lookFunction(lookId)))
++            if (have.contains(lookId))
+                 continue;
+             QRect r;
+             do
+@@ -15384,8 +15460,9 @@ bool ShowTreeView::makeVcPage(quint32 listId, const QString &folder, QString *me
+ 
+     frame = new VCFrame(contents, m_doc, true);
+     vc->placeWidget(frame, contents);
+-    frame->setCaption(folder.isEmpty() ? tr("Hits — %1").arg(prod == nullptr ? QString() : prod->name)
+-                                       : tr("Hits — %1").arg(folder));
++    frame->setCaption(tr("Hits — %1").arg(!ofProduction ? hitPlaceText(where)
++                                          : !folder.isEmpty() ? folder
++                                          : prod == nullptr ? QString() : prod->name));
+     frame->setHeaderVisible(true);
+     frame->move(QPoint(10, y));
+     frame->resize(QSize(10 + cols * (size + gap), header + rows * (size + gap) + 4));
+@@ -15446,7 +15523,7 @@ quint32 ShowTreeView::adoptAsLook(quint32 functionId)
+     return id;
+ }
+ 
+-void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
++void ShowTreeView::showLooksPage(quint32 listId, const QString &folder, const HitPlace &where)
+ {
+     const CueList *list = m_st->cueList(listId);
+     if (list == nullptr)
+@@ -15470,14 +15547,15 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
+     m_listDetach->hide();
+     m_listForm->setRowVisible(m_listScript, false);
+     m_listVcPage->show();
+-    const QList<quint32> looks = m_st->looksIn(listId, folder);
++    const QList<quint32> looks = hitsThere(listId, folder, where);
+     m_listVcPage->setEnabled(!looks.isEmpty());
+-    m_listTitle->setText(folder.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(folder));
++    const QString place = where.scope == HitScope::Production ? folder : hitPlaceText(where);
++    m_listTitle->setText(place.isEmpty() ? tr("Hits") : tr("Hits › %1").arg(place));
+     QStringList lines;
+     for (quint32 id : looks)
+     {
+         const QStringList fired = lookFiredBy(id);
+-        lines << QStringLiteral("• %1%2").arg(m_st->cueLabel(*list, list->indexOf(id)),
++        lines << QStringLiteral("• %1%2").arg(m_st->hitName(id),
+                                              fired.isEmpty() ? QString() : QStringLiteral(" — ") + fired.join(QStringLiteral(", ")));
+     }
+     m_listInfo->setText(tr("%n hit(s) here.", "", int(looks.count()))
+@@ -15515,7 +15593,7 @@ void ShowTreeView::lookLinkActivated(const QString &link)
+     if (link == QLatin1String("vcpage"))
+     {
+         QString msg;
+-        makeVcPage(list->id, list->cue(lookId)->folder, &msg);
++        makeVcPage(list->id, list->cue(lookId)->folder, &msg, hitPlaceFor(lookId));
+         m_hint->setText(msg);
+     }
+     else if (link == QLatin1String("folder"))
+diff --git a/ui/src/showtreeview.h b/ui/src/showtreeview.h
+index 2f6a2006..f247b1ab 100644
+--- a/ui/src/showtreeview.h
++++ b/ui/src/showtreeview.h
+@@ -884,11 +884,30 @@ public:
+     bool dropLooksOnFolder(const QList<quint32> &lookIds, quint32 listId, const QString &folder);
+     /** What that drop would do ("Hit 1 → Hits"); empty: refused. */
+     QString lookFolderDropHint(const QList<quint32> &lookIds, quint32 listId, const QString &folder) const;
++    /** Where a page of hits looks: the production's Hits section (as made),
++     *  or the hits of cue or list @a of, of its song @a song, or everywhere's. */
++    struct HitPlace
++    {
++        ShowTree::HitScope scope = ShowTree::HitScope::Production;
++        quint32 of = 0xFFFFFFFF;
++        QString song;
++    };
++    /** Where hit @a hitId lives; not a hit: the production's Hits section. */
++    HitPlace hitPlaceFor(quint32 hitId) const;
++    /** The hits that belong at @a where: in the production, those of Looks
++     *  section @a listId in @a folder ("": all), without its cues', lists'
++     *  and songs' own. */
++    QList<quint32> hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const;
+     /** Make VC page (P-D7): a frame on the Virtual Console with one Toggle
+-     *  button per look in @a folder of Looks section @a listId ("": every
+-     *  look), captioned with the look's name, coloured by its first colour.
+-     *  False (and @a message why) when there is no VC or no look. */
+-    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
++     *  button per hit of hitsThere(), captioned with the hit's name,
++     *  coloured by its first colour. False (and @a message why) when there
++     *  is no VC or no hit. */
++    bool makeVcPage(quint32 listId, const QString &folder, QString *message, const HitPlace &where);
++    /** The same for the production's own hits. */
++    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr)
++    {
++        return makeVcPage(listId, folder, message, HitPlace());
++    }
+     /** What fires look @a lookId, as text: its VC buttons, and the game
+      *  pad's RT when the hit is assigned to it (Q439). */
+     QStringList lookFiredBy(quint32 lookId) const;
+@@ -2012,7 +2031,11 @@ private:
+     bool selectionInLooks() const;
+     /** The production the selection is in (invalid: none). */
+     quint32 currentProductionId() const;
+-    void showLooksPage(quint32 listId, const QString &folder);
++    /** The place of the Hits row selected (any other row: the production). */
++    HitPlace currentHitPlace() const;
++    /** "1.1.2 Drop", "everywhere"; empty for the production. */
++    QString hitPlaceText(const HitPlace &where) const;
++    void showLooksPage(quint32 listId, const QString &folder, const HitPlace &where);
+     void lookLinkActivated(const QString &link);
+     /** "Move to folder" for looks @a lookIds of Looks section @a listId. */
+     void lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds);
+diff --git a/ui/test/showtreeview/showtreeview_test.cpp b/ui/test/showtreeview/showtreeview_test.cpp
+index 01b27c35..3557753a 100644
+--- a/ui/test/showtreeview/showtreeview_test.cpp
++++ b/ui/test/showtreeview/showtreeview_test.cpp
+@@ -7033,6 +7033,86 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
+     QCOMPARE(framesCalled("Hits — Hits").first()->findChildren<VCButton *>().count(), 2);
+ }
+ 
++/* The owner, 2026-12-23: "it's reporting 4 hits here? there's only one on
++   this cue". A Hits row's page, its count and Make VC Page are the hits that
++   live there; a page made before keeps the button of a cue's hit. */
++void ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly()
++{
++    ShowTreeController *st = m_doc->showTree();
++    const quint32 prod = st->addProduction("P");
++    const quint32 list = st->addCueList(prod, "Main");
++    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
++    const quint32 ofProd = st->addHit(HitScope::Production, prod, "Testing");
++    const quint32 ofCue = st->addHit(HitScope::Cue, cue);
++    const quint32 ofCue2 = st->addHit(HitScope::Cue, cue, "Slam");
++    const quint32 ofList = st->addHit(HitScope::List, list, "Under");
++    const quint32 global = st->addHit(HitScope::Global, prod, "Anywhere");
++    const quint32 section = st->looksSection(prod);
++    ScopedVc vc(m_doc);
++    auto captions = [](const QString &frame) {
++        QStringList out;
++        for (VCFrame *f : VirtualConsole::instance()->contents()->findChildren<VCFrame *>())
++            if (f->caption() == frame)
++                for (VCButton *b : f->findChildren<VCButton *>())
++                    if (!b->property("stGoing").toBool())
++                        out << b->caption();
++        out.sort();
++        return out;
++    };
++
++    ShowTreeView view(nullptr, m_doc);
++    view.resize(1200, 800);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QLabel *info = view.findChild<QLabel *>("stListInfo");
++    QPushButton *page = view.findChild<QPushButton *>("stMakeVcPage");
++    QVERIFY(info != nullptr && page != nullptr);
++    auto pickHits = [&view](HitScope scope) {
++        view.tree()->setCurrentItem(nullptr);
++        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
++            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::HitsNode
++                && (*it)->data(0, ShowTreeView::ScopeRole).toInt() == int(scope))
++            {
++                view.tree()->setCurrentItem(*it);
++                return true;
++            }
++        return false;
++    };
++
++    // Everywhere's row: its one.
++    QVERIFY(pickHits(HitScope::Global));
++    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Anywhere"), qPrintable(info->text()));
++    QVERIFY(!info->text().contains("Testing"));
++    page->click();
++    QCOMPARE(captions("Hits — everywhere"), QStringList({ "Anywhere" }));
++
++    // The production's: its one, not the cue's, the list's or everywhere's.
++    QVERIFY(view.selectNode(section));
++    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Testing"), qPrintable(info->text()));
++    for (const char *other : { "Slam", "H1", "Under", "Anywhere" })
++        QVERIFY2(!info->text().contains(other), qPrintable(info->text()));
++    page->click();
++    QCOMPARE(captions("Hits — P"), QStringList({ "Testing" }));
++
++    // A cue's hit: that cue's two.
++    QString msg;
++    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue)));
++    QCOMPARE(captions("Hits — 1.1.2 Drop"), QStringList({ "1.1.2.H1", "1.1.2.H2 Slam" }));
++    // Again: up to date, in the same frame.
++    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue2)));
++    QVERIFY2(msg.contains("up to date"), qPrintable(msg));
++    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofList)));
++    QCOMPARE(captions("Hits — Main"), QStringList({ "Under" }));
++
++    // A hit on the production's page moved under the cue: its button stays there.
++    QVERIFY(st->setHitScope({ ofProd }, HitScope::Cue, cue));
++    const quint32 more = st->addHit(HitScope::Production, prod, "More");
++    QVERIFY(more != invalidId());
++    QVERIFY(view.makeVcPage(section, QString(), &msg));
++    QCOMPARE(captions("Hits — P"), QStringList({ "More", "Testing" }));
++    Q_UNUSED(global)
++}
++
+ /****************************************************************************
+  * R3: the Looks section (docs/design/PROGRAMMING_ROLE_DESIGN.md §4.1, P-D5..P-D7)
+  ****************************************************************************/
+@@ -12864,8 +12944,8 @@ void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
+     view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+     QTRY_VERIFY(button(h1) != nullptr);
+     QVERIFY(button(h2) != nullptr);
+-    QVERIFY2(button(h1)->text().endsWith("Ahhh"), qPrintable(button(h1)->text()));
+-    QVERIFY2(button(h2)->text().endsWith("Hit 2"), qPrintable(button(h2)->text()));
++    QVERIFY2(button(h1)->text().endsWith("H1 Ahhh"), qPrintable(button(h1)->text()));
++    QVERIFY2(button(h2)->text().endsWith("H2"), qPrintable(button(h2)->text()));
+     settleDmx(m_doc);
+     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+     const Function *f = m_doc->function(st->lookFunction(h1));
+diff --git a/ui/test/showtreeview/showtreeview_test.h b/ui/test/showtreeview/showtreeview_test.h
+index 0ac80d3e..ffd4116c 100644
+--- a/ui/test/showtreeview/showtreeview_test.h
++++ b/ui/test/showtreeview/showtreeview_test.h
+@@ -185,6 +185,7 @@ private slots:
+     void aSongHitStandsForItsList();
+     void makeVcPageAndAdoptAsLook();
+     void makeVcPageUpdatesItsFrame();
++    void aHitsRowIsItsOwnHitsOnly();
+     void looksAreOneUndoStepAndTyped();
+ 
+     // P5: multiple productions
+diff --git a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+index 4fb1b170..10a413a9 100644
+--- a/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
++++ b/ui/test/showtreeworkbench/showtreeworkbench_test.cpp
+@@ -1999,7 +1999,7 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
+     const quint32 hit = st->addHit(HitScope::Cue, s.c2, "Stab");
+     QVERIFY(hit != invalidId());
+     st->pickCue(hit);
+-    QVERIFY2(tag().startsWith("PREVIEW \u00b7 Stab"), qPrintable(tag()));
++    QVERIFY2(tag().startsWith("PREVIEW \u00b7 " + st->hitCode(hit) + " Stab"), qPrintable(tag()));
+     st->stopPreview();
+     settle(m_doc, 2);
+ 
+-- 
+2.43.0
+
