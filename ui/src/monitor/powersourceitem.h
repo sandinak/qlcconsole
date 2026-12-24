@@ -55,6 +55,8 @@ public:
                  QWidget *widget) override;
 
 protected:
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
+    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
     void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 signals:
@@ -66,6 +68,7 @@ signals:
     void lockToggleRequested(int sourceIndex);
 
 private:
+    bool          m_dragMoved = false;   ///< the pointer dragged it since the press
     int           m_index;
     QString       m_name;
     bool          m_locked;

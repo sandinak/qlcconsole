@@ -21,7 +21,7 @@ using it.
 | **Fixture definitions** | The QLC+ library (with QLC+ 4.14.4's new and updated ones), your own definitions, and the fixture editor |
 | **Plugins** | QLC+ 4's input and output plugins (Art-Net, sACN, DMX USB, MIDI, OSC, HID and the rest), plus a WLED output |
 | **Virtual Console** | Every widget, external input on MIDI and OSC, Design and Operate, kiosk mode (**-k**) |
-| **Simple Desk, Show Manager** | Simple Desk as it was; Show Manager is the **Shows** tab, with a few additions ([Shows](shows.md)) |
+| **Simple Desk, Show Manager** | Simple Desk, now over everything but safety, Park included ([Simple Desk wins](other-improvements.md#simple-desk-wins)); Show Manager is the **Shows** tab, with a few additions ([Shows](shows.md)) |
 | **Web access** | The same pages, started with **-w** (but see [What's different](#whats-different-or-not-here)) |
 | **The QLC+ tabs** | The **Classic QLC+** view: Fixtures, Functions, Shows, Virtual Console, Simple Desk, Inputs/Outputs, in QLC+'s order, names and toolbars |
 

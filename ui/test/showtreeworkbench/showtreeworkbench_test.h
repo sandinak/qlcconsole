@@ -66,6 +66,8 @@ private slots:
     void waysIn();
     /** Solo: only the selected layer plays; off, the cue in context. */
     void solo();
+    // Solo isolates lights: a curtain the cue has open stays open.
+    void soloLeavesTheCurtainAlone();
     /** REGRESSION GUARD (2026-11-01, "what happened to our solo and play
      *  buttons"): Play and Solo are there, enabled, and change the output
      *  on every step a user takes -- a cue, a layer, another layer,

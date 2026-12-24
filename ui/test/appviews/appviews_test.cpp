@@ -3497,15 +3497,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3514,11 +3514,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3531,11 +3531,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this
@@ -5067,7 +5067,7 @@ void AppViews_Test::stopAllTakesOutAHeldLevel()
     VCSlider slider(&host, doc);
     slider.setSliderMode(VCSlider::Level);
     slider.addLevelChannel(fader->id(), 0);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(10, 255);
     slider.setSliderValue(200, false, true);        // pushed up in Operate
@@ -5265,7 +5265,7 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
     slider.setSliderMode(VCSlider::Level);
     for (quint32 ch = 0; ch < 5; ++ch)
         slider.addLevelChannel(sliderHead->id(), ch);
-    doc->setMode(Doc::Operate);
+    doc->setRehearsalMode(true);        // Operate shuts the Simple Desk
     m_app->hideViewNotice();
     eng.setValue(20, 128);
     eng.setValue(21, 64);
@@ -5299,7 +5299,8 @@ void AppViews_Test::stopAllLeavesAHeldHeadWhereItIs()
                  qPrintable(QStringLiteral("slider head channel %1: %2, was %3")
                             .arg(30 + i).arg(int(outputAt(doc, quint32(30 + i)))).arg(sliderHeld[i])));
     QCOMPARE(sliderHeld[0], 128);
-    QVERIFY(eng.hasChannel(20) && eng.hasChannel(23));   // still the desk's
+    // STOP ALL is over the desk (owner, 2026-12-23): it holds nothing now.
+    QVERIFY(eng.heldChannels().isEmpty());
     // Moved again after the stop: the slider drives the head and the dimmer.
     slider.setSliderValue(90, false, true);
     QTRY_COMPARE_WITH_TIMEOUT(int(outputAt(doc, 30)), 90, 5000);

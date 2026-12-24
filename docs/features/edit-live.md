@@ -37,9 +37,9 @@ when the setup lets go.
    on stage; a fader waits until it meets the value on stage (pick-up),
    then follows.
 
-Only the channels you moved sit over the cue (at the Simple Desk's place in
-the output, under Highlight, Locate, Focus and Park; the Grand Master and
-Blackout still apply). The show file does not change until you Store.
+Only the channels you moved sit over the cue (under Highlight, Locate, Focus,
+Park and the [Simple Desk](other-improvements.md#simple-desk-wins); the Grand
+Master and Blackout still apply). The show file does not change until you Store.
 
 A trim is a move from where things are. On stage it starts from what the
 stage shows now (an override hit's colour, a fade half way: the first touch

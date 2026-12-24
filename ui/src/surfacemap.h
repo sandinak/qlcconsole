@@ -80,6 +80,9 @@ public:
     void setMinCell(int cell);
     int minCell() const { return m_minCell; }
     quint32 universe() const { return m_universe; }
+    Doc *doc() const { return m_doc; }
+    /** Why @p channel's light is on or off now, in words (its tooltip's last line). */
+    QString lampWords(quint32 channel, bool boardOwns, bool hasJob) const;
     /** A job's brief word in fewer letters, from a small hand-made table that
      *  any board's map uses where a key has no room for it ("Blackout" is
      *  "B.Out", "Timeline" "Tline"); the word itself when it has no entry. */
