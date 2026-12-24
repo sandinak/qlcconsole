@@ -131,6 +131,14 @@ QStringList VCPage_Test::send(const QStringList &commands)
     return heard;
 }
 
+bool VCPage_Test::outputGoesOn()
+{
+    if (!m_doc->inputOutputMap()->m_universeMutex.tryLock(1000))
+        return false;
+    m_doc->inputOutputMap()->m_universeMutex.unlock();
+    return true;
+}
+
 void VCPage_Test::thePageHasEveryControl()
 {
     const QString name = QStringLiteral("<b>Tom & \"Jo\"</b>");
@@ -275,6 +283,17 @@ void VCPage_Test::aCueListFromThePage()
     send({ "17|STOP" });
     tick();
     m_doc->setMode(Doc::Design);
+}
+
+void VCPage_Test::aChannelThatIsNotThereNeverStopsTheOutput()
+{
+    const uint universes = m_doc->inputOutputMap()->universesCount();
+    QCOMPARE(int(m_sd->getAbsoluteChannelValue(universes * 512)), 0);
+    QVERIFY2(outputGoesOn(), "the universes stayed locked: no more DMX");
+    QCOMPARE(int(m_sd->getAbsoluteChannelValue(UINT_MAX)), 0);
+    QVERIFY(outputGoesOn());
+    QCOMPARE(int(m_sd->getAbsoluteChannelValue(universes * 512 - 1)), 0);
+    QVERIFY(outputGoesOn());
 }
 
 QTEST_MAIN(VCPage_Test)

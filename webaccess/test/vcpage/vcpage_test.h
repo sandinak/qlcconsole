@@ -46,10 +46,16 @@ private slots:
     void buttonsSlidersAndFrames();
     void aCueListFromThePage();
 
+    /** A channel past the last universe is 0, and the show's output goes on:
+     *  the universes stayed locked, and every light froze */
+    void aChannelThatIsNotThereNeverStopsTheOutput();
+
 private:
     /** Sends @p commands from the page: what it has heard since the last time,
      *  their answers included */
     QStringList send(const QStringList &commands);
+    /** Whether the universes can be claimed: the timer's next tick would */
+    bool outputGoesOn();
 
     QTemporaryDir m_home;
     Doc *m_doc = nullptr;
