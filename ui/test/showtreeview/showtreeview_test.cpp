@@ -7069,7 +7069,7 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
 
 /* Scoped hits (Q154): + Hit makes a hit where it is to fire -- for the
    selected cue, list or production, or (on empty space) for everywhere;
-   each place lists its hits under a "Hits" row; a hit dragged to another
+   a cue's and a list's hits are rows straight under it; a hit dragged to another
    place lives there (⌥ copies); its page says when it fires. */
 static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
 {
@@ -7095,7 +7095,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    // + Hit for this cue: under the cue, in a Hits row.
+    // + Hit for this cue: straight under the cue, by its number.
     QVERIFY(view.selectNode(one));
     const quint32 strobe = view.newHit();
     QVERIFY(strobe != invalidId());
@@ -7104,9 +7104,8 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QCOMPARE(at, one);
     QTreeWidgetItem *row = rowOf(view.tree(), strobe);
     QVERIFY(row != nullptr);
-    QCOMPARE(row->parent()->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::HitsNode));
-    QCOMPARE(row->parent()->text(0), QString("Hits"));
-    QCOMPARE(row->parent()->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->text(0), st->cueNumber(*st->cueList(list), 0) + ".H1");
     // Its page says when.
     QVERIFY(view.selectNode(strobe));
     QLabel *when = view.findChild<QLabel *>("stHitWhen");
@@ -7114,19 +7113,32 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(when->isVisibleTo(&view));
     QVERIFY2(when->text().startsWith("While it is live"), qPrintable(when->text()));
     QVERIFY(when->text().contains("not armed now"));
-    // + Hit on the Hits row: another for the same cue.
-    view.tree()->setCurrentItem(rowOf(view.tree(), strobe)->parent());
-    QCOMPARE(view.currentKind(), ShowTreeView::HitsNode);
-    QCOMPARE(view.findChild<QToolButton *>("stNewCue")->text(), QString("+ Hit"));
-    const quint32 second = view.newHit();
+    // + Hit on the bar, with that hit selected: another for the same cue, the next number.
+    QVERIFY(view.selectNode(strobe));
+    QToolButton *plus = view.findChild<QToolButton *>("stNewCue");
+    QCOMPARE(plus->text(), QString("+ Hit"));
+    plus->click();
+    const quint32 second = view.currentCueId();
+    QVERIFY(second != strobe);
     QCOMPARE(st->hitScope(second, &at), HitScope::Cue);
     QCOMPARE(at, one);
+    QCOMPARE(rowOf(view.tree(), second)->text(0), st->cueNumber(*st->cueList(list), 0) + ".H2");
+    // After the cue's sub-cues, never among them.
+    const quint32 sub = st->addSubCue(one, "Sub");
+    QVERIFY(sub != invalidId());
+    {
+        QTreeWidgetItem *cueRow = rowOf(view.tree(), one);
+        QVERIFY(cueRow->indexOfChild(rowOf(view.tree(), sub)) < cueRow->indexOfChild(rowOf(view.tree(), strobe)));
+        for (int i = 0; i < cueRow->childCount(); ++i)
+            QVERIFY(cueRow->child(i)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::HitsNode);
+    }
+    QVERIFY(st->undo());
 
     // For the list, for the production, for everywhere.
     QVERIFY(view.selectNode(list));
     const quint32 red = view.newHit();
     QCOMPARE(st->hitScope(red, &at), HitScope::List);
-    QCOMPARE(rowOf(view.tree(), red)->parent()->parent(), rowOf(view.tree(), list));
+    QCOMPARE(rowOf(view.tree(), red)->parent(), rowOf(view.tree(), list));
     QVERIFY(view.selectNode(prod));
     const quint32 wash = view.newHit();
     QCOMPARE(st->hitScope(wash), HitScope::Production);
@@ -7145,7 +7157,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), two), false, true, &hint));
     QCOMPARE(st->hitScope(wash, &at), HitScope::Cue);
     QCOMPARE(at, two);
-    QCOMPARE(rowOf(view.tree(), wash)->parent()->parent(), rowOf(view.tree(), two));
+    QCOMPARE(rowOf(view.tree(), wash)->parent(), rowOf(view.tree(), two));
     QVERIFY(st->undo());
     QCOMPARE(st->hitScope(wash), HitScope::Production);
     // ⌥: a copy for the list; the hit stays.
@@ -12866,6 +12878,54 @@ void ShowTreeView_Test::lookChipsFoldFromTheRight()
     QCOMPARE(kinds, QStringList({ "colour", "colour" }));
 }
 
+void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(100, "Low"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(50, "Lower"))));
+    const quint32 h1 = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    const quint32 h2 = st->addHit(ShowTree::HitScope::Cue, c1, QString());
+    st->setLayerLook(h1, st->addLayer(h1, tgt), st->lookForPalette(dimmer(255, "Full")));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto button = [&view](quint32 hit) -> QToolButton * {
+        for (QToolButton *b : view.findChildren<QToolButton *>(QStringLiteral("stHit%1").arg(hit)))
+            if (b->isVisible())
+                return b;
+        return nullptr;
+    };
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+    QTRY_VERIFY(button(h1) != nullptr);
+    QVERIFY(button(h2) != nullptr);
+    QVERIFY2(button(h1)->text().endsWith("H1 Ahhh"), qPrintable(button(h1)->text()));
+    QVERIFY2(button(h2)->text().endsWith("H2"), qPrintable(button(h2)->text()));
+    settleDmx(m_doc);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    const Function *f = m_doc->function(st->lookFunction(h1));
+    QVERIFY(f != nullptr);
+    QTest::mousePress(button(h1), Qt::LeftButton);
+    settleDmx(m_doc);
+    QVERIFY(f->isRunning());
+    QVERIFY(f->startedOnlyByPreview());
+    QVERIFY(!button(h1)->styleSheet().isEmpty());       // it says it is on
+    if (!shots.isEmpty())
+        view.grab().save(shots + QStringLiteral("/hit-buttons.png"));
+    QTest::mouseRelease(button(h1), Qt::LeftButton);
+    QTRY_VERIFY((settleDmx(m_doc), !f->isRunning()));
+    QTRY_VERIFY(button(h1)->styleSheet().isEmpty());
+    // A cue with none shows no row.
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c2));
+    QTRY_VERIFY(button(h1) == nullptr);
+    QVERIFY(button(h2) == nullptr);
+}
+
 void ShowTreeView_Test::theLiveCueHasABar()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -12910,6 +12970,20 @@ void ShowTreeView_Test::theLiveCueHasABar()
     ch->stop(FunctionParent::master());
     settleDmx(m_doc);
     QTRY_VERIFY_WITH_TIMEOUT(view.liveCues().isEmpty(), 2000);
+    // A hit fired over the cue in edit (dink, 2026-12-23: "I see no indication it did"): its row too, at once.
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    QVERIFY(st->setTargetLook(hit, tgt, st->lookForPalette(dimmer(200, "Hit"))));
+    st->pickCue(c1);
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(!view.isLiveCue(hit));
+    QVERIFY(st->fireHitOverPreview(hit));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(view.isLiveCue(hit));
+    m_doc->function(st->lookFunction(hit))->stop(FunctionParent::controlMap());
+    settleDmx(m_doc);
+    QTRY_VERIFY_WITH_TIMEOUT(!view.isLiveCue(hit), 2000);
 }
 
 /* B: a click on a Looks chip opens a value popover with what a designer

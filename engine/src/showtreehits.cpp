@@ -20,7 +20,16 @@
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "chaser.h"
+#include "collection.h"
+#include "mastertimer.h"
+#include "scene.h"
 #include "doc.h"
+#include "effectscriptrunner.h"
+#include "fixture.h"
+#include "fixturerest.h"
+
+#include <QRegularExpression>
+#include <QTimer>
 
 using namespace ShowTree;
 
@@ -251,6 +260,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                     {
                         // Into another production: its Hits section.
                         Cue moved = l.cues.takeAt(i);
+                        moved.hitNo = 0;
                         moved.scope = scope;
                         moved.scopeOf = scopeOf;
                         moved.scopeKey = scopeKey;
@@ -272,6 +282,7 @@ bool ShowTreeController::setHitScope(const QList<quint32> &hitIds, HitScope scop
                     Cue &c = l.cues[i];
                     if (c.scope == scope && c.scopeOf == scopeOf && c.scopeKey == scopeKey)
                         return false;
+                    c.hitNo = 0;            // the next number at its new cue
                     c.scope = scope;
                     c.scopeOf = scopeOf;
                     c.scopeKey = scopeKey;
@@ -308,6 +319,7 @@ QList<quint32> ShowTreeController::copyHitsTo(const QList<quint32> &hitIds, HitS
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitNo = 0;                     // the next number at its cue
         copy.scope = scope;
         copy.scopeOf = scopeOfFor(scope, placeId);
         copy.scopeKey = scope == HitScope::Section ? songKey : QString();
@@ -465,11 +477,171 @@ QString ShowTreeController::subGoText(quint32 cueId) const
 
 QString ShowTreeController::hitName(quint32 hitId) const
 {
+    // A cue's hit: "H1 Ahhh".
+    const QString number = hitNumber(hitId);
+    if (!number.isEmpty())
+    {
+        const QString name = cue(hitId)->name;
+        return name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, name);
+    }
     // As the tree labels it: an unnamed hit is "Hit N" (bench R10.1).
     if (const CueList *l = listOfCue(hitId))
         return cueLabel(*l, l->indexOf(hitId));
     const Cue *c = cue(hitId);
     return c != nullptr ? c->name : QString();
+}
+
+QString ShowTreeController::hitNumber(quint32 hitId) const
+{
+    const Cue *c = cue(hitId);
+    return c != nullptr && c->hitNo > 0 && isLook(hitId) ? QStringLiteral("H%1").arg(c->hitNo) : QString();
+}
+
+QString ShowTreeController::hitCode(quint32 hitId) const
+{
+    const QString number = hitNumber(hitId);
+    const CueList *l = number.isEmpty() ? nullptr : listOfCue(cue(hitId)->scopeOf);
+    if (l == nullptr)
+        return QString();
+    return cueNumber(*l, l->indexOf(cue(hitId)->scopeOf)) + QLatin1Char('.') + number;
+}
+
+/** "1.1.2.H1": the cue ("1.1.2", empty for a bare "H1") and the number. */
+static const QRegularExpression &hitCodeForm()
+{
+    static const QRegularExpression re(QStringLiteral("^(?:(\\d+(?:\\.\\d+)*)\\.)?H([1-9]\\d{0,5})$"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    return re;
+}
+
+bool ShowTreeController::isHitCode(const QString &text)
+{
+    return hitCodeForm().match(text.trimmed()).hasMatch();
+}
+
+quint32 ShowTreeController::hitOfCode(const QString &code, quint32 listId, quint32 cueId) const
+{
+    const QRegularExpressionMatch m = hitCodeForm().match(code.trimmed());
+    if (!m.hasMatch())
+        return invalidId();
+    const QString number = m.captured(1);
+    if (!number.isEmpty())
+    {
+        cueId = invalidId();
+        const CueList *list = cueList(listId);
+        const CueList *main = list != nullptr && list->isSubCues() ? listOfCue(list->subOf) : list;
+        if (main == nullptr || main->looks)
+            return invalidId();
+        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
+        {
+            if (compareCueNumbers(cueNumber(*main, i), number) == 0)
+                cueId = main->cues.at(i).id;
+        }
+        // No cue has it: a sub-cue ("4.2").
+        for (int i = 0; i < main->cues.count() && cueId == invalidId(); ++i)
+            if (const CueList *subs = cueList(subCueList(main->cues.at(i).id)))
+                for (int k = 0; k < subs->cues.count() && cueId == invalidId(); ++k)
+                    if (compareCueNumbers(cueNumber(*subs, k), number) == 0)
+                        cueId = subs->cues.at(k).id;
+    }
+    if (cueId == invalidId())
+        return invalidId();
+    for (quint32 h : hitsAt(HitScope::Cue, cueId))
+        if (cue(h)->hitNo == m.captured(2).toInt())
+            return h;
+    return invalidId();
+}
+
+bool ShowTreeController::setHitNumber(quint32 hitId, int number, QString *why)
+{
+    quint32 cueId = invalidId();
+    if (hitNumber(hitId).isEmpty() || hitScope(hitId, &cueId) != HitScope::Cue || number < 1)
+    {
+        if (why != nullptr)
+            *why = number < 1 ? tr("A hit's number is H1 or more.")
+                              : tr("Only a cue's hit has a number: this one goes by its name.");
+        return false;
+    }
+    for (quint32 h : hitsAt(HitScope::Cue, cueId))
+        if (h != hitId && cue(h)->hitNo == number)
+        {
+            if (why != nullptr)
+                *why = tr("%1 is there already.").arg(hitName(h));
+            return false;
+        }
+    return edit(tr("Renumber hit"), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+            if (CueList *l = p.looks())
+                for (Cue &c : l->cues)
+                    if (c.id == hitId && c.hitNo != number)
+                    {
+                        c.hitNo = number;
+                        return true;
+                    }
+        return false;
+    });
+}
+
+bool ShowTreeController::renumberHits(quint32 cueId)
+{
+    return edit(tr("Renumber hits"), [&](QList<Production> &ps) {
+        bool changed = false;
+        for (Production &p : ps)
+            if (CueList *l = p.looks())
+            {
+                int next = 1;
+                for (Cue &c : l->cues)
+                {
+                    if (c.scope != HitScope::Cue || c.scopeOf != cueId)
+                        continue;
+                    changed = changed || c.hitNo != next;
+                    c.hitNo = next++;
+                }
+            }
+        return changed;
+    });
+}
+
+void ShowTreeController::numberHits(const QList<Production> &old, QList<Production> &work)
+{
+    QHash<quint32, quint32> was;            // hit -> the cue it was numbered at
+    for (const Production &p : old)
+        if (const CueList *l = p.looks())
+            for (const Cue &c : l->cues)
+                if (c.scope == HitScope::Cue && c.hitNo > 0)
+                    was.insert(c.id, c.scopeOf);
+    QHash<quint32, QList<Cue *>> at;        // cue -> its hits, in tree order
+    for (Production &p : work)
+        if (CueList *l = p.looks())
+            for (Cue &c : l->cues)
+            {
+                if (c.scope == HitScope::Cue)
+                    at[c.scopeOf] << &c;
+                else
+                    c.hitNo = 0;
+            }
+    for (const QList<Cue *> &hits : std::as_const(at))
+    {
+        QSet<int> used;
+        int highest = 0;
+        // Those that had their number here first, then the rest that bring one.
+        for (bool had : { true, false })
+            for (Cue *c : hits)
+            {
+                if ((was.value(c->id, invalidId()) == c->scopeOf) != had || c->hitNo <= 0)
+                    continue;
+                if (used.contains(c->hitNo))
+                {
+                    c->hitNo = 0;
+                    continue;
+                }
+                used.insert(c->hitNo);
+                highest = qMax(highest, c->hitNo);
+            }
+        for (Cue *c : hits)
+            if (c->hitNo <= 0)
+                c->hitNo = ++highest;
+    }
 }
 
 QString ShowTreeController::hitSubGoText(quint32 hitId) const
@@ -790,4 +962,394 @@ void ShowTreeController::followSongHits(const QList<Production> &old, QList<Prod
             }
         }
     }
+}
+
+/****************************************************************************
+ * A hit fired in Design, over the cue in edit
+ ****************************************************************************/
+
+FunctionParent ShowTreeController::firedHitParent()
+{
+    return FunctionParent::preview(0x4);
+}
+
+bool ShowTreeController::fireHitOverPreview(quint32 hitId)
+{
+    // Muted on the board: the press is taken, nothing plays.
+    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
+        return true;
+    if (m_doc->isLocked() || m_previewHeld
+        || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
+        return false;
+    const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId)));
+    if (coll == nullptr || m_doc->masterTimer() == nullptr)
+        return false;
+    m_firedOver = m_previewCue;
+    if (m_refireHit == hitId)
+    {
+        m_refireHeld = true;        // pressed again while it stops: once is enough
+        return true;
+    }
+    /* The hit picked is in preview already: starting it once more would show
+       nothing. It is let go of first, and plays from its start as soon as it
+       has stopped (a tick or two). */
+    bool shown = false;
+    if (hitId == m_previewCue)
+        for (quint32 fid : coll->functions())
+            if (m_previewRunning.contains(fid))
+                if (Function *f = m_doc->function(fid))
+                {
+                    f->stop(previewParent());
+                    shown = true;
+                }
+    if (!shown)
+    {
+        startFiredHit(hitId);
+        return true;
+    }
+    m_refireHit = hitId;
+    m_refireHeld = true;
+    if (m_refireTimer == nullptr)
+    {
+        m_refireTimer = new QTimer(this);
+        m_refireTimer->setInterval(10);
+        connect(m_refireTimer, &QTimer::timeout, this, &ShowTreeController::refireStep);
+    }
+    m_refireTimer->start();
+    return true;
+}
+
+void ShowTreeController::refireStep()
+{
+    const quint32 hit = m_refireHit;
+    if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(lookFunction(hit))))
+        for (quint32 fid : c->functions())
+            if (const Function *f = m_doc->function(fid))
+                if (f->isRunning() && f->stopped())
+                    return;             // not out yet
+    m_refireTimer->stop();
+    m_refireHit = invalidId();
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == hit;
+    if (own && m_refireHeld)
+        startFiredHit(hit);             // on while the key is held: its lamp, its row
+    syncPreview();                      // and the preview's own hold on it, back
+}
+
+void ShowTreeController::releaseFiredHit(quint32 hitId)
+{
+    if (m_refireHit == hitId)
+        m_refireHeld = false;
+}
+
+void ShowTreeController::startFiredHit(quint32 hitId)
+{
+    Collection *coll = qobject_cast<Collection *>(m_doc->function(lookFunction(hitId)));
+    if (coll == nullptr)
+        return;
+    // Above the show as the cue in edit is, or the edit would cover it.
+    for (quint32 fid : coll->functions())
+        if (Scene *s = qobject_cast<Scene *>(m_doc->function(fid)))
+        {
+            s->setEditOverride(true);
+            m_firedLooks.insert(fid);
+        }
+    m_firedHits.removeAll(hitId);
+    m_firedHits << hitId;
+    coll->start(m_doc->masterTimer(), firedHitParent());
+    syncRunHold();
+    emit previewChanged();
+}
+
+void ShowTreeController::syncFiredHits()
+{
+    if (m_firedHits.isEmpty())
+        return;
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue == m_firedOver
+                     && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark);
+    const QList<quint32> fired = m_firedHits;
+    for (quint32 hitId : fired)
+    {
+        Function *f = m_doc->function(lookFunction(hitId));
+        if (own && f != nullptr)
+            continue;
+        m_firedHits.removeAll(hitId);
+        if (f != nullptr)
+            f->stop(firedHitParent());
+    }
+    if (m_firedHits.isEmpty())
+        releaseFiredLooks(invalidId());
+}
+
+void ShowTreeController::firedHitStopped(quint32 fid)
+{
+    if (m_firedHits.isEmpty() && m_firedLooks.isEmpty())
+        return;
+    bool ended = false;
+    const QList<quint32> fired = m_firedHits;
+    for (quint32 hitId : fired)
+        if (lookFunction(hitId) == fid)
+        {
+            // Fired again since: it is on.
+            const Function *f = m_doc->function(fid);
+            if (f != nullptr && f->sources().contains(firedHitParent()))
+                continue;
+            m_firedHits.removeAll(hitId);
+            ended = true;
+        }
+    releaseFiredLooks(fid);
+    if (ended)
+        emit previewChanged();
+}
+
+void ShowTreeController::releaseFiredLooks(quint32 stopped)
+{
+    QSet<quint32> still;        // what the preview and the hits left on play
+    for (quint32 fid : std::as_const(m_previewRunning))
+        still.insert(fid);
+    for (quint32 hitId : std::as_const(m_firedHits))
+        if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(lookFunction(hitId))))
+            for (quint32 fid : coll->functions())
+                still.insert(fid);
+    const QSet<quint32> looks = m_firedLooks;
+    for (quint32 fid : looks)
+    {
+        Scene *s = qobject_cast<Scene *>(m_doc->function(fid));
+        if (still.contains(fid))
+        {
+            // The preview's own from here on, or a hit's still on.
+            if (m_previewRunning.contains(fid) && m_firedHits.isEmpty())
+                m_firedLooks.remove(fid);
+            continue;
+        }
+        /* One of a hit just let go of keeps its place until it has stopped:
+           its fade out shows over the cue in edit. One the show plays too
+           goes back to it now. */
+        if (s != nullptr && s->isRunning() && fid != stopped && s->startedOnlyByPreview())
+            continue;
+        if (s != nullptr)
+            s->setEditOverride(false);
+        m_firedLooks.remove(fid);
+    }
+}
+
+/****************************************************************************
+ * Fire Hit: the cue in edit's hits, in turn, while held
+ ****************************************************************************/
+
+bool ShowTreeController::isPreviewOnStage() const
+{
+    return !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
+           && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark);
+}
+
+QList<quint32> ShowTreeController::hitsToFire() const
+{
+    if (!isPreviewOnStage())
+        return armedTier(allHits());
+    quint32 production = invalidId();
+    quint32 cueId = m_previewCue;
+    const CueList *list = listOfCue(cueId);
+    if (list == nullptr)
+        return QList<quint32>();
+    if (list->looks)
+        return QList<quint32>() << cueId;
+    if (list->isSubCues())
+    {
+        cueId = list->subOf;
+        list = listOfCue(cueId);
+        if (list == nullptr)
+            return QList<quint32>();
+    }
+    cueList(list->id, &production);
+    QList<quint32> hits = hitsAt(HitScope::Cue, cueId);
+    quint32 songList = invalidId();
+    QString song;
+    if (hits.isEmpty() && songPlaces() && songOfCue(cueId, &songList, &song))
+        hits = hitsAt(HitScope::Section, songList, song);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::List, list->id);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::Production, production);
+    if (hits.isEmpty())
+        hits = hitsAt(HitScope::Global, invalidId());
+    return hits;
+}
+
+int ShowTreeController::hitTurnIn(const QList<quint32> &hits) const
+{
+    // Another cue, or its hits changed: from the first.
+    return hits == m_turnHits && m_turnCue == m_previewCue ? m_turn : 0;
+}
+
+quint32 ShowTreeController::nextHitToFire() const
+{
+    const QList<quint32> hits = hitsToFire();
+    return hits.isEmpty() ? invalidId() : hits.at(hitTurnIn(hits) % hits.count());
+}
+
+void ShowTreeController::hitTurnTaken()
+{
+    const QList<quint32> hits = hitsToFire();
+    m_turn = hitTurnIn(hits) + 1;
+    m_turnHits = hits;
+    m_turnCue = m_previewCue;
+}
+
+void ShowTreeController::restartHitTurn()
+{
+    m_turnHits.clear();
+    m_turn = 0;
+}
+
+QString ShowTreeController::noHitText() const
+{
+    if (!isPreviewOnStage())
+        return m_doc->isLocked() ? tr("no hit is armed") : tr("no hit is armed. Pick a cue that has hits");
+    return tr("this cue has no hits (+ Hit adds one)");
+}
+
+bool ShowTreeController::isHitOn(quint32 hitId) const
+{
+    const Function *f = m_doc->function(lookFunction(hitId));
+    return m_pressedHits.contains(hitId) || (f != nullptr && f->isRunning());
+}
+
+bool ShowTreeController::hitPlaysToEnd(quint32 hitId) const
+{
+    const quint32 fid = lookFunction(hitId);
+    return m_doc->effectScriptRunner() != nullptr && m_doc->effectScriptRunner()->hasOneShot(fid)
+           && !hitStopsAtRelease(hitId);
+}
+
+bool ShowTreeController::hitStopsAtRelease(quint32 hitId) const
+{
+    // buskFixtures(): a look on a group reaches the group's lights too.
+    const QSet<quint32> fixtures = buskFixtures(lookFunction(hitId));
+    for (quint32 id : fixtures)
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx != nullptr
+            && (FixtureRest::isHazard(fx) || FixtureRest::isHazardousLaserAsLight(fx) || FixtureRest::isLaser(fx)
+                || FixtureRest::makesAtmosphere(fx) || FixtureRest::freezesOnStop(fx)))
+            return true;
+    }
+    return false;
+}
+
+bool ShowTreeController::pressHit(quint32 hitId)
+{
+    Function *f = m_doc->function(lookFunction(hitId));
+    if (f == nullptr || m_doc->masterTimer() == nullptr)
+        return false;
+    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
+        return true;        // muted on the board: nothing fires
+    m_releasedHits.remove(hitId);
+    if (!m_pressClock.isValid())
+        m_pressClock.start();
+    m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    if (f->isRunning())
+    {
+        // On already: a Runs Once effect that has finished plays again.
+        if (m_doc->effectScriptRunner() != nullptr)
+            m_doc->effectScriptRunner()->restartOneShots(f->id());
+    }
+    else if (!fireHitOverPreview(hitId))
+    {
+        f->start(m_doc->masterTimer(), FunctionParent::controlMap());
+    }
+    return true;
+}
+
+void ShowTreeController::playOutHit(quint32 hitId)
+{
+    if (!m_pressClock.isValid())
+        m_pressClock.start();
+    if (!m_pressedHits.contains(hitId))
+        m_pressedHits.insert(hitId, m_pressClock.elapsed());
+    releaseHit(hitId);
+}
+
+void ShowTreeController::releaseHit(quint32 hitId)
+{
+    if (!m_pressedHits.contains(hitId))
+        return;
+    // Hazards and machinery: letting go stops them, now.
+    if (hitStopsAtRelease(hitId))
+    {
+        letGoOfHit(hitId);
+        return;
+    }
+    m_releasedHits.insert(hitId);
+    if (m_releaseTimer == nullptr)
+    {
+        m_releaseTimer = new QTimer(this);
+        m_releaseTimer->setInterval(20);
+        connect(m_releaseTimer, &QTimer::timeout, this, &ShowTreeController::releaseStep);
+    }
+    m_releaseTimer->start();
+}
+
+void ShowTreeController::releaseStep()
+{
+    const QSet<quint32> released = m_releasedHits;
+    for (quint32 hitId : released)
+    {
+        Function *f = m_doc->function(lookFunction(hitId));
+        const bool young = m_pressClock.elapsed() - m_pressedHits.value(hitId) < kHitTapMs;
+        // A Runs Once effect still going plays out: a tap fires all of it.
+        if (f != nullptr
+            && (young || (f->isRunning() && m_doc->effectScriptRunner() != nullptr
+                          && m_doc->effectScriptRunner()->oneShotState(f->id()) == 0)))
+            continue;
+        letGoOfHit(hitId);
+    }
+    if (m_releasedHits.isEmpty())
+        m_releaseTimer->stop();
+}
+
+void ShowTreeController::letGoOfHit(quint32 hitId)
+{
+    m_releasedHits.remove(hitId);
+    m_pressedHits.remove(hitId);
+    releaseFiredHit(hitId);
+    if (Function *f = m_doc->function(lookFunction(hitId)))
+        f->stop(FunctionParent::controlMap());
+    emit previewChanged();
+}
+
+bool ShowTreeController::isHitRunning(quint32 hitId) const
+{
+    const Function *f = m_doc->function(lookFunction(hitId));
+    return f != nullptr && f->isRunning();
+}
+
+void ShowTreeController::setPreviewHitMuted(quint32 hitId, bool on)
+{
+    if (on == m_mutedHits.contains(hitId))
+        return;
+    if (!on)
+    {
+        m_mutedHits.remove(hitId);
+        emit previewChanged();
+        return;
+    }
+    m_mutedHits.insert(hitId);
+    /* Cut now, whoever fired it in Design (a key, the board, the cue page):
+       MUTE is the preview's, so a hit running for real in Operate is never
+       reached here (the board refuses MUTE there). */
+    cutHit(hitId);
+    emit previewChanged();
+}
+
+void ShowTreeController::cutHit(quint32 hitId)
+{
+    if (m_doc->mode() != Doc::Design)
+        return;
+    Function *f = m_doc->function(lookFunction(hitId));
+    if (f == nullptr || !f->isRunning())
+        return;
+    m_pressedHits.remove(hitId);
+    m_releasedHits.remove(hitId);
+    f->stop(firedHitParent());
+    f->stop(FunctionParent::controlMap());
 }

@@ -867,6 +867,7 @@ Status are **this show's**.
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
+| **Fire Hit** | In Design, plays the hits of the cue you are viewing in turn, each while the key is held: **H1**, the next press **H2**, then round again. They show over that cue as a preview: machinery and hazards stay as they are. Another cue starts at its own H1. With a hit selected it plays that one; a cue with no hits of its own takes its song's, its list's, the production's, then *everywhere*'s. After a GO, and in Operate, it fires the hits armed now, for real. A tap shows for at least a fifth of a second, and an effect set to run once plays to its end ([Hits](show-tree.md#hits-busking)). | Ready while a press has a hit to fire; running while it is on; dark when there is none. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -971,7 +972,9 @@ They come on these keys the first time the board is plugged in here
 (this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
 FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
 mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
-its map. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
+its map. The X-Touch's **DROP** is **Fire Hit** the same way. A board set up
+before gets a new job once, and only on a key that neither this computer nor
+the show uses. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
 
 ### Riding a layer
@@ -1792,7 +1795,8 @@ rings stay dark). What differs:
   is patched). **RECORD** is **Record into Cue** and **SHIFT + REPLACE** is
   **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
-  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **DROP** is
+  **Fire Hit**: hold it for the cue's H1, again for H2. **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the strips' groups (Cues; *--*
   for a strip with none) or tracks (Timeline) on the eight strips, six
@@ -1825,6 +1829,8 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | its group muted (**MUTE**, Cues) | red | *MUTE* |
 | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
 | a layer is here, but its fader can't move it | magenta | why: *NoDim* (no dimmer or colour to set: a curtain, a machine), *NoFdr* (a row in Build that is not a cue's layer: set it on the screen). A layer released in a cue still plays in that cue, so its strip is lit and its fader rides it there |
+| a hit of the cue, after its layers (Show Tree) | yellow | its level, *80%*; the upper line is the hit as the tree names it, *H1 Stab* |
+| a layer with a hazard in it (fog, haze, a laser, flame...) | red | *SAFE* (in Design a hazard never goes out), *ACTIVE* while it is out; a star when set and not stored, *SAFE** |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
 | a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |
@@ -1854,6 +1860,37 @@ shows the text.
 | **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
 | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
 | **▲** | back out to the cue's layers |
+
+**A cue's hits (0.7).** After the cue's layers, each of its own hits
+has a strip (**H1** first), yellow, its name on top and its level below;
+page over with **BANK** / **CHANNEL** to reach them. Yellow in Cues mode
+means a strip being given a group, and reads *push*: that is another mode.
+
+- **SEL** picks the hit (lit). **SEL** again, or **▼**, goes into it: the
+  hit is selected in the Show Tree and its layers are the strips. Selecting
+  a hit never plays it. **▲** goes back to its cue, with the hit still
+  picked.
+- The **fader** sets the hit's level without firing it: all its lights
+  move up or down together, in proportion, green with a star until
+  **ENTER** stores it (**CANCEL** or **UNDO** lets it go). A hazard in the
+  hit keeps its own level.
+- **SOLO** fires the hit by itself: the cue's own layers are muted while
+  it plays, and come back when it ends, or at **SOLO** again. It plays as
+  a preview, so the machinery stays where it is and a hazard never goes
+  out.
+- **MUTE** cuts the hit at once, and while **MUTE** is lit nothing fires
+  it: not the board, a key, nor its button on the cue's page. **MUTE**
+  again lets it fire.
+
+As with layers these are edits: Design only, and nothing but **ENTER**'s
+store is kept in the show. In Operate and Rehearsal the board says so.
+
+**A hazard's layer (0.7).** A layer that holds a hazard (fog, haze, a
+laser, flame, CO2, confetti, sparks) is red, *SAFE* beneath its name. Its
+fader sets the level the cue will use, and **ENTER** stores it, but in
+Design the hazard stays off: an edit never reaches a hazard. What the
+fader may do with a hazard while a show runs (Rehearsal and Operate) comes
+with the hazard arming work and isn't on the board yet.
 
 **Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
 its lights on the faders: one light a fader, in the order the layer lists
@@ -2364,6 +2401,9 @@ How to learn a control and how a press acts is in [Control
 Map](other-improvements.md#control-map-midi-and-osc-triggers). Two things
 that matter to a desk:
 
+- **Momentary** on a hit whose effect is set to run **Once** (or N times): a
+  tap plays it to its end. A hit that reaches a hazard, a laser, fog,
+  machinery or a switched outlet always stops when you let go.
 - **Momentary** (on while held) lets go at the release, even if you changed
   mode or armed something else in between.
 - A fader or a CC that goes on sending values is **one press** until it goes
@@ -2425,6 +2465,14 @@ The window is your desk as a list:
   (the show's and this computer's) still stops, and this computer's Grand
   Master still follows its fader. Clicking a row only finds it: the press
   on the device chooses.
+- **The row says so as soon as you press.** Who Has It changes from *Free*
+  to what you are assigning, *Hit: 1.1.2.H1 Stab* *(not saved until you press
+  Assign Drop)*, and the button reads **Assign Drop** (the control you
+  pressed). Nothing is kept until you press it. Open the window again and
+  the row reads *Hit: 1.1.2.H1 Stab* *(this one)*.
+- **A key the board uses in another mode says which.** The X-Touch's SAVE,
+  UNDO, CANCEL and ENTER are free in Cues mode, and the board's own in its
+  Show Tree and Build modes, where a trigger on them doesn't fire.
 - **A GO, a Back or a hit is refused on a fader**, said in the window and
   on the fader's row (*a fader: a GO or a hit takes a button*).
 - **A latching button is flagged** on its row (*latching: set it to
@@ -2454,10 +2502,18 @@ changed later in the **Works** column of the Control Map table:
 
 This is the hits' own rule: a trigger in cue 2.3 is armed exactly when a
 hit living under cue 2.3 is. In **Design** a place is also armed while you
-are looking at it: the cue selected in the Show Tree, the song's header (or
-a cue of the song) selected, the Run tab's list standing by in the song,
+are looking at it: the cue (a sub-cue of it, or one of its hits) selected in
+the Show Tree, the song's header (or a cue of the song) selected, the Run tab's list standing by in the song,
 or the list selected there or chosen in the Run tab. The Operate / Design
 rules above still apply on top.
+
+**What a hit does in Design.** While the cue you picked is in preview, a
+hit's key plays the hit **over that cue**, as a preview too: machinery stays
+where it is and hazards stay off. With the hit itself picked, a press plays
+it again from its start. Its row in the Show Tree has the **▶** and the bar
+of a live cue while it is on, and its key goes from ready to running (on the
+X-Touch: from steady to blinking). Picking another cue lets go of it. Once a
+GO has taken the stage, the key fires the hit for real, as in Operate.
 
 **A bank of pads per song.** A song (a section of a list, under a
 numbering scheme or started by hand: [Songs and

@@ -181,6 +181,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         };
         connect(st, &ShowTreeController::editedCueChanged, this, follow);
         connect(st, &ShowTreeController::previewChanged, this, follow);
+        // A hit SOLO fired: the cue's layers back when it ends.
+        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
         connect(st, &ShowTreeController::changed, this, follow);
         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
@@ -707,6 +709,36 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     if (is("jog"))
         return say(tr("Scrub"), tr("Scrub (Shift: zoom)"));
     return QString();
+}
+
+QString BoardTransport::otherModesText(quint32 universe, quint32 channel) const
+{
+    if (universe == ControlMap::KeyboardUniverse || !isBoard(universe) || owns(universe, channel))
+        return QString();
+    const SurfaceLayout l = layoutOf(universe);
+    bool named = false;
+    for (const char *k : { "save", "undo", "cancel", "enter" })
+        named |= l.transportKey(QLatin1String(k)) == channel;
+    if (!named)
+        return QString();
+    const QStringList has = l.modeKeys().values();
+    QStringList modes;
+    QString what;
+    const QList<QPair<Mode, QString>> edit = { { ShowTree, QStringLiteral("showtree") }, { Build, QStringLiteral("build") } };
+    for (const QPair<Mode, QString> &m : edit)
+    {
+        if (m.first == mode(universe) || !has.contains(m.second))
+            continue;
+        const QString words = jobWords(universe, channel, m.first, true);
+        if (words.isEmpty())
+            continue;
+        what = words;
+        modes << (m.first == Build ? tr("Build") : tr("Show Tree"));
+    }
+    if (modes.isEmpty())
+        return QString();
+    return modes.size() == 1 ? tr("the board's %1 in its %2 mode").arg(what, modes.first())
+                             : tr("the board's %1 in its %2 and %3 modes").arg(what, modes.at(0), modes.at(1));
 }
 
 bool BoardTransport::owns(quint32 universe, quint32 channel) const

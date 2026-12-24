@@ -27,6 +27,8 @@
    "xtouch"}); the mapping lives here. */
 
 #include "boardtransport.h"
+#include "fixturerest.h"
+#include "outputrulekeeper.h"
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
 #include "surfacelayout.h"
@@ -58,6 +60,8 @@ QString BoardTransport::stripStateName(StripState s)
         case StripState::Nothing: return QStringLiteral("Nothing");
         case StripState::Free: return QStringLiteral("Free");
         case StripState::Muted: return QStringLiteral("Muted");
+        case StripState::Hit: return QStringLiteral("Hit");
+        case StripState::Hazard: return QStringLiteral("Hazard");
         case StripState::Spare: break;
     }
     return QStringLiteral("Spare");
@@ -93,16 +97,28 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
         return fixtureState(universe, strip, fromCue);
     // Show Tree and Build: the strip's layer, as the cue resolves it.
     const quint32 layer = stripLayer(universe, strip);
+    if (layer == kNone && m == ShowTree)
+    {
+        /* A hit of the cue, after its layers: yellow (Cues' yellow, a group
+           being given, is another mode's and reads "push"); green while
+           its level is set and not stored; red while MUTE holds it. */
+        const quint32 hit = stripHit(universe, strip);
+        if (hit == kNone)
+            return StripState::Spare;
+        ShowTreeController *st = m_doc->showTree();
+        if (st != nullptr && st->isPreviewHitMuted(hit))
+            return StripState::Muted;
+        return m_hitRides.contains(hit) ? StripState::Changed : StripState::Hit;
+    }
     if (layer == kNone)
         // Build: a scene's, a member's, an effect's row has no fader job ("NoFdr").
         return m == Build && buildLayerOn(universe, strip, nullptr) ? StripState::Nothing : StripState::Spare;
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
-    if (rides != nullptr && rides->isPending(layer))
-        return StripState::Changed;
+    const bool pending = rides != nullptr && rides->isPending(layer);
     ShowTreeController *st = m_doc->showTree();
     ResolvedCue rc;
     if (st == nullptr || !st->resolvedCue(stripCue(universe, strip), &rc))
-        return StripState::Spare;
+        return pending ? StripState::Changed : StripState::Spare;
     for (const ResolvedLayer &rl : std::as_const(rc.layers))
     {
         if (rl.layerId != layer)
@@ -114,9 +130,20 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
         if (rl.target.isOpaque())
             return StripState::Nothing;
         // Nothing a fader can ride: no fixture with a dimmer or colour emitters (a virtual dimmer).
-        bool rideable = false;
+        bool rideable = false, hazard = false;
         for (quint32 fid : st->targetFixtures(rl.target))
-            rideable = rideable || EditLive::levelChannel(m_doc->fixture(fid)) != QLCChannel::invalid();
+        {
+            const Fixture *f = m_doc->fixture(fid);
+            rideable = rideable || EditLive::levelChannel(f) != QLCChannel::invalid();
+            hazard = hazard || (f != nullptr && FixtureRest::isHazard(f));
+        }
+        /* A hazard (owner 12-24): red, whatever else it is; its fader sets
+           the level its cue will use and never fires it (an edit never
+           reaches a hazard: OutputRuleKeeper). */
+        if (hazard)
+            return StripState::Hazard;      // set and not stored: "SAFE*"
+        if (pending)
+            return StripState::Changed;
         if (!rideable)
             return StripState::Nothing;
         if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))
@@ -127,7 +154,7 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
         }
         return StripState::Own;
     }
-    return StripState::Spare;
+    return pending ? StripState::Changed : StripState::Spare;
 }
 
 bool BoardTransport::stripSelected(quint32 universe, int strip) const
@@ -148,6 +175,8 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Changed: return value + QLatin1Char('*');
         case StripState::Assigning: return tr("push");
         case StripState::Muted: return tr("MUTE");
+        case StripState::Hit: return value;
+        case StripState::Hazard: return tr("SAFE");
         case StripState::Free: break;
         case StripState::Nothing: return tr("NoDim");
         case StripState::Tracked:
@@ -161,6 +190,23 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Spare: break;
     }
     return QString();
+}
+
+QString BoardTransport::hazardText(quint32 universe, int strip) const
+{
+    const quint32 layer = stripLayer(universe, strip);
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+    const QString star = rides != nullptr && layer != kNone && rides->isPending(layer) ? QStringLiteral("*") : QString();
+    const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    ResolvedCue rc;
+    if (m_doc->mode() != Doc::Design && keeper != nullptr && st != nullptr && st->resolvedCue(stripCue(universe, strip), &rc))
+        for (const ResolvedLayer &rl : std::as_const(rc.layers))
+            if (rl.layerId == layer)
+                for (quint32 fid : st->targetFixtures(rl.target))
+                    if (keeper->hazardLive(fid))
+                        return tr("ACTIVE") + star;
+    return tr("SAFE") + star;
 }
 
 QString BoardTransport::nothingText(quint32 universe, int strip) const
@@ -182,6 +228,8 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Nothing: c = 5; break;     // magenta: a layer is here, not its fader's (off read as broken, 12-22)
         case StripState::Free: c = 6; break;        // cyan: free to give a group
         case StripState::Muted: c = 1; break;       // red: its group dark
+        case StripState::Hit: c = 3; break;         // yellow: a hit of the cue (Show Tree)
+        case StripState::Hazard: c = 1; break;      // red: a hazard's layer (SAFE / ACTIVE below)
         case StripState::Spare: c = 0; break;       // off
     }
     /* The selected strip is marked on its lower line (">"), not here: the

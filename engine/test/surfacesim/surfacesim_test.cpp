@@ -36,6 +36,7 @@
 #include "track.h"
 #include "speedmasters.h"
 #include "boardtransport.h"
+#include "fixturerest.h"
 #include <algorithm>
 #include "encoderbank.h"
 #include "simmididevice.h"
@@ -6135,6 +6136,216 @@ void SurfaceSim_Test::aReleasedLayerIsLitAndRidesInItsCue()
     QCOMPARE(bt->stripState(u, c), S::Changed);
 }
 
+void SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers()
+{
+    /* The owner, 12-24: "in show tree.. should hits get a fader when paged
+       over? like so it can be selected and descended on .. probably a
+       different color strip (yellow?)", and "would solo also fire it by it
+       self? and mute cut it out in the moment?" A cue's hits come after its
+       layers, yellow, "H1 Stab" over "100%"; SEL picks, SEL again or ▼ goes in, ▲ back;
+       the fader sets the hit's level without firing it, ENTER stores it;
+       SOLO fires it alone, MUTE cuts it and keeps it from firing. */
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const int layers = int(list->cues.at(0).layers.size());
+    QVERIFY(layers >= 1 && layers < 7);
+    // A hit of cue 1 lighting what its first layer lights.
+    const ShowTree::Target t = list->cues.at(0).layers.first().target;
+    QList<quint32> cueLayers;      // read now: a store moves the list
+    for (const ShowTree::Layer &l : list->cues.at(0).layers)
+        cueLayers << l.id;
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName(QStringLiteral("Hit full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Stab"));
+    QVERIFY(hit != ShowTree::invalidId());
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full->id()));
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    const int hs = layers;                  // the hit's strip: right after the layers
+    QCOMPARE(bt->stripLayer(u, hs), ShowTree::invalidId());
+    QCOMPARE(bt->stripHit(u, hs), hit);
+    QCOMPARE(bt->stripState(u, hs), S::Hit);
+    QCOMPARE(xtStripColours(m_stub).value(hs), 3);      // yellow
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Hit, false)), 3);
+    QVERIFY2(xtStripLine(m_stub, 0).value(hs).contains(QStringLiteral("Stab")), qPrintable(xtStripLine(m_stub, 0).value(hs)));
+    QCOMPARE(xtStripLine(m_stub, 1).value(hs).trimmed(), QStringLiteral("100%"));
+    QCOMPARE(bt->hitLevel(hit), 255);
+    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 127);        // SEL, MUTE, SOLO: live
+    QCOMPARE(xt.lamp(128u + kXtMute1 + hs), 127);
+    QCOMPARE(xt.lamp(128u + kXtSolo1 + hs), 127);
+
+    // The fader: the level set, never fired; ENTER stores it.
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * hs), 32));
+    settle();
+    QVERIFY(bt->hasHitRides());
+    const int set = bt->hitLevel(hit);
+    QVERIFY2(set > 0 && set < 200, qPrintable(QString::number(set)));
+    QVERIFY(!f->isRunning());
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, hs), S::Changed);
+    QVERIFY2(xtStripLine(m_stub, 1).value(hs).trimmed().endsWith(QLatin1Char('*')),
+             qPrintable(xtStripLine(m_stub, 1).value(hs)));
+    QCOMPARE(xt.lamp(128u + kXtEnter), 1);              // something to store
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bt->hasHitRides());
+    QVERIFY(!f->isRunning());
+    QCOMPARE(bt->hitLevel(hit), set);                   // stored in the hit
+    QCOMPARE(bt->stripState(u, hs), S::Hit);
+    // CANCEL lets a set level go.
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513 + 4096 * hs), 40));
+    settle();
+    QVERIFY(bt->hasHitRides());
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    QVERIFY(!bt->hasHitRides());
+    QCOMPARE(bt->hitLevel(hit), set);
+
+    // SOLO: the hit alone, the cue's layers muted while it plays.
+    QVERIFY(st->previewedCue() == c1);
+    QVERIFY(xtKey(xt, kXtSolo1 + hs));
+    settle();
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), f->isRunning()));
+    for (quint32 l : std::as_const(cueLayers))
+        QVERIFY(st->isPreviewMuted(c1, l));
+    QCOMPARE(xt.lamp(128u + kXtSolo1 + hs), 1);
+    QVERIFY(xtKey(xt, kXtSolo1 + hs));                  // again: the whole cue
+    settle();
+    m_doc->masterTimer()->timerTick();
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !f->isRunning()));
+    for (quint32 l : std::as_const(cueLayers))
+        QVERIFY(!st->isPreviewMuted(c1, l));
+
+    // MUTE: cut at once, and nothing fires while it is lit.
+    QVERIFY(st->fireHitOverPreview(hit));
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), f->isRunning()));
+    QVERIFY(xtKey(xt, kXtMute1 + hs));
+    settle();
+    m_doc->masterTimer()->timerTick();
+    QTRY_VERIFY((m_doc->masterTimer()->timerTick(), !f->isRunning()));
+    QVERIFY(st->isPreviewHitMuted(hit));
+    QCOMPARE(bt->stripState(u, hs), S::Muted);
+    QVERIFY(st->pressHit(hit));
+    m_doc->masterTimer()->timerTick();
+    settle();
+    QVERIFY(!f->isRunning());
+    QVERIFY(xtKey(xt, kXtMute1 + hs));
+    settle();
+    QVERIFY(!st->isPreviewHitMuted(hit));
+
+    // SEL picks, SEL again goes in: the hit's layers on the strips; ▲ back.
+    QVERIFY(xtKey(xt, kXtSel1 + hs));
+    settle();
+    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 1);
+    QCOMPARE(bt->editCue(), c1);
+    QVERIFY(xtKey(xt, kXtSel1 + hs));
+    settle();
+    QCOMPARE(bt->editCue(), hit);
+    QVERIFY(!f->isRunning() || st->firedHits().isEmpty());
+    QCOMPARE(bt->stripHit(u, 0), ShowTree::invalidId());
+    QVERIFY(bt->stripLayer(u, 0) != ShowTree::invalidId());     // the hit's own layer
+    QVERIFY(xtKey(xt, 96));                                      // ▲
+    settle();
+    QCOMPARE(bt->editCue(), c1);
+    QCOMPARE(bt->stripHit(u, hs), hit);
+    QCOMPARE(xt.lamp(128u + kXtSel1 + hs), 1);                   // still picked
+    QVERIFY(xtKey(xt, 97));                                      // ▼ goes in too
+    settle();
+    QCOMPARE(bt->editCue(), hit);
+
+    // Operate: an edit, refused as the layers' are.
+    st->pickCue(c1);
+    settle();
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QSignalSpy said(bt, &BoardTransport::said);
+    QVERIFY(xtKey(xt, kXtSolo1 + hs));
+    settle();
+    QVERIFY(!f->isRunning());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("Design only")), qPrintable(lastSaid(said)));
+    m_doc->setMode(Doc::Design);
+    settle();
+}
+
+void SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign()
+{
+    /* The owner, 12-24 ("so a hazard in a cue .. on a fader .. what
+       behavior should be there?" -- yes to: in Design the fader sets the
+       level the cue will use, the light stays dark, the strip says SAFE;
+       red). */
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    using S = BoardTransport::StripState;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(dimLevel(m_doc), 255);                     // a light: on in the preview
+    // Every light of the rig a hazer now: strip 1's layer is a hazard's.
+    for (Fixture *f : m_doc->fixtures())
+        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    QVERIFY(FixtureRest::isHazard(m_doc->fixtures().first()));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, 0), S::Hazard);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Hazard, false)), 1);
+    QCOMPARE(xtStripColours(m_stub).value(0), 1);       // red
+    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE"));
+    QCOMPARE(dimLevel(m_doc), 0);                       // a hazard never goes out in Design
+    // The fader sets the level the cue will use: still dark, "SAFE*", ENTER stores it.
+    const quint32 layer = bt->stripLayer(u, 0);
+    QVERIFY(xt.set(QStringLiteral("#%1").arg(513), 100));
+    settle();
+    QVERIFY(rides->ride(layer, 100, UINT_MAX, 0));
+    settle();
+    QCOMPARE(dimLevel(m_doc), 0);
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripState(u, 0), S::Hazard);
+    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE*"));
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!rides->hasPending());
+    QCOMPARE(dimLevel(m_doc), 0);
+    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("SAFE"));
+    for (Fixture *f : m_doc->fixtures())
+        f->setBehaviourSetting(-1);
+}
+
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
 {
     QString error;
@@ -7510,7 +7721,7 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     settle();
     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
     QVERIFY(!fired.isEmpty());
-    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit H1 Vocal"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
     QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
     m_doc->masterTimer()->timerTick();
