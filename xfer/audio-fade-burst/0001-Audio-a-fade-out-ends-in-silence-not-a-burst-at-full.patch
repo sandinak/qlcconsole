@@ -1,0 +1,129 @@
+From 3f079a1d033c6fd8c069b4ece5f22dd9f0eba4a7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 06:39:52 +0000
+Subject: [PATCH] Audio: a fade out ends in silence, not a burst at full level
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hwJGxHDYsri5u1oiRv
+---
+ CHANGELOG.md                                  |  1 +
+ docs/dev/TEST_MAP.md                          |  1 +
+ engine/audio/src/audiorenderer.cpp            |  3 +-
+ .../test/audiooutputs/audiooutputs_test.cpp   | 33 +++++++++++++++++++
+ engine/test/audiooutputs/audiooutputs_test.h  |  2 ++
+ 5 files changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 9ef2bde64..f7ebe86e7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -144,6 +144,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ### Fixed
+ - **Save never writes over a show another computer changed** (mid-show review, 2026-12-24): in a folder synced between two Macs, Save replaced the other one's version without a word, and nothing kept it. Save now asks: **Save As…** (a free name is offered), **Replace** (the other version is kept beside the show) or **Cancel**; a line in Design says it as soon as the other version arrives; a recovered autosave remembers which version it was made from; the other computer's `.venues.xml` is kept the same way. A save that can't ask (by signal) fails and writes nothing. Files are compared by contents, so a sync that only changes dates doesn't ask. `Autosave_Test::aShowChangedOnDiskIsNeverSavedOver`, `::onlyAnotherVersionAsks`, `::aRecoveredAutosaveKnowsWhatItWasMadeFrom`, `::aChangeOnDiskIsSaidBeforeTheSave`, `FocusCalls_Test::venuesChangedElsewhereAreKept`.
+ - **A video whose projector is unplugged no longer covers the console** (2026-12-24): a clip set to a screen that isn't there opened full screen, on top, over the main window. It plays in a small window in the corner, and goes to the projector when that is plugged back in; **Before the House Opens** has a line for it. `TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole`, `PreshowCheck_Test::videoScreens`.
++- **A song's fade out no longer ends in a burst at full level** (2026-12-24): once faded to nothing, the rest of that piece of sound (up to 0.05 s) came out at full volume. `AudioOutputs_Test::aFadeOutEndsInSilence`.
+ - **Blackout holds for an output added while it is on** (mid-show review, 2026-12-24): a universe patched, or a line plugged back in as a new output, during a Blackout sent its levels until Blackout was pressed again. It now joins dark. `InputOutputMap_Test::blackoutHoldsForANewOutput`.
+ - **DDP pixels keep their hold when the computer's clock is set back** (2026-12-24): the once-a-second repeat to a still WLED read the time of day, so a clock corrected backwards mid-show stopped it, and WLED went back to its own effect. It counts from its own start now. `Ddp_Test::theKeepAliveDoesNotReadTheWallClock`.
+ - **A song's fade out plays at its own end** (2026-12-24): a fade out set on a song was only heard when it was stopped; left to finish, it cut off. `AudioOutputs_Test::aSongFadesOutAtItsOwnEnd`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index 77dcea8f2..e7c9aa28e 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3242,3 +3242,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | Mnew | Another computer's venues are kept | The .venues.xml changed on disk is copied beside the show before ours is written | **FocusCalls_Test::venuesChangedElsewhereAreKept** (engine/test/focuscalls) | none | covered | high | Mid-show review 2026-12-24 |
+ | Mnew | A clip whose screen is missing | Small window, not full screen, not on top; to its screen when that comes back, off the console when it goes | **TimelineViewer_Test::aClipWhoseScreenIsMissingStaysOffTheConsole** (ui/test/timelineviewer) | none | covered | high | Mid-show review 2026-12-24 |
+ | Mnew | Before the House Opens: video screens | A clip set to a screen that isn't connected is Not ready; no line when no clip has a screen of its own | **PreshowCheck_Test::videoScreens** (ui/test/preshowcheck) | none | covered | med | Mid-show review 2026-12-24 |
++| Mnew | A fade out ends in silence | A stopped song's level only goes down, and its last sample is nothing | **AudioOutputs_Test::aFadeOutEndsInSilence** (engine/test/audiooutputs) | none | covered | high | PR 154 Mac strict run 2026-12-24 |
+diff --git a/engine/audio/src/audiorenderer.cpp b/engine/audio/src/audiorenderer.cpp
+index 84e46ad79..f627a17bd 100644
+--- a/engine/audio/src/audiorenderer.cpp
++++ b/engine/audio/src/audiorenderer.cpp
+@@ -232,7 +232,8 @@ void AudioRenderer::run()
+ 
+                     for (int i = 0; i < audioDataRead; i+=sampleSize)
+                     {
+-                        qreal scaleFactor = m_intensity;
++                        // Faded out inside this buffer: the rest of it is silent, not at full level.
++                        qreal scaleFactor = m_currentIntensity <= 0 ? 0 : m_intensity;
+                         if (m_fadeStep != 0)
+                         {
+                             m_currentIntensity += m_fadeStep;
+diff --git a/engine/test/audiooutputs/audiooutputs_test.cpp b/engine/test/audiooutputs/audiooutputs_test.cpp
+index 511eb3de8..509917124 100644
+--- a/engine/test/audiooutputs/audiooutputs_test.cpp
++++ b/engine/test/audiooutputs/audiooutputs_test.cpp
+@@ -105,6 +105,7 @@ private:
+ 
+ std::atomic<int> s_first{-1};       // the level of the first sample out
+ std::atomic<int> s_last{-1};        // and of the last
++std::atomic<bool> s_rose{false};    // louder again than a sample before it
+ 
+ /** An output that takes the sound at the rate it plays. */
+ class PacedOutput final : public AudioRenderer
+@@ -131,6 +132,13 @@ protected:
+             s_first = v;
+         memcpy(&v, data + size - 2, 2);
+         s_last = v;
++        for (qint64 i = 0; i + 1 < size; i += 2)
++        {
++            memcpy(&v, data + i, 2);
++            if (v > m_level)
++                s_rose = true;
++            m_level = v;
++        }
+         m_bytes += size;
+         const qint64 due = m_bytes * 1000 / (44100 * 4) - m_clock.elapsed();
+         if (due > 0)
+@@ -141,6 +149,7 @@ protected:
+ private:
+     QElapsedTimer m_clock;
+     qint64 m_bytes = 0;
++    qint16 m_level = 32767;
+ };
+ }
+ 
+@@ -221,4 +230,28 @@ void AudioOutputs_Test::aSongFadesOutAtItsOwnEnd()
+     m_doc->deleteFunction(song->id());
+ }
+ 
++void AudioOutputs_Test::aFadeOutEndsInSilence()
++{
++    s_first = -1;
++    s_last = -1;
++    s_rose = false;
++    Audio::setRendererFactory([](Audio *) -> AudioRenderer * { return new PacedOutput; });
++    Audio *song = new Audio(m_doc);
++    song->m_decoder = new SteadyDecoder(44100 * 4 * 60);
++    song->setTotalDuration(60000);
++    // Not a whole number of the output's buffers: it reaches nothing inside one.
++    song->setFadeOutSpeed(300);
++    QVERIFY(m_doc->addFunction(song));
++
++    song->start(m_doc->masterTimer(), FunctionParent::master());
++    QTRY_COMPARE_WITH_TIMEOUT(s_first.load(), 10000, 5000);
++    song->stop(FunctionParent::master());
++    QTRY_VERIFY_WITH_TIMEOUT(!song->isRunning(), 5000);
++    QTRY_VERIFY_WITH_TIMEOUT(!song->m_audio_out->isRunning(), 5000);
++    // The rest of the last buffer used to come out at full level.
++    QCOMPARE(s_last.load(), 0);
++    QVERIFY2(!s_rose.load(), "the sound came back up during its fade out");
++    m_doc->deleteFunction(song->id());
++}
++
+ QTEST_MAIN(AudioOutputs_Test)
+diff --git a/engine/test/audiooutputs/audiooutputs_test.h b/engine/test/audiooutputs/audiooutputs_test.h
+index 2aba4aecb..b3cc78530 100644
+--- a/engine/test/audiooutputs/audiooutputs_test.h
++++ b/engine/test/audiooutputs/audiooutputs_test.h
+@@ -30,6 +30,8 @@ private slots:
+     /** A song with a fade out goes down to nothing at its own end, and
+      *  still ends (the next step of a list waits for it). */
+     void aSongFadesOutAtItsOwnEnd();
++    /** Faded to nothing it stays there: no burst at full level after it */
++    void aFadeOutEndsInSilence();
+ 
+ private:
+     class Doc *m_doc = nullptr;
+-- 
+2.43.0
+
