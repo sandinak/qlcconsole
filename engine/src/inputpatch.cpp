@@ -100,6 +100,12 @@ bool InputPatch::set(QLCIOPlugin* plugin, quint32 input, QLCInputProfile* profil
         IODeferral::run([old, line, universe]() { old->closeInput(line, universe); return true; });
     }
 
+    /* Another plugin, as OutputPatch::set(): what the old one was told means
+       nothing to it, and reconnect() would replay it (a board's MIDI channel,
+       an Art-Net universe) when the new device comes back. */
+    if (m_plugin != NULL && plugin != m_plugin)
+        m_parametersCache.clear();
+
     m_plugin = plugin;
     m_pluginLine = input;
     m_profile = profile;
