@@ -1002,9 +1002,13 @@ void Universe::cutChannels(const QList<int> &channels)
             return;
         for (int c : channels)
         {
-            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
+            if (c < 0 || c >= m_blindFrozen.size())
                 continue;
-            m_blindFrozen[c] = char(0);
+            // Through its modifier: on an inverted channel a raw 0 is full on.
+            const char off = char(applyModifiers(c, 0));
+            if (m_blindFrozen.at(c) == off)
+                continue;
+            m_blindFrozen[c] = off;
             changed = true;
         }
     }
