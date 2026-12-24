@@ -2539,7 +2539,9 @@ it there (⌥ copies), one undo step; press and drag moves, ⇧/⌘-click
 selects several. **Drag a layer row** onto another of the cue's own layers
 to put it above that one (below the last: it plays last); moving a layer to
 another cue is the tree's drag, or Cut and Paste. **Renaming** (Return, F2) selects the cue's words, not
-its number: type to rename, click into the number to change that too.
+its number: type to rename. A cue with no name yet opens with the cursor after
+its number and nothing selected. Backspace or click into the number to change
+that too.
 
 ## The command line
 

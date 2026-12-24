@@ -4082,6 +4082,7 @@ bool ShowTreeView::startRename()
     const int kind = item->data(0, KindRole).toInt();
     const quint32 id = item->data(0, IdRole).toUInt();
     QString text;
+    int cueWords = -1;      // where a numbered cue's name starts in the text
     if (kind == ProductionNode)
     {
         const Production *p = m_st->production(id);
@@ -4119,7 +4120,9 @@ bool ShowTreeView::startRename()
         else
         {
             const QString number = c->number.isEmpty() ? QString::number(l->indexOf(id) + 1) : c->number;
-            text = c->name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c->name);
+            // No name yet: the number and a space, the name to go after it.
+            text = QStringLiteral("%1 %2").arg(number, c->name);
+            cueWords = int(number.length()) + 1;
         }
     }
     else if (kind == LayerNode)
@@ -4141,9 +4144,11 @@ bool ShowTreeView::startRename()
     m_tree->editItem(item, 0);
     // The words selected, not the number: "Chorus" in "1.2.0 Chorus" (or a
     // "01-02.03-Chorus" style name). Clicking into the number edits it too.
-    // No number: all of it.
+    // A cue with no name: nothing selected, the cursor after its number, so
+    // typing never replaces the number. No number: all of it.
     const QString numbered = text;
-    auto selectWords = [this, numbered]() {
+    const int start = cueWords >= 0 ? cueWords : wordsStart(numbered);
+    auto selectWords = [this, numbered, start]() {
         const QList<QLineEdit *> eds = m_tree->viewport()->findChildren<QLineEdit *>();
         QLineEdit *ed = nullptr;
         for (QLineEdit *e : eds)
@@ -4151,9 +4156,13 @@ bool ShowTreeView::startRename()
                 ed = e;
         if (ed == nullptr || ed->text() != numbered)
             return;
-        const int start = wordsStart(numbered);
         if (start > 0 && start < numbered.length())
             ed->setSelection(start, int(numbered.length()) - start);
+        else if (start > 0)
+        {
+            ed->deselect();
+            ed->setCursorPosition(start);
+        }
         else
             ed->selectAll();
     };
