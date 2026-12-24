@@ -1,0 +1,1821 @@
+diff --git a/engine/src/channelmodifier.cpp b/engine/src/channelmodifier.cpp
+index c019c805..3474a9c6 100644
+--- a/engine/src/channelmodifier.cpp
++++ b/engine/src/channelmodifier.cpp
+@@ -18,8 +18,11 @@
+ */
+ #include <QXmlStreamReader>
+ #include <QXmlStreamWriter>
++#include <QBuffer>
+ #include <QDebug>
+ 
++#include <algorithm>
++
+ #include "channelmodifier.h"
+ #include "qlcfile.h"
+ 
+@@ -53,12 +56,14 @@ ChannelModifier::Type ChannelModifier::type() const
+ void ChannelModifier::setModifierMap(QList<QPair<uchar, uchar> > map)
+ {
+     m_map = map;
+-    m_values.fill(0, 256);
++    /* Worked out aside and copied in: a curve edited while its channels are
++       live never passes through all zeros on the way. */
++    QByteArray values(256, char(0));
+     QPair<uchar, uchar> lastDMXPair;
+     for (int i = 0; i < m_map.count(); i++)
+     {
+         QPair<uchar, uchar> dmxPair = m_map.at(i);
+-        m_values[dmxPair.first] = dmxPair.second;
++        values[dmxPair.first] = dmxPair.second;
+         if (i != 0)
+         {
+             // calculate the increment to go from one pair to another
+@@ -75,12 +80,13 @@ void ChannelModifier::setModifierMap(QList<QPair<uchar, uchar> > map)
+                 // is what we wanted. Through int and uchar: a float
+                 // above 127 converted straight to char is undefined
+                 // behaviour (UBSan, matrix 2).
+-                m_values[p] = char(uchar(qBound(0, int(floatVal), 255)));
++                values[p] = char(uchar(qBound(0, int(floatVal), 255)));
+                 floatVal += dmxInc;
+             }
+         }
+         lastDMXPair = dmxPair;
+     }
++    std::copy(values.constBegin(), values.constEnd(), m_values.begin());
+ // Enable the following to display the template full range of value
+ /*
+     qDebug() << "Template:" << m_name;
+@@ -101,8 +107,6 @@ uchar ChannelModifier::getValue(uchar dmxValue) const
+ 
+ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
+ {
+-    QFile::FileError error;
+-
+     if (fileName.isEmpty() == true)
+         return QFile::OpenError;
+ 
+@@ -110,7 +114,15 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
+     if (file.open(QIODevice::WriteOnly) == false)
+         return file.error();
+ 
+-    QXmlStreamWriter doc(&file);
++    write(&file);
++    file.close();
++
++    return QFile::NoError;
++}
++
++void ChannelModifier::write(QIODevice *device) const
++{
++    QXmlStreamWriter doc(device);
+     doc.setAutoFormatting(true);
+     doc.setAutoFormattingIndent(1);
+     QLCFile::writeXMLHeader(&doc, KXMLQLCChannelModifierDocument);
+@@ -128,17 +140,31 @@ QFile::FileError ChannelModifier::saveXML(const QString &fileName) const
+     }
+ 
+     /* End the document and close all the open elements */
+-    error = QFile::NoError;
+     doc.writeEndDocument();
+-    file.close();
++}
+ 
+-    return error;
++QByteArray ChannelModifier::toXML() const
++{
++    QBuffer buffer;
++    buffer.open(QIODevice::WriteOnly);
++    write(&buffer);
++    return buffer.data();
+ }
+ 
+-QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
++bool ChannelModifier::fromXML(const QByteArray &bytes, Type type)
+ {
+-    QFile::FileError error = QFile::NoError;
++    QXmlStreamReader doc(bytes);
++    while (!doc.atEnd())
++    {
++        if (doc.readNext() == QXmlStreamReader::DTD)
++            break;
++    }
++    return !doc.hasError() && read(&doc, type) == QFile::NoError && !doc.hasError()
++           && !m_map.isEmpty();
++}
+ 
++QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
++{
+     if (fileName.isEmpty() == true)
+         return QFile::OpenError;
+ 
+@@ -154,12 +180,15 @@ QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
+         if (doc->readNext() == QXmlStreamReader::DTD)
+             break;
+     }
+-    if (doc->hasError())
+-    {
+-        QLCFile::releaseXMLReader(doc);
+-        return QFile::ResourceError;
+-    }
++    const QFile::FileError error = doc->hasError() ? QFile::ResourceError : read(doc, type);
++    QLCFile::releaseXMLReader(doc);
++    if (error == QFile::NoError)
++        setSourceFile(fileName);
++    return error;
++}
+ 
++QFile::FileError ChannelModifier::read(QXmlStreamReader *doc, Type type)
++{
+     QList< QPair<uchar, uchar> > modMap;
+ 
+     if (doc->dtdName() == KXMLQLCChannelModifierDocument)
+@@ -205,7 +234,5 @@ QFile::FileError ChannelModifier::loadXML(const QString &fileName, Type type)
+         setModifierMap(modMap);
+     }
+ 
+-    QLCFile::releaseXMLReader(doc);
+-
+-    return error;
++    return QFile::NoError;
+ }
+diff --git a/engine/src/channelmodifier.h b/engine/src/channelmodifier.h
+index f3973d1e..cd37027d 100644
+--- a/engine/src/channelmodifier.h
++++ b/engine/src/channelmodifier.h
+@@ -24,6 +24,9 @@
+ #include <QPair>
+ #include <QFile>
+ 
++class QXmlStreamReader;
++class QIODevice;
++
+ /** @addtogroup engine Engine
+  * @{
+  */
+@@ -61,6 +64,19 @@ public:
+ 
+     uchar getValue(uchar dmxValue) const;
+ 
++    /** Whether @p other turns every value into the same one this does. */
++    bool sameCurve(const ChannelModifier &other) const { return m_values == other.m_values; }
++
++    /** Standing in for a template this computer has no file of and the show
++     *  no copy of (QLCModifiersCache::modifierOrMissing()): only its name is
++     *  known, and every value goes through unchanged. */
++    bool isMissing() const { return m_missing; }
++    void setMissing(bool missing) { m_missing = missing; }
++
++    /** The file it came from; empty for one that has none (a show's copy). */
++    QString sourceFile() const { return m_sourceFile; }
++    void setSourceFile(const QString &path) { m_sourceFile = path; }
++
+     /*********************************************************************
+      * Load & Save
+      *********************************************************************/
+@@ -71,9 +87,21 @@ public:
+     /** Load this modifier's content from the given file */
+     QFile::FileError loadXML(const QString& fileName, Type type);
+ 
++    /** The same, to and from a file's bytes (a show carries them). False
++     *  when they are not a modifier with a curve. */
++    QByteArray toXML() const;
++    bool fromXML(const QByteArray &bytes, Type type);
++
++private:
++    void write(QIODevice *device) const;
++    /** Read the elements, the reader past the DTD. */
++    QFile::FileError read(QXmlStreamReader *doc, Type type);
++
+ private:
+     QString m_name;
+     Type m_type;
++    bool m_missing = false;
++    QString m_sourceFile;
+     QList< QPair<uchar, uchar> > m_map;
+     QByteArray m_values;
+ };
+diff --git a/engine/src/fixture.cpp b/engine/src/fixture.cpp
+index 0378e443..6ee85075 100644
+--- a/engine/src/fixture.cpp
++++ b/engine/src/fixture.cpp
+@@ -722,6 +722,15 @@ ChannelModifier *Fixture::channelModifier(quint32 idx)
+     return m_channelModifiers.value(idx, NULL);
+ }
+ 
++QList<quint32> Fixture::missingModifierChannels() const
++{
++    QList<quint32> list;
++    for (auto it = m_channelModifiers.constBegin(); it != m_channelModifiers.constEnd(); ++it)
++        if (it.value() != NULL && it.value()->isMissing())
++            list << it.key();
++    return list;
++}
++
+ /*********************************************************************
+  * Channel info
+  *********************************************************************/
+@@ -1999,14 +2008,15 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
+             {
+                 quint32 chIdx = attrs.value(KXMLFixtureChannelIndex).toString().toUInt();
+                 QString modName = attrs.value(KXMLFixtureModifierName).toString();
+-                ChannelModifier *chMod = doc->modifiersCache()->modifier(modName);
+-                if (chMod != NULL)
++                /* One this computer has no file of, and the show no copy
++                   of, keeps its name: the next save writes it back. */
++                if (!modName.isEmpty())
+                 {
+                     modifierIndices.append(chIdx);
+-                    modifierPointers.append(chMod);
++                    modifierPointers.append(doc->modifiersCache()->modifierOrMissing(modName));
+                 }
+-                xmlDoc.skipCurrentElement();
+             }
++            xmlDoc.skipCurrentElement();
+         }
+         else
+         {
+diff --git a/engine/src/fixture.h b/engine/src/fixture.h
+index 73d7969b..a4c3c440 100644
+--- a/engine/src/fixture.h
++++ b/engine/src/fixture.h
+@@ -463,6 +463,14 @@ public:
+      *  Returns NULL if no modifier has been assigned */
+     ChannelModifier *channelModifier(quint32 idx);
+ 
++    /** Every channel's modifier, by channel */
++    QMap<quint32, ChannelModifier *> channelModifiers() const { return m_channelModifiers; }
++
++    /** The channels whose modifier is only a name here: no file on this
++     *  computer and no copy in the show (ChannelModifier::isMissing()).
++     *  Until it is back their values go out unchanged. */
++    QList<quint32> missingModifierChannels() const;
++
+ protected:
+     /** Find and store channel numbers (pan, tilt, intensity) */
+     void findChannels();
+diff --git a/engine/src/qlcmodifierscache.cpp b/engine/src/qlcmodifierscache.cpp
+index b9fc61ae..352c2feb 100644
+--- a/engine/src/qlcmodifierscache.cpp
++++ b/engine/src/qlcmodifierscache.cpp
+@@ -30,7 +30,10 @@ QLCModifiersCache::QLCModifiersCache()
+ 
+ QLCModifiersCache::~QLCModifiersCache()
+ {
++    for (auto it = m_displaced.constBegin(); it != m_displaced.constEnd(); ++it)
++        delete it.value();
+     qDeleteAll(m_modifiers);
++    qDeleteAll(m_retired);
+ }
+ 
+ bool QLCModifiersCache::addModifier(ChannelModifier *modifier)
+@@ -53,6 +56,80 @@ ChannelModifier *QLCModifiersCache::modifier(QString name) const
+     return m_modifiers.value(name, NULL);
+ }
+ 
++ChannelModifier *QLCModifiersCache::modifierOrMissing(const QString &name)
++{
++    ChannelModifier *mod = modifier(name);
++    if (mod != NULL)
++        return mod;
++
++    mod = new ChannelModifier();
++    mod->setName(name);
++    mod->setModifierMap({ { uchar(0), uchar(0) }, { uchar(255), uchar(255) } });
++    mod->setMissing(true);
++    m_modifiers.insert(name, mod);
++    return mod;
++}
++
++ChannelModifier *QLCModifiersCache::setShowModifier(ChannelModifier *modifier)
++{
++    const QString name = modifier->name();
++    ChannelModifier *current = m_modifiers.value(name, NULL);
++    m_retired.removeAll(modifier);
++    m_modifiers.insert(name, modifier);
++    if (current == modifier)
++        return m_displaced.value(name, NULL);
++    if (m_displaced.contains(name) || (current != NULL && current->isMissing()))
++    {
++        // not this computer's: another copy of the show's, or a stand-in
++        m_retired << current;
++        if (!m_displaced.contains(name))
++            m_displaced.insert(name, NULL);
++    }
++    else
++        m_displaced.insert(name, current);
++    return m_displaced.value(name);
++}
++
++ChannelModifier *QLCModifiersCache::useComputerModifier(const QString &name)
++{
++    ChannelModifier *mine = m_displaced.value(name, NULL);
++    if (mine == NULL)
++        return NULL;
++    m_displaced.remove(name);
++    m_retired << m_modifiers.value(name);
++    m_modifiers.insert(name, mine);
++    return mine;
++}
++
++void QLCModifiersCache::keepShowModifier(const QString &name)
++{
++    ChannelModifier *mine = m_displaced.take(name);
++    if (mine != NULL)
++        m_retired << mine;
++}
++
++void QLCModifiersCache::restoreComputer()
++{
++    const QHash<QString, ChannelModifier *> displaced = m_displaced;
++    m_displaced.clear();
++    for (auto it = displaced.constBegin(); it != displaced.constEnd(); ++it)
++    {
++        m_retired << m_modifiers.take(it.key());
++        if (it.value() != NULL)
++            m_modifiers.insert(it.key(), it.value());
++    }
++    for (auto it = m_modifiers.begin(); it != m_modifiers.end(); )
++    {
++        if (!it.value()->isMissing())
++        {
++            ++it;
++            continue;
++        }
++        m_retired << it.value();
++        it = m_modifiers.erase(it);
++    }
++}
++
+ QDir QLCModifiersCache::systemTemplateDirectory()
+ {
+     return QLCFile::systemDirectory(QString(MODIFIERSTEMPLATEDIR), QString(KExtModifierTemplate));
+diff --git a/engine/src/qlcmodifierscache.h b/engine/src/qlcmodifierscache.h
+index e62e2929..8f5f8548 100644
+--- a/engine/src/qlcmodifierscache.h
++++ b/engine/src/qlcmodifierscache.h
+@@ -21,6 +21,7 @@
+ #define QLCMODIFIERSCACHE_H
+ 
+ #include <QHash>
++#include <QList>
+ #include <QDir>
+ 
+ class ChannelModifier;
+@@ -56,6 +57,41 @@ public:
+      */
+     ChannelModifier* modifier(QString name) const;
+ 
++    /**
++     * The same, and never NULL: a name nothing here has gets a stand-in that
++     * keeps the name and changes no value (ChannelModifier::isMissing()), so a
++     * fixture that uses it is saved as it was. Gone with the show
++     * (restoreComputer()).
++     */
++    ChannelModifier* modifierOrMissing(const QString &name);
++
++    /*********************************************************************
++     * A show's own copies (ShowEmbedding)
++     *********************************************************************/
++    /**
++     * Put the open show's copy in use under its name, this computer's set
++     * aside. The cache owns it.
++     *
++     * @return this computer's modifier of that name, or NULL
++     */
++    ChannelModifier* setShowModifier(ChannelModifier *modifier);
++
++    /** This computer's modifier of that name while the show's copy is in
++     *  use, or NULL. */
++    ChannelModifier* computerModifier(const QString &name) const
++    { return m_displaced.value(name, NULL); }
++
++    /** Put this computer's modifier back in place of the show's copy.
++     *  Returns it, or NULL (and nothing changed) when there is none. */
++    ChannelModifier* useComputerModifier(const QString &name);
++
++    /** The show's copy of @p name is this computer's from now on: it was
++     *  saved to this computer's folder. */
++    void keepShowModifier(const QString &name);
++
++    /** The show is gone: this computer's modifiers, and only those. */
++    void restoreComputer();
++
+     /**
+      * Get the default system channels modifiers directory that contains
+      * installed modifiers templates. The location varies greatly between
+@@ -86,6 +122,12 @@ public:
+ 
+ private:
+     QHash <QString, ChannelModifier*> m_modifiers;
++
++    /** Names the show's copy is in use for -> this computer's (or NULL) */
++    QHash <QString, ChannelModifier*> m_displaced;
++
++    /** Out of use, kept for a pointer still held (an undo, a universe) */
++    QList <ChannelModifier*> m_retired;
+ };
+ 
+ /** @} */
+diff --git a/engine/src/showembedding.cpp b/engine/src/showembedding.cpp
+index b4b4f17b..3e5ff70c 100644
+--- a/engine/src/showembedding.cpp
++++ b/engine/src/showembedding.cpp
+@@ -31,7 +31,11 @@
+ #include "fixturedefupdates.h"
+ #include "effectscriptrunner.h"
+ #include "effectscriptcache.h"
++#include "qlcmodifierscache.h"
++#include "channelmodifier.h"
+ #include "rgbscriptscache.h"
++#include "inputoutputmap.h"
++#include "universe.h"
+ #include "qlcfixturemode.h"
+ #include "qlcfixturedef.h"
+ #include "effectscript.h"
+@@ -50,6 +54,7 @@
+ #define KXMLEmbeddedFixture     QStringLiteral("FixtureDefinition")
+ #define KXMLEmbeddedEffect      QStringLiteral("EffectScript")
+ #define KXMLEmbeddedRGB         QStringLiteral("RGBScript")
++#define KXMLEmbeddedModifier    QStringLiteral("ChannelModifier")
+ 
+ namespace
+ {
+@@ -139,6 +144,12 @@ namespace
+         return n + QString(KExtFixture);
+     }
+ 
++    QString modifierFileName(const QString &name)
++    {
++        const QString n = safeFileName(name.simplified());
++        return (n.isEmpty() ? QStringLiteral("modifier") : n) + KExtModifierTemplate;
++    }
++
+     QString subFolder(ShowEmbedding::Kind kind)
+     {
+         switch (kind)
+@@ -146,6 +157,7 @@ namespace
+             case ShowEmbedding::FixtureDefinition: return QStringLiteral("Fixtures");
+             case ShowEmbedding::EffectScript:      return QStringLiteral("EffectScripts");
+             case ShowEmbedding::RGBScript:         return QStringLiteral("RGBScripts");
++            case ShowEmbedding::Modifier:          return QStringLiteral("ChannelModifiers");
+         }
+         return QString();
+     }
+@@ -179,6 +191,7 @@ namespace
+             case ShowEmbedding::FixtureDefinition: return QObject::tr("fixture definition");
+             case ShowEmbedding::EffectScript:      return QObject::tr("effect script");
+             case ShowEmbedding::RGBScript:         return QObject::tr("RGB script");
++            case ShowEmbedding::Modifier:          return QObject::tr("channel modifier");
+         }
+         return QString();
+     }
+@@ -198,6 +211,8 @@ QString ShowEmbedding::Item::key() const
+             return QStringLiteral("effect:") + file;
+         case RGBScript:
+             return QStringLiteral("rgb:") + file;
++        case Modifier:
++            return QStringLiteral("modifier:") + name;
+     }
+     return QString();
+ }
+@@ -209,6 +224,8 @@ QString ShowEmbedding::Item::displayName() const
+         what = manufacturer + QLatin1Char(' ') + model;
+     else if (kind == RGBScript && !name.isEmpty())
+         what = QStringLiteral("%1 (%2)").arg(name, file);
++    else if (kind == Modifier)
++        what = name;
+     else
+         what = file;
+     return QStringLiteral("%1 (%2)").arg(what, kindWord(kind));
+@@ -438,6 +455,8 @@ bool ShowEmbedding::loadXML(QXmlStreamReader &xml)
+             it.kind = EffectScript;
+         else if (xml.name() == KXMLEmbeddedRGB)
+             it.kind = RGBScript;
++        else if (xml.name() == KXMLEmbeddedModifier)
++            it.kind = Modifier;
+         else
+         {
+             qWarning() << Q_FUNC_INFO << "Unknown embedded item" << xml.name();
+@@ -465,6 +484,7 @@ bool ShowEmbedding::loadXML(QXmlStreamReader &xml)
+                              "(its checksum does not match)").arg(it.displayName());
+         }
+         if ((it.kind == FixtureDefinition && (it.manufacturer.isEmpty() || it.model.isEmpty()))
++            || (it.kind == Modifier && it.name.isEmpty())
+             || (it.kind != FixtureDefinition && it.file.isEmpty()) || it.bytes.isEmpty())
+             continue;
+         if (!hasItem(it.key()))
+@@ -484,6 +504,8 @@ void ShowEmbedding::saveXML(QXmlStreamWriter *xml) const
+             xml->writeStartElement(KXMLEmbeddedFixture);
+         else if (it.kind == EffectScript)
+             xml->writeStartElement(KXMLEmbeddedEffect);
++        else if (it.kind == Modifier)
++            xml->writeStartElement(KXMLEmbeddedModifier);
+         else
+             xml->writeStartElement(KXMLEmbeddedRGB);
+         if (it.kind == FixtureDefinition)
+@@ -529,6 +551,8 @@ void ShowEmbedding::apply(const QString &showFolder)
+         it.usingShow = false;
+         if (it.kind == FixtureDefinition)
+             applyFixture(it);
++        else if (it.kind == Modifier)
++            applyModifier(it);
+         else
+             applyScript(it);
+     }
+@@ -634,6 +658,41 @@ void ShowEmbedding::applyScript(Item &item)
+     item.usingShow = true;
+ }
+ 
++void ShowEmbedding::applyModifier(Item &item)
++{
++    QLCModifiersCache *cache = m_doc->modifiersCache();
++    ChannelModifier *computer = cache->modifier(item.name);
++    if (computer != nullptr && computer->isMissing())
++        computer = nullptr;
++    item.state = computer != nullptr ? Different : ShowOnly;
++
++    std::unique_ptr<ChannelModifier> mod(new ChannelModifier());
++    if (!mod->fromXML(item.bytes, ChannelModifier::UserTemplate))
++    {
++        qWarning() << Q_FUNC_INFO << "the show's copy of" << item.displayName() << "does not load";
++        m_problems << (item.state == ShowOnly
++                       ? tr("The show's copy of %1 cannot be read").arg(item.displayName())
++                       : tr("The show's copy of %1 cannot be read; this computer's is used")
++                             .arg(item.displayName()));
++        return;
++    }
++    mod->setName(item.name);        // what the fixtures ask for
++    if (computer != nullptr)
++    {
++        item.computerPath = computer->sourceFile();
++        bool ok = false;
++        const QByteArray bytes = readFile(item.computerPath, &ok);
++        item.computerSha = sha256(ok ? bytes : computer->toXML());
++        if (computer->sameCurve(*mod))
++        {
++            item.state = Identical;
++            return;
++        }
++    }
++    cache->setShowModifier(mod.release());
++    item.usingShow = true;
++}
++
+ void ShowEmbedding::applyShowFolder(const QString &showFolder)
+ {
+     const QDir root(showFolder);
+@@ -683,6 +742,39 @@ void ShowEmbedding::applyShowFolder(const QString &showFolder)
+         }
+     }
+ 
++    /* Channel modifiers, by the name a fixture asks for. */
++    const QDir modDir(root.absoluteFilePath(QStringLiteral("ChannelModifiers")));
++    if (modDir.exists())
++    {
++        const QStringList files = modDir.entryList(QStringList() << QStringLiteral("*") + KExtModifierTemplate,
++                                                   QDir::Files | QDir::Readable);
++        for (const QString &f : files)
++        {
++            const QString path = modDir.absoluteFilePath(f);
++            bool ok = false;
++            Item it;
++            it.kind = Modifier;
++            it.file = f;
++            it.bytes = readFile(path, &ok);
++            std::unique_ptr<ChannelModifier> mod(new ChannelModifier());
++            if (!ok || !mod->fromXML(it.bytes, ChannelModifier::UserTemplate) || mod->name().isEmpty())
++                continue;
++            it.name = mod->name();
++            if (hasItem(it.key()) || m_doc->modifiersCache()->modifier(it.name) != nullptr)
++                continue;
++            m_doc->modifiersCache()->setShowModifier(mod.release());
++            it.sha256 = sha256(it.bytes);
++            it.from = QStringLiteral("showfolder");
++            it.fromModified = QFileInfo(path).lastModified();
++            it.embedded = QDateTime::currentDateTimeUtc();
++            it.fromShowFolder = true;
++            it.showPath = path;
++            it.state = ShowOnly;
++            it.usingShow = true;
++            m_items << it;
++        }
++    }
++
+     /* RGB Matrix scripts, by the name a matrix asks for. */
+     const QDir rgbDir(root.absoluteFilePath(QStringLiteral("RGBScripts")));
+     RGBScriptsCache *rgbCache = m_doc->rgbScriptsCache();
+@@ -791,6 +883,8 @@ void ShowEmbedding::restoreComputer()
+     m_showDefs.clear();
+     m_displaced.clear();
+     m_undo.clear();
++    if (m_doc->modifiersCache() != nullptr)
++        m_doc->modifiersCache()->restoreComputer();
+     if (m_doc->rgbScriptsCache() != nullptr)
+         m_doc->rgbScriptsCache()->clearShowScripts();
+     if (cache != nullptr)
+@@ -893,6 +987,62 @@ void ShowEmbedding::collect()
+         add(it, def->definitionSourceFile());
+     }
+ 
++    /* Channel modifiers of the user's own. By curve, not by file: the one in
++       use may have been edited here, or its file be gone. */
++    foreach (Fixture *fx, m_doc->fixtures())
++    {
++        if (fx == nullptr)
++            continue;
++        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
++        for (ChannelModifier *mod : mods)
++        {
++            if (mod == nullptr || mod->type() == ChannelModifier::SystemTemplate)
++                continue;
++            Item it;
++            it.kind = Modifier;
++            it.name = mod->name();
++            if (seen.contains(it.key()))
++                continue;
++            seen.insert(it.key());
++            const Item *old = nullptr;
++            for (const Item &o : m_items)
++                if (o.key() == it.key())
++                    old = &o;
++            if (old != nullptr)
++            {
++                /* A stand-in: the copy the show has is one that can't be
++                   read. Kept, as it was. */
++                ChannelModifier was;
++                if (mod->isMissing()
++                    || (was.fromXML(old->bytes, ChannelModifier::UserTemplate) && was.sameCurve(*mod)))
++                {
++                    out << *old;
++                    continue;
++                }
++            }
++            if (mod->isMissing())
++                continue;           // only its name, and the fixture has that
++            const QString path = mod->sourceFile();
++            bool ok = false;
++            it.bytes = readFile(path, &ok);
++            ChannelModifier there;
++            const bool inFile = ok && there.fromXML(it.bytes, ChannelModifier::UserTemplate)
++                                && there.sameCurve(*mod);
++            if (!inFile)
++                it.bytes = mod->toXML();
++            it.sha256 = sha256(it.bytes);
++            it.file = inFile ? QFileInfo(path).fileName() : modifierFileName(it.name);
++            it.from = inFile ? classify(path) : QStringLiteral("user");
++            it.fromModified = inFile ? QFileInfo(path).lastModified() : now;
++            it.embedded = now;
++            it.state = Identical;
++            it.computerPath = path;
++            it.computerSha = it.sha256;
++            it.usingShow = false;
++            out << it;
++        }
++    }
++
+     /* Scripts the looks use. */
+     foreach (QLCPalette *p, m_doc->palettes())
+     {
+@@ -1013,6 +1163,44 @@ ShowEmbedding::Compatibility ShowEmbedding::compatibility(const QString &key) co
+         return c;
+     }
+ 
++    if (it.kind == Modifier)
++    {
++        /* Any curve fits any channel, but every one of these would send
++           something else: which, and what each sends at full. */
++        ChannelModifier show;
++        ChannelModifier *here = m_doc->modifiersCache()->computerModifier(it.name);
++        if (here == nullptr || !show.fromXML(it.bytes, ChannelModifier::UserTemplate))
++            return c;
++        foreach (Fixture *fx, m_doc->fixtures())
++        {
++            if (fx == nullptr)
++                continue;
++            const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
++            for (auto m = mods.constBegin(); m != mods.constEnd(); ++m)
++            {
++                if (m.value() == nullptr || m.value()->name() != it.name)
++                    continue;
++                const QLCChannel *ch = fx->channel(m.key());
++                const int now = show.getValue(255), then = here->getValue(255);
++                c.problems << (now != then
++                    ? tr("%1, channel %2 %3: at full it sends %4 now, %5 with this computer's")
++                          .arg(fx->name()).arg(m.key() + 1).arg(ch != nullptr ? ch->name() : QString())
++                          .arg(now).arg(then)
++                    : tr("%1, channel %2 %3: the same at full, other values on the way there")
++                          .arg(fx->name()).arg(m.key() + 1).arg(ch != nullptr ? ch->name() : QString()));
++            }
++        }
++        const int kMost = 12;
++        if (c.problems.size() > kMost)
++        {
++            const int more = int(c.problems.size()) - kMost;
++            c.problems = c.problems.mid(0, kMost);
++            c.problems << tr("and %n more channel(s)", "", more);
++        }
++        c.compatible = c.problems.isEmpty();
++        return c;
++    }
++
+     /* Scripts: the parameters the looks set. */
+     bool lookUses = false;
+     foreach (QLCPalette *p, m_doc->palettes())
+@@ -1149,12 +1337,33 @@ void ShowEmbedding::repointScripts(const QString &fromPath, const QString &toPat
+     }
+ }
+ 
++void ShowEmbedding::repointModifier(ChannelModifier *from, ChannelModifier *to)
++{
++    const QList<Universe *> universes = m_doc->inputOutputMap()->claimUniverses();
++    foreach (Fixture *fx, m_doc->fixtures())
++    {
++        if (fx == nullptr)
++            continue;
++        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
++        for (auto it = mods.constBegin(); it != mods.constEnd(); ++it)
++        {
++            if (it.value() != from)
++                continue;
++            fx->setChannelModifier(it.key(), to);
++            const quint32 address = fx->universeAddress() + it.key();
++            if (fx->isPatched() && address / 512 < quint32(universes.count()))
++                universes.at(address / 512)->setChannelModifier(ushort(address % 512), to);
++        }
++    }
++    m_doc->inputOutputMap()->releaseUniverses(true);
++}
++
+ bool ShowEmbedding::useComputers(const QString &key, QString *error)
+ {
+     Item *it = find(key);
+     if (it == nullptr || !it->usingShow)
+         return true;
+-    if (it->state == ShowOnly || it->computerPath.isEmpty())
++    if (it->state == ShowOnly || (it->computerPath.isEmpty() && it->kind != Modifier))
+     {
+         if (error != nullptr)
+             *error = tr("This computer has no copy of %1.").arg(it->displayName());
+@@ -1231,6 +1440,22 @@ bool ShowEmbedding::useComputers(const QString &key, QString *error)
+         for (Fixture *fx : users)
+             fx->setFixtureDefinition(to, to->mode(fx->fixtureMode()->name()));
+     }
++    else if (it->kind == Modifier)
++    {
++        ChannelModifier *from = m_doc->modifiersCache()->modifier(it->name);
++        ChannelModifier *to = m_doc->modifiersCache()->useComputerModifier(it->name);
++        if (to == nullptr)
++        {
++            if (error != nullptr)
++                *error = tr("This computer has no copy of %1.").arg(it->displayName());
++            return false;
++        }
++        Switched undo;
++        undo.key = key;
++        undo.modifier = from;
++        m_undo << undo;
++        repointModifier(from, to);
++    }
+     else
+     {
+         Switched undo;
+@@ -1283,6 +1508,14 @@ bool ShowEmbedding::undoChoices()
+                     fx->setFixtureDefinition(sw.show, sw.show->mode(m.value()));
+             }
+         }
++        else if (it->kind == Modifier)
++        {
++            if (sw.modifier == nullptr)
++                continue;
++            ChannelModifier *computer = m_doc->modifiersCache()->modifier(it->name);
++            m_doc->modifiersCache()->setShowModifier(sw.modifier);
++            repointModifier(computer, sw.modifier);
++        }
+         else
+         {
+             const QString computer = it->computerPath;
+@@ -1300,6 +1533,39 @@ bool ShowEmbedding::undoChoices()
+     return true;
+ }
+ 
++void ShowEmbedding::modifierSaved(const QString &name)
++{
++    m_doc->modifiersCache()->keepShowModifier(name);
++    Item probe;
++    probe.kind = Modifier;
++    probe.name = name;
++    const QString key = probe.key();
++    for (int i = m_undo.size() - 1; i >= 0; --i)
++        if (m_undo.at(i).key == key)
++            m_undo.removeAt(i);
++    if (Item *it = find(key))
++    {
++        it->usingShow = false;
++        it->state = Identical;
++    }
++    foreach (Fixture *fx, m_doc->fixtures())
++    {
++        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
++        bool used = false;
++        for (const ChannelModifier *mod : mods)
++            used = used || (mod != nullptr && mod->name() == name);
++        if (used)
++        {
++            // The same modifier, its curve new: what each channel rests at too
++            ChannelModifier *mod = m_doc->modifiersCache()->modifier(name);
++            repointModifier(mod, mod);
++            m_doc->setModified();
++            break;
++        }
++    }
++    emit changed();
++}
++
+ void ShowEmbedding::computerFileChanged(const QString &path)
+ {
+     bool any = false;
+@@ -1366,10 +1632,23 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
+         userDir = QLCFixtureDefCache::userDefinitionDirectory();
+     else if (it->kind == EffectScript)
+         userDir = EffectScriptCache::userScriptsDirectory();
++    else if (it->kind == Modifier)
++        userDir = QLCModifiersCache::userTemplateDirectory();
+     else
+         userDir = RGBScriptsCache::userScriptsDirectory();
+     userDir.mkpath(QStringLiteral("."));
+ 
++    /* The app's own of a name is read before the user's: a file beside it
++       would never be used. */
++    if (it->kind == Modifier && !it->computerPath.isEmpty()
++        && isUnder(it->computerPath, QLCModifiersCache::systemTemplateDirectory().absolutePath()))
++    {
++        if (error != nullptr)
++            *error = tr("%1 has the name of one that comes with qlcconsole, so it can't be "
++                        "installed. The show goes on using its own copy.").arg(it->displayName());
++        return false;
++    }
++
+     /* Over this computer's own file when it is one of the user's; beside the
+        app's (a user copy replaces a shipped one), or new, in the user folder. */
+     QString target;
+@@ -1380,15 +1659,18 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
+         QString name = safeFileName(it->file);
+         if (it->kind == FixtureDefinition && !name.endsWith(KExtFixture, Qt::CaseInsensitive))
+             name = fixtureFileName(*it);
++        if (it->kind == Modifier)
++            name = modifierFileName(it->name);
+         target = userDir.absoluteFilePath(name);
+         /* A definition this computer does not have, whose file name another
+            one has: beside it, not over it. (A script's file name is its name,
+            so one there is the same script.) */
+-        if (it->kind == FixtureDefinition)
++        if (it->kind == FixtureDefinition || it->kind == Modifier)
+         {
+-            const QString stem = QFileInfo(name).completeBaseName();
++            const QString ext = it->kind == Modifier ? QString(KExtModifierTemplate) : QString(KExtFixture);
++            const QString stem = name.left(name.size() - ext.size());
+             for (int n = 2; QFileInfo(target).exists() || QFileInfo(target).isSymLink(); ++n)
+-                target = userDir.absoluteFilePath(QStringLiteral("%1 %2%3").arg(stem).arg(n).arg(KExtFixture));
++                target = userDir.absoluteFilePath(QStringLiteral("%1 %2%3").arg(stem).arg(n).arg(ext));
+         }
+     }
+ 
+@@ -1414,6 +1696,12 @@ bool ShowEmbedding::installShows(const QString &key, QString *error)
+         if (QLCFixtureDef *old = m_displaced.take(key))
+             m_retired << old;
+     }
++    else if (it->kind == Modifier)
++    {
++        if (ChannelModifier *mod = m_doc->modifiersCache()->modifier(it->name))
++            mod->setSourceFile(target);
++        m_doc->modifiersCache()->keepShowModifier(it->name);
++    }
+     else
+     {
+         const QString show = it->showPath;
+diff --git a/engine/src/showembedding.h b/engine/src/showembedding.h
+index 829d5062..06ec705c 100644
+--- a/engine/src/showembedding.h
++++ b/engine/src/showembedding.h
+@@ -32,6 +32,7 @@
+ class QXmlStreamReader;
+ class QXmlStreamWriter;
+ class QTemporaryDir;
++class ChannelModifier;
+ class QLCFixtureDef;
+ class Doc;
+ 
+@@ -46,7 +47,9 @@ class Doc;
+  * (docs/design/SHOW_EMBEDDING_DESIGN.md).
+  *
+  * Saving a .qlcc embeds, byte for byte, every fixture definition, effect
+- * script and RGB script the show uses that is not part of the app. Opening
++ * script, RGB script and channel modifier the show uses that is not part of
++ * the app (a modifier is the same when its curve is: saving one again only
++ * changes who saved it). Opening
+  * one compares each with this computer's copy:
+  *
+  *  - only the show has it: the show's is used (and can be installed);
+@@ -64,7 +67,7 @@ class QLC_ENGINE_EXPORT ShowEmbedding final : public QObject
+     Q_OBJECT
+ 
+ public:
+-    enum Kind { FixtureDefinition, EffectScript, RGBScript };
++    enum Kind { FixtureDefinition, EffectScript, RGBScript, Modifier };
+     enum State
+     {
+         ShowOnly,       ///< this computer has none
+@@ -83,7 +86,7 @@ public:
+         Kind kind = FixtureDefinition;
+         QString manufacturer;   ///< a fixture definition's
+         QString model;          ///< a fixture definition's
+-        QString name;           ///< an RGB script's (algo.name)
++        QString name;           ///< an RGB script's (algo.name), a modifier's
+         QString file;           ///< its file name
+         QByteArray bytes;       ///< the file, unchanged
+         QString sha256;         ///< of @a bytes, hex
+@@ -100,7 +103,8 @@ public:
+         QString computerSha;    ///< of that file
+         bool usingShow = false; ///< the show's copy is the one in use
+ 
+-        /** "fixture:Make|Model", "effect:file.js", "rgb:file.js". */
++        /** "fixture:Make|Model", "effect:file.js", "rgb:file.js",
++         *  "modifier:Name". */
+         QString key() const;
+         /** "PHS Chorus Step Row 64 Heads (fixture definition)". */
+         QString displayName() const;
+@@ -137,7 +141,7 @@ public:
+     /** Before the show's contents load: each item compared with this
+      *  computer's, and the show's put in use where this computer has none
+      *  or a different one. Then @p showFolder's Fixtures/, EffectScripts/
+-     *  and RGBScripts/ for what neither has. */
++     *  RGBScripts/ and ChannelModifiers/ for what neither has. */
+     void apply(const QString &showFolder = QString());
+     /** This computer's copies back, the show's working folder gone. */
+     void restoreComputer();
+@@ -190,6 +194,9 @@ public:
+     /** Undo every useComputers() since clearUndo(), in one step: the show's
+      *  copies in use again, each fixture back on its mode. */
+     bool undoChoices();
++    /** The channel modifier @p name was saved to this computer from its
++     *  editor: the show uses that one now, and embeds it at its next save. */
++    void modifierSaved(const QString &name);
+     /** This computer's file @p path was rewritten (a definition update):
+      *  what the show compares itself with is read again. */
+     void computerFileChanged(const QString &path);
+@@ -215,7 +222,7 @@ public:
+     QMap<QString, QString> transferPictures(const QStringList &extra = QStringList()) const;
+ 
+     /** Write the items (collect() first) as files in @p folder: Fixtures/,
+-     *  EffectScripts/, RGBScripts/, the show's LED maps as HeadLayouts/,
++     *  EffectScripts/, RGBScripts/, ChannelModifiers/, the show's LED maps as HeadLayouts/,
+      *  and @p pictures (transferPictures()) at their places. @p written
+      *  gets each file's path. False when one cannot be written. */
+     bool writeTransferFolder(const QString &folder, QStringList *written = nullptr,
+@@ -243,9 +250,12 @@ private:
+     bool isShowCopy(const QString &path) const;
+     void applyFixture(Item &item);
+     void applyScript(Item &item);
++    void applyModifier(Item &item);
+     void applyShowFolder(const QString &showFolder);
+     void refreshScripts();
+     void repointScripts(const QString &fromPath, const QString &toPath, const Item &item);
++    /** Every channel on @p from, and what its universe sends, onto @p to. */
++    void repointModifier(ChannelModifier *from, ChannelModifier *to);
+     Item *find(const QString &key);
+     bool discard(const QString &path) const;
+ 
+@@ -265,6 +275,7 @@ private:
+         QString key;
+         QLCFixtureDef *show = nullptr;          ///< a fixture definition's
+         QLCFixtureDef *computer = nullptr;
++        ChannelModifier *modifier = nullptr;    ///< a modifier's: the show's
+         QHash<quint32, QString> modes;          ///< fixture -> its mode
+     };
+     QList<Switched> m_undo;                       ///< useComputers() since clearUndo()
+diff --git a/engine/src/showreview.cpp b/engine/src/showreview.cpp
+index 26ed135c..3047abec 100644
+--- a/engine/src/showreview.cpp
++++ b/engine/src/showreview.cpp
+@@ -139,6 +139,7 @@ QString ShowReview::footerCheckId(const QString &statusKey)
+         { QStringLiteral("fixtures.buried"), QStringLiteral("FIX-15") },
+         { QStringLiteral("fixtures.offrow"), QStringLiteral("FIX-16") },
+         { QStringLiteral("fixtures.nodefinition"), QStringLiteral("FIX-01") },
++        { QStringLiteral("fixtures.nomodifier"), QStringLiteral("FIX-30") },
+         { QStringLiteral("definitions.outofdate"), QStringLiteral("FIX-03") },
+         { QStringLiteral("embedded.showonly"), QStringLiteral("FILE-03") },
+         { QStringLiteral("embedded.differ"), QStringLiteral("FILE-03") },
+diff --git a/engine/src/showreviewchecks.cpp b/engine/src/showreviewchecks.cpp
+index 3700a805..57679837 100644
+--- a/engine/src/showreviewchecks.cpp
++++ b/engine/src/showreviewchecks.cpp
+@@ -48,6 +48,7 @@
+ #include "teachingsettings.h"
+ #include "powerdistribution.h"
+ #include "showembedding.h"
++#include "channelmodifier.h"
+ #include "fixturegroup.h"
+ #include "qlcphysical.h"
+ #include "rgbmatrix.h"
+@@ -311,6 +312,40 @@ static void fix01(ReviewContext &ctx, QList<ReviewFinding> &out)
+             QStringLiteral("status:fixtures.nodefinition"), variantIds(it.value()));
+ }
+ 
++static void fix30(ReviewContext &ctx, QList<ReviewFinding> &out)
++{
++    struct Users { QStringList channels; QList<quint32> ids; };
++    QMap<QString, Users> byName;
++    for (Fixture *fx : ctx.doc()->fixtures())
++    {
++        if (fx == nullptr)
++            continue;
++        const QList<quint32> missing = fx->missingModifierChannels();
++        for (quint32 c : missing)
++        {
++            Users &u = byName[fx->channelModifier(c)->name()];
++            const QLCChannel *ch = fx->channel(c);
++            u.channels << tr("%1 channel %2 %3").arg(fx->name()).arg(c + 1)
++                              .arg(ch != nullptr ? ch->name() : QString()).trimmed();
++            if (!u.ids.contains(fx->id()))
++                u.ids << fx->id();
++        }
++    }
++    for (auto it = byName.constBegin(); it != byName.constEnd(); ++it)
++    {
++        const int kMost = 6;
++        QString who = it.value().channels.mid(0, kMost).join(QStringLiteral(", "));
++        if (it.value().channels.size() > kMost)
++            who = tr("%1 and %2 more").arg(who).arg(it.value().channels.size() - kMost);
++        out << ReviewContext::make(QStringLiteral("FIX-30"), ReviewFinding::Blocker,
++            tr("The channel modifier '%1' is not on this computer, nor in the show: %2. Until it is "
++               "back the values go out unchanged, with no curve and no limit: a dimmer it kept out "
++               "of a strobe range can strobe. The show keeps the name.").arg(it.key(), who),
++            fixtureKeys(it.value().ids), it.key().toUtf8() + ':' + idBytes(it.value().ids),
++            QStringLiteral("status:fixtures.nomodifier"), variantIds(it.value().ids));
++    }
++}
++
+ static void fix05(ReviewContext &ctx, QList<ReviewFinding> &out)
+ {
+     Doc *doc = ctx.doc();
+@@ -2138,6 +2173,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
+           tr("A fixture whose definition isn't on this computer stands in as a plain dimmer: its "
+              "colours, gobos and moves can't be programmed or played. Install the definition, or "
+              "save the show as .qlcc where it is so the show carries it."), fix01 },
++        { QStringLiteral("FIX-30"), tr("Missing channel modifier"), S::Fixtures,
++          tr("A channel modifier shapes or limits what a channel sends. One this computer has no "
++             "file of, and the show no copy of, does nothing: the channel's values go out as they "
++             "are. Save the show as .qlcc where the modifier is, so the show carries it."), fix30 },
+         { QStringLiteral("FIX-05"), tr("Not on the plot"), S::Fixtures,
+           tr("Focus, aiming and the Rig Overview need to know where a light hangs. A fixture in a "
+              "focus call that isn't on the plot can't be aimed."), fix05 },
+@@ -2241,7 +2280,7 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
+              "pattern spreads it. Check the pattern with the laser safety officer, or accept it "
+              "with the note naming who approved it."), pwr10 },
+         { QStringLiteral("FILE-03"), tr("Definitions not carried with the show"), S::Files,
+-          tr("A .qlcc carries the definitions and scripts it uses. A copy that couldn't be read, "
++          tr("A .qlcc carries the definitions, scripts and channel modifiers it uses. A copy that couldn't be read, "
+              "or that differs from this computer's, is worth a look before the show moves."),
+           file03 },
+         { QStringLiteral("TEACH-01"), tr("Teaching mode is on"), S::Teaching,
+diff --git a/engine/src/showreviewfixes.cpp b/engine/src/showreviewfixes.cpp
+index 596c7006..c9b58900 100644
+--- a/engine/src/showreviewfixes.cpp
++++ b/engine/src/showreviewfixes.cpp
+@@ -54,6 +54,7 @@ const QHash<QString, Row> &rows()
+     { "PAT-05", { F::GoThere, tr("Two venue files claim the same channels: change the address of one in Fixtures, or edit the venue's kept channels.") } },
+     { "PAT-06", { F::GoThere, tr("Give this universe an output in Connections ▸ Devices, or move its fixtures to a universe that has one.") } },
+     { "FIX-01", { F::GoThere, tr("Install the definition for %f (Fixture Editor, or copy its .qxf into the user fixtures folder), or open the show where it was built and save it as .qlcc so it carries the definition.") } },
++    { "FIX-30", { F::GoThere, tr("Open the show on the computer that has the modifier and save it there: the show then carries it. Or put its .qxmt file in this computer's modifier folder (the footer's entry names it) and open the show again, or choose another modifier in Fixtures ▸ Channel Behaviour & Modifiers….") } },
+     { "FIX-02", { F::GoThere, tr("Open the definition of %f in the Fixture Editor and fix what it lists, or pick a corrected definition for the fixture.") } },
+     { "FIX-05", { F::GoThere, tr("Put %f on the plot: drop it on the stage in Rig Overview so focus calls can aim it.") } },
+     { "FIX-07", { F::GoThere, tr("Enter lumens and watts on the definition of %f, Physical tab, so the plot and power checks stop guessing.") } },
+diff --git a/engine/test/showembedding/showembedding_test.cpp b/engine/test/showembedding/showembedding_test.cpp
+index 4cb8e800..25cc094b 100644
+--- a/engine/test/showembedding/showembedding_test.cpp
++++ b/engine/test/showembedding/showembedding_test.cpp
+@@ -23,7 +23,11 @@
+ #include "qlcfixturedefcache.h"
+ #include "effectscriptrunner.h"
+ #include "effectscriptcache.h"
++#include "qlcmodifierscache.h"
++#include "channelmodifier.h"
++#include "inputoutputmap.h"
+ #include "rgbscriptscache.h"
++#include "universe.h"
+ #include "showembedding.h"
+ #include "qlcfixturemode.h"
+ #include "qlcfixturedef.h"
+@@ -213,6 +217,37 @@ namespace
+         return static_cast<RGBScript *>(m->algorithm())->fileName();
+     }
+ 
++    const QString kNoStrobe = QStringLiteral("LED-No Strobe");
++    const QString kModKey = QStringLiteral("modifier:LED-No Strobe");
++
++    /* A straight curve that stops at @p top. */
++    QByteArray limiter(int top, const QString &author = QStringLiteral("test"))
++    {
++        return QString("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE ChannelModifier>\n"
++                       "<ChannelModifier xmlns=\"http://www.qlcplus.org/ChannelModifier\">\n"
++                       " <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4</Version>\n"
++                       "  <Author>%1</Author>\n </Creator>\n <Name>LED-No Strobe</Name>\n"
++                       " <Handler Original=\"0\" Modified=\"0\"/>\n"
++                       " <Handler Original=\"255\" Modified=\"%2\"/>\n</ChannelModifier>\n")
++            .arg(author).arg(top).toUtf8();
++    }
++
++    QString userModifier()
++    {
++        return QLCModifiersCache::userTemplateDirectory().absoluteFilePath("LED-No Strobe.qxmt");
++    }
++
++    /* What universe 1 sends on @p channel for a full level. */
++    int sentAtFull(Doc *doc, int channel)
++    {
++        const QList<Universe *> unis = doc->inputOutputMap()->claimUniverses();
++        unis.first()->reset(channel, 1);
++        unis.first()->write(channel, 255);
++        const int sent = uchar(unis.first()->postGMValues()->at(channel));
++        doc->inputOutputMap()->releaseUniverses(false);
++        return sent;
++    }
++
+     bool under(const QString &path, const QString &dir)
+     {
+         const QString d = QFileInfo(dir).canonicalFilePath();
+@@ -271,6 +306,7 @@ Doc *ShowEmbedding_Test::startDoc()
+     Doc *doc = new Doc(this);
+     doc->fixtureDefCache()->load(QLCFixtureDefCache::userDefinitionDirectory());
+     doc->fixtureDefCache()->loadMap(QDir(INTERNAL_FIXTUREDIR));
++    doc->modifiersCache()->load(QLCModifiersCache::userTemplateDirectory());
+     doc->rgbScriptsCache()->load(RGBScriptsCache::userScriptsDirectory());
+     doc->effectScriptRunner()->cache()->rescan();
+     return doc;
+@@ -893,4 +929,223 @@ void ShowEmbedding_Test::transferPicturesHaveAPlaceEach()
+     delete doc;
+ }
+ 
++/* Computer A: a lamp whose dimmer (channel 1) has a modifier of A's own. */
++QString ShowEmbedding_Test::buildModifierShow(bool embed)
++{
++    newComputer();
++    write(userModifier(), limiter(134));
++    Doc *doc = startDoc();
++    Fixture *fx = new Fixture(doc);
++    fx->setName("LM70 #1");
++    fx->setChannels(3);
++    fx->setAddress(20);
++    ChannelModifier *mod = doc->modifiersCache()->modifier(kNoStrobe);
++    if (mod != nullptr)
++    {
++        fx->setChannelModifier(2, mod);
++        doc->addFixture(fx);
++    }
++    const QString path = m_root->filePath(embed ? "shows/A/lamp.qlcc" : "shows/A/lamp.qxw");
++    save(doc, path, embed);
++    delete doc;
++    return path;
++}
++
++void ShowEmbedding_Test::aMissingModifierKeepsItsName()
++{
++    const QString path = buildModifierShow(false);
++    QVERIFY(read(path).contains("Name=\"LED-No Strobe\""));
++
++    newComputer();
++    Doc *doc = startDoc();
++    open(doc, path);
++    Fixture *fx = fixtureNamed(doc, "LM70 #1");
++    QVERIFY(fx != nullptr);
++    QCOMPARE(fx->missingModifierChannels(), QList<quint32>() << 2);
++    QVERIFY(fx->channelModifier(2) != nullptr);
++    QCOMPARE(fx->channelModifier(2)->name(), kNoStrobe);
++    for (int v = 0; v < 256; ++v)
++        QCOMPARE(int(fx->channelModifier(2)->getValue(uchar(v))), v);
++    QCOMPARE(sentAtFull(doc, 22), 255);
++
++    // Saved as it was, in both kinds of file; the show has no curve to carry.
++    const QString again = m_root->filePath("shows/B/lamp.qxw");
++    save(doc, again, false);
++    QVERIFY(read(again).contains("<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/>"));
++    const QString qlcc = m_root->filePath("shows/B/lamp.qlcc");
++    save(doc, qlcc, true);
++    QVERIFY(read(qlcc).contains("<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/>"));
++    QVERIFY(!doc->showEmbedding()->hasItem(kModKey));
++
++    // The name does not outlive the show.
++    doc->clearContents();
++    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) == nullptr);
++    delete doc;
++
++    // With the file there, it is what it was, and the next save carries it.
++    write(userModifier(), limiter(134));
++    doc = startDoc();
++    open(doc, qlcc);
++    fx = fixtureNamed(doc, "LM70 #1");
++    QVERIFY(fx->missingModifierChannels().isEmpty());
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    save(doc, qlcc, true);
++    QCOMPARE(doc->showEmbedding()->item(kModKey).bytes, limiter(134));
++    delete doc;
++}
++
++void ShowEmbedding_Test::theShowCarriesItsModifiers()
++{
++    const QString path = buildModifierShow(true);
++    newComputer();
++    Doc *doc = startDoc();
++    open(doc, path);
++    ShowEmbedding *e = doc->showEmbedding();
++    QCOMPARE(e->showOnly().size(), 1);
++    QCOMPARE(e->showOnly().first().key(), kModKey);
++    QCOMPARE(e->showOnly().first().displayName(), QString("LED-No Strobe (channel modifier)"));
++    Fixture *fx = fixtureNamed(doc, "LM70 #1");
++    QVERIFY(fx->missingModifierChannels().isEmpty());
++    QCOMPARE(sentAtFull(doc, 22), 134);
++
++    // Opened, played, saved: this computer's folder has nothing new.
++    const QString again = m_root->filePath("shows/B/lamp.qlcc");
++    save(doc, again, true);
++    QCOMPARE(e->item(kModKey).bytes, limiter(134));
++    QVERIFY(QLCModifiersCache::userTemplateDirectory().entryList(QDir::Files).isEmpty());
++
++    // Collect for Transfer writes it out beside the show.
++    QVERIFY(e->writeTransferFolder(m_root->filePath("transfer")));
++    QCOMPARE(read(m_root->filePath("transfer/ChannelModifiers/LED-No Strobe.qxmt")), limiter(134));
++
++    QString error;
++    QVERIFY2(e->installShows(kModKey, &error), qPrintable(error));
++    QCOMPARE(read(userModifier()), limiter(134));
++    QVERIFY(e->showOnly().isEmpty());
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    doc->clearContents();
++    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) != nullptr);     // installed
++    delete doc;
++
++    // A copy that can't be read: said, the name kept, the copy kept.
++    QByteArray bytes = read(again);
++    bytes.replace("<Handler ", "<Handled ");
++    write(again, bytes);
++    newComputer();
++    doc = startDoc();
++    open(doc, again);
++    QVERIFY(!doc->showEmbedding()->problems().isEmpty());
++    QCOMPARE(fixtureNamed(doc, "LM70 #1")->missingModifierChannels(), QList<quint32>() << 2);
++    save(doc, again, true);
++    QVERIFY(doc->showEmbedding()->hasItem(kModKey));
++    delete doc;
++
++    // The folder beside a show without its own copy.
++    const QString qxw = m_root->filePath("transfer/lamp.qxw");
++    QVERIFY(QFile::copy(buildModifierShow(false), qxw));
++    newComputer();
++    doc = startDoc();
++    open(doc, qxw);
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    delete doc;
++}
++
++void ShowEmbedding_Test::aDifferentModifierUsesTheShows()
++{
++    const QString path = buildModifierShow(true);
++    newComputer();
++    write(userModifier(), limiter(200));
++    Doc *doc = startDoc();
++    open(doc, path);
++    ShowEmbedding *e = doc->showEmbedding();
++    QCOMPARE(e->differences().size(), 1);
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    const ShowEmbedding::Compatibility c = e->compatibility(kModKey);
++    QVERIFY(!c.compatible);
++    QCOMPARE(c.problems.size(), 1);
++    QVERIFY2(c.problems.first().startsWith("LM70 #1, channel 3 ")
++             && c.problems.first().endsWith("at full it sends 134 now, 200 with this computer's"),
++             qPrintable(c.problems.first()));
++
++    QString error;
++    e->clearUndo();
++    QVERIFY2(e->useComputers(kModKey, &error), qPrintable(error));
++    QCOMPARE(sentAtFull(doc, 22), 200);
++    QVERIFY(e->differences().isEmpty());
++    QVERIFY(e->undoChoices());
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    QCOMPARE(e->differences().size(), 1);
++
++    // Used and saved: the show carries this computer's.
++    QVERIFY(e->useComputers(kModKey));
++    const QString used = m_root->filePath("shows/B/lamp.qlcc");
++    save(doc, used, true);
++    QCOMPARE(e->item(kModKey).bytes, limiter(200));
++
++    // Kept instead: not said again, on this computer.
++    open(doc, path);
++    QCOMPARE(e->differences().size(), 1);
++    e->keepShows(kModKey);
++    QVERIFY(e->differences().isEmpty());
++    const QString kept = m_root->filePath("shows/C/lamp.qlcc");
++    save(doc, kept, true);
++    open(doc, kept);
++    QVERIFY(e->differences().isEmpty());
++    QCOMPARE(sentAtFull(doc, 22), 134);
++    delete doc;
++
++    // The same curve saved by somebody else is no difference.
++    write(userModifier(), limiter(134, "somebody else"));
++    doc = startDoc();
++    open(doc, path);
++    QVERIFY(doc->showEmbedding()->differences().isEmpty());
++    QCOMPARE(int(doc->showEmbedding()->item(kModKey).state), int(ShowEmbedding::Identical));
++    delete doc;
++}
++
++void ShowEmbedding_Test::aModifierEditedHereIsWhatTheShowCarries()
++{
++    const QString path = buildModifierShow(true);
++    newComputer();
++    write(userModifier(), limiter(200));
++    Doc *doc = startDoc();
++    open(doc, path);
++    ShowEmbedding *e = doc->showEmbedding();
++
++    // What the modifier window's Save does.
++    write(userModifier(), limiter(120));
++    ChannelModifier edited;
++    QVERIFY(edited.fromXML(limiter(120), ChannelModifier::UserTemplate));
++    ChannelModifier *mod = doc->modifiersCache()->modifier(kNoStrobe);
++    mod->setModifierMap(edited.modifierMap());
++    mod->setSourceFile(userModifier());
++    e->modifierSaved(kNoStrobe);
++    QVERIFY(doc->isModified());
++    QVERIFY(e->differences().isEmpty());
++    QCOMPARE(sentAtFull(doc, 22), 120);
++    const QString again = m_root->filePath("shows/B/lamp.qlcc");
++    save(doc, again, true);
++    QCOMPARE(e->item(kModKey).bytes, limiter(120));
++
++    // It is this computer's now: the next show gets it too.
++    doc->clearContents();
++    QCOMPARE(int(doc->modifiersCache()->modifier(kNoStrobe)->getValue(255)), 120);
++    delete doc;
++}
++
++void ShowEmbedding_Test::closingPutsThisComputersModifiersBack()
++{
++    const QString path = buildModifierShow(true);
++    newComputer();
++    write(userModifier(), limiter(200));
++    Doc *doc = startDoc();
++    ChannelModifier *mine = doc->modifiersCache()->modifier(kNoStrobe);
++    open(doc, path);
++    QVERIFY(doc->modifiersCache()->modifier(kNoStrobe) != mine);
++    doc->clearContents();
++    QCOMPARE(doc->modifiersCache()->modifier(kNoStrobe), mine);
++    QCOMPARE(int(mine->getValue(255)), 200);
++    delete doc;
++}
++
+ QTEST_MAIN(ShowEmbedding_Test)
+diff --git a/engine/test/showembedding/showembedding_test.h b/engine/test/showembedding/showembedding_test.h
+index 150f4424..ea2701fa 100644
+--- a/engine/test/showembedding/showembedding_test.h
++++ b/engine/test/showembedding/showembedding_test.h
+@@ -55,6 +55,18 @@ private slots:
+     void closingPutsThisComputersBack();
+     void aFileThatIsNotAShowLeavesTheOpenOneAlone();
+     void aCollectedFolderOpensCompleteAsQxw();
++    /* Channel modifiers */
++    /** No file here and no copy in the show: the name stays on the channel,
++     *  its values go out unchanged, and the next save writes it back. */
++    void aMissingModifierKeepsItsName();
++    /** A .qlcc carries the curve: it works on a computer without the file,
++     *  whose own folder is not written to until Install. */
++    void theShowCarriesItsModifiers();
++    /** Both have one of the name: the show's is what is sent, until Use This
++     *  Computer's; Undo, Keep and the same curve saved again. */
++    void aDifferentModifierUsesTheShows();
++    void aModifierEditedHereIsWhatTheShowCarries();
++    void closingPutsThisComputersModifiersBack();
+     /** transferPictures(): one in the show's folder keeps its place, one
+      *  from elsewhere goes into images/, a different picture of the same
+      *  name gets "-2", the same picture shares its copy, a missing file is
+@@ -66,6 +78,7 @@ private:
+     QString newComputer();
+     Doc *startDoc();
+     /** Computer A's show, saved as a .qlcc in m_shows. */
++    QString buildModifierShow(bool embed);
+     QString buildShow();
+     void save(Doc *doc, const QString &path, bool embed);
+     void open(Doc *doc, const QString &path);
+diff --git a/engine/test/showreview/showreview_test.cpp b/engine/test/showreview/showreview_test.cpp
+index 141484d9..39b27d49 100644
+--- a/engine/test/showreview/showreview_test.cpp
++++ b/engine/test/showreview/showreview_test.cpp
+@@ -465,6 +465,22 @@ void ShowReview_Test::fix01()
+     QCOMPARE(f.targets, QStringList() << "fx:7");
+ }
+ 
++void ShowReview_Test::fix30()
++{
++    par("Par 1", 0);
++    QVERIFY(quiet("FIX-30"));
++    QVERIFY(loadFixtureXml(m_doc,
++        "<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
++        "<ID>7</ID><Name>LM70 #1</Name><Universe>0</Universe><Address>100</Address><Channels>3</Channels>"
++        "<Modifier Channel=\"2\" Name=\"LED-No Strobe\"/></Fixture>"));
++    QVERIFY(fires("FIX-30"));
++    const ReviewFinding f = findings("FIX-30").first();
++    QCOMPARE(f.severity, ReviewFinding::Blocker);
++    QVERIFY2(f.message.contains("'LED-No Strobe'") && f.message.contains("LM70 #1 channel 3"),
++             qPrintable(f.message));
++    QCOMPARE(f.targets, QStringList() << "fx:7");
++}
++
+ void ShowReview_Test::fix05()
+ {
+     Fixture *a = par("Par 1", 0);
+@@ -2816,6 +2832,7 @@ void ShowReview_Test::footerFoldsUnderCatalogIds()
+     QCOMPARE(ShowReview::footerCheckId("fixtures.clash"), QStringLiteral("PAT-01"));
+     QCOMPARE(ShowReview::footerCheckId("fixtures.unpatched"), QStringLiteral("PAT-03"));
+     QCOMPARE(ShowReview::footerCheckId("fixtures.nodefinition"), QStringLiteral("FIX-01"));
++    QCOMPARE(ShowReview::footerCheckId("fixtures.nomodifier"), QStringLiteral("FIX-30"));
+     QCOMPARE(ShowReview::footerCheckId("universes.nooutput"), QStringLiteral("PAT-06"));
+     QCOMPARE(ShowReview::footerCheckId("effects.failed"), QStringLiteral("FX-07"));
+     // Runtime: the footer's only.
+diff --git a/engine/test/showreview/showreview_test.h b/engine/test/showreview/showreview_test.h
+index bdea978e..9c3f7c48 100644
+--- a/engine/test/showreview/showreview_test.h
++++ b/engine/test/showreview/showreview_test.h
+@@ -48,6 +48,7 @@ private slots:
+     void pat04();
+     void pat06();
+     void fix01();
++    void fix30();
+     void fix05();
+     void fix07();
+     void fix17();
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 81c26d1c..b0c8f347 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -221,6 +221,7 @@
+ #include "showstatus.h"
+ #include "showstatusdialog.h"
+ #include "showembedding.h"
++#include "channelsselection.h"
+ #include "showdifferencesdialog.h"
+ #include "showsettingsdialog.h"
+ #include "fixturecreator.h"
+@@ -1928,6 +1929,8 @@ void App::initDoc()
+     });
+     auto recheckFixtures = [fixtureReadiness]() { fixtureReadiness->start(); };
+     connect(m_doc, &Doc::fixtureAdded, fixtureReadiness, recheckFixtures);
++    // A modifier saved, or switched to this computer's: none missing now
++    connect(m_doc->showEmbedding(), &ShowEmbedding::changed, fixtureReadiness, recheckFixtures);
+     connect(m_doc, &Doc::fixtureRemoved, fixtureReadiness, recheckFixtures);
+     connect(m_doc, &Doc::fixtureChanged, fixtureReadiness, recheckFixtures);
+     connect(m_doc, &Doc::loaded, fixtureReadiness, recheckFixtures);
+@@ -2307,6 +2310,15 @@ void App::initDoc()
+         });
+     ShowStatus::instance()->setAction("fixtures.nodefinition", tr("Fetch Definitions"),
+         [this](QWidget *parent, const QVariantList &) { recoverUnavailableDefinitions(parent); });
++    ShowStatus::instance()->setAction("fixtures.nomodifier", tr("Choose Modifiers…"),
++        [this](QWidget *parent, const QVariantList &items) {
++            ChannelsSelection cfg(m_doc, parent, ChannelsSelection::ConfigurationMode);
++            if (!items.isEmpty())
++                cfg.expandFixture(items.first().toUInt());
++            if (cfg.exec() == QDialog::Accepted)
++                m_doc->setModified();
++            AppUtil::updateFixtureReadiness(m_doc);
++        });
+     ShowStatus::instance()->setAction("storage.onlineonly", tr("Download Now"),
+         [this](QWidget *parent, const QVariantList &items) {
+             QStringList paths;
+@@ -2396,6 +2408,7 @@ void App::initDoc()
+             { "embedded.showonly",      "fixtures.tools" },
+             { "embedded.differ",        "fixtures.tools" },
+             { "fixtures.nodefinition",  "fixtures.tools" },
++            { "fixtures.nomodifier",    "fixtures.tools" },
+         };
+         for (const auto &f : kFixLevels)
+             ShowStatus::instance()->setActionLevel(QString::fromLatin1(f.status), QString::fromLatin1(f.level));
+@@ -9221,8 +9234,8 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
+ 
+     /* The definitions and scripts the show carries, put in use before any of
+        it loads: where this computer has none, or a different one, the show's
+-       own (docs/design/SHOW_EMBEDDING_DESIGN.md). Its folder's Fixtures/, EffectScripts/
+-       and RGBScripts/ too, for what neither has. */
++       own (docs/design/SHOW_EMBEDDING_DESIGN.md). Its folder's Fixtures/, EffectScripts/,
++       RGBScripts/ and ChannelModifiers/ too, for what neither has. */
+     if (m_doc->showEmbedding()->readWorkspace(fileName))
+         m_doc->showEmbedding()->apply(QFileInfo(fileName).absolutePath());
+ 
+diff --git a/ui/src/apputil.cpp b/ui/src/apputil.cpp
+index ae5100e3..78401199 100644
+--- a/ui/src/apputil.cpp
++++ b/ui/src/apputil.cpp
+@@ -77,6 +77,8 @@
+ #include "qlcphysical.h"
+ #include "showstatus.h"
+ #include "showembedding.h"
++#include "channelmodifier.h"
++#include "qlcmodifierscache.h"
+ #include "fixturedefupdates.h"
+ #include "qlcioplugin.h"
+ #include "ioplugincache.h"
+@@ -1635,6 +1637,43 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
+                 items, ids, groups);
+     }
+ 
++    /* Channel modifiers that are only a name here: no file on this computer
++       and no copy in the show. The name is kept; the channel has no curve and
++       no limit, which can matter (one keeps a dimmer out of its strobe range). */
++    {
++        QStringList items, groups;
++        QVariantList ids;
++        foreach (Fixture *fx, doc->fixtures())
++        {
++            if (fx == nullptr)
++                continue;
++            const QList<quint32> missing = fx->missingModifierChannels();
++            for (quint32 c : missing)
++            {
++                const QLCChannel *ch = fx->channel(c);
++                items << QCoreApplication::translate("AppUtil", "%1, channel %2 %3").arg(fx->name())
++                             .arg(c + 1).arg(ch != nullptr ? ch->name() : QString()).trimmed();
++                groups << fx->channelModifier(c)->name();
++                ids << fx->id();
++            }
++        }
++        if (items.isEmpty())
++            status->clearStatus("fixtures.nomodifier");
++        else
++            status->setStatus("fixtures.nomodifier", ShowStatus::Error,
++                QCoreApplication::translate("AppUtil", "%n channel(s) use a modifier this computer does not have",
++                                            "", items.count()),
++                QCoreApplication::translate("AppUtil", "Their values go out unchanged, with no curve and no "
++                                            "limit: a dimmer the modifier kept out of a strobe range can "
++                                            "strobe. The show keeps the modifier's name. To have it back, "
++                                            "open the show on the computer that has it and save it there "
++                                            "(the show then carries it), or put its .qxmt file into %1 and "
++                                            "open the show again.")
++                    .arg(QDir::toNativeSeparators(
++                        QLCModifiersCache::userTemplateDirectory().absolutePath())),
++                items, ids, groups);
++    }
++
+     /* Files in cloud storage that are not on this machine -- an online-only
+        placeholder (Synology Drive, iCloud, OneDrive...). Reading one waits on
+        the cloud, and with it out of reach that wait was the whole startup, so
+@@ -1746,7 +1785,7 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
+     {
+         QStringList items, groups;
+         QVariantList keys;
+-        bool allDefinitions = true;
++        bool allDefinitions = true, modifiers = false;
+         foreach (const ShowEmbedding::Item &it, e->showOnly())
+         {
+             items << it.displayName();
+@@ -1756,12 +1795,16 @@ void AppUtil::updateShowEmbeddingStatus(Doc *doc)
+                        : QCoreApplication::translate("AppUtil", "In the show file"));
+             if (it.kind != ShowEmbedding::FixtureDefinition)
+                 allDefinitions = false;
++            if (it.kind == ShowEmbedding::Modifier)
++                modifiers = true;
+         }
+         if (items.isEmpty())
+             status->clearStatus("embedded.showonly");
+         else
+             status->setStatus("embedded.showonly", ShowStatus::Ok,
+-                allDefinitions
++                modifiers
++                    ? QCoreApplication::translate("AppUtil", "%n item(s) came with this show", "", items.count())
++                    : allDefinitions
+                     ? QCoreApplication::translate("AppUtil", "%n definition(s) came with this show",
+                                                   "", items.count())
+                     : QCoreApplication::translate("AppUtil", "%n definition(s) and script(s) came with this show",
+diff --git a/ui/src/channelmodifiereditor.cpp b/ui/src/channelmodifiereditor.cpp
+index ce06b5b2..9bc01694 100644
+--- a/ui/src/channelmodifiereditor.cpp
++++ b/ui/src/channelmodifiereditor.cpp
+@@ -25,6 +25,7 @@
+ #include "channelmodifiereditor.h"
+ #include "qlcmodifierscache.h"
+ #include "channelmodifier.h"
++#include "showembedding.h"
+ #include "qlcfile.h"
+ #include "doc.h"
+ 
+@@ -55,6 +56,14 @@ ChannelModifierEditor::ChannelModifierEditor(Doc *doc, QString modifier, QWidget
+     if (geometrySettings.isValid() == true)
+         restoreGeometry(geometrySettings.toByteArray());
+ 
++    m_missingNote = new QLabel(tr("This computer has no file of this modifier and the show no copy of it: the "
++                                  "channel's values go out unchanged. OK keeps its name on the channel. Draw the "
++                                  "curve and save it under the same name to have it back."), this);
++    m_missingNote->setObjectName(QStringLiteral("missingModifierNote"));
++    m_missingNote->setWordWrap(true);
++    m_missingNote->hide();
++    verticalLayout->insertWidget(0, m_missingNote);
++
+     connect(m_view, SIGNAL(itemClicked(uchar,uchar)),
+             this, SLOT(slotHandlerClicked(uchar,uchar)));
+     connect(m_view, SIGNAL(itemDMXMapChanged(uchar,uchar)),
+@@ -107,6 +116,11 @@ void ChannelModifierEditor::updateModifiersList(QString modifier)
+     m_templatesTree->clear();
+     foreach (QString name, names)
+     {
++        /* One that is only a name here (no file, no copy in the show) is
++           listed for the channel that has it, not offered to others. */
++        const bool missing = m_doc->modifiersCache()->modifier(name)->isMissing();
++        if (missing && name != modifier)
++            continue;
+         QTreeWidgetItem *item = new QTreeWidgetItem(m_templatesTree);
+         item->setText(0, name);
+         if (name == modifier)
+@@ -160,6 +174,7 @@ void ChannelModifierEditor::slotItemSelectionChanged()
+         m_currentTemplate = m_doc->modifiersCache()->modifier(item->text(0));
+         m_view->setModifierMap(m_currentTemplate->modifierMap());
+         m_templateNameEdit->setText(m_currentTemplate->name());
++        m_missingNote->setVisible(m_currentTemplate->isMissing());
+     }
+ }
+ 
+@@ -204,16 +219,25 @@ void ChannelModifierEditor::slotSaveClicked()
+     ChannelModifier *newModifier = new ChannelModifier();
+     newModifier->setName(m_templateNameEdit->text());
+     newModifier->setModifierMap(map);
+-    newModifier->saveXML(filename);
+-
++    const bool saved = newModifier->saveXML(filename) == QFile::NoError;
+     if (modifier == NULL)
+     {
+         QTreeWidgetItem *item = new QTreeWidgetItem(m_templatesTree);
+         item->setText(0, m_templateNameEdit->text());
+         m_doc->modifiersCache()->addModifier(newModifier);
++        modifier = newModifier;
+     }
+     else
++    {
+         modifier->setModifierMap(map);
++        modifier->setMissing(false);
++        delete newModifier;
++    }
++    if (saved)
++        modifier->setSourceFile(filename);
++    m_missingNote->hide();
++    // A show that carries a copy of it carries this one from now on
++    m_doc->showEmbedding()->modifierSaved(modifier->name());
+ }
+ 
+ void ChannelModifierEditor::slotUnsetClicked()
+diff --git a/ui/src/channelmodifiereditor.h b/ui/src/channelmodifiereditor.h
+index c450d9a7..e7d0812c 100644
+--- a/ui/src/channelmodifiereditor.h
++++ b/ui/src/channelmodifiereditor.h
+@@ -27,6 +27,7 @@
+ 
+ class Doc;
+ class ChannelModifier;
++class QLabel;
+ class ChannelModifierGraphicsView;
+ 
+ class ChannelModifierEditor final : public QDialog, public Ui_ChannelModifierEditor
+@@ -73,6 +74,7 @@ protected slots:
+ 
+ private:
+     ChannelModifier *m_currentTemplate;
++    QLabel *m_missingNote = nullptr;
+ };
+ 
+ #endif // CHANNELMODIFIEREDITOR_H
+diff --git a/ui/src/fixturemanager.cpp b/ui/src/fixturemanager.cpp
+index 14a2018b..97ced710 100644
+--- a/ui/src/fixturemanager.cpp
++++ b/ui/src/fixturemanager.cpp
+@@ -3132,6 +3132,7 @@ void FixtureManager::slotFadeConfig()
+     if (cfg.exec() == QDialog::Rejected)
+         return; // User pressed cancel
+     m_doc->setModified();
++    AppUtil::updateFixtureReadiness(m_doc);     // a missing modifier replaced
+ }
+ 
+ void FixtureManager::slotRemap()
+diff --git a/ui/src/showdifferencesdialog.cpp b/ui/src/showdifferencesdialog.cpp
+index 18371d1d..0f50a3c1 100644
+--- a/ui/src/showdifferencesdialog.cpp
++++ b/ui/src/showdifferencesdialog.cpp
+@@ -79,7 +79,7 @@ ShowDifferencesDialog::ShowDifferencesDialog(Doc *doc, QWidget *parent, bool eve
+     QVBoxLayout *lay = new QVBoxLayout(this);
+ 
+     QLabel *intro = new QLabel(everything
+-        ? tr("The definitions and scripts this show carries, and how each compares with this "
++        ? tr("The definitions, scripts and channel modifiers this show carries, and how each compares with this "
+              "computer's. Where they differ the show's is in use until you choose: use this "
+              "computer's (the show carries it from the next save), keep the show's, or install "
+              "the show's on this computer.")
+diff --git a/ui/test/showdifferences/showdifferences_test.cpp b/ui/test/showdifferences/showdifferences_test.cpp
+index 524cd309..b0290972 100644
+--- a/ui/test/showdifferences/showdifferences_test.cpp
++++ b/ui/test/showdifferences/showdifferences_test.cpp
+@@ -20,7 +20,11 @@
+ #include <QXmlStreamReader>
+ #include <QXmlStreamWriter>
+ 
++#include "channelmodifiereditor.h"
+ #include "showdifferencesdialog.h"
++#include "channelsselection.h"
++#include "qlcmodifierscache.h"
++#include "channelmodifier.h"
+ #include "qlcfixturedefcache.h"
+ #include "effectscriptrunner.h"
+ #include "effectscriptcache.h"
+@@ -35,6 +39,9 @@
+ #include "monitorfixtureitem.h"
+ #include <QLabel>
+ #include <QPushButton>
++#include <QToolButton>
++#include <QTreeWidget>
++#include <QLineEdit>
+ #define private public
+ #define protected public
+ #include "app.h"
+@@ -357,4 +364,61 @@ void ShowDifferences_Test::anOlderEmbeddedDefinitionIsSaidOnThePlot()
+     restoreHome(m_realHome, m_realProfile);
+ }
+ 
++void ShowDifferences_Test::aMissingModifierSurvivesChannelBehaviour()
++{
++    QTemporaryDir root;
++    const QString path = buildShow(this, root.path());
++    QByteArray show;
++    {
++        QFile f(path);
++        QVERIFY(f.open(QIODevice::ReadOnly));
++        show = f.readAll();
++    }
++    // Bar 1's dimmer, saved on a computer that had the modifier.
++    const int at = int(show.indexOf("</Fixture>"));
++    QVERIFY(at > 0);
++    show.insert(at, "<Modifier Channel=\"0\" Name=\"LED-No Strobe\"/>");
++    write(path, show);
++
++    Doc *doc = computer(this, root.filePath("B"), QByteArray(), QByteArray());
++    open(doc, path);
++    Fixture *fx = nullptr;
++    foreach (Fixture *f, doc->fixtures())
++        if (!f->missingModifierChannels().isEmpty())
++            fx = f;
++    QVERIFY(fx != nullptr);
++    AppUtil::updateFixtureReadiness(doc);
++    ShowStatus::Entry e = entry("fixtures.nomodifier");
++    QCOMPARE(int(e.severity), int(ShowStatus::Error));
++    QCOMPARE(e.items, QStringList() << fx->name() + ", channel 1 Dimmer");
++    QCOMPARE(e.itemData, QVariantList() << fx->id());
++
++    {
++        ChannelsSelection sel(doc, nullptr, ChannelsSelection::ConfigurationMode);
++        QVERIFY(QMetaObject::invokeMethod(&sel, "accept"));       // OK
++    }
++    QVERIFY(fx->channelModifier(0) != nullptr);
++    QCOMPARE(fx->channelModifier(0)->name(), QString("LED-No Strobe"));
++
++    {
++        // Its own window: listed and picked for this channel, and said.
++        ChannelModifierEditor ed(doc, "LED-No Strobe");
++        QVERIFY(!ed.findChild<QLabel *>("missingModifierNote")->isHidden());
++        QCOMPARE(ed.selectedModifier(), fx->channelModifier(0));
++        // Not offered to a channel that never had it.
++        ChannelModifierEditor other(doc, QString());
++        QCOMPARE(other.findChild<QTreeWidget *>("m_templatesTree")
++                     ->findItems("LED-No Strobe", Qt::MatchExactly).size(), 0);
++        ed.findChild<QToolButton *>("m_saveButton")->click();
++        QVERIFY(ed.findChild<QLabel *>("missingModifierNote")->isHidden());
++    }
++    QVERIFY(fx->missingModifierChannels().isEmpty());
++    AppUtil::updateFixtureReadiness(doc);
++    QVERIFY(entry("fixtures.nomodifier").key.isEmpty());
++    save(doc, path);
++    QVERIFY(doc->showEmbedding()->hasItem("modifier:LED-No Strobe"));
++    delete doc;
++    restoreHome(m_realHome, m_realProfile);
++}
++
+ QTEST_MAIN(ShowDifferences_Test)
+diff --git a/ui/test/showdifferences/showdifferences_test.h b/ui/test/showdifferences/showdifferences_test.h
+index 94cd8192..775517d9 100644
+--- a/ui/test/showdifferences/showdifferences_test.h
++++ b/ui/test/showdifferences/showdifferences_test.h
+@@ -37,6 +37,11 @@ private slots:
+      *  with Review…; after Use This Computer's, neither. Never switched by
+      *  itself. */
+     void anOlderEmbeddedDefinitionIsSaidOnThePlot();
++    /** A modifier with no file here and no copy in the show: the footer
++     *  names the light and channel, Channel Behaviour & Modifiers confirmed
++     *  leaves its name on, and its own window says what it is; saved there
++     *  under its name, it is back and the footer is quiet. */
++    void aMissingModifierSurvivesChannelBehaviour();
+ 
+ private:
+     QByteArray m_realHome;
