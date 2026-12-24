@@ -3508,15 +3508,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3525,11 +3525,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3542,11 +3542,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this

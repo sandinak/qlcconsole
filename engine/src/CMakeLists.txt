@@ -51,7 +51,7 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h

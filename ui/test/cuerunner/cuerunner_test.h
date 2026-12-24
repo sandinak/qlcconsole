@@ -52,6 +52,7 @@ private slots:
     void aHitArmedByAGoLeavesTheShowUnmodified();
     void goStaysPutWhenACueHasAHit();
     void theHitStripFiresInOperateOnly();
+    void aRunsOnceHitPlaysAgainFromItsButton();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
     void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();

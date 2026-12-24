@@ -483,7 +483,8 @@ public:
                      below wrote this frame to the hit's value over its
                      fade in, and back to what they write then over its
                      fade out -- intensity pulled down as well as up, the
-                     last fired on top.
+                     last fired on top. The hit's own effects have faders
+                     here too, over its values (EffectScriptRunner).
          Highlight   the highlighted fixtures (HighlightEffect), Override:
                      their highlight look over anything running. The Grand
                      Master and Blackout still apply.
