@@ -15037,12 +15037,13 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     laserClassCb->addItem(tr("Not set"), 0);
     laserClassCb->addItem(tr("Class 1"), 1);
     laserClassCb->addItem(tr("Class 2"), 2);
-    laserClassCb->addItem(tr("Class 3R"), 3);
+    laserClassCb->addItem(tr("Class 3R (3a, IIIa on older US labels)"), 3);
     laserClassCb->addItem(tr("Class 3B"), 4);
     laserClassCb->addItem(tr("Class 4"), 5);
     laserClassCb->setToolTip(tr("The laser's power class, as its label says (Not set: its definition's). "
                                 "Show Review treats 1, 2 and 3R reaching the audience as a note, 3B and 4 "
-                                "as a warning; 3R and up behave as a Hazard unless you say otherwise."));
+                                "as a warning; 3R and up behave as a Hazard. A lower class here doesn't make "
+                                "one its definition says is a hazard into a light: set that in the Fixture Editor."));
     fields->insertBeforeDmx(tr("Laser class:"), laserClassCb);    // what it is, not where it points
 
     QDoubleSpinBox *panOffsetSpin = new QDoubleSpinBox;

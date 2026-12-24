@@ -782,8 +782,16 @@ step, so the chase is not offered for it.
 | **Lights** | All on the same pattern, or each laser a step on from the last |
 
 Only the pattern is set. Turning the laser on, its colour and its size stay
-with the scene's other looks, and a hazardous laser still needs its hold
-before it lights ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+with the scene's other looks.
+
+**It never steps a laser that is a hazard**, armed or not: a hazard takes
+only the levels its cue sets, never an effect's
+([Hazards and arming](fixture-manager.md#hazards-and-arming)). That is a
+laser of class 3R or above, and one whose definition gives no class, as
+none of the bundled ones do. Where the label says class 1 to 2M, set
+**Laser class** on the definition's Hazard tab and the chase runs. For the
+others, set the pattern in each cue; Show Review lists the cues where an
+effect is on a hazard (**FIX-24**).
 
 ## Pixels and grids
 

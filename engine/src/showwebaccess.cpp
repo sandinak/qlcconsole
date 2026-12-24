@@ -643,3 +643,12 @@ void ShowWebAccess::setRunClients(int count)
     m_runClients = count;
     emit statusChanged();
 }
+
+void ShowWebAccess::setFocusClients(int count)
+{
+    count = qMax(0, count);
+    if (count == m_focusClients)
+        return;
+    m_focusClients = count;
+    emit statusChanged();
+}
