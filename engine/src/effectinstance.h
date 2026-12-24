@@ -608,6 +608,8 @@ private:
      *  {x0, y0, x1, y1} (metres), handed in as "_floorBox". */
     QJSValue         m_floorBox;
     quint64          m_placesWorkedOut = 0;
+    /** EffectScript::mirrorPairsParam() was on: the cells hold "mirrorOf". */
+    bool             m_mirrorBuilt = false;
     /** EffectScript::wantsFloorFollow(): the floor cells (indexes into the
      *  cells) and where each stands on the floor (metres), found again when
      *  the cells or where they stand change; their "floorLevel" was worked

@@ -171,6 +171,12 @@ public:
      *  out with the target distances, only when the heads or where they
      *  stand change. Declared as `effect.floorPlace = true`. */
     bool        wantsFloorPlace() const { return m_wantsFloorPlace; }
+    /** While the param it names is on, each head gets "mirrorOf": the index
+     *  of the head standing in its place across the target's line up- and
+     *  downstage (MirrorPairs), -1 without one. Worked out with the target
+     *  distances. Declared as `effect.mirrorPairs = "edgeMatch"`; empty when
+     *  it wants none. */
+    QString     mirrorPairsParam() const { return m_mirrorPairsParam; }
     /** It brings up the floor lights under the look's Aim target (the
      *  follow spot's subject, FloorFollow): lights that cannot point, in or
      *  on what people walk on, join it as the fixture type "floor", and
@@ -339,6 +345,7 @@ private:
     bool        m_takesHostSpread = false;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
+    QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;

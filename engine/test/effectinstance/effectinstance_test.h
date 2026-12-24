@@ -36,6 +36,9 @@ private slots:
     /** Fire Spread on a rig: a dimmer at the Aim target and a pixel strip
      *  away from it, pixel by pixel, run on Loop: it never starts again. */
     void fireSpreadBurnsTheRigFromTheAimTarget();
+    void fireSpreadMeasuresALightFromItsMiddle();
+    void mirrorPairsFindTheHeadAcrossTheLine();
+    void fireSpreadEdgeMatchesLeftAndRight();
     /** Fire Spread's Colours: Front and Behind with the effect's own
      *  Colour looks (blue, red) under it, to DMX: a reached par is blue,
      *  red once the backfill reaches it, flickering; a dimmer burns as

@@ -123,6 +123,7 @@ add_library(${module_name} SHARED
     showtreereusable.cpp
     showtreemodel.cpp showtreemodel.h
     spreadlayer.cpp spreadlayer.h
+    mirrorpairs.cpp mirrorpairs.h
     linecurve.cpp linecurve.h
     areacover.cpp areacover.h
     linespread.cpp linespread.h
