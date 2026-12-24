@@ -701,20 +701,86 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
     tick(3);
     LEVELS(255, 255, 52);
 
-    // A hit, alone in the preview here.
-    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, "Bump");
-    QVERIFY(hit != ShowTree::invalidId());
+    // A hit: over the cue it lives under, which stays up. A plain one adds
+    // to it (C to Full); an override one takes the lights (B to Half).
+    for (bool takes : { false, true })
+    {
+        const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, takes ? "Takes" : "Bump");
+        QVERIFY(hit != ShowTree::invalidId());
+        const quint32 layer = st->addLayer(hit, takes ? r.b : r.c);
+        QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(takes ? r.half : r.full)));
+        const_cast<ShowTree::Cue *>(st->cue(hit))->override = takes;
+        const int b = takes ? 128 : 255, c = takes ? 52 : 255;
+        st->pickCue(hit);
+        tick(10);
+        LEVELS(255, b, c);
+        QVERIFY(st->replay(hit));
+        tick(10);
+        LEVELS(255, 255, 52);
+        PLAYED_OUT();
+        tick(3);
+        LEVELS(255, b, c);
+        tick(40);
+        LEVELS(255, b, c);
+    }
+    st->stopPreview();
+}
+
+/* An override hit stays on top of the cue under it, whichever started last:
+   the same cue on stage for real underneath, let go of by its Solo, and
+   replayed twice. */
+void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
+{
+    const ReplayShow r = replayShow(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, "Takes");
     const quint32 layer = st->addLayer(hit, r.b);
     QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(r.half)));
+    const_cast<ShowTree::Cue *>(st->cue(hit))->override = true;
+    auto replayed = [&]() {
+        QVERIFY(st->replay(hit));
+        tick(10);
+        LEVELS(255, 255, 52);           // the cue, up all the while
+        PLAYED_OUT();
+        for (int i = 0; i < 20; ++i)
+        {
+            tick(2);
+            LEVELS(255, 128, 52);
+        }
+    };
+
+    // The list plays cue 2 for real: its scenes run already.
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(r.list)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    tick(10);
+    go(ch);
+    tick(130);
+    QCOMPARE(st->runningCue(r.list), r.c2);
     st->pickCue(hit);
     tick(10);
-    QCOMPARE(int(uchar(frame().at(1))), 128);
-    QVERIFY(st->replay(hit));
+    LEVELS(255, 128, 52);
+    replayed();
+    if (QTest::currentTestFailed())
+        return;
+    replayed();
+    if (QTest::currentTestFailed())
+        return;
+    // Solo: the hit alone; let go, the cue comes back under it.
+    st->setPreviewSolo(hit, layer);
     tick(10);
-    QCOMPARE(int(uchar(frame().at(1))), 0);
+    LEVELS(0, 128, 0);
+    st->setPreviewSolo(ShowTree::invalidId(), ShowTree::invalidId());
+    tick(10);
+    LEVELS(255, 128, 52);
+    replayed();
+    if (QTest::currentTestFailed())
+        return;
+    // A cue replayed after it is whole.
+    QVERIFY(st->replay(r.c2));
     PLAYED_OUT();
     tick(3);
-    QCOMPARE(int(uchar(frame().at(1))), 128);
+    LEVELS(255, 255, 52);
     st->stopPreview();
 }
 

@@ -311,6 +311,9 @@ signals:
     /** Blind is about to end (before anything is sent again): Show only
      *  starts a new session (OutputRuleKeeper) */
     void outputResuming();
+    /** Blind is about to begin (the frame it keeps not frozen yet): a
+     *  hazard worked by hand goes to safe first (OutputRuleKeeper) */
+    void outputInhibiting();
     /** Sent when the Blind (output-inhibited) state changes. */
     void outputInhibitedChanged(bool state);
 

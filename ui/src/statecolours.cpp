@@ -52,6 +52,7 @@ const Seed &seed(StateColours::Role role)
         /* Blind   */ { "#9cc2ef", "#1f4f8a", "#e09a58", "#3f6fa8", "#5a2a18" },
         /* Muted   */ { "#a9b4c2", "#4f5660", "#b88a58", "#4a515b", "#3a1f10" },
         /* Rehearse*/ { "#c6a4ff", "#5b2d9a", "#e8c870", "#6a3fa8", "#5a3a00" },
+        /* Safe    */ { "#8fc49a", "#1b6e20", "#e8c060", "#8fc49a", "#5a4a00" },
     };
     const int i = qBound(0, int(role), int(sizeof(seeds) / sizeof(seeds[0])) - 1);
     return seeds[i];
@@ -105,7 +106,7 @@ StateColours *StateColours::instance()
 
 QList<StateColours::Role> StateColours::roles()
 {
-    return { Live, Standby, Warn, Risk, Blind, Muted, Rehearse };
+    return { Live, Standby, Warn, Risk, Blind, Muted, Rehearse, Safe };
 }
 
 QString StateColours::name(Role role)
@@ -119,6 +120,7 @@ QString StateColours::name(Role role)
     case Blind: return QStringLiteral("blind");
     case Muted: return QStringLiteral("muted");
     case Rehearse: return QStringLiteral("rehearse");
+    case Safe: return QStringLiteral("safe");
     }
     return QString();
 }

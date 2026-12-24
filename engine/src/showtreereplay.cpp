@@ -197,6 +197,11 @@ bool ShowTreeController::replay(quint32 cueId, quint32 layerId, QString *why)
 
     endReplay();                // pressed again: from the start
     m_previewCue = cueId;
+    // A hit comes over the cue under it, up all the while (Solo: alone).
+    const quint32 under = previewUnderCue();
+    for (quint32 fid : cueFunctions(under))
+        if (!base.contains(fid) && !set.contains(fid))
+            base << fid;
     setEditedCue(cueId);
     m_previewHeld = false;      // the latest action wins, as Play
     m_replayCue = cueId;

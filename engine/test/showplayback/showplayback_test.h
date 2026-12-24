@@ -53,6 +53,7 @@ private slots:
      *  effects; one layer, a carried-in one, a hit; and what ends it. */
     void replayPlaysTheCueAgainFromTheEndOfTheOneBefore();
     void replayPlaysOneLayerWithTheRestUp();
+    void aReplayedHitStaysOverItsCue();
     void replayStartsAnEffectOver();
     void aChangeReplaysOnceItStops();
     /** A look's own wait and the cue's curve, which the preview leaves out. */

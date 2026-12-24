@@ -45,6 +45,7 @@
 #include <QTimer>
 #include <QFrame>
 
+#include "sortmemory.h"
 #include "surfacemap.h"
 #include "surfacelamps.h"
 #include "flowlayout.h"
@@ -181,6 +182,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::RecordCueTarget: return QObject::tr("Record");
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
+        case ControlMap::FireHitTarget: return QObject::tr("Hit");
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -588,8 +590,8 @@ void SurfaceMapView::refresh()
         uchar sent = 0;
         if (iom != nullptr && iom->lastFeedback(m_universe, c.channel, &sent))
             cell.lamp = sent;
-        if (cell.lamp >= 0 && c.lamp != SurfaceLayout::NoLamp)
-            lines << tr("Light: last sent %1").arg(cell.lamp);
+        if (c.lamp != SurfaceLayout::NoLamp)
+            lines << lampWords(c.channel, boardOwns, deskOwner != nullptr || !show.isEmpty()).toHtmlEscaped();
         cell.tip = lines.join(QStringLiteral("<br>"));
     }
     update();
@@ -632,6 +634,33 @@ PageSet SurfaceMapView::pageSet() const
 {
     SurfacePages *pages = m_doc->controlMap() != nullptr ? m_doc->controlMap()->surfacePages() : nullptr;
     return pages != nullptr ? pages->pageSet(m_universe) : PageSet();
+}
+
+QString SurfaceMapView::lampWords(quint32 channel, bool boardOwns, bool hasJob) const
+{
+    /* Why its light is on or off now, from what the app sends it (owner
+       12-23: MARKER, NUDGE, CYCLE lit outside Timeline, the map silent). A
+       light the app keeps off but the board shows lit is another program's. */
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    BoardTransport *bt = cm != nullptr ? cm->transport() : nullptr;
+    if (boardOwns && bt != nullptr)
+    {
+        switch (bt->keyLamp(m_universe, channel))
+        {
+            case SurfaceLamps::Dark:
+                return tr("Its light: off, a press does nothing now.");
+            case SurfaceLamps::Live:
+                return tr("Its light: on, a press does that now.");
+            default:
+                return tr("Its light: bright or blinking, what it does is on.");
+        }
+    }
+    if (cm != nullptr && cm->controlLamp(m_universe, channel) != ControlMap::LampOff)
+        return tr("Its light: on, its job's (the show's or this computer's).");
+    if (hasJob)
+        return tr("Its light: its job's.");
+    return tr("Its light: kept off here. Lit on the board? Another program lit it (a DAW such as Logic): "
+              "switch the board off and on, or press a mode key.");
 }
 
 QString SurfaceMapView::jobTextNoPage(quint32 channel) const
@@ -1840,6 +1869,8 @@ SurfaceControlTable::SurfaceControlTable(SurfaceMapView *view, QWidget *parent)
         if (!m_syncing)
             m_sorted = m_table->horizontalHeader()->sortIndicatorSection() >= 0;
     });
+    // ... and from one start to the next; the board's own order until one is picked.
+    SortMemory::remember(m_table->horizontalHeader(), QStringLiteral("controlMap"));
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &SurfaceControlTable::rowSelected);
     connect(m_view, &SurfaceMapView::refreshed, this, &SurfaceControlTable::rebuild);
     connect(m_view, &SurfaceMapView::selectionChanged, this, &SurfaceControlTable::selectionFromMap);
@@ -2695,6 +2726,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         add(QStringLiteral("back"), tr("Back"), isRole(DeskRecord::Back));
         add(QStringLiteral("stop"), tr("STOP (all off)"), isRole(DeskRecord::Stop));
         add(QStringLiteral("subgo"), tr("Sub GO"), isJob(ControlMap::SubGoTarget, 0));
+        // The cue in edit's hits, in turn from H1 (Operate: the armed ones).
+        add(QStringLiteral("firehit"), tr("Fire Hit"), isJob(ControlMap::FireHitTarget, 0));
         add(QStringLiteral("song-next"), tr("Next Song"), isJob(ControlMap::NextSongTarget, 0));
         add(QStringLiteral("song-prev"), tr("Previous Song"), isJob(ControlMap::PreviousSongTarget, 0));
         // Jump to cue N: GO that cue of the Run tab's list (a cue trigger).
@@ -3026,6 +3059,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     const quint32 n = colon < 0 ? 0 : key.mid(colon + 1).toUInt(&okN);
     static const QHash<QString, ControlMap::TargetType> kJobs = {
         { QStringLiteral("subgo"), ControlMap::SubGoTarget },
+        { QStringLiteral("firehit"), ControlMap::FireHitTarget },
         { QStringLiteral("song-next"), ControlMap::NextSongTarget },
         { QStringLiteral("song-prev"), ControlMap::PreviousSongTarget },
         { QStringLiteral("cue"), ControlMap::CueTarget },

@@ -67,6 +67,7 @@
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "fixturegroup.h"
+#include "outputrulekeeper.h"
 #include "mastertimer.h"
 #include "capabilitybar.h"
 #include "paletteops.h"
@@ -970,6 +971,46 @@ void ShowTreeWorkbench_Test::solo()
     QCOMPARE(st->previewedCue(), s.c2);
 }
 
+void ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone()
+{
+    // USTs are two travellers: open half way in cue 1, tracked in cue 2.
+    m_doc->fixture(m_fixtures[2])->setStageLook(Fixture::CurtainLook);
+    m_doc->fixture(m_fixtures[3])->setStageLook(Fixture::CurtainLook);
+    const Show s = SHOW();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    keeper->rebuild();
+    auto drawn = [&]() {
+        QByteArray v;
+        return keeper->heldForEdit(m_fixtures[2], &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
+    };
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    // Nothing has run: the real ones are shut, and stay so throughout.
+    QCOMPARE(settle(m_doc).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();          // Towers alone
+    QVERIFY(bench->isSolo());
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    // The curtain's own layer: the lights go, the real one is not moved.
+    TreeCueStack *stack = qobject_cast<TreeCueStack *>(bench->stack());
+    QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF,
+                                 quint32(layerNamed(stack, "USTs")))));
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();
+    settle(m_doc, 20);
+    QCOMPARE(drawn(), 128);
+    // Stop: the lights go, the curtain is drawn where the cue had it.
+    bench->m_playBtn->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+}
+
 namespace
 {
 /* A page's (or the docked Workbench's) button, there for the user: on
@@ -1813,14 +1854,16 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
     QVERIFY(chaser->isRunning());
 
-    // An empty hit selected: nothing, not the run's look (nor Two's).
+    // An empty hit selected: Two stays up under it, not the run's look.
     QVERIFY(view.selectNode(s.c2));
     const quint32 hit = view.newHit();
     QVERIFY(hit != invalidId());
     QCOMPARE(st->previewedCue(), hit);
-    QCOMPARE(settle(m_doc, 2).mid(0, 4), dark);
-    QCOMPARE(rig(), dark);
-    // Solo on it, on its page: still nothing.
+    QCOMPARE(st->previewUnderCue(), s.c2);
+    QVERIFY2(view.previewText().contains(" over "), qPrintable(view.previewText()));
+    QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
+    // Solo on it, on its page: the hit alone, so nothing.
     QToolButton *pageSolo = view.findChild<QToolButton *>("stCueSolo");
     QVERIFY(pageSolo != nullptr && pageSolo->isEnabled());
     pageSolo->click();

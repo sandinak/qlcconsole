@@ -67,6 +67,7 @@
 #include "showtreeview.h"
 #include "showtreecontroller.h"
 #include "workbench.h"
+#include "flowlayout.h"
 #include "statecolours.h"
 #include "doc.h"
 #include "fadeshape.h"
@@ -308,6 +309,13 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
     });
     v->addWidget(cb.stage);
 
+    // HITS: the cue's own, each played while its button is held (Design).
+    cb.hits = new QWidget(box);
+    cb.hits->setObjectName(prefix + QStringLiteral("Hits"));
+    cb.hitsFlow = new FlowLayout(cb.hits, 0, 6, 4);
+    cb.hits->hide();
+    v->addWidget(cb.hits);
+
     m_pagePlay << play;
     m_pageSolo << solo;
     m_pageReplay << replay;
@@ -486,6 +494,92 @@ int ShowTreeView::contextEditingRole() const
     return showsEdit ? StateColours::Live : StateColours::Blind;
 }
 
+void ShowTreeView::updateHitButtons()
+{
+    /* The hits of the cue in edit, so they can be played over it with no
+       board (owner 2026-12-23). Held, as a board's key plays them. */
+    const quint32 cueId = currentCueId();
+    QList<quint32> hits;
+    if (!m_doc->isLocked() && cueId != invalidId())
+    {
+        quint32 of = cueId;
+        if (const CueList *l = m_st->listOfCue(cueId))
+        {
+            if (l->looks)
+                hits << cueId;
+            else if (l->isSubCues())
+                of = l->subOf;
+        }
+        if (hits.isEmpty())
+            hits = m_st->hitsAt(HitScope::Cue, of);
+    }
+    QStringList sig;
+    for (quint32 h : std::as_const(hits))
+        sig << QStringLiteral("%1|%2|%3").arg(h).arg(m_st->hitNumber(h), m_st->cue(h)->name);
+    const QString on = QStringLiteral("QToolButton { %1 border-radius: 3px; padding: 2px 6px; }")
+                           .arg(StateColours::chipStyle(StateColours::Live));
+    if (sig != m_hitButtonsSig)
+    {
+        m_hitButtonsSig = sig;
+        for (const ContextBar &cb : std::as_const(m_contextBars))
+        {
+            // Held as it goes (the hit deleted, another cue picked): let go of.
+            const QList<QWidget *> old = cb.hits->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+            for (QWidget *w : old)
+            {
+                if (QToolButton *b = qobject_cast<QToolButton *>(w))
+                    if (b->isDown())
+                        m_st->releaseHit(b->property("hit").toUInt());
+                cb.hitsFlow->removeWidget(w);
+                w->hide();
+                w->deleteLater();
+            }
+            if (hits.isEmpty())
+                continue;
+            QLabel *label = new QLabel(tr("HITS"), cb.hits);
+            label->setToolTip(tr("Hold a button to play the hit over this cue"));
+            cb.hitsFlow->addWidget(label);
+            for (quint32 h : std::as_const(hits))
+            {
+                QToolButton *b = new QToolButton(cb.hits);
+                const QString name = m_st->cue(h)->name.trimmed();
+                const QString no = m_st->hitNumber(h);
+                const QString text = no.isEmpty() ? (name.isEmpty() ? tr("Hit") : name)
+                                                  : (name.isEmpty() ? no : tr("%1 %2").arg(no, name));
+                b->setObjectName(QStringLiteral("stHit%1").arg(h));
+                b->setProperty("hit", h);
+                b->setText(b->fontMetrics().elidedText(text, Qt::ElideRight, 160).replace(QLatin1Char('&'), QStringLiteral("&&")));
+                b->setAccessibleName(tr("Play hit %1").arg(text));
+                b->setToolTip(tr("Hold to play %1 over this cue, as a preview: machinery and hazards stay as they "
+                                 "are. After a GO it fires for real. An effect that runs once plays to its end.").arg(text));
+                connect(b, &QToolButton::pressed, this, [this, h]() { m_st->pressHit(h); });
+                connect(b, &QToolButton::released, this, [this, h]() { m_st->releaseHit(h); });
+                // Wide enough for its lit look, so it never moves as it is pressed.
+                b->setStyleSheet(on);
+                b->ensurePolished();
+                const int lit = b->sizeHint().width();
+                b->setStyleSheet(QString());
+                b->ensurePolished();
+                b->setMinimumWidth(qMax(lit, b->sizeHint().width()));
+                label->setMinimumHeight(qMax(label->minimumHeight(), b->sizeHint().height()));
+                cb.hitsFlow->addWidget(b);
+                b->show();
+            }
+            label->show();
+        }
+    }
+    for (const ContextBar &cb : std::as_const(m_contextBars))
+    {
+        cb.hits->setVisible(!hits.isEmpty());
+        for (QToolButton *b : cb.hits->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly))
+        {
+            const QString want = m_st->isHitOn(b->property("hit").toUInt()) ? on : QString();
+            if (b->styleSheet() != want)
+                b->setStyleSheet(want);
+        }
+    }
+}
+
 void ShowTreeView::updatePageRig()
 {
     if (m_st.isNull() || m_tree == nullptr)
@@ -493,6 +587,7 @@ void ShowTreeView::updatePageRig()
     const bool design = !m_doc->isLocked();
     const quint32 cueId = currentCueId();
     const bool docked = isWorkbenchDocked();
+    updateHitButtons();
     const ShowTreeController::PreviewState state = m_st->previewState();
     const bool playing = cueId != invalidId() && m_st->previewedCue() == cueId && !m_screensOnly
                          && (state == ShowTreeController::PreviewState::Playing
@@ -565,6 +660,9 @@ void ShowTreeView::updatePageRig()
             button->setToolTip(onLayer ? tr("Solo: only this layer plays. Select another layer of the cue "
                                             "and it plays alone instead; leaving the cue turns Solo off. "
                                             "Off: the whole cue plays, in context.")
+                         : m_st->isLook(cueId)
+                                       ? tr("Solo: this hit alone, without the cue under it. Select a layer of "
+                                            "it and only that plays; leaving the hit turns Solo off.")
                                        : tr("Solo: select a layer of this cue and only it plays; leaving the "
                                             "cue turns Solo off. Off: the whole cue plays, in context."));
     }
