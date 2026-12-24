@@ -174,6 +174,8 @@ protected:
      *  second (WebAccessRun::kNoteGapMs). */
     QHash<QHttpConnection *, qint64> m_runNoteAt;
     QElapsedTimer m_noteClock;
+    /** The clock a Run page's GO is stamped by (QLC+RUN|beat, |at) */
+    QElapsedTimer m_runClock;
     /** Wrong PINs from the crew network (checkCrewPin()), per phone and in all */
     CrewPinGate m_spotterPinGate;   ///< the show's PIN, from the crew network
     CrewPinGate m_crewPinGate;      ///< the crew PIN, from the crew network

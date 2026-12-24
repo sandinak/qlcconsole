@@ -93,6 +93,9 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
+#include "fixturegroup.h"
+#include "universe.h"
+#include "mastertimer.h"
 #include "fixture.h"
 #include "groupmasters.h"
 #include "inputoutputmap.h"
@@ -3422,6 +3425,267 @@ void WebAccess_Test::thePinIsAskedOncePerSession()
     sc->setRunHandler(nullptr);
 }
 
+void WebAccess_Test::aLateGoFromThePageIsNotPlayed()
+{
+    runShow();
+    m_doc->operateSettings()->setRemoteGo(true);
+    ShowControl *sc = m_doc->showControl();
+    QList<ShowControl::Command> played;
+    sc->setRunHandler([&](const ShowControl::Request &r, ShowControl::Route route) {
+        if (route == ShowControl::RouteWeb)
+            played << r.command;
+        return true;
+    });
+    startWeb(false);
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    auto stamp = [&]() {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|beat"));
+        if (!QTest::qWaitFor([&]() { return heardAn(heard, QStringLiteral("RUN|beat|")); }))
+            return QString();
+        return heard.filter(QStringLiteral("RUN|beat|")).last().section(QLatin1Char('|'), 2);
+    };
+    const QString now = stamp();
+    QVERIFY(!now.isEmpty());
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|go").arg(now));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|ok")));
+    QCOMPARE(played, QList<ShowControl::Command>{ ShowControl::Go });
+    // The same press, arriving after a stall: refused, and said.
+    QTest::qWait(WebAccessRun::kLateMs + 100);
+    heard.clear();
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|go").arg(now));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|go|late")));
+    // Nonsense for a stamp, or one from the future (another run of the console), plays nothing.
+    for (const char *bad : { "x", "99999999999" })
+    {
+        heard.clear();
+        ws->sendTextMessage(QStringLiteral("QLC+RUN|at|%1|back").arg(QLatin1String(bad)));
+        QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|ack|back|late")));
+    }
+    QCOMPARE(played.size(), 1);
+    // Companion and a wired remote send no stamp: as ever.
+    ws->sendTextMessage(QStringLiteral("QLC+RUN|back"));
+    QTRY_COMPARE(played.size(), 2);
+    dropPage(ws);
+    sc->setRunHandler(nullptr);
+}
+
+void WebAccess_Test::twoPhonesClearTwoLasersThroughTheShow()
+{
+    ShowTreeController *st = m_doc->showTree();
+    quint32 address = 0;
+    auto add = [&](const QString &name) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address++);
+        if (name.endsWith(QLatin1String("LASER")))
+        {
+            // His lasers' own: the definition says Laser, class 3R.
+            QLCFixtureDef *def = new QLCFixtureDef();
+            def->setManufacturer(QStringLiteral("Starry"));
+            def->setModel(name);
+            def->setType(QLCFixtureDef::Laser);
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QStringLiteral("Output"));
+            ch->setGroup(QLCChannel::Intensity);
+            def->addChannel(ch);
+            QLCFixtureMode *mode = new QLCFixtureMode(def);
+            mode->setName(QStringLiteral("1ch"));
+            mode->insertChannel(ch, 0);
+            QLCPhysical ph;
+            ph.setLaserClass(QLCPhysical::LaserClass3R);
+            mode->setPhysical(ph);
+            def->addMode(mode);
+            f->setFixtureDefinition(def, mode);
+        }
+        m_doc->addFixture(f);
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(name);
+        m_doc->addFixtureGroup(g);
+        g->assignFixture(f->id());
+        return qMakePair(f, g->id());
+    };
+    const auto wash = add(QStringLiteral("Wash")), sl = add(QStringLiteral("SL-LASER")),
+               sr = add(QStringLiteral("SR-LASER"));
+    auto level = [this](const QString &name, int v) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Dimmer, m_doc);
+        p->setName(name);
+        p->setValue(v);
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 full = level(QStringLiteral("Full"), 255), out = level(QStringLiteral("Out"), 0);
+    auto set = [st](quint32 cue, quint32 group, quint32 palette) {
+        ShowTree::Target t;
+        t.groups << group;
+        return st->setTargetLook(cue, t, st->lookForPalette(palette));
+    };
+    const quint32 listId = st->addCueList(st->addProduction(QStringLiteral("Feb")), QStringLiteral("Main"));
+    const quint32 preset = st->addCue(listId, -1, QStringLiteral("Preset"));
+    const quint32 setup = st->addCue(listId, 0, QStringLiteral("Setup"));
+    const quint32 verse = st->addCue(listId, 1, QStringLiteral("Verse"));
+    const quint32 chorus = st->addCue(listId, 2, QStringLiteral("Chorus"));
+    const quint32 dark = st->addCue(listId, 3, QStringLiteral("Lasers out"));
+    for (quint32 laser : { sl.second, sr.second })
+    {
+        QVERIFY(set(preset, laser, out));
+        QVERIFY(set(setup, laser, full));
+        QVERIFY(set(dark, laser, out));
+    }
+    QVERIFY(set(preset, wash.second, full));
+    QVERIFY(set(verse, wash.second, out));      // the lasers track on
+    QVERIFY(set(chorus, wash.second, full));
+    Chaser *list = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(list != nullptr);
+    m_doc->showControl()->setMainCueList(list->id());
+
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 one = k->addSpotter(QStringLiteral("SL-SP1")), two = k->addSpotter(QStringLiteral("SL-SP2"));
+    for (const Fixture *f : { sl.first, sr.first })
+    {
+        QVERIFY2(k->hazards().contains(f->id()) && !k->isBurstHazard(f->id()), qPrintable(f->name()));
+        QVERIFY(k->setSpottersOf(f->id(), { one, two }));
+    }
+    m_doc->setMode(Doc::Operate);
+
+    startWeb(false);
+    auto state = [](const QStringList &h) {
+        const QStringList all = h.filter(QStringLiteral("SPOT|state|"));
+        return all.isEmpty() ? QJsonObject()
+                             : QJsonDocument::fromJson(all.last().section(QLatin1Char('|'), 2).toUtf8()).object();
+    };
+    QStringList heard1, heard2;
+    auto phone = [&](QStringList *heard, const QString &name) {
+        QWebSocket *ws = runPage(heard);
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|") + name);
+        beatOn(ws, false);
+        return ws;
+    };
+    QWebSocket *p1 = phone(&heard1, QStringLiteral("SL-SP1")), *p2 = phone(&heard2, QStringLiteral("SL-SP2"));
+    QTRY_VERIFY(state(heard1).value("known").toBool() && state(heard2).value("known").toBool());
+
+    // What the universe's own thread does each tick; there is none here.
+    struct Faders : Universe
+    {
+        using Universe::processFaders;
+    };
+    auto run = [this](int ms) {
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < ms)
+        {
+            m_doc->masterTimer()->timerTick();
+            const QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+            for (Universe *u : ua)
+                (u->*&Faders::processFaders)();
+            m_doc->inputOutputMap()->releaseUniverses(false);
+            QTest::qWait(int(MasterTimer::tick()));
+        }
+    };
+    auto lasers = [&]() {
+        const QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const QByteArray now = *ua.first()->postGMValues();
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return qMakePair(int(uchar(now.at(int(sl.first->address())))), int(uchar(now.at(int(sr.first->address())))));
+    };
+    const auto ON = qMakePair(255, 255), OFF = qMakePair(0, 0);
+    // Long enough between two GOs that neither is taken for a double press.
+    auto play = [&](ShowControl::Command c) {
+        ShowControl::Request r;
+        r.command = c;
+        r.chaser = list->id();
+        m_doc->showControl()->execute(r);
+        run(500);
+    };
+    auto cue = [&]() { return list->currentStepIndex(); };
+    auto arm = [&](QWebSocket *ws, const QStringList &heard) {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(qint64(state(heard).value("seen").toDouble())));
+    };
+
+    // 1. Both arm on the preset, then GO, GO, GO: on from Setup, and nothing disarms.
+    play(ShowControl::Go);
+    QCOMPARE(cue(), 0);
+    arm(p1, heard1);
+    arm(p2, heard2);
+    QTRY_VERIFY(k->armedFor(sl.first->id()) && k->armedFor(sr.first->id()));
+    QCOMPARE(lasers(), OFF);
+    for (int step = 1; step <= 3; ++step)
+    {
+        play(ShowControl::Go);
+        QCOMPARE(cue(), step);
+        QCOMPARE(lasers(), ON);
+        QVERIFY(k->isSpotterArmed(one) && k->isSpotterArmed(two));
+        QTRY_COMPARE(state(heard1).value("call").toString(), state(heard2).value("call").toString());
+        QVERIFY2(QStringList({ "ON", "GO" }).contains(state(heard1).value("call").toString()),
+                 qPrintable(state(heard1).value("call").toString()));
+    }
+    // 2. The cue that puts them out does; still armed, and Back lights them again.
+    play(ShowControl::Go);
+    QCOMPARE(cue(), 4);
+    QCOMPARE(lasers(), OFF);
+    QVERIFY(k->armedFor(sl.first->id()));
+    // 3. Back to Setup, only one phone armed: dark. The second arms late: still dark.
+    p2->sendTextMessage(QStringLiteral("QLC+SPOT|arm|0"));
+    QTRY_VERIFY(!k->isSpotterArmed(two));
+    play(ShowControl::Back);
+    play(ShowControl::Back);
+    play(ShowControl::Back);
+    QCOMPARE(cue(), 1);
+    QCOMPARE(lasers(), OFF);
+    arm(p2, heard2);
+    QTRY_VERIFY(k->armedFor(sl.first->id()));
+    run(300);
+    QCOMPARE(lasers(), OFF);
+    // GO, then Back into Setup: on, with no more taps on a phone.
+    play(ShowControl::Go);
+    play(ShowControl::Back);
+    QCOMPARE(cue(), 1);
+    QCOMPARE(lasers(), ON);
+    // 4. One phone falls silent (asleep, out of the Wi-Fi): both dark within its lease.
+    beatOff(p1);
+    run(OutputRuleKeeper::kSpotterLeaseMs + 400);
+    QCOMPARE(lasers(), OFF);
+    QVERIFY(!k->armedFor(sr.first->id()));
+    // Back and armed again: dark until the next cue that sets them, then on.
+    beatOn(p1, false);
+    QTRY_VERIFY(!state(heard1).value("armMine").toBool());
+    arm(p1, heard1);
+    QTRY_VERIFY(k->armedFor(sr.first->id()));
+    run(300);
+    QCOMPARE(lasers(), OFF);
+    play(ShowControl::Go);
+    QCOMPARE(lasers(), ON);
+    // Locked out at the board: dark, and both phones say so, not ARMED.
+    k->setHazardLockout(true);
+    run(100);
+    QCOMPARE(lasers(), OFF);
+    QTRY_COMPARE(state(heard1).value("call").toString(), QStringLiteral("LOCKED OUT"));
+    QTRY_COMPARE(state(heard2).value("call").toString(), QStringLiteral("LOCKED OUT"));
+    k->setHazardLockout(false);
+    QTRY_COMPARE(state(heard1).value("call").toString(), QStringLiteral("SAFE"));
+    QVERIFY(!k->isSpotterArmed(one) && !k->isSpotterArmed(two));
+    arm(p1, heard1);
+    arm(p2, heard2);
+    QTRY_VERIFY(k->armedFor(sr.first->id()));
+    play(ShowControl::Back);
+    QCOMPARE(lasers(), ON);
+    // 5. Either phone's KILL: dark at once, and it stays dark on the next GO.
+    p2->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(!k->armedFor(sl.first->id()));
+    run(100);
+    QCOMPARE(lasers(), OFF);
+    play(ShowControl::Go);
+    QCOMPARE(lasers(), OFF);
+    m_doc->setMode(Doc::Design);
+    dropPage(p1);
+    dropPage(p2);
+}
+
 void WebAccess_Test::tooManyWrongPinsLockTheGate()
 {
     runShow();
@@ -4387,7 +4651,10 @@ void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
     dropPage(ws);
 }
 
-void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
+/* One tap arms, whatever changed since (the owner's first test with a phone,
+   2026-12-23: a laser's spotter has no HOLD to lift first) -- but a tap
+   already on its way when the show's spotters changed arms nothing. */
+void WebAccess_Test::armAfterASpotterChangeIsOneTap()
 {
     Fixture *hazer = new Fixture(m_doc);
     hazer->setName(QStringLiteral("Hazer"));
@@ -4403,28 +4670,115 @@ void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
     m_pageLagMs = 300;
     startWeb(false);
     QStringList heard;
+    auto state = [&heard]() {
+        for (int i = heard.size() - 1; i >= 0; --i)
+            if (heard.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return QJsonDocument::fromJson(heard.at(i).mid(11).toUtf8()).object();
+        return QJsonObject();
+    };
+    auto tapArm = [&state](QWebSocket *ws) {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(qint64(state().value("seen").toDouble(-1))));
+    };
+    // Forget the answers only: the last state stays what the page shows.
+    auto noAcks = [&heard]() {
+        heard.erase(std::remove_if(heard.begin(), heard.end(),
+                                   [](const QString &t) { return t.contains(QStringLiteral("SPOT|armack")); }),
+                    heard.end());
+    };
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(state().value("known").toBool());
+    // Nothing to hold on their list: the page offers no HOLD.
+    QCOMPARE(state().value("holds"), QJsonValue(false));
+    const qint64 before = qint64(state().value("seen").toDouble(-1));
+    tapArm(ws);
     beatOn(ws, false);
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
     QVERIFY(k->isSpotterArmed(lso));
-    // A spotter is added in Show Settings: every phone's arm is let go and must lift first.
+    // A spotter is added in Show Settings: every phone's arm is let go.
     QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
     QTRY_VERIFY(!k->isSpotterArmed(lso));
-    heard.clear();
+    // A tap from before the change, still on its way: refused, armed nothing.
+    noAcks();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(before));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
+    QVERIFY(!k->isSpotterArmed(lso));
+    // An older page, which says nothing about what it saw: as before, one lift first.
+    noAcks();
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
     QVERIFY(!k->isSpotterArmed(lso));
-    // The page says how to go on; one HOLD up (a lift) clears it, and ARM goes.
-    QVERIFY(WebAccessSpotter::html().contains(QStringLiteral("Lift and press HOLD once to arm")));
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
-    heard.clear();
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    // The page as it is now: one tap.
+    QTRY_VERIFY(qint64(state().value("seen").toDouble(-1)) > before);
+    QVERIFY(!state().value("armed").toBool());
+    noAcks();
+    tapArm(ws);
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
     QVERIFY(k->isSpotterArmed(lso));
     dropPage(ws);
+}
+
+/* What the page says of a laser's or haze's spotter, from ARM to on: whom it
+   waits for, too late for this cue, ACTIVE. Never "armed" for a hazard
+   that still waits for somebody (2026-12-23). */
+void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
+{
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setUniverse(0);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 one = k->addSpotter(QStringLiteral("SL-SP1"));
+    const quint32 two = k->addSpotter(QStringLiteral("SL-SP2"));
+    QVERIFY(k->setSpottersOf(hazer->id(), { one, two }));
+    startWeb(false);
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    const void *other = &hazer;
+    sp->addClient(page);
+    sp->addClient(other);
+    sp->pick(page, QStringLiteral("SL-SP1"));
+    sp->pick(other, QStringLiteral("SL-SP2"));
+    auto now = [&]() { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
+    QCOMPARE(now().value("call").toString(), QStringLiteral("SAFE"));
+    QVERIFY(now().value("say").toString().contains(QStringLiteral("tap ARM once")));
+    const qint64 seen = qint64(now().value("seen").toDouble());
+    QCOMPARE(sp->arm(page, true, seen), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("WAITING"));
+    QVERIFY2(now().value("say").toString().contains(QStringLiteral("Waiting for SL-SP2 to arm: Hazer")),
+             qPrintable(now().value("say").toString()));
+    QCOMPARE(now().value("hazards").toArray().first().toObject().value("state").toString(), QStringLiteral("WAITING"));
+    QCOMPARE(sp->arm(other, true, seen), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("ARMED"));
+    QVERIFY(now().value("say").toString().contains(QStringLiteral("Nothing to hold")));
+    // HOLD changes nothing for it, and the console never reads HELD for it.
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
+    sp->hold(page, true);
+    QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
+    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")), qPrintable(k->hazardChipText()));
+    sp->hold(page, false);
+    // Set to Must Hold: HOLD is offered, asked for, and waits for the other's too.
+    QVERIFY(!now().value("holds").toBool());
+    QVERIFY(k->setMustHold(hazer->id(), true));
+    QVERIFY(now().value("holds").toBool());
+    sp->hold(page, false);                      // (the change wants each phone lifted once)
+    sp->hold(other, false);
+    QCOMPARE(sp->arm(page, true, qint64(now().value("seen").toDouble())), WebAccessSpotter::Done);
+    QCOMPARE(sp->arm(other, true, qint64(now().value("seen").toDouble())), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("HOLD"));
+    QCOMPARE(sp->hold(page, true), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("WAITING"));
+    QVERIFY2(now().value("say").toString().contains(QStringLiteral("Waiting for SL-SP2 to hold")),
+             qPrintable(now().value("say").toString()));
+    QCOMPARE(sp->hold(other, true), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("READY"));
+    QVERIFY(k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
+    sp->removeClient(page);
+    sp->removeClient(other);
 }
 
 void WebAccess_Test::aWaitingPairingCanPickInAPhonesOffShow()
@@ -4723,6 +5077,67 @@ void stallMainThread(int ms)
 {
     QThread::msleep(ms);
 }
+}
+
+void WebAccess_Test::thePhoneSaysDryAndLive()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    sp->addClient(page);
+    sp->pick(page, k->spotterName(sl));
+    auto state = [&]() { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
+    auto said = [&](const char *what) { return state().value(QLatin1String(what)).toString(); };
+    m_doc->setMode(Doc::Design);
+    QVERIFY(said("dry").isEmpty() && said("real").isEmpty());
+    m_doc->setRehearsalMode(true);
+    QCOMPARE(said("mode"), QStringLiteral("REHEARSAL"));
+    QCOMPARE(said("dry"), QStringLiteral("DRY RUN: CO2 jet. Nothing comes out."));
+    QVERIFY(said("real").isEmpty());
+    quint32 jet = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("CO2 jet"))
+            jet = f->id();
+    QVERIFY(k->setFiringNow(jet, OutputRuleKeeper::Firing::Live));
+    QVERIFY(said("dry").isEmpty());
+    QCOMPARE(said("real"), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(said("mode"), QStringLiteral("LIVE"));
+    QVERIFY(said("dry").isEmpty() && said("real").isEmpty());
+
+    /* Armed for a dry run, then made real at the desk: the arm stays, so its
+       phone is told at once, unasked, with no GO and no touch. */
+    m_doc->setRehearsalMode(true);
+    quint32 hazer = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("Hazer"))
+            hazer = f->id();
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
+    QVERIFY(k->setSpotterArmed(sl, true));
+    QCoreApplication::processEvents();
+    // By name: the class isn't exported from its DLL.
+    QSignalSpy spy(sp, SIGNAL(stateChanged(const void*,QByteArray)));
+    auto pushed = [&]() {
+        return spy.isEmpty() ? QString()
+                             : QJsonDocument::fromJson(spy.last().at(1).toByteArray()).object()
+                                   .value(QLatin1String("real")).toString();
+    };
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
+    QCoreApplication::processEvents();
+    QVERIFY(k->armedFor(hazer));
+    QCOMPARE(pushed(), QStringLiteral("FIRES FOR REAL: Hazer"));
+    // The same in the show; and a new mode starts over.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(said("real").isEmpty());
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
+    spy.clear();
+    QCOMPARE(said("dry"), QStringLiteral("DRY RUN: Hazer. Nothing comes out."));
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
+    QCoreApplication::processEvents();
+    QCOMPARE(pushed(), QStringLiteral("FIRES FOR REAL: Hazer"));
+    sp->removeClient(page);
+    m_doc->setMode(Doc::Design);
 }
 
 quint32 WebAccess_Test::phoneHazardShow()

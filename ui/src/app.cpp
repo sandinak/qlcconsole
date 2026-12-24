@@ -206,6 +206,8 @@
 #include "chaserstep.h"
 #include "showcontrol.h"
 #include "cueresume.h"
+#include "hazardrecord.h"
+#include "hazardsenttoday.h"
 #include "fixturegroup.h"
 #include "stagemachines.h"
 #include "stagetarget.h"
@@ -537,6 +539,10 @@ App::~App()
     // A clean close: no cue to resume next time.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
+
+    // The hazards' last lines go to disk while the show is still whole.
+    delete m_hazardRecord;
+    m_hazardRecord = nullptr;
 
     // Don't save kiosk-mode window geometry because that will screw things up
     if (m_doc->isKiosk() == false && QLCFile::hasWindowManager())
@@ -1917,6 +1923,10 @@ void App::initDoc()
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
     m_cueResume = new CueResume(m_doc, QString(), m_doc);
+    /* What every hazard did, kept after the app closes (not in the tests'
+       offscreen runs, which would fill the real folder). */
+    if (QGuiApplication::platformName() != QLatin1String("offscreen") || qEnvironmentVariableIsSet("QLC_HAZARDLOG_DIR"))
+        m_hazardRecord = new HazardRecord(m_doc, QString(), this);
     // Loaded, dismissed, or a GO took it away: its notice goes with it.
     connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
     connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
@@ -9043,6 +9053,9 @@ void App::setFileName(const QString& fileName)
     m_fileName = fileName;
     if (m_cueResume != nullptr)
         m_cueResume->setShowFile(fileName);
+    if (m_hazardRecord != nullptr)
+        m_hazardRecord->setShowFile(fileName);
+    m_doc->outputRuleKeeper()->sentToday()->setShowFile(fileName);
 }
 
 QString App::fileName() const
@@ -14111,9 +14124,19 @@ void App::updateHazardFooter()
         badge = HazardViz::LookSkipped;
     // One of two armed: not safe, not armed; the text says whom it waits for.
     const StateColours::Role quiet = k->hazardsArmed() && m_doc->mode() != Doc::Design ? StateColours::Warn : StateColours::Safe;
+    /* Fires for real in Rehearsal: solid red, over whatever a call is at.
+       Dry in the show: outlined, the audience would not see it. */
+    const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
+    if (real)
+        badge = HazardViz::LookFiresForReal;
+    else if (dryShow && badge == HazardViz::LookSafe)
+        badge = HazardViz::LookDryRun;
+    m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
     FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
         ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
         : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
+    m_statusHazardLabel->setProperty("hazardActive", !k->hazardsOutNow().isEmpty());
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
@@ -14122,6 +14145,12 @@ void App::updateHazardFooter()
         tip << full << QString();
     if (k->hazardsLockedOut())
         tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
+                  "on the Run tab.") << QString();
+    if (real)
+        tip << tr("Fires for real: in this rehearsal the hazards named go off once their spotters clear them. Make "
+                  "them a dry run with Dry or Live on the Run tab.") << QString();
+    if (dryShow)
+        tip << tr("Dry run: the cues of the hazards named play, and nothing comes out. Switch them with Dry or Live "
                   "on the Run tab.") << QString();
     if (m_doc->mode() == Doc::Design)
         tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
@@ -14136,7 +14165,9 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": ACTIVE") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE")
+                                          : m_doc->mode() != Doc::Design && k->hazardDryNow(id) ? tr(": dry run")
+                                                                                                : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())

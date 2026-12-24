@@ -3636,12 +3636,17 @@ In more detail:
   DESIGN** stay put.
 - **The column at the right,** under **STOP ALL** and **Blackout**, is what
   you watch, not what you press to run a cue. From the top:
-  - **Lock Out Hazards**, and **Set Up** beside it (**Spotters…** and
-    **Hazard Buttons…**).
+  - **Lock Out Hazards**, **Dry or Live** (switch a hazard to a dry run or to
+    fire for real, for the moment; **DRY** stands before the badge of one on
+    a dry run), and **Set Up** (**Spotters…** and **Hazard Buttons…**).
   - **Hazards:** a row for each, its state on a badge: **SAFE**,
     **WAITING** (one spotter of two has armed), **ARMED**, **STANDBY**,
     **READY**, **ACTIVE**, **CUT**, **REFUSED**, **LOCKED OUT**, or **NO
     SPOTTER** when it can never fire.
+    Beside the badge, *Sent 7:02 PM* is when it was last sent today (only
+    the time, or a **✓**, where there is less room); hover it for the
+    cue, the mode and who cleared it. *Not sent today* says it hasn't been.
+    Sent means this computer sent it: look at the unit to know it lit.
   - **Spotters:** a row for each and the hazards they watch. **NO PHONE**
     is one who hasn't joined; **DROPPED**, in red, one whose phone was here
     and has gone.

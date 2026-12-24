@@ -28,6 +28,7 @@
 
 class OutputRuleKeeper;
 class QPushButton;
+class QMenu;
 class QToolButton;
 class QAction;
 class QLabel;
@@ -58,6 +59,9 @@ public:
         QString word;       ///< on the badge
         QColor fill;        ///< the badge's; invalid: an outline in ink
         QColor ink;
+        QString tag;        ///< a word that qualifies the badge, before it ("DRY")
+        QString note;       ///< quiet words beside the badge, while the name fits too ("Sent 7:02 PM")
+        QString shortNote;  ///< what stands for them with less room ("7:02 PM"); then "✓"
         QString detail;     ///< under the name, while there is room
         QString tip;
         /** The ready check's tick before the name (Doc::readyCheck()): none
@@ -66,7 +70,7 @@ public:
         quint32 id = 0xFFFFFFFF;
         bool operator==(const Row &o) const
         {
-            return name == o.name && word == o.word && fill == o.fill && ink == o.ink && detail == o.detail
+            return name == o.name && word == o.word && fill == o.fill && ink == o.ink && tag == o.tag && note == o.note && shortNote == o.shortNote && detail == o.detail
                    && tip == o.tip && mark == o.mark && id == o.id;
         }
     };
@@ -129,6 +133,10 @@ public:
     enum Place { OnRun, OnConsole };
     explicit HazardPanel(Doc *doc, Place place, QWidget *parent = nullptr);
 
+    /** Asked once before a hazard is made Live; made dry at once. Its
+     *  spotters clear it either way (OutputRuleKeeper::setFiringNow()). */
+    void switchFiring(quint32 fixtureId, bool live);
+
     StateRows *hazardRows() const { return m_hazards; }
     StateRows *spotterRows() const { return m_spotters; }
     QPushButton *lockoutButton() const { return m_lockout; }
@@ -166,6 +174,7 @@ protected:
 private:
     StateRows::Row hazardRow(const OutputRuleKeeper *k, quint32 id) const;
     QList<StateRows::Row> spotterRowsNow(const OutputRuleKeeper *k);
+    void fillFiringMenu(QMenu *menu);
     void refreshCall(const OutputRuleKeeper *k);
 
     Doc *m_doc;
@@ -177,6 +186,8 @@ private:
     QWidget *m_callBox = nullptr;
     QLabel *m_badge = nullptr;
     QLabel *m_call = nullptr;
+    QPushButton *m_firing = nullptr;        ///< Dry or Live, for the moment
+    QLabel *m_alert = nullptr;      ///< FIRES FOR REAL / DRY RUN, steady while it lasts
     QLabel *m_dead = nullptr;       ///< hazard keys nobody can press now
     StateRows *m_hazards = nullptr;
     StateRows *m_spotters = nullptr;

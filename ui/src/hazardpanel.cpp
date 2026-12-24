@@ -16,6 +16,8 @@
 */
 
 #include <QMouseEvent>
+#include <QMessageBox>
+#include <QPointer>
 #include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -29,6 +31,7 @@
 
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
+#include "hazardsenttoday.h"
 #include "outputrulekeeper.h"
 #include "readycheckpanel.h"
 #include "spotterstatus.h"
@@ -95,8 +98,9 @@ QString StateRows::text() const
 {
     QStringList out;
     for (const Row &r : m_rows)
-        out << (r.detail.isEmpty() ? QStringLiteral("%1 · %2").arg(r.name, r.word)
-                                   : QStringLiteral("%1 · %2 · %3").arg(r.name, r.word, r.detail));
+        out << (QStringList { r.name, r.word } << (r.tag.isEmpty() ? QStringList() : QStringList { r.tag })
+                << (r.detail.isEmpty() ? QStringList() : QStringList { r.detail })
+                << (r.note.isEmpty() ? QStringList() : QStringList { r.note })).join(QStringLiteral(" · "));
     return out.join(QLatin1Char('\n'));
 }
 
@@ -230,7 +234,31 @@ void StateRows::paintEvent(QPaintEvent *)
         }
         p.setFont(font());
         p.setPen(text);
-        const int nw = c.right() + 1 - bw - kGap - left;
+        int nw = c.right() + 1 - bw - kGap - left;
+        if (!r.tag.isEmpty())
+        {
+            const int tw = bm.horizontalAdvance(r.tag);
+            p.setFont(bold);
+            p.setPen(StateColours::text(StateColours::Warn, palette()));
+            p.drawText(QRect(left + nw - tw, c.top(), tw, line), Qt::AlignLeft | Qt::AlignVCenter, r.tag);
+            p.setFont(font());
+            p.setPen(text);
+            nw -= tw + kGap;
+        }
+        // Never at the name's cost.
+        for (const QString &note : { r.note, r.shortNote, r.note.isEmpty() ? QString() : QStringLiteral("✓") })
+        {
+            const int tw = sm.horizontalAdvance(note);
+            if (note.isEmpty() || nm.horizontalAdvance(r.name) + kGap + tw > nw)
+                continue;
+            p.setFont(small);
+            p.setPen(StateColours::text(StateColours::Muted, palette()));
+            p.drawText(QRect(left + nw - tw, c.top(), tw, line), Qt::AlignLeft | Qt::AlignVCenter, note);
+            p.setFont(font());
+            p.setPen(text);
+            nw -= tw + kGap;
+            break;
+        }
         p.drawText(QRect(left, c.top(), nw, line), Qt::AlignLeft | Qt::AlignVCenter,
                    nm.elidedText(r.name, Qt::ElideRight, nw));
         if (m_level == Full && !r.detail.isEmpty())
@@ -307,6 +335,14 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     top->addWidget(m_lockout, 1);
     if (m_place == OnRun)
     {
+        m_firing = new QPushButton(tr("Dry or Live"), this);
+        m_firing->setObjectName(QStringLiteral("crHazardFiring"));
+        m_firing->setFocusPolicy(Qt::NoFocus);
+        QMenu *firing = new QMenu(m_firing);
+        firing->setObjectName(QStringLiteral("crHazardFiringMenu"));
+        connect(firing, &QMenu::aboutToShow, this, [this, firing]() { fillFiringMenu(firing); });
+        m_firing->setMenu(firing);
+        top->addWidget(m_firing);
         /* Who spots what is the show's (Show Settings ▸ Hazards); the keys
            are this computer's (Control Surfaces ▸ Hazards). */
         m_setUp = new QToolButton(this);
@@ -331,6 +367,16 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
         top->addWidget(m_setUp);
     }
     v->addLayout(top);
+
+    /* What a GO really does with one, when it isn't what the mode starts
+       with: steady, not flashing, and gone only when it is no longer so. */
+    m_alert = new QLabel(this);
+    m_alert->setObjectName(QStringLiteral("crHazardAlert"));
+    m_alert->setWordWrap(true);
+    m_alert->setToolTip(tr("FIRES FOR REAL: in this rehearsal its cue sets it off once its spotters clear it. "
+                           "DRY RUN: in the show its cue plays and nothing comes out."));
+    m_alert->hide();
+    v->addWidget(m_alert);
 
     /* A key this computer has for the hazards that can't be pressed: said
        before the list, or it looks set up (the owner, 2026-12-22). */
@@ -373,6 +419,8 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     m_spotters->setObjectName(QStringLiteral("crSpotters"));
     v->addWidget(m_spotters);
 
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        connect(k->sentToday(), &HazardSentToday::changed, this, &HazardPanel::refresh);
     if (ReadyCheck *rc = m_doc->readyCheck())
     {
         connect(rc, &ReadyCheck::changed, this, &HazardPanel::refresh);
@@ -420,8 +468,9 @@ void HazardPanel::setLevel(StateRows::Level level)
 int HazardPanel::heightAt(StateRows::Level level) const
 {
     int h = m_lockout->sizeHint().height();
-    if (!m_dead->isHidden())
-        h += m_dead->heightForWidth(qMax(80, width())) + layout()->spacing();
+    for (const QLabel *said : { m_alert, m_dead })
+        if (!said->isHidden())
+            h += said->heightForWidth(qMax(80, width())) + layout()->spacing();
     if (!m_callBox->isHidden())
         h += m_callBox->height() + layout()->spacing();
     for (const StateRows *rows : { m_hazards, m_spotters })
@@ -439,7 +488,7 @@ void HazardPanel::forget()
 StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) const
 {
     const bool burst = k->isBurstHazard(id);
-    const QList<quint32> list = k->spottersOf(id);
+    const QList<quint32> list = k->spottersNow(id);
     // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
     const QString hold = k->holdNameFor(id);
     // Who, while nothing more pressing is to say: never a guess at who that is.
@@ -463,7 +512,17 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
         if (k->armedFor(id))
         {
             look = HazardViz::LookArmed;
-            detail = tr("On from its next cue");
+            // Armed after its cue went: it missed that one, and says so.
+            detail = k->hazardsSkipped().contains(id) ? tr("Too late for this cue: on the next time one fires it")
+                                                      : tr("On with the GO of its cue");
+            // Set to Must Hold: armed is half of it.
+            if (k->mustHold(id) && k->heldFor(id))
+            {
+                look = HazardViz::LookReady;
+                detail = tr("On with the GO while held");
+            }
+            else if (k->mustHold(id))
+                detail = tr("Must hold too as the GO goes");
         }
         // One of two: neither safe nor armed, and whom it waits for.
         else if (std::any_of(list.cbegin(), list.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
@@ -510,10 +569,43 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
                 }
                 break;
         }
+    /* Whatever its spotters have done: what a GO really does with it. The
+       tag stays when the details go. */
+    QString tag;
+    if (m_doc->mode() != Doc::Design && !list.isEmpty())
+    {
+        if (k->hazardDryRunning(id))
+        {
+            look = HazardViz::LookDryRun;
+            detail = tr("Would be on now: nothing comes out");
+        }
+        else if (k->hazardDryNow(id))
+        {
+            tag = tr("DRY");
+            detail = tr("Dry run: nothing comes out. %1").arg(detail);
+        }
+        else if (k->firingAlert(id) == OutputRuleKeeper::FiringAlert::FiresForReal)
+            detail = tr("Fires for real. %1").arg(detail);
+    }
     const Fixture *fx = m_doc->fixture(id);
     StateRows::Row r = lookRow(fx != nullptr ? fx->name() : QString(), look, detail);
-    r.tip = (burst ? tr("Burst: fires only while every spotter holds, pressed after the standby call.")
-                   : tr("Running: on from its cue once every spotter has armed it before the GO."))
+    r.tag = tag;
+    /* The setup test's question, there at every size (the owner, 2026-12-23:
+       five minutes, one go): has it been on today? */
+    const HazardSentToday *sent = k->sentToday();
+    const QDateTime at = sent->entry(id).at;
+    if (at.isValid())
+    {
+        r.shortNote = QLocale().toString(at.time(), QLocale::ShortFormat);
+        r.note = tr("Sent %1").arg(r.shortNote);
+    }
+    else if (look == HazardViz::LookSafe)
+        r.detail = tr("%1 · Not sent today").arg(r.detail);
+    r.tip = sent->text(id) + QLatin1Char('\n')
+            + (burst ? tr("Burst: fires only while every spotter holds, pressed after the standby call.")
+                   : k->mustHold(id) ? tr("Running, Must Hold: on from its cue once every spotter has armed it, and while "
+                                              "they all hold.")
+                         : tr("Running: on from its cue once every spotter has armed it before the GO."))
             + (list.isEmpty() ? QString() : QLatin1Char('\n') + needs);
     return r;
 }
@@ -525,7 +617,7 @@ QList<StateRows::Row> HazardPanel::spotterRowsNow(const OutputRuleKeeper *k)
     QSet<quint32> needed;
     for (quint32 id : HazardViz::nextCueHazards(m_doc))
         if (!k->isBurstHazard(id) && !k->isParkedHazard(id) && !k->hazardLive(id))
-            for (quint32 s : k->spottersOf(id))
+            for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     needed.insert(s);
     auto hazardsOf = [this, k](quint32 s) { return namesOf(m_doc, k->hazardsOf(s)).join(QStringLiteral(", ")); };
@@ -671,6 +763,21 @@ void HazardPanel::refresh()
         m_keys->setText(any ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     }
 
+    const QString alert = k->firingAlertText();
+    m_alert->setText(alert);
+    m_alert->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(
+        k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty() ? HazardViz::LookDryRun
+                                                                                   : HazardViz::LookFiresForReal)));
+    m_alert->setVisible(!alert.isEmpty());
+    if (m_firing != nullptr)
+    {
+        m_firing->setEnabled(m_doc->mode() != Doc::Design);
+        m_firing->setToolTip(m_doc->mode() == Doc::Design
+            ? tr("In Design every hazard is a dry run. Switch one in Rehearsal or Operate.")
+            : tr("Switch a hazard between a dry run and firing for real, until the mode changes. Its spotters still "
+                 "have to clear it."));
+    }
+
     const bool locked = k->hazardsLockedOut();
     m_lockout->setChecked(locked);
     m_lockout->setText(!locked ? tr("Lock Out Hazards")
@@ -687,6 +794,57 @@ void HazardPanel::refresh()
     emit changed();
 }
 
+void HazardPanel::fillFiringMenu(QMenu *menu)
+{
+    menu->clear();
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || m_doc->mode() == Doc::Design)
+        return;
+    for (quint32 id : k->hazards())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx == nullptr)
+            continue;
+        const bool dry = k->hazardDryNow(id);
+        // A menu takes one & as a mnemonic's.
+        const QString name = QString(fx->name()).replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction *a = menu->addAction(dry ? tr("%1: Fire for Real…").arg(name) : tr("%1: Dry Run").arg(name));
+        a->setObjectName(QStringLiteral("firing%1").arg(id));
+        connect(a, &QAction::triggered, this, [this, id, dry]() { switchFiring(id, dry); });
+    }
+}
+
+void HazardPanel::switchFiring(quint32 fixtureId, bool live)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr)
+        return;
+    if (live)
+    {
+        QMessageBox box(QMessageBox::Warning, tr("Fire for Real"),
+                        tr("Let %1 fire for real?").arg(fx->name()), QMessageBox::Cancel, this);
+        QString text = tr("From the next cue that sets it, it goes off for real once every spotter on its list "
+                          "has cleared it. The cue that is up now doesn't fire it. It goes back to how it "
+                          "starts when the mode changes.");
+        // An arm made for the dry run still counts: say whose, before it is real.
+        if (k->armedFor(fixtureId) && !k->isBurstHazard(fixtureId))
+            text.prepend(tr("Already armed by %1: tell them first. The next cue that sets it fires it.")
+                             .arg(k->spotterNames(k->spottersNow(fixtureId))) + QStringLiteral("\n\n"));
+        else if (const QString arming = k->armingText(fixtureId); !arming.isEmpty())
+            text.prepend(tr("Now: %1.").arg(arming) + QStringLiteral("\n\n"));
+        box.setInformativeText(text);
+        QPushButton *yes = box.addButton(tr("Fire for Real"), QMessageBox::AcceptRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        const QPointer<HazardPanel> self(this);
+        box.exec();
+        // Asked while the show runs: whatever it was about may be gone.
+        if (self.isNull() || box.clickedButton() != yes || m_doc->fixture(fixtureId) == nullptr)
+            return;
+    }
+    k->setFiringNow(fixtureId, live ? OutputRuleKeeper::Firing::Live : OutputRuleKeeper::Firing::Dry);
+}
+
 HazardPanel::Next HazardPanel::next(const Doc *doc)
 {
     Next out;
@@ -697,6 +855,11 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
     QStringList fires, calls, order;
     QHash<QString, QStringList> off;        // why it stays off: which
     HazardViz::Look call = HazardViz::LookCount;
+    // A dry one's cue and spotters go as they do Live: said, and what doesn't come out.
+    const bool design = doc->mode() == Doc::Design;
+    auto named = [&](quint32 id, const QString &name) {
+        return !design && k->hazardDryNow(id) ? tr("%1 (dry run)").arg(name) : name;
+    };
     auto staysOff = [&](const QString &why, const QString &name) {
         if (!off.contains(why))
             order << why;
@@ -709,16 +872,21 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
             continue;
         if (k->hazardsLockedOut())
             staysOff(tr("locked out"), fx->name());
-        else if (k->spottersOf(id).isEmpty())
+        else if (k->spottersNow(id).isEmpty())
             staysOff(HazardViz::lookWord(HazardViz::LookNoSpotter), fx->name());
         else if (!k->isBurstHazard(id))
         {
             QList<quint32> missing;
-            for (quint32 s : k->spottersOf(id))
+            for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     missing << s;
-            if (missing.isEmpty())
-                fires << fx->name();
+            if (missing.isEmpty() && k->mustHold(id) && !k->heldFor(id))
+            {
+                call = HazardViz::LookStandby;
+                calls << tr("%1: press and hold").arg(named(id, fx->name()));
+            }
+            else if (missing.isEmpty())
+                fires << named(id, fx->name());
             else
                 staysOff(tr("needs %1").arg(k->spotterNames(missing)), fx->name());
         }
@@ -726,7 +894,7 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
             switch (k->hazardHoldCall(id))
             {
                 case OutputRuleKeeper::CallReady:
-                    fires << fx->name();
+                    fires << named(id, fx->name());
                     break;
                 case OutputRuleKeeper::CallRefused:
                     call = HazardViz::LookRefused;
@@ -735,7 +903,7 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
                 default:
                     if (call == HazardViz::LookCount)
                         call = HazardViz::LookStandby;
-                    calls << tr("%1: press and hold").arg(fx->name());
+                    calls << tr("%1: press and hold").arg(named(id, fx->name()));
                     break;
             }
     }

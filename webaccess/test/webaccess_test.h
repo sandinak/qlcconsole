@@ -164,6 +164,11 @@ private slots:
     void goFromThePageIsTheWebRoute();
     void remoteGoIsOffByDefault();
     void thePinIsAskedOncePerSession();
+    /** QLC+RUN|at|<stamp>|go: played when fresh, never when it is old. */
+    void aLateGoFromThePageIsNotPlayed();
+    /** Two lasers, two phones, the whole list by GO: armed once, on from
+     *  the setup cue through the next ones; armed late; one phone gone. */
+    void twoPhonesClearTwoLasersThroughTheShow();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
@@ -250,6 +255,9 @@ private slots:
      *  (main thread's path; logged with its station), hold and arm still
      *  want the PIN, a bad card or an unpaired name kills nothing */
     void aPairedPhoneKillsBeforeItsPin();
+    /** A spotter's phone says which of theirs are dry, and which one fires
+     *  for real though its kind starts dry */
+    void thePhoneSaysDryAndLive();
     /** Q443 A on the network thread's path, the main thread stalled; the
      *  others (bad card, a name without the PIN, a crew page) kill nothing */
     void aPairedPhonesKillTakesTheFastPathBeforeItsPin();
@@ -292,7 +300,8 @@ private slots:
     /** Safety re-check SF-2, N-d: after a spotter change ARM says release
      *  (the page says how to go on) and goes again after one HOLD up; a
      *  pairing that waits in a phones-off show lets the page pick a name. */
-    void armAfterASpotterChangeNeedsOneLift();
+    void armAfterASpotterChangeIsOneTap();
+    void aRunningHazardsPhoneSaysWhatItIsDoing();
     void aWaitingPairingCanPickInAPhonesOffShow();
     /** Safety review S1: a page that picked a name in the show before is no
      *  spotter in a phones-on show that has the name, not even for ARM,

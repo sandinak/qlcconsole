@@ -873,7 +873,7 @@ Status are **this show's**.
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
-| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
+| **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED. |
 | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
 | **Record into Cue** | What the board's encoders turned on the layer open in the Show Tree is kept in that cue, as its own values (one undo step). Design only: in Operate it does nothing and the footer says why ([Record into a cue from a board](#record-into-a-cue-from-a-board)). | Ready while turns wait to be kept. |
 | **Update Cue (Shift+)** | The same turns kept where the cue's values come from: on a layer only carried into the cue, the cue it tracks from, so the change carries on from there. **Hold Shift and press the key.** Design only. | Ready while turns wait to be kept. |
@@ -1040,13 +1040,13 @@ colour alone. The words are the phone page's and the Run tab's:
 | State | Means | Colour | Blink |
 |---|---|---|---|
 | **NO PHONE** | no phone is paired and answering for them | dark | none -- **red, fast flash** when a call is out and they are not there to answer it |
-| **SAFE** | their phone is there; not holding, nothing called | blue | steady |
+| **SAFE** | their phone is there; not holding, nothing called | green | steady |
 | **STANDBY** | the call is out and they are not holding yet | amber | slow pulse |
-| **READY** | holding after the call: their part of the GO is in | green | steady |
+| **READY** | holding after the call: their part of the GO is in | yellow | steady |
 | **REFUSED** | they were holding before the call: let go, then press again | red and white | alternating |
-| **FIRING** | their hazard is out now | red | steady |
+| **ACTIVE** | their hazard is out now | red | steady |
 | **CUT** | they let go mid-cue, or the limit cut it | white | dim |
-| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | green | slow blink |
+| **ARMED** | their Running hazard is armed (the laser safety officer): **it runs on its cues** | yellow | slow blink |
 
 **Which boards.** The job is offered only on a **colour pad** of a board the
 console has a colour table for, and the pad's menu says so elsewhere; it is
@@ -1057,7 +1057,7 @@ and the Launchpad MK2, Mini MK3 and Pro (the board pulses; every other
 blink is stepped by the console, four times a second). Two colours by turns
 (REFUSED) are always stepped by the console. **Fallback:** where a pad has no
 colour table (a job in a show file on a single-colour key), the console
-steps **on and off** only, never colour or a dim level: **FIRING is the only
+steps **on and off** only, never colour or a dim level: **ACTIVE is the only
 steady light**; NO PHONE is dark; every other state blinks, and some share
 a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
 Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
@@ -1068,7 +1068,7 @@ brings up: each panel says the spotter's **name** on its first line and the
 **state word** on its second (*SL pyro* / *READY*), and the panel's light is
 **off** (NO PHONE, SAFE, CUT: nothing needed), **flashing** (STANDBY,
 REFUSED, and NO PHONE when a call needs them: a hand is needed) or **on**
-(READY, FIRING, ARMED: holding or out). The words carry the state, so no
+(READY, ACTIVE, ARMED: holding or out). The words carry the state, so no
 colour is needed. See [The Spotters page](#the-spotters-page-the-p1-ms-green-layer).
 
 ### A stop is never one control
@@ -3420,8 +3420,8 @@ and **LSO**'s phone with their QRs.
    **Undo** under the map: both go. Press **Put the Spotters on This
    Board** again.
 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
+   (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
    SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
@@ -3431,16 +3431,16 @@ and **LSO**'s phone with their QRs.
 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
    the page. *Expect:* the amber pulse again.
-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
    hold. Lift your finger. *Expect:* **dim white** (CUT).
 7. Press **Back** until the call is out again, press and hold **HOLD** on the
    phone **before** pressing **GO** to the call. *Expect:* **red and white
-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
    Lift your finger.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
-   blue steady.
+   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   green steady.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. If a pad does not pulse or blink where it should: **Controller Setup… ▸ Board Log…**, **Copy** the log and attach it to a bug report; the colours are still the state.
@@ -3461,8 +3461,8 @@ and **LSO**'s phone with their QRs.
    **Undo** under the map: both go. Press **Put the Spotters on This
    Board** again.
 2. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
-   *Expect:* within two seconds **SL pyro**'s pad is **blue and steady**
-   (SAFE); the **LSO**'s pad goes blue too once their phone is open.
+   *Expect:* within two seconds **SL pyro**'s pad is **green and steady**
+   (SAFE); the **LSO**'s pad goes green too once their phone is open.
 3. Press **SL pyro**'s pad on the board. *Expect:* the footer says *SL pyro:
    SAFE*; the hazard chip in the footer says SAFE and the phone's
    HOLD button is unchanged.
@@ -3472,16 +3472,16 @@ and **LSO**'s phone with their QRs.
 5. Turn **SL pyro**'s phone Wi-Fi off. *Expect:* within two seconds the pad
    **flashes red, fast** (NO PHONE with a call out). Turn Wi-Fi on and reload
    the page. *Expect:* the amber pulse again.
-6. Press and hold **HOLD** on the phone. *Expect:* **green, steady** (READY).
-   Press **GO** on the console. *Expect:* **red, steady** (FIRING) while you
+6. Press and hold **HOLD** on the phone. *Expect:* **yellow, steady** (READY).
+   Press **GO** on the console. *Expect:* **red, steady** (ACTIVE) while you
    hold. Lift your finger. *Expect:* **dim white** (CUT).
 7. Press **Back** until the call is out again, press and hold **HOLD** on the
    phone **before** pressing **GO** to the call. *Expect:* **red and white
-   alternating** (REFUSED). Lift, press again. *Expect:* **green** (READY).
+   alternating** (REFUSED). Lift, press again. *Expect:* **yellow** (READY).
    Lift your finger.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s pad **blinks
-   green, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
-   blue steady.
+   yellow, slowly** (ARMED). Tap **ARM** again on the phone. *Expect:* back to
+   green steady.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
@@ -3520,7 +3520,7 @@ their QRs.
    *Expect:* **SL pyro**'s panel says **STANDBY** and its light **flashes**.
 7. Press and hold **HOLD** on **SL pyro**'s phone. *Expect:* **READY**, the
    light **on**, and the bottom-left panel **1 of 2**. Press **GO** on the
-   console. *Expect:* **FIRING**, light on, while you hold. Lift your finger.
+   console. *Expect:* **ACTIVE**, light on, while you hold. Lift your finger.
    *Expect:* **CUT**, light off.
 8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
    **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.

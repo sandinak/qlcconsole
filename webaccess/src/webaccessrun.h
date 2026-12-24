@@ -161,6 +161,8 @@ public:
     Result walkNote(quint32 cueId, const QString &text, bool unlocked);
     /** One note a second from a page (WebAccess counts it per connection). */
     static const int kNoteGapMs = 1000;
+    /** A GO from the page older than this when it arrives is not played */
+    static constexpr int kLateMs = 2000;
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes
      *  them (its own and the ones carried in). */

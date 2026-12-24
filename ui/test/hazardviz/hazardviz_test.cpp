@@ -529,6 +529,47 @@ void HazardViz_Test::rehearsalOutlinesWhatWasHeld()
     QVERIFY(view->hazardViz()->state(jet) != HazardViz::Skipped);
 }
 
+void HazardViz_Test::aDryRunIsDrawn()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 jet = id("CO2 jet");
+    QWidget host;
+    StructureStudioView *view = new StructureStudioView(m_doc, StructureStudioView::StageKind, 0, &host);
+    host.resize(640, 520);
+    view->resize(640, 520);
+    view->reload();
+    host.show();
+    settle();
+    for (const bool rehearsal : { true, false })
+    {
+        if (rehearsal)
+            m_doc->setRehearsalMode(true);
+        else
+        {
+            m_doc->setMode(Doc::Operate);
+            QVERIFY(k->setFiringNow(jet, OutputRuleKeeper::Firing::Dry));
+        }
+        go();                                          // Preset
+        k->updateHazardCall();
+        k->setHazardHold(true);
+        go();                                          // CO2 hit, held
+        view->hazardViz()->refresh();
+        QVERIFY(!k->hazardLive(jet) && k->hazardDryRunning(jet));
+        QCOMPARE(view->hazardViz()->state(jet), HazardViz::Dry);
+        QVERIFY(view->hazardViz()->age(jet) >= 0.0);   // it moves, as a real one's
+        (void)view->grab();
+        QCOMPARE(view->hazardsDrawn().value(jet), int(HazardViz::Dry));
+        QVERIFY(uchar(view->pictureValues(m_doc->fixture(jet)).at(0)) > 0);
+        QCOMPARE(int(uchar(m_doc->fixture(jet)->channelValues().at(0))), 0);
+        k->setHazardHold(false);
+        view->hazardViz()->refresh();
+        QVERIFY(view->hazardViz()->state(jet) != HazardViz::Dry);
+        m_doc->setMode(Doc::Design);
+        m_chaser->stop(FunctionParent::master());
+        settle();
+    }
+}
+
 void HazardViz_Test::nobodyOnItsListIsSaid()
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -575,8 +616,9 @@ void HazardViz_Test::theTagKeepsItsSizeAndItsWord()
              "the tag grows with the zoom");
     QVERIFY(one.top() > 100);                          // under the ring, not over the unit
     QVERIFY(ink(HazardViz::Skipped, 1.0, &held) > 50);
+    QVERIFY(ink(HazardViz::Dry, 1.0, &held) > 50);
     // Green is for what can't come out; a skipped one is no such promise.
-    QVERIFY(HazardViz::stateColour(HazardViz::Skipped) != HazardViz::stateColour(HazardViz::Preview));
+    QVERIFY(HazardViz::stateColour(HazardViz::Skipped) != HazardViz::stateColour(HazardViz::Dry));
     QCOMPARE(ink(HazardViz::Firing, 1.0, &held), 0);
     QCOMPARE(ink(HazardViz::Idle, 1.0, &held), 0);
 }

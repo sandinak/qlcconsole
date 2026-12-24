@@ -3776,7 +3776,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext, QString *tip) const
         QStringList who;
         for (quint32 id : hazards)
         {
-            const QList<quint32> list = k->spottersOf(id);
+            const QList<quint32> list = k->spottersNow(id);
             const Fixture *fx = m_doc->fixture(id);
             const QString name = fx != nullptr ? fx->name() : QString();
             if (list.isEmpty())

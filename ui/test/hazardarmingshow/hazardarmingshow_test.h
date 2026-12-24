@@ -52,6 +52,9 @@ private slots:
     void theRunTabShowsTheStandbyCall();
     void everyHazardAndSpotterIsInView();
     void theConsoleWidget();
+    /** Dry or Live on the Run tab: asked before it fires for real, not to
+     *  make it dry; said on Run and in the footer for as long as it is so */
+    void theRunTabSwitchesDryAndLive();
 
 private:
     bool open(const QString &path);

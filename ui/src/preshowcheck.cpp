@@ -516,11 +516,16 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
                         away[s] << fx->name();
                     continue;
                 }
-                const DeskRecord::Role role = k->isBurstHazard(id) ? DeskRecord::HazardHold : DeskRecord::HazardArm;
-                if (desk == nullptr || !desk->isLive(role))
-                    noKey << tr("%1: the Board operator's %2 can't be pressed (%3)")
-                                 .arg(fx->name(), DeskRecord::roleName(role),
-                                      desk != nullptr ? desk->stateText(role) : tr("not set"));
+                QList<DeskRecord::Role> roles;
+                if (!k->isBurstHazard(id))
+                    roles << DeskRecord::HazardArm;
+                if (k->needsHold(id))
+                    roles << DeskRecord::HazardHold;
+                for (const DeskRecord::Role role : std::as_const(roles))
+                    if (desk == nullptr || !desk->isLive(role))
+                        noKey << tr("%1: the Board operator's %2 can't be pressed (%3)")
+                                     .arg(fx->name(), DeskRecord::roleName(role),
+                                          desk != nullptr ? desk->stateText(role) : tr("not set"));
             }
         }
         for (const QString &name : std::as_const(alone))
