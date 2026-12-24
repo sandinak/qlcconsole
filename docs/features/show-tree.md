@@ -3501,6 +3501,22 @@ At a glance:
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
+| Under the list | **Hazards**, with each spotter's status ([Hazards](fixture-manager.md#hazards-and-arming)), and **Remotes** |
+
+**Remotes (0.7)** says who else is working the show, a chip each, and
+whether they are there. The row is not there at all while the show has none.
+
+| Chip | Whom |
+|---|---|
+| A control surface or game controller | **HERE**, **NOT HERE** (not plugged in since the show opened) or **DROPPED** in red: it was here and has gone, so its keys and faders do nothing |
+| A [crew station](show-control.md#crew-calls) | **HERE**, **STANDING BY** (they answered the next cue's call), **NOT HERE** (amber when the next cue calls them) or **DROPPED** in amber |
+| **Run page** | The phones, tablets and Companion on the Run page, with how many. **DROPPED** in amber when the last one goes while **Phone GO** is on |
+| **Focus remote** | Only while a phone has that page open |
+
+None of them holds GO: that is only ever your call. A surface or
+controller another desk uses, never plugged in here, is not listed, and
+nor is an OSC, Art-Net or MIDI Show Control sender: those never say whether
+anyone is there.
 
 **Readable at a glance (0.7).** Above the list two panes say what matters
 from across the booth: **ON STAGE**, the cue the audience sees now in large
