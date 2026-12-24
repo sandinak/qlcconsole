@@ -105,6 +105,7 @@ private:
 
 std::atomic<int> s_first{-1};       // the level of the first sample out
 std::atomic<int> s_last{-1};        // and of the last
+std::atomic<bool> s_rose{false};    // louder again than a sample before it
 
 /** An output that takes the sound at the rate it plays. */
 class PacedOutput final : public AudioRenderer
@@ -131,6 +132,13 @@ protected:
             s_first = v;
         memcpy(&v, data + size - 2, 2);
         s_last = v;
+        for (qint64 i = 0; i + 1 < size; i += 2)
+        {
+            memcpy(&v, data + i, 2);
+            if (v > m_level)
+                s_rose = true;
+            m_level = v;
+        }
         m_bytes += size;
         const qint64 due = m_bytes * 1000 / (44100 * 4) - m_clock.elapsed();
         if (due > 0)
@@ -141,6 +149,7 @@ protected:
 private:
     QElapsedTimer m_clock;
     qint64 m_bytes = 0;
+    qint16 m_level = 32767;
 };
 }
 
@@ -218,6 +227,30 @@ void AudioOutputs_Test::aSongFadesOutAtItsOwnEnd()
     QCOMPARE(s_first.load(), 10000);
     // It was at nine tenths and more when the song was cut.
     QVERIFY2(s_last.load() < 3000, qPrintable(QString::number(s_last.load())));
+    m_doc->deleteFunction(song->id());
+}
+
+void AudioOutputs_Test::aFadeOutEndsInSilence()
+{
+    s_first = -1;
+    s_last = -1;
+    s_rose = false;
+    Audio::setRendererFactory([](Audio *) -> AudioRenderer * { return new PacedOutput; });
+    Audio *song = new Audio(m_doc);
+    song->m_decoder = new SteadyDecoder(44100 * 4 * 60);
+    song->setTotalDuration(60000);
+    // Not a whole number of the output's buffers: it reaches nothing inside one.
+    song->setFadeOutSpeed(300);
+    QVERIFY(m_doc->addFunction(song));
+
+    song->start(m_doc->masterTimer(), FunctionParent::master());
+    QTRY_COMPARE_WITH_TIMEOUT(s_first.load(), 10000, 5000);
+    song->stop(FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(!song->isRunning(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!song->m_audio_out->isRunning(), 5000);
+    // The rest of the last buffer used to come out at full level.
+    QCOMPARE(s_last.load(), 0);
+    QVERIFY2(!s_rose.load(), "the sound came back up during its fade out");
     m_doc->deleteFunction(song->id());
 }
 
