@@ -331,7 +331,7 @@ void ShowRunner::seekTo(quint32 targetMs)
 // occupies a visible, walkable span under the show clock instead of flashing
 // past. Matches the Show Manager's SequenceItem SEQ_NOMINAL_STEP_MS so the
 // engine advance and the timeline block widths agree.
-#define SHOW_NOMINAL_CUE_MS 3000
+#define SHOW_NOMINAL_CUE_MS Chaser::UntimedCueMs
 
 // On-timeline dwell (ms) of a cue: its dragged/Common duration, or a nominal
 // A show is pure timecode — every cue is time-positioned; there are no manual-GO

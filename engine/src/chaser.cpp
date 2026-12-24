@@ -268,7 +268,7 @@ QList <ChaserStep> Chaser::steps() const
     return m_steps;
 }
 
-int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs) const
+int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs, quint32 *intoCueMs) const
 {
     // Timer-thread hot path (show clock, every tick per running chaser): walk the
     // cumulative dwell under the step lock WITHOUT copying m_steps.
@@ -285,8 +285,12 @@ int Chaser::stepIndexAtLocalMs(quint32 localMs, quint32 untimedCueMs) const
         const quint32 raw = common ? commonDur : m_steps.at(s).duration;
         const quint32 dwell =
             (raw == 0 || raw == Function::infiniteSpeed()) ? untimedCueMs : raw;
-        if (localMs < acc + dwell)
+        if (localMs < acc + dwell || s == count - 1)
+        {
+            if (intoCueMs != nullptr)
+                *intoCueMs = localMs - acc;
             return s;
+        }
         acc += dwell;
     }
     return count - 1;               // past the last cue: clamp (block stop ends it)

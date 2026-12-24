@@ -61,7 +61,21 @@ ChaserRunner::ChaserRunner(const Doc *doc, const Chaser *chaser, quint32 startTi
     m_pendingAction.m_stepIndex = -1;
     m_pendingSubAction = m_pendingAction;
 
-    if (startTime > 0)
+    if (startTime > 0 && chaser->isShowClocked())
+    {
+        /* On a timeline, from the middle: the cue the show's clock will keep
+           it on. Counted as below, a cue with no time of its own took none,
+           and the first cue flashed before the clock put it right. */
+        quint32 into = 0;
+        const int idx = chaser->stepIndexAtLocalMs(startTime, Chaser::UntimedCueMs, &into);
+        if (idx >= 0)
+        {
+            m_pendingAction.m_action = ChaserSetStepIndex;
+            m_pendingAction.m_stepIndex = idx;
+            m_startOffset = into;
+        }
+    }
+    else if (startTime > 0)
     {
         qDebug() << "[ChaserRunner] startTime:" << startTime;
         int idx = 0;
