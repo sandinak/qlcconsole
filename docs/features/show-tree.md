@@ -229,7 +229,11 @@ shows.
 
 - **Looks column.** Beside the flag columns, each layer row shows what it
   sets: a swatch and the colour's name, the level (*Full*, *Out*, *50%*) and
-  the position (*◎ Centre*). A tracked row shows what it carries in, grey
+  the position (*◎ Centre*). A layer with a colour and no level in the cue
+  says *no level*: its lights stay dark until a Dimmer is set, here or on
+  another layer (click it to set one; the layer page's Dimmer row says the
+  same). A hit's colour isn't marked, as it plays over a lit cue. A tracked
+  row shows what it carries in, grey
   and italic. A cue row shows its colours as swatches (six, then *+N*).
   On a narrow tree the position goes first, then the level; the swatches
   stay. Right-click the header to hide the column.

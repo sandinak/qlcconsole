@@ -12879,6 +12879,57 @@ void ShowTreeView_Test::highlightFollowsTheLayerPicked()
     m_doc->setMode(Doc::Design);
 }
 
+/* A Colour and no Dimmer: the lights stay dark, and nothing said so. */
+void ShowTreeView_Test::aColourWithNoLevelSaysItStaysDark()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *all = group("All", 0, 4);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 l1 = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(colour(Qt::blue, "Blue"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto darkChip = [&view](int kind, quint32 cue) {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind
+                && (*it)->data(0, ShowTreeView::CueRole).toUInt() == cue)
+                for (const QVariant &v : (*it)->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList())
+                    if (v.toMap().value("kind").toString() == QLatin1String("dark"))
+                        return true;
+        return false;
+    };
+    // Its row, the cue it tracks into, and the page's Dimmer row.
+    QVERIFY(darkChip(ShowTreeView::LayerNode, c1));
+    QVERIFY(darkChip(ShowTreeView::TrackedLayerNode, c2));
+    QVERIFY(view.selectNode(l1, c1));
+    auto dimmerRow = [&view]() {
+        QLabel *l = view.findChild<QLabel *>("stRow:Dimmer");
+        return l != nullptr ? l->text() : QString();
+    };
+    QVERIFY2(dimmerRow().contains("no level"), qPrintable(dimmerRow()));
+
+    // The chip opens the level strip, ready to light it.
+    QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l1, c1), KeyDimmer));
+
+    // Another layer of the cue lights them: nothing to say.
+    const quint32 l2 = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, l2, st->lookForPalette(dimmer(128, "Half"))));
+    QTRY_VERIFY(!darkChip(ShowTreeView::LayerNode, c1));
+    QVERIFY(!darkChip(ShowTreeView::TrackedLayerNode, c2));
+    QVERIFY(st->removeLayer(c1, l2));
+    QTRY_VERIFY(darkChip(ShowTreeView::LayerNode, c1));
+
+    // A level of its own, and Out is one: somebody chose it.
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(0, "Out"))));
+    QTRY_VERIFY(!darkChip(ShowTreeView::LayerNode, c1));
+}
+
 /* A (docs/design/CUE_AT_A_GLANCE.md): the Looks column says what each
    layer sets -- a swatch and name, the level, the position -- and what a
    tracked row carries in, greyed. */

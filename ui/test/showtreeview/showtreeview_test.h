@@ -267,6 +267,7 @@ private slots:
     void pickersOpenAtTheLayersValueShowLiveAndCancelReverts();
     // A: the Looks column and the live bar; B: the scoped value popover.
     void highlightFollowsTheLayerPicked();
+    void aColourWithNoLevelSaysItStaysDark();
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();

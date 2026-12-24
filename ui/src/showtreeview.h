@@ -2118,8 +2118,10 @@ private:
     /** Highlight, Flash and Park work on the lights of the layers picked. */
     void selectLayersLights();
     QStringList m_lightsOfLayers;   //!< the layer rows selectLayersLights() last read
+    /** @a layer has a Colour and its lights no level at all in @a cue. */
+    bool hasNoLevel(const ShowTree::ResolvedCue &cue, const ShowTree::ResolvedLayer &layer) const;
     void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
-                      QStringList *words) const;
+                      QStringList *words, bool dark = false) const;
     void applyPopover();
     void refreshPopover();
     quint32 m_popCue = 0xFFFFFFFF;
