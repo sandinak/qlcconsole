@@ -493,6 +493,9 @@ void SimpleDeskEngine_Test::operateOnlyLooks()
     desk.resize(1200, 700);
     desk.show();
     SimpleDeskEngine *eng = desk.m_engine;
+    // No timer runs here: a stopped playback ends at this write, and a
+    // check that fails above it would leave the desk waiting for it.
+    auto ended = qScopeGuard([this, eng]() { writeOnTimer(m_doc, eng); });
     QSignalSpy said(&desk, &SimpleDesk::said);
     ConsoleChannel *fader = desk.m_consoleList.value(front->id())->channel(0);
     QLabel *note = desk.findChild<QLabel *>("simpleDeskLookOnly");
