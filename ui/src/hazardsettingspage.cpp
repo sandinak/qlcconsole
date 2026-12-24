@@ -130,15 +130,6 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_opened = m_plan;
 
     QVBoxLayout *root = new QVBoxLayout(this);
-    QLabel *intro = new QLabel(tr("Everyone ticked on a hazard has to hold it (flame, CO2, confetti) or arm it (haze, a "
-                                  "laser) before it fires."), this);
-    intro->setToolTip(tr("The Board operator holds and arms with this computer's keys (Control ▸ Control "
-                         "Surfaces… ▸ Hazards); everyone else from their phone (web access, then /spotter). "
-                         "Saved with the show."));
-    intro->setObjectName(QStringLiteral("hazardSettingsIntro"));
-    intro->setWordWrap(true);
-    root->addWidget(intro);
-
     m_readOnlyLine = new QLabel(tr("Running the show (Operate): spotters change in Design. A change disarms "
                                    "every hazard."), this);
     m_readOnlyLine->setObjectName(QStringLiteral("hazardSettingsReadOnly"));
@@ -265,8 +256,14 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     qrCol->addLayout(qrButtons);
 
     // Each hazard and its spotters, as chips.
-    root->addWidget(sectionHeading(tr("Hazards"), tr("Everyone who must clear it before it fires, per mode. Design is always dry."),
-                                   QStringLiteral("hazardHazardsHeading"), this));
+    QWidget *hazardsHead = sectionHeading(tr("Hazards"),
+                                          tr("Everyone ticked has to hold it (flame, CO2, confetti) or arm it (haze, a "
+                                             "laser) before it fires. Design is always dry."),
+                                          QStringLiteral("hazardHazardsHeading"), this);
+    hazardsHead->setToolTip(tr("The Board operator holds and arms with this computer's keys (Control ▸ Control "
+                               "Surfaces… ▸ Hazards); everyone else from their phone (web access, then /spotter). "
+                               "Saved with the show."));
+    root->addWidget(hazardsHead);
     QGroupBox *hazards = new QGroupBox(this);
     QVBoxLayout *hl = new QVBoxLayout(hazards);
     m_noHazards = new QLabel(tr("This show has no hazard yet. Set a fixture's Behaves as to Hazard (Burst or "
@@ -1294,6 +1291,7 @@ void HazardSettingsPage::rebuildRows()
     m_rowsHost = new QWidget();
     m_rowsHost->setObjectName(QStringLiteral("hazardRows"));
     m_rows = new QGridLayout(m_rowsHost);
+    m_rows->setContentsMargins(0, 2, 0, 2);     // the box has margins of its own
     m_rows->setColumnStretch(1, 1);
     m_rows->setColumnMinimumWidth(0, fontMetrics().averageCharWidth() * 24);
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -1484,11 +1482,14 @@ void HazardSettingsPage::rebuildRows()
                 line->addWidget(rehearsalButton(fid, tr("Different for Rehearsal…"),
                                                 tr("Give %1 a list of its own for Rehearsal.").arg(fx->name()), true),
                                 0, Qt::AlignVCenter);
-                line->addStretch(1);
+                // One list for both: what it needs is said beside it, a line less a hazard.
+                line->addSpacing(8);
+                line->addWidget(needs, 1);
             }
             who->addLayout(line);
         }
-        who->addWidget(needs);
+        if (own)
+            who->addWidget(needs);
         // What is odd about a mode, said on the row it is about.
         QStringList wrong, mind;
         if (startsAs(fid, Mode::Operate) == Firing::Dry)
