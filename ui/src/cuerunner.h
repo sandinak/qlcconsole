@@ -21,6 +21,7 @@
 #define CUERUNNER_H
 
 #include <QPointer>
+#include <QAction>
 #include <QFrame>
 #include <QHash>
 #include <QWidget>
@@ -41,6 +42,7 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QHBoxLayout;
 class QShortcut;
 class QFrame;
 class QLineEdit;
@@ -125,6 +127,11 @@ public:
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
+    /** What the BLIND chip says ("BLIND, GO IS LIVE"); empty while it is off. */
+    QString blindText() const;
+    /** The main window's mode and Blind actions: what a click on the mode
+     *  and BLIND chips triggers. None (a test, no App): plain labels. */
+    static void setShowActions(QAction *mode, QAction *blind);
     QTreeWidget *cueTree() const { return m_tree; }
     /** The Run tab's Load: the cue picked in the list (or the number typed
      *  beside it) onto STANDBY. Null in the VC sizes. */
@@ -421,6 +428,17 @@ private:
     QComboBox *m_followBox = nullptr;
     QLabel *m_timecode = nullptr;
     QLabel *m_mode = nullptr;
+    QLabel *m_blind = nullptr;
+    static QPointer<QAction> s_modeAction;
+    static QPointer<QAction> s_blindAction;
+    /** The mode action a click may use now, or null. */
+    QAction *modeAction() const;
+    QAction *blindAction() const;
+    void refreshModeTip(const QString &word, bool live, bool rehearsal);
+    void refreshBlind();
+    void placeBlind();
+    QHBoxLayout *m_head = nullptr;          //!< the Run tab's header; null in the VC sizes
+    QHBoxLayout *m_blindRow = nullptr;      //!< the message row, with room for BLIND
     QTreeWidget *m_tree = nullptr;
     QLineEdit *m_loadCue = nullptr;
     QPushButton *m_loadBtn = nullptr;

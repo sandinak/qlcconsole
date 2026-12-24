@@ -3497,7 +3497,7 @@ At a glance:
 
 | Where | What it says or does |
 |---|---|
-| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
+| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN** (click to switch), **BLIND** while it is on, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
@@ -3537,6 +3537,18 @@ Before the House Opens' verdict in a word and a symbol: **◉ READY**,
 whenever the footer hears of a problem; click it for the page. If it drops
 while the show runs it pulses three times and says why once (*Stage at
 risk: Universe 2 reaches no node*), not again until it has been ready.
+
+**The mode and Blind.** **DESIGN** / **LIVE** in the header is a button:
+click it to switch, as the mode button at the top of the main window does
+(it asks before it stops a show). While Blind is on, a blue **BLIND** chip
+says what GO does, in a window of its own too; click it to turn Blind off:
+
+- **BLIND RIG MUTED** (Design): the lights hold while GO moves the list on.
+  Fixtures set to ignore Blackout still follow it, and a cue's OSC and MIDI
+  messages still go out. Turn Blind off and the lights go to where the list
+  is.
+- **BLIND GO IS LIVE** (Operate): only your screens show the cue you are
+  editing. GO still changes the stage.
 
 **The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
 one line in the message row says what happened and when (*Stopped at 2
@@ -3674,7 +3686,9 @@ those two.
 
 - **The info on top, the buttons under it.** The header is the
   production and list, with small **LIVE** / **DESIGN** and timecode chips
-  (the timecode only while there is a source). Under it: the cue on now,
+  (the timecode only while there is a source), and a blue **BLIND** chip
+  while Blind is on. In Operate, click the mode chip to go back to Design,
+  and BLIND to turn Blind off. Under it: the cue on now,
   large, with a thin fade bar while it fades; **NEXT** and what it
   changes; **SUB NEXT** while a sub-cue waits; then, in the compact size,
   the cues after NEXT ("then 3 Chorus"). Under the info: **GO** and **Sub
