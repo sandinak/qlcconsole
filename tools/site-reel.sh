@@ -7,7 +7,7 @@
 #
 #   tools/site-reel.sh [build-dir] [out-dir] [clips]
 #
-#   clips   comma-separated clip names (inventory,studio,look,tree,rig,go,focus,followspot); all if empty
+#   clips   comma-separated clip names (inventory,studio,connections,look,tree,rig,go,focus,followspot); all if empty
 #
 # Writes into out-dir (default site-reel/):
 #   <clip>.mp4 / <clip>.webm     1920x1200 (16:10), each clip alone
@@ -33,7 +33,7 @@ OUT=${2:-site-reel}
 ONLY=$3
 APP=$BUILD/main/qlcconsole
 FRAMES=$OUT/frames
-ORDER=(inventory studio look tree rig go focus followspot)
+ORDER=(inventory studio connections look tree rig go focus followspot)
 FADE=0.6
 
 mkdir -p "$FRAMES"
@@ -44,12 +44,16 @@ if [ -z "$ENCODE_ONLY" ]; then
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
     cp test-workspaces/help-demo.qxw "$WORK/help-demo.qxw"
-    # Only the Loopback output plugin: no network interfaces or MIDI ports
-    # of this machine in the pictures.
+    # Only the Loopback and Art-Net plugins: no MIDI ports of this machine in
+    # the pictures. The connections clip sends to 127.0.0.1 alone, and keeps
+    # this machine's network interfaces out of them.
     mkdir "$WORK/plugins"
     LOOP=$(ls "$BUILD"/plugins/libloopback.* "$BUILD"/plugins/loopback/libloopback.* 2>/dev/null | head -1)
     [ -n "$LOOP" ] || { echo "No Loopback plugin in $BUILD/plugins -- build it first."; exit 1; }
     cp "$LOOP" "$WORK/plugins/"
+    ART=$(ls "$BUILD"/plugins/libartnet.* "$BUILD"/plugins/artnet/libartnet.* "$BUILD"/plugins/artnet/src/libartnet.* 2>/dev/null | head -1)
+    [ -n "$ART" ] || { echo "No Art-Net plugin in $BUILD/plugins -- build it first."; exit 1; }
+    cp "$ART" "$WORK/plugins/"
 
     QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=${REEL_SCALE:-1.5} QLC_IOPLUGIN_DIR="$WORK/plugins" \
     QLC_SITE_REEL="$FRAMES" QLC_SITE_REEL_ONLY="$ONLY" \

@@ -46,6 +46,7 @@
 #include <QFile>
 #include <QDir>
 #include <QtMath>
+#include <algorithm>
 #include <climits>
 #include <memory>
 
@@ -56,6 +57,11 @@
 #include "qlcfixturedefcache.h"
 #include "qlcfixturedef.h"
 #include "inputoutputmap.h"
+#include "universe.h"
+#include "genericfader.h"
+#include "inputoutputmanager.h"
+#include "connectionstree.h"
+#include "outputpatch.h"
 #include "qlcpalette.h"
 #include "scene.h"
 #include "programmingmanager.h"
@@ -75,6 +81,10 @@
 #include "programmercontroller.h"
 #include "showtreeview.h"
 #include "showcontrol.h"
+#include "showstatus.h"
+#include "systemtuning.h"
+#include "qlcfixturemode.h"
+#include "qlcchannel.h"
 #include "gamepadrole.h"
 #include "stagetarget.h"
 #include "fixturegroup.h"
@@ -176,7 +186,9 @@ QImage compose(const HelpShots::ReelView &view)
 }
 
 /* The Show Tree commands the tree and GO clips type and play: a production
-   of four cues on the demo's Pars and Movers. */
+   of four cues on the demo's Pars and Movers: looks, a target, an effect,
+   fades, and a cue that brings the next one on by itself. A | is where the
+   typing stops and Tab completes the rest. */
 const char *const kCommands[] = {
     "cue + \"Opening\"",
     "Pars colour Cyan dimmer Full",
@@ -186,15 +198,19 @@ const char *const kCommands[] = {
     "fade 2",
     "cue + \"Chorus\"",
     "Pars colour Amber",
-    "Movers effect \"Movement - orbit, a ring of beams\"",
-    "fade 3",
+    "Movers effect \"Movement - o|rbit, a ring of beams\"",
+    "fade in 3 out 1",
+    "follow 4",
     "cue + \"Finale\"",
     "Pars colour White",
     "Movers effect \"Movement - ballyhoo on Speed 2\"",
     "fade 1",
 };
 const int kCommandCount = int(sizeof(kCommands) / sizeof(kCommands[0]));
-const int kTypedCommands = 3;       // the tree clip types these; the rest go in at once
+const int kTypedCommands = 12;      // the tree clip types these; the rest go in at once
+QString command(int i) { return QString::fromUtf8(kCommands[i]).remove(QLatin1Char('|')); }
+/** What is typed of it before Tab (all of it: no Tab). */
+QString typedPart(int i) { return QString::fromUtf8(kCommands[i]).section(QLatin1Char('|'), 0, 0); }
 }
 
 void HelpShots::nextClip()
@@ -239,6 +255,16 @@ bool HelpShots::record(const Clip &clip)
        3D view, drawn in software, takes longer than a frame). */
     MasterTimer *timer = m_app->doc()->masterTimer();
     timer->setHandDriven(true);
+    /* Frames stepped by hand are "late" by the wall clock, so the rig view's
+       load warning would measure the recording, not the show: it is not
+       looked for while recording (a probe saying no rig view is live clears
+       it), and comes back after. */
+    SystemTuning *tuning = SystemTuning::instance();
+    if (tuning != nullptr)
+    {
+        tuning->setRigProbe([](double *) { return false; });
+        tuning->checkRigLoad();
+    }
     const int tick = int(MasterTimer::tick());
     int showMs = 0;                 // show time the engine has reached
     int frames = 0;
@@ -246,8 +272,19 @@ bool HelpShots::record(const Clip &clip)
     bool ok = true;
     QElapsedTimer wall;
     wall.start();
+    QString footer;                 // why the footer says "Not ready", if it does
     for (int ms = 0; ms < clip.lengthMs; ms += kFrameMs)
     {
+        QStringList problems;
+        for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
+            if (e.severity != ShowStatus::Ok)
+                problems << e.key + QStringLiteral(": ") + e.summary;
+        if (problems.join(QStringLiteral("; ")) != footer)
+        {
+            footer = problems.join(QStringLiteral("; "));
+            fprintf(stderr, "[REEL] %s: %d ms, to check: %s\n", qPrintable(clip.name), ms,
+                    footer.isEmpty() ? "nothing" : qPrintable(footer));
+        }
         /* Off this thread, as the timer's own would: the engine's signals
            then reach the UI queued, as they do in a show (direct, from
            here, one waited on a lock this tick holds). */
@@ -290,6 +327,8 @@ bool HelpShots::record(const Clip &clip)
         ++frames;
     }
     timer->setHandDriven(false);
+    if (tuning != nullptr)
+        tuning->setRigProbe([](double *frameMs) { return StructureStudioView::anyLiveOnScreen(frameMs); });
     if (!prevName.isEmpty())        // the concat demuxer's last entry has no duration
         list.write(QStringLiteral("file '%1'\n").arg(prevName).toUtf8());
     list.close();
@@ -434,7 +473,7 @@ QList<HelpShots::Clip> HelpShots::clips()
     auto runRest = [show, treeView]() {
         ShowTreeView *view = treeView();
         for (; view != NULL && show->done < kCommandCount; ++show->done)
-            if (!view->runCommand(QString::fromUtf8(kCommands[show->done])))
+            if (!view->runCommand(command(show->done)))
                 fprintf(stderr, "[REEL] command refused: %s (%s)\n", kCommands[show->done],
                         qPrintable(view->commandMessage()));
         settle();
@@ -839,12 +878,12 @@ QList<HelpShots::Clip> HelpShots::clips()
         Clip c;
         c.name = QStringLiteral("tree");
         // Each command typed at a steady pace, Enter, a beat to read it.
-        const int perChar = 30, hold = 350, gap = 350;
+        const int perChar = 20, hold = 280, gap = 160;
         auto plan = std::make_shared<QList<QPair<int, int>>>();    // start, end of each command
         int t = 400;
         for (int i = 0; i < kTypedCommands; ++i)
         {
-            const int len = int(qstrlen(kCommands[i]));
+            const int len = int(typedPart(i).size());
             *plan << qMakePair(t, t + len * perChar + hold);
             t += len * perChar + hold + gap;
         }
@@ -869,12 +908,25 @@ QList<HelpShots::Clip> HelpShots::clips()
                 const QPair<int, int> span = plan->at(i);
                 if (ms < span.first)
                     break;
-                const QString cmd = QString::fromUtf8(kCommands[i]);
+                const QString cmd = command(i), typed = typedPart(i);
                 if (ms < span.second)
                 {
-                    const int chars = qMin<int>(cmd.size(), (ms - span.first) / perChar);
-                    if (line->text() != cmd.left(chars))
-                        line->setText(cmd.left(chars));
+                    const int chars = (ms - span.first) / perChar;
+                    if (chars < typed.size())
+                        line->setText(typed.left(chars));
+                    else if (line->text() != typed && line->text().trimmed() != cmd)
+                        line->setText(typed);
+                    else if (typed != cmd && line->text() == typed && chars > typed.size() + 4)
+                    {
+                        // The app's own completion, as Tab gives it.
+                        QKeyEvent tab(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+                        QApplication::sendEvent(line, &tab);
+                        if (line->text().trimmed() != cmd)
+                        {
+                            fprintf(stderr, "[REEL] Tab gave: %s\n", qPrintable(line->text()));
+                            line->setText(cmd);
+                        }
+                    }
                     break;
                 }
                 if (!view->runCommand(cmd))
@@ -917,6 +969,12 @@ QList<HelpShots::Clip> HelpShots::clips()
             settle();
             v.pip = overview(QSize(640, 400));
             showTab(runner->data());
+            // The rig clip's cue faded out before the first frame: GO lights the stage.
+            for (int i = 0; i < 80; ++i)
+            {
+                QThread::msleep(20);
+                settle();
+            }
             // Over the empty part of the cue list, clear of GO and the timings.
             v.pipAt = QRectF(0.43, 0.30, 0.40, 0.40);
             v.grab = app;
@@ -952,98 +1010,308 @@ QList<HelpShots::Clip> HelpShots::clips()
         list << c;
     }
 
-    /* Focus with a game controller: the rig large, a mover's beam pushed
-       round by the left stick, RB on to the next; the controller map
-       (small) showing what's pressed. */
+    /* Focus with a game controller, on a focus call's target page: the left
+       stick moves the target across the deck and the spot worked, alone and
+       bright over a low blue wash, follows it; RB steps to the other one. (Nudging a head moves nothing in the Rig
+       Overview, by design: it corrects the hang of the real one, and the
+       picture keeps the beam where it is meant to land.) The controller map
+       (small) shows what's pressed. */
     {
         Clip c;
         c.name = QStringLiteral("focus");
-        c.lengthMs = 6000;
+        c.lengthMs = 7000;
+        auto pad = std::make_shared<QPointer<FocusControlMap>>();
         auto panel = std::make_shared<QPointer<FocusModePanel>>();
         auto last = std::make_shared<int>(0);
-        auto nexted = std::make_shared<int>(0);
+        auto nexted = std::make_shared<bool>(false);
+        auto wash = std::make_shared<QList<quint32>>();       // two scenes, then their looks
+        auto target = std::make_shared<quint32>(StageTarget::invalidId());
         c.setup = [=]() {
             ReelView v;
             window();
+            wash->clear();
+            if (!prepareShow())
+                return v;
+            QLCPalette *blue = new QLCPalette(QLCPalette::Color, doc);
+            blue->setName(QStringLiteral("Focus Blue"));
+            blue->setValue(QStringLiteral("#1c3cff"));
+            doc->addPalette(blue);
+            QLCPalette *low = new QLCPalette(QLCPalette::Dimmer, doc);
+            low->setName(QStringLiteral("Focus Low"));
+            low->setValue(70);
+            doc->addPalette(low);
+            Scene *night = new Scene(doc);
+            night->setName(QStringLiteral("Focus Wash"));
+            for (const Fixture *fx : doc->fixtures())
+                if (fx->name().startsWith(QLatin1String("Par ")))
+                    night->addFixture(fx->id());
+            night->addPalette(blue->id());
+            night->addPalette(low->id());
+            doc->addFunction(night);
+            /* The spots' irises open, as a show's own look has them: Focus
+               mode opens shutter, gobo, prism and frost, not the iris. */
+            Scene *iris = new Scene(doc);
+            iris->setName(QStringLiteral("Focus Iris"));
+            for (const Fixture *fx : doc->fixtures())
+                if (fx->name().startsWith(QLatin1String("Spot #")) && fx->fixtureMode() != NULL)
+                    for (quint32 ch = 0; ch < fx->channels(); ++ch)
+                        if (fx->channel(ch) != NULL && fx->channel(ch)->name() == QLatin1String("Iris"))
+                            iris->setValue(fx->id(), ch, 129);
+            doc->addFunction(iris);
+            *wash << night->id() << iris->id() << blue->id() << low->id();
+            night->start(doc->masterTimer(), FunctionParent::master());
+            iris->start(doc->masterTimer(), FunctionParent::master());
+
             StructureStudioView *rig = overview(QSize(kReelWidth, kReelHeight));
-            FocusSession::Options o;
-            for (const FixtureGroup *g : doc->fixtureGroups())
-                if (g->name() == QLatin1String("Movers"))
-                    o.fixtures = g->fixtureList();
-            if (MonitorProperties *props = doc->monitorProperties())
-                for (const StageTarget *t : props->stageTargets())
+            FocusSession::Call call;
+            call.name = QStringLiteral("Spots -> Centre");
+            call.who = QStringLiteral("Spots");
+            for (const Fixture *fx : doc->fixtures())
+                if (fx->name().startsWith(QLatin1String("Spot #")))
+                    call.fixtures << fx->id();
+            for (const StageTarget *t : doc->monitorProperties()->stageTargets())
+                if (t->name() == QLatin1String("Centre"))
                 {
-                    o.first.kind = FocusSession::Reference::Target;
-                    o.first.id = t->id();
+                    call.target.kind = FocusSession::Reference::Target;
+                    call.target.id = t->id();
+                    call.targetName = t->name();
+                    *target = t->id();
                 }
-            o.others = FocusSession::OthersDim;
+            FocusSession::Options o;
+            o.calls << call;
+            o.order = FocusSession::AsGiven;
+            o.others = FocusSession::OthersDark;
+            o.level = 1.0f;
             QString why;
             *panel = FocusModePanel::startWith(doc, app, o, &why, int(FocusSession::KeyboardInput));
-            if (panel->isNull() || rig == NULL)
+            FocusSession *s = doc->programmer()->focusSession();
+            if (panel->isNull() || rig == NULL || s == NULL)
             {
                 fprintf(stderr, "[REEL] Focus mode did not start: %s\n", qPrintable(why));
                 return v;
             }
-            if (FocusSession *s = doc->programmer()->focusSession())
-                s->setFlashEnabled(false);
-            (*panel)->resize(700, 720);
-            FocusControlMap *map = (*panel)->controlMap();
+            s->setFlashEnabled(false);
+            if (!s->toggleTargetPage())
+                fprintf(stderr, "[REEL] focus: no target page\n");
+            // A pool with an edge, a few paces across, for both.
+            for (int i = 0; i < s->count(); ++i)
+            {
+                s->nudgeBeam(-60.0f);
+                s->nudgeBeam(12.0f);
+                s->next();
+            }
+            s->setIndex(0);
+            FocusControlMap *map = new FocusControlMap(app);
+            map->setWindowFlags(Qt::Window);
             map->setMode(FocusControlMap::ControllerMap);
+            map->setLabels(FocusControlMap::NameLabels);
             QMap<int, QString> all;
             for (int r = GamepadRole::A; r <= GamepadRole::RightTrigger; ++r)
                 if (r != GamepadRole::Guide)
                     all.insert(r, QString());
             map->setControls(all);
-            settle();
+            map->setRoleNote(GamepadRole::LeftX, QStringLiteral("move the target"));
+            map->setRoleNote(GamepadRole::RB, QStringLiteral("next light"));
+            map->resize(700, 420);
+            *pad = map;
+
+            // High enough to see the pool's shape on the deck, both trusses in the frame.
+            rig->setAngledView(14.0, 22.0);
+            StructureStudioView::Camera cam = rig->camera();
+            cam.zoomed = true;
+            const QPointF middle(rig->width() / 2.0, rig->height() / 2.0);
+            cam.scale *= 1.08;
+            cam.origin = middle + (cam.origin - middle) * 1.08 + QPointF(0.0, rig->height() * 0.03);
+            rig->setCamera(cam);
             *last = 0;
-            *nexted = 0;
+            *nexted = false;
+            // The last clip's cue gone and the wash up before the first frame.
+            for (int i = 0; i < 60; ++i)
+            {
+                QThread::msleep(20);
+                settle();
+            }
             v.grab = rig;
             v.pip = map;
+            v.pipAt = QRectF(0.015, 0.745, 0.26, 0.24);
             return v;
         };
         c.at = [=](int ms) {
             FocusSession *s = doc->programmer()->focusSession();
-            if (panel->isNull() || s == NULL)
+            if (pad->isNull() || s == NULL)
                 return;
-            FocusControlMap *map = (*panel)->controlMap();
+            FocusControlMap *map = pad->data();
             const double dt = (ms - *last) / 1000.0;
             *last = ms;
-            // The stick: two pushes, RB between them.
-            const bool pushing = (ms > 300 && ms < 3000) || (ms > 3700 && ms < 5800);
-            double x = 0.0, y = 0.0;
-            if (pushing)
-            {
-                const double a = ms / 1000.0;
-                x = 0.85 * qSin(a * 2.1);
-                y = 0.6 * qSin(a * 1.4 + 0.6);
-            }
-            map->setControlValue(GamepadRole::LeftX, float(x));
-            map->setControlValue(GamepadRole::LeftY, float(y));
-            if (pushing)
-                s->nudge(float(x * 24.0 * dt), float(-y * 18.0 * dt));
-            static const int kNextAt[] = { 3250 };
-            if (*nexted < 1 && ms >= kNextAt[*nexted])
+            /* The stick: to stage left, across to stage right, RB, then the
+               other spot back across and down to the front. y up. */
+            auto push = [ms](int from, int to) { return ease(ms, from, from + 200) * (1.0 - ease(ms, to - 200, to)); };
+            const double x = 0.8 * push(400, 1500) - 0.95 * push(1700, 3500) + 0.95 * push(4300, 6000);
+            const double y = 0.35 * push(1700, 2700) - 0.35 * push(4900, 6200);
+            map->setControlValue(GamepadRole::LeftX, float(0.5 + 0.5 * x));
+            map->setControlValue(GamepadRole::LeftY, float(0.5 - 0.5 * y));
+            // Full over is 4 m a second on the deck.
+            const double degrees = 4.0 / double(FocusSession::targetMetresPerDegree());
+            if (x != 0.0 || y != 0.0)
+                s->nudge(float(x * degrees * dt), float(y * degrees * dt));
+            const int nextAt = 3800;
+            if (!*nexted && ms >= nextAt)
             {
                 s->next();
-                ++*nexted;
+                *nexted = true;
             }
-            bool rb = false;
-            for (int i = 0; i < *nexted; ++i)
-                rb = rb || (ms >= kNextAt[i] && ms < kNextAt[i] + 300);
-            map->setControlValue(GamepadRole::RB, rb ? 1.0f : 0.0f);
+            map->setControlValue(GamepadRole::RB, ms >= nextAt && ms < nextAt + 350 ? 1.0f : 0.0f);
+            if (ms % 1000 == 0)
+                if (const StageTarget *t = doc->monitorProperties()->stageTarget(*target))
+                {
+                    const Fixture *fx = doc->fixture(s->currentFixture());
+                    fprintf(stderr, "[REEL] focus: %d ms, %s on %.2f, %.2f m\n", ms,
+                            fx != NULL ? qPrintable(fx->name()) : "nothing", t->x(), t->y());
+                    // What the spot is sent (a check that its light is on).
+                    if (fx != NULL && fx->fixtureMode() != NULL)
+                    {
+                        QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+                        const QByteArray v = fx->universe() < quint32(ua.size())
+                                                 ? ua.at(int(fx->universe()))->preGMValues() : QByteArray();
+                        doc->inputOutputMap()->releaseUniverses(false);
+                        QStringList out;
+                        for (quint32 ch = 0; ch < fx->channels(); ++ch)
+                        {
+                            const QString n = fx->channel(ch)->name();
+                            const int addr = int(fx->address() + ch);
+                            if (n.contains(QLatin1String("Dimmer")) || n == QLatin1String("Strobe")
+                                    || n == QLatin1String("Iris") || n == QLatin1String("Zoom")
+                                    || n == QLatin1String("Cyan") || n == QLatin1String("Frost")
+                                    || n.startsWith(QLatin1String("Tilt")) || n == QLatin1String("Pan"))
+                                out << QStringLiteral("%1=%2").arg(n).arg(addr < v.size() ? uchar(v.at(addr)) : -1);
+                        }
+                        fprintf(stderr, "[REEL] focus: %s sends %s\n", qPrintable(fx->name()),
+                                qPrintable(out.join(QLatin1Char(' '))));
+                        if (ms == 2000)
+                        {
+                            QList<Universe *> us = doc->inputOutputMap()->universes();
+                            if (fx->universe() < quint32(us.size()))
+                                for (const QSharedPointer<GenericFader> &f : us.at(int(fx->universe()))->faders())
+                                    if (!f.isNull())
+                                        fprintf(stderr, "[REEL] focus: fader \"%s\" priority %d, %d channels, enabled %d, going %d\n",
+                                                qPrintable(f->name()), f->priority(), f->channelsCount(),
+                                                int(f->isEnabled()), int(f->deleteRequested()));
+                        }
+                        const QHash<QPair<int, int>, uchar> w = s->pendingWrites();
+                        QStringList mine;
+                        for (auto it = w.constBegin(); it != w.constEnd(); ++it)
+                            if (it.key().first == int(fx->universe()) && it.key().second >= int(fx->address())
+                                    && it.key().second < int(fx->address() + fx->channels()) && it.value() != 0)
+                                mine << QStringLiteral("%1=%2").arg(fx->channel(quint32(it.key().second) - fx->address())->name())
+                                            .arg(it.value());
+                        fprintf(stderr, "[REEL] focus: Focus mode writes %d channels, %s: %s (active %d)\n", int(w.size()),
+                                qPrintable(fx->name()), qPrintable(mine.join(QLatin1Char(' '))), int(s->isActive()));
+                    }
+                }
         };
         c.cleanup = [=]() {
-            if (!panel->isNull())
-                (*panel)->controlMap()->clearInput();
+            delete pad->data();
             if (FocusSession *s = doc->programmer()->focusSession())
+            {
+                s->revertTarget();      // B: back where the show has it
                 s->stop();
+            }
             stopAll();
             closeOverview();
+            for (int i = 0; i < wash->size(); ++i)
+                i < 2 ? void(doc->deleteFunction(wash->at(i))) : void(doc->deletePalette(wash->at(i)));
+            wash->clear();
             doc->resetModified();
         };
         list << c;
     }
 
+    /* Connections, the same rig: its two universes sent out as Art-Net, one
+       after the other, in the settings beside the list. To this computer
+       (127.0.0.1, where a visualizer listens): nothing goes onto the network
+       of whoever records it, and no address of theirs is in the picture. */
+    {
+        Clip c;
+        c.name = QStringLiteral("connections");
+        c.lengthMs = 6000;
+        auto done = std::make_shared<int>(0);
+        auto tree = []() -> ConnectionsTree * {
+            InputOutputManager *io = InputOutputManager::instance();
+            return io != NULL ? io->findChild<ConnectionsTree *>() : NULL;
+        };
+        auto pick = [=](quint32 universe) {
+            ConnectionsTree *page = tree();
+            QTreeWidget *rows = page != NULL ? page->findChild<QTreeWidget *>() : NULL;
+            const QString name = doc->inputOutputMap()->getUniverseNameByIndex(int(universe));
+            for (QTreeWidgetItemIterator it(rows); rows != NULL && *it != NULL; ++it)
+            {
+                rows->setCurrentItem(*it);
+                if (page->selectedUniverse() == universe)
+                    return;
+            }
+            fprintf(stderr, "[REEL] connections: no row for %s\n", qPrintable(name));
+        };
+        auto patch = [=](int nodeUniverse) {
+            ConnectionsTree *page = tree();
+            QWidget *pane = page != NULL ? page->findChild<QWidget *>(QStringLiteral("connectionPane")) : NULL;
+            QComboBox *protocol = pane != NULL ? pane->findChild<QComboBox *>(QStringLiteral("connProtocol")) : NULL;
+            QLineEdit *to = pane != NULL ? pane->findChild<QLineEdit *>(QStringLiteral("connTargetIP")) : NULL;
+            const int artnet = protocol != NULL ? protocol->findText(QStringLiteral("ArtNet"), Qt::MatchContains) : -1;
+            QLineEdit *port = pane != NULL ? pane->findChild<QLineEdit *>(QStringLiteral("connTargetPort")) : NULL;
+            if (to == NULL || port == NULL || artnet < 0)
+            {
+                fprintf(stderr, "[REEL] connections: no Art-Net to pick\n");
+                return;
+            }
+            // In one go: a moment without the address would name the network's interface.
+            protocol->setCurrentIndex(artnet);
+            to->setText(QStringLiteral("127.0.0.1"));
+            port->setText(QString::number(nodeUniverse));
+            emit to->textEdited(to->text());
+            emit to->editingFinished();
+        };
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            ConnectionsTree::setArrivalScanEnabled(false);      // no poll onto the network
+            InputOutputManager *io = InputOutputManager::instance();
+            if (!prepareShow() || io == NULL)
+                return v;
+            showTab(io);
+            io->showStartPage(false);
+            settle();
+            ConnectionsTree *page = tree();
+            QCheckBox *byUniverse = page != NULL ? page->findChild<QCheckBox *>(QStringLiteral("connectionsByUniverse")) : NULL;
+            if (byUniverse == NULL)
+                return v;
+            byUniverse->setChecked(true);
+            page->refresh();
+            settle();
+            pick(0);
+            *done = 0;
+            v.grab = app;
+            return v;
+        };
+        c.at = [=](int ms) {
+            static const int kAt[] = { 1300, 2700, 3900 };
+            if (*done < 3 && ms >= kAt[*done])
+            {
+                *done == 1 ? pick(1) : patch(*done / 2);
+                ++*done;
+            }
+            if (ms == 5000)
+                for (quint32 u = 0; u < 2; ++u)
+                {
+                    if (const OutputPatch *op = doc->inputOutputMap()->outputPatch(u))
+                        fprintf(stderr, "[REEL] connections: universe %u to %s, %s\n", u + 1,
+                                qPrintable(op->pluginName()), qPrintable(op->outputName()));
+                    else
+                        fprintf(stderr, "[REEL] connections: universe %u not patched\n", u + 1);
+                }
+        };
+        c.cleanup = [=]() { doc->resetModified(); };
+        list << c;
+    }
 
     /* The follow spot: a performer crosses the deck, the two profile spots on
        the downstage truss on them, head to foot. The stick's values go in as a
@@ -1418,12 +1686,12 @@ QList<HelpShots::Clip> HelpShots::clips()
     }
 
     /* Recorded in the story's order: the fixtures added, the stage laid out
-       with them (the others are on it), the looks and cues before the stage
-       is lit by them, then
-       GO, then focus, then the follow spot. */
-    const QStringList story = { QStringLiteral("inventory"), QStringLiteral("studio"), QStringLiteral("look"),
-                                QStringLiteral("tree"), QStringLiteral("rig"), QStringLiteral("go"),
-                                QStringLiteral("focus"), QStringLiteral("followspot") };
+       with them (the others are on it), its universes sent out, the looks
+       and cues before the stage is lit by them, then GO, then focus, then the follow spot. */
+    const QStringList story = { QStringLiteral("inventory"), QStringLiteral("studio"),
+                                QStringLiteral("connections"), QStringLiteral("look"), QStringLiteral("tree"),
+                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus"),
+                                QStringLiteral("followspot") };
     QList<Clip> ordered;
     for (const QString &name : story)
         for (const Clip &c : std::as_const(list))
