@@ -248,6 +248,15 @@ public:
      *  to arm...", "A: GO (LB held)" -- or "L1", "Cross" on a PlayStation
      *  pad. For tooltips, the controller test and the help. */
     static QStringList mapLines(PadNames::Family family);
+    /** What is pressed for a cue command or the emergency stop, with
+     *  control tokens: "{LT} + {A}", "{LB} + {RB} + {LT} + {RT}"; empty for
+     *  any other action. */
+    static QString keyTokens(Action action);
+    /** keyTokens() as printed on the pad in hand ("LT + A", "L2 + ✕"), for
+     *  the Run tab's button that does the same; empty while no pad's keys do
+     *  it: no pad that runs cues, the Tools role, or a tool, a walk or a
+     *  venue focus holding the pad. The stop's are said in either role. */
+    QString keysNow(Action action) const;
     /** The command an action sends (Go for anything that is not one). */
     static ShowControl::Command commandFor(Action action);
 

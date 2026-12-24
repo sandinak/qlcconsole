@@ -57,6 +57,7 @@
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
 #include "crewcalls.h"
+#include "readycheck.h"
 #include "mastertimer.h"
 #include "webaccessauth.h"
 #if defined(Q_OS_LINUX)
@@ -4844,10 +4845,10 @@ void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
     QCOMPARE(now().value("call").toString(), QStringLiteral("ARMED"));
     QVERIFY(now().value("say").toString().contains(QStringLiteral("Nothing to hold")));
     // HOLD changes nothing for it, and the console never reads HELD for it.
-    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HELD")));
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
     sp->hold(page, true);
     QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
-    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HELD")), qPrintable(k->hazardChipText()));
+    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HOLD DOWN")), qPrintable(k->hazardChipText()));
     sp->hold(page, false);
     // Set to Must Hold: HOLD is offered, asked for, and waits for the other's too.
     QVERIFY(!now().value("holds").toBool());
@@ -4864,7 +4865,7 @@ void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
              qPrintable(now().value("say").toString()));
     QCOMPARE(sp->hold(other, true), WebAccessSpotter::Done);
     QCOMPARE(now().value("call").toString(), QStringLiteral("READY"));
-    QVERIFY(k->hazardChipText().contains(QStringLiteral("HELD")));
+    QVERIFY(k->hazardChipText().contains(QStringLiteral("HOLD DOWN")));
     sp->removeClient(page);
     sp->removeClient(other);
 }
@@ -5887,6 +5888,65 @@ quint32 WebAccess_Test::crewShow()
     m_pageLagMs = 300;
     startWeb(false);
     return open;
+}
+
+void WebAccess_Test::theReadyCheckAsksCrewAndSpotters()
+{
+    crewShow();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    ReadyCheck *check = m_doc->readyCheck();
+    const quint32 house = crew->stations().first().id;
+    const quint32 sl = k->addSpotter(QStringLiteral("SL laser"));
+
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|hello"));
+    ws->sendTextMessage(crewPair(crew, house));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|pairack|ok")));
+    crewBeatOn(ws);
+    check->start();
+    // No PIN yet: not asked, and its answer counts for nothing.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|placeack|needpin")));
+    QVERIFY(!crewState(heard).contains(QStringLiteral("check")));
+    QCOMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoPhone);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|pin|4321"));
+    QTRY_VERIFY(!crewStateObject(heard).value("check").toObject().isEmpty());
+    QVERIFY(!crewStateObject(heard).value("check").toObject().value("in").toBool());
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoAnswer);
+    // A tap for another check is none for this one.
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round() + 1));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("CREW|placeack|over")));
+    QCOMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::NoAnswer);
+    ws->sendTextMessage(QStringLiteral("QLC+CREW|place|%1").arg(check->round()));
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::InPlace);
+    QTRY_VERIFY(crewStateObject(heard).value("check").toObject().value("in").toBool());
+    // It stood by for nothing.
+    QVERIFY(!crew->acknowledged(house, crew->nextCue()));
+
+    // The spotter, on their own page.
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    sp->addClient(page);
+    sp->pick(page, QStringLiteral("SL laser"));
+    QVERIFY(!sp->stateJson(page).contains("\"check\""));
+    QCOMPARE(sp->inPlace(page, check->round()), WebAccessSpotter::NeedPin);
+    sp->setUnlocked(page);
+    QVERIFY(sp->stateJson(page).contains("\"in\":false"));
+    QCOMPARE(sp->inPlace(page, check->round() + 1), WebAccessSpotter::NotAsked);
+    QCOMPARE(sp->inPlace(page, check->round()), WebAccessSpotter::Done);
+    QVERIFY(sp->stateJson(page).contains("\"in\":true"));
+    QCOMPARE(check->summary(), QStringLiteral("Everyone's in place (2)"));
+    QVERIFY(!k->isSpotterArmed(sl));
+    QVERIFY(!k->isSpotterHeld(sl));
+
+    // Each page gone: its person has left, and the line says who.
+    sp->removeClient(page);
+    QTRY_COMPARE(check->state(ReadyCheck::Spotter, sl), ReadyCheck::Left);
+    dropPage(ws);
+    QTRY_COMPARE(check->state(ReadyCheck::Crew, house), ReadyCheck::Left);
+    QCOMPARE(check->summary(), QStringLiteral("0 of 2 in place. Missing: House, SL laser"));
 }
 
 void WebAccess_Test::aCrewCardOfAnotherShowPairsNothing()

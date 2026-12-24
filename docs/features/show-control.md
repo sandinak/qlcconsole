@@ -1266,6 +1266,46 @@ hazard interlock, only something you can see before you go.
 printed sheet ends with **Calls by station** — a table per station, in
 running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-sheet)).
 
+### Ready check: are you ready?
+
+As people get into position, one press on the **Run** tab asks all of them
+at once. **Ready Check** goes to every crew station's phone and every
+[hazard spotter's](fixture-manager.md#spotters). It shows on Run once the
+show has a crew station or a named spotter.
+
+**On the phone** a blue box asks *House: are you ready?* with one button,
+**Yes, I'm in place**. Android phones buzz too; iPhones don't. The box
+never covers a **STANDBY**, a **GO** or a spotter's call, and **ARM**,
+**KILL** and **HOLD** stay where they are. Once answered it goes, and the
+top of the page says **✓ In place**.
+
+**On the Run tab** one line sums it up: *3 of 5 in place. Missing: Fly
+rail, SL-SP2*, then *Everyone's in place (5)*. Under it each person has a
+button:
+
+| It says | It means |
+|---|---|
+| **✓ House** (blue) | They answered, and their phone is still there |
+| **✓ Fly rail (by hand)** (blue) | You ticked them |
+| **SL-SP2: no answer yet** | Asked on their phone, not answered |
+| **Fly rail: no phone** | No phone to ask, or its PIN isn't typed yet |
+| **House: phone gone** (amber) | They answered, then closed the page, lost the Wi-Fi or let the phone sleep |
+
+- **Somebody on a radio?** Click their button to tick them by hand. Click
+  again to take it back. A tick by hand stays, phone or no phone.
+- **A phone that goes** stops counting within about two seconds. Back
+  within three seconds, the answer stands. Later than that, the phone asks
+  again.
+- **A follow spot on a game controller** at the desk has no phone. Add a
+  station for its operator (**File ▸ Show Settings ▸ Crew**, *Follow
+  spot*) and tick it by hand, or let them scan its QR and answer on their
+  own phone.
+- **Ask Again** clears every answer and asks everyone. **End Check** stops
+  asking. Opening another show ends it too. Nothing is saved.
+
+**It only asks.** It never holds **GO**, and *in place* is not **ARMED**:
+spotters still arm on their own phones, as ever.
+
 ### Check it on two phones
 
 1. Open a show with a cue list of at least three cues. In **File ▸ Show
@@ -1297,6 +1337,13 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+10. Turn phone 1's Wi-Fi back on and type the PIN on phone 2. On the
+    **Run** tab press **Ready Check**. Expected: a blue *are you ready?* box
+    on both phones, and *0 of 2 in place. Missing: House, Fly rail* on Run.
+11. Tap **Yes, I'm in place** on both. Expected: *Everyone's in place (2)*.
+12. Lock phone 1's screen. Expected: within about two seconds Run says
+    **House: phone gone** in amber and *Missing: House*. Wait five seconds
+    and unlock it. Expected: the phone asks again.
 
 ### A sheet for each phone user
 

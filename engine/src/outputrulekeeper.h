@@ -490,6 +490,8 @@ public:
     /** Whether hazard @p fixtureId may be out now: what a run reached it
      *  with is let through (the hold is not on it). Any thread. */
     bool hazardLive(quint32 fixtureId) const;
+    /** Every hazard coming out now, in the show's order. Main thread. */
+    QList<quint32> hazardsLive() const;
 
     /* Dry or Live (docs/design/HAZARD_WORKFLOW.md, "Dry run"): whether a
      * hazard its spotters have cleared really comes out. Dry, its cue, its
@@ -1184,12 +1186,14 @@ public:
     QString hazardSkippedText() const;
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
-    /** What the footer chip says: none in the show, DISARMED, ARMED (some
+    /** What the footer chip says: none in the show, SAFE, ARMED (some
      *  Running one has every arm it needs: anyHazardArmed()), HELD (the
      *  Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
-    /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
-     *  "Hazards: DISARMED · waiting for Spotter 2" once one of two has armed,
+    /** "Hazards: SAFE" / "ARMED" / "HOLD DOWN" / "ACTIVE" (coming out
+     *  now), "Hazards: ARMED · HOLD DOWN",
+     *  "Hazards: waiting for Spotter 2" once one of two has armed (never
+     *  SAFE then, nor with a standby call up),
      *  then " · " and hazardCallText(), hazardCutText() and
      *  hazardSkippedText(), each when there is one; empty with no hazard.
      *  @p compact: the call and the cut in a few words, for the footer
@@ -1381,7 +1385,7 @@ private:
      *  they are at this moment. Also a list stopped (@p step -1). */
     void hazardStepReached(class Chaser *chaser, int step);
     /** A step no GO brought (not run-stamped) that sets a hazard: said on
-     *  the footer, "held — fire it from Run"; nothing is granted or closed
+     *  the footer, "skipped — fire it from Run"; nothing is granted or closed
      *  (main thread, once per list however fast it steps). */
     void noteUnrunStep(quint32 chaserId);
     /** The grants worked out again from every running list's step and what

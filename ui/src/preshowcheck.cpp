@@ -37,6 +37,9 @@
 #include "showtreecontroller.h"
 #include "showoperate.h"
 #include "controlmap.h"
+#include "controlsurfaceswindow.h"
+#include "outputrulekeeper.h"
+#include "deskrecord.h"
 #include "cuerunner.h"
 #include "padrun.h"
 #include "chaser.h"
@@ -47,6 +50,7 @@
 #include "showstatus.h"
 #include "showreview.h"
 #include "outputpatch.h"
+#include "qlcioplugin.h"
 #include "universe.h"
 #include "fixture.h"
 #include "doc.h"
@@ -75,6 +79,57 @@ const SystemTuning::Item *itemOf(const QList<SystemTuning::Item> &items, const Q
         if (it.key == key)
             return &it;
     return nullptr;
+}
+
+/* Each hazard's way out: its universe sent, and the node it goes to there.
+   A node that never answered is said here, for a hazard, and nowhere else
+   (QLCIOPlugin::targetAnswer()). */
+struct HazardPath
+{
+    QStringList wrong;      ///< "SL-LASER: no answer yet from 172.18.2.7"
+    QStringList unknown;    ///< the hazards nothing can be heard back from
+    quint32 universe = UINT_MAX;    ///< the first one that is wrong
+};
+
+HazardPath hazardPath(const Doc *doc, const QList<quint32> &hazards)
+{
+    HazardPath out;
+    const QList<Universe *> universes = doc->inputOutputMap()->universes();
+    for (quint32 id : hazards)
+    {
+        const Fixture *fx = doc->fixture(id);
+        if (fx == nullptr)
+            continue;
+        QStringList wrong;
+        bool heard = false;
+        const Universe *u = fx->isPatched() && fx->universe() < quint32(universes.size())
+                                ? universes.at(int(fx->universe())) : nullptr;
+        if (u == nullptr)
+            wrong << PreshowCheck::tr("not patched");
+        else if (u->outputPatchesCount() == 0)
+            wrong << PreshowCheck::tr("universe %1 has no output").arg(fx->universe() + 1);
+        for (int i = 0; u != nullptr && i < u->outputPatchesCount(); ++i)
+        {
+            const OutputPatch *op = u->outputPatch(i);
+            if (op == nullptr || op->plugin() == nullptr)
+                continue;
+            const QStringList problems = op->plugin()->outputProblems(op->output(), u->id());
+            QString target;
+            const QLCIOPlugin::TargetAnswer answer = op->plugin()->targetAnswer(op->output(), u->id(), &target);
+            heard = heard || answer == QLCIOPlugin::AnswerHeard;
+            if (!problems.isEmpty())
+                wrong << problems;
+            else if (answer == QLCIOPlugin::AnswerNone)
+                wrong << PreshowCheck::tr("no answer yet from %1").arg(target);
+        }
+        for (const QString &w : std::as_const(wrong))
+            out.wrong << QStringLiteral("%1: %2").arg(fx->name(), w);
+        if (!wrong.isEmpty() && out.universe == UINT_MAX && u != nullptr)
+            out.universe = fx->universe();
+        if (wrong.isEmpty() && !heard)
+            out.unknown << fx->name();
+    }
+    return out;
 }
 
 /* The fix a ShowStatus entry offers, on its first item (or @a fallback). */
@@ -429,6 +484,122 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.text = tr("Off: the phone Run page follows the show but can't GO.");
             l.fixLabel = tr("Allow Phone GO");
             l.fix = [doc](QWidget *parent) { ShowSettingsDialog::setPhoneGo(doc, parent, true); };
+        }
+        lines << l;
+    }
+
+    /* The show's hazards (hazard workflow): their nodes, whom each needs, the kill, the
+       lockout. Never in Operate's way: one that isn't cleared stays off and
+       the show goes on. */
+    {
+        Line l;
+        l.key = QStringLiteral("hazards");
+        l.title = tr("Hazards");
+        OutputRuleKeeper *k = doc->outputRuleKeeper();
+        const DeskRecord *desk = doc->deskRecord();
+        const QList<quint32> cued = k != nullptr ? k->hazardsCued() : QList<quint32>();
+        QStringList alone, noKey;
+        QHash<quint32, QStringList> away;       // a spotter with no phone here: their hazards
+        for (quint32 id : cued)
+        {
+            const Fixture *fx = doc->fixture(id);
+            if (fx == nullptr)
+                continue;
+            const QList<quint32> list = k->spottersOf(id);
+            if (list.isEmpty())
+                alone << fx->name();
+            for (quint32 s : list)
+            {
+                if (s != OutputRuleKeeper::kBoardOperator)
+                {
+                    if (!k->spotterPhoneHere(s))
+                        away[s] << fx->name();
+                    continue;
+                }
+                QList<DeskRecord::Role> roles;
+                if (!k->isBurstHazard(id))
+                    roles << DeskRecord::HazardArm;
+                if (k->needsHold(id))
+                    roles << DeskRecord::HazardHold;
+                for (const DeskRecord::Role role : std::as_const(roles))
+                    if (desk == nullptr || !desk->isLive(role))
+                        noKey << tr("%1: the Board operator's %2 can't be pressed (%3)")
+                                     .arg(fx->name(), DeskRecord::roleName(role),
+                                          desk != nullptr ? desk->stateText(role) : tr("not set"));
+            }
+        }
+        for (const QString &name : std::as_const(alone))
+            l.items << tr("%1: NO SPOTTER, so it never fires").arg(name);
+        for (const OutputRuleKeeper::Spotter &p : k != nullptr ? k->spotterPeople() : QList<OutputRuleKeeper::Spotter>())
+            if (away.contains(p.id))
+                l.items << (k->spotterPhones()
+                                ? tr("%1's phone is not here, so %2 won't fire").arg(p.name, away.value(p.id).join(QStringLiteral(", ")))
+                                : tr("Phones are off for this show, so %1 has none and %2 won't fire")
+                                      .arg(p.name, away.value(p.id).join(QStringLiteral(", "))));
+        const HazardPath path = hazardPath(doc, cued);
+        l.items << path.wrong << noKey;
+        const bool killLive = desk != nullptr && desk->isLive(DeskRecord::HazardKill);
+        const bool killSet = desk != nullptr && desk->isSet(DeskRecord::HazardKill);
+        if (!killLive)
+            l.items << (killSet ? tr("Hazard kill can't be pressed: %1").arg(desk->stateText(DeskRecord::HazardKill))
+                                : tr("No Hazard kill is set on this computer: no button here turns them all off at once"));
+        const bool locked = k != nullptr && k->hazardsLockedOut();
+        auto settings = [doc](QWidget *parent) { ShowSettingsDialog::openPage(doc, parent, ShowSettingsDialog::Hazards); };
+        auto keys = [doc](QWidget *parent) { ControlSurfacesWindow::open(doc, parent, ControlSurfacesWindow::HazardsTab); };
+        if (cued.isEmpty())
+        {
+            l.state = NotUsed;
+            l.text = tr("Nothing in this show fires a hazard.");
+            l.items.clear();
+        }
+        else if (locked)
+        {
+            l.state = NotReady;
+            l.text = tr("LOCKED OUT: no cue fires a hazard until they are unlocked. Unlocked, each one still waits "
+                        "for its spotters.");
+            l.fixLabel = tr("Unlock Hazards");
+            l.fix = [doc](QWidget *) { doc->outputRuleKeeper()->setHazardLockout(false); };
+        }
+        else if (!path.wrong.isEmpty())
+        {
+            l.state = NotReady;
+            l.text = tr("DMX isn't known to reach every hazard.");
+            const QString key = QStringLiteral("connections.universe");
+            if (path.universe != UINT_MAX && !status->actionLabel(key).isEmpty())
+            {
+                l.fixLabel = status->actionLabel(key);
+                l.fix = statusFix(key, QVariantList() << path.universe);
+            }
+        }
+        else if (!alone.isEmpty() || !away.isEmpty())
+        {
+            l.state = NotReady;
+            l.text = tr("Not every spotter is here. The show can go on; a hazard they haven't cleared stays off.");
+            if (away.isEmpty())
+                l.text = tr("A hazard has nobody to clear it. The show can go on without it.");
+            l.fixLabel = tr("Spotters…");
+            l.fix = settings;
+        }
+        else if (!noKey.isEmpty() || !killLive)
+        {
+            // The spotters' phones can kill too: with no kill set here, look; a dead one looks done and isn't.
+            l.state = !noKey.isEmpty() || killSet ? NotReady : Check;
+            l.text = tr("This computer's hazard buttons aren't ready.");
+            l.fixLabel = tr("Hazard Buttons…");
+            l.fix = keys;
+        }
+        else if (!path.unknown.isEmpty())
+        {
+            l.state = Check;
+            l.text = tr("Every spotter is here and Hazard kill works. Whether DMX reaches %1 can't be checked from "
+                        "here: its output never answers. Look at the unit.")
+                         .arg(path.unknown.join(QStringLiteral(", ")));
+        }
+        else
+        {
+            l.state = Ready;
+            l.text = tr("Every spotter is here, each hazard's node answers, Hazard kill works, and nothing is locked "
+                        "out.");
         }
         lines << l;
     }
@@ -788,7 +959,26 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
         connect(m_doc->showTree(), &ShowTreeController::changed, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->showTree(), &ShowTreeController::currentProductionChanged,
                 m_later, qOverload<>(&QTimer::start));
+        /* A node's first answer is no trouble gone, so nothing signals it:
+           looked at while the page is open and the show has hazards. */
+        QTimer *paths = new QTimer(this);
+        paths->setInterval(2000);
+        connect(paths, &QTimer::timeout, this, [this]() {
+            const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+            if (!isVisible() || k == nullptr || k->hazards().isEmpty())
+                return;
+            const HazardPath now = hazardPath(m_doc, k->hazards());
+            const QStringList said = QStringList(now.wrong) << now.unknown;
+            if (said != m_hazardPaths)
+            {
+                m_hazardPaths = said;
+                m_later->start();
+            }
+        });
+        paths->start();
         connect(m_doc->controlMap(), &ControlMap::runTabListChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::hazardsChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->deskRecord(), &DeskRecord::changed, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged, m_later, qOverload<>(&QTimer::start));
         connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
                 m_later, qOverload<>(&QTimer::start));

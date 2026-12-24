@@ -87,7 +87,8 @@ public:
      *   call in words), mode ("LIVE" / "DESIGN"), arms (a Running hazard
      *   is on their list), armed, armMine, armElsewhere,
      *   hazards:[{id, name, kind ("Burst" / "Running"), state, with:[the
-     *   other spotters on its list], cues:[{num, name}]}]}. */
+     *   other spotters on its list], cues:[{num, name}]}]}, and while a
+     *   ready check is on check {round, in (they have answered)}. */
     QByteArray stateJson(const void *client) const;
 
     /** A page says hello: it is watched, and told its state. */
@@ -114,7 +115,7 @@ public:
      *  (CrewPinGate), never its address. */
     QString pairingKey(const void *client) const;
 
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair, NotYet };
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair, NotAsked, NotYet };
     /** @p client scans a spotter's QR: spotter @p id with their @p token
      *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
      *  of another show never pairs here. BadPair for an id or token that is not
@@ -150,6 +151,10 @@ public:
      *  which must lift HOLD once instead). So one tap arms, and a tap
      *  already on its way across the change arms nothing. */
     Result arm(const void *client, bool on, qint64 seen = -1);
+    /** "Yes, I'm in place" for ready check @p round (ReadyCheck). It arms,
+     *  holds and fires nothing. Needs the PIN like a hold; NotAsked when
+     *  that check is over. */
+    Result inPlace(const void *client, quint32 round);
     /** @p client's KILL: every hazard off at once and disarmed (as the
      *  desk's Hazard kill). Needs the PIN like a hold, unless the phone is
      *  paired by its QR (board Q443 A; mayKill()). */

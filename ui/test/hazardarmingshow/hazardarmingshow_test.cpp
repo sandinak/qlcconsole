@@ -23,10 +23,16 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QLabel>
+#include <QPushButton>
+#include <QBuffer>
+#include <QHeaderView>
+#include <QScrollArea>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QXmlStreamWriter>
 #include <QMenu>
 #include <QTimer>
 #include <QMessageBox>
-#include <QPushButton>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QDir>
@@ -34,6 +40,7 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
+#include "hazardsenttoday.h"
 #define protected public
 #include "app.h"
 #undef protected
@@ -47,6 +54,10 @@
 #include "fixturerest.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
+#include "hazardpanel.h"
+#include "stagepane.h"
+#include "virtualconsole/vchazards.h"
+#include "virtualconsole/vcframe.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "crewcalls.h"
@@ -461,7 +472,7 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     QVERIFY(run != nullptr);
     m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
     QLabel *alert = run->findChild<QLabel *>(QStringLiteral("crHazardAlert"));
-    QLabel *rows = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+    StateRows *rows = run->findChild<StateRows *>(QStringLiteral("crHazards"));
     QPushButton *button = run->findChild<QPushButton *>(QStringLiteral("crHazardFiring"));
     QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
     QVERIFY(alert != nullptr && rows != nullptr && button != nullptr && chip != nullptr);
@@ -507,7 +518,7 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     settle(50);
     QVERIFY(button->isEnabled());
     QVERIFY(alert->isHidden());                                    // dry, as it starts
-    QVERIFY(rows->text().contains(QStringLiteral("DRY RUN, nothing comes out")));
+    QVERIFY(rows->text().contains(QStringLiteral("%1 · SAFE · DRY · Dry run: nothing comes out").arg(kJet)));
     shot(QStringLiteral("rehearsal-dry"));
     // Asked, and no is no.
     answer(QStringLiteral("Cancel"));
@@ -520,7 +531,7 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     QVERIFY(!k->hazardDryNow(jet));
     QVERIFY(!alert->isHidden());
     QVERIFY2(alert->text().startsWith(QStringLiteral("FIRES FOR REAL: ")), qPrintable(alert->text()));
-    QVERIFY(rows->text().contains(QStringLiteral("FIRES FOR REAL")));
+    QVERIFY(rows->text().contains(QStringLiteral("Fires for real")));
     m_app->statusBar()->clearMessage();
     m_app->resize(1024, 640);                                      // the narrowest: still said
     settle(150);
@@ -586,7 +597,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QVERIFY(run != nullptr);
     m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
     QLabel *call = run->findChild<QLabel *>(QStringLiteral("crHazardCall"));
-    QLabel *rows = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+    StateRows *rows = run->findChild<StateRows *>(QStringLiteral("crHazards"));
     QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
     QVERIFY(call != nullptr && rows != nullptr && chip != nullptr);
     doc->setMode(Doc::Operate);
@@ -646,11 +657,11 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     const QString standby = QStringLiteral("Call: CO2 jet spotter, standby — press and hold Hazard hold");
 
     // The preset on stage, the CO2 hit next: the call, in the box and the footer.
-    QVERIFY(call->text().isEmpty() || !call->isVisible());
+    QCOMPARE(call->text(), QStringLiteral("No standby call"));
     go();
     QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
     QVERIFY(call->isVisible());
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · STANDBY")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · STANDBY")), qPrintable(rows->text()));
     /* The footer in a few words; the full call is its tooltip. At a desktop
        width: at 1280 px next's footer (tips, Ready light) leaves the chip
        its short form on Linux's wider font (train/next-n, 2026-12-20). */
@@ -666,19 +677,19 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     k->setHazardHold(true);
     settle(50);
     QCOMPARE(call->text(), QStringLiteral("CO2 jet spotter READY — fires with the GO"));
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · READY")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · READY")), qPrintable(rows->text()));
     stateShown(QStringLiteral("READY"));
     shots(QStringLiteral("hazard-call-ready"));
     go();                                   // the CO2 hit, held
     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · ACTIVE")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · ACTIVE")), qPrintable(rows->text()));
     // Its call is over. What the cue after it still waits for is all that's said.
     QVERIFY2(!call->text().contains(QStringLiteral("CO2 jet")), qPrintable(call->text()));
     // Let go mid-cue: cut for the rest of it.
     k->setHazardHold(false);
     settle(50);
     QVERIFY(!k->hazardLive(jet));
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · CUT by its spotter")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · CUT · By its spotter")), qPrintable(rows->text()));
     QVERIFY2(chip->text().contains(QStringLiteral("CO2 jet CUT")), qPrintable(chip->text()));
     QVERIFY2(chip->toolTip().contains(QStringLiteral("CO2 jet cut by its spotter — stays off until the next standby call")),
              qPrintable(chip->toolTip()));
@@ -695,7 +706,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     go();                                   // the preset again
     QTRY_VERIFY_WITH_TIMEOUT(call->text().contains(QStringLiteral("Hazard hold was down before the call — let go "
                                                                   "and press again")), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · REFUSED")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · REFUSED")), qPrintable(rows->text()));
     stateShown(QStringLiteral("REFUSED"));
     shots(QStringLiteral("hazard-call-refused"));
     k->setHazardHold(false);
@@ -715,16 +726,16 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
     QVERIFY(k->setSpottersOf(hazer, { one, two }));
     doc->setMode(Doc::Operate);
-    QLabel *spotters = m_app->findChild<QLabel *>(QStringLiteral("crSpotters"));
+    StateRows *spotters = m_app->findChild<StateRows *>(QStringLiteral("crSpotters"));
     QVERIFY(spotters != nullptr);
     k->setSpotterPhones({ one, two });
     settle(50);
     QVERIFY(spotters->isVisible());
-    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter&nbsp;1")) && spotters->text().contains(QStringLiteral("Spotter&nbsp;2"))
+    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter 1")) && spotters->text().contains(QStringLiteral("Spotter 2"))
                  && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
     QVERIFY(k->setSpotterArmed(one, true));
     settle(50);
-    QVERIFY2(rows->text().contains(QStringLiteral("DISARMED — Spotter 1 armed, waiting for Spotter 2")),
+    QVERIFY2(rows->text().contains(QStringLiteral("WAITING · Spotter 1 armed, waiting for Spotter 2")),
              qPrintable(rows->text()));
     // A phone that was here and is gone: said, not just absent.
     k->setSpotterPhones({ one });
@@ -733,36 +744,241 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     shots(QStringLiteral("run-spotter-dropped"));
     QVERIFY(k->setSpotterArmed(one, false));
 
-    /* The other remotes' row: nothing with none; a crew station, the Run
-       page and the focus remote as they come and go. */
-    QWidget *box = m_app->findChild<QWidget *>(QStringLiteral("crRemoteBox"));
-    QLabel *remotes = m_app->findChild<QLabel *>(QStringLiteral("crRemotes"));
-    QVERIFY(box != nullptr && remotes != nullptr);
-    QVERIFY2(!box->isVisible(), qPrintable(remotes->text()));
-    auto says = [remotes](const char *text) { return remotes->text().contains(QLatin1String(text)); };
+    /* The crew's stations a row each, every other remote on one line, as
+       they come and go. */
+    StateRows *crew = m_app->findChild<StateRows *>(QStringLiteral("crCrew"));
+    StateRows *remotes = m_app->findChild<StateRows *>(QStringLiteral("crRemotes"));
+    QVERIFY(crew != nullptr && remotes != nullptr);
+    QVERIFY2(!crew->isVisible() && !remotes->isVisible(), qPrintable(crew->text() + remotes->text()));
     const quint32 fly = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
-    QVERIFY(box->isVisible());
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>NOT&nbsp;HERE"), qPrintable(remotes->text()));
+    QVERIFY(crew->isVisible());
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · NOT HERE"));
     doc->crewCalls()->setPhones({ fly });
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · HERE"));
     doc->webAccess()->setRunClients(2);
     doc->webAccess()->setFocusClients(1);
-    QVERIFY2(says("Run&nbsp;page&nbsp;<b>2&nbsp;HERE") && says("Focus&nbsp;remote&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    QCOMPARE(remotes->text(), QStringLiteral("Remotes · 2 HERE"));
+    QVERIFY2(remotes->rows().first().tip.contains(QStringLiteral("Run page ×2")), qPrintable(remotes->rows().first().tip));
     doc->crewCalls()->setPhones({});
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · DROPPED"));
     shots(QStringLiteral("run-remotes"));
     // The last Run page gone: said while a phone may GO, else it just leaves.
     doc->webAccess()->setFocusClients(0);
     doc->webAccess()->setRunClients(0);
-    QVERIFY2(!says("Focus") && !says("Run&nbsp;page"), qPrintable(remotes->text()));
+    QVERIFY2(!remotes->isVisible(), qPrintable(remotes->text()));
     doc->operateSettings()->setRemoteGo(true);
-    QVERIFY2(says("Run&nbsp;page&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    QCOMPARE(remotes->text(), QStringLiteral("Run page · DROPPED"));
     doc->operateSettings()->setRemoteGo(false);
     QVERIFY(doc->crewCalls()->removeStation(fly));
-    QVERIFY(!box->isVisible());
+    QVERIFY(!crew->isVisible());
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(100);
+}
+
+/* The owner, 2026-12-23: "we want all spotters and hazards visual on run
+   page". Every row of them is in view on a small laptop's window, STOP ALL
+   and GO stay where they are, and the next cue's line and the Calls column
+   say what the cue does with them. */
+void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
+{
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("hazard-arming.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(HAZARD_COMMITTED), copy));
+    QVERIFY(open(copy));
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    CueRunner *run = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(k != nullptr && run != nullptr);
+    m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
+    const quint32 one = k->addSpotter(QStringLiteral("SL-SP1"));
+    const quint32 two = k->addSpotter(QStringLiteral("SL-SP2"));
+    quint32 hazer = Fixture::invalidId();
+    for (quint32 id : k->hazards())
+        if (!k->isBurstHazard(id))
+            hazer = id;
+    QVERIFY(hazer != Fixture::invalidId());
+    QVERIFY(k->setSpottersOf(hazer, { one, two }));
+    for (const char *name : { "House", "Fly rail", "Deck left", "Deck right" })
+        doc->crewCalls()->addStation(QString::fromUtf8(name));
+    doc->setMode(Doc::Operate);
+    k->setSpotterPhones({ one, two });
+    QVERIFY(k->setSpotterArmed(one, true));
+    settle(150);
+
+    QScrollArea *side = run->findChild<QScrollArea *>(QStringLiteral("crSide"));
+    StateRows *hazards = run->findChild<StateRows *>(QStringLiteral("crHazards"));
+    StateRows *spotters = run->findChild<StateRows *>(QStringLiteral("crSpotters"));
+    QLabel *next = run->findChild<QLabel *>(QStringLiteral("crNextHazards"));
+    QWidget *safety = run->findChild<QWidget *>(QStringLiteral("crSafety"));
+    QVERIFY(side != nullptr && hazards != nullptr && spotters != nullptr && next != nullptr && safety != nullptr);
+    QCOMPARE(hazards->rows().size(), k->hazards().size());
+    QVERIFY2(spotters->text().contains(QStringLiteral("SL-SP1 · ARMED")), qPrintable(spotters->text()));
+    QVERIFY2(spotters->text().contains(QStringLiteral("SL-SP2 · SAFE")), qPrintable(spotters->text()));
+    QVERIFY(next->isVisible() && !next->text().isEmpty());
+
+    // Sent today, or not yet: on its row, whole on hover.
+    QVERIFY2(hazards->text().contains(QStringLiteral("Not sent today")), qPrintable(hazards->text()));
+    HazardSentToday *sent = k->sentToday();
+    HazardSentToday::Entry e;
+    e.at = QDateTime::currentDateTime();
+    e.cue = QStringLiteral("0.0.1 Setup");
+    e.mode = QStringLiteral("Operate");
+    e.patch = sent->patchOf(hazer);
+    sent->m_entries.insert(hazer, e);
+    emit sent->changed();
+    QVERIFY2(hazards->text().contains(QStringLiteral("Sent %1").arg(QLocale().toString(e.at.time(), QLocale::ShortFormat))),
+             qPrintable(hazards->text()));
+    // Must Hold: armed is half of it, and the row says so.
+    QVERIFY(k->setMustHold(hazer, true));
+    k->setSpotterPhones({ one, two });
+    QVERIFY(k->setSpotterArmed(one, true) && k->setSpotterArmed(two, true));
+    settle(50);
+    QVERIFY2(hazards->text().contains(QStringLiteral("Must hold too as the GO goes")), qPrintable(hazards->text()));
+    QVERIFY(k->setMustHold(hazer, false));
+    k->setSpotterPhones({ one, two });
+    QVERIFY(k->setSpotterArmed(one, true));
+    settle(50);
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    const struct { int theme; const char *suffix; } themes[] = { { App::ThemeDefault, "" },
+                                                                 { App::ThemeVSCodeDark, "-dark" } };
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_app->resize(size);
+        settle(200);
+        QVERIFY(side->isVisible());
+        for (const StateRows *rows : { hazards, spotters })
+        {
+            const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
+            QVERIFY2(rows->isVisible() && side->viewport()->rect().contains(at),
+                     qPrintable(QStringLiteral("%1 at %2x%3: %4..%5 of %6").arg(rows->objectName())
+                                    .arg(size.width()).arg(size.height()).arg(at.top()).arg(at.bottom())
+                                    .arg(side->viewport()->height())));
+            QVERIFY(rows->height() >= rows->heightAt(rows->level()));
+        }
+        QCOMPARE(side->width(), safety->width());
+        // The stage picture: on a big window only.
+        const bool stage = run->stagePane() != nullptr && run->stagePane()->isVisible();
+        QCOMPARE(stage, size.width() >= 1900);
+        if (!shots.isEmpty())
+            for (const auto &t : themes)
+            {
+                QDir().mkpath(shots);
+                m_app->setTheme(t.theme);
+                m_app->statusBar()->clearMessage();
+                settle(300);
+                k->setSpotterPhones({ one, two });      // no phone here keeps talking: again for the picture
+                k->setSpotterArmed(one, true);
+                settle(50);
+                QVERIFY(m_app->grab().save(QStringLiteral("%1/run-layout%2-%3x%4.png")
+                                               .arg(shots, QLatin1String(t.suffix)).arg(size.width()).arg(size.height())));
+                m_app->setTheme(App::ThemeDefault);
+            }
+    }
+    /* A cue's name is what the list is for: whole beside the Calls column,
+       on the smallest window too. */
+    m_app->resize(1024, 640);
+    settle(150);
+    QTreeWidget *cues = run->findChild<QTreeWidget *>(QStringLiteral("crCues"));
+    QVERIFY(cues != nullptr);
+    const int nameHint = static_cast<QAbstractItemView *>(cues)->sizeHintForColumn(2);
+    QVERIFY2(cues->header()->sectionSize(2) >= nameHint,
+             qPrintable(QStringLiteral("Name %1 of %2").arg(cues->header()->sectionSize(2)).arg(nameHint)));
+    m_app->resize(1920, 1080);
+    settle(200);
+    // Put away, and remembered.
+    QToolButton *stageBtn = run->findChild<QToolButton *>(QStringLiteral("crStagePicture"));
+    QVERIFY(stageBtn != nullptr && stageBtn->isVisible() && stageBtn->isChecked());
+    stageBtn->click();
+    QVERIFY(!run->stagePane()->isVisible());
+    stageBtn->click();
+    QVERIFY(run->stagePane()->isVisible());
+
+    /* GO and STOP ALL stay put while a spotter arms, drops and comes back. */
+    m_app->resize(1024, 640);
+    settle(150);
+    QWidget *go = run->findChild<QWidget *>(QStringLiteral("crGo"));
+    QVERIFY(go != nullptr);
+    const QRect goAt(go->mapTo(run, QPoint(0, 0)), go->size());
+    const QRect safetyAt(safety->mapTo(run, QPoint(0, 0)), safety->size());
+    k->setSpotterPhones({ two });
+    settle(100);
+    QCOMPARE(QRect(go->mapTo(run, QPoint(0, 0)), go->size()), goAt);
+    QCOMPARE(QRect(safety->mapTo(run, QPoint(0, 0)), safety->size()), safetyAt);
+    QVERIFY2(spotters->text().contains(QStringLiteral("SL-SP1 · DROPPED")), qPrintable(spotters->text()));
+
+    // The Calls column names the hazards' spotters.
+    QTreeWidget *list = run->findChild<QTreeWidget *>(QStringLiteral("crCues"));
+    QVERIFY(list != nullptr);
+    QStringList calls;
+    for (QTreeWidgetItemIterator it(list); *it; ++it)
+        for (int c = 0; c < list->columnCount(); ++c)
+            if ((*it)->text(c).startsWith(QStringLiteral("H ")))
+                calls << (*it)->text(c);
+    QVERIFY2(!calls.isEmpty(), "no cue names its hazards in the Calls column");
+    m_app->resize(1280, 800);
+    doc->setMode(Doc::Design);
+    settle(100);
+}
+
+/* The Virtual Console's Hazards widget: the same rows, it locks out and
+   does not unlock, it is saved, copied and loaded again, and it grows
+   rather than leave a hazard out. */
+void HazardArmingShow_Test::theConsoleWidget()
+{
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("hazard-arming.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(HAZARD_COMMITTED), copy));
+    QVERIFY(open(copy));
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    QWidget page;
+    page.resize(700, 500);
+    VCHazards widget(&page, doc);
+    widget.setGeometry(20, 20, 320, 300);
+    page.show();
+    settle(50);
+    StateRows *rows = widget.panel()->hazardRows();
+    QCOMPARE(rows->rows().size(), k->hazards().size());
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+        QVERIFY(QDir().mkpath(shots) && page.grab().save(shots + QStringLiteral("/vc-hazards.png")));
+    widget.resize(QSize(200, 30));
+    settle(50);
+    QVERIFY(widget.height() >= widget.panel()->heightAt(StateRows::TwoColumns));
+
+    // Nothing on it to press in Design: the mouse moves the widget.
+    QVERIFY(widget.panel()->testAttribute(Qt::WA_TransparentForMouseEvents));
+    doc->setMode(Doc::Operate);
+    settle(50);
+    QVERIFY(!widget.panel()->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QVERIFY(!k->hazardsLockedOut());
+    widget.panel()->lockoutButton()->click();
+    QVERIFY(k->hazardsLockedOut());
+    widget.panel()->lockoutButton()->click();
+    QVERIFY2(k->hazardsLockedOut(), "the Virtual Console unlocked the hazards");
+    k->setHazardLockout(false);
+    doc->setMode(Doc::Design);
+
+    // Saved and loaded.
+    widget.setGeometry(30, 40, 340, 280);
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        QVERIFY(widget.saveXML(&w));
+    }
+    VCHazards again(&page, doc);
+    QBuffer in(&xml);
+    QVERIFY(in.open(QIODevice::ReadOnly));
+    QXmlStreamReader r(&in);
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(again.loadXML(r));
+    QCOMPARE(again.geometry(), QRect(30, 40, 340, 280));
+    VCFrame frame(&page, doc);
+    VCWidget *copied = widget.createCopy(&frame);
+    QVERIFY(qobject_cast<VCHazards *>(copied) != nullptr);
+    delete copied;
 }
 
 int main(int argc, char **argv)
