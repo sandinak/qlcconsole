@@ -1,0 +1,16 @@
+diff --git a/ui/test/padhit/padhit_test.cpp b/ui/test/padhit/padhit_test.cpp
+index 2351c58f..e164eb87 100644
+--- a/ui/test/padhit/padhit_test.cpp
++++ b/ui/test/padhit/padhit_test.cpp
+@@ -928,10 +928,8 @@ void PadHit_Test::aPullAsTheCueChangesStartsAtOneOfN()
+     tap(kRT);
+     QCOMPARE(fired.count(), 1);
+     QCOMPARE(st->cue(fired.last().at(0).toUInt())->name, QString("Staff Slam"));
+-    // Once heard, the turn the pull moved on stands: let go, Thunder is next.
++    // Once heard, the turn the pull moved on stands: it ends by itself, Thunder is next.
+     QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Staff Slam off (1 of 2)"), 2000);
+-    settle(300);                        // the one-shot tick and the queued news
+-    tap(kRT);
+     QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H2 Thunder (2 of 2)"), 2000);
+     settle(300);
+     QCOMPARE(run->armedHitText(), hit("H2 Thunder (2 of 2)"));
