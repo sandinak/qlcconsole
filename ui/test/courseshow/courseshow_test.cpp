@@ -5945,8 +5945,10 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
     QVERIFY(asked);
     QCOMPARE(int(listNamed(doc, "01-Everybody Scream")->cues.count()), cues + 1);
 
-    // Played: how far any step's light falls in the 0.4 s after an early GO,
-    // and whether the second wave has started by then.
+    // Played: the biggest drop of any step's light from one look to the next
+    // after an early GO (a wave that finishes dims little by little, however
+    // slow the machine; one that is cut goes out at once), and whether the
+    // second cue is the one playing.
     QStringList steps;
     for (FixtureGroup *g : doc->fixtureGroups())
         if (g->name() == QLatin1String("Steps"))
@@ -5971,19 +5973,24 @@ void CourseShow_Test::lessonTwoFourEarlyGo()
                           run->cueTree()->visualItemRect(row).center());
         settle(100);
         press(run, "crGo");
-        QTest::qWait(4000);
-        const QByteArray before = levels();
-        press(run, "crGo");
-        QTest::qWait(400);
-        const QByteArray after = levels();
-        *fall = 0;
+        QTest::qWait(3000);
+        QByteArray last = levels();
         int top = 0;
-        for (int i = 0; i < before.size(); ++i)
+        for (char level : std::as_const(last))
+            top = qMax(top, int(uchar(level)));
+        press(run, "crGo");
+        *fall = 0;
+        QElapsedTimer since;
+        since.start();
+        for (int looks = 0; looks < 10 || since.elapsed() < 400; ++looks)
         {
-            top = qMax(top, int(uchar(before.at(i))));
-            *fall = qMax(*fall, int(uchar(before.at(i))) - int(uchar(after.at(i))));
+            QTest::qWait(20);
+            const QByteArray now = levels();
+            for (int i = 0; i < now.size(); ++i)
+                *fall = qMax(*fall, int(uchar(last.at(i))) - int(uchar(now.at(i))));
+            last = now;
         }
-        qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest fall in 0.4 s" << *fall
+        qInfo().noquote() << "[2.4g] at the early GO: brightest" << top << "| biggest drop at once" << *fall
                           << "| now" << run->nowText();
         const bool second = run->nowText().contains(QStringLiteral("Wave 1")) && !run->nowText().contains(one);
         press(run, "crStop");
