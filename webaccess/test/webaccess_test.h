@@ -250,6 +250,9 @@ private slots:
      *  (main thread's path; logged with its station), hold and arm still
      *  want the PIN, a bad card or an unpaired name kills nothing */
     void aPairedPhoneKillsBeforeItsPin();
+    /** A spotter's phone says which of theirs are dry, and which one fires
+     *  for real though its kind starts dry */
+    void thePhoneSaysDryAndLive();
     /** Q443 A on the network thread's path, the main thread stalled; the
      *  others (bad card, a name without the PIN, a crew page) kill nothing */
     void aPairedPhonesKillTakesTheFastPathBeforeItsPin();

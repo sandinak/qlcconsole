@@ -14070,6 +14070,15 @@ void App::updateHazardFooter()
         badge = HazardViz::LookSkipped;
     // One of two armed: not safe, not armed; the text says whom it waits for.
     const StateColours::Role quiet = k->hazardsArmed() && m_doc->mode() != Doc::Design ? StateColours::Warn : StateColours::Safe;
+    /* Fires for real in Rehearsal: solid red, over whatever a call is at.
+       Dry in the show: outlined, the audience would not see it. */
+    const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
+    if (real)
+        badge = HazardViz::LookFiresForReal;
+    else if (dryShow && badge == HazardViz::LookSafe)
+        badge = HazardViz::LookDryRun;
+    m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
     FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
         ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
         : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
@@ -14081,6 +14090,12 @@ void App::updateHazardFooter()
         tip << full << QString();
     if (k->hazardsLockedOut())
         tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
+                  "on the Run tab.") << QString();
+    if (real)
+        tip << tr("Fires for real: in this rehearsal the hazards named go off once their spotters clear them. Make "
+                  "them a dry run with Dry or Live on the Run tab.") << QString();
+    if (dryShow)
+        tip << tr("Dry run: the cues of the hazards named play, and nothing comes out. Switch them with Dry or Live "
                   "on the Run tab.") << QString();
     if (m_doc->mode() == Doc::Design)
         tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
@@ -14095,7 +14110,9 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": ACTIVE") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE")
+                                          : m_doc->mode() != Doc::Design && k->hazardDryNow(id) ? tr(": dry run")
+                                                                                                : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())

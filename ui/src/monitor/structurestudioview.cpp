@@ -12982,7 +12982,7 @@ void StructureStudioView::drawHazards(QPainter &p) const
         // A laser's light is drawn as its beams: no haze round it.
         const bool laser = m_hazards->isLaser(fid);
         const qreal age = s == HazardViz::Preview ? HazardViz::kStillAge : m_hazards->age(fid);
-        const bool effect = s == HazardViz::Firing || s == HazardViz::Preview;
+        const bool effect = s == HazardViz::Firing || s == HazardViz::Preview || s == HazardViz::Dry;
         m_hazardDrawn.insert(fid, int(s) + (s == HazardViz::Firing ? 16 : 0));
         if ((effect || s == HazardViz::Skipped) && (burst || !laser))
         {

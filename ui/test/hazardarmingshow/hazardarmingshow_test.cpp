@@ -30,6 +30,9 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QXmlStreamWriter>
+#include <QMenu>
+#include <QTimer>
+#include <QMessageBox>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QDir>
@@ -453,6 +456,103 @@ void HazardArmingShow_Test::theCommittedShowChecksOut()
     const QString copy = dir.filePath(QStringLiteral("hazard-arming.qlcc"));
     QVERIFY(QFile::copy(show, copy));
     check(copy);
+}
+
+void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
+{
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("hazard-arming.qlcc"));
+    QVERIFY(QFile::copy(QStringLiteral(HAZARD_COMMITTED), copy));
+    QVERIFY(open(copy));
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    const quint32 jet = fixtureNamed(doc, kJet)->id();
+    CueRunner *run = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(run != nullptr);
+    m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
+    QLabel *alert = run->findChild<QLabel *>(QStringLiteral("crHazardAlert"));
+    StateRows *rows = run->findChild<StateRows *>(QStringLiteral("crHazards"));
+    QPushButton *button = run->findChild<QPushButton *>(QStringLiteral("crHazardFiring"));
+    QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
+    QVERIFY(alert != nullptr && rows != nullptr && button != nullptr && chip != nullptr);
+    settle(50);
+    QVERIFY(!button->isEnabled());                                 // Design: every one is dry
+    QMenu *menu = button->menu();
+    auto pick = [&]() {
+        emit menu->aboutToShow();
+        QAction *a = menu->findChild<QAction *>(QStringLiteral("firing%1").arg(jet));
+        const QString text = a != nullptr ? a->text() : QString();
+        if (a != nullptr)
+            a->trigger();
+        settle(50);
+        return text;
+    };
+    int asked = 0;
+    auto answer = [&](const QString &with) {
+        QTimer::singleShot(0, m_app, [&asked, with]() {
+            QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            ++asked;
+            for (QAbstractButton *b : box->buttons())
+                if (QString(b->text()).remove(QLatin1Char('&')) == with)
+                    return b->click();
+            box->reject();
+        });
+    };
+    auto shot = [&](const QString &name) {
+        const QString d = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (d.isEmpty())
+            return;
+        QDir().mkpath(d);
+        m_app->statusBar()->clearMessage();
+        m_app->resize(1440, 900);
+        settle(80);
+        QVERIFY(m_app->grab().save(QStringLiteral("%1/%2.png").arg(d, name)));
+    };
+
+    doc->setRehearsalMode(true);
+    settle(50);
+    QVERIFY(button->isEnabled());
+    QVERIFY(alert->isHidden());                                    // dry, as it starts
+    QVERIFY(rows->text().contains(QStringLiteral("%1 · SAFE · DRY · Dry run: nothing comes out").arg(kJet)));
+    shot(QStringLiteral("rehearsal-dry"));
+    // Asked, and no is no.
+    answer(QStringLiteral("Cancel"));
+    QCOMPARE(pick(), QStringLiteral("%1: Fire for Real…").arg(kJet));
+    QCOMPARE(asked, 1);
+    QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
+    answer(QStringLiteral("Fire for Real"));
+    pick();
+    QCOMPARE(asked, 2);
+    QVERIFY(!k->hazardDryNow(jet));
+    QVERIFY(!alert->isHidden());
+    QVERIFY2(alert->text().startsWith(QStringLiteral("FIRES FOR REAL: ")), qPrintable(alert->text()));
+    QVERIFY(rows->text().contains(QStringLiteral("Fires for real")));
+    m_app->statusBar()->clearMessage();
+    m_app->resize(1024, 640);                                      // the narrowest: still said
+    settle(150);
+    QVERIFY2(chip->isVisible() && chip->text().contains(QStringLiteral("FIRES FOR REAL")), qPrintable(chip->text()));
+    QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("real"));
+    shot(QStringLiteral("rehearsal-fires-for-real"));
+    // Dry again at once: nothing asked.
+    QCOMPARE(pick(), QStringLiteral("%1: Dry Run").arg(kJet));
+    QCOMPARE(asked, 2);
+    QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
+
+    // In the show it starts Live, and dry is what is said.
+    doc->setMode(Doc::Operate);
+    settle(50);
+    QVERIFY(!k->hazardDryNow(jet) && alert->isHidden());
+    pick();
+    QCOMPARE(asked, 2);
+    QVERIFY(k->hazardDryNow(jet) && !alert->isHidden());
+    QVERIFY2(alert->text().startsWith(QStringLiteral("DRY RUN: ")), qPrintable(alert->text()));
+    QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("dry"));
+    shot(QStringLiteral("operate-dry-run"));
+    doc->setMode(Doc::Design);
+    settle(50);
+    QVERIFY(alert->isHidden() && !button->isEnabled());
 }
 
 void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()

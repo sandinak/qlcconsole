@@ -55,6 +55,9 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
 #call.READY{background:#10301b;border-color:var(--go2)}#call.READY b{color:var(--go2)}
 #call.GO{background:#5c1010;border-color:#ff5252}#call.GO b{color:#fff}
+#call.DRY{border:2px dashed var(--go2)}#call.DRY b{color:var(--go2)}
+.firing{display:none;border-radius:12px;padding:10px 14px;margin:0 0 8px;font-weight:700}
+#real.show{display:block;background:#c62828;color:#fff}#dry.show{display:block;border:2px dashed var(--go2);color:var(--go2)}
 #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
 #call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
 ul{list-style:none;margin:0 0 10px;padding:0}
@@ -108,6 +111,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <div id="pick"><p id="which">Which spotter are you? Each hazard fires only while its own spotter holds.</p><p id="scan" style="display:none"></p><div id="names"></div></div>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
+<div id="real" class="firing"></div><div id="dry" class="firing"></div>
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
 <ul id="hz"></ul>
 <div id="acts"><button id="arm" type="button">ARM</button><button id="kill" type="button">KILL</button></div>
@@ -201,6 +205,8 @@ function draw(){
   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
+ /* Dry or Live: steady, for as long as it is so. */
+ ['real','dry'].forEach(function(i){var t=st[i]||'';$(i).textContent=t;$(i).className=t?'firing show':'firing'});
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));
   var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');

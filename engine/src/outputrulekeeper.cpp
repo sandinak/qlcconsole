@@ -150,6 +150,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         startSession();
         // Its hazards disarmed: a Hold already down counts once let go.
         disarmHazards(tr("the show was opened"));
+        {
+            QMutexLocker locker(&m_hazardMutex);
+            m_firingNow.clear();
+        }
         // A show id or token made at the open is owed to the file.
         noteIdentityMadeAtLoad();
         // Held now, before a startup function or Operate can write them.
@@ -196,6 +200,12 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        {
+            // So is what its hazards start as.
+            QMutexLocker locker(&m_hazardMutex);
+            m_startsAs.clear();
+            m_firingNow.clear();
+        }
         forgetPhoneKillers(QSet<quint32>(), true);
         // And its hazard types (H3), and the away fixtures read for them.
         m_awayCache.clear();
@@ -220,9 +230,12 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             emit emergencyStopEnded();
     });
     m_design.store(doc->mode() == Doc::Design, std::memory_order_release);
+    m_showMode.store(int(doc->mode() == Doc::Design ? ShowMode::Design
+                         : doc->isRehearsalMode() ? ShowMode::Rehearsal : ShowMode::Operate));
     connect(doc, &Doc::modeChanged, this, [this](Doc::Mode mode) {
         // Before anything else: from here on no step of a run fires a hazard in Design.
         m_design.store(mode == Doc::Design, std::memory_order_release);
+        followShowMode();
         /* Show only, Operate starting: a new session -- what was started
            or set in Design is not the show until a GO in Operate -- with
            every running function's gate worked out now, and only then the
@@ -323,6 +336,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     /* The hand's levels go with whatever closed them: said by every one of
        these, on the main thread, before anything can open them again. */
     connect(this, &OutputRuleKeeper::hazardsChanged, this, &OutputRuleKeeper::checkHands);
+    connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) { followShowMode(); });
     connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) { updateHandOpen(); });
     connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) {
         scheduleHazardPicture();
@@ -554,8 +568,18 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
     // Only when it differs from a new show's: shows that never touched it
     // save as they always did.
     const QList<HazardType> types = hazardTypes();
+    // What each hazard starts as, where it was set (a house fixture away too).
+    QMap<quint32, StartsAs> starts;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (auto it = m_startsAs.constBegin(); it != m_startsAs.constEnd(); ++it)
+            starts.insert(it.key(), it.value());
+    }
+    for (auto it = starts.begin(); it != starts.end();)
+        it = m_doc->fixture(it.key()) != nullptr || (venues != nullptr && venues->isReservedFixtureId(it.key()))
+                 ? std::next(it) : starts.erase(it);
     if (m_onAtOpenWhen == defaultOnAtOpenWhen() && listed.isEmpty() && m_plan.people.isEmpty() && !m_plan.phones
-        && types.isEmpty())
+        && types.isEmpty() && starts.isEmpty())
         return;
     doc->writeStartElement(KXMLQLCOutputRuleSettings);
     if (m_onAtOpenWhen != defaultOnAtOpenWhen())
@@ -623,6 +647,18 @@ void OutputRuleKeeper::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(QStringLiteral("Name"), name);
         doc->writeEndElement();
     }
+    // Dry or Live, by mode (an older build skips it: Live once it is cleared).
+    for (auto it = starts.constBegin(); it != starts.constEnd(); ++it)
+    {
+        auto word = [](Firing f) { return f == Firing::Live ? QStringLiteral("Live") : QStringLiteral("Dry"); };
+        doc->writeStartElement(QStringLiteral("HazardStarts"));
+        doc->writeAttribute(QStringLiteral("Fixture"), QString::number(it.key()));
+        if (it.value().rehearsalSet)
+            doc->writeAttribute(QStringLiteral("Rehearsal"), word(it.value().rehearsal));
+        if (it.value().operateSet)
+            doc->writeAttribute(QStringLiteral("Operate"), word(it.value().operate));
+        doc->writeEndElement();
+    }
     /* H3: the hazard types' rows (an older build skips them; a show whose
        rows make it stricter than such a build would be is kept from it by
        olderBuildsMustNotOpen()). The clearance in millimetres, written as
@@ -657,8 +693,28 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     // A token or the show id made here, not read (owed to the file: noteIdentityMadeAtLoad()).
     bool made = false;
     QList<HazardType> types;
+    QHash<quint32, StartsAs> starts;
     while (root.readNextStartElement())
     {
+        if (root.name() == QLatin1String("HazardStarts"))
+        {
+            const QXmlStreamAttributes a = root.attributes();
+            bool ok = false;
+            const quint32 id = a.value(QStringLiteral("Fixture")).toUInt(&ok);
+            // Anything but a plain Live is Dry: never read as firing what it did not say.
+            auto firing = [&a](const QString &name) {
+                return a.value(name).toString() == QLatin1String("Live") ? Firing::Live : Firing::Dry;
+            };
+            StartsAs s;
+            s.rehearsalSet = a.hasAttribute(QStringLiteral("Rehearsal"));
+            s.operateSet = a.hasAttribute(QStringLiteral("Operate"));
+            s.rehearsal = firing(QStringLiteral("Rehearsal"));
+            s.operate = firing(QStringLiteral("Operate"));
+            if (ok && (s.rehearsalSet || s.operateSet))
+                starts.insert(id, s);
+            root.skipCurrentElement();
+            continue;
+        }
         if (root.name() == QLatin1String("HazardType"))
         {
             /* H3: a type's row. A value that cannot be read is never taken
@@ -859,6 +915,7 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     pushPolicy();
     // Loaded as it is: every show opens disarmed (Doc::loaded).
     m_plan = plan;
+    changeFiring([this, &starts]() { m_startsAs = starts; }, tr("the show was opened"));
     forgetPhoneKillers(QSet<quint32>(), true);
     m_plan.generation = ++m_planGen;
     assignHolds();
@@ -1570,6 +1627,9 @@ QString OutputRuleKeeper::hazardDeskReason(quint32 fixtureId) const
     if (hazardsLockedOut())
         return tr("%1 is a hazard, and hazards are locked out: nothing raises it until Hazard lockout is "
                   "turned off on the Run tab.").arg(name);
+    if (m_doc->isRehearsalMode() && hazardDryNow(fixtureId))
+        return tr("Locked: %1 is a hazard on a dry run, so nothing comes out. To work it here, switch it to fire "
+                  "for real on the Run tab first.").arg(name);
     const QString how = burst
         ? tr("Its cue fires it, while its spotter holds Hazard hold.")
         : tr("Its cue turns it on, once its spotter has armed it with Hazard arm.");
@@ -1639,6 +1699,7 @@ bool OutputRuleKeeper::handMayRaise(quint32 fixtureId, QString *why) const
     };
     Hazard h;
     bool zero = false;
+    bool dry = false;
     {
         QMutexLocker locker(&m_hazardMutex);
         const auto it = m_hazards.constFind(fixtureId);
@@ -1646,6 +1707,7 @@ bool OutputRuleKeeper::handMayRaise(quint32 fixtureId, QString *why) const
             return false;
         h = it.value();
         zero = m_deskZero.contains(fixtureId);
+        dry = dryLocked(fixtureId);
     }
     if (m_shutDown || m_lockedOut.load(std::memory_order_acquire))
         return no(hazardDeskReason(fixtureId));
@@ -1653,6 +1715,8 @@ bool OutputRuleKeeper::handMayRaise(quint32 fixtureId, QString *why) const
         return no(hazardDeskReason(fixtureId));
     if (h.parked)
         return no(tr("%1 is parked: it stays off.").arg(h.name));
+    if (dry)
+        return no(tr("%1 is on a dry run: it stays off. Switch it to fire for real on the Run tab first.").arg(h.name));
     if (m_rehearsing.load(std::memory_order_acquire))
         return no(tr("Hazards are parked while Rehearse runs."));
     if (m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited())
@@ -1995,8 +2059,10 @@ void OutputRuleKeeper::layHazards()
                       || was.name != it.value().name || was.holds != it.value().holds
                       || was.typeLimitMs != it.value().typeLimitMs || was.off != it.value().off;
         }
+        const QSet<quint32> wasDry = dryOnesLocked();
         m_hazards = hazards;
         m_hazardOrder = order;
+        settleFiringLocked(wasDry);      // of another kind now, it may start as the other
         // The rig changed under the hand: what it had up goes.
         if (changed && !m_hand.isEmpty())
         {
@@ -2047,6 +2113,7 @@ void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
     bool changed = false;
     {
         QMutexLocker locker(&m_hazardMutex);
+        const QSet<quint32> wasDry = dryOnesLocked();
         if (hazard)
         {
             const Hazard h = hazardOf(fx);
@@ -2061,8 +2128,10 @@ void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
         {
             m_hazards.remove(fixtureId);
             m_hazardOrder.removeAll(fixtureId);
+            m_firingNow.remove(fixtureId);
             changed = true;
         }
+        settleFiringLocked(wasDry);
         if (changed && m_hand.remove(fixtureId) > 0)
             retakeDeskLocked();
     }
@@ -2112,6 +2181,8 @@ void OutputRuleKeeper::applyHazards()
             }
             if (h.parked)
                 continue;           // Park wins: at 0
+            if (dryLocked(id))
+                continue;           // dry: nothing over the safe layer, a hand's or a cue's
             if (const auto hand = m_hand.constFind(id); hand != m_hand.constEnd())
                 for (quint32 i = 0; i < h.channels && int(i) < hand.value().size(); ++i)
                     (h.burst ? handBurst : handRunning)[h.holds]
@@ -2291,9 +2362,8 @@ bool OutputRuleKeeper::hasNoSpotter(quint32 fixtureId) const
     return holdsOf(fixtureId) == (1u << kNeverHold);
 }
 
-QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
+QByteArray OutputRuleKeeper::grantedOutputLocked(quint32 fixtureId) const
 {
-    QMutexLocker locker(&m_hazardMutex);
     auto it = m_hazards.constFind(fixtureId);
     if (it == m_hazards.constEnd() || it.value().parked)
         return QByteArray();
@@ -2313,6 +2383,18 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
     return QByteArray();
 }
 
+QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return dryLocked(fixtureId) ? QByteArray() : grantedOutputLocked(fixtureId);
+}
+
+QByteArray OutputRuleKeeper::hazardDryOutput(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return dryLocked(fixtureId) ? grantedOutputLocked(fixtureId) : QByteArray();
+}
+
 bool OutputRuleKeeper::hazardLive(quint32 fixtureId) const
 {
     return !hazardOutput(fixtureId).isEmpty();
@@ -2327,8 +2409,254 @@ QList<quint32> OutputRuleKeeper::hazardsLive() const
     return out;
 }
 
+/*****************************************************************************
+ * Dry or Live
+ *****************************************************************************/
+
+OutputRuleKeeper::Firing OutputRuleKeeper::defaultStartsAsLocked(quint32 fixtureId, ShowMode mode) const
+{
+    switch (mode)
+    {
+        case ShowMode::Design:
+            break;
+        case ShowMode::Rehearsal:
+        {
+            // A Burst costs something each time. One not known yet: as a Burst.
+            const auto it = m_hazards.constFind(fixtureId);
+            return it != m_hazards.constEnd() && !it.value().burst ? Firing::Live : Firing::Dry;
+        }
+        case ShowMode::Operate:
+            return Firing::Live;
+    }
+    return Firing::Dry;
+}
+
+OutputRuleKeeper::Firing OutputRuleKeeper::startsAsLocked(quint32 fixtureId, ShowMode mode) const
+{
+    const auto it = m_startsAs.constFind(fixtureId);
+    if (it != m_startsAs.constEnd())
+    {
+        if (mode == ShowMode::Rehearsal && it.value().rehearsalSet)
+            return it.value().rehearsal;
+        if (mode == ShowMode::Operate && it.value().operateSet)
+            return it.value().operate;
+    }
+    return defaultStartsAsLocked(fixtureId, mode);
+}
+
+bool OutputRuleKeeper::dryLocked(quint32 fixtureId) const
+{
+    const ShowMode mode = showMode();
+    if (mode == ShowMode::Design)
+        return true;
+    const auto now = m_firingNow.constFind(fixtureId);
+    return (now != m_firingNow.constEnd() ? now.value() : startsAsLocked(fixtureId, mode)) == Firing::Dry;
+}
+
+QSet<quint32> OutputRuleKeeper::dryOnesLocked() const
+{
+    QSet<quint32> out;
+    for (quint32 id : m_hazardOrder)
+        if (dryLocked(id))
+            out.insert(id);
+    return out;
+}
+
+void OutputRuleKeeper::settleFiringLocked(const QSet<quint32> &wasDry)
+{
+    bool hands = false;
+    for (quint32 id : std::as_const(m_hazardOrder))
+        if (dryLocked(id))
+            hands = m_hand.remove(id) > 0 || hands;
+    if (hands)
+        retakeDeskLocked();
+    for (quint32 id : wasDry)
+    {
+        if (dryLocked(id))
+            continue;
+        /* Live from now: what its cue and its spotters did for the dry run
+           fires nothing. No step reached by now lets it out, and a hold
+           still down is called afresh (let go, and press again). */
+        m_deskOffSerial.insert(id, m_reachSerial);
+        for (auto r = m_reach.begin(); r != m_reach.end(); ++r)
+        {
+            r.value().granted.remove(id);
+            r.value().spanCarry.remove(id);
+            r.value().press.remove(id);
+        }
+        m_press.remove(id);
+        m_burstGrant.remove(id);
+        m_runningGrant.remove(id);
+        m_runningFrom.remove(id);
+        if (const auto h = m_holdStates.find(id); h != m_holdStates.end())
+        {
+            h.value().called = false;
+            h.value().refused = 0;
+            h.value().calledFor = ShowTree::invalidId();
+            h.value().spanCue = ShowTree::invalidId();
+        }
+    }
+}
+
+void OutputRuleKeeper::changeFiring(const std::function<void()> &change, const QString &why)
+{
+    bool wet = false, any = false;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        const QSet<quint32> wasDry = dryOnesLocked();
+        change();
+        settleFiringLocked(wasDry);
+        const QSet<quint32> nowDry = dryOnesLocked();
+        any = wasDry != nowDry;
+        wet = !(wasDry - nowDry).isEmpty();
+    }
+    if (any)
+    {
+        // Off this frame, or worked out again without what the dry run left.
+        updateHandClock();
+        if (wet)
+            grantHazards(Function::invalidId());
+        else
+            applyHazards();
+        logHazardOutputs(why);
+        scheduleHazardCall();
+    }
+    scheduleHazardPicture();
+    emitHazardsChanged();
+}
+
+void OutputRuleKeeper::followShowMode()
+{
+    const ShowMode mode = m_doc->mode() == Doc::Design ? ShowMode::Design
+                          : m_doc->isRehearsalMode() ? ShowMode::Rehearsal : ShowMode::Operate;
+    if (mode == showMode())
+        return;
+    changeFiring([this, mode]() {
+        m_showMode.store(int(mode), std::memory_order_release);
+        m_firingNow.clear();
+    }, mode == ShowMode::Design ? tr("into Design") : mode == ShowMode::Rehearsal ? tr("into Rehearsal")
+                                                                                  : tr("into Operate"));
+}
+
+OutputRuleKeeper::Firing OutputRuleKeeper::defaultStartsAs(quint32 fixtureId, ShowMode mode) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return defaultStartsAsLocked(fixtureId, mode);
+}
+
+OutputRuleKeeper::Firing OutputRuleKeeper::startsAs(quint32 fixtureId, ShowMode mode) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return startsAsLocked(fixtureId, mode);
+}
+
+void OutputRuleKeeper::setStartsAs(quint32 fixtureId, ShowMode mode, Firing firing)
+{
+    if (mode == ShowMode::Design || startsAs(fixtureId, mode) == firing)
+        return;
+    changeFiring([this, fixtureId, mode, firing]() {
+        StartsAs &s = m_startsAs[fixtureId];
+        (mode == ShowMode::Rehearsal ? s.rehearsalSet : s.operateSet) = true;
+        (mode == ShowMode::Rehearsal ? s.rehearsal : s.operate) = firing;
+    }, tr("Dry or Live set"));
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    logHazard(tr("%1 starts %2 in %3 from now on")
+                  .arg(fx != nullptr ? fx->name() : tr("A hazard"), firing == Firing::Dry ? tr("Dry") : tr("Live"),
+                       mode == ShowMode::Rehearsal ? tr("Rehearsal") : tr("Operate")));
+    m_doc->setModified();
+}
+
+bool OutputRuleKeeper::hazardDryNow(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return m_hazards.contains(fixtureId) && dryLocked(fixtureId);
+}
+
+bool OutputRuleKeeper::firingChangedNow(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    const auto it = m_firingNow.constFind(fixtureId);
+    return it != m_firingNow.constEnd() && it.value() != startsAsLocked(fixtureId, showMode());
+}
+
+bool OutputRuleKeeper::setFiringNow(quint32 fixtureId, Firing firing)
+{
+    QString name;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        if (showMode() == ShowMode::Design || !m_hazards.contains(fixtureId))
+            return false;
+        if (dryLocked(fixtureId) == (firing == Firing::Dry))
+            return true;
+        name = m_hazards.value(fixtureId).name;
+    }
+    logHazard(firing == Firing::Dry ? tr("%1 switched to a dry run: nothing comes out").arg(name)
+                                    : tr("%1 switched to fire for real, from the next cue that sets it").arg(name));
+    changeFiring([this, fixtureId, firing]() { m_firingNow.insert(fixtureId, firing); },
+                 firing == Firing::Dry ? tr("switched to a dry run") : tr("switched to fire for real"));
+    return true;
+}
+
+void OutputRuleKeeper::clearFiringNow(quint32 fixtureId)
+{
+    if (showMode() != ShowMode::Design && firingChangedNow(fixtureId))
+        setFiringNow(fixtureId, startsAs(fixtureId, showMode()));
+    QMutexLocker locker(&m_hazardMutex);
+    m_firingNow.remove(fixtureId);      // it is what it starts as: nothing changes
+}
+
+OutputRuleKeeper::FiringAlert OutputRuleKeeper::firingAlert(quint32 fixtureId) const
+{
+    if (nothingFires())
+        return FiringAlert::None;
+    QMutexLocker locker(&m_hazardMutex);
+    const auto it = m_hazards.constFind(fixtureId);
+    // One that can't fire in any case has its own word (parked, NO SPOTTER).
+    if (it == m_hazards.constEnd() || it.value().parked || it.value().holds == (1u << kNeverHold))
+        return FiringAlert::None;
+    const ShowMode mode = showMode();
+    if (mode == ShowMode::Operate && dryLocked(fixtureId))
+        return FiringAlert::DryInShow;
+    if (mode == ShowMode::Rehearsal && !dryLocked(fixtureId)
+        && (startsAsLocked(fixtureId, mode) == Firing::Dry || defaultStartsAsLocked(fixtureId, mode) == Firing::Dry))
+        return FiringAlert::FiresForReal;
+    return FiringAlert::None;
+}
+
+QList<quint32> OutputRuleKeeper::hazardsWithAlert(FiringAlert alert) const
+{
+    QList<quint32> out;
+    for (quint32 id : hazards())
+        if (firingAlert(id) == alert)
+            out << id;
+    return out;
+}
+
+QString OutputRuleKeeper::firingAlertText() const
+{
+    QStringList parts;
+    for (FiringAlert alert : { FiringAlert::FiresForReal, FiringAlert::DryInShow })
+    {
+        QStringList names;
+        for (quint32 id : hazardsWithAlert(alert))
+            if (const Fixture *fx = m_doc->fixture(id))
+                names << fx->name();
+        if (!names.isEmpty())
+            parts << (alert == FiringAlert::FiresForReal ? tr("FIRES FOR REAL: %1") : tr("DRY RUN: %1"))
+                         .arg(names.join(QStringLiteral(", ")));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
 OutputRuleKeeper::HazardPicture OutputRuleKeeper::hazardPicture(quint32 fixtureId, QByteArray *levels) const
 {
+    if (showMode() != ShowMode::Design && m_dryOut.contains(fixtureId))
+        if (const QByteArray dry = hazardDryOutput(fixtureId); !dry.isEmpty())
+        {
+            if (levels != nullptr)
+                *levels = dry;
+            return PictureDry;
+        }
     const auto it = m_picture.constFind(fixtureId);
     if (it == m_picture.constEnd())
         return PictureOutput;
@@ -2347,8 +2675,8 @@ QByteArray OutputRuleKeeper::drawnValues(Fixture *fx) const
     if (fx == nullptr)
         return QByteArray();
     QByteArray levels;
-    if (!m_picture.isEmpty() && hazardPicture(fx->id(), &levels) == PicturePreview
-        && levels.size() == int(fx->channels()))
+    if ((!m_picture.isEmpty() || !m_dryOut.isEmpty()) && hazardPicture(fx->id(), &levels) != PictureOutput
+        && hazardPicture(fx->id()) != PictureSkipped && levels.size() == int(fx->channels()))
         return levels;
     return fx->channelValues();
 }
@@ -2452,12 +2780,15 @@ void OutputRuleKeeper::logHazardOutputs(const QString &why)
         for (quint32 id : std::as_const(order))
             names.insert(id, m_hazards.value(id).name);
     }
-    QHash<quint32, QByteArray> now;
+    QHash<quint32, QByteArray> now, dryNow;
     for (quint32 id : std::as_const(order))
     {
         const QByteArray out = hazardOutput(id);
         if (!out.isEmpty())
             now.insert(id, out);
+        // Design says SAFE of all of them: no run is dry there, it is off.
+        else if (const QByteArray dry = hazardDryOutput(id); !dry.isEmpty() && showMode() != ShowMode::Design)
+            dryNow.insert(id, dry);
     }
     auto level = [](const QByteArray &v) {
         int top = 0;
@@ -2479,6 +2810,20 @@ void OutputRuleKeeper::logHazardOutputs(const QString &why)
             logHazard(tr("%1 %2 → %3 (%4)").arg(names.value(id)).arg(was).arg(is).arg(why));
     }
     m_lastOut = now;
+    // A dry run's, said as what would have been.
+    for (quint32 id : std::as_const(order))
+    {
+        const int was = level(m_dryOut.value(id)), is = level(dryNow.value(id));
+        if (was == 0 && is != 0)
+            logHazard(tr("%1 DRY RUN: would have fired at %2, nothing came out (%3)").arg(names.value(id)).arg(is).arg(why));
+        else if (was != 0 && is == 0)
+            logHazard(tr("%1 dry run over (%2)").arg(names.value(id), why));
+    }
+    if (dryNow != m_dryOut)
+    {
+        m_dryOut = dryNow;
+        emit hazardPictureChanged();
+    }
 }
 
 void OutputRuleKeeper::setHazardHold(bool down)
@@ -5395,7 +5740,10 @@ QString OutputRuleKeeper::hazardCallText(bool compact) const
         for (quint32 id : called)
         {
             const Fixture *fx = m_doc->fixture(id);
-            const QString name = fx != nullptr ? fx->name() : tr("A hazard");
+            QString name = fx != nullptr ? fx->name() : tr("A hazard");
+            // READY "fires with the GO": not one on a dry run.
+            if (!compact && dryLocked(id))
+                name = tr("%1 (dry run)").arg(name);
             const quint32 holds = holdsOf(id);
             switch (calls.value(id))
             {
@@ -5521,6 +5869,15 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     if (noSkips.endsWith(skips))
         noSkips.chop(skips.size());
     add(noSkips);
+    /* Fires for real, or dry in the show: the names may go, the words
+       never do, whatever else is said. */
+    if (const bool real = !hazardsWithAlert(FiringAlert::FiresForReal).isEmpty();
+        real || !hazardsWithAlert(FiringAlert::DryInShow).isEmpty())
+    {
+        add(state + QStringLiteral(" · ") + firingAlertText());
+        add(tr("Hazards: %1").arg(real ? tr("FIRES FOR REAL") : tr("DRY RUN")));
+        return out;
+    }
     // The one state that matters most, with its word.
     QStringList names;
     const CallLook look = hazardCallLook(&names);
@@ -6442,7 +6799,8 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
         parts << tr("waiting for %1").arg(spotterNames(waiting));
     else if (state != tr("SAFE") || call.isEmpty())
         parts << state;
-    for (const QString &t : { call, hazardCutText(compact), hazardSkippedText() })
+    // What a GO will really do, before anything that follows a cue.
+    for (const QString &t : { killPending() ? QString() : firingAlertText(), call, hazardCutText(compact), hazardSkippedText() })
         if (!t.isEmpty())
             parts << t;
     return tr("Hazards: %1").arg(parts.join(QStringLiteral(" · ")));
