@@ -200,11 +200,10 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     m_addressPick->setToolTip(tr("The address on this computer the QRs send a phone to. Addresses on the show "
                                  "network come first; one outside it is warned about in the status lines. "
                                  "Kept with the show."));
-    m_print = new QPushButton(tr("Print QR Codes…"), people);
+    m_print = new QPushButton(tr("Print Sheets…"), people);
     m_print->setObjectName(QStringLiteral("hazardPrintQr"));
-    m_print->setToolTip(tr("One sheet with every phone's QR in the show, the spotters' and the crew stations', "
-                           "each with its role, name and address. Through the print dialog (Save as PDF "
-                           "there)."));
+    m_print->setToolTip(tr("A page for each phone user, crew and spotters: their QR and PIN, what they do and the "
+                           "cues to watch for. Or every QR code on one sheet."));
     m_print->hide();
     /* A spotter's QR, large, in a window of its own: QR on their row. */
     m_qrBox = new QDialog(this);

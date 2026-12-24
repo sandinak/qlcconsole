@@ -73,7 +73,7 @@ public:
      *  nothing is recorded. */
     using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
     void setStepSink(const StepSink &sink) { m_sink = sink; }
-    /** Print QR Codes…: what runs it (Show Settings, with both tabs' phones).
+    /** Print Sheets…: what runs it (Show Settings, with both tabs' phones).
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
@@ -118,7 +118,7 @@ public:
     QLabel *phonesStatus() const { return m_phonesStatus; }
     QLabel *addressLabel() const { return m_addressLabel; }
     QPushButton *setPinButton() const { return m_setPin; }
-    /** Print QR Codes… (the crew stations' and the spotters') */
+    /** Print Sheets… (the crew stations' and the spotters') */
     QPushButton *printButton() const { return m_print; }
     QPushButton *newQrButton() const { return m_newQr; }
     QComboBox *addressPicker() const { return m_addressPick; }

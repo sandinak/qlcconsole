@@ -357,6 +357,7 @@ add_library(${module_name}
     crewsettingspage.cpp crewsettingspage.h
     readycheckpanel.cpp readycheckpanel.h
     phoneqrsheet.cpp phoneqrsheet.h
+    phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h

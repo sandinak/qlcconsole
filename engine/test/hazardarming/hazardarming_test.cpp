@@ -65,6 +65,8 @@
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
 #include "controlmap.h"
+#include "phonesheet.h"
+#include "crewcalls.h"
 #include "spotterstatus.h"
 #include "surfacepages.h"
 #include "qlcpalette.h"
@@ -8002,6 +8004,84 @@ void HazardArming_Test::aLetGoOnlyTheFastPathSawSpendsThePress()
     k->setHazardHold(false);
     QVERIFY(m_pmj->release(QStringLiteral("1-Down")));
     m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::aPhoneUsersSheetListsTheirCues()
+{
+    K *k = m_doc->outputRuleKeeper();
+    ShowTreeController *st = m_doc->showTree();
+    CrewCalls *crew = m_doc->crewCalls();
+    const quint32 jet = named("CO2 jet")->id(), hazer = named("Hazer")->id();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL-SP1")), sr = k->addSpotter(QStringLiteral("SL-SP2"));
+    const quint32 idle = k->addSpotter(QStringLiteral("Spare"));
+    QVERIFY(k->setSpottersOf(jet, { sl, sr }));
+    QVERIFY(k->setSpottersOf(hazer, { sr }));
+    const quint32 fly = crew->addStation(QStringLiteral("Fly rail"));
+    QVERIFY(st->setCueCall(m_c2, fly, QStringLiteral("Main drape"), QStringLiteral("Drape out")));
+    // The blast goes on by itself after 4 s; the last cue is skipped.
+    ShowTree::Cue c = *st->cue(m_c2);
+    c.hold = 4000;
+    QVERIFY(st->setCue(c));
+    c = *st->cue(m_c6);
+    c.skip = true;
+    QVERIFY(st->setCue(c));
+    crew->setJob(PhoneSheet::key(PhoneSheet::Spotter, sl), QStringLiteral("  Watch the  front truss "));
+    crew->setJob(PhoneSheet::key(PhoneSheet::Spotter, 99), QStringLiteral("Nobody"));
+
+    const QList<PhoneSheet> sheets = PhoneSheet::build(m_doc);
+    QCOMPARE(sheets.size(), 4);
+    auto numbers = [](const PhoneSheet &p) {
+        QStringList out;
+        for (const PhoneSheet::Cue &cue : p.cues)
+            out << cue.name;
+        return out;
+    };
+    // The station: its one call, and the hazards out in that cue with who clears them.
+    const PhoneSheet &rail = sheets.at(0);
+    QCOMPARE(rail.role, PhoneSheet::Crew);
+    QCOMPARE(numbers(rail), QStringList{ QStringLiteral("The blast") });
+    QCOMPARE(rail.cues.at(0).does, QStringList({ QStringLiteral("Standby: Main drape"), QStringLiteral("GO: Drape out") }));
+    QCOMPARE(rail.cues.at(0).also, QStringList({ QStringLiteral("Hazard: CO2 jet (SL-SP1 and SL-SP2)"),
+                                                 QStringLiteral("Hazard: Hazer (SL-SP2)") }));
+    QVERIFY2(rail.cues.at(0).after.endsWith(QStringLiteral("Preset")), qPrintable(rail.cues.at(0).after));
+    // SL-SP1 has the jet alone: on, tracked on, off; never the cues after it.
+    const PhoneSheet &one = sheets.at(1);
+    QCOMPARE(one.role, PhoneSheet::Spotter);
+    QCOMPARE(one.job, QStringLiteral("Watch the front truss"));
+    QCOMPARE(one.hazards.size(), 1);
+    QVERIFY(one.hazards.at(0).burst && one.hasBurst() && !one.hasRunning());
+    QCOMPARE(one.hazards.at(0).others, QStringLiteral("SL-SP2"));
+    QCOMPARE(numbers(one), QStringList({ QStringLiteral("The blast"), QStringLiteral("After"), QStringLiteral("Low haze") }));
+    QCOMPARE(one.cues.at(0).does, QStringList{ QStringLiteral("ON: CO2 jet") });
+    QCOMPARE(one.cues.at(1).does, QStringList{ QStringLiteral("Stays on: CO2 jet") });
+    QCOMPARE(one.cues.at(2).does, QStringList{ QStringLiteral("Off: CO2 jet") });
+    QVERIFY2(one.cues.at(0).also.contains(QStringLiteral("Fly rail: Drape out")),
+             qPrintable(one.cues.at(0).also.join(QLatin1Char('|'))));
+    QCOMPARE(one.cues.at(0).comes, QStringLiteral("GO"));
+    QVERIFY2(one.cues.at(1).comes.startsWith(QStringLiteral("by itself, 4 s after")), qPrintable(one.cues.at(1).comes));
+    // SL-SP2 has both, and the hazer goes on alone; the skipped last cue is on nobody's sheet.
+    const PhoneSheet &two = sheets.at(2);
+    QCOMPARE(two.cues.at(0).does, QStringList{ QStringLiteral("ON: CO2 jet, Hazer") });
+    QCOMPARE(two.cues.at(2).does, QStringList({ QStringLiteral("Stays on: Hazer"), QStringLiteral("Off: CO2 jet") }));
+    QCOMPARE(numbers(two).last(), QStringLiteral("Haze out"));
+    // Nothing to watch: a sheet all the same, with no cue on it.
+    QCOMPARE(sheets.at(3).id, idle);
+    QVERIFY(sheets.at(3).cues.isEmpty() && sheets.at(3).hazards.isEmpty());
+
+    // The job is saved with the show, one for nobody in it is not, and an emptied one goes.
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        crew->saveXML(&w);
+    }
+    QVERIFY2(xml.contains("Watch the front truss") && !xml.contains("Nobody"), xml.constData());
+    crew->setJob(PhoneSheet::key(PhoneSheet::Spotter, sl), QString());
+    QVERIFY(crew->job(PhoneSheet::key(PhoneSheet::Spotter, sl)).isEmpty());
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    crew->loadXML(r);
+    QCOMPARE(crew->job(PhoneSheet::key(PhoneSheet::Spotter, sl)), QStringLiteral("Watch the front truss"));
+    QCOMPARE(crew->stationName(fly), QStringLiteral("Fly rail"));
 }
 
 /****************************************************************************

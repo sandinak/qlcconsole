@@ -306,9 +306,9 @@ QWidget *heldPlot(App *)
 quint32 g_truss = 0, g_tower = 0, g_deck = 0, g_pipe = 0, g_house = 0;
 QString g_venue;
 
-/** Show Settings ▸ Hazards (modal, as in Design), then QR on the row of a
- *  spotter whose phone can pair: phones on, a PIN, an address. */
-void openSpotterQr(App *a)
+/** Show Settings ▸ Hazards (modal, as in Design), then @p button there, with
+ *  a spotter whose phone can pair: phones on, a PIN, an address. */
+void openFromHazards(App *a, const char *button)
 {
     Doc *doc = a->doc();
     OutputRuleKeeper *k = doc->outputRuleKeeper();
@@ -324,9 +324,9 @@ void openSpotterQr(App *a)
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setModal(true);
     d->show();
-    QPushButton *qr = d->findChild<QPushButton *>(QStringLiteral("hazardSpotterQr"));
-    if (qr != nullptr)
-        qr->click();
+    QPushButton *b = d->findChild<QPushButton *>(QLatin1String(button));
+    if (b != nullptr)
+        b->click();
     ShowWebAccess::setTestNetworks(QStringList(), QStringList());
 }
 
@@ -343,7 +343,8 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
          // Show Settings ▸ Hazards ▸ QR on a spotter's row: over Show Settings, which is modal.
-         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"), openSpotterQr)
+         << row("hazardsettingspage.cpp#QR", QStringLiteral("Spotter QR"),
+                [](App *a) { openFromHazards(a, "hazardSpotterQr"); })
          // Fixture Properties ▸ Hazard limits ▸ Edit Limits…, on a flame jet (a Burst).
          << row("HazardLimitsDialog", QStringLiteral("Hazard limits"), [](App *a) {
                 const QList<quint32> one = someFixtures(a->doc(), 1);
@@ -356,6 +357,9 @@ QList<Row> windows()
                 d.exec();
                 fx->setBehaviourSetting(was);
             })
+         // Show Settings ▸ Hazards ▸ Print Sheets…: over Show Settings too.
+         << row("PhoneSheetDialog", QStringLiteral("Print Sheets"),
+                [](App *a) { openFromHazards(a, "hazardPrintQr"); })
          // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
          << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
                 TipsDialog *d = new TipsDialog(a);
