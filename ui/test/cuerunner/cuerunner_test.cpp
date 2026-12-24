@@ -492,6 +492,42 @@ void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
     QVERIFY(!m_doc->isModified());
 }
 
+/* The walk of 2026-12-24: Sub GO and Sub Back came up with the first cue that
+   had a hit, and GO shrank and moved under the operator's finger. */
+void CueRunner_Test::goStaysPutWhenACueHasAHit()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = ids[6];
+    const quint32 second = st->addCue(list, 0, "Dancers");
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, second, "Crash");
+    st->setHitsOnSubGo({ hit }, true);
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.setFollow(list);
+    runner.resize(1440, 760);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.refresh();
+    QCoreApplication::processEvents();
+    QToolButton *subGo = runner.findChild<QToolButton *>("crSubGo");
+    QVERIFY(subGo->isVisible() && !subGo->isEnabled());
+    const QRect before = runner.goButton()->geometry();
+    for (int i = 0; i < 2; ++i)
+    {
+        runner.go();
+        settle();
+        runner.refresh();
+        QCoreApplication::processEvents();
+        QCOMPARE(runner.goButton()->geometry(), before);
+    }
+    QVERIFY(subGo->isEnabled());
+    runner.stop();
+    settle();
+    m_doc->setMode(Doc::Design);
+}
+
 void CueRunner_Test::theHitStripFiresInOperateOnly()
 {
     const QList<quint32> ids = show();

@@ -50,6 +50,7 @@ private slots:
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void aHitArmedByAGoLeavesTheShowUnmodified();
+    void goStaysPutWhenACueHasAHit();
     void theHitStripFiresInOperateOnly();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();

@@ -486,6 +486,7 @@ private:
      *  NEXT pane */
     QLabel *m_nextHazards = nullptr;
     void refreshNextHazards();
+    void elideNextHazards();
     /** The Name column keeps room for the names: number, timing and note
      *  give up their spare width first (Full only) */
     void fitColumns();
@@ -654,6 +655,8 @@ private:
     QShortcut *m_spaceGo = nullptr;
     void refreshSpaceGo();
     bool m_hasSubCues = false;
+    bool m_listHasSubHits = false;          //!< some cue's hits are on Sub GO, for m_subHitsList
+    quint32 m_subHitsList = 0xFFFFFFFF;
 
     /* R3: the recovery strip. */
     void setRecovery(Recovery kind, const QString &text, const QString &action, const QString &cue);

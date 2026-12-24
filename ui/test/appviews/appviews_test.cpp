@@ -6332,6 +6332,19 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
         status->clearStatus(e.key);
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
     QCOMPARE(chip->toolTip().contains("Click to open Connections"), true);
+    // The Run tab's badge says the same, as calmly: never STAGE AT RISK here.
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QLabel badge;
+    rl->attach(&badge);
+    auto badgeRed = [&badge]() { return badge.styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
+    PreshowCheck::Line noOutput;
+    noOutput.key = QStringLiteral("outputs");
+    noOutput.state = PreshowCheck::NotReady;
+    noOutput.text = QStringLiteral("No universe has an output: nothing reaches the rig.");
+    rl->apply({ noOutput });
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(!badgeRed());
 
     // Universes with fixtures going nowhere: what the chip already says.
     status->setStatus("universes.nooutput", ShowStatus::Warning,
@@ -6344,6 +6357,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     // Something else to look at: counted, still grey.
     status->setStatus("test.problem", ShowStatus::Warning, "A test problem");
     QCOMPARE(chip->text(), QString("No outputs: preview only · 1 to check"));
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("A test problem"));
 
@@ -6361,14 +6375,16 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     /* R2: one ready light. With a rig the chip is Before the House Opens'
        verdict, raised by the footer's entries: a warning is CHECK (amber),
        an error STAGE AT RISK (red). */
-    ReadyLight *rl = ReadyLight::instance();
-    QVERIFY(rl != nullptr);
+    rl->apply({});
+    QCOMPARE(badge.text(), chip->text());
     QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
     QVERIFY(!isRed());
     QVERIFY(chip->property("chipSheet").toString().contains(StateColours::fill(StateColours::Warn).name()));
     status->setStatus("test.error", ShowStatus::Error, "A test error");
     QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
+    QCOMPARE(badge.text(), chip->text());
+    QVERIFY(badgeRed());
     status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");

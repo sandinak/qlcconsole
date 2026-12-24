@@ -264,7 +264,11 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     m_timer->setInterval(100);
     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
     ShowTreeController *st = m_doc->showTree();
-    connect(st, &ShowTreeController::changed, this, [this]() { m_cueHazards.clear(); });
+    connect(st, &ShowTreeController::changed, this, [this]() {
+        m_cueHazards.clear();
+        m_subHitsList = invalidId();
+        m_listHasSubHits = false;
+    });
     connect(m_doc, &Doc::functionChanged, this, [this]() { m_cueHazards.clear(); });
     connect(m_doc, &Doc::fixtureChanged, this, [this]() { m_cueHazards.clear(); });
     connect(st, &ShowTreeController::changed, this, [this]() {
@@ -1266,6 +1270,17 @@ void CueRunner::refreshRemotes()
     fitSide();
 }
 
+/* Too long for its pane: "…" at the end, never cut mid-word; the whole line
+   is its tooltip. */
+void CueRunner::elideNextHazards()
+{
+    const QString whole = m_nextHazards->toolTip();
+    const int room = m_nextHazards->width() - 2 * 7;    // a badge's padding and border (HazardViz::lookStyle())
+    m_nextHazards->ensurePolished();
+    m_nextHazards->setText(m_nextHazards->isVisible()
+                               ? m_nextHazards->fontMetrics().elidedText(whole, Qt::ElideRight, room) : whole);
+}
+
 void CueRunner::fitColumns()
 {
     if (m_tree == nullptr || m_size != Full || m_columnsDragged)
@@ -1316,9 +1331,9 @@ void CueRunner::refreshNextHazards()
         case HazardViz::LookWaiting: style = StateColours::textStyle(StateColours::Warn, true); break;
         default: style = HazardViz::lookStyle(next.look); break;
     }
-    m_nextHazards->setText(next.text);
     m_nextHazards->setToolTip(next.text);
     m_nextHazards->setStyleSheet(QStringLiteral("QLabel#crNextHazards { %1 }").arg(style));
+    elideNextHazards();
     m_nextHazards->setVisible(!next.text.isEmpty());
 }
 
@@ -2069,7 +2084,7 @@ void CueRunner::buildFullLayout()
     v->addWidget(m_hitsNow);
     connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &CueRunner::refreshHitsNow);
     connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueRunner::refreshHitsNow);
-    m_next = new QLabel(this);
+    m_next = new CueRunnerLabel(this);      // one too long ends in "…", whole on hover
     m_next->setObjectName(QStringLiteral("crNext"));
     m_next->setFont(font());
     m_next->setWordWrap(false);
@@ -2085,6 +2100,7 @@ void CueRunner::buildFullLayout()
     m_nextHazards->setObjectName(QStringLiteral("crNextHazards"));
     m_nextHazards->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_nextHazards->setMinimumWidth(1);
+    m_nextHazards->installEventFilter(this);    // elided at its width
     m_nextHazards->hide();
     standbyLay->addWidget(m_nextHazards);
     m_subNext = new QLabel(this);
@@ -3279,6 +3295,9 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_nextHazards != nullptr && watched == m_nextHazards
+        && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+        elideNextHazards();
     if (m_tree != nullptr && watched == m_tree->viewport() && ev->type() == QEvent::Resize)
         QTimer::singleShot(0, this, &CueRunner::fitColumns);    // once the header has its size
     if (m_ready != nullptr && watched == m_ready && ev->type() == QEvent::MouseButtonRelease)
@@ -4036,6 +4055,11 @@ void CueRunner::updateStates()
     if (cur >= 0)
         m_lastPlayingStep = cur;
     refreshGlance(ch, lid, cur, curSub, standby, loaded, loadedSub, progress, heldDeleted);
+    // A pane restyled for its new state puts its lines' old palettes back:
+    // the cues' text colours again (nothing to do when they stayed).
+    tint(m_now, nowCue, false);
+    tint(m_next, nextCue, false);
+    tint(m_subNext, subNextCue, false);
 
     // The cues after NEXT (compact).
     if (!m_upcoming.isEmpty())
@@ -4077,12 +4101,21 @@ void CueRunner::updateStates()
     m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->canSubBack());
     if (m_size == Full)
     {
-        // R1: the sub pair only for a list with sub-cues, or while Sub GO fires the cue's hits.
+        /* R1: the sub pair only for a list with sub-cues, or with a cue
+           whose hits Sub GO fires. For the whole list, whatever cue is on:
+           GO must not move or change size while the list runs. */
         bool subs = false;
         for (int i = 0; ch != nullptr && i < ch->stepsCount() && !subs; ++i)
             subs = ch->isSubGoStep(i);
         m_hasSubCues = subs;
-        const bool showSubs = subs || m_subGo->isEnabled();
+        if (m_subHitsList != lid)
+        {
+            m_subHitsList = lid;
+            m_listHasSubHits = false;
+            for (int i = 0; ch != nullptr && i < ch->stepsCount() && !m_listHasSubHits; ++i)
+                m_listHasSubHits = !st->subGoChosenHits(st->cueOfStep(lid, i, -1)).isEmpty();
+        }
+        const bool showSubs = subs || m_listHasSubHits || m_subGo->isEnabled();
         if (m_subGo->isHidden() == showSubs)
         {
             m_subGo->setVisible(showSubs);
