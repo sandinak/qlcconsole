@@ -236,6 +236,7 @@ add_library(${module_name}
     lineformation.cpp lineformation.h
     linespreadpreview.cpp linespreadpreview.h
     lineplanview.cpp lineplanview.h
+    targettracksview.cpp targettracksview.h
     formationeditor.cpp formationeditor.h
     networktopologydialog.cpp networktopologydialog.h
     noteedit.cpp noteedit.h

@@ -22,8 +22,12 @@
 #include "monitorproperties.h"
 #include "qlcpalette.h"
 #include "paletteops.h"
+#include "stagepoints.h"
+#include "blocking.h"
 #include "scene.h"
 #include "doc.h"
+
+#include <QTimer>
 
 using namespace ShowTree;
 
@@ -153,6 +157,32 @@ quint32 ShowTreeController::blockingBefore(quint32 cueId) const
     return b == invalidId() ? 0 : b;
 }
 
+quint32 ShowTreeController::cueThatMoved(quint32 cueId, const StageTarget *t, const StageTarget::Blocked &state,
+                                         int *n) const
+{
+    quint32 at = cueId;
+    int back = 0;
+    for (int guard = 0; guard < 100000; ++guard)
+    {
+        const CueList *l = listOfCue(at);
+        quint32 prev = invalidId();
+        for (int i = l->indexOf(at) - 1; i >= 0 && prev == invalidId(); --i)
+            if (!l->cues.at(i).skip)
+                prev = l->cues.at(i).id;
+        if (prev == invalidId() && l->isSubCues() && listOfCue(l->subOf) != nullptr)
+            prev = l->subOf;
+        if (prev == invalidId())
+            break;
+        at = prev;
+        ++back;
+        if (!sameTargetState(targetState(t, blockingBefore(at)), state))
+            break;
+    }
+    if (n != nullptr)
+        *n = back;
+    return at == cueId ? invalidId() : at;
+}
+
 QList<ShowTreeController::TargetMove> ShowTreeController::cueTargetMoves(quint32 cueId) const
 {
     QList<TargetMove> own, tracked;
@@ -183,33 +213,15 @@ QList<ShowTreeController::TargetMove> ShowTreeController::cueTargetMoves(quint32
         if (!sameTargetState(now, was))
         {
             m.fromCue = cueId;
+            if (!was.isEmpty())
+                m.startCue = cueThatMoved(cueId, t, was, nullptr);
             own << m;
             continue;
         }
         if (m.home)
             continue;
-        // Back to the cue that put it there.
         m.own = false;
-        quint32 at = cueId;
-        int n = 0;
-        for (int guard = 0; guard < 100000; ++guard)
-        {
-            const CueList *l = listOfCue(at);
-            quint32 prev = invalidId();
-            for (int i = l->indexOf(at) - 1; i >= 0 && prev == invalidId(); --i)
-                if (!l->cues.at(i).skip)
-                    prev = l->cues.at(i).id;
-            if (prev == invalidId() && l->isSubCues() && listOfCue(l->subOf) != nullptr)
-                prev = l->subOf;
-            if (prev == invalidId())
-                break;
-            at = prev;
-            ++n;
-            if (!sameTargetState(targetState(t, blockingBefore(at)), now))
-                break;
-        }
-        m.fromCue = at;
-        m.cues = n;
+        m.fromCue = cueThatMoved(cueId, t, now, &m.cues);
         tracked << m;
     }
     return own + tracked;
@@ -263,6 +275,192 @@ QList<quint32> ShowTreeController::targetMoveReach(quint32 cueId, quint32 target
         else if (!c.skip)
             break;
     }
+    return out;
+}
+
+StageTarget::Blocked ShowTreeController::targetMoveAt(quint32 cueId, quint32 targetId, qreal fraction) const
+{
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    const CueList *list = listOfCue(cueId);
+    if (t == nullptr || list == nullptr || list->looks)
+        return StageTarget::Blocked();
+    const StageTarget::Blocked to = targetState(t, cueBlocking(cueId));
+    const StageTarget::Blocked from = targetState(t, blockingBefore(cueId));
+    if (fraction <= 0)
+        return from;
+    if (fraction >= 1)
+        return to;
+    StageTarget::Blocked b = to;            // the hold is the cue's
+    const float f = float(fraction);
+    b.offset = from.offset + (to.offset - from.offset) * f;
+    b.hasOffset = b.offset.length() >= kSame;
+    if (from.hasLine || to.hasLine)
+    {
+        const QVector<QVector3D> a = from.hasLine ? from.linePoints : t->linePoints();
+        QVector<QVector3D> z = to.hasLine ? to.linePoints : t->linePoints();
+        // Not point for point the same line: the cue's.
+        for (int i = 0; a.size() == z.size() && i < z.size(); ++i)
+            z[i] = a.at(i) + (z.at(i) - a.at(i)) * f;
+        b.hasLine = true;
+        b.linePoints = z;
+    }
+    if (from.hasFootprint || to.hasFootprint)
+    {
+        const QSizeF a = from.hasFootprint ? from.footprint : t->footprint();
+        const QSizeF z = to.hasFootprint ? to.footprint : t->footprint();
+        b.hasFootprint = true;
+        b.footprint = a + (z - a) * fraction;
+    }
+    return b;
+}
+
+bool ShowTreeController::mayPreviewMove(quint32 cueId, const StageTarget *t) const
+{
+    return t != nullptr && m_doc->mode() == Doc::Design && cueId == m_previewCue
+           && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark)
+           && !sameTargetState(targetState(t, cueBlocking(cueId)), targetState(t, blockingBefore(cueId)));
+}
+
+bool ShowTreeController::setPreviewTargetMove(quint32 cueId, quint32 targetId, qreal fraction)
+{
+    StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    if (!mayPreviewMove(cueId, t))
+        return false;
+    fraction = qBound(qreal(0), fraction, qreal(1));
+    if (qAbs(fraction - previewTargetMove(cueId, targetId)) < 1e-6
+        && !m_partMoves.value(targetId).dragged)
+        return true;
+    if (fraction >= 1)
+    {
+        m_partMoves.remove(targetId);
+        t->clearPreview();
+    }
+    else
+    {
+        m_partCue = cueId;
+        PartMove part;
+        part.fraction = fraction;
+        m_partMoves.insert(targetId, part);
+        t->setPreview(cueBlocking(cueId), targetMoveAt(cueId, targetId, fraction));
+    }
+    partMoved({ targetId });
+    return true;
+}
+
+bool ShowTreeController::setPreviewTargetState(quint32 cueId, quint32 targetId, const StageTarget::Blocked &state)
+{
+    StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    if (!mayPreviewMove(cueId, t))
+        return false;
+    m_partCue = cueId;
+    PartMove part;
+    part.dragged = true;
+    part.state = state;
+    m_partMoves.insert(targetId, part);
+    t->setPreview(cueBlocking(cueId), state);
+    partMoved({ targetId });
+    return true;
+}
+
+qreal ShowTreeController::previewTargetMove(quint32 cueId, quint32 targetId) const
+{
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    // Moved by hand since (the stick, a drag): it no longer shows part way.
+    return cueId == m_partCue && t != nullptr && t->isPreviewing() ? m_partMoves.value(targetId).fraction : 1;
+}
+
+void ShowTreeController::clearPreviewTargetMoves()
+{
+    m_partCue = invalidId();
+    if (m_partMoves.isEmpty())
+        return;
+    const QList<quint32> ids = m_partMoves.keys();
+    m_partMoves.clear();
+    for (quint32 id : ids)
+        if (StageTarget *t = m_doc->monitorProperties()->stageTarget(id))
+            t->clearPreview();
+    partMoved(QSet<quint32>(ids.cbegin(), ids.cend()));
+}
+
+void ShowTreeController::syncPartMoves()
+{
+    if (m_partMoves.isEmpty())
+        return;
+    if (m_doc->mode() != Doc::Design || m_partCue != m_previewCue
+        || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
+    {
+        clearPreviewTargetMoves();
+        return;
+    }
+    // An edit may have given the cue another set, or left it no such move.
+    const quint32 set = cueBlocking(m_partCue);
+    for (quint32 id : m_partMoves.keys())
+    {
+        StageTarget *t = m_doc->monitorProperties()->stageTarget(id);
+        if (t != nullptr && t->isPreviewing()
+            && !sameTargetState(targetState(t, set), targetState(t, blockingBefore(m_partCue))))
+        {
+            const PartMove part = m_partMoves.value(id);
+            t->setPreview(set, part.dragged ? part.state : targetMoveAt(m_partCue, id, part.fraction));
+            continue;
+        }
+        m_partMoves.remove(id);
+        if (t != nullptr)
+            t->clearPreview();
+        partMoved({ id });
+    }
+}
+
+void ShowTreeController::partMoved(const QSet<quint32> &ids)
+{
+    reaimAt(m_doc, ids);
+    if (m_partTimer == nullptr)
+    {
+        m_partTimer = new QTimer(this);
+        m_partTimer->setSingleShot(true);
+        m_partTimer->setInterval(40);
+        connect(m_partTimer, &QTimer::timeout, this, [this]() {
+            if (MonitorProperties *mp = m_doc->monitorProperties())
+                mp->notifyStageTargetsChanged();
+        });
+    }
+    if (!m_partTimer->isActive())
+        m_partTimer->start();
+    emit previewTargetMovesChanged();
+}
+
+QSet<quint32> ShowTreeController::targetsAimedAt(quint32 cueId, quint32 layerId) const
+{
+    QSet<quint32> out;
+    std::function<void(quint32, int)> aims = [&](quint32 fid, int depth) {
+        const Function *f = m_doc->function(fid);
+        if (f == nullptr || depth > 8)
+            return;
+        if (const Scene *s = qobject_cast<const Scene *>(f))
+            for (quint32 pid : s->runtimePalettes() + s->palettes())
+            {
+                const QLCPalette *p = m_doc->palette(pid);
+                if (p != nullptr && p->type() == QLCPalette::Aim)
+                    out << p->stageTargetId();
+            }
+        for (quint32 part : f->components())
+            aims(part, depth + 1);
+    };
+    bool found = false;
+    for (quint32 fid : layerFunctions(cueId, layerId, &found))
+        aims(fid, 0);
+    return out;
+}
+
+QList<quint32> ShowTreeController::layersAimedAt(quint32 cueId, quint32 targetId) const
+{
+    QList<quint32> out;
+    ResolvedCue rc;
+    if (!resolvedCue(cueId, &rc))
+        return out;
+    for (const ResolvedLayer &rl : std::as_const(rc.layers))
+        if (rl.depth == 0 && !out.contains(rl.layerId) && targetsAimedAt(cueId, rl.layerId).contains(targetId))
+            out << rl.layerId;
     return out;
 }
 
@@ -327,6 +525,12 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
             inCue[c] << id;
         }
     }
+    for (auto it = states.keyBegin(); it != states.keyEnd(); ++it)
+        if (m_partMoves.remove(*it) > 0)
+        {
+            mp->stageTarget(*it)->clearPreview();   // recorded: that is what shows
+            partMoved({ *it });
+        }
     if (changes.isEmpty())
         return false;
 
@@ -442,7 +646,7 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
 
     QString text = label;
     if (text.isEmpty())
-        text = changes.size() == 1 ? tr("Move %1 in a cue").arg(mp->stageTarget(changes.keys().first())->name())
+        text = changes.size() == 1 ? targetMoveText(changes.constBegin().key(), changes.constBegin().value())
                                    : tr("Move %1 targets in a cue").arg(changes.size());
     Doc *doc = m_doc;
     const QList<quint32> moved = changes.keys();
@@ -497,14 +701,110 @@ bool ShowTreeController::recordTargetMoves(quint32 cueId, const QHash<quint32, S
     return true;
 }
 
+StageTarget::Blocked ShowTreeController::targetStateAt(quint32 cueId, quint32 targetId, const QVector3D &at) const
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const StageTarget *t = mp->stageTarget(targetId);
+    if (t == nullptr)
+        return StageTarget::Blocked();
+    const quint32 here = cueBlocking(cueId);
+    StageTarget::Blocked b = targetState(t, here);
+    // Where it is recorded, whatever a preview is trying.
+    BlockingScope recorded(here);
+    const QVector3D is = mp->targetPosition(t, here);
+    QVector3D to = at;
+    if (t->isLine())
+        to.setZ(is.z());
+    else
+        to.setZ(mp->platformHeightAt(at.x(), at.y())
+                + qMax(0.0f, is.z() - mp->platformHeightAt(is.x(), is.y())));
+    // In a hand it stands nowhere of its own: from its home, then.
+    const bool carried = b.hold == StageTarget::Hold::HeldBy || mp->targetHolder(t, here) != nullptr;
+    if (carried)
+    {
+        to.setZ(mp->platformHeightAt(at.x(), at.y()));
+        b.offset = to - t->position();
+    }
+    else
+        b.offset = (b.hasOffset ? b.offset : QVector3D()) + (to - is);
+    b.hasOffset = b.offset.length() >= kSame;
+    if (!b.hasOffset)
+        b.offset = QVector3D();
+    b.holder = UINT_MAX;
+    b.hold = StageTarget::isHandPropKind(t->kind()) ? StageTarget::Hold::OwnPlace : StageTarget::Hold::Unset;
+    if (b.hold == StageTarget::Hold::OwnPlace && t->holdIn(0) == StageTarget::Hold::OwnPlace)
+        b.hold = StageTarget::Hold::Unset;      // as at home
+    return b;
+}
+
+bool ShowTreeController::moveTargetTo(quint32 cueId, quint32 targetId, const QVector3D &at)
+{
+    return m_doc->monitorProperties()->stageTarget(targetId) != nullptr
+           && recordTargetMoves(cueId, { { targetId, targetStateAt(cueId, targetId, at) } });
+}
+
+bool ShowTreeController::sendTargetOffStage(quint32 cueId, quint32 targetId)
+{
+    StageTarget::Blocked b = targetState(m_doc->monitorProperties()->stageTarget(targetId), cueBlocking(cueId));
+    b.hold = StageTarget::Hold::OffStage;
+    b.holder = UINT_MAX;
+    return recordTargetMoves(cueId, { { targetId, b } });
+}
+
+QString ShowTreeController::targetPlaceText(quint32 targetId, const StageTarget::Blocked &state) const
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const StageTarget *t = mp->stageTarget(targetId);
+    if (t == nullptr)
+        return QString();
+    if (state.hold == StageTarget::Hold::OffStage)
+        return tr("off stage");
+    if (state.isEmpty())
+        return tr("home");
+    if (state.hold == StageTarget::Hold::HeldBy)
+        if (const StageTarget *who = mp->stageTarget(state.holder))
+            return tr("%1's hand").arg(who->name());
+    BlockingScope home(0);
+    const QVector3D from = mp->targetHolder(t, 0) != nullptr ? t->position() : mp->targetPosition(t, 0);
+    return StagePoints::placeText(mp, from + (state.hasOffset ? state.offset : QVector3D()), targetId);
+}
+
+QString ShowTreeController::targetMoveText(quint32 targetId, const StageTarget::Blocked &state) const
+{
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    return t == nullptr ? QString() : tr("Target %1 to %2").arg(t->name(), targetPlaceText(targetId, state));
+}
+
+QStringList ShowTreeController::cuesMoving(const QList<QPair<quint32, quint32>> &moves) const
+{
+    QStringList out;
+    if (moves.isEmpty())
+        return out;
+    const QHash<quint32, quint32> sets = allCueBlockings();
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+            for (int i = 0; i < l.cues.size(); ++i)
+            {
+                const quint32 cueId = l.cues.at(i).id;
+                const quint32 set = sets.value(cueId);
+                if (std::none_of(moves.cbegin(), moves.cend(), [set](const QPair<quint32, quint32> &m) {
+                        return m.second == set; }))
+                    continue;
+                for (const TargetMove &m : cueTargetMoves(cueId))
+                    if (m.own && moves.contains(qMakePair(m.target, set)))
+                        out << tr("%1 in %2").arg(m_doc->monitorProperties()->stageTarget(m.target)->name(),
+                                                  cueNumber(l, i));
+            }
+    return out;
+}
+
 bool ShowTreeController::sendTargetsHome(quint32 cueId, const QList<quint32> &ids)
 {
     QHash<quint32, StageTarget::Blocked> states;
     for (quint32 id : ids)
         states.insert(id, StageTarget::Blocked());
-    const StageTarget *t = ids.size() == 1 ? m_doc->monitorProperties()->stageTarget(ids.first()) : nullptr;
-    return recordTargetMoves(cueId, states, t != nullptr ? tr("Send %1 home").arg(t->name())
-                                                         : tr("Send %1 targets home").arg(ids.size()));
+    return recordTargetMoves(cueId, states, ids.size() == 1 ? targetMoveText(ids.first(), StageTarget::Blocked())
+                                                            : tr("%1 targets to home").arg(ids.size()));
 }
 
 bool ShowTreeController::deleteTargetMoves(quint32 cueId, const QList<quint32> &ids)

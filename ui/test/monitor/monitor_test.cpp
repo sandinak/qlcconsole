@@ -18277,6 +18277,52 @@ void Monitor_Test::draggingATargetInABlockingLeavesDefault()
     QVERIFY(!BlockingScope::active());
 }
 
+/* A mark dragged on the plot: the moves that go to it go with it, in one
+   undo step, and the plot says in which cues. */
+void Monitor_Test::aMarkTakesItsMovesAlong()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    auto add = [props](const char *name, StageTarget::Kind kind, float x) {
+        StageTarget *t = props->addStageTarget();
+        t->setName(name);
+        t->setKind(kind);
+        t->setPosition(QVector3D(x, 2.0f, 0.0f));
+        return t;
+    };
+    StageTarget *ann = add("Announcer", StageTarget::Kind::Person, 1);
+    StageTarget *podium = add("Podium", StageTarget::Kind::None, 5);
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Speech");
+    const quint32 c3 = st->addCue(list, 1, "Bows");
+    QVERIFY(st->moveTargetTo(c2, ann->id(), podium->position()));
+    QVERIFY(st->moveTargetTo(c3, ann->id(), QVector3D(8, 2, 0)));
+    {
+        MonitorGraphicsView view(doc);
+        view.resize(900, 700);
+        view.setGridMetrics(1000.0);
+        view.setGridSize(QSize(10, 8));
+        view.updateTargets();
+        QSignalSpy told(&view, &MonitorGraphicsView::notice);
+        auto x = [&](quint32 cue) { return qRound(ann->positionIn(st->cueBlocking(cue)).x()); };
+        TargetItem *ti = view.m_targetItems.value(podium->id(), nullptr);
+        ti->setPos(ti->pos() + QPointF(view.m_cellPixels, 0));
+        view.slotTargetMoved(ti);
+        QCOMPARE(qRound(podium->x()), 6);
+        QCOMPARE(x(c1), 1);
+        QCOMPARE(x(c2), 6);
+        QCOMPARE(x(c3), 8);
+        QCOMPARE(told.count(), 1);
+        QVERIFY2(told.first().first().toString().contains("Announcer in 2."), qPrintable(told.first().first().toString()));
+        view.undoLastMove();
+        QCOMPARE(qRound(podium->x()), 5);
+        QCOMPARE(x(c2), 5);
+    }
+    delete doc;
+}
+
 /* The owner's case (2026-12-24): a target dragged while a cue showed was
    recorded in the cue's blocking, for 22 cues, when it was its home they
    meant to move. A drag moves the home whatever cue is open; one the cue

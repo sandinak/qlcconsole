@@ -1359,6 +1359,23 @@ private:
     /** The targets of the move rows selected under cue @p cueId. */
     QList<quint32> selectedMoves(quint32 cueId, bool ownOnly) const;
     void fillMoveMenu(class ContextMenu &menu, QTreeWidgetItem *item);
+    /** The page of a move row: its track on the stage, whose end is dragged. */
+    QWidget *makeMovePage(QWidget *parent);
+    void showMovePage(quint32 cueId, quint32 targetId);
+    /** The same picture on a layer aimed at a target its cue moves. */
+    void showLayerTracks(quint32 cueId, quint32 layerId);
+    /** What the picture says about @p targetId's move in cue @p cueId. */
+    QString moveText(quint32 cueId, quint32 targetId) const;
+    void goToMove(const QString &link);
+    QWidget *m_movePage = nullptr;
+    QLabel *m_moveTitle = nullptr;
+    /** "Target Announcer To": the marks and the stage areas. */
+    void fillMoveToMenu(QMenu *menu, quint32 cueId, quint32 targetId);
+    QPushButton *m_moveTo = nullptr;
+    QLabel *m_moveText = nullptr;
+    class TargetTracksView *m_moveView = nullptr;
+    QLabel *m_layerTracksText = nullptr;
+    class TargetTracksView *m_layerTracks = nullptr;
 
 private slots:
     void slotTreeSelectionChanged();

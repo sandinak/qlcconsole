@@ -356,6 +356,14 @@ public:
      *  Read through MonitorProperties::targetHolder() / targetOnStage(). */
     Hold holdIn(quint32 set, quint32 *holder = nullptr) const;
 
+    /** Try @p b in blocking @p set without recording it: what the readers
+     *  above answer for that set until clearPreview(). Set 0 (Default) can be
+     *  tried too. blocked() and what is saved don't change, nor does a cue
+     *  read on its own (inside a BlockingScope: Blind, Show Review). */
+    void setPreview(quint32 set, const Blocked &b);
+    void clearPreview() { QMutexLocker l(&m_positionMutex); m_previewing = false; }
+    bool isPreviewing() const { QMutexLocker l(&m_positionMutex); return m_previewing; }
+
     /********************************************************************
      * Load & Save
      ********************************************************************/
@@ -394,6 +402,11 @@ private:
     quint32   m_layerId = 0;   ///< 2D-map organizational layer (0 = Default)
     quint32   m_groupId = 0;   ///< 2D-map group (0 = ungrouped)
     quint32   m_litBy = UINT_MAX;            ///< Candle: its remote; UINT_MAX = the only one
+    /** What @p set says, a preview first; nullptr: nothing. Under the mutex. */
+    const Blocked *overrideIn(quint32 set) const;
+    bool m_previewing = false;          ///< setPreview(); never saved
+    quint32 m_previewSet = 0;
+    Blocked m_preview;
     QHash<quint32, Blocked> m_blocked;   ///< by blocking set (0: Default's hold); guarded by m_positionMutex
 };
 

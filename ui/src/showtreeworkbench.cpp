@@ -572,6 +572,22 @@ void ShowTreeView::workbenchFollowTree()
         openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
     else if (kind == TrackedLayerNode)
         openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
+    else if (kind == MoveNode)
+    {
+        /* Its page is the tree's own, shown in the Workbench's editor pane
+           with no row picked there. The move stays selected in the tree. */
+        QTreeWidgetItem *move = m_tree->currentItem();
+        if (cueId != m_wb->cue)
+            openInWorkbench(cueId);
+        m_wb->syncing = true;
+        m_wb->bench->rows()->setCurrentItem(nullptr);
+        m_wb->bench->rows()->clearSelection();
+        m_wb->bench->refreshEditor();
+        if (m_tree->currentItem() != move)
+            m_tree->setCurrentItem(move);
+        m_wb->syncing = false;
+        updateInspector();
+    }
     else if (cueId != m_wb->cue)
         openInWorkbench(cueId);
 }

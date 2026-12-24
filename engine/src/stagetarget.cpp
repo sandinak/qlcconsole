@@ -14,6 +14,7 @@
 #include <QXmlStreamWriter>
 
 #include "stagetarget.h"
+#include "blocking.h"
 #include "linecurve.h"
 
 #define KXMLStageTarget        QStringLiteral("StageTarget")
@@ -435,15 +436,21 @@ StageTarget::Hold StageTarget::holdIn(quint32 set, quint32 *holder) const
     QMutexLocker l(&m_positionMutex);
     Hold h = Hold::Unset;
     quint32 who = UINT_MAX;
-    if (!m_blocked.isEmpty())
+    const bool trying = m_previewing && m_previewSet == set && !BlockingScope::scoped();
+    if (trying && m_preview.hold != Hold::Unset)
     {
-        auto it = m_blocked.constFind(set);
+        h = m_preview.hold;
+        who = m_preview.holder;
+    }
+    else if (!m_blocked.isEmpty())
+    {
+        auto it = trying ? m_blocked.constEnd() : m_blocked.constFind(set);
         if (it != m_blocked.constEnd() && it->hold != Hold::Unset)
         {
             h = it->hold;
             who = it->holder;
         }
-        else if (set != 0)
+        else if (set != 0 || trying)
         {
             // A set that says nothing: Default's.
             auto def = m_blocked.constFind(0);
@@ -507,39 +514,48 @@ void StageTarget::keepMovesFrom(const QVector3D &was)
             b.offset -= by;
 }
 
+void StageTarget::setPreview(quint32 set, const Blocked &b)
+{
+    QMutexLocker l(&m_positionMutex);
+    m_previewing = true;
+    m_previewSet = set;
+    m_preview = b;
+}
+
+const StageTarget::Blocked *StageTarget::overrideIn(quint32 set) const
+{
+    if (m_previewing && m_previewSet == set && !BlockingScope::scoped())
+        return &m_preview;
+    if (set == 0 || m_blocked.isEmpty())
+        return nullptr;                 // Default's place is the target itself
+    auto it = m_blocked.constFind(set);
+    return it == m_blocked.constEnd() ? nullptr : &it.value();
+}
+
 QVector3D StageTarget::positionIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);
-    if (set != 0 && !m_blocked.isEmpty())
-    {
-        auto it = m_blocked.constFind(set);
-        if (it != m_blocked.constEnd() && it->hasOffset)
-            return m_position + it->offset;
-    }
+    const Blocked *b = overrideIn(set);
+    if (b != nullptr && b->hasOffset)
+        return m_position + b->offset;
     return m_position;
 }
 
 QVector<QVector3D> StageTarget::linePointsIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);
-    if (set != 0 && !m_blocked.isEmpty())
-    {
-        auto it = m_blocked.constFind(set);
-        if (it != m_blocked.constEnd() && it->hasLine)
-            return it->linePoints;
-    }
+    const Blocked *b = overrideIn(set);
+    if (b != nullptr && b->hasLine)
+        return b->linePoints;
     return m_linePoints;
 }
 
 QSizeF StageTarget::footprintIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);
-    if (set != 0 && !m_blocked.isEmpty())
-    {
-        auto it = m_blocked.constFind(set);
-        if (it != m_blocked.constEnd() && it->hasFootprint)
-            return it->footprint;
-    }
+    const Blocked *b = overrideIn(set);
+    if (b != nullptr && b->hasFootprint)
+        return b->footprint;
     return m_footprint;
 }
 

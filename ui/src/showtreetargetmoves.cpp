@@ -13,13 +13,21 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <QStackedWidget>
 #include <QTreeWidget>
+#include <QVBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
 
 #include "monitorproperties.h"
+#include "targettracksview.h"
 #include "contextmenus.h"
 #include "showtreeview.h"
 #include "stagetarget.h"
 #include "itemicons.h"
+#include "blocking.h"
+#include "stagepoints.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -29,24 +37,20 @@ void ShowTreeView::addMoveRows(QTreeWidgetItem *cueItem, quint32 cueId, const QB
     const MonitorProperties *mp = m_doc->monitorProperties();
     if (mp == nullptr)
         return;
+    // As recorded: a board's fader or a drag may be trying it elsewhere.
+    BlockingScope recorded(MonitorProperties::defaultBlocking());
     for (const ShowTreeController::TargetMove &m : m_st->cueTargetMoves(cueId))
     {
         const StageTarget *t = mp->stageTarget(m.target);
         if (t == nullptr)
             continue;
         QTreeWidgetItem *it = new QTreeWidgetItem(cueItem);
-        const StageTarget *holder = m.held ? mp->targetHolder(t, m.blocking) : nullptr;
-        QString what;
-        if (m.offStage)
-            what = m.own ? tr("%1, goes off stage") : tr("%1, off stage");
-        else if (m.home)
-            what = tr("%1, goes home");
-        else if (holder != nullptr)
-            what = tr("%1, held by %2").arg(QStringLiteral("%1"), holder->name());
-        else
-            what = (m.own ? tr("%1, moves to %2") : tr("%1, at %2"))
-                       .arg(QStringLiteral("%1"), mp->stagePositionText(mp->targetPosition(t, m.blocking)));
-        what = what.arg(t->name());
+        // In the words the command line takes it in.
+        const StageTarget::Blocked state = ShowTreeController::targetState(t, m.blocking);
+        const QString what = m.own ? m_st->targetMoveText(m.target, state)
+                             : m.offStage ? tr("Target %1 off stage").arg(t->name())
+                             : m.held ? tr("Target %1 in %2").arg(t->name(), m_st->targetPlaceText(m.target, state))
+                                      : tr("Target %1 at %2").arg(t->name(), m_st->targetPlaceText(m.target, state));
         it->setIcon(NameCol, ItemIcons::targetIcon(t));
         it->setText(NameCol, m.own ? what : QStringLiteral("⤳ %1").arg(what));
         QString tip;
@@ -85,6 +89,7 @@ QString ShowTreeView::movesSignature() const
     QString sig;
     if (mp == nullptr)
         return sig;
+    BlockingScope recorded(MonitorProperties::defaultBlocking());
     for (const StageTarget *t : mp->stageTargets())
         for (const MonitorProperties::BlockingSet &b : mp->blockingSets())
         {
@@ -92,7 +97,7 @@ QString ShowTreeView::movesSignature() const
             if (s.isEmpty())
                 continue;
             sig += QStringLiteral("%1|%2|%3|%4|%5|%6\n").arg(t->id()).arg(b.id).arg(int(s.hold)).arg(s.holder)
-                       .arg(t->name(), mp->stagePositionText(mp->targetPosition(t, b.id)));
+                       .arg(t->name(), m_st->targetPlaceText(t->id(), s));
         }
     return sig;
 }
@@ -128,6 +133,8 @@ void ShowTreeView::fillMoveMenu(ContextMenu &menu, QTreeWidgetItem *item)
         emit moveOnPlot(cueId, target);
     }, QStringLiteral("stMoveOnPlot"))
         ->setToolTip(tr("Opens the Lighting Studio with Record Moves in Cue on: drag it to where it goes in this cue"));
+    fillMoveToMenu(menu.addMenu(ContextMenu::Edit, tr("Target %1 To").arg(t->name()), QStringLiteral("stMoveToMenu")),
+                   cueId, target);
     const QList<quint32> all = selectedMoves(cueId, false);
     QAction *home = menu.add(ContextMenu::Edit, tr("Send Home in This Cue"), [this, cueId, all]() {
         m_st->sendTargetsHome(cueId, all);
@@ -142,4 +149,164 @@ void ShowTreeView::fillMoveMenu(ContextMenu &menu, QTreeWidgetItem *item)
                 emit deletedByHand();
         }, QStringLiteral("stDeleteMove"))
             ->setToolTip(tr("This cue no longer moves it: it stays where the cue before has it"));
+}
+
+void ShowTreeView::fillMoveToMenu(QMenu *menu, quint32 cueId, quint32 targetId)
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const StageTarget *t = mp->stageTarget(targetId);
+    menu->setEnabled(t != nullptr && m_doc->mode() == Doc::Design);
+    if (t == nullptr)
+        return;
+    BlockingScope recorded(MonitorProperties::defaultBlocking());
+    const quint32 set = m_st->cueBlocking(cueId);
+    const StageTarget::Blocked is = ShowTreeController::targetState(t, set);
+    const bool placed = is.hold == StageTarget::Hold::Unset || is.hold == StageTarget::Hold::OwnPlace;
+    const StagePoints::Point now = placed ? StagePoints::at(mp, mp->targetPosition(t, set), targetId)
+                                          : StagePoints::Point();
+    bool marks = false;
+    for (const StagePoints::Point &p : StagePoints::all(mp, targetId))
+    {
+        // The show's own marks first, then the areas of the stage.
+        if (!p.isMark() && marks)
+            menu->addSeparator();
+        marks = p.isMark();
+        QAction *a = menu->addAction(p.what.isEmpty() ? QString(p.name).replace(QLatin1Char('&'), QLatin1String("&&"))
+                                                      : QStringLiteral("%1\t%2").arg(p.name, p.what));
+        a->setData(p.name);
+        a->setCheckable(true);
+        a->setChecked(p.name == now.name);
+        connect(a, &QAction::triggered, this, [this, cueId, targetId, at = p.pos]() {
+            m_st->moveTargetTo(cueId, targetId, at);
+        });
+    }
+}
+
+/* A move row's page (docs/design/BLOCKING.md, "Moves in a cue"): the stage
+   from above, the track, and in words what a drag of its end changes. */
+QWidget *ShowTreeView::makeMovePage(QWidget *parent)
+{
+    m_movePage = new QWidget(parent);
+    m_movePage->setObjectName(QStringLiteral("stMovePage"));
+    QVBoxLayout *v = new QVBoxLayout(m_movePage);
+    m_moveTitle = new QLabel(m_movePage);
+    m_moveTitle->setObjectName(QStringLiteral("stMoveTitle"));
+    m_moveTitle->setWordWrap(true);
+    QFont bold = m_moveTitle->font();
+    bold.setBold(true);
+    m_moveTitle->setFont(bold);
+    v->addWidget(m_moveTitle);
+    m_moveText = new QLabel(m_movePage);
+    m_moveText->setObjectName(QStringLiteral("stMoveText"));
+    m_moveText->setWordWrap(true);
+    m_moveText->setTextFormat(Qt::RichText);
+    connect(m_moveText, &QLabel::linkActivated, this, &ShowTreeView::goToMove);
+    v->addWidget(m_moveText);
+    // Its place by name: the stage's areas and the show's marks.
+    m_moveTo = new QPushButton(m_movePage);
+    m_moveTo->setObjectName(QStringLiteral("stMoveTo"));
+    m_moveTo->setToolTip(tr("Pick where it goes in this cue: one of the show's marks, or a stage area"));
+    QMenu *points = new QMenu(m_moveTo);
+    connect(points, &QMenu::aboutToShow, this, [this, points]() {
+        points->clear();
+        fillMoveToMenu(points, m_moveView->cueId(), m_moveView->picked());
+    });
+    m_moveTo->setMenu(points);
+    v->addWidget(m_moveTo, 0, Qt::AlignLeft);
+    m_moveView = new TargetTracksView(m_doc, m_movePage);
+    m_moveView->setObjectName(QStringLiteral("stMoveTracks"));
+    v->addWidget(m_moveView, 1);
+    // Another track clicked: its row, so the tree says what is picked.
+    connect(m_moveView, &TargetTracksView::pickRequested, this, [this](quint32 target) {
+        if (QTreeWidgetItem *item = findMove(m_moveView->cueId(), target))
+            m_tree->setCurrentItem(item);
+    });
+    connect(m_doc, &Doc::modeChanged, m_movePage, [this]() {
+        m_moveText->setText(moveText(m_moveView->cueId(), m_moveView->picked()));
+        m_moveTo->setEnabled(m_moveView->canDrag());
+        m_layerTracksText->setText(moveText(m_layerTracks->cueId(), m_layerTracks->picked()));
+    });
+    return m_movePage;
+}
+
+QString ShowTreeView::moveText(quint32 cueId, quint32 targetId) const
+{
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    if (t == nullptr || m_st->cue(cueId) == nullptr)
+        return QString();
+    const QString name = t->name().toHtmlEscaped();
+    auto link = [this, targetId](quint32 cue) {
+        return QStringLiteral("<a href=\"move:%1:%2\">%3</a>").arg(cue).arg(targetId)
+            .arg(tr("Go to %1").arg(m_st->cueTitle(cue)).toHtmlEscaped());
+    };
+    for (const ShowTreeController::TargetMove &m : m_st->cueTargetMoves(cueId))
+    {
+        if (m.target != targetId)
+            continue;
+        if (!m.own)
+            return tr("%1 was moved in an earlier cue and is still there. Change it where it was moved: %2.")
+                .arg(name, link(m.fromCue));
+        QStringList out;
+        if (m.offStage)
+            out << tr("%1 leaves the stage in this cue.").arg(name);
+        else if (m.held)
+            out << tr("%1 is in someone's hand from this cue on.").arg(name);
+        else if (m_doc->mode() != Doc::Design)
+            out << tr("Moves can be changed in Design.");
+        else
+            out << tr("Drag the end of the track to change where %1 goes: it %2.")
+                       .arg(name, m_st->targetMoveReachText(cueId, { targetId }).toHtmlEscaped());
+        out << (m.startCue != invalidId() ? tr("It starts where an earlier cue put it: %1.").arg(link(m.startCue))
+                                          : tr("It starts from its home."));
+        return out.join(QLatin1Char(' '));
+    }
+    return QString();
+}
+
+void ShowTreeView::showMovePage(quint32 cueId, quint32 targetId)
+{
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(targetId);
+    m_moveTitle->setText(tr("%1 in cue %2").arg(t != nullptr ? t->name() : QString(), m_st->cueTitle(cueId)));
+    m_moveText->setText(moveText(cueId, targetId));
+    m_moveView->setMove(cueId, targetId);
+    m_moveTo->setText(t == nullptr ? QString()
+                                   : m_st->targetMoveText(
+                                         targetId, ShowTreeController::targetState(t, m_st->cueBlocking(cueId))));
+    m_moveTo->setEnabled(m_moveView->canDrag());
+    m_pages->setCurrentWidget(m_movePage);
+}
+
+void ShowTreeView::showLayerTracks(quint32 cueId, quint32 layerId)
+{
+    quint32 pick = invalidId();
+    // Nothing moved here is what most cues are, and quick to know.
+    const QList<ShowTreeController::TargetMove> moves =
+        layerId == invalidId() ? QList<ShowTreeController::TargetMove>() : m_st->cueTargetMoves(cueId);
+    if (!moves.isEmpty())
+    {
+        const QSet<quint32> aims = m_st->targetsAimedAt(cueId, layerId);
+        // The one picked before while it still applies, else the first.
+        for (const ShowTreeController::TargetMove &m : moves)
+            if (aims.contains(m.target) && (pick == invalidId() || m.target == m_layerTracks->picked()))
+                pick = m.target;
+    }
+    const bool on = pick != invalidId();
+    m_layerTracks->setVisible(on);
+    m_layerTracksText->setVisible(on);
+    m_layerTracks->setMove(on ? cueId : invalidId(), pick);
+    m_layerTracksText->setText(on ? moveText(cueId, pick) : QString());
+}
+
+void ShowTreeView::goToMove(const QString &link)
+{
+    const QStringList parts = link.split(QLatin1Char(':'));
+    if (parts.size() != 3)
+        return;
+    QTreeWidgetItem *item = findMove(parts.at(1).toUInt(), parts.at(2).toUInt());
+    if (item == nullptr)
+        return;
+    for (QTreeWidgetItem *up = item->parent(); up != nullptr; up = up->parent())
+        up->setExpanded(true);
+    m_tree->setCurrentItem(item);
+    m_tree->scrollToItem(item);
 }

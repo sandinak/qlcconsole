@@ -571,6 +571,7 @@ private slots:
     void draggingATargetAnnouncesTheMove();
     void draggingATargetInABlockingLeavesDefault();
     void aDragMovesTheHomeUnlessRecording();
+    void aMarkTakesItsMovesAlong();
     void recordMovesInCueTurnsItselfOff();
     void aDropThatRedrawsThePlotMovesEveryTarget();
     void aMoverOnATopFaceStandsUpOrHangsDown();
