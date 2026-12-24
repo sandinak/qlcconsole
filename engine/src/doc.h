@@ -988,6 +988,9 @@ public:
     /** Get a list of Doc's fixture groups */
     QList <FixtureGroup*> fixtureGroups() const;
 
+    /** The same, by name: for a list or menu people read. */
+    QList <FixtureGroup*> fixtureGroupsByName() const;
+
     /** Whether a new group may have ID @p id: no group has it, no deleted
      *  group had it, and nothing in the show names it (a show saved before
      *  the deleted ones were kept track of). */

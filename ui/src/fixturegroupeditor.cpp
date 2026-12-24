@@ -939,7 +939,7 @@ void FixtureGroupEditor::slotAddGroupBlock()
 {
     // Pick another fixture group.
     QList<FixtureGroup*> others;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g != NULL && g->id() != m_grp->id())
             others.append(g);
     if (others.isEmpty())
