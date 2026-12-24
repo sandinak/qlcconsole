@@ -1,0 +1,42 @@
+From 8f7f9f7e9fdb0af81caf598f4443c3a497fb932c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 05:44:21 +0000
+Subject: [PATCH] showplayback_test: the replay tests wait longer than the
+ replay takes
+
+Cue 1 leaves over its 2 s fade out, so the replay takes 2.6 s, and
+replayPlaysTheCueAgain... allowed exactly 130 frames of 20 ms. It passed
+only while the frames ran a little slow; CI's Linux job ran them on time.
+The others had more room; all get 300 frames now.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4hvYK31148SCiVrEdcL
+---
+ engine/test/showplayback/showplayback_test.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/engine/test/showplayback/showplayback_test.cpp b/engine/test/showplayback/showplayback_test.cpp
+index cabdbef4..baed8323 100644
+--- a/engine/test/showplayback/showplayback_test.cpp
++++ b/engine/test/showplayback/showplayback_test.cpp
+@@ -678,7 +678,7 @@ ReplayShow replayShow(Doc *doc)
+ /* To the end of the cue's fade (its faders run a frame a tick() here). */
+ #define PLAYED_OUT() \
+     do { \
+-        for (int i_ = 0; i_ < 200 && st->isReplaying(); ++i_) \
++        for (int i_ = 0; i_ < 300 && st->isReplaying(); ++i_) \
+             tick(); \
+         QVERIFY(!st->isReplaying()); \
+     } while (false)
+@@ -711,7 +711,7 @@ void ShowPlayback_Test::replayPlaysTheCueAgainFromTheEndOfTheOneBefore()
+     // what tracks through stands still.
+     bool partway = false;
+     int lastA = 128, lastB = 0;
+-    for (int i = 0; i < 120 && st->isReplaying(); ++i)
++    for (int i = 0; i < 300 && st->isReplaying(); ++i)
+     {
+         tick();
+         const QByteArray f = frame();
+-- 
+2.43.0
+
