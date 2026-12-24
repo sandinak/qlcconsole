@@ -2420,7 +2420,8 @@ else — if it's an online-only file in cloud storage — it's fetched (with a
 ### Opening a show on another computer
 
 A **.qlcc carries its own copies** of every fixture definition, effect
-script and RGB Matrix script it uses that isn't part of the app — your own
+script, RGB Matrix script and [channel modifier](#channel-modifiers-and-other-computers)
+it uses that isn't part of the app — your own
 definitions, ones linked in from the old QLC+ folder, ones from the show
 cache. Saving writes each one into the show file exactly as it is on disk
 (a few KB each); the ones that ship with the app stay out. A **.qxw** is
@@ -2468,11 +2469,34 @@ newer definition on this computer reaches the show only through **Use This
 Computer's**. Opening another show starts from this computer's copies
 again.
 
+#### Channel modifiers and other computers
+
+A channel modifier (**Channel Behaviour & Modifiers…**) shapes or limits what
+one channel sends: *LED-No Strobe* can keep a dimmer below its strobe range.
+Yours are files on the computer you made them on, and a .qlcc carries a copy
+of each one it uses, name and curve, so they work on any computer.
+
+- **An older show** has only the names. It gets its copies the next time it
+  is saved on the computer that has the modifiers.
+- **This computer has another curve of that name:** the show's is used, and
+  **Review…** says which channels would send something else, and what each
+  would send at full. A modifier saved again with the same curve is no
+  difference.
+- **Neither the show nor this computer has it:** the footer and
+  [Show Review](show-review.md) (FIX-30) name the fixture and the channel.
+  Until it is back **that channel's values go out unchanged**, with no curve
+  and no limit, so a dimmer the modifier kept out of a strobe range can
+  strobe. The name stays on the channel and in the file, also when you
+  confirm Channel Behaviour & Modifiers.
+- **Editing one** and saving it in the modifier window changes it on this
+  computer and in the open show. Opening a show never writes to this
+  computer's modifiers; **Install on This Computer** does.
+
 #### Collect for Transfer
 
 **File → Collect for Transfer…** makes a folder named after the show
 holding the show as a .qlcc and, beside it, **Fixtures/**, **EffectScripts/**,
-**RGBScripts/** and **HeadLayouts/** (the show's LED maps) — everything it
+**RGBScripts/**, **ChannelModifiers/** and **HeadLayouts/** (the show's LED maps) — everything it
 uses that isn't part of the app, as plain files. The show's venues
 (*Show*.venues.xml: each room's focus corrections, house rig and patch)
 go in beside it, and every picture it uses goes in **images/**: truss
