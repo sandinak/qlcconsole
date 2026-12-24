@@ -13945,26 +13945,31 @@ void App::updateHazardFooter()
     if (variantsChanged)
         setChipText(m_statusHazardLabel, text);
     /* A standby call has its own look, and its word (never colour alone):
-       STANDBY amber, READY green, REFUSED red, CUT grey italic. Else red
-       while anything may fire, amber while one was skipped, grey at rest. */
+       STANDBY and READY yellow, REFUSED red, CUT grey italic. Coming out
+       now is the only red band; armed is yellow, it has not fired yet;
+       grey at rest. */
     const OutputRuleKeeper::HazardState st = k->hazardState();
     const OutputRuleKeeper::CallLook look = k->hazardCallLook();
-    QString colour = st == OutputRuleKeeper::HazardsDisarmed
-                         ? (k->hazardsSkipped().isEmpty() ? QStringLiteral("#909090") : QStringLiteral("#d08000"))
-                         : QStringLiteral("#d32f2f");
+    const bool active = !k->hazardsOutNow().isEmpty();
+    QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
+                         ? QStringLiteral("#909090")
+                         : StateColours::text(StateColours::Warn).name();
     QString extra;
     switch (look)
     {
-        case OutputRuleKeeper::LookStandby: colour = QStringLiteral("#d08000"); break;
-        case OutputRuleKeeper::LookReady: colour = QStringLiteral("#43a047"); break;
-        case OutputRuleKeeper::LookRefused: colour = QStringLiteral("#e53935"); break;
+        case OutputRuleKeeper::LookStandby:
+        case OutputRuleKeeper::LookReady: colour = StateColours::text(StateColours::Warn).name(); break;
+        case OutputRuleKeeper::LookRefused: colour = StateColours::text(StateColours::Risk).name(); break;
         case OutputRuleKeeper::LookCut:
             colour = QStringLiteral("#8a8a8a");
             extra = QStringLiteral(" font-style: italic;");
             break;
         case OutputRuleKeeper::LookNone: break;
     }
-    FooterChips::setStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    FooterChips::setStyle(m_statusHazardLabel,
+                          active ? QStringLiteral("QLabel { %1 }").arg(StateColours::chipStyle(StateColours::Risk))
+                                 : QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    m_statusHazardLabel->setProperty("hazardActive", active);
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;

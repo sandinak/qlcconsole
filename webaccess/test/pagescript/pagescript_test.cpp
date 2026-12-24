@@ -1336,7 +1336,8 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|")
          + jsonText(spotterState(QJsonObject{ { "held", true }, { "mine", true }, { "call", "GO" },
                                               { "say", "CO2 jet firing — keep holding; lift to cut it" } })));
-    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("GO"));
+    // Every screen says ACTIVE for a hazard that is on, never GO (a button's word).
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("ACTIVE"));
     sent();
     // The console let go (the lease ran out): the page sends its up, says why.
     hear(QStringLiteral("SPOT|state|")
@@ -1395,6 +1396,15 @@ void PageScript_Test::theSpotterPageArmsAndKills()
     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
     QVERIFY(click(QStringLiteral("arm")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
+    // Nothing on their list to hold: the page is marked so, and HOLD is gone; ARM says what it saw.
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(), QString());
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", false }, { "holds", false },
+                                              { "seen", 7 }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(),
+             QStringLiteral("nohold"));
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1|7") });
     // KILL: one tap, said on the page.
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });

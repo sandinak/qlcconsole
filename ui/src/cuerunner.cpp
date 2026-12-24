@@ -1201,7 +1201,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
                 break;
             case SpotterStatus::Armed:
             case SpotterStatus::Ready: fill = armed; break;
-            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
+            case SpotterStatus::Firing: fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
             case SpotterStatus::Refused: fill = risk; on = onRisk; break;
             case SpotterStatus::Standby:
             case SpotterStatus::Cut: fill = warn; on = onWarn; break;
@@ -1286,7 +1286,11 @@ void CueRunner::refreshHazards()
                                        : tr("DISARMED — fires only while held");
         else
         {
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
+            // Armed after its cue went: it missed that one, and says so.
+            state = !k->armedFor(id) ? tr("DISARMED")
+                    : k->hazardsSkipped().contains(id)
+                        ? tr("ARMED — too late for this cue, on the next time a cue fires it")
+                        : tr("ARMED — on with the GO of its cue");
             // One of two has armed: who, and whom it waits for.
             const QList<quint32> who = k->spottersOf(id);
             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))

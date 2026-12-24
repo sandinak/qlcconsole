@@ -2673,7 +2673,7 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     go();                                   // the blast: the hazer to full
     waitForCheck();
     QCOMPARE(at("Hazer"), 0);
-    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — not armed")),
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — LSO not armed")),
              qPrintable(k->hazardSkippedText()));
     // The LSO arms from their phone: nothing until the next cue that sets it.
     QVERIFY(k->setSpotterArmed(lso, true));
@@ -2681,12 +2681,24 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     QVERIFY(k->armedFor(hazer));
     tick(3);
     QCOMPARE(at("Hazer"), 0);
+    // Armed, and it missed this cue: the console says both, never "not armed".
+    QVERIFY2(k->hazardChipText().contains(QStringLiteral("Hazards: ARMED")), qPrintable(k->hazardChipText()));
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer missed this cue (armed late)")),
+             qPrintable(k->hazardSkippedText()));
+    QVERIFY(k->hazardsOutNow().isEmpty());
+    k->renewSpotterArm(lso);
     go();                                   // "After": the hazer tracks on
     k->renewSpotterArm(lso);
     waitForCheck();
     k->renewSpotterArm(lso);
     tick(1);
     QCOMPARE(at("Hazer"), 255);
+    // On: ACTIVE, by name, however narrow the footer.
+    QCOMPARE(k->hazardsOutNow(), QStringList({ QStringLiteral("Hazer") }));
+    for (const QString &t : k->hazardChipVariants())
+        QVERIFY2(t.contains(QStringLiteral("ACTIVE")), qPrintable(t));
+    QCOMPARE(SpotterStatus::of(k, lso), SpotterStatus::Firing);
+    k->renewSpotterArm(lso);
     // Heartbeats keep it.
     for (int i = 0; i < 4; ++i)
     {
@@ -2957,7 +2969,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     QCOMPARE(k->hazardHoldCallFor(jet, slId), K::CallStandby);
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardLive(jet));
-    // Held after the call: READY; the blast: FIRING; let go mid-cue: CUT.
+    // Held after the call: READY; the blast: ACTIVE; let go mid-cue: CUT.
     QVERIFY(k->setSpotterHold(sl, true));
     expectPad(pad, S::Ready);
     // A press on the pad while READY changes nothing: still held, still ready.
@@ -2976,7 +2988,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     expectPad(pad, S::Firing);
-    // A press while FIRING never cuts it.
+    // A press while ACTIVE never cuts it.
     k->renewSpotterLease(sl);
     QVERIFY(mini.noteOn(1, int(pad) - 128, 127));
     QVERIFY(mini.noteOff(1, int(pad) - 128));

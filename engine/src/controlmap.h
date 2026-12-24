@@ -969,7 +969,7 @@ public:
     QList<quint32> freeStatusPads(quint32 universe) const;
     /** Why a Spotter status job cannot go on @a universe's @a channel (empty:
      *  it can): not a colour pad with a known dialect (a single-colour lamp
-     *  could not tell FIRING from READY), or the board's Shift key. */
+     *  could not tell ACTIVE from READY), or the board's Shift key. */
     QString statusJobRefusal(quint32 universe, quint32 channel) const;
     /** How @a universe's @a channel takes a status lamp. */
     SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;

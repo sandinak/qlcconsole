@@ -4844,7 +4844,8 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     add(full);
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
-    if (hazardHeld() && anyHazardArmed())
+    const bool isOut = !hazardsOutNow().isEmpty();
+    if (!isOut && hazardState() == HazardsHeld && anyHazardArmed())
         state = tr("Hazards: %1").arg(tr("ARMED · HELD"));
     QString noSkips = state;
     for (const QString &p : { hazardCallText(true), hazardCutText(true) })
@@ -4852,15 +4853,20 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
             noSkips += QStringLiteral(" · ") + p;
     add(noSkips);
     // The one state that matters most, with its word.
+    if (isOut)
+        add(state);
     QStringList names;
     const CallLook look = hazardCallLook(&names);
-    if (look != LookNone)
+    if (look != LookNone && !isOut)
     {
         add(tr("Hazards: %1 %2").arg(names.join(QStringLiteral(", ")), callLookWord(look)));
         add(tr("Hazards: %1").arg(callLookWord(look)));
     }
     else
         add(state);
+    // Too narrow for the names: never without the word.
+    if (isOut)
+        add(tr("Hazards: %1").arg(tr("ACTIVE")));
     return out;
 }
 
@@ -5627,7 +5633,8 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
 
 QString OutputRuleKeeper::hazardSkippedText() const
 {
-    QStringList notHeld, notArmed, notRun;
+    QStringList notHeld, notRun, late;
+    QMap<QString, QStringList> notArmed;        // by the named spotters who have not
     QMap<QString, QStringList> notCalled;       // by the hold that was not pressed
     for (quint32 id : m_hazardsSkipped)
     {
@@ -5636,8 +5643,23 @@ QString OutputRuleKeeper::hazardSkippedText() const
         const int why = m_hazardSkippedBurst.value(id);
         if (why == 3)
             notCalled[holdNameFor(id)] << name;
+        else if (why == 2 || why == 0)
+            (why == 2 ? notRun : notHeld) << name;
+        /* A Running one: armed since, it still stays off in the cue it missed.
+           "ARMED · skipped, not armed" said both at once (the owner's first
+           test with a phone, 2026-12-23). */
+        else if (armedFor(id))
+            late << name;
         else
-            (why == 2 ? notRun : why == 0 ? notHeld : notArmed) << name;
+        {
+            QList<quint32> missing;
+            const QList<quint32> list = spottersOf(id);
+            for (quint32 s : list)
+                if (!isSpotterArmed(s))
+                    missing << s;
+            const bool desk = list == QList<quint32>({ kBoardOperator });
+            notArmed[desk ? QString() : spotterNames(missing)] << name;
+        }
     }
     QStringList parts;
     if (!notRun.isEmpty())
@@ -5647,8 +5669,11 @@ QString OutputRuleKeeper::hazardSkippedText() const
     for (auto it = notCalled.constBegin(); it != notCalled.constEnd(); ++it)
         parts << tr("%1 skipped — %2 not pressed after its standby call")
                      .arg(it.value().join(QStringLiteral(", ")), it.key());
-    if (!notArmed.isEmpty())
-        parts << tr("%1 skipped — not armed").arg(notArmed.join(QStringLiteral(", ")));
+    if (!late.isEmpty())
+        parts << tr("%1 missed this cue (armed late)").arg(late.join(QStringLiteral(", ")));
+    for (auto it = notArmed.constBegin(); it != notArmed.constEnd(); ++it)
+        parts << (it.key().isEmpty() ? tr("%1 skipped — not armed").arg(it.value().join(QStringLiteral(", ")))
+                                     : tr("%1 skipped — %2 not armed").arg(it.value().join(QStringLiteral(", ")), it.key()));
     return parts.join(QStringLiteral(" · "));
 }
 
@@ -5659,9 +5684,29 @@ OutputRuleKeeper::HazardState OutputRuleKeeper::hazardState() const
         if (m_hazardOrder.isEmpty())
             return NoHazards;
     }
-    if (hazardHeld())
-        return HazardsHeld;
+    /* Held: a hold down that some Burst waits on. HOLD does nothing for a
+       laser or haze, so its spotter holding never reads HELD. */
+    quint32 burstHolds = 0;
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        for (quint32 id : m_hazardOrder)
+            if (m_hazards.value(id).burst)
+                burstHolds |= holdsOf(id);
+    }
+    for (int i = 0; i < kHolds; ++i)
+        if ((burstHolds & (1u << i)) && m_holds[i].held.load(std::memory_order_acquire))
+            return HazardsHeld;
     return anyHazardArmed() ? HazardsArmed : HazardsDisarmed;
+}
+
+QStringList OutputRuleKeeper::hazardsOutNow() const
+{
+    QStringList names;
+    for (quint32 id : hazards())
+        if (hazardLive(id))
+            if (const Fixture *fx = m_doc->fixture(id))
+                names << fx->name();
+    return names;
 }
 
 QString OutputRuleKeeper::hazardChipText(bool compact) const
@@ -5681,6 +5726,10 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
             state = tr("DISARMED");
             break;
     }
+    // Coming out now: said before anything else, and by name.
+    const QStringList out = hazardsOutNow();
+    if (!out.isEmpty())
+        state = tr("%1 ACTIVE").arg(out.join(QStringLiteral(", ")));
     // A Kill taken, not yet finished: every hazard shut, said (F2).
     if (killPending())
         state = tr("KILL PENDING");
