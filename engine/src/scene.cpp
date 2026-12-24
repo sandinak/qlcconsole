@@ -400,6 +400,25 @@ void Scene::resetRuntime()
     m_fadersMap.clear();
 }
 
+void Scene::setColourOnly(bool on, const QSet<quint32> &hitScenes)
+{
+    QMutexLocker locker(&m_valueListMutex);
+    m_colourOnly = on;
+    m_colourOnlyScenes = hitScenes;
+    m_unlit.clear();
+}
+
+bool Scene::isUnlit(const QList<Universe *> &ua, quint32 fixtureId) const
+{
+    const Fixture *f = doc()->fixture(fixtureId);
+    if (f == nullptr || !f->isPatched() || QLCPalette::fixtureHasDimmer(f))
+        return false;
+    const QList<quint32> emitters = QLCPalette::virtualDimmerChannels(f);
+    if (emitters.isEmpty() || int(f->universe()) >= ua.size())
+        return false;
+    return !ua.at(int(f->universe()))->isLitBy(fixtureId, emitters, m_colourOnlyScenes);
+}
+
 void Scene::requestPaletteRefresh()
 {
     QMutexLocker locker(&m_valueListMutex);
@@ -2114,6 +2133,8 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                 sightChannels.insert(fid, sightDimChannels(doc()->fixture(fid)));
             // every channel of this start fades to the same beat
             m_passBeatOffset = (tempoType() == Beats) ? timer->nextBeatTimeOffset() : INT_MIN;
+            m_unlit.clear();
+            QHash<quint32, bool> unlit;     // setColourOnly(): asked once a light
             for (int i = 0; i < stack.size(); ++i)
             {
                 SceneValue &scv = stack[i].first;
@@ -2121,7 +2142,12 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
                                                               scv.value, lookDim);
                 if (sightChannels.value(scv.fxi).contains(scv.channel))
                     scv.value = 0;
-                processValue(timer, ua, stack.at(i).second, scv);
+                if (m_colourOnly && !unlit.contains(scv.fxi))
+                    unlit.insert(scv.fxi, isUnlit(ua, scv.fxi));
+                if (unlit.value(scv.fxi, false))
+                    m_unlit[scv.fxi] << stack.at(i);
+                else
+                    processValue(timer, ua, stack.at(i).second, scv);
             }
             m_passBeatOffset = INT_MIN;
             m_applyTransitionIn = false;   // the start only, not a later re-aim
@@ -2141,6 +2167,18 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             applyEditOverride(ua);
             if (m_regroupRequested)
                 followGroupMembers(timer, ua);
+            // A colour with no intensity: on the lights lit since (a GO under a held hit).
+            for (auto it = m_unlit.begin(); it != m_unlit.end(); )
+            {
+                if (isUnlit(ua, it.key()))
+                {
+                    ++it;
+                    continue;
+                }
+                for (auto &v : it.value())
+                    processValue(timer, ua, v.second, v.first);
+                it = m_unlit.erase(it);
+            }
         }
 
         if (m_reaimRequested || m_repaletteRequested)
@@ -2167,6 +2205,7 @@ void Scene::write(MasterTimer *timer, QList<Universe*> ua)
             auto replaceOne = [&](const SceneValue &scv) {
                 Fixture *fixture = doc()->fixture(scv.fxi);
                 if (fixture == NULL) return;
+                if (m_unlit.contains(scv.fxi)) return;      // no intensity: still dark
                 quint32 universe = fixture->universe();
                 if (!m_fadersMap.contains(universe)) return;
                 uchar v = QLCPalette::dimScaleWithoutDimmer(fixture, scv.channel, scv.value, lookDim);
@@ -2346,6 +2385,7 @@ void Scene::postRun(MasterTimer* timer, QList<Universe *> ua)
 {
     qDebug() << "[Scene] postRun:" << id() << name();
     handleFadersEnd(timer);
+    setColourOnly(false);
 
     Function::postRun(timer, ua);
 }

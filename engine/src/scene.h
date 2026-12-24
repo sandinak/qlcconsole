@@ -612,6 +612,13 @@ public:
      *  previewed hit's, when the cue under it starts after it. */
     void requestRaise() { m_raiseWrites = 4; }
 
+    /** A hit's scene with a colour and no intensity (Collection::preRun()):
+     *  on a light with no dimmer of its own a colour alone is a level, full.
+     *  Here it is not: a light nothing but the hit's own scenes @a hitScenes
+     *  has up stays dark, and takes the colour once something lights it. Set
+     *  before each start; over as the scene stops. */
+    void setColourOnly(bool on, const QSet<quint32> &hitScenes = QSet<quint32>());
+
 private:
     /** Bring the faders in line with setEditOverride(). Under
      *  m_valueListMutex. */
@@ -630,6 +637,13 @@ private:
      *  Universe::HitOverride as its faders are built): they mix over what
      *  plays (GenericFader::startOverrideMix) and are let go of back to it. */
     bool m_hitOverrideApplied = false;
+
+    /** setColourOnly(), under m_valueListMutex: whose scenes don't count as
+     *  light, and what waits for a light to be lit (value, fade in). */
+    bool isUnlit(const QList<Universe *> &ua, quint32 fixtureId) const;
+    bool m_colourOnly = false;
+    QSet<quint32> m_colourOnlyScenes;
+    QHash<quint32, QList<QPair<SceneValue, PaletteFade> > > m_unlit;
 
 private:
     /** Internal helper method to abtract Scene value processing */

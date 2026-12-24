@@ -48,10 +48,14 @@ private slots:
     void aHitEndsByItself();
     void subGoAndFlashPlayTheHitOut();
     void theHitPickedInTheTreeIsNotOnUntilFired();
+    void aHitWithNoIntensityLeavesADarkLightDark_data();
+    void aHitWithNoIntensityLeavesADarkLightDark();
+    void aCueShownFromAnywhereArmsItsHits();
+    void aLayerUnderAFlickerKeepsItsFader();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:
-    struct Level { int red; int white; };
+    struct Level { int red; int white; qint64 at; };     // at: ms
     /** Every frame sent since the last call. */
     QList<Level> frames();
     /** Red's highest and lowest over @p ms. */

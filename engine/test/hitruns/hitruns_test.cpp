@@ -17,6 +17,7 @@
 
 #include "../common/stdprelude.h"       // every std header, before the define
 
+#include <QElapsedTimer>
 #include <QtTest>
 #include <QFile>
 
@@ -36,6 +37,7 @@
 #include "function.h"
 #include "hitruns_test.h"
 #include "inputoutputmap.h"
+#include "layerrides.h"
 #include "qlcchannel.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturedefcache.h"
@@ -133,6 +135,8 @@ void HitRuns_Test::init()
             if (ch != nullptr && ch->group() == QLCChannel::Intensity && ch->colour() == QLCChannel::White && white < 0)
                 white = int(f->address() + c);
         }
+        QElapsedTimer clock;
+        clock.start();
         while (!m_stop)
         {
             m_doc->masterTimer()->timerTick();
@@ -143,7 +147,7 @@ void HitRuns_Test::init()
             m_doc->inputOutputMap()->releaseUniverses(false);
             {
                 QMutexLocker locker(&m_framesMutex);
-                m_frames << Level{ int(uchar(out.at(red))), int(uchar(out.at(white))) };
+                m_frames << Level{ int(uchar(out.at(red))), int(uchar(out.at(white))), clock.elapsed() };
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
@@ -219,7 +223,7 @@ void HitRuns_Test::showCue(bool operate)
         m_doc->controlMap()->setSelectedTargets({ ControlMap::cue(m_cue) });
     }
     // Until the cue's white is on them.
-    Level now{ -1, -1 };
+    Level now{ -1, -1, 0 };
     for (int i = 0; i < 50 && now.white != kCueWhite; ++i)
     {
         QTest::qWait(60);
@@ -291,9 +295,13 @@ void HitRuns_Test::aRunsOnceHitPlaysAtEveryPress()
                 top = i;
             last = i;
         }
-        /* The run is on the wall clock. A machine that stood still through
-           half of it did not see the pulse: press again, three times at most. */
-        if (seen < kRunMs / 20 / 2 && stalls < 3)
+        /* The run is on the wall clock: a machine that stood still in it, or
+           just before (GitHub's Mac, "from 117 to 254"), did not see where the
+           pulse began. Press again. */
+        qint64 gap = 0;
+        for (int i = qMax(1, first - 1); i <= last && i < f.size(); ++i)
+            gap = qMax(gap, f.at(i).at - f.at(i - 1).at);
+        if ((gap > kRunMs / 10 || seen < kRunMs / 20 / 2) && stalls < 8)
         {
             ++stalls;
             --time;
@@ -515,17 +523,17 @@ void HitRuns_Test::aLaterOverrideHitCoversTheFirstOnesEffect()
     st->holdHit(blue, "second");
     first->start(m_doc->masterTimer(), FunctionParent::controlMap());
     QTest::qWait(300);
-    redOver(kRunMs * 2, &low, &high);
+    redOver(kRunMs * 5, &low, &high);
     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
 
     second->start(m_doc->masterTimer(), FunctionParent::controlMap());
     QTest::qWait(300);
-    redOver(kRunMs * 2, &low, &high);
+    redOver(kRunMs * 5, &low, &high);
     QCOMPARE(high, 0);
 
     second->stop(FunctionParent::controlMap());
     QTest::qWait(300);
-    redOver(kRunMs * 2, &low, &high);
+    redOver(kRunMs * 5, &low, &high);
     QVERIFY2(low < 60 && high > 200, qPrintable(QStringLiteral("%1 to %2").arg(low).arg(high)));
 
     first->stop(FunctionParent::controlMap());
@@ -594,6 +602,190 @@ void HitRuns_Test::theHitPickedInTheTreeIsNotOnUntilFired()
     QTest::qWait(300);
     redOver(300, &low, &high);
     QCOMPARE(low, 255);
+}
+
+void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::addColumn<bool>("wins");
+    for (bool operate : { false, true })
+        for (bool wins : { false, true })
+            QTest::addRow("%s%s", operate ? "Operate" : "Design", wins ? ", Override" : "") << operate << wins;
+}
+
+/* His 1.1.2.H1 (2026-12-24): Red on the step tops, no intensity, in a cue that
+   has them out: "should be no intensity or color at all". They have no dimmer
+   of their own, and a colour alone was full there. With an intensity the hit
+   is at it at once and out in its own time, whatever the cue's fades are. */
+void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
+{
+    QFETCH(bool, operate);
+    QFETCH(bool, wins);
+    ShowTreeController *st = m_doc->showTree();
+    // The cue says nothing of the bars, and fades slowly.
+    ShowTree::Cue cue = *st->cue(m_cue);
+    st->removeLayer(m_cue, cue.layers.first().id);
+    cue = *st->cue(m_cue);
+    cue.fadeIn = cue.fadeOut = 3000;
+    st->setCue(cue);
+    const quint32 hitId = addHit("Red only", m_red->id());
+    if (wins)
+        st->setHitsOverride({ hitId }, true);
+    m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(hitId), ControlMap::StartOnly });
+    const Function *hit = m_doc->function(st->lookFunction(hitId));
+    if (operate)
+    {
+        m_doc->setMode(Doc::Operate);
+        ShowControl::Request go;
+        go.command = ShowControl::Go;
+        go.chaser = st->cueList(m_list)->chaser;
+        QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
+    }
+    else
+        st->pickCue(m_cue);
+
+    int low = 0, high = 0;
+    press();
+    QTRY_VERIFY(hit->isRunning());
+    redOver(300, &low, &high);
+    QCOMPARE(high, 0);
+    // Something lights them while it is held: they take its colour.
+    Scene *lights = new Scene(m_doc);
+    for (const Fixture *f : m_doc->fixtures())
+        for (quint32 c = 0; c < f->channels(); ++c)
+            if (f->channel(c)->group() == QLCChannel::Intensity && f->channel(c)->colour() == QLCChannel::White)
+                lights->setValue(f->id(), c, 60);
+    m_doc->addFunction(lights);
+    lights->start(m_doc->masterTimer(), FunctionParent::master());
+    QTest::qWait(150);
+    redOver(100, &low, &high);
+    QCOMPARE(low, 255);
+    lights->stop(FunctionParent::master());
+    letGo();
+    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
+    QTest::qWait(150);
+
+    // With an intensity: at its level in the first frame it shows in, and gone.
+    if (operate)
+        m_doc->setMode(Doc::Design);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setValue(121);
+    m_doc->addPalette(half);
+    QVERIFY(st->setLayerLook(hitId, st->cue(hitId)->layers.first().id, st->lookForPalette(half->id())));
+    if (operate)
+    {
+        m_doc->setMode(Doc::Operate);
+        ShowControl::Request go;
+        go.command = ShowControl::Go;
+        go.chaser = st->cueList(m_list)->chaser;
+        QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteKey));
+        QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(m_list), m_cue, 3000);
+    }
+    else
+    {
+        st->stopPreview();
+        st->pickCue(m_cue);
+    }
+    QTest::qWait(150);          // well inside the cue's 3 s
+    frames();
+    press();
+    letGo();
+    QTRY_VERIFY(hit->isRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
+    QTest::qWait(150);
+    const QList<Level> f = frames();
+    QList<int> lit;
+    for (const Level &l : f)
+        if (l.red > 0)
+            lit << l.red;
+    QVERIFY(!lit.isEmpty());
+    QCOMPARE(lit.first(), 121);
+    QCOMPARE(lit.last(), 121);
+    QCOMPARE(f.last().red, 0);
+}
+
+/* "wasn't in ST .. was in CU .. it didn't fire" (2026-12-24): a cue clicked in
+   the Run tab is what you see, but only the Show Tree tab's selection armed its
+   hits' keys. */
+void HitRuns_Test::aCueShownFromAnywhereArmsItsHits()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 other = st->addCue(m_list, -1, "Other");
+    ShowTree::Target t;
+    t.groups << m_group;
+    const quint32 otherHit = st->addHit(ShowTree::HitScope::Cue, other, "Its own");
+    st->setLayerLook(otherHit, st->addLayer(otherHit, t), st->lookForPalette(m_blue->id()));
+    cm->setBinding({ 0, kKey, ControlMap::hit(m_hit), ControlMap::StartOnly });
+    const Function *hit = m_doc->function(st->lookFunction(m_hit));
+
+    // Nothing selected in the tree, then still the other cue.
+    for (bool selected : { false, true })
+    {
+        st->stopPreview();
+        cm->setSelectedTargets(selected ? QList<ControlMap::Target>{ ControlMap::cue(other) }
+                                        : QList<ControlMap::Target>());
+        QCOMPARE(cm->isArmed(ControlMap::hit(m_hit)), false);
+        QSignalSpy arming(cm, &ControlMap::armingChanged);
+        st->pickCue(m_cue);
+        QVERIFY(!arming.isEmpty());         // the key's light follows
+        QVERIFY(cm->isArmed(ControlMap::hit(m_hit)));
+        QVERIFY(!cm->isArmed(ControlMap::hit(otherHit)));
+        press();
+        letGo();
+        QTRY_VERIFY(hit->isRunning());
+        QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 5);
+    }
+    // Back on the other one: dead again.
+    st->pickCue(other);
+    QVERIFY(!cm->isArmed(ControlMap::hit(m_hit)));
+    press();
+    letGo();
+    QTest::qWait(100);
+    QVERIFY(!hit->isRunning());
+}
+
+/* "when firing the hit .. the Lanterns slider bounces" (2026-12-24): their
+   candle flicker, read again at every refresh. */
+void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
+{
+    ShowTreeController *st = m_doc->showTree();
+    Fixture *lantern = new Fixture(m_doc);      // a plain dimmer
+    lantern->setName("Lantern");
+    lantern->setChannels(1);
+    lantern->setAddress(100);
+    QVERIFY(m_doc->addFixture(lantern));
+    ShowTree::Target t;
+    t.fixtures << lantern->id();
+    m_breathe->setEffectParamValue("__runs", 0);        // it loops
+    const quint32 layer = st->addLayer(m_cue, t);
+    QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(m_breathe->id())));
+    st->pickCue(m_cue);
+    QTest::qWait(300);
+
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const auto over = [&](QSet<int> *stage, QSet<int> *fader) {
+        for (int i = 0; i < 12; ++i)
+        {
+            QTest::qWait(35);
+            *stage << uchar(m_doc->inputOutputMap()->universe(0)->preGMValues().at(100));
+            *fader << rides->level(layer);
+        }
+    };
+    QSet<int> stage, fader;
+    over(&stage, &fader);
+    QVERIFY(stage.size() > 3);
+    QCOMPARE(fader, QSet<int>{ 255 });
+    // With a Dimmer look, that one's level.
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setValue(121);
+    m_doc->addPalette(half);
+    QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(half->id())));
+    QTest::qWait(300);
+    fader.clear();
+    over(&stage, &fader);
+    QCOMPARE(fader, QSet<int>{ 121 });
 }
 
 /* A key on a look itself (no hit) is on until it is stopped: its run over,

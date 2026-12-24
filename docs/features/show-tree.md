@@ -3206,7 +3206,13 @@ called them looks; they open as they were.)
   show and undo like any edit; the fades come along when a cue is pasted
   into Hits. A hit played as a step of something else (a chaser, a timeline)
   takes that step's times instead. For something to stay on until you say
-  so, make a [sub-cue](#sub-cues).
+  so, make a [sub-cue](#sub-cues). A hit uses only its own times: its cue's
+  fades never slow it.
+- **A hit needs an intensity.** With a colour and no Dimmer look or effect, a
+  hit colours the lights the cue has up. A light the cue has out stays dark,
+  one with no dimmer of its own (an RGB bar) too.
+- **Its key works for the cue you see.** In Design a hit's key is on while
+  its cue is, picked in the Show Tree, in the Run tab or from a board.
 - **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
   Breathe) lets go by itself when every such effect has finished, in
   Design and Operate, and the cue is back: the next press plays it again,
