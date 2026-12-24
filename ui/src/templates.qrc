@@ -3,5 +3,12 @@
     <!-- File > New from Template. The course's teaching show is the first
          template: one file, kept by the course (docs/course/rig.md). -->
     <file alias="templates/ShowChoir-Classroom.qlcc">../../docs/course/shows/ShowChoir-Classroom.qlcc</file>
+    <!-- Written by tools/make-show-templates.py -->
+    <file alias="templates/Theatre-Stage.qlcc">../../resources/templates/shows/Theatre-Stage.qlcc</file>
+    <file alias="templates/Rock-Band-Stage.qlcc">../../resources/templates/shows/Rock-Band-Stage.qlcc</file>
+    <file alias="templates/DJ-Stage.qlcc">../../resources/templates/shows/DJ-Stage.qlcc</file>
+    <file alias="templates/Dance-Stage.qlcc">../../resources/templates/shows/Dance-Stage.qlcc</file>
+    <file alias="templates/Band-and-Choir-Concert.qlcc">../../resources/templates/shows/Band-and-Choir-Concert.qlcc</file>
+    <file alias="templates/Assembly-Stage.qlcc">../../resources/templates/shows/Assembly-Stage.qlcc</file>
 </qresource>
 </RCC>

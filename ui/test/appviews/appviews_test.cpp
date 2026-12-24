@@ -104,8 +104,11 @@
 #include "monitorgraphicsview.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
+#include "aimsolver.h"
+#include "fixturerest.h"
 #include "targetitem.h"
 #include "monitorlayerspanel.h"
+#include "structurestudioview.h"
 #include "monitorfixtureitem.h"
 #include "functionstreewidget.h"
 #define protected public
@@ -6733,6 +6736,157 @@ void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
     QVERIFY(m_app->doc()->teachingSettings()->enabled());
     QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
     m_app->clearDocument();
+}
+
+void AppViews_Test::everyTemplateOpensSafeAndComplete_data()
+{
+    QTest::addColumn<QString>("resource");
+    for (const App::ShowTemplate &t : App::showTemplates())
+        QTest::newRow(qPrintable(QFileInfo(t.resource).baseName())) << t.resource;
+}
+
+/* A template's Rig Overview at 45 degrees and its plot, into QLC_SHOT_DIR. */
+static void templateShots(App *app, ShowTreeView *view, const QString &name, quint32 cue)
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    Monitor *mon = Monitor::instance();
+    if (dir.isEmpty() || mon == nullptr)
+        return;
+    QDir().mkpath(dir);
+    app->resize(1280, 800);
+    app->show();
+    app->switchToTabContaining(mon);
+    QTest::qWait(300);
+    app->grab().save(QDir(dir).filePath(name + QStringLiteral("-plot.png")));
+    app->switchToTabContaining(view);
+    if (mon->m_overviewDlg == nullptr || !mon->m_overviewDlg->isVisible())
+        mon->toggleStageOverview();
+    QTest::qWait(200);
+    if (mon->m_overviewDlg == nullptr)
+        return;
+    mon->m_overviewDlg->resize(1100, 700);
+    // View (Top, Front, Back, Side, 45°) is the first, Room the second.
+    const QList<QComboBox *> combos = mon->m_overviewDlg->findChildren<QComboBox *>();
+    if (combos.count() >= 2)
+    {
+        combos.at(0)->setCurrentIndex(combos.at(0)->findText(QStringLiteral("45°")));
+        combos.at(1)->setCurrentIndex(1);
+    }
+    for (const bool lit : { false, true })
+    {
+        view->selectNode(lit ? cue : app->doc()->showTree()->productions().first().id);
+        QTest::qWait(600);
+        mon->m_overviewView->repaint();
+        mon->m_overviewDlg->grab().save(QDir(dir).filePath(name + (lit ? "-lit.png" : "-dark.png")));
+    }
+    mon->m_overviewDlg->close();
+}
+
+void AppViews_Test::everyTemplateOpensSafeAndComplete()
+{
+    QFETCH(QString, resource);
+    m_app->clearDocument();
+    QVERIFY(m_app->doc()->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
+    QVERIFY(m_app->newFromTemplate(resource));
+    auto cleanup = qScopeGuard([this]() {
+        m_app->doc()->resetModified();
+        m_app->clearDocument();
+    });
+    Doc *doc = m_app->doc();
+    QVERIFY(m_app->fileName().isEmpty());
+    QVERIFY(!doc->isModified());
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+    QVERIFY(doc->showTree()->productions().isEmpty());
+
+    // Nothing goes out, and nothing listens
+    InputOutputMap *iom = doc->inputOutputMap();
+    for (quint32 u = 0; u < iom->universesCount(); u++)
+    {
+        QCOMPARE(iom->outputPatchesCount(iom->getUniverseID(u)), 0);
+        QVERIFY(iom->inputPatch(u) == nullptr);
+    }
+
+    // The lights: known here, each with addresses of its own, in a group
+    MonitorProperties *mp = doc->monitorProperties();
+    QSet<quint32> grouped, addresses;
+    for (FixtureGroup *g : doc->fixtureGroups())
+    {
+        QVERIFY2(!g->fixtureList().isEmpty(), qPrintable(g->name()));
+        for (quint32 fid : g->fixtureList())
+            grouped << fid;
+    }
+    QVERIFY(doc->fixtures().count() >= 20);
+    QStringList names;
+    for (Fixture *fx : doc->fixtures())
+    {
+        QVERIFY2(!names.contains(fx->name()), qPrintable(fx->name()));
+        names << fx->name();
+        QVERIFY2(!fx->definitionUnavailable() && fx->fixtureDef() != nullptr
+                 && fx->fixtureDef()->manufacturer() != KXMLFixtureGeneric, qPrintable(fx->name()));
+        QVERIFY2(fx->connection() == Fixture::Dmx && fx->ipAddress().isEmpty(), qPrintable(fx->name()));
+        QVERIFY2(!Fixture::isHazardBehaviour(FixtureRest::guessBehaviour(fx)), qPrintable(fx->name()));
+        QVERIFY2(grouped.contains(fx->id()), qPrintable(fx->name()));
+        for (quint32 c = 0; c < fx->channels(); c++)
+        {
+            const quint32 at = fx->universeAddress() + c;
+            QVERIFY2(!addresses.contains(at), qPrintable(fx->name()));
+            QCOMPARE(at / 512, fx->universe());
+            addresses << at;
+        }
+
+        // On the stage, off the floor of nothing; a mover reaches every target
+        const QVector3D pos = mp->fixtureRigPosition(fx->id());
+        const QVector3D middle = mp->stageCentre();
+        QVERIFY2(pos.x() > 0 && pos.x() < 2 * middle.x() && pos.y() > 0 && pos.y() < 2 * middle.y(),
+                 qPrintable(fx->name()));
+        if (fx->channelNumber(QLCChannel::Pan, QLCChannel::MSB) == QLCChannel::invalid())
+            continue;
+        AimSolver::Frame frame;
+        QVERIFY2(AimSolver::frameFor(doc, fx->id(), frame), qPrintable(fx->name()));
+        // The classroom is a real room's rig: not every head there reaches every mark.
+        if (resource == App::showTemplates().first().resource)
+            continue;
+        for (StageTarget *t : mp->stageTargets())
+            QVERIFY2(AimSolver::solve(frame, t->position()).reachable(),
+                     qPrintable(fx->name() + " at " + t->name()));
+    }
+    if (mp->stageTargets().isEmpty())
+        QFAIL("no stage targets");
+
+    // The stock colours and levels, by the names the classroom stage has
+    for (const char *want : { "White", "Warm White", "Red", "Blue", "Flesh", "Full", "Half", "Out" })
+    {
+        bool have = false;
+        for (QLCPalette *p : doc->palettes())
+            have = have || p->name() == QLatin1String(want);
+        QVERIFY2(have, want);
+    }
+
+    // A first cue: every group takes a colour and a level by name
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    m_app->switchToTabContaining(view);
+    for (const char *cmd : { "production \"Try\"", "list \"Song\"", "cue + \"All On\"" })
+        QVERIFY2(view->runCommand(cmd), qPrintable(view->commandMessage()));
+    const QStringList colours = { "Blue", "Magenta", "Amber", "Cyan", "White", "Lavender" };
+    int n = 0;
+    for (FixtureGroup *g : doc->fixtureGroups())
+    {
+        const QString cmd = QStringLiteral("\"%1\" colour \"%2\" dimmer Full")
+                                .arg(g->name(), colours.at(n++ % colours.count()));
+        QVERIFY2(view->runCommand(cmd), qPrintable(cmd + ": " + view->commandMessage()));
+        // Moving lights go to a target by its name too
+        bool movers = true;
+        for (quint32 fid : g->fixtureList())
+            movers = movers && doc->fixture(fid)->channelNumber(QLCChannel::Pan, QLCChannel::MSB) != QLCChannel::invalid();
+        const QString aim = QStringLiteral("\"%1\" aim \"%2\"").arg(g->name(), mp->stageTargets().first()->name());
+        if (movers)
+            QVERIFY2(view->runCommand(aim), qPrintable(aim + ": " + view->commandMessage()));
+    }
+    const ShowTree::Cue *cue = doc->showTree()->cue(view->currentCueId());
+    QVERIFY(cue != nullptr);
+    QCOMPARE(cue->layers.count(), doc->fixtureGroups().count());
+    templateShots(m_app, view, QFileInfo(resource).baseName(), cue->id);
 }
 
 void AppViews_Test::aNewShowLandsOnFixturesWithItsFirstStepsAsButtons()

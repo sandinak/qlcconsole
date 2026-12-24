@@ -4995,6 +4995,31 @@ QList<App::ShowTemplate> App::showTemplates()
           tr("The course's teaching stage: risers, trusses, audience towers and 68 lights, "
              "with groups, stage targets, colours and levels, and no show yet. "
              "Nothing is patched to an output.") },
+        /* The rest are written by tools/make-show-templates.py. */
+        { tr("Theatre stage"),
+          QStringLiteral(":/templates/Theatre-Stage.qlcc"),
+          tr("A proscenium stage with drapes and a cyc: front light in six areas, top light, "
+             "cyc lights and four moving specials. No show yet; nothing is patched to an output.") },
+        { tr("Rock band stage"),
+          QStringLiteral(":/templates/Rock-Band-Stage.qlcc"),
+          tr("Three trusses over a band: washes, spots and beams that move, blinders, strobes "
+             "and a drum riser. No show yet; nothing is patched to an output.") },
+        { tr("DJ stage"),
+          QStringLiteral(":/templates/DJ-Stage.qlcc"),
+          tr("A booth under one truss with two totems: moving spots and washes, pixel bars, "
+             "dance floor pars and strobes. No show yet; nothing is patched to an output.") },
+        { tr("Dance stage"),
+          QStringLiteral(":/templates/Dance-Stage.qlcc"),
+          tr("An open floor with a cyc and three wings: side light on booms at shin, waist and "
+             "head height, top light and four movers. No show yet; nothing is patched to an output.") },
+        { tr("Band and choir concert"),
+          QStringLiteral(":/templates/Band-and-Choir-Concert.qlcc"),
+          tr("Choir risers and room for a band: an even white wash, colour from above and on the "
+             "back wall, and two solo spots. No show yet; nothing is patched to an output.") },
+        { tr("Assembly or talk"),
+          QStringLiteral(":/templates/Assembly-Stage.qlcc"),
+          tr("A small hall with a lectern and a panel table: 20 lights, none of them moving. "
+             "No show yet; nothing is patched to an output.") },
     };
 }
 
