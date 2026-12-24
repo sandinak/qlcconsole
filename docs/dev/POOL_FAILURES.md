@@ -64,6 +64,12 @@ hour each. It asks only when that fails or Universal Control doesn't come back.
 gives it back. Swap began at about 20 GB lost, and the pool's swap limit (half the RAM)
 came at 32 to 36 GB.
 
+Until 2026-12-24 the figure also counted memory that programs had already freed
+("reusable" pages, `sysctl vm.page_reusable_count`). macOS takes those back when it
+needs them, so they are no loss, and they are now left out. brm2 had seemed to lose
+8.9 GB within 41 minutes of a restart, and all of it was this; of val's 74.6 GB after
+five days, 5.7 was. The older figures above include it.
+
 So `platforms/macos/gate-mem.sh` measures both leaks on every Mac, and the pool skips a
 Mac where together they pass **75% of RAM** (`GATE_POOL_LEAK_PCT`): 27 GB on ender. It
 is measured again for each run, so a restarted Mac is back by itself. When no host can
