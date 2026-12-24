@@ -448,7 +448,10 @@ void HazardViz_Test::designDrawsTheCueMarkedSafe()
     QCOMPARE(int(uchar(view->pictureValues(m_doc->fixture(jet)).at(0))), 255);
     (void)plot->grab();
     // Its item hidden (behind a structure's count): still marked; its layer hidden: not.
-    plot->m_fixtures.value(jet)->setVisible(false);
+    plot->addFixture(jet);
+    MonitorFixtureItem *item = plot->m_fixtures.value(jet);
+    QVERIFY(item != nullptr);
+    item->setVisible(false);
     QVERIFY(plot->hazardMarkedWhileHidden(jet));
     QVERIFY(!plot->hazardMarkedWhileHidden(hazer));    // the cue sets it out: nothing to say
     MonitorProperties *mp = m_doc->monitorProperties();
