@@ -115,6 +115,8 @@ SpotterStatus::State SpotterStatus::of(const OutputRuleKeeper *k, quint32 id, bo
             // On is on, whatever its kind: armed is only the leave for it.
             firing = firing || k->hazardLive(hz);
             armed = armed || k->isSpotterArmed(id);
+            // One they must hold as well: armed and holding is their part of the GO.
+            ready = ready || (k->mustHold(hz) && k->isSpotterArmed(id) && k->isSpotterHolding(id));
             continue;
         }
         called = called || k->hazardHoldCall(hz) != OutputRuleKeeper::NoCall;

@@ -1216,7 +1216,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
-    QStringList burst, running, phoned, unheld, alone, lso;
+    QStringList burst, running, phoned, unheld, alone, lso, keep;
+    QList<quint32> keepIds;
     // Its key is set on this computer, but nobody can press it now (its device away, not patched, turned off).
     QStringList burstDead, runningDead;
     QList<quint32> burstDeadIds, runningDeadIds;
@@ -1264,6 +1265,22 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         // This computer cannot hold (arm) for the Board operator.
         if (!list.contains(OutputRuleKeeper::kBoardOperator))
             continue;
+        /* One its spotters must hold needs this computer's Hazard hold as
+           well as its Hazard arm. */
+        if (!isBurst && keeper != nullptr && keeper->mustHold(id)
+            && (desk == nullptr || !desk->isLive(DeskRecord::HazardHold)))
+        {
+            if (desk != nullptr && desk->isSet(DeskRecord::HazardHold))
+            {
+                burstDead << fx->name();
+                burstDeadIds << id;
+            }
+            else
+            {
+                keep << fx->name();
+                keepIds << id;
+            }
+        }
         const DeskRecord::Role needs = isBurst ? DeskRecord::HazardHold : DeskRecord::HazardArm;
         if (desk != nullptr && desk->isLive(needs))
             continue;
@@ -1297,6 +1314,13 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "list: it never fires. Add the LSO to its spotters in Show Settings ▸ Hazards.")
                 .arg(lso.join(QStringLiteral(", "))),
             fixtureKeys(lsoIds), QByteArray("nolso"), QStringLiteral("hazards"), variantIds(lsoIds));
+    if (!keep.isEmpty())
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("Cues fire %1, set to Must Hold with the Board operator among its spotters, but no Hazard hold is "
+               "set on this computer: they never fire. Set Hazard hold in Control ▸ Control Surfaces… ▸ Hazards, "
+               "or make it Arm Once in Show Settings ▸ Hazards.")
+                .arg(keep.join(QStringLiteral(", "))),
+            fixtureKeys(keepIds), QByteArray("keephold"), QStringLiteral("hazardkeys"), variantIds(keepIds));
     if (!burst.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1 (a Burst hazard) with the Board operator among its spotters, but no Hazard hold "

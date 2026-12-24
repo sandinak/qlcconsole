@@ -56,7 +56,7 @@ header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink{flex:none}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
 #call b{display:block;font-size:46px;line-height:1.05;letter-spacing:.04em}
 #say{font-size:18px;margin-top:4px;overflow-wrap:anywhere}
-#call.STANDBY{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b{color:var(--warn)}
+#call.STANDBY,#call.HOLD{background:#3a2c05;border-color:var(--warn)}#call.STANDBY b,#call.HOLD b{color:var(--warn)}
 #call.READY{background:var(--arm);border-color:var(--arm);color:#101214}#call.READY b{color:#101214}
 #call.GO,#call.ON{background:#5c1010;border-color:#ff5252}#call.GO b,#call.ON b{color:#fff}
 #call.ARMED{background:var(--arm);border-color:var(--arm);color:#101214}#call.ARMED b{color:#101214}
@@ -157,7 +157,7 @@ function label(){var h=$('hold'),ok=linked();
  h.disabled=off!=='';
  if(off!==''){if(down)lift();h.className='';h.textContent=off}
  else if(down){h.className='down';h.textContent='HOLDING'}
- else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
+ else{h.className=st.call==='STANDBY'||st.call==='HOLD'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
  $('change').disabled=down||st.call==='GO'||st.call==='ON';
  /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
  var a=$('arm');a.style.display=st.arms?'block':'none';
@@ -203,11 +203,11 @@ function draw(){
   (st.spotters||[]).forEach(function(s){var b=el('button','',s);b.onclick=function(){save('spotter',s);send('QLC+SPOT|pick|'+s)};n.appendChild(b)});
   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
   label();return}
- var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c;$('say').textContent=st.say||'';
+ var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c==='HOLD'?'PRESS HOLD':c;$('say').textContent=st.say||'';
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state==='ON'||z.state==='GO'?'ACTIVE':z.state||'idle'));li.appendChild(el('span','n',z.name));
   var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');
-  li.appendChild(el('span','c',(z.kind==='Running'?'Running (arm) · ':'')+(cues?'Next: '+cues:'No cue to come fires it')));
+  li.appendChild(el('span','c',(z.kind==='Running'?(z.hold?'Running (arm and hold) · ':'Running (arm) · '):'')+(cues?'Next: '+cues:'No cue to come fires it')));
   if((z.with||[]).length)li.appendChild(el('span','w','Also needs: '+z.with.join(', ')));
   l.appendChild(li)});
  var hint='';

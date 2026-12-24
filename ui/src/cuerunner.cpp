@@ -1291,6 +1291,10 @@ void CueRunner::refreshHazards()
                     : k->hazardsSkipped().contains(id)
                         ? tr("ARMED — too late for this cue, on the next time a cue fires it")
                         : tr("ARMED — on with the GO of its cue");
+            // Set to Must Hold: armed is half of it.
+            if (k->armedFor(id) && k->mustHold(id))
+                state = k->heldFor(id) ? tr("READY — on with the GO while held")
+                                       : tr("ARMED — its spotters must hold too as the GO goes");
             // One of two has armed: who, and whom it waits for.
             const QList<quint32> who = k->spottersOf(id);
             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))

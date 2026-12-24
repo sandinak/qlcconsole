@@ -1405,6 +1405,14 @@ void PageScript_Test::theSpotterPageArmsAndKills()
              QStringLiteral("nohold"));
     QVERIFY(click(QStringLiteral("arm")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1|7") });
+    // Must Hold: HOLD is offered, and asked for in words.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", true }, { "holds", true },
+                                              { "call", "HOLD" }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QString());
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("PRESS HOLD"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("standby"));
+    QVERIFY(enabled(QStringLiteral("hold")));
     // KILL: one tap, said on the page.
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });

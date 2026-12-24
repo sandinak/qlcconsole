@@ -395,7 +395,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 
 bool HazardSettingsPage::changed() const
 {
-    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists || m_opened.phones != m_plan.phones;
+    return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists
+           || m_opened.mustHold != m_plan.mustHold || m_opened.phones != m_plan.phones;
 }
 
 bool HazardSettingsPage::hasPin() const
@@ -423,7 +424,8 @@ bool HazardSettingsPage::pending() const
     if (k == nullptr)
         return true;
     const OutputRuleKeeper::SpotterPlan live = k->spotterPlan();
-    return live.people != m_plan.people || live.lists != m_plan.lists || live.phones != m_plan.phones;
+    return live.people != m_plan.people || live.lists != m_plan.lists || live.mustHold != m_plan.mustHold
+           || live.phones != m_plan.phones;
 }
 
 void HazardSettingsPage::reload()
@@ -908,6 +910,17 @@ void HazardSettingsPage::setOnList(quint32 fixtureId, quint32 id, bool on)
     rebuild();
 }
 
+void HazardSettingsPage::setMustHold(quint32 fixtureId, bool on)
+{
+    if (m_readOnly)
+        return;
+    if (on)
+        m_plan.mustHold.insert(fixtureId);
+    else
+        m_plan.mustHold.remove(fixtureId);
+    rebuild();
+}
+
 QToolButton *HazardSettingsPage::chip(quint32 fixtureId, quint32 id) const
 {
     return m_chips.value(qMakePair(fixtureId, id), nullptr);
@@ -1221,7 +1234,9 @@ void HazardSettingsPage::rebuildRows()
         }
         else
             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
-                                 : tr("On once all have armed: %1").arg(namesOf(list)));
+                           : m_plan.mustHold.contains(fid)
+                               ? tr("On while all have armed and hold: %1").arg(namesOf(list))
+                               : tr("On once all have armed: %1").arg(namesOf(list)));
         /* What it kept of an old show's type row (the one pin): said on its row,
            with the way to let it go (Design only, the PIN when the show has
            one, one undo step). */
@@ -1307,6 +1322,26 @@ void HazardSettingsPage::rebuildRows()
         who->addWidget(chips);
         who->addWidget(needs);
         m_rows->addLayout(who, row, 1);
+        /* What the spotters do for it: a Burst is always held; anything else is
+           armed once, or held as well when the show wants a hand on it. */
+        if (!burst)
+        {
+            QComboBox *must = new QComboBox(m_rowsHost);
+            must->setObjectName(QStringLiteral("hazardMustHold%1").arg(fid));
+            must->addItems({ tr("Arm Once"), tr("Must Hold") });
+            must->setCurrentIndex(m_plan.mustHold.contains(fid) ? 1 : 0);
+            must->setAccessibleName(tr("What %1's spotters do").arg(fx->name()));
+            must->setToolTip(tr("Arm Once: every spotter arms, then each GO that fires it turns it on.\n"
+                                "Must Hold: every spotter arms and holds as the GO goes. Letting go turns it off at "
+                                "once, and it stays off until the next GO that fires it."));
+            must->setFocusPolicy(Qt::StrongFocus);
+            must->setEnabled(!m_readOnly);
+            connect(must, &QComboBox::activated, this, [this, fid](int index) {
+                QMetaObject::invokeMethod(this, [this, fid, index]() { setMustHold(fid, index == 1); },
+                                          Qt::QueuedConnection);
+            });
+            m_rows->addWidget(must, row, 2, Qt::AlignVCenter);
+        }
         ++row;
     }
     m_rows->setRowStretch(row, 1);

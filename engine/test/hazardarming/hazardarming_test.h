@@ -125,6 +125,8 @@ private slots:
     /** Q411: a Running hazard armed by a phone spotter (and the Board
      *  operator's arm when on its list too); lost with the phone. */
     void aRunningHazardArmedByAPhoneSpotter();
+    void aMustHoldHazardNeedsArmAndHold();
+    void mustHoldIsSavedAndArmOnceStaysAsItWas();
     void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();

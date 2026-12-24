@@ -720,7 +720,11 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     QHash<QString, QStringList> by;
     QStringList waitingFor;
     bool resumable = false;
-    bool arms = false, holds = false;
+    bool arms = false, bursts = false, holds = false;
+    // Set to Must Hold: armed, but this spotter (or another on its list) does not hold yet.
+    QStringList toHold, keepHolding, onHeld;
+    QList<quint32> holdWaitingOn;
+    const bool iHold = k->isSpotterHolding(id);
     // Their Running hazards, by what each is doing now.
     QStringList on, armedNow, missed, waiting;
     QList<quint32> waitingOn;
@@ -732,6 +736,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         const Fixture *fx = m_doc->fixture(hz);
         const QString hzName = fx != nullptr ? fx->name() : tr("A hazard");
         const bool burst = k->isBurstHazard(hz);
+        const bool must = k->mustHold(hz);
         QJsonArray with;
         QStringList others;
         for (quint32 s : k->spottersOf(hz))
@@ -767,15 +772,26 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         if (burst && !state.isEmpty())
             by[state] << hzName;
         arms = arms || !burst;
-        holds = holds || burst;
+        bursts = bursts || burst;
+        holds = holds || burst || must;
         const QJsonArray cues = cuesOf(hz);
         if (!burst)
         {
             if (state == QLatin1String("ON"))
-                on << hzName;
+                (must ? onHeld : on) << hzName;
             else if (state == QLatin1String("ARMED"))
             {
-                (k->hazardsSkipped().contains(hz) ? missed : armedNow) << hzName;
+                if (must && !iHold)
+                    toHold << hzName;
+                else if (must)
+                {
+                    keepHolding << hzName;
+                    for (quint32 s : k->spottersOf(hz))
+                        if (!k->isSpotterHolding(s) && !holdWaitingOn.contains(s))
+                            holdWaitingOn << s;
+                }
+                else
+                    (k->hazardsSkipped().contains(hz) ? missed : armedNow) << hzName;
                 if (nextCue.isEmpty() && !cues.isEmpty())
                     nextCue = QStringLiteral("%1 %2").arg(cues.first().toObject().value(QStringLiteral("num")).toString(),
                                                           cues.first().toObject().value(QStringLiteral("name")).toString())
@@ -791,12 +807,12 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         }
         hazards.append(QJsonObject{ { QStringLiteral("id"), double(hz) }, { QStringLiteral("name"), hzName },
                                     { QStringLiteral("kind"), burst ? QStringLiteral("Burst") : QStringLiteral("Running") },
-                                    { QStringLiteral("state"), state }, { QStringLiteral("with"), with },
+                                    { QStringLiteral("hold"), must }, { QStringLiteral("state"), state }, { QStringLiteral("with"), with },
                                     { QStringLiteral("cues"), cues } });
     }
     o[QStringLiteral("hazards")] = hazards;
     o[QStringLiteral("arms")] = arms;
-    // HOLD is for a Burst alone: a laser or haze spotter is not offered it.
+    // HOLD is for a Burst or one set to Must Hold: nobody else is offered it.
     o[QStringLiteral("holds")] = holds;
     QString call, say;
     for (const QString &w : order)
@@ -827,9 +843,15 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     }
     /* No Burst calls for them: what their Running hazards (a laser, haze) are
        doing, and what to do next. Armed and on are not the same thing. */
-    if (call.isEmpty() && arms && (!holds || !on.isEmpty()))
+    if (call.isEmpty() && arms && (!bursts || iArmed || !on.isEmpty() || !onHeld.isEmpty()))
     {
-        if (!on.isEmpty())
+        const QString onto = nextCue.isEmpty() ? tr("its cue") : tr("cue %1").arg(nextCue);
+        if (!onHeld.isEmpty())
+        {
+            call = QStringLiteral("ON");
+            say = tr("On now: %1. Keep holding: let go and it goes off.").arg((onHeld + on).join(QStringLiteral(", ")));
+        }
+        else if (!on.isEmpty())
         {
             call = QStringLiteral("ON");
             say = tr("On now: %1. KILL turns every hazard off.").arg(on.join(QStringLiteral(", ")));
@@ -842,6 +864,23 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
                       : tr("You are armed. Waiting for %1 to arm: %2.")
                             .arg(k->spotterNames(waitingOn), waiting.join(QStringLiteral(", ")));
         }
+        else if (!toHold.isEmpty())
+        {
+            call = QStringLiteral("HOLD");
+            say = tr("Armed. Press and keep holding: the GO of %1 turns on %2 only while you hold.")
+                      .arg(onto, toHold.join(QStringLiteral(", ")));
+        }
+        else if (!keepHolding.isEmpty() && !holdWaitingOn.isEmpty())
+        {
+            call = QStringLiteral("WAITING");
+            say = tr("Keep holding. Waiting for %1 to hold: %2.")
+                      .arg(k->spotterNames(holdWaitingOn), keepHolding.join(QStringLiteral(", ")));
+        }
+        else if (!keepHolding.isEmpty())
+        {
+            call = QStringLiteral("READY");
+            say = tr("Keep holding: the GO of %1 turns on %2.").arg(onto, keepHolding.join(QStringLiteral(", ")));
+        }
         else if (!missed.isEmpty())
         {
             call = QStringLiteral("ARMED");
@@ -851,15 +890,13 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         else if (!armedNow.isEmpty())
         {
             call = QStringLiteral("ARMED");
-            say = nextCue.isEmpty()
-                      ? tr("Nothing to hold: the GO of its cue turns on %1.").arg(armedNow.join(QStringLiteral(", ")))
-                      : tr("Nothing to hold: the GO of cue %1 turns on %2.")
-                            .arg(nextCue, armedNow.join(QStringLiteral(", ")));
+            say = tr("Nothing to hold: the GO of %1 turns on %2.").arg(onto, armedNow.join(QStringLiteral(", ")));
         }
         else
         {
             call = QStringLiteral("SAFE");
-            say = tr("When it is clear, tap ARM once. The GO then fires it.");
+            say = holds ? tr("When it is clear, tap ARM. Then press HOLD for the GO.")
+                        : tr("When it is clear, tap ARM once. The GO then fires it.");
         }
     }
     else if (call.isEmpty())

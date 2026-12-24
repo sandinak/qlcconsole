@@ -2697,6 +2697,117 @@ void HazardArming_Test::aGoWithOneSpotterMissingSkips()
     m_doc->setMode(Doc::Design);
 }
 
+/* Must Hold (the owner, 2026-12-24): not a Burst, and its spotters hold as
+   well as arm. Every one of them, as the GO goes; a let-go, a phone lost or a
+   disarm turns it off at once, and only the next GO brings it back. */
+void HazardArming_Test::aMustHoldHazardNeedsArmAndHold()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    const quint32 b = k->addSpotter(QStringLiteral("SP2"));
+    QVERIFY(k->setSpottersOf(hazer, { a, b }));
+    QVERIFY(!k->mustHold(hazer));
+    QVERIFY(k->setMustHold(hazer, true));
+    QVERIFY(k->mustHold(hazer) && !k->isBurstHazard(hazer));
+    auto beat = [&]() {
+        k->renewSpotterArm(a);
+        k->renewSpotterArm(b);
+        k->renewSpotterHold(a);
+        k->renewSpotterHold(b);
+    };
+    auto next = [&]() {
+        beat();
+        go();
+        beat();
+        waitForCheck();
+        beat();
+        tick(1);
+    };
+    auto shut = [&]() { return at("Hazer") == 0 && !k->hazardLive(hazer); };
+    m_doc->setMode(Doc::Operate);
+    next();
+    // Armed by both, held by one: the GO skips it, and says why.
+    QVERIFY(k->setSpotterArmed(a, true) && k->setSpotterArmed(b, true));
+    QVERIFY(k->setSpotterHeld(a, true));
+    QVERIFY(k->armedFor(hazer) && !k->heldFor(hazer));
+    next();
+    QVERIFY(shut());
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — not held")),
+             qPrintable(k->hazardSkippedText()));
+    // The second hold comes late: nothing mid-cue.
+    QVERIFY(k->setSpotterHeld(b, true));
+    QVERIFY(k->heldFor(hazer));
+    beat();
+    tick(3);
+    QVERIFY(shut());
+    QCOMPARE(SpotterStatus::of(k, a), SpotterStatus::NoPhone);      // (no phone page in this test)
+    // Both armed and holding as the GO goes: on.
+    next();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->hazardLive(hazer));
+    // One lets go: off at once. Pressing again brings nothing back.
+    QVERIFY(k->setSpotterHeld(b, false));
+    tick(1);
+    QVERIFY(shut());
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("stays off until the next GO")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(k->setSpotterHeld(b, true));
+    beat();
+    tick(3);
+    QVERIFY(shut());
+    // The next GO does ("Low haze": 50).
+    next();
+    tick(2);
+    QCOMPARE(at("Hazer"), 50);
+    // A phone gone quiet is a let-go, on the output's own thread.
+    QThread::msleep(K::kSpotterLeaseMs + 150);
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QTRY_VERIFY(!k->isSpotterHolding(a) && !k->isSpotterArmed(a));
+    // Killed with both down: off, and a hold still down counts for nothing until it is let go of.
+    QVERIFY(k->setSpotterHeld(a, false) && k->setSpotterHeld(b, false));
+    k->killHazards();
+    QVERIFY(!k->armedFor(hazer));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::mustHoldIsSavedAndArmOnceStaysAsItWas()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 jet = named("CO2 jet")->id();
+    auto saved = [&]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        k->saveXML(&w);
+        return xml;
+    };
+    // Nothing set: nothing of it in the file.
+    QVERIFY(!saved().contains("MustHold"));
+    // On the Board operator's list alone (saved as nothing) it is still kept.
+    QVERIFY(k->setMustHold(hazer, true));
+    const QByteArray xml = saved();
+    QVERIFY2(xml.contains("MustHold=\"1\""), xml.constData());
+    QVERIFY(k->setMustHold(hazer, false));
+    QVERIFY(!k->mustHold(hazer));
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    k->rebuild();
+    QVERIFY(k->mustHold(hazer));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    // A Burst is always held: set or not, it stays the Burst it was.
+    QVERIFY(k->setMustHold(jet, true));
+    QVERIFY(k->isBurstHazard(jet) && !k->mustHold(jet) && k->needsHold(jet));
+    // Changing it lets go of everything that was armed.
+    k->armHazards();
+    QVERIFY(k->armedFor(hazer));
+    QVERIFY(k->setMustHold(hazer, false));
+    QVERIFY(!k->armedFor(hazer));
+}
+
 void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
 {
     K *k = m_doc->outputRuleKeeper();
@@ -5789,7 +5900,7 @@ void HazardArming_Test::aListGateHonoursTheKillCounters()
     const FaderGate *gate = nullptr;
     {
         QMutexLocker apply(&k->m_hazardApplyMutex);
-        gate = &k->gateSet(true, mask)->gate;
+        gate = &k->gateSet(K::BurstGates, mask)->gate;
     }
     QCOMPARE(gate->alsoCount, 1);
     QVERIFY(gate->open());

@@ -4495,6 +4495,23 @@ void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
     sp->hold(page, true);
     QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
     QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HELD")), qPrintable(k->hazardChipText()));
+    sp->hold(page, false);
+    // Set to Must Hold: HOLD is offered, asked for, and waits for the other's too.
+    QVERIFY(!now().value("holds").toBool());
+    QVERIFY(k->setMustHold(hazer->id(), true));
+    QVERIFY(now().value("holds").toBool());
+    sp->hold(page, false);                      // (the change wants each phone lifted once)
+    sp->hold(other, false);
+    QCOMPARE(sp->arm(page, true, qint64(now().value("seen").toDouble())), WebAccessSpotter::Done);
+    QCOMPARE(sp->arm(other, true, qint64(now().value("seen").toDouble())), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("HOLD"));
+    QCOMPARE(sp->hold(page, true), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("WAITING"));
+    QVERIFY2(now().value("say").toString().contains(QStringLiteral("Waiting for SL-SP2 to hold")),
+             qPrintable(now().value("say").toString()));
+    QCOMPARE(sp->hold(other, true), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("READY"));
+    QVERIFY(k->hazardChipText().contains(QStringLiteral("HELD")));
     sp->removeClient(page);
     sp->removeClient(other);
 }

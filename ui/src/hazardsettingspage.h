@@ -147,6 +147,8 @@ public:
     void removeSpotter(quint32 id);
     /** Tick (or untick) spotter @p id on hazard @p fixtureId's list */
     void setOnList(quint32 fixtureId, quint32 id, bool on);
+    /** Hazard @p fixtureId: its spotters must hold as well as arm */
+    void setMustHold(quint32 fixtureId, bool on);
 
     /** The chip for spotter @p id on hazard @p fixtureId's row */
     QToolButton *chip(quint32 fixtureId, quint32 id) const;

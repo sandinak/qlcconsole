@@ -415,6 +415,18 @@ public:
     QList<quint32> hazards() const;
     /** Whether @p fixtureId is a hazard of the Burst kind (main thread) */
     bool isBurstHazard(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId, not a Burst, needs its spotters to hold
+     *  as well as arm (SpotterPlan::mustHold; false for a Burst) */
+    bool mustHold(quint32 fixtureId) const;
+    /** Whether a hold counts for hazard @p fixtureId at all: a Burst, or one
+     *  its spotters must hold */
+    bool needsHold(quint32 fixtureId) const { return isBurstHazard(fixtureId) || mustHold(fixtureId); }
+    /** Set it (as setSpottersOf(): saved with the show, everything let go) */
+    bool setMustHold(quint32 fixtureId, bool on);
+    /** Whether every spotter on hazard @p fixtureId's list holds now */
+    bool heldFor(quint32 fixtureId) const;
+    /** Whether spotter @p id's hold is down now */
+    bool isSpotterHolding(quint32 id) const;
     /** Whether hazard @p fixtureId is parked (held at off) */
     bool isParkedHazard(quint32 fixtureId) const;
     /** Whether hazard @p fixtureId may be out now: what a run reached it
@@ -471,6 +483,14 @@ public:
         /** Hazard fixture -> its spotters' ids (kBoardOperator included);
          *  a hazard with no entry is the Board operator's alone */
         QHash<quint32, QList<quint32> > lists;
+        /** Hazards that are not a Burst whose spotters must hold as well as
+         *  arm (the owner, 2026-12-24: "an option to require"): it comes on
+         *  only when every spotter on its list is armed and holding as its
+         *  GO goes, a let-go turns it off at once, and it stays off until
+         *  the next GO that sets it. Off for every hazard to start with
+         *  (arm once). A Burst always needs the hold, listed here or not.
+         *  Kept by fixture, whatever kind of thing it is. */
+        QSet<quint32> mustHold;
         /** The id the next new spotter gets (ids are never reused) */
         quint32 nextId = 1;
         /** Hazard workflow H2 (board Q410): the show's spotters hold from
@@ -1222,6 +1242,8 @@ private:
         quint32 base = 0;       //!< absolute address (universe << 9 | address)
         quint32 channels = 0;
         bool burst = true;
+        /** Not a Burst, and its spotters must hold too (SpotterPlan::mustHold) */
+        bool mustHold = false;
         /** Parked: held at off, never let fire (Park wins, at off) */
         bool parked = false;
         /** The holds it answers to, one bit each (1 << hold): a Burst's
@@ -1333,6 +1355,13 @@ private:
         bool down = false;
         /** The hold's gate (its Burst hazards) */
         FaderGate gate;
+        /** The same with no Burst limit's deadline: a hazard its spotters
+         *  must hold is out as long as they do, whatever limit a Burst
+         *  beside it has */
+        FaderGate keepGate;
+        /** The let-go count as the main thread last saw it: one more is a
+         *  let-go only the input thread saw (applyHazardHold()) */
+        quint32 letGoSeen = 0;
         /** H1: a spotter's phone arming their Running hazards, with a
          *  lease of its own (hold 0's arm is m_hazardArmed, the desk's) */
         std::atomic<bool> armed { false };
@@ -1355,21 +1384,31 @@ private:
      *  first needed and kept until shutdown -- a fader may still read its
      *  gate -- so there are only as many as the show's distinct lists.
      *  Guarded by m_hazardApplyMutex. */
+    /** What opens a hazard: every hold (Burst), every arm (Running), or
+     *  every arm and every hold (ArmAndHold: SpotterPlan::mustHold) */
+    enum GateKind { BurstGates, RunningGates, ArmAndHoldGates };
+    static GateKind gateKind(const Hazard &h)
+    {
+        return h.burst ? BurstGates : h.mustHold ? ArmAndHoldGates : RunningGates;
+    }
     struct GateSet
     {
-        bool burst = true;
+        GateKind kind = BurstGates;
         quint32 mask = 0;
         FaderGate gate;
-        const FaderGate *others[kHolds] = {};
+        const FaderGate *others[2 * kHolds] = {};
         /** Declared after the gate: gone before it */
         std::unique_ptr<OutputLayer> layer;
         QList<OutputLayer::Level> last;
     };
     std::vector<std::unique_ptr<GateSet> > m_gateSets;
-    /** The set for @p burst and @p mask, made now if new (apply mutex) */
-    GateSet *gateSet(bool burst, quint32 mask);
+    /** The set for @p kind and @p mask, made now if new (apply mutex) */
+    GateSet *gateSet(GateKind kind, quint32 mask);
     /** Whether every gate of @p mask is open now (any thread) */
-    bool gatesOpen(bool burst, quint32 mask) const;
+    bool gatesOpen(GateKind kind, quint32 mask) const;
+    /** A hold let go: what its spotter must hold (mustHold) goes, and stays
+     *  off until the next step that sets it (main thread) */
+    void takeBackHold(int hold);
     std::atomic<bool> m_hazardArmed { false };
     std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
     /** Every Kill, the input thread's (HazardFastPath) and the main

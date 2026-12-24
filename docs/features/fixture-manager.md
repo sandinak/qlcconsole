@@ -1554,6 +1554,16 @@ Hazard hold, arm and kill.)
   SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
   — and it never does. The two sections are the same lists seen from
   either side.
+- **Arm Once** or **Must Hold**, on each hazard that isn't a Burst.
+  **Arm Once** is what each one starts on, a laser and haze too: every
+  spotter arms, and each GO that fires it turns it on. With **Must Hold**
+  every spotter arms and also holds as the GO goes. The moment any one
+  lets go, or a phone is lost, it is off, and it stays off until the next
+  GO that fires it, whoever presses again. A Burst always needs the hold,
+  so it has no choice here. With the Board operator on the list of one set
+  to Must Hold, this computer needs a Hazard hold key as well as Hazard
+  arm (Show Review says so). It is saved with the show; an older build
+  (0.6) doesn't know it and takes such a hazard as Arm Once.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page
@@ -1759,8 +1769,9 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, yellow on
   READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
   when a touch would do nothing. It is there only for a spotter with a
-  Burst (flame, CO2, confetti) on their list: a laser or haze needs no
-  hold, only **ARM** and then the **GO**, so its spotter's page has none;
+  Burst (flame, CO2, confetti) or a hazard set to **Must Hold** on their
+  list: a laser or haze on **Arm Once** needs only **ARM** and then the
+  **GO**, so its spotter's page has none;
 - for a laser's or haze's spotter, the same large word says what it is
   doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
   spotter is not: it names them), **ARMED** (the GO of its next cue turns

@@ -2211,6 +2211,17 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
                                                      .arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height())
                                                      .arg(inView.width()).arg(inView.height())));
     }
+    // Arm Once or Must Hold, on what is not a Burst; it waits for OK as the chips do.
+    QVERIFY(page->findChild<QComboBox *>(QStringLiteral("hazardMustHold%1").arg(jetId)) == nullptr);
+    const QString mustName = QStringLiteral("hazardMustHold%1").arg(hazer.first->id());
+    QComboBox *must = page->findChild<QComboBox *>(mustName);
+    QVERIFY(must != nullptr);
+    QCOMPARE(must->currentText(), QStringLiteral("Arm Once"));
+    must->setCurrentIndex(1);
+    emit must->activated(1);
+    QTRY_VERIFY(page->needsLabel(hazer.first->id())->text().contains(QStringLiteral("have armed and hold")));
+    QCOMPARE(page->findChild<QComboBox *>(mustName)->currentText(), QStringLiteral("Must Hold"));
+    QVERIFY(!k->mustHold(hazer.first->id()));
     /* The chips and the rename wait for OK; the spotters added are in the
        show at once (their QRs work as they are drawn). */
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
@@ -2241,6 +2252,7 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
     QCOMPARE(k->spotterName(sr), QStringLiteral("SR flame"));
     QVERIFY(k->spottersOf(flameId).isEmpty());
+    QVERIFY(k->mustHold(hazer.first->id()));
     QCOMPARE(k->spottersForCue(blast), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
     QVERIFY(m_doc->isModified());
 
