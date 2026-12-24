@@ -7364,7 +7364,8 @@ void ShowTreeView::fitTreeColumns()
             room -= looks;
         }
     }
-    const int infoLeast = fm.horizontalAdvance(m_tree->headerItem()->text(InfoCol)) + 12;
+    // Its title is shown whole only while a row has something under it.
+    const int infoLeast = m_infoNeeds > 0 ? fm.horizontalAdvance(m_tree->headerItem()->text(InfoCol)) + 12 : 24;
     const int infoWant = m_badgeChosen ? m_badgeWidth : qMin(m_badgeWidth, qMax(infoLeast, m_infoNeeds));
     const int badges = qBound(24, infoWant, qMax(24, room * 2 / 5));
     m_tree->header()->resizeSection(NameCol, qMax(40, room - badges));
