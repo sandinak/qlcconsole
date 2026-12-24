@@ -41,6 +41,7 @@ class QTimer;
 class Scene;
 class Function;
 class Doc;
+class FixtureGroup;
 
 #define KXMLQLCShowTree QStringLiteral("ShowTree")
 
@@ -1834,6 +1835,18 @@ private:
     QByteArray m_formationSignature;
     QByteArray formationSignature() const;
     QList<ShowTree::GroupSet> m_planGroupSets;
+
+    /** The lights of @a group, wherever they are in its grid. */
+    static QByteArray groupLights(const FixtureGroup *group);
+    /** Whether a cue's layer is on the group, by itself or in a set. */
+    bool isGroupInCues(quint32 groupId) const;
+    /** Group @a groupId came, went or changed: bake once if its lights did
+     *  and a cue is on it (in Design; from Operate, when Design is back). */
+    void followGroupLights(quint32 groupId);
+    void bakeForGroups();
+    QHash<quint32, QByteArray> m_groupLights;
+    bool m_groupBakeDue = false;
+    QTimer *m_groupBakeTimer = nullptr;
     int m_lastBakePlanned = 0;
     /** What an expanded target lights: its fixtures, and per fixture the
      *  heads (units) -- kept while the rig stays the same (m_planWorld). */
@@ -1959,8 +1972,16 @@ public:
     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
-     *  (runHeldOffStage()). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
+     *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
+     *  (Solo isolates lights, it never moves a curtain). */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
+    /** Where cue @a cueId leaves each patched machine (curtains, drops,
+     *  relays): what it sets, else the last cue before it to. One that no
+     *  cue has set by then is left out. */
+    QHash<quint32, QByteArray> machineryLevels(quint32 cueId) const;
+    /** The show is what is on stage, not an edit: Operate, or a list running
+     *  that took the stage back from the preview (a GO). */
+    bool runHasStage() const;
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
@@ -2068,6 +2089,7 @@ private:
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
+    quint32 m_soloPlayingCue = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
 

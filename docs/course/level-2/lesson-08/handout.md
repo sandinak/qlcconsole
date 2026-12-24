@@ -32,11 +32,10 @@ do with the mouse, and every line is one step that `undo` takes back.
 | Type | Does |
 |---|---|
 | `production "Spring Show"` | Selects the production, or makes it |
-| `list "Spring Show"` | Selects the cue list, or makes it |
-| `cue 1.0.1 "Pose"` | Makes cue 1.0.1 named Pose (or selects it), and selects it |
+| `list "01-Everybody Scream"` | Selects the cue list, or makes it (the `01` numbers its cues from 1.0.0) |
+| `cue + "Pose"` | A new cue after the selected one (the first: 1.0.0), selected |
 | `name "Pose"` | Names the selected cue |
-| `cue + "Verse"` | A new cue after the selected one, selected |
-| `cue 1.0.3` | Selects cue 1.0.3 |
+| `cue 1.0.2` | Selects cue 1.0.2 |
 | `cue + "Bridge" block` | A new cue that starts from nothing |
 
 ## Looks (on the selected cue)

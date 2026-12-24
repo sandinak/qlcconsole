@@ -62,14 +62,14 @@ Watch for:
 
 | Students say | Usually | Say |
 |---|---|---|
-| *"It went into the wrong cue"* | A line acts on the **selected** cue | "`undo`, then `cue 1.0.2` (or click it), and type it again." |
+| *"It went into the wrong cue"* | A line acts on the **selected** cue | "`undo`, then `cue 1.0.1` (or click it), and type it again." |
 | *"It can't find Warm White"* | A name with a space, no quotes | "Names with spaces go in quotes: `"Warm White"`." |
 | *"It said Did you mean…"* | A typo, put right | "Read it. **Return** runs it, **Esc** gives your typing back." |
 | *"Red words, nothing happened"* | The line was refused as a whole | "Read why, fix the line, **Return** again. Nothing changed." |
 | *"Two layers, I wanted one"* | A comma between the groups | "A comma is a layer each; no comma is one layer." |
 
-**Check after Part 2:** three cues, 1.0.1 Pose, 1.0.2 Verse, 1.0.3 Chorus,
-as in Lesson 1.1. **At the end:** seven cues to 1.0.7 Solo, and the hit
+**Check after Part 2:** three cues, 1.0.0 Pose, 1.0.1 Verse, 1.0.2 Chorus,
+as in Lesson 1.1. **At the end:** seven cues to 1.0.6 Solo, and the hit
 *Red Stab* with its Virtual Console button.
 
 **Extension:** type the rest of *Everybody Scream* from Lesson 2.1's cue
@@ -91,5 +91,5 @@ lines are in `kTypingParts` there: change the page and the test together.
 2. `US colour Lavender dimmer Half`.
 3. With the comma, each group gets a layer of its own; without it, one
    layer holds both.
-4. `undo`, then select the right cue (`cue 1.0.2` or a click), and type
+4. `undo`, then select the right cue (`cue 1.0.1` or a click), and type
    the line again.

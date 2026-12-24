@@ -464,12 +464,14 @@ QStringList describe(Doc *doc)
     return out;
 }
 
-/* What @a fixture sends now (its first @a n channels), as the rig shows it. */
+/* What @a fixture sends now (its first @a n channels; -1: all), as the rig shows it. */
 QByteArray sends(Doc *doc, const QString &fixture, int n = 3)
 {
     for (Fixture *fx : doc->fixtures())
         if (fx->name() == fixture)
         {
+            if (n < 0)
+                n = int(fx->channels());        // all of it
             QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
             const QByteArray v = us.at(int(fx->universe()))->preGMValues().mid(int(fx->address()), n);
             doc->inputOutputMap()->releaseUniverses(false);
@@ -5041,17 +5043,27 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
     // A moving effect shows more than two different frames. It comes up with
     // its cue (effect fades), and a loaded runner delivers the first frames
     // late, so wait for the movement (up to 10 s) rather than count a fixed
-    // 1.5 s; the still checks above keep the fixed window.
-    auto moves = [doc](const QString &fx) {
+    // 1.5 s; the still checks above keep the fixed window. All of @a fixtures,
+    // whole: with no output and no live view an effect rests at 5 ticks a
+    // second (EffectScriptRunner::idleNow()), and at that rate a Sparkle can
+    // leave any 16 of its 768 pixels alone for over 10 s (measured: 13 s), but
+    // not all of them. @a said: what was seen, for the FAIL line.
+    auto moves = [doc](const QStringList &fixtures, QString &said) {
         QSet<QByteArray> seen;
+        QByteArray last;
         QElapsedTimer t;
         t.start();
         while (seen.count() <= 2 && t.elapsed() < 10000)
         {
-            seen.insert(sends(doc, fx, 48));
+            last.clear();
+            for (const QString &fx : fixtures)
+                last += sends(doc, fx, -1);
+            seen.insert(last);
             QTest::qWait(50);
         }
-        return int(seen.count());
+        said = QStringLiteral("%1 different frames of %2 bytes in %3 ms, the last starting %4")
+               .arg(seen.count()).arg(last.size()).arg(t.elapsed()).arg(QString::fromLatin1(last.left(48).toHex(' ')));
+        return seen.count() > 2;
     };
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.5")), "select 1.0.5");
     settle(50);
@@ -5085,9 +5097,14 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         LESSON_STEP(said.startsWith(QStringLiteral("Step Sparkle → layer Steps in 1.0.6 Dance Break")), said);
     }
     {
-        const int n = moves("US Step 1");
-        qInfo() << "[2.4] steps frames with the sparkle" << n << sends(doc, "US Step 1", 12).toHex(' ');
-        LESSON_STEP(n > 2, "the sparkle doesn't move");
+        QStringList steps;
+        for (const char *where : { "US", "CS", "DS" })
+            for (int i = 1; i <= 4; ++i)
+                steps << QStringLiteral("%1 Step %2").arg(QLatin1String(where)).arg(i);
+        QString said;
+        const bool moving = moves(steps, said);
+        qInfo().noquote() << "[2.4] the steps with the sparkle:" << said;
+        LESSON_STEP(moving, QStringLiteral("the sparkle doesn't move: ") + said);
     }
     // Its own colour: white glints in the chorus colour. (↩ Back first: the
     // Look Editor closes, and the layer's rows have the room.)
@@ -5150,9 +5167,10 @@ static bool lessonTwoFourByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         LESSON_STEP(said.startsWith(QStringLiteral("Truss Wave → layer TrussW-RGB in 1.0.6 Dance Break")), said);
     }
     {
-        const int w = moves("SR Truss Wash 1");
-        qInfo() << "[2.4] wash frames with the wave" << w << sends(doc, "SR Truss Wash 1", 9).toHex(' ');
-        LESSON_STEP(w > 2, "the wave doesn't move the washes");
+        QString said;
+        const bool moving = moves({ QStringLiteral("SR Truss Wash 1") }, said);
+        qInfo().noquote() << "[2.4] the wash with the wave:" << said;
+        LESSON_STEP(moving, QStringLiteral("the wave doesn't move the washes: ") + said);
     }
     // Eye candy, not faces: the step tops stay dim and still.
     LESSON_STEP(frames("US Step 1 Top SR") == 1, "the step tops move");
@@ -7703,8 +7721,8 @@ void CourseShow_Test::levelThreePictures()
 const QList<QPair<QString, QStringList>> kTypingParts = {
     { "2 Lesson 1.1, typed", {
         "production \"Spring Show\"",
-        "list \"Spring Show\"",
-        "cue 1.0.1 \"Pose\"",
+        "list \"01-Everybody Scream\"",
+        "cue + \"Pose\"",
         "TrussC-RGB colour Blue dimmer Full",
         "cue + \"Verse\"",
         "StepTops colour \"Warm White\" dimmer 75",
@@ -7717,14 +7735,14 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Bridge\" block",
         "Lanterns colour Amber dimmer Half" } },
     { "5 Timing", {
-        "cue 1.0.1",
+        "cue 1.0.0",
         "fade 3",
-        "cue 1.0.3",
+        "cue 1.0.2",
         "fade in 0 out 2",
-        "cue 1.0.4",
+        "cue 1.0.3",
         "hold 4" } },
     { "6 Your own values", {
-        "cue 1.0.5",
+        "cue 1.0.4",
         "cue + \"Dance Break\" block",
         "Steps, StepTops colour #ff6600 dimmer 30",
         "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
@@ -7740,15 +7758,15 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
 /* What the class's lines make: Lesson 1.1's three cues, then the Scream,
    Bridge, Dance Break and Solo. */
 const QStringList kTypingResult = {
-    "Spring Show (current) / Spring Show (Tracking)",
-    "1.0.1 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
-    "1.0.2 Verse: StepTops [Colour Warm White, Dimmer 75%]",
-    "1.0.3 Chorus: Steps [Colour Magenta, Dimmer Full]",
-    "1.0.4 Scream: TrussC-RGB [Colour Red]; Steps []",
-    "1.0.5 Bridge: Lanterns [Colour Amber, Dimmer Half]",
-    "1.0.6 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
+    "Spring Show (current) / 01-Everybody Scream (Tracking)",
+    "1.0.0 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
+    "1.0.1 Verse: StepTops [Colour Warm White, Dimmer 75%]",
+    "1.0.2 Chorus: Steps [Colour Magenta, Dimmer Full]",
+    "1.0.3 Scream: TrussC-RGB [Colour Red]; Steps []",
+    "1.0.4 Bridge: Lanterns [Colour Amber, Dimmer Half]",
+    "1.0.5 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
         "StepTops [Colour Orange Red #ff6600, Dimmer 30%]; TrussW-RGB + TrussC-RGB [Colour Cyan, Dimmer Full]",
-    "1.0.7 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
+    "1.0.6 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
 };
 
 void CourseShow_Test::lessonTypingTheShow()
@@ -7834,7 +7852,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY2(picture(QStringLiteral("typo")), qPrintable(s_shotWhy));
         QTest::keyClick(line, Qt::Key_Return);
         settle(50);
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         line->clear();
         QTest::keyClick(line, Qt::Key_Up);
         settle(20);
@@ -7843,7 +7861,7 @@ void CourseShow_Test::lessonTypingTheShow()
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
         QVERIFY(run(QStringLiteral("redo")));
-        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.2 Chorus: Steps [Colour Magenta, Dimmer Half]"));
         QVERIFY(run(QStringLiteral("undo")));
         QCOMPARE(describe(doc).last(), kTypingResult.at(3));
     }
@@ -7852,14 +7870,14 @@ void CourseShow_Test::lessonTypingTheShow()
     QCOMPARE(describe(doc), kTypingResult);
     QVERIFY(picture(QStringLiteral("finished")));
     auto cue = [doc, st](const char *number) { return st->cue(cueNumbered(doc, number)); };
-    QCOMPARE(cue("1.0.1")->fadeIn, 3000u);
-    QCOMPARE(cue("1.0.1")->fadeOut, 3000u);
-    QCOMPARE(cue("1.0.3")->fadeIn, 0u);
-    QCOMPARE(cue("1.0.3")->fadeOut, 2000u);
-    QCOMPARE(cue("1.0.4")->hold, 4000u);
-    for (const char *n : { "1.0.5", "1.0.6", "1.0.7" })
+    QCOMPARE(cue("1.0.0")->fadeIn, 3000u);
+    QCOMPARE(cue("1.0.0")->fadeOut, 3000u);
+    QCOMPARE(cue("1.0.2")->fadeIn, 0u);
+    QCOMPARE(cue("1.0.2")->fadeOut, 2000u);
+    QCOMPARE(cue("1.0.3")->hold, 4000u);
+    for (const char *n : { "1.0.4", "1.0.5", "1.0.6" })
         QVERIFY2(cue(n)->mode == ShowTree::CueMode::Block, n);
-    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.4 releases Steps")));
+    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.3 releases Steps")));
     // One palette for each typed value, though two layers took it.
     int orange = 0, thirty = 0;
     for (QLCPalette *p : doc->palettes())

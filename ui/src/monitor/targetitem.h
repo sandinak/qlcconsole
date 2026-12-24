@@ -250,6 +250,7 @@ private:
     QPolygonF          m_curve;            ///< line: the curve, item coords
     QVector<double>    m_curveFractions;   ///< parallel to m_curve
     QVector<QPointF>   m_handles;          ///< line: ends first and last
+    bool               m_dragMoved = false; ///< the pointer dragged it since the press
     int                m_dragHandle = -1;  ///< the handle being dragged
 };
 

@@ -354,9 +354,15 @@ void Audio::setRendererFactory(const RendererFactory &factory)
 AudioRenderer *Audio::makeRenderer()
 {
     m_outputsOpened++;
-    if (rendererFactory())
-        return rendererFactory()(this);
-    return new AudioRendererQt6(m_audioDevice, doc());
+    AudioRenderer *r = rendererFactory() ? rendererFactory()(this)
+                                         : new AudioRendererQt6(m_audioDevice, doc());
+    /* A song starts on the master timer's thread, which runs no event loop:
+       an output that stayed there was never deleted by deleteLater()
+       (releaseOutput(), dropRenderer()), so every play of a song kept its
+       sound card output until the app quit. The song's own thread has one. */
+    if (r != NULL && r->thread() != thread())
+        r->moveToThread(thread());
+    return r;
 }
 
 void Audio::dropRenderer(AudioRenderer *r)
@@ -435,11 +441,10 @@ void Audio::preRun(MasterTimer* timer)
     {
         uint fadeIn = overrideFadeInSpeed() == defaultSpeed() ? fadeInSpeed() : overrideFadeInSpeed();
 
-        if (m_audio_out != NULL && m_audio_out->isRunning())
-        {
-            delete m_audio_out;
-            m_audio_out = NULL;
-        }
+        // The last play's, still playing or left by its fade out
+        // (postRun()): nothing else lets it go.
+        dropRenderer(m_audio_out);
+        m_audio_out = NULL;
 
         // Primed where it starts (a count-in): that output, already open and
         // read ahead; primed elsewhere: let it go and open one here.

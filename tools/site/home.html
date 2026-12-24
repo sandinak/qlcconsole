@@ -1,0 +1,276 @@
+<!--
+  qlcconsole.org's front page (build.py reads it; the design is
+  tools/site/DESIGN.md). Every fact here comes from README.md or a release
+  post (the measured numbers from docs/performance.md and the Performance
+  page): change the README first, then this. Placeholders:
+    {{IMG:repo/path.png}}  a picture (uploaded by load.py, web copy by build.py)
+    {{NEWS}}               the newest release post, a line (build.py)
+    {{COURSE}}             the course site
+  A link to /features/#id must name a feature heading of the README (the
+  build stops otherwise).
+-->
+<style>
+.qx{--bg:#fff;--alt:#f4f4f2;--ink:#16181c;--soft:#4f545c;--line:#dcdcd8;--link:#2454c4;
+--stage:#16181c;--stink:#f1efe9;--stsoft:#b4b7bd;--amber:#ff9f2e;--amberhi:#ffb257;--amberink:#1b1206;
+color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.6}
+.qx *{box-sizing:border-box;min-width:0}
+.qx img{max-width:100%;display:block;height:auto}
+.qx a{color:var(--link)}
+.qx a:focus-visible{outline:3px solid var(--amber);outline-offset:3px;border-radius:4px}
+.qx h1,.qx h2,.qx h3{line-height:1.1;margin:0 0 .5em;font-weight:800;letter-spacing:-.01em;color:inherit}
+.qx h1{font-size:clamp(34px,4.6vw,54px)}
+.qx h2{font-size:clamp(28px,3.2vw,40px)}
+.qx h3{font-size:21px;line-height:1.25}
+.qx p{margin:0 0 1em}
+.qx .wrap{max-width:1240px;margin:0 auto}
+.qx .band{padding-block:clamp(44px,6vw,96px);padding-inline:max(5vw,16px)}
+.qx .lede{font-size:clamp(18px,1.6vw,21px);color:var(--soft);max-width:38em}
+.qx .btns{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 14px}
+.qx .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;font-weight:800;text-decoration:none;font-size:17px}
+.qx .btn.p{background:var(--amber);color:var(--amberink)}
+.qx .btn.p:hover{background:var(--amberhi)}
+.qx .btn.s{border:2px solid currentColor;color:inherit}
+.qx video{display:block;width:100%;height:auto}
+.qx .shot{border-radius:12px;border:1px solid #33373e;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);overflow:hidden;background:#000}
+.qx .dark{background:var(--stage);color:var(--stink)}
+.qx .dark .lede{color:var(--stsoft)}
+.qx .dark a{color:#ffc27a}
+.qx .dark .btn.p{color:var(--amberink)}
+.qx .dark .btn.s{color:var(--stink)}
+.qx .fine{font-size:15px;color:var(--stsoft)}
+.qx .fine b{color:var(--stink)}
+.qx .hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4vw,64px);align-items:center}
+.qx .uses{list-style:none;margin:40px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.qx .uses li{margin:0}
+.qx .uses a{display:inline-block;border:1px solid #3a3e45;border-radius:999px;padding:6px 14px;font-size:15px;color:var(--stink);text-decoration:none}
+.qx .uses a:hover,.qx .uses a:focus-visible{border-color:var(--amber);color:var(--amber)}
+.qx .news{margin:28px 0 0;padding-top:20px;border-top:1px solid #2e3238;font-size:16px;color:var(--stsoft)}
+.qx .news b{color:var(--amber);margin-right:.4em}
+.qx .news a{color:var(--stink)}
+.qx .paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px);margin-top:36px}
+.qx .paths ul{margin:0 0 1em;padding-left:1.1em;color:var(--soft)}
+.qx .paths li{margin:.25em 0}
+.qx .go{font-weight:800;text-decoration:none}
+.qx .go:hover{text-decoration:underline}
+.qx .who{font-size:15px;font-weight:700;color:var(--soft);margin-bottom:6px}
+.qx .alt{background:var(--alt)}
+.qx .step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:center;margin-top:clamp(40px,5vw,72px)}
+.qx .step.flip .txt{order:2}
+.qx .tag{display:inline-block;font-size:15px;font-weight:800;color:var(--amberink);background:var(--amber);border-radius:999px;padding:3px 12px;margin-bottom:12px}
+.qx .step p{color:var(--soft)}
+.qx .step a{font-weight:700}
+.qx .light .shot{border-color:var(--line);box-shadow:0 20px 50px -24px rgba(0,0,0,.45)}
+.qx .two{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,56px);align-items:start;margin-top:32px}
+.qx .ways{list-style:none;margin:0;padding:0}
+.qx .ways li{padding:14px 0;border-top:1px solid #2e3238;margin:0}
+.qx .ways b{display:block;font-size:18px}
+.qx .ways span{color:var(--stsoft);font-size:16px}
+.qx .boards{margin-top:28px;font-size:15px;color:var(--stsoft)}
+.qx .half{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.qx .checks{list-style:none;padding:0;margin:20px 0 0}
+.qx .checks li{padding:12px 0 12px 34px;border-top:1px solid var(--line);position:relative;margin:0}
+.qx .checks li::before{content:"";position:absolute;left:4px;top:19px;width:14px;height:8px;border-left:3px solid var(--amber);border-bottom:3px solid var(--amber);transform:rotate(-45deg)}
+.qx .checks b{display:block}
+.qx .checks span{color:var(--soft);font-size:16px}
+.qx .levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:32px 0 40px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.qx .lvl{padding:20px;background:var(--bg);border-right:1px solid var(--line)}
+.qx .lvl:last-child{border-right:0}
+.qx .lvl .n{font-size:15px;font-weight:800;color:var(--soft)}
+.qx .lvl h3{font-size:19px;margin:.2em 0 .4em}
+.qx .lvl p{font-size:15px;color:var(--soft);margin:0}
+.qx .st{display:inline-block;margin-top:12px;font-size:14px;font-weight:700;padding:2px 10px;border-radius:999px;background:#e6f2e6;color:#1d5e2a}
+.qx .st.w{background:#fff0dc;color:#8a4a00}
+.qx .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 40px;margin:clamp(36px,4vw,56px) 0 8px;padding-top:28px;border-top:1px solid var(--line)}
+.qx .stats b{display:block;font-size:clamp(34px,3.6vw,46px);font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--ink)}
+.qx .stats b small{font-size:.5em;font-weight:800;margin-left:.15em}
+.qx .stats span{display:block;margin-top:8px;color:var(--soft);font-size:16px}
+.qx .stats div{border-left:4px solid var(--amber);padding-left:16px}
+.qx .note .wrap{max-width:820px}
+.qx .note p{color:var(--soft)}
+@media(max-width:900px){.qx .hero .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.qx .paths,.qx .step,.qx .two,.qx .half{grid-template-columns:minmax(0,1fr)}.qx .step.flip .txt{order:0}
+.qx .levels{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qx .lvl:nth-child(2){border-right:0}.qx .lvl:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media(max-width:700px){.qx .stats{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.qx .levels{grid-template-columns:minmax(0,1fr)}.qx .lvl{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<div class="qx">
+<section class="hero dark band">
+  <div class="wrap">
+    <div>
+      <h1>A lighting console that takes any show from an empty room to GO.</h1>
+      <p class="lede">Design the rig in the Lighting Studio, see it lit in 3D in the Rig Overview, write the show as cues, focus from the stage and run it live with a safety on every route. Free, and it opens your QLC+ shows.</p>
+      <div class="btns">
+        <a class="btn p" href="/download/">Download</a>
+        <a class="btn s" href="#how">See how it works</a>
+      </div>
+      <p class="fine"><b>Free and open source.</b> macOS 12 or later. Windows and Linux builds too.</p>
+    </div>
+    <div class="shot"><video id="qx-reel" width="1280" height="800" autoplay muted loop playsinline preload="metadata"
+      poster="{{IMG:tools/site/assets/hero-montage-6-poster.jpg}}"
+      aria-label="qlcconsole at work on one stage: laying out the stage in the Lighting Studio, building a look, writing cues in the Show Tree, the rig lit by a cue in the Rig Overview, pressing GO, and focusing with a game controller">
+      <source src="{{IMG:tools/site/assets/hero-montage-6.mp4}}" type="video/mp4"></video></div>
+  </div>
+  <div class="wrap">
+    <ul class="uses" aria-label="Made for: what qlcconsole brings to each">
+      <li><a href="/features/made-for/#theatre-and-musicals">Theatre and musicals</a></li><li><a href="/features/made-for/#dance">Dance</a></li><li><a href="/features/made-for/#concerts-and-bands">Concerts and bands</a></li><li><a href="/features/made-for/#show-choir">Show choir</a></li><li><a href="/features/made-for/#worship">Worship</a></li><li><a href="/features/made-for/#corporate-and-events">Corporate and events</a></li><li><a href="/features/made-for/#touring">Touring</a></li><li><a href="/features/made-for/#classrooms">Classrooms</a></li>
+    </ul>
+    {{NEWS}}
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Start where you are</h2>
+    <div class="paths">
+      <div>
+        <p class="who">New to lighting, or teaching it</p>
+        <h3>Learn on a real show</h3>
+        <ul>
+          <li>A free course, from first ideas to a real show</li>
+          <li>A virtual stage, never connected to real lights</li>
+          <li>Levels that show only what you need</li>
+        </ul>
+        <a class="go" href="#teach">Learning and teaching →</a>
+      </div>
+      <div>
+        <p class="who">Designers, programmers and board ops</p>
+        <h3>Run cues like a console</h3>
+        <ul>
+          <li>Cue lists that track, palettes and stage targets</li>
+          <li>One show file, many rooms</li>
+          <li>QLab, OSC, MIDI Show Control and timecode</li>
+        </ul>
+        <a class="go" href="/features/">See the features →</a>
+      </div>
+      <div>
+        <p class="who">Coming from QLC+ 4 or Eos</p>
+        <h3>Keep your shows, gain a cue list</h3>
+        <ul>
+          <li>Your .qxw shows open as they are</li>
+          <li>The Classic QLC+ view keeps QLC+'s own tabs</li>
+          <li>An Eos show comes across from its ASCII export</li>
+        </ul>
+        <a class="go" href="/getting-started/coming-from-qlc-4/">From QLC+ 4 →</a> &nbsp; <a class="go" href="/getting-started/coming-from-eos/">From Eos →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt light band" id="how">
+  <div class="wrap">
+    <h2>From an empty room to GO</h2>
+    <p class="lede">One app, in the order a show gets made.</p>
+    <div class="step">
+      <div class="txt">
+        <span class="tag">Plot the rig</span>
+        <h3>Design the rig before anything is patched</h3>
+        <p>Draw trusses, towers, risers and scenery in the Lighting Studio and hang fixtures on them, in crew terms and your units. Then view the rig in 3D, lit by the show, in the Rig Overview.</p>
+        <a href="/features/#the-lighting-studio-and-the-rig-overview">The Lighting Studio</a>
+      </div>
+      <div class="shot"><img src="{{IMG:docs/images/lighting-studio-top-view.png}}" loading="lazy" alt="The Lighting Studio from above: the stage, trusses and the fixtures hung on them"></div>
+    </div>
+    <div class="step flip">
+      <div class="txt">
+        <span class="tag">Make the looks</span>
+        <h3>Palettes, effects and scenes on the Workbench</h3>
+        <p>Drop palettes and effects onto groups and see each change on the rig as you make it, or keep it Blind while the show runs.</p>
+        <a href="/features/#build-and-the-workbench">Build and the Workbench</a>
+      </div>
+      <div class="shot"><img src="{{IMG:docs/images/build-tab-layout.png}}" loading="lazy" alt="The Build tab: the navigator by section, the Workbench layers and the look editor"></div>
+    </div>
+    <div class="step">
+      <div class="txt">
+        <span class="tag">Write the show</span>
+        <h3>The whole show as one tree of cues</h3>
+        <p>Each song or scene gets its cues, each cue its looks, and tracking carries what you didn't change.</p>
+        <a href="/features/#the-show-tree-the-show-as-cues">The Show Tree</a>
+      </div>
+      <div class="shot"><img src="{{IMG:docs/course/images/lesson-1-1/showtree-tab.png}}" loading="lazy" alt="The Show Tree tab: the library, the tree of cues and the cue's properties"></div>
+    </div>
+    <div class="step flip">
+      <div class="txt">
+        <span class="tag">Time it to the music</span>
+        <h3>Songs on the Timeline</h3>
+        <p>Drop the song and it keeps its own tempo. Lay cue lists on its tracks, then rehearse calling them, scored cue by cue.</p>
+        <a href="/features/songs-on-the-timeline/">Songs on the Timeline</a>
+      </div>
+      <div class="shot"><img src="{{IMG:tools/site/news/images/v0.6.0-rehearse-timeline.png}}" loading="lazy" alt="Rehearse on the Timeline: a cue list laid out on a track, the playhead running and the next cue on standby"></div>
+    </div>
+    <div class="step">
+      <div class="txt">
+        <span class="tag">Run it</span>
+        <h3>Standby, GO</h3>
+        <p>Standby, live and one big GO. Two GOs a moment apart play one cue, and after a crash it offers the cue you were on.</p>
+        <a href="/features/#run-and-the-cue-runner">Run and the Cue Runner</a>
+      </div>
+      <div class="shot"><img src="{{IMG:docs/course/images/lesson-1-5/run-standby.png}}" loading="lazy" alt="The Run tab: the cue list with STANDBY on the next cue and a large GO button"></div>
+    </div>
+  </div>
+</section>
+
+<section class="dark band">
+  <div class="wrap">
+    <h2>Call GO from wherever you stand</h2>
+    <p class="lede">The laptop doesn't have to be in reach. Focus from the stage with a game controller, and run the show from what you already have.</p>
+    <div class="two">
+      <div class="shot"><img src="{{IMG:docs/images/focus-mode-controller-map.png}}" loading="lazy" alt="The controller map: what each button and stick of a game controller does in focus mode"></div>
+      <ul class="ways">
+        <li><b>Xbox or PlayStation controller</b><span>Focus a light from the stage, or run GO from the wings (macOS and Linux for now).</span></li>
+        <li><b>Phone or Steam Deck</b><span>A remote for the cue list; spotters hold hazards from their phones.</span></li>
+        <li><b>Stream Deck and QLab</b><span>Buttons for cues, and show control both ways.</span></li>
+        <li><b>Control boards</b><span>Plug one in and it sets itself up, with its keys drawn on screen.</span></li>
+      </ul>
+    </div>
+    <p class="boards"><a class="go" href="/hardware/">The hardware it runs with →</a></p>
+  </div>
+</section>
+
+<section class="light band">
+  <div class="wrap half">
+    <div>
+      <h2>Safe in front of an audience</h2>
+      <p class="lede">A running show is hard to change by accident, and one stop always works.</p>
+      <ul class="checks">
+        <li><b>Hazards fire only in the show</b><span>Hazers, foggers, flame and curtains never fire from a preview, Blind or a test button, and nor does a laser once its class is set.</span></li>
+        <li><b>Design and Operate</b><span>A running show can't be edited by accident.</span></li>
+        <li><b>Before the house opens</b><span>One page checks every universe, controller and setting before doors.</span></li>
+      </ul>
+      <p><a class="go" href="/features/#safe-to-run">Safe to run →</a></p>
+    </div>
+    <div class="shot"><img src="{{IMG:docs/images/before-the-house-opens.png}}" loading="lazy" alt="Before the House Opens: a checklist of the show's universes, controllers, power and screen, each ready or needing a fix"></div>
+  </div>
+    <div class="stats">
+      <div><b>722,000</b><span>frames in four hours of our own show on its show Mac, none late</span></div>
+      <div><b>12<small>h</small></b><span>of our show on loop on 0.6, not one of 2.16 million frames late</span></div>
+      <div><b>768</b><span>universes the engine computes smoothly on an Apple M4, no DMX output, at a test load far heavier than a real show</span></div>
+    </div>
+    <p><a class="go" href="/features/performance/">How it's measured →</a></p>
+</section>
+
+<section class="alt band" id="teach">
+  <div class="wrap">
+    <h2>Built to teach, too</h2>
+    <p class="lede">Schools are one of its homes. A free course, released under CC BY 4.0, takes a high-school crew from no computers at all to running a real show.</p>
+    <div class="levels">
+      <div class="lvl"><div class="n">Level 0</div><h3>Lighting concepts</h3><p>Why a show is lit, what the audience reads, then the virtual stage.</p><span class="st">Ready</span></div>
+      <div class="lvl"><div class="n">Level 1</div><h3>Basics</h3><p>A song into cues: colour, intensity, direction, timing, GO.</p><span class="st">Ready</span></div>
+      <div class="lvl"><div class="n">Level 2</div><h3>Intermediate</h3><p>Tracking, palettes, effects, moving lights, busking.</p><span class="st">Ready</span></div>
+      <div class="lvl"><div class="n">Level 3</div><h3>Advanced</h3><p>Patching, the rig, focus and venues, show control, a real show.</p><span class="st w">Written, being checked</span></div>
+    </div>
+    <div class="btns">
+      <a class="btn p" href="{{COURSE}}">Open the course</a>
+      <a class="btn s" href="/getting-started/teachers/">For teachers</a>
+    </div>
+  </div>
+</section>
+
+<script>(function(){var v=document.getElementById("qx-reel");
+if(v&&window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.controls=true;}})();</script>
+<section class="note band">
+  <div class="wrap">
+    <h2>Built on QLC+</h2>
+    <p>qlcconsole stands on QLC+. Massimo Callegari's <a href="https://www.qlcplus.org/">QLC+</a>, grown from Heikki Junnila's Q Light Controller and carried by many contributors, gives it its engine, its plugins, its fixture library (nearly all of its 1,792 definitions from 148 makers) and the Virtual Console, and fifteen years of shows run on them. qlcconsole keeps all of it and adds a theatre console's way of working on top.</p>
+    <p>It is a personal fork of QLC+ 4.14.4, not affiliated with the QLC+ project, and it takes upstream's fixes in each release. If you want a general-purpose controller with a large community, use QLC+ itself, and if QLC+ 5 works for you, keep using it. <a href="/about/">Who made what</a></p>
+  </div>
+</section>
+</div>

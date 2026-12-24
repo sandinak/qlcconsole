@@ -4179,7 +4179,10 @@ void Monitor::showStageOverview()
                 pa->setCheckable(true);
                 pa->setChecked(props->stagePieceVisible(piece));
                 connect(pa, &QAction::toggled, layersMenu, [this, props, piece](bool on) {
-                    props->setStagePieceVisible(piece, on);
+                    if (m_graphicsView != NULL)
+                        m_graphicsView->showStagePiece(piece, on);
+                    else
+                        props->setStagePieceVisible(piece, on);
                     stageMarksChanged();
                 });
             }
@@ -6922,7 +6925,7 @@ void Monitor::studioAddGroup(int kind, quint32 id, StructureStudioView *view)
     }
     // Pick a fixture group.
     QStringList names; QList<quint32> ids;
-    foreach (FixtureGroup *g, m_doc->fixtureGroups())
+    foreach (FixtureGroup *g, m_doc->fixtureGroupsByName())
         if (g) { names << g->name(); ids << g->id(); }
     if (names.isEmpty())
     {
@@ -10876,7 +10879,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         }
     }
     if (mi != QLCChannel::invalid())
-        svs << SceneValue(fxi->id(), mi, 255);
+        svs << SceneValue(fxi->id(), mi, fxi->levelCeiling(mi));
 
     // For RGB/RGBW/LED wash fixtures: set every Intensity-group colour channel
     // (Red, Green, Blue, White, Amber, UV …) to 255 so the fixture emits
@@ -10892,7 +10895,7 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
         if ((isColourGroup || isIntensityColour)
             && ch->colour() != QLCChannel::NoColour)
         {
-            svs << SceneValue(fxi->id(), c, 255);
+            svs << SceneValue(fxi->id(), c, fxi->levelCeiling(c));
         }
     }
 
@@ -11101,14 +11104,14 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
             && ch->colour() == QLCChannel::NoColour
             && !FixtureRest::isAtmosphereChannel(ch))
         {
-            svs << SceneValue(fxi->id(), c, uchar(level));
+            svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, uchar(level)));
             anyDimmer = true;
             if (mi == QLCChannel::invalid())
                 mi = c;
         }
     }
     if (mi != QLCChannel::invalid() && !anyDimmer)
-        svs << SceneValue(fxi->id(), mi, uchar(level));
+        svs << SceneValue(fxi->id(), mi, fxi->levelToValue(mi, uchar(level)));
 
     /* A fixture with no dimmer channel has to be dimmed through its emitters,
        or "50% locate" would be full brightness on exactly the LED washes most
@@ -11139,7 +11142,8 @@ static void appendFixtureLocateValues(Fixture *fxi, QList<SceneValue> &svs,
         case QLCChannel::UV:    v = colour.blue() / 4;                                       break;
         default: continue;
         }
-        svs << SceneValue(fxi->id(), c, uchar(qBound(0.0, v * k, 255.0)));
+        const uchar emitted = uchar(qBound(0.0, v * k, 255.0));
+        svs << SceneValue(fxi->id(), c, fxi->levelToValue(c, emitted));
     }
 
     uchar shutterVal = 0;
@@ -11366,6 +11370,9 @@ QString Monitor::locateRefusal(const Fixture *fxi)
         return tr("Locate doesn't flash a hazer, fogger or fan: it would fire its output");
     if (FixtureRest::isLaser(fxi))
         return tr("Locate doesn't fire a laser");
+    // A curtain, a kabuki or a relay moves only on a command.
+    if (fxi != nullptr && FixtureRest::freezesOnStop(fxi))
+        return tr("Locate doesn't move a curtain, machinery or a relay: only a command does");
     if (fxi != nullptr && (fxi->outputRules() & Fixture::ShowOnly))
         return tr("Locate doesn't drive a Show-only fixture: only a GO in Operate does (Output Rules)");
     return QString();
@@ -13843,6 +13850,9 @@ int Monitor::execFixtureEditor(QDialog &dlg, const QList<quint32> &fids, quint32
     RigViewLock lock(this, &dlg, m_graphicsView, [&dlg, &fids, &next](quint32 fid) {
         if (fids.count() == 1 && fids.first() == fid)
             return;                       // the one it is editing: nothing to switch
+        if (FixtureFields *fields = dlg.findChild<FixtureFields *>())
+            if (!fields->commitDmx())
+                return;                   // as OK: stays open, saying why
         next = fid;
         dlg.accept();                     // as OK: its edits are one undo step
     });
@@ -15568,7 +15578,11 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
 
     QDialogButtonBox *btns = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    // An address typed and not yet taken is taken, or OK says why it can't be.
+    connect(btns, &QDialogButtonBox::accepted, &dlg, [fields, &dlg]() {
+        if (fields->commitDmx())
+            dlg.accept();
+    });
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     /* Its definition and mode -- the one thing this does not change -- in
        the stock dialog, from here: Fixture Properties is THE fixture dialog

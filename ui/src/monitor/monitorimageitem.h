@@ -79,6 +79,7 @@ private:
     QPixmap m_pixmap;
 
     float   m_rotationDeg = 0.0f;    ///< current display rotation
+    bool    m_dragMoved = false;     ///< the pointer dragged it since the press
     int     m_resizeCorner = 0;      ///< active resize handle (0 = moving/none)
     QPointF m_resizeCenterScene;     ///< the centre held fixed during a resize
 };

@@ -80,6 +80,7 @@
 #include "deskrecord.h"
 #include "showoperate.h"
 #include "crewcalls.h"
+#include "stagemachines.h"
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
@@ -90,6 +91,7 @@
 #include "qlcpalette.h"
 #include "qlcphysical.h"
 #include "fixturegroup.h"
+#include "fixturegroupusage.h"
 #include "programmercontroller.h"
 #include "padrun.h"
 #include "inputpatch.h"
@@ -188,6 +190,7 @@ Doc::Doc(QObject* parent, int universes)
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
     m_goLog = new GoLog(this);
@@ -525,6 +528,7 @@ void Doc::clearContents()
     m_startupFunctionId = Function::invalidId();
     m_latestFixtureId = 0;
     m_latestFixtureGroupId = 0;
+    m_fixtureGroupIdMark = 0;
     m_latestChannelsGroupId = 0;
     m_latestPaletteId = 0;
     m_addresses.clear();
@@ -2193,6 +2197,10 @@ bool Doc::deleteFixtureGroup(quint32 id)
         FixtureGroup* grp = m_fixtureGroups.take(id);
         Q_ASSERT(grp != NULL);
 
+        // Its number is not given to another group.
+        if (id + 1 != FixtureGroup::invalidId())
+            m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, id + 1);
+
         emit fixtureGroupRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed a fixture group"));
         setModified();
@@ -2217,13 +2225,29 @@ QList <FixtureGroup*> Doc::fixtureGroups() const
     return m_fixtureGroups.values();
 }
 
+QList <FixtureGroup*> Doc::fixtureGroupsByName() const
+{
+    QList <FixtureGroup*> groups = m_fixtureGroups.values();
+    std::stable_sort(groups.begin(), groups.end(), [](const FixtureGroup *a, const FixtureGroup *b) {
+        return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+    });
+    return groups;
+}
+
+bool Doc::isFixtureGroupIdFree(quint32 id) const
+{
+    if (id == FixtureGroup::invalidId() || id < m_fixtureGroupIdMark || m_fixtureGroups.contains(id))
+        return false;
+    return m_programmer == NULL || !m_programmer->groupUsage()->isNamed(id);
+}
+
 quint32 Doc::createFixtureGroupId()
 {
     /* This results in an endless loop if there are UINT_MAX-1 fixture groups. That,
        however, seems a bit unlikely. Are there even 4294967295-1 fixtures in
        total in the whole world? */
-    while (m_fixtureGroups.contains(m_latestFixtureGroupId) == true ||
-           m_latestFixtureGroupId == FixtureGroup::invalidId())
+    m_latestFixtureGroupId = qMax(m_latestFixtureGroupId, m_fixtureGroupIdMark);
+    while (isFixtureGroupIdFree(m_latestFixtureGroupId) == false)
     {
         m_latestFixtureGroupId++;
     }
@@ -2780,6 +2804,11 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
             setStartupFunction(sID);
     }
 
+    bool markRead = false;
+    const quint32 groupIdMark = doc.attributes().value(KXMLQLCNextFixtureGroup).toString().toUInt(&markRead);
+    if (markRead && groupIdMark != FixtureGroup::invalidId())
+        m_fixtureGroupIdMark = qMax(m_fixtureGroupIdMark, groupIdMark);
+
     while (doc.readNextStartElement())
     {
         //qDebug() << "Doc tag:" << doc.name();
@@ -3016,6 +3045,9 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
 
     if (startupFunction() != Function::invalidId())
         doc->writeAttribute(KXMLQLCStartupFunction, QString::number(startupFunction()));
+    // Only once a group has been deleted: other shows save as they did.
+    if (m_fixtureGroupIdMark != 0 && !forStockQlc)
+        doc->writeAttribute(KXMLQLCNextFixtureGroup, QString::number(m_fixtureGroupIdMark));
 
     // First, so a loading show holds real output before its patch opens.
     m_teaching->saveXML(doc);

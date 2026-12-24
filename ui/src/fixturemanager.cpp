@@ -65,6 +65,7 @@
 #include "channelsselection.h"
 #include "addchannelsgroup.h"
 #include <functional>
+#include "sortmemory.h"
 #include "fixturemanager.h"
 #include "showlevel.h"
 #include "wledfixture.h"
@@ -686,7 +687,8 @@ void FixtureManager::initDataView()
     m_fixtures_tree->setIconSize(QSize(32, 32));
     m_fixtures_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_fixtures_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_fixtures_tree->sortByColumn(KColumnAddress, Qt::AscendingOrder);
+    // By address until a header is clicked; then as it was left, every start.
+    SortMemory::remember(m_fixtures_tree, QStringLiteral("fixtures"), KColumnAddress);
     // Allow dragging fixtures out onto the group editor's layout grid, and
     // dragging fixture groups onto folders within the tree.
     m_fixtures_tree->setDragEnabled(true);
@@ -2008,7 +2010,7 @@ void FixtureManager::initActions()
         "Add the selected fixtures and groups to an existing group (a group "
         "comes in as a block), or make a new group of them: click the "
         "dropdown arrow and pick \"Create Fixture Group from Selection…\" at "
-        "the bottom of the list."));
+        "the top of the list."));
 
     m_unGroupAction = new QAction(QIcon(":/ungroup.png"),
                                 tr("Remove from Group"), this);
@@ -2092,21 +2094,20 @@ void FixtureManager::updateGroupMenu()
             a->deleteLater();
     }
 
-    // Put all known fixture groups to the menu. Creating a new one no longer
-    // lives here -- it's a right-click on the Fixture Groups root/a group
-    // folder instead (slotContextMenuRequested()) -- so every entry from
-    // here on is a real existing group with valid data().
-    foreach (FixtureGroup* grp, m_doc->fixtureGroups())
+    /* First, a new group of what is picked -- fixtures and groups together,
+       each group a block -- the one entry with no data (slotGroupSelected()).
+       At the end it was below the screen in a show with many groups. */
+    QAction *made = m_groupMenu->addAction(ContextMenus::createGroupFromSelectionText());
+    made->setObjectName(QStringLiteral("groupMenuCreateFromSelection"));
+    if (m_doc->fixtureGroups().isEmpty() == false)
+        m_groupMenu->addSeparator();
+
+    // Then every fixture group, with valid data().
+    foreach (FixtureGroup* grp, m_doc->fixtureGroupsByName())
     {
         QAction* a = m_groupMenu->addAction(grp->name());
         a->setData((qulonglong) grp);
     }
-    /* A new group of what is picked -- fixtures and groups together, each
-       group a block -- the one entry with no data (slotGroupSelected()). */
-    if (m_doc->fixtureGroups().isEmpty() == false)
-        m_groupMenu->addSeparator();
-    QAction *made = m_groupMenu->addAction(ContextMenus::createGroupFromSelectionText());
-    made->setObjectName(QStringLiteral("groupMenuCreateFromSelection"));
 
     // Put the group menu to the group action
     m_groupAction->setMenu(m_groupMenu);
@@ -3189,8 +3190,8 @@ QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quin
 
 void FixtureManager::slotGroupSelected(QAction* action)
 {
-    // m_groupMenu (this action's origin): the existing groups, then
-    // Create Fixture Group from Selection… (no data).
+    // m_groupMenu (this action's origin): Create Fixture Group from Selection…
+    // (no data), then the existing groups.
     if (action->data().isValid() == false)
     {
         createGroupFromTreeSelection();
@@ -3845,10 +3846,11 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             {
                 groupMenu = cm.addMenu(ContextMenu::Place, tr("Group"));
                 groupMenu->setIcon(QIcon(":/group.png"));
+                groupMenu->setObjectName(QStringLiteral("fixtureGroupMenu"));
             }
             return groupMenu;
         };
-        const QList<FixtureGroup*> groups = m_doc->fixtureGroups();
+        const QList<FixtureGroup*> groups = m_doc->fixtureGroupsByName();
         bool canRebuild = false;
         if (selGroups.size() == 1)
         {
@@ -3856,7 +3858,17 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             canRebuild = rg != NULL && rg->headSubGroupMap().isEmpty() == false;
         }
         // Group ▸ with a single entry is that entry, at the top (UX-80).
-        const bool groupAlone = groups.isEmpty() == false && selFixtures.isEmpty() && !canRebuild;
+        const bool groupAlone = groups.isEmpty() == false && selFixtures.isEmpty()
+                                && selGroups.size() == 1 && !canRebuild;
+        /* A new group of what is picked comes first, whether or not the show
+           has groups yet: this is where people look for it (his bug,
+           2026-12-23). Selection ▸ keeps it too, as everywhere else. */
+        if (selFixtures.isEmpty() == false || selGroups.size() > 1)
+        {
+            createGroups = groups_()->addAction(ContextMenus::createGroupFromSelectionText());
+            createGroups->setObjectName(QStringLiteral("ctxCreateGroupFromSelection"));
+            groupMenu->addSeparator();
+        }
         if (groups.isEmpty() == false)
         {
             // Fixtures join it; a group selected comes in as a block.

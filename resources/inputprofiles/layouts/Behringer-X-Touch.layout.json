@@ -137,12 +137,12 @@
     {"ch": 222, "x": 15.7, "y": 9.2, "w": 0.9, "h": 0.8, "kind": "button", "lamp": "led", "face": "PLAY"},
     {"ch": 223, "x": 16.7, "y": 9.2, "w": 0.9, "h": 0.8, "kind": "button", "lamp": "led", "face": "REC"},
     {"ch": 60, "x": 13.4, "y": 10.6, "w": 2.8, "h": 2.8, "kind": "encoder", "shape": "round", "face": "Jog"},
-    {"ch": 224, "x": 19.0, "y": 10.4, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▲"},
-    {"ch": 226, "x": 18.0, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "◀"},
-    {"ch": 228, "x": 19.0, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "ZOOM"},
-    {"ch": 227, "x": 20.0, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▶"},
-    {"ch": 225, "x": 19.0, "y": 12.0, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▼"},
-    {"ch": 229, "x": 20.0, "y": 10.4, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "SCRUB"}
+    {"ch": 224, "x": 18.75, "y": 10.4, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▲"},
+    {"ch": 226, "x": 17.75, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "◀"},
+    {"ch": 228, "x": 18.75, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "ZOOM"},
+    {"ch": 227, "x": 19.75, "y": 11.2, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▶"},
+    {"ch": 225, "x": 18.75, "y": 12.0, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "▼"},
+    {"ch": 229, "x": 19.75, "y": 10.4, "w": 0.9, "h": 0.55, "kind": "button", "lamp": "led", "face": "SCRUB"}
   ],
   "printed": [{"kind": "panel", "face": "", "x": 0.4, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 1.9, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 3.4, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 4.9, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 6.4, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 7.9, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 9.4, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 10.9, "y": 0.4, "w": 1.3, "h": 0.7}, {"kind": "panel", "face": "", "x": 17.0, "y": 0.4, "w": 3.6, "h": 0.7}]
 }

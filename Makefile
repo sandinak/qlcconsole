@@ -13,7 +13,7 @@ SHELL := /bin/bash
 DEV_APP ?= $(HOME)/Applications/qlcconsole-dev.app
 export DEV_APP
 
-.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations dmg release-check beta release attach publish
+.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations pi dmg release-check beta release attach publish
 
 help:
 	@v=$$(cat VERSION); \
@@ -75,6 +75,10 @@ help:
 	echo "  make dmg ARCH=native  The same for this Apple silicon Mac only: arm64, no x86_64 slice,"; \
 	echo "                  dist/qlcconsole-$$v-arm64-native-<date>-<rev>.dmg. Signed and notarized,"; \
 	echo "                  for installing on our own Macs; publish.sh refuses it."; \
+	echo "  make pi [REV=sha] [HOST=rpi5]"; \
+	echo "                  The Raspberry Pi .deb of a committed REV (default HEAD): built on the"; \
+	echo "                  Pi (~40 min), checked there, copied to dist/. Internal: every release"; \
+	echo "                  builds it, none publishes it (docs/dev/RASPI.md)."; \
 	echo "  make release-check [DMG=dist/...] [HOST=ssh-host]"; \
 	echo "                  platforms/macos/release-check.sh on the newest dist/*.dmg: signature,"; \
 	echo "                  notarization, Gatekeeper, SHA256SUMS, universal + relocatable Mach-O,"; \
@@ -170,6 +174,13 @@ rc:
 install-test:
 	@[ -n "$(HOSTS)" ] || { echo 'usage: make install-test HOSTS="dink local"'; exit 1; }
 	@platforms/macos/install-test-app.sh $(HOSTS)
+
+# The .deb's name ends in the short sha of REV; its version is REV's own.
+pi:
+	@rev="$(or $(REV),HEAD)"; sha=$$(git rev-parse --short "$$rev^{commit}") && \
+	platforms/linux/make-pi-deb.sh --remote $(or $(HOST),rpi5) --rev "$$sha" && \
+	platforms/linux/check-pi-deb.sh dist/qlcconsole_*.$${sha}_arm64.deb \
+	  --host $(or $(HOST),rpi5) --version "$$(git show "$$rev:VERSION" | head -1)"
 
 release-check:
 	@dmg="$(DMG)"; [ -n "$$dmg" ] || dmg=$$(ls -t dist/*.dmg 2>/dev/null | head -1); \
