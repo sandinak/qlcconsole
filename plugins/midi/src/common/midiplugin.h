@@ -22,6 +22,7 @@
 
 #define KExtMidiTemplate ".qxm" // 'Q'LC+ 'X'ml 'M'idi template
 
+#include <QHash>
 #include <QStringList>
 #include <QList>
 #include <QDir>
@@ -138,6 +139,12 @@ public:
 private:
     /** Get an output device by its output index */
     MidiInputDevice* inputDevice(quint32 input) const;
+
+    /** Each input device told its line, its place in the list */
+    void numberInputs();
+
+    /** inputReadAtOnce() from each open input, on its own thread */
+    QHash<MidiInputDevice *, QMetaObject::Connection> m_atOnce;
 
 private slots:
     /** Catch MIDI input device valueChanged signals */
