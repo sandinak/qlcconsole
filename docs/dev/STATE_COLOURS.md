@@ -15,6 +15,7 @@ tab, the Show Tree, the footer and a board, in every theme.
 | **Blind** | edits that don't reach the stage yet | EDITING in Operate / Screens only |
 | **Muted** | there but not acting | an Operate pick, tracked values |
 | **Rehearse** | the show runs for real, editing open | REHEARSAL on the Run tab and the mode button (Rehearsal mode) |
+| **Safe** | a hazard that can't fire | SAFE, KEPT OFF and LOCKED OUT on the Simple Desk, the hazard lockout |
 
 Each role has a **text** colour (for words on the page) and a **fill** (for
 a chip or a row), with **onFill** for words on the fill. Never colour

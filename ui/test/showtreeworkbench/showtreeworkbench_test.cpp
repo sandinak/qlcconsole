@@ -41,6 +41,8 @@
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QDoubleSpinBox>
+#include <QShortcut>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -65,6 +67,7 @@
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "fixturegroup.h"
+#include "outputrulekeeper.h"
 #include "mastertimer.h"
 #include "capabilitybar.h"
 #include "paletteops.h"
@@ -968,6 +971,46 @@ void ShowTreeWorkbench_Test::solo()
     QCOMPARE(st->previewedCue(), s.c2);
 }
 
+void ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone()
+{
+    // USTs are two travellers: open half way in cue 1, tracked in cue 2.
+    m_doc->fixture(m_fixtures[2])->setStageLook(Fixture::CurtainLook);
+    m_doc->fixture(m_fixtures[3])->setStageLook(Fixture::CurtainLook);
+    const Show s = SHOW();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    keeper->rebuild();
+    auto drawn = [&]() {
+        QByteArray v;
+        return keeper->heldForEdit(m_fixtures[2], &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
+    };
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    // Nothing has run: the real ones are shut, and stay so throughout.
+    QCOMPARE(settle(m_doc).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();          // Towers alone
+    QVERIFY(bench->isSolo());
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    // The curtain's own layer: the lights go, the real one is not moved.
+    TreeCueStack *stack = qobject_cast<TreeCueStack *>(bench->stack());
+    QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF,
+                                 quint32(layerNamed(stack, "USTs")))));
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();
+    settle(m_doc, 20);
+    QCOMPARE(drawn(), 128);
+    // Stop: the lights go, the curtain is drawn where the cue had it.
+    bench->m_playBtn->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+}
+
 namespace
 {
 /* A page's (or the docked Workbench's) button, there for the user: on
@@ -1098,6 +1141,209 @@ void ShowTreeWorkbench_Test::soloAndPlayStayAvailable()
     QVERIFY(view.closeWorkbench());
     QCOMPARE(usable(view.findChild<QToolButton *>(view.currentKind() == ShowTreeView::CueNode
                                                   ? "stCuePlay" : "stLayerPlay")), QString("ok"));
+}
+
+namespace
+{
+/* Wall time and ticks together, as a replay runs. */
+QList<int> play(Doc *doc, int ms)
+{
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < ms)
+    {
+        settle(doc, 1);
+        QTest::qWait(10);
+    }
+    return settle(doc, 1).mid(0, 4);
+}
+
+QTreeWidgetItem *rowOf(ShowTreeView &view, int kind, quint32 id, quint32 cue)
+{
+    view.m_tree->expandAll();
+    for (QTreeWidgetItemIterator it(view.m_tree); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind
+            && (id == invalidId() || (*it)->data(0, ShowTreeView::IdRole).toUInt() == id)
+            && (cue == invalidId() || (*it)->data(0, ShowTreeView::CueRole).toUInt() == cue))
+            return *it;
+    return nullptr;
+}
+
+/* The right-click menu's Replay, clicked. */
+bool menuReplay(ShowTreeView &view, QTreeWidgetItem *row)
+{
+    QMenu menu;
+    view.fillTreeMenu(&menu, row);
+    QAction *a = menu.findChild<QAction *>("stReplay");
+    const bool cue = row->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode;
+    if (a == nullptr || a->text() != (cue ? "Replay" : "Replay This Layer") || !a->isEnabled())
+        return false;
+    a->trigger();
+    return true;
+}
+}
+
+void ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    const QList<int> c1All({ 255, 255, 128, 128 });
+    const QList<int> c2All({ 51, 51, 128, 128 });
+    // To its end (a busy machine takes longer), and a little on.
+    auto over = [&]() {
+        for (int i = 0; i < 100 && st->isReplaying(); ++i)
+            play(m_doc, 50);
+        return play(m_doc, 200);
+    };
+
+    /* 1. The cue's page. */
+    QVERIFY(view.selectNode(s.c2));
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), c2All);
+    QToolButton *cueReplay = view.findChild<QToolButton *>("stCueReplay");
+    QCOMPARE(usable(cueReplay), QString("ok"));
+    QCOMPARE(cueReplay->text(), QString("Replay"));
+    cueReplay->click();
+    QCOMPARE(play(m_doc, 150), c1All);
+    QCOMPARE(over(), c2All);
+    QVERIFY(!st->isReplaying());
+    // Stopped: Replay asks for the stage, as Play does. Screens only too.
+    view.findChild<QToolButton *>("stCuePlay")->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    cueReplay->click();
+    QCOMPARE(play(m_doc, 150), c1All);
+    QCOMPARE(over(), c2All);
+    view.setPreviewScreensOnly(true);
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    cueReplay->click();
+    QVERIFY(!view.previewScreensOnly());
+    QCOMPARE(over(), c2All);
+
+    /* 2. A layer's page: the whole cue all the same. */
+    QVERIFY(view.selectNode(s.ustsLayer1, s.c1));
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), c1All);
+    QToolButton *layerReplay = view.findChild<QToolButton *>("stLayerReplay");
+    QCOMPARE(usable(layerReplay), QString("ok"));
+    layerReplay->click();
+    QCOMPARE(play(m_doc, 150), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(over(), c1All);
+    // Soloed: that layer is all there is.
+    view.findChild<QToolButton *>("stLayerSolo")->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 128, 128 }));
+    layerReplay->click();
+    QCOMPARE(play(m_doc, 150), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(over(), QList<int>({ 0, 0, 128, 128 }));
+    view.findChild<QToolButton *>("stLayerSolo")->click();
+    QCOMPARE(over(), c1All);
+
+    /* 3. Right-click, on a row that isn't the one selected: a cue, a
+       layer, one carried in. */
+    QTreeWidgetItem *row = rowOf(view, ShowTreeView::CueNode, s.c2, invalidId());
+    QVERIFY(row != nullptr);
+    QVERIFY(menuReplay(view, row));
+    QCOMPARE(view.currentCueId(), s.c2);
+    QCOMPARE(play(m_doc, 150), c1All);
+    QCOMPARE(over(), c2All);
+    row = rowOf(view, ShowTreeView::LayerNode, s.towersLayer1, s.c1);
+    QVERIFY(row != nullptr);
+    QVERIFY(menuReplay(view, row));
+    QCOMPARE(play(m_doc, 150), QList<int>({ 0, 0, 128, 128 }));
+    QCOMPARE(over(), c1All);
+    row = rowOf(view, ShowTreeView::TrackedLayerNode, invalidId(), s.c2);
+    QVERIFY(row != nullptr);
+    QVERIFY(menuReplay(view, row));
+    QCOMPARE(view.currentKind(), ShowTreeView::TrackedLayerNode);
+    QCOMPARE(play(m_doc, 150), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(over(), c2All);
+
+    /* 4. Docked: the Workbench's own; Solo, that layer alone. */
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), c2All);
+    QCOMPARE(usable(bench->m_replayBtn), QString("ok"));
+    bench->m_replayBtn->click();
+    QCOMPARE(play(m_doc, 150), c1All);
+    QCOMPARE(over(), c2All);
+    // Its menu's too, and the whole cue from the tree beside it.
+    QVERIFY(menuReplay(view, rowOf(view, ShowTreeView::CueNode, s.c2, invalidId())));
+    QCOMPARE(play(m_doc, 150), c1All);
+    QCOMPARE(over(), c2All);
+    QVERIFY(view.selectNode(s.towersLayer2, s.c2));
+    bench->m_soloBtn->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    bench->m_replayBtn->click();
+    QCOMPARE(play(m_doc, 150), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(play(m_doc, 800), QList<int>({ 51, 51, 0, 0 }));
+    bench->m_soloBtn->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), c2All);
+    QVERIFY(view.closeWorkbench());
+
+    // Its key, from the tree.
+    QShortcut *key = view.findChild<QShortcut *>("stReplayKey");
+    QVERIFY(key != nullptr);
+    QCOMPARE(key->key(), QKeySequence("Ctrl+R"));
+    emit key->activated();
+    QVERIFY(st->isReplaying());
+    QCOMPARE(over(), c2All);
+    // A board's (Update Cue's key alone).
+    QVERIFY(st->askReplay());
+    QVERIFY(st->isReplaying());
+    QCOMPARE(over(), c2All);
+    // The key is lit for the cue last picked, so it plays that one with a
+    // list selected too.
+    QVERIFY(view.selectNode(st->listOfCue(s.c2)->id));
+    QCOMPARE(view.currentCueId(), ShowTree::invalidId());
+    QVERIFY(st->canReplay());
+    QVERIFY(st->askReplay());
+    QVERIFY(st->isReplaying());
+    QCOMPARE(view.currentCueId(), s.c2);
+    QCOMPARE(over(), c2All);
+
+    /* 5. A new fade typed on the page replays the cue by itself, once;
+       turned off in the arrow on Replay, it does not. */
+    QVERIFY(view.selectNode(s.c2));
+    QSignalSpy replayed(st, &ShowTreeController::replayed);
+    QDoubleSpinBox *fade = view.findChild<QDoubleSpinBox *>("stCueFadeIn");
+    QVERIFY(fade != nullptr);
+    auto type = [&](const QString &text) {
+        fade->setFocus();
+        fade->selectAll();
+        QTest::keyClicks(fade, text, Qt::NoModifier, 60);
+        QTest::keyClick(fade, Qt::Key_Return);
+    };
+    type("0.25");
+    QCOMPARE(st->cue(s.c2)->fadeIn, 250u);
+    QCOMPARE(replayed.count(), 0);
+    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
+    QCOMPARE(replayed.count(), 1);
+    QCOMPARE(over(), c2All);
+    QCOMPARE(replayed.count(), 1);
+    QAction *byItself = cueReplay->menu()->findChild<QAction *>("replayAfterChange");
+    QVERIFY(byItself != nullptr);
+    emit cueReplay->menu()->aboutToShow();
+    QVERIFY(byItself->isChecked());
+    byItself->trigger();
+    QVERIFY(!ShowTreeController::autoReplay());
+    type("0");
+    play(m_doc, ShowTreeController::kAutoReplayMs + 150);
+    QCOMPARE(st->cue(s.c2)->fadeIn, 0u);
+    QCOMPARE(replayed.count(), 1);
+    st->setAutoReplay(true);
+
+    /* 6. Operate: greyed, saying why, in the menu too. */
+    QVERIFY(view.selectNode(s.c2));
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(usable(cueReplay), QString("greyed"));
+    QVERIFY2(cueReplay->toolTip().contains("Operate"), qPrintable(cueReplay->toolTip()));
+    QMenu menu;
+    view.fillTreeMenu(&menu, rowOf(view, ShowTreeView::CueNode, s.c2, invalidId()));
+    QAction *a = menu.findChild<QAction *>("stReplay");
+    QVERIFY(a != nullptr && !a->isEnabled());
+    m_doc->setMode(Doc::Design);
 }
 
 void ShowTreeWorkbench_Test::soloAndPlayGreyInOperate()
@@ -1608,14 +1854,16 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
     QVERIFY(chaser->isRunning());
 
-    // An empty hit selected: nothing, not the run's look (nor Two's).
+    // An empty hit selected: Two stays up under it, not the run's look.
     QVERIFY(view.selectNode(s.c2));
     const quint32 hit = view.newHit();
     QVERIFY(hit != invalidId());
     QCOMPARE(st->previewedCue(), hit);
-    QCOMPARE(settle(m_doc, 2).mid(0, 4), dark);
-    QCOMPARE(rig(), dark);
-    // Solo on it, on its page: still nothing.
+    QCOMPARE(st->previewUnderCue(), s.c2);
+    QVERIFY2(view.previewText().contains(" is not fired: "), qPrintable(view.previewText()));
+    QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
+    // Solo on it, on its page: the hit alone, so nothing.
     QToolButton *pageSolo = view.findChild<QToolButton *>("stCueSolo");
     QVERIFY(pageSolo != nullptr && pageSolo->isEnabled());
     pageSolo->click();

@@ -67,8 +67,7 @@ int PhoneQrSheet::paintPage(QPainter *painter, const QRect &page, const QList<Ca
     painter->setFont(small);
     text(painter, QRect(page.left(), page.top() + headH / 2, page.width(), headH / 2),
          Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-         tr("Scan your own code with the phone camera. A crew phone then asks for the crew PIN, a spotter's "
-            "for the show's PIN. Keep your card to yourself: it pairs the phone to your role."),
+         tr("Scan your own code with the phone camera. The page then asks for the crew PIN. Keep your card to yourself: it pairs the phone to your role."),
          drawn);
     const QRect grid(page.left(), page.top() + headH, page.width(), page.height() - headH);
     const int cols = n > 6 ? 3 : 2;
@@ -116,25 +115,24 @@ int PhoneQrSheet::paintPage(QPainter *painter, const QRect &page, const QList<Ca
     return drawnCodes;
 }
 
+bool PhoneQrSheet::askPrinter(QPrinter *printer, QWidget *parent, const QString &docName, const QString &title)
+{
+    printer->setDocName(docName);
+    printer->setPageSize(QPageSize(QPageSize::Letter));
+    printer->setPageOrientation(QPageLayout::Portrait);
+    printer->setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
+    if (s_asker)
+        return s_asker(printer, parent);
+    QPrintDialog dlg(printer, parent);
+    dlg.setWindowTitle(title);
+    return dlg.exec() == QDialog::Accepted;
+}
+
 bool PhoneQrSheet::print(const QList<Card> &cards, QWidget *parent, QString *why)
 {
     QPrinter printer(QPrinter::HighResolution);
-    printer.setDocName(tr("Phone QR codes"));
-    printer.setPageSize(QPageSize(QPageSize::Letter));
-    printer.setPageOrientation(QPageLayout::Portrait);
-    printer.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
-    if (s_asker)
-    {
-        if (!s_asker(&printer, parent))
-            return false;
-    }
-    else
-    {
-        QPrintDialog dlg(&printer, parent);
-        dlg.setWindowTitle(tr("Print QR Codes"));
-        if (dlg.exec() != QDialog::Accepted)
-            return false;
-    }
+    if (!askPrinter(&printer, parent, tr("Phone QR codes"), tr("Print QR Codes")))
+        return false;
     QPainter painter(&printer);
     if (!painter.isActive())
     {
