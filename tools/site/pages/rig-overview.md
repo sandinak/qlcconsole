@@ -54,9 +54,23 @@ pictures come from the course's demo show.
 | **Real move speed** | A mover takes 0.4 s for a half turn and a scanner 0.1 s, so a cue that snaps a head across the stage shows as the move the audience will see. |
 | **Haze** | None, Light, Medium or Heavy: how visible beams are in the air. |
 | **Room** | Work light, House, Dim or Blackout. In a Blackout, only the light the rig puts out has colour. |
-| **Light Map** | A heat map of the light on a person standing on stage, with the dark spots outlined. |
-| **No-light zones** | The pit, the conductor, a camera position: marked, and kept dark. |
+| **Light Map** | An estimate of the light on a person standing on stage, as a heat map with the dark spots outlined. |
+| **No-light zones** | The pit, the conductor, a camera position, marked on the plot. |
 | **Views** | Top, Front, Back, Side and 45°, plus your own saved views. |
+
+## Every cue checked against the stage
+
+Because the 3D stage is part of the show, **Show Review** checks each cue
+against it before you run:
+
+| Check | Warns when |
+|---|---|
+| **PWR-14** | A cue leaves an acting area dark: more than half of it under 10 fc on a person standing there. |
+| **PWR-11** | A lit beam crosses a no-light zone: the pit, the conductor, a camera. |
+| **PWR-12** | Light lands on the cyc and no one meant it to. |
+
+It works from the same model the view draws: each light's beam and distance,
+stopped by anything solid, and the curtains as that cue leaves them.
 
 ## The follow spot, from the operator's side
 
@@ -75,4 +89,4 @@ DMX. A hidden or covered window draws nothing. The numbers are on the
 
 Step by step:
 [The Lighting Studio and the Rig Overview](../../../docs/features/lighting-studio.md#angled--the-free-3d-view)
-in the user guide.
+and [Show Review](../../../docs/features/show-review.md#what-it-checks) in the user guide.
