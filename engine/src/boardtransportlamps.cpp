@@ -31,12 +31,15 @@
 
 #include "boardtransport.h"
 #include "programmercontroller.h"
+#include "showtreecontroller.h"
 #include "outputrulekeeper.h"
 #include "surfacelayout.h"
 #include "fixturegroup.h"
 #include "groupmasters.h"
 #include "encoderbank.h"
 #include "controlmap.h"
+#include "deskrecord.h"
+#include "surfacepages.h"
 #include "track.h"
 #include "show.h"
 #include "doc.h"
@@ -207,7 +210,11 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
         return m_timeline.toggleCycle ? L::Live : L::Dark;
     }
     if (is("scrub"))
+    {
+        if (!jogActs(universe))
+            return L::Dark;
         return m_fineJog.contains(universe) ? L::Engaged : L::Live;
+    }
     if (is("nudge"))
         return m_nudge.contains(universe) ? L::Engaged : L::Live;
     if (is("click"))
@@ -250,6 +257,48 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
     return show->totalDuration() > now + kSlackMs;     // none: to the end of the show
 }
 
+/* SCRUB sits beside the jog, which has no light of its own: lit while a
+   turn of the wheel would do something in the board's mode, dark while it
+   would not (owner 12-23: "do we light and unlight that based on it being
+   usable?"). */
+bool BoardTransport::jogActs(quint32 universe) const
+{
+    switch (mode(universe))
+    {
+        case Timeline:
+        {
+            if (!hasTimeline())
+                return false;
+            if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+                return false;       // never moved from a board
+            const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+            if (playing && m_doc->mode() == Doc::Operate)
+                return false;       // pause it first (jog())
+            return (m_timeline.position && m_timeline.seek) || m_timeline.scrub;
+        }
+        case ShowTree:
+        case Build:
+        {
+            if (level(universe) == Level::Effect)
+            {
+                // The jog swaps the open effect (jogEffect()): in Design, with another of its kind.
+                if (m_doc->mode() != Doc::Design || !m_edit.effectChoices || !m_edit.chooseEffect)
+                    return false;
+                const Open o = m_open.value(universe);
+                return m_edit.effectChoices(o.cue, o.layer, nullptr).size() >= 2;
+            }
+            if (mode(universe) == Build)
+                return false;       // the Workbench's rows: the jog has no job
+            // Cue to cue on the screen (jogCues()).
+            const ShowTreeController *st = m_doc->showTree();
+            const ShowTree::CueList *list = st != nullptr ? st->listOfCue(editCue()) : nullptr;
+            return list != nullptr && list->cues.size() > 1;
+        }
+        default:
+            return false;
+    }
+}
+
 void BoardTransport::lampKeys(quint32 universe, bool force)
 {
     if (!isBoard(universe))
@@ -257,13 +306,40 @@ void BoardTransport::lampKeys(quint32 universe, bool force)
     const SurfaceLayout l = layoutOf(universe);
     const quint32 click = l.transportKey(QStringLiteral("click"));
     const ControlMap *cm = m_doc->controlMap();
-    for (quint32 ch : lampKeysOf(l))
+    /* Once a board comes (and on each forced pass: a mode key let go), every
+       lamp nobody here lights is sent dark: the board keeps a light as the
+       last program set it, and one Logic lit (MARKER, NUDGE, CYCLE) read as
+       ours (owner 12-23, build 7080). */
+    const bool sweep = force || !m_lampsSwept.contains(universe);
+    const QList<quint32> ours = lampKeysOf(l);
+    if (sweep)
+    {
+        const DeskRecord *desk = m_doc->deskRecord();
+        const SurfacePages *pages = cm != nullptr ? cm->surfacePages() : nullptr;
+        for (const SurfaceLayout::Control &c : l.controls())
+        {
+            if (c.lamp == SurfaceLayout::NoLamp || ours.contains(c.channel) || c.channel == l.shiftChannel())
+                continue;
+            const bool lit = (cm != nullptr && !cm->bindingsOn(universe, c.channel).isEmpty())
+                             || (desk != nullptr && (desk->isDeskControl(universe, c.channel)
+                                                     || desk->hasJobOn(universe, c.channel)))
+                             || (pages != nullptr && pages->owns(universe, c.channel));
+            if (!lit)
+            {
+                m_lamps.set(universe, c.channel, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
+                m_lamps.forget(universe, c.channel);
+            }
+        }
+        m_lampsSwept.insert(universe);
+    }
+    for (quint32 ch : ours)
     {
         if (!owns(universe, ch))
         {
-            /* Ours before and not now (back to Cues): dark, unless the show
-               or the desk lights it there (the Control Map has sent it). */
-            if (m_lamps.hasSent(universe, ch))
+            /* Not ours now (back to Cues): dark, unless the show or the desk
+               lights it there (the Control Map has sent it). Ours before, or
+               never sent by us (another program's light): sent dark. */
+            if (m_lamps.hasSent(universe, ch) || sweep)
             {
                 if (cm == nullptr || cm->controlLamp(universe, ch) == ControlMap::LampOff)
                     m_lamps.set(universe, ch, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
