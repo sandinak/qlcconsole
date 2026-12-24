@@ -266,7 +266,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     qrCol->addLayout(qrButtons);
 
     // Each hazard and its spotters, as chips.
-    root->addWidget(sectionHeading(tr("Hazards"), tr("One row per device: everyone who must clear it before it fires."),
+    root->addWidget(sectionHeading(tr("Hazards"), tr("Everyone who must clear it before it fires, per mode. Design is always dry."),
                                    QStringLiteral("hazardHazardsHeading"), this));
     QGroupBox *hazards = new QGroupBox(this);
     QVBoxLayout *hl = new QVBoxLayout(hazards);
@@ -397,6 +397,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
 bool HazardSettingsPage::changed() const
 {
     return m_opened.people != m_plan.people || m_opened.lists != m_plan.lists
+           || m_opened.rehearsalLists != m_plan.rehearsalLists || startsAsPending()
            || m_opened.mustHold != m_plan.mustHold || m_opened.phones != m_plan.phones;
 }
 
@@ -425,7 +426,8 @@ bool HazardSettingsPage::pending() const
     if (k == nullptr)
         return true;
     const OutputRuleKeeper::SpotterPlan live = k->spotterPlan();
-    return live.people != m_plan.people || live.lists != m_plan.lists || live.mustHold != m_plan.mustHold
+    return live.people != m_plan.people || live.lists != m_plan.lists
+           || live.rehearsalLists != m_plan.rehearsalLists || startsAsPending() || live.mustHold != m_plan.mustHold
            || live.phones != m_plan.phones;
 }
 
@@ -436,6 +438,8 @@ void HazardSettingsPage::reload()
         m_plan = k->spotterPlan();
     }
     m_opened = m_plan;
+    m_startsAs.clear();
+    m_ownRehearsal.clear();
     m_phonesText.clear();
     rebuild();
 }
@@ -879,6 +883,10 @@ void HazardSettingsPage::removeSpotter(quint32 id)
         if (it.value().removeAll(id) > 0 && it.value().isEmpty())
             if (const Fixture *fx = m_doc->fixture(it.key()))
                 alone << fx->name();
+    for (auto it = m_plan.rehearsalLists.begin(); it != m_plan.rehearsalLists.end(); ++it)
+        if (it.value().removeAll(id) > 0 && it.value().isEmpty())
+            if (const Fixture *fx = m_doc->fixture(it.key()); fx != nullptr && !alone.contains(fx->name()))
+                alone << tr("%1 in Rehearsal").arg(fx->name());
     say(alone.isEmpty() ? tr("%1 removed.").arg(name)
                         : tr("%1 removed: %2 now has no spotter and never fires until you tick someone.")
                               .arg(name, alone.join(QStringLiteral(", "))));
@@ -894,6 +902,16 @@ void HazardSettingsPage::setOnList(quint32 fixtureId, quint32 id, bool on)
         list << id;
     else if (!on)
         list.removeAll(id);
+    const QList<quint32> ordered = inOrder(list);
+    if (ordered == QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
+        m_plan.lists.remove(fixtureId);
+    else
+        m_plan.lists.insert(fixtureId, ordered);
+    rebuild();
+}
+
+QList<quint32> HazardSettingsPage::inOrder(const QList<quint32> &list) const
+{
     // In the show's order: the Board operator first, then the people.
     QList<quint32> ordered;
     if (list.contains(quint32(OutputRuleKeeper::kBoardOperator)))
@@ -904,11 +922,74 @@ void HazardSettingsPage::setOnList(quint32 fixtureId, quint32 id, bool on)
     for (quint32 s : std::as_const(list))
         if (!ordered.contains(s))
             ordered << s;
-    if (ordered == QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
-        m_plan.lists.remove(fixtureId);
-    else
-        m_plan.lists.insert(fixtureId, ordered);
+    return ordered;
+}
+
+void HazardSettingsPage::setOnRehearsalList(quint32 fixtureId, quint32 id, bool on)
+{
+    if (m_readOnly)
+        return;
+    QList<quint32> list = m_plan.listIn(fixtureId, OutputRuleKeeper::ShowMode::Rehearsal);
+    if (on && !list.contains(id))
+        list << id;
+    else if (!on)
+        list.removeAll(id);
+    m_plan.rehearsalLists.insert(fixtureId, inOrder(list));
+    m_ownRehearsal.insert(fixtureId);
     rebuild();
+}
+
+void HazardSettingsPage::setOwnRehearsalList(quint32 fixtureId, bool own)
+{
+    if (m_readOnly)
+        return;
+    if (own)
+        m_ownRehearsal.insert(fixtureId);
+    else
+    {
+        m_ownRehearsal.remove(fixtureId);
+        m_plan.rehearsalLists.remove(fixtureId);
+    }
+    rebuild();
+}
+
+OutputRuleKeeper::Firing HazardSettingsPage::startsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode) const
+{
+    const auto it = m_startsAs.constFind(qMakePair(fixtureId, int(mode)));
+    if (it != m_startsAs.constEnd())
+        return it.value();
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    return k != nullptr ? k->startsAs(fixtureId, mode) : OutputRuleKeeper::Firing::Dry;
+}
+
+void HazardSettingsPage::setStartsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode,
+                                     OutputRuleKeeper::Firing firing)
+{
+    if (m_readOnly || mode == OutputRuleKeeper::ShowMode::Design)
+        return;
+    m_startsAs.insert(qMakePair(fixtureId, int(mode)), firing);
+    rebuild();
+}
+
+bool HazardSettingsPage::startsAsPending() const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    for (auto it = m_startsAs.constBegin(); k != nullptr && it != m_startsAs.constEnd(); ++it)
+        if (k->startsAs(it.key().first, OutputRuleKeeper::ShowMode(it.key().second)) != it.value())
+            return true;
+    return false;
+}
+
+void HazardSettingsPage::applyStartsAs()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || m_readOnly)
+        return;
+    // Only what the page changed: one set elsewhere meanwhile stays as it is.
+    const auto set = m_startsAs;
+    m_startsAs.clear();
+    for (auto it = set.constBegin(); it != set.constEnd(); ++it)
+        k->setStartsAs(it.key().first, OutputRuleKeeper::ShowMode(it.key().second), it.value());
 }
 
 void HazardSettingsPage::setMustHold(quint32 fixtureId, bool on)
@@ -920,6 +1001,26 @@ void HazardSettingsPage::setMustHold(quint32 fixtureId, bool on)
     else
         m_plan.mustHold.remove(fixtureId);
     rebuild();
+}
+
+QToolButton *HazardSettingsPage::rehearsalButton(quint32 fixtureId, const QString &text, const QString &tip, bool own)
+{
+    QToolButton *b = new QToolButton(m_rowsHost);
+    b->setObjectName((own ? QStringLiteral("hazardRehearsalOwn%1") : QStringLiteral("hazardRehearsalSame%1"))
+                         .arg(fixtureId));
+    b->setText(text);
+    b->setToolTip(tip);
+    b->setEnabled(!m_readOnly);
+    connect(b, &QToolButton::clicked, this, [this, fixtureId, own]() {
+        QMetaObject::invokeMethod(this, [this, fixtureId, own]() { setOwnRehearsalList(fixtureId, own); },
+                                  Qt::QueuedConnection);
+    });
+    return b;
+}
+
+QToolButton *HazardSettingsPage::rehearsalChip(quint32 fixtureId, quint32 id) const
+{
+    return m_rehearsalChips.value(qMakePair(fixtureId, id), nullptr);
 }
 
 QToolButton *HazardSettingsPage::chip(quint32 fixtureId, quint32 id) const
@@ -1188,6 +1289,7 @@ void HazardSettingsPage::rebuildRows()
     // A new host each time: the old rows (and their chips) go with it.
     QScrollArea *scroll = findChild<QScrollArea *>(QStringLiteral("hazardRowsScroll"));
     m_chips.clear();
+    m_rehearsalChips.clear();
     m_needs.clear();
     m_clearKept.clear();
     m_rowsHost = new QWidget();
@@ -1215,7 +1317,10 @@ void HazardSettingsPage::rebuildRows()
                                   head);
         name->setTextFormat(Qt::RichText);
         hv->addWidget(name);
-        const QList<quint32> list = m_plan.listOf(fid);
+        using Mode = OutputRuleKeeper::ShowMode;
+        using Firing = OutputRuleKeeper::Firing;
+        const QList<quint32> list = m_plan.listOf(fid), rehearsal = m_plan.listIn(fid, Mode::Rehearsal);
+        const bool own = m_plan.rehearsalLists.contains(fid) || m_ownRehearsal.contains(fid);
         QLabel *needs = new QLabel(head);
         needs->setObjectName(QStringLiteral("hazardNeeds%1").arg(fid));
         needs->setWordWrap(true);
@@ -1224,7 +1329,8 @@ void HazardSettingsPage::rebuildRows()
             lso = lso && s == OutputRuleKeeper::kBoardOperator;
         if (list.isEmpty())
         {
-            needs->setText(tr("NO SPOTTER: never fires, in any mode"));
+            needs->setText(rehearsal.isEmpty() ? tr("NO SPOTTER: never fires, in any mode")
+                                               : tr("NO SPOTTER in Operate: never fires there"));
             needs->setStyleSheet(QStringLiteral("color: #c62828; font-weight: bold;"));
         }
         else if (lso)
@@ -1294,37 +1400,127 @@ void HazardSettingsPage::rebuildRows()
         m_needs.insert(fid, needs);
         m_rows->addWidget(head, row, 0, Qt::AlignVCenter);
 
-        QWidget *chips = new QWidget(m_rowsHost);
-        FlowLayout *flow = new FlowLayout(chips, 0);
-        for (quint32 s : std::as_const(everyone))
-        {
-            const QString person = nameOf(s);
-            const bool on = list.contains(s);
-            QToolButton *b = new QToolButton(chips);
-            b->setObjectName(QStringLiteral("hazardChip_%1_%2").arg(fid).arg(s));
-            b->setCheckable(true);
-            b->setChecked(on);
-            // The word says it, never the colour alone.
-            b->setText(on ? QStringLiteral("✓ %1").arg(person) : person);
-            b->setAccessibleName(tr("%1 on %2's list").arg(person, fx->name()));
-            b->setToolTip(on ? tr("%1 must %2 %3. Click to take them off its list.")
-                                   .arg(person, burst ? tr("hold") : tr("arm"), fx->name())
-                             : tr("Click: %1 must %2 %3 too.").arg(person, burst ? tr("hold") : tr("arm"), fx->name()));
-            b->setFont(m_rowsHost->font());
-            b->setStyleSheet(QString::fromLatin1(on ? kPersonChip : kUntickedChip));
-            b->setEnabled(!m_readOnly);
-            connect(b, &QToolButton::toggled, this, [this, fid, s](bool checked) {
-                // Laid out again once this chip is done with (it is deleted).
-                QMetaObject::invokeMethod(this, [this, fid, s, checked]() { setOnList(fid, s, checked); },
-                                          Qt::QueuedConnection);
+        // Everyone in the show, ticked where they are on @p on's list.
+        auto chipsFor = [&](Mode mode) {
+            const bool forShow = mode == Mode::Operate;
+            const QList<quint32> &on = forShow ? list : rehearsal;
+            QWidget *chips = new QWidget(m_rowsHost);
+            FlowLayout *flow = new FlowLayout(chips, 0);
+            for (quint32 s : std::as_const(everyone))
+            {
+                const QString person = nameOf(s);
+                const bool ticked = on.contains(s);
+                QToolButton *b = new QToolButton(chips);
+                b->setObjectName((forShow ? QStringLiteral("hazardChip_%1_%2")
+                                          : QStringLiteral("hazardRehearsalChip_%1_%2")).arg(fid).arg(s));
+                b->setCheckable(true);
+                b->setChecked(ticked);
+                // The word says it, never the colour alone.
+                b->setText(ticked ? QStringLiteral("✓ %1").arg(person) : person);
+                b->setAccessibleName((forShow ? tr("%1 on %2's list") : tr("%1 on %2's list in Rehearsal"))
+                                         .arg(person, fx->name()));
+                b->setToolTip(ticked ? tr("%1 must %2 %3. Click to take them off its list.")
+                                           .arg(person, burst ? tr("hold") : tr("arm"), fx->name())
+                                     : tr("Click: %1 must %2 %3 too.").arg(person, burst ? tr("hold") : tr("arm"),
+                                                                           fx->name()));
+                b->setFont(m_rowsHost->font());
+                b->setStyleSheet(QString::fromLatin1(ticked ? kPersonChip : kUntickedChip));
+                b->setEnabled(!m_readOnly);
+                connect(b, &QToolButton::toggled, this, [this, fid, s, forShow](bool checked) {
+                    // Laid out again once this chip is done with (it is deleted).
+                    QMetaObject::invokeMethod(this, [this, fid, s, forShow, checked]() {
+                        if (forShow)
+                            setOnList(fid, s, checked);
+                        else
+                            setOnRehearsalList(fid, s, checked);
+                    }, Qt::QueuedConnection);
+                });
+                flow->addWidget(b);
+                (forShow ? m_chips : m_rehearsalChips).insert(qMakePair(fid, s), b);
+            }
+            if (!forShow)
+                flow->addWidget(rehearsalButton(fid, tr("Same as Operate"),
+                                                tr("Whoever clears %1 in Operate clears it in Rehearsal too.")
+                                                    .arg(fx->name()), false));
+            return chips;
+        };
+        // What it starts as in that mode: may it really come out?
+        auto firingFor = [&](Mode mode) {
+            QComboBox *c = new QComboBox(m_rowsHost);
+            const bool forShow = mode == Mode::Operate;
+            c->setObjectName((forShow ? QStringLiteral("hazardOperateFiring%1")
+                                      : QStringLiteral("hazardRehearsalFiring%1")).arg(fid));
+            c->addItems({ tr("Live"), tr("Dry") });
+            c->setCurrentIndex(startsAs(fid, mode) == Firing::Dry ? 1 : 0);
+            c->setAccessibleName((forShow ? tr("%1 in Operate") : tr("%1 in Rehearsal")).arg(fx->name()));
+            c->setToolTip(tr("What %1 starts as in %2. Live: it comes out, once everyone on its list clears it.\n"
+                             "Dry: its cue and its spotters work the same and nothing comes out. The Run tab can "
+                             "switch it for the moment.").arg(fx->name(), forShow ? tr("Operate") : tr("Rehearsal")));
+            c->setFocusPolicy(Qt::StrongFocus);
+            c->setEnabled(!m_readOnly);
+            connect(c, &QComboBox::activated, this, [this, fid, mode](int index) {
+                QMetaObject::invokeMethod(this, [this, fid, mode, index]() {
+                    setStartsAs(fid, mode, index == 1 ? Firing::Dry : Firing::Live);
+                }, Qt::QueuedConnection);
             });
-            flow->addWidget(b);
-            m_chips.insert(qMakePair(fid, s), b);
-        }
+            return c;
+        };
         QVBoxLayout *who = new QVBoxLayout();
         who->setSpacing(2);
-        who->addWidget(chips);
+        const int modeWidth = fontMetrics().horizontalAdvance(tr("Rehearsal")) + 8;
+        for (Mode mode : { Mode::Operate, Mode::Rehearsal })
+        {
+            const bool forShow = mode == Mode::Operate;
+            QHBoxLayout *line = new QHBoxLayout();
+            line->setSpacing(8);
+            QLabel *word = new QLabel(forShow ? tr("Operate") : tr("Rehearsal"), m_rowsHost);
+            word->setFixedWidth(modeWidth);
+            line->addWidget(word, 0, Qt::AlignVCenter);
+            line->addWidget(firingFor(mode), 0, Qt::AlignVCenter);
+            if (forShow || own)
+                line->addWidget(chipsFor(mode), 1);
+            else
+            {
+                line->addWidget(new QLabel(tr("Same as Operate"), m_rowsHost), 0, Qt::AlignVCenter);
+                line->addWidget(rehearsalButton(fid, tr("Different for Rehearsal…"),
+                                                tr("Give %1 a list of its own for Rehearsal.").arg(fx->name()), true),
+                                0, Qt::AlignVCenter);
+                line->addStretch(1);
+            }
+            who->addLayout(line);
+        }
         who->addWidget(needs);
+        // What is odd about a mode, said on the row it is about.
+        QStringList wrong, mind;
+        if (startsAs(fid, Mode::Operate) == Firing::Dry)
+            wrong << tr("DRY RUN in Operate: the audience never sees it.");
+        if (rehearsal.isEmpty() && !list.isEmpty())
+            wrong << tr("NO SPOTTER in Rehearsal: never fires there.");
+        const bool needsLso = !burst && k->needsLsoFor(fx);
+        if (needsLso && own && !rehearsal.isEmpty()
+            && std::all_of(rehearsal.cbegin(), rehearsal.cend(),
+                           [](quint32 s) { return s == OutputRuleKeeper::kBoardOperator; }))
+            wrong << tr("It needs a laser safety officer in Rehearsal too: never fires there until then.");
+        QList<quint32> spared;
+        for (quint32 s : list)
+            if (!rehearsal.contains(s))
+                spared << s;
+        if (!spared.isEmpty() && !rehearsal.isEmpty())
+            mind << tr("In Rehearsal it doesn't wait for %1.").arg(namesOf(spared));
+        if (burst && startsAs(fid, Mode::Rehearsal) == Firing::Live)
+            mind << tr("FIRES FOR REAL in Rehearsal.");
+        for (const QStringList &lines : { wrong, mind })
+        {
+            if (lines.isEmpty())
+                continue;
+            const bool red = lines == wrong;
+            QLabel *l = new QLabel(lines.join(QLatin1Char(' ')), m_rowsHost);
+            l->setObjectName((red ? QStringLiteral("hazardModeWrong%1") : QStringLiteral("hazardModeMind%1")).arg(fid));
+            l->setWordWrap(true);
+            l->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;")
+                                 .arg(StateColours::text(red ? StateColours::Risk : StateColours::Warn).name()));
+            who->addWidget(l);
+        }
         m_rows->addLayout(who, row, 1);
         /* What the spotters do for it: a Burst is always held; anything else is
            armed once, or held as well when the show wants a hand on it. */
@@ -1410,8 +1606,10 @@ void HazardSettingsPage::rebuildCues()
             }
         for (quint32 fid : hazards)
             if (m_plan.listOf(fid).isEmpty())
+            {
                 if (const Fixture *fx = m_doc->fixture(fid))
                     problems << tr("%1 has no spotter: it never fires.").arg(fx->name());
+            }
     }
     for (int i = OutputRuleKeeper::kMaxSpotters; i < m_plan.people.size(); ++i)
         problems << tr("%1 has no hold (a show has at most %2 spotters): their hazards never fire.")

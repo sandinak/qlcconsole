@@ -196,7 +196,7 @@ void HazardSentToday::look()
         e.at = QDateTime::currentDateTime();
         e.cue = cueFor(id);
         e.mode = modeWord();
-        e.clearedBy = k->spotterNames(k->spottersOf(id));
+        e.clearedBy = k->spotterNames(k->spottersNow(id));
         e.patch = patchOf(id);
         m_entries.insert(id, e);
         noted = true;

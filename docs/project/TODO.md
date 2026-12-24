@@ -111,6 +111,8 @@ docs/design/DEPTH_PLAN.md, on next):
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Hazards: none fires in Design, drawn SAFE / SKIPPED / NO SPOTTER on the rig views, going into Operate disarms (his ask 2026-12-23; ROI: a cue with a laser can be designed and seen without firing it; on the existing rig views, no menu item) | `claude/project-thread-yopye9`, on PR #132 | built 12-24; pool `--strict` left |
+| Hazards: Dry or Live per hazard and mode, a dry run plays its cue and its spotters and nothing comes out, FIRES FOR REAL / DRY RUN alerts on Run, the footer and the phones (his ask 2026-12-23; ROI: rehearse a confetti cue without spending it; one button in Run's Hazards box) | `claude/project-thread-yopye9-dry`, on PR #150 and PR #141 | built 12-24; in by January 10 fully tested or left out; Dry/Live on the Hazards page and who must clear per mode are the phone spotters' branch; pool `--strict`, real units left |
 | Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22 with his three picks (Studio Groups folded in; ask on removing, tell on adding; Effects run across); pool `--strict`, and a 0.7 file in the 0.6.0 app, left |
 
 **Waiting on the owner:**
@@ -205,6 +207,22 @@ a depth line before it is built.
    shows in Show Review. It is never left with nobody without saying so.
 
 ### Later (after 0.8, not scheduled)
+
+- **Channels held from the Virtual Console, second only to the Simple Desk**
+  (owner, 2026-12-23): channels mapped to pages on a board through the
+  Virtual Console, held over cues, effects, previews and Park, and under the
+  Simple Desk. The place is kept in the order (`Universe::FaderPriority`,
+  between Park and Desk). Today's sliders keep mixing with cues as they do;
+  what a "held" control is, and how it lets go, is to be agreed first.
+- **Hazards marked by channel and range** (owner, 2026-12-23): a definition
+  says which values of which channel are safe, arm or fire; a laser of class
+  3R and up is dangerous at any intensity, so every channel that can make it
+  emit is held at its safe value. Until then the app holds 0 on every
+  channel, which a few lasers' manuals do not promise is dark.
+- **Check a hazard by hand on a real unit** (0.7, built 2026-12-23: Simple
+  Desk faders in Rehearsal, and Lock Out Hazards): one flame or CO₂ with the
+  gas shut off and one laser in its case. The rules and what stops it are in
+  [SIMPLE_DESK_FIRE.md](../design/SIMPLE_DESK_FIRE.md).
 
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed

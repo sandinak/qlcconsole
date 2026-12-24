@@ -50,7 +50,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #pick p{margin:4px 0;color:var(--dim)}
 #names{display:flex;flex-direction:column;gap:12px}
 #pick button{font:inherit;font-size:22px;font-weight:700;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;width:100%}
-header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink{flex:none}
+header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink,.firing{flex:none}
 #pick{overflow-y:auto}
 #main{display:none;flex:1;min-height:0;flex-direction:column}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
@@ -62,6 +62,9 @@ header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink{flex:none}
 #call.ARMED{background:var(--arm);border-color:var(--arm);color:#101214}#call.ARMED b{color:#101214}
 #call.WAITING{border-color:var(--arm)}#call.WAITING b{color:var(--arm)}
 #call.SAFE{border-color:#6fd08a}#call.SAFE b{color:#6fd08a}
+#call.DRY{border:2px dashed var(--go2)}#call.DRY b{color:var(--go2)}
+.firing{display:none;border-radius:12px;padding:10px 14px;margin:0 0 8px;font-weight:700}
+#real.show{display:block;background:#c62828;color:#fff}#dry.show{display:block;border:2px dashed var(--go2);color:var(--go2)}
 #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
 #call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
 ul{list-style:none;margin:0 0 10px;padding:0;flex:1 1 0;min-height:0;overflow-y:auto}
@@ -118,6 +121,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <div id="pick"><p id="which">Which spotter are you? Each hazard fires only while its own spotter holds.</p><p id="scan" style="display:none"></p><div id="names"></div></div>
 <div id="main">
 <div id="stale">LAST KNOWN (NO LINK)</div>
+<div id="real" class="firing"></div><div id="dry" class="firing"></div>
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
 <ul id="hz"></ul>
 <div id="acts"><button id="arm" type="button">ARM</button><button id="kill" type="button">KILL</button></div>
@@ -204,6 +208,8 @@ function draw(){
   if(!(st.spotters||[]).length)n.appendChild(el('p','','No spotters in this show yet: the console names them and gives each hazard its spotters (Show Settings, Hazards tab).'));
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c==='HOLD'?'PRESS HOLD':c;$('say').textContent=st.say||'';
+ /* Dry or Live: steady, for as long as it is so. */
+ ['real','dry'].forEach(function(i){var t=st[i]||'';$(i).textContent=t;$(i).className=t?'firing show':'firing'});
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state==='ON'||z.state==='GO'?'ACTIVE':z.state||'idle'));li.appendChild(el('span','n',z.name));
   var cues=(z.cues||[]).map(function(q){return (q.num?q.num+' ':'')+q.name}).join(' · ');

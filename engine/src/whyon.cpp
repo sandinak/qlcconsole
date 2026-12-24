@@ -299,6 +299,11 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Mark;
         return WhyOn::tr("a move in black (Mark)");
     }
+    if (g.priority == Universe::Safety)
+    {
+        l->kind = WhyOn::Kind::Park;
+        return WhyOn::tr("the hazard hold");
+    }
     if (g.priority == Universe::Park || n == QLatin1String("Park"))
     {
         l->kind = WhyOn::Kind::Park;
@@ -334,7 +339,8 @@ QString writerName(Doc *doc, const Universe::LetGo &g, const QString &key, WhyOn
         l->kind = WhyOn::Kind::Locate;
         return WhyOn::tr("Locate / fixture test");
     }
-    if (g.priority == Universe::SimpleDesk && g.functionId == Function::invalidId())
+    if ((g.priority == Universe::Desk || g.priority == Universe::SimpleDesk)
+        && g.functionId == Function::invalidId())
     {
         l->kind = WhyOn::Kind::SimpleDesk;
         return n.isEmpty() || n == QLatin1String("Simple Desk") ? WhyOn::tr("the Simple Desk") : n;
@@ -814,6 +820,12 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Mark;
             what = tr("A move in black (Mark) presets it to %1, while the light is dark").arg(level);
         }
+        else if (s.priority == Universe::Safety)
+        {
+            l.kind = Kind::Park;
+            what = s.own == 0 ? tr("A hazard: held off until it is armed and a cue fires it")
+                              : tr("A hazard, fired by its cue at %1").arg(level);
+        }
         else if (s.priority == Universe::Park || s.name == QLatin1String("Park"))
         {
             l.kind = Kind::Park;
@@ -860,7 +872,8 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
             l.kind = Kind::Locate;
             what = tr("Locate / fixture test sets %1").arg(level);
         }
-        else if (s.priority == Universe::SimpleDesk && s.functionId == Function::invalidId())
+        else if ((s.priority == Universe::Desk || s.priority == Universe::SimpleDesk)
+                 && s.functionId == Function::invalidId())
         {
             l.kind = Kind::SimpleDesk;
             l.absAddress = (universe << 9) | quint32(address);
@@ -1050,7 +1063,8 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
 
     // The stages after the faders, in the order the universe applies them.
     int level = a.preGM;
-    const bool parked = !sources.isEmpty() && sources.last().priority == Universe::Park
+    const bool parked = !sources.isEmpty()
+                        && (sources.last().priority == Universe::Park || sources.last().priority == Universe::Safety)
                         && sources.last().verdict == Verdict::Wins;
 
     /* Group masters scale an intensity before the Grand Master (the two

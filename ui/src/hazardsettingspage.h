@@ -150,8 +150,20 @@ public:
     /** Hazard @p fixtureId: its spotters must hold as well as arm */
     void setMustHold(quint32 fixtureId, bool on);
 
+    /** The same in Rehearsal: from then on a list of its own there */
+    void setOnRehearsalList(quint32 fixtureId, quint32 id, bool on);
+    /** Rehearsal's own list opened, or (false) the same as Operate again */
+    void setOwnRehearsalList(quint32 fixtureId, bool own);
+    /** What hazard @p fixtureId starts as in @p mode, this page's edits first */
+    OutputRuleKeeper::Firing startsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode) const;
+    void setStartsAs(quint32 fixtureId, OutputRuleKeeper::ShowMode mode, OutputRuleKeeper::Firing firing);
+    /** OK: the Dry or Live edits into the show (beside plan()) */
+    void applyStartsAs();
+
     /** The chip for spotter @p id on hazard @p fixtureId's row */
     QToolButton *chip(quint32 fixtureId, quint32 id) const;
+    /** The same on Rehearsal's own list (none while it is Operate's) */
+    QToolButton *rehearsalChip(quint32 fixtureId, quint32 id) const;
     /** The row's words: "needs: Board operator and SL pyro" */
     QLabel *needsLabel(quint32 fixtureId) const;
     /** Let go of what hazard @p fixtureId kept from an older show (its hazard type)
@@ -184,6 +196,10 @@ private:
     void layoutHazardRows();
     void refreshPhoneBadges();
     void rebuildCues();
+    /** Different for Rehearsal… (@p own) or Same as Operate */
+    QToolButton *rehearsalButton(quint32 fixtureId, const QString &text, const QString &tip, bool own);
+    QList<quint32> inOrder(const QList<quint32> &list) const;
+    bool startsAsPending() const;
     void updateButtons();
     void say(const QString &text);
     void refreshPhones();
@@ -241,6 +257,11 @@ private:
     std::function<bool()> m_askPin;
     bool m_updating = false;
     QHash<QPair<quint32, quint32>, QToolButton *> m_chips;
+    QHash<QPair<quint32, quint32>, QToolButton *> m_rehearsalChips;
+    /** Dry or Live as edited here, by fixture and mode, until OK */
+    QHash<QPair<quint32, int>, OutputRuleKeeper::Firing> m_startsAs;
+    /** Hazards whose Rehearsal list is open here, the same as Operate's or not yet */
+    QSet<quint32> m_ownRehearsal;
     QHash<quint32, QLabel *> m_needs;
     QHash<quint32, QToolButton *> m_clearKept;
     std::function<void()> m_lastClearUndo;

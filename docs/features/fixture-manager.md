@@ -1006,9 +1006,9 @@ opened — over the web while in Operate too). So:
 - **What counts as the show** in Operate: a GO from anywhere (the Run tab,
   the pad, the phone, QLab, a Stream Deck, the Show Tree, a VC cue list or
   a VC step button, the Show tab's Play), the cue's hits and effects; and,
-  set or moved in Operate, a **Simple Desk** channel (your own hand on it,
-  which is how you test a fogger before doors), a **Park**, a **Mark** or
-  a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
+  set or moved in Operate, a **Park** or a **Mark**; in Rehearsal, a
+  **Simple Desk** channel too (your own hand on it, which is how you test a
+  fogger before doors) or a Simple Desk **cue stack**. Not GOs, but the show too: VC buttons,
   sliders, the XY pad, a VC button's flash, a Control Map MIDI or OSC
   binding and the web page's function command — moved or pressed by you:
   a position or level the console sets itself (loading the show, a page
@@ -1245,6 +1245,7 @@ so (**FIX-21**).
 
 **Lasers.** A laser's class comes from its label. Set it in the fixture
 editor, on the **Hazard** tab (or **Physical**: it is the same setting).
+An older US label that says **3a** (IIIa) is Class 3R here.
 Class 1, 1M, 2 and 2M behave as a light; 3R, 3B, 4 and **Unknown** as a
 hazard (Running). **A laser whose definition gives no class is a hazard
 too**, and none of the bundled laser definitions gives one: each stays
@@ -1323,7 +1324,8 @@ is doing — and stays off parked, whatever an older show saved for it.
 A hazard fires only when **the spotter** — or the laser safety officer —
 lets it, on controls of their own, never the operator's GO. And then
 **only at the level its cue sets**: nothing else ever reaches a hazard's
-channels — not the Simple Desk, Edit Live, a Virtual Console slider, the
+channels — not the Simple Desk (only [by hand, in Rehearsal, while it is
+armed](other-improvements.md#hazards-on-the-simple-desk)), Edit Live, a Virtual Console slider, the
 web page, input passthrough, an override hit, Focus or Highlight, the
 programmer, a fixture sharing its address, or a function left running.
 A cue that sets it to 0 puts it at 0. An effect on a hazard — an EFX,
@@ -1427,18 +1429,32 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
-**Disarmed, always:** every show opened, the emergency stop, **Stop ALL**
+**In Design no hazard fires**, armed, held or neither. Cues, GO and Back
+all work, and the rig views draw what each cue would do, marked **SAFE**;
+the real units stay off and no spotter is called. The footer says
+**Hazards: SAFE (Design)**. **Rehearsal** and **Operate** fire hazards for
+real, and only as their spotters let them. **Going into Operate**, from
+Design or from Rehearsal, turns off what is out and disarms everything:
+each spotter arms again for the show.
+
+**A hazard with nobody on its spotter list never fires**, in any mode. The
+Board operator counts as somebody, and a hazard nobody was picked for is
+the Board operator's. The rig views tag one **NO SPOTTER** in red and Show
+Review lists it as an error (**FIX-22**).
+
+**Disarmed, always:** every show opened, going into Operate, the emergency stop, **Stop ALL**
 and **Fade and stop**, the computer going to sleep or waking, and the
 spotter's device lost (unplugged, its patch gone, its role turned off).
 A Hold still held through a disarm counts only once it is let go of and
 pressed again. Letting go of the Hold and the Kill act straight from the
 device's input, even when the app is busy. A **Park** wins (a parked
-hazard stays off), and picking a cue in Design — or a programmer edit
-after a run in Design — takes back what a run let fire.
+hazard stays off), and picking a cue or going back to Design takes back
+what a run let fire.
 
 **Once a hazard, a hazard.** A fixture guessed a Hazard stays one when
 its guess changes (renamed "CO2 jet" to "DS Jet", say): it is set to its
@@ -1481,6 +1497,20 @@ draw each hazard with its state, so you can see it without reading a list:
   A Burst held down before the call (REFUSED) or cut by its spotter is not
   yellow. This is "as we approach the cue".
 - **Red ring** — **firing**: its output is live now (the Run tab says ACTIVE).
+- **Dashed green ring, SAFE, preview only** — in **Design**: the cue you
+  picked or played, or the look you have open, sets it above off. Its light
+  or effect is drawn as a still picture, and the real unit stays off.
+- **Dashed gray outline, SKIPPED** — in **Rehearsal**: its cue fired but its
+  spotters had not cleared it, or hazards are locked out, so nothing came
+  out. In Operate only what really comes out is drawn.
+- **Dashed green ring, DRY RUN, nothing comes out** — its cue is up and its
+  spotters cleared it, but it is on a dry run (below): the effect is drawn
+  moving, as it would look, and the real unit stays off.
+- **NO SPOTTER, never fires**, in red — nobody is on its spotter list, in
+  any mode.
+
+On the plot a hazard keeps its ring and tag while it is hidden behind its
+structure's blue count; hiding its layer hides them.
 
 While a hazard is out its effect is drawn too: a **Burst** (CO₂, flame,
 confetti) throws a plume of particles along the fixture's aim in the angled
@@ -1497,8 +1527,47 @@ time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
-**The controls** are three of this computer's desk roles — **Hazard
-hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
+**Dry or Live.** Some hazards cost money every time (confetti, CO₂), so a
+hazard can go through a rehearsal without coming out. On a **dry run** its
+cue, its standby call and its spotters all work as they do in the show, the
+rig views draw it tagged **DRY RUN**, and the real unit stays off. **Live**
+means it comes out, once every spotter on its list has cleared it: Live never
+stands in for a spotter.
+
+| Mode | Burst (confetti, CO₂, flame, sparks) | Running (laser, haze, fog) |
+|---|---|---|
+| Design | dry, always | dry, always |
+| Rehearsal | starts dry | starts Live |
+| Operate | starts Live | starts Live |
+
+**Dry or Live** in the Run tab's Hazards box switches one for the moment, in
+Rehearsal or Operate: **CO2 jet: Fire for Real…** asks first, **CO2 jet: Dry
+Run** takes it off at once. The cue that is up when you switch to real doesn't
+fire it, and neither does a Hazard hold pressed for the dry run: it fires from
+the next cue that sets it, on a new press. What it starts as comes back
+whenever the mode changes. On the Simple Desk a hazard on a dry run stays
+locked.
+
+Two alerts stay up as long as they are true, on the Run tab, in the footer and
+(for their own hazards) on the spotters' phones: **FIRES FOR REAL: CO2 jet**,
+solid red, when a hazard that would start dry is Live in Rehearsal, and **DRY
+RUN: CO2 jet** when one is dry in Operate, where the audience would miss it.
+The hazard log says what a dry run would have done: *CO2 jet DRY RUN: would
+have fired at 255, nothing came out*. An older version of qlcconsole doesn't
+know about dry runs: there a cleared hazard fires in Rehearsal too.
+
+**The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
+master switch at the board. Every hazard goes off at once, and nothing arms,
+holds or fires one, from a cue, a phone, a board or the Simple Desk, until
+somebody presses **LOCKED OUT: Unlock** here. After a Hazard kill anyone can
+arm again; after a lockout they can't. The footer says **Hazards: LOCKED
+OUT**. It stays on when qlcconsole is closed and opened again, on this
+computer, for any show. Unlocked, every hazard is disarmed: arm it on purpose.
+It stops what qlcconsole sends. It is no substitute for a laser's own key,
+the gas valve or the power switch when somebody works on the unit.
+
+**The controls** are four of this computer's desk roles — **Hazard
+hold**, **Hazard arm**, **Hazard kill** and **Hazard lockout** — on the **Hazards** tab of
 **Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
 Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
@@ -1508,7 +1577,7 @@ it about a second and letting go**; the others with a press. Limits:
   show's own GO, Back or emergency stop) or another hazard role (the Hold
   on the Kill's button would lose the Kill);
 - never a computer key;
-- the Hold and the Arm only on a device plugged into this computer (USB,
+- the Hold, the Arm and the Lockout only on a device plugged into this computer (USB,
   a MIDI cable): an input over the network or the air (OSC, Art-Net,
   sACN, the web, an ENTTEC Wing, a CoreMIDI network session, Bluetooth
   MIDI) never says it was lost. A spotter's phone is the one network
@@ -1554,6 +1623,17 @@ Hazard hold, arm and kill.)
   SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
   — and it never does. The two sections are the same lists seen from
   either side.
+- **Operate** and **Rehearsal**, a line for each on every hazard. **Live**
+  or **Dry** is what it starts as in that mode (Design is always dry), and
+  the chips beside it are who must clear it there. Rehearsal is **Same as
+  Operate** until you press **Different for Rehearsal…** and tick its own
+  list; **Same as Operate** puts it back. Dry or Live can be switched for the
+  moment on the Run tab; who must clear it can't. Going from one mode to the
+  other disarms everyone when any hazard's lists differ, and the cue that is
+  up never lights because fewer have to clear it now. Show Review warns when
+  Rehearsal needs fewer people than Operate or a Burst is Live there, and
+  shows an error when a hazard is Dry in Operate or has nobody in Rehearsal.
+  An older build (0.6) uses Operate's list in both modes and has no Dry.
 - **Arm Once** or **Must Hold**, on each hazard that isn't a Burst.
   **Arm Once** is what each one starts on, a laser and haze too: every
   spotter arms, and each GO that fires it turns it on. With **Must Hold**
@@ -1940,7 +2020,7 @@ APC64 — any MIDI button box):
    spotter, standby — press and hold Hazard hold**. Hold **Hazard hold**: **CO2 jet
    spotter READY**. GO: it fires, and stays out as long as it is held; let
    go mid-cue: it stops at once and stays off (**cut by its spotter**).
-   Push the jet up on the Simple Desk: nothing.
+   On the Simple Desk the jet's channels say **SAFE**, **HOLD DOWN** or **ACTIVE**, and don't move.
 8. Hold **Hazard hold** down *before* the call appears, then GO to the cue
    before the jet's: the call says the Hold was down before it; GO the jet
    cue: it stays off. Let go, press again, and the next jet cue fires.
@@ -1952,6 +2032,9 @@ APC64 — any MIDI button box):
     cue sets it.
 11. Arm, then hit the emergency stop: disarmed. Open the show again:
     disarmed.
+12. Press **Lock Out Hazards** with the hazer on: it is off at once and the
+    footer reads **Hazards: LOCKED OUT**. Hazard arm does nothing. Quit and
+    open qlcconsole: still locked out. Unlock: disarmed.
 
 **Hardware check, any board, in full.** For the bench: any MIDI button box
 (three buttons), plugged in by USB, and a show with a Burst hazard and a

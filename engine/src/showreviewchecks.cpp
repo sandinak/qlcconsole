@@ -1308,6 +1308,73 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
             tr("NO SPOTTER on %1: it never fires, in any mode. Tick who must clear it in "
                "Show Settings ▸ Hazards.").arg(alone.join(QStringLiteral(", "))),
             fixtureKeys(aloneIds), QByteArray("nospotter"), QStringLiteral("hazards"), variantIds(aloneIds));
+    /* Per mode (the owner, 2026-12-23: dry or live "per modes ... and have
+       alerts as needed"): the show's own settings, whatever mode it is in. */
+    if (keeper != nullptr)
+    {
+        using Mode = OutputRuleKeeper::ShowMode;
+        using Firing = OutputRuleKeeper::Firing;
+        const OutputRuleKeeper::SpotterPlan plan = keeper->spotterPlan();
+        QStringList dry, noRehearsal, lsoRehearsal, fewer, real;
+        QList<quint32> dryIds, noRehearsalIds, lsoRehearsalIds, fewerIds, realIds;
+        for (quint32 id : keeper->hazards())
+        {
+            const Fixture *fx = ctx.doc()->fixture(id);
+            if (fx == nullptr)
+                continue;
+            if (keeper->startsAs(id, Mode::Operate) == Firing::Dry)
+            {
+                dry << fx->name();
+                dryIds << id;
+            }
+            const QList<quint32> inShow = plan.listOf(id), rehearsal = plan.listIn(id, Mode::Rehearsal);
+            if (rehearsal.isEmpty() && !inShow.isEmpty())
+            {
+                noRehearsal << fx->name();
+                noRehearsalIds << id;
+            }
+            else if (!rehearsal.isEmpty() && keeper->lacksLso(fx, Mode::Rehearsal) && !keeper->lacksLso(fx))
+            {
+                lsoRehearsal << fx->name();
+                lsoRehearsalIds << id;
+            }
+            else if (std::any_of(inShow.cbegin(), inShow.cend(),
+                                 [&rehearsal](quint32 s) { return !rehearsal.contains(s); }))
+            {
+                fewer << QStringLiteral("%1 (%2)").arg(fx->name(), keeper->spotterNames(rehearsal));
+                fewerIds << id;
+            }
+            if (keeper->isBurstHazard(id) && keeper->startsAs(id, Mode::Rehearsal) == Firing::Live)
+            {
+                real << fx->name();
+                realIds << id;
+            }
+        }
+        auto say = [&out](ReviewFinding::Severity severity, const QString &text, const QList<quint32> &ids,
+                          const QByteArray &key) {
+            if (!ids.isEmpty())
+                out << ReviewContext::make(QStringLiteral("FIX-22"), severity, text, fixtureKeys(ids), key,
+                                           QStringLiteral("hazards"), variantIds(ids));
+        };
+        say(ReviewFinding::Blocker,
+            tr("DRY RUN in Operate on %1: its cues go and the audience never sees it. Set it to Live in "
+               "Show Settings ▸ Hazards.").arg(dry.join(QStringLiteral(", "))), dryIds, QByteArray("drylive"));
+        say(ReviewFinding::Blocker,
+            tr("NO SPOTTER in Rehearsal on %1: it never fires there. Tick who clears it, or use the same list as "
+               "Operate, in Show Settings ▸ Hazards.").arg(noRehearsal.join(QStringLiteral(", "))),
+            noRehearsalIds, QByteArray("nospotterrehearsal"));
+        say(ReviewFinding::Blocker,
+            tr("%1 needs a laser safety officer, and in Rehearsal only the Board operator is on its list: it never "
+               "fires there. Add the LSO in Show Settings ▸ Hazards.").arg(lsoRehearsal.join(QStringLiteral(", "))),
+            lsoRehearsalIds, QByteArray("nolsorehearsal"));
+        say(ReviewFinding::Warning,
+            tr("Fewer people clear these in Rehearsal than in Operate: %1. Check that is what you want in "
+               "Show Settings ▸ Hazards.").arg(fewer.join(QStringLiteral(", "))), fewerIds, QByteArray("fewer"));
+        say(ReviewFinding::Warning,
+            tr("FIRES FOR REAL in Rehearsal: %1. Each run of its cue uses some up. Set it to Dry for Rehearsal in "
+               "Show Settings ▸ Hazards, or accept this.").arg(real.join(QStringLiteral(", "))), realIds,
+            QByteArray("realrehearsal"));
+    }
     if (!lso.isEmpty())
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
             tr("Cues fire %1, whose type needs a laser safety officer, but only the Board operator is on its "

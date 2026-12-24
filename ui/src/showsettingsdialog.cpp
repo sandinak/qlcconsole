@@ -660,6 +660,8 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
+        // What each starts as, once the lists it goes with are in.
+        m_hazards->applyStartsAs();
     }
 
     /* Turning Teaching on sets the show to the Student level (Q341): the

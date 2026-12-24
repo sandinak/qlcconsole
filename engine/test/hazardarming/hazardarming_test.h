@@ -127,6 +127,13 @@ private slots:
     void aRunningHazardArmedByAPhoneSpotter();
     void aMustHoldHazardNeedsArmAndHold();
     void mustHoldIsSavedAndArmOnceStaysAsItWas();
+    /** A list of its own for Rehearsal: only it counts there, Operate's
+     *  everywhere else; the mode changing disarms, and a cue already up never
+     *  comes on because fewer have to clear it now. */
+    void rehearsalHasAListOfItsOwn();
+    void theRehearsalListIsSavedOnlyWhenItDiffers();
+    /** Show Review on Dry or Live and the lists per mode. */
+    void showReviewSaysWhatIsOddAboutAMode();
     void armedOnlyOnceEverySpotterHasArmed();
     void spotterStatusFollowsTheKeeper();
     void spotterStatusRefusedAndArmed();
@@ -405,6 +412,16 @@ private slots:
     void armedRunningStaysOnUntilKill();
     /** Reached unarmed: skipped; arming then fires nothing until the next
      *  GO whose cue sets it. */
+    /** The Simple Desk at 0 on a hazard's channel: off the same frame,
+     *  armed or not, and off after it lets go, until the next GO */
+    void theSimpleDeskTurnsARunningHazardOff();
+    void byHandARunningHazardIsNeverLeftUp();
+    void byHandOffIsWhatItsDefinitionSays();
+    void blindNeverFreezesAHazardOn();
+    void byHandOverItsCue();
+    void byHandABurstNeedsItsHold();
+    void theLockoutStopsEverything();
+    void theSimpleDeskEndsABurst();
     void unarmedRunningWaitsForTheNextCue();
     /** The emergency stop, Stop ALL and another show opened disarm (a
      *  Hold still down counts only once let go of and pressed again). */
@@ -426,6 +443,39 @@ private slots:
     void theControlsAreRefusedOnGoAndTheKeyboard();
     /** Park still wins; an edit pick in Design never fires, armed or not. */
     void parkAndEditsNeverFire();
+    /** Design (owner, 2026-12-24): a run fires no hazard, armed, held or
+     *  not, and calls no spotter; the picture has what the cue sets, and
+     *  Operate starts with nothing cleared. */
+    void aRunInDesignFiresNothing();
+    void backToDesignTakesItOut();
+    /** hazardPicture() of a cue picked in Design. */
+    void thePictureOfAPickedCue();
+    /** Rehearsal: a hazard its cue sets, but nobody cleared, is Held. */
+    void rehearsalShowsWhatWasHeld();
+    /** An empty spotter list: nothing fires it, in any mode. */
+    void nobodyOnItsListNeverFires();
+    /** Into Operate, from Design or Rehearsal: disarmed, what is out off. */
+    void intoOperateDisarms();
+    /** Dry in Rehearsal by default (a Burst): the call, the press and the
+     *  cue all run, the picture shows it, and nothing ever comes out. */
+    void aDryRunFiresNothing();
+    /** Dry to Live fires neither the cue that is up nor a press made for
+     *  the dry run; the next cue under a new press does. */
+    void liveNeverFiresTheCueThatIsUp();
+    /** Live to Dry takes it off at once, by its cue or by hand */
+    void dryTakesItOffAtOnce();
+    /** Live is not cleared: nobody on the list, not armed, not held */
+    void liveNeverSkipsASpotter();
+    /** The switch goes with every change of mode; Rehearsal to Operate and
+     *  back never lets the cue that is up out */
+    void theSwitchGoesWithTheMode();
+    /** What each hazard starts as is saved, read back, and is this show's;
+     *  a word it cannot read is Dry */
+    void startsAsIsSaved();
+    /** FIRES FOR REAL and DRY RUN: when they are said, and in every chip */
+    void dryAndLiveAreSaid();
+    /** Another kind of hazard starts as that kind does, not mid-cue */
+    void anotherKindNeverRelights();
     /** Show Review: an error when hazard cues have no Hold / Arm control;
      *  every hazard listed with its kind. */
     void showReviewSaysWhatIsMissing();
@@ -499,7 +549,7 @@ private slots:
     void aStartupFunctionNeverFires();
     /** The Run's own GO still fires, in Design and in Operate; and the
      *  list going on by itself after a held GO. */
-    void aGoStillFiresInDesignAndOperate();
+    void aGoFiresInRehearsalAndOperateOnly();
     void anAutoFollowAfterAHeldGoStillFires();
     /** R4: an effect chase never closes the fire layers. */
     void anEffectChaseNeverClosesTheFireLayers();

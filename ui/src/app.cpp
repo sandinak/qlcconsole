@@ -6136,11 +6136,18 @@ void App::pushBlindLevels()
     // (intensity channels, not a Grand Master exempt one or a relay); the
     // Grand Master and Blackout stay out: this view shows the cue, not the rig.
     const QList<Universe *> universes = m_doc->inputOutputMap()->universes();
+    const QMap<uint, uchar> desk = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->deskLevels()
+                                                                       : QMap<uint, uchar>();
     foreach (Fixture *fixture, m_doc->fixtures())
     {
         QByteArray v = levels.value(fixture->id());
         if (v.size() != int(fixture->channels()))
             v = QByteArray(int(fixture->channels()), 0);
+        // What the Simple Desk holds is over the cue here too.
+        if (!desk.isEmpty() && fixture->isPatched())
+            for (auto it = desk.lowerBound(fixture->universeAddress());
+                 it != desk.constEnd() && it.key() < fixture->universeAddress() + fixture->channels(); ++it)
+                v[int(it.key() - fixture->universeAddress())] = char(it.value());
         const int u = int(fixture->universe());
         Universe *uni = fixture->isPatched() && u >= 0 && u < universes.size() ? universes.at(u) : nullptr;
         if (uni != nullptr)
@@ -6523,8 +6530,8 @@ QList<QWidget *> App::statusChipsByPriority() const
         busking ? m_statusOverridesChip : nullptr,
         goHeld ? m_statusStandby : nullptr,
         m_statusPadRoleLabel, m_statusFollowLabel, m_statusModeLabel, m_statusHazardLabel, m_statusLevelLabel,
-        m_statusShowOnlyLabel, busking ? nullptr : m_statusOverridesChip, m_statusTestChip, m_statusProgrammerLabel,
-        m_statusGrandMasterBox, m_statusMastersHeldLabel, m_statusReviewLabel, m_venueChip,
+        m_statusShowOnlyLabel, busking ? nullptr : m_statusOverridesChip, m_statusSimpleDeskChip, m_statusTestChip,
+        m_statusProgrammerLabel, m_statusGrandMasterBox, m_statusMastersHeldLabel, m_statusReviewLabel, m_venueChip,
         m_statusSelectionLabel, m_statusPadModeLabel,
         goHeld ? nullptr : m_statusStandby, m_statusTeachingLabel, m_statusSpeedMasters, m_statusRigNetLabel, m_statusUpdateLabel,
         m_statusShowTreeNotice, m_statusTimecodeLabel, m_statusLoadLabel,
@@ -11615,6 +11622,10 @@ void App::initStatusBar()
         connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::handHeldOnHazard, this, [this](const QString &why) {
             statusBar()->showMessage(why, 8000);
         });
+        if (SimpleDesk *desk = SimpleDesk::instance())
+            connect(desk, &SimpleDesk::said, this, [this](const QString &line) {
+                statusBar()->showMessage(line, 15000);
+            });
         /* A show opened with hazards its cues fire: said once, so a hazer
            that stays dark is never a surprise (053p review). */
         connect(m_doc, &Doc::loaded, this, [this]() {
@@ -12030,6 +12041,54 @@ void App::initStatusBar()
     addFooterChip(sb, m_statusTestChip, QStringLiteral("test"), true);
     updateTestChip();
 
+    /* The Simple Desk over everything: how many channels it holds, from
+       every tab, and the way to let go of them. */
+    m_statusSimpleDeskChip = new QToolButton(this);
+    m_statusSimpleDeskChip->setObjectName("footerSimpleDesk");
+    m_statusSimpleDeskChip->setAutoRaise(true);
+    m_statusSimpleDeskChip->setPopupMode(QToolButton::InstantPopup);
+    m_statusSimpleDeskChip->setProperty("helpTopic", QStringLiteral("other-improvements.md#simple-desk-wins"));
+    QMenu *deskMenu = new QMenu(m_statusSimpleDeskChip);
+    m_statusSimpleDeskChip->setMenu(deskMenu);
+    connect(deskMenu, &QMenu::aboutToShow, this, [this, deskMenu]() {
+        deskMenu->clear();
+        SimpleDesk *desk = SimpleDesk::instance();
+        if (desk == nullptr)
+            return;
+        const QList<uint> held = desk->heldChannels();
+        connect(deskMenu->addAction(tr("Let Go of All")), &QAction::triggered, this, []() {
+            if (SimpleDesk::instance() != nullptr)
+                SimpleDesk::instance()->releaseAll();
+        });
+        deskMenu->addSeparator();
+        const int shown = held.size() > 30 ? 30 : int(held.size());
+        for (int i = 0; i < shown; ++i)
+        {
+            const uint address = held.at(i);
+            connect(deskMenu->addAction(tr("Let Go of %1").arg(desk->heldText(address))), &QAction::triggered,
+                    this, [address]() {
+                if (SimpleDesk::instance() != nullptr)
+                    SimpleDesk::instance()->resetChannel(address);
+            });
+        }
+        if (held.size() > shown)
+            deskMenu->addAction(tr("and %1 more").arg(held.size() - shown))->setEnabled(false);
+    });
+    m_statusSimpleDeskChip->hide();
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() {
+        updateSimpleDeskChip();
+        updateHazardFooter();
+    });
+    addFooterChip(sb, m_statusSimpleDeskChip, QStringLiteral("simpledesk"), true);
+    if (m_doc != NULL && m_doc->outputRuleKeeper() != nullptr)
+        connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::deskLevelsChanged, this, [this]() {
+            updateSimpleDeskChip();
+            // The Blind view shows the cue with the desk over it, as the stage will.
+            if (m_blindView)
+                pushBlindLevels();
+        });
+    updateSimpleDeskChip();
+
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
        nothing is learned. A click opens Control ▸ Control Surfaces… on the tab
@@ -12147,6 +12206,7 @@ void App::initStatusBar()
     {
         const int h = fontMetrics().height() + 4;
         const QList<QWidget *> items = { m_statusSelectionLabel, m_statusPadModeLabel, m_statusOverridesChip, m_statusTestChip,
+                                         m_statusSimpleDeskChip,
                                          m_statusDeskChip, m_statusSurfaceChips, m_statusEditLive,
                                          m_statusFollowLabel, m_statusStage,
                                          m_statusProgrammerLabel, m_statusDirtyLabel };
@@ -13395,6 +13455,29 @@ void App::updateTestChip()
     m_statusTestChip->show();
 }
 
+void App::updateSimpleDeskChip()
+{
+    if (m_statusSimpleDeskChip == nullptr || m_doc == nullptr || m_doc->outputRuleKeeper() == nullptr)
+        return;
+    FooterChips::setStyle(m_statusSimpleDeskChip, QStringLiteral("QToolButton { %1 padding: 0 6px; border: none; }"
+                                                                 "QToolButton::menu-indicator { image: none; }")
+                                                      .arg(StateColours::textStyle(StateColours::Risk, true)));
+    const int held = int(m_doc->outputRuleKeeper()->deskLevels().size());
+    if (held > 0)
+    {
+        m_statusSimpleDeskChip->setText(tr("Simple Desk Holds %1").arg(held));
+        m_statusSimpleDeskChip->setToolTip(tr("Channels set by hand on the Simple Desk win over every cue, effect, "
+                                              "Park and preview until you let go of them. Click to see which, and "
+                                              "to let go."));
+    }
+    if (m_statusSimpleDeskChip->isHidden() == (held > 0))
+    {
+        m_statusSimpleDeskChip->setVisible(held > 0);
+        if (m_statusFitTimer != nullptr)
+            m_statusFitTimer->start();
+    }
+}
+
 void App::updateFollowChip()
 {
     if (m_statusFollowLabel == nullptr || m_doc == nullptr || m_doc->programmer() == nullptr)
@@ -13967,7 +14050,13 @@ void App::updateHazardFooter()
     QString colour = st == OutputRuleKeeper::HazardsDisarmed && k->hazardsSkipped().isEmpty()
                          ? QStringLiteral("#909090")
                          : StateColours::text(StateColours::Warn).name();
+    if (k->hazardsLockedOut() || m_doc->mode() == Doc::Design)
+        colour = StateColours::text(StateColours::Safe).name();     // whatever is held
     QString extra;
+    /* Fires for real in Rehearsal: solid red, over whatever a call is at.
+       Dry in the show: outlined, the audience would not see it. */
+    const bool real = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    const bool dryShow = !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::DryInShow).isEmpty();
     switch (look)
     {
         case OutputRuleKeeper::LookStandby:
@@ -13979,9 +14068,19 @@ void App::updateHazardFooter()
             break;
         case OutputRuleKeeper::LookNone: break;
     }
-    FooterChips::setStyle(m_statusHazardLabel,
-                          active ? QStringLiteral("QLabel { %1 }").arg(StateColours::chipStyle(StateColours::Risk))
-                                 : QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    if (real || active)
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; font-weight: bold; }")
+                                  .arg(StateColours::chipStyle(StateColours::Risk)));
+    else if (dryShow)
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { color: %1; border: 1px solid %1; border-radius: 3px; "
+                                             "padding: 0px 5px; font-weight: bold; }")
+                                  .arg(StateColours::text(StateColours::Warn).name()));
+    else
+        FooterChips::setStyle(m_statusHazardLabel,
+                              QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    m_statusHazardLabel->setProperty("hazardFiring", real ? QStringLiteral("real") : dryShow ? QStringLiteral("dry") : QString());
     m_statusHazardLabel->setProperty("hazardActive", active);
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
@@ -13989,6 +14088,18 @@ void App::updateHazardFooter()
     const QString full = k->hazardChipText();
     if (full != text)
         tip << full << QString();
+    if (k->hazardsLockedOut())
+        tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
+                  "on the Run tab.") << QString();
+    if (real)
+        tip << tr("Fires for real: in this rehearsal the hazards named go off once their spotters clear them. Make "
+                  "them a dry run with Dry or Live on the Run tab.") << QString();
+    if (dryShow)
+        tip << tr("Dry run: the cues of the hazards named play, and nothing comes out. Switch them with Dry or Live "
+                  "on the Run tab.") << QString();
+    if (m_doc->mode() == Doc::Design)
+        tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
+                  "the cue sets, marked SAFE.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")
@@ -13999,7 +14110,9 @@ void App::updateHazardFooter()
     foreach (quint32 id, k->hazards())
         if (const Fixture *fx = m_doc->fixture(id))
             names << tr("%1 (%2)%3").arg(fx->name(), k->isBurstHazard(id) ? tr("Burst") : tr("Running"),
-                                          k->hazardLive(id) ? tr(": out now") : QString());
+                                          k->hazardLive(id) ? tr(": ACTIVE")
+                                          : m_doc->mode() != Doc::Design && k->hazardDryNow(id) ? tr(": dry run")
+                                                                                                : QString());
     tip << QString() << names.join(QStringLiteral(", "));
     const QStringList log = k->hazardLog();
     if (!log.isEmpty())

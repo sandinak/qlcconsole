@@ -71,6 +71,9 @@
 #include "showcontrol.h"
 #include "outputrulekeeper.h"
 #include <QLabel>
+#include <QMenu>
+#include <QToolButton>
+#include "simpledesk.h"
 #include "curtaindraw_test.h"
 
 using namespace ShowTree;
@@ -253,7 +256,7 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
     QVERIFY(layer(c2, open->id()) && layer(c2, full->id()));
     {
         // His curtain cue: a Mix, fading in over 2 s.
-        Cue timed = *st->cue(c1);
+        ShowTree::Cue timed = *st->cue(c1);
         timed.fadeIn = 2000;
         QVERIFY(st->setCue(timed));
     }
@@ -370,6 +373,40 @@ void CurtainDraw_Test::aPickedCueDrawsTheCurtainAndHoldsTheStage()
         StructureStudioView view(doc, StructureStudioView::StageKind, 0);
         view.setLiveValues(true);
         QCOMPARE(view.computeDrapePose(drape).open, 1.0);
+    }
+
+    /* His 4:1 (2026-12-23): the Simple Desk moves it, on stage and in both
+       pictures, over the pick's hold; marked so; the footer counts it. */
+    {
+        SimpleDesk *desk = SimpleDesk::instance();
+        QVERIFY(desk != nullptr);
+        const uint abs = doc->fixture(fid)->universeAddress();
+        desk->setAbsoluteChannelValue(abs, 26);
+        QTRY_COMPARE_WITH_TIMEOUT(onWire(fid, 0), 26, 2000);
+        QVERIFY(qAbs(drawnOpen(sid, fid, "set on the Simple Desk:") - 26.0 / 255.0) < 0.01);
+        QVERIFY(markShown(sid));
+        StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+        view.setLiveValues(true);
+        QVERIFY(qAbs(view.computeDrapePose(drape).open - 26.0 / 255.0) < 0.01);
+        QVERIFY(m_app->simpleDeskChip()->isVisibleTo(m_app));
+        QCOMPARE(m_app->simpleDeskChip()->text(), QStringLiteral("Simple Desk Holds 1"));
+        // One click lets go: it stays there on stage, drawn as the cue again.
+        QMenu *menu = m_app->simpleDeskChip()->menu();
+        emit menu->aboutToShow();
+        QCOMPARE(menu->actions().size(), 3);
+        if (!shots.isEmpty())
+        {
+            m_app->grab().save(QDir(shots).filePath(QStringLiteral("curtain-set-on-simple-desk.png")));
+            menu->popup(QPoint(0, 0));
+            settle(100);
+            menu->grab().save(QDir(shots).filePath(QStringLiteral("simple-desk-chip-menu.png")));
+            menu->hide();
+        }
+        menu->actions().first()->trigger();
+        settle(300);
+        QCOMPARE(onWire(fid, 0), 26);
+        QCOMPARE(drawnOpen(sid, fid, "let go of:"), 1.0);
+        QVERIFY(!m_app->simpleDeskChip()->isVisibleTo(m_app));
     }
 
     // Into Operate: let go to the run, which plays the cue that opens it --
@@ -578,8 +615,8 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QPushButton *hset = hbox->findChild<QPushButton *>(QStringLiteral("crHazardSetUp"));
         QVERIFY(hset != nullptr);
         QCOMPARE(hset->text(), QStringLiteral("Set Up Hazard Buttons…"));
-        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · DISARMED")), qPrintable(hlist->text()));
-        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · DISARMED")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("CO2 jet · Burst · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
+        QVERIFY2(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")), qPrintable(hlist->text()));
         // The box offers where to set the buttons: unset, then with one set.
         shoot(run, QStringLiteral("hazards-run-box-set-up-buttons"), true);
         {
@@ -600,8 +637,17 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
         QVERIFY(chip != nullptr);
         QVERIFY(chip->isVisibleTo(m_app));
-        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         OutputRuleKeeper *k = doc->outputRuleKeeper();
+        // Design: nothing fires, armed or not, and both say so.
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design)"));
+        k->armHazards();
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: SAFE (Design) · ARMED"));
+        QVERIFY(hlist->text().contains(QStringLiteral("Sky laser · Running · SAFE — nothing fires in Design")));
+        k->disarmHazards(QStringLiteral("the test"));
+        doc->setRehearsalMode(true);
+        settle(50);
+        QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         k->armHazards();
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: ARMED"));
@@ -616,6 +662,8 @@ void CurtainDraw_Test::behavesAsAndParkOnScreen()
         settle(50);
         QCOMPARE(chip->text(), QStringLiteral("Hazards: DISARMED"));
         QVERIFY(chip->toolTip().contains(QStringLiteral("Disarmed: the test")));
+        doc->setMode(Doc::Design);
+        settle(50);
     }
     unpark->click();
     settle(100);

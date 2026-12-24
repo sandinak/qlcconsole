@@ -125,6 +125,12 @@ SpotterStatus::State SpotterStatus::of(const OutputRuleKeeper *k, quint32 id, bo
             firing = true;
             continue;
         }
+        // A dry run: their part is in, and stays in while they hold; nothing is out.
+        if (k->hazardDryRunning(hz))
+        {
+            ready = true;
+            continue;
+        }
         switch (k->hazardHoldCallFor(hz, id))
         {
             case OutputRuleKeeper::CallRefused: refused = true; break;

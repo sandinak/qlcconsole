@@ -1279,6 +1279,15 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     QCOMPARE(text(QStringLiteral("word")), QStringLiteral("STANDBY"));
     QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Next: 12 Blast")));
     QVERIFY(enabled(QStringLiteral("hold")));
+    // Dry or Live, said for as long as it is so (a console before it sends neither).
+    QCOMPARE(text(QStringLiteral("real")), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "FIRES FOR REAL: CO2 jet" } })));
+    QCOMPARE(text(QStringLiteral("real")), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing show"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "" }, { "dry", "DRY RUN: CO2 jet. Nothing comes out." } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing"));
+    QCOMPARE(text(QStringLiteral("dry")), QStringLiteral("DRY RUN: CO2 jet. Nothing comes out."));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
     // Not touched: every beat says up.
     js(QStringLiteral("__advance(260)"));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|beat|0") });

@@ -2222,6 +2222,37 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QTRY_VERIFY(page->needsLabel(hazer.first->id())->text().contains(QStringLiteral("have armed and hold")));
     QCOMPARE(page->findChild<QComboBox *>(mustName)->currentText(), QStringLiteral("Must Hold"));
     QVERIFY(!k->mustHold(hazer.first->id()));
+    /* Per mode: what each starts as, and a list of its own for Rehearsal.
+       A Burst starts Dry there, anything else Live; Operate always Live. */
+    using Mode = OutputRuleKeeper::ShowMode;
+    using Firing = OutputRuleKeeper::Firing;
+    auto firing = [page](const char *mode, quint32 id) {
+        QComboBox *c = page->findChild<QComboBox *>(QStringLiteral("hazard%1Firing%2").arg(QLatin1String(mode)).arg(id));
+        return c != nullptr ? c->currentText() : QString();
+    };
+    QCOMPARE(firing("Operate", jetId), QStringLiteral("Live"));
+    QCOMPARE(firing("Rehearsal", jetId), QStringLiteral("Dry"));
+    QCOMPARE(firing("Rehearsal", hazer.first->id()), QStringLiteral("Live"));
+    QVERIFY(page->rehearsalChip(jetId, sl) == nullptr);
+    QToolButton *own = page->findChild<QToolButton *>(QStringLiteral("hazardRehearsalOwn%1").arg(jetId));
+    QVERIFY(own != nullptr);
+    own->click();
+    QTRY_VERIFY(page->rehearsalChip(jetId, sl) != nullptr);
+    // Opened alone it is Operate's still: nothing to save.
+    QVERIFY(page->plan().rehearsalLists.isEmpty());
+    page->rehearsalChip(jetId, sl)->click();
+    QTRY_VERIFY(!page->plan().listIn(jetId, Mode::Rehearsal).contains(sl));
+    QVERIFY(page->plan().listOf(jetId).contains(sl));
+    QLabel *mind = page->findChild<QLabel *>(QStringLiteral("hazardModeMind%1").arg(jetId));
+    QVERIFY(mind != nullptr);
+    QCOMPARE(mind->text(), QStringLiteral("In Rehearsal it doesn't wait for SL pyro."));
+    QComboBox *show = page->findChild<QComboBox *>(QStringLiteral("hazardOperateFiring%1").arg(hazer.first->id()));
+    QVERIFY(show != nullptr);
+    show->setCurrentIndex(1);
+    emit show->activated(1);
+    QTRY_VERIFY(page->findChild<QLabel *>(QStringLiteral("hazardModeWrong%1").arg(hazer.first->id())) != nullptr);
+    QVERIFY(page->pending() && page->changed());
+    QCOMPARE(k->startsAs(hazer.first->id(), Mode::Operate), Firing::Live);
     /* The chips and the rename wait for OK; the spotters added are in the
        show at once (their QRs work as they are drawn). */
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
@@ -2253,6 +2284,9 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
     QCOMPARE(k->spotterName(sr), QStringLiteral("SR flame"));
     QVERIFY(k->spottersOf(flameId).isEmpty());
     QVERIFY(k->mustHold(hazer.first->id()));
+    QCOMPARE(k->startsAs(hazer.first->id(), Mode::Operate), Firing::Dry);
+    QCOMPARE(k->startsAs(jetId, Mode::Rehearsal), Firing::Dry);
+    QCOMPARE(k->spotterPlan().listIn(jetId, Mode::Rehearsal), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sr }));
     QCOMPARE(k->spottersForCue(blast), QList<quint32>({ OutputRuleKeeper::kBoardOperator, sl, sr }));
     QVERIFY(m_doc->isModified());
 

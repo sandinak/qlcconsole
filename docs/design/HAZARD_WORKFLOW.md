@@ -251,6 +251,32 @@ old XML round-trip), `showreview_test` (FIX-22 split), `showsettings_test`
 `controlmap_test` (status job lamp in Operate), surface simulator for the
 P1-M label write and pad patterns.
 
+## 8. Dry or Live (2026-12-24)
+
+His ask, 2026-12-23: "some things when they fire in rehearsal are expensive
+( confetti cannon ) .. so you'd want to have the ability to test to a point to
+validate workflow .. but not actually fire the device?"; "the dry or live is
+defaults and can be overridden .. but not spotting".
+
+- `OutputRuleKeeper::startsAs(fixture, mode)`: saved in the show
+  (`<HazardStarts Fixture Rehearsal Operate>`, only where set). Defaults:
+  Design dry; Rehearsal dry for a Burst, Live for a Running one; Operate Live.
+  A word it can't read is dry.
+- `setFiringNow()`: over it for the moment, in Rehearsal and Operate. Gone at
+  every change of mode and show; never saved.
+- Dry is decided in one place, `applyHazards()`: nothing is laid over the safe
+  layer. Calls, presses, grants, spans and limits run as they do Live, so a dry
+  run rehearses the real thing.
+- Dry to Live, by any road (switched, set on the page, another mode, another
+  kind of hazard): `settleFiringLocked()` strips its grant, its reach, its
+  press and its call. Nothing reached or pressed before fires it. An arm stays:
+  it covers all of that spotter's hazards.
+- `hazardOutput()` and `hazardLive()` are what really goes out;
+  `hazardDryOutput()` is what would.
+- Alerts: `firingAlert()`. FIRES FOR REAL in Rehearsal when it, or its kind,
+  starts dry; DRY RUN in Operate. None for one that can't fire anyway (parked,
+  no spotter, locked out).
+
 ## Decisions (2026-12-03)
 
 His answers on the board; where they differ from §0-§7, these win.

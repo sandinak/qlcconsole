@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <algorithm>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -671,7 +672,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     const quint32 id = spotterOf(client);
     QJsonObject o;
     o[QStringLiteral("api")] = 1;
-    o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
+    o[QStringLiteral("mode")] = m_doc->isRehearsalMode() ? QStringLiteral("REHEARSAL")
+                                : m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     o[QStringLiteral("beat")] = OutputRuleKeeper::kSpotterBeatMs;
     o[QStringLiteral("lease")] = OutputRuleKeeper::kSpotterLeaseMs;
     o[QStringLiteral("pin")] = locked(client);
@@ -715,10 +717,10 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
        REFUSED, CUT, READY, STANDBY -- the console's own words, for this
        spotter's own part of the call (H1: READY for them while the others
        on its list still have to press: "waiting for SR pyro"). */
-    static const QStringList order { QStringLiteral("GO"), QStringLiteral("REFUSED"), QStringLiteral("CUT"),
+    static const QStringList order { QStringLiteral("GO"), QStringLiteral("DRY RUN"), QStringLiteral("REFUSED"), QStringLiteral("CUT"),
                                      QStringLiteral("READY"), QStringLiteral("STANDBY") };
     QHash<QString, QStringList> by;
-    QStringList waitingFor;
+    QStringList waitingFor, dryNames, realNames;
     bool resumable = false;
     bool arms = false, bursts = false, holds = false;
     // Set to Must Hold: armed, but this spotter (or another on its list) does not hold yet.
@@ -726,7 +728,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     QList<quint32> holdWaitingOn;
     const bool iHold = k->isSpotterHolding(id);
     // Their Running hazards, by what each is doing now.
-    QStringList on, armedNow, missed, waiting;
+    QStringList on, dryOn, armedNow, missed, waiting;
     QList<quint32> waitingOn;
     QString nextCue;
     const bool iArmed = k->isSpotterArmed(id);
@@ -739,7 +741,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         const bool must = k->mustHold(hz);
         QJsonArray with;
         QStringList others;
-        for (quint32 s : k->spottersOf(hz))
+        for (quint32 s : k->spottersNow(hz))
             if (s != id)
             {
                 with.append(k->spotterName(s));
@@ -748,6 +750,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         QString state;
         if (k->hazardLive(hz))
             state = burst ? QStringLiteral("GO") : QStringLiteral("ON");
+        else if (k->hazardDryRunning(hz))
+            state = QStringLiteral("DRY RUN");
         else if (!burst)
             state = !iArmed ? QString() : k->armedFor(hz) ? QStringLiteral("ARMED") : QStringLiteral("WAITING");
         else
@@ -774,11 +778,19 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         arms = arms || !burst;
         bursts = bursts || burst;
         holds = holds || burst || must;
+        // Dry or Live, for theirs: what clearing it would really do.
+        const bool dry = m_doc->mode() != Doc::Design && k->hazardDryNow(hz);
+        if (dry)
+            dryNames << hzName;
+        else if (k->firingAlert(hz) == OutputRuleKeeper::FiringAlert::FiresForReal)
+            realNames << hzName;
         const QJsonArray cues = cuesOf(hz);
         if (!burst)
         {
             if (state == QLatin1String("ON"))
                 (must ? onHeld : on) << hzName;
+            else if (state == QLatin1String("DRY RUN"))
+                dryOn << hzName;
             else if (state == QLatin1String("ARMED"))
             {
                 if (must && !iHold)
@@ -786,7 +798,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
                 else if (must)
                 {
                     keepHolding << hzName;
-                    for (quint32 s : k->spottersOf(hz))
+                    for (quint32 s : k->spottersNow(hz))
                         if (!k->isSpotterHolding(s) && !holdWaitingOn.contains(s))
                             holdWaitingOn << s;
                 }
@@ -800,7 +812,7 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
             else if (state == QLatin1String("WAITING"))
             {
                 waiting << hzName;
-                for (quint32 s : k->spottersOf(hz))
+                for (quint32 s : k->spottersNow(hz))
                     if (!k->isSpotterArmed(s) && !waitingOn.contains(s))
                         waitingOn << s;
             }
@@ -808,12 +820,16 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         hazards.append(QJsonObject{ { QStringLiteral("id"), double(hz) }, { QStringLiteral("name"), hzName },
                                     { QStringLiteral("kind"), burst ? QStringLiteral("Burst") : QStringLiteral("Running") },
                                     { QStringLiteral("hold"), must }, { QStringLiteral("state"), state }, { QStringLiteral("with"), with },
-                                    { QStringLiteral("cues"), cues } });
+                                    { QStringLiteral("dry"), dry }, { QStringLiteral("cues"), cues } });
     }
     o[QStringLiteral("hazards")] = hazards;
     o[QStringLiteral("arms")] = arms;
     // HOLD is for a Burst or one set to Must Hold: nobody else is offered it.
     o[QStringLiteral("holds")] = holds;
+    o[QStringLiteral("real")] = realNames.isEmpty() ? QString()
+                                                    : tr("FIRES FOR REAL: %1").arg(realNames.join(QStringLiteral(", ")));
+    o[QStringLiteral("dry")] = dryNames.isEmpty() ? QString()
+                                                  : tr("DRY RUN: %1. Nothing comes out.").arg(dryNames.join(QStringLiteral(", ")));
     QString call, say;
     for (const QString &w : order)
     {
@@ -823,6 +839,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         const QString who = by.value(w).join(QStringLiteral(", "));
         if (w == QLatin1String("GO"))
             say = tr("%1 firing — keep holding; lift to cut it").arg(who);
+        else if (w == QLatin1String("DRY RUN"))
+            say = tr("%1 dry run — keep holding as you would for real").arg(who);
         else if (w == QLatin1String("REFUSED"))
             say = tr("%1: you were holding before the call — lift, then press and hold").arg(who);
         else if (w == QLatin1String("CUT") && resumable)
@@ -836,7 +854,10 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
                       .arg(who, waitingFor.join(QStringLiteral(", ")));
         }
         else if (w == QLatin1String("READY"))
-            say = tr("%1 READY — fires with the GO while you hold").arg(who);
+            say = std::all_of(by.value(w).cbegin(), by.value(w).cend(),
+                              [&dryNames](const QString &n) { return dryNames.contains(n); })
+                      ? tr("%1 READY — dry run with the GO while you hold").arg(who)
+                      : tr("%1 READY — fires with the GO while you hold").arg(who);
         else
             say = tr("Standby %1 — press and hold").arg(who);
         break;
@@ -855,6 +876,11 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         {
             call = QStringLiteral("ON");
             say = tr("On now: %1. KILL turns every hazard off.").arg(on.join(QStringLiteral(", ")));
+        }
+        else if (!dryOn.isEmpty())
+        {
+            call = QStringLiteral("DRY RUN");
+            say = tr("%1 would be on now. Do as you would for real.").arg(dryOn.join(QStringLiteral(", ")));
         }
         else if (!waiting.isEmpty())
         {

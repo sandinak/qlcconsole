@@ -611,6 +611,8 @@ void GenericFader::write(Universe *universe)
             // A parked channel goes past the Grand Master as well.
             const bool edit = flags & FadeChannel::EditOverride;
             const bool pastGM = flags & FadeChannel::PastGM;
+            // The Simple Desk over a parked channel: the Grand Master's again.
+            const bool desk = m_priority == Universe::Desk;
             if (flags & FadeChannel::Mix)
             {
                 // An effect part way in or out: from what is under it
@@ -636,6 +638,8 @@ void GenericFader::write(Universe *universe)
                     universe->writeOverride(address + i, b);
                 else if (pastGM)
                     universe->writePastGM(int(address) + i, b);
+                else if (desk)
+                    universe->writeDesk(int(address) + i, b);
                 else
                     universe->write(address + i, b, true);
             }
