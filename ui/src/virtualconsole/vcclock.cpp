@@ -408,10 +408,13 @@ bool VCClock::copyFrom(const VCWidget* widget)
     if (clock == NULL)
         return false;
 
-    // TODO: copy schedules
-
-    /* Clock type */
+    /* Clock type, its countdown and its schedules */
     setClockType(clock->clockType());
+    setCountdown(clock->getHours(), clock->getMinutes(), clock->getSeconds());
+    removeAllSchedule();
+    const QList<VCClockSchedule> copied = clock->schedules();
+    for (const VCClockSchedule &sch : copied)
+        addSchedule(sch);
 
     /* Key sequence */
     setPlayKeySequence(clock->playKeySequence());

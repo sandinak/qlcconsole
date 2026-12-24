@@ -325,6 +325,10 @@ bool VCSlider::copyFrom(const VCWidget* widget)
     /* Copy flash enabling */
     setPlaybackFlashEnable(slider->playbackFlashEnable());
 
+    /* Copy the keys */
+    setOverrideResetKeySequence(slider->m_overrideResetKeySequence);
+    setPlaybackFlashKeySequence(slider->m_playbackFlashKeySequence);
+
     /* Copy common stuff */
     return VCWidget::copyFrom(widget);
 }

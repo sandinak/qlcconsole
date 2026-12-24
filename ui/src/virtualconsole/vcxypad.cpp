@@ -264,10 +264,16 @@ bool VCXYPad::copyFrom(const VCWidget* widget)
     /* Copy the other widget's fixtures */
     m_fixtures = xypad->fixtures();
 
-    /* Copy the current position */
+    /* Copy the pad's direction and its current position */
+    setInvertedAppearance(xypad->invertedAppearance());
     m_area->setPosition(xypad->m_area->position());
     m_vSlider->setValue(xypad->m_vSlider->value());
     m_hSlider->setValue(xypad->m_hSlider->value());
+
+    /* Copy the pad's range window (createCopy() takes the presets) */
+    m_hRangeSlider->setPositions(xypad->m_hRangeSlider->minimumPosition(), xypad->m_hRangeSlider->maximumPosition());
+    m_vRangeSlider->setPositions(xypad->m_vRangeSlider->minimumPosition(), xypad->m_vRangeSlider->maximumPosition());
+    slotRangeValueChanged();
 
     /* Copy common stuff */
     return VCWidget::copyFrom(widget);
