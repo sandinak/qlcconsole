@@ -58,6 +58,8 @@ private slots:
      *  Master: it scales them, and Blackout takes them to zero */
     void theGrandMasterAndBlackoutApplyToAHighlight();
     void theGrandMasterAndBlackoutApplyToAFlash();
+    // Asking which light it is never moves a curtain, a kabuki or a relay.
+    void aHighlightOrAFlashMovesNoMachinery();
     void theGrandMasterAndBlackoutApplyToFocus();
     /** The ladder, two at a time on one light; let go of the top one and
      *  the next one shows: Park over Focus and Flash */
@@ -175,6 +177,10 @@ private slots:
        Monitor_Test::maintenanceIsRefusedForAShowOnlyFixture */
     /** R3-5: Blackout wins over a Show-only fixture marked Ignore Blackout */
     void blackoutWinsOverShowOnlyIgnoringBlackout();
+    /** Blackout: a laser goes off and a machine stays, whatever kind of
+     *  channel drives it; STOP ALL under it leaves no laser on */
+    void blackoutByKindOfThing_data();
+    void blackoutByKindOfThing();
     /** R3-6: the emergency stop (All Off) takes it out at once, not over a fade */
     void emergencyStopTakesItOutAtOnce();
     /** R3-7: a VC "next step" button on a list left running from Design takes */
