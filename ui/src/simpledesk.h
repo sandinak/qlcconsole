@@ -27,6 +27,7 @@
 #include <QList>
 #include <QHash>
 
+#include "qlcui_export.h"
 #include "consolechannel.h"
 
 class GrandMasterSlider;
@@ -54,7 +55,7 @@ class Cue;
 
 #define KXMLQLCSimpleDesk QStringLiteral("SimpleDesk")
 
-class SimpleDesk final : public QWidget
+class QLC_UI_EXPORT SimpleDesk final : public QWidget
 {
     Q_OBJECT
 
