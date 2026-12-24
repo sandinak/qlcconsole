@@ -4992,6 +4992,9 @@ void LookEditor::rebuildEffectDynWidget()
         len->setToolTip(tmpScript.endsWhenDone()
             ? tr("How long one run lasts. auto = until the effect has finished (%1: the fire has "
                  "reached every light); set a time to cut it there.").arg(tmpScript.name())
+            : tmpScript.runSteps().isValid() && !tmpScript.isOneShot()
+            ? tr("How long one run lasts. auto = one zip or flash, as long as its speed or the beat "
+                 "makes it; set a time and it repeats until then.")
             : tr("How long one run lasts. auto = the cue or chase step's time (else the "
                  "effect's own); set a time to fix it."));
         len->setValue(rs.lengthMs / 1000.0);

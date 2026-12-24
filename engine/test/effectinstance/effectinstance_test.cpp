@@ -8371,6 +8371,142 @@ void EffectInstance_Test::matrixZipsRunAlongAndFade()
     QVERIFY(blueTail);
 }
 
+void EffectInstance_Test::aRunOnceZipZipsOnce_data()
+{
+    QTest::addColumn<QString>("script");
+    QTest::addColumn<bool>("onBeat");
+    QTest::addColumn<int>("runs");
+    QTest::addColumn<int>("lengthMs");
+    QTest::addColumn<double>("stagger");
+    QTest::addColumn<int>("plays");
+    const QString zips = QStringLiteral("matrix-zips.js"), strobe = QStringLiteral("matrix-strobe.js");
+    // Two a second: the owner's 3.0.3.H3, which zipped four times (2 s).
+    QTest::newRow("zip, once, free") << zips << false << 1 << 0 << 0.0 << 1;
+    QTest::newRow("zip, 3 times, free") << zips << false << 3 << 0 << 0.0 << 3;
+    QTest::newRow("zip, once, on the beat") << zips << true << 1 << 0 << 0.0 << 1;
+    QTest::newRow("zip, 3 times, on the beat") << zips << true << 3 << 0 << 0.0 << 3;
+    // Box after box: the last one's zip is whole, and none zips early.
+    QTest::newRow("zip, once, boxes staggered") << zips << false << 1 << 0 << 0.75 << 1;
+    QTest::newRow("strobe, once, free") << strobe << false << 1 << 0 << 0.0 << 1;
+    QTest::newRow("strobe, once, on the beat") << strobe << true << 1 << 0 << 0.0 << 1;
+    // A Length somebody set is still how long it plays.
+    QTest::newRow("zip, once, 1.4 s long") << zips << false << 1 << 1400 << 0.0 << 3;
+}
+
+/* Runs Once is one zip (one flash), N times is N, on each box, dark after:
+   not as many as fit in the cue's time or the 2 s that stand in for it. */
+void EffectInstance_Test::aRunOnceZipZipsOnce()
+{
+    QFETCH(QString, script);
+    QFETCH(bool, onBeat);
+    QFETCH(int, runs);
+    QFETCH(int, lengthMs);
+    QFETCH(double, stagger);
+    QFETCH(int, plays);
+
+    // Two boxes of 2 x 2 RGB pixels, side by side.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test"); def->setModel("Box"); def->setType(QLCFixtureDef::LEDBarPixels);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("12ch");
+    const QLCChannel::PrimaryColour rgb[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue };
+    for (int i = 0; i < 12; ++i)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(QString("Ch%1").arg(i));
+        ch->setGroup(QLCChannel::Intensity);
+        ch->setColour(rgb[i % 3]);
+        def->addChannel(ch);
+        mode->insertChannel(ch, i);
+    }
+    for (int h = 0; h < 4; ++h)
+    {
+        QLCFixtureHead head;
+        for (int c = 0; c < 3; ++c)
+            head.addChannel(h * 3 + c);
+        mode->insertHead(-1, head);
+    }
+    mode->cacheHeads();
+    def->addMode(mode);
+    FixtureGroup *grp = new FixtureGroup(m_doc);
+    grp->setSize(QSize(4, 2));
+    QList<quint32> boxes;
+    for (int b = 0; b < 2; ++b)
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setFixtureDefinition(def, mode);
+        fx->setUniverse(0);
+        fx->setAddress(100 + b * 12);
+        QVERIFY(m_doc->addFixture(fx));
+        boxes << fx->id();
+        for (int h = 0; h < 4; ++h)
+            QVERIFY(grp->assignHead(QLCPoint(b * 2 + h % 2, h / 2), GroupHead(fx->id(), h)));
+    }
+    m_doc->addFixtureGroup(grp);
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixtureGroup(grp->id());
+
+    m_palette->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/" + script);
+    m_palette->setEffectParamValue("timing", onBeat ? 0 : 1);
+    m_palette->setEffectParamValue("speed", 2);
+    m_palette->setEffectParamValue("travel", 0.5);
+    m_palette->setEffectParamValue("tail", 0);
+    m_palette->setEffectParamValue("scope", stagger > 0 ? 2 : 0);
+    m_palette->setEffectParamValue("stagger", stagger);
+    m_palette->setEffectParamValue("__runs", runs);
+    if (lengthMs > 0)
+        m_palette->setEffectParamValue("__durationMs", lengthMs);
+    // Ten beats in 3 s; begun part way through one, as a press does
+    m_doc->masterTimer()->requestBpmNumber(200);
+    if (onBeat)
+        QTest::qWait(130);
+    MasterTimer timer(m_doc);                       // playing: at full
+    scene->start(&timer, FunctionParent::master());
+    timer.timerTick();
+
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    QVERIFY(inst.isValid());
+    QMap<quint32, bool> lit;
+    QMap<quint32, int> count;
+    const auto look = [&]() {
+        inst.runTick();
+        QMap<quint32, bool> now;
+        for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+            now[w.fixtureId] = now.value(w.fixtureId) || w.value > 0;
+        for (quint32 id : boxes)
+        {
+            if (now.value(id) && !lit.value(id))
+                ++count[id];
+            lit[id] = now.value(id);
+        }
+    };
+    if (onBeat)     // the beat is the real clock's
+    {
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 1800)
+        {
+            look();
+            QTest::qWait(5);
+        }
+    }
+    else
+        for (qint64 ms = 0; ms <= 3000; ms += 10)
+        {
+            inst.setOffStageClock(ms);
+            look();
+        }
+    for (quint32 id : boxes)
+    {
+        QCOMPARE(count.value(id), plays);
+        QVERIFY2(!lit.value(id), "it did not end dark");
+    }
+    QVERIFY(inst.runDone());
+    scene->stop(FunctionParent::master());
+    timer.timerTick();
+}
+
 namespace
 {
 /* Beam Shapes' answer for heads at @p xs (metres across, at the deck), each

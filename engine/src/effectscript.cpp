@@ -120,6 +120,7 @@ bool EffectScript::load(const QString &path)
     m_onFinish  = QStringLiteral("hold");
     m_naturalDurationMs = 2000;
     m_cycleParam.clear();
+    m_runSteps = RunSteps();
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
     m_wantsFloorPlace = false;
@@ -264,6 +265,18 @@ bool EffectScript::parseMeta()
     if (m_naturalDurationMs <= 0)
         m_naturalDurationMs = 2000;
     m_cycleParam = jsText(m_script.property("cycleParam"));
+    {
+        const QJSValue rs = m_script.property("runSteps");
+        if (rs.isObject())
+        {
+            m_runSteps.rate = jsText(rs.property("rate"));
+            m_runSteps.timing = jsText(rs.property("timing"));
+            m_runSteps.division = jsText(rs.property("division"));
+            const QJSValue per = rs.property("perBeat");
+            for (int i = 0; i < qMin(32, per.property("length").toInt()); ++i)
+                m_runSteps.perBeat << per.property(i).toNumber();
+        }
+    }
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();

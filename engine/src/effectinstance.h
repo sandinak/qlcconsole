@@ -678,6 +678,17 @@ private:
     mutable bool     m_cycleDone = false;
     double           m_cycleRate = 0.0;         //!< the wave's rate (cycles per _time unit) when m_cycleEnd >= 0
     int              m_cycleRuns = 0;           //!< how many cycles each head plays then
+    /** Steps (a script's runSteps, run Once or N times, Length on auto): how
+     *  many it plays, 0 when it doesn't end by them; how far through them it
+     *  is, added up tick by tick so a new speed or clock carries on from
+     *  there; and the clock (and its reading) the last tick counted on. */
+    int              m_stepRuns = 0;
+    mutable double   m_stepsPlayed = 0.0;
+    mutable double   m_stepLast = 0.0;
+    mutable int      m_stepClock = 0;           //!< 0: none yet, 1: _time, 2: the beat
+    mutable bool     m_stepsDone = false;
+    /** Steps a beat (@p onBeat) or a _time unit, by the params now; 0: none. */
+    double stepRate(bool onBeat) const;
     /** Whole cycles with the host's spread: the spread is each head's start
      *  delay, not a cut into its wave (every head plays floor to floor).
      *  Cycles since the run started, as this tick's inputs counted them;

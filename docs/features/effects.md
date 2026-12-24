@@ -155,6 +155,11 @@ in Build ▸ Effects (**Runs ▸**):
   waits for Go). With neither, the effect's own length applies. Set a
   time to fix it.
 
+**Matrix Zips** and **Matrix Strobe** count instead: with Length on auto,
+Once is one zip or one flash, and N times is that many. The first starts at
+the GO or the press, on the beat or free, and the pixels end dark. Set a
+Length and it repeats for that long, as before.
+
 On a **WLED's own effect** (picked from the WLED tab), the WLED fixtures
 run the effect themselves, and Runs sets how long they run it: Once is one
 run's Length, not one cycle of the effect. A WLED effect that keeps
