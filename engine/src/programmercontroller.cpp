@@ -4984,6 +4984,7 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
             fader->setName(QStringLiteral("Programmer"));  // WhyOn names it
             // Building a look is not the show: a Show-only fixture stays safe.
             fader->setHoldsShowOnly(true);
+            fader->setNotACommand(true);        // nor does it move a curtain
             m_liveFadersMap[fxi->universe()] = fader;
         }
     }
@@ -4999,7 +5000,9 @@ void ProgrammerController::writeChannelLive(quint32 fixtureId, quint32 channel, 
     // them so the rest of the show can take over cleanly (same reasoning as
     // VCSlider::writeDMXLevel).
     const QLCChannel *qch = fxi->channel(channel);
-    if (qch != NULL && qch->group() != QLCChannel::Intensity)
+    // A curtain's stays: the output never gets it, but the plot draws it
+    // (Universe::previewedValue()).
+    if (qch != NULL && qch->group() != QLCChannel::Intensity && !FixtureRest::freezesOnStop(fxi))
         fc->addFlag(FadeChannel::AutoRemove);
 
     fc->setStart(fc->current());

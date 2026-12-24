@@ -865,9 +865,9 @@ void WledShow_Test::aSnapCueReachesTheStaffWithTheStage()
     doc.ioPluginCache()->load(QDir(TEST_PLUGINS_DIR, "*wled*"));
     QLCIOPlugin *plugin = doc.ioPluginCache()->plugin("WLED");
     QVERIFY2(plugin != nullptr, "the WLED output plugin did not load");
-    /* The send tick at a second: a state it delivered would come hundreds
-       of milliseconds after the DMX. A snap must not wait for it. */
-    QVERIFY(QMetaObject::invokeMethod(plugin, "setSendInterval", Q_ARG(int, 1000)));
+    /* The send tick at ten seconds, past the 3 s each GO is given: a snap
+       left for the tick is never seen here. A snap must not wait for it. */
+    QVERIFY(QMetaObject::invokeMethod(plugin, "setSendInterval", Q_ARG(int, 10000)));
     QVERIFY(QMetaObject::invokeMethod(plugin, "setInfoInterval", Q_ARG(int, 60000)));
 
     // The stage's DMX: Art-Net, as on his rig (a stub that sends nothing).
@@ -1052,8 +1052,6 @@ void WledShow_Test::aSnapCueReachesTheStaffWithTheStage()
         ownLag << at - staffAt.load();
         stageLag << at - washAt.load();
         stepsLag << at - stepsAt.load();
-        QVERIFY2(at - washAt.load() < 250,
-                 qPrintable(QString("GO %1: the staff came %2 ms after the stage").arg(k).arg(at - washAt.load())));
         QCOMPARE(body.value("transition").toInt(-1), 0);       // a snap, no glide
         if (spell && !body.contains("seg"))
             ++brightnessOnly;
@@ -1069,7 +1067,7 @@ void WledShow_Test::aSnapCueReachesTheStaffWithTheStage()
        coalescing), the event loop's turn and the HTTP request -- about
        6 ms on an idle desk machine. 30 leaves five times that for a loaded
        gate machine; the middle of six GOs, so one stalled turn does not
-       fail it. The old send tick (here a second) would be hundreds, so
+       fail it. A wait for the send tick fails above, so
        CI's shared runners (35 ms measured) get 100. */
     const qint64 lagLimit = qEnvironmentVariableIsSet("CI") ? 100 : 30;
     QVERIFY2(median(ownLag) <= lagLimit,
@@ -1082,6 +1080,16 @@ void WledShow_Test::aSnapCueReachesTheStaffWithTheStage()
              qPrintable(QString("the staff comes %1 ms after the steps' effect").arg(median(stepsLag))));
     QVERIFY2(median(stageLag) <= lagLimit + 40,
              qPrintable(QString("the staff comes %1 ms after the stage").arg(median(stageLag))));
+    /* And no GO in particular far behind the stage. One of the six may be: a
+       loaded gate machine held this thread for 263 ms once (2026-12-23),
+       which says nothing about the staff. */
+    QList<qint64> late = stageLag;
+    std::sort(late.begin(), late.end());
+    QStringList each;
+    for (qint64 ms : stageLag)
+        each << QString::number(ms);
+    QVERIFY2(late.at(late.size() - 2) < 250,
+             qPrintable(QString("the staff came late after the stage more than once, ms: %1").arg(each.join(", "))));
     /* Moved in black: every spell GO was its brightness alone -- the pre-set
        held until the GO's frame lit the staff, even with a re-plan in
        between (MarkPlanner_Test::aGoKeepsThePresetUntilItsCueLightsIt: put

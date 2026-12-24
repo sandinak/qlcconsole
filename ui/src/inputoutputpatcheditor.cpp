@@ -41,6 +41,7 @@
 #include "inputdevicenotices.h"
 #include "qlcfile.h"
 
+#include "sortmemory.h"
 #include "inputoutputpatcheditor.h"
 #include "inputprofileeditor.h"
 #include "audioplugincache.h"
@@ -114,7 +115,7 @@ InputOutputPatchEditor::InputOutputPatchEditor(QWidget* parent, quint32 universe
     }
 
     m_mapTree->setSortingEnabled(true);
-    m_mapTree->sortByColumn(KMapColumnPluginName, Qt::AscendingOrder);
+    SortMemory::remember(m_mapTree, QStringLiteral("patchDevices"), KMapColumnPluginName);
 
     /* Setup UI controls */
     setupMappingPage();

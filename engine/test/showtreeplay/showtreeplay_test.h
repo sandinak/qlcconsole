@@ -84,6 +84,7 @@ private slots:
     void anOverrideHitPullsIntensityDownAndFadesBackToTheShow();
     void stackedOverridesLastFiredWins();
     void stopAllAndAllOffReleaseOverrides();
+    void fadeAndStopOverAPreviewLeavesTheNextGoLit();
     void overrideHitsSaveLoadUndoAndBlind();
     void subGoHitChoiceSavesLoadsAndUndoes();
 

@@ -965,8 +965,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         if (key == KeyDimmer)
         {
             const quint32 ch = dimmerChannel(f);
-            const QLCChannel *qch = f->channel(ch);
-            const int ceiling = qch != nullptr && qch->dimmerCeiling() > 0 ? qch->dimmerCeiling() : 255;
+            const int ceiling = f->levelCeiling(ch);
             out.type = QLCPalette::Dimmer;
             out.values << qBound(0, lookNow(fid, ch) * 255 / ceiling, 255);
         }
@@ -975,7 +974,9 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             if (f->channelNumber(QLCChannel::Red, QLCChannel::MSB, 0) == QLCChannel::invalid())
                 return out;
             auto c = [&](int type, int head) {
-                return qMax(0, lookNow(fid, f->channelNumber(type, QLCChannel::MSB, head)));
+                const quint32 ch = f->channelNumber(type, QLCChannel::MSB, head);
+                const int now = qMax(0, lookNow(fid, ch));
+                return qMin(255, now * 255 / int(f->levelCeiling(ch)));
             };
             auto colourOf = [&](int head) {
                 return QLCPalette::colorToString(QColor(c(QLCChannel::Red, head), c(QLCChannel::Green, head),
@@ -1036,8 +1037,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         if (key == KeyDimmer)
         {
             const quint32 ch = dimmerChannel(f);
-            const QLCChannel *qch = f->channel(ch);
-            const int ceiling = qch != nullptr && qch->dimmerCeiling() > 0 ? qch->dimmerCeiling() : 255;
+            const int ceiling = f->levelCeiling(ch);
             d << double(lookNow(fid, ch) - lookWas(fid, ch)) * 255.0 / ceiling;
         }
         else if (key == KeyColour)

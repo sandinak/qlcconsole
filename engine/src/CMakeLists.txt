@@ -52,6 +52,7 @@ add_library(${module_name} SHARED
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
