@@ -68,6 +68,8 @@
 #include "show.h"
 #include "cuelistfollow.h"
 #include "crewcalls.h"
+#include "readycheck.h"
+#include "readycheckpanel.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
 #include "scene.h"
@@ -920,6 +922,114 @@ void CueRunner_Test::theCallsColumnShots()
             QString("runtab-crewcalls-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
     runner.stop();
+}
+
+void CueRunner_Test::theReadyCheckSaysWhoIsMissing()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    ReadyCheckPanel *panel = runner.findChild<ReadyCheckPanel *>();
+    QVERIFY(panel != nullptr);
+    // Nobody to ask: not there.
+    QVERIFY(panel->isHidden());
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 house = crew->addStation("House");
+    const quint32 fly = crew->addStation("Fly rail");
+    const quint32 sl = k->addSpotter("SL laser");
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(!panel->isHidden());
+    QPushButton *ask = panel->findChild<QPushButton *>("readyCheckAsk");
+    QPushButton *end = panel->findChild<QPushButton *>("readyCheckEnd");
+    QLabel *line = panel->findChild<QLabel *>("readyCheckLine");
+    QVERIFY(ask != nullptr && end != nullptr && line != nullptr);
+    QVERIFY(end->isHidden());
+    QCOMPARE(ask->text(), QString("Ready Check"));
+
+    crew->setPhones({ house });
+    k->setSpotterPhones({ sl });
+    ask->click();
+    ReadyCheck *check = m_doc->readyCheck();
+    QVERIFY(check->isOn());
+    auto person = [panel](const char *name) { return panel->findChild<QToolButton *>(name); };
+    const QString houseName = QString("readyCheck_crew_%1").arg(house), flyName = QString("readyCheck_crew_%1").arg(fly);
+    const QString slName = QString("readyCheck_spotter_%1").arg(sl);
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("House: no answer yet"));
+    QCOMPARE(person(qPrintable(flyName))->text(), QString("Fly rail: no phone"));
+    QCOMPARE(person(qPrintable(slName))->text(), QString("SL laser: no answer yet"));
+    QCOMPARE(line->text(), QString("0 of 3 in place. Missing: House, Fly rail, SL laser"));
+
+    QVERIFY(check->answer(ReadyCheck::Crew, house, check->round()));
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("✓ House"));
+    // The colour on the screen is the highlight, not a hazard's or a cue's.
+    QApplication::processEvents();
+    const QImage in = person(qPrintable(houseName))->grab().toImage();
+    QCOMPARE(in.pixelColor(in.width() / 2, 3), ReadyCheckPanel::inPlaceFill(panel->palette()));
+    // The fly rail says it on the radio.
+    person(qPrintable(flyName))->click();
+    QCOMPARE(person(qPrintable(flyName))->text(), QString("✓ Fly rail (by hand)"));
+    QCOMPARE(line->text(), QString("2 of 3 in place. Missing: SL laser"));
+    // House's phone goes.
+    crew->setPhones({});
+    QCOMPARE(person(qPrintable(houseName))->text(), QString("House: phone gone"));
+    // Somebody is missing: GO goes all the same.
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(runner.nowText().contains("One"));
+    QVERIFY(check->isOn());
+    runner.stop();
+    // A layout with rows of its own: the line stays, the list goes.
+    panel->setListShown(false);
+    QVERIFY(person(qPrintable(houseName)) == nullptr);
+    QVERIFY(!line->text().isEmpty());
+    panel->setListShown(true);
+    QVERIFY(person(qPrintable(houseName)) != nullptr);
+    end->click();
+    QVERIFY(!check->isOn());
+    QVERIFY(end->isHidden());
+    QVERIFY(panel->findChild<QWidget *>("readyCheckPeople")->isHidden());
+}
+
+void CueRunner_Test::theReadyCheckShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    show();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const quint32 drape = crew->addStation("Main drape");
+    const quint32 spot = crew->addStation("Follow spot");
+    const quint32 sp1 = k->addSpotter("SL-SP1");
+    const quint32 sp2 = k->addSpotter("SL-SP2");
+    CueRunner runner(m_doc, CueRunner::Full);
+    crew->setPhones({ drape });
+    ReadyCheck *check = m_doc->readyCheck();
+    auto shot = [&runner, dir](const QString &name, const QSize &sz) {
+        runner.resize(sz);
+        runner.show();
+        runner.refresh();
+        QApplication::processEvents();
+        return runner.grab().save(QDir(dir).filePath(QString("runtab-ready-%1-%2x%3.png").arg(name).arg(sz.width()).arg(sz.height())));
+    };
+    QVERIFY(shot("off", QSize(1024, 640)));
+    check->start();
+    k->setSpotterPhones({ sp1, sp2 });
+    check->answer(ReadyCheck::Crew, drape, check->round());
+    check->answer(ReadyCheck::Spotter, sp1, check->round());
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        k->setSpotterPhones({ sp1, sp2 });
+        QVERIFY(shot("asking", sz));
+    }
+    check->setByHand(ReadyCheck::Crew, spot, true);
+    k->setSpotterPhones({ sp1, sp2 });
+    check->answer(ReadyCheck::Spotter, sp2, check->round());
+    QVERIFY(shot("everyone", QSize(1024, 640)));
 }
 
 void CueRunner_Test::theRunnerShowsTheListAndItsSubCues()

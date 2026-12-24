@@ -1151,6 +1151,8 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"));
     else if (what == QLatin1String("kill"))
         result = m_spotter->kill(conn);
+    else if (what == QLatin1String("place"))
+        result = m_spotter->inPlace(conn, cmdList.value(2).toUInt());
     else
         return;
     QString answer;
@@ -1163,6 +1165,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
         case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
+        case WebAccessSpotter::NotAsked:      answer = QStringLiteral("over"); break;
     }
     // The hold's answer as it always was; ARM's and KILL's their own.
     conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)
@@ -1267,6 +1270,16 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             case WebAccessCrew::NoCall:    answer = QStringLiteral("nocall"); break;
         }
         conn->webSocketWrite(QStringLiteral("CREW|ackack|") + answer);
+        return;
+    }
+    if (what == QLatin1String("place"))
+    {
+        // "Yes, I'm in place", for the ready check it names.
+        const WebAccessCrew::Result r = m_crew->inPlace(conn, cmdList.value(2).toUInt());
+        conn->webSocketWrite(QStringLiteral("CREW|placeack|")
+                             + (r == WebAccessCrew::Done      ? QStringLiteral("ok")
+                                : r == WebAccessCrew::NeedPin ? QStringLiteral("needpin")
+                                                              : QStringLiteral("over")));
     }
 }
 

@@ -43,6 +43,10 @@ private slots:
      *  missing ack never holds GO. */
     void theCallsColumnShowsWhoStoodBy();
     void theCallsColumnShots();
+    /** The ready check on Run: one press asks, each person's button says how
+     *  they stand, a click ticks them by hand, GO is never held */
+    void theReadyCheckSaysWhoIsMissing();
+    void theReadyCheckShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void aHitArmedByAGoLeavesTheShowUnmodified();

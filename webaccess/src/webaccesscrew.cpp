@@ -25,6 +25,7 @@
 #include "showtreecontroller.h"
 #include "showcontrol.h"
 #include "crewcalls.h"
+#include "readycheck.h"
 #include "padrun.h"
 #include "chaser.h"
 #include "doc.h"
@@ -79,6 +80,8 @@ WebAccessCrew::WebAccessCrew(Doc *doc, QObject *parent)
         connect(crew, &CrewCalls::liveChanged, this, &WebAccessCrew::poll);
         crew->setPhones(QSet<quint32>());
     }
+    if (ReadyCheck *check = m_doc->readyCheck())
+        connect(check, &ReadyCheck::changed, this, &WebAccessCrew::poll);
 }
 
 WebAccessCrew::~WebAccessCrew()
@@ -237,6 +240,24 @@ WebAccessCrew::Result WebAccessCrew::acknowledge(const void *client, quint32 cue
     return Done;
 }
 
+WebAccessCrew::Result WebAccessCrew::inPlace(const void *client, quint32 round)
+{
+    checkPairings();
+    const quint32 id = stationOf(client);
+    ReadyCheck *check = m_doc->readyCheck();
+    if (check == nullptr || id == 0)
+        return NoStation;
+    if (locked(client))
+        return NeedPin;
+    // Its tap is word that it is there, whatever the last beat said.
+    m_heard.insert(client, monoMs());
+    publishPresence();
+    const bool taken = check->answer(ReadyCheck::Crew, id, round);
+    m_last.remove(client);
+    poll();
+    return taken ? Done : NoCall;
+}
+
 void WebAccessCrew::publishPresence()
 {
     CrewCalls *crew = m_doc->crewCalls();
@@ -320,6 +341,12 @@ QByteArray WebAccessCrew::stateJson(const void *client) const
         return QJsonDocument(o).toJson(QJsonDocument::Compact);
 
     o[QStringLiteral("station")] = crew->stationName(id);
+    if (const ReadyCheck *check = m_doc->readyCheck(); check != nullptr && check->isOn())
+    {
+        const ReadyCheck::State s = check->state(ReadyCheck::Crew, id);
+        o[QStringLiteral("check")] = QJsonObject{ { QStringLiteral("round"), double(check->round()) },
+                                                  { QStringLiteral("in"), s == ReadyCheck::InPlace || s == ReadyCheck::ByHand } };
+    }
     const QList<CrewCalls::Upcoming> coming = crew->upcoming(id, 4);
     const quint32 next = crew->nextCue();
     CrewCalls::Upcoming on;

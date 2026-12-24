@@ -78,6 +78,7 @@
 #include "controllerjobs.h"
 #include "cuerunner.h"
 #include "crewcalls.h"
+#include "readycheckpanel.h"
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
@@ -1975,6 +1976,9 @@ void CueRunner::buildFullLayout()
         connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshHazards);
         refreshHazards();
     }
+
+    // "Are you ready?", asked of the crew stations and the spotters at once.
+    v->addWidget(new ReadyCheckPanel(m_doc, this));
 
     /* Teaching show: what each GO, Back and hit just did, in crew words
        (GoLog). Not there at all in any other show. */

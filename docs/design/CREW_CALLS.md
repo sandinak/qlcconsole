@@ -134,7 +134,36 @@ the standby moved never lands on the next cue.
 
 Not reused: the hold, the lease, ARM and KILL. A call fires nothing.
 
-## 6. Left for later
+## 6. Ready check (0.7)
+
+The owner, 2026-12-23: *"we might want a ping 'are you ready' button or
+something as people get into position"*. One press on Run asks every crew
+station and every named hazard spotter; competitions give about five
+minutes to test the whole show, so nobody is asked one at a time.
+
+- `ReadyCheck` (engine/src/readycheck.{h,cpp}, `Doc::readyCheck()`): on or
+  off, a round number, and an answer per person. People are read from
+  `CrewCalls` and `OutputRuleKeeper` each time, never copied. Presence is
+  theirs too. Live only, never saved.
+- An answer names its round, so a tap for the last check never answers this
+  one. It needs the PIN, as *Standing by* and a hold do.
+- An answer lasts while the phone is there (`Left` at once when it goes,
+  kept over a `kBlinkMs` blink). A tick by hand lasts until it is taken back.
+- Messages: `QLC+CREW|place|<round>` answered `CREW|placeack|ok|needpin|over`,
+  `QLC+SPOT|place|<round>` answered `SPOT|placeack|ok|needpin|over|nospotter`;
+  the pages' state has `check {round, in}` while one is on.
+- The phones' question is laid over the header and the empty call box:
+  nothing under it moves, so a finger on its way to ARM or KILL lands there.
+  Hidden during any call or hold.
+- Words and colour: **in place**, a tick on the theme's highlight (blue).
+  READY, ARMED, STANDBY and SAFE are hazards' and cues' words, green, amber,
+  yellow and red theirs. *Phone gone* alone is amber, as a dropped phone is.
+- `ReadyCheckPanel` (ui/src/readycheckpanel.*) is self-contained;
+  `setListShown(false)` keeps the button and the line for a layout with rows
+  of its own.
+- It never holds GO, and it arms nothing.
+
+## 7. Left for later
 
 - Print a sheet of the stations' QR cards (the spotters' Print All).
 - A station hearing a call from a cue list other than the one GO plays.
