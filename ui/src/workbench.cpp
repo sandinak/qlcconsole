@@ -767,7 +767,7 @@ void Workbench::buildEditorPane()
         m_targetHeading->setWordWrap(true);
         hl->addWidget(m_targetHeading, 1);
         m_targetLayoutBtn = new QPushButton(tr("Edit Layout"), m_targetPage);
-        m_targetLayoutBtn->setToolTip(tr("The group's head layout (as in the Fixture Manager)"));
+        m_targetLayoutBtn->setToolTip(tr("The group's head layout (as on the Fixtures tab)"));
         connect(m_targetLayoutBtn, &QPushButton::clicked, this, [this]() { showGroupLayout(m_targetGroup); });
         hl->addWidget(m_targetLayoutBtn);
         targetCol->addLayout(hl);

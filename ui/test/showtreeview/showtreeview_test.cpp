@@ -4013,6 +4013,39 @@ static QTreeWidgetItem *rowOf(QTreeWidget *tree, int kind, quint32 id, quint32 c
     return nullptr;
 }
 
+/* + Layer with a Library folder highlighted said to select a group, as if
+   nothing was; an empty show was sent to Upgrade This Show… with no chaser
+   to upgrade and no such button. */
+void ShowTreeView_Test::theEmptyPagesSayWhatCanBeDone()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(st->productions().isEmpty());
+    view.updateInspector();
+    QVERIFY2(view.m_emptyPage->text().contains("+ Production"), qPrintable(view.m_emptyPage->text()));
+    QVERIFY2(!view.m_emptyPage->text().contains("Upgrade"), qPrintable(view.m_emptyPage->text()));
+
+    FixtureGroup *towers = group("Towers", 0, 2);
+    towers->setPath("Rig");
+    const quint32 cue = st->addCue(st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking), -1, "One");
+    QVERIFY(view.selectNode(cue));
+    QTreeWidgetItem *row = nullptr;
+    QTRY_VERIFY((row = rowOf(view.library(), ShowTreeView::LibGroup, towers->id())) != nullptr
+                && row->parent()->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibFolder);
+    view.library()->clearSelection();
+    view.library()->setCurrentItem(row->parent());
+    QString said;
+    QTimer::singleShot(0, this, [&said]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            said = box->text();
+            box->close();
+        }
+    });
+    QVERIFY(!view.addLayersFromLibrary(false));
+    QVERIFY2(said.contains("is a folder"), qPrintable(said));
+}
+
 /* A click on a tree row as the mouse does it, with @a mods (⌘ is Control
    to Qt). */
 static void clickRow(QTreeWidget *tree, QTreeWidgetItem *item, Qt::KeyboardModifiers mods = Qt::NoModifier)

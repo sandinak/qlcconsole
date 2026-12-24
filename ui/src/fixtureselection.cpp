@@ -100,7 +100,7 @@ int FixtureSelection::exec()
     {
         m_tree->setHeaderLabel(tr("No fixtures available"));
         QTreeWidgetItem* item = new QTreeWidgetItem(m_tree);
-        item->setText(0, tr("Go to the Fixture Manager and add some fixtures first."));
+        item->setText(0, tr("Go to the Fixtures tab and add some fixtures first."));
         m_tree->resizeColumnToContents(0);
         m_tree->setEnabled(false);
         m_search->setEnabled(false);

@@ -6079,8 +6079,10 @@ void ShowTreeView::updateInspector()
     {
         // An empty show: only the way in, not "select" with nothing to select.
         m_emptyPage->setText(m_st->productions().isEmpty()
-                             ? tr("Start with + Production, or turn the chasers you already have "
-                                  "into cue lists (Upgrade This Show…).")
+                             ? ShowConverter::hasUpgradeWork(m_doc)
+                               ? tr("Start with + Production, or turn the chasers you already have "
+                                    "into cue lists (Upgrade This Show…).")
+                               : tr("Start with + Production.")
                              : tr("Select a cue or a layer."));
         m_pages->setCurrentWidget(m_emptyPage);
         m_inspectorUpdating = false;
@@ -9836,8 +9838,13 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
     }
     if (groups.isEmpty() && fixtures.isEmpty() && sets.isEmpty())
     {
+        const QTreeWidgetItem *at = m_library->currentItem();
         QMessageBox::information(this, tr("Add layer"),
-                                 tr("Select one or more groups in the Library first (or drag them onto the cue)."));
+            at != nullptr && at->data(0, KindRole).toInt() == LibFolder
+                    && at->childCount() > 0
+                ? tr("“%1” is a folder. Open it in the Library and select one or more of its groups "
+                     "(or drag them onto the cue).").arg(at->text(0))
+                : tr("Select one or more groups in the Library first (or drag them onto the cue)."));
         return false;
     }
     return dropTargets(cueId, groups, fixtures, separate, sets);

@@ -52,6 +52,8 @@ private slots:
      *  file read, the universe suggested, each match confirmed before Make
      *  Venue, the output chosen, the clash list before it is made, the
      *  closing note's Undo; the show never changed */
+    /** An unsaved show: the menu itself says to save first. */
+    void anUnsavedShowSaysWhyVenuesAreGreyed();
     void aVenueFromAShowEndToEnd();
     /** The venue page of a venue made from a show: its universe, the room's
      *  output chosen there (on the rig at once), Match Groups... */

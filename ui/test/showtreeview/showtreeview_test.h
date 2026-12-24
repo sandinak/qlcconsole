@@ -109,6 +109,7 @@ private slots:
     void theCommandLine();
     // P2 answers (2026-10-17)
     void recordAsksWhenTheChoicesDiffer();
+    void theEmptyPagesSayWhatCanBeDone();
     void severalGroupsOneLayerOrEach();
     void aPickedValueReusesAPalette();
     void pictureOfARealShow();

@@ -631,7 +631,7 @@ void DeskSetup_Test::theHazardsTabIsAlwaysThere()
     for (D::Role r : { D::HazardHold, D::HazardArm, D::HazardKill })
         QVERIFY(h->learnButton(r)->isVisible());
     QVERIFY(h->noHazardsLine()->isVisible());
-    QVERIFY(h->noHazardsLine()->text().contains("Fixture Manager"));
+    QVERIFY(h->noHazardsLine()->text().contains("Fixtures tab"));
     QVERIFY(h->noHazardsLine()->text().contains("Behaves as Hazard"));
     QSettings().remove(QStringLiteral("controlSurfaces"));
 }

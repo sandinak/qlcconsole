@@ -163,7 +163,7 @@ void InputDeviceNotices_Test::aPadOfTheSameNameIsNotTakenOverSilently()
     const QString want = otherPatched
         ? QString("Input device 'Pad' disconnected — universe 2 waits for its own device.")
         : QString("Input device 'Pad' disconnected — universe 2 waits for its own device. Another 'Pad' is "
-                  "connected: to use it here, unplug it and plug it back in, or patch it in Inputs/Outputs.");
+                  "connected: to use it here, unplug it and plug it back in, or patch it in Connections.");
     QCOMPARE(said.at(0).at(0).toString(), want);
     QVERIFY2(otherPatched == false || said.at(0).at(0).toString().contains("unplug") == false,
              "another universe's pad was offered as a spare");
@@ -201,7 +201,7 @@ void InputDeviceNotices_Test::onlyTheFirstWaitingUniverseIsToldToReplug()
     QTRY_COMPARE(said.count(), 1);
     QCOMPARE(said.at(0).at(0).toString(),
              QString("Input device 'Pad' disconnected — universe 2 waits for its own device. Another 'Pad' is "
-                     "connected: to use it here, unplug it and plug it back in, or patch it in Inputs/Outputs."
+                     "connected: to use it here, unplug it and plug it back in, or patch it in Connections."
                      " · Input device 'Pad' disconnected — universe 3 waits for its own device."));
     // The advice holds: the spare replugged (a new device) goes to universe 2.
     m_stub->m_deviceIds.clear();

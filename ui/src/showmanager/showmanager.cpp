@@ -2014,7 +2014,7 @@ void ShowManager::slotAddSequence()
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), 1000) == true)
     {
-        QMessageBox::warning(this, tr("Overlapping error"), tr("Overlapping not allowed. Operation canceled."));
+        sayNoRoom(1000);
         return;
     }
 
@@ -2178,14 +2178,14 @@ void ShowManager::slotAddVideo()
     Video *video = qobject_cast<Video*> (f);
     if (video->setSourceUrl(fn) == false)
     {
-        QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file cannot be played with QLC+. Sorry."));
+        QMessageBox::warning(this, tr("Unsupported video file"), tr("This video file can't be played here. Convert it to MP4 (H.264), then add it again."));
         delete f;
         return;
     }
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), video->totalDuration()) == true)
     {
-        QMessageBox::warning(this, tr("Overlapping error"), tr("Overlapping not allowed. Operation canceled."));
+        sayNoRoom(video->totalDuration());
         delete f;
         return;
     }
@@ -2769,7 +2769,7 @@ void ShowManager::slotPaste()
     // Overlapping check
     if (checkOverlapping(m_showview->getTimeFromCursor(), copyDuration) == true)
     {
-        QMessageBox::warning(this, tr("Paste error"), tr("Overlapping paste not allowed. Operation canceled."));
+        sayNoRoom(copyDuration);
         return;
     }
     //qDebug() << "Check overlap... cursor time:" << cursorTime << "msec";
@@ -2823,7 +2823,9 @@ void ShowManager::slotPaste()
                     {
                         if (m_currentScene->checkValue(scv) == false)
                         {
-                            QMessageBox::warning(this, tr("Paste error"), tr("Trying to paste on an incompatible Scene. Operation canceled."));
+                            QMessageBox::warning(this, tr("Can't paste here"),
+                                tr("This sequence sets channels that this track's scene doesn't have. "
+                                   "Paste it on an empty track: it brings its own scene there."));
                             delete newCopy;
                             return;
                         }
@@ -5447,6 +5449,16 @@ void ShowManager::updateMultiTrackView()
     // A board in Timeline mode follows this show's tracks.
     if (!m_boardTransport.isNull() && s_instance == this)
         registerBoardTransport();
+}
+
+void ShowManager::sayNoRoom(quint32 duration)
+{
+    // A scene has no length of its own: any gap will do.
+    QMessageBox::warning(this, tr("No room here"), duration == 0
+        ? tr("Another item on this track is in the way at the playhead. Move the playhead to a gap, "
+             "or pick another track, and try again.")
+        : tr("Another item on this track is in the way at the playhead. Move the playhead to a gap of "
+             "at least %1, or pick another track, and try again.").arg(Function::speedToString(duration)));
 }
 
 bool ShowManager::checkOverlapping(quint32 startTime, quint32 duration)
