@@ -2642,7 +2642,7 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `palette folder "01-Song"` · `rename "02-Song"` · `delete` | A palette folder: new, renamed, deleted (what is in it moves up) |
 | `hit "Stab"` · `hit "Stab" in "Stings"` · `hit "Slam" for cue 2.3` · `hit "Slam" for list` | Selects that **hit** of the production, or makes it (and the Hits section); `in` files it. `for cue 2.3` makes it a hit for that cue (it may fire only while that cue is live; the cue must exist in the selected list, else the line says so), `for list` one for the selected list; neither takes a folder. Then set its layers as on a cue (`look` still works) |
 | `1.1.2.H1` · `hit 1.1.2.H1` · `hit H1` | Selects a **cue's hit by its number** in the selected list; **H1** alone is the selected cue's (with none selected, the cue on stage's). A number that isn't there says so and makes nothing. It works where a cue number does: `1.1.2.H1 rename Ahhh`, `note 1.1.2.H1 "on the breath"`, `delete H2`, `renumber 1.1.2.H3 to H1` |
-| `vcpage` | **Make VC Page** for the selected hit's folder (else every hit) |
+| `vcpage` | **Make VC Page** for the hits where the selected hit lives, or its folder (else the production's own hits) |
 | `adopt "Old Busk"` | **Adopt as a Hit**: a scene becomes a hit |
 | `wb` · `wb 0.0.3` | The selected cue (or layer), or that cue, in the **Workbench** ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)) |
 | `dup` · `undo` · `redo` | As Duplicate (⌘D), Undo and Redo (one history with the palettes, [Undo](#undo)) |
@@ -3178,12 +3178,12 @@ called them looks; they open as they were.)
   with the show, undo like any edit, and come along when a cue is pasted
   into Hits. A hit played as a step of something else (a chaser, a
   timeline) takes that step's fades instead.
-- **A one-shot in a Toggle hit.** A Toggle button on a hit with a Once or
-  N times effect (a 5.5 s Breathe): when every such effect has finished,
-  the next press plays them again and the hit stays on; a press while one
-  is still playing turns the hit off. To end the hit after its breath has
-  finished, press again during the next breath. Flash and hits without a
-  one-shot are unchanged (see [Effects](effects.md)).
+- **A one-shot in a hit.** A hit with a Once or N times effect (a 5.5 s
+  Breathe) lets go by itself when every such effect has finished, in
+  Design and Operate, and the cue is back: the next press plays it again,
+  from a button, a console key (Start only, Toggle or Momentary) or the
+  pad. A press on a Toggle while it is still playing turns it off (see
+  [Effects](effects.md)).
 - **Play it in Design.** The cue's page has a **HITS** row, a button for each
   of its hits (*1.1.2.H1 Ahhh*). Hold one and the hit plays over the cue you
   are viewing, as a preview: machinery and hazards stay as they are. After a
@@ -3250,7 +3250,8 @@ called them looks; they open as they were.)
   `Productions/<production>/Hits/<folder>` in other function pickers; a
   button given that collection in an older show fires it as before. **Make VC Page** (on Hits,
   a folder, a hit's page, or `vcpage`) puts a frame on the Virtual Console
-  with one Toggle button per hit there, captioned with its name and
+  with one Toggle button per hit there: on a production's **Hits** the hits
+  that live in the production, on a cue's hit that cue's. Each is captioned with its name and
   coloured by its first colour. **Again**, it updates that frame: a button
   for each hit added since, the buttons it made for hits since deleted (or
   filed elsewhere) taken away; buttons you moved or resized and widgets of
@@ -3313,7 +3314,8 @@ called them looks; they open as they were.)
   - What wins over an override: Highlight, a fixture flash, Focus mode,
     parked channels, a VC Flash button with its Override, the Simple
     Desk, the Grand Master and Blackout. An effect in the override hit
-    plays as effects do; the override is its layers' values. A function
+    plays over the hit's own colours and levels, and wins with them: a red
+    Breathe breathes in red. A function
     the hit plays as it is (an adopted chaser, an EFX) plays above the
     show but mixes as before. A live override also wins over the Design
     preview of a cue. *Decided (can change).*
@@ -3526,6 +3528,22 @@ At a glance:
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
+| Under the list | **Hazards**, with each spotter's status ([Hazards](fixture-manager.md#hazards-and-arming)), and **Remotes** |
+
+**Remotes (0.7)** says who else is working the show, a chip each, and
+whether they are there. The row is not there at all while the show has none.
+
+| Chip | Whom |
+|---|---|
+| A control surface or game controller | **HERE**, **NOT HERE** (not plugged in since the show opened) or **DROPPED** in red: it was here and has gone, so its keys and faders do nothing |
+| A [crew station](show-control.md#crew-calls) | **HERE**, **STANDING BY** (they answered the next cue's call), **NOT HERE** (amber when the next cue calls them) or **DROPPED** in amber |
+| **Run page** | The phones, tablets and Companion on the Run page, with how many. **DROPPED** in amber when the last one goes while **Phone GO** is on |
+| **Focus remote** | Only while a phone has that page open |
+
+None of them holds GO: that is only ever your call. A surface or
+controller another desk uses, never plugged in here, is not listed, and
+nor is an OSC, Art-Net or MIDI Show Control sender: those never say whether
+anyone is there.
 
 **Readable at a glance (0.7).** Above the list two panes say what matters
 from across the booth: **ON STAGE**, the cue the audience sees now in large
@@ -3822,6 +3840,13 @@ with a shutter but no dimmer can be moved in black too. "Closed" is what
 the fixture definition calls closed (a Shutter channel's close setting),
 never a guess, so a strobe channel that has no closed setting doesn't
 count. A light with neither a dimmer nor such a shutter isn't moved.
+
+The dimmer counts wherever the fixture definition has it: one for the
+whole light, or inside its head, as many moving heads have it. A light
+with several heads is dark only when **all** of them are. A **colour
+ring** round a mover's lens has no dimmer, so while it is on the light is
+not dark and isn't moved: set the ring to off in the dark cue. The next
+cue's ring colour comes on with the GO, not before.
 
 - **Dark by its dimmer:** everything else is sent ahead, the next cue's
   shutter included; the GO brings the level up.

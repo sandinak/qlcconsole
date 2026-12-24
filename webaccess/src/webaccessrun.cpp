@@ -19,6 +19,7 @@
 #include <QJsonObject>
 
 #include "webaccessrun.h"
+#include "stagemachines.h"
 #include "showtreecontroller.h"
 #include "teachingsettings.h"
 #include "cuesheet.h"
@@ -775,6 +776,18 @@ QByteArray WebAccessRun::stateJson() const
         if (toSub < 0 && ch->goPlaysFirstSubCue(standby))
             toSub = 0;
         o[QStringLiteral("next")] = cueObject(m_doc, ch, lid, standby, loaded ? toSub : -1);
+    }
+    // The curtains and lifts: where they are, and what a press would move.
+    {
+        const StageMachines *machines = m_doc->stageMachines();
+        const QStringList held = machines->held();
+        if (!held.isEmpty())
+            o[QStringLiteral("machines")] = held.join(QStringLiteral(" · "));
+        const QString go = machines->goMoves(ch), back = machines->backMoves(ch);
+        if (!go.isEmpty())
+            o[QStringLiteral("goMoves")] = tr("GO moves %1").arg(go);
+        if (!back.isEmpty())
+            o[QStringLiteral("backMoves")] = tr("Back moves %1").arg(back);
     }
     if (subNext >= 0)
         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);

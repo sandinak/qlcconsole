@@ -39,6 +39,10 @@ private slots:
      *  another program's test-bench port (MidiEndpointFilter). */
     void onlyBoardsThatAreHereAreLines();
     void usbIdText();
+    /** The real plugin with boards that are not there: what one sends on the
+     *  driver's thread is said at once, before the main thread hears of it,
+     *  under the line the board is on now, and not after its input closed. */
+    void aValueIsSaidAtOnceOnItsLine();
 };
 
 #endif

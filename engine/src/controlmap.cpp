@@ -1281,12 +1281,9 @@ QString ControlMap::targetName(const Target &target) const
                 break;
             // A cue's hit by its number: "Hit: 1.1.2.H1 Ahhh".
             const QString code = st->hitCode(target.id);
-            // One nobody named, outside a cue: by its place in its folder, never a bare "Hit:".
+            // One nobody named, outside a cue: as the tree has it, never a bare "Hit:".
             if (code.isEmpty() && c->name.trimmed().isEmpty())
-            {
-                const ShowTree::CueList *l = st->listOfCue(target.id);
-                return tr("Hit %1 (no name)").arg(l == nullptr ? 1 : l->indexOf(target.id) + 1);
-            }
+                return tr("%1 (no name)").arg(st->hitName(target.id));
             return tr("Hit: %1").arg(code.isEmpty() ? c->name : QStringLiteral("%1 %2").arg(code, c->name).trimmed());
         }
         case EmergencyStopTarget:
@@ -2129,6 +2126,15 @@ bool ControlMap::press(const Binding &b, bool placeLive)
             const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
             // What is running can always be let go; only a start is held back.
             const bool running = f != nullptr && f->isRunning();
+            /* On, its effects' runs (Once, N times) over: the press plays them
+               again, as a button's and the pad's do. Start only did nothing. */
+            if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
+                && m_doc->effectScriptRunner()->oneShotState(fid) == 1
+                && m_doc->effectScriptRunner()->restartOneShots(fid))
+            {
+                emit fired(tr("Started %1").arg(what));
+                return may;
+            }
             switch (b.mode)
             {
                 case Toggle:
