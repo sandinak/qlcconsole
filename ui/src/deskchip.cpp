@@ -115,6 +115,7 @@ void DeskChip::refresh()
                 break;
             case DeskRecord::NotSet:
             case DeskRecord::Live:
+            case DeskRecord::Busking:       // chosen, for this show
                 break;
         }
     }

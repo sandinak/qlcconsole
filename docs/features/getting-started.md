@@ -160,11 +160,13 @@ tablet and setting up users.
 ### Show settings
 
 **File ▸ Show Settings…** holds settings saved with the show that aren't
-about its patch or cues, on three tabs: **General** (below),
+about its patch or cues, on four tabs: **General** (below),
 **Hazards** — the show's spotters and who must hold each hazard
-([Spotters](fixture-manager.md#spotters)) — and **Crew**, the crew
-stations' phones ([Crew calls](show-control.md#crew-calls)). It's only open
-in Design; running the show, the Hazards and Crew tabs open to read (the
+([Spotters](fixture-manager.md#spotters)) — **Crew**, the crew
+stations' phones ([Crew calls](show-control.md#crew-calls)) — and **Hit
+Buttons**, which button plays which hit ([Hit
+buttons](show-control.md#hit-buttons)). It's only open
+in Design; running the show, the other three tabs open to read (the
 footer's Hazards chip, the Run tab's **Spotters…**).
 
 The File menu is in four groups: opening a show (**New**, **New from

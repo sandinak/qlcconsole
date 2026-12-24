@@ -80,6 +80,15 @@ namespace
 {
 /* An Xbox pad as its profile describes it: axes, then buttons. Channel 50
    is a button with no gamepad role (a DualSense's mute, an Edge paddle). */
+/** The hits started (PadRun::hitFired() says each start and each end). */
+int started(const QSignalSpy &fired)
+{
+    int n = 0;
+    for (const QList<QVariant> &f : fired)
+        n += f.at(1).toBool() ? 1 : 0;
+    return n;
+}
+
 const quint32 kLT = 4, kRT = 5, kA = 10, kB = 11, kX = 12, kY = 13, kLB = 14, kRB = 15,
               kView = 16, kMenu = 17, kLS = 18, kRS = 19, kUp = 20, kUnroled = 50;
 
@@ -1106,12 +1115,11 @@ void PadRunRules_Test::aHeldChordFiresOnce()
 void PadRunRules_Test::everyOrderOfTheFour()
 {
     /* Rule 5 in all 24 orders, armed or not: one stop, no GO, no arm flip
-       on the way in or out. Rule 4 / R5: on the way to the stop, RT is a
-       hit only if it came before the bumpers and the safety (alone). */
+       on the way in or out. Rule 4 / R5: no hit on the way to the stop. */
     ProgrammerController *pc = m_doc->programmer();
     PadRun *run = pc->padRun();
     run->setEnabled(true);
-    m_doc->setMode(Doc::Operate);       // a hit pull says "No hit armed."
+    m_doc->setMode(Doc::Operate);
     const int chordMs = 12;
     for (bool armedFirst : { false, true })
     {
@@ -1124,7 +1132,8 @@ void PadRunRules_Test::everyOrderOfTheFour()
             if (armedFirst)
                 arm(true);
             run->setArmChordMs(chordMs);
-            const int s0 = stops(), g0 = goes(), h0 = saidCount("No hit armed");
+            const int s0 = stops(), g0 = goes();
+            QSignalSpy fired(run, &PadRun::hitFired);
             QSignalSpy armed(run, &PadRun::armedChanged);
             for (quint32 ch : order)
             {
@@ -1136,9 +1145,7 @@ void PadRunRules_Test::everyOrderOfTheFour()
             QVERIFY2(goes() == g0, qPrintable(what));
             QVERIFY2(!run->isArmed(), qPrintable(what));
             QVERIFY2(armed.count() == (armedFirst ? 1 : 0), qPrintable(what));
-            const bool rtAlone = order[0] == kRT;
-            QVERIFY2(saidCount("No hit armed") - h0 == (armedFirst && rtAlone ? 1 : 0),
-                     qPrintable(what + ": a hit on the way to the stop"));
+            QVERIFY2(fired.count() == 0, qPrintable(what + ": a hit on the way to the stop"));
             // Let go as pressed: the first two, then the last two, a beat each.
             hold(order[0], false);
             hold(order[1], false);
@@ -1281,21 +1288,26 @@ void PadRunRules_Test::triggersThatJitterAreOnePull()
     m_doc->setMode(Doc::Operate);
     arm(true);
 
-    // RT bouncing round the press point: one pull, one hit.
+    // RT bouncing round the press point stays held: one press, one hit (none here: said once).
     for (int v : { 150, 155, 149, 160, 152, 158, 151, 157, 154, 159 })
         axis(kRT, uchar(v));
+    press(kUp);
     axis(kRT, 0);
-    QCOMPARE(saidCount("No hit armed"), 1);
+    QCOMPARE(saidCount("No show hit 1"), 1);
     // Pulled, then sagging round the release point and back: still one.
     axis(kRT, 255);
     for (int v : { 95, 92, 99, 91, 97, 120, 140 })
+    {
         axis(kRT, uchar(v));
+        QCOMPARE(saidCount("No show hit 1"), 1);
+    }
+    press(kUp);
     axis(kRT, 0);
-    QCOMPARE(saidCount("No hit armed"), 2);
-    // Sent as a button (0 / 255): one pull each.
+    QCOMPARE(saidCount("No show hit 1"), 2);
+    // RT alone, sent as a button (0 / 255): nothing.
     press(kRT);
     press(kRT);
-    QCOMPARE(saidCount("No hit armed"), 4);
+    QCOMPARE(saidCount("No show hit 1"), 2);
 
     // LT held but wobbling near its release: still the safety, one GO per A.
     axis(kLT, 255);
@@ -1462,7 +1474,6 @@ void PadRunRules_Test::aPadOnTwoUniversesIsOnePad()
     QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
     QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), 1));
     ShowTreeController *st = m_doc->showTree();
-    // Two hits at one place: one pull is one of them, the next pull the other.
     QList<quint32> hits;
     for (const char *name : { "Strobe", "Flash" })
     {
@@ -1516,12 +1527,14 @@ void PadRunRules_Test::aPadOnTwoUniversesIsOnePad()
     QCOMPARE(saidCount("Second GO"), 0);
     QVERIFY(run->isArmed());
 
-    // The hit: one pull, one hit.
+    // The hit buttons: one press, one hit; RT alone, none.
     QSignalSpy fired(run, &PadRun::hitFired);
     gesture({ { kRT, 255 }, { kRT, 0 } });
-    QVERIFY2(fired.count() == 1, qPrintable(QString("one RT fired %1 hits").arg(fired.count())));
-    gesture({ { kRT, 255 }, { kRT, 0 } });
-    QCOMPARE(fired.count(), 2);
+    QCOMPARE(fired.count(), 0);
+    gesture({ { kRT, 255 }, { kUp, 255 }, { kUp, 0 }, { kRT, 0 } });
+    QVERIFY2(started(fired) == 1, qPrintable(QString("one RT + up fired %1 hits").arg(started(fired))));
+    gesture({ { kRT, 255 }, { kUp, 255 }, { kUp, 0 }, { kRT, 0 } });
+    QCOMPARE(started(fired), 2);
     m_doc->masterTimer()->stopAllFunctions();
 
     // Disarm: one chord, one change.
@@ -1604,7 +1617,7 @@ void PadRunRules_Test::twinLinesReadTheTriggersApartAndStopOnce()
 void PadRunRules_Test::twinLinesReadTheTriggersApartAndHitOnce()
 {
     /* The same two readings of RT: a stale low sample on one line must
-       not let RT go and a later one press it again -- one pull, one hit. */
+       not let RT go under a button -- held on both lines, one press, one hit. */
     makeShow();
     twinLines();
     ShowTreeController *st = m_doc->showTree();
@@ -1634,13 +1647,17 @@ void PadRunRules_Test::twinLinesReadTheTriggersApartAndHitOnce()
         for (uchar v : { uchar(39), uchar(125), uchar(255) })
             axis(kRT, v, 1);
         axis(kRT, 255, 0);
-        QVERIFY2(fired.count() == pull,
-                 qPrintable(QString("pull %1: %2 hits fired in all").arg(pull).arg(fired.count())));
+        hold(kUp, true, 0);
+        hold(kUp, true, 1);
+        QVERIFY2(started(fired) == pull,
+                 qPrintable(QString("pull %1: %2 hits fired in all").arg(pull).arg(started(fired))));
         // Let go, line 1 behind with a stale high sample.
+        hold(kUp, false, 0);
+        hold(kUp, false, 1);
         axis(kRT, 0, 0);
         axis(kRT, 180, 1);
         axis(kRT, 0, 1);
-        QCOMPARE(fired.count(), pull);
+        QCOMPARE(started(fired), pull);
     }
     QCOMPARE(goes(), 0);
     m_doc->masterTimer()->stopAllFunctions();
@@ -2310,11 +2327,11 @@ void PadRunRules_Test::theRulesHoldOverRandomPresses()
         const quint32 armedOn = run->armedUniverse();
         const bool ltBefore = p.lt.isDown();
         const bool wasFour = p.lb && p.rb && p.lt.isDown() && p.rt.isDown();
-        bool rtPull = false;
+        const bool rtBefore = p.rt.isDown();
         if (ch == kLT)
             p.lt.update(value / 255.0f);
         else if (ch == kRT)
-            rtPull = p.rt.update(value / 255.0f);
+            p.rt.update(value / 255.0f);
         else
         {
             if (value > 0)
@@ -2331,7 +2348,8 @@ void PadRunRules_Test::theRulesHoldOverRandomPresses()
         eventText = QString("event %1: pad %2 ch %3 = %4").arg(e).arg(u).arg(ch).arg(value);
         log << eventText;
         const int runs0 = m_runs.size();
-        const int hits0 = saidCount("No hit armed");
+        auto hitPresses = [this]() { return saidCount("No show hit") + saidCount("No cue with a hit"); };
+        const int hits0 = hitPresses();
         inEvent = true;
         axis(ch, value, u);
         inEvent = false;
@@ -2357,10 +2375,11 @@ void PadRunRules_Test::theRulesHoldOverRandomPresses()
             else if (r.chaser != list)
                 failure = "a GO to another list than the Run tab's: " + eventText;
         }
-        // Rule 4 (and R5): a hit is RT pulled alone, armed, on the armed pad.
-        if (saidCount("No hit armed") != hits0
-            && !(rtPull && armedBefore && armedOn == u && !p.lb && !p.rb && !ltBefore))
-            failure = "a hit not on RT alone, armed: " + eventText;
+        // Rule 4 (and R5): a hit is its button with RT alone held, armed, on the armed pad.
+        const bool hitButton = value > 0 && (ch == kA || ch == kB || ch == kX || ch == kY || ch == kUp);
+        if (hitPresses() != hits0
+            && !(hitButton && rtBefore && armedBefore && armedOn == u && !p.lb && !p.rb && !ltBefore))
+            failure = "a hit not on RT + its button, armed: " + eventText;
         if (run->isWalking())
             failure = "a walk began in Operate with nothing running: " + eventText;
         // Rule 2: the state's words and colour, and the pad's light.
@@ -2411,7 +2430,8 @@ QList<Gesture> everyGesture()
     for (quint32 ch : { kA, kB, kX, kY, kLB, kRB, kView, kMenu, kLS, kRS, kUp, kUnroled })
         g << Gesture { QString("press %1").arg(ch), { { ch, 255 }, { ch, 0 } } };
     g << Gesture { "LT", { { kLT, 255 }, { kLT, 0 } } };
-    g << Gesture { "RT (the hit)", { { kRT, 255 }, { kRT, 0 } } };
+    for (quint32 ch : { kA, kUp })
+        g << Gesture { QString("RT + %1 (a hit)").arg(ch), { { kRT, 255 }, { ch, 255 }, { ch, 0 }, { kRT, 0 } } };
     for (quint32 ch : { kA, kB, kX, kY, kMenu })
         g << Gesture { QString("LT + %1").arg(ch), { { kLT, 255 }, { ch, 255 }, { ch, 0 }, { kLT, 0 } } };
     g << Gesture { "View + Menu", { { kView, 255 }, { kMenu, 255 }, { kMenu, 0 }, { kView, 0 } } };
@@ -2966,9 +2986,11 @@ void PadRunRules_Test::jobsVenueFocusFromAFocusPad()
         QVERIFY(run->isArmed());
         QCOMPARE(run->armedUniverse(), r);
     }
-    // RT (no hit on): no new hit.
+    // RT + A: no new hit.
     run->showNotice(QString());
-    press(kRT, r);
+    axis(kRT, 255, r);
+    press(kA, r);
+    axis(kRT, 0, r);
     QCOMPARE(run->notice(), why);
     // Its arm chord: no change in FOCUS, and said.
     run->showNotice(QString());
@@ -3505,8 +3527,8 @@ void PadRunRules_Test::jobsRunAndFocusOnOnePadAsBefore()
 void PadRunRules_Test::jobsAHitPlayingAcrossAnotherPadsFocus()
 {
     /* "A cue that fires while a hit is firing lets the hit complete": the
-       focus start is no exception. The runner's toggle hit stays on across
-       it until the runner's own pull lets it go; a new pull waits. */
+       focus start is no exception. The runner's held hit stays on across it
+       until the runner lets its button go; a new press waits. */
     makeShow();
     twoPads(int(CJ::RunCues), int(CJ::Focus));
     makeFocusCue();
@@ -3523,41 +3545,48 @@ void PadRunRules_Test::jobsAHitPlayingAcrossAnotherPadsFocus()
     PadRun *run = pc->padRun();
     run->setEnabled(true);
     arm(true, 0);
-    QCOMPARE(run->armedHits(), QList<quint32>({ hit }));
     QSignalSpy fired(run, &PadRun::hitFired);
-    press(kRT, 0);
-    QCOMPARE(fired.count(), 1);
+    axis(kRT, 255, 0);
+    hold(kUp, true, 0);
+    QCOMPARE(started(fired), 1);
     Function *f = m_doc->function(st->lookFunction(hit));
     QVERIFY(f != nullptr);
     m_doc->masterTimer()->timerTick();
     QVERIFY(f->isRunning());
 
-    // B starts the venue focus: the hit plays on.
+    // B starts the venue focus: the hit held on A plays on.
     ltMenu(1);
     QCOMPARE(run->state(), PadRun::Focus);
     m_doc->masterTimer()->timerTick();
     QVERIFY2(f->isRunning(), "the focus start cut the hit");
     QVERIFY(run->isArmed());
-    // A's pull lets it go: that is no new hit.
-    press(kRT, 0);
-    QCOMPARE(fired.count(), 2);
-    QVERIFY(!fired.last().at(1).toBool());
-    m_doc->masterTimer()->timerTick();
+    // A lets its button go: the hit ends in its own time.
+    hold(kUp, false, 0);
+    axis(kRT, 0, 0);
+    for (int i = 0; i < 200 && f->isRunning(); ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        QTest::qWait(5);
+    }
     QVERIFY(!f->isRunning());
-    // A new pull: refused while the focus runs, and why.
+    // A new press: refused while the focus runs, and why.
     run->showNotice(QString());
-    press(kRT, 0);
-    QCOMPARE(fired.count(), 2);
+    auto rtUp = [&]() {
+        axis(kRT, 255, 0);
+        press(kUp, 0);
+        axis(kRT, 0, 0);
+    };
+    rtUp();
+    QCOMPARE(started(fired), 1);
     QCOMPARE(run->notice(), QString::fromUtf8("Venue focus is running on Pad B (…00:02): nothing plays until it ends."));
     m_doc->masterTimer()->timerTick();
     QVERIFY(!f->isRunning());
-    // The end: the words go with it; A's pull fires it again, no re-arm.
+    // The end: the words go with it; A's button fires it again, no re-arm.
     ltMenu(1);
     QVERIFY(!pc->focusSession()->isActive());
     QCOMPARE(run->notice(), QString());
-    press(kRT, 0);
-    QCOMPARE(fired.count(), 3);
-    QVERIFY(fired.last().at(1).toBool());
+    rtUp();
+    QCOMPARE(started(fired), 2);
     QCOMPARE(goes(), 0);
     m_doc->masterTimer()->stopAllFunctions();
 }
@@ -4046,7 +4075,9 @@ void PadRunRules_Test::q252AWalkBesideTheRunnerInDesign()
         QVERIFY2(run->notice() == why, qPrintable(QString("LT + %1: '%2'").arg(ch).arg(run->notice())));
     }
     run->showNotice(QString());
-    press(kRT, 0);
+    axis(kRT, 255, 0);
+    press(kA, 0);
+    axis(kRT, 0, 0);
     QCOMPARE(run->notice(), why);
     hold(kLB, true, 0);
     hold(kRB, true, 0);

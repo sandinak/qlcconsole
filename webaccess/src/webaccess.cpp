@@ -936,7 +936,7 @@ void WebAccess::handleRunCommand(QHttpConnection *conn, WebAccessUser *user, con
     }
     else if (what == QLatin1String("hit"))
     {
-        // QLC+RUN|hit[|<hit id>]: the armed hit when no id is given
+        // QLC+RUN|hit[|<hit id>]: the H1 of the cue that is on when no id is given
         bool ok = true;
         const quint32 id = cmdList.count() > 2 ? cmdList.at(2).toUInt(&ok) : UINT_MAX;
         if (!ok)

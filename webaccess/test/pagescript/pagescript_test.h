@@ -61,6 +61,8 @@ private slots:
     void theStopsOwnBumpersDoNotArmThePage();
     void aTriggerInTheChordSpendsItOnThePage();
     void noHitOnTheWayToTheStopOnThePage();
+    /** RT held, A B X Y and the D-pad play the hit whose button they are. */
+    void rtHeldPlaysTheButtonsHitOnThePage();
     /** The hit RT fires next (the state's "hit", the console's words) shows
      *  under ARMED while the page's pad is armed, follows each new state
      *  (each pull, the cue moving on), and is gone disarmed, after the

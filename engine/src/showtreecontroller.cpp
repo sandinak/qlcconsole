@@ -913,6 +913,7 @@ bool ShowTreeController::edit(const QString &label,
         m_clashKeys << rekeySections(m_productions, work);
         followSongHits(m_productions, work);
         numberHits(m_productions, work);
+        numberHitButtons(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -935,6 +936,7 @@ bool ShowTreeController::edit(const QString &label,
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
     followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
     numberHits(m_productions, work);
+    numberHitButtons(m_productions, work);
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).
@@ -2227,6 +2229,7 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     if (songHit != nullptr)
         *songHit = wasSong;
     copy.collection = invalidId();
+    copy.hitButton = 0;
     copy.hitNo = 0;                         // the next number at its cue
     copy.link = invalidId();                // the original goes on from there; the copy to its next
     copy.loop = Cue::LoopNone;
@@ -2273,6 +2276,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitButton = 0;
         copy.hitNo = 0;                 // the next number at its cue
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
@@ -8258,6 +8262,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
 
     // A file from before hits had numbers (or saved by an older build): in tree order.
     numberHits(QList<Production>(), m_productions);
+    numberHitButtons(QList<Production>(), m_productions);
 
     // Ids above anything in the tree, whatever the file said.
     for (const Note &n : m_notes)

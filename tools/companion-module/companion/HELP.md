@@ -6,7 +6,7 @@ Setup is on the qlcconsole side first: **Connections > Devices > Show control & 
 
 Use it on the show network only: web access is plain http.
 
-**Presets**: Run the show (GO showing the next cue, Back, Stop, ALL OFF (held 1 second), Sub GO, Hold, Blackout, displays), Hits (32 keys, then "fire the armed hit"), and Dials for a Stream Deck + (one per group master, the Grand Master, and a "walk the cues" dial: turn to put a cue on standby, press to GO while armed).
+**Presets**: Run the show (GO showing the next cue, Back, Stop, ALL OFF (held 1 second), Sub GO, Hold, Blackout, displays), Hits (32 keys, then the H1 of the cue that is on), and Dials for a Stream Deck + (one per group master, the Grand Master, and a "walk the cues" dial: turn to put a cue on standby, press to GO while armed).
 
 **Variables**: `current_num`, `current_name`, `next_num`, `next_name`, `list`, `production`, `section`, `mode`, `remote`, `blackout`, `grand`, `master_N_name`, `master_N_level`, `hit_N_name`, `hit_N_on`, `hit_N_armed`.
 

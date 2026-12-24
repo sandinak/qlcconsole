@@ -120,15 +120,14 @@ private slots:
     /** Q369 review: Blackout is never learned on a latching button or a fader. */
     void blackoutRefusesALatchingButtonOrAFader();
     void padRunButtonRefused();
-    /** Q439: Learn takes the pad's RT for a hit only (any other job and
-     *  every other pad control refused); the table, the Controller Test's
-     *  picture and the hit's page say what RT fires, assigned or default. */
-    void padRtTakesAHitOnly();
-    void padRtIsShownWithoutArming();
-    void padRtShots();
-    void rtAndABoardControlOnOneHit();
-    void rtAndBoardShots();
-    void moveItHereLeavesTheHitsOtherControl();
+    /** Learn refuses every pad control, RT too, for every job: a hit has its
+     *  own button there. The Control Map table, the Controller Test's
+     *  picture and the hit's page say what the hit buttons do, unarmed. */
+    void padButtonsTakeNoTriggerNotEvenAHit();
+    void theHitButtonsAreShownWithoutArming();
+    void showSettingsHasTheHitButtons();
+    void hitButtonShots();
+    void noPmjRowWithoutAPmj();
     void keyboardOwnerNamesTheShortcut();
     void phaseFShots();
     // Phase A (CONTROL_SURFACES_EVAL §6, §7): Assign to Control… (Q310, Q325)

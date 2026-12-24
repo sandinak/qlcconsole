@@ -66,8 +66,8 @@ export function actionDefinitions(ctx) {
 		},
 		hit: {
 			name: 'Fire / release a hit',
-			description: 'As a Virtual Console button: the armed hit at the narrowest place; press again to let it go. Hits fire in Operate only.',
-			options: [num('which', 'Hit number (0: the armed hit)', 0, 0, HIT_SLOTS)],
+			description: 'As a Virtual Console button: a hit that is armed now; press again to let it go. Hits fire in Operate only.',
+			options: [num('which', 'Hit in the list (0: the H1 of the cue that is on)', 0, 0, HIT_SLOTS)],
 			callback: async (e) => {
 				const n = Number(e.options.which ?? 0)
 				if (n === 0) return void client.send('hit')

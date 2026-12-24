@@ -576,8 +576,8 @@ private:
      *  wider one now -- "HIT 1: Strobe ↳ overrides Blackout" (Run tab). */
     void refreshHitsNow();
     QLabel *m_hitsNow = nullptr;
-    /** What the pad's RT fires next while armed, "Hit ▸ Staff Slam (1 of
-     *  2)": PadRun::armedHitText(), its hitChanged() (rule 2). */
+    /** The pad's hit buttons while armed, "Hits ▸ hold RT: A H1 Staff
+     *  Slam": PadRun::armedHitText(), its hitChanged() (rule 2). */
     void refreshPadHit();
     QLabel *m_padHit = nullptr;
     /** The hit strip under GO: a button for each hit armed now, narrowest

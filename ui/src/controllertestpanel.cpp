@@ -42,6 +42,7 @@
 #include <QFile>
 #include <QUrl>
 
+#include "hitbuttons.h"
 #include "controllertestpanel.h"
 #include "controllerjobs.h"
 #include "programmercontroller.h"
@@ -250,16 +251,10 @@ ControllerTestPanel::ControllerTestPanel(Doc *doc, QWidget *parent)
     pl->addLayout(lr);
     connect(m_resetButton, &QPushButton::clicked, this, &ControllerTestPanel::resetPicture);
     resetPicture();
-    /* RT says what it fires now (Q439), without arming: a hit assigned to
-       it where the show is, else the armed hit. One source: ControlMap. */
-    if (m_doc != nullptr && m_doc->controlMap() != nullptr)
-        connect(m_doc->controlMap(), &ControlMap::bindingsChanged, this, &ControllerTestPanel::refreshRtNote);
-    if (m_doc != nullptr && m_doc->showTree() != nullptr)
-    {
-        connect(m_doc->showTree(), &ShowTreeController::hitArmingChanged, this, &ControllerTestPanel::refreshRtNote);
-        connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControllerTestPanel::refreshRtNote);
-    }
-    refreshRtNote();
+    // Each hit button says its hit now, without arming (PadRun::hitChanged()).
+    if (m_doc != nullptr && m_doc->programmer() != nullptr)
+        connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &ControllerTestPanel::refreshHitNotes);
+    refreshHitNotes();
 
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("controllerTestInputs"));
@@ -458,11 +453,20 @@ void ControllerTestPanel::refreshStatus()
     refreshPicker();
 }
 
-void ControllerTestPanel::refreshRtNote()
+void ControllerTestPanel::refreshHitNotes()
 {
-    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
-    m_picture->setRoleNote(GamepadRole::RightTrigger,
-                           cm != nullptr && PadRun::padRunSupported() ? cm->padRtNow() : QString());
+    const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr || !PadRun::padRunSupported())
+        return;
+    for (const HitButtons::Button &b : HitButtons::buttons())
+    {
+        if (b.board != HitButtons::padBoard())
+            continue;
+        const int job = m_doc->hitButtons()->padJob(GamepadRole::Role(b.control));
+        const quint32 hit = st->hitOnButton(job);
+        const QString what = hit == UINT_MAX ? HitButtons::shortText(job) : st->hitName(hit);
+        m_picture->setRoleNote(int(b.control), what.isEmpty() ? QString() : tr("RT held: %1").arg(what));
+    }
 }
 
 QString ControllerTestPanel::mapsTo(QLCIOPlugin *plugin, quint32 input, int channel) const

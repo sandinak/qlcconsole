@@ -45,6 +45,8 @@
 #include <QPushButton>
 #include <QComboBox>
 #include <QLineEdit>
+#include "hitbuttons.h"
+#include "padrun.h"
 #include "showfeatures.h"
 #include "treekeepview.h"
 #include "timecodecues.h"
@@ -15646,15 +15648,22 @@ QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
     for (const VCButton *b : UsedBy::hitButtons(lookId, m_st->lookFunction(lookId)))
         out << (b->hits().count() > 1 ? tr("VC button “%1” (one of its %2 hits)").arg(b->caption()).arg(b->hits().count())
                                       : tr("VC button “%1”").arg(b->caption()));
-    // Assigned to the game pad's RT (Q439): RT fires it, armed, in its place.
+    // Its own button on the game controller and the boards (HitButtons).
+    if (const int job = m_st->hitButtonJob(lookId); job != HitButtons::Nothing)
+    {
+        QStringList keys;
+        const QString pad = m_doc->programmer()->padRun()->hitKeysNow(lookId);
+        if (!pad.isEmpty())
+            keys << pad;
+        for (const ControlMap::Binding &k : m_doc->controlMap()->hitKeys())
+            if (int(k.target.id) == job)
+                keys << m_doc->controlMap()->controlName(k.universe, k.channel);
+        out << keys;
+    }
     if (const ControlMap *cm = m_doc->controlMap())
     {
-        if (const ControlMap::Binding *b = cm->bindingIn(ControlMap::hit(lookId), true))
-            out << (b->place.scope == ControlMap::Everywhere
-                        ? ControlMap::padRtName()
-                        : tr("%1 %2").arg(ControlMap::padRtName(), cm->placeName(b->place)));
-        // And on a board pad or key (Q440): either one fires it.
-        if (const ControlMap::Binding *b = cm->bindingIn(ControlMap::hit(lookId), false))
+        // And on a board's key put there by hand.
+        if (const ControlMap::Binding *b = cm->binding(ControlMap::hit(lookId)))
         {
             const QString name = cm->controlName(b->universe, b->channel);
             out << (b->place.scope == ControlMap::Everywhere ? name

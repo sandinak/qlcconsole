@@ -1483,8 +1483,9 @@ public:
     QList<ShadowedProfile> shadowedProfiles() const { return m_shadowed; }
     /** One line each for the Control surfaces panel: "Your copy of the
      *  Akai APC40 mkII profile (…/InputProfiles/…) is older than the
-     *  built-in one: the built-in one is used." Empty: none. */
-    QStringList shadowedProfileNotes() const;
+     *  built-in one: the built-in one is used." Empty: none.
+     *  @a patchedOnly: only for the boards on an input now. */
+    QStringList shadowedProfileNotes(bool patchedOnly = false) const;
 
     /** Get a list of available profile names */
     /**

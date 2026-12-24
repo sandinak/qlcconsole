@@ -256,6 +256,7 @@ private:
     class DeskRecord *m_deskRecord = nullptr;
     class SurfaceSetup *m_surfaceSetup = nullptr;
     class ShowOperate *m_operate = nullptr;
+    class HitButtons *m_hitButtons = nullptr;
     class CrewCalls *m_crewCalls = nullptr;
     class StageMachines *m_stageMachines = nullptr;
     class TeachingSettings *m_teaching = nullptr;
@@ -1328,6 +1329,8 @@ public:
     /** Whether opening the show goes to Operate, and the PIN that leaving
      *  Operate asks for (the show's settings; App acts on them) */
     class ShowOperate *operateSettings() const { return m_operate; }
+    /** Which buttons of the game controller and the boards fire which hits */
+    class HitButtons *hitButtons() const { return m_hitButtons; }
     /** The show's crew stations and their phones' live state
      *  (docs/design/CREW_CALLS.md); saved with the show */
     class CrewCalls *crewCalls() const { return m_crewCalls; }

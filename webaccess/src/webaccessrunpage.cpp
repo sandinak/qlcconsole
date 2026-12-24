@@ -330,8 +330,8 @@ function statusList(){
   $('focuslink').style.display=st.focus?'inline':'none'}
 /* The controller: the pad's Run role (PadRun), from the state's map and by
    its rules -- LB + RB held arms and disarms (a latch); a cue command is
-   armed + the safety (its guard, LT) held + its button; RT, armed, is the
-   hit; the four together are the emergency stop -- and the remote's own Blind and
+   armed + the safety (its guard, LT) held + its button; RT held, armed,
+   makes A B X Y and the D-pad the hit buttons; the four together are the emergency stop -- and the remote's own Blind and
    Solo (a.cmd). */
 function padAction(r){return (st.pad||{})[r]}
 function padLabels(){var l={};for(var r in (st.pad||{}))l[r]=st.pad[r].label;QPad.labels(l)}
@@ -374,8 +374,8 @@ function stopRefusal(){
   if(st.stopNeedsRemote===true&&!st.remote)return 'Stop not sent: GO from the phone is off on the laptop (Show Settings).';
   if(st.stopNeedsPin!==false&&st.pin&&!unlocked){askPin('');return 'Stop not sent: enter the PIN'}
   return ''}
-/* What RT fires next, in the console's words (st.hit: PadRun's one source),
-   while this pad is armed; nothing when a pull would fire nothing. */
+/* The hit buttons (RT held), in the console's words (st.hit: PadRun's one
+   source), while this pad is armed; nothing when no button has a hit. */
 function showHit(){var h=$('padhit'),t=padArmed&&!padStopped&&st.hit?st.hit:'';
   h.textContent=t;h.style.display=t?'block':'none'}
 showArm();
@@ -399,9 +399,16 @@ QPad.on({
         clearTimeout(armT);armT=null;spent=true;
         if(!estopDone){estopDone=true;padArmed=false;sendStop()}
         return}
-      chord();
-      /* RT's pull on its own is the hit, below -- not with a bumper or LT down (the stop in the making). */
-      if(r!=='rt'||QPad.down('lb')||QPad.down('rb')||QPad.down('lt'))return}
+      chord();return}
+    /* RT held: A B X Y and the D-pad are the hit buttons, as on the console's
+       pad. RT alone does nothing; with LT too, nothing goes (which was meant?). */
+    if(QPad.down('rt')&&/^(a|b|x|y|dpad_(up|down|left|right))$/.test(r)){
+      if(!padArmed){msg('Not armed: hold LB and RB.');return}
+      if(QPad.down('lt')){msg('LT and RT are both held: let one go.');return}
+      var hit=(st.hits||[]).filter(function(x){return x.pad===r})[0];
+      if(!hit){msg('No hit on RT + '+r.replace('dpad_','D-pad ').replace(/^.$/,function(k){return k.toUpperCase()})+' here.');if(navigator.vibrate)navigator.vibrate(300);return}
+      if(canSend())cmd('hit|'+hit.id);
+      return}
     var a=padAction(r);if(!a||a.do==='arm'||a.do==='hold')return;
     if(!padArmed){msg('Not armed: hold LB and RB.');return}
     if(a.guard&&!QPad.down(a.guard)){msg('Hold '+a.guard.toUpperCase()+' with it.');return}
