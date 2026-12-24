@@ -138,7 +138,7 @@ QVector<LightMap::Source> StructureStudioView::lightSources() const
         if (traits.laser || traits.stars || traits.omni || traits.flame
             || traits.kind == FixtureSilhouette::Lantern)
             continue;
-        const QByteArray vals = fx->channelValues();
+        const QByteArray vals = pictureValues(fx);
         QColor colour;
         uchar dim = 0;
         if (!fixtureLiveState(fx, vals, colour, dim) || dim <= 2)

@@ -1214,7 +1214,7 @@ private:
      *  second and more a frame on a show with lit steps in front of a cyc
      *  (evoms, 2026-12-17: "if I try to pan it around it delays by
      *  seconds"). Let go with the kept landings (throwScene(), m_drapeKey)
-     *  and when not asked for in a frame. */
+     *  and, past a few thousand, when not asked for in a frame. */
     struct WashKey
     {
         float v[15];            ///< both ends, the facing, half angle, the opening
@@ -1756,6 +1756,8 @@ private:
     bool m_onViewShown = true;
     /** The tag clear of the rulers of the flat views, and only with them. */
     void placeOnViewTag();
+    /** A fixture's values as drawn: OutputRuleKeeper::drawnValues() */
+    QByteArray pictureValues(Fixture *fx) const;
     /** The hazard fixtures: their state ring (yellow: the next cue fires
      *  it; red: out now) and their effect, over the rig. */
     void drawHazards(QPainter &p) const;
