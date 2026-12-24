@@ -9,6 +9,7 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <QCoreApplication>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -17,6 +18,8 @@
 
 #include "showtreecontroller.h"
 #include "effectscriptrunner.h"
+#include "effectscriptcache.h"
+#include "spreadlayer.h"
 #include "effectpresetcache.h"
 #include "measurementunits.h"
 #include "effectdesigner.h"
@@ -987,4 +990,219 @@ bool EffectRowsBoard::set(Doc *doc, quint32 cueId, quint32 layerId, const QStrin
 {
     return EffectRows::setParam(doc, cueId, layerId, Target(), key, param, value, false, EffectRows::ThisCue,
                                 QStringLiteral("board:%1:%2:%3:%4").arg(cueId).arg(layerId).arg(key, param));
+}
+
+namespace
+{
+/* One effect the board's jog can swap to: an engine script, or one of its
+   presets (the Look Editor's effect list, its kind only). */
+struct BoardChoice
+{
+    QString name;
+    QString script;     ///< the script's name (EffectScriptCache)
+    bool preset = false;
+};
+
+/* The layer's first effect (the look-stack order) on cue @a cueId. */
+bool firstEffect(Doc *doc, quint32 cueId, quint32 layerId, Here *here, QLCPalette **palette)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    ResolvedCue rc;
+    if (st == nullptr || layerId == invalidId() || !st->resolvedCue(cueId, &rc))
+        return false;
+    for (const ResolvedLayer &rl : rc.layers)
+    {
+        if (rl.layerId != layerId)
+            continue;
+        QStringList keys;
+        for (auto it = rl.values.constBegin(); it != rl.values.constEnd(); ++it)
+            if (isEffectKey(it.key()) && !it.value().look.none)
+                keys << it.key();
+        std::stable_sort(keys.begin(), keys.end(), keyLessThan);
+        for (const QString &key : std::as_const(keys))
+        {
+            const Here h = resolveHere(st, cueId, layerId, Target(), key);
+            QLCPalette *p = h.ok ? EffectRows::effectPalette(doc, h.value.look) : nullptr;
+            if (p == nullptr)
+                continue;
+            *here = h;
+            *palette = p;
+            return true;
+        }
+        break;
+    }
+    return false;
+}
+
+QList<BoardChoice> boardChoices(Doc *doc, const QLCPalette *p, int *current)
+{
+    QList<BoardChoice> out;
+    if (current != nullptr)
+        *current = -1;
+    EffectScriptRunner *runner = doc == nullptr ? nullptr : doc->effectScriptRunner();
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (runner == nullptr || st == nullptr || p == nullptr || !p->wledEffect().isEmpty() || p->scriptPath().isEmpty())
+        return out;
+    EffectScriptCache *scache = runner->cache();
+    const QString kind = st->effectKind(p);
+    QStringList scripts;
+    for (const QString &n : scache->scriptNames())
+    {
+        const EffectScriptCache::ScriptMeta m = scache->scriptMeta(n);
+        const QString k = EffectScriptCache::categoryForTypes(m.fixtureTypes);
+        // Never the test patterns (Grid Probe...): a jog must not land a show on one.
+        if (!m.hidden && EffectScriptCache::browserTab(m) != QLatin1String("Tests")
+            && (k.isEmpty() ? QStringLiteral("Other") : k) == kind)
+            scripts << n;
+    }
+    std::sort(scripts.begin(), scripts.end(), [](const QString &a, const QString &b) {
+        return a.compare(b, Qt::CaseInsensitive) < 0;
+    });
+    QList<EffectPresetCache::Preset> presets = runner->presetCache()->presets();
+    std::sort(presets.begin(), presets.end(), [](const EffectPresetCache::Preset &a, const EffectPresetCache::Preset &b) {
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+    });
+    for (const QString &n : std::as_const(scripts))
+    {
+        const QString path = scache->scriptPath(n);
+        const QString base = EffectScriptCache::portableName(path);
+        BoardChoice c;
+        c.name = n;
+        c.script = n;
+        if (current != nullptr && *current < 0 && p->effectPreset().isEmpty() && path == p->scriptPath())
+            *current = int(out.size());
+        out << c;
+        for (const EffectPresetCache::Preset &pr : std::as_const(presets))
+        {
+            if (pr.script != base)
+                continue;
+            BoardChoice pc;
+            pc.name = pr.name;
+            pc.script = n;
+            pc.preset = true;
+            if (current != nullptr && *current < 0 && p->effectPreset() == pr.name)
+                *current = int(out.size());
+            out << pc;
+        }
+    }
+    return out;
+}
+
+/* Palette @a p made to run @a c: as the Look Editor's effect list does it
+   (LookEditor::slotEffectScriptChanged()): the settings both effects have
+   carried over, a preset's own values winning, and what the look keeps
+   time with and how it spreads kept. */
+void stampChoice(Doc *doc, QLCPalette *p, const BoardChoice &c)
+{
+    EffectScriptRunner *runner = doc->effectScriptRunner();
+    const QMap<QString, double> prevParams = p->effectParamValues();
+    const QMap<QString, QString> prevStr = p->effectStringParams();
+    const QString path = runner->cache()->scriptPath(c.script);
+    p->setScriptPath(path);
+    p->setEffectPreset(c.preset ? c.name : QString());
+    p->setWledEffect(QString());
+    p->clearEffectParamValues();
+    EffectScript ns;
+    if (!path.isEmpty() && ns.load(path))
+        for (const EffectScript::ParamDef &d : ns.paramDefs())
+        {
+            bool have = prevParams.contains(d.name);
+            double v = have ? prevParams.value(d.name) : 0.0;
+            if (!have)
+                for (const QString &a : d.aliases)
+                    if (prevParams.contains(a))
+                    {
+                        v = prevParams.value(a);
+                        have = true;
+                        break;
+                    }
+            if (have)
+            {
+                if (!d.enumValues.isEmpty())
+                    v = qBound(0.0, v, double(d.enumValues.size() - 1));
+                else if (d.type != QLatin1String("path"))
+                    v = qBound(double(d.min), v, double(d.max));
+                p->setEffectParamValue(d.name, v);
+            }
+            if (prevStr.contains(d.name))
+                p->setEffectStringParam(d.name, prevStr.value(d.name));
+        }
+    if (c.preset)
+    {
+        const EffectPresetCache::Preset pr = runner->presetCache()->preset(c.name);
+        for (auto it = pr.params.constBegin(); it != pr.params.constEnd(); ++it)
+            p->setEffectParamValue(it.key(), it.value());
+    }
+    for (auto it = prevParams.constBegin(); it != prevParams.constEnd(); ++it)
+    {
+        const bool lookLevel = it.key() == QLatin1String("__speedMaster") || it.key() == QLatin1String("__ownRate")
+                               || it.key().startsWith(SpreadLayer::paramName(""));
+        if (lookLevel && !p->effectParamValues().contains(it.key()))
+            p->setEffectParamValue(it.key(), it.value());
+    }
+    p->clearEffectInputBindings();
+}
+}
+
+QStringList EffectRowsBoard::choices(Doc *doc, quint32 cueId, quint32 layerId, int *current)
+{
+    QStringList out;
+    if (current != nullptr)
+        *current = -1;
+    Here h;
+    QLCPalette *p = nullptr;
+    if (!firstEffect(doc, cueId, layerId, &h, &p))
+        return out;
+    for (const BoardChoice &c : boardChoices(doc, p, current))
+        out << c.name;
+    return out;
+}
+
+bool EffectRowsBoard::choose(Doc *doc, quint32 cueId, quint32 layerId, int index)
+{
+    Here h;
+    QLCPalette *p = nullptr;
+    if (!firstEffect(doc, cueId, layerId, &h, &p))
+        return false;
+    int current = -1;
+    const QList<BoardChoice> all = boardChoices(doc, p, &current);
+    if (index < 0 || index >= all.size() || index == current)
+        return false;
+    const BoardChoice &c = all.at(index);
+    ShowTreeController *st = doc->showTree();
+    /* Always a copy for this cue, so one Show Tree step undoes it whole
+       (the script too), and the effect it was plays on wherever else it
+       does; a one-off of this cue's own that is left unused goes. */
+    const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*h.list, h.at),
+                                                      h.layer.name.isEmpty() ? st->targetLabel(h.target)
+                                                                             : h.layer.name);
+    st->beginBatch(QCoreApplication::translate("EffectRowsBoard", "Effect: %1").arg(c.name));
+    const quint32 copyId = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
+                                                   QStringLiteral("%1 · %2").arg(c.name, where.trimmed()));
+    QLCPalette *copy = doc->palette(copyId);
+    bool ok = copy != nullptr;
+    if (ok)
+    {
+        EffectDesigner::copyEffect(p, copy);
+        copy->setEffectForkOf(QLCPalette::invalidId());     // another effect: nothing to fold back into
+        stampChoice(doc, copy, c);
+        Look nl = h.value.look;
+        nl.palettes[nl.palettes.indexOf(p->id())] = copyId;
+        ok = setLookHere(st, cueId, layerId, h, nl);
+    }
+    st->endBatch(ok);
+    if (!ok && copy != nullptr && doc->palette(copyId) != nullptr)
+        doc->deletePalette(copyId);
+    return ok;
+}
+
+QString EffectRowsBoard::effectName(Doc *doc, quint32 cueId, quint32 layerId)
+{
+    Here h;
+    QLCPalette *p = nullptr;
+    if (!firstEffect(doc, cueId, layerId, &h, &p))
+        return QString();
+    const QString sep = QStringLiteral(" · ");
+    return doc->showTree()->isInlinePalette(p->id()) && p->name().contains(sep) ? p->name().section(sep, 0, 0)
+                                                                                 : p->name();
 }
