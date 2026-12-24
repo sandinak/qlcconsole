@@ -122,6 +122,9 @@ public:
     QString headerText() const;
     QString nowText() const;
     QString nextText() const;
+    /** Where the curtains and lifts are, and what Back would move (the Run
+     *  tab; empty: no machine) */
+    QString machinesText() const;
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
@@ -403,6 +406,8 @@ private:
     /** Draw @a label in cue @a cueId's text colour (invalid, or none: the
      *  theme's; @a dim: the theme's dimmed). */
     void tint(QLabel *label, quint32 cueId, bool dim);
+    static QString backTip();
+    void refreshMachines(const Chaser *ch);
 
     Doc *m_doc;
     Size m_size;
@@ -427,6 +432,7 @@ private:
     CueListFollow *m_scrollFollow = nullptr;
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;
+    QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
     QLabel *m_next = nullptr;
     QLabel *m_subNext = nullptr;
     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)
@@ -456,6 +462,7 @@ private:
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
     QLabel *m_hazardCall = nullptr;

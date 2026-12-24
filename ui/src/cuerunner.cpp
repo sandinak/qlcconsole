@@ -58,6 +58,7 @@
 
 #include "showfeatures.h"
 #include "app.h"
+#include "stagemachines.h"
 #include "showtreecontroller.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
@@ -1005,7 +1006,7 @@ void CueRunner::makeButtons()
                                        "QToolButton:disabled { background: #5d7f5f; color: #c8d6c9; }"));
     m_subGo = makeButton(tr("Sub GO"), tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing"), "crSubGo");
     m_subBack = makeButton(tr("Sub Back"), tr("Sub Back (⌥⌘⇧↩): the previous sub-cue"), "crSubBack");
-    m_back = makeButton(tr("Back"), tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)"), "crBack");
+    m_back = makeButton(tr("Back"), backTip(), "crBack");
     m_pause = makeButton(tr("Pause"), tr("Pause / Resume: holds the fade and an auto-follow's wait"), "crPause");
     // This computer's Stop All key (never Ctrl+Shift+Esc on Windows).
     m_stop = makeButton(tr("Stop"), tr("Stop this list (%1 stops everything)")
@@ -1321,6 +1322,16 @@ void CueRunner::refreshHazards()
     m_hazardDead->setVisible(!dead.isEmpty());
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
+    const bool lockedOut = k != nullptr && k->hazardsLockedOut();
+    m_hazardLockout->setChecked(lockedOut);
+    m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
+    m_hazardLockout->setStyleSheet(lockedOut
+        ? QStringLiteral("QPushButton { %1 }").arg(StateColours::chipStyle(StateColours::Safe)) : QString());
+    m_hazardLockout->setToolTip(lockedOut
+        ? tr("No cue, phone, board or slider fires a hazard. Press to unlock: every hazard is then disarmed, "
+             "and armed again only on purpose.")
+        : tr("Turn every hazard off and keep all of them off: no cue, phone, board or slider fires one until "
+             "you unlock it here. It stays on when the app is closed and opened."));
     QStringList callLines;
     OutputRuleKeeper::CallLook look = OutputRuleKeeper::LookNone;
     if (k != nullptr)
@@ -1928,6 +1939,15 @@ void CueRunner::buildFullLayout()
         capRow->addWidget(m_now, 1);
         onStageLay->insertLayout(0, capRow);
     }
+    // Under what plays: where the curtains and lifts are, which no cue's
+    // look says, and what Back would move. Nothing without one.
+    m_machines = new QLabel(this);
+    m_machines->setObjectName(QStringLiteral("crMachines"));
+    m_machines->setWordWrap(true);
+    m_machines->setToolTip(tr("Curtains, lifts and other machinery keep their place until a cue or a person "
+                              "moves them: where each one is, and the cue that put it there"));
+    m_machines->hide();
+    v->addWidget(m_machines);
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -2150,6 +2170,16 @@ void CueRunner::buildFullLayout()
             ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
         });
         QVBoxLayout *hb = new QVBoxLayout();
+        /* The master lockout: this computer's, over every cue, phone and
+           board. Its word says which way it stands, not the colour alone. */
+        m_hazardLockout = new QPushButton(m_hazardBox);
+        m_hazardLockout->setObjectName(QStringLiteral("crHazardLockout"));
+        m_hazardLockout->setCheckable(true);
+        connect(m_hazardLockout, &QPushButton::clicked, this, [this](bool on) {
+            if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+                k->setHazardLockout(on);
+        });
+        hb->addWidget(m_hazardLockout);
         hb->addWidget(m_hazardSpotters);
         hb->addWidget(m_hazardSetUp);
         hb->addStretch(1);
@@ -2159,6 +2189,7 @@ void CueRunner::buildFullLayout()
         v->addWidget(m_hazardBox);
         if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
             connect(k, &OutputRuleKeeper::hazardsChanged, this, &CueRunner::refreshHazards);
+        connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshHazards);
         connect(m_doc, &Doc::fixtureChanged, this, &CueRunner::refreshHazards);
         refreshHazards();
     }
@@ -2744,6 +2775,7 @@ void CueRunner::setRunnerSize(Size size)
     m_mode = nullptr;
     m_tree = nullptr;
     m_now = nullptr;
+    m_machines = nullptr;
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -3970,10 +4002,17 @@ void CueRunner::updateStates()
             toSub = 0;
         const quint32 toCue = st->cueOfStep(lid, standby, toSub);
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
+        // A curtain on the move first: it is what must not be cut short.
+        const QString moves = m_doc->stageMachines()->goMoves(ch);
+        if (!moves.isEmpty())
+            t += tr(" — moves %1").arg(moves);
         if (toCue != invalidId())
         {
             const QString what = st->changeLine(nowCue, toCue);
-            t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
+            if (moves.isEmpty())
+                t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
+            else if (!what.isEmpty())
+                t += QStringLiteral(" · ") + what;
         }
         m_next->setText(t);
         nextCue = toCue;
@@ -4072,6 +4111,7 @@ void CueRunner::updateStates()
         }
     }
     m_back->setEnabled(canBack(ch));        // = running
+    refreshMachines(ch);
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
     m_stop->setEnabled(running);
@@ -4100,6 +4140,34 @@ void CueRunner::updateStates()
         m_flags = flags;
         emit statesChanged();
     }
+}
+
+QString CueRunner::backTip()
+{
+    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped)");
+}
+
+void CueRunner::refreshMachines(const Chaser *ch)
+{
+    const QString back = m_doc->stageMachines()->backMoves(ch);
+    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
+    const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
+    if (m_back->toolTip() != full)
+        m_back->setToolTip(full);
+    if (m_machines == nullptr)
+        return;
+    QStringList lines = m_doc->stageMachines()->held();
+    if (!tip.isEmpty())
+        lines << tip;
+    const QString text = lines.join(QStringLiteral(" · "));
+    if (m_machines->text() != text)
+        m_machines->setText(text);
+    m_machines->setVisible(!text.isEmpty());
+}
+
+QString CueRunner::machinesText() const
+{
+    return m_machines == nullptr ? QString() : m_machines->text();
 }
 
 void CueRunner::tint(QLabel *label, quint32 cueId, bool dim)

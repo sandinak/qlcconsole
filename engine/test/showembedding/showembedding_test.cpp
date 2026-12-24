@@ -30,6 +30,7 @@
 #include "rgbscriptv4.h"
 #include "qlcpalette.h"
 #include "monitorproperties.h"
+#include "fixturerest.h"
 #include "headlayout.h"
 #include "rgbmatrix.h"
 #include "rgbimage.h"
@@ -512,6 +513,41 @@ void ShowEmbedding_Test::aDifferentCopyKeepsTheShows()
     QVERIFY(under(matrixScriptFile(doc), work));
     // The computer's own files untouched.
     QCOMPARE(read(userFixture()), qxf(standardModes(), "edited here"));
+    delete doc;
+}
+
+void ShowEmbedding_Test::theStricterCopyOfAHazardCounts()
+{
+    const QString path = buildShow();
+    newComputer();
+    auto marked = [](const char *kind) {
+        QByteArray x = qxf(standardModes());
+        x.replace("</FixtureDefinition>", QByteArray(" <Hazard Kind=\"") + kind
+                  + "\"><Channel Name=\"Dimmer\" Reviewed=\"true\"><Output Min=\"1\" Max=\"255\"/></Channel>"
+                    "</Hazard>\n</FixtureDefinition>");
+        return x;
+    };
+    write(userFixture(), marked("HazardRunning"));
+    Doc *doc = startDoc();
+    open(doc, path);
+    ShowEmbedding *e = doc->showEmbedding();
+    Fixture *row = fixtureNamed(doc, "Row 1");
+    QVERIFY(under(row->fixtureDef()->definitionSourceFile(), e->workingDirectory()));   // the show's in use
+    QVERIFY(!row->fixtureDef()->hazardMarks().isHazard());                              // which doesn't say
+    QCOMPARE(FixtureRest::behaviour(row), Fixture::HazardRunningBehaviour);
+    // Edited here while the show is open: at once.
+    write(userFixture(), marked("HazardBurst"));
+    e->computerFileChanged(userFixture());
+    QCOMPARE(FixtureRest::behaviour(row), Fixture::HazardBurstBehaviour);
+    // Its own marks, once this computer's is taken; the stricter again after Undo.
+    QString error;
+    QVERIFY2(e->useComputers(kKey, &error), qPrintable(error));
+    QCOMPARE(FixtureRest::behaviour(row), Fixture::HazardBurstBehaviour);
+    QVERIFY(e->undoChoices());
+    QCOMPARE(FixtureRest::behaviour(row), Fixture::HazardBurstBehaviour);
+    // The show's put over this computer's: the owner's choice, one copy left.
+    QVERIFY2(e->installShows(kKey, &error), qPrintable(error));
+    QVERIFY(!FixtureRest::declaredHazard(row).isHazard());
     delete doc;
 }
 
