@@ -327,12 +327,16 @@ public:
     /** The preview let go of the stage (a GO took it, Operate, the preview
      *  stopped): each curtain travels from where it was held to what plays
      *  under it over @p glideMs (the cue's fade: a motor is never told to
-     *  jump), else keeps the value it has (LTP). Main thread. */
-    void releaseMachineryForEdit(uint glideMs = 0);
+     *  jump), else keeps the value it has (LTP). @p keepDrawn: nothing plays
+     *  for real, so the plot goes on drawing each where the cue in edit had
+     *  it, until it moves for real. Main thread. */
+    void releaseMachineryForEdit(uint glideMs = 0, bool keepDrawn = false);
     bool machineryHeldForEdit() const;
     /** True while fixture @p fixtureId is held for editing; @p drawn (when
      *  given) where the cue in edit puts it -- empty when that cue (and the
-     *  ones before it) never drives it: drawn where it is. Any thread. */
+     *  ones before it) never drives it: drawn where it is. So is one a
+     *  preview or an editor would have moved (Universe::previewedValue()),
+     *  and one releaseMachineryForEdit() keeps drawn. Main thread. */
     bool heldForEdit(quint32 fixtureId, QByteArray *drawn = nullptr) const;
 
     /****************************************************************
@@ -353,6 +357,9 @@ public:
     QMap<uint, uchar> deskLevels() const { return m_deskLevels; }
     /** True while the desk holds a channel of curtain (machine) @p fixtureId */
     bool deskMovesMachine(quint32 fixtureId) const;
+    /** What the desk holds of curtain (machine) @p fixtureId: channel ->
+     *  value. Any thread. */
+    QMap<quint32, uchar> deskMachineLevels(quint32 fixtureId) const;
     /** The hazard absolute address @p abs belongs to, else
      *  Fixture::invalidId(): the desk never takes it above 0, armed or
      *  not. Any thread. */
@@ -952,6 +959,16 @@ public:
     /** Whether every spotter on Running hazard @p fixtureId's list has
      *  armed it now (the Board operator with Hazard arm) */
     bool armedFor(quint32 fixtureId) const;
+    /** Who has armed Running hazard @p fixtureId and who has yet to:
+     *  "Spotter 1 armed, waiting for Spotter 2"; "waiting for Spotter 1
+     *  and Spotter 2" when nobody has; "no spotter, so it never fires"
+     *  when its list is empty. Empty once everyone has, and for a Burst.
+     *  Main thread. */
+    QString armingText(quint32 fixtureId) const;
+    /** Whether some Running hazard may fire: every spotter on its list has
+     *  armed it (armedFor()) and it isn't parked. One arm of two is not
+     *  armed. Main thread. */
+    bool anyHazardArmed() const;
     /** What holds hazard @p fixtureId, in words: "Hazard hold", "the SL
      *  pyro phone", "Hazard hold and the SL pyro phone" */
     QString holdNameFor(quint32 fixtureId) const;
@@ -985,7 +1002,8 @@ public:
     void setHazardLockout(bool on);
     bool hazardsLockedOut() const { return m_lockedOut.load(std::memory_order_acquire); }
     bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
-    /** Any arm on: the Board operator's or a spotter's phone's */
+    /** Any arm on: the Board operator's or a spotter's phone's. Not
+     *  "something may fire": that is anyHazardArmed() */
     bool hazardsArmed() const;
     /** The spotter's Kill control: every hazard off at once and disarmed.
      *  @p from: who pressed it, for the log ("the SL pyro phone"). */
@@ -1033,10 +1051,12 @@ public:
     QString hazardSkippedText() const;
 
     enum HazardState { NoHazards, HazardsDisarmed, HazardsArmed, HazardsHeld };
-    /** What the footer chip says: none in the show, DISARMED, ARMED (the
-     *  Running ones), HELD (the Hold is down; HELD wins over ARMED). */
+    /** What the footer chip says: none in the show, DISARMED, ARMED (some
+     *  Running one has every arm it needs: anyHazardArmed()), HELD (the
+     *  Hold is down; HELD wins over ARMED). */
     HazardState hazardState() const;
     /** "Hazards: DISARMED" / "ARMED" / "HELD", "Hazards: ARMED · HELD",
+     *  "Hazards: DISARMED · waiting for Spotter 2" once one of two has armed,
      *  then " · " and hazardCallText(), hazardCutText() and
      *  hazardSkippedText(), each when there is one; empty with no hazard.
      *  @p compact: the call and the cut in a few words, for the footer
@@ -1105,6 +1125,13 @@ public:
     /** The safe values of one universe's Show-only channels (UNIVERSE_SIZE
      *  bytes, 0 elsewhere) -- what rebuild() hands it */
     QByteArray safeValuesFor(quint32 universe) const;
+    /** What Blackout cut may come back: a GO, or a cue picked in Design.
+     *  Nothing while Blackout is on. */
+    void endBlackoutCut();
+    /** One universe's Universe::BlackoutRule per channel: lasers and
+     *  hazards off (@p safe: at what value), machinery left alone, and the
+     *  fixture each belongs to (@p units) */
+    QByteArray blackoutRulesFor(quint32 universe, QByteArray *safe, QVector<quint32> *units) const;
     /** Q326: one universe's Show-only pan and tilt channels
      *  (FixtureRest::holdsPosition(); one byte each, 1 where it is) --
      *  what the emergency stop holds where they are */
@@ -1250,6 +1277,18 @@ private:
      *  the values held on the output, and where the cue in edit puts it */
     QHash<quint32, QByteArray> m_editHeld;
     QHash<quint32, QByteArray> m_editDrawn;
+    /** releaseMachineryForEdit(keepDrawn): fixture -> where it is drawn,
+     *  and where it was; over once it is anywhere else (main thread) */
+    QHash<quint32, QPair<QByteArray, QByteArray> > m_restDrawn;
+    /** Every patched machine (rebuild()), and the wait for a preview to put
+     *  one somewhere else on the plot (main thread) */
+    QSet<quint32> m_machineIds;
+    QTimer *m_previewedTimer = nullptr;
+    size_t m_previewedSeen = 0;
+    /** What the universes hold on @p fixture's channels now */
+    QByteArray machineLevels(const Fixture *fixture) const;
+    void forgetDrawnMachinery();
+    void checkPreviewedMachinery();
     std::unique_ptr<OutputLayer> m_editLayer;
     /** What the Simple Desk holds (main thread) */
     QMap<uint, uchar> m_deskLevels;

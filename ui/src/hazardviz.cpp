@@ -125,7 +125,8 @@ bool HazardViz::readyToFire(const OutputRuleKeeper *keeper, quint32 fixtureId)
     if (keeper->isBurstHazard(fixtureId))
         return !keeper->hazardCutBySpotter(fixtureId)
                && keeper->hazardHoldCall(fixtureId) == OutputRuleKeeper::CallReady;
-    return keeper->hazardsArmed();
+    // A Running one once every spotter on its list has armed it, not the first.
+    return keeper->armedFor(fixtureId);
 }
 
 QColor HazardViz::stateColour(State s)

@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QComboBox>
 #include <QSignalBlocker>
+#include <QTabWidget>
 #include <QSpinBox>
 #include <QLabel>
 #include <QStandardItemModel>
@@ -807,7 +808,11 @@ void FixtureFields::moveDmx()
     const quint32 uni = quint32(m_dmxUni->value() - 1);
     const quint32 addr = quint32(m_dmxAddr->value() - 1);
     if (uni == fx->universe() && addr == fx->address())
+    {
+        // Put back where it is: an earlier "Not moved" no longer holds.
+        m_dmxNote->hide();
         return;
+    }
     /* A Teaching show asks first, as the Fixture Manager does; declined, the
        boxes go back to where the fixture is. */
     if (!ShowSettingsDialog::confirmPatchChange(doc, m_dmxBox, tr("Move %1 to U %2, address %3")
@@ -832,6 +837,36 @@ void FixtureFields::moveDmx()
     if (m_monitor->m_graphicsView != nullptr)
         m_monitor->m_graphicsView->updateFixture(fx->id());
     finishEdit();
+}
+
+bool FixtureFields::commitDmx()
+{
+    if (m_fids.size() != 1)
+        return true;
+    const quint32 fid = m_fids.first();
+    const Fixture *fx = m_monitor->m_doc->fixture(fid);
+    if (fx == nullptr || !fx->isPatched())
+        return true;
+    {
+        // Both, then one move: not to the new universe at the old address.
+        const QSignalBlocker bu(m_dmxUni), ba(m_dmxAddr);
+        m_dmxUni->interpretText();
+        m_dmxAddr->interpretText();
+    }
+    moveDmx();
+    fx = m_monitor->m_doc->fixture(fid);
+    if (fx == nullptr || (quint32(m_dmxUni->value() - 1) == fx->universe()
+                          && quint32(m_dmxAddr->value() - 1) == fx->address()))
+        return true;
+    // Refused: the reason is by the boxes, so show them.
+    for (QWidget *w = m_dmxBox; w != nullptr; w = w->parentWidget())
+        if (QTabWidget *tabs = qobject_cast<QTabWidget *>(w))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i)->isAncestorOf(m_dmxBox))
+                    tabs->setCurrentIndex(i);
+    m_dmxAddr->setFocus();
+    m_dmxAddr->selectAll();
+    return false;
 }
 
 void FixtureFields::setFixtures(const QList<quint32> &fids, quint32 shown)

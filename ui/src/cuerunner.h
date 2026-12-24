@@ -26,6 +26,7 @@
 #include <QWidget>
 
 #include "showcontrol.h"
+#include "remotestatus.h"
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
@@ -121,6 +122,9 @@ public:
     QString headerText() const;
     QString nowText() const;
     QString nextText() const;
+    /** Where the curtains and lifts are, and what Back would move (the Run
+     *  tab; empty: no machine) */
+    QString machinesText() const;
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
@@ -402,6 +406,8 @@ private:
     /** Draw @a label in cue @a cueId's text colour (invalid, or none: the
      *  theme's; @a dim: the theme's dimmed). */
     void tint(QLabel *label, quint32 cueId, bool dim);
+    static QString backTip();
+    void refreshMachines(const Chaser *ch);
 
     Doc *m_doc;
     Size m_size;
@@ -426,6 +432,7 @@ private:
     CueListFollow *m_scrollFollow = nullptr;
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;
+    QLabel *m_machines = nullptr;           //!< the Run tab: machinesText()
     QLabel *m_next = nullptr;
     QLabel *m_subNext = nullptr;
     QLabel *m_tcNext = nullptr;         //!< the next cue at a timecode (TimecodeCues)
@@ -440,6 +447,20 @@ private:
     QWidget *m_hazardBox = nullptr;
     QLabel *m_hazardDead = nullptr;     //!< hazard keys nobody can press now
     QLabel *m_hazardList = nullptr;
+    /** Each spotter: SAFE, ARMED..., NO PHONE, or DROPPED once a phone that
+     *  was there has gone (spotterChips()) */
+    QLabel *m_spotterRow = nullptr;
+    QSet<quint32> m_spottersSeen;       //!< spotters whose phone has been here, this show
+    quint32 m_hazardNextCue = 0xFFFFFFFF;
+    /** Every other remote (RemoteStatus): boards, game controllers, crew
+     *  stations, phone pages; its box hidden until the show has one. */
+    QWidget *m_remoteBox = nullptr;
+    QLabel *m_remoteRow = nullptr;
+    RemoteStatus m_remotes;
+    void refreshRemotes();
+    /** The spotters' chips, as rich text; empty with no named spotter.
+     *  @p needed: whom the next cue waits for. */
+    QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
     QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
