@@ -5662,12 +5662,12 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     add(full);
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
-    if (hazardHeld() && !m_design.load(std::memory_order_acquire) && anyHazardArmed() && hazardsLive().isEmpty() && !killPending() && !hazardsLockedOut())
+    if (hazardsLive().isEmpty() && hazardHeld() && anyHazardArmed() && !killPending() && !hazardsLockedOut() && !m_design.load(std::memory_order_acquire))
         state = tr("Hazards: %1").arg(tr("ARMED · HOLD DOWN"));
-    QString noSkips = full;
-    const QString skips = QStringLiteral(" · ") + hazardSkippedText();
-    if (noSkips.endsWith(skips))
-        noSkips.chop(skips.size());
+    QString noSkips = state;
+    for (const QString &p : { hazardCallText(true), hazardCutText(true) })
+        if (!p.isEmpty())
+            noSkips += QStringLiteral(" · ") + p;
     add(noSkips);
     // The one state that matters most, with its word.
     QStringList names;

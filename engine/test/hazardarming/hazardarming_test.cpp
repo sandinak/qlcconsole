@@ -3397,6 +3397,7 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
 void HazardArming_Test::armedOnlyOnceEverySpotterHasArmed()
 {
     K *k = m_doc->outputRuleKeeper();
+    m_doc->setMode(Doc::Operate);           // in Design the chip says SAFE
     const quint32 hazer = named("Hazer")->id();
     const quint32 one = k->addSpotter(QStringLiteral("Spotter 1"));
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
