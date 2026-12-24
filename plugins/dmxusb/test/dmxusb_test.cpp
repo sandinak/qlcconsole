@@ -415,6 +415,22 @@ void DMXUSB_Test::otherProStyleWidgetsAreNotJudgedByEnttecsNumbers()
     QVERIFY(silent.rdmProblem().isEmpty());
 }
 
+/* A Pro in use as an input has DMX packets waiting when it is asked for its
+   firmware. One of 128-255 bytes has a length byte over 0x7F. */
+void DMXUSB_Test::aProsAnswerIsFoundBehindQueuedInput()
+{
+    FakeProInterface::s_queuedBefore = receivedDmx(QByteArray(150, char(9)));
+    EnttecDMXUSBPro pro(new FakeProInterface("DMX USB PRO", "ENTTEC", 0x012C), 0, 0);
+    FakeProInterface::s_queuedBefore.clear();
+    QCOMPARE(EnttecDMXUSBPro::firmwareText(pro.firmwareVersion()), QString("1.44"));
+
+    // Only other packets, never the answer: that is no answer.
+    FakeUnrulyInterface iface;
+    for (int i = 0; i < 10; i++)
+        iface.feed(receivedDmx(QByteArray(24, char(9))));
+    QByteArray payload;
+    QVERIFY(!EnttecDMXUSBPro::readResponse(&iface, char(3), payload));
+}
 
 void DMXUSB_Test::anUnpluggedOpenDmxIsAProblem()
 {

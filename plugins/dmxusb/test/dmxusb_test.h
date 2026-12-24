@@ -45,6 +45,8 @@ private slots:
     void aProOnDmxOnlyFirmwareSaysRdmCannotWork();
     void aProOnDmxRdmFirmwareHasNothingAgainstRdm();
     void otherProStyleWidgetsAreNotJudgedByEnttecsNumbers();
+    /** The answer to a question comes after DMX input already queued. */
+    void aProsAnswerIsFoundBehindQueuedInput();
 
     /** An unplugged Open DMX refuses the break before the data. */
     void anUnpluggedOpenDmxIsAProblem();

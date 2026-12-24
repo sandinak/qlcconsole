@@ -146,7 +146,7 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
             return false;
 
         char labelRead = data[1];
-        int dataLen = (data[3] << 8) | data[2];
+        int dataLen = (uchar(data[3]) << 8) | uchar(data[2]);
 
         // data is not enough. Request more
         if (data.length() < dataLen + 5)
@@ -168,10 +168,10 @@ bool EnttecDMXUSBPro::readResponse(DMXInterface *iface, char label, QByteArray &
         }
 
         payload = data.mid(4, dataLen);
-        break;
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 void EnttecDMXUSBPro::parsePortFlags(const QByteArray &inArray, QByteArray &outArray)
