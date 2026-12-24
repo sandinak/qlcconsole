@@ -2012,8 +2012,12 @@ void TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt()
         QCOMPARE(drawn(), 200);
         QCOMPARE(rig(), stood);             // the real one never moves for a pick
     }
-    // The hit that sets the curtain says where it is.
+    // The hit that sets the curtain: picked, it waits to be fired; its Solo
+    // shows it.
     st->pickCue(closes);
+    QCOMPARE(drawn(), 200);
+    QCOMPARE(rig(), stood);
+    st->setPreviewSolo(closes, st->cue(closes)->layers.first().id);
     QCOMPARE(drawn(), 10);
     QCOMPARE(rig(), stood);
 }
