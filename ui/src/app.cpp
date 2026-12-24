@@ -205,6 +205,7 @@
 #include "showcontrol.h"
 #include "cueresume.h"
 #include "hazardrecord.h"
+#include "hazardsenttoday.h"
 #include "fixturegroup.h"
 #include "stagetarget.h"
 #include "scene.h"
@@ -8991,6 +8992,7 @@ void App::setFileName(const QString& fileName)
         m_cueResume->setShowFile(fileName);
     if (m_hazardRecord != nullptr)
         m_hazardRecord->setShowFile(fileName);
+    m_doc->outputRuleKeeper()->sentToday()->setShowFile(fileName);
 }
 
 QString App::fileName() const

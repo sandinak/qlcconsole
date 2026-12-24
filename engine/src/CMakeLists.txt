@@ -45,6 +45,7 @@ add_library(${module_name} SHARED
     surfaceboardlog.cpp surfaceboardlog.h
     boardlogfile.cpp boardlogfile.h
     hazardrecord.cpp hazardrecord.h
+    hazardsenttoday.cpp hazardsenttoday.h
     surfaceautopatch.cpp surfaceautopatch.h
     pageset.cpp pageset.h
     surfacepages.cpp surfacepages.h

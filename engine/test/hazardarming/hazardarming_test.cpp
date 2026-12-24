@@ -39,6 +39,8 @@
 
 #include "hazardarming_test.h"
 #include "hazardrecord.h"
+#include "hazardsenttoday.h"
+#include "outputpatch.h"
 #include "simmididevice.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -694,6 +696,108 @@ void HazardArming_Test::theRecordIsKeptInAFile()
     const ShowTreeController *st = m_doc->showTree();
     const QString cue = st->cueLabel(st->productions().first().lists.first(), 1);
     QVERIFY2(!lines.filter(QStringLiteral("REHEARSAL · %1 · Hazer on at 255").arg(cue)).isEmpty(), qPrintable(all));
+}
+
+void HazardArming_Test::lastSentTodayIsWhatWentOut()
+{
+    QSettings().remove(HazardSentToday::settingsGroup());
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("Dance.qlcc"));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    HazardSentToday *sent = k->sentToday();
+    sent->setShowFile(file);
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    QCOMPARE(sent->text(hazer), QStringLiteral("Not sent today"));
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList list = st->productions().first().lists.first();
+    // A frame goes to the output while it waits, as the running show's does.
+    auto frames = [this](int ms) {
+        for (int i = 0; i < ms / 10; ++i)
+        {
+            tick(1);
+            QTest::qWait(10);
+        }
+    };
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();                               // the blast: the hazer on, the jet not held
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    // On, but its universe goes nowhere: that is not sent.
+    frames(200);
+    QVERIFY(k->hazardLive(hazer));
+    QVERIFY(!sent->entry(hazer).at.isValid());
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, m_stub->name(), QString(), 0));
+    // Nor is it in a Blackout: held at nothing by this output.
+    m_doc->inputOutputMap()->outputPatch(0)->setBlackout(true);
+    frames(200);
+    QVERIFY(!sent->entry(hazer).at.isValid());
+    m_doc->inputOutputMap()->outputPatch(0)->setBlackout(false);
+    frames(400);
+    HazardSentToday::Entry e = sent->entry(hazer);
+    QVERIFY(e.at.isValid());
+    QCOMPARE(e.cue, st->cueLabel(list, 1));
+    QCOMPARE(e.mode, QStringLiteral("Rehearsal"));
+    QCOMPARE(e.clearedBy, k->spotterNames(k->spottersOf(hazer)));
+    QVERIFY(!e.skippedAt.isValid());
+    // The jet was left out, and says why; it never went out.
+    e = sent->entry(jet);
+    QVERIFY(!e.at.isValid());
+    QCOMPARE(e.skippedCue, st->cueLabel(list, 1));
+    QCOMPARE(e.skippedWhy, QStringLiteral("not held"));
+    QVERIFY2(sent->text(jet).startsWith(QStringLiteral("Not sent today · ")), qPrintable(sent->text(jet)));
+    // Still on in the next cue: that one sent it last.
+    go();
+    waitForCheck();
+    frames(200);
+    QCOMPARE(sent->entry(hazer).cue, st->cueLabel(list, 2));
+    // Killed, and the next cue finds it disarmed: said beside when it was sent.
+    k->killHazards();
+    go();
+    waitForCheck();
+    e = sent->entry(hazer);
+    QCOMPARE(e.cue, st->cueLabel(list, 2));
+    QCOMPARE(e.skippedCue, st->cueLabel(list, 3));
+    QCOMPARE(e.skippedWhy, QStringLiteral("not armed"));
+    QTest::qWait(400);                  // on disk
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Design);
+
+    // The app again, the same day, the same show: all there.
+    {
+        HazardSentToday again(m_doc);
+        QVERIFY(!again.entry(hazer).at.isValid());
+        again.setShowFile(file);
+        QCOMPARE(again.text(hazer), sent->text(hazer));
+        QCOMPARE(again.text(jet), sent->text(jet));
+        HazardSentToday other(m_doc);
+        other.setShowFile(dir.filePath(QStringLiteral("Other.qlcc")));
+        QCOMPARE(other.text(hazer), QStringLiteral("Not sent today"));
+        // Patched somewhere else: that one has not been sent. Back: it has.
+        const quint32 was = named("Hazer")->address();
+        named("Hazer")->setAddress(300);
+        QCOMPARE(again.text(hazer), QStringLiteral("Not sent today"));
+        named("Hazer")->setAddress(was);
+        QVERIFY(again.entry(hazer).at.isValid());
+    }
+    // The next day: nothing from the day before.
+    {
+        QSettings s;
+        s.beginGroup(HazardSentToday::settingsGroup());
+        const QStringList shows = s.childGroups();
+        QCOMPARE(shows.size(), 1);
+        const QString one = shows.first() + QLatin1Char('/') + QString::number(hazer);
+        const QString before = QDateTime::currentDateTime().addDays(-1).toString(Qt::ISODate);
+        s.setValue(one + QStringLiteral("/at"), before);
+        s.setValue(one + QStringLiteral("/skippedAt"), before);
+    }
+    HazardSentToday tomorrow(m_doc);
+    tomorrow.setShowFile(file);
+    QCOMPARE(tomorrow.text(hazer), QStringLiteral("Not sent today"));
+    QSettings().remove(HazardSentToday::settingsGroup());
 }
 
 void HazardArming_Test::theSpottersDeviceLostDisarms()

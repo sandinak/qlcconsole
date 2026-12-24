@@ -1564,6 +1564,13 @@ Hazard hold, arm and kill.)
   to Must Hold, this computer needs a Hazard hold key as well as Hazard
   arm (Show Review says so). It is saved with the show; an older build
   (0.6) doesn't know it and takes such a hazard as Arm Once.
+- **When it was last sent today**: point at the line under a hazard's
+  chips. **Last sent 7:02 PM in 1.2.1 Chorus (Rehearsal), cleared by
+  SL-SP1 and SL-SP2** means a frame with it on left this computer then;
+  whether the unit lit is for someone's eyes to say. Blind, a Blackout or a
+  universe with no output is not sent. A later cue that left it out is said
+  beside it, with why. It is there after a restart the same day, and starts
+  again the next day or when the unit is patched somewhere else.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
   hazard, and the spotters it needs — every one on the lists of the
   hazards it fires. Never typed per cue; the cue's own **Timing** page

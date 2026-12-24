@@ -59,6 +59,7 @@
 #include "collection.h"
 #include "chaser.h"
 #include "functionparent.h"
+#include "hazardsenttoday.h"
 #include <QDateTime>
 #include <climits>
 #include <cmath>
@@ -75,6 +76,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     , m_hazardLayer(new OutputLayer(doc, Universe::Park, FadeChannel::Override | FadeChannel::PastGM,
                                     QStringLiteral("Hazard held safe")))
 {
+    m_sentToday = new HazardSentToday(doc, this);
     // The hazards' hold over every Park, laid after it or not (053p review).
     m_hazardLayer->setOnTop(true);
     // A saved show has the QR it has: nothing is owed any more (safety re-check SF-3).
@@ -187,6 +189,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             killHazards();
         m_hazardsSkipped.clear();
         m_hazardSkippedBurst.clear();
+        m_sentToday->clear();
         Function::clearAutoSources();
         startSession();
         m_onAtOpenWhen = defaultOnAtOpenWhen();
@@ -1839,7 +1842,13 @@ bool OutputRuleKeeper::hazardLive(quint32 fixtureId) const
     return !hazardOutput(fixtureId).isEmpty();
 }
 
-void OutputRuleKeeper::logHazardOutputs(const QString &why)
+bool OutputRuleKeeper::cueSetsHazard(quint32 chaserId, int step, quint32 fixtureId) const
+{
+    const QByteArray v = hazardStepLevels(chaserId, step).value(fixtureId);
+    return std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; });
+}
+
+void OutputRuleKeeper::logHazardOutputs(const QString &why, bool reached)
 {
     QList<quint32> order;
     QHash<quint32, QString> names;
@@ -1862,6 +1871,11 @@ void OutputRuleKeeper::logHazardOutputs(const QString &why)
             top = qMax(top, int(uchar(c)));
         return top;
     };
+    QList<quint32> on;
+    for (quint32 id : std::as_const(order))
+        if (now.contains(id) && (reached || !m_lastOut.contains(id)))
+            on << id;
+    m_sentToday->on(on);
     for (quint32 id : std::as_const(order))
     {
         const int was = level(m_lastOut.value(id)), is = level(now.value(id));
@@ -5411,7 +5425,10 @@ void OutputRuleKeeper::noteUnrunStep(quint32 chaserId)
     m_hazardsSkipped = skipped;
     m_hazardSkippedBurst = why;
     for (quint32 id : std::as_const(skipped))
+    {
         logHazard(tr("%1 held: not fired from Run").arg(hazards.value(id).name));
+        m_sentToday->skipped(id, tr("not fired from Run"));
+    }
     emitMachineryChanged();
     emitHazardsChanged();
 }
@@ -5729,19 +5746,27 @@ void OutputRuleKeeper::grantHazards(quint32 stepped)
     // Open only if no step, Kill or stop came meanwhile.
     m_hazardGrant.store(epoch, std::memory_order_release);
     for (quint32 id : std::as_const(skipped))
+    {
+        const int why = skippedWhy.value(id);
+        m_sentToday->skipped(id, why == 2 ? tr("not fired from Run")
+                                 : why == 4 ? tr("armed, but not held")
+                                 : why == 0 ? tr("not held")
+                                 : why == 3 ? tr("%1 not pressed after its standby call").arg(holdsName(hazards.value(id).holds))
+                                            : tr("not armed"));
         logHazard(skippedWhy.value(id) == 2 ? tr("%1 held: not fired from Run").arg(hazards.value(id).name)
                   : skippedWhy.value(id) == 4 ? tr("%1 skipped: armed, but not held").arg(hazards.value(id).name)
                   : skippedWhy.value(id) == 0 ? tr("%1 skipped: not held").arg(hazards.value(id).name)
                   : skippedWhy.value(id) == 3 ? tr("%1 skipped: %2 not pressed after its standby call")
                                                     .arg(hazards.value(id).name, holdsName(hazards.value(id).holds))
                                               : tr("%1 skipped: not armed").arg(hazards.value(id).name));
+    }
     if (stepped != Function::invalidId() && (skipped != m_hazardsSkipped || skippedWhy != m_hazardSkippedBurst))
     {
         m_hazardsSkipped = skipped;
         m_hazardSkippedBurst = skippedWhy;
         emitMachineryChanged();
     }
-    logHazardOutputs(tr("cue reached"));
+    logHazardOutputs(tr("cue reached"), true);
     // The next cue's call, now that this step is in.
     updateHazardCall();
     emitHazardsChanged();

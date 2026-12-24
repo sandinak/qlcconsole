@@ -42,6 +42,7 @@
 #include "genericfader.h"
 #include "qlcengine_export.h"
 
+class HazardSentToday;
 class QXmlStreamReader;
 class QXmlStreamWriter;
 
@@ -1027,6 +1028,11 @@ public:
     /** The names of the hazards coming out now (hazardLive()), in the rig's
      *  order: what "ACTIVE" says. Main thread. */
     QStringList hazardsOutNow() const;
+    /** When each hazard was last sent today, by whom it was cleared, and why a
+     *  later cue left it out. Main thread. */
+    HazardSentToday *sentToday() const { return m_sentToday; }
+    /** Step @p step of @p chaserId lays @p fixtureId on (tracked in or its own). */
+    bool cueSetsHazard(quint32 chaserId, int step, quint32 fixtureId) const;
     /** The footer chip's lines, longest first, each shorter than the one
      *  before; the last is never more than "Hazards: CO2 jet REFUSED"
      *  (the state word always kept), so the chip shortens before the
@@ -1207,7 +1213,8 @@ private:
     /** Every grant taken back now (an edit pick, Design, a Kill, a stop). */
     void revokeHazards();
     /** Each hazard's output now, compared with the last: every change logged */
-    void logHazardOutputs(const QString &why);
+    /** @p reached: a cue was, so what stays on is on in that one too */
+    void logHazardOutputs(const QString &why, bool reached = false);
     /** One line in the hazard log (queued to the main thread) */
     void logHazard(const QString &line);
     void emitHazardsChanged();
@@ -1328,6 +1335,7 @@ private:
     QHash<quint32, uint> m_runningFadeMs;
     /** What each layer last laid (apply mutex): unchanged, untouched (N8) */
     QList<OutputLayer::Level> m_lastSafe;
+    HazardSentToday *m_sentToday = nullptr;
     /** What went out last, for the log (main thread) */
     QHash<quint32, QByteArray> m_lastOut;
     mutable QMutex m_hazardMutex;

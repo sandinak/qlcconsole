@@ -46,6 +46,7 @@
 
 #include "hazardsettingspage.h"
 #include "hazardrecord.h"
+#include "hazardsenttoday.h"
 #include "statecolours.h"
 #include <QPointer>
 #include "monitor/monitor.h"
@@ -1235,8 +1236,11 @@ void HazardSettingsPage::rebuildRows()
         else
             needs->setText(burst ? tr("Fires while all hold: %1").arg(namesOf(list))
                            : m_plan.mustHold.contains(fid)
-                               ? tr("On while all have armed and hold: %1").arg(namesOf(list))
+                               ? tr("On while all have armed and hold: %1. qlcconsole 0.6 ignores Must Hold and arms once.")
+                                     .arg(namesOf(list))
                                : tr("On once all have armed: %1").arg(namesOf(list)));
+        // Whether it has been on yet today, for whoever is about to ask.
+        needs->setToolTip(k->sentToday()->text(fid));
         /* What it kept of an old show's type row (the one pin): said on its row,
            with the way to let it go (Design only, the PIN when the show has
            one, one undo step). */

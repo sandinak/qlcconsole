@@ -417,6 +417,10 @@ private slots:
     /** HazardRecord: the date, the show, the mode, the cue and who, in a
      *  file that is there once the app is gone; off the main thread. */
     void theRecordIsKeptInAFile();
+    /** When a hazard was last sent today: only once a frame with it on went
+     *  out; the cue that left it out after; there after a restart, gone the
+     *  next day and for a unit patched somewhere else. */
+    void lastSentTodayIsWhatWentOut();
     /** Never on GO's, Back's or a STOP's control, the show's GO or stop,
      *  nor a computer key; learned on a button of its own. */
     void theControlsAreRefusedOnGoAndTheKeyboard();
