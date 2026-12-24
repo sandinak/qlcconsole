@@ -151,6 +151,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-every{width:100%}
 .qc-every td:first-child{white-space:nowrap;font-weight:600}
 .qc-new{display:inline-block;font-size:.72em;font-weight:700;padding:.05em .5em;border-radius:999px;background:#ff9f2e;color:#1b1206;vertical-align:.1em;margin-left:.3em}
+.qc-film{margin:1.2em 0 1.6em}.qc-film video{display:block;width:100%;height:auto;border-radius:10px;background:#000}
 .qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
 .qc-boards .qc-thumb{margin:0;max-width:100%}
 .wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
@@ -243,6 +244,9 @@ def rewrite(html, src_file):
         return m.group(1) + "{{IMG:" + rp + "}}" + m.group(3)
 
     html = re.sub(r'(<img[^>]*?src=")([^"]+)(")', img, html)
+    # A clip in a page: its poster and its file are uploaded like pictures.
+    html = re.sub(r'(<video[^>]*?poster=")([^"]+)(")', img, html)
+    html = re.sub(r'(<source[^>]*?src=")([^"]+)(")', img, html)
     return re.sub(r'(<a[^>]*?href=")([^"]+)(")', lambda m: m.group(1) + resolve(m.group(2)) + m.group(3), html)
 
 
@@ -352,7 +356,7 @@ FEATURE_GROUPS = [
 # its page (in the menus they are in its submenu).
 MORE = {
     "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
-    "the-rig": [],
+    "the-rig": [("The Rig Overview", "/features/rig-overview/")],
     "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
     "patching": [("Power management", "/features/power-management/")],
     "qlc-plus": [],

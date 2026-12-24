@@ -26,6 +26,7 @@ NAV = [
     ("Features", "/features/", [
         ("Plan the rig", "/features/the-rig/", [
             ("Lighting Studio and Rig Overview", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
+            ("The Rig Overview", "/features/rig-overview/"),
             ("Focus from the stage", "/features/the-rig/#focus-from-the-stage"),
             ("Venues and touring", "/features/the-rig/#venues-house-rig-and-tour-package")]),
         ("Patch and connect", "/features/patching/", [
