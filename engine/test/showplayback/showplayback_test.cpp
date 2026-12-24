@@ -770,6 +770,7 @@ void ShowPlayback_Test::aReplayedHitStaysOverItsCue()
     replayed();
     if (QTest::currentTestFailed())
         return;
+    QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 6000);
     // Solo: the hit alone; let go, the cue comes back under it.
     st->setPreviewSolo(hit, layer);
     tick(10);

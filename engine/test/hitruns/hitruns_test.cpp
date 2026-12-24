@@ -668,7 +668,12 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
 
     // With an intensity: at its level in the first frame it shows in, and gone.
     if (operate)
+    {
+        // The list from its start again: a GO past its only cue ends it.
+        m_doc->showControl()->allOff(ShowControl::RouteKey);
+        QTRY_COMPARE(st->runningCue(m_list), ShowTree::invalidId());
         m_doc->setMode(Doc::Design);
+    }
     QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
     half->setValue(121);
     m_doc->addPalette(half);
