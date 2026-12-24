@@ -686,7 +686,12 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
                 else if (cmdList[1] == "NEXT")
                     cue->slotNextCue();
                 else if (cmdList[1] == "STEP" && argc >= 3)
-                    cue->slotCurrentStepChanged(cmdList[2].toInt());
+                {
+                    // A page opened before the list got shorter names a row that is gone
+                    const int step = cmdList[2].toInt();
+                    if (cue->chaser() != nullptr && step >= 0 && step < cue->chaser()->stepsCount())
+                        cue->slotCurrentStepChanged(step);
+                }
                 else if (cmdList[1] == "CUE_STEP_NOTE" && argc >= 4)
                     cue->slotStepNoteChanged(cmdList[2].toInt(), cmdList[3]);
                 else if (cmdList[1] == "CUE_SHOWPANEL" && argc >= 3)
@@ -1886,7 +1891,7 @@ void WebAccess::slotCuePlaybackStateChanged()
     QString stopButtonImage = "player_stop.png";
     bool stopButtonPaused = false;
 
-    if (chaser->isRunning()) {
+    if (chaser != NULL && chaser->isRunning()) {
         if (cue->playbackLayout() == VCCueList::PlayPauseStop) {
             if (chaser->isPaused()) {
                 playbackButtonImage = "player_play.png";

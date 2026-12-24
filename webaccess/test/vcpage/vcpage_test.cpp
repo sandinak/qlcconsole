@@ -364,6 +364,17 @@ void VCPage_Test::aCueListFromThePage()
     m_doc->setMode(Doc::Design);
 }
 
+void VCPage_Test::aCueListWithNoChaserIsNoCrash()
+{
+    VCCueList *cues = add<VCCueList>(m_vc, m_doc, 17, "Empty");
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(m_web->getVCHTML().contains("id=\"cueTable17\""));
+    send({ "17|PLAY", "17|NEXT", "17|STOP", "17|STEP|5", "17|CUE_STEP_NOTE|5|x" });
+    emit cues->playbackStatusChanged();
+    QVERIFY(!send({}).filter("17|CUE_CHANGE|player_play.png").isEmpty());
+    m_doc->setMode(Doc::Design);
+}
+
 void VCPage_Test::askingAboutWidgetsAndFunctions()
 {
     Scene *first = addScene(m_doc, "Preset");
