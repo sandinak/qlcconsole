@@ -397,7 +397,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
             // <widgetId>|<functionId>|<functionType>|<functionName>
             wsAPIMessage.append(QString("%1|").arg(wID));
 
-            quint32 fID = 0;
+            quint32 fID = Function::invalidId();    // 0 is a function's, the first made
 
             if (widget != NULL)
             {
@@ -447,7 +447,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
                 }
             }
 
-            Function *f = (fID != 0) ? m_doc->function(fID) : NULL;
+            Function *f = m_doc->function(fID);
             if (f != NULL)
                 wsAPIMessage.append(QString("%1|%2|%3").arg(f->id()).arg(f->typeString()).arg(f->name()));
             else

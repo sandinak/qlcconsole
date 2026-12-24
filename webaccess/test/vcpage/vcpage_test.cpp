@@ -364,6 +364,37 @@ void VCPage_Test::aCueListFromThePage()
     m_doc->setMode(Doc::Design);
 }
 
+void VCPage_Test::askingAboutWidgetsAndFunctions()
+{
+    Scene *first = addScene(m_doc, "Preset");
+    QCOMPARE(first->id(), quint32(0));
+    VCButton *button = add<VCButton>(m_vc, m_doc, 12, "Go");
+    button->setFunction(first->id());
+    add<VCButton>(m_vc, m_doc, 13, "Nothing");
+    m_doc->setMode(Doc::Operate);
+
+    auto ask = [this](const QString &q) {
+        const QStringList a = send({ "QLC+API|" + q });
+        return a.isEmpty() ? QString() : a.last().mid(int(qstrlen("QLC+API|")));
+    };
+    QCOMPARE(ask("getFunctionsList"), QString("getFunctionsList|0|Preset"));
+    QCOMPARE(ask("getFunctionType|0"), QString("getFunctionType|Scene"));
+    QCOMPARE(ask("getWidgetsNumber"), QString("getWidgetsNumber|2"));
+    QCOMPARE(ask("getWidgetType|12"), QString("getWidgetType|12|Button"));
+    // The first function of a show is number 0
+    QCOMPARE(ask("getWidgetFunction|12"), QString("getWidgetFunction|12|0|Scene|Preset"));
+    QCOMPARE(ask("getWidgetFunction|13"), QString("getWidgetFunction|13|0|Undefined|"));
+    QCOMPARE(ask("getWidgetFunction|99"), QString("getWidgetFunction|99|0|Undefined|"));
+
+    send({ "QLC+API|setFunctionStatus|0|1" });
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(ask("getFunctionStatus|0"), QString("getFunctionStatus|Running"));
+    send({ "QLC+API|setFunctionStatus|0|0" });
+    m_doc->masterTimer()->timerTick();
+    QCOMPARE(ask("getFunctionStatus|0"), QString("getFunctionStatus|Stopped"));
+    m_doc->setMode(Doc::Design);
+}
+
 void VCPage_Test::aChannelThatIsNotThereNeverStopsTheOutput()
 {
     const uint universes = m_doc->inputOutputMap()->universesCount();

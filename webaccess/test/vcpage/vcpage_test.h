@@ -50,6 +50,7 @@ private slots:
 
     void buttonsSlidersAndFrames();
     void aCueListFromThePage();
+    void askingAboutWidgetsAndFunctions();
 
     /** A channel past the last universe is 0, and the show's output goes on:
      *  the universes stayed locked, and every light froze */
