@@ -459,11 +459,10 @@ uchar SimpleDesk::getAbsoluteChannelValue(uint address)
     else
     {
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
-        int uni = address >> 9;
+        const uint uni = address >> 9;
         uint channel = address & 0x01FF;
-        if (uni >= ua.count())
-            return 0;
-        uchar value = ua.at(uni)->preGMValue(channel);
+        // Let go whatever is asked: kept, the show's output stops for good
+        const uchar value = uni < uint(ua.count()) ? ua.at(int(uni))->preGMValue(channel) : 0;
         m_doc->inputOutputMap()->releaseUniverses(false);
         return value;
     }
