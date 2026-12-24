@@ -113,10 +113,8 @@ private slots:
     /** The same tools on DanceHysteria-0.6's 50 groups, in the Fixture
      *  Manager and Build's Groups & fixtures list. */
     void groupToolsOnARealShow();
-    /** ⇧⌘N: a group selected (or a fixture in it, or a group folder) -- a
-     *  new empty group in that folder, selected, its name ready to type;
-     *  a loose fixture -- nothing. */
-    void newHereMakesAGroupInTheFolder();
+    /** ⌘N: Add Fixture…, whatever is selected; nothing in Operate */
+    void newHereIsAddFixture();
     /** Each group row's Used column: the count, a dim dash for none. */
     void theUsedColumnCountsWhereAGroupIsUsed();
     /** Its tooltip lists the uses by kind, ten, then "and N more"; a

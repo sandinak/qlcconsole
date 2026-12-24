@@ -106,7 +106,7 @@ any of its targets are unpatched.
   settings, unpatched, named on ("Front" → "Front #2"). On a group it makes
   a copy of the group, the same fixtures laid out the same, in its folder.
   The whole duplicate is one undo step: **⌘Z** takes the copies away again,
-  **⇧⌘Z** puts them back. A new group (**⇧⌘N** or **New Group…**) and a
+  **⇧⌘Z** puts them back. A new group (**New Group…**) and a
   group's rename (in place or in its editor) are one step each the same way.
   The list stays where it was, with the same folders open; the copy is
   selected, and after an undo or redo the row it touched, scrolled into view
@@ -712,10 +712,6 @@ group in a sub-folder underneath it — gets its path updated to match.
 
 - **Right-click "Fixture Groups" or any folder → "New Group..."** — an empty
   group at your chosen grid size.
-- **⇧⌘N** with a group, a fixture in a group, a group folder or "Fixture
-  Groups" selected: an empty 4×4 group named *New Group* in that folder,
-  selected, with its name in the editor ready to type. The **Edit** menu
-  says where it goes (*New Group in Movers (⇧⌘N)*).
 - **Select fixtures and/or groups → right-click → Group ▸ "New Fixture Group from Selection…"**
   (also under Selection ▸), or the toolbar's **Add Fixture to
   Group** arrow ▸ the same item at the top — one group of the selection, a

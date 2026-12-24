@@ -919,7 +919,28 @@ private:
     /** The Teaching chip's menu */
     void showTeachingMenu();
 
+public:
+    /** What ⌘N makes in a place, and the doing of it. */
+    struct NewThing
+    {
+        QString label;                  ///< "New Cue After 0.0.3" (empty: nothing now)
+        std::function<void()> make;
+        QString whyNot;                 ///< Said in the status bar when there is nothing
+    };
+    /** ⌘N where you are: the tab (or its own window) with the focus, else
+     *  the tab in front. Each tab's main New: a universe, a fixture, a cue,
+     *  a track... Never a new show: that is ⇧⌘N everywhere. */
+    NewThing newThing() const;
+    /** ⌘N / Ctrl+N and ⇧⌘N / Ctrl+Shift+N. */
+    static QKeySequence newThingShortcut();
+    static QKeySequence newShowShortcut();
+
 public slots:
+    /** ⌘N: make newThing(), or say why there is nothing to make. */
+    void slotNewThing();
+    /** File ▸ New (⇧⌘N): slotFileNew(), but a show that is open is never
+     *  closed without asking, saved or not. */
+    void slotFileNewAsking();
     bool slotFileNew();
     QFile::FileError slotFileOpen();
     /** File ▸ Import ▸ Any Supported File…: one dialog for every source,

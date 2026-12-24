@@ -476,9 +476,9 @@ def check_flows(rec, ctx):
 TOOLTIP_OK = {"UX-10"}
 
 # UX-10: macOS's native menu has no column for a second or unbound key, so
-# App::menuTextWithKeys() writes them into the text there ("Undo (⌘Z / ⌥⌫)",
-# New's "(⇧⌘N)"), on purpose; anywhere else the shortcut is the action's.
-NATIVE_KEYS = re.compile(r"^(?:Undo|Redo|New)\b[^()]* \([⇧⌥⌃⌘][^()]*\)$")
+# App::menuTextWithKeys() writes them into the text there ("Undo (⌘Z / ⌥⌫)"),
+# on purpose; anywhere else the shortcut is the action's.
+NATIVE_KEYS = re.compile(r"^(?:Undo|Redo)\b[^()]* \([⇧⌥⌃⌘][^()]*\)$")
 # UX-11: a bare "Remove" on the button beside a list's Add (it has a tooltip
 # saying what is taken out) is the list-editor convention; the rule is about
 # a menu item that destroys.
