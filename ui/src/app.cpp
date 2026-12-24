@@ -4078,6 +4078,9 @@ void App::initMenuBar()
         // leave it, Teaching, the spotters and the crew stations.
         m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
         m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
+        // The show's settings beside the app's: ⌘, and ⇧⌘, on every tab.
+        m_fileShowSettingsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma));
+        m_fileShowSettingsAction->setShortcutContext(Qt::ApplicationShortcut);
         m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
                                                 "and a PIN that going back to Design asks for"));
         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);

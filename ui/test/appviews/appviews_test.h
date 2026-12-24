@@ -388,6 +388,7 @@ private slots:
     /** Cmd/Ctrl+N on every tab makes that tab's own thing (cue, fixture,
      *  universe, track, scene, button, target position), wherever the focus
      *  is; Run and Simple Desk say there is nothing; never a new show. */
+    void shiftCmdCommaOpensShowSettings();
     void cmdNMakesTheTabsOwnThing();
     /** Shift+Cmd/Ctrl+N is File ▸ New on every tab, and asks before it
      *  closes a show, a saved one too. */

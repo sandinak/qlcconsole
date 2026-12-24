@@ -8999,6 +8999,59 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     QCOMPARE(videoSpy.count(), 0);
 }
 
+/* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
+   words, 2026-12-24: "cmd shift , should be show settings"). */
+void AppViews_Test::shiftCmdCommaOpensShowSettings()
+{
+    m_app->clearDocument();
+    m_app->doc()->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() {
+        m_app->doc()->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    QAction *show = m_app->findChild<QAction *>(QStringLiteral("fileShowSettings"));
+    QAction *app = m_app->findChild<QAction *>(QStringLiteral("appSettings"));
+    QVERIFY(show && app);
+    const QKeySequence key(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma);
+    QCOMPARE(show->shortcut(), key);
+    QCOMPARE(show->shortcutContext(), Qt::ApplicationShortcut);
+    QCOMPARE(app->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
+    // Nothing else holds it, at any context (two on one key fire neither).
+    for (QAction *a : m_app->findChildren<QAction *>())
+        if (a != show)
+            QVERIFY2(!a->shortcuts().contains(key), qPrintable(a->text()));
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != key, qPrintable(sc->objectName()));
+
+    QSignalSpy appOpened(app, &QAction::triggered);
+    int opened = 0;
+    int n = 0;
+    for (const QString &tab : { QStringLiteral("Show Tree"), QStringLiteral("Fixtures"), QStringLiteral("Shows"),
+                                QStringLiteral("Virtual Console") })
+    {
+        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
+        m_app->activateWindow();        // the last dialog took the activation with it
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        QTimer::singleShot(0, m_app, [&opened]() {
+            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg != nullptr);
+            ++opened;
+            dlg->reject();
+        });
+        QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(opened, ++n);
+    }
+    QCOMPARE(appOpened.count(), 0);
+
+    // Greyed in Operate, as the menu item is: the key opens nothing.
+    m_app->slotModeOperate();
+    QCOMPARE(m_app->doc()->mode(), Doc::Operate);
+    QSignalSpy showOpened(show, &QAction::triggered);
+    QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(showOpened.count(), 0);
+    m_app->slotModeDesign();
+}
+
 /* ⌘N is each tab's own New (his words, 2026-12-23: "new cue in show tree,
    new fixture in fixtures, new universe in connections, new track in
    timeline ... shift cmd n was new file"), wherever in the tab the focus is.
