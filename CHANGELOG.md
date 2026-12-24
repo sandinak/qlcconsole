@@ -12,77 +12,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
-### Changed
-- **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
-- **Patch / Re-address says why Apply is off:** a conflict names the fixture
-  (or the venue, or the end of the universe) that is in the way, and **Use
-  Next Free** moves what is in conflict to the next free address.
-
-### Fixed
-- **A hit no longer waits for the Rig Overview** ("definitely seeing a delay on
-  the hit", 2026-12-24): each time bars facing scenery came on, the app stopped
-  for about a second to work out where their light falls on it, and the next key
-  press waited. It takes a small part of that now, and is kept while they are
-  dark, so firing the same hit again works out nothing.
-- **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
-- **A very quick tap on a hit always plays it** (a gate run, 2026-12-24): pressed and let go while the show's clock was late by more than a fifth of a second, the hit was let go of before it had begun. `SurfaceMap_Test`.
-- **A hit with a color and no intensity leaves a dark light dark** (his 1.1.2.H1, 2026-12-24: "should be no intensity or color at all"): on lights with no dimmer of their own (the RGBW bars on the steps) a color alone came out at full, in a cue that had them out. A light the cue has up still takes the color. `HitRuns_Test`.
-- **A hit's key works for the cue you see, wherever you picked it** (his DROP, 2026-12-24: "wasn't in ST .. was in CU .. it didn't fire"): only a cue selected in the Show Tree armed its hits' keys in Design; one clicked in the Run tab was on stage with its keys dead. `HitRuns_Test`.
-- **The X-Touch's faders stay put on a layer that flickers** (his Lanterns, 2026-12-24: "when firing the hit .. the Lanterns slider bounces"): a candle effect's level was read again at every refresh and the motor went wherever the flicker was. It stands at the level the effect works from. `HitRuns_Test`.
-- **A hit's When, Sub GO and Cue looks lines are whole on a Mac** (his picture, 2026-12-23): their top and bottom were cut off. `ShowTreeView_Test`.
-- **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
-- **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
-- **Lights already on the plot no longer show in the Lighting Studio's Inventory** (his report 2026-12-23: AT1-3z, on its tower and still listed): the list could be made while a show was opening and its plot was still empty, and then stayed that way until something else changed. It now follows the plot, whatever puts a light there or takes it off: opening a show, undo, copy and paste. `Monitor_Test::theInventoryFollowsThePlotBeingRefilled`.
-- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
-- **Plot Layers keeps closed folders closed.** With something selected on
-  the plot, clicking a layer's padlock or eye, dropping a group, or selecting
-  something else opened folders you had just closed. They now stay closed; a
-  closed folder with something selected inside is outlined. Show in Plot
-  Layers still opens the way to the row.
-- **A light picked in Plot Layers is only that light.** Picking the row of a
-  light filed in a fountain's group selected every light and part of the
-  fountain on the plot. A click on the plot still takes the whole fountain.
-- **⌘Z takes back a group change.** Putting a light in a fixture group or a
-  plot group, taking it out, or moving a group had no undo. Each is now one
-  step, and ⌘Z and ⇧⌘Z also work with the keys in Plot Layers or the
-  Inventory.
-- **The Fixtures list shows a new address at once.** A fixture moved in
-  Fixture Properties kept its old address in the list until something else
-  redrew it.
-- **OK in Fixture Properties takes an address you have typed but not left,**
-  or stays open and says why the fixture can't move there.
-
-### Fixed
 ### Added
-- **Only a deliberate command moves a curtain** (the owner's ask, 2026-12-23): a fixture that behaves as Machinery, a One-shot or a Switch stays where it is under a preview, an editor's Test, the scene editor's sliders and the programmer, whatever they play; the lights in the same scene still follow. Held at the output, so a mistake in what is previewed can't move it. A GO, a button, a fader and the Simple Desk move it as before. `TrackBack_Test::onlyACommandMovesACurtain`.
-- **Highlight, Flash and Locate leave curtains, kabukis and relays alone** (2026-12-23): they find a light, and
-  sent 255 to a selected curtain on a dimmer channel, a kabuki or a relay, in Design and in Operate. Locate says why.
-- **Solo no longer closes the curtain** (the owner's bug, 2026-12-23: "solo button closes the curtain too"): the Workbench's **Solo** let go of the cue in edit, so the plot and the Rig Overview drew the curtain where the real one was, shut if nothing had run; on the curtain's own layer it could move the real one. A Solo, Stop, picking nothing and a Test of a light now leave it where the cue has it, and a scene that sets the curtain is drawn there without moving it. **Blind** in Operate draws it where the cues before left it, not closed. `TrackBack_Test::noPreviewControlClosesTheCurtain`, `ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone`.
-- **A held curtain says so, and says before a press moves it** (the owner's ask, 2026-12-23): the Run tab has a line for each curtain, lift or turntable ("Main drape: open, held since 1.0.1"), and so do the footer's stage chip on hover, **Why is this on?** and the phone's Run page. When GO, a jump or Back would move one, **NEXT** says it first ("moves Main drape: open to closed"); for Back it is on the machinery line and on the button's hover. `TrackBack_Test::theCurtainSaysSinceWhenItIsHeld`, `::aJumpSaysWhichCurtainItMoves`, `CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf`.
-- **A hit fired from a key in Design shows on stage** (dink, 2026-12-23: DROP on the X-Touch "doesn't light and doesn't fire"): the preview of the cue in edit covered the hit, and with the hit itself picked its key was dark and did nothing. The hit now plays over the cue in preview (no machinery, no hazards), its row in the Show Tree is marked while it is on, and the key goes from ready to running. A quick tap on a Momentary hit no longer leaves it on.
-- **Assign to Control says what you are assigning as soon as you press the control** (his "the list should update when it assigns", 2026-12-23): Who Has It names the hit, *not saved until you press Assign Drop*, the button is named after the control, a hit with no name goes by its number, and the X-Touch's SAVE, UNDO, CANCEL and ENTER say they are the board's in its Show Tree and Build modes.
 - **Selecting a hit in Design keeps its cue up** (his bug, 2026-12-23: "the tracked things revert .. including the curtain"): the cue the hit lives under stays up with everything it tracks, and the hit comes over it when you fire it. A hit that isn't under a cue leaves the cue you had selected last. It used to play alone, and the Rig Overview and the plot drew the curtain as if nothing had opened it; the real curtain does not move for a selection. A sub-cue now draws the curtain where its cue has it too. An empty hit shows its cue, not a dark stage. `ShowTree_Test::aPickedHitShowsOverItsCue`, `TrackBack_Test::aHitOrSubCuePickedKeepsTheCurtainWhereItsCueHasIt`.
-- **Fixtures tab: Group ▸ makes a new group of the selected fixtures** (his bug, 2026-12-23: "I cannot select multiple fixtures to create a group"): **Create Fixture Group from Selection…** is the first item in the right-click menu's **Group ▸**, for one fixture or many, or several groups, and in a show with no groups yet. It was only under **Selection ▸**. In the toolbar's **Add Fixture to Group…** list it comes first too, not below every group. `FixtureManager_Test::theGroupSubmenuMakesANewGroup`.
-
-## [0.6.1] - 2026-12-23
-
-0.6.1 is a fix release for shows in use. If you only read one line: with the
-Rig Overview open, 0.6.0 could use more and more memory and could crash on a
-show with WLED props, three fixture group bugs could change what a cue
-lights, and Refine and Quick Focus could move the wrong light when the one
-you picked was past universe 1. Update before your next show.
-
-Shows open as they did in 0.6.0, with nothing to convert. Once you delete a
-fixture group in 0.6.1, keep saving that show in 0.6.1 or later: 0.6.0 opens
-it, but saving it there drops the note that keeps the deleted group's number
-from being used again.
-
-### Known issues
-
-- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
-  MIDI timecode in are off for now; the emergency stop works on every pad.
-
-### Added
 - **0.7 (safety): a late GO from the phone's Run page is not played**: a GO held up
   by a stalled Wi-Fi for more than 2 seconds is refused, and the page says so. With no answer from the console
   for 2 seconds the page says NO LINK and its GO is off; it reconnects by itself. STOP is always tried.
@@ -181,7 +112,6 @@ from being used again.
 - **Tests: the four concert effects are added to a cue the way a person does it** (ui/test/concertwalk07): Matrix Zips on the trusses, Step Climb on the steps, Beam Shapes on the two-arm beams, Laser Pattern Chase on the show's lasers and on a pattern laser, each from the tab it is filed under with its settings clicked, then Operate and GO, the DMX described; and every effect on exactly one tab of the effect browser.
 
 ### Changed
-- **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
 - **No Raspberry Pi download.** The README and the guide say to build from source on a Pi. **Dev:** `make pi` builds the Pi package on the Pi 5 and checks it (`platforms/linux/check-pi-deb.sh`) with each release, for internal use; `make attach` refuses it.
 - **Show Review warns about a laser that may not be held off** (his OK, 2026-12-23): the app keeps an unarmed laser dark by holding every channel at 0, and only one it knows is class 3R or more. **FIX-26** lists each laser with no **Laser class** set (it counts as a plain light, so any cue, slider or preview can fire it) and each one whose definition names no off value at 0 (the maker's manuals for the Chauvet Scorpion Dual and Dual RGB list none). Class 1 and 2 are not listed. Nothing on the output changes. In 0.7 a laser with no class is itself a hazard, dark until armed (**FIX-27** lists it), so **FIX-26** is left with the second reason, until the definition's **Hazard** tab is marked.
 - **0.7: a cue's hits on the X-Touch** (owner, 2026-12-24): in Show Tree mode each of the cue's hits gets a yellow strip after its layers (*H1 Stab* over its level). SEL picks it, SEL again or ▼ goes into it, ▲ back; the fader sets its level without firing it (its lights together, hazards left out), ENTER stores it; SOLO fires it alone with the cue's layers muted until it ends; MUTE cuts it and keeps it from firing. A layer with a hazard is red, *SAFE*, and stays dark in Design. `SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers`, `SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign`.
@@ -260,6 +190,17 @@ from being used again.
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+- **A hit no longer waits for the Rig Overview** ("definitely seeing a delay on
+  the hit", 2026-12-24): each time bars facing scenery came on, the app stopped
+  for about a second to work out where their light falls on it, and the next key
+  press waited. It takes a small part of that now, and is kept while they are
+  dark, so firing the same hit again works out nothing.
+- **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
+- **A very quick tap on a hit always plays it** (a gate run, 2026-12-24): pressed and let go while the show's clock was late by more than a fifth of a second, the hit was let go of before it had begun. `SurfaceMap_Test`.
+- **A hit with a color and no intensity leaves a dark light dark** (his 1.1.2.H1, 2026-12-24: "should be no intensity or color at all"): on lights with no dimmer of their own (the RGBW bars on the steps) a color alone came out at full, in a cue that had them out. A light the cue has up still takes the color. `HitRuns_Test`.
+- **A hit's key works for the cue you see, wherever you picked it** (his DROP, 2026-12-24: "wasn't in ST .. was in CU .. it didn't fire"): only a cue selected in the Show Tree armed its hits' keys in Design; one clicked in the Run tab was on stage with its keys dead. `HitRuns_Test`.
+- **The X-Touch's faders stay put on a layer that flickers** (his Lanterns, 2026-12-24: "when firing the hit .. the Lanterns slider bounces"): a candle effect's level was read again at every refresh and the motor went wherever the flicker was. It stands at the level the effect works from. `HitRuns_Test`.
+- **A hit's When, Sub GO and Cue looks lines are whole on a Mac** (his picture, 2026-12-23): their top and bottom were cut off. `ShowTreeView_Test`.
 - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
 - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
 - **⌘Z takes back a group change.** Putting a light in a fixture group or a
@@ -334,7 +275,6 @@ from being used again.
 - **The cue page's Tracking tab is no longer cut off when its count changes** (0.6.0: "racking ·"): choosing a cue from a list's or a song's page kept the tab at its old title's width. `ShowTreeWorkbench_Test::aCountThatChangesOffScreenFitsItsTab`.
 - **The command line's `section` works on a new, empty cue list** (as **+ Section** does): it said *Select a cue first*. A typed colour or level set on a layer each (`Steps, StepTops colour #ff6600 dimmer 30`) makes one palette, not one per layer, and the line says so once (without a blank "in"). `ShowTree_Test::cueTimingCommands`, `::commandLine`.
 - **Fixed: Space typed in the Run tab's Cue # box no longer plays the next cue** (the owner, 2026-12-22: a stray GO is worse than a missed one): the box swallows Space, in Operate and Design, and keeps the number typed. GO is the GO button, or Space with the cue list clicked; Enter still loads the number typed. `BenchWalk_Test::s2bSpaceInTheCueBoxIsNoGo`.
-- **The command line's `section` works on a new, empty cue list** (as **+ Section** does): it said *Select a cue first*. A typed colour or level set on a layer each (`Steps, StepTops colour #ff6600 dimmer 30`) makes one palette, not one per layer, and the line says so once (without a blank "in"). `ShowTree_Test::cueTimingCommands`, `::commandLine`.
 - **Rename… from a Show Tree menu left open no longer reads a deleted row** (show-safety read, 2026-12-19): the cue list's and production's Rename… kept the clicked row, which a rebuild while the menu was open (an edit, a fixture change, a venue switch) deleted; it keeps the name instead.
 - **A GO key held down is one GO** (show-safety read, 2026-12-19): Space in the Run tab, ⌘↩ (GO), ⌘⇧↩ (Back), the Sub GO / Sub Back keys and the Timeline's Rehearse keys no longer repeat while held. Since the double-GO guard learned to let a GO through once its cue has begun (Q328), a Space held past about a quarter of a second, or at once after a Fast cue, went on through the next cue. `CueRunner_Test::aHeldSpaceIsOneGo`.
 - **ALL OFF from OSC or MSC no longer races the Run tab's Sub GO** (show-safety read, 2026-12-19): the held Sub GO hits it forgets are cleared on the main thread, not the plugin's; the hits still stop at once. `ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread`.
