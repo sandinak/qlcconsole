@@ -128,7 +128,7 @@ int BoardTransport::editCount(quint32 universe) const
         return int(effectSettings(universe).size());
     if (level(universe) != Level::Cue)
         return int(openFixtures(universe).size());
-    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size() + editHits().size());
+    return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size() + editHits().size() + editMoves().size());
 }
 
 quint32 BoardTransport::stripCue(quint32 universe, int strip) const
@@ -152,7 +152,9 @@ QString BoardTransport::stripName(quint32 universe, int strip) const
         // A hit of the cue, after its layers: its name (its number is on the lower line).
         const quint32 hit = stripHit(universe, strip);
         ShowTreeController *st = m_doc->showTree();
-        return hit != kNone && st != nullptr ? st->hitName(hit) : QString();
+        if (hit == kNone)
+            return moveName(stripMove(universe, strip));    // a target the cue moves, after its hits
+        return st != nullptr ? st->hitName(hit) : QString();
     }
     return layerName(layer);
 }
@@ -324,6 +326,14 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     const int rec = int(s.rec.indexOf(channel));
     const int strip = qMax(qMax(sel, mute), qMax(solo, rec));
     const QString key = sel >= 0 ? tr("SEL %1") : mute >= 0 ? tr("MUTE %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
+    // A target's strip: REC is Record Moves in Cue (boardtransportmoves.cpp).
+    if (level(universe) == Level::Cue && stripLayer(universe, strip) == kNone && stripHit(universe, strip) == kNone
+            && stripMove(universe, strip) != kNone)
+    {
+        if (!designOnly(universe, l, key.arg(strip + 1)))
+            pressMoveStrip(universe, l, strip, sel >= 0 ? 0 : mute >= 0 ? 1 : solo >= 0 ? 2 : 3);
+        return;
+    }
     if (rec >= 0)
     {
         // REC stores what the board changed, whichever strip's.
@@ -630,6 +640,8 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
         const StripState state = stripState(universe, i, &from);
         if (layer == kNone && stripHit(universe, i) != kNone)
             *levels << hitMarker(universe, i);
+        else if (layer == kNone && stripMove(universe, i) != kNone)
+            *levels << moveMarker(universe, i);
         // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
         else if (state != StripState::Nothing && state != StripState::Hazard && vpotPartShown(universe, i))
             *levels << vpotPartText(universe, i);
@@ -845,6 +857,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         const quint32 layer = stripLayer(universe, strip);
         if (layer == kNone && keys != &s.rec && stripHit(universe, strip) != kNone)
             return hitKeyLamp(universe, strip, keys == &s.sel ? 0 : keys == &s.mute ? 1 : 2);
+        if (layer == kNone && stripHit(universe, strip) == kNone && stripMove(universe, strip) != kNone)
+            return moveKeyLamp(universe, strip, keys == &s.sel ? 0 : keys == &s.mute ? 1 : keys == &s.solo ? 2 : 3);
         if (build && keys == &s.sel)
         {
             if (!buildLayerOn(universe, strip, nullptr))

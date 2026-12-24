@@ -83,6 +83,8 @@
 #include "mastertimer.h"
 #include "functionparent.h"
 #include "fixture.h"
+#include "monitorproperties.h"
+#include "stagetarget.h"
 #include "scene.h"
 #include "qlcfile.h"
 #include "doc.h"
@@ -5197,7 +5199,7 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
 namespace
 {
 const int kXtAudio = 64, kXtSave = 80, kXtUndo = 81, kXtCancel = 82, kXtEnter = 83;
-const int kXtSel1 = 24, kXtSolo1 = 8, kXtMute1 = 16;
+const int kXtSel1 = 24, kXtSolo1 = 8, kXtMute1 = 16, kXtRec1 = 0;
 
 }
 
@@ -6283,6 +6285,70 @@ void SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers()
     QVERIFY2(lastSaid(said).contains(QStringLiteral("Design only")), qPrintable(lastSaid(said)));
     m_doc->setMode(Doc::Design);
     settle();
+}
+
+void SurfaceSim_Test::aCuesTargetMovesAreStripsAfterItsHits()
+{
+    /* The owner, 12-24 (PR 175's target moves): one strip per target move
+       in the open cue, after its layers and hits, the target's name on
+       top; its own moves cyan, one tracked in blue with the cue it comes
+       from; REC records a move on the cue (Record Moves in Cue). */
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() >= 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const int layers = int(list->cues.at(0).layers.size());
+    StageTarget *ann = m_doc->monitorProperties()->addStageTarget();
+    ann->setName(QStringLiteral("Ann"));
+    ann->setPosition(QVector3D(2, 3, 0));
+    StageTarget::Blocked by;
+    by.hasOffset = true;
+    by.offset = QVector3D(3, 0, 0);
+    QVERIFY(st->recordTargetMoves(c1, { { ann->id(), by } }));
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    const int ms = layers;          // no hits: right after the layers
+    QCOMPARE(bt->stripLayer(u, ms), ShowTree::invalidId());
+    QCOMPARE(bt->stripHit(u, ms), ShowTree::invalidId());
+    QCOMPARE(bt->stripMove(u, ms), ann->id());
+    QCOMPARE(bt->stripState(u, ms), S::Move);
+    QCOMPARE(xtStripColours(m_stub).value(ms), 6);      // cyan
+    QVERIFY2(xtStripLine(m_stub, 0).value(ms).contains(QStringLiteral("Ann")), qPrintable(xtStripLine(m_stub, 0).value(ms)));
+    QCOMPARE(xtStripLine(m_stub, 1).value(ms).trimmed(), QStringLiteral("Moves"));
+    QCOMPARE(bt->stripMove(u, ms + 1), ShowTree::invalidId());
+
+    // REC: Record Moves in Cue for cue 1, lit; again: off.
+    QCOMPARE(xt.lamp(128u + kXtRec1 + ms), 127);
+    QVERIFY(xtKey(xt, kXtRec1 + ms));
+    settle();
+    QVERIFY(st->isRecordingMoves());
+    QCOMPARE(st->movesCue(), c1);
+    QCOMPARE(xt.lamp(128u + kXtRec1 + ms), 1);
+    QVERIFY(xtKey(xt, kXtRec1 + ms));
+    settle();
+    QVERIFY(!st->isRecordingMoves());
+
+    // Cue 2: the move tracks in, blue, from cue 1.
+    st->pickCue(c2);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripMove(u, ms), ann->id());
+    QCOMPARE(bt->stripState(u, ms), S::Tracked);
+    QCOMPARE(xtStripColours(m_stub).value(ms), 4);      // blue
+    QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("T ")), qPrintable(xtStripLine(m_stub, 1).value(ms)));
 }
 
 void SurfaceSim_Test::aHazardLayerIsRedAndSafeInDesign()
