@@ -64,6 +64,7 @@ const QList<Entry> &entries()
         { "follow",    QCoreApplication::translate("FooterIcons", "Follow spot"), Spot, false, -1 },
         { "overrides", QCoreApplication::translate("FooterIcons", "Overrides holding the rig"), Hold, true, -1 },
         { "test",      QCoreApplication::translate("FooterIcons", "Test mode holding channels"), Flask, true, -1 },
+        { "simpledesk", QCoreApplication::translate("FooterIcons", "Simple Desk holding channels"), Hold, true, -1 },
         { "desk",      QCoreApplication::translate("FooterIcons", "This computer's desk: not patched"), Board, true, -1 },
         { "surfaces",  QCoreApplication::translate("FooterIcons", "Control surfaces"), Board, false, -1 },
         { "editlive",  QCoreApplication::translate("FooterIcons", "Edit Live"), Pencil, true, -1 },

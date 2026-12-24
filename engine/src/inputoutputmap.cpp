@@ -182,6 +182,13 @@ bool InputOutputMap::applyBlackout(bool blackout)
 
     m_blackout = blackout;
 
+    // Before any frame goes out without it: letting go never fires a laser.
+    if (blackout == false)
+    {
+        foreach (Universe *universe, m_universeArray)
+            universe->cutAfterBlackout();
+    }
+
     foreach (Universe *universe, m_universeArray)
     {
         universe->setNewPatchBlackout(blackout);
@@ -247,6 +254,8 @@ bool InputOutputMap::setOutputInhibited(bool inhibit)
     if (m_outputInhibited == inhibit)
         return false;
 
+    if (inhibit)
+        emit outputInhibiting();
     m_outputInhibited = inhibit;
     /* Show only (R7-4): Blind ending starts a new session (OutputRuleKeeper)
        before anything is sent -- a GO taken in Blind was checked on
