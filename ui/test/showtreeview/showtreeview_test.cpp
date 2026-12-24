@@ -12813,6 +12813,72 @@ void ShowTreeView_Test::pickersDockInTheWindow()
    (not white / 100%), show each change on the layer at once as one undo step,
    Cancel puts it back, and Apply keeps it without filing a second palette
    for the same value. */
+/* Highlight, Flash and Park work on the layer picked in the tree, own or
+   tracked, as the page beside it says; they stayed on whatever was picked
+   last on the plot or in the Workbench. */
+void ShowTreeView_Test::highlightFollowsTheLayerPicked()
+{
+    FixtureGroup *a = group("Towers", 0, 2);
+    FixtureGroup *b = group("Wash", 2, 2);
+    FixtureGroup *haze = group("Haze", 4, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 blue = colour(Qt::blue, "Blue");
+    const quint32 la = st->addLayer(c1, groupTarget(a->id()));
+    QVERIFY(st->setLayerLook(c1, la, st->lookForPalette(blue)));
+    const quint32 lb = st->addLayer(c2, groupTarget(b->id()));
+    QVERIFY(st->setLayerLook(c2, lb, st->lookForPalette(blue)));
+    const quint32 lh = st->addLayer(c2, groupTarget(haze->id()));
+    ProgrammerController *pc = m_doc->programmer();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.tree()->expandAll();
+    pc->setProgrammerSelection(b->fixtureList());   // picked on the plot
+    QVERIFY(view.selectNode(la, c1));
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // Highlight left on moves with it.
+    pc->setHighlightActive(true);
+    QVERIFY(view.selectNode(lb, c2));
+    QCOMPARE(pc->programmerSelection(), b->fixtureList());
+    QVERIFY(pc->isHighlightActive());
+
+    // A tracked row is its layer's lights too.
+    QTreeWidgetItem *carried = nullptr;
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode)
+            carried = *it;
+    QVERIFY(carried != nullptr);
+    view.tree()->setCurrentItem(carried);
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // A cue leaves the selection alone, and so does a rebuild of the tree
+    // after lights were picked by hand.
+    QVERIFY(view.selectNode(c1));
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+    QVERIFY(view.selectNode(lb, c2));
+    pc->setProgrammerSelection(a->fixtureList());
+    QVERIFY(st->renameNode(c1, "Renamed"));
+    QCoreApplication::processEvents();
+    QCOMPARE(pc->programmerSelection(), a->fixtureList());
+
+    // Never into a hazard: Highlight goes off.
+    for (quint32 fid : haze->fixtureList())
+        m_doc->fixture(fid)->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    QVERIFY(pc->isHighlightActive());
+    QVERIFY(view.selectNode(lh, c2));
+    QVERIFY(!pc->isHighlightActive());
+    QCOMPARE(pc->programmerSelection(), haze->fixtureList());
+
+    // In a run the selection belongs to whoever steers the lights.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.selectNode(la, c1));
+    QCOMPARE(pc->programmerSelection(), haze->fixtureList());
+    m_doc->setMode(Doc::Design);
+}
+
 /* A (docs/design/CUE_AT_A_GLANCE.md): the Looks column says what each
    layer sets -- a swatch and name, the level, the position -- and what a
    tracked row carries in, greyed. */

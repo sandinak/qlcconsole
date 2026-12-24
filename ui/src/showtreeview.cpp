@@ -94,6 +94,7 @@
 #include "showcontrollistener.h"
 #include "fixturegroupsource.h"
 #include "fixturemanager.h"
+#include "fixturerest.h"
 #include "functionstreewidget.h"
 #include "linespreadpreview.h"
 #include "attributesections.h"
@@ -5521,6 +5522,7 @@ void ShowTreeView::slotTreeSelectionChanged()
 #endif
             m_command->setPlaceholderText(placeholder);
     }
+    selectLayersLights();
     updateInspector();
     updateButtons();
     // Another cue selected is a pick: the latest action wins (a hold by a
@@ -5546,6 +5548,66 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (isPick && isWorkbenchDocked())
         if (Workbench *bench = dockedWorkbench())
             bench->playPicked();
+}
+
+/* The layer picked in the tree is what Highlight, Flash and Park work on, as
+   the page beside it says (a docked Workbench does this for its own rows).
+   A cue, song or list picked leaves the selection as it is. Design only: in
+   a run the selection belongs to whoever is steering lights. */
+void ShowTreeView::selectLayersLights()
+{
+    QStringList picked;
+    QList<quint32> fixtures;
+    for (QTreeWidgetItem *it : m_tree->selectedItems())
+    {
+        const int kind = it->data(0, KindRole).toInt();
+        if (kind != LayerNode && kind != TrackedLayerNode)
+            continue;
+        const quint32 cueId = it->data(0, CueRole).toUInt();
+        const quint32 layerId = it->data(0, IdRole).toUInt();
+        // A tracked row has the id of the layer that set it, in its own cue.
+        const CueList *list = m_st->listOfCue(cueId);
+        const Cue *cue = m_st->cue(cueId);
+        const Layer *own = kind == LayerNode && cue != nullptr ? cue->layer(layerId) : nullptr;
+        Target target;
+        if (own != nullptr)
+            target = own->target;
+        else if (kind == TrackedLayerNode && list != nullptr)
+        {
+            const QString signature = it->data(0, TargetRole).toString();
+            const QList<ResolvedCue> resolved = resolvedOf(*list);
+            const int at = list->indexOf(cueId);
+            if (at >= 0 && at < resolved.count())
+                for (const ResolvedLayer &rl : resolved.at(at).layers)
+                    if (rl.target.signature() == signature)
+                        target = rl.target;
+        }
+        picked << QStringLiteral("%1/%2/%3").arg(cueId).arg(kind).arg(layerId);
+        for (quint32 fid : m_st->targetFixtures(target))
+            if (!fixtures.contains(fid))
+                fixtures << fid;
+    }
+    // The same rows again (a rebuild, an undo): lights picked since then on
+    // the plot or a board stay picked.
+    if (picked == m_lightsOfLayers)
+        return;
+    m_lightsOfLayers = picked;
+    ProgrammerController *pc = m_doc->programmer();
+    if (fixtures.isEmpty() || pc == nullptr || m_doc->mode() != Doc::Design || isWorkbenchDocked())
+        return;
+    // A Highlight left on follows to the next lights, never into a hazard or
+    // stage machinery by a click in a list: it goes off instead.
+    if (pc->isHighlightActive())
+        for (quint32 fid : std::as_const(fixtures))
+        {
+            const Fixture *fx = m_doc->fixture(fid);
+            if (FixtureRest::isHazard(fx) || FixtureRest::freezesOnStop(fx))
+            {
+                pc->setHighlightActive(false);
+                break;
+            }
+        }
+    pc->setProgrammerSelection(fixtures);
 }
 
 void ShowTreeView::pickCurrentCue()

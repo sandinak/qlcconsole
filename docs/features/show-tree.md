@@ -215,7 +215,10 @@ BPM, Speed Masters…), **Tap**, **Save Positions** and **More ▾**
 same widget, so the two tabs agree: both act on the programmer selection
 (fixtures picked in the Lighting Studio's 2D plot, the Library or the
 Workbench) and on the same state: park, highlight, move in black and the
-beat.
+beat. In Design, picking a layer in the tree selects its lights, so
+Highlight, Flash and Park work on the layer you have open; picking a cue
+leaves the selection as it was. A Highlight left on moves to the next layer
+you pick, and goes off rather than light a hazard or stage machinery.
 
 **Snapshot** works when a scene is open in the Workbench docked here;
 otherwise it says that **Record** makes a cue of what is on stage. The

@@ -2115,6 +2115,9 @@ private:
     int m_previewAutoRunning = -1;  //!< "auto": a list was running at the last look (-1: not looked)
     class QTimer *m_liveTimer = nullptr;
     qint64 m_treeTouchedAt = -1;
+    /** Highlight, Flash and Park work on the lights of the layers picked. */
+    void selectLayersLights();
+    QStringList m_lightsOfLayers;   //!< the layer rows selectLayersLights() last read
     void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
                       QStringList *words) const;
     void applyPopover();
