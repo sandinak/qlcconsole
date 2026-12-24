@@ -43,6 +43,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -969,6 +970,16 @@ public:
     QSize minimumSizeHint() const override { return QSize(narrow, QWidget::minimumSizeHint().height()); }
 };
 
+/* A label's ink. Inside a button Qt draws it with the button's own role
+   (black on GO's green in a light theme), so both roles are set. */
+void setInk(QLabel *l, const QColor &ink)
+{
+    QPalette p = l->palette();
+    p.setColor(QPalette::WindowText, ink);
+    p.setColor(QPalette::ButtonText, ink);
+    l->setPalette(p);
+}
+
 void setPixelSize(QWidget *w, int px, bool bold)
 {
     QFont f = w->font();
@@ -1167,7 +1178,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
     QStringList out;
     // This computer's own arm, where a hazard wants it besides a phone's.
     for (quint32 id : k->hazards())
-        if (!k->isBurstHazard(id) && k->spottersOf(id).contains(OutputRuleKeeper::kBoardOperator))
+        if (!k->isBurstHazard(id) && k->spottersNow(id).contains(OutputRuleKeeper::kBoardOperator))
         {
             const bool on = k->isSpotterArmed(OutputRuleKeeper::kBoardOperator);
             out << statusChip(OutputRuleKeeper::boardOperatorName(), SpotterStatus::word(on ? SpotterStatus::Armed : SpotterStatus::Safe),
@@ -1202,7 +1213,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
                 break;
             case SpotterStatus::Armed:
             case SpotterStatus::Ready: fill = armed; break;
-            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
+            case SpotterStatus::Firing: fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
             case SpotterStatus::Refused: fill = risk; on = onRisk; break;
             case SpotterStatus::Standby:
             case SpotterStatus::Cut: fill = warn; on = onWarn; break;
@@ -1267,8 +1278,13 @@ void CueRunner::refreshHazards()
         // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
         const QString hold = k->holdNameFor(id);
         QString state;
+        const bool dry = m_doc->mode() != Doc::Design && k->hazardDryNow(id);
         if (k->hazardLive(id))
             state = tr("ACTIVE");
+        else if (k->hazardDryRunning(id))
+            state = tr("DRY RUN — it would be on now, nothing comes out");
+        else if (m_doc->mode() == Doc::Design)
+            state = tr("SAFE — nothing fires in Design");
         else if (burst && k->hazardResumable(id))
             state = tr("LET GO — its cue lets the spotter resume: press %1 to fire again").arg(hold);
         else if (burst && k->hazardCutAtLimit(id) > 0)
@@ -1287,16 +1303,29 @@ void CueRunner::refreshHazards()
                                        : tr("DISARMED — fires only while held");
         else
         {
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
+            // Armed after its cue went: it missed that one, and says so.
+            state = !k->armedFor(id) ? tr("DISARMED")
+                    : k->hazardsSkipped().contains(id)
+                        ? tr("ARMED — too late for this cue, on the next time a cue fires it")
+                        : tr("ARMED — on with the GO of its cue");
+            // Set to Must Hold: armed is half of it.
+            if (k->armedFor(id) && k->mustHold(id))
+                state = k->heldFor(id) ? tr("READY — on with the GO while held")
+                                       : tr("ARMED — its spotters must hold too as the GO goes");
             // One of two has armed: who, and whom it waits for.
-            const QList<quint32> who = k->spottersOf(id);
+            const QList<quint32> who = k->spottersNow(id);
             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
                 if (const QString text = k->armingText(id); !text.isEmpty())
                     state = tr("DISARMED — %1").arg(text);
         }
+        // Whatever its spotters have done: what a GO really does with it.
+        if (dry && !k->hazardDryRunning(id))
+            state = tr("%1 · DRY RUN, nothing comes out").arg(state);
+        else if (k->firingAlert(id) == OutputRuleKeeper::FiringAlert::FiresForReal)
+            state = tr("%1 · FIRES FOR REAL").arg(state);
         /* Its spotters (H1): every one on its list holds (arms) it. The
            Board operator's alone, as every show before H1: not said. */
-        const QList<quint32> list = k->spottersOf(id);
+        const QList<quint32> list = k->spottersNow(id);
         if (list != QList<quint32>({ OutputRuleKeeper::kBoardOperator }))
         {
             lines << tr("%1 · %2 · needs %3 · %4").arg(fx->name(), burst ? tr("Burst") : tr("Running"),
@@ -1322,6 +1351,21 @@ void CueRunner::refreshHazards()
     m_hazardDead->setVisible(!dead.isEmpty());
     m_hazardSetUp->setText(anySet ? tr("Hazard Buttons…") : tr("Set Up Hazard Buttons…"));
     m_hazardSetUp->setToolTip(tr("This computer's Hazard hold, arm and kill buttons: set them in Control ▸ Control Surfaces… ▸ Hazards."));
+    // Steady, not flashing, and gone only when it is no longer so.
+    const QString alert = k != nullptr ? k->firingAlertText() : QString();
+    const bool real = k != nullptr && !k->hazardsWithAlert(OutputRuleKeeper::FiringAlert::FiresForReal).isEmpty();
+    m_hazardAlert->setText(alert);
+    m_hazardAlert->setStyleSheet(real
+        ? QStringLiteral("QLabel { %1 border-radius: 3px; padding: 3px 8px; font-weight: bold; }")
+              .arg(StateColours::chipStyle(StateColours::Risk))
+        : QStringLiteral("QLabel { color: %1; border: 2px solid %1; border-radius: 3px; padding: 2px 8px; font-weight: bold; }")
+              .arg(StateColours::text(StateColours::Warn).name()));
+    m_hazardAlert->setVisible(!alert.isEmpty());
+    m_hazardFiring->setEnabled(m_doc->mode() != Doc::Design);
+    m_hazardFiring->setToolTip(m_doc->mode() == Doc::Design
+        ? tr("In Design every hazard is a dry run. Switch one in Rehearsal or Operate.")
+        : tr("Switch a hazard between a dry run and firing for real, until the mode changes. Its spotters still "
+             "have to clear it."));
     const bool lockedOut = k != nullptr && k->hazardsLockedOut();
     m_hazardLockout->setChecked(lockedOut);
     m_hazardLockout->setText(lockedOut ? tr("LOCKED OUT: Unlock") : tr("Lock Out Hazards"));
@@ -1372,13 +1416,13 @@ void CueRunner::refreshHazards()
             const QString text = k->armingText(id);
             if (text.isEmpty())
             {
-                armedNames << fx->name();
+                armedNames << (k->hazardDryNow(id) ? tr("%1 (dry run)").arg(fx->name()) : fx->name());
                 continue;
             }
             if (!waiting.contains(text))
                 order << text;
             waiting[text] << fx->name();
-            for (quint32 s : k->spottersOf(id))
+            for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     needed.insert(s);
         }
@@ -1424,6 +1468,57 @@ void CueRunner::refreshHazards()
     }
     m_hazardBadge->setVisible((look != OutputRuleKeeper::LookNone || !armWord.isEmpty()) && !callLines.isEmpty());
     m_hazardBox->setVisible(!lines.isEmpty());
+}
+
+void CueRunner::fillFiringMenu(QMenu *menu)
+{
+    menu->clear();
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || m_doc->mode() == Doc::Design)
+        return;
+    for (quint32 id : k->hazards())
+    {
+        const Fixture *fx = m_doc->fixture(id);
+        if (fx == nullptr)
+            continue;
+        const bool dry = k->hazardDryNow(id);
+        // A menu takes one & as a mnemonic's.
+        const QString name = QString(fx->name()).replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction *a = menu->addAction(dry ? tr("%1: Fire for Real…").arg(name) : tr("%1: Dry Run").arg(name));
+        a->setObjectName(QStringLiteral("firing%1").arg(id));
+        connect(a, &QAction::triggered, this, [this, id, dry]() { switchFiring(id, dry); });
+    }
+}
+
+void CueRunner::switchFiring(quint32 fixtureId, bool live)
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const Fixture *fx = m_doc->fixture(fixtureId);
+    if (k == nullptr || fx == nullptr)
+        return;
+    if (live)
+    {
+        QMessageBox box(QMessageBox::Warning, tr("Fire for Real"),
+                        tr("Let %1 fire for real?").arg(fx->name()), QMessageBox::Cancel, this);
+        QString text = tr("From the next cue that sets it, it goes off for real once every spotter on its list "
+                          "has cleared it. The cue that is up now doesn't fire it. It goes back to how it "
+                          "starts when the mode changes.");
+        // An arm made for the dry run still counts: say whose, before it is real.
+        if (k->armedFor(fixtureId) && !k->isBurstHazard(fixtureId))
+            text.prepend(tr("Already armed by %1: tell them first. The next cue that sets it fires it.")
+                             .arg(k->spotterNames(k->spottersNow(fixtureId))) + QStringLiteral("\n\n"));
+        else if (const QString arming = k->armingText(fixtureId); !arming.isEmpty())
+            text.prepend(tr("Now: %1.").arg(arming) + QStringLiteral("\n\n"));
+        box.setInformativeText(text);
+        QPushButton *yes = box.addButton(tr("Fire for Real"), QMessageBox::AcceptRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        const QPointer<CueRunner> self(this);
+        box.exec();
+        // Asked while the show runs: whatever it was about may be gone.
+        if (self.isNull() || box.clickedButton() != yes || m_doc->fixture(fixtureId) == nullptr)
+            return;
+    }
+    k->setFiringNow(fixtureId, live ? OutputRuleKeeper::Firing::Live : OutputRuleKeeper::Firing::Dry);
 }
 
 void CueRunner::refreshParked()
@@ -1557,6 +1652,15 @@ void CueRunner::buildFullLayout()
     connect(ShowFeatures::instance(), &ShowFeatures::changed, this, &CueRunner::refreshPadRun);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
             this, &CueRunner::refreshPadRun);
+    // The keys under the buttons: with the pad there, its role, its tools and its jobs.
+    connect(m_doc->programmer()->padRun(), &PadRun::stateChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer()->padRun(), &PadRun::holderChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadKeys,
+            Qt::UniqueConnection);
+    if (ControllerJobs *jobs = m_doc->programmer()->controllerJobs())
+        connect(jobs, &ControllerJobs::jobsChanged, this, &CueRunner::refreshPadKeys, Qt::UniqueConnection);
     head->addWidget(m_padRunBtn);
     refreshPadRun();
     /* Phone GO (board Q441): the show's "Allow GO from the phone Run page"
@@ -1650,7 +1754,7 @@ void CueRunner::buildFullLayout()
     /* The message row (fix/060-run-tab-stable-layout): always there, one
        height, empty while there is nothing to say. A message that comes or
        goes -- a GO held, the crash offer, venue focus waiting, what the
-       pad's RT fires -- never moves GO, the list or a group master under
+       pad's hit buttons play -- never moves GO, the list or a group master under
        the operator's click. The focus call's Start sits at the row's left
        end and the crash offer's buttons at its right, so one message never
        moves another's button either. */
@@ -2011,16 +2115,16 @@ void CueRunner::buildFullLayout()
     m_subNext->setFont(big);
     m_subNext->setWordWrap(true);
     v->addWidget(m_subNext);
-    /* Under what GO plays, what the pad's RT fires (armed): its name before
-       it fires, "1 of 2" when two take turns -- PadRun's words, as the
-       footer's Pad chip and the phone page say it. Nothing while there is
-       nothing to fire (UX-23). */
+    /* Under what GO plays, the pad's hit buttons (armed, RT held) with the
+       hit each one plays -- PadRun's words, as the footer's Pad chip and the
+       phone page say it. Nothing while no button has a hit (UX-23). */
     m_padHit = new QLabel(this);
     m_padHit->setObjectName(QStringLiteral("crPadHit"));
     m_padHit->setFont(hf);
     m_padHit->hide();
     msg->insertWidget(msg->indexOf(m_resumeBar), m_padHit, 0, Qt::AlignLeft | Qt::AlignVCenter);
     connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshPadHit);
+    connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshHitStrip);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadHit);
     refreshPadHit();
     m_tcNext = new QLabel(this);
@@ -2137,6 +2241,13 @@ void CueRunner::buildFullLayout()
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
         hv->addLayout(callRow);
+        m_hazardAlert = new QLabel(m_hazardBox);
+        m_hazardAlert->setObjectName(QStringLiteral("crHazardAlert"));
+        m_hazardAlert->setWordWrap(true);
+        m_hazardAlert->setToolTip(tr("FIRES FOR REAL: in this rehearsal its cue sets it off once its spotters clear it. "
+                                     "DRY RUN: its cue plays, and nothing comes out. Switch it with Dry or Live."));
+        m_hazardAlert->hide();
+        hv->addWidget(m_hazardAlert);
         /* A key this computer has for the hazards that can't be pressed: said
            before the list, or it looks set up (the owner, 2026-12-22). */
         m_hazardDead = new QLabel(m_hazardBox);
@@ -2180,6 +2291,13 @@ void CueRunner::buildFullLayout()
                 k->setHazardLockout(on);
         });
         hb->addWidget(m_hazardLockout);
+        m_hazardFiring = new QPushButton(tr("Dry or Live"), m_hazardBox);
+        m_hazardFiring->setObjectName(QStringLiteral("crHazardFiring"));
+        QMenu *firing = new QMenu(m_hazardFiring);
+        firing->setObjectName(QStringLiteral("crHazardFiringMenu"));
+        connect(firing, &QMenu::aboutToShow, this, [this, firing]() { fillFiringMenu(firing); });
+        m_hazardFiring->setMenu(firing);
+        hb->addWidget(m_hazardFiring);
         hb->addWidget(m_hazardSpotters);
         hb->addWidget(m_hazardSetUp);
         hb->addStretch(1);
@@ -2295,11 +2413,12 @@ void CueRunner::buildFullLayout()
         b->setMinimumHeight(96);
     }
     // "Space" under GO's word: the key that is GO.
-    m_goKey = new QLabel(tr("Space"), m_go);
-    m_goKey->setObjectName(QStringLiteral("crGoKey"));
-    m_goKey->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    m_goKey->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
-    m_go->installEventFilter(this);
+    m_goKey = makeKeyLabel(m_go, QStringLiteral("crGoKey"));
+    m_goKey->setText(tr("Space"));
+    // The game controller's keys the same way, under the buttons it has a key for.
+    addPadKey(m_back, PadRun::Back, QStringLiteral("crBackKey"));
+    addPadKey(m_subGo, PadRun::SubGo, QStringLiteral("crSubGoKey"));
+    addPadKey(m_subBack, PadRun::SubBack, QStringLiteral("crSubBackKey"));
     /* In order of risk (R1): Back and Pause, a gap, GO, a gap, Sub GO and
        Sub Back (only while the list has sub-cues; their room kept so
        nothing moves), and Stop List alone at the far right. */
@@ -2339,9 +2458,10 @@ void CueRunner::buildFullLayout()
         m_blackoutBtn->setToolTip(tr("Every light to zero, the cues still running underneath; again to let go"));
         for (QToolButton *b : { m_stopAllBtn, m_blackoutBtn })
         {
-            b->setMinimumHeight(44);
             b->setFocusPolicy(Qt::NoFocus);
             QFont bf = big;
+            // Room for the controller's keys under STOP ALL's word, there or not.
+            b->setMinimumHeight(qMax(44, QFontMetrics(bf).height() + 2 * QFontMetrics(font()).height() + 2));
             bf.setBold(b == m_stopAllBtn);
             b->setFont(bf);
             b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -2363,11 +2483,13 @@ void CueRunner::buildFullLayout()
         connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, m_blackoutBtn,
                 &QToolButton::setChecked, Qt::QueuedConnection);
         m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
+        addPadKey(m_stopAllBtn, PadRun::EmergencyStop, QStringLiteral("crStopAllKey"));
         if (glanceRow != nullptr)
             glanceRow->addWidget(strip, 0);
         else
             v->addWidget(strip);
     }
+    refreshPadKeys();
     applyGlanceColours();
 
     /* The hits armed now, under GO (feat/052-run-hits). */
@@ -2822,6 +2944,7 @@ void CueRunner::setRunnerSize(Size size)
     m_standbyName = nullptr;
     m_standbyInfo = nullptr;
     m_goKey = nullptr;
+    m_padKeys.clear();
     m_ready = nullptr;
     m_stopAllBtn = nullptr;
     m_blackoutBtn = nullptr;
@@ -3038,8 +3161,9 @@ void CueRunner::refreshPadHit()
     m_padHit->setStyleSheet(QStringLiteral("QLabel { color: %1; background: %2; padding: 2px 8px; border-radius: 4px; }")
                                 .arg(run->stateInk().name(), PadRun::armedColour().name()));
     m_padHit->setToolTip(m_doc->programmer()->padText(
-        tr("What {RT} fires now, armed and pulled on its own: the hit armed at the narrowest place. "
-           "Two or more there take turns, one a pull; on, the pull lets it go.")));
+        tr("Hold {RT}, then press the button: each one always plays the same hit of the cue (File \u25b8 Show "
+           "Settings \u25b8 Hit Buttons). {RT} alone does nothing. A cue's hits past H4 are on a board or the "
+           "hit strip here.")));
     setMessageShown(m_padHit, !text.isEmpty());
 }
 
@@ -3393,11 +3517,14 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         PreshowCheck::openFor(m_doc, window());
         return true;
     }
-    // "Space" sits under GO's word, inside the button.
-    if (m_goKey != nullptr && watched == m_go && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+    // A key sits under its button's word, inside the button.
+    if (ev->type() == QEvent::Resize || ev->type() == QEvent::Show)
     {
-        const int h = m_goKey->sizeHint().height();
-        m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+        if (m_goKey != nullptr && watched == m_go)
+            placeKeyLabel(m_goKey);
+        for (const PadKey &k : std::as_const(m_padKeys))
+            if (watched == k.button)
+                placeKeyLabel(k.label);
     }
     if (m_messages != nullptr && watched == m_messages)
     {
@@ -4220,7 +4347,8 @@ void CueRunner::refreshHitStrip()
     for (quint32 h : armed)
         key += QStringLiteral("|%1:%2:%3:%4").arg(h).arg(st->cue(h) != nullptr ? st->cue(h)->name : QString(),
                                                         st->hitColour(h).name())
-                   .arg(int(actionOf(h)));
+                   .arg(int(actionOf(h)))
+                   + m_doc->programmer()->padRun()->hitKeysNow(h);
     if (key == m_hitStripKey && !m_hitStripKey.isEmpty())
     {
         fitHitStrip();          // the show's hits may have changed: its room
@@ -4293,7 +4421,9 @@ void CueRunner::refreshHitStrip()
         QToolButton *b = new QToolButton(m_hitStrip);
         b->setObjectName(QStringLiteral("crHit"));
         b->setProperty("hitId", h);
-        b->setText(st->hitName(h));
+        // Its button on the game controller, always the same one: "RT + A  H1 Ahhh".
+        const QString keys = m_doc->programmer()->padRun()->hitKeysNow(h);
+        b->setText(keys.isEmpty() ? st->hitName(h) : tr("%1  %2").arg(st->hitName(h), keys));
         b->setFocusPolicy(Qt::NoFocus);
         b->setMinimumHeight(40);
         b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
@@ -4550,22 +4680,24 @@ void CueRunner::applyGlanceColours()
                                            "color: palette(window-text); border: 1px solid palette(mid); }")
                             .arg(StateColours::fill(StateColours::Live).name(),
                                  StateColours::onFill(StateColours::Live).name()));
-        if (m_goKey != nullptr)
-        {
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, StateColours::onFill(StateColours::Live));
-            m_goKey->setPalette(kp);
-        }
+        refreshGoKey();
     }
     if (m_stop != nullptr && m_size == Full && (m_stopArm == nullptr || !m_stopArm->isActive()))
         m_stop->setStyleSheet(QStringLiteral("QToolButton#crStop { %1 border-radius: 6px; font-weight: bold; }"
                                              "QToolButton#crStop:disabled { border: 1px solid palette(mid); "
                                              "font-weight: normal; }")
                               .arg(StateColours::outlineStyle(StateColours::Risk, 3)));
+    // Its word sits higher while the controller's keys are under it.
+    int stopKeyRoom = 0;
+    if (QLabel *stopKey = padKeyLabel(m_stopAllBtn))
+    {
+        setInk(stopKey, StateColours::onFill(StateColours::Risk));
+        stopKeyRoom = stopKey->text().isEmpty() ? 0 : QFontMetrics(font()).height() - 2;
+    }
     if (m_stopAllBtn != nullptr)
         m_stopAllBtn->setStyleSheet(QStringLiteral("QToolButton#crStopAll { %1 border: none; border-radius: 4px; "
-                                                   "padding: 0px 18px; }")
-                                    .arg(StateColours::chipStyle(StateColours::Risk)));
+                                                   "padding: 0px 18px %2px 18px; }")
+                                    .arg(StateColours::chipStyle(StateColours::Risk)).arg(stopKeyRoom));
     if (m_blackoutBtn != nullptr)
         m_blackoutBtn->setStyleSheet(QStringLiteral("QToolButton#crBlackout { padding: 0px 16px; "
                                                     "border: 1px solid palette(mid); border-radius: 4px; }"
@@ -4716,20 +4848,87 @@ void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, i
 
     // Disabled GO says why (it looked enabled, greyed green).
     m_go->setAccessibleDescription(canGo(m_doc, ch) ? QString() : tr("Nothing on standby"));
-    if (m_goKey != nullptr)
-    {
-        const QString key = canGo(m_doc, ch) ? tr("Space") : tr("Nothing on standby");
-        if (m_goKey->text() != key)
+    refreshGoKey();
+}
+
+QLabel *CueRunner::makeKeyLabel(QToolButton *button, const QString &name)
+{
+    QLabel *l = new QLabel(button);
+    l->setObjectName(name);
+    l->setFont(font());
+    l->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    l->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
+    button->installEventFilter(this);
+    return l;
+}
+
+void CueRunner::placeKeyLabel(QLabel *label)
+{
+    const QWidget *b = label->parentWidget();
+    /* A narrow button (a 700 pixel Run tab): the keys a little smaller,
+       never cut. A button not laid out yet is fitted on its resize. */
+    QFont f = b->parentWidget()->font();
+    f.setPixelSize(QFontInfo(f).pixelSize());
+    label->setFont(f);
+    if (b->testAttribute(Qt::WA_WState_Created))
+        while (label->sizeHint().width() > b->width() - 6 && f.pixelSize() > 9)
         {
-            m_goKey->setText(key);
-            QPalette kp = m_goKey->palette();
-            kp.setColor(QPalette::WindowText, canGo(m_doc, ch) ? StateColours::onFill(StateColours::Live)
-                                                               : palette().color(QPalette::WindowText));
-            m_goKey->setPalette(kp);
-            const int h = m_goKey->sizeHint().height();
-            m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+            f.setPixelSize(f.pixelSize() - 1);
+            label->setFont(f);
         }
+    const int h = label->sizeHint().height();
+    // Tight in a low button (STOP ALL), so it stays clear of the word.
+    label->setGeometry(0, b->height() - h - (b->height() < 90 ? 2 : 6), b->width(), h);
+}
+
+void CueRunner::addPadKey(QToolButton *button, PadRun::Action action, const QString &name)
+{
+    m_padKeys << PadKey { button, makeKeyLabel(button, name), action };
+}
+
+QLabel *CueRunner::padKeyLabel(const QToolButton *button) const
+{
+    for (const PadKey &k : m_padKeys)
+        if (k.button == button)
+            return k.label;
+    return nullptr;
+}
+
+void CueRunner::refreshPadKeys()
+{
+    if (m_goKey == nullptr)
+        return;
+    const PadRun *run = m_doc->programmer()->padRun();
+    for (const PadKey &k : std::as_const(m_padKeys))
+    {
+        const QString keys = run->keysNow(k.action);
+        if (k.label->text() == keys)
+            continue;
+        k.label->setText(keys);
+        placeKeyLabel(k.label);
+        if (k.button == m_stopAllBtn)
+            applyGlanceColours();
     }
+    m_goPadKeys = run->keysNow(PadRun::Go);
+    refreshGoKey();
+}
+
+void CueRunner::refreshGoKey()
+{
+    if (m_goKey == nullptr)
+        return;
+    // Greyed, GO says why instead of its keys.
+    const bool can = canGo(m_doc, chaser());
+    const QString key = !can ? tr("Nothing on standby")
+                      : m_goPadKeys.isEmpty() ? tr("Space")
+                      : tr("Space") + QStringLiteral("  \u00B7  ") + m_goPadKeys;
+    const QColor ink = can ? StateColours::onFill(StateColours::Live) : palette().color(QPalette::WindowText);
+    if (m_goKey->palette().color(m_goKey->foregroundRole()) != ink)
+        setInk(m_goKey, ink);
+    if (m_goKey->text() == key)
+        return;
+    m_goKey->setText(key);
+    placeKeyLabel(m_goKey);
 }
 
 void CueRunner::refreshSpaceGo()

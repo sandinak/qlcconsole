@@ -128,7 +128,7 @@ QString ControlOwners::padJob(int role, int family)
         case PadRun::Back:    job = tr("Back with {LT} held"); break;
         case PadRun::SubGo:   job = tr("Sub GO with {LT} held"); break;
         case PadRun::SubBack: job = tr("Sub Back with {LT} held"); break;
-        case PadRun::FireHit: job = tr("the armed hit (hits fire by their place)"); break;
+        case PadRun::FireHit: job = tr("the hit buttons, held with {A}, {B}, {X}, {Y} or the D-pad"); break;
         case PadRun::WhereAmI: job = tr("saying the list and what is next"); break;
         case PadRun::Walk:    job = tr("walking the show"); break;
         case PadRun::NoAction:
@@ -421,17 +421,11 @@ QList<ControlOwners::Owner> ControlOwners::ownersFrom(Doc *doc, quint32 universe
                                padJob(role, family));
             o.where = tr("the pad's Run map");
             o.movable = false;
-            /* RT takes a hit, and only a hit (Q439): a hit's Learn makes the
-               pull the pad's RT before it gets here, so what is refused on
-               RT is anything else. */
             o.fixedWhy = PadNames::expand(
-                role == GamepadRole::RightTrigger
-                    ? tr("{RT} on a game pad fires hits only, armed: assign a hit to it from the hit's "
-                         "Assign to Control…. A cue, a list, a scene or the stop there would skip the arm "
-                         "and the safety; use a MIDI or OSC control or a computer key for this.")
-                    : tr("A game pad's buttons are its Run map: a show trigger there would fire on one press, "
-                         "without the arm and the safety. Hits fire from {RT} by their place; use a MIDI or "
-                         "OSC control or a computer key for this."), PadNames::Family(family));
+                tr("A game pad's buttons are its Run map: a show trigger there would fire on one press, "
+                   "without the arm and the safety. Hits have their own buttons there (File \u25b8 Show Settings "
+                   "\u25b8 Hit Buttons); use a MIDI or OSC control or a computer key for this."),
+                PadNames::Family(family));
             o.fix = tr("use another controller's control");
             out << o;
         }
@@ -504,7 +498,7 @@ QList<ControlOwners::Owner> ControlOwners::others(Doc *doc, quint32 universe, qu
        a song's trigger kept beside it (songs off) shares the control as it
        did, as collisions() says. A new trigger here is still refused. */
     const ControlMap::Binding *mine = cm != nullptr && self.kind == Trigger
-                                          ? cm->bindingIn(self.target, universe == ControlMap::PadUniverse)
+                                          ? cm->binding(self.target)
                                           : nullptr;
     const bool alreadyHere = mine != nullptr && mine->universe == universe && mine->channel == channel;
     for (const Owner &o : owners(doc, universe, channel))
@@ -727,9 +721,7 @@ bool ControlOwners::release(Doc *doc, const Owner &owner)
     switch (owner.kind)
     {
         case Trigger:
-            return owner.universe == 0xFFFFFFFF
-                       ? doc->controlMap()->removeBinding(owner.target)
-                       : doc->controlMap()->removeBindingIn(owner.target, owner.universe == ControlMap::PadUniverse);
+            return doc->controlMap()->removeBinding(owner.target);
         case EmergencyStop:
         case Pmj:
         case Pad:
@@ -800,10 +792,7 @@ bool ControlOwners::canRelease(Doc *doc, const Owner &owner)
     switch (owner.kind)
     {
         case Trigger:
-            return owner.universe == 0xFFFFFFFF
-                       ? doc->controlMap()->binding(owner.target) != nullptr
-                       : doc->controlMap()->bindingIn(owner.target, owner.universe == ControlMap::PadUniverse)
-                             != nullptr;
+            return doc->controlMap()->binding(owner.target) != nullptr;
         case EmergencyStop:
         case Pmj:
         case Pad:
@@ -857,10 +846,7 @@ Held holdOf(Doc *doc, const ControlOwners::Owner &o)
     switch (o.kind)
     {
         case ControlOwners::Trigger:
-            if (const ControlMap::Binding *b = o.universe == 0xFFFFFFFF
-                                                   ? doc->controlMap()->binding(o.target)
-                                                   : doc->controlMap()->bindingIn(
-                                                         o.target, o.universe == ControlMap::PadUniverse))
+            if (const ControlMap::Binding *b = doc->controlMap()->binding(o.target))
                 h.binding = *b;
             break;
         case ControlOwners::Encoder:

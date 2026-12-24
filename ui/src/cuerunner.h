@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QWidget>
 
+#include "padrun.h"
 #include "showcontrol.h"
 #include "remotestatus.h"
 #include "qlcui_export.h"
@@ -38,6 +39,7 @@ class QProgressBar;
 class QTreeWidget;
 class QToolButton;
 class QPushButton;
+class QMenu;
 class QAction;
 class QComboBox;
 class QLabel;
@@ -201,8 +203,13 @@ public:
     QString standbyName() const;
     QString standbyCaption() const;
     QString standbyInfo() const;
-    /** "Space" under GO (Operate: Space is GO anywhere in the window). */
+    /** "Space" under GO (Operate: Space is GO anywhere in the window), and
+     *  the game controller's keys beside it: "Space · LT + A". */
     QLabel *goKeyLabel() const { return m_goKey; }
+    /** The game controller's keys under @p button's word (Back, Sub GO, Sub
+     *  Back, STOP ALL), as printed on the pad in hand (PadRun::keysNow());
+     *  empty while no pad's keys do it. Null: a button no pad key does. */
+    QLabel *padKeyLabel(const QToolButton *button) const;
     /** R2: the ready light in the header (ReadyLight's badge; hidden when
      *  the app made none). A click opens Before the House Opens. */
     QLabel *readyBadge() const { return m_ready; }
@@ -462,6 +469,13 @@ private:
      *  @p needed: whom the next cue waits for. */
     QString spotterChips(const QSet<quint32> &needed);
     QPushButton *m_hazardSetUp = nullptr;
+    /** FIRES FOR REAL / DRY RUN, steady while it lasts (OutputRuleKeeper::firingAlertText()) */
+    QLabel *m_hazardAlert = nullptr;
+    /** Each hazard's Dry or Live, for the moment (setFiringNow()) */
+    QPushButton *m_hazardFiring = nullptr;
+    void fillFiringMenu(QMenu *menu);
+    /** Asked once before a hazard is made Live; made dry at once */
+    void switchFiring(quint32 fixtureId, bool live);
     QPushButton *m_hazardLockout = nullptr;   //!< OutputRuleKeeper::setHazardLockout()
     QPushButton *m_hazardSpotters = nullptr;
     /** Board Q402: the standby call (OutputRuleKeeper::hazardCallText()) */
@@ -570,8 +584,8 @@ private:
      *  wider one now -- "HIT 1: Strobe ↳ overrides Blackout" (Run tab). */
     void refreshHitsNow();
     QLabel *m_hitsNow = nullptr;
-    /** What the pad's RT fires next while armed, "Hit ▸ Staff Slam (1 of
-     *  2)": PadRun::armedHitText(), its hitChanged() (rule 2). */
+    /** The pad's hit buttons while armed, "Hits ▸ hold RT: A H1 Staff
+     *  Slam": PadRun::armedHitText(), its hitChanged() (rule 2). */
     void refreshPadHit();
     QLabel *m_padHit = nullptr;
     /** The hit strip under GO: a button for each hit armed now, narrowest
@@ -612,6 +626,20 @@ private:
     QLabel *m_standbyName = nullptr;
     QLabel *m_standbyInfo = nullptr;
     QLabel *m_goKey = nullptr;
+    struct PadKey
+    {
+        QToolButton *button;
+        QLabel *label;
+        PadRun::Action action;
+    };
+    QList<PadKey> m_padKeys;
+    QString m_goPadKeys;        //!< PadRun::keysNow(Go), kept between its changes
+    /** A small line inside @p button, under its word. */
+    QLabel *makeKeyLabel(QToolButton *button, const QString &name);
+    static void placeKeyLabel(QLabel *label);
+    void addPadKey(QToolButton *button, PadRun::Action action, const QString &name);
+    void refreshPadKeys();
+    void refreshGoKey();
     QLabel *m_ready = nullptr;
     QToolButton *m_stopAllBtn = nullptr;
     QToolButton *m_blackoutBtn = nullptr;

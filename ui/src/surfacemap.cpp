@@ -68,6 +68,7 @@
 #include "universe.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
+#include "hitbuttons.h"
 #include "showtreecontroller.h"
 #include "speedmasters.h"
 #include "fixturegroup.h"
@@ -149,6 +150,15 @@ QString ownerLine(Doc *doc, const ControlOwners::Owner &o)
 
 /** @p f made small enough (not under 8 px) that @p text's longest word
  *  fits @p width: a long word is never cut off by the cell's edge. */
+/* What a job that takes Shift does with and without it. */
+QString guardedLine(ControlMap::TargetType type)
+{
+    if (type == ControlMap::UpdateCueTarget)
+        return QObject::tr("Held with Shift it does its job. Alone, in Design, it is Replay: the cue you are "
+                           "editing plays again.");
+    return QObject::tr("Held with Shift it does its job. Alone it does nothing: the footer says so.");
+}
+
 /* A board job in the few words a mixer board's key has room for ("Sub GO",
    "Front"): the job's kind is the key's row (MUTE, the fader) or its colour;
    the table and the tooltip say it whole. Empty: none shorter. */
@@ -174,6 +184,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
         case ControlMap::FireHitTarget: return QObject::tr("Hit");
+        case ControlMap::HitButtonTarget: return HitButtons::shortText(int(t.id));
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -477,7 +488,7 @@ void SurfaceMapView::refresh()
             if (ControlMap::isGuardedJob(deskOwner->target.type))
             {
                 cell.job = tr("Shift+%1").arg(cell.job);
-                lines << tr("Held with Shift it does its job. Alone it does nothing: the footer says so.");
+                lines << guardedLine(deskOwner->target.type);
             }
             lines << tr("%1 · this computer: in every show on this computer (Control ▸ Control Surfaces…).")
                          .arg(cm != nullptr ? cm->targetName(deskOwner->target) : deskOwner->thing).toHtmlEscaped();
@@ -564,6 +575,22 @@ void SurfaceMapView::refresh()
                           ? tr("The %1's own control: no job yet.").arg(m_layout.name())
                           : tr("The %1's own: %2.").arg(m_layout.name(), cell.job));
         }
+        else if (const ControlMap::Binding *hit = cm != nullptr ? cm->hitKeyShown(m_universe, c.channel) : nullptr)
+        {
+            // One of the show's hit buttons: what a trigger placed here does instead is said below.
+            cell.group = Show;
+            cell.kept = tr("this show");
+            const int does = int(hit->target.id);
+            cell.job = HitButtons::jobText(does);
+            cell.brief = HitButtons::shortText(does);
+            lines << (HitButtons::isCueHit(does)
+                          ? tr("Hit button: plays hit H%1 of the cue that is on, while held. A cue with no H%1: nothing.")
+                          : tr("Hit button: plays the show's hit %1 (a song's, a cue list's or everywhere's), while held."))
+                         .arg(HitButtons::numberOf(does));
+            lines << tr("The same in the whole show: File ▸ Show Settings ▸ Hit Buttons.");
+            if (!show.isEmpty())
+                lines << tr("Where it is armed, a trigger put here by hand does its job instead:");
+        }
         else if (!show.isEmpty())
         {
             cell.group = Show;
@@ -581,7 +608,7 @@ void SurfaceMapView::refresh()
             if (show.first()->kind == ControlOwners::Trigger && ControlMap::isGuardedJob(show.first()->target.type))
             {
                 cell.job = tr("Shift+%1").arg(cell.job);
-                lines << tr("Held with Shift it does its job. Alone it does nothing: the footer says so.");
+                lines << guardedLine(show.first()->target.type);
             }
             if (show.size() > 1)
                 cell.job = tr("%1 +%2").arg(cell.job).arg(show.size() - 1);
@@ -2159,6 +2186,9 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
     connect(iom, &InputOutputMap::universeAdded, this, queueRebuild);
     connect(iom, &InputOutputMap::universeRemoved, this, queueRebuild);
     connect(m_doc, &Doc::loaded, this, queueRebuild);
+    // A board's use, or a hit button's job.
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, queueRebuild);
     // The desk's roles: where GO is on each board, and the Set Up… a board lacks.
     connect(m_doc->deskRecord(), &DeskRecord::changed, this, queueRebuild);
     connect(m_doc->deskRecord(), &DeskRecord::grandMasterWaitingChanged, this, &SurfaceMaps::refresh);
@@ -2501,6 +2531,32 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     DeskRecord *desk = m_doc->deskRecord();
     ControlMap *cm = m_doc->controlMap();
     FlowLayout *h = new FlowLayout(0, 8, 4);
+    /* What this board is for in this show: the defaults of its type and the
+       hit buttons, or all its keys free to map (owner 2026-12-24). */
+    const InputPatch *patch = m_doc->inputOutputMap()->inputPatch(universe);
+    if (patch != nullptr && m_doc->hitButtons() != nullptr)
+    {
+        const QString board = patch->profileName();
+        QLabel *word = new QLabel(tr("Use as:"), block);
+        QComboBox *use = new QComboBox(block);
+        use->setObjectName(QStringLiteral("surfaceMapUse%1").arg(universe));
+        use->setAccessibleName(tr("Use this board as"));
+        use->addItem(tr("Show console"));
+        use->addItem(tr("Busking"));
+        use->setItemData(0, tr("Runs the show: this board type's own jobs and the show's hit buttons."), Qt::ToolTipRole);
+        use->setItemData(1, tr("Played live: its keys are free for the Virtual Console and your own triggers."), Qt::ToolTipRole);
+        use->setToolTip(tr("Show console: this board type's own jobs and the show's hit buttons. Busking: every key "
+                           "is free for the Virtual Console and your own triggers; only STOP and the hazard keys "
+                           "keep working. Saved with this show. Changes in Design only."));
+        use->setCurrentIndex(m_doc->hitButtons()->isBusking(board) ? 1 : 0);
+        use->setEnabled(m_doc->mode() != Doc::Operate);
+        connect(m_doc, &Doc::modeChanged, use, [use](Doc::Mode mode) { use->setEnabled(mode != Doc::Operate); });
+        connect(use, &QComboBox::activated, this, [this, board](int index) {
+            m_doc->hitButtons()->setBusking(board, index == 1);
+        });
+        h->addWidget(word);
+        h->addWidget(use);
+    }
     QPushButton *setUp = new QPushButton(tr("Controller Setup…"), block);
     setUp->setObjectName(QStringLiteral("surfaceMapOptSetUp%1").arg(universe));
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
@@ -2558,7 +2614,7 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
         QPushButton *put = new QPushButton(tr("Put the Spotters on This Board"), block);
         put->setObjectName(QStringLiteral("surfaceMapOptSpotters%1").arg(universe));
         put->setToolTip(tr("A lamp for each of the show's spotters on this board's free pads, in the order of "
-                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED "
+                           "Show Settings ▸ Hazards: NO PHONE, SAFE, STANDBY, READY, REFUSED, ACTIVE, CUT or ARMED "
                            "(ARMED: its Running hazard runs on its cues), each its own colour and blink; on the iCON P1-M its "
                            "screen's green page writes each spotter's name over the word. Lamps only: pressing one holds, arms and fires nothing. "
                            "Works in Operate. Saved with the show."));

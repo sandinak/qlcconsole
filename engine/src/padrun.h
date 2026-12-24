@@ -55,10 +55,9 @@ class Doc;
  *   LT held              the safety: no cue moves without it
  *   armed, LT held + A   GO            armed, LT held + B   Back
  *   armed, LT held + X   Sub GO        armed, LT held + Y   Sub Back
- *   armed, RT on its own fire the hit that is armed now (not with LT or
- *                        a bumper down: that is the stop in the making;
- *                        one hit for now, several would be RT held + X / Y
- *                        / A / B)
+ *   armed, RT held + A / B / X / Y   the cue's hits H1 to H4, while held
+ *   armed, RT held + D-pad ▲ ▶ ▼ ◀   the show's hits 1 to 4 (a song's, a
+ *                        list's, everywhere's). RT alone does nothing
  *   LB + RB + LT + RT    EMERGENCY STOP: everything stops (ALL OFF), in
  *                        the Run role whatever the pad is doing (armed or
  *                        not, walking, a tool holding it, the Controller
@@ -86,7 +85,8 @@ class Doc;
  *      on its way) spends it until both bumpers are let go.
  *   4. No cue moves on one control: armed, and the safety (LT) held, and
  *      the button -- one safety for GO, Back, Sub GO and Sub Back. The
- *      hit is the right trigger's own, armed.
+ *      hits have the right trigger held, armed: two controls too. LT and
+ *      RT both held: the button does nothing.
  *   5. The pad's light says the state where it has one: the arm's colour
  *      armed, blinking green while a cue fades, red after the emergency
  *      stop, blue in FOCUS, its own colour otherwise. A pad with no light
@@ -111,15 +111,16 @@ class Doc;
  *      (a hit already playing completes, or is let go by its pull), and
  *      FOCUS names the focus's pad.
  *
- * Hits (Q154, show-tree.md "Hits"): every hit of the show whose place is
- * live now is armed; the narrowest place wins (cue, then list, production,
- * everywhere), as on a Virtual Console button holding them all
- * (ShowTreeController::armedTier()). Armed, RT starts
- * it (a one-shot effect plays again if it has finished; while it runs, the
- * press lets it go) and says its name. Several at the narrowest place:
- * each press takes the next. Operate only, as a VC button. Before it
- * fires, every surface names it (hitText(), hitChanged()): the Run tab
- * and the footer while armed, the phone page while its pad is armed.
+ * Hits (show-tree.md "Hits"; owner 2026-12-24): each button has one job in
+ * the whole show, the show's hit buttons (HitButtons, File ▸ Show Settings ▸
+ * Hit Buttons): RT held, A B X Y are the cue's hits by number and the D-pad
+ * the show's others by the number each keeps. A cue with no hit of that
+ * number: the button buzzes long and plays nothing, never another hit. The
+ * press starts it (one that is on starts its time again) and the button let
+ * go ends it as the hit's own lifetime says (ShowTreeController::pressHit(),
+ * releaseHit()), the same as a board's key. In Design it plays over the cue
+ * in preview. Every surface names each button's hit (hitText(),
+ * hitChanged()): the Run tab and the footer while armed, the phone page.
  *
  * Walking the show (Q192, TODO.md "Walk the show from the stage"): Menu
  * starts Focus this cue (RefineSession) on the cue in hand, with its own
@@ -166,7 +167,7 @@ class Doc;
  * computer's: the Run tab's Pad: button.
  *
  * Triggers and swipes (Q199): on a DualSense the arm firms both triggers (the
- * safety and the hit take a squeeze, a brush does neither) and walking clicks them
+ * safety and the hits take a squeeze, a brush does neither) and walking clicks them
  * (PadTriggers); on any pad with a touchpad a swipe steps -- left / right
  * the previous / next cue, up / down the previous / next layer (in Run, not
  * walking and not armed: right / left walk from the next / previous cue;
@@ -205,7 +206,7 @@ public:
         Back,               ///< B, armed, LT held
         SubGo,              ///< X, armed, LT held
         SubBack,            ///< Y, armed, LT held
-        FireHit,            ///< RT, armed
+        FireHit,            ///< RT held, armed: the hit buttons (pressHitButton())
         WhereAmI,           ///< RS
         Walk,               ///< Menu: walk the show (not armed)
         EmergencyStop       ///< LB + RB + LT + RT: no one control's
@@ -248,6 +249,15 @@ public:
      *  to arm...", "A: GO (LB held)" -- or "L1", "Cross" on a PlayStation
      *  pad. For tooltips, the controller test and the help. */
     static QStringList mapLines(PadNames::Family family);
+    /** What is pressed for a cue command or the emergency stop, with
+     *  control tokens: "{LT} + {A}", "{LB} + {RB} + {LT} + {RT}"; empty for
+     *  any other action. */
+    static QString keyTokens(Action action);
+    /** keyTokens() as printed on the pad in hand ("LT + A", "L2 + ✕"), for
+     *  the Run tab's button that does the same; empty while no pad's keys do
+     *  it: no pad that runs cues, the Tools role, or a tool, a walk or a
+     *  venue focus holding the pad. The stop's are said in either role. */
+    QString keysNow(Action action) const;
     /** The command an action sends (Go for anything that is not one). */
     static ShowControl::Command commandFor(Action action);
 
@@ -528,11 +538,6 @@ public:
 
     /** Every hit of the show (a look of a Hits section), in tree order. */
     QList<quint32> allHits() const;
-    /** The hits that may fire now: those assigned to RT where the show is
-     *  (ControlMap::padRtHits(), board Q439), else the armed hits at the
-     *  narrowest armed place (the default). More than one: they share a
-     *  place and the presses step through them. */
-    QList<quint32> armedHits() const;
     /** Everything stops (ALL OFF through run()), the arm drops, the state
      *  is Stopped. */
     void emergencyStop();
@@ -554,33 +559,28 @@ public:
     /** The keeper still holds the show from the emergency stop
      *  (OutputRuleKeeper::emergencyStopped()): what the footer says. */
     bool showHeld() const;
-    /** Fire the armed hit: start it, or let it go when it runs (a finished
-     *  one-shot plays again). Says its name; false, said, when none is
-     *  armed or the show is in Design. */
-    bool fireHit();
-
-    /** The hit the next pull of RT acts on, from either pad -- this one or
-     *  the phone page's (WebAccessRun::hit()): they take one turn between
-     *  them. Invalid when a pull fires nothing (no hit armed now, or the
-     *  show in Design). @p letsGo: it is on, and the pull lets it go (a
-     *  finished one-shot is not: it plays again). @p index (from 1) and
-     *  @p count: its place among the hits taking turns. */
-    quint32 nextHit(bool *letsGo = nullptr, int *index = nullptr, int *count = nullptr) const;
-    /** nextHit() in words: "Hit ▸ Staff Slam", "Hit ▸ Staff Slam (1 of 2)"
-     *  when two take turns, "Hit ▸ Staff Slam off" when the pull lets it
-     *  go; empty when a pull fires nothing (nothing to say, UX-23). The
-     *  phone page shows it while its own pad is armed. */
-    QString hitText() const;
+    /** The hit of @p role's button (HitButtons::padJob()), its press, the
+     *  arm and RT already checked: it plays until the button is let go and
+     *  its own time is over. Says its name; false, said, when there is none
+     *  of that number here. */
+    bool pressHitButton(quint32 universe, GamepadRole::Role role);
+    /** @p role is a hit's button now (RT held) or its release is one's:
+     *  nothing else takes it (the follow spot's D-pad). */
+    bool takesHitButton(quint32 universe, GamepadRole::Role role, uchar value) const;
+    /** "RT + A" as printed on the pad in hand, for the hit's button on the
+     *  Run tab and the phone page; empty for a hit with no pad button, or
+     *  while the pad's keys do no such thing (keysNow()). */
+    QString hitKeysNow(quint32 hitId) const;
+    /** "A", "✕", "▲": a hit button in few letters. */
+    static QString hitButtonGlyph(GamepadRole::Role role, PadNames::Family family);
+    /** Every pad button with a hit now: "Hits ▸ hold RT: A H1 Ahhh · ▲ Staff
+     *  Slam"; "(on)" by one that plays. @p brief, for the footer: "RT ▸ A H1
+     *  Ahhh · ▲ Staff Slam". Empty when none has. */
+    QString hitText(bool brief = false) const;
     /** hitText() while this pad is armed (state() Armed), else empty: what
      *  the Run tab and the footer's Pad chip show (rule 2: from here,
      *  never derived on a surface). */
-    QString armedHitText() const;
-    /** Of the hits taking turns now, the one a pull starts when none is
-     *  on (invalid: none armed). */
-    quint32 hitTurn() const;
-    /** A pull started hitTurn(): the turn moves on to the next. */
-    void nextHitTurn();
-
+    QString armedHitText(bool brief = false) const;
     /** The list the commands go to, by its chaser: the one the Run tab
      *  plays (ControlMap::runTabList(), saved with the show); UINT_MAX: the
      *  main list (as the footer GO), also for a list that has gone. */
@@ -689,7 +689,7 @@ signals:
      *  screens follow (rule 2). */
     void stateChanged();
     /** hitText() or armedHitText() changed: the cue moved on, a hit went
-     *  on or off, the turn moved, the arm or the mode changed. Every
+     *  on or off, the hit buttons, the arm or the mode changed. Every
      *  surface naming the hit follows it (rule 2). */
     void hitChanged();
     void enabledChanged(bool on);
@@ -771,9 +771,6 @@ private:
     void hookShowControl();
     /** hitText() may have changed: hitChanged() once if it did. */
     void syncHit();
-    /** m_hitStep for @p tier (the hits armed now): 0 for a set syncHit()
-     *  has not seen yet -- a new set starts at 1 of n. */
-    int turnIn(const QList<quint32> &tier) const;
     /** Stops a one-shot hit whose run is over (Q239). */
     void letGoFinishedOneShots();
     /** The controller on @p universe has @p job (a ControllerJobs::Job). */
@@ -788,8 +785,16 @@ private:
     /** Menu with a venue focus cue waiting, pressed on @p universe. */
     void focusStartPress(quint32 universe, bool safetyHeld);
     /** One of the four (LB, RB, LT, RT) read into m_held: the bumpers, the
-     *  triggers' hysteresis, the spent chord. True on RT's press. */
-    bool noteHeld(quint32 universe, GamepadRole::Role role, uchar value);
+     *  triggers' hysteresis, the spent chord. */
+    void noteHeld(quint32 universe, GamepadRole::Role role, uchar value);
+    /** @p role's button let go: its hit ends in its own time. False: it held none. */
+    bool letHitButton(quint32 universe, GamepadRole::Role role);
+    /** Every hit held from @p pad (empty: from any) let go of. */
+    void letHeldHits(const QString &pad = QString());
+    /** Those of pads with no line left. */
+    void letGoneHits();
+    /** "H1 Ahhh", or a show hit's name. */
+    QString hitLabel(quint32 hitId) const;
     /** The pad on @p universe: its identity (ControllerJobs) when that
      *  tells one pad from another, else the universe itself. It does not
      *  change when the pad's other line comes or goes, so a pad listed
@@ -844,16 +849,17 @@ private:
         QTimer *chord = nullptr;    ///< the arm chord's timing
     };
     QHash<QString, Pad> m_pads;
-    /** The event watchStop() last read (and RT's press in it), for handle()
-     *  to take instead of reading it again. */
+    /** The event watchStop() last read, for handle() to take instead of
+     *  reading it again. */
     struct Noted
     {
         bool valid = false;
         quint32 universe = UINT_MAX;
         int role = 0;
         uchar value = 0;
-        bool rtPressed = false;
     } m_noted;
+    /** The hit each button held plays, by pad and role. */
+    QHash<QString, quint32> m_padHits;
     bool m_armed = false;
     quint32 m_armUniverse = UINT_MAX;
     bool m_stopped = false;
@@ -896,7 +902,6 @@ private:
     bool m_heldNow = false;     ///< the double-GO guard held the command trigger() sent
     bool m_showControlHooked = false;
     bool m_showTreeHooked = false;
-    bool m_controlMapHooked = false;
     /** What the screens were last told of the hit, so hitChanged() goes once. */
     QString m_shownHit;
     QString m_shownArmedHit;
@@ -908,9 +913,7 @@ private:
     QTimer *m_blink = nullptr;
     bool m_playing = false;
     bool m_blinkOn = false;
-    /** The next hit a press takes among several at the narrowest place. */
-    mutable int m_hitStep = 0;
-    mutable QList<quint32> m_armedSet;     // the armed hits m_hitStep counts through
+    /** Looks for one-shot hits whose run is over (letGoFinishedOneShots()). */
     QTimer *m_oneShotTick = nullptr;
     QTimer *m_chord = nullptr;
     bool m_chordPending = false;    ///< both down, still timing

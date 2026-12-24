@@ -354,7 +354,7 @@ QStringList QLCInputChannel::roleKinds()
         << QStringLiteral("EffectSize") << QStringLiteral("TimelineCycle")
         // A board writes into a cue: the encoders' turns kept (BoardCueEdit).
         << QStringLiteral("RecordCue") << QStringLiteral("UpdateCue")
-        // The next hit of the cue in edit (the X-Touch's DROP).
+        // The next hit of the cue in edit (any board, from its map).
         << QStringLiteral("FireHit");
 }
 

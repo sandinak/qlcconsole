@@ -176,7 +176,10 @@ void PageScript_Test::focusState(const QJsonObject &state)
 
 QStringList PageScript_Test::sent()
 {
-    return js(QStringLiteral("__take()")).toVariant().toStringList();
+    QStringList out = js(QStringLiteral("__take()")).toVariant().toStringList();
+    // The Run page's link check, twice a second: only the late GO test looks at it.
+    out.removeAll(QStringLiteral("QLC+RUN|beat"));
+    return out;
 }
 
 QString PageScript_Test::text(const QString &id)
@@ -470,13 +473,14 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
     {
         const QJsonObject a = it.value().toObject();
         const QString what = a.value(QStringLiteral("do")).toString();
-        if (what == QLatin1String("arm") || what == QLatin1String("hold") || what == QLatin1String("alloff"))
+        if (what == QLatin1String("arm") || what == QLatin1String("hold") || what == QLatin1String("alloff")
+            || what == QLatin1String("hits"))       // the hit buttons: rtHeldPlaysTheButtonsHitOnThePage()
             continue;
         const QString word = QStringLiteral("QLC+RUN|")
             + (a.contains(QStringLiteral("cmd")) ? a.value(QStringLiteral("cmd")).toString() : what);
-        // The safety (LT) for every word but the hit, which is RT's own.
+        // The safety (LT) for every word.
         const QString guard = a.value(QStringLiteral("guard")).toString();
-        QCOMPARE(guard, it.key() == QLatin1String("rt") ? QString() : QStringLiteral("lt"));
+        QCOMPARE(guard, QStringLiteral("lt"));
         auto fire = [&](const QString &held) {
             QJsonObject base;
             if (!held.isEmpty())
@@ -494,13 +498,13 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
         arm(true);
         if (!guard.isEmpty())
         {
-            // Armed, alone: nothing. RT is no safety (it is the hit): not this word.
+            // Armed, alone: nothing. RT is no safety (it is the hits'): not this word.
             fire(QString());
             QVERIFY2(sent().isEmpty(), qPrintable(it.key()));
             fire(QStringLiteral("rt"));
             QVERIFY2(!sent().contains(word), qPrintable(it.key()));
         }
-        // Armed, with the safety held (the hit: on its own): the word, once
+        // Armed, with the safety held: the word, once
         // -- and still armed after.
         fire(guard);
         QCOMPARE(sent(), QStringList{ word });
@@ -508,7 +512,7 @@ void PageScript_Test::everyPadWordNeedsTheArmAndItsTrigger()
         arm(false);
         ++checked;
     }
-    QCOMPARE(checked, map.count() - 4);      // not the two bumpers, the safety, the stop
+    QCOMPARE(checked, map.count() - 5);      // not the two bumpers, the safety, the hits' RT, the stop
     QVERIFY(js(QStringLiteral("__vibrations.length")).toInt() >= 1);     // the arm and a GO buzz
 
     // The four together: ALL OFF, once, armed or not; the arm drops and the page says so.
@@ -622,11 +626,45 @@ void PageScript_Test::noHitOnTheWayToTheStopOnThePage()
     pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "lb", 1 }, { "rb", 1 } });
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|alloff") });
     pad(QJsonObject(), 50);
-    // RT on its own, armed, is still the hit.
+}
+
+void PageScript_Test::rtHeldPlaysTheButtonsHitOnThePage()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    sent();
+    const QJsonArray hits{ QJsonObject{ { "id", 7 }, { "name", "Red" }, { "armed", true }, { "pad", "a" } },
+                           QJsonObject{ { "id", 9 }, { "name", "Blue" }, { "armed", true }, { "pad", "dpad_up" } },
+                           QJsonObject{ { "id", 11 }, { "name", "Fifth" }, { "armed", true } } };
+    runState(liveRun(QJsonObject{ { "hits", hits } }));
+    auto rtAnd = [&](const char *button) {
+        pad(QJsonObject{ { "rt", 1 } });
+        pad(QJsonObject{ { "rt", 1 }, { button, 1 } });
+        pad(QJsonObject{ { "rt", 1 } });
+        pad(QJsonObject());
+        return sent();
+    };
+    // Not armed: nothing.
+    QCOMPARE(rtAnd("a"), QStringList());
     armPad();
+    // RT alone: nothing.
     pad(QJsonObject{ { "rt", 1 } });
     pad(QJsonObject());
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|hit") });
+    QCOMPARE(sent(), QStringList());
+    // Each button its own hit; one with none plays nothing, never another.
+    QCOMPARE(rtAnd("a"), QStringList{ QStringLiteral("QLC+RUN|hit|7") });
+    QCOMPARE(rtAnd("dpad_up"), QStringList{ QStringLiteral("QLC+RUN|hit|9") });
+    QCOMPARE(rtAnd("b"), QStringList());
+    // Both triggers: neither the GO nor the hit.
+    pad(QJsonObject{ { "lt", 1 }, { "rt", 1 } });
+    pad(QJsonObject{ { "lt", 1 }, { "rt", 1 }, { "a", 1 } });
+    pad(QJsonObject());
+    QCOMPARE(sent(), QStringList());
+    // LT and A is still GO.
+    pad(QJsonObject{ { "lt", 1 } });
+    pad(QJsonObject{ { "lt", 1 }, { "a", 1 } });
+    pad(QJsonObject());
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|go") });
 }
 
 void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
@@ -634,9 +672,8 @@ void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
     loadPage(WebAccessRun::html());
     js(QStringLiteral("__open()"));
     sent();
-    const QString red = QString::fromUtf8("Hit \u25b8 Red (1 of 2)");
-    const QString redOff = QString::fromUtf8("Hit \u25b8 Red off (1 of 2)");
-    const QString blue = QString::fromUtf8("Hit \u25b8 Blue (2 of 2)");
+    const QString red = QString::fromUtf8("Hits \u25b8 hold RT: A H1 Red \u00b7 B H2 Blue");
+    const QString redOn = QString::fromUtf8("Hits \u25b8 hold RT: A H1 Red (on) \u00b7 B H2 Blue");
     // Not armed: the console names a hit, the page says nothing of it.
     runState(liveRun(QJsonObject{ { "hit", red } }));
     QVERIFY(!shown(QStringLiteral("padhit")));
@@ -645,14 +682,9 @@ void PageScript_Test::theArmedHitIsNamedUnderTheBanner()
     QCOMPARE(text(QStringLiteral("armed")), QStringLiteral("ARMED: LT + A IS GO"));
     QVERIFY(shown(QStringLiteral("padhit")));
     QCOMPARE(text(QStringLiteral("padhit")), red);
-    // Each pull's state: what the next pull does.
-    pad(QJsonObject{ { "rt", 1 } });
-    pad(QJsonObject());
-    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|hit") });
-    runState(liveRun(QJsonObject{ { "hit", redOff } }));
-    QCOMPARE(text(QStringLiteral("padhit")), redOff);
-    runState(liveRun(QJsonObject{ { "hit", blue } }));
-    QCOMPARE(text(QStringLiteral("padhit")), blue);
+    // One plays: said.
+    runState(liveRun(QJsonObject{ { "hit", redOn } }));
+    QCOMPARE(text(QStringLiteral("padhit")), redOn);
     // The cue moved on to one with no hit: nothing, not "none".
     runState(liveRun());
     QVERIFY(!shown(QStringLiteral("padhit")));
@@ -1279,6 +1311,15 @@ void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
     QCOMPARE(text(QStringLiteral("word")), QStringLiteral("STANDBY"));
     QVERIFY(text(QStringLiteral("hz")).contains(QStringLiteral("Next: 12 Blast")));
     QVERIFY(enabled(QStringLiteral("hold")));
+    // Dry or Live, said for as long as it is so (a console before it sends neither).
+    QCOMPARE(text(QStringLiteral("real")), QString());
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "FIRES FOR REAL: CO2 jet" } })));
+    QCOMPARE(text(QStringLiteral("real")), QStringLiteral("FIRES FOR REAL: CO2 jet"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing show"));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState({ { "real", "" }, { "dry", "DRY RUN: CO2 jet. Nothing comes out." } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('real').className")).toString(), QStringLiteral("firing"));
+    QCOMPARE(text(QStringLiteral("dry")), QStringLiteral("DRY RUN: CO2 jet. Nothing comes out."));
+    hear(QStringLiteral("SPOT|state|") + jsonText(spotterState()));
     // Not touched: every beat says up.
     js(QStringLiteral("__advance(260)"));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|beat|0") });
@@ -1336,7 +1377,8 @@ void PageScript_Test::theSpotterPageFollowsTheConsole()
     hear(QStringLiteral("SPOT|state|")
          + jsonText(spotterState(QJsonObject{ { "held", true }, { "mine", true }, { "call", "GO" },
                                               { "say", "CO2 jet firing — keep holding; lift to cut it" } })));
-    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("GO"));
+    // Every screen says ACTIVE for a hazard that is on, never GO (a button's word).
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("ACTIVE"));
     sent();
     // The console let go (the lease ran out): the page sends its up, says why.
     hear(QStringLiteral("SPOT|state|")
@@ -1395,6 +1437,23 @@ void PageScript_Test::theSpotterPageArmsAndKills()
     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
     QVERIFY(click(QStringLiteral("arm")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
+    // Nothing on their list to hold: the page is marked so, and HOLD is gone; ARM says what it saw.
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(), QString());
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", false }, { "holds", false },
+                                              { "seen", 7 }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString().simplified(),
+             QStringLiteral("nohold"));
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|1|7") });
+    // Must Hold: HOLD is offered, and asked for in words.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "arms", true }, { "armed", true }, { "holds", true },
+                                              { "call", "HOLD" }, { "hazards", hazards } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('main').className")).toString(), QString());
+    QCOMPARE(text(QStringLiteral("word")), QStringLiteral("PRESS HOLD"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('hold').className")).toString(), QStringLiteral("standby"));
+    QVERIFY(enabled(QStringLiteral("hold")));
     // KILL: one tap, said on the page.
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
@@ -1455,7 +1514,7 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("inline"));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').parentNode.id")).toString(),
              QStringLiteral("unlockslot"));
-    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type the show PIN to hold or arm."));
+    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type your PIN to hold or arm."));
     sent();
     QVERIFY(click(QStringLiteral("kill")));
     QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
@@ -1471,6 +1530,104 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QVERIFY(js(QStringLiteral("document.getElementById('lock').parentNode===document.body")).toBool());
     QVERIFY(!enabled(QStringLiteral("kill")));
     QVERIFY(!click(QStringLiteral("kill")));
+}
+
+/* Mid-show (the failure review, 2026-12-23): Wi-Fi gone without closing the
+   socket left the page on NO LINK until somebody reloaded it, and a right PIN
+   was forgotten when the console was locked by somebody else's tries. */
+void PageScript_Test::aGoAfterAStalledLinkIsNotSent()
+{
+    loadPage(WebAccessRun::html());
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("RUN|beat|1000"));
+    hear(QStringLiteral("RUN|state|{\"remote\":true,\"hasList\":true,\"mode\":\"LIVE\",\"running\":true}"));
+    sent();
+    auto click = [this](const char *id) { js(QStringLiteral("document.getElementById('%1').onclick()").arg(QLatin1String(id))); };
+    // Pressed on a live link: with the console's own clock.
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1000|go") });
+    js(QStringLiteral("__advance(500)"));
+    hear(QStringLiteral("RUN|beat|1500"));
+    click("back");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|1500|back") });
+    // Quiet for over two seconds, the socket still open: said, and nothing goes.
+    for (int i = 0; i < 5; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY2(text(QStringLiteral("msg")).startsWith(QStringLiteral("NO LINK")), qPrintable(text(QStringLiteral("msg"))));
+    QVERIFY(js(QStringLiteral("document.getElementById('go').disabled")).toBool());
+    click("go");
+    QCOMPARE(sent(), QStringList());
+    // STOP is still tried: stopping late does no harm.
+    click("stop");
+    click("stop");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|stop") });
+    // Back: the words go and GO works.
+    hear(QStringLiteral("RUN|beat|4100"));
+    QCOMPARE(text(QStringLiteral("msg")), QString());
+    click("go");
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+RUN|at|4100|go") });
+    hear(QStringLiteral("RUN|ack|go|late"));
+    QVERIFY(text(QStringLiteral("msg")).startsWith(QStringLiteral("Too late")));
+    // Four quiet seconds: a new link is made, by itself.
+    js(QStringLiteral("window.__first=__ws()"));
+    for (int i = 0; i < 12; ++i)
+        js(QStringLiteral("__advance(500)"));
+    QVERIFY(!js(QStringLiteral("window.__first===__ws()")).toBool());
+}
+
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
+{
+    QTest::addColumn<int>("which");
+    QTest::newRow("spotter") << 0;
+    QTest::newRow("crew") << 1;
+}
+
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
+{
+    QFETCH(int, which);
+    struct Page { QString html, hello, who, pin, pinKey, alive, locked, bad; };
+    const Page pages[] = {
+        { WebAccessSpotter::html(), "QLC+SPOT|hello", "QLC+SPOT|pair|show|1|tok", "QLC+SPOT|pin|4321", "pin",
+          "SPOT|alive", "RUN|pin|locked", "RUN|pin|bad" },
+        { WebAccessCrew::html(), "QLC+CREW|hello", "QLC+CREW|pair|show|1|tok", "QLC+CREW|pin|4321", "crewpin",
+          "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
+    };
+    const Page &p = pages[which];
+    js(QStringLiteral("sessionStorage.setItem('pair','show|1|tok');sessionStorage.setItem('crewpair','show|1|tok');"
+                      "sessionStorage.setItem('%1','4321')").arg(p.pinKey));
+    loadPage(p.html, 1);
+    js(QStringLiteral("__open()"));
+    auto greeting = [&]() {
+        QStringList said = sent();
+        said.removeAll(QStringLiteral("QLC+CREW|beat"));
+        return said;
+    };
+    // Who it is before its PIN.
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    hear(p.alive);
+    // Two and a half quiet seconds: the same link still. Three and more: a new one, by itself.
+    js(QStringLiteral("window.__first=__ws();__advance(2400)"));
+    QVERIFY(js(QStringLiteral("window.__first===__ws()")).toBool());
+    js(QStringLiteral("__advance(1000)"));
+    js(QStringLiteral("__advance(1000)"));
+    QVERIFY2(!js(QStringLiteral("window.__first===__ws()")).toBool(), qPrintable(p.hello));
+    sent();
+    js(QStringLiteral("__open()"));
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    // Locked by too many tries: the PIN is kept, and sent again half a minute later.
+    hear(p.locked);
+    const QString kept = QStringLiteral("sessionStorage.getItem('%1')").arg(p.pinKey);
+    QCOMPARE(js(kept).toString(), QStringLiteral("4321"));
+    for (int i = 0; i < 31; ++i)
+    {
+        hear(p.alive);
+        js(QStringLiteral("__advance(1000)"));
+    }
+    QVERIFY(sent().contains(p.pin));
+    // A wrong one is forgotten.
+    hear(p.bad);
+    QVERIFY(js(QStringLiteral("!%1").arg(kept)).toBool());
+    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair')"));
 }
 
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()

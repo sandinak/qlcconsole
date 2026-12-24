@@ -25,6 +25,7 @@
 #include <functional>
 
 #include "phoneqrsheet.h"
+#include "phonesheetdialog.h"
 
 class QCheckBox;
 class QLabel;
@@ -33,6 +34,7 @@ class QPushButton;
 class QTabWidget;
 class HazardSettingsPage;
 class CrewSettingsPage;
+class HitButtonsPage;
 class Doc;
 
 /** What Make Student Handout writes: a copy of the show for students. */
@@ -66,6 +68,8 @@ struct HandoutOptions
  * on OK. In Operate only the Hazards tab opens, read-only. A third tab,
  * Crew, names the show's crew stations and shows their phones' QRs
  * (CrewSettingsPage, docs/design/CREW_CALLS.md); read-only in Operate too.
+ * A fourth, Hit Buttons, is the buttons that always fire hits
+ * (HitButtonsPage).
  *
  * What a phone needs works at once, each its own step: a crew station or
  * spotter added, Spotters use their phones, New QR, the crew PIN and the
@@ -83,13 +87,15 @@ public:
      *  layout's plain minimum says. */
     QSize minimumSizeHint() const override;
 
-    enum Page { General, Hazards, Crew };
+    enum Page { General, Hazards, Crew, HitButtonsTab };
     explicit ShowSettingsDialog(Doc *doc, QWidget *parent = nullptr, Page page = General);
 
     QTabWidget *tabs() const { return m_tabs; }
     HazardSettingsPage *hazardsPage() const { return m_hazards; }
     /** The Crew tab: the show's crew stations (docs/design/CREW_CALLS.md) */
     CrewSettingsPage *crewPage() const { return m_crew; }
+    /** The Hit Buttons tab: which button fires which hit (HitButtons) */
+    HitButtonsPage *hitButtonsPage() const { return m_hitButtons; }
     /** Opened to read only (in Operate): OK applies nothing */
     bool isReadOnly() const { return m_readOnly; }
 
@@ -114,7 +120,14 @@ public:
      *  back as it was, or nothing when it was on already */
     static std::function<void()> startWebForPhones(Doc *doc);
 
-    /** Print QR Codes…: every phone QR the show has now, the crew
+    /** Print Sheets… (the Crew and Hazards tabs): the window that picks who
+     *  gets one, then the sheets or the QR codes printed. What to say on
+     *  the page, as printQrCodes(). */
+    QString printSheets();
+    /** Everyone with a phone, with their sheet, address and QR, in
+     *  qrCards()' order */
+    QList<PhoneSheetPage> sheetPages() const;
+    /** QR Codes Only…: every phone QR the show has now, the crew
      *  stations' then the spotters' ("Crew: House", "Spotter: Alex") */
     QList<PhoneQrSheet::Card> qrCards() const;
     /** Print them (the system's print dialog): what to say on the page --
@@ -194,6 +207,8 @@ private slots:
 private:
     void fitToScreen();
     void updatePinText();
+    /** Why no phone QR can be printed now; empty: they can */
+    QString noQrReason() const;
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */
     bool applyAll();
@@ -226,6 +241,7 @@ private:
     QTabWidget *m_tabs = nullptr;
     HazardSettingsPage *m_hazards = nullptr;
     CrewSettingsPage *m_crew = nullptr;
+    HitButtonsPage *m_hitButtons = nullptr;
     /** Opened while the show ran (Operate): only to read, whatever the
      *  mode at OK (safety re-review S4) */
     bool m_readOnly = false;

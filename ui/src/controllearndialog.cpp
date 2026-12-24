@@ -37,6 +37,7 @@
 #include "showfeatures.h"
 #include "controlcollisionbox.h"
 #include "controllearndialog.h"
+#include "hitbuttons.h"
 #include "boardtransport.h"
 #include "padrun.h"
 #include "inputoutputmap.h"
@@ -121,12 +122,12 @@ ControlLearnDialog::ControlLearnDialog(Doc *doc, const ControlMap::Target &targe
        each, so both can be on one list; Back is chosen in When pressed. */
     const bool list = ControlMap::isListType(target.type);
     const bool estop = target.type == ControlMap::EmergencyStopTarget;
-    // A hit may also go on the game pad's RT (Q439).
-    if (target.type == ControlMap::HitTarget && PadRun::padRunSupported())
-        how->setText(tr("Press the key, pad or button on your MIDI controller (or send the OSC "
-                        "message), a key on the computer keyboard, or pull RT on a game pad, that should "
-                        "fire it. The list finds it and says who has it; nothing fires while this "
-                        "window is open. Press another one to change your mind."));
+    // A hit has its own button already: this is for one more.
+    if (target.type == ControlMap::HitTarget)
+        how->setText(tr("A hit already has its own button on your boards and game controller (File \u25b8 Show "
+                        "Settings \u25b8 Hit Buttons). To fire it from another one too, press the key, pad or "
+                        "button on your MIDI controller (or send the OSC message), or a key on the computer "
+                        "keyboard. Nothing fires while this window is open."));
     if (estop)
         how->setText(tr("Press the button on your MIDI controller (or send the OSC message) that should be "
                         "the emergency stop, then release it and press it again to confirm. It is one "
@@ -436,8 +437,7 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     const quint32 c = row->data(0, kChannelRole).toUInt();
     row->setText(0, cm->controlName(u, c));
     const QList<ControlOwners::Owner> others = ControlOwners::others(m_doc, u, c, self());
-    // A hit may hold RT and a board control at once (Q440): "mine" is the one on this control's kind.
-    const ControlMap::Binding *mine = cm->bindingIn(m_target, u == ControlMap::PadUniverse);
+    const ControlMap::Binding *mine = cm->binding(m_target);
     const bool isMine = mine != nullptr && mine->universe == u && mine->channel == c;
     /* The control chosen here says so at once, by the trigger's own name (an
        owner pressed DROP, read "Free" and took it that nothing had happened):
@@ -452,6 +452,10 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     QString who = me.isEmpty()       ? ControlOwners::ownersText(others)
                   : others.isEmpty() ? me
                                      : tr("%1, and %2").arg(me, ControlOwners::ownersText(others));
+    // One of the show's hit buttons: takeable, but it plays a hit now.
+    const ControlMap::Binding *hit = cm->hitKeyShown(u, c);
+    if (hit != nullptr && me.isEmpty() && others.isEmpty())
+        who = tr("%1 (hit button)").arg(HitButtons::jobText(int(hit->target.id)));
     // The board's own in another mode (SAVE, UNDO, CANCEL, ENTER): said, so "Free" is not a surprise later.
     const BoardTransport *bt = u == ControlMap::KeyboardUniverse || u == ControlMap::PadUniverse ? nullptr
                                                                                                  : cm->transport();
@@ -579,8 +583,8 @@ QAction *ControlLearnDialog::addTo(QMenu *menu, Doc *doc, const ControlMap::Targ
     });
     a->setObjectName(QStringLiteral("assignToControl"));
     a->setToolTip(target.type == ControlMap::HitTarget
-                      ? tr("Fire this from a MIDI or OSC control, a computer key or the game pad's RT "
-                           "(armed): choose this, then press the key, pad or button, or pull RT (Control Map)")
+                      ? tr("Fire this hit from one more MIDI or OSC control or computer key: choose this, then "
+                           "press it. Its own button is in File \u25b8 Show Settings \u25b8 Hit Buttons")
                       : tr("Fire this from a MIDI or OSC control or a computer key: choose this, then press "
                            "the key, pad or button (Control Map)"));
     return a;
@@ -720,15 +724,6 @@ void ControlLearnDialog::slotHeard(quint32 universe, quint32 channel)
     ControlMap *cm = m_doc->controlMap();
     m_keyNote->hide();
     m_note->clear();
-    /* A hit, and only a hit, may go on the pad's RT (Q439): the pull heard
-       is the pad's RT, whichever pad it came from, and fires with every pad
-       rule (armed, RT on its own). Anything else there is refused below,
-       as every other pad control is (its Run map). */
-    if (ControlMap::padMayFire(m_target) && cm->isPadRt(universe, channel))
-    {
-        universe = ControlMap::PadUniverse;
-        channel = ControlMap::PadRtChannel;
-    }
     /* A GO or a hit on a fader (its profile says so, or it moved like one:
        the emergency stop's own rule): refused at Learn, saying why, and
        still listening for a button. */
@@ -894,9 +889,7 @@ void ControlLearnDialog::checkOwners()
         m_stepThrough = true;
         m_collision->clear();
         m_collision->setStepThrough(false);
-        m_ok->setEnabled(partnerRefusal().isEmpty());
-        if (!partnerRefusal().isEmpty())
-            m_note->setText(partnerRefusal());
+        m_ok->setEnabled(true);
         return;
     }
     const QList<ControlOwners::Owner> others = ControlOwners::others(m_doc, m_universe, m_channel, self());
@@ -914,44 +907,6 @@ void ControlLearnDialog::checkOwners()
     m_collision->setStepThrough(m_target.type != ControlMap::EmergencyStopTarget && button
                                 && ControlOwners::allTriggers(others) && samePlace);
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
-    // A hit on RT and on a board control (Q440): both work in the one place chosen here.
-    const QString partner = partnerNote();
-    if (!partner.isEmpty() && m_ok->isEnabled())
-        m_note->setText(partner);
-    const QString why = partnerRefusal();
-    if (!why.isEmpty())
-    {
-        m_note->setText(why);
-        m_ok->setEnabled(false);
-    }
-}
-
-ControlMap::Binding ControlLearnDialog::candidate() const
-{
-    ControlMap::Binding b;
-    b.universe = m_universe;
-    b.channel = m_channel;
-    b.target = m_target;
-    b.place = m_target.type == ControlMap::EmergencyStopTarget ? ControlMap::Place() : place();
-    return b;
-}
-
-QString ControlLearnDialog::partnerRefusal() const
-{
-    if (!hasControl() || m_target.type != ControlMap::HitTarget)
-        return QString();
-    return m_doc->controlMap()->partnerPlaceRefusal(candidate());
-}
-
-QString ControlLearnDialog::partnerNote() const
-{
-    if (!hasControl() || m_target.type != ControlMap::HitTarget)
-        return QString();
-    const ControlMap::Binding *p = m_doc->controlMap()->bindingIn(m_target, m_universe != ControlMap::PadUniverse);
-    if (p == nullptr)
-        return QString();
-    return tr("%1 also fires this hit; both work in the place chosen here.")
-        .arg(m_doc->controlMap()->controlName(p->universe, p->channel));
 }
 
 void ControlLearnDialog::slotStepThrough()
@@ -990,24 +945,13 @@ QString ControlLearnDialog::okWords() const
 void ControlLearnDialog::updateText()
 {
     ControlMap *cm = m_doc->controlMap();
-    m_ok->setEnabled(hasControl() && !m_collision->isRefusing() && partnerRefusal().isEmpty());
+    m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
     // What it does, by the control's name: "Assign Drop".
     m_ok->setText(okWords().replace(QLatin1Char('&'), QStringLiteral("&&")));
     if (hasControl())
         if (QTreeWidgetItem *row = rowOf(m_universe, m_channel))
             updateRow(row);
-    /* The pad's RT (Q439): a pull acts as RT always does -- it starts the
-       hit, the next lets it go -- so there is no mode to choose. */
-    const bool pad = m_universe == ControlMap::PadUniverse;
-    m_mode->setEnabled(!pad && m_target.type != ControlMap::EmergencyStopTarget);
-    if (pad)
-    {
-        setMode(ControlMap::Toggle);
-        m_keyNote->setText(tr("RT fires it with the pad armed (hold LB + RB), pulled on its own: a pull "
-                              "starts it, the next lets it go. In Operate, while its place is live; "
-                              "elsewhere RT fires the armed hit, as always."));
-        m_keyNote->show();
-    }
+    m_mode->setEnabled(m_target.type != ControlMap::EmergencyStopTarget);
     if (m_universe == ControlMap::KeyboardUniverse)
     {
         m_keyNote->setText(m_target.type == ControlMap::FunctionTarget
@@ -1032,11 +976,6 @@ void ControlLearnDialog::accept()
     // A control with another job is never taken by OK: Move It Here or Cancel.
     if (!hasControl() || m_collision->isRefusing())
         return;
-    if (!partnerRefusal().isEmpty())
-    {
-        m_note->setText(partnerRefusal());
-        return;
-    }
     /* Asked again here, whatever led to OK: a binding is never replaced
        without a word. Move It Here released the others already; Step
        Through Them keeps them beside this one. */
@@ -1051,12 +990,11 @@ void ControlLearnDialog::accept()
     b.universe = m_universe;
     b.channel = m_channel;
     b.target = m_target;
-    b.mode = b.universe == ControlMap::PadUniverse ? ControlMap::Toggle : mode();
+    b.mode = mode();
     b.place = m_target.type == ControlMap::EmergencyStopTarget ? ControlMap::Place() : place();
     ControlMap *cm = m_doc->controlMap();
     cm->stopListening();
-    // Only the binding of this control's kind is replaced: a hit's RT keeps its board control, and the reverse (Q440).
-    const ControlMap::Binding *had = cm->bindingIn(m_target, b.universe == ControlMap::PadUniverse);
+    const ControlMap::Binding *had = cm->binding(m_target);
     if (had != nullptr && had->universe == b.universe && had->channel == b.channel && had->place == b.place)
         cm->setMode(m_target, b.mode);
     else
@@ -1075,13 +1013,6 @@ void ControlLearnDialog::slotRemove()
 {
     m_doc->controlMap()->stopListening();
     m_doc->inputOutputMap()->setAssignListening(false);
-    /* The control showing is the one removed; a hit on RT and a board control
-       keeps the other (Q440). Nothing saved on it yet: the board one goes
-       first, else RT's. */
-    ControlMap *cm = m_doc->controlMap();
-    const bool onPad = m_universe == ControlMap::PadUniverse;
-    if (!(hasControl() && cm->removeBindingIn(m_target, onPad)))
-        if (!cm->removeBindingIn(m_target, false))
-            cm->removeBindingIn(m_target, true);
+    m_doc->controlMap()->removeBinding(m_target);
     QDialog::reject();
 }

@@ -351,9 +351,12 @@ add_library(${module_name}
     showdifferencesdialog.cpp showdifferencesdialog.h
     unsavedchangesdialog.cpp unsavedchangesdialog.h
     showsettingsdialog.cpp showsettingsdialog.h
+    hazardlimitsdialog.cpp hazardlimitsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
+    hitbuttonspage.cpp hitbuttonspage.h
     phoneqrsheet.cpp phoneqrsheet.h
+    phonesheetdialog.cpp phonesheetdialog.h
     cuecallsdialog.cpp cuecallsdialog.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h

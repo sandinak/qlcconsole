@@ -61,6 +61,8 @@ private slots:
     void theStopsOwnBumpersDoNotArmThePage();
     void aTriggerInTheChordSpendsItOnThePage();
     void noHitOnTheWayToTheStopOnThePage();
+    /** RT held, A B X Y and the D-pad play the hit whose button they are. */
+    void rtHeldPlaysTheButtonsHitOnThePage();
     /** The hit RT fires next (the state's "hit", the console's words) shows
      *  under ARMED while the page's pad is armed, follows each new state
      *  (each pull, the cue moving on), and is gone disarmed, after the
@@ -118,6 +120,11 @@ private slots:
      *  NO LINK, letting go; the idle button is outlined on STANDBY;
      *  another phone's hold reads HELD ELSEWHERE; Change is refused while
      *  holding or firing. */
+    /** The Run page: a GO pressed on a dead link is never sent, one sent says
+     *  when it was pressed, and the page makes a new link by itself. */
+    void aGoAfterAStalledLinkIsNotSent();
+    void aDeadLinkIsTriedAgainAndARightPinIsKept_data();
+    void aDeadLinkIsTriedAgainAndARightPinIsKept();
     void theSpotterPageSaysNoLinkInWords();
 
 private:

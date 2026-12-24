@@ -146,9 +146,8 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
                "opens Connections on that board's input to pick one.") } },
         { QStringLiteral("setup"),
           { tr("Controller setup"),
-            tr("What a controller needs set on the device itself: the PMJ Black 1's lamps under "
-               "their buttons, the APC40 mkII's Ableton mode. Rescan looks for a controller just "
-               "plugged in or switched on."),
+            tr("What a controller needs set on the device itself, such as its mode or its lamps. "
+               "Rescan looks for a controller just plugged in or switched on."),
             tr("Set Up…"),
             tr("Check the patched controller's own settings, and set them: Align Lamps, Undo "
                "Align, or its mode sent again.") } },
@@ -526,7 +525,7 @@ QString ControlSurfacesPanel::setupText() const
     if (lines.isEmpty())
         lines << tr("All patched controllers are set up · Rescan to look for a new one");
     // A copy of a board's profile in the user's folder that is older than the built-in one.
-    lines << m_doc->inputOutputMap()->shadowedProfileNotes();
+    lines << m_doc->inputOutputMap()->shadowedProfileNotes(true);
     if (!m_rescanNote.isEmpty())
         lines << m_rescanNote;
     return lines.join(QStringLiteral("\n"));
@@ -610,12 +609,6 @@ QString ControlSurfacesPanel::placesText() const
     {
         const QString line = tr("%1: %2.").arg(cm->controlName(c.first, c.second),
                                                cm->placesText(cm->bindingsOn(c.first, c.second)));
-        // The pad's RT (Q439): what a pull fires now, in its own words.
-        if (c.first == ControlMap::PadUniverse)
-        {
-            lines << tr("%1 Now: %2.").arg(line, cm->padRtNow());
-            continue;
-        }
         const ControlMap::Binding *now = cm->bindingOn(c.first, c.second);
         lines << (now != nullptr ? tr("%1 Now: %2 (%3).").arg(line, cm->targetName(now->target),
                                                               cm->placeName(now->place))
@@ -1036,6 +1029,17 @@ void ControlSurfacesPanel::refresh()
     m_status["masters"]->setText(mastersText());
     m_status["gm"]->setText(grandMasterText());
     m_status["pmj"]->setText(pmjText());
+    {
+        // The PMJ's row is there only with a PMJ (one not patched yet is in Other connected devices).
+        bool pmj = false;
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        for (quint32 u = 0; u < iom->universesCount(); ++u)
+            pmj = pmj || (iom->inputPatch(u) != nullptr
+                          && iom->inputPatch(u)->profileName().compare(PMJOverlay::deviceId, Qt::CaseInsensitive) == 0);
+        m_status["pmj"]->setVisible(pmj);
+        m_what["pmj"]->setVisible(pmj);
+        m_buttons["pmj"]->parentWidget()->setVisible(pmj);
+    }
     if (m_pmjFeedback != nullptr)
         m_pmjFeedback->setVisible(pmjNoFeedbackUniverse() != UINT_MAX);
     {

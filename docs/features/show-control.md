@@ -202,9 +202,9 @@ them:
    never arms.
 3. **The left trigger is the safety.** No cue moves without it: armed, hold
    **LT** (L2) and press the button.
-4. **The right trigger is the hit.** Armed, pull **RT** (R2) on its own:
-   with LT or a bumper down it is no hit (that is the emergency stop in
-   the making).
+4. **The right trigger is for hits.** Armed, hold **RT** (R2) and press a
+   button: each button plays its own hit (below). RT alone does nothing.
+   With LT held too, the button does nothing: it can't tell which you meant.
 5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
    either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
    on the laptop holding it. Only the controller test (Control ▸ Control
@@ -218,7 +218,8 @@ them:
 | **Back** | armed, hold LT + B | armed, hold L2 + Circle |
 | **Sub GO** | armed, hold LT + X | armed, hold L2 + Square |
 | **Sub Back** | armed, hold LT + Y | armed, hold L2 + Triangle |
-| Fire the **armed hit** (below) | armed, pull RT on its own | armed, pull R2 on its own |
+| The **cue's hits H1 to H4** (below) | armed, hold RT + A / B / X / Y | armed, hold R2 + Cross / Circle / Square / Triangle |
+| The **show's hits 1 to 4** | armed, hold RT + D-pad up / right / down / left | armed, hold R2 + the same |
 | **Emergency stop**: everything off | LB + RB + LT + RT | L1 + R1 + L2 + R2 |
 | Say the list and what's on standby | RS click | R3 |
 | Walk the show (below), not while armed | Menu | Options |
@@ -326,86 +327,69 @@ them:
   plays, the right stick is its fine stick and **D-pad Up / Down** step its
   speed ([How fast, and how fine](stage-targets.md#how-fast-and-how-fine)).
 
-### Fire a hit from the pad
+### Hit buttons
 
-Armed, a pull of **RT (R2)** on its own fires the hit that is armed right now. A
-[scoped hit](show-tree.md) is armed while its place is live: under a cue
-that is running, in a cue list, in the current production or everywhere.
-Where several are armed the **narrowest** wins, exactly as on a Virtual
-Console button holding them all (cue, then list, production, everywhere).
-Use it to call a one-shot, say a breathe, off a hit in a cue.
+Every hit in the Show Tree already has a button on the game controller and on
+the boards below. A button always plays the same hit of the cue you are in:
+it never moves when you add or delete another hit, and it never takes turns.
 
-- **It is named before it fires.** While armed, the Run tab shows
-  **Hit ▸ Breathe** under what GO plays, and the footer's Pad chip says it
-  too (**Pad: ARMED · Hit ▸ Breathe**; for the few seconds the chip says
-  what a press could not do, that takes its place). When the hit is on, the next pull
-  lets it go: **Hit ▸ Breathe off**. Two or more taking turns show which
-  one the next pull fires: **Hit ▸ Red (1 of 2)**. Each new set of hits (a
-  cue with different hits, or going back to a cue) starts at 1 of n. The phone Run page
-  shows the same line under its ARMED banner while its controller is
-  armed. With no hit to fire (none armed here, or Design) nothing is
-  shown.
-- The voice says its name ("Breathe."). Press again and it lets go
-  ("Breathe off."). A one-shot (an effect that runs once) lets go by itself when
-  its run ends: the cue's own levels come back, the line reads **Hit ▸ Breathe**
-  again, and the next pull plays it afresh. Only a toggle hit reads **off**.
-- Two or more hits at the narrowest place take turns, one a press. The
-  console's controller and the phone page's share the turn, so the hit
-  each names is the one it fires.
-- With no hit armed the pad says "No hit armed." and buzzes long. Not
-  armed, it says "Not armed: hold LB and RB.", as for GO. One pull is one
-  press, however long it is held; a pull with LT or a bumper down does
-  nothing (that is the emergency stop in the making).
-- One trigger for hits, RT. Several on the pad would be RT held with X, Y, A or B.
+| Hit | Game controller, armed, RT held | X-Touch | MaizeDMX | nanoKONTROL2 |
+|---|---|---|---|---|
+| The cue's **H1** to **H4** | A, B, X, Y | MARKER, NUDGE, CYCLE, DROP | keys 1 to 4 | S 1 to 4 |
+| The cue's **H5** and up | none | none | keys 5 to 10 | S 5 to 8 |
+| **Show 1** and up | D-pad ▲ ▶ ▼ ◀ (1 to 4) | none | ◁ 1 to 10 | R 1 to 8 |
 
-#### Put a hit on RT
+- **H1** is the hit numbered [H1](show-tree.md#hits-busking) in the cue that is
+  on. **Show 1** is a hit that belongs to a song, a cue list, the production
+  or *everywhere*. Each of those keeps its number for as long as it exists.
+- **No hit of that number: nothing plays.** The key is dark, and the game
+  controller buzzes long and says so. It never plays another hit instead.
+- **Hold it and it stays up.** Let go and it waits out its
+  [Hold](show-tree.md#hits-busking), then fades out by itself; an effect set
+  to run once plays to its end.
+- **The lamps:** dim when the key has a hit to play, bright while it plays,
+  dark when it has none.
+- **In Design** the buttons play the hits of the cue you are viewing, over
+  that cue, as a preview: machinery and hazards stay as they are. The game
+  controller has to be armed there too.
+- **They are named before you press.** While the game controller is armed the
+  Run tab says **Hits ▸ hold RT: A H1 Ahhh · B H2 Stab**, with **(on)** by one
+  that is playing; the footer's Pad chip says the same in fewer words when it
+  has room, and the phone Run page shows it under its ARMED banner. The Run
+  tab's own hit buttons say which key plays each. The voice says a hit's name
+  as it starts.
+- **On the X-Touch's Timeline mode** those four keys keep their Timeline jobs.
+- **Its printed labels** say **H1** to **H4** and **Show 1**, from this same list
+  ([Labels](control-surfaces.md#key-labels)).
 
-By default RT fires the armed hit, as above. To make RT fire one hit you
-choose: right-click the hit in the Show Tree ▸ **Assign to Control…**, pull
-**RT** on the pad (the list says **Pad RT (R2)**), pick where it works under
-**Works** (the hit's place or a narrower one: a cue, its list), and OK.
+**Change them** in **File ▸ Show Settings… ▸ Hit Buttons**. The list has the
+game controller and each of these boards your show uses. Pick what a button
+plays, or **Nothing**. **Back to Defaults** puts them all back. It is saved
+with the show, so the buttons are the same on every computer.
 
-- Where that place is live, RT fires that hit; the narrowest place wins,
-  and several hits on RT at one place take turns, as above. Everywhere
-  else RT fires the armed hit, as before.
-- Every pad rule stays: armed, RT pulled on its own, LT or a bumper held
-  means no hit, one pull is one press, and all four together are the stop.
-  A pull starts the hit and the next lets it go (there is no mode to pick).
-- Only a hit goes on RT. A cue, a cue list's GO or Back, a scene, a job
-  and the emergency stop are refused there, and so is every other pad
-  button.
-- A hit can be on RT **and** on a board pad or key at once, and either one
-  fires it. Assigning RT keeps the board pad or key the hit had, and
-  assigning a board control keeps its RT; each only replaces its own kind.
-  The board control is subject to the same rules as ever (the hit armed
-  where its place is live), and RT to every pad rule above. To take one
-  off, **Remove Trigger** in the hit's Assign to Control… removes the
-  control it shows (press the other control in that window to switch to
-  it), and the Control Map table's **Remove** removes the selected row;
-  the other stays. Two *different* hits on one control still follow the
-  usual rule (at one place the later replaces the earlier, or they step
-  through).
-- You see it without arming: the **Control Map** table (Control ▸ Control
-  Surfaces… ▸ Control Map) has a row **Pad RT (R2) · Hit: Stab** with its
-  place (and a second row for the hit's board pad or key, if it has
-  one), and while the pad runs the show a read-only row **Pad RT (R2) ·
-  the armed hit at the show's place (default)** for everywhere else. The
-  Boards tab's controller picture labels RT with what it fires now (**RT ·
-  Hit ▸ Stab** or **RT · the armed hit**), and the hit's page lists **Pad
-  RT (R2)** and its board pad or key under **Fired by**. The Run tab and the Pad chip name it while
-  armed, as for any hit. The phone Run page's RT fires the same hit.
-- Saved with the show (in its Control Map, as Pad="RT"). A show from an
-  older build opens unchanged; an older build keeps the trigger and never
-  fires it.
+**One more button for a hit:** right-click the hit ▸ **Assign to Control…**
+and press a key on a board or the keyboard, or put it on a Virtual Console
+button. On a hit button, what you put there by hand wins where it works, and
+the hit button is back everywhere else. The game controller's own buttons
+take no triggers.
 
-Hardware check (needs a real pad): 1. Put a hit **Stab** on RT in cue 2,
-Operate, arm (LB + RB). At cue 1 pull RT: the armed hit fires (or "No hit
-armed."). 2. GO to cue 2: the Run tab reads **Hit ▸ Stab**; pull RT: Stab
-on, "Stab."; pull again: "Stab off." 3. In cue 2 hold LT and pull RT:
-nothing. 4. Disarm, pull RT: "Not armed: hold LB and RB.", a long buzz.
-5. Arm, hold LB + RB + LT + RT: the emergency stop, Stab does not fire.
-- Hits fire in **Operate** only, as a button does. It is not a run command:
-  it starts the hit's look the way a VC button's press does.
+**Two boards:** set one to **Busking** and it is yours to map as you like,
+while the other runs the show. See [Show console or
+Busking](control-surfaces.md#show-console-or-busking).
+
+A show from an earlier 0.7 build with a hit put on RT opens with that taken
+off: the hit has its own button now.
+
+**In the other jobs of the controller** (Focus mode, Venue focus, Focus This
+Cue and walking the show) RT is still *next* and plays no hit. While RT is held
+for hits, the D-pad is the hits' and not the follow spot's.
+
+Hardware check (needs a real pad): 1. A cue with two hits, Operate, arm (LB +
+RB). Pull RT alone: nothing. 2. Hold RT, press B: the second hit, and its name
+is spoken. Press A: the first. 3. Hold RT, press Y: a long buzz, nothing plays.
+4. Hold LT and RT, press A: nothing plays, and the chip says to let one go. 5.
+Disarm, hold RT and press A: "Not armed: hold LB and RB.", a long buzz. 6. Arm,
+hold LB + RB + LT + RT: the emergency stop, no hit plays.
 
 ### DualSense extras: triggers and swipes
 
@@ -459,9 +443,8 @@ list"; the pad never picks the list. A hold of 1 s is the role chord.
 triggers are its Run map, so **Assign to Control…** (and the emergency stop's
 Learn) refuses one, naming what it does on the pad: *Channel 7 already does
 Cross on the pad: GO with L2 held (the pad's Run map).* A trigger there
-would fire on one press, without the arm and the safety. Hits fire from the
-right trigger by their place (a hit may be put on RT itself: [Put a hit on
-RT](#put-a-hit-on-rt); nothing else may); for a GO or Back on a button of its own, use
+would fire on one press, without the arm and the safety. Hits have their own
+buttons there, with RT held ([Hit buttons](#hit-buttons)); for a GO or Back on a button of its own, use
 a MIDI or OSC control or a computer key ([Control
 surfaces](control-surfaces.md#the-control-map)).
 
@@ -665,9 +648,10 @@ button to **Pad: Run**. Connect one pad at a time, and check that
    time: A, B, X, Y, LB, RB, LT, the D-pad, LS, RS, Menu, View, the Xbox
    (PS) button. *Expected:* **Pad: ARMED** the whole time, on the button,
    the frame and the chip; nothing plays and nothing stops.
-7. GO the main list's first cue again (LT + A), then pull **RT** (R2).
-   *Expected:* the hit under that cue plays and the voice says its name.
-   Pull again: it lets go ("… off."). Still armed.
+7. GO the main list's first cue again (LT + A), then hold **RT** (R2) and
+   press **A**. *Expected:* the cue's H1 plays and the voice says its name;
+   let go of A and it ends in its own time. RT alone does nothing. Still
+   armed.
 8. Hold **LB + RB** for half a second. *Expected:* one long buzz; **Pad:
    Run**; the frame and the orange are gone everywhere; the light bar goes
    back to its own colour. Look at all four edges of the Run tab: **the
@@ -1147,11 +1131,8 @@ the QR again on the show network. **Rename**,
 **⌘Z** takes back the last, **Cancel** every one, and a phone that paired
 meanwhile is let go.
 
-**Print QR Codes…** makes one sheet with every phone's QR in the show, the
-crew stations' and the spotters' (*Crew: House*, *Spotter: Alex*), each
-with the address in words and never its secret, through the system's
-print dialog (a PDF from there). With no network address a phone can
-reach it prints nothing and says so.
+**Print Sheets…** makes a page for each phone user: see [A sheet for each
+phone user](#a-sheet-for-each-phone-user).
 
 **The phones' network.** The **Phones' network** row at the top of the Crew
 tab says which network the crew's and spotters' phones are on. It lists
@@ -1161,7 +1142,7 @@ which is what a show has until you pick one: the show network when this
 computer is on it, else every network. Pick the crew network and **Apply**:
 
 - the crew and spotter pages answer on this computer's address there, and
-  every crew and spotter QR, its caption and Print QR Codes… use that address;
+  every crew and spotter QR, its caption and the printed sheets use that address;
 - a phone on the crew network gets the **crew and spotter pages only**:
   the Virtual Console, the Run page and the rest stay where web access's
   reach puts them (the show network, or this computer alone);
@@ -1300,6 +1281,44 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
 9. Turn phone 1's Wi-Fi off. Expected: within two seconds a red **NO LINK**
    banner on the phone, and Show Settings ▸ Crew says **House — phone:
    none**.
+
+### A sheet for each phone user
+
+**File ▸ Show Settings ▸ Crew** (or **Hazards**) **▸ Print Sheets…** makes a
+page to hand to each person with a phone, crew and spotters alike:
+
+- their **QR code** and the address it opens, and the **crew PIN**;
+- **what they do**, in your own words (type it in the window; it is kept
+  with the show), then the buttons their phone has. A spotter's page names
+  each hazard they watch, who else must clear it, and its clearance and
+  notes, and says how to work it: ARM once, ARM and HOLD (**Must Hold**), or
+  HOLD alone for a burst. It is always the show's list, not Rehearsal's;
+- **their cues, in the order GO plays them**: the cue, what happens (*ON:
+  SL-LASER*, *Stays on*, *Off*, or their standby and GO), how it comes (GO,
+  or by itself), the cue to get ready after, and what else is in it: other
+  hazards, scenery that moves, other stations' calls. Skipped cues are left
+  out. The cues run on to more pages when they need to.
+
+Untick anyone who doesn't need a page. Your own cue notes are never on it.
+
+**The PIN on the sheet is the crew PIN**, never the show's: the show's PIN
+also works GO from a phone and opens Design. The crew PIN lets a spotter's
+phone in too, once it has scanned that spotter's QR, and nothing else. The
+show keeps it scrambled, so type it here to print it, or leave it empty for
+a line to write it on. With none set, **Set Crew PIN…** is in the window.
+
+**Print on the computer that runs the show, on the show's network.** The QR
+codes open that computer's address, which the window shows. Print again if
+the address changes, or when the cues do: each page has its date.
+
+**A lost sheet** has both the code and the PIN on it. Press **New QR** for
+that person: the lost one then opens nothing, and a phone that used it is let
+go. Then print them another.
+
+**QR Codes Only…** puts every phone's QR on one sheet to cut up (*Crew:
+House*, *Spotter: Alex*), twelve to a page, with no PIN on it. Both go
+through the system's print dialog (a PDF from there). With no network
+address a phone can reach, nothing is printed and the tab says so.
 
 ## See also
 

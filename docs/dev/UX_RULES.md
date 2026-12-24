@@ -1086,7 +1086,7 @@ Budget 5 clicks. From: docs/features/show-control.md GO from the game controller
 
 Budget 5 clicks. From: docs/features/show-control.md Pad Run, show-tree.md Hits; ROADMAP_045_050 item 3. Rules: UX-45, UX-61.
 
-- **Student:** A cue has a hit under it; arm the pad, pull RT.
+- **Student:** A cue has a hit under it; arm the pad, hold RT and press A.
 - **Pro:** One HIT button on the Virtual Console fires the same armed hit (narrowest place wins).
 - **Manual:** Needs a game pad, and the hit is shown by roadmap item 3 (hit-visible); the walker can't arm a pad.
 
@@ -1094,9 +1094,9 @@ Budget 5 clicks. From: docs/features/show-control.md Pad Run, show-tree.md Hits;
 |---|---|---|---|---|
 | 1 | any | Run tab | the cue list, NEXT on the first cue | 1 |
 | 2 | Run | Switch to Operate *(manual)* | LIVE; hits fire in Operate only | 1 |
-| 3 | Run | Pad: Tools ▸ Pad: Run *(manual)* | Pad: Run, and the hit named (Hit: Staff Slam) | 1 |
+| 3 | Run | Pad: Tools ▸ Pad: Run *(manual)* | Pad: Run, and the hit buttons named once armed (A H1 Staff Slam) | 1 |
 | 4 | the pad | hold LB + RB for half a second *(manual)* | Pad: ARMED; the Run tab, the Pad chip and the phone Run page all name the same hit | 1 |
-| 5 | the pad | armed, pull RT *(manual)* | the hit fires; the three surfaces still agree; no GO happened | 1 |
+| 5 | the pad | armed, hold RT and press A *(manual)* | the hit fires; the three surfaces still agree; no GO happened | 1 |
 
 ## How to add a rule
 

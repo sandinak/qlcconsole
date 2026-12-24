@@ -1349,7 +1349,7 @@
       "budget": 5,
       "manual": "Needs a game pad, and the hit is shown by roadmap item 3 (hit-visible); the walker can't arm a pad.",
       "levels": {
-        "student": "A cue has a hit under it; arm the pad, pull RT.",
+        "student": "A cue has a hit under it; arm the pad, hold RT and press A.",
         "pro": "One HIT button on the Virtual Console fires the same armed hit (narrowest place wins)."
       },
       "steps": [
@@ -1377,7 +1377,7 @@
         {
           "screen": "Run",
           "control": "Pad: Tools ▸ Pad: Run",
-          "expect": "Pad: Run, and the hit named (Hit: Staff Slam)",
+          "expect": "Pad: Run, and the hit buttons named once armed (A H1 Staff Slam)",
           "clicks": 1,
           "manual": "hardware"
         },
@@ -1390,7 +1390,7 @@
         },
         {
           "screen": "the pad",
-          "control": "armed, pull RT",
+          "control": "armed, hold RT and press A",
           "expect": "the hit fires; the three surfaces still agree; no GO happened",
           "clicks": 1,
           "manual": "hardware"

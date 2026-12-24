@@ -44,6 +44,8 @@ add_library(${module_name} SHARED
     surfacesetup.cpp surfacesetup.h
     surfaceboardlog.cpp surfaceboardlog.h
     boardlogfile.cpp boardlogfile.h
+    hazardrecord.cpp hazardrecord.h
+    hazardsenttoday.cpp hazardsenttoday.h
     surfaceautopatch.cpp surfaceautopatch.h
     pageset.cpp pageset.h
     surfacepages.cpp surfacepages.h
@@ -54,6 +56,7 @@ add_library(${module_name} SHARED
     boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
+    hitbuttons.cpp hitbuttons.h
     crewcalls.cpp crewcalls.h
     stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
@@ -96,6 +99,7 @@ add_library(${module_name} SHARED
     palettenaming.cpp palettenaming.h
     patchlist.cpp patchlist.h
     cuesheet.cpp cuesheet.h
+    phonesheet.cpp phonesheet.h
     cueresume.cpp cueresume.h
     xlsxwriter.cpp xlsxwriter.h
     csvfield.h
@@ -103,6 +107,7 @@ add_library(${module_name} SHARED
     showcontrol.cpp showcontrol.h
     showtreecommand.cpp showtreecommand.h
     showtreecontroller.cpp showtreecontroller.h
+    showtreereplay.cpp
     showtreebridge.cpp
     showtreeconvert.cpp
     showtreelooks.cpp

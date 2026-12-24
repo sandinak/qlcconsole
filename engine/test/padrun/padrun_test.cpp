@@ -43,6 +43,7 @@
 #include "inputpatch.h"
 #include "padnames.h"
 #include "padrun.h"
+#include "hitbuttons.h"
 #include "controllerjobs.h"
 #include "padtriggers.h"
 #include "touchswipe.h"
@@ -72,6 +73,24 @@
 namespace
 {
 /* An Xbox pad as its profile describes it: axes, then buttons. */
+/** The hits started (PadRun::hitFired() says each start and each end). */
+int started(const QSignalSpy &fired)
+{
+    int n = 0;
+    for (const QList<QVariant> &f : fired)
+        n += f.at(1).toBool() ? 1 : 0;
+    return n;
+}
+
+/** The last hit started. */
+quint32 lastStarted(const QSignalSpy &fired)
+{
+    for (int i = int(fired.count()) - 1; i >= 0; --i)
+        if (fired.at(i).at(1).toBool())
+            return fired.at(i).at(0).toUInt();
+    return ShowTree::invalidId();
+}
+
 const quint32 kLX = 0, kLT = 4, kRT = 5, kA = 10, kB = 11, kX = 12, kY = 13, kLB = 14, kRB = 15,
               kView = 16, kMenu = 17, kRS = 19, kUp = 20,
               kTouchX = 30, kTouchY = 31, kTouchDown = 32, kTouch2Down = 33, kTouchClick = 34;
@@ -362,7 +381,7 @@ void PadRun_Test::theMapByRole()
     QVERIFY(xbox.contains(QString("B: Back (armed, LT held)")));
     QVERIFY(xbox.contains(QString("X: Sub GO (armed, LT held)")));
     QVERIFY(xbox.contains(QString("Y: Sub Back (armed, LT held)")));
-    QVERIFY(xbox.contains(QString("RT: Fire the armed hit (armed)")));
+    QVERIFY(xbox.contains(QString("RT: Held (armed): A, B, X, Y and the D-pad fire the hits")));
     QVERIFY(ps.contains(QString("Cross: GO (armed, L2 held)")));
     QVERIFY(ps.contains(QString("Square: Sub GO (armed, L2 held)")));
     QCOMPARE(xbox.last(), QString("Emergency stop, everything off: LB + RB + LT + RT"));
@@ -3021,187 +3040,92 @@ PadRun *PadRun_Test::runPad(bool armed)
     return run;
 }
 
-void PadRun_Test::rtFiresTheArmedHit()
+void PadRun_Test::startList()
 {
-    makeShow();
-    ShowTreeController *st = m_doc->showTree();
-    const quint32 prod = st->productions().first().id;
-    const quint32 breathe = hitWithLayer(ShowTree::HitScope::Production, prod, "Breathe");
-    PadRun *run = runPad(true);
-    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    ProgrammerController *pc = m_doc->programmer();
-    QSignalSpy fired(run, &PadRun::hitFired);
-    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
-
-    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
-    press(kRT);
-    QCOMPARE(fired.count(), 1);
-    QCOMPARE(fired.at(0).at(0).toUInt(), breathe);
-    QVERIFY(fired.at(0).at(1).toBool());
-    QVERIFY(said.last().at(0).toString().contains("Breathe"));
-    // Not a run command: the GO path saw nothing.
-    QVERIFY(m_runs.isEmpty());
-    Function *f = m_doc->function(st->lookFunction(breathe));
-    QVERIFY(f != nullptr);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(f->isRunning());
-
-    // LT held with it: no hit -- LT + RT is the emergency stop in the making.
-    with(kLT, kRT);
-    QCOMPARE(fired.count(), 1);
-    // Again on its own: it is let go (and said).
-    press(kRT);
-    QCOMPARE(fired.count(), 2);
-    QVERIFY(!fired.at(1).at(1).toBool());
-    QVERIFY(said.last().at(0).toString().contains("Breathe off"));
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!f->isRunning());
-    // Still armed.
-    QVERIFY(run->isArmed());
-    arm(false);
-    m_doc->setMode(Doc::Design);
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(m_doc->showTree()->cueList(m_list)->chaser));
+    QVERIFY(ch != nullptr);
+    ch->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QCOMPARE(m_doc->showTree()->runningCue(m_list), m_cue1);
 }
 
-void PadRun_Test::noHitWithoutArmOrAnArmedHit()
+void PadRun_Test::rtHeldFiresTheCuesHitsByNumber()
 {
     makeShow();
     ShowTreeController *st = m_doc->showTree();
-    const quint32 prod = st->productions().first().id;
-    // A hit on a cue that is not running is not armed.
-    const quint32 onCue = st->addHit(ShowTree::HitScope::Cue, m_cue1, "Strobe");
-    PadRun *run = runPad(false);
+    const quint32 h1 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Stab");
+    const quint32 h2 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Swell");
+    const quint32 other = hitWithLayer(ShowTree::HitScope::Cue, m_cue2, "Ballad hit");
+    const quint32 wash = hitWithLayer(ShowTree::HitScope::Production, st->productions().first().id, "Wash");
+    PadRun *run = runPad(true);
     QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    ProgrammerController *pc = m_doc->programmer();
+    startList();
     QSignalSpy fired(run, &PadRun::hitFired);
-    QSignalSpy refused(run, &PadRun::refused);
-    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
-    QVERIFY(run->armedHits().isEmpty());
+    QSignalSpy said(m_doc->programmer(), &ProgrammerController::operatorAnnounce);
+    m_runs.clear();
 
-    // Not armed: refused, said, nothing starts.
+    // RT alone does nothing, armed or not.
     press(kRT);
-    QCOMPARE(refused.count(), 1);
-    QCOMPARE(refused.at(0).at(0).value<PadRun::Action>(), PadRun::FireHit);
-    QVERIFY(said.last().at(0).toString().contains("LB"));
-    QCOMPARE(fired.count(), 0);
-
-    // Armed, no hit armed: said. A bumper is the mode's only: nothing, unsaid.
-    arm(true);
-    press(kRT);
-    QCOMPARE(fired.count(), 0);
-    QVERIFY(said.last().at(0).toString().contains("No hit armed"));
-    said.clear();
-    press(kRB);
-    press(kLB);
+    QCOMPARE(started(fired), 0);
     QCOMPARE(said.count(), 0);
 
-    // An armed hit in Design: not fired either (as a VC button).
-    const quint32 wash = hitWithLayer(ShowTree::HitScope::Production, prod, "Wash");
-    m_doc->setMode(Doc::Design);
-    press(kRT);
-    QCOMPARE(fired.count(), 0);
-    QVERIFY(said.last().at(0).toString().contains("Operate"));
-    QVERIFY(!m_doc->function(st->lookFunction(wash))->isRunning());
-    QVERIFY(!m_doc->function(st->lookFunction(onCue))->isRunning());
+    // RT held: A is H1, B is H2, up the show's first; never a cue command.
+    const QList<QPair<quint32, quint32>> keys = { { kA, h1 }, { kB, h2 }, { kUp, wash } };
+    for (const QPair<quint32, quint32> &k : keys)
+    {
+        Function *f = m_doc->function(st->lookFunction(k.second));
+        QVERIFY(f != nullptr);
+        const int n = int(started(fired));
+        axis(kRT, 255);
+        hold(k.first, true);
+        QCOMPARE(started(fired), n + 1);
+        QCOMPARE(lastStarted(fired), k.second);
+        m_doc->masterTimer()->timerTick();
+        QVERIFY(f->isRunning());
+        // Let go of, the trigger first or not: the hit ends in its own time.
+        axis(kRT, 0);
+        hold(k.first, false);
+        for (int i = 0; i < 200 && f->isRunning(); ++i)
+        {
+            m_doc->masterTimer()->timerTick();
+            QTest::qWait(5);
+        }
+        QVERIFY2(!f->isRunning(), "the hit stayed on after its button was let go");
+    }
+    QVERIFY(m_runs.isEmpty());
 
-    // Disarmed in Operate: nothing again.
-    m_doc->setMode(Doc::Operate);
-    arm(false);
-    press(kRT);
-    QCOMPARE(fired.count(), 0);
-    arm(true);
-    // RT only brushed, or pulled with a bumper down (a chord in the making): nothing.
-    axis(kRT, 100);
-    axis(kRT, 0);
-    hold(kRB, true);
-    press(kRT);
-    hold(kRB, false);
-    QCOMPARE(fired.count(), 0);
-    // Pulled: the hit, once a pull however long it is held.
+    // The cue has no H3: nothing plays (never another hit), and it says so.
+    const int n = int(started(fired));
+    with(kRT, kX);
+    QCOMPARE(started(fired), n);
+    QVERIFY2(said.last().at(0).toString().contains("has no hit H3"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(!m_doc->function(st->lookFunction(other))->isRunning());
+
+    // H1 deleted: B is still H2.
+    QVERIFY(st->removeCue(h1));
+    with(kRT, kA);
+    QCOMPARE(started(fired), n);
+    with(kRT, kB);
+    QCOMPARE(started(fired), n + 1);
+    QCOMPARE(lastStarted(fired), h2);
+
+    // LT held too: a cue or a hit? Neither, and it says so.
+    axis(kLT, 255);
     axis(kRT, 255);
-    axis(kRT, 250);
-    axis(kRT, 255);
-    QCOMPARE(fired.count(), 1);
-    QCOMPARE(fired.at(0).at(0).toUInt(), wash);
+    press(kA);
+    press(kB);
     axis(kRT, 0);
-    QCOMPARE(fired.count(), 1);
-    arm(false);
-    m_doc->setMode(Doc::Design);
-}
+    axis(kLT, 0);
+    QCOMPARE(started(fired), n + 1);
+    QVERIFY(m_runs.isEmpty());
+    // LT + A is GO as ever.
+    with(kLT, kA);
+    QCOMPARE(m_runs.size(), 1);
+    QCOMPARE(m_runs.at(0).first.command, ShowControl::Go);
 
-void PadRun_Test::rtFiresTheHitAssignedToIt()
-{
-    makeShow();
-    ShowTreeController *st = m_doc->showTree();
-    ControlMap *cm = m_doc->controlMap();
-    const quint32 spring = st->productions().first().id;
-    const quint32 summer = st->addProduction("Summer");
-    QVERIFY(st->addCueList(summer, "Act 2", ShowTree::ListMode::NonTracking) != ShowTree::invalidId());
-    const quint32 breathe = hitWithLayer(ShowTree::HitScope::Production, spring, "Breathe");
-    const quint32 swell = hitWithLayer(ShowTree::HitScope::Production, summer, "Swell");
-    const quint32 stab = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Stab");
-    QVERIFY(breathe != ShowTree::invalidId() && swell != ShowTree::invalidId() && stab != ShowTree::invalidId());
-    QVERIFY(st->setCurrentProduction(spring));
-    PadRun *run = runPad(true);
-    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    QSignalSpy fired(run, &PadRun::hitFired);
-    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
-    Function *fStab = m_doc->function(st->lookFunction(stab));
-    Function *fSwell = m_doc->function(st->lookFunction(swell));
-    QVERIFY(fStab != nullptr && fSwell != nullptr);
-
-    // Nothing on RT: the default, the narrowest armed hit.
-    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
-    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
-
-    // Stab on RT in Spring: there it is what RT fires, over Breathe.
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle,
-                     ControlMap::inProduction(spring) });
-    QCOMPARE(cm->count(), 1);
-    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
-    QCOMPARE(run->armedHits(), QList<quint32>({ stab }));
-    QCOMPARE(cm->padRtNow(), arrow + "Stab");
-    QTRY_COMPARE(run->armedHitText(), arrow + "Stab");
-    press(kRT);
-    QCOMPARE(fired.count(), 1);
-    QCOMPARE(fired.last().at(0).toUInt(), stab);
-    QVERIFY(fired.last().at(1).toBool());
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    // LT held with it: nothing (the stop in the making).
-    with(kLT, kRT);
-    QCOMPARE(fired.count(), 1);
-    // On its own again: let go.
-    press(kRT);
-    QCOMPARE(fired.count(), 2);
-    QCOMPARE(fired.last().at(0).toUInt(), stab);
-    QVERIFY(!fired.last().at(1).toBool());
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
-
-    // Outside its place: the default again (Summer's Swell), Stab untouched.
-    QVERIFY(st->setCurrentProduction(summer));
-    QVERIFY(cm->padRtHits().isEmpty());
-    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
-    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
-    press(kRT);
-    QCOMPARE(fired.last().at(0).toUInt(), swell);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fSwell->isRunning() && !fStab->isRunning());
-    press(kRT);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fSwell->isRunning());
-
-    // Back in Spring, disarmed: nothing.
-    QVERIFY(st->setCurrentProduction(spring));
-    arm(false);
-    const int n = int(fired.count());
-    press(kRT);
-    QCOMPARE(int(fired.count()), n);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
-
-    // Armed, all four together: the emergency stop, never the hit.
-    arm(true);
+    // All four together: the emergency stop, never a hit.
     m_runs.clear();
     run->setArmChordMs(200);
     hold(kLB, true);
@@ -3210,242 +3134,113 @@ void PadRun_Test::rtFiresTheHitAssignedToIt()
     hold(kRB, true);
     QCOMPARE(m_runs.size(), 1);
     QCOMPARE(m_runs.at(0).first.command, ShowControl::AllOff);
-    QCOMPARE(int(fired.count()), n);
-    QCOMPARE(run->state(), PadRun::Stopped);
+    QCOMPARE(started(fired), n + 1);
     axis(kRT, 0);
     axis(kLT, 0);
     hold(kRB, false);
     hold(kLB, false);
-
-    // Armed again. The narrowest place on RT wins: Pulse everywhere, Stab in Spring.
-    arm(true);
-    QCOMPARE(run->state(), PadRun::Armed);
-    const quint32 pulse = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Pulse");
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle });
-    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
-    // Two at one place take turns, named before each pull.
-    QVERIFY(cm->setPlace(ControlMap::hit(pulse), ControlMap::inProduction(spring)) == false);  // taken: step through
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle,
-                     ControlMap::inProduction(spring) }, true);
-    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab, pulse }));
-    QTRY_COMPARE(run->armedHitText(), arrow + "Stab (1 of 2)");
-    press(kRT);
-    QCOMPARE(fired.last().at(0).toUInt(), stab);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    // Its place ends while it plays: the next pull lets it go, never fires the default.
-    QVERIFY(st->setCurrentProduction(summer));
-    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
-    bool letsGo = false;
-    QCOMPARE(run->nextHit(&letsGo), stab);      // what the pull will do, said before it
-    QVERIFY(letsGo);
-    press(kRT);
-    QCOMPARE(fired.last().at(0).toUInt(), stab);
-    QVERIFY(!fired.last().at(1).toBool());
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning() && !fSwell->isRunning());
-    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
-    QVERIFY(st->setCurrentProduction(spring));
-    QVERIFY(cm->removeBinding(ControlMap::hit(pulse)));
-
-    // Taken off RT: the default where it was.
-    QVERIFY(cm->removeBinding(ControlMap::hit(stab)));
-    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
     m_doc->setMode(Doc::Design);
 }
 
-void PadRun_Test::aHitOnRtAndABoardControlFiresFromEither()
+void PadRun_Test::noHitWithoutTheArm()
 {
     makeShow();
-    ShowTreeController *st = m_doc->showTree();
-    ControlMap *cm = m_doc->controlMap();
-    const quint32 stab = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Stab");
-    QVERIFY(stab != ShowTree::invalidId());
+    const quint32 h1 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Stab");
     PadRun *run = runPad(false);
     QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    Function *fStab = m_doc->function(st->lookFunction(stab));
-    QVERIFY(fStab != nullptr);
+    startList();
     QSignalSpy fired(run, &PadRun::hitFired);
-    const quint32 board = 1, key = 40;
-    cm->setBinding({ board, key, ControlMap::hit(stab), ControlMap::Toggle });
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle });
-    QCOMPARE(cm->count(), 2);
+    QSignalSpy refused(run, &PadRun::refused);
 
-    // Not armed: RT does nothing; the board control still fires it.
-    press(kRT);
-    QCOMPARE(fired.count(), 0);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
-    press(key, board);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    press(key, board);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
+    // Not armed: refused, said, nothing starts.
+    with(kRT, kA);
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(refused.at(0).at(0).value<PadRun::Action>(), PadRun::FireHit);
+    QCOMPARE(started(fired), 0);
 
-    // Armed: RT fires it as well; LT held with it, nothing.
     arm(true);
-    press(kRT);
-    QCOMPARE(fired.count(), 1);
-    QCOMPARE(fired.last().at(0).toUInt(), stab);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    with(kLT, kRT);
-    QCOMPARE(fired.count(), 1);
-    press(kRT);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
-
-    // RT's assignment removed: the board control still fires it; RT is the default again.
-    QVERIFY(cm->removeBindingIn(ControlMap::hit(stab), true));
-    QVERIFY(cm->padRtHits().isEmpty());
-    press(key, board);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    press(key, board);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(!fStab->isRunning());
-    // The board control removed instead: RT alone fires it.
-    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle });
-    QVERIFY(cm->removeBindingIn(ControlMap::hit(stab), false));
-    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
-    press(kRT);
-    m_doc->masterTimer()->timerTick();
-    QVERIFY(fStab->isRunning());
-    press(kRT);
-    m_doc->setMode(Doc::Design);
-}
-
-void PadRun_Test::theNarrowestArmedHitWins()
-{
-    makeShow();
-    ShowTreeController *st = m_doc->showTree();
-    const quint32 prod = st->productions().first().id;
-    const quint32 everywhere = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Blackout");
-    const quint32 onProd = hitWithLayer(ShowTree::HitScope::Production, prod, "Wash");
-    const quint32 onList = hitWithLayer(ShowTree::HitScope::List, m_list, "Red");
-    const quint32 onList2 = hitWithLayer(ShowTree::HitScope::List, m_list, "Blue");
-    const quint32 onCue = st->addHit(ShowTree::HitScope::Cue, m_cue1, "Strobe");
-    PadRun *run = runPad(true);
-    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    QSignalSpy fired(run, &PadRun::hitFired);
-
-    // The cue is not running: the list's two are the narrowest armed.
-    QCOMPARE(run->armedHits(), QList<quint32>({ onList, onList2 }));
-    // Two at one place take turns: Red, then (Red let go first) Blue.
-    press(kRT);
-    QCOMPARE(fired.last().at(0).toUInt(), onList);
-    m_doc->masterTimer()->timerTick();
-    press(kRT);                                  // lets Red go
-    QVERIFY(!fired.last().at(1).toBool());
-    m_doc->masterTimer()->timerTick();
-    press(kRT);
-    QCOMPARE(fired.last().at(0).toUInt(), onList2);
-    m_doc->masterTimer()->timerTick();
-    press(kRT);
-    QVERIFY(!fired.last().at(1).toBool());
-    QVERIFY(onCue != 0 && everywhere != 0 && onProd != 0);
-
-    // Only wider ones: the production's beats everywhere.
-    QVERIFY(st->setHitScope({ onList, onList2 }, ShowTree::HitScope::Production, prod));
-    QCOMPARE(run->armedHits().size(), 3);
-    QVERIFY(!run->armedHits().contains(everywhere));
-    QVERIFY(st->setHitScope({ onList, onList2, onProd }, ShowTree::HitScope::Global, ShowTree::invalidId()));
-    QCOMPARE(run->armedHits().size(), 4);
-    arm(false);
-    m_doc->setMode(Doc::Design);
-}
-
-void PadRun_Test::theNextHitIsNamedBeforeItFires()
-{
-    makeShow();
-    ShowTreeController *st = m_doc->showTree();
-    PadRun *run = runPad(true);
-    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
-    MasterTimer *timer = m_doc->masterTimer();
-    QSignalSpy changed(run, &PadRun::hitChanged);
-    QSignalSpy fired(run, &PadRun::hitFired);
-    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
-
-    // No hits at all, armed in Operate: nothing to say.
-    QVERIFY(run->hitText().isEmpty());
-    QVERIFY(run->armedHitText().isEmpty());
-    QCOMPARE(run->nextHit(), ShowTree::invalidId());
-
-    // One hit: its name, no "1 of 1".
-    const quint32 breathe = hitWithLayer(ShowTree::HitScope::Production, st->productions().first().id, "Breathe");
-    QTRY_VERIFY(changed.count() > 0);
-    QCOMPARE(run->hitText(), arrow + "Breathe");
-    QCOMPARE(run->armedHitText(), arrow + "Breathe");
-    QCOMPARE(run->nextHit(), breathe);
-
-    // Two at a narrower place take turns: the one the next pull fires, and which.
-    const quint32 red = hitWithLayer(ShowTree::HitScope::List, m_list, "Red");
-    const quint32 blue = hitWithLayer(ShowTree::HitScope::List, m_list, "Blue");
-    QTRY_COMPARE(run->hitText(), arrow + "Red (1 of 2)");
-    struct Turn { quint32 hit; bool on; const char *text; };
-    const Turn turns[] = {
-        { red, true, "Red off (1 of 2)" },      // Red on: the next pull lets it go
-        { red, false, "Blue (2 of 2)" },        // let go: Blue's turn
-        { blue, true, "Blue off (2 of 2)" },
-        { blue, false, "Red (1 of 2)" },        // round again
-    };
-    for (const Turn &t : turns)
-    {
-        // What was named is what the pull does.
-        bool letsGo = false;
-        QCOMPARE(run->nextHit(&letsGo), t.hit);
-        QCOMPARE(letsGo, !t.on);
-        changed.clear();
-        press(kRT);
-        QCOMPARE(fired.last().at(0).toUInt(), t.hit);
-        QCOMPARE(fired.last().at(1).toBool(), t.on);
-        timer->timerTick();
-        QTRY_COMPARE(run->hitText(), arrow + QString::fromUtf8(t.text));
-        QCOMPARE(run->armedHitText(), run->hitText());
-        // The surfaces are told (MasterTimer's start / stop, queued here).
-        QTRY_VERIFY(changed.count() > 0);
-    }
-
-    // Disarmed: the console's surfaces say nothing; what a pull would fire stays known.
-    changed.clear();
-    arm(false);
-    QVERIFY(run->armedHitText().isEmpty());
-    QCOMPARE(run->hitText(), arrow + "Red (1 of 2)");
-    QVERIFY(changed.count() > 0);
-    arm(true);
-    QCOMPARE(run->armedHitText(), arrow + "Red (1 of 2)");
-
-    // Design: no hit fires there, so none is named.
-    changed.clear();
-    m_doc->setMode(Doc::Design);
-    QVERIFY(run->hitText().isEmpty());
-    QVERIFY(run->armedHitText().isEmpty());
-    QVERIFY(changed.count() > 0);
-    m_doc->setMode(Doc::Operate);
-    QCOMPARE(run->hitText(), arrow + "Red (1 of 2)");
-
-    // A hit renamed: the new name, at once.
-    QVERIFY(st->renameNode(red, "Crimson"));
-    QCOMPARE(run->hitText(), arrow + "Crimson (1 of 2)");
-
-    // The emergency stop: the arm drops and the hit goes from the console's surfaces.
-    hold(kLB, true);
-    hold(kRB, true);
-    axis(kLT, 255);
-    axis(kRT, 255);
-    QCOMPARE(run->state(), PadRun::Stopped);
-    QVERIFY(run->armedHitText().isEmpty());
+    // RT only brushed: A is a cue's button again, refused without LT.
+    axis(kRT, 60);
+    press(kA);
     axis(kRT, 0);
-    axis(kLT, 0);
+    QCOMPARE(started(fired), 0);
+    // With a bumper down (the stop in the making): nothing.
+    hold(kRB, true);
+    with(kRT, kA);
     hold(kRB, false);
-    hold(kLB, false);
-    // (The stop's ALL OFF went to the test's run handler: let the hits go here.)
-    for (quint32 h : { breathe, red, blue })
-        if (Function *f = m_doc->function(st->lookFunction(h)))
-            if (f->isRunning())
-                f->stop(FunctionParent::master());
-    timer->timerTick();
+    QCOMPARE(started(fired), 0);
+    with(kRT, kA);
+    QCOMPARE(started(fired), 1);
+    QCOMPARE(lastStarted(fired), h1);
+    arm(false);
+    m_doc->setMode(Doc::Design);
+}
+
+void PadRun_Test::aHitButtonDoesWhatShowSettingsSays()
+{
+    makeShow();
+    const quint32 h1 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Stab");
+    const quint32 h2 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Swell");
+    PadRun *run = runPad(true);
+    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
+    startList();
+    QSignalSpy fired(run, &PadRun::hitFired);
+    HitButtons::Changes c;
+    c.insert(qMakePair(HitButtons::padBoard(), quint32(GamepadRole::A)), HitButtons::cueHit(2));
+    c.insert(qMakePair(HitButtons::padBoard(), quint32(GamepadRole::B)), int(HitButtons::Nothing));
+    m_doc->hitButtons()->setChanges(c, {});
+    with(kRT, kA);
+    QCOMPARE(started(fired), 1);
+    QCOMPARE(lastStarted(fired), h2);
+    // Set to nothing: nothing, and no Back either.
+    m_runs.clear();
+    with(kRT, kB);
+    QCOMPARE(started(fired), 1);
+    QVERIFY(m_runs.isEmpty());
+    QVERIFY(run->hitKeysNow(h1).isEmpty());
+    m_doc->hitButtons()->setChanges({}, {});
+    QVERIFY(!run->hitKeysNow(h1).isEmpty());
+    with(kRT, kA);
+    QCOMPARE(lastStarted(fired), h1);
+    m_doc->setMode(Doc::Design);
+}
+
+void PadRun_Test::theHitButtonsAreNamedBeforeTheyFire()
+{
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    PadRun *run = runPad(true);
+    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
+    startList();
+    QSignalSpy changed(run, &PadRun::hitChanged);
+    // No hits: nothing to say.
+    QVERIFY(run->hitText().isEmpty());
+    QVERIFY(run->armedHitText().isEmpty());
+
+    const quint32 h1 = hitWithLayer(ShowTree::HitScope::Cue, m_cue1, "Stab");
+    const quint32 wash = hitWithLayer(ShowTree::HitScope::Production, st->productions().first().id, "Wash");
+    QTRY_VERIFY(changed.count() > 0);
+    const QString up = PadRun::hitButtonGlyph(GamepadRole::DpadUp, PadNames::Xbox);
+    const QString all = QString::fromUtf8("Hits \u25b8 hold RT: A H1 Stab \u00b7 %1 Wash").arg(up);
+    QCOMPARE(run->hitText(), all);
+    QCOMPARE(run->armedHitText(), all);
+    QCOMPARE(run->hitKeysNow(h1), QString("RT + A"));
+    QCOMPARE(run->hitKeysNow(wash), QString("RT + %1").arg(up));
+    // Playing: said.
+    axis(kRT, 255);
+    hold(kA, true);
+    m_doc->masterTimer()->timerTick();
+    QTRY_VERIFY(run->hitText().contains("A H1 Stab (on)"));
+    hold(kA, false);
+    axis(kRT, 0);
+
+    // Disarmed: the console's surfaces say nothing.
+    arm(false);
+    QVERIFY(run->armedHitText().isEmpty());
+    QVERIFY(!run->hitText().isEmpty());
+    // Renamed: at once.
+    QVERIFY(st->renameNode(wash, "Rinse"));
+    QVERIFY(run->hitText().endsWith("Rinse"));
     m_doc->setMode(Doc::Design);
 }
 
@@ -3634,16 +3429,16 @@ void PadRun_Test::inputThroughThePatchDoesNotDeadlock()
        channels: the role lookup goes through the patch's channel map. */
     const QString xbox = QStringLiteral("Xbox Wireless Controller");
     const QString dualSense = QStringLiteral("DualSense Wireless Controller");
-    const quint32 xA = 6, xLB = 8, xRB = 10, xMenu = 11, xLT = 13, xRT = 14;
+    const quint32 xA = 6, xLB = 8, xRB = 10, xMenu = 11, xLT = 13, xRT = 14, xUp = 20;
     const quint32 dA = 7, dLB = 9, dRB = 11, dMenu = 10;
     stub->m_linesAreHardware = true;
     stub->m_lineNames = QStringList() << xbox << dualSense;
     const QMap<quint32, QString> xroles = { { 6, "a" }, { 7, "b" }, { 8, "lb" }, { 9, "x" },
                                             { 10, "rb" }, { 11, "start" }, { 12, "back" }, { 13, "lt" },
-                                            { 14, "rt" } };
+                                            { 14, "rt" }, { 20, "dpad_up" } };
     const QMap<quint32, QString> droles = { { 6, "x" }, { 7, "a" }, { 8, "b" }, { 9, "lb" },
                                             { 10, "start" }, { 11, "rb" }, { 12, "back" }, { 13, "lt" },
-                                            { 14, "rt" } };
+                                            { 14, "rt" }, { 20, "dpad_up" } };
     stub->m_lineChannelRoles[0] = xroles;
     stub->m_lineChannelRoles[1] = droles;
     stub->m_lineDeviceKind[0] = "xbox";
@@ -3694,15 +3489,15 @@ void PadRun_Test::inputThroughThePatchDoesNotDeadlock()
     padPress(stub, 0, xMenu);
     QVERIFY(!run->isWalking());
 
-    // A hit: armed, RT fires the armed one, in Operate.
+    // A hit: armed, RT held, up fires the show's first, in Operate.
     m_doc->setMode(Doc::Operate);
     QSignalSpy fired(run, &PadRun::hitFired);
     chord(true);
-    padPress(stub, 0, xRT);
-    QCOMPARE(fired.count(), 1);
+    padHold(stub, 0, xRT, true);
+    padPress(stub, 0, xUp);
+    padHold(stub, 0, xRT, false);
+    QCOMPARE(started(fired), 1);
     QCOMPARE(fired.at(0).at(0).toUInt(), breathe);
-    padPress(stub, 0, xRT);                 // and lets it go
-    QCOMPARE(fired.count(), 2);
     chord(false);
     m_doc->setMode(Doc::Design);
 
@@ -3743,10 +3538,10 @@ void PadRun_Test::inputThroughThePatchDoesNotDeadlock()
     QTRY_VERIFY(run->isArmed());
     padHold(stub, 0, dRB, false);
     padHold(stub, 0, dLB, false);
-    padPress(stub, 0, xRT);
-    QCOMPARE(fired.count(), 3);
-    padPress(stub, 0, xRT);
-    QCOMPARE(fired.count(), 4);
+    padHold(stub, 0, xRT, true);
+    padPress(stub, 0, xUp);
+    padHold(stub, 0, xRT, false);
+    QCOMPARE(started(fired), 2);
     padHold(stub, 0, dLB, true);
     padHold(stub, 0, dRB, true);
     QTRY_VERIFY(!run->isArmed());

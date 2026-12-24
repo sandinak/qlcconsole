@@ -988,6 +988,8 @@ private:
     /** Which cue each list was on, for the Run tab's offer after a crash
      *  (engine/src/cueresume.h); the Doc's, made with it. */
     class CueResume *m_cueResume = nullptr;
+    /** The hazards' record on disk (none in the tests' offscreen runs) */
+    class HazardRecord *m_hazardRecord = nullptr;
     QTimer *m_blindMotionTimer = nullptr;
     QElapsedTimer m_blindMotionClock;
     /** The cue in edit's levels, without its effects, and any override hit live over them (blindLevels()). */
@@ -1669,9 +1671,11 @@ private:
      *  a live state is never hidden (Q293). */
     QLabel* m_statusMastersHeldLabel = nullptr;
     void updateMastersHeldChip();
-    /** The Pad chip leaves out what RT fires (the Run tab still says it):
+    /** The Pad chip leaves out the hit buttons (the Run tab still says it):
      *  with it, a narrow footer squeezed the Grand Master out. */
     bool m_padChipShort = false;
+    /** How long the hit line was that had no room. */
+    qsizetype m_padChipTooLong = 0;
     /** The Pad chip names a game controller connected but not patched:
      *  a click patches it (build 4910: a DualShock 4 showed no chip). */
     bool m_padChipUnpatched = false;

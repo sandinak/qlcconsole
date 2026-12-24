@@ -36,6 +36,7 @@
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "controlmap.h"
+#include "hitbuttons.h"
 #include "p1mscreen.h"
 #include "boardtransport.h"
 #include "surfacelamps.h"
@@ -178,7 +179,10 @@ ControlMap::ControlMap(Doc *doc)
     connect(m_doc, &Doc::modeChanged, this, &ControlMap::armingChanged);
     // A hit fired in Design, another cue in preview: the hits' keys' lights.
     if (m_doc->showTree() != nullptr)
+    {
         connect(m_doc->showTree(), &ShowTreeController::previewChanged, this, &ControlMap::slotLampsMayHaveChanged);
+        connect(m_doc->showTree(), &ShowTreeController::previewChanged, this, &ControlMap::slotPreviewChanged);
+    }
     // A chord key held across Design and Operate: its release may go elsewhere (a page's).
     connect(m_doc, &Doc::modeChanged, this, [this]() { dropChordKeys(UINT_MAX); });
     if (m_doc->showTree() != nullptr)
@@ -192,6 +196,9 @@ ControlMap::ControlMap(Doc *doc)
     if (m_doc->showTree() != nullptr)
     {
         connect(m_doc->showTree(), &ShowTreeController::changed, this,
+                &ControlMap::slotLampsMayHaveChanged);
+        // The Update Cue key is Replay alone: lit while a cue is picked.
+        connect(m_doc->showTree(), &ShowTreeController::editedCueChanged, this,
                 &ControlMap::slotLampsMayHaveChanged);
         // A trigger's place deleted: widened, as a scoped hit is.
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControlMap::slotTreeChanged);
@@ -209,7 +216,12 @@ ControlMap::ControlMap(Doc *doc)
     {
         connect(iom, &InputOutputMap::blackoutChanged, this, &ControlMap::slotLampsMayHaveChanged);
         connect(iom, &InputOutputMap::outputInhibitedChanged, this, &ControlMap::slotLampsMayHaveChanged);
+        // The boards that are here have the show's hit buttons.
+        connect(iom, &InputOutputMap::inputPatchChanged, this, &ControlMap::queueHitKeys);
+        connect(iom, &InputOutputMap::profileChanged, this, &ControlMap::queueHitKeys);
     }
+    if (m_doc->hitButtons() != nullptr)
+        connect(m_doc->hitButtons(), &HitButtons::changed, this, &ControlMap::slotDeskChanged);
     connect(m_editLive, &EditLive::changed, this, &ControlMap::slotLampsMayHaveChanged);
     if (m_doc->programmer() != nullptr)
         connect(m_doc->programmer(), &ProgrammerController::programmerSelectionChanged, this,
@@ -227,23 +239,8 @@ ControlMap::~ControlMap()
 
 const ControlMap::Binding *ControlMap::binding(const Target &target) const
 {
-    // A hit may be on the game pad's RT and on a board control (Q440): the board's is the one.
-    const Binding *pad = nullptr;
     for (const Binding &b : m_bindings)
-    {
-        if (b.target != target)
-            continue;
-        if (!isPad(b))
-            return &b;
-        pad = &b;
-    }
-    return pad;
-}
-
-const ControlMap::Binding *ControlMap::bindingIn(const Target &target, bool onPad) const
-{
-    for (const Binding &b : m_bindings)
-        if (b.target == target && isPad(b) == onPad)
+        if (b.target == target)
             return &b;
     return nullptr;
 }
@@ -253,9 +250,11 @@ const ControlMap::Binding *ControlMap::bindingOn(quint32 universe, quint32 chann
     Binding b;
     if (!pick(key(universe, channel), &b, false))
         return nullptr;
+    if (b.target.type == HitButtonTarget)
+        return hitKeyAt(key(universe, channel));       // the show's hit button
     if (b.desk)
         return deskJobAt(key(universe, channel));      // this computer's console job
-    return bindingIn(b.target, universe == PadUniverse);
+    return binding(b.target);
 }
 
 QList<ControlMap::Binding> ControlMap::bindingsOn(quint32 universe, quint32 channel) const
@@ -278,16 +277,10 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
 {
     if (!in.target.isValid() || in.universe == 0xFFFFFFFF || in.channel == 0xFFFFFFFF)
         return;
-    /* The pad's RT takes a hit and nothing else (Q439): a cue, a list's
-       GO, a scene or the stop there would skip the pad's arm and safety. */
-    if (isPad(in) && (in.channel != PadRtChannel || !padMayFire(in.target)))
-    {
-        qWarning() << Q_FUNC_INFO << "the pad's RT takes a hit only";
+    // A game pad's RT is held for the hit buttons: no trigger goes on it.
+    if (isPad(in))
         return;
-    }
     Binding b = in;
-    if (isPad(b))
-        b.mode = Toggle;        // RT acts one way (PadRun): a pull starts it, the next lets it go
     // The emergency stop is everywhere, always (CONTROL_SCOPES §6); so is
     // a console job (Q355, Q424), which acts on the console, not on a place.
     // A job about the show (Flash a group) may have one.
@@ -321,21 +314,6 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         }
     if (m_bindings.contains(b))
         return;         // already so
-    /* A hit on RT and on a board control (Q440) works in one place: the one
-       just set is both's. The other control must have room there (no other
-       trigger at that place, no GO in the way): else nothing changes, said. */
-    if (b.target.type == HitTarget)
-    {
-        const QString why = partnerPlaceRefusal(b);
-        if (!why.isEmpty())
-        {
-            emit blocked(why);
-            return;
-        }
-        for (Binding &o : m_bindings)
-            if (o.target == b.target && isPad(o) != isPad(b) && o.place != b.place)
-                o.place = b.place;
-    }
     // Set by hand: what fixPlaces() said about its old place is over.
     m_widened.remove(targetKey(b.target));
     m_heldSongs.remove(targetKey(b.target));
@@ -346,8 +324,7 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         const Binding &e = m_bindings.at(i);
         const bool sameControl = e.universe == b.universe && e.channel == b.channel;
         const bool stop = e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget;
-        // A hit's RT binding and its board binding live side by side (Q440): each replaces its own kind.
-        if ((e.target == b.target && isPad(e) == isPad(b))
+        if (e.target == b.target
             || (sameControl && (stop || (!stepThrough && e.place == b.place))))
         {
             if (!sameControl)
@@ -368,58 +345,11 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
     sendControlLamp(b.universe, b.channel, true);
 }
 
-QString ControlMap::placeConflict(const Binding &at, const Place &place) const
-{
-    for (int i : m_byControl.value(key(at.universe, at.channel)))
-    {
-        const Binding &e = m_bindings.at(i);
-        if (e.target == at.target)
-            continue;
-        if (goShadows(e.target, e.place, at.target, place))
-            return goRuleText(e);
-        if (e.place == place)
-            return tr("%1 is already on %2 %3, so %4 can't work there too: pick another place, or move "
-                      "that one first.")
-                .arg(targetName(e.target), controlName(at.universe, at.channel), placeName(place),
-                     targetName(at.target));
-        if (goShadows(at.target, place, e.target, e.place))
-        {
-            Binding moved = at;
-            moved.place = place;
-            return goRuleText(moved);
-        }
-    }
-    return QString();
-}
-
-QString ControlMap::partnerPlaceRefusal(const Binding &b) const
-{
-    if (b.target.type != HitTarget)
-        return QString();
-    const Binding *p = bindingIn(b.target, !isPad(b));
-    if (p == nullptr || p->place == b.place)
-        return QString();
-    const QString why = placeConflict(*p, b.place);
-    if (why.isEmpty())
-        return why;
-    return tr("%1 is also on %2 and works in one place for both: %3")
-        .arg(targetName(b.target), controlName(p->universe, p->channel), why);
-}
-
 bool ControlMap::removeBinding(const Target &target)
-{
-    // All of them: a hit on RT and on a board control loses both.
-    bool any = false;
-    while (removeBindingIn(target, false) || removeBindingIn(target, true))
-        any = true;
-    return any;
-}
-
-bool ControlMap::removeBindingIn(const Target &target, bool onPad)
 {
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (m_bindings.at(i).target != target || isPad(m_bindings.at(i)) != onPad)
+        if (m_bindings.at(i).target != target)
             continue;
         const Binding gone = m_bindings.at(i);
         // A control held down keeps what it pressed: its release still lets go.
@@ -429,13 +359,9 @@ bool ControlMap::removeBindingIn(const Target &target, bool onPad)
             m_stopExtra.clear();
         }
         m_bindings.removeAt(i);
-        // The hit's other control (Q440) still has its place's notes.
-        if (binding(target) == nullptr)
-        {
-            m_widened.remove(targetKey(target));
-            m_heldSongs.remove(targetKey(target));
-            m_songCues.remove(targetKey(target));
-        }
+        m_widened.remove(targetKey(target));
+        m_heldSongs.remove(targetKey(target));
+        m_songCues.remove(targetKey(target));
         changed(true);
         // Dark, or what another binding on the control says now.
         sendControlLamp(gone.universe, gone.channel, true);
@@ -462,14 +388,6 @@ bool ControlMap::setPlace(const Target &target, const Place &place)
     // A show list's GO on the control would be shadowed (Q423): placeRefusal() names it.
     if (!placeRefusal(target, place).isEmpty())
         return false;
-    // A hit on RT and on a board control (Q440) moves as one: the other control needs room there too.
-    if (b->target.type == HitTarget)
-    {
-        Binding moved = *b;
-        moved.place = place;
-        if (!partnerPlaceRefusal(moved).isEmpty())
-            return false;
-    }
     Binding moved = *b;
     moved.place = place;
     setBinding(moved);
@@ -486,15 +404,10 @@ bool ControlMap::isPlaceTaken(const Binding &b, const Place &place) const
 
 bool ControlMap::setMode(const Target &target, Mode mode)
 {
-    // The board's binding takes the mode; a hit on RT alone: RT acts one way.
-    const bool both = bindingIn(target, false) != nullptr;
     for (Binding &b : m_bindings)
     {
-        if (b.target != target || (both && isPad(b)))
+        if (b.target != target)
             continue;
-        // The pad's RT acts one way: a pull starts the hit, the next lets it go (PadRun).
-        if (isPad(b))
-            return mode == Toggle;
         if (b.mode != mode)
         {
             b.mode = mode;
@@ -668,7 +581,8 @@ void ControlMap::updateConnections()
     bool deskJobs = false;
     for (const Binding &b : std::as_const(m_deskLamps))
         deskJobs = deskJobs || isJobType(b.target.type);
-    const bool wantInput = m_listening || !m_bindings.isEmpty() || !m_down.isEmpty() || deskJobs;
+    const bool wantInput = m_listening || !m_bindings.isEmpty() || !m_down.isEmpty() || deskJobs
+                           || !m_hitKeys.isEmpty();
     if (wantInput != m_inputConnected)
     {
         if (wantInput)
@@ -1004,92 +918,6 @@ QString ControlMap::keyName(quint32 channel)
     return QKeySequence(QKeyCombination::fromCombined(int(channel))).toString(QKeySequence::NativeText);
 }
 
-QString ControlMap::padRtName()
-{
-    return tr("Pad RT (R2)");
-}
-
-QString ControlMap::padRtDefaultText()
-{
-    return tr("the armed hit at the show's place (default)");
-}
-
-QList<quint32> ControlMap::padRtHits(bool *letGoOnly) const
-{
-    QList<quint32> out;
-    if (letGoOnly != nullptr)
-        *letGoOnly = false;
-    ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr)
-        return out;
-    /* As armedOn(), by the hits' own rule only: the place runs (never a
-       selection in Design -- RT fires in Operate) and the hit is armed. */
-    QList<Binding> live;
-    int best = -1;
-    for (int i : m_byControl.value(key(PadUniverse, PadRtChannel)))
-    {
-        const Binding &b = m_bindings.at(i);
-        if (b.target.type != HitTarget || !placeRuns(b.place) || !st->isHitArmed(b.target.id)
-            || m_heldSongs.contains(targetKey(b.target)))
-            continue;
-        const int rank = placeRank(b.place.scope);
-        if (rank > best)
-        {
-            live.clear();
-            best = rank;
-        }
-        if (rank == best)
-            live << b;
-    }
-    if (live.isEmpty())
-    {
-        /* None live here, but one assigned to RT still plays (its place has
-           ended): the pull lets it go, as a trigger may always let go of
-           what it runs -- never the default firing something else. */
-        for (int i : m_byControl.value(key(PadUniverse, PadRtChannel)))
-        {
-            const Binding &b = m_bindings.at(i);
-            const Function *f = b.target.type == HitTarget ? m_doc->function(st->lookFunction(b.target.id)) : nullptr;
-            if (f != nullptr && f->isRunning() && !out.contains(b.target.id))
-                out << b.target.id;
-        }
-        if (letGoOnly != nullptr)
-            *letGoOnly = !out.isEmpty();
-        return out;
-    }
-    // Two places of one scope live at once (two running lists): the run list's, else the first.
-    Place chosen = live.first().place;
-    for (const Binding &b : std::as_const(live))
-        if (isRunListPlace(b.place))
-        {
-            chosen = b.place;
-            break;
-        }
-    for (const Binding &b : std::as_const(live))
-        if (b.place == chosen && !out.contains(b.target.id))
-            out << b.target.id;
-    return out;
-}
-
-QString ControlMap::padRtNow() const
-{
-    const QList<quint32> hits = padRtHits();
-    if (hits.isEmpty())
-        return tr("the armed hit");
-    ShowTreeController *st = m_doc->showTree();
-    QStringList names;
-    for (quint32 h : hits)
-    {
-        const ShowTree::Cue *c = st != nullptr ? st->cue(h) : nullptr;
-        QString name = c != nullptr ? c->name : QString();
-        if (name.isEmpty())
-            if (const Function *f = st != nullptr ? m_doc->function(st->lookFunction(h)) : nullptr)
-                name = f->name();
-        names << name;
-    }
-    return tr("Hit \u25b8 %1").arg(names.join(QStringLiteral(" / ")));
-}
-
 void ControlMap::notePadControls()
 {
     /* Asked once per bound control here (a binding changed, a device came
@@ -1146,20 +974,12 @@ QString ControlMap::padControlReason(const Binding &b) const
         .arg(controlName(b.universe, b.channel));
 }
 
-bool ControlMap::isPadRt(quint32 universe, quint32 channel) const
-{
-    if (isComputerControl(universe) || !PadRun::padRunSupported())
-        return false;
-    const ProgrammerController *pc = m_doc->programmer();
-    return pc != nullptr && pc->padRole(universe, channel) == GamepadRole::RightTrigger;
-}
-
 QString ControlMap::controlName(quint32 universe, quint32 channel) const
 {
     if (universe == KeyboardUniverse)
         return tr("Key · %1").arg(keyName(channel));
     if (universe == PadUniverse)
-        return padRtName();
+        return tr("Pad RT (R2)");
     InputOutputMap *iom = m_doc->inputOutputMap();
     QString uni = iom == nullptr ? QString() : iom->getUniverseNameByIndex(universe);
     if (uni.isEmpty())
@@ -1231,6 +1051,7 @@ bool ControlMap::targetExists(const Target &target) const
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             return true;
         case SpotterStatusTarget:
             return spotterIndex(target.id) >= 0;
@@ -1334,6 +1155,8 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Design / Operate");
         case FireHitTarget:
             return tr("Fire Hit");
+        case HitButtonTarget:
+            return HitButtons::jobText(int(target.id));
         case SpotterStatusTarget:
         {
             const int i = spotterIndex(target.id);
@@ -1393,6 +1216,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
             return { Toggle };
         case FlashGroupTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             return { Momentary };
         case SubGoTarget:
         case FadeStopTarget:
@@ -1442,6 +1266,7 @@ QString ControlMap::typeToString(TargetType type)
         case UpdateCueTarget: return QStringLiteral("UpdateCue");
         case DesignOperateTarget: return QStringLiteral("DesignOperate");
         case FireHitTarget: return QStringLiteral("FireHit");
+        case HitButtonTarget: return QStringLiteral("HitButton");
     }
     return QString();
 }
@@ -1652,20 +1477,18 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
         m_swallow.insert(k);
         m_swallowAt[k].start();
         m_swallowSeen.remove(k);
-        // A hit learned on a pad's RT is the pad's RT (Q439), whichever pad pulls it.
-        const bool padRt = bind && padMayFire(m_learning.target) && isPadRt(universe, channel);
         if (bind)
         {
             Binding nb = m_learning;
-            nb.universe = padRt ? PadUniverse : universe;
-            nb.channel = padRt ? PadRtChannel : channel;
+            nb.universe = universe;
+            nb.channel = channel;
             setBinding(nb);
         }
         else
         {
             updateConnections();
         }
-        emit heard(padRt ? PadUniverse : universe, padRt ? PadRtChannel : channel);
+        emit heard(universe, channel);
         return;
     }
 
@@ -1714,7 +1537,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
             updateConnections();        // nothing held, nothing bound: stop listening
         return;
     }
-    if (!m_byControl.contains(k) && deskJobAt(k) == nullptr)
+    if (!m_byControl.contains(k) && deskJobAt(k) == nullptr && hitKeyAt(k) == nullptr)
         return;
     // A press is the edge from 0: a fader or an aftertouch going on
     // sending values is still the one press.
@@ -2126,6 +1949,11 @@ bool ControlMap::press(const Binding &b, bool placeLive)
             const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
             // What is running can always be let go; only a start is held back.
             const bool running = f != nullptr && f->isRunning();
+            /* Held, a hit stays up past its own time, until the release,
+               whatever the control's mode. A Start only press while it is on
+               starts its time again. */
+            if (may && hit != 0xFFFFFFFF && b.mode != StopOnly && m_doc->showTree() != nullptr)
+                m_doc->showTree()->holdHit(hit, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
             /* On, its effects' runs (Once, N times) over: the press plays them
                again, as a button's and the pad's do. Start only did nothing. */
             if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
@@ -2206,6 +2034,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -2215,11 +2044,14 @@ void ControlMap::release(const Binding &b)
 {
     /* A held Blackout key's release lets go of its arming, whatever its mode
        (Q369); a Sub GO's lets go of the Flash hit it fired, whatever its mode. */
-    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget || b.target.type == FireHitTarget)
+    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget || b.target.type == FireHitTarget
+        || b.target.type == HitButtonTarget)
     {
         releaseJob(b);
         return;
     }
+    if (b.target.type == HitTarget && m_doc->showTree() != nullptr)
+        m_doc->showTree()->letHit(b.target.id, QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
     if (b.mode != Momentary)
         return;
     switch (b.target.type)
@@ -2234,9 +2066,10 @@ void ControlMap::release(const Binding &b)
                waits for the next tick, so it is not running yet. It is let go
                of all the same (it stayed on before). */
             Function *f = m_doc->function(fid);
-            // An effect that runs once plays to its end, however short the press.
+            // A hit plays out, however short the press: its fade in, its
+            // Hold, an effect that runs once. Hazards and machinery stop now.
             if (b.target.type == HitTarget && m_doc->showTree() != nullptr
-                && m_doc->showTree()->hitPlaysToEnd(b.target.id))
+                && !m_doc->showTree()->hitStopsAtRelease(b.target.id))
             {
                 m_doc->showTree()->playOutHit(b.target.id);
                 break;
@@ -2275,6 +2108,7 @@ void ControlMap::release(const Binding &b)
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             releaseJob(b);
             break;
     }
@@ -2495,7 +2329,7 @@ bool ControlMap::isPlaceLive(const Place &place) const
         return false;
     // Design: also while it is what you are looking at (CONTROL_SCOPES §6.4).
     // A hit of it picked is looking at it too: its own key was dark, and fired nothing.
-    for (const Target &t : m_selected)
+    for (const Target &t : lookedAt())
         if (t.type == HitTarget)
         {
             quint32 of = 0xFFFFFFFF;
@@ -2513,13 +2347,13 @@ bool ControlMap::isPlaceLive(const Place &place) const
         case CuePlace:
             return isCueSelected(place.id);
         case ListPlace:
-            return place.id == runList() || m_selected.contains(cueList(place.id));
+            return place.id == runList() || lookedAt().contains(cueList(place.id));
         case SectionPlace:
         {
             // Its section row, or a cue of it, selected; or the Run tab's list standing by in it.
             if (m_selectedSongs.contains(place))
                 return true;
-            for (const Target &t : m_selected)
+            for (const Target &t : lookedAt())
                 if (t.type == CueTarget && songOfCue(t.id) == place)
                     return true;
             return runListOnSong(place);
@@ -2532,11 +2366,11 @@ bool ControlMap::isPlaceLive(const Place &place) const
 
 bool ControlMap::isCueSelected(quint32 cueId) const
 {
-    if (m_selected.contains(cue(cueId)))
+    if (lookedAt().contains(cue(cueId)))
         return true;
     // A sub-cue of it: the cue's hits are on over its sub-cues too, as in a run.
     const ShowTreeController *st = m_doc->showTree();
-    for (const Target &t : m_selected)
+    for (const Target &t : lookedAt())
         if (t.type == CueTarget && st != nullptr)
             if (const ShowTree::CueList *l = st->listOfCue(t.id))
                 if (l->isSubCues() && l->subOf == cueId)
@@ -3047,6 +2881,12 @@ QList<ControlMap::Binding> ControlMap::armedOn(quint32 universe, quint32 channel
         if (rank == best)
             live << b;
     }
+    /* Nothing bound here is armed: the show's hit button -- unless a trigger
+       of an ended place still runs, which the press lets go of (runningOn()). */
+    if (live.isEmpty())
+        if (const Binding *hk = hitKeyAt(key(universe, channel)))
+            if (runningOn(key(universe, channel)) == nullptr)
+                live << *hk;
     if (live.count() < 2)
         return live;
     /* Only those at one place step through (Q303). Two places of one scope
@@ -3494,60 +3334,12 @@ void ControlMap::fixPlaces(bool fromEdit)
                      .arg(m_heldSongs.contains(targetKey(b.target)) ? QStringLiteral("held") : QString());
     // Where each one is, or is going this fix-up.
     QHash<int, Place> dest;
-    /* A hit on RT and on a board control (Q440) works in one place: the board
-       binding is moved or held as any trigger, the RT one follows it at the
-       end -- never decided on its own. */
-    auto followsBoard = [this](const Binding &b) {
-        return isPad(b) && b.target.type == HitTarget && bindingIn(b.target, false) != nullptr;
-    };
-    auto boardIndexOf = [this](int j) {
-        const Binding &b = m_bindings.at(j);
-        for (int k = 0; k < m_bindings.count(); ++k)
-            if (m_bindings.at(k).target == b.target && !isPad(m_bindings.at(k)))
-                return k;
-        return -1;
-    };
-    std::function<Place(int)> placeOf;
-    placeOf = [&](int j) {
-        // A follower is where its board binding is, or is going.
-        if (followsBoard(m_bindings.at(j)))
-        {
-            const int k = boardIndexOf(j);
-            if (k >= 0)
-                return placeOf(k);
-        }
-        return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place;
-    };
-    /* Whether @a place leaves the hit's RT control (the follower of board
-       binding @a i) no room: another trigger there, or a GO in the way. */
-    auto partnerBlocked = [&](int i, const Place &place) {
-        const Binding &b = m_bindings.at(i);
-        if (b.target.type != HitTarget || isPad(b))
-            return false;
-        for (int f = 0; f < m_bindings.count(); ++f)
-        {
-            const Binding &p = m_bindings.at(f);
-            if (f == i || p.target != b.target || !isPad(p))
-                continue;
-            for (int j : m_byControl.value(key(p.universe, p.channel)))
-            {
-                const Binding &o = m_bindings.at(j);
-                if (o.target == p.target)
-                    continue;
-                const Place at = placeOf(j);
-                if (at == place || goShadows(o.target, at, b.target, place) || goShadows(b.target, place, o.target, at))
-                    return true;
-            }
-        }
-        return false;
-    };
+    auto placeOf = [&](int j) { return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place; };
     /* Whether @a place is no place for binding @a i: another group on its
        control is there, or a GO-class trigger would be in the way (either
        way). A held trigger is in no one's way. */
     auto blocked = [&](int i, const Place &place) {
         const Binding &b = m_bindings.at(i);
-        if (partnerBlocked(i, place))
-            return true;
         QList<int> on = m_byControl.value(key(b.universe, b.channel));
         std::sort(on.begin(), on.end());
         for (int j : std::as_const(on))
@@ -3583,8 +3375,6 @@ void ControlMap::fixPlaces(bool fromEdit)
     for (int i = 0; st != nullptr && i < m_bindings.count(); ++i)
     {
         Binding &b = m_bindings[i];
-        if (followsBoard(b))
-            continue;
         if (b.place.scope != SectionPlace || !ShowTree::songPlaces())
             continue;               // songs off: nothing touches a song's trigger
         Place now;
@@ -3645,8 +3435,6 @@ void ControlMap::fixPlaces(bool fromEdit)
     QSet<int> accepted, rejected;
     auto conflict = [&](int k, const Place &place) {
         const Binding &b = m_bindings.at(k);
-        if (partnerBlocked(k, place))
-            return true;
         QList<int> on = m_byControl.value(key(b.universe, b.channel));
         std::sort(on.begin(), on.end());
         for (int j : std::as_const(on))
@@ -3744,7 +3532,7 @@ void ControlMap::fixPlaces(bool fromEdit)
 
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (followed.contains(i) || isHeld(i) || followsBoard(m_bindings.at(i)))
+        if (followed.contains(i) || isHeld(i))
             continue;
         Binding &b = m_bindings[i];
         // Widened, and its place is back (a song: its anchor heads one again): back there.
@@ -3809,19 +3597,6 @@ void ControlMap::fixPlaces(bool fromEdit)
         m_widened.insert(targetKey(b.target), was);
         b.place = to;
         dest.insert(i, to);
-        moved = true;
-        controls << qMakePair(b.universe, b.channel);
-    }
-    // The RT bindings follow their board bindings (Q440).
-    for (Binding &b : m_bindings)
-    {
-        if (!followsBoard(b))
-            continue;
-        const Binding *bb = bindingIn(b.target, false);
-        // (RT keeps its own place when it has no room at the board's: a file's, said at load.)
-        if (bb->place == b.place || !placeConflict(b, bb->place).isEmpty())
-            continue;
-        b.place = bb->place;
         moved = true;
         controls << qMakePair(b.universe, b.channel);
     }
@@ -3999,7 +3774,7 @@ QList<ControlMap::Place> ControlMap::placeChoices(const Place &where, const Targ
     const quint32 live = st == nullptr || run == 0xFFFFFFFF ? 0xFFFFFFFF : st->runningCue(run);
     if (live != 0xFFFFFFFF)
         now = inCue(live);
-    for (const Target &t : m_selected)
+    for (const Target &t : lookedAt())
     {
         if (now.scope != Everywhere)
             break;
@@ -4161,16 +3936,47 @@ void ControlMap::setSelectedSongs(const QList<Place> &songs)
     emit armingChanged();
 }
 
+QList<ControlMap::Target> ControlMap::lookedAt() const
+{
+    /* A cue clicked in the Run tab, or opened from a board, is on stage as
+       the preview and the Show Tree tab's selection is still another, or
+       none: the hits under what you see are the ones its keys fire. */
+    const ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || !st->isPreviewOnStage())
+        return m_selected;
+    const quint32 id = st->previewedCue();
+    if (st->cue(id) == nullptr)
+        return m_selected;
+    const Target shown = st->isLook(id) ? hit(id) : cue(id);
+    if (m_selected.contains(shown))
+        return m_selected;
+    QList<Target> out;
+    for (const Target &t : m_selected)
+        if (t.type != CueTarget && t.type != HitTarget)
+            out << t;
+    return out << shown;
+}
+
+void ControlMap::slotPreviewChanged()
+{
+    const ShowTreeController *st = m_doc->showTree();
+    const quint32 shown = st != nullptr && st->isPreviewOnStage() ? st->previewedCue() : 0xFFFFFFFF;
+    if (shown == m_shownCue)
+        return;
+    m_shownCue = shown;
+    emit armingChanged();
+}
+
 bool ControlMap::isArmed(const Target &target) const
 {
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr || target.type == FunctionTarget || !target.isValid())
         return false;
-    if (m_selected.contains(target))
+    if (lookedAt().contains(target))
         return true;
     const quint32 run = runList();
     auto listArmed = [&](quint32 listId) {
-        return listId != 0xFFFFFFFF && (listId == run || m_selected.contains(cueList(listId)));
+        return listId != 0xFFFFFFFF && (listId == run || lookedAt().contains(cueList(listId)));
     };
     auto listOf = [this](quint32 cueId) { return listOfCueId(cueId); };
     switch (target.type)
@@ -4179,7 +3985,7 @@ bool ControlMap::isArmed(const Target &target) const
             return target.id == run;
         case CueListBackTarget:
             // Armed as the list's GO is: the run list, or the list selected.
-            return target.id == run || m_selected.contains(cueList(target.id));
+            return target.id == run || lookedAt().contains(cueList(target.id));
         case CueTarget:
             return listArmed(listOf(target.id));
         case HitTarget:
@@ -4212,7 +4018,7 @@ bool ControlMap::isArmed(const Target &target) const
                     const Place sp = inSong(place, song);
                     if (m_selectedSongs.contains(sp))
                         return true;
-                    for (const Target &t : m_selected)
+                    for (const Target &t : lookedAt())
                         if (t.type == CueTarget && songOfCue(t.id) == sp)
                             return true;
                     return listArmed(place);
@@ -4242,6 +4048,7 @@ bool ControlMap::isArmed(const Target &target) const
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -4276,6 +4083,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -4334,6 +4142,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case UpdateCueTarget:
         case DesignOperateTarget:
         case FireHitTarget:
+        case HitButtonTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;
@@ -4607,7 +4416,7 @@ void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
     at.universe = universe;
     at.channel = channel;
     const quint64 k = key(universe, channel);
-    if (!m_byControl.contains(k) && deskLampOn(k) == nullptr)
+    if (!m_byControl.contains(k) && deskLampOn(k) == nullptr && hitKeyAt(k) == nullptr)
     {
         darkenLamp(at);     // nothing is bound there any more
         return;
@@ -4706,7 +4515,7 @@ void ControlMap::sendLamps(bool force, quint32 onlyUniverse)
     refreshDeskTargets();
     QSet<quint64> done;
     // The desk's first: its controls are its own (Q309), whatever is bound there.
-    const QList<Binding> all = m_deskLamps + m_bindings;
+    const QList<Binding> all = m_deskLamps + m_bindings + m_hitKeys;
     for (const Binding &b : all)
     {
         if (onlyUniverse != UINT_MAX && b.universe != onlyUniverse)
@@ -4730,6 +4539,77 @@ void ControlMap::refreshDeskTargets()
             b.target.id = list;
 }
 
+int ControlMap::hitButtonJob(quint64 k) const
+{
+    const quint32 universe = quint32(k >> 32);
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    const HitButtons *buttons = m_doc->hitButtons();
+    const InputPatch *ip = iom == nullptr || buttons == nullptr || isComputerControl(universe)
+                               ? nullptr : iom->inputPatch(universe);
+    return ip == nullptr ? int(HitButtons::Nothing) : buttons->liveJob(ip->profileName(), quint32(k & 0xFFFFFFFF));
+}
+
+QList<ControlMap::Binding> ControlMap::makeHitKeys() const
+{
+    QList<Binding> out;
+    const InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
+        return out;
+    const DeskRecord *desk = m_doc->deskRecord();
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        const InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr)
+            continue;
+        QList<quint32> controls;
+        for (const HitButtons::Button &b : HitButtons::buttons())
+            // A key this computer has a role or a job for is that (its STOP, a console key).
+            if (b.board == ip->profileName() && hitButtonJob(key(u, b.control)) != HitButtons::Nothing
+                && deskLampOn(key(u, b.control)) == nullptr)
+                controls << b.control;
+        if (controls.isEmpty())
+            continue;
+        // One the show's Virtual Console listens to is its: played live, by hand.
+        const QHash<quint32, QString> taken = desk != nullptr ? desk->takenOn(u, controls)
+                                                              : QHash<quint32, QString>();
+        for (const quint32 control : std::as_const(controls))
+            if (!taken.contains(control))
+                out << Binding(u, control, job(HitButtonTarget, quint32(hitButtonJob(key(u, control)))), Momentary);
+    }
+    return out;
+}
+
+void ControlMap::queueHitKeys()
+{
+    // One pass per turn: a show loading sets thousands of inputs.
+    if (m_hitKeysQueued)
+        return;
+    m_hitKeysQueued = true;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_hitKeysQueued = false;
+        if (makeHitKeys() != m_hitKeys)
+            slotDeskChanged();
+    }, Qt::QueuedConnection);
+}
+
+const ControlMap::Binding *ControlMap::hitKeyAt(quint64 k) const
+{
+    for (const Binding &b : m_hitKeys)
+        if (key(b.universe, b.channel) == k)
+            return &b;
+    return nullptr;
+}
+
+const ControlMap::Binding *ControlMap::hitKeyShown(quint32 universe, quint32 channel) const
+{
+    const Binding *hk = hitKeyOn(universe, channel);
+    if (hk != nullptr)
+        for (const Binding &b : bindingsOn(universe, channel))
+            if (b.place.scope == Everywhere && targetExists(b.target))
+                return nullptr;
+    return hk;
+}
+
 const ControlMap::Binding *ControlMap::deskLampOn(quint64 k) const
 {
     for (const Binding &b : m_deskLamps)
@@ -4747,7 +4627,8 @@ const ControlMap::Binding *ControlMap::lampOwner(quint64 k) const
         return stop;
     Binding next;
     if (pick(k, &next, false))
-        return bindingIn(next.target, quint32(k >> 32) == PadUniverse);
+        return next.target.type == HitButtonTarget ? hitKeyAt(k)
+                                                   : binding(next.target);
     return runningOn(k);
 }
 
@@ -4956,6 +4837,9 @@ void ControlMap::slotDeskChanged()
             Target t;
             if (!consoleJobFromKey(jobs.value(k), &t))
                 continue;
+            // Fire Hit's old place on a hit button (the X-Touch's DROP): the hit button has it.
+            if (t.type == FireHitTarget && hitButtonJob(k) != HitButtons::Nothing)
+                continue;
             Binding b(quint32(k >> 32), quint32(k & 0xFFFFFFFF), t, modesFor(t.type).first());
             b.desk = true;
             lamps << b;
@@ -4963,8 +4847,9 @@ void ControlMap::slotDeskChanged()
     }
     /* A control the desk let go of: dark, unless the show binds it (its
        light is the show's again). */
-    const QList<Binding> was = m_deskLamps;
+    const QList<Binding> was = m_deskLamps + m_hitKeys;
     m_deskLamps = lamps;
+    m_hitKeys = makeHitKeys();
     // The counts of what is heard (Shift, a fader's touch) and the arming follow.
     rebuild();
     // The pages leave a key this computer's console job has (Surfaces S3).
@@ -4972,11 +4857,12 @@ void ControlMap::slotDeskChanged()
     for (const Binding &b : was)
     {
         const quint64 k = key(b.universe, b.channel);
-        if (deskLampOn(k) == nullptr)
+        if (deskLampOn(k) == nullptr && hitKeyAt(k) == nullptr)
             sendControlLamp(b.universe, b.channel, true);
     }
     updateConnections();
-    for (const Binding &b : std::as_const(m_deskLamps))
+    const QList<Binding> now = m_deskLamps + m_hitKeys;
+    for (const Binding &b : now)
         sendControlLamp(b.universe, b.channel, true);
     // Q314: the show's GO of the Run tab's list is armed again, or not.
     emit armingChanged();
@@ -5023,12 +4909,6 @@ bool ControlMap::saveXML(QXmlStreamWriter *doc) const
             // Key in place of Universe/Channel: a build without keys skips it.
             doc->writeAttribute(KXMLKey, QKeySequence(QKeyCombination::fromCombined(int(b.channel)))
                                              .toString(QKeySequence::PortableText));
-        }
-        else if (isPad(b))
-        {
-            /* The pad's RT (Q439), in place of Universe/Channel: a build
-               before it keeps the trigger as it came and never fires it. */
-            doc->writeAttribute(KXMLPad, KXMLPadRt);
         }
         else
         {
@@ -5348,8 +5228,6 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
             b.target.id = 0;            // one stop: whatever id a file gave it
             b.place = Place();          // and always everywhere
         }
-        if (isPad(b))
-            b.mode = Toggle;            // the pad's RT acts one way (PadRun)
         if (okT && isJobType(b.target.type))
         {
             if (!jobMayHavePlace(b.target.type))
@@ -5368,10 +5246,19 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
            never armed, saved back unchanged -- no fix-up touches it. */
         const bool songOff = okT && b.place.scope == SectionPlace && !ShowTree::songPlaces()
                              && b.target.type != EmergencyStopTarget;
+        /* A hit 0.6 had on the game pad's RT: RT is held for the show's hit
+           buttons now, and the hit has its own there. Left out, said. */
+        if (okT && okC && isPad(b) && b.target.type == HitTarget)
+        {
+            if (m_doc->surfaceSetup() != nullptr)
+                m_doc->surfaceSetup()->boardLog()->note(
+                    PadUniverse, tr("A hit was on the game controller's RT. RT is now held for the hit buttons "
+                                    "(File \u25b8 Show Settings \u25b8 Hit Buttons), so it was taken off."));
+            continue;
+        }
         /* On the pad, a control this build does not know (a newer build's),
-           or anything but a hit on RT (a hand edit): kept, never armed --
-           the pad's RT fires a hit and nothing else here (Q439). */
-        const bool padOff = attrs.hasAttribute(KXMLPad) && (!okC || (okT && !padMayFire(b.target)));
+           or anything but a hit on RT (a hand edit): kept, never armed. */
+        const bool padOff = attrs.hasAttribute(KXMLPad);
         if ((!okT && attrs.hasAttribute(KXMLTarget))
             || (okT && unknownAttribute && b.target.type != EmergencyStopTarget) || songOff || padOff)
         {
@@ -5386,7 +5273,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                                                        : attrs.value(KXMLKey).toString();
             if (padOff && okC)
             {
-                kt.why = tr("the pad's RT fires a hit only: kept, not used here");
+                kt.why = tr("the pad's RT is held for the hit buttons: kept, not used here");
             }
             else if (songOff)
             {
@@ -5422,7 +5309,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         // different places, or stepping through at one), never beside the stop.
         bool dup = false;
         for (const Binding &e : std::as_const(m_bindings))
-            dup |= (e.target == b.target && isPad(e) == isPad(b))
+            dup |= e.target == b.target
                    || (e.universe == b.universe && e.channel == b.channel
                        && (e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget));
         if (!dup)
@@ -5436,38 +5323,6 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 m_heldSongs.insert(targetKey(b.target), h);
             }
         }
-    }
-    /* A hit on RT and a board control works in one place (Q440): a file that
-       has two (a hand edit) keeps the board control's, said in the Board Log. */
-    for (Binding &pb : m_bindings)
-    {
-        if (!isPad(pb) || pb.target.type != HitTarget)
-            continue;
-        for (const Binding &bb : std::as_const(m_bindings))
-            if (bb.target == pb.target && !isPad(bb) && bb.place != pb.place)
-            {
-                // RT has no room at the board control's place: it keeps its own, said.
-                bool noRoom = false;
-                for (const Binding &o : std::as_const(m_bindings))
-                    noRoom |= o.target != pb.target && o.universe == pb.universe && o.channel == pb.channel
-                              && (o.place == bb.place || goShadows(o.target, o.place, pb.target, bb.place)
-                                  || goShadows(pb.target, bb.place, o.target, o.place));
-                if (noRoom)
-                {
-                    const QString note = tr("%1 is on Pad RT (R2) at %2 and on its board control at %3: Pad RT has "
-                                            "another hit at the board control's place, so it keeps its own.")
-                                             .arg(targetName(pb.target), placeName(pb.place), placeName(bb.place));
-                    if (m_doc->surfaceSetup() != nullptr)
-                        m_doc->surfaceSetup()->boardLog()->note(bb.universe, note);
-                    break;
-                }
-                pb.place = bb.place;
-                const QString why = tr("%1 was on Pad RT (R2) in another place than its board control: both now work %2.")
-                                        .arg(targetName(pb.target), placeName(bb.place));
-                if (m_doc->surfaceSetup() != nullptr)
-                    m_doc->surfaceSetup()->boardLog()->note(bb.universe, why);
-                break;
-            }
     }
     changed(false);
     // Loaded on its own (not as part of a show): its places are checked now;

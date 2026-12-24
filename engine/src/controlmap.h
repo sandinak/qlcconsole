@@ -73,8 +73,6 @@ class Doc;
 /** ... and a song as a place (SectionPlace), placeRank(), the GO that is
  *  never shadowed and the triggers a newer build wrote kept (ctlmap-3). */
 #define CONTROLMAP_HAS_SONG_PLACES 1
-/** ... and the game pad's RT as a hit's control (PadUniverse, board Q439). */
-#define CONTROLMAP_HAS_PAD_RT 1
 
 /**
  * The Control Map: a MIDI note or CC, or an OSC message -- any control on
@@ -198,12 +196,18 @@ public:
          *  the board's rule for a mode switch) and the screen asks before
          *  it leaves (App::slotModeDesignAsked()). Lit while in Operate. */
         DesignOperateTarget,
-        /** Fire Hit (id 0; the X-Touch's DROP, owner 2026-12-23): the next
+        /** Fire Hit (id 0; owner 2026-12-23; a hit's own key is HitButtonTarget): the next
          *  hit of the cue in edit, in turn from H1, played while the key is
          *  held (ShowTreeController::nextHitToFire(), pressHit()). In
          *  Design it plays over the cue in preview; in Operate it takes the
-         *  armed hits in turn, as a game controller's RT does. */
-        FireHitTarget
+         *  armed hits in turn. */
+        FireHitTarget,
+        /** One of the show's hit buttons (HitButtons; id: its job): the
+         *  cue's hit of that number, or the show's, played while held
+         *  (ShowTreeController::hitOnButton()). Never a trigger of the
+         *  show's or a job of the desk's: the map makes these from the
+         *  show's hit buttons for the boards that are here (hitKeys()). */
+        HitButtonTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -383,6 +387,16 @@ public:
     static bool isEditJob(TargetType type) { return type == RecordCueTarget || type == UpdateCueTarget; }
     /** Fire Hit: a console key added after Record and Update (DeskRecord seeds it on its own). */
     static bool isHitJob(TargetType type) { return type == FireHitTarget; }
+    /** The board keys here that are the show's hit buttons (HitButtons): each
+     *  a binding the map makes and never saves. */
+    QList<Binding> hitKeys() const { return m_hitKeys; }
+    /** The hit button on a control; null: it is none, or this computer has
+     *  given the key another job. A trigger bound there has the key where it
+     *  is armed (armedOn()), the hit button everywhere else. */
+    const Binding *hitKeyOn(quint32 universe, quint32 channel) const { return hitKeyAt(key(universe, channel)); }
+    /** hitKeyOn(), null where a trigger armed everywhere always has the key:
+     *  what the board's map and its printed labels say. */
+    const Binding *hitKeyShown(quint32 universe, quint32 channel) const;
     /** The spotter status job of the spotter whose stable id is
      *  @a spotterId (OutputRuleKeeper::Spotter::id, never a list index). */
     static Target spotterStatus(quint32 spotterId) { return job(SpotterStatusTarget, spotterId); }
@@ -464,48 +478,16 @@ public:
      *  Mac, "Shift+1" elsewhere). */
     static QString keyName(quint32 channel);
 
-    /** The game pad's RT (R2), as a trigger's control (board Q439): a hit,
-     *  and only a hit, may be assigned to it at a place. A pad is this
-     *  computer's, not a show device, so its control is keyed as a
-     *  computer key is: PadUniverse and the pad's control (PadRtChannel),
-     *  whichever pad pulls it. Saved as Pad="RT" in place of
-     *  Universe/Channel (a build before it keeps the trigger, unused, and
-     *  saves it back). The map never fires it itself: PadRun does, with
-     *  every pad rule (armed, RT on its own, a refused pull said), and
-     *  asks padRtHits() which hits a pull fires. With none assigned where
-     *  the show is, RT fires the armed hit, as before (the default). */
+    /** A trigger 0.6 could put on the game pad's RT (Pad="RT" in place of
+     *  Universe/Channel, board Q439). RT is held for the show's hit buttons
+     *  now (HitButtons, PadRun), so a hit saved there is left out as the show
+     *  opens: it has its own button. Nothing new goes on it. */
     static constexpr quint32 PadUniverse = 0xFFFFFFFD;
     static constexpr quint32 PadRtChannel = 1;
     static bool isPad(const Binding &b) { return b.universe == PadUniverse; }
     /** Whether @a universe is no input universe: a computer key's or the pad's. */
     static bool isComputerControl(quint32 universe)
     { return universe == KeyboardUniverse || universe == PadUniverse; }
-    /** Whether a binding of @a target may be on the pad's RT: a hit only. */
-    static bool padMayFire(const Target &target) { return target.type == HitTarget; }
-    /** RT's name, the one used everywhere: "Pad RT (R2)". */
-    static QString padRtName();
-    /** What RT does where no hit is assigned to it: "the armed hit at the
-     *  show's place (default)". */
-    static QString padRtDefaultText();
-    /** Whether any hit is assigned to RT (at any place). */
-    bool hasPadRtBindings() const { return isBound(PadUniverse, PadRtChannel); }
-    /** The hits a pull of RT fires now from its assignments, in the
-     *  table's order: of those whose place is live by the hits' own rule
-     *  (Operate's: what runs, never a selection) and whose hit is armed,
-     *  the narrowest place's -- several there take turns. Empty: none is
-     *  live here, so RT fires the armed hit (the default). The one source
-     *  for the pull (PadRun::armedHits()) and every surface naming it.
-     *  None live but one on RT still plays (its place ended): that one, to
-     *  be let go only (@a letGoOnly true), never the default firing. */
-    QList<quint32> padRtHits(bool *letGoOnly = nullptr) const;
-    /** What RT fires now, in words: "Hit ▸ Stab" (assigned and live here;
-     *  "Hit ▸ Stab / Swell" for two taking turns), else "the armed hit". */
-    QString padRtNow() const;
-    /** Whether a press heard on @a universe / @a channel is a game pad's
-     *  RT where the pad runs the show (PadRun::padRunSupported(): not on
-     *  Windows, whose pad buttons stay free for any trigger). A Learn for a
-     *  hit takes it as the pad's RT (PadUniverse, PadRtChannel). */
-    bool isPadRt(quint32 universe, quint32 channel) const;
     /** Why @a b never fires: it is on a game pad's own control (a show made
      *  where pad buttons are free, a hand edit), its Run map's here (Q324).
      *  Empty: it is not. Kept and listed, never armed. */
@@ -546,9 +528,6 @@ public:
 
     /** The binding firing @a target (null: none). */
     const Binding *binding(const Target &target) const;
-    /** @a target's binding on the game pad's RT (@a onPad) or on a board
-     *  control or key (not): a hit may have one of each (board Q440). */
-    const Binding *bindingIn(const Target &target, bool onPad) const;
     /** The binding a press of a control fires now: of the armed ones
      *  (armedOn()), the next one (they step through). Null: none is armed
      *  (or nothing is bound there). */
@@ -557,27 +536,17 @@ public:
     QList<Binding> bindingsOn(quint32 universe, quint32 channel) const;
     /** Whether a control fires something here (at any place). */
     bool isBound(quint32 universe, quint32 channel) const
-    { return m_byControl.contains(key(universe, channel)); }
+    { return m_byControl.contains(key(universe, channel)) || hitKeyAt(key(universe, channel)) != nullptr; }
 
     /** Binds @a b. One thing has one control, so a binding for the same
      *  target is replaced. On the same control, one at the same place is
      *  replaced too -- unless @a stepThrough: then both stay and a press
      *  fires each in turn (Q303). Different places share a control (Q296).
-     *  A hit on the pad's RT keeps its board binding, and the reverse
-     *  (Q440): each kind replaces only its own.
      *  The emergency stop is alone on its control: either one replaces the
      *  other. Marks the show modified. */
     void setBinding(const Binding &b, bool stepThrough = false);
     /** Drops @a target's binding (its light goes off); false: none. */
     bool removeBinding(const Target &target);
-    /** Drops only @a target's RT binding (@a onPad) or only its board one
-     *  (a hit on both keeps the other); false: none of that kind. */
-    bool removeBindingIn(const Target &target, bool onPad);
-    /** Why @a b, set (setBinding(), Learn, setPlace()), would leave a hit's
-     *  other control (RT or board, Q440) with no room at the one place both
-     *  work in: another trigger there, or a GO in the way. Empty: fine (or
-     *  not a hit with two controls). */
-    QString partnerPlaceRefusal(const Binding &b) const;
     /** Changes how @a target's control acts; false: no binding. */
     bool setMode(const Target &target, Mode mode);
     /** Moves @a target's binding to @a place. False: no binding, the
@@ -820,9 +789,6 @@ public:
     /** Why trigger @a target may not move to @a place (empty: it may): a
      *  show list's GO on its control would be shadowed, or the trigger is
      *  a GO that would shadow another there. Named as Learn names it. */
-    /** Why @a at's control has no room at @a place for its target (another
-     *  target there, a show list's GO shadowing either way); empty: room. */
-    QString placeConflict(const Binding &at, const Place &place) const;
     QString placeRefusal(const Target &target, const Place &place) const;
     /** Whether places @a a and @a b can be live at the same moment: always,
      *  unless both are places of one list that exclude each other (two of
@@ -924,6 +890,9 @@ public:
     /** What is selected in the Show Tree (cue lists, cues, hits). */
     void setSelectedTargets(const QList<Target> &targets);
     QList<Target> selectedTargets() const { return m_selected; }
+    /** What Design arms the keys of: the selection, or the cue on stage as
+     *  the preview when that is another one (picked in the Run tab). */
+    QList<Target> lookedAt() const;
     /** The songs whose section rows are selected in the Show Tree: in
      *  Design they arm their song's triggers (Q422) as a selected cue does. */
     void setSelectedSongs(const QList<Place> &songs);
@@ -978,7 +947,7 @@ public:
     QList<quint32> freeStatusPads(quint32 universe) const;
     /** Why a Spotter status job cannot go on @a universe's @a channel (empty:
      *  it can): not a colour pad with a known dialect (a single-colour lamp
-     *  could not tell FIRING from READY), or the board's Shift key. */
+     *  could not tell ACTIVE from READY), or the board's Shift key. */
     QString statusJobRefusal(quint32 universe, quint32 channel) const;
     /** How @a universe's @a channel takes a status lamp. */
     SpotterStatus::Dialect statusDialect(quint32 universe, quint32 channel) const;
@@ -1138,6 +1107,10 @@ public slots:
      *  arming (Q314) and their lights follow. */
     void slotDeskChanged();
 
+    /** A board came or went, or a Virtual Console widget's input changed:
+     *  which keys are hit buttons is worked out again, once per turn. */
+    void queueHitKeys();
+
 signals:
     /** A binding was added, removed or changed. */
     void bindingsChanged();
@@ -1273,6 +1246,11 @@ private:
     const Binding *lampOwner(quint64 k) const;
     /** This computer's live console job on control @a k (null: none). */
     const Binding *deskJobAt(quint64 k) const;
+    const Binding *hitKeyAt(quint64 k) const;
+    /** m_hitKeys from the show's hit buttons and the boards patched now. */
+    QList<Binding> makeHitKeys() const;
+    /** What the show's hit buttons say control @a k does (HitButtons::liveJob()). */
+    int hitButtonJob(quint64 k) const;
     /** The emergency stop's binding when it is on control @a k. */
     const Binding *stopOn(quint64 k) const;
     /** Sends control @a k's light (dark when nothing is bound there now). */
@@ -1383,7 +1361,7 @@ private:
     /** the press a learn heard, until its release */
     QSet<quint64> m_swallow;
     /** Momentary functions a press started (the release stops only those) */
-    /** The hit each held Fire Hit control plays, by its key(). */
+    /** The hit each held Fire Hit control or hit button plays, by its key(). */
     QHash<quint64, quint32> m_fireHeld;
     QSet<quint32> m_heldStarted;
     /** presses that started something (their release lets go; a refused
@@ -1469,12 +1447,15 @@ private:
     int m_dumpBurstMs = kDumpBurstMs;
     /** slotDeskChanged(): the desk's roles as lamps (deskLamps()). */
     QList<Binding> m_deskLamps;
+    /** The hit buttons on the boards here (hitKeys()). */
+    QList<Binding> m_hitKeys;
+    bool m_hitKeysQueued = false;
     /** The desk's lamp on control @a k (null: none). */
     const Binding *deskLampOn(quint64 k) const;
     /** The desk's GO and Back aim at the Run tab's list as it is now. */
     void refreshDeskTargets();
     /** Whether anything here has a light: a binding or a desk role. */
-    bool hasLamps() const { return !m_bindings.isEmpty() || !m_deskLamps.isEmpty(); }
+    bool hasLamps() const { return !m_bindings.isEmpty() || !m_deskLamps.isEmpty() || !m_hitKeys.isEmpty(); }
     bool m_deviceResendConnected = false;
     /** Whether the stop's value @a value on @a k is part of a state dump
      *  (and is ignored). */
@@ -1497,6 +1478,8 @@ private:
     int m_keyBindings = 0;
     quint32 m_runTabList = 0xFFFFFFFF;
     QList<Target> m_selected;
+    void slotPreviewChanged();
+    quint32 m_shownCue = 0xFFFFFFFF;    ///< slotPreviewChanged(): the last one said
     QList<Place> m_selectedSongs;
     /** Triggers a newer build wrote, kept as they came (keptTriggers()). */
     QList<KeptTrigger> m_kept;
