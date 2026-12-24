@@ -595,10 +595,10 @@ index 600fde32..a86fac81 100644
       *  (older builds refuse it); the first save that moves it there says so */
      bool m_showRootNew = false;
 diff --git a/ui/src/footerbar.cpp b/ui/src/footerbar.cpp
-index 0a7984d3..39d7df37 100644
+index 0a7984d3..f6ed9d1b 100644
 --- a/ui/src/footerbar.cpp
 +++ b/ui/src/footerbar.cpp
-@@ -20,11 +20,16 @@
+@@ -20,11 +20,17 @@
  #include <QEvent>
  #include <QLabel>
  #include <QLayout>
@@ -612,18 +612,17 @@ index 0a7984d3..39d7df37 100644
  
  #include "footerbar.h"
 +#include "messagelog.h"
++#include "statecolours.h"
  
  FooterBar::FooterBar(QWidget *parent)
      : QStatusBar(parent)
-@@ -37,16 +42,138 @@ FooterBar::FooterBar(QWidget *parent)
+@@ -37,16 +43,149 @@ FooterBar::FooterBar(QWidget *parent)
      m_label->setTextFormat(Qt::PlainText);
      m_label->hide();
      connect(this, &QStatusBar::messageChanged, this, &FooterBar::showText);
 +
-+    const QString amber = QStringLiteral("background: #f5a623; color: #000000;");
 +    m_problem = new QLabel(this);
 +    m_problem->setObjectName(QStringLiteral("footerProblem"));
-+    m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(amber));
 +    m_problem->setContentsMargins(4, 0, 4, 0);
 +    m_problem->setTextFormat(Qt::PlainText);
 +    m_problem->setCursor(Qt::PointingHandCursor);
@@ -636,16 +635,16 @@ index 0a7984d3..39d7df37 100644
 +    m_dismiss->setToolTip(tr("Dismiss"));
 +    m_dismiss->setAccessibleName(tr("Dismiss this problem"));
 +    m_dismiss->setFocusPolicy(Qt::NoFocus);
-+    m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(amber));
 +    m_dismiss->hide();
 +    connect(m_dismiss, &QToolButton::clicked, this, [this]() { foldProblem(true); });
 +    m_missed = new QToolButton(this);
 +    m_missed->setObjectName(QStringLiteral("footerMissed"));
 +    m_missed->setFocusPolicy(Qt::NoFocus);
-+    m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(amber));
 +    connect(m_missed, &QToolButton::clicked, this, &FooterBar::recentRequested);
 +    addPermanentWidget(m_missed);
 +    m_missed->hide();
++    styleProblems();
++    connect(StateColours::instance(), &StateColours::changed, this, &FooterBar::styleProblems);
 +    m_foldTimer = new QTimer(this);
 +    m_foldTimer->setSingleShot(true);
 +    connect(m_foldTimer, &QTimer::timeout, this, [this]() { foldProblem(false); });
@@ -654,6 +653,14 @@ index 0a7984d3..39d7df37 100644
  }
  
 -void FooterBar::showText(const QString &text)
++void FooterBar::styleProblems()
++{
++    const QString warn = StateColours::chipStyle(StateColours::Warn);
++    m_problem->setStyleSheet(QStringLiteral("QLabel { %1 }").arg(warn));
++    m_dismiss->setStyleSheet(QStringLiteral("QToolButton { border: none; %1 }").arg(warn));
++    m_missed->setStyleSheet(QStringLiteral("QToolButton { border: none; border-radius: 3px; padding: 0 5px; %1 }").arg(warn));
++}
++
 +void FooterBar::showProblem(const QString &text, int ms)
  {
 -    m_text = text;
@@ -732,6 +739,11 @@ index 0a7984d3..39d7df37 100644
 +    m_missed->setToolTip(what);
 +    m_missed->setAccessibleName(what);
 +    m_missed->setVisible(n > 0);
++    /* Shown again it still has its old place until the layout runs: lay the
++       row out now, so the message never lies over it. */
++    if (layout() != nullptr)
++        layout()->activate();
++    place();
 +}
 +
 +bool FooterBar::eventFilter(QObject *watched, QEvent *event)
@@ -757,7 +769,7 @@ index 0a7984d3..39d7df37 100644
      place();
  }
  
-@@ -91,8 +218,17 @@ QList<QWidget *> FooterBar::permanentChips() const
+@@ -91,8 +230,17 @@ QList<QWidget *> FooterBar::permanentChips() const
  
  void FooterBar::place()
  {
@@ -776,7 +788,7 @@ index 0a7984d3..39d7df37 100644
      /* The message stops short of the permanent chips shown now, not of the
         ones shown when it came: Edit Live, shown on going to Operate while a
         message was up, was drawn under it and its click went to the message
-@@ -101,7 +237,36 @@ void FooterBar::place()
+@@ -101,7 +249,36 @@ void FooterBar::place()
      for (QWidget *w : permanentChips())
          if (w != m_label && w->isVisibleTo(this))
              right = qMin(right, w->geometry().left() - 6);
@@ -815,7 +827,7 @@ index 0a7984d3..39d7df37 100644
      m_label->setGeometry(r);
      const int room = r.width() - m_label->contentsMargins().left() - m_label->contentsMargins().right();
 diff --git a/ui/src/footerbar.h b/ui/src/footerbar.h
-index 258237ac..c400a5e8 100644
+index 258237ac..c3e4fb68 100644
 --- a/ui/src/footerbar.h
 +++ b/ui/src/footerbar.h
 @@ -25,6 +25,9 @@
@@ -878,10 +890,12 @@ index 258237ac..c400a5e8 100644
      void paintEvent(QPaintEvent *event) override;
      void resizeEvent(QResizeEvent *event) override;
      bool event(QEvent *event) override;
-@@ -61,11 +99,23 @@ protected:
+@@ -61,11 +99,25 @@ protected:
  private:
      void showText(const QString &text);
      void place();
++    /** The warning colour of the theme shown now. */
++    void styleProblems();
 +    /** Take the standing problem down: seen, or counted on the chip. */
 +    void foldProblem(bool seen);
 +    void updateMissed();
@@ -1870,7 +1884,7 @@ index 8eb4979f..2bbda732 100644
      /** The PMJ's Go and Back are the Run tab's GO and Back (one run path,
       *  the double-GO guard), and leave a key the show learned to the show. */
 diff --git a/ui/test/footerbar/footerbar_test.cpp b/ui/test/footerbar/footerbar_test.cpp
-index 71fa654f..d5efbc4d 100644
+index 71fa654f..298ac9fa 100644
 --- a/ui/test/footerbar/footerbar_test.cpp
 +++ b/ui/test/footerbar/footerbar_test.cpp
 @@ -20,9 +20,12 @@
@@ -1894,7 +1908,7 @@ index 71fa654f..d5efbc4d 100644
          bar = new FooterBar(&mw);
          mw.setStatusBar(bar);
          mw.setCentralWidget(new QWidget(&mw));
-@@ -157,4 +161,123 @@ void FooterBar_Test::aLongMessageIsElided()
+@@ -157,4 +161,132 @@ void FooterBar_Test::aLongMessageIsElided()
      QCOMPARE(msg->toolTip(), longText);
  }
  
@@ -1986,6 +2000,15 @@ index 71fa654f..d5efbc4d 100644
 +    QVERIFY(!w.bar->missedChip()->isVisible());
 +    w.bar->setShownElsewhere(0);
 +    QVERIFY(w.bar->missedChip()->isVisible());
++
++    // Shown again beside a long message: clear of it at once, not after the layout's turn.
++    w.bar->setShownElsewhere(id);
++    w.bar->showMessage(QString(400, QLatin1Char('x')));
++    QCoreApplication::sendPostedEvents();
++    w.bar->setShownElsewhere(0);
++    QVERIFY(w.bar->rect().contains(w.bar->missedChip()->geometry()));
++    QVERIFY(w.bar->messageLabel()->isVisible());
++    QVERIFY(!w.bar->missedChip()->geometry().intersects(w.bar->messageLabel()->geometry()));
 +}
 +
 +void FooterBar_Test::aMenuHintIsNotAMessage()
