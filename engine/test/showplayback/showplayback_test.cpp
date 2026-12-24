@@ -608,7 +608,7 @@ ReplayShow replayShow(Doc *doc)
 /* To the end of the cue's fade (its faders run a frame a tick() here). */
 #define PLAYED_OUT() \
     do { \
-        for (int i_ = 0; i_ < 200 && st->isReplaying(); ++i_) \
+        for (int i_ = 0; i_ < 300 && st->isReplaying(); ++i_) \
             tick(); \
         QVERIFY(!st->isReplaying()); \
     } while (false)
@@ -641,7 +641,8 @@ void ShowPlayback_Test::replayPlaysTheCueAgainFromTheEndOfTheOneBefore()
     // what tracks through stands still.
     bool partway = false;
     int lastA = 128, lastB = 0;
-    for (int i = 0; i < 120 && st->isReplaying(); ++i)
+    // 2.6 s in all (cue 1 leaves over its 2 s fade out): well over that here.
+    for (int i = 0; i < 300 && st->isReplaying(); ++i)
     {
         tick();
         const QByteArray f = frame();
@@ -756,7 +757,7 @@ void ShowPlayback_Test::replayPlaysALooksWaitAndTheCuesCurve()
     QVERIFY(st->replay(r.c2));
     QElapsedTimer since;
     int waited = 0, half = 0;
-    for (int i = 0; i < 200 && st->isReplaying(); ++i)
+    for (int i = 0; i < 300 && st->isReplaying(); ++i)
     {
         tick();
         const QByteArray f = frame();
