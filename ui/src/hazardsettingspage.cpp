@@ -1668,7 +1668,7 @@ void HazardSettingsPage::rebuildTypes()
     for (int row = 0; row < qMin(4, m_typeTable->rowCount()); ++row)
         tableHeight += m_typeTable->rowHeight(row);
     m_typeTable->setFixedHeight(tableHeight);
-    m_typeFold->setText(m_types.isEmpty() ? tr("Hazard types (none set)") : tr("Hazard types (%1)").arg(m_types.size()));
+    m_typeFold->setText(m_types.isEmpty() ? tr("Hazard Types (None Set)") : tr("Hazard Types (%1)").arg(m_types.size()));
     if (!m_types.isEmpty() && !m_typesSeen)
         m_typeFold->setChecked(true);
     m_typesSeen = !m_types.isEmpty();
