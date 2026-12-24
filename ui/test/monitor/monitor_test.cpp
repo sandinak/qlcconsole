@@ -17941,6 +17941,61 @@ QTreeWidgetItem *layersRow(MonitorLayersPanel &panel, const QString &name)
 }
 } // namespace
 
+/* "if I move something it goes.. then move something else I lose the first
+   move": a dragged layer traded places with the one it was dropped on. */
+void Monitor_Test::aDraggedLayerGoesWhereItIsDropped()
+{
+    QScopedPointer<Doc> owner(new Doc(this));
+    MonitorProperties *props = owner->monitorProperties();
+    QHash<QString, quint32> id;
+    int n = 0;
+    for (const char *name : { "House", "Stage", "Steps", "Lights", "Fly", "People" })
+    {
+        id.insert(name, props->addLayer(name));
+        props->setLayerOrder(id.value(name), ++n);
+    }
+    props->setLayerOrder(MonitorProperties::defaultLayerId, 7);
+    const quint32 a = props->nextGroupId();
+    props->createGroup(a, "Rig A", id.value("Steps"), 0);
+    MonitorGraphicsView view(owner.data());
+    MonitorLayersPanel panel(owner.data(), &view);
+    panel.reload();
+    LayersTreeWidget *tree = panel.m_tree;
+    auto list = [&]() {
+        QStringList out;
+        foreach (const MonitorProperties::MonitorLayer &l, props->layers())
+            if (l.name != "Stage Lines")        // the panel's own, last at first
+                out << l.name;
+        return out.join(' ');
+    };
+    // As dropEvent() hands it over: on a row, or on the line above or below it.
+    enum Where { On, Above, Below };
+    auto drag = [&](const QString &name, const QString &to, Where where) {
+        QTreeWidgetItem *at = to.isEmpty() ? nullptr : layersRow(panel, to);
+        tree->rememberDropLine(at, where == Above, where == Below);
+        emit tree->itemsDropped({ layersRow(panel, name) }, at);
+    };
+    QCOMPARE(list(), QString("House Stage Steps Lights Fly People Default"));
+    drag("Fly", "House", On);                       // up, onto a row
+    QCOMPARE(list(), QString("Fly House Stage Steps Lights People Default"));
+    drag("People", "Stage", On);                    // the first move is kept
+    QCOMPARE(list(), QString("Fly House People Stage Steps Lights Default"));
+    drag("House", "Lights", On);                    // down, onto a row
+    QCOMPARE(list(), QString("Fly People Stage Steps Lights House Default"));
+    drag("Fly", "Steps", Above);                    // on a line: there, whichever way it came
+    QCOMPARE(list(), QString("People Stage Fly Steps Lights House Default"));
+    drag("House", "People", Below);
+    QCOMPARE(list(), QString("People House Stage Fly Steps Lights Default"));
+    drag("Lights", "Rig A", Below);                 // under the last thing in Steps
+    QCOMPARE(list(), QString("People House Stage Fly Steps Lights Default"));
+    drag("Default", "Rig A", Below);
+    QCOMPARE(list(), QString("People House Stage Fly Steps Default Lights"));
+    drag("Stage", QString(), On);                   // below them all
+    QCOMPARE(list(), QString("People House Fly Steps Default Lights Stage"));
+    drag("Fly", "Fly", On);
+    QCOMPARE(list(), QString("People House Fly Steps Default Lights Stage"));
+}
+
 void Monitor_Test::aFixtureOnATowerIsListedUnderThatTower()
 {
     Doc *doc = new Doc(this);
