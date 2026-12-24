@@ -31,6 +31,7 @@
 
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
+#include "hazardsenttoday.h"
 #include "outputrulekeeper.h"
 #include "readycheckpanel.h"
 #include "spotterstatus.h"
@@ -98,7 +99,8 @@ QString StateRows::text() const
     QStringList out;
     for (const Row &r : m_rows)
         out << (QStringList { r.name, r.word } << (r.tag.isEmpty() ? QStringList() : QStringList { r.tag })
-                << (r.detail.isEmpty() ? QStringList() : QStringList { r.detail })).join(QStringLiteral(" · "));
+                << (r.detail.isEmpty() ? QStringList() : QStringList { r.detail })
+                << (r.note.isEmpty() ? QStringList() : QStringList { r.note })).join(QStringLiteral(" · "));
     return out.join(QLatin1Char('\n'));
 }
 
@@ -242,6 +244,20 @@ void StateRows::paintEvent(QPaintEvent *)
             p.setFont(font());
             p.setPen(text);
             nw -= tw + kGap;
+        }
+        // Never at the name's cost.
+        for (const QString &note : { r.note, r.shortNote, r.note.isEmpty() ? QString() : QStringLiteral("✓") })
+        {
+            const int tw = sm.horizontalAdvance(note);
+            if (note.isEmpty() || nm.horizontalAdvance(r.name) + kGap + tw > nw)
+                continue;
+            p.setFont(small);
+            p.setPen(StateColours::text(StateColours::Muted, palette()));
+            p.drawText(QRect(left + nw - tw, c.top(), tw, line), Qt::AlignLeft | Qt::AlignVCenter, note);
+            p.setFont(font());
+            p.setPen(text);
+            nw -= tw + kGap;
+            break;
         }
         p.drawText(QRect(left, c.top(), nw, line), Qt::AlignLeft | Qt::AlignVCenter,
                    nm.elidedText(r.name, Qt::ElideRight, nw));
@@ -403,6 +419,8 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     m_spotters->setObjectName(QStringLiteral("crSpotters"));
     v->addWidget(m_spotters);
 
+    if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+        connect(k->sentToday(), &HazardSentToday::changed, this, &HazardPanel::refresh);
     if (ReadyCheck *rc = m_doc->readyCheck())
     {
         connect(rc, &ReadyCheck::changed, this, &HazardPanel::refresh);
@@ -470,7 +488,7 @@ void HazardPanel::forget()
 StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) const
 {
     const bool burst = k->isBurstHazard(id);
-    const QList<quint32> list = k->spottersOf(id);
+    const QList<quint32> list = k->spottersNow(id);
     // Its own hold (board Q403 A): this desk's Hazard hold, or its spotter's phone.
     const QString hold = k->holdNameFor(id);
     // Who, while nothing more pressing is to say: never a guess at who that is.
@@ -494,7 +512,17 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
         if (k->armedFor(id))
         {
             look = HazardViz::LookArmed;
-            detail = tr("On from its next cue");
+            // Armed after its cue went: it missed that one, and says so.
+            detail = k->hazardsSkipped().contains(id) ? tr("Too late for this cue: on the next time one fires it")
+                                                      : tr("On with the GO of its cue");
+            // Set to Must Hold: armed is half of it.
+            if (k->mustHold(id) && k->heldFor(id))
+            {
+                look = HazardViz::LookReady;
+                detail = tr("On with the GO while held");
+            }
+            else if (k->mustHold(id))
+                detail = tr("Must hold too as the GO goes");
         }
         // One of two: neither safe nor armed, and whom it waits for.
         else if (std::any_of(list.cbegin(), list.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
@@ -562,8 +590,22 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
     const Fixture *fx = m_doc->fixture(id);
     StateRows::Row r = lookRow(fx != nullptr ? fx->name() : QString(), look, detail);
     r.tag = tag;
-    r.tip = (burst ? tr("Burst: fires only while every spotter holds, pressed after the standby call.")
-                   : tr("Running: on from its cue once every spotter has armed it before the GO."))
+    /* The setup test's question, there at every size (the owner, 2026-12-23:
+       five minutes, one go): has it been on today? */
+    const HazardSentToday *sent = k->sentToday();
+    const QDateTime at = sent->entry(id).at;
+    if (at.isValid())
+    {
+        r.shortNote = QLocale().toString(at.time(), QLocale::ShortFormat);
+        r.note = tr("Sent %1").arg(r.shortNote);
+    }
+    else if (look == HazardViz::LookSafe)
+        r.detail = tr("%1 · Not sent today").arg(r.detail);
+    r.tip = sent->text(id) + QLatin1Char('\n')
+            + (burst ? tr("Burst: fires only while every spotter holds, pressed after the standby call.")
+                   : k->mustHold(id) ? tr("Running, Must Hold: on from its cue once every spotter has armed it, and while "
+                                              "they all hold.")
+                         : tr("Running: on from its cue once every spotter has armed it before the GO."))
             + (list.isEmpty() ? QString() : QLatin1Char('\n') + needs);
     return r;
 }
@@ -575,7 +617,7 @@ QList<StateRows::Row> HazardPanel::spotterRowsNow(const OutputRuleKeeper *k)
     QSet<quint32> needed;
     for (quint32 id : HazardViz::nextCueHazards(m_doc))
         if (!k->isBurstHazard(id) && !k->isParkedHazard(id) && !k->hazardLive(id))
-            for (quint32 s : k->spottersOf(id))
+            for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     needed.insert(s);
     auto hazardsOf = [this, k](quint32 s) { return namesOf(m_doc, k->hazardsOf(s)).join(QStringLiteral(", ")); };
@@ -788,7 +830,7 @@ void HazardPanel::switchFiring(quint32 fixtureId, bool live)
         // An arm made for the dry run still counts: say whose, before it is real.
         if (k->armedFor(fixtureId) && !k->isBurstHazard(fixtureId))
             text.prepend(tr("Already armed by %1: tell them first. The next cue that sets it fires it.")
-                             .arg(k->spotterNames(k->spottersOf(fixtureId))) + QStringLiteral("\n\n"));
+                             .arg(k->spotterNames(k->spottersNow(fixtureId))) + QStringLiteral("\n\n"));
         else if (const QString arming = k->armingText(fixtureId); !arming.isEmpty())
             text.prepend(tr("Now: %1.").arg(arming) + QStringLiteral("\n\n"));
         box.setInformativeText(text);
@@ -830,15 +872,20 @@ HazardPanel::Next HazardPanel::next(const Doc *doc)
             continue;
         if (k->hazardsLockedOut())
             staysOff(tr("locked out"), fx->name());
-        else if (k->spottersOf(id).isEmpty())
+        else if (k->spottersNow(id).isEmpty())
             staysOff(HazardViz::lookWord(HazardViz::LookNoSpotter), fx->name());
         else if (!k->isBurstHazard(id))
         {
             QList<quint32> missing;
-            for (quint32 s : k->spottersOf(id))
+            for (quint32 s : k->spottersNow(id))
                 if (!k->isSpotterArmed(s))
                     missing << s;
-            if (missing.isEmpty())
+            if (missing.isEmpty() && k->mustHold(id) && !k->heldFor(id))
+            {
+                call = HazardViz::LookStandby;
+                calls << tr("%1: press and hold").arg(named(id, fx->name()));
+            }
+            else if (missing.isEmpty())
                 fires << named(id, fx->name());
             else
                 staysOff(tr("needs %1").arg(k->spotterNames(missing)), fx->name());

@@ -40,6 +40,7 @@
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
+#include "hazardsenttoday.h"
 #define protected public
 #include "app.h"
 #undef protected
@@ -816,6 +817,29 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
     QVERIFY2(spotters->text().contains(QStringLiteral("SL-SP2 · SAFE")), qPrintable(spotters->text()));
     QVERIFY(next->isVisible() && !next->text().isEmpty());
 
+    // Sent today, or not yet: on its row, whole on hover.
+    QVERIFY2(hazards->text().contains(QStringLiteral("Not sent today")), qPrintable(hazards->text()));
+    HazardSentToday *sent = k->sentToday();
+    HazardSentToday::Entry e;
+    e.at = QDateTime::currentDateTime();
+    e.cue = QStringLiteral("0.0.1 Setup");
+    e.mode = QStringLiteral("Operate");
+    e.patch = sent->patchOf(hazer);
+    sent->m_entries.insert(hazer, e);
+    emit sent->changed();
+    QVERIFY2(hazards->text().contains(QStringLiteral("Sent %1").arg(QLocale().toString(e.at.time(), QLocale::ShortFormat))),
+             qPrintable(hazards->text()));
+    // Must Hold: armed is half of it, and the row says so.
+    QVERIFY(k->setMustHold(hazer, true));
+    k->setSpotterPhones({ one, two });
+    QVERIFY(k->setSpotterArmed(one, true) && k->setSpotterArmed(two, true));
+    settle(50);
+    QVERIFY2(hazards->text().contains(QStringLiteral("Must hold too as the GO goes")), qPrintable(hazards->text()));
+    QVERIFY(k->setMustHold(hazer, false));
+    k->setSpotterPhones({ one, two });
+    QVERIFY(k->setSpotterArmed(one, true));
+    settle(50);
+
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     const struct { int theme; const char *suffix; } themes[] = { { App::ThemeDefault, "" },
                                                                  { App::ThemeVSCodeDark, "-dark" } };
@@ -844,6 +868,9 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
                 m_app->setTheme(t.theme);
                 m_app->statusBar()->clearMessage();
                 settle(300);
+                k->setSpotterPhones({ one, two });      // no phone here keeps talking: again for the picture
+                k->setSpotterArmed(one, true);
+                settle(50);
                 QVERIFY(m_app->grab().save(QStringLiteral("%1/run-layout%2-%3x%4.png")
                                                .arg(shots, QLatin1String(t.suffix)).arg(size.width()).arg(size.height())));
                 m_app->setTheme(App::ThemeDefault);

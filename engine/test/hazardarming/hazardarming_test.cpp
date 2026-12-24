@@ -41,6 +41,9 @@
 #undef private
 
 #include "hazardarming_test.h"
+#include "hazardrecord.h"
+#include "hazardsenttoday.h"
+#include "outputpatch.h"
 #include "simmididevice.h"
 #include "programmercontroller.h"
 #include "showtreecontroller.h"
@@ -1038,6 +1041,149 @@ void HazardArming_Test::stopsAndOpeningDisarm()
     m_doc->clearContents();
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardHeld());
+}
+
+void HazardArming_Test::theRecordIsKeptInAFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    {
+        HazardRecord record(m_doc, dir.path());
+        record.setShowFile(QStringLiteral("/shows/Dance.qlcc"));
+        // Nothing happened yet: no file.
+        QVERIFY(QDir(dir.path()).entryList({ QStringLiteral("*.log") }).isEmpty());
+        m_doc->setRehearsalMode(true);
+        QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+        go();
+        waitForCheck();
+        go();                               // the blast: the hazer to full
+        waitForCheck();
+        QCOMPARE(at("Hazer"), 255);
+        m_doc->outputRuleKeeper()->killHazards();
+        QCoreApplication::processEvents();
+        m_doc->setRehearsalMode(false);
+        m_doc->setMode(Doc::Design);
+    }
+    // The app is gone: the lines are there.
+    const QStringList files = QDir(dir.path()).entryList({ QStringLiteral("hazards-*.log") });
+    QCOMPARE(files.size(), 1);
+    QFile f(dir.filePath(files.first()));
+    QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString all = QString::fromUtf8(f.readAll());
+    const QStringList lines = all.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QVERIFY2(lines.size() >= 3, qPrintable(all));
+    QVERIFY2(lines.first().endsWith(QStringLiteral("Show: Dance.qlcc")), qPrintable(all));
+    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    for (const QString &l : lines)
+        QVERIFY2(l.startsWith(today), qPrintable(l));       // (a run over midnight aside)
+    QCOMPARE(lines.filter(QStringLiteral("Show: ")).size(), 1);
+    QVERIFY2(!lines.filter(QRegularExpression(QStringLiteral("REHEARSAL · no cue · .*arm"),
+                                              QRegularExpression::CaseInsensitiveOption)).isEmpty(), qPrintable(all));
+    const ShowTreeController *st = m_doc->showTree();
+    const QString cue = st->cueLabel(st->productions().first().lists.first(), 1);
+    QVERIFY2(!lines.filter(QStringLiteral("REHEARSAL · %1 · Hazer on at 255").arg(cue)).isEmpty(), qPrintable(all));
+}
+
+void HazardArming_Test::lastSentTodayIsWhatWentOut()
+{
+    QSettings().remove(HazardSentToday::settingsGroup());
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("Dance.qlcc"));
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("2-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    HazardSentToday *sent = k->sentToday();
+    sent->setShowFile(file);
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    QCOMPARE(sent->text(hazer), QStringLiteral("Not sent today"));
+    const ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList list = st->productions().first().lists.first();
+    // A frame goes to the output while it waits, as the running show's does.
+    auto frames = [this](int ms) {
+        for (int i = 0; i < ms / 10; ++i)
+        {
+            tick(1);
+            QTest::qWait(10);
+        }
+    };
+    m_doc->setRehearsalMode(true);
+    QVERIFY(m_pmj->tap(QStringLiteral("2-Down")));
+    go();
+    waitForCheck();
+    go();                               // the blast: the hazer on, the jet not held
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    // On, but its universe goes nowhere: that is not sent.
+    frames(200);
+    QVERIFY(k->hazardLive(hazer));
+    QVERIFY(!sent->entry(hazer).at.isValid());
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, m_stub->name(), QString(), 0));
+    // Nor is it in a Blackout: held at nothing by this output.
+    m_doc->inputOutputMap()->outputPatch(0)->setBlackout(true);
+    frames(200);
+    QVERIFY(!sent->entry(hazer).at.isValid());
+    m_doc->inputOutputMap()->outputPatch(0)->setBlackout(false);
+    frames(400);
+    HazardSentToday::Entry e = sent->entry(hazer);
+    QVERIFY(e.at.isValid());
+    QCOMPARE(e.cue, st->cueLabel(list, 1));
+    QCOMPARE(e.mode, QStringLiteral("Rehearsal"));
+    QCOMPARE(e.clearedBy, k->spotterNames(k->spottersOf(hazer)));
+    QVERIFY(!e.skippedAt.isValid());
+    // The jet was left out, and says why; it never went out.
+    e = sent->entry(jet);
+    QVERIFY(!e.at.isValid());
+    QCOMPARE(e.skippedCue, st->cueLabel(list, 1));
+    QCOMPARE(e.skippedWhy, QStringLiteral("not held"));
+    QVERIFY2(sent->text(jet).startsWith(QStringLiteral("Not sent today · ")), qPrintable(sent->text(jet)));
+    // Still on in the next cue: that one sent it last.
+    go();
+    waitForCheck();
+    frames(200);
+    QCOMPARE(sent->entry(hazer).cue, st->cueLabel(list, 2));
+    // Killed, and the next cue finds it disarmed: said beside when it was sent.
+    k->killHazards();
+    go();
+    waitForCheck();
+    e = sent->entry(hazer);
+    QCOMPARE(e.cue, st->cueLabel(list, 2));
+    QCOMPARE(e.skippedCue, st->cueLabel(list, 3));
+    QCOMPARE(e.skippedWhy, QStringLiteral("not armed"));
+    QTest::qWait(400);                  // on disk
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Design);
+
+    // The app again, the same day, the same show: all there.
+    {
+        HazardSentToday again(m_doc);
+        QVERIFY(!again.entry(hazer).at.isValid());
+        again.setShowFile(file);
+        QCOMPARE(again.text(hazer), sent->text(hazer));
+        QCOMPARE(again.text(jet), sent->text(jet));
+        HazardSentToday other(m_doc);
+        other.setShowFile(dir.filePath(QStringLiteral("Other.qlcc")));
+        QCOMPARE(other.text(hazer), QStringLiteral("Not sent today"));
+        // Patched somewhere else: that one has not been sent. Back: it has.
+        const quint32 was = named("Hazer")->address();
+        named("Hazer")->setAddress(300);
+        QCOMPARE(again.text(hazer), QStringLiteral("Not sent today"));
+        named("Hazer")->setAddress(was);
+        QVERIFY(again.entry(hazer).at.isValid());
+    }
+    // The next day: nothing from the day before.
+    {
+        QSettings s;
+        s.beginGroup(HazardSentToday::settingsGroup());
+        const QStringList shows = s.childGroups();
+        QCOMPARE(shows.size(), 1);
+        const QString one = shows.first() + QLatin1Char('/') + QString::number(hazer);
+        const QString before = QDateTime::currentDateTime().addDays(-1).toString(Qt::ISODate);
+        s.setValue(one + QStringLiteral("/at"), before);
+        s.setValue(one + QStringLiteral("/skippedAt"), before);
+    }
+    HazardSentToday tomorrow(m_doc);
+    tomorrow.setShowFile(file);
+    QCOMPARE(tomorrow.text(hazer), QStringLiteral("Not sent today"));
+    QSettings().remove(HazardSentToday::settingsGroup());
 }
 
 void HazardArming_Test::theSpottersDeviceLostDisarms()
@@ -3699,6 +3845,278 @@ void HazardArming_Test::aGoWithOneSpotterMissingSkips()
     m_doc->setMode(Doc::Design);
 }
 
+/* Must Hold (the owner, 2026-12-24): not a Burst, and its spotters hold as
+   well as arm. Every one of them, as the GO goes; a let-go, a phone lost or a
+   disarm turns it off at once, and only the next GO brings it back. */
+void HazardArming_Test::aMustHoldHazardNeedsArmAndHold()
+{
+    QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    const quint32 b = k->addSpotter(QStringLiteral("SP2"));
+    QVERIFY(k->setSpottersOf(hazer, { a, b }));
+    QVERIFY(!k->mustHold(hazer));
+    QVERIFY(k->setMustHold(hazer, true));
+    QVERIFY(k->mustHold(hazer) && !k->isBurstHazard(hazer));
+    auto beat = [&]() {
+        k->renewSpotterArm(a);
+        k->renewSpotterArm(b);
+        k->renewSpotterHold(a);
+        k->renewSpotterHold(b);
+    };
+    auto next = [&]() {
+        beat();
+        go();
+        beat();
+        waitForCheck();
+        beat();
+        tick(1);
+    };
+    auto shut = [&]() { return at("Hazer") == 0 && !k->hazardLive(hazer); };
+    m_doc->setMode(Doc::Operate);
+    next();
+    // Armed by both, held by one: the GO skips it, and says why.
+    QVERIFY(k->setSpotterArmed(a, true) && k->setSpotterArmed(b, true));
+    QVERIFY(k->setSpotterHeld(a, true));
+    QVERIFY(k->armedFor(hazer) && !k->heldFor(hazer));
+    next();
+    QVERIFY(shut());
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — not held")),
+             qPrintable(k->hazardSkippedText()));
+    // The second hold comes late: nothing mid-cue.
+    QVERIFY(k->setSpotterHeld(b, true));
+    QVERIFY(k->heldFor(hazer));
+    beat();
+    tick(3);
+    QVERIFY(shut());
+    QCOMPARE(SpotterStatus::of(k, a), SpotterStatus::NoPhone);      // (no phone page in this test)
+    // Both armed and holding as the GO goes: on.
+    next();
+    QCOMPARE(at("Hazer"), 255);
+    QVERIFY(k->hazardLive(hazer));
+    // One lets go: off at once. Pressing again brings nothing back.
+    QVERIFY(k->setSpotterHeld(b, false));
+    tick(1);
+    QVERIFY(shut());
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("stays off until the next GO")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    QVERIFY(k->setSpotterHeld(b, true));
+    beat();
+    tick(3);
+    QVERIFY(shut());
+    // The next GO does ("Low haze": 50).
+    next();
+    tick(2);
+    QCOMPARE(at("Hazer"), 50);
+    // A phone gone quiet is a let-go, on the output's own thread.
+    QThread::msleep(K::kSpotterLeaseMs + 150);
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QTRY_VERIFY(!k->isSpotterHolding(a) && !k->isSpotterArmed(a));
+    // Killed with both down: off, and a hold still down counts for nothing until it is let go of.
+    QVERIFY(k->setSpotterHeld(a, false) && k->setSpotterHeld(b, false));
+    k->killHazards();
+    QVERIFY(!k->armedFor(hazer));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::mustHoldIsSavedAndArmOnceStaysAsItWas()
+{
+    K *k = m_doc->outputRuleKeeper();
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 jet = named("CO2 jet")->id();
+    auto saved = [&]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        k->saveXML(&w);
+        return xml;
+    };
+    // Nothing set: nothing of it in the file.
+    QVERIFY(!saved().contains("MustHold"));
+    // On the Board operator's list alone (saved as nothing) it is still kept.
+    QVERIFY(k->setMustHold(hazer, true));
+    const QByteArray xml = saved();
+    QVERIFY2(xml.contains("MustHold=\"1\""), xml.constData());
+    QVERIFY(k->setMustHold(hazer, false));
+    QVERIFY(!k->mustHold(hazer));
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    k->loadXML(r);
+    k->rebuild();
+    QVERIFY(k->mustHold(hazer));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ K::kBoardOperator }));
+    // A Burst is always held: set or not, it stays the Burst it was.
+    QVERIFY(k->setMustHold(jet, true));
+    QVERIFY(k->isBurstHazard(jet) && !k->mustHold(jet) && k->needsHold(jet));
+    // Changing it lets go of everything that was armed.
+    k->armHazards();
+    QVERIFY(k->armedFor(hazer));
+    QVERIFY(k->setMustHold(hazer, false));
+    QVERIFY(!k->armedFor(hazer));
+}
+
+void HazardArming_Test::rehearsalHasAListOfItsOwn()
+{
+    K *k = m_doc->outputRuleKeeper();
+    using Mode = K::ShowMode;
+    const quint32 hazer = named("Hazer")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    const quint32 b = k->addSpotter(QStringLiteral("SP2"));
+    QVERIFY(k->setSpottersOf(hazer, { a, b }));
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { a }));
+    // Design: Operate's, as the show is planned.
+    QCOMPARE(k->spottersNow(hazer), QList<quint32>({ a, b }));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ a, b }));
+    QCOMPARE(k->hazardsOf(b), QList<quint32>({ hazer }));
+    auto next = [&]() {
+        k->renewSpotterArm(a);
+        k->renewSpotterArm(b);
+        go();
+        k->renewSpotterArm(a);
+        k->renewSpotterArm(b);
+        waitForCheck();
+        k->renewSpotterArm(a);
+        k->renewSpotterArm(b);
+        tick(1);
+    };
+    m_doc->setRehearsalMode(true);
+    QCOMPARE(k->showMode(), Mode::Rehearsal);
+    QCOMPARE(k->spottersNow(hazer), QList<quint32>({ a }));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ a, b }));
+    QVERIFY(k->hazardsOf(b).isEmpty());
+    // One is enough here.
+    next();
+    QVERIFY(k->setSpotterArmed(a, true));
+    QVERIFY(k->armedFor(hazer));
+    next();
+    QCOMPARE(at("Hazer"), 255);
+
+    // Into Operate: off, nobody armed, and it takes both.
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    tick(1);
+    QCOMPARE(k->showMode(), Mode::Operate);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->isSpotterArmed(a));
+    QVERIFY(k->setSpotterArmed(a, true));
+    QVERIFY(!k->armedFor(hazer));
+    next();
+    QCOMPARE(at("Hazer"), 0);
+    // Its cue up, skipped for want of the other one: fewer to clear it now never lights it.
+    QVERIFY(k->hazardsSkipped().contains(hazer));
+    m_doc->setRehearsalMode(true);
+    tick(2);
+    QCOMPARE(k->showMode(), Mode::Rehearsal);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(!k->isSpotterArmed(a));
+    QVERIFY(k->setSpotterArmed(a, true));
+    waitForCheck();
+    k->renewSpotterArm(a);
+    tick(2);
+    QVERIFY(k->armedFor(hazer));
+    QCOMPARE(at("Hazer"), 0);
+    // The next GO that sets it does.
+    for (int i = 0; i < 3 && at("Hazer") == 0; ++i)
+    {
+        next();
+        tick(2);
+    }
+    QVERIFY(at("Hazer") > 0);
+
+    // Nobody in Rehearsal: never fires there, and Operate's list is as it was.
+    QVERIFY(k->setRehearsalSpottersOf(hazer, {}));
+    tick(1);
+    QCOMPARE(at("Hazer"), 0);
+    QVERIFY(k->hasNoSpotter(hazer));
+    QVERIFY(k->setSpotterArmed(a, true) && k->setSpotterArmed(b, true));
+    QVERIFY(!k->armedFor(hazer));
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!k->hasNoSpotter(hazer));
+    m_doc->setMode(Doc::Design);
+}
+
+void HazardArming_Test::theRehearsalListIsSavedOnlyWhenItDiffers()
+{
+    K *k = m_doc->outputRuleKeeper();
+    using Mode = K::ShowMode;
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    const quint32 b = k->addSpotter(QStringLiteral("SP2"));
+    auto saved = [&]() {
+        QByteArray xml;
+        QXmlStreamWriter w(&xml);
+        k->saveXML(&w);
+        return xml;
+    };
+    auto load = [&](const QByteArray &xml) {
+        QXmlStreamReader r(xml);
+        QVERIFY(r.readNextStartElement());
+        k->loadXML(r);
+        k->rebuild();
+    };
+    QVERIFY(k->setSpottersOf(hazer, { a, b }));
+    // The same people, in another order: no list of its own.
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { b, a }));
+    QVERIFY(k->spotterPlan().rehearsalLists.isEmpty());
+    QVERIFY(!saved().contains("RehearsalSpotters"));
+    // The Board operator alone there, kept; and one with nobody, on the default list.
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { K::kBoardOperator }));
+    QVERIFY(k->setRehearsalSpottersOf(jet, {}));
+    const QByteArray xml = saved();
+    QVERIFY2(xml.contains("Spotters=\"1,2\" RehearsalSpotters=\"0\""), xml.constData());
+    QVERIFY2(xml.contains("RehearsalSpotters=\"\""), xml.constData());
+    QVERIFY(k->clearRehearsalSpottersOf(hazer) && k->clearRehearsalSpottersOf(jet));
+    QVERIFY(k->spotterPlan().rehearsalLists.isEmpty());
+    load(xml);
+    QCOMPARE(k->spotterPlan().listIn(hazer, Mode::Rehearsal), QList<quint32>({ K::kBoardOperator }));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ a, b }));
+    QVERIFY(k->spotterPlan().listIn(jet, Mode::Rehearsal).isEmpty());
+    QCOMPARE(k->spottersOf(jet), QList<quint32>({ K::kBoardOperator }));
+    // A spotter removed goes from both.
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { a }));
+    QVERIFY(k->removeSpotter(a));
+    QCOMPARE(k->spottersOf(hazer), QList<quint32>({ b }));
+    QVERIFY(k->spotterPlan().listIn(hazer, Mode::Rehearsal).isEmpty());
+}
+
+void HazardArming_Test::showReviewSaysWhatIsOddAboutAMode()
+{
+    K *k = m_doc->outputRuleKeeper();
+    using Mode = K::ShowMode;
+    const quint32 hazer = named("Hazer")->id(), jet = named("CO2 jet")->id();
+    const quint32 a = k->addSpotter(QStringLiteral("SP1"));
+    auto found = [&](const QString &words) {
+        ShowReview::Options o;
+        o.checks = QStringList() << QStringLiteral("FIX-22");
+        o.record = false;
+        for (const ReviewFinding &f : m_doc->showReview()->run(o).findings)
+            if (f.message.contains(words))
+                return int(f.severity);
+        return -1;
+    };
+    const QString dry = QStringLiteral("DRY RUN in Operate on Hazer"),
+                  nobody = QStringLiteral("NO SPOTTER in Rehearsal on Hazer"),
+                  real = QStringLiteral("FIRES FOR REAL in Rehearsal: CO2 jet");
+    for (const QString &w : { dry, nobody, real, QStringLiteral("Fewer people") })
+        QCOMPARE(found(w), -1);
+    k->setStartsAs(hazer, Mode::Operate, K::Firing::Dry);
+    QCOMPARE(found(dry), int(ReviewFinding::Blocker));
+    k->setStartsAs(hazer, Mode::Operate, K::Firing::Live);
+    QCOMPARE(found(dry), -1);
+    k->setStartsAs(jet, Mode::Rehearsal, K::Firing::Live);
+    QCOMPARE(found(real), int(ReviewFinding::Warning));
+    QVERIFY(k->setSpottersOf(hazer, { K::kBoardOperator, a }));
+    QVERIFY(k->setRehearsalSpottersOf(hazer, { K::kBoardOperator }));
+    QCOMPARE(found(QStringLiteral("than in Operate: Hazer (%1)").arg(K::boardOperatorName())),
+             int(ReviewFinding::Warning));
+    QVERIFY(k->setRehearsalSpottersOf(hazer, {}));
+    QCOMPARE(found(nobody), int(ReviewFinding::Blocker));
+    QVERIFY(k->clearRehearsalSpottersOf(hazer));
+    QCOMPARE(found(nobody), -1);
+}
+
 void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
 {
     K *k = m_doc->outputRuleKeeper();
@@ -3717,7 +4135,7 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     go();                                   // the blast: the hazer to full
     waitForCheck();
     QCOMPARE(at("Hazer"), 0);
-    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — not armed")),
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer skipped — LSO not armed")),
              qPrintable(k->hazardSkippedText()));
     // The LSO arms from their phone: nothing until the next cue that sets it.
     QVERIFY(k->setSpotterArmed(lso, true));
@@ -3725,12 +4143,24 @@ void HazardArming_Test::aRunningHazardArmedByAPhoneSpotter()
     QVERIFY(k->armedFor(hazer));
     tick(3);
     QCOMPARE(at("Hazer"), 0);
+    // Armed, and it missed this cue: the console says both, never "not armed".
+    QVERIFY2(k->hazardChipText().contains(QStringLiteral("Hazards: ARMED")), qPrintable(k->hazardChipText()));
+    QVERIFY2(k->hazardSkippedText().contains(QStringLiteral("Hazer missed this cue (armed late)")),
+             qPrintable(k->hazardSkippedText()));
+    QVERIFY(k->hazardsOutNow().isEmpty());
+    k->renewSpotterArm(lso);
     go();                                   // "After": the hazer tracks on
     k->renewSpotterArm(lso);
     waitForCheck();
     k->renewSpotterArm(lso);
     tick(1);
     QCOMPARE(at("Hazer"), 255);
+    // On: ACTIVE, by name, however narrow the footer.
+    QCOMPARE(k->hazardsOutNow(), QStringList({ QStringLiteral("Hazer") }));
+    for (const QString &t : k->hazardChipVariants())
+        QVERIFY2(t.contains(QStringLiteral("ACTIVE")), qPrintable(t));
+    QCOMPARE(SpotterStatus::of(k, lso), SpotterStatus::Firing);
+    k->renewSpotterArm(lso);
     // Heartbeats keep it.
     for (int i = 0; i < 4; ++i)
     {
@@ -4003,7 +4433,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     QCOMPARE(k->hazardHoldCallFor(jet, slId), K::CallStandby);
     QVERIFY(!k->hazardsArmed());
     QVERIFY(!k->hazardLive(jet));
-    // Held after the call: READY; the blast: FIRING; let go mid-cue: CUT.
+    // Held after the call: READY; the blast: ACTIVE; let go mid-cue: CUT.
     QVERIFY(k->setSpotterHold(sl, true));
     expectPad(pad, S::Ready);
     // A press on the pad while READY changes nothing: still held, still ready.
@@ -4022,7 +4452,7 @@ void HazardArming_Test::theStatusPadsShowTheirState()
     tick(1);
     QCOMPARE(at("CO2 jet"), 255);
     expectPad(pad, S::Firing);
-    // A press while FIRING never cuts it.
+    // A press while ACTIVE never cuts it.
     k->renewSpotterLease(sl);
     QVERIFY(mini.noteOn(1, int(pad) - 128, 127));
     QVERIFY(mini.noteOff(1, int(pad) - 128));
@@ -4331,7 +4761,7 @@ void HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition()
     bool fix20 = false;
     for (const ReviewFinding &f : m_doc->showReview()->run().findings)
         if (f.check == QLatin1String("FIX-20") && f.targets.contains(QStringLiteral("fx:%1").arg(box2->id())))
-            fix20 = f.message.contains(QStringLiteral("its type's row"));
+            fix20 = f.message.contains(QStringLiteral("its old hazard type"));
     QVERIFY(fix20);
     box2->setBehaviourSetting(-1);
     QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
@@ -4382,14 +4812,7 @@ void HazardArming_Test::aHazardTypeResolvesBetweenUnitAndDefinition()
     QCOMPARE(FixtureRest::behaviour(box2), Fixture::HazardBurstBehaviour);
     QVERIFY(box->behaviourOverridden() && box2->behaviourOverridden());
     QVERIFY(k->hazards().contains(box->id()));
-    // Confirm makes a row from what it is now; once it has one, no second.
     QVERIFY(k->setHazardTypes({}, k->hazardTypesGeneration()));
-    QString said;
-    QVERIFY(k->confirmHazardType(jet, &said));
-    QVERIFY2(said.contains(QStringLiteral("confirmed as Hazard — Burst")), qPrintable(said));
-    QVERIFY(!k->confirmHazardType(jet));
-    QVERIFY(!k->confirmHazardType(named("CO2 jet")));     // generic: no type
-    QVERIFY(k->removeHazardType(K::typeKeyOf(jet)));
     QVERIFY(k->hazardTypes().isEmpty());
 }
 
@@ -4523,7 +4946,7 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
     QVERIFY(m_doc->addFixture(box));
     k->rebuild();
 
-    // Confirming the guess alone (no LSO, no limit): older builds still open it.
+    // A row that says what the guess does (no LSO, no limit): older builds still open it.
     K::HazardType jetRow = K::newTypeFor(jetFx);
     QVERIFY(k->setHazardTypes({ jetRow }, k->hazardTypesGeneration()));
     QVERIFY(!k->typeKeepsOlderBuildsOut(jetFx));
@@ -4622,50 +5045,6 @@ void HazardArming_Test::hazardTypesAreSavedWithTheShow()
     QCOMPARE(odds.at(2).limitMs, uint(K::kTypeLimitMaxMs));
     QCOMPARE(odds.at(2).clearanceMm, 0.0);
 
-}
-
-void HazardArming_Test::confirmNeedsEveryUnitGuessedAlike()
-{
-    K *k = m_doc->outputRuleKeeper();
-    // One relay-pack type: its units guessed by their own names.
-    Fixture *hazer = new Fixture(m_doc);
-    hazer->setName(QStringLiteral("Hazer 2"));
-    hazer->setAddress(40);
-    giveType(hazer, QStringLiteral("Test"), QStringLiteral("FX Pack"));
-    QVERIFY(m_doc->addFixture(hazer));
-    Fixture *flame = new Fixture(m_doc);
-    flame->setName(QStringLiteral("Flame bar"));
-    flame->setAddress(41);
-    giveType(flame, QStringLiteral("Test"), QStringLiteral("FX Pack"));
-    QVERIFY(m_doc->addFixture(flame));
-    k->rebuild();
-    QCOMPARE(K::typeKeyOf(hazer), K::typeKeyOf(flame));
-    QCOMPARE(FixtureRest::behaviour(hazer), Fixture::HazardRunningBehaviour);
-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
-    // Refused from either unit, said why; nothing changed.
-    for (Fixture *fx : { hazer, flame })
-    {
-        QString said;
-        QVERIFY(!k->confirmHazardType(fx, &said));
-        QVERIFY2(said.contains(QStringLiteral("guessed differently")) && said.contains(QStringLiteral("Hazer 2"))
-                     && said.contains(QStringLiteral("Flame bar")), qPrintable(said));
-    }
-    QVERIFY(k->hazardTypes().isEmpty());
-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
-    // FIX-23 offers no Confirm then (a Go There), and says why.
-    for (const ReviewFinding &f : m_doc->showReview()->run().findings)
-        if (f.check == QLatin1String("FIX-23") && f.targets.contains(QStringLiteral("fx:%1").arg(hazer->id())))
-        {
-            QVERIFY(ShowReview::fixKind(f) != ReviewFinding::OneClick);
-            QVERIFY2(f.message.contains(QStringLiteral("guessed differently")), qPrintable(f.message));
-        }
-    // A row made for it by hand starts as the stricter kind: a Burst.
-    QCOMPARE(K::newTypeFor(hazer).kind, int(Fixture::HazardBurstBehaviour));
-    // One unit set by hand to Running: the rest agree, Confirm makes a Burst row.
-    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
-    QVERIFY(k->confirmHazardType(hazer));
-    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardBurstBehaviour));
-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
 }
 
 void HazardArming_Test::aRowThatRunsBurstsIsWarned()
@@ -4813,9 +5192,6 @@ void HazardArming_Test::anAwayHouseUnitIsPinnedAndCounted()
     QVERIFY(v->setActiveVenue(b));
     QVERIFY(m_doc->fixture(houseId) == nullptr);           // the house rig away
     k->rebuild();
-    // 3: it still counts: Confirm on the flame bar is refused, naming it.
-    QString why = k->confirmProblem(flame);
-    QVERIFY2(why.contains(QStringLiteral("House hazer")), qPrintable(why));
     QCOMPARE(K::newTypeFor(flame).kind, int(Fixture::HazardBurstBehaviour));
     // A Burst row by hand: the away hazer bursts too; the row taken away pins it.
     QVERIFY(k->setHazardTypes({ K::newTypeFor(flame) }, k->hazardTypesGeneration()));
@@ -4892,48 +5268,6 @@ void HazardArming_Test::anUnclassedLaserIsDarkUntilArmed()
     QCOMPARE(at("Unlabelled beam"), 0);
     sc->stop(FunctionParent::master());
     tick(2);
-}
-
-void HazardArming_Test::confirmsUndoRestoresExactly()
-{
-    K *k = m_doc->outputRuleKeeper();
-    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 40);
-    Fixture *spare = typedUnit(m_doc, QStringLiteral("Spare"), QStringLiteral("FX Pack"), 41);
-    k->rebuild();
-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
-    // Another type's row, there before: an undo never touches it.
-    Fixture *jet = typedUnit(m_doc, QStringLiteral("DS jet"), QStringLiteral("CO2 Jet"), 44);
-    QVERIFY(k->setHazardTypes({ K::newTypeFor(jet) }, k->hazardTypesGeneration()));
-    QVERIFY(k->confirmHazardType(flame));
-    const QString key = K::typeKeyOf(flame);
-    const quint64 gen = k->hazardTypeRowGeneration(key);
-    QVERIFY(gen != 0);
-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::HazardBurstBehaviour);
-    // The other row edited meanwhile: still undone (only the confirmed row is checked).
-    QList<K::HazardType> rows = k->hazardTypes();
-    rows[0].notes = QStringLiteral("edited");
-    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
-    // Undone: that row alone gone, the spare a light again, nothing set by hand.
-    QVERIFY(k->undoConfirmedType(key, gen));
-    QCOMPARE(k->hazardTypes().size(), 1);
-    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("edited"));
-    QVERIFY(!k->undoConfirmedType(key, gen));               // never twice
-    QVERIFY(!spare->behaviourOverridden() && !flame->behaviourOverridden());
-    QCOMPARE(FixtureRest::behaviour(spare), Fixture::LightBehaviour);
-    QVERIFY(!k->hazards().contains(spare->id()));
-    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
-    // Confirmed, then its row edited: the undo is refused, said, the row kept.
-    QVERIFY(k->confirmHazardType(flame));
-    const quint64 gen2 = k->hazardTypeRowGeneration(key);
-    rows = k->hazardTypes();
-    for (K::HazardType &t : rows)
-        if (t.key() == key)
-            t.limitMs = 1500;
-    QVERIFY(k->setHazardTypes(rows, k->hazardTypesGeneration()));
-    QString why;
-    QVERIFY(!k->undoConfirmedType(key, gen2, &why));
-    QVERIFY2(why.contains(QStringLiteral("edited since")), qPrintable(why));
-    QVERIFY(k->hazardTypeOf(flame));
 }
 
 static QLCFixtureDef *twoModeDef(Doc *doc, const QString &model)
@@ -5236,32 +5570,81 @@ void HazardArming_Test::anUnwritableVenuesFileRefusesTheRemoval()
     QVERIFY(FixtureRest::isHazard(tour));
 }
 
-void HazardArming_Test::confirmsUndoExemptsOnlyItsOwnUnits()
+void HazardArming_Test::anOldHazardTypeMovesOntoItsFixtures()
 {
+    /* A show from before the definition decided: its type row on a flame
+       bar, a spare nobody would take for a hazard, and a house unit away at
+       another venue. Moved, each keeps all of it as its own. */
     K *k = m_doc->outputRuleKeeper();
-    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 40);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    QVERIFY(v->setActiveVenue(a));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House bar"), QStringLiteral("FX Pack"), 70);
+    house->setOwner(RigOwner::House);
+    const quint32 houseId = house->id();
+    Fixture *flame = typedUnit(m_doc, QStringLiteral("Flame bar"), QStringLiteral("FX Pack"), 72);
+    Fixture *spare = typedUnit(m_doc, QStringLiteral("Spare"), QStringLiteral("FX Pack"), 73);
+    spare->setHazardWords(0.0, QStringLiteral("Its own words"));
+    Fixture *other = typedUnit(m_doc, QStringLiteral("Wash"), QStringLiteral("Wash Box"), 74);
+    QVERIFY(v->recordRig());
+    QVERIFY(v->setActiveVenue(b));
+    QVERIFY(m_doc->fixture(houseId) == nullptr);
     k->rebuild();
-    QVERIFY(k->confirmHazardType(flame));
-    const QString key = K::typeKeyOf(flame);
-    const quint64 gen = k->hazardTypeRowGeneration(key);
-    // In Operate: refused, said.
-    m_doc->setMode(Doc::Operate);
+    K::HazardType row = K::newTypeFor(flame);
+    QCOMPARE(row.kind, int(Fixture::HazardBurstBehaviour));
+    row.limitMs = 1500;
+    row.clearanceMm = 4572.0;
+    row.notes = QStringLiteral("Permit 12, gloves");
+    QVERIFY(k->setHazardTypes({ row }, k->hazardTypesGeneration()));
+
+    // Not while the show runs; not a type there is no row for.
     QString why;
-    QVERIFY(!k->undoConfirmedType(key, gen, &why));
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!k->moveTypeToFixtures(row.key(), &why));
     QVERIFY2(why.contains(QStringLiteral("Design")), qPrintable(why));
-    QCOMPARE(k->takeUndoRefusal(), why);
     m_doc->setMode(Doc::Design);
-    // The CO2 jet (a generic, a hazard by its name) renamed with nobody told yet.
-    Fixture *jet = named("CO2 jet");
-    QVERIFY(k->hazards().contains(jet->id()));
+    QVERIFY(!k->moveTypeToFixtures(K::typeKeyOf(other), &why));
+    QCOMPARE(k->hazardTypes().size(), 1);
+
+    QVERIFY2(k->moveTypeToFixtures(row.key(), &why), qPrintable(why));
+    QVERIFY(k->hazardTypes().isEmpty());
+    for (Fixture *fx : { flame, spare })
     {
-        const QSignalBlocker quiet(jet);
-        jet->setName(QStringLiteral("Wash 9"));
+        QCOMPARE(FixtureRest::behaviour(fx), Fixture::HazardBurstBehaviour);
+        QVERIFY(k->hazards().contains(fx->id()));
+        QCOMPARE(k->effectiveLimitMs(fx), 1500u);
+        QCOMPARE(fx->hazardClearanceMm(), 4572.0);
     }
-    // The undo lays the rig: the jet stays a hazard ("once a hazard"), only the row's own units let go.
-    QVERIFY(k->undoConfirmedType(key, gen));
-    QVERIFY(FixtureRest::isHazard(jet));
-    QVERIFY(jet->behaviourOverridden());
+    QCOMPARE(flame->hazardNotes(), row.notes);
+    QCOMPARE(spare->hazardNotes(), QStringLiteral("Its own words"));
+    QVERIFY(!FixtureRest::isHazard(other));
+    QCOMPARE(other->hazardClearanceMm(), 0.0);
+    // Back at the first venue: the house unit has it all too.
+    QVERIFY(v->setActiveVenue(a));
+    house = m_doc->fixture(houseId);
+    QVERIFY(house != nullptr);
+    QCOMPARE(FixtureRest::behaviour(house), Fixture::HazardBurstBehaviour);
+    QCOMPARE(k->effectiveLimitMs(house), 1500u);
+    QCOMPARE(house->hazardClearanceMm(), 4572.0);
+    QCOMPARE(house->hazardNotes(), row.notes);
+
+    // Saved with the fixture, and read back.
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        QVERIFY(flame->saveXML(&w));
+    }
+    QXmlStreamReader r(xml);
+    QVERIFY(r.readNextStartElement());
+    Fixture again(m_doc);
+    QVERIFY(again.loadXML(r, m_doc, m_doc->fixtureDefCache()));
+    QCOMPARE(again.hazardKeepLimitMs(), 1500u);
+    QCOMPARE(again.hazardClearanceMm(), 4572.0);
+    QCOMPARE(again.hazardNotes(), row.notes);
 }
 
 void HazardArming_Test::anAwayUnitKeepsEverythingInItsCopy()
@@ -5635,6 +6018,72 @@ void HazardArming_Test::undoingAClearRestoresEachCopysOwn()
     QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("Lso=\"1\""), copy.constData());
     QCOMPARE(house->hazardKeepLimitMs(), 0u);
     QVERIFY(house->hazardKeepLso());
+}
+
+void HazardArming_Test::aUnitsLimitsAreSetByHand()
+{
+    K *k = m_doc->outputRuleKeeper();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    v->setShowFile(dir.filePath(QStringLiteral("Show.qlcc")), false);
+    const QString a = v->addVenue(QStringLiteral("Lincoln HS"));
+    QVERIFY(v->setActiveVenue(a));
+    const QString b = v->addVenue(QStringLiteral("Grand Hall"));
+    Fixture *house = typedUnit(m_doc, QStringLiteral("House glitter"), QStringLiteral("Glitter Box"), 70);
+    house->setOwner(RigOwner::House);
+    house->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    // Grand Hall's copy is stricter: 500 ms.
+    house->setHazardKeep(500, false);
+    QByteArray stored;
+    {
+        QXmlStreamWriter w(&stored);
+        house->saveXML(&w);
+    }
+    for (VenueCorrections::Venue &venue : v->m_venues)
+        if (venue.name == b)
+        {
+            VenueRig::HouseFixture hf;
+            hf.id = house->id();
+            hf.name = house->name();
+            hf.xml = stored;
+            venue.rig.fixtures << hf;
+        }
+    house->setHazardKeep(0, false);
+
+    K::UnitLimits l;
+    l.limitMs = 2000;
+    l.clearanceMm = 4572.0;
+    l.notes = QStringLiteral("Permit 12");
+    QVERIFY(k->setUnitLimits(house->id(), l, false));
+    QCOMPARE(k->effectiveLimitMs(house), 2000u);
+    QVERIFY(k->unitLimits(house->id()) == l);
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("House glitter's limits set by hand")));
+    QByteArray copy = v->houseFixtureCopy(b, house->id());
+    QVERIFY2(copy.contains("LimitMs=\"500\"") && copy.contains("ClearanceMm=\"4572.0\"") && copy.contains("Permit 12"),
+             copy.constData());
+    // Let go here: the copy follows.
+    l.limitMs = 0;
+    QVERIFY(l.looserThan(k->unitLimits(house->id())));
+    QVERIFY(k->setUnitLimits(house->id(), l, true));
+    copy = v->houseFixtureCopy(b, house->id());
+    QVERIFY2(!copy.contains("LimitMs") && copy.contains("ClearanceMm"), copy.constData());
+
+    // Refused: out of range, and while the show runs.
+    K::UnitLimits bad = l;
+    bad.limitMs = 5;
+    QString why;
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true, &why));
+    QVERIFY(!why.isEmpty());
+    bad = l;
+    bad.clearanceMm = qQNaN();
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true));
+    m_doc->setMode(Doc::Operate);
+    bad = l;
+    bad.lso = true;
+    QVERIFY(!k->setUnitLimits(house->id(), bad, true));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(k->unitLimits(house->id()) == l);
 }
 
 void HazardArming_Test::aCopiesOnlyPinThatCannotBeWrittenIsRefused()
@@ -6286,7 +6735,7 @@ void HazardArming_Test::anUnmappedHazardNeverFires()
             // An empty list.
             QVERIFY(k->setSpottersOf(jet, {}));
             QVERIFY(k->spottersOf(jet).isEmpty());
-            expect = QStringLiteral("2:Cues fire CO2 jet, but it has no spotter: it never fires");
+            expect = QStringLiteral("2:NO SPOTTER on CO2 jet: it never fires");
         }
         else if (round == 1)
         {
@@ -6312,7 +6761,7 @@ void HazardArming_Test::anUnmappedHazardNeverFires()
             QVERIFY(k->setSpottersOf(jet, { sl }));
             QVERIFY(k->removeSpotter(sl));
             QVERIFY(k->spottersOf(jet).isEmpty());
-            expect = QStringLiteral("2:Cues fire CO2 jet, but it has no spotter: it never fires");
+            expect = QStringLiteral("2:NO SPOTTER on CO2 jet: it never fires");
         }
         const QStringList got = fix22();
         QVERIFY2(got.filter(expect).size() == 1, qPrintable(got.join('\n')));
@@ -6786,7 +7235,7 @@ void HazardArming_Test::aListGateHonoursTheKillCounters()
     const FaderGate *gate = nullptr;
     {
         QMutexLocker apply(&k->m_hazardApplyMutex);
-        gate = &k->gateSet(true, mask)->gate;
+        gate = &k->gateSet(K::BurstGates, mask)->gate;
     }
     QCOMPARE(gate->alsoCount, 1);
     QVERIFY(gate->open());

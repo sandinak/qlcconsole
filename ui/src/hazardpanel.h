@@ -60,6 +60,8 @@ public:
         QColor fill;        ///< the badge's; invalid: an outline in ink
         QColor ink;
         QString tag;        ///< a word that qualifies the badge, before it ("DRY")
+        QString note;       ///< quiet words beside the badge, while the name fits too ("Sent 7:02 PM")
+        QString shortNote;  ///< what stands for them with less room ("7:02 PM"); then "✓"
         QString detail;     ///< under the name, while there is room
         QString tip;
         /** The ready check's tick before the name (Doc::readyCheck()): none
@@ -68,7 +70,7 @@ public:
         quint32 id = 0xFFFFFFFF;
         bool operator==(const Row &o) const
         {
-            return name == o.name && word == o.word && fill == o.fill && ink == o.ink && tag == o.tag && detail == o.detail
+            return name == o.name && word == o.word && fill == o.fill && ink == o.ink && tag == o.tag && note == o.note && shortNote == o.shortNote && detail == o.detail
                    && tip == o.tip && mark == o.mark && id == o.id;
         }
     };

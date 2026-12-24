@@ -205,6 +205,8 @@
 #include "chaserstep.h"
 #include "showcontrol.h"
 #include "cueresume.h"
+#include "hazardrecord.h"
+#include "hazardsenttoday.h"
 #include "fixturegroup.h"
 #include "stagemachines.h"
 #include "stagetarget.h"
@@ -536,6 +538,10 @@ App::~App()
     // A clean close: no cue to resume next time.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
+
+    // The hazards' last lines go to disk while the show is still whole.
+    delete m_hazardRecord;
+    m_hazardRecord = nullptr;
 
     // Don't save kiosk-mode window geometry because that will screw things up
     if (m_doc->isKiosk() == false && QLCFile::hasWindowManager())
@@ -1891,6 +1897,10 @@ void App::initDoc()
     /* Which cue each list is on while the show runs, beside the autosave:
        after a crash the Run tab offers it back as standby (crash-resume-cue). */
     m_cueResume = new CueResume(m_doc, QString(), m_doc);
+    /* What every hazard did, kept after the app closes (not in the tests'
+       offscreen runs, which would fill the real folder). */
+    if (QGuiApplication::platformName() != QLatin1String("offscreen") || qEnvironmentVariableIsSet("QLC_HAZARDLOG_DIR"))
+        m_hazardRecord = new HazardRecord(m_doc, QString(), this);
     // Loaded, dismissed, or a GO took it away: its notice goes with it.
     connect(m_cueResume, &CueResume::offerChanged, this, &App::dropResumeNotice);
     connect(m_doc, &Doc::modeChanged, this, &App::dropResumeNotice);
@@ -9017,6 +9027,9 @@ void App::setFileName(const QString& fileName)
     m_fileName = fileName;
     if (m_cueResume != nullptr)
         m_cueResume->setShowFile(fileName);
+    if (m_hazardRecord != nullptr)
+        m_hazardRecord->setShowFile(fileName);
+    m_doc->outputRuleKeeper()->sentToday()->setShowFile(fileName);
 }
 
 QString App::fileName() const
@@ -14097,6 +14110,7 @@ void App::updateHazardFooter()
     FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
         ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
         : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
+    m_statusHazardLabel->setProperty("hazardActive", !k->hazardsOutNow().isEmpty());
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
