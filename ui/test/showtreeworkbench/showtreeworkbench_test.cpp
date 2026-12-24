@@ -1876,7 +1876,7 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
     QVERIFY(hit != invalidId());
     QCOMPARE(st->previewedCue(), hit);
     QCOMPARE(st->previewUnderCue(), s.c2);
-    QVERIFY2(view.previewText().contains(" over "), qPrintable(view.previewText()));
+    QVERIFY2(view.previewText().contains(" is not fired: "), qPrintable(view.previewText()));
     QCOMPARE(settle(m_doc, 2).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
     QCOMPARE(rig(), QList<int>({ 51, 51, 0, 0 }));
     // Solo on it, on its page: the hit alone, so nothing.
@@ -1999,7 +1999,7 @@ void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
     const quint32 hit = st->addHit(HitScope::Cue, s.c2, "Stab");
     QVERIFY(hit != invalidId());
     st->pickCue(hit);
-    QVERIFY2(tag().startsWith("PREVIEW \u00b7 Stab"), qPrintable(tag()));
+    QVERIFY2(tag().startsWith("PREVIEW \u00b7 " + st->hitCode(hit) + " Stab"), qPrintable(tag()));
     st->stopPreview();
     settle(m_doc, 2);
 

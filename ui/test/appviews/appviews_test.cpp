@@ -3495,15 +3495,15 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     footer->clearMessage();
     lines.clear();
     cm->handleInput(0, 41, 127);
     cm->handleInput(0, 41, 0);
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab off");
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
@@ -3512,11 +3512,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     lines.clear();
     const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
     QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab");
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->run(key, ShowControl::RouteKey));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab off"));
     QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
 
     // The Run tab's button, the hit a Flash (its trigger held as Momentary):
@@ -3529,11 +3529,11 @@ void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
     footer->clearMessage();
     lines.clear();
     QVERIFY(sc->run(r, ShowControl::RouteRunTab));
-    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit H1 Stab"));
     QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
     QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
     QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
-    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+    QCOMPARE(said(), QStringList() << "Sub GO: hit H1 Stab" << "Sub GO: let go");
 }
 
 /* Bench 060b R1.9: an emergency stop always says so on the footer: this
@@ -8673,6 +8673,59 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     typeKey(tree, Qt::Key_D, Qt::ControlModifier);
     QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
     QCOMPARE(videoSpy.count(), 0);
+}
+
+/* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
+   words, 2026-12-24: "cmd shift , should be show settings"). */
+void AppViews_Test::shiftCmdCommaOpensShowSettings()
+{
+    m_app->clearDocument();
+    m_app->doc()->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() {
+        m_app->doc()->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    QAction *show = m_app->findChild<QAction *>(QStringLiteral("fileShowSettings"));
+    QAction *app = m_app->findChild<QAction *>(QStringLiteral("appSettings"));
+    QVERIFY(show && app);
+    const QKeySequence key(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma);
+    QCOMPARE(show->shortcut(), key);
+    QCOMPARE(show->shortcutContext(), Qt::ApplicationShortcut);
+    QCOMPARE(app->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
+    // Nothing else holds it, at any context (two on one key fire neither).
+    for (QAction *a : m_app->findChildren<QAction *>())
+        if (a != show)
+            QVERIFY2(!a->shortcuts().contains(key), qPrintable(a->text()));
+    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
+        QVERIFY2(sc->key() != key, qPrintable(sc->objectName()));
+
+    QSignalSpy appOpened(app, &QAction::triggered);
+    int opened = 0;
+    int n = 0;
+    for (const QString &tab : { QStringLiteral("Show Tree"), QStringLiteral("Fixtures"), QStringLiteral("Shows"),
+                                QStringLiteral("Virtual Console") })
+    {
+        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
+        m_app->activateWindow();        // the last dialog took the activation with it
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        QTimer::singleShot(0, m_app, [&opened]() {
+            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dlg != nullptr);
+            ++opened;
+            dlg->reject();
+        });
+        QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(opened, ++n);
+    }
+    QCOMPARE(appOpened.count(), 0);
+
+    // Greyed in Operate, as the menu item is: the key opens nothing.
+    m_app->slotModeOperate();
+    QCOMPARE(m_app->doc()->mode(), Doc::Operate);
+    QSignalSpy showOpened(show, &QAction::triggered);
+    QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(showOpened.count(), 0);
+    m_app->slotModeDesign();
 }
 
 /* ⌘N is each tab's own New (his words, 2026-12-23: "new cue in show tree,

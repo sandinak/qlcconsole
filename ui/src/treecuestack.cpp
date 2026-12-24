@@ -245,6 +245,8 @@ QStringList TreeCueStack::infoLines() const
     if (!l->looks)
         head << (c->hold == Function::infiniteSpeed() ? tr("hold ∞ (waits for GO)")
                                                       : tr("hold %1").arg(seconds(c->hold)));
+    else
+        head.insert(head.size() - 1, tr("hold %1").arg(seconds(ShowTreeController::hitHoldMs(*c))));
     lines << head.join(QStringLiteral(" · "));
 
     int own = 0, carried = 0;
@@ -1132,6 +1134,8 @@ QString TreeCueStack::ownPreviewText() const
         const QString text = m_view->previewText();
         if (!text.isEmpty() && ownPreviewHeld())
             return text;
+        if (!text.isEmpty() && st() != nullptr && st()->previewsUnfiredHit())
+            return text;            // a hit, over its cue: said already
         if (!text.isEmpty())
             return text + tr(" — in context");
     }

@@ -1360,9 +1360,31 @@ public:
      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
      *  sub-cues, which Sub GO steps instead). */
     QString hitSubGoText(quint32 hitId) const;
-    /** Hit @a hitId as the tree names it: its name, or "Hit 4" when it has
-     *  none (never an empty string in a sentence or on a button). */
+    /** Hit @a hitId on a button or in a sentence where its cue is plain: a
+     *  cue's hit "H1 Ahhh" ("H1" with no name), any other its name, or
+     *  "Hit 4" when it has none (never an empty string). */
     QString hitName(quint32 hitId) const;
+
+    /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
+       of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
+       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
+       to another cue takes the next one there. */
+
+    /** "H1"; empty for a hit that is not a cue's (it goes by its name). */
+    QString hitNumber(quint32 hitId) const;
+    /** "1.1.2.H1"; empty as hitNumber(). */
+    QString hitCode(quint32 hitId) const;
+    /** Whether @a text is written as a hit's number: "1.1.2.H1", "h1". */
+    static bool isHitCode(const QString &text);
+    /** The hit @a code names: "1.1.2.H1" in cue list @a listId (or one of its
+     *  sub-cues), "H1" at cue @a cueId. Invalid: there is none. */
+    quint32 hitOfCode(const QString &code, quint32 listId, quint32 cueId) const;
+    /** Give a cue's hit another number there (1 or more). False (@a why) when
+     *  it is no cue's hit or another hit of the cue has it. One undo step. */
+    bool setHitNumber(quint32 hitId, int number, QString *why = nullptr);
+    /** Number cue @a cueId's hits 1, 2, 3 in tree order. One undo step;
+     *  false when they read so already. */
+    bool renumberHits(quint32 cueId);
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;
@@ -2025,6 +2047,9 @@ public:
     /** cueUnderHit() of the previewed hit (invalid: a cue previews, or the
      *  hit plays alone: Solo, no cue was up). */
     quint32 previewUnderCue() const;
+    /** The hit in edit is not on stage by being in edit: only fired
+     *  (firedHits()), or in Solo. */
+    bool previewsUnfiredHit() const;
     /** Stop the preview (leaving the tab, nothing selected). */
     void stopPreview();
     /** The cue the preview was asked for (invalid: none). */
@@ -2230,6 +2255,28 @@ public:
     bool hitStopsAtRelease(quint32 hitId) const;
     static constexpr int kHitTapMs = 200;
 
+    /** A hit ends by itself (owner 2026-12-23: "a hit should have a
+     *  lifetime"): it fades in, stays its Hold, plays a Runs Once effect to
+     *  its end and a wave for one cycle at least, then fades out. A control
+     *  that is held keeps it up past that, until it is let go of. A hit that
+     *  hitStopsAtRelease() keeps its own rules: what started it stops it.
+     *  Where hit @a hitId's Hold is not set: 0. */
+    static uint hitHoldMs(const ShowTree::Cue &hit);
+    /** How long @a hitId is up at least, its fade in included (its Runs
+     *  Once effects aside: those end when they end). */
+    uint hitLifeMs(quint32 hitId) const;
+    /** @a who (a control) holds @a hitId up, until letHit(). Pressed while
+     *  the hit is on, its time starts again. */
+    void holdHit(quint32 hitId, const QString &who);
+    void letHit(quint32 hitId, const QString &who);
+    /** @a who lets go of every hit it holds. */
+    void letHits(const QString &who);
+    /** Function @a fid is a hit that plays out once let go of (a Flash
+     *  button's release): lifeStep() stops it, not the caller. */
+    bool hitPlaysOut(quint32 fid);
+    /** @a hitId has a Hold, and is on until it is over. */
+    bool hitHoldLeft(quint32 hitId) const;
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2276,6 +2323,7 @@ private:
     /** The hit in preview, stopping to play again; and what waits for it. */
     quint32 m_refireHit = 0xFFFFFFFF;
     bool m_refireHeld = false;
+    void startRefire(quint32 hitId);
     void refireStep();
     QTimer *m_refireTimer = nullptr;
     /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
@@ -2290,6 +2338,22 @@ private:
     QTimer *m_releaseTimer = nullptr;
     void releaseStep();
     void letGoOfHit(quint32 hitId);
+    /** The hits running, each with when its time began (on its collection's
+     *  own clock); not those the lifetime leaves alone. */
+    QHash<quint32, quint32> m_hitLives;
+    QHash<quint32, QSet<QString>> m_hitHolds;   ///< holdHit(): who holds it
+    QTimer *m_lifeTimer = nullptr;
+    bool hitStarted(quint32 fid);
+    void hitStopped(quint32 fid);
+    /** Its time starts again, on already. */
+    void hitAgain(quint32 hitId);
+    /** @a hitId is not over yet, held or not. */
+    bool isHitLiving(quint32 hitId) const;
+    void lifeStep();
+    /** Hit @a hitId from its start, as a tap on its key plays it. */
+    bool replayHit(quint32 hitId);
+    /** What the hit in edit plays, as checkCueTimes() last saw it. */
+    QString m_hitSignature;
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** The cue (never a hit) last up in Design: what a hit picked next
@@ -2780,6 +2844,11 @@ private:
      *  Manual head) takes its hits up to the list -- the list gone, to the
      *  production. Same undo step. */
     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
+     *  those of @a old keep theirs, a new one that has none, or another's,
+     *  takes the next. The hits that are not a cue's are numbered the same
+     *  way per Hits section, for the "Hit 4" one without a name goes by. */
+    static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;

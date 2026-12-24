@@ -1202,7 +1202,7 @@ QString CueRunner::spotterChips(const QSet<quint32> &needed)
                 break;
             case SpotterStatus::Armed:
             case SpotterStatus::Ready: fill = armed; break;
-            case SpotterStatus::Firing: word = tr("ACTIVE"); fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
+            case SpotterStatus::Firing: fill = HazardViz::firingFill(); on = HazardViz::onFiring(); break;
             case SpotterStatus::Refused: fill = risk; on = onRisk; break;
             case SpotterStatus::Standby:
             case SpotterStatus::Cut: fill = warn; on = onWarn; break;
@@ -1287,7 +1287,11 @@ void CueRunner::refreshHazards()
                                        : tr("DISARMED — fires only while held");
         else
         {
-            state = k->armedFor(id) ? tr("ARMED — on from its next cue") : tr("DISARMED");
+            // Armed after its cue went: it missed that one, and says so.
+            state = !k->armedFor(id) ? tr("DISARMED")
+                    : k->hazardsSkipped().contains(id)
+                        ? tr("ARMED — too late for this cue, on the next time a cue fires it")
+                        : tr("ARMED — on with the GO of its cue");
             // One of two has armed: who, and whom it waits for.
             const QList<quint32> who = k->spottersOf(id);
             if (who.size() > 1 && std::any_of(who.cbegin(), who.cend(), [k](quint32 s) { return k->isSpotterArmed(s); }))
@@ -4389,8 +4393,8 @@ void CueRunner::fitHitStrip()
         const QFontMetrics fm(m_hitStrip->font());
         int line = 0;
         for (quint32 id : all)
-            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
-                line += fm.horizontalAdvance(c->name) + 32 + 6;
+            if (m_doc->showTree()->cue(id) != nullptr)
+                line += fm.horizontalAdvance(m_doc->showTree()->hitName(id)) + 32 + 6;
         want = qMax(want, line > w ? 2 * row + 6 : row);
     }
     QSizePolicy keep = m_hitScroll->sizePolicy();
@@ -4419,10 +4423,10 @@ void CueRunner::refreshHitsNow()
         QStringList over;
         for (quint32 h : hits)
             if (h != armed && st->isHitArmed(h) && st->hitOverrides(armed, h) && st->cue(h) != nullptr)
-                over << st->cue(h)->name;
+                over << st->hitName(h);
         if (!over.isEmpty() && st->cue(armed) != nullptr)
             lines << tr("%1: %2 \u21b3 overrides %3").arg(b->caption().isEmpty() ? tr("button") : b->caption(),
-                                                         st->cue(armed)->name, over.join(QStringLiteral(", ")));
+                                                         st->hitName(armed), over.join(QStringLiteral(", ")));
     }
     m_hitsNow->setText(lines.join(QStringLiteral("\n")));
     m_hitsNow->setVisible(!lines.isEmpty());

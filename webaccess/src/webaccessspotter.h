@@ -105,12 +105,14 @@ public:
      *  (CrewPinGate), never its address. */
     QString pairingKey(const void *client) const;
 
-    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
+    enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair, NotYet };
     /** @p client scans a spotter's QR: spotter @p id with their @p token
      *  (QLC+SPOT|pair|show|id|token): the card's show id too, so a card
      *  of another show never pairs here. BadPair for an id or token that is not
      *  one's now; NeedsRelease while the phone holds or arms another
-     *  spotter. Never a PIN: that is asked at the first hold. */
+     *  spotter; NotYet while no show is in (one is being opened): the page
+     *  keeps its card and asks again. Never a PIN: that is asked at the
+     *  first hold. */
     Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
     /** @p client's hold button down or up. Down needs the show's PIN given
      *  when it has one. Up from a phone that does not hold the spotter's
@@ -133,8 +135,12 @@ public:
     void setPhoneIds(std::function<quint64(const void *client)> idOf) { m_phoneId = std::move(idOf); }
     /** @p client's ARM (true) or DISARM: the Running hazards on its
      *  spotter's list armed from this phone. Needs the PIN like a hold;
-     *  one phone arms a spotter at a time. */
-    Result arm(const void *client, bool on);
+     *  one phone arms a spotter at a time. After the show or its spotters
+     *  changed, an arm counts only from a page that has seen the change:
+     *  @p seen is the "seen" of the last state it drew (-1: an older page,
+     *  which must lift HOLD once instead). So one tap arms, and a tap
+     *  already on its way across the change arms nothing. */
+    Result arm(const void *client, bool on, qint64 seen = -1);
     /** @p client's KILL: every hazard off at once and disarmed (as the
      *  desk's Hazard kill). Needs the PIN like a hold, unless the phone is
      *  paired by its QR (board Q443 A; mayKill()). */
@@ -212,6 +218,9 @@ private:
     QHash<const void *, Pairing> m_pairOf;
     /** Pages that must send an up before a down counts (S2) */
     QSet<const void *> m_mustLift;
+    /** Counted up at every such change; each state says it ("seen") */
+    qint64 m_changes = 0;
+    void mustLift(const void *client);
     mutable QHash<quint32, QJsonArray> m_cues;
     mutable bool m_cuesValid = false;
     mutable int m_cueLookups = 0;

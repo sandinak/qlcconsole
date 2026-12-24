@@ -185,6 +185,7 @@ private slots:
     void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
+    void aHitsRowIsItsOwnHitsOnly();
     void looksAreOneUndoStepAndTyped();
 
     // P5: multiple productions
@@ -323,6 +324,7 @@ private slots:
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
+    void theHitPageHasAHoldAndShowsItsLinesWhole();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();
     /** UX-69 (sweep 2026-11-07, #10-#12): Detach and Clone make copies of

@@ -4386,7 +4386,10 @@ void WebAccess_Test::aCopyOfTheShowAndANewQrLetGoOfHoldAndArm()
     dropPage(ws);
 }
 
-void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
+/* One tap arms, whatever changed since (the owner's first test with a phone,
+   2026-12-23: a laser's spotter has no HOLD to lift first) -- but a tap
+   already on its way when the show's spotters changed arms nothing. */
+void WebAccess_Test::armAfterASpotterChangeIsOneTap()
 {
     Fixture *hazer = new Fixture(m_doc);
     hazer->setName(QStringLiteral("Hazer"));
@@ -4402,28 +4405,98 @@ void WebAccess_Test::armAfterASpotterChangeNeedsOneLift()
     m_pageLagMs = 300;
     startWeb(false);
     QStringList heard;
+    auto state = [&heard]() {
+        for (int i = heard.size() - 1; i >= 0; --i)
+            if (heard.at(i).startsWith(QLatin1String("SPOT|state|")))
+                return QJsonDocument::fromJson(heard.at(i).mid(11).toUtf8()).object();
+        return QJsonObject();
+    };
+    auto tapArm = [&state](QWebSocket *ws) {
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(qint64(state().value("seen").toDouble(-1))));
+    };
+    // Forget the answers only: the last state stays what the page shows.
+    auto noAcks = [&heard]() {
+        heard.erase(std::remove_if(heard.begin(), heard.end(),
+                                   [](const QString &t) { return t.contains(QStringLiteral("SPOT|armack")); }),
+                    heard.end());
+    };
     QWebSocket *ws = runPage(&heard);
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|pick|LSO"));
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(state().value("known").toBool());
+    // Nothing to hold on their list: the page offers no HOLD.
+    QCOMPARE(state().value("holds"), QJsonValue(false));
+    const qint64 before = qint64(state().value("seen").toDouble(-1));
+    tapArm(ws);
     beatOn(ws, false);
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
     QVERIFY(k->isSpotterArmed(lso));
-    // A spotter is added in Show Settings: every phone's arm is let go and must lift first.
+    // A spotter is added in Show Settings: every phone's arm is let go.
     QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
     QTRY_VERIFY(!k->isSpotterArmed(lso));
-    heard.clear();
+    // A tap from before the change, still on its way: refused, armed nothing.
+    noAcks();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1|%1").arg(before));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
+    QVERIFY(!k->isSpotterArmed(lso));
+    // An older page, which says nothing about what it saw: as before, one lift first.
+    noAcks();
     ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|release")));
     QVERIFY(!k->isSpotterArmed(lso));
-    // The page says how to go on; one HOLD up (a lift) clears it, and ARM goes.
-    QVERIFY(WebAccessSpotter::html().contains(QStringLiteral("Lift and press HOLD once to arm")));
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
-    heard.clear();
-    ws->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
+    // The page as it is now: one tap.
+    QTRY_VERIFY(qint64(state().value("seen").toDouble(-1)) > before);
+    QVERIFY(!state().value("armed").toBool());
+    noAcks();
+    tapArm(ws);
     QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|armack|ok")));
     QVERIFY(k->isSpotterArmed(lso));
     dropPage(ws);
+}
+
+/* What the page says of a laser's or haze's spotter, from ARM to on: whom it
+   waits for, too late for this cue, ACTIVE. Never "armed" for a hazard
+   that still waits for somebody (2026-12-23). */
+void WebAccess_Test::aRunningHazardsPhoneSaysWhatItIsDoing()
+{
+    Fixture *hazer = new Fixture(m_doc);
+    hazer->setName(QStringLiteral("Hazer"));
+    hazer->setChannels(1);
+    hazer->setUniverse(0);
+    hazer->setAddress(21);
+    m_doc->addFixture(hazer);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 one = k->addSpotter(QStringLiteral("SL-SP1"));
+    const quint32 two = k->addSpotter(QStringLiteral("SL-SP2"));
+    QVERIFY(k->setSpottersOf(hazer->id(), { one, two }));
+    startWeb(false);
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    const void *other = &hazer;
+    sp->addClient(page);
+    sp->addClient(other);
+    sp->pick(page, QStringLiteral("SL-SP1"));
+    sp->pick(other, QStringLiteral("SL-SP2"));
+    auto now = [&]() { return QJsonDocument::fromJson(sp->stateJson(page)).object(); };
+    QCOMPARE(now().value("call").toString(), QStringLiteral("SAFE"));
+    QVERIFY(now().value("say").toString().contains(QStringLiteral("tap ARM once")));
+    const qint64 seen = qint64(now().value("seen").toDouble());
+    QCOMPARE(sp->arm(page, true, seen), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("WAITING"));
+    QVERIFY2(now().value("say").toString().contains(QStringLiteral("Waiting for SL-SP2 to arm: Hazer")),
+             qPrintable(now().value("say").toString()));
+    QCOMPARE(now().value("hazards").toArray().first().toObject().value("state").toString(), QStringLiteral("WAITING"));
+    QCOMPARE(sp->arm(other, true, seen), WebAccessSpotter::Done);
+    QCOMPARE(now().value("call").toString(), QStringLiteral("ARMED"));
+    QVERIFY(now().value("say").toString().contains(QStringLiteral("Nothing to hold")));
+    // HOLD changes nothing for it, and the console never reads HELD for it.
+    QVERIFY(!k->hazardChipText().contains(QStringLiteral("HELD")));
+    sp->hold(page, true);
+    QVERIFY2(k->hazardChipText().contains(QStringLiteral("ARMED")), qPrintable(k->hazardChipText()));
+    QVERIFY2(!k->hazardChipText().contains(QStringLiteral("HELD")), qPrintable(k->hazardChipText()));
+    sp->removeClient(page);
+    sp->removeClient(other);
 }
 
 void WebAccess_Test::aWaitingPairingCanPickInAPhonesOffShow()

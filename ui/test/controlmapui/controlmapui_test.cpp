@@ -1981,7 +1981,7 @@ void ControlMapUi_Test::aHitsPageLearnsAndSaysSubGo()
     QCoreApplication::processEvents();
     QLabel *subGo = view.findChild<QLabel *>("stCueSubGo");
     QVERIFY(subGo != nullptr);
-    QCOMPARE(subGo->text(), QString("Sub GO: fires hit Vocal"));
+    QCOMPARE(subGo->text(), QString("Sub GO: fires hit H1 Vocal"));
     QToolButton *learn = view.findChild<QToolButton *>("stHitLearn");
     QVERIFY(learn != nullptr);
     QVERIFY2(!learn->isVisibleTo(&view), "a cue's page shows the hit's Learn");
@@ -2040,11 +2040,11 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     QVERIFY(line != nullptr && ticks != nullptr);
     QVERIFY(ticks->isVisibleTo(&view));
     QCOMPARE(ticks->count(), 2);
-    QCOMPARE(ticks->item(0)->text(), QString("Ooh"));
-    QCOMPARE(ticks->item(1)->text(), QString("Aah"));
+    QCOMPARE(ticks->item(0)->text(), QString("H1 Ooh"));
+    QCOMPARE(ticks->item(1)->text(), QString("H2 Aah"));
     QCOMPARE(ticks->item(0)->checkState(), Qt::Checked);
     QCOMPARE(ticks->item(1)->checkState(), Qt::Checked);
-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
     // The line sits on its label's line at every size, the ticks right
     // under it: the row never takes the form's spare height (UX-34).
     {
@@ -2079,7 +2079,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     ticks->item(1)->setCheckState(Qt::Unchecked);
     QTRY_VERIFY(!st->isHitOnSubGo(aah));
     QVERIFY(st->isHitOnSubGo(ooh));
-    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit Ooh"));
+    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit H1 Ooh"));
     QCOMPARE(ticks->item(1)->checkState(), Qt::Unchecked);
 
     // Undo: ticked again, on the page too.
@@ -2087,7 +2087,7 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     QCoreApplication::processEvents();
     QVERIFY(st->isHitOnSubGo(aah));
     QTRY_COMPARE(ticks->item(1)->checkState(), Qt::Checked);
-    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    QCOMPARE(line->text(), QString("Sub GO: fires H1 Ooh, H2 Aah in turn"));
 
     // None ticked: said, not a blank row.
     ticks->item(0)->setCheckState(Qt::Unchecked);

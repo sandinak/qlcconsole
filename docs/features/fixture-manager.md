@@ -1265,7 +1265,7 @@ picked in **Behaves as**:
   pyro): the spotter's **deadman**, with a **standby call**:
   - **The call.** When the cue the next GO runs fires a Burst hazard, the
     Run tab's **Hazards** box shows the call to make, large, after a
-    badge with its state word (**STANDBY** amber, **READY** green,
+    badge with its state word (**STANDBY** amber, **READY** yellow,
     **REFUSED** red, **CUT** grey): **Call: CO2
     jet spotter, standby — press and hold Hazard hold** (several named together); the
     footer chip says it short, **Call CO2 jet: STANDBY** (its tooltip has
@@ -1477,7 +1477,7 @@ Hazard hold, arm and kill.)
   needs; tick the Board operator, SL pyro and SR pyro and all three must
   press after the call, and any one letting go cuts it. The line under
   the chips says it in words (**Fires while all hold: Board operator and
-  SL pyro**). A hazard with nobody ticked says **No spotter: never fires**
+  SL pyro**). A hazard with nobody ticked says **NO SPOTTER: never fires, in any mode**
   — and it never does. The two sections are the same lists seen from
   either side.
 - **Cues that fire hazards, and whom they need**: each cue that sets a
@@ -1523,7 +1523,7 @@ when you try to open it, before the open show is cleared.
 
 **Their status on a board.** Each spotter can have a pad on an APC mini mk2,
 an APC40 mkII or a Launchpad that shows their state (NO PHONE, SAFE, STANDBY,
-READY, REFUSED, FIRING, CUT, ARMED) in a word, a colour and a blink, for the
+READY, REFUSED, ACTIVE, CUT, ARMED) in a word, a colour and a blink, for the
 operator and the crew to read at a glance; on an iCON P1-M its touchscreen's
 green page says each spotter's name over their state word. **Control ▸ Control
 Surfaces… ▸ Put the Spotters on This Board** places them; the pads are lamps only and never
@@ -1685,7 +1685,7 @@ on their phone (web access on and reachable from the network:
 the Run page; the show's PIN when it has one), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
-  (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
+  (yellow), **ACTIVE** (red, coming out now), **REFUSED**, **CUT**, with the words
   to act on (**Standby CO2 jet — press and hold**). READY is their own
   part: when other spotters on its list still have to press, it says so
   (**CO2 jet READY for you — keep holding; it also needs SR pyro**);
@@ -1694,9 +1694,16 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   its list;
 - the **HOLD** button: touched is held, lifted is let go. A finger sliding
   off it, the phone locked, another app, the page closed, the phone off
-  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, green on
+  the Wi-Fi: let go. Idle it is outlined (amber on STANDBY, yellow on
   READY); it says **NO LINK**, **HELD ELSEWHERE** or **LOCKED** (the PIN)
-  when a touch would do nothing.
+  when a touch would do nothing. It is there only for a spotter with a
+  Burst (flame, CO2, confetti) on their list: a laser or haze needs no
+  hold, only **ARM** and then the **GO**, so its spotter's page has none;
+- for a laser's or haze's spotter, the same large word says what it is
+  doing: **SAFE** (nothing armed), **WAITING** (you are armed, another
+  spotter is not: it names them), **ARMED** (the GO of its next cue turns
+  it on; or *too late for this cue*, when the GO came before the arm:
+  that GO has to be pressed again) and **ACTIVE** (on now);
 - **ARM**, when a Running hazard (haze, a laser) is on their list: a tap
   arms it (**ARMED — TAP TO DISARM**), a tap disarms. A Running hazard is
   on from its next cue only once every spotter on its list has armed it
@@ -1735,8 +1742,12 @@ show a PIN in Show Settings. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
 counts: after a spotter is added or removed, or the show opened again, a
-spotter's first press is refused (**Let go: lift your finger, then press
-again**) and the second holds. A rename on the console keeps each phone
+spotter's first **HOLD** is refused (**Let go: lift your finger, then press
+again**) and the second holds; **ARM** takes one tap. A tap sent before the
+phone heard of the change arms nothing (**The show changed as you tapped:
+tap ARM again**). ARM, KILL and HOLD are always whole on the screen, with the
+browser's bars showing and with the phone on its side; only the list of
+hazards scrolls. A rename on the console keeps each phone
 on its spotter. A show loaded with more than 15 spotters (hand-edited,
 or from a later version): the spotters past the 15th have no hold, so
 their hazards never fire — Show Review says so (FIX-22) — never this

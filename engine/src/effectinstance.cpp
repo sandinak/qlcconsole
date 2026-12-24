@@ -295,6 +295,16 @@ bool EffectInstance::endsByRuns() const
     return !EffectRuns::resolve(m_paramValues, m_script.isOneShot(), m_scriptRelease).loops();
 }
 
+int EffectInstance::loopCycleMs() const
+{
+    if (endsByRuns() || m_script.cycleParam().isEmpty())
+        return 0;
+    bool ok = false;
+    const double rate = paramValue(m_script.cycleParam(), &ok);
+    // A minute at most: a wave slowed to nothing must not hold a hit up.
+    return ok && rate > 0.0 ? int(qMin(1000.0 / rate, 60000.0)) : 0;
+}
+
 void EffectInstance::restartRun()
 {
     if (m_fadingOut)

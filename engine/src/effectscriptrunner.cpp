@@ -254,6 +254,19 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
     return state;
 }
 
+int EffectScriptRunner::cycleMs(quint32 fid) const
+{
+    QList<quint32> scenes;
+    sceneIdsOf(m_doc, fid, &scenes);
+    int longest = 0;
+    for (const EffectInstance *inst : m_instances)
+        if (!inst->isFadingOut())
+            for (quint32 s : scenes)
+                if (inst->sceneIds().contains(s))
+                    longest = qMax(longest, inst->loopCycleMs());
+    return longest;
+}
+
 bool EffectScriptRunner::hasOneShot(quint32 fid) const
 {
     QList<quint32> scenes;

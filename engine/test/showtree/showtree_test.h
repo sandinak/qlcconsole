@@ -291,6 +291,10 @@ private slots:
     void recordLitTakesARunningLooksLayers();
     void lookCommands();
     void hitCommandMakesAndPlaysAHit();
+    void aCuesHitsAreNumbered();
+    void deletingAHitRenamesNoOther();
+    void hitNumbersAreSavedAndRead();
+    void hitsByNumberOnTheCommandLine();
     void hitForCueCommand();
     void anOlderLooksSectionKeepsItsName();
     void aFlashButtonPlaysAHitWhileHeld();

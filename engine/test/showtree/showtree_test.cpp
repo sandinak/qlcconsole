@@ -46,6 +46,7 @@
 #include "qlcfile.h"
 #include "fixture.h"
 #include "chaser.h"
+#include "controlmap.h"
 #include "showfunction.h"
 #include "track.h"
 #include "show.h"
@@ -2585,43 +2586,33 @@ void ShowTree_Test::anEmptyHitShowsItsCueAndSoloShowsOnlyIt()
     QCOMPARE(int(settle(3)[0]), 0);
     QVERIFY(st->runHeldOffStage());
 
-    // The hit with layers: both; Solo on its USTs layer -- only that.
+    // The hit with layers: not on either; Solo on its USTs layer -- only that.
     st->pickCue(stab);
-    v = settle(1);
+    v = settle(3);
     QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 255);
+    QCOMPARE(int(v[2]), 0);
     st->setPreviewSolo(stab, stabUsts);
     v = settle(3);
     QCOMPARE(int(v[0]), 0);
     QCOMPARE(int(v[2]), 255);
     st->setPreviewSolo(invalidId(), invalidId());
-    QCOMPARE(int(settle(1)[0]), 255);
+    QCOMPARE(int(settle(3)[0]), 255);
 
-    // Mute, Solo's opposite (the board's MUTE): the hit without its USTs
-    // layer, then with it again; nothing in the show changes.
+    // Mute, Solo's opposite (the board's MUTE), nothing in the show changes;
+    // another cue in preview lets go of it.
     const int undoBefore = st->undoSteps().size();
-    st->setPreviewMute(stab, stabUsts, true);
-    QVERIFY(st->isPreviewMuted(stab, stabUsts));
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 0);
-    st->setPreviewMute(stab, stabTowers, true);     // both: the cue under it
-    QCOMPARE(st->previewFunctions().count(), 1);
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 0);
-    st->setPreviewMute(stab, stabTowers, false);
-    st->setPreviewMute(stab, stabUsts, false);
-    v = settle(3);
-    QCOMPARE(int(v[0]), 255);
-    QCOMPARE(int(v[2]), 255);
-    QCOMPARE(st->undoSteps().size(), undoBefore);
-    // Another cue in preview lets go of the mutes: back on the hit, all of it.
-    st->setPreviewMute(stab, stabUsts, true);
+    const quint32 towersLayer = st->cue(c1)->layers.first().id;
     st->pickCue(c1);
-    QVERIFY(!st->isPreviewMuted(stab, stabUsts));
+    st->setPreviewMute(c1, towersLayer, true);
+    QVERIFY(st->isPreviewMuted(c1, towersLayer));
+    QCOMPARE(int(settle(3)[0]), 0);
+    st->setPreviewMute(c1, towersLayer, false);
+    QCOMPARE(int(settle(3)[0]), 255);
+    st->setPreviewMute(c1, towersLayer, true);
     st->pickCue(stab);
-    QCOMPARE(int(settle(3)[2]), 255);
+    QVERIFY(!st->isPreviewMuted(c1, towersLayer));
+    QCOMPARE(int(settle(3)[0]), 255);
+    QCOMPARE(st->undoSteps().size(), undoBefore);
 
     // The preview stopped: the run (One) is the stage again.
     st->stopPreview();
@@ -2664,29 +2655,41 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
         return ok;
     };
 
-    // The hit picked first of all: over the cue it lives under.
+    /* Fired over what is picked, held and let go of: its own levels, then
+       the cue's again. */
+    auto fires = [&](quint32 hit, int a, int b, int c) {
+        const QHash<quint32, uchar> was = settle(1);
+        const bool on = st->fireHitOverPreview(hit) && shows(a, b, c);
+        m_doc->function(st->lookFunction(hit))->stop(FunctionParent::master());
+        return on && shows(int(was[0]), int(was[1]), int(was[2]));
+    };
+
+    // The hit picked first of all: the cue it lives under, all it tracks.
+    // The hit itself is not on until it is fired (owner 2026-12-23).
     st->pickCue(stab);
     QCOMPARE(st->previewUnderCue(), c2);
-    QVERIFY(shows(255, 127, 255));
-    // The cue: only the hit goes. And back.
+    QVERIFY(st->previewsUnfiredHit());
+    QVERIFY(shows(255, 127, 0));
+    QVERIFY(fires(stab, 255, 127, 255));
+    // The cue: the same. And back.
     st->pickCue(c2);
     QCOMPARE(st->previewUnderCue(), invalidId());
     QVERIFY(shows(255, 127, 0));
     st->pickCue(stab);
-    QVERIFY(shows(255, 127, 255));
+    QVERIFY(shows(255, 127, 0));
 
-    // Blind draws the same.
+    // Blind, where nothing is fired, draws the hit over its cue.
     const QHash<quint32, QByteArray> blind = st->blindLevels(stab);
     QCOMPARE(int(uchar(blind.value(m_fixtures[0]).at(0))), 255);
     QCOMPARE(int(uchar(blind.value(m_fixtures[2]).at(0))), 255);
     // The hit's own levels stay its own.
     QVERIFY(!st->cueLevels(stab).contains(m_fixtures[0]));
 
-    // Solo: the hit's layer alone, then over its cue again.
+    // Solo: the hit's layer alone, then its cue again.
     st->setPreviewSolo(stab, stabUsts);
     QVERIFY(shows(0, 0, 255));
     st->setPreviewSolo(invalidId(), invalidId());
-    QVERIFY(shows(255, 127, 255));
+    QVERIFY(shows(255, 127, 0));
 
     // A plain hit at 0 leaves the cue's level up, as when it is fired; an
     // override hit takes it down.
@@ -2696,7 +2699,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QVERIFY(shows(255, 0, 0));
     QVERIFY(st->setHitsOverride({ dip }, true));
     st->pickCue(dip);
-    QVERIFY(shows(0, 127, 0));
+    QVERIFY(shows(255, 127, 0));
+    QVERIFY(fires(dip, 0, 127, 0));
     QCOMPARE(int(uchar(st->blindLevels(dip).value(m_fixtures[0]).at(0))), 0);
     // Let go of: the cue is as it was.
     st->pickCue(c2);
@@ -2706,7 +2710,8 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     st->pickCue(c1);
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), c1);
-    QVERIFY(shows(255, 0, 127));
+    QVERIFY(shows(255, 0, 0));
+    QVERIFY(fires(anywhere, 255, 0, 127));
 
     // A GO took the stage since: over what the list plays.
     Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
@@ -2716,9 +2721,10 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QCoreApplication::processEvents();
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), c1);
-    QVERIFY(shows(255, 0, 127));
+    QVERIFY(shows(255, 0, 0));
+    QVERIFY(fires(anywhere, 255, 0, 127));
 
-    // Nothing up at all: alone.
+    // Nothing up at all: dark until fired, then alone.
     st->stopPreview();
     chaser->stop(FunctionParent::master());
     settle(3);
@@ -2727,7 +2733,9 @@ void ShowTree_Test::aPickedHitShowsOverItsCue()
     QVERIFY(st->removeCue(c2));
     st->pickCue(anywhere);
     QCOMPARE(st->previewUnderCue(), invalidId());
-    QVERIFY(shows(0, 0, 127));
+    QVERIFY(shows(0, 0, 0));
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    QVERIFY(fires(anywhere, 0, 0, 127));
 }
 
 /* docs/design/LIVE_BLIND.md, Design: "if I select something in the tree
@@ -9947,14 +9955,17 @@ void ShowTree_Test::aLookBakesToACollectionOfItsOwn()
     v = settle();
     QCOMPARE(int(v[0]), 0);
 
-    // Selected in Design: it previews; in Perform nothing does.
+    // Soloed in Design, it previews; in Perform nothing does.
     st->previewCue(hit);
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    st->setPreviewSolo(hit, invalidId());
     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Playing));
     QCOMPARE(int(settle()[0]), 255);
     m_doc->setMode(Doc::Operate);
     QCoreApplication::processEvents();
     QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::NotDesign));
     QCOMPARE(int(settle()[0]), 0);
+    st->setPreviewSolo(invalidId(), invalidId());
     st->stopPreview();
     m_doc->setMode(Doc::Design);
 
@@ -10336,7 +10347,7 @@ void ShowTree_Test::lookCommands()
     QVERIFY(!cmd.run("vcpage", r.context).ok);                // no VC here
     quint32 madeList = invalidId();
     QString madeFolder("-");
-    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, QString *msg) {
+    cmd.setVcPageMaker([&](quint32 listId, const QString &folder, quint32, QString *msg) {
         madeList = listId;
         madeFolder = folder;
         *msg = "VC page Looks: 2 buttons";
@@ -10403,6 +10414,227 @@ void ShowTree_Test::hitCommandMakesAndPlaysAHit()
 
 /* `hit "Slam" for cue 2` makes a cue-scoped hit; a cue that doesn't exist
    is refused with the reason and nothing is made. */
+/* A cue's hits are 1.1.2.H1, H2…: given when made, and each hit's own from
+   then on. */
+void ShowTree_Test::aCuesHitsAreNumbered()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 c1 = st->addCueNumbered(list, "1.1.2", "Chorus");
+    const quint32 c2 = st->addCueNumbered(list, "1.1.3", "Verse");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
+    const quint32 other = st->addHit(HitScope::Cue, c2, "Stab");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
+    const quint32 c = st->addHit(HitScope::Cue, c1);
+    QCOMPARE(st->hitCode(a), QString("1.1.2.H1"));
+    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
+    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
+    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
+    QCOMPARE(st->hitName(a), QString("H1 Ahhh"));
+    QCOMPARE(st->hitName(c), QString("H3"));
+    const CueList *looks = st->cueList(st->looksSection(prod));
+    QCOMPARE(st->cueLabel(*looks, looks->indexOf(a)), QString("1.1.2.H1 Ahhh"));
+
+    // One deleted: the others keep theirs, the next made is after them. Undo brings it back as it was.
+    QVERIFY(st->removeCue(b));
+    QCOMPARE(st->hitCode(c), QString("1.1.2.H3"));
+    const quint32 d = st->addHit(HitScope::Cue, c1, "Late");
+    QCOMPARE(st->hitCode(d), QString("1.1.2.H4"));
+    QVERIFY(st->undo());
+    QVERIFY(st->undo());
+    QCOMPARE(st->hitCode(b), QString("1.1.2.H2"));
+
+    // The cue renumbered: its hits with it. A new order: nothing changes.
+    Cue cue = *st->cue(c1);
+    cue.number = "1.1.1";
+    QVERIFY(st->setCue(cue));
+    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
+    QVERIFY(st->moveCue(c, 0));
+    QCOMPARE(st->hitsAt(HitScope::Cue, c1).first(), c);
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H3"));
+    QCOMPARE(st->hitCode(a), QString("1.1.1.H1"));
+
+    // Moved to another cue: the next there. A copy too. Out of any cue: its name only.
+    QVERIFY(st->setHitScope({ a }, HitScope::Cue, c2));
+    QCOMPARE(st->hitCode(a), QString("1.1.3.H2"));
+    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
+    const quint32 dup = st->duplicateCue(other);
+    QCOMPARE(st->hitCode(dup), QString("1.1.3.H3"));
+    QCOMPARE(st->hitCode(other), QString("1.1.3.H1"));
+    QVERIFY(st->setHitScope({ a }, HitScope::Production, prod));
+    QVERIFY(st->hitCode(a).isEmpty());
+    QCOMPARE(st->hitName(a), QString("Ahhh"));
+
+    // By hand, and tidied when asked.
+    QString why;
+    QVERIFY(!st->setHitNumber(c, 2, &why));
+    QVERIFY2(why.contains("H2 Slam"), qPrintable(why));
+    QVERIFY(st->setHitNumber(c, 7));
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H7"));
+    QVERIFY(st->renumberHits(c1));
+    QCOMPARE(st->hitCode(c), QString("1.1.1.H1"));
+    QCOMPARE(st->hitCode(b), QString("1.1.1.H2"));
+    QVERIFY(!st->renumberHits(c1));
+}
+
+/* The owner, 2026-12-23: "also deleted a hit and it renamed this one for hit
+   4 to hit 3". A hit nobody named, wherever it lives, keeps the "Hit 4" it
+   goes by: in the tree, on its collection and as its key's name. */
+void ShowTree_Test::deletingAHitRenamesNoOther()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
+    const quint32 first = st->addHit(HitScope::Production, prod, "Testing");
+    const quint32 cues = st->addHit(HitScope::Cue, cue);
+    const quint32 third = st->addHit(HitScope::List, list);
+    const quint32 fourth = st->addHit(HitScope::Production, prod);
+    const quint32 fifth = st->addHit(HitScope::Global, prod);
+    auto label = [&](quint32 hit) {
+        const CueList *l = st->listOfCue(hit);
+        return st->cueLabel(*l, l->indexOf(hit));
+    };
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
+    // The X-Touch's DROP, say.
+    cm->setBinding({ 0, 20, ControlMap::hit(fourth), ControlMap::Momentary });
+    cm->setBinding({ 0, 21, ControlMap::hit(cues), ControlMap::Momentary });
+    auto nothingRenamed = [&]() {
+        QCOMPARE(label(third), QString("Hit 3"));
+        QCOMPARE(label(fourth), QString("Hit 4"));
+        QCOMPARE(label(fifth), QString("Hit 5"));
+        QCOMPARE(st->hitName(fourth), QString("Hit 4"));
+        QCOMPARE(st->hitCode(cues), QString("1.1.2.H1"));
+        QVERIFY(st->hitCode(fourth).isEmpty());
+        QVERIFY2(m_doc->function(st->lookFunction(fourth))->name().contains("Hit 4"),
+                 qPrintable(m_doc->function(st->lookFunction(fourth))->name()));
+        // Each key fires the hit it did.
+        const ControlMap::Binding *key = cm->bindingOn(0, 20);
+        QVERIFY(key != nullptr);
+        QCOMPARE(key->target.id, fourth);
+        QCOMPARE(cm->targetName(key->target), QString("Hit 4 (no name)"));
+        key = cm->bindingOn(0, 21);
+        QVERIFY(key != nullptr);
+        QCOMPARE(key->target.id, cues);
+        QCOMPARE(cm->targetName(key->target), QString("Hit: 1.1.2.H1"));
+    };
+    nothingRenamed();
+    QVERIFY(st->removeCue(first));
+    nothingRenamed();
+
+    // Saved and read back too, the gap kept.
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        st->saveXML(&w);
+    }
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(st->loadXML(r));
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+
+    // Another place in the production: the name it had. The next one made takes no other's.
+    QVERIFY(st->setHitScope({ fourth }, HitScope::List, list));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    const quint32 next = st->addHit(HitScope::Production, prod);
+    QCOMPARE(label(next), QString("Hit 6"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
+
+    // The cue deleted: its hit goes or moves up, and still renames none.
+    QVERIFY(st->removeCue(cue));
+    QCOMPARE(label(third), QString("Hit 3"));
+    QCOMPARE(label(fourth), QString("Hit 4"));
+    QCOMPARE(label(fifth), QString("Hit 5"));
+}
+
+void ShowTree_Test::hitNumbersAreSavedAndRead()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 c1 = st->addCueNumbered(list, "2", "Two");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "A");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "B");
+    const quint32 c = st->addHit(HitScope::Cue, c1, "C");
+    QVERIFY(st->removeCue(a));
+
+    QByteArray xml;
+    {
+        QXmlStreamWriter w(&xml);
+        w.writeStartDocument();
+        st->saveXML(&w);
+        w.writeEndDocument();
+    }
+    auto load = [](const QByteArray &from, Doc *doc) {
+        QXmlStreamReader r(from);
+        return r.readNextStartElement() && doc->showTree()->loadXML(r);
+    };
+    Doc back(this);
+    QVERIFY(load(xml, &back));
+    QCOMPARE(back.showTree()->hitCode(b), QString("2.H2"));
+    QCOMPARE(back.showTree()->hitCode(c), QString("2.H3"));
+    // A file with no numbers (before 0.7, or saved by 0.6): they count from the top.
+    xml.replace(" Hit=\"2\"", "").replace(" Hit=\"3\"", "");
+    Doc old(this);
+    QVERIFY(load(xml, &old));
+    QCOMPARE(old.showTree()->hitCode(b), QString("2.H1"));
+    QCOMPARE(old.showTree()->hitCode(c), QString("2.H2"));
+}
+
+void ShowTree_Test::hitsByNumberOnTheCommandLine()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("Dance");
+    ctx.list = st->addCueList(ctx.production, "Main");
+    const quint32 c1 = st->addCueNumbered(ctx.list, "1.1.2", "Chorus");
+    const quint32 c2 = st->addCueNumbered(ctx.list, "1.1.3", "Verse");
+    const quint32 a = st->addHit(HitScope::Cue, c1, "Ahhh");
+    const quint32 b = st->addHit(HitScope::Cue, c1, "Slam");
+    const quint32 stab = st->addHit(HitScope::Cue, c2, "Stab");
+    ctx.cue = c1;
+    auto selects = [&](const QString &line, const ShowTreeCommand::Context &from, quint32 hit) {
+        const ShowTreeCommand::Result r = cmd.run(line, from);
+        if (!r.ok || r.context.cue != hit)
+            qWarning() << line << r.message;
+        return r.ok && r.context.cue == hit;
+    };
+    QVERIFY(selects("1.1.2.H2", ctx, b));
+    QVERIFY(selects("hit 1.1.3.h1", ctx, stab));
+    QVERIFY(selects("cue 1.1.3.H1", ctx, stab));
+    QVERIFY(selects("hit H1", ctx, a));             // the selected cue's
+    QVERIFY(selects("H2", ctx, b));
+    ShowTreeCommand::Context onHit = cmd.run("1.1.3.H1", ctx).context;
+    QVERIFY(selects("H1", onHit, stab));            // beside a hit: its cue's
+    QVERIFY(selects("1.1.2.H1", onHit, a));
+
+    // Not there: said, and no hit called "H9" is made.
+    const int before = int(st->allHits().count());
+    ShowTreeCommand::Result r = cmd.run("hit H9", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("H9"), qPrintable(r.message));
+    QCOMPARE(int(st->allHits().count()), before);
+    // In quotes it is a name.
+    r = cmd.run("hit \"H9\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->name, QString("H9"));
+
+    // Renamed and noted by number; renumbered.
+    r = cmd.run("1.1.2.H1 rename Oooh", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->name, QString("Oooh"));
+    QVERIFY(!st->setHitNumber(a, 2));               // Slam has it
+    QVERIFY(st->setHitNumber(a, 5));
+    QCOMPARE(st->hitCode(a), QString("1.1.2.H5"));
+    QVERIFY(selects("1.1.2.H5", ctx, a));
+}
+
 void ShowTree_Test::hitForCueCommand()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -10478,14 +10710,14 @@ void ShowTree_Test::aFlashButtonPlaysAHitWhileHeld()
     stopAll();
     QCOMPARE(settle(5).value(0), uchar(0));
 
-    // Held: on. Released: off.
+    // Held: on. Released: it plays out (seen, however short the press), off.
     fired->flash(m_doc->masterTimer(), false, false);
     QVERIFY(fired->flashing());
     QCOMPARE(settle(10).value(0), uchar(255));
     fired->unFlash(m_doc->masterTimer());
     QVERIFY(!fired->flashing());
-    QCOMPARE(settle(10).value(0), uchar(0));
-    QVERIFY(!fired->isRunning());
+    QTRY_COMPARE(settle(1).value(0), uchar(0));
+    QTRY_VERIFY((settle(1), !fired->isRunning()));
 
     // Toggled on already: a flash on top doesn't turn it off on release.
     fired->start(m_doc->masterTimer(), FunctionParent::master());

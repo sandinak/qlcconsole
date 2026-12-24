@@ -408,6 +408,11 @@ QString ShowTreeView::contextKindText() const
         return QLocale().toString(ms / 1000.0, 'g', 4) + tr("s");
     };
     QStringList bits;
+    // A hit: no mode, and its Hold is the time it stays up.
+    if (m_st->isLook(cueId))
+        return QStringList({ tr("HIT"), tr("↑%1 ↓%2").arg(secs(cue->fadeIn), secs(cue->fadeOut)),
+                             tr("hold %1").arg(secs(ShowTreeController::hitHoldMs(*cue))) })
+            .join(QStringLiteral(" · "));
     bits << tr("CUE");
     switch (cue->mode)
     {
@@ -512,7 +517,7 @@ void ShowTreeView::updateHitButtons()
     }
     QStringList sig;
     for (quint32 h : std::as_const(hits))
-        sig << QStringLiteral("%1|%2").arg(h).arg(m_st->cue(h)->name);
+        sig << QStringLiteral("%1|%2|%3").arg(h).arg(m_st->hitNumber(h), m_st->cue(h)->name);
     const QString on = QStringLiteral("QToolButton { %1 border-radius: 3px; padding: 2px 6px; }")
                            .arg(StateColours::chipStyle(StateColours::Live));
     if (sig != m_hitButtonsSig)
@@ -534,21 +539,22 @@ void ShowTreeView::updateHitButtons()
             if (hits.isEmpty())
                 continue;
             QLabel *label = new QLabel(tr("HITS"), cb.hits);
-            label->setToolTip(tr("Hold a button to play the hit over this cue"));
+            label->setToolTip(tr("Fire a hit over this cue; hold its button to keep it up"));
             cb.hitsFlow->addWidget(label);
             for (quint32 h : std::as_const(hits))
             {
                 QToolButton *b = new QToolButton(cb.hits);
                 const QString name = m_st->cue(h)->name.trimmed();
-                const QString no = name.isEmpty() ? tr("Hit %1").arg(hits.indexOf(h) + 1) : QString();
+                const QString no = m_st->hitNumber(h);
                 const QString text = no.isEmpty() ? (name.isEmpty() ? tr("Hit") : name)
                                                   : (name.isEmpty() ? no : tr("%1 %2").arg(no, name));
                 b->setObjectName(QStringLiteral("stHit%1").arg(h));
                 b->setProperty("hit", h);
                 b->setText(b->fontMetrics().elidedText(text, Qt::ElideRight, 160).replace(QLatin1Char('&'), QStringLiteral("&&")));
                 b->setAccessibleName(tr("Play hit %1").arg(text));
-                b->setToolTip(tr("Hold to play %1 over this cue, as a preview: machinery and hazards stay as they "
-                                 "are. After a GO it fires for real. An effect that runs once plays to its end.").arg(text));
+                b->setToolTip(tr("Fire %1 over this cue, as a preview: machinery and hazards stay as they are. "
+                                 "It plays its Hold and its effect, then fades out by itself; hold the button to "
+                                 "keep it up. After a GO it fires for real.").arg(text));
                 connect(b, &QToolButton::pressed, this, [this, h]() { m_st->pressHit(h); });
                 connect(b, &QToolButton::released, this, [this, h]() { m_st->releaseHit(h); });
                 // Wide enough for its lit look, so it never moves as it is pressed.

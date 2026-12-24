@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <QFormLayout>
+#include <QProxyStyle>
 #include <QScrollArea>
 #include <QGridLayout>
 #include "../common/fixtureeditor.h"
@@ -7033,13 +7035,93 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
     QCOMPARE(framesCalled("Hits — Hits").first()->findChildren<VCButton *>().count(), 2);
 }
 
+/* The owner, 2026-12-23: "it's reporting 4 hits here? there's only one on
+   this cue". A Hits row's page, its count and Make VC Page are the hits that
+   live there; a page made before keeps the button of a cue's hit. */
+void ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
+    const quint32 ofProd = st->addHit(HitScope::Production, prod, "Testing");
+    const quint32 ofCue = st->addHit(HitScope::Cue, cue);
+    const quint32 ofCue2 = st->addHit(HitScope::Cue, cue, "Slam");
+    const quint32 ofList = st->addHit(HitScope::List, list, "Under");
+    const quint32 global = st->addHit(HitScope::Global, prod, "Anywhere");
+    const quint32 section = st->looksSection(prod);
+    ScopedVc vc(m_doc);
+    auto captions = [](const QString &frame) {
+        QStringList out;
+        for (VCFrame *f : VirtualConsole::instance()->contents()->findChildren<VCFrame *>())
+            if (f->caption() == frame)
+                for (VCButton *b : f->findChildren<VCButton *>())
+                    if (!b->property("stGoing").toBool())
+                        out << b->caption();
+        out.sort();
+        return out;
+    };
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLabel *info = view.findChild<QLabel *>("stListInfo");
+    QPushButton *page = view.findChild<QPushButton *>("stMakeVcPage");
+    QVERIFY(info != nullptr && page != nullptr);
+    auto pickHits = [&view](HitScope scope) {
+        view.tree()->setCurrentItem(nullptr);
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::HitsNode
+                && (*it)->data(0, ShowTreeView::ScopeRole).toInt() == int(scope))
+            {
+                view.tree()->setCurrentItem(*it);
+                return true;
+            }
+        return false;
+    };
+
+    // Everywhere's row: its one.
+    QVERIFY(pickHits(HitScope::Global));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Anywhere"), qPrintable(info->text()));
+    QVERIFY(!info->text().contains("Testing"));
+    page->click();
+    QCOMPARE(captions("Hits — everywhere"), QStringList({ "Anywhere" }));
+
+    // The production's: its one, not the cue's, the list's or everywhere's.
+    QVERIFY(view.selectNode(section));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Testing"), qPrintable(info->text()));
+    for (const char *other : { "Slam", "H1", "Under", "Anywhere" })
+        QVERIFY2(!info->text().contains(other), qPrintable(info->text()));
+    page->click();
+    QCOMPARE(captions("Hits — P"), QStringList({ "Testing" }));
+
+    // A cue's hit: that cue's two.
+    QString msg;
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue)));
+    QCOMPARE(captions("Hits — 1.1.2 Drop"), QStringList({ "1.1.2.H1", "1.1.2.H2 Slam" }));
+    // Again: up to date, in the same frame.
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue2)));
+    QVERIFY2(msg.contains("up to date"), qPrintable(msg));
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofList)));
+    QCOMPARE(captions("Hits — Main"), QStringList({ "Under" }));
+
+    // A hit on the production's page moved under the cue: its button stays there.
+    QVERIFY(st->setHitScope({ ofProd }, HitScope::Cue, cue));
+    const quint32 more = st->addHit(HitScope::Production, prod, "More");
+    QVERIFY(more != invalidId());
+    QVERIFY(view.makeVcPage(section, QString(), &msg));
+    QCOMPARE(captions("Hits — P"), QStringList({ "More", "Testing" }));
+    Q_UNUSED(global)
+}
+
 /****************************************************************************
  * R3: the Looks section (docs/design/PROGRAMMING_ROLE_DESIGN.md §4.1, P-D5..P-D7)
  ****************************************************************************/
 
 /* Scoped hits (Q154): + Hit makes a hit where it is to fire -- for the
    selected cue, list or production, or (on empty space) for everywhere;
-   each place lists its hits under a "Hits" row; a hit dragged to another
+   a cue's and a list's hits are rows straight under it; a hit dragged to another
    place lives there (⌥ copies); its page says when it fires. */
 static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
 {
@@ -7050,6 +7132,77 @@ static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
             && (*it)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::TrackedLayerNode)
             return *it;
     return nullptr;
+}
+
+/* His Hit 4's page (2026-12-23): When, Sub GO and Cue looks were cut off top
+   and bottom. And a hit has a Hold, on its page alone: a cue has none there. */
+void ShowTreeView_Test::theHitPageHasAHoldAndShowsItsLinesWhole()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Coup De Gras"), "Production Show");
+    const quint32 cue = st->addCue(list, -1, "Solo Start");
+    const quint32 hit = st->addHit(HitScope::Cue, cue, "Hit 4");
+    // As a Mac lays a form out: its fields stay at the size they ask for.
+    class MacForms final : public QProxyStyle
+    {
+    public:
+        int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                      QStyleHintReturn *data) const override
+        {
+            return hint == SH_FormLayoutFieldGrowthPolicy ? int(QFormLayout::FieldsStayAtSizeHint)
+                                                          : QProxyStyle::styleHint(hint, option, widget, data);
+        }
+    };
+    const QString style = QApplication::style()->name();
+    QApplication::setStyle(new MacForms);
+    auto styleBack = qScopeGuard([style]() { QApplication::setStyle(style); });
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    QVERIFY(view.selectNode(cue));
+    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueHold");
+    QVERIFY(hold != nullptr && !hold->isVisibleTo(&view));
+    QVERIFY(view.selectNode(hit));
+    QVERIFY(clickCueTabOf(&view, hold));
+    QVERIFY(hold->isVisibleTo(&view));
+    QCOMPARE(hold->value(), 0.0);
+    QCOMPARE(hold->text(), QString("0.00 s"));
+    // Not set is no change: leaving the box makes no undo step.
+    const int steps = st->undoSteps().size();
+    emit hold->editingFinished();
+    QCOMPARE(st->undoSteps().size(), steps);
+    hold->setValue(1.5);
+    emit hold->editingFinished();
+    QCOMPARE(st->cue(hit)->hold, 1500u);
+    // The cue still waits for GO.
+    QVERIFY(view.selectNode(cue));
+    QCOMPARE(st->cue(cue)->hold, Function::infiniteSpeed());
+    QCOMPARE(hold->value(), -1.0);
+    QVERIFY(view.selectNode(hit));
+    QCOMPARE(hold->value(), 1.5);
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (int width : { 1000, 1200, 1500, 1900, 1100 })
+    {
+        view.resize(width, 800);
+        QTest::qWait(60);
+        for (const char *name : { "stHitWhen", "stCueSubGo", "stCueLooks", "stLookFiredBy", "stCueReuse" })
+        {
+            const QLabel *l = view.findChild<QLabel *>(name);
+            QVERIFY2(l != nullptr, name);
+            if (!l->isVisibleTo(&view))
+                continue;
+            const QString size = QString("%1 at %2: %3 px for %4").arg(name).arg(width).arg(l->height())
+                                     .arg(l->heightForWidth(l->width()));
+            QVERIFY2(l->height() >= l->heightForWidth(l->width()), qPrintable(size));
+            // And its row does not cut it.
+            QVERIFY2(l->parentWidget()->rect().contains(l->geometry()), qPrintable(size));
+        }
+        if (!shots.isEmpty())
+            view.grab().save(QString("%1/hitpage-%2.png").arg(shots).arg(width));
+    }
 }
 
 void ShowTreeView_Test::hitsLiveUnderTheirPlace()
@@ -7065,7 +7218,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    // + Hit for this cue: under the cue, in a Hits row.
+    // + Hit for this cue: straight under the cue, by its number.
     QVERIFY(view.selectNode(one));
     const quint32 strobe = view.newHit();
     QVERIFY(strobe != invalidId());
@@ -7074,9 +7227,8 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QCOMPARE(at, one);
     QTreeWidgetItem *row = rowOf(view.tree(), strobe);
     QVERIFY(row != nullptr);
-    QCOMPARE(row->parent()->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::HitsNode));
-    QCOMPARE(row->parent()->text(0), QString("Hits"));
-    QCOMPARE(row->parent()->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->text(0), st->cueNumber(*st->cueList(list), 0) + ".H1");
     // Its page says when.
     QVERIFY(view.selectNode(strobe));
     QLabel *when = view.findChild<QLabel *>("stHitWhen");
@@ -7084,19 +7236,32 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(when->isVisibleTo(&view));
     QVERIFY2(when->text().startsWith("While it is live"), qPrintable(when->text()));
     QVERIFY(when->text().contains("not armed now"));
-    // + Hit on the Hits row: another for the same cue.
-    view.tree()->setCurrentItem(rowOf(view.tree(), strobe)->parent());
-    QCOMPARE(view.currentKind(), ShowTreeView::HitsNode);
-    QCOMPARE(view.findChild<QToolButton *>("stNewCue")->text(), QString("+ Hit"));
-    const quint32 second = view.newHit();
+    // + Hit on the bar, with that hit selected: another for the same cue, the next number.
+    QVERIFY(view.selectNode(strobe));
+    QToolButton *plus = view.findChild<QToolButton *>("stNewCue");
+    QCOMPARE(plus->text(), QString("+ Hit"));
+    plus->click();
+    const quint32 second = view.currentCueId();
+    QVERIFY(second != strobe);
     QCOMPARE(st->hitScope(second, &at), HitScope::Cue);
     QCOMPARE(at, one);
+    QCOMPARE(rowOf(view.tree(), second)->text(0), st->cueNumber(*st->cueList(list), 0) + ".H2");
+    // After the cue's sub-cues, never among them.
+    const quint32 sub = st->addSubCue(one, "Sub");
+    QVERIFY(sub != invalidId());
+    {
+        QTreeWidgetItem *cueRow = rowOf(view.tree(), one);
+        QVERIFY(cueRow->indexOfChild(rowOf(view.tree(), sub)) < cueRow->indexOfChild(rowOf(view.tree(), strobe)));
+        for (int i = 0; i < cueRow->childCount(); ++i)
+            QVERIFY(cueRow->child(i)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::HitsNode);
+    }
+    QVERIFY(st->undo());
 
     // For the list, for the production, for everywhere.
     QVERIFY(view.selectNode(list));
     const quint32 red = view.newHit();
     QCOMPARE(st->hitScope(red, &at), HitScope::List);
-    QCOMPARE(rowOf(view.tree(), red)->parent()->parent(), rowOf(view.tree(), list));
+    QCOMPARE(rowOf(view.tree(), red)->parent(), rowOf(view.tree(), list));
     QVERIFY(view.selectNode(prod));
     const quint32 wash = view.newHit();
     QCOMPARE(st->hitScope(wash), HitScope::Production);
@@ -7115,7 +7280,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), two), false, true, &hint));
     QCOMPARE(st->hitScope(wash, &at), HitScope::Cue);
     QCOMPARE(at, two);
-    QCOMPARE(rowOf(view.tree(), wash)->parent()->parent(), rowOf(view.tree(), two));
+    QCOMPARE(rowOf(view.tree(), wash)->parent(), rowOf(view.tree(), two));
     QVERIFY(st->undo());
     QCOMPARE(st->hitScope(wash), HitScope::Production);
     // ⌥: a copy for the list; the hit stays.
@@ -7275,7 +7440,7 @@ void ShowTreeView_Test::looksSectionInTheTree()
     QVERIFY(hitIn->isVisibleTo(&view));
     QVERIFY(clickCueTabOf(&view, hitOut));
     QVERIFY(hitOut->isVisibleTo(&view));
-    QVERIFY(!view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
+    QVERIFY(view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
     hitIn->setValue(1.5);
     hitOut->setValue(3);
     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
@@ -7307,9 +7472,12 @@ void ShowTreeView_Test::looksSectionInTheTree()
     // Its layer page has no Release (a look never passes anything on).
     QVERIFY(view.selectNode(layer, hit));
     QVERIFY(!view.findChild<QCheckBox *>("stLayerRelease")->isVisibleTo(&view));
-    // Selected in Design, it plays on the rig.
+    // Selected in Design, it is not on until it is fired; Solo shows it.
     QCOMPARE(st->previewedCue(), hit);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    st->setPreviewSolo(hit, invalidId());
     QCOMPARE(int(settleDmx(m_doc)[0]), 255);
+    st->setPreviewSolo(invalidId(), invalidId());
     // A cue's page still has them all.
     QVERIFY(view.selectNode(st->cueList(list)->cues.first().id));
     QVERIFY(view.findChild<QLineEdit *>("stCueNumber")->isVisibleTo(&view));
@@ -12852,8 +13020,8 @@ void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
     view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
     QTRY_VERIFY(button(h1) != nullptr);
     QVERIFY(button(h2) != nullptr);
-    QVERIFY2(button(h1)->text().endsWith("Ahhh"), qPrintable(button(h1)->text()));
-    QVERIFY2(button(h2)->text().endsWith("Hit 2"), qPrintable(button(h2)->text()));
+    QVERIFY2(button(h1)->text().endsWith("H1 Ahhh"), qPrintable(button(h1)->text()));
+    QVERIFY2(button(h2)->text().endsWith("H2"), qPrintable(button(h2)->text()));
     settleDmx(m_doc);
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     const Function *f = m_doc->function(st->lookFunction(h1));

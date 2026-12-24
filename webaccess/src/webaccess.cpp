@@ -1130,6 +1130,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         conn->webSocketWrite(QStringLiteral("SPOT|pairack|%1")
                                  .arg(paired == WebAccessSpotter::Done          ? QStringLiteral("ok")
                                       : paired == WebAccessSpotter::NeedsRelease ? QStringLiteral("release")
+                                      : paired == WebAccessSpotter::NotYet       ? QStringLiteral("wait")
                                                                                  : QStringLiteral("bad")));
         return;
     }
@@ -1154,7 +1155,12 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     if (what == QLatin1String("hold"))
         result = m_spotter->hold(conn, cmdList.value(2) == QLatin1String("1"));
     else if (what == QLatin1String("arm"))
-        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"));
+    {
+        // QLC+SPOT|arm|1|<seen>: the last state this page drew (arm()).
+        bool seenOk = false;
+        const qint64 seen = cmdList.value(3).toLongLong(&seenOk);
+        result = m_spotter->arm(conn, cmdList.value(2) == QLatin1String("1"), seenOk ? seen : -1);
+    }
     else if (what == QLatin1String("kill"))
         result = m_spotter->kill(conn);
     else
@@ -1169,6 +1175,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         case WebAccessSpotter::NeedPin:       answer = QStringLiteral("needpin"); break;
         case WebAccessSpotter::NothingToArm:  answer = QStringLiteral("noarm"); break;
         case WebAccessSpotter::BadPair:       answer = QStringLiteral("badpair"); break;
+        case WebAccessSpotter::NotYet:        answer = QStringLiteral("wait"); break;
     }
     // The hold's answer as it always was; ARM's and KILL's their own.
     conn->webSocketWrite(what == QLatin1String("hold") ? QStringLiteral("SPOT|ack|%1").arg(answer)

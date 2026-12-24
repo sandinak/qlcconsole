@@ -89,6 +89,10 @@ public slots:
      *  N times), running or not (a collection's scenes are looked through). */
     bool hasOneShot(quint32 fid) const;
 
+    /** One cycle of the longest looping wave function @p fid plays now, in
+     *  ms (a Breathe: floor to floor); 0 when it plays none. Main thread. */
+    int cycleMs(quint32 fid) const;
+
     /** Start the finished Once / N-times effects of @p fid again -- a toggle
      *  button pressed after its breath ended. Returns true when any restarted. */
     bool restartOneShots(quint32 fid);

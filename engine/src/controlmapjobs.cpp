@@ -1254,7 +1254,7 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             .arg(targetName(dj->target));
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
-                  "light has no colours, so FIRING could not be told from READY.");
+                  "light has no colours, so ACTIVE could not be told from READY.");
     return QString();
 }
 

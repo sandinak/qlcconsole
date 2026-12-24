@@ -217,9 +217,10 @@ ShowTreeController::ShowTreeController(Doc *doc)
     if (m_doc->showControl() != nullptr)
         connect(m_doc->showControl(), &ShowControl::mainCueListChanged,
                 this, &ShowTreeController::slotMainCueListChanged);
-    // A cue replayed: its hits from the first again (Fire Hit).
-    connect(this, &ShowTreeController::replayed, this, [this](quint32, quint32 layerId) {
-        if (layerId == invalidId())
+    // A cue replayed: its hits from the first again (Fire Hit). A hit
+    // replayed leaves the turn where it is.
+    connect(this, &ShowTreeController::replayed, this, [this](quint32 cueId, quint32 layerId) {
+        if (layerId == invalidId() && !isLook(cueId))
             restartHitTurn();
     });
     // A production made current arms its hits (Q154).
@@ -824,6 +825,7 @@ bool ShowTreeController::edit(const QString &label,
         normalizeLooks(work);
         m_clashKeys << rekeySections(m_productions, work);
         followSongHits(m_productions, work);
+        numberHits(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -844,6 +846,7 @@ bool ShowTreeController::edit(const QString &label,
     normalizeLooks(work);
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
     followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
+    numberHits(m_productions, work);
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).
@@ -2004,6 +2007,7 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
     if (songHit != nullptr)
         *songHit = wasSong;
     copy.collection = invalidId();
+    copy.hitNo = 0;                         // the next number at its cue
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
     QHash<quint32, quint32> ids;
     for (Layer &l : copy.layers)
@@ -2046,6 +2050,7 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         Cue copy = *src;
         copy.id = newId();
         copy.collection = invalidId();
+        copy.hitNo = 0;                 // the next number at its cue
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
         // Songs off: a song's hit is pasted as a hit of its list.
@@ -2485,8 +2490,10 @@ QList<Layer> ShowTreeController::recordLayers(quint32 cueId, RecordSource source
                 const quint32 under = previewUnderCue();
                 if (const CueList *ul = listOfCue(under))
                     cueStage(*ul, under);
+                // (The hit itself only once fired: it is among those running.)
                 if (const CueList *pl = listOfCue(m_previewCue))
-                    cueStage(*pl, m_previewCue);
+                    if (!previewsUnfiredHit())
+                        cueStage(*pl, m_previewCue);
             }
             for (const Layer &l : out)
                 if (l.target.isOpaque())
@@ -4913,9 +4920,15 @@ QString ShowTreeController::cueLabel(const CueList &list, int index) const
     if (index < 0 || index >= list.cues.count())
         return QString();
     const Cue &c = list.cues.at(index);
-    // A look goes by its name alone: its number is only the tree's.
+    // A cue's hit: "1.1.2.H1 Ahhh". Any other look goes by its name alone.
+    if (list.looks && c.hitNo > 0)
+    {
+        const QString code = hitCode(c.id);
+        if (!code.isEmpty())
+            return c.name.isEmpty() ? code : QStringLiteral("%1 %2").arg(code, c.name);
+    }
     if (list.looks)
-        return c.name.isEmpty() ? tr("Hit %1").arg(index + 1) : c.name;
+        return c.name.isEmpty() ? tr("Hit %1").arg(c.hitNo > 0 ? c.hitNo : index + 1) : c.name;
     const QString number = cueNumber(list, index);
     return c.name.isEmpty() ? number : QStringLiteral("%1 %2").arg(number, c.name);
 }
@@ -7622,6 +7635,9 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
         }
     }
 
+    // A file from before hits had numbers (or saved by an older build): in tree order.
+    numberHits(QList<Production>(), m_productions);
+
     // Ids above anything in the tree, whatever the file said.
     for (const Note &n : m_notes)
         m_nextId = qMax(m_nextId, n.id + 1);
@@ -7877,6 +7893,11 @@ quint32 ShowTreeController::previewUnderCue() const
     if (m_previewCue == invalidId() || m_soloCue == m_previewCue)
         return invalidId();
     return cueUnderHit(m_previewCue);
+}
+
+bool ShowTreeController::previewsUnfiredHit() const
+{
+    return isLook(m_previewCue) && m_soloCue != m_previewCue;
 }
 
 void ShowTreeController::pickCue(quint32 cueId)
@@ -8331,8 +8352,6 @@ void ShowTreeController::syncPreview()
     }
 
     QList<quint32> want;
-    QList<quint32> under;               // a hit's: what the cue under it plays
-    QSet<quint32> overrides;            // an override hit's own
     PreviewState state = PreviewState::Off;
     const CueList *list = m_previewCue == invalidId() ? nullptr : listOfCue(m_previewCue);
     const Cue *c = list == nullptr ? nullptr : list->cue(m_previewCue);
@@ -8371,21 +8390,24 @@ void ShowTreeController::syncPreview()
                 for (quint32 fid : out)
                     want.removeAll(fid);
             }
-        /* A hit never tracks, but it is fired over a cue: that cue stays up
-           under it, all it tracks too (his bug, 2026-12-23: a hit picked
-           dropped the tracked looks, and the curtain closed). First, so the
-           hit's faders come after the cue's and win where both set one. */
-        const quint32 underCue = previewUnderCue();
-        if (underCue != invalidId())
+        /* A hit is not on until it is fired, as in the show (owner
+           2026-12-23: "this should start with nothing cause the hit isn't
+           fired"): its key, its HITS button or Replay plays it. What shows
+           is the cue it is fired over, all it tracks too (his bug, the same
+           day: a hit picked dropped the tracked looks, and the curtain
+           closed). Solo shows the hit, or a layer of it, to work on. */
+        if (previewsUnfiredHit())
         {
-            m_upCue = underCue;
-            if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(cue(underCue)->collection)))
-                for (quint32 fid : coll->functions())
-                    if (m_doc->function(fid) != nullptr && !under.contains(fid) && !want.contains(fid))
-                        under << fid;
-            if (c->override)
-                overrides = QSet<quint32>(want.constBegin(), want.constEnd());
-            want = under + want;
+            want.clear();
+            const quint32 underCue = previewUnderCue();
+            if (const Cue *uc = cue(underCue))
+            {
+                m_upCue = underCue;
+                if (const Collection *coll = qobject_cast<const Collection *>(m_doc->function(uc->collection)))
+                    for (quint32 fid : coll->functions())
+                        if (m_doc->function(fid) != nullptr && !want.contains(fid))
+                            want << fid;
+            }
         }
         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
     }
@@ -8419,24 +8441,12 @@ void ShowTreeController::syncPreview()
     // Before the pick's scenes start: the curtains held where the last
     // frame left them, not a frame into the pick's fade.
     syncMachineryHold(state);
-    bool underStarts = false;
     for (quint32 fid : want)
     {
         // start() is a no-op for a parent the function already has, and
         // brings back one something else stopped (Stop all, a mode change).
         if (Function *f = m_doc->function(fid))
         {
-            // An override hit replaces what is under it, as when fired
-            // (Collection::preRun() lends its members the same priority).
-            if (overrides.contains(fid) && !f->isRunning())
-                f->setFadePriority(Universe::HitOverride);
-            // The cue under a hit starting after the hit (Solo let go):
-            // the hit goes back on top of it.
-            if (under.contains(fid))
-                underStarts = underStarts || !f->isRunning();
-            else if (underStarts && f->isRunning())
-                if (Scene *s = qobject_cast<Scene *>(f))
-                    s->requestRaise();
             startPreviewed(f);
         }
     }
@@ -8553,7 +8563,9 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
         if (list->looks)
         {
             // A hit never tracks from the hits before it: the cue under it.
-            back << from;
+            // What it sets itself is not on until it is fired (Solo shows it).
+            if (m_soloCue == from)
+                back << from;
             from = cueUnderHit(from);
             continue;
         }
@@ -8591,6 +8603,7 @@ void ShowTreeController::slotModeChanged()
     // Into Design the app has stopped every function (MasterTimer
     // stopAllFunctions): what the preview ran is gone, start it afresh.
     // Into Operate the preview stops -- Live edits are blind until GO.
+    m_hitHolds.clear();
     if (m_doc->mode() == Doc::Design)
     {
         for (quint32 fid : m_previewRunning)
@@ -8609,6 +8622,7 @@ void ShowTreeController::slotModeChanged()
 void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
 {
     noteListRuntime(fid);       // scoped hits (Q154): what is armed
+    hitStarted(fid);
     // Holding a run off stage: what it starts now (an opaque layer's next
     // step) is held too.
     if (!m_runMuted.isEmpty())
@@ -8646,6 +8660,7 @@ void ShowTreeController::slotTimerFunctionStopped(quint32 fid)
 {
     noteListRuntime(fid);
     firedHitStopped(fid);
+    hitStopped(fid);
     // A list stopping changes what the header says; the hold stays until
     // the next cue selected or Play (a Stop all never brings a preview
     // back on stage by itself).

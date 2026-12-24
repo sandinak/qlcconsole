@@ -884,11 +884,30 @@ public:
     bool dropLooksOnFolder(const QList<quint32> &lookIds, quint32 listId, const QString &folder);
     /** What that drop would do ("Hit 1 → Hits"); empty: refused. */
     QString lookFolderDropHint(const QList<quint32> &lookIds, quint32 listId, const QString &folder) const;
+    /** Where a page of hits looks: the production's Hits section (as made),
+     *  or the hits of cue or list @a of, of its song @a song, or everywhere's. */
+    struct HitPlace
+    {
+        ShowTree::HitScope scope = ShowTree::HitScope::Production;
+        quint32 of = 0xFFFFFFFF;
+        QString song;
+    };
+    /** Where hit @a hitId lives; not a hit: the production's Hits section. */
+    HitPlace hitPlaceFor(quint32 hitId) const;
+    /** The hits that belong at @a where: in the production, those of Looks
+     *  section @a listId in @a folder ("": all), without its cues', lists'
+     *  and songs' own. */
+    QList<quint32> hitsThere(quint32 listId, const QString &folder, const HitPlace &where) const;
     /** Make VC page (P-D7): a frame on the Virtual Console with one Toggle
-     *  button per look in @a folder of Looks section @a listId ("": every
-     *  look), captioned with the look's name, coloured by its first colour.
-     *  False (and @a message why) when there is no VC or no look. */
-    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
+     *  button per hit of hitsThere(), captioned with the hit's name,
+     *  coloured by its first colour. False (and @a message why) when there
+     *  is no VC or no hit. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message, const HitPlace &where);
+    /** The same for the production's own hits. */
+    bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr)
+    {
+        return makeVcPage(listId, folder, message, HitPlace());
+    }
     /** What fires look @a lookId, as text: its VC buttons, and the game
      *  pad's RT when the hit is assigned to it (Q439). */
     QStringList lookFiredBy(quint32 lookId) const;
@@ -1669,6 +1688,9 @@ private:
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
+    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
+    uint holdOnPage(const ShowTree::Cue &c) const;
+    void showHoldOnPage(const ShowTree::Cue &c);
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;
@@ -2017,7 +2039,11 @@ private:
     bool selectionInLooks() const;
     /** The production the selection is in (invalid: none). */
     quint32 currentProductionId() const;
-    void showLooksPage(quint32 listId, const QString &folder);
+    /** The place of the Hits row selected (any other row: the production). */
+    HitPlace currentHitPlace() const;
+    /** "1.1.2 Drop", "everywhere"; empty for the production. */
+    QString hitPlaceText(const HitPlace &where) const;
+    void showLooksPage(quint32 listId, const QString &folder, const HitPlace &where);
     void lookLinkActivated(const QString &link);
     /** "Move to folder" for looks @a lookIds of Looks section @a listId. */
     void lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds);

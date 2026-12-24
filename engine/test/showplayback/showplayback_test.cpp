@@ -770,25 +770,30 @@ void ShowPlayback_Test::replayPlaysOneLayerWithTheRestUp()
     tick(3);
     LEVELS(255, 255, 52);
 
-    // A hit: over the cue it lives under, which stays up. A plain one adds
-    // to it (C to Full); an override one takes the lights (B to Half).
+    // A hit is fired: over the cue it lives under, which stays up, then out
+    // by itself. A plain one adds to it (C to Full); an override one takes
+    // the lights (B to Half). Picked, it is not on.
     for (bool takes : { false, true })
     {
         const quint32 hit = st->addHit(ShowTree::HitScope::Cue, r.c2, takes ? "Takes" : "Bump");
         QVERIFY(hit != ShowTree::invalidId());
         const quint32 layer = st->addLayer(hit, takes ? r.b : r.c);
         QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(takes ? r.half : r.full)));
-        const_cast<ShowTree::Cue *>(st->cue(hit))->override = takes;
+        if (takes)
+            QVERIFY(st->setHitsOverride({ hit }, true));
         const int b = takes ? 128 : 255, c = takes ? 52 : 255;
         st->pickCue(hit);
         tick(10);
-        LEVELS(255, b, c);
-        QVERIFY(st->replay(hit));
-        tick(10);
         LEVELS(255, 255, 52);
-        PLAYED_OUT();
+        for (int again = 0; again < 2; ++again)     // on already: from its start
+        {
+            QVERIFY(st->replay(hit));
+            tick(6);
+            LEVELS(255, b, c);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT((tick(1), !st->isHitOn(hit)), 3000);
         tick(3);
-        LEVELS(255, b, c);
+        LEVELS(255, 255, 52);
     }
     st->stopPreview();
 }

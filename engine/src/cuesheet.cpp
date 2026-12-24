@@ -50,8 +50,8 @@ QString joinNames(const ShowTreeController *st, const QList<quint32> &hitIds)
 {
     QStringList names;
     for (quint32 id : hitIds)
-        if (const Cue *c = st->cue(id))
-            names << c->name;
+        if (st->cue(id) != nullptr)
+            names << st->hitName(id);       // "H1 Ahhh" at its cue
     return names.join(QStringLiteral(", "));
 }
 

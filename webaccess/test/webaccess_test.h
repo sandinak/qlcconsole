@@ -292,7 +292,8 @@ private slots:
     /** Safety re-check SF-2, N-d: after a spotter change ARM says release
      *  (the page says how to go on) and goes again after one HOLD up; a
      *  pairing that waits in a phones-off show lets the page pick a name. */
-    void armAfterASpotterChangeNeedsOneLift();
+    void armAfterASpotterChangeIsOneTap();
+    void aRunningHazardsPhoneSaysWhatItIsDoing();
     void aWaitingPairingCanPickInAPhonesOffShow();
     /** Safety review S1: a page that picked a name in the show before is no
      *  spotter in a phones-on show that has the name, not even for ARM,

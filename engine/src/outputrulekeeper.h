@@ -1033,6 +1033,9 @@ public:
      *  ("Call CO2 jet: standby", "CO2 jet READY", "CO2 jet REFUSED: let go,
      *  press again", "CO2 jet CUT"); the full words are its tooltip. */
     QString hazardChipText(bool compact = false) const;
+    /** The names of the hazards coming out now (hazardLive()), in the rig's
+     *  order: what "ACTIVE" says. Main thread. */
+    QStringList hazardsOutNow() const;
     /** The footer chip's lines, longest first, each shorter than the one
      *  before; the last is never more than "Hazards: CO2 jet REFUSED"
      *  (the state word always kept), so the chip shortens before the

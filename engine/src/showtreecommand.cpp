@@ -344,13 +344,15 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
               "palette Blue edit", "palette folder \"01-Song\"", "palette folder \"01-Song\" rename \"02-Song\"" },
             { "colour", "look" }, { "pal" });
         // hits (R3, named Q77): busking states beside the cue lists
-        add("hit", "busking", "hit \"name\" [in <folder> | for cue <number> | for list]",
+        add("hit", "busking", "hit \"name\" [in <folder> | for cue <number> | for list] | hit 1.1.2.H1 | hit H1",
             "Selects that hit of the selected production, or makes it in its Hits section (made too, the "
             "first time); in files it in a folder. for cue 2.3 makes it a hit for that cue: it may fire only "
             "while that cue is live (for list: while the selected list is); the cue has to exist. Then set "
             "its layers as on a cue: Towers colour Blue. A hit never tracks; a VC button fires it. "
+            "A cue's hit has a number, 1.1.2.H1: typing it selects the hit, H1 is the selected cue's. It works "
+            "with a new name after it too (1.1.2.H1 rename \"Ahhh\"). "
             "(look \"name\" still works.)",
-            { "hit \"Hit 1\"", "hit \"Blackout Hit\" in \"Stings\"", "hit \"Slam\" for cue 2.3" },
+            { "hit \"Hit 1\"", "hit \"Blackout Hit\" in \"Stings\"", "hit \"Slam\" for cue 2.3", "hit 1.1.2.H1" },
             { "vcpage", "adopt" });
         add("look", "busking", "look \"name\" [in <folder>]",
             "The old name for hit: the same command.",
@@ -802,6 +804,59 @@ QStringList ShowTreeCommand::lookNames(const Context &context) const
     return out;
 }
 
+/** The cue whose hits a bare "H1" means: the selected cue, a selected hit's,
+    else the one on stage; and in @a listId the list a cue number is read in. */
+static quint32 hitCueOf(const ShowTreeController *st, const ShowTreeCommand::Context &context, quint32 *listId)
+{
+    quint32 cue = context.cue;
+    *listId = context.list;
+    if (st->isLooks(*listId))
+        *listId = st->mainList(context.production);
+    if (cue != invalidId() && st->isLook(cue))
+    {
+        quint32 at = invalidId();
+        const HitScope scope = st->hitScope(cue, &at);
+        cue = scope == HitScope::Cue ? at : invalidId();
+        if (scope == HitScope::List)
+            *listId = at;
+        else if (const CueList *l = st->listOfCue(cue))
+            *listId = l->id;
+    }
+    if (cue == invalidId())
+        cue = st->runningCue(*listId);
+    return cue;
+}
+
+quint32 ShowTreeCommand::hitOfCode(const QString &code, const Context &context) const
+{
+    quint32 listId = invalidId();
+    const quint32 cue = hitCueOf(m_st, context, &listId);
+    return m_st->hitOfCode(code, listId, cue);
+}
+
+QStringList ShowTreeCommand::hitCodes(const Context &context) const
+{
+    quint32 listId = invalidId();
+    const quint32 here = hitCueOf(m_st, context, &listId);
+    QStringList out;
+    if (here != invalidId())
+        for (quint32 h : m_st->hitsAt(HitScope::Cue, here))
+            out << m_st->hitNumber(h);
+    QStringList all;
+    for (quint32 h : m_st->allHits())
+    {
+        const QString code = m_st->hitCode(h);
+        if (!code.isEmpty() && m_st->hitOfCode(code, listId, invalidId()) == h)
+            all << code;
+    }
+    std::sort(all.begin(), all.end(), [](const QString &a, const QString &b) {
+        const int ia = int(a.lastIndexOf(QLatin1Char('.'))), ib = int(b.lastIndexOf(QLatin1Char('.')));
+        const int c = compareCueNumbers(a.left(ia), b.left(ib));
+        return c != 0 ? c < 0 : a.mid(ia + 2).toInt() < b.mid(ib + 2).toInt();
+    });
+    return out + all;
+}
+
 QStringList ShowTreeCommand::lookFolderNames(const Context &context) const
 {
     return m_st->lookFolders(m_st->looksSection(context.production));
@@ -862,6 +917,12 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
     // sub-cue), or a sub-cue of it ("4.2").
     const CueList *main = list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
     auto find = [&](const QString &num, const CueList **in) -> int {
+        if (ShowTreeController::isHitCode(num))
+        {
+            const quint32 hit = hitOfCode(num, ctx);        // "1.1.2.H1", "H1"
+            *in = hit == invalidId() ? nullptr : m_st->listOfCue(hit);
+            return *in == nullptr ? -1 : (*in)->indexOf(hit);
+        }
         for (const CueList *l : { list, main })
         {
             if (l == nullptr)
@@ -893,7 +954,8 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
         const CueList *in = nullptr;
         const int from = find(tok, &in);
         if (from < 0)
-            return tr("%1 <cue> [thru <cue>]: no cue %2").arg(verb, tok);
+            return ShowTreeController::isHitCode(tok) ? tr("%1: no hit %2").arg(verb, tok.toUpper())
+                                                      : tr("%1 <cue> [thru <cue>]: no cue %2").arg(verb, tok);
         int to = from;
         if (t + 1 < tokens.count()
             && tokens.at(t + 1).compare(QLatin1String("thru"), Qt::CaseInsensitive) == 0)
@@ -902,10 +964,14 @@ QString ShowTreeCommand::cueRange(const QString &verb, const QString &rest, cons
             to = t + 2 < tokens.count() ? find(tokens.at(t + 2), &in2) : -1;
             if (to < 0 || in2 != in)
                 return tr("%1 <cue> thru <cue>: both cues of one list").arg(verb);
+            if (in->looks && !m_st->sameHitPlace(in->cues.at(from).id, in->cues.at(to).id))
+                return tr("%1 <hit> thru <hit>: both hits of one cue").arg(verb);
             t += 2;
         }
         for (int k = qMin(from, to); k <= qMax(from, to); ++k)
-            if (!cues->contains(in->cues.at(k).id))
+            // H1 thru H3: the hits of that cue only, whatever is between them in the section.
+            if (!cues->contains(in->cues.at(k).id)
+                && (!in->looks || m_st->sameHitPlace(in->cues.at(from).id, in->cues.at(k).id)))
                 *cues << in->cues.at(k).id;
     }
     if (tokens.isEmpty())
@@ -964,6 +1030,17 @@ struct Reader
         const QString s = src.mid(i + 1, (j < 0 ? src.length() : j) - i - 1);
         i = j < 0 ? src.length() : j + 1;
         return s.isNull() ? QStringLiteral("") : s;
+    }
+    /** All that is left, quotes optional: a name nothing can follow. Null:
+     *  nothing, or something after the closing quote (atEnd() is false). */
+    QString restName()
+    {
+        const QString q = quoted();
+        if (!q.isNull())
+            return atEnd() ? q : QString();
+        const QString n = src.mid(i).trimmed();
+        i = int(src.length());
+        return n.isEmpty() ? QString() : n;
     }
     /** The longest of @a names the text goes on with (whole words; a '+'
      *  or ',' also ends one), or quoted; empty: none. */
@@ -1157,6 +1234,21 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     }
     if (w0 == QLatin1String("palette") || w0 == QLatin1String("pal"))
         return runPalette(r.src, context);
+    {
+        // A cue's hit by its number: 1.1.2.H1, hit H1, cue 1.1.2.H1 rename "Ahhh".
+        Reader t = r;
+        if (w0 == QLatin1String("look") || w0 == QLatin1String("cue"))
+            t.word();
+        const QString code = t.word();
+        if (!buildMode && ShowTreeController::isHitCode(code))
+        {
+            const quint32 hit = hitOfCode(code, context);
+            // No such number, but a hit of that very name (hit h1): that one.
+            if (hit != invalidId() || w0 != QLatin1String("look")
+                || !lookNames(context).contains(code, Qt::CaseInsensitive))
+                return runHitCode(t.src.mid(t.i).trimmed(), code, hit, context);
+        }
+    }
     if (w0 == QLatin1String("look") || w0 == QLatin1String("vcpage") || w0 == QLatin1String("adopt"))
         return runLook(r.src, context);
 
@@ -2383,10 +2475,15 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             cue.hold = go ? Function::infiniteSpeed() : uint(qRound(secs * 1000));
             if (cue.hold != c->hold)
                 m_st->setCue(cue);
-            res.message = go ? tr("%1 waits for GO.").arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
-                             : tr("%1 follows by itself after %2 s.")
-                                   .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
-                                   .arg(secs);
+            if (list->looks)
+                res.message = tr("%1 holds %2 s, then fades out.")
+                                  .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+                                  .arg(ShowTreeController::hitHoldMs(cue) / 1000.0);
+            else
+                res.message = go ? tr("%1 waits for GO.").arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+                                 : tr("%1 follows by itself after %2 s.")
+                                       .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+                                       .arg(secs);
         }
     }
     else if (w0 == QLatin1String("fade"))
@@ -3167,6 +3264,41 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
     return res;
 }
 
+ShowTreeCommand::Result ShowTreeCommand::runHitCode(const QString &rest, const QString &code, quint32 hit,
+                                                    const Context &context)
+{
+    Result res;
+    res.context = context;
+    if (hit == invalidId())
+    {
+        res.message = tr("No hit %1.").arg(code.toUpper());
+        return res;
+    }
+    Reader r;
+    r.src = rest;
+    const bool renames = r.peek().toLower() == QLatin1String("rename");
+    if (renames)
+        r.word();
+    const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+    const QString name = renames || inQuotes ? r.restName() : QString();
+    if (!r.atEnd() || (renames && name.isNull()))
+    {
+        res.message = tr("%1 [rename] \"name\"").arg(code.toUpper());
+        return res;
+    }
+    const QString was = m_st->hitCode(hit);
+    if (!name.isNull() && name != m_st->cue(hit)->name)
+        m_st->renameNode(hit, name);
+    const CueList *l = m_st->listOfCue(hit);
+    res.context.list = l->id;
+    m_st->cueList(l->id, &res.context.production);
+    res.context.cue = hit;
+    res.context.layer = invalidId();
+    res.ok = true;
+    res.message = QStringLiteral("✓ %1").arg(tr("hit %1").arg(m_st->cueLabel(*l, l->indexOf(hit))));
+    return res;
+}
+
 ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Context &context)
 {
     Result res;
@@ -3314,7 +3446,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
         if (!m_vcPageMaker)
             return fail(tr("No Virtual Console here."));
         QString msg;
-        if (!m_vcPageMaker(section, folder, &msg))
+        if (!m_vcPageMaker(section, folder, m_st->isLook(ctx.cue) ? ctx.cue : invalidId(), &msg))
             return fail(msg.isEmpty() ? tr("Couldn't make the VC page.") : msg);
         res.message = msg;
         res.keepSelection = true;
@@ -3690,7 +3822,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         r.word();
         if (r.atEnd())
         {
-            *out = lookNames(context);
+            *out = hitCodes(context) + lookNames(context);
             return true;
         }
         if (!nameOr(lookNames(context)))

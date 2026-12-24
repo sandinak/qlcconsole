@@ -1418,7 +1418,13 @@ QString cueRef(Doc *doc, quint32 cueId)
         return WhyOn::tr("a cue");
     const ShowTree::Cue &c = list->cues.at(at);
     if (list->looks)
+    {
+        // A cue's hit by its number too: hit 1.1.2.H1 “Ahhh”.
+        const QString code = st->hitCode(cueId);
+        if (!code.isEmpty())
+            return c.name.isEmpty() ? WhyOn::tr("hit %1").arg(code) : WhyOn::tr("hit %1 %2").arg(code, quoted(c.name));
         return c.name.isEmpty() ? WhyOn::tr("a hit") : WhyOn::tr("hit %1").arg(quoted(c.name));
+    }
     const QString number = st->cueNumber(*list, at);
     return c.name.isEmpty() ? WhyOn::tr("cue %1").arg(number)
                             : WhyOn::tr("cue %1 %2").arg(number, quoted(c.name));

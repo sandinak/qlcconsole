@@ -41,10 +41,13 @@ private slots:
 
     void aRunsOnceHitPlaysAtEveryPress_data();
     void aRunsOnceHitPlaysAtEveryPress();
-    void aLoopingHitStaysOn_data();
-    void aLoopingHitStaysOn();
+    void aLoopingHitPlaysOneCycle_data();
+    void aLoopingHitPlaysOneCycle();
     void aLaterOverrideHitCoversTheFirstOnesEffect();
-    void theHitPickedInTheTreeStaysShown();
+    void aHitEndsByItself_data();
+    void aHitEndsByItself();
+    void subGoAndFlashPlayTheHitOut();
+    void theHitPickedInTheTreeIsNotOnUntilFired();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:
