@@ -1248,7 +1248,7 @@ bool ShowTreeController::hitStopsAtRelease(quint32 hitId) const
     {
         const Fixture *fx = m_doc->fixture(id);
         if (fx != nullptr
-            && (FixtureRest::isHazard(fx) || FixtureRest::isHazardousLaserAsLight(fx) || FixtureRest::isLaser(fx)
+            && (FixtureRest::isHazard(fx) || FixtureRest::isLaser(fx)
                 || FixtureRest::makesAtmosphere(fx) || FixtureRest::freezesOnStop(fx)))
             return true;
     }
