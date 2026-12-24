@@ -18,7 +18,7 @@ ui/src/controlmappanel.cpp 5
 ui/src/controlsurfacespanel.cpp 2
 ui/src/controlsurfaceswindow.cpp 1
 ui/src/crewsettingspage.cpp 4
-ui/src/cuerunner.cpp 13
+ui/src/cuerunner.cpp 12
 ui/src/desksetuppanel.cpp 3
 ui/src/editlivechip.cpp 2
 ui/src/effectdesigner.cpp 1

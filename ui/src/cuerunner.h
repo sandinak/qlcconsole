@@ -21,10 +21,12 @@
 #define CUERUNNER_H
 
 #include <QPointer>
+#include <QAction>
 #include <QFrame>
 #include <QHash>
 #include <QWidget>
 
+#include "padrun.h"
 #include "showcontrol.h"
 #include "remotestatus.h"
 #include "qlcui_export.h"
@@ -41,6 +43,7 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QHBoxLayout;
 class QShortcut;
 class QFrame;
 class QLineEdit;
@@ -125,6 +128,11 @@ public:
     QString subNextText() const;
     QString timecodeText() const;
     QString modeText() const;
+    /** What the BLIND chip says ("BLIND, GO IS LIVE"); empty while it is off. */
+    QString blindText() const;
+    /** The main window's mode and Blind actions: what a click on the mode
+     *  and BLIND chips triggers. None (a test, no App): plain labels. */
+    static void setShowActions(QAction *mode, QAction *blind);
     QTreeWidget *cueTree() const { return m_tree; }
     /** The Run tab's Load: the cue picked in the list (or the number typed
      *  beside it) onto STANDBY. Null in the VC sizes. */
@@ -198,8 +206,13 @@ public:
     QString standbyName() const;
     QString standbyCaption() const;
     QString standbyInfo() const;
-    /** "Space" under GO (Operate: Space is GO anywhere in the window). */
+    /** "Space" under GO (Operate: Space is GO anywhere in the window), and
+     *  the game controller's keys beside it: "Space · LT + A". */
     QLabel *goKeyLabel() const { return m_goKey; }
+    /** The game controller's keys under @p button's word (Back, Sub GO, Sub
+     *  Back, STOP ALL), as printed on the pad in hand (PadRun::keysNow());
+     *  empty while no pad's keys do it. Null: a button no pad key does. */
+    QLabel *padKeyLabel(const QToolButton *button) const;
     /** R2: the ready light in the header (ReadyLight's badge; hidden when
      *  the app made none). A click opens Before the House Opens. */
     QLabel *readyBadge() const { return m_ready; }
@@ -421,6 +434,17 @@ private:
     QComboBox *m_followBox = nullptr;
     QLabel *m_timecode = nullptr;
     QLabel *m_mode = nullptr;
+    QLabel *m_blind = nullptr;
+    static QPointer<QAction> s_modeAction;
+    static QPointer<QAction> s_blindAction;
+    /** The mode action a click may use now, or null. */
+    QAction *modeAction() const;
+    QAction *blindAction() const;
+    void refreshModeTip(const QString &word, bool live, bool rehearsal);
+    void refreshBlind();
+    void placeBlind();
+    QHBoxLayout *m_head = nullptr;          //!< the Run tab's header; null in the VC sizes
+    QHBoxLayout *m_blindRow = nullptr;      //!< the message row, with room for BLIND
     QTreeWidget *m_tree = nullptr;
     QLineEdit *m_loadCue = nullptr;
     QPushButton *m_loadBtn = nullptr;
@@ -606,6 +630,20 @@ private:
     QLabel *m_standbyName = nullptr;
     QLabel *m_standbyInfo = nullptr;
     QLabel *m_goKey = nullptr;
+    struct PadKey
+    {
+        QToolButton *button;
+        QLabel *label;
+        PadRun::Action action;
+    };
+    QList<PadKey> m_padKeys;
+    QString m_goPadKeys;        //!< PadRun::keysNow(Go), kept between its changes
+    /** A small line inside @p button, under its word. */
+    QLabel *makeKeyLabel(QToolButton *button, const QString &name);
+    static void placeKeyLabel(QLabel *label);
+    void addPadKey(QToolButton *button, PadRun::Action action, const QString &name);
+    void refreshPadKeys();
+    void refreshGoKey();
     QLabel *m_ready = nullptr;
     QToolButton *m_stopAllBtn = nullptr;
     QToolButton *m_blackoutBtn = nullptr;

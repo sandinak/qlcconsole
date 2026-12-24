@@ -3968,6 +3968,8 @@ void App::initToolBar()
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
     m_showControls->setModeMenu(m_modeMenu);
+    // The Run tab's mode and BLIND chips click as these do, in its own window too.
+    CueRunner::setShowActions(m_modeToggleAction, m_controlBlindAction);
 }
 
 QString App::showControlsPlacementKey()

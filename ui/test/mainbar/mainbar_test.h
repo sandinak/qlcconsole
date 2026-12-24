@@ -71,6 +71,9 @@ private slots:
     /** Blind never survives into a show: Operate turns it off and greys it;
      *  Design gives the button back. */
     void operateClearsBlindAndMakesItAView();
+    /** The Run tab in a window of its own: its mode chip switches as the top
+     *  bar's button does, asking the same, and its BLIND chip shows there */
+    void runsOwnWindowHasTheModeAndBlindChips();
     void leavingBlindRestoresTheFooter_data();
     void leavingBlindRestoresTheFooter();
     /** The Blind view moves the cue in edit's effects (a dimmer pulsing)
