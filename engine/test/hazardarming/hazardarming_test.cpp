@@ -409,6 +409,43 @@ void HazardArming_Test::twoKindsGuessedSetAndLoaded()
     QVERIFY(!buf.data().contains("BehavesAs"));
 }
 
+void HazardArming_Test::offIsWhatItsDefinitionSays()
+{
+    QVERIFY(bindRole(D::HazardArm, QStringLiteral("1-Down")));
+    Fixture *hazer = named("Hazer");
+    giveType(hazer, QStringLiteral("Test"), QStringLiteral("Odd laser"), QLCFixtureDef::Effect);
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    HazardMarks::Channel c;
+    c.reviewed = true;
+    c.output << HazardMarks::Range { 0, 9 } << HazardMarks::Range { 21, 255 };
+    marks.channels.insert(QStringLiteral("Output"), c);
+    hazer->fixtureDef()->setHazardMarks(marks);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    m_doc->setMode(Doc::Operate);
+    tick(2);
+    QCOMPARE(at("Hazer"), 10);              // disarmed, no cue yet: off is 10
+    go();                                   // the preset sets it out
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);
+    k->armHazards();
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 10);              // armed, its cue sets it out: 0 would fire it
+    go();                                   // the blast
+    waitForCheck();
+    QCOMPARE(at("Hazer"), 255);
+    k->disarmHazards(QStringLiteral("the test"));
+    tick(3);
+    QCOMPARE(at("Hazer"), 10);
+    // Unmarked, off is 0 as before.
+    hazer->fixtureDef()->setHazardMarks(HazardMarks());
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    k->rebuild();
+    tick(3);
+    QCOMPARE(at("Hazer"), 0);
+}
+
 void HazardArming_Test::aBurstFiresOnlyWhileHeld()
 {
     QVERIFY(bindRole(D::HazardHold, QStringLiteral("1-Down")));
@@ -709,6 +746,52 @@ void HazardArming_Test::blindNeverFreezesAHazardOn()
     iom->setOutputInhibited(false);
     tick(3);
     QCOMPARE(at("Hazer"), 0);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Where its definition says 0 is not off: the desk's Off, the bottom of its
+   slider and Blind all send the value that is (10 here), never 0. */
+void HazardArming_Test::byHandOffIsWhatItsDefinitionSays()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    Fixture *hazer = named("Hazer");
+    const uint abs = hazer->universeAddress();
+    giveType(hazer, QStringLiteral("Test"), QStringLiteral("Odd laser"), QLCFixtureDef::Effect);
+    HazardMarks marks;
+    marks.kind = HazardMarks::Running;
+    HazardMarks::Channel c;
+    c.reviewed = true;
+    c.output << HazardMarks::Range { 0, 9 } << HazardMarks::Range { 21, 255 };
+    marks.channels.insert(QStringLiteral("Output"), c);
+    hazer->fixtureDef()->setHazardMarks(marks);
+    k->rebuild();
+    m_doc->setRehearsalMode(true);
+    k->armHazards();
+    tick(2);
+    QCOMPARE(at("Hazer"), 10);
+    // Off on the desk.
+    k->setDeskLevels({ { abs, 0 } });
+    tick(1);
+    QCOMPARE(at("Hazer"), 10);
+    k->setDeskLevels({});
+    // By hand: up, and down to the bottom.
+    QString why;
+    QVERIFY2(k->setHandLevel(abs, 200, &why), qPrintable(why));
+    tick(1);
+    QCOMPARE(at("Hazer"), 200);
+    QVERIFY(k->hazardLive(hazer->id()));
+    QVERIFY(k->setHandLevel(abs, 0));
+    tick(1);
+    QCOMPARE(at("Hazer"), 10);
+    QVERIFY(!k->hazardLive(hazer->id()));
+    QCOMPARE(int(k->handLevels().value(abs)), 10);
+    // Blind, with it up.
+    QVERIFY(k->setHandLevel(abs, 200));
+    tick(1);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto open = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    iom->setOutputInhibited(true);
+    QCOMPARE(int(uchar(iom->universesSnapshot().at(0)->heldBaseFrame().at(int(hazer->address())))), 10);
     m_doc->setMode(Doc::Design);
 }
 

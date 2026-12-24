@@ -99,8 +99,11 @@ many as the window is wide, and back; your choice is kept on this computer.
 
 ### Hazards on the Simple Desk
 
-A flame, CO₂, confetti, haze or class 3R and up laser says where it stands,
-beside each of its faders and beside the fixture's name:
+A flame, CO₂, confetti, haze, a class 3R and up laser or a laser with **no
+class in its definition** says where it stands, beside each of its faders and
+beside the fixture's name. What is a hazard comes from the
+[fixture's definition](fixture-manager.md#behaves-as); Fixture Properties can
+make a unit more hazardous, never less.
 
 | Word | Looks | Means |
 |---|---|---|
@@ -126,7 +129,8 @@ let go of, it stays off until a GO fires it. A burst also ends at its limit.
 Its faders don't answer the mouse wheel, a board or the web.
 
 **Off** under a fader turns a firing hazard off in Design and Rehearsal, even
-while its cue runs. In Design and Operate its faders are locked, armed or not.
+while its cue runs: it sends the value the definition says is off, 0 if it
+says none. In Design and Operate its faders are locked, armed or not.
 In Operate use **Hazard kill**.
 
 ## The footer, chip by chip

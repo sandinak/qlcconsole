@@ -1055,18 +1055,19 @@ void Universe::cutShowOnly()
     }
 }
 
-void Universe::cutChannels(const QList<int> &channels)
+void Universe::cutChannels(const QMap<int, uchar> &off)
 {
     bool changed = false;
     {
         QMutexLocker frameLocker(&m_frameMutex);
         if (!m_inhibitOutput.load(std::memory_order_relaxed))
             return;
-        for (int c : channels)
+        for (auto it = off.constBegin(); it != off.constEnd(); ++it)
         {
-            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
+            const int c = it.key();
+            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == char(it.value()))
                 continue;
-            m_blindFrozen[c] = char(0);
+            m_blindFrozen[c] = char(it.value());
             changed = true;
         }
     }

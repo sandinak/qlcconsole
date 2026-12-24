@@ -332,12 +332,12 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
     connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool blind) {
         if (!blind)
             return;
-        QMap<int, QList<int> > cut;
+        QMap<int, QMap<int, uchar> > cut;
         {
             QMutexLocker locker(&m_hazardMutex);
             for (const Hazard &h : std::as_const(m_hazards))
                 for (quint32 c = 0; c < h.channels; ++c)
-                    cut[int((h.base + c) >> 9)] << int((h.base + c) & 0x1ff);
+                    cut[int((h.base + c) >> 9)].insert(int((h.base + c) & 0x1ff), uchar(h.off.at(int(c))));
         }
         const QList<Universe *> ua = m_doc->inputOutputMap()->universesSnapshot();
         for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
@@ -1678,8 +1678,10 @@ bool OutputRuleKeeper::setHandLevel(quint32 abs, uchar value, QString *why)
         burst = h.burst;
         QByteArray v = m_hand.contains(id) ? m_hand.value(id) : out;
         if (v.size() != int(h.channels))
-            v.resize(int(h.channels), char(0));
-        v[int(abs - h.base)] = char(value);
+            v = h.off;
+        // The bottom of the slider is off, where its definition says 0 is not.
+        const int c = int(abs - h.base);
+        v[c] = value == 0 ? h.off.at(c) : char(value);
         m_hand.insert(id, v);
         taken = retakeDeskLocked();
     }
@@ -1919,6 +1921,12 @@ OutputRuleKeeper::Hazard OutputRuleKeeper::hazardOf(const Fixture *fx) const
     if (h.burst)
         h.typeLimitMs = effectiveLimitMs(fx);   // its row's and its own kept limit, the shorter
     h.name = fx->name();
+    /* Off is 0, unless its definition says 0 is not and gives a value that is. */
+    const HazardMarks marks = FixtureRest::declaredHazard(fx);
+    h.off = QByteArray(int(h.channels), char(0));
+    for (quint32 i = 0; i < h.channels; ++i)
+        if (const QLCChannel *ch = fx->channel(i))
+            h.off[int(i)] = char(marks.offValue(ch->name()));
     return h;
 }
 
@@ -1966,7 +1974,7 @@ void OutputRuleKeeper::layHazards()
             changed = was.burst != it.value().burst || was.channels != it.value().channels
                       || was.parked != it.value().parked || was.base != it.value().base
                       || was.name != it.value().name || was.holds != it.value().holds
-                      || was.typeLimitMs != it.value().typeLimitMs;
+                      || was.typeLimitMs != it.value().typeLimitMs || was.off != it.value().off;
         }
         m_hazards = hazards;
         m_hazardOrder = order;
@@ -2024,7 +2032,8 @@ void OutputRuleKeeper::layHazardNow(quint32 fixtureId)
         {
             const Hazard h = hazardOf(fx);
             changed = !was || old.base != h.base || old.channels != h.channels || old.burst != h.burst
-                      || old.parked != h.parked || old.name != h.name || old.holds != h.holds;
+                      || old.parked != h.parked || old.name != h.name || old.holds != h.holds
+                      || old.off != h.off;
             m_hazards.insert(fixtureId, h);
             if (!was)
                 m_hazardOrder << fixtureId;
@@ -2076,10 +2085,10 @@ void OutputRuleKeeper::applyHazards()
         for (quint32 id : std::as_const(m_hazardOrder))
         {
             const Hazard &h = m_hazards[id];
-            // Off: a hazard's every channel rests at 0 (FixtureRest::restValue()).
+            // Off: 0, or what its definition says is off (FixtureRest::hazardOffValue()).
             for (quint32 i = 0; i < h.channels; ++i)
             {
-                safe << OutputLayer::Level { id, i, uchar(0) };
+                safe << OutputLayer::Level { id, i, uchar(int(i) < h.off.size() ? h.off.at(int(i)) : char(0)) };
                 passHeld.insert(h.base + i);
             }
             if (h.parked)
@@ -2093,6 +2102,13 @@ void OutputRuleKeeper::applyHazards()
             const QHash<quint32, QByteArray> &grant = h.burst ? m_burstGrant : m_runningGrant;
             auto g = grant.constFind(id);
             if (g == grant.constEnd())
+                continue;
+            /* A cue that sets it out is all zeros. Where zeros are not off,
+               that is the safe layer's own values, not the cue's. */
+            auto zeros = [](const QByteArray &v) {
+                return std::all_of(v.cbegin(), v.cend(), [](char c) { return c == 0; });
+            };
+            if (!zeros(h.off) && zeros(g.value()))
                 continue;
             /* A Burst snaps; a Running one follows its cue's fade (second
                review N7): from where it was, over the step's own time. */
@@ -2264,6 +2280,8 @@ QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
         return QByteArray();
     const QByteArray v = hand != m_hand.constEnd() ? hand.value()
                                                    : (burst ? m_burstGrant : m_runningGrant).value(fixtureId);
+    if (v == it.value().off)
+        return QByteArray();        // what its definition says is off
     for (char c : v)
         if (c != 0)
             return v;

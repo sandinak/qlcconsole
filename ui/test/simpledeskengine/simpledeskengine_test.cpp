@@ -55,6 +55,11 @@
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include "fixture.h"
+#include "fixturerest.h"
+#include "monitorproperties.h"
+#include "qlcchannel.h"
+#include "qlcfixturemode.h"
+#include "qlcphysical.h"
 #include "universe.h"
 #include "genericfader.h"
 #include "fadechannel.h"
@@ -414,6 +419,64 @@ void SimpleDeskEngine_Test::aHazardsChannelsAreLocked()
     jet->setBehaviourSetting(Fixture::LightBehaviour);
     m_doc->outputRuleKeeper()->rebuild();
     QTRY_VERIFY(!desk.m_consoleList.value(jet->id())->channel(0)->isLocked());
+}
+
+/* A laser whose definition gives no class is a hazard (owner, 2026-12-23):
+   locked until armed. Nothing set on the unit opens it, only its definition. */
+void SimpleDeskEngine_Test::aLaserWithNoClassIsLocked()
+{
+    QLCFixtureDef def;
+    def.setManufacturer("Test");
+    def.setModel("Sky laser");
+    def.setType(QLCFixtureDef::Laser);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Laser");
+    ch->setGroup(QLCChannel::Intensity);
+    def.addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(&def);
+    mode->setName("1ch");
+    mode->insertChannel(ch, 0);
+    def.addMode(mode);
+    Fixture *laser = new Fixture(m_doc);
+    laser->setName("SL");                               // nothing in its name says so
+    laser->setFixtureDefinition(&def, mode);
+    laser->setAddress(20);
+    QVERIFY(m_doc->addFixture(laser));
+    auto gone = qScopeGuard([this, laser]() { m_doc->deleteFixture(laser->id()); });   // before its definition
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    SimpleDeskEngine eng(m_doc);
+    QString why;
+    k->rebuild();
+    QVERIFY(!eng.setByHand(20, 200, &why));
+    QVERIFY2(why.contains("SL"), qPrintable(why));
+    QVERIFY(!eng.hasChannel(20));
+    // Set to a Light, and to class 2, in Fixture Properties: still locked.
+    laser->setBehaviourSetting(Fixture::LightBehaviour);
+    FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(laser->id());
+    rp.laserClass = 2;
+    m_doc->monitorProperties()->setFixtureRigProps(laser->id(), rp);
+    k->rebuild();
+    QVERIFY(!eng.setByHand(20, 200));
+    QVERIFY(!eng.setValue(20, 200));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 20), 0);
+    // Armed, in Rehearsal: by hand, as any other hazard.
+    m_doc->setRehearsalMode(true);
+    QVERIFY(!eng.setByHand(20, 200));
+    k->armHazards();
+    QVERIFY2(eng.setByHand(20, 200, &why), qPrintable(why));
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 20), 200);
+    k->killHazards();
+    writeDesk(m_doc, &eng);
+    QCOMPARE(outAt(m_doc, 20), 0);
+    m_doc->setMode(Doc::Design);
+    // Its definition says class 2: a light, unarmed.
+    QLCPhysical ph = def.physical();
+    ph.setLaserClass(QLCPhysical::LaserClass2);
+    def.setPhysical(ph);
+    k->rebuild();
+    QVERIFY(eng.setByHand(20, 200));
 }
 
 /* Operate is for running the show (owner, 2026-12-23): the desk shows what

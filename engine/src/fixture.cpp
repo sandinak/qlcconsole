@@ -1843,6 +1843,7 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
     QList<int> forcedLTP;
     OutputRules outputRules;
     int behaviour = -1;     // absent: guessed, as before there was one
+    bool behavesByDefinition = false;
     QList<quint32>modifierIndices;
     QList<ChannelModifier *>modifierPointers;
 
@@ -1961,6 +1962,7 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         }
         else if (xmlDoc.name() == KXMLFixtureBehavesAs)
         {
+            behavesByDefinition = xmlDoc.attributes().value(QStringLiteral("From")) == QLatin1String("Definition");
             behaviour = stringToBehaviour(xmlDoc.readElementText().trimmed());
         }
         else if (xmlDoc.name() == KXMLFixtureHazardKeep)
@@ -2190,6 +2192,12 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
        stays a hazard -- of the kind its definition and name suggest. */
     if (behaviour == kHazardOfGuessedKind)
         behaviour = int(FixtureRest::guessHazardKind(this));
+    /* Written for older versions, which cannot read a definition's marks:
+       its definition says it again here. One that no longer does (another
+       computer's, an edited one, none at all) leaves it a hazard, as if set
+       by hand: it never quietly becomes a light. */
+    if (behavesByDefinition && HazardMarks::declaredBy(m_fixtureDef, m_fixtureMode).isHazard())
+        behaviour = -1;
     m_behaviour.store(behaviour, std::memory_order_relaxed);
     for (int i = 0; i < modifierIndices.count(); i++)
         setChannelModifier(modifierIndices.at(i), modifierPointers.at(i));
@@ -2348,7 +2356,17 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     if (outputRules() != OutputRules())
         doc->writeTextElement(KXMLFixtureOutputRules, outputRulesToString(outputRules()));
     /* Only when the LD said: guessed, it stays guessed on the next load */
-    if (behaviourOverridden())
+    const bool declared = HazardMarks::declaredBy(m_fixtureDef, m_fixtureMode).isHazard();
+    if (declared && (!behaviourOverridden() || FixtureRest::behaviourRefused(this)))
+    {
+        /* Its definition makes it a hazard: said here too, since 0.6 reads
+           this and not a definition's marks. */
+        doc->writeStartElement(KXMLFixtureBehavesAs);
+        doc->writeAttribute(QStringLiteral("From"), QStringLiteral("Definition"));
+        doc->writeCharacters(behaviourToString(FixtureRest::behaviour(this)));
+        doc->writeEndElement();
+    }
+    else if (behaviourOverridden())
         doc->writeTextElement(KXMLFixtureBehavesAs, behaviourToString(Behaviour(behaviourSetting())));
     /* H3: what it kept of a hazard type row it left (an older build skips it) */
     if (hasHazardKeep())

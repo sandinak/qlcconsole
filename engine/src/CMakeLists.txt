@@ -172,6 +172,7 @@ add_library(${module_name} SHARED
     qlcclipboard.cpp qlcclipboard.h
     legacysettings.cpp legacysettings.h
     qlcfile.cpp qlcfile.h
+    hazardmarks.cpp hazardmarks.h
     qlcfixturedef.cpp qlcfixturedef.h
     qlcfixturedefcache.cpp qlcfixturedefcache.h
     qlcfixturehead.cpp qlcfixturehead.h

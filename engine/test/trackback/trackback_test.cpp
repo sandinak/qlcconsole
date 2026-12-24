@@ -1861,8 +1861,8 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     QCOMPARE(FixtureRest::behaviour(silk), Fixture::HazardBurstBehaviour);
     QVERIFY(m_doc->deleteFixture(silk->id()));
 
-    // A laser: its definition's class picks. None or 1-2M a light; 3R and
-    // up a hazard -- and set to Light, Show Review lists it.
+    // A laser: its definition's class picks. 1-2M a light; 3R and up, or
+    // none given, a hazard -- and set to Light it stays one, listed.
     QLCFixtureDef *laserDef = new QLCFixtureDef();
     laserDef->setManufacturer("Test");
     laserDef->setModel("Sky Laser");
@@ -1881,17 +1881,24 @@ void TrackBack_Test::behavesAsIsGuessedSetAndSaved()
     laser->setFixtureDefinition(laserDef, lmode);
     laser->setAddress(300);
     QVERIFY(m_doc->addFixture(laser));
-    QCOMPARE(FixtureRest::behaviour(laser), Fixture::LightBehaviour);       // none said
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);       // none said
     QLCPhysical phys = lmode->physical();
     phys.setLaserClass(QLCPhysical::LaserClass1);
     lmode->setPhysical(phys);
+    QCOMPARE(FixtureRest::guessBehaviour(laser), Fixture::LightBehaviour);
+    /* This one was a hazard in an open show: it stays one until set by hand
+       (the second review, 8). */
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
+    laser->setBehaviourSetting(Fixture::LightBehaviour);
     QCOMPARE(FixtureRest::behaviour(laser), Fixture::LightBehaviour);
+    laser->setBehaviourSetting(-1);
     phys.setLaserClass(QLCPhysical::LaserClass3B);
     lmode->setPhysical(phys);
     QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
-    QVERIFY(!FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(!FixtureRest::behaviourRefused(laser));
     laser->setBehaviourSetting(Fixture::LightBehaviour);
-    QVERIFY(FixtureRest::isHazardousLaserAsLight(laser));
+    QVERIFY(FixtureRest::behaviourRefused(laser));
+    QCOMPARE(FixtureRest::behaviour(laser), Fixture::HazardRunningBehaviour);
     // The .qxf: the class round-trips under <Physical>.
     {
         QBuffer buf;
