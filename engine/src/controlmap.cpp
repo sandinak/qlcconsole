@@ -2126,6 +2126,15 @@ bool ControlMap::press(const Binding &b, bool placeLive)
             const quint32 hit = b.target.type == HitTarget ? b.target.id : 0xFFFFFFFF;
             // What is running can always be let go; only a start is held back.
             const bool running = f != nullptr && f->isRunning();
+            /* On, its effects' runs (Once, N times) over: the press plays them
+               again, as a button's and the pad's do. Start only did nothing. */
+            if (may && running && b.mode != StopOnly && m_doc->effectScriptRunner() != nullptr
+                && m_doc->effectScriptRunner()->oneShotState(fid) == 1
+                && m_doc->effectScriptRunner()->restartOneShots(fid))
+            {
+                emit fired(tr("Started %1").arg(what));
+                return may;
+            }
             switch (b.mode)
             {
                 case Toggle:
