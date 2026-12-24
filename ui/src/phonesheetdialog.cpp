@@ -77,12 +77,12 @@ QString list(const QStringList &items)
 }
 
 const char *kStyle =
-    "body { color: #000; font-family: sans-serif; font-size: 14px; }"
+    "body { color: #000; font-family: sans-serif; font-size: 14px; }" // colour-ok: ink on paper
     "h2 { font-size: 19px; margin-top: 14px; margin-bottom: 4px; }"
     "p { margin-top: 3px; margin-bottom: 3px; }"
     "li { margin-bottom: 3px; }"
-    "th { background: #ddd; text-align: left; font-size: 12px; }"
-    "td.song { background: #eee; font-weight: bold; font-size: 12px; }"
+    "th { background: #ddd; text-align: left; font-size: 12px; }" // colour-ok: paper
+    "td.song { background: #eee; font-weight: bold; font-size: 12px; }" // colour-ok: paper
     "td.cue { font-size: 13px; }";
 }
 
@@ -168,7 +168,7 @@ QTextDocument *PhoneSheetPrint::document(const PhoneSheetPage &page)
     {
         // The head repeats on every page the cues run on to.
         h += QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"4\" border=\"1\" "
-                            "style=\"border-collapse:collapse; border-color:#888\"><thead><tr>");
+                            "style=\"border-collapse:collapse; border-color:#888\"><thead><tr>"); // colour-ok: ink on paper
         for (const QString &t : { tr("Cue"), tr("What happens"), tr("Comes"), tr("Get ready after"), tr("Also in this cue") })
             h += QStringLiteral("<th>%1</th>").arg(esc(t));
         h += QStringLiteral("</tr></thead>");
