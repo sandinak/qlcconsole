@@ -151,6 +151,20 @@ public:
      *  and ends where its wave does (EffectInstance), and the Look Editor
      *  offers one cycle's Length for it. */
     QString     cycleParam()   const { return m_cycleParam; }
+    /** It plays in steps, each whole in itself (a zip, a flash): declared as
+     *  `effect.runSteps = { rate: "speed", timing: "timing",
+     *  division: "division", perBeat: [...] }`. Run Once or N times with its
+     *  Length on auto, it plays that many steps from its start and ends
+     *  (EffectInstance), whatever the cue's time is. */
+    struct RunSteps
+    {
+        QString rate;               ///< the param: steps a second (per beat on a speed master)
+        QString timing;             ///< the param that is 0 on the beat; empty: never on it
+        QString division;           ///< the param that picks from perBeat
+        QList<double> perBeat;      ///< steps a beat, by division
+        bool isValid() const { return !rate.isEmpty(); }
+    };
+    const RunSteps &runSteps() const { return m_runSteps; }
 
     /** It takes the host's spread (SpreadLayer): reads fixture.phase when
      *  inputs._spread is on. Declared as `effect.hostSpread = "spread,reverse"`,
@@ -336,6 +350,7 @@ private:
     QString     m_onFinish  = QStringLiteral("hold");
     int         m_naturalDurationMs = 2000;
     QString     m_cycleParam;
+    RunSteps    m_runSteps;
     bool        m_takesHostSpread = false;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;

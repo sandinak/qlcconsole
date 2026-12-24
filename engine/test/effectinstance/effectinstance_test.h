@@ -259,6 +259,8 @@ private slots:
      *  parameter reads as a short name, and no list shows an identifier. */
     void everyBundledParamHasAShortReadableLabel();
     void matrixZipsRunAlongAndFade();
+    void aRunOnceZipZipsOnce_data();
+    void aRunOnceZipZipsOnce();
     void beamShapesOpenCloseAndMorph();
     void laserPatternChaseStepsThePatterns();
     void stepClimbClimbsTheSteps();

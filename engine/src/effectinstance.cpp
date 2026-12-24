@@ -171,10 +171,11 @@ void EffectInstance::reloadParamsFromPalette(bool restart)
         return;
     /* How it runs, before and after: a Runs edit (Loop to Once, Once to
        3 times) plays the run again from its start, and so does a new speed
-       for a wave that has finished its cycles -- what the edit does is
+       for a wave (or steps) that has finished its cycles -- what the edit does is
        seen, not a frozen last frame. Not with @a restart off: whoever edits
        plays it again when the change stops. */
-    const QString cyc = m_script.isOneShot() ? QString() : m_script.cycleParam();
+    const QString cyc = m_script.isOneShot() ? QString()
+                      : m_script.runSteps().isValid() ? m_script.runSteps().rate : m_script.cycleParam();
     const double runsWas = m_paramValues.value(EffectRuns::runsKey(), -1.0);
     const double cycleWas = cyc.isEmpty() ? 0.0 : m_paramValues.value(cyc, 0.0);
     const QMap<QString, double> &pp = pal->effectParamValues();
@@ -326,6 +327,9 @@ void EffectInstance::restartRun()
     m_runIndex = 0;
     m_cycleStart = -1.0;
     m_cycleDone = false;
+    m_stepsPlayed = 0.0;
+    m_stepClock = 0;
+    m_stepsDone = false;
     m_clockAssignment = -2;   // the beat count starts again too
     if (m_script.isOneShot())
         m_state = m_script.newState();
@@ -554,7 +558,12 @@ void EffectInstance::runTick()
             m_cycleRuns = runs.runs;
         }
     }
-    m_runLenMs = m_cycleEnd >= 0.0 ? 0
+    /* One that plays in steps (runSteps: a zip, a flash) plays that many of
+       them, unless its Length is set. Left to the cue's time, or the 2 s
+       that stand in for it, a Once at 2 zips a second zipped four times. */
+    m_stepRuns = !runs.loops() && !m_script.isOneShot() && runs.lengthMs <= 0 && stepRate(false) > 0.0
+                 ? runs.runs : 0;
+    m_runLenMs = m_cycleEnd >= 0.0 || m_stepRuns > 0 ? 0
                : (!runs.loops() || m_script.isOneShot()) ? resolvedDurationMs() : 0;
     if (m_script.isOneShot() && runs.runs != 1 && m_runLenMs > 0)
     {
@@ -661,6 +670,7 @@ void EffectInstance::runTick()
         const bool done = (runs.runs == 1 && (m_script.isOneShot() || byScript))
                           && m_state.property("done").toBool();
         if (m_cycleEnd >= 0.0 ? m_cycleDone
+            : m_stepRuns > 0 ? m_stepsDone
             : byScript ? done
             : m_runLenMs <= 0 || el >= qint64(m_runLenMs) * runs.runs || done)
         {
@@ -1104,6 +1114,23 @@ float EffectInstance::sceneEnvelope() const
     if (el >= fadeIn)
         return 1.0f;
     return float(el) / float(fadeIn);
+}
+
+double EffectInstance::stepRate(bool onBeat) const
+{
+    const EffectScript::RunSteps &steps = m_script.runSteps();
+    if (!steps.isValid())
+        return 0.0;
+    bool ok = false;
+    if (!onBeat)
+    {
+        const double rate = paramValue(steps.rate, &ok);
+        return ok && rate > 0.0 ? rate : 0.0;
+    }
+    if (steps.timing.isEmpty() || steps.perBeat.isEmpty() || qRound(paramValue(steps.timing, &ok)) != 0 || !ok)
+        return 0.0;
+    const double division = paramValue(steps.division, &ok);
+    return steps.perBeat.at(ok ? qBound(0, qRound(division), int(steps.perBeat.size()) - 1) : 0);
 }
 
 int EffectInstance::resolvedDurationMs() const
@@ -2774,11 +2801,39 @@ QJSValue EffectInstance::buildInputsObject() const
         if (delayed)
             m_delayCycles = (time - m_cycleStart) * m_cycleRate;
     }
+    double beats = pos, firstBeat = m_startBeat;
+    if (m_stepRuns > 0)
+    {
+        /* Steps (runTick): the script's clocks count from the run's start,
+           so it opens on a step's first moment and not wherever the beat
+           happens to be, and stop where the last step ends -- later by the
+           lag of its last box when the script staggers them. */
+        const bool onBeat = bpm > 0.0 && stepRate(true) > 0.0;
+        const int clock = onBeat ? 2 : 1;
+        const double at = onBeat ? pos : time;
+        if (m_stepClock != clock)
+            m_stepLast = at;
+        m_stepClock = clock;
+        m_stepsPlayed += qMax(0.0, at - m_stepLast) * stepRate(onBeat);
+        m_stepLast = at;
+        const double lag = m_state.property(QStringLiteral("__staggerLag")).toNumber();
+        const double end = m_stepRuns + (lag > 0.0 ? lag : 0.0);    // (not a number: none)
+        if (m_stepsPlayed >= end)
+        {
+            m_stepsPlayed = end;
+            m_stepsDone = true;
+        }
+        time = m_stepsPlayed / stepRate(false);
+        if (onBeat)
+            beats = m_stepsPlayed / stepRate(true);
+        firstBeat = 0.0;
+        obj.setProperty("_runs", m_stepRuns);
+    }
     obj.setProperty("_time",      time);
     obj.setProperty("_bpm",       bpm);
-    obj.setProperty("_beat",      pos - std::floor(pos));
-    obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
-    obj.setProperty("_beatPos",   pos);
+    obj.setProperty("_beat",      beats - std::floor(beats));
+    obj.setProperty("_beatCount", int(std::floor(beats) - firstBeat));
+    obj.setProperty("_beatPos",   beats);
     // Which effect this is (its palette): an effect whose pattern is its
     // own (Matrix Veins' Pattern 0) seeds it from this, so two looks'
     // effects differ while each one's preview and stage agree.
