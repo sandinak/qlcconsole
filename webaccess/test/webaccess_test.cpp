@@ -5115,25 +5115,26 @@ void WebAccess_Test::thePhoneSaysDryAndLive()
     QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
     QVERIFY(k->setSpotterArmed(sl, true));
     QCoreApplication::processEvents();
-    QString pushed;
-    connect(sp, &WebAccessSpotter::stateChanged, this,
-            [&](const void *client, const QByteArray &json) {
-                if (client == page)
-                    pushed = QJsonDocument::fromJson(json).object().value(QLatin1String("real")).toString();
-            });
+    // By name: the class isn't exported from its DLL.
+    QSignalSpy spy(sp, SIGNAL(stateChanged(const void*,QByteArray)));
+    auto pushed = [&]() {
+        return spy.isEmpty() ? QString()
+                             : QJsonDocument::fromJson(spy.last().at(1).toByteArray()).object()
+                                   .value(QLatin1String("real")).toString();
+    };
     QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
     QCoreApplication::processEvents();
     QVERIFY(k->armedFor(hazer));
-    QCOMPARE(pushed, QStringLiteral("FIRES FOR REAL: Hazer"));
+    QCOMPARE(pushed(), QStringLiteral("FIRES FOR REAL: Hazer"));
     // The same in the show; and a new mode starts over.
     m_doc->setMode(Doc::Operate);
     QVERIFY(said("real").isEmpty());
     QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
+    spy.clear();
     QCOMPARE(said("dry"), QStringLiteral("DRY RUN: Hazer. Nothing comes out."));
     QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
     QCoreApplication::processEvents();
-    QCOMPARE(pushed, QStringLiteral("FIRES FOR REAL: Hazer"));
-    disconnect(sp, &WebAccessSpotter::stateChanged, this, nullptr);
+    QCOMPARE(pushed(), QStringLiteral("FIRES FOR REAL: Hazer"));
     sp->removeClient(page);
     m_doc->setMode(Doc::Design);
 }
