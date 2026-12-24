@@ -1,0 +1,109 @@
+diff --git a/ui/src/showtreeplay.cpp b/ui/src/showtreeplay.cpp
+index eb0fd8474..b2d59af42 100644
+--- a/ui/src/showtreeplay.cpp
++++ b/ui/src/showtreeplay.cpp
+@@ -97,8 +97,8 @@ public:
+ class BarWrap final : public QObject
+ {
+ public:
+-    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail)
+-        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail)
++    BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail, QWidget *preview, QWidget *after)
++        : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail), m_preview(preview), m_after(after)
+     {
+         bar->installEventFilter(this);
+     }
+@@ -118,15 +118,40 @@ public:
+     }
+     void place()
+     {
+-        if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull())
++        if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull() || m_preview.isNull()
++            || m_after.isNull())
+             return;
+-        const int need = m_head->minimumSizeHint().width() + m_tail->sizeHint().width() + m_grid->horizontalSpacing();
++        QBoxLayout *row = qobject_cast<QBoxLayout *>(m_tail->layout());
++        if (row == nullptr)
++            return;
++        // The tail's width with PREVIEW in it, wherever PREVIEW is now.
++        const int tailWidth = m_tail->sizeHint().width()
++                              + (m_split ? m_preview->sizeHint().width() + row->spacing() : 0);
++        const int need = m_head->minimumSizeHint().width() + tailWidth + m_grid->horizontalSpacing();
+         const bool wrap = m_bar->width() < need;
+-        if (wrap == m_wrapped && m_placed)
++        /* Under the name and still too wide (a narrow window on macOS, whose
++           buttons are wider): PREVIEW and its two buttons go up beside the
++           name, the rest stays under it -- still two rows, and no label cut. */
++        const bool split = wrap && m_bar->width() < tailWidth;
++        if (wrap == m_wrapped && split == m_split && m_placed)
+             return;
+         m_placed = true;
+         m_wrapped = wrap;
+         m_grid->removeWidget(m_tail);
++        if (split != m_split)
++        {
++            if (split)
++            {
++                row->removeWidget(m_preview);
++                m_grid->addWidget(m_preview, 0, 1, Qt::AlignRight);
++            }
++            else
++            {
++                m_grid->removeWidget(m_preview);
++                row->insertWidget(row->indexOf(m_after), m_preview);
++            }
++            m_split = split;
++        }
+         if (wrap)
+             m_grid->addWidget(m_tail, 1, 0, 1, 2, Qt::AlignRight);
+         else
+@@ -138,7 +163,10 @@ private:
+     QPointer<QGridLayout> m_grid;
+     QPointer<QWidget> m_head;
+     QPointer<QWidget> m_tail;
++    QPointer<QWidget> m_preview;
++    QPointer<QWidget> m_after;
+     bool m_wrapped = false;
++    bool m_split = false;
+     bool m_placed = false;
+     bool m_pending = false;
+ };
+@@ -207,9 +235,16 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
+     });
+     hl->addWidget(cb.info, 0, Qt::AlignTop);
+ 
+-    QLabel *previewLabel = new QLabel(tr("PREVIEW"), tail);
++    // PREVIEW and its two buttons, together: in the row, or on their own when narrow.
++    QWidget *previewGroup = new QWidget(tail);
++    previewGroup->setObjectName(prefix + QStringLiteral("PreviewGroup"));
++    QHBoxLayout *ph = new QHBoxLayout(previewGroup);
++    ph->setContentsMargins(0, 0, 0, 0);
++    ph->setSpacing(6);
++    h->addWidget(previewGroup);
++    QLabel *previewLabel = new QLabel(tr("PREVIEW"), previewGroup);
+     previewLabel->setObjectName(prefix + QStringLiteral("PreviewLabel"));
+-    h->addWidget(previewLabel);
++    ph->addWidget(previewLabel);
+     QButtonGroup *where = new QButtonGroup(tail);
+     where->setExclusive(true);
+     cb.onStage = new QToolButton(tail);
+@@ -230,8 +265,8 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
+         if (on)
+             setPreviewScreensOnly(false);
+     });
+-    h->addWidget(cb.onStage);
+-    h->addWidget(cb.screens);
++    ph->addWidget(cb.onStage);
++    ph->addWidget(cb.screens);
+ 
+     QToolButton *play = new QToolButton(tail);
+     play->setObjectName(prefix + QStringLiteral("Play"));
+@@ -255,7 +290,7 @@ QWidget *ShowTreeView::makePageRig(QWidget *parent, const QString &prefix)
+     solo->setToolButtonStyle(Qt::ToolButtonTextOnly);
+     connect(solo, &QToolButton::toggled, this, &ShowTreeView::pageSoloToggled);
+     h->addWidget(solo);
+-    new BarWrap(barW, grid, head, tail);
++    new BarWrap(barW, grid, head, tail, previewGroup, play);
+     v->addWidget(barW);
+ 
+     // STAGE: only while the stage shows something else.
