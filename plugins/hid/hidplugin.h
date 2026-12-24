@@ -335,6 +335,11 @@ private:
     void scheduleRescan(int ms = 400);
     /** Wire @p dev up for diagnostics, starting it if they are on. */
     void setupDiagnostics(HIDDevice *dev);
+    /** @p dev's values to slotDeviceValue(), and inputReadAtOnce() ahead of
+     *  each on the device's own thread. */
+    void connectValues(HIDDevice *dev);
+    void disconnectValues(HIDDevice *dev);
+    QHash<const HIDDevice *, QMetaObject::Connection> m_atOnce;
     /** True if @p line is patched as an input. */
     bool isPatchedInput(quint32 line) const;
 
