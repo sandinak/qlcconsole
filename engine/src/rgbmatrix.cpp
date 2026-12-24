@@ -1329,8 +1329,11 @@ void RGBMatrix::updateMapChannels(const RGBMap& map, const FixtureGroup *grp, QL
             if (universeIndex >= quint32(universes.count()))
                 continue;
 
+            // A level, kept under a strobe that shares its channel.
+            const uchar value = fxi->levelToValue(channelList.at(i), uchar(valueList.at(i)));
+
             GenericFader::ChannelRef fc = getFader(universes.at(universeIndex), grpHead.fxi, channelList.at(i));
-            updateFaderValues(fc.get(), valueList.at(i), fadeTime, fadeOutTime);
+            updateFaderValues(fc.get(), value, fadeTime, fadeOutTime);
         }
     }
 }

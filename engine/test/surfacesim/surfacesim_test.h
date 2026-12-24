@@ -234,6 +234,7 @@ private slots:
     void theXTouchsModeKeysPickTheRunModeAndLightIt();
     /** READ, TRIM and GROUP: free in every mode, learned as the hazard keys. */
     void theXTouchsAutomationRowTakesTheHazardKeys();
+    void lightsNobodyHereUsesAreSentDark();
     void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
     void theXTouchIsAskedAndAnsweredInMackieControl();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
@@ -279,6 +280,9 @@ private slots:
      *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
      *  (text markers only, no colour SysEx). */
     void aLayerWithNothingToRideIsLitAndSaysWhy();
+    void aReleasedLayerIsLitAndRidesInItsCue();
+    void aCuesHitsAreYellowStripsAfterItsLayers();
+    void aHazardLayerIsRedAndSafeInDesign();
     void onlyAColourBoardIsSentStripColours();
     /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
      *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶
@@ -295,6 +299,14 @@ private slots:
      *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
      *  on 36fc31e3 (▼ inside a layer did nothing). */
     void theXTouchMixesALayersColourOnItsFaders();
+    /* Bench 12-21 (the owner's X-Touch on dink, board log 08:58:03 and
+       09:02:23), replayed byte for byte: inside a layer of colour-only
+       lights (no dimmer: T1-SW...) a light's fader did nothing and its motor
+       put it back (RefineSession refused "No dimmer here"); in the colour,
+       a hand resting on Green jumped Red and Blue (the faders showed the
+       dimmed output, the mix started from the look's colour); ENTER with
+       nothing to store logged "Store: " and lit nothing. Fails on 8cb1bc8e9. */
+    void theRealXTouchStreamRidesAColourOnlyLightInsideALayer();
     /* 0.7 plan (owner 12-16, follow-up 12-17): Build mode's ▼ goes into the
        Workbench row selected when it is a Show Tree cue's layer, as Show
        Tree mode's does; a scene's row says why not. Fails on fd78ee8f
@@ -308,6 +320,14 @@ private slots:
     /* 0.7 spare-keys plan step 2: a game pad's sticks aim the light picked
        inside a layer on the X-Touch; A keeps, B lets go. */
     void aGamePadAimsTheLightPickedOnTheXTouch();
+    /* Spare-keys plan step 2b (owner 12-18: the board's knobs as the
+       fallback when there is no pad): inside a layer, the Position bank's
+       V-Pots aim the light picked on the X-Touch (not the whole layer),
+       and turned quickly they speed up. Fails on a54492f3f (they moved
+       the whole layer, a degree a detent). */
+    void theXTouchsVPotsAimThePickedLightWithoutAPad();
+    void eachLightsVPotTurnsItsPositionColourOrBeam();
+    void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the
        faders in the layer page's order (FX on the display); a fader picks
@@ -332,6 +352,7 @@ private slots:
      *  the clicks are gathered into one seek; running in Operate or under
      *  timecode it does not move. */
     void theXTouchsJogMovesThePlayhead();
+    void scrubIsLitWhenTheJogDoesSomething();
     /** Shift + STOP is the emergency stop in every mode, Design and Operate,
      *  with a MUTE's flash held and a strip's group half picked (the flash
      *  and its lamp go); a lone STOP never is. */

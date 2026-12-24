@@ -43,6 +43,8 @@ void MidiPlugin::init()
     qDebug() << Q_FUNC_INFO;
 
     m_enumerator = new MidiEnumerator(this);
+    // The lines first: whoever hears configurationChanged() reads them.
+    connect(m_enumerator, &MidiEnumerator::configurationChanged, this, &MidiPlugin::numberInputs);
     connect(m_enumerator, SIGNAL(configurationChanged()),
             this, SIGNAL(configurationChanged()));
     m_enumerator->rescan();
@@ -208,6 +210,13 @@ MidiOutputDevice* MidiPlugin::outputDevice(quint32 output) const
  * Inputs
  *****************************************************************************/
 
+void MidiPlugin::numberInputs()
+{
+    const QList<MidiInputDevice *> devices = m_enumerator->inputDevices();
+    for (int i = 0; i < devices.size(); ++i)
+        devices.at(i)->setLine(quint32(i));
+}
+
 bool MidiPlugin::openInput(quint32 input, quint32 universe)
 {
     qDebug() << "[MIDI] Open Input: " << input;
@@ -221,6 +230,7 @@ bool MidiPlugin::openInput(quint32 input, quint32 universe)
     if (dev->isOpen() == true)
         return true;
 
+    dev->setLine(input);
     connectInput(dev, true);
     if (dev->open() == false)
     {
@@ -256,6 +266,14 @@ void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
 {
     if (on)
     {
+        /* The driver calls on a thread of its own, so slotValueChanged() is
+           queued and waits while the main thread is busy. Said at once too,
+           ahead of it: the spotter's Kill and Hold let go never wait. */
+        disconnect(m_atOnce.take(dev));
+        m_atOnce.insert(dev, connect(dev, &MidiInputDevice::valueChanged, this,
+                                     [this, dev](const QVariant &, ushort channel, uchar value) {
+                                         emit inputReadAtOnce(dev->line(), channel, value);
+                                     }, Qt::DirectConnection));
         connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                 this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         connect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
@@ -265,6 +283,7 @@ void MidiPlugin::connectInput(MidiInputDevice *dev, bool on)
     }
     else
     {
+        disconnect(m_atOnce.take(dev));
         disconnect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                    this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         disconnect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),

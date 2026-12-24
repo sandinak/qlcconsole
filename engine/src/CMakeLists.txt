@@ -51,10 +51,11 @@ add_library(${module_name} SHARED
     layerrides.cpp layerrides.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp boardtransportedit.cpp boardtransportstate.cpp boardtransportlevels.cpp boardtransportspeed.cpp boardtransportvpots.cpp boardtransporthits.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h
+    stagemachines.cpp stagemachines.h
     teachingsettings.cpp teachingsettings.h
     showreview.cpp showreview.h showreviewcontext.h showreviewfixes.cpp
     showreviewchecks.cpp showreviewcuechecks.cpp showreviewmovechecks.cpp showreviewzonechecks.cpp
@@ -80,6 +81,7 @@ add_library(${module_name} SHARED
     inputslots.cpp
     patchundo.cpp patchundo.h
     hazardfastpath.h
+    hazardinputtap.cpp hazardinputtap.h
     inputpatch.cpp inputpatch.h
     iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
@@ -172,6 +174,7 @@ add_library(${module_name} SHARED
     qlcclipboard.cpp qlcclipboard.h
     legacysettings.cpp legacysettings.h
     qlcfile.cpp qlcfile.h
+    hazardmarks.cpp hazardmarks.h
     qlcfixturedef.cpp qlcfixturedef.h
     qlcfixturedefcache.cpp qlcfixturedefcache.h
     qlcfixturehead.cpp qlcfixturehead.h
