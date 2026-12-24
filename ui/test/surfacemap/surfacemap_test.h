@@ -124,6 +124,7 @@ private slots:
      *  says on it that X10 + X9 together stop, alone it does not. */
     void theMaizeStopKeySaysItsChord();
     void theP1mIsDrawnAsTheRealBoard();
+    void theXTouchIsDrawnToScale();
     /** The control table: one row per control, the columns, a sort, the
      *  filter box, and a row and its control select each other. */
     void theControlTableAndTheDrawingSelectEachOther();
@@ -160,6 +161,7 @@ private slots:
     /** Each board job fires from a press on the simulated APC40; the
      *  guarded ones refuse a single press and fire with Shift held. */
     void everyBoardJobFiresFromTheBoard();
+    void aBlackoutTapHeardLateIsStillATap();
     /** Every board job is saved with the show and loads back the same. */
     void theBoardJobsRoundTripThroughTheShowFile();
     /** Review of Q355: a Flash never drives stage machinery, a one-shot, a

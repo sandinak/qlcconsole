@@ -109,8 +109,14 @@ public:
         QString sub;
         /** "band": [x, y, w, h] in grid units: where a mixer board's fader
          *  has its name written (the strip's job), clear of the slot; empty
-         *  (a null rect): the top of the fader itself. */
+         *  (a null rect): the top of the fader itself. On a key: where the
+         *  board prints its name, under it (the X-Touch's): its job is
+         *  written there, as a tape strip over the name would, and the key
+         *  is its real size. */
         QRectF band;
+        /** "cap": the one side of the key that is cut round ("left", "right",
+         *  "up", "down": the X-Touch's bank and arrow keys); empty: none. */
+        QString cap;
         /** "sensor": a touch sensor, not a key (a fader's own, no cap of
          *  its own to press): not counted among the keys. */
         bool sensor = false;
@@ -133,6 +139,10 @@ public:
         QString face;
         QRectF rect;
         QColor colour;
+        /** "shape": "round": a round key. */
+        bool round = false;
+        /** "band": where its name is written, as a control's; none: on it. */
+        QRectF band;
         bool local = false;
     };
 
@@ -226,6 +236,10 @@ public:
      *  the key label sheets); 0: not known. Measured off the board's
      *  published size, to be checked with a rule. */
     double unitMm() const { return m_unitMm; }
+    /** A fader cap's real size, across and along the slot ("faderCapMm":
+     *  [14, 24]), on a board drawn true to scale: the fader is drawn as its
+     *  slot with that cap. Empty: not given, the plain marker. */
+    QSizeF faderCapMm() const { return m_faderCapMm; }
 
     /** What a printed key label is stuck on ("keys": {"surface": ...}):
      *  Frosted: a backlit pad under a frosted cover (the APC pads), so a
@@ -476,6 +490,7 @@ private:
     QString m_guardedRelease;
     QSizeF m_size;
     double m_unitMm = 0;
+    QSizeF m_faderCapMm;
     KeySurface m_keySurface = SurfaceUnknown;
     QList<KeySize> m_keySizes;
     QList<LabelStrip> m_labelStrips;

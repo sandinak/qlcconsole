@@ -3049,7 +3049,8 @@ QList<int> sentTo(SimMidiDevice &board, quint32 channel)
 }
 
 /* The iCON P1-M's layout against section 2.1 of SURFACE_DEFAULTS.md (iCON's
-   manual, p. 9), read from the file itself: eight faders, not nine; the
+   manual, p. 9) and the owner's own board (photo and measurements,
+   2026-12-24), read from the file itself: eight faders, not nine; the
    strips' keys beside each fader; the maker's published counts and shape; and
    the right-hand section (DAW keys, layer keys, the 4 x 4 screen, bank and
    channel keys, automation row, one row of transport, Master, Move, jog and
@@ -3094,7 +3095,7 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         const QJsonArray band = fd.value("band").toArray();
         QVERIFY2(band.size() == 4, "a fader has no name band");
         QVERIFY(band.at(1).toDouble() + band.at(3).toDouble() <= num(fd, "y"));
-        QVERIFY(band.at(2).toDouble() >= 1.3);
+        QVERIFY(band.at(2).toDouble() >= 1.2);
     }
     // Each strip: a meter and the REC / SOLO / MUTE / SEL stack, to the right of the fader at mid height.
     for (int i = 0; i < 8; ++i)
@@ -3115,8 +3116,8 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
         for (const QJsonValue &v : printed)
         {
             const QJsonObject m = v.toObject();
-            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") - 0.6
-                && num(m, "x") < num(fd, "x") + num(fd, "w") && num(m, "y") < num(fd, "y"))
+            if (m.value("kind").toString() == QLatin1String("meter") && num(m, "x") >= num(fd, "x") + num(fd, "w")
+                && num(m, "x") < num(fd, "x") + 1.2 && num(m, "y") + num(m, "h") < num(byFace("REC", i), "y"))
                 ++meters;
         }
         QCOMPARE(meters, 1);
@@ -3215,8 +3216,21 @@ void SurfaceSim_Test::theIconP1mIsDrawnWithEightFadersAndItsRightHandSection()
     QVERIFY(num(byFace("Flip"), "y") < num(byFace("Off"), "y"));
     QVERIFY(num(byFace("Off"), "y") < num(byFace("REW"), "y"));
     QVERIFY(num(byFace("REW"), "y") < num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Shuf"), "y") == num(byFace("Master"), "y"));
-    QVERIFY(num(byFace("Master"), "y") < num(byFace("Jog"), "y"));
+    // Master is under strip 8's SEL, not in the block right of it.
+    QVERIFY(num(byFace("Master"), "y") > num(byFace("SEL", 7), "y"));
+    QVERIFY(num(byFace("Master"), "x") < num(byFace("Shuf"), "x"));
+    // The measured distances (mm), centre to centre and across.
+    const double mm = num(root, "unitMm");
+    auto mid = [&](const QString &face, int nth = 0) { return (num(byFace(face, nth), "x") + num(byFace(face, nth), "w") / 2) * mm; };
+    QVERIFY2(qAbs(mid("SEL", 5) - mid("SEL", 0) - 180) < 0.5, qPrintable(QString::number(mid("SEL", 5) - mid("SEL", 0))));
+    QVERIFY2(qAbs(mid("● REC") - mid("REW") - 80) < 2, qPrintable(QString::number(mid("● REC") - mid("REW"))));
+    const double glass = (num(byFace("F4"), "x") + num(byFace("F4"), "w") - num(byFace("F1"), "x")) * mm;
+    QVERIFY2(qAbs(glass - 70) < 1.5, qPrintable(QString::number(glass)));
+    QVERIFY(qAbs(num(faders.first(), "h") * mm - 100) < 0.1);
+    QVERIFY(qAbs(num(byFace("REC"), "w") * mm - 10) < 0.1);
+    QVERIFY(qAbs(num(byFace("DAW 1"), "w") * mm - 9.8) < 0.1);
+    QVERIFY(qAbs(num(byFace("Read"), "w") * mm - 12.99) < 0.1);
+    QVERIFY(qAbs(num(byFace("PLAY"), "w") * mm - 17.35) < 0.1);
     QVERIFY(num(byFace("Navi"), "x") < num(byFace("Jog"), "x"));
     QVERIFY(num(byFace("Focus"), "x") > num(byFace("Jog"), "x") + num(byFace("Jog"), "w") - 0.01);
     QCOMPARE(byFace("Master").value("local").toBool(), true);       // the board's own key
@@ -3645,7 +3659,7 @@ void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblin
 
 /* The X-Touch's drawing: nine faders (eight strips and the master), nine
    encoders (eight V-Pots and the jog), the board's published size (452 x 301
-   mm) within 2 %, every key of the Mackie set, the master on the right. */
+   mm) within 2 %, every key of the Mackie set, the master right of the strips. */
 void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
 {
     const QJsonObject root = layoutJson(QStringLiteral("Behringer-X-Touch.layout.json"));
@@ -3671,7 +3685,7 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
             QVERIFY2(qAbs(c.rect.height() * l.unitMm() - 100.0) < 1.0, qPrintable(c.face));
         }
     QCOMPARE(faders, 9);
-    // The master is the last fader, right of everything else, with its own touch sensor.
+    // The master is the last fader, right of the strips, with its own touch sensor.
     const quint32 master = (8u << 12) | 513u;
     QCOMPARE(l.roleChannel(QStringLiteral("gm")), master);
     QCOMPARE(l.controls().at(l.indexOf(master)).touch, 240u);
@@ -3685,9 +3699,10 @@ void SurfaceSim_Test::theXTouchIsDrawnWithNineFadersAtItsPublishedSize()
     QCOMPARE(l.roleChannel(QStringLiteral("stop")), 128u + 93);
     for (const SurfaceLayout::Control &c : l.controls())
         if (c.channel != master && c.channel != 240u)
-            QVERIFY2(c.isFader() ? c.rect.x() < l.controls().at(l.indexOf(master)).rect.x()
-                                  : c.rect.right() < l.controls().at(l.indexOf(master)).rect.left() + 0.5,
-                     qPrintable(c.face));
+            QVERIFY2(!c.isFader() || c.rect.x() < l.controls().at(l.indexOf(master)).rect.x(), qPrintable(c.face));
+    // The transport is right of the master, as on the board (his photo, 2026-12-23).
+    for (quint32 ch : { 198u, 212u, 219u, 60u })
+        QVERIFY(l.controls().at(l.indexOf(ch)).rect.left() > l.controls().at(l.indexOf(master)).rect.right());
     // The Mackie set: every note 40-101 is a key on it, once.
     for (int note = 40; note <= 101; ++note)
         QVERIFY2(l.indexOf(128u + note) >= 0, qPrintable(QString::number(note)));
