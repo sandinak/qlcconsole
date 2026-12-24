@@ -208,6 +208,12 @@ public:
     /** Strip @p strip's V-Pot part now (a BoardCueEdit::LightPart; -1: its
      *  light has none in the family). */
     int vpotPart(quint32 universe, int strip) const;
+    /** Light @p fixtureId's colour part @p part (0-5) in cue @p cue as the
+     *  board shows it, pending included (-1: none). */
+    int lightColourValueOf(quint32 universe, quint32 fixtureId, int part, quint32 cue) const
+    {
+        return lightColourValue(universe, fixtureId, part, true, cue);
+    }
     /** How long a strip's lower line shows its V-Pot's part after a turn
      *  or push in the Position family (the other families show it always). */
     static constexpr int kVPotShowMs = 1500;
@@ -600,11 +606,22 @@ private:
     void pressFamilyKey(quint32 universe, const SurfaceLayout &l, VPots family);
     /** The light's colour part @p part (0-5) as the cue gives it, or pending
      *  (-1: the light has none). */
-    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending) const;
-    /** Part @p part of light @p fixtureId now (0-255, -1 unknown). */
-    int vpotPartValue(quint32 universe, quint32 fixtureId, int part) const;
+    int lightColourValue(quint32 universe, quint32 fixtureId, int part, bool withPending,
+                         quint32 cue = 0xFFFFFFFF) const;
+    /** Part @p part of light @p fixtureId now (0-255, -1 unknown), in @p cue
+     *  (none: the open layer's). */
+    int vpotPartValue(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
     /** "42%", "Star": part @p part's value as a person reads it. */
-    QString vpotValueText(quint32 universe, quint32 fixtureId, int part) const;
+    QString vpotValueText(quint32 universe, quint32 fixtureId, int part, quint32 cue = 0xFFFFFFFF) const;
+    /** At the cue's layers (owner 12-24): strip @p strip's V-Pot turns its
+     *  whole layer, as a light's turns the light inside it. */
+    bool layerVPotInput(quint32 universe, const SurfaceLayout &l, int strip, int steps);
+    /** The parts the lights of strip @p strip's layer have in the cue
+     *  level's family (any light's), in turn order. */
+    QList<int> layerVPotParts(quint32 universe, int strip) const;
+    /** The lights of strip @p strip's layer a V-Pot may turn, or why not
+     *  (a hazard's, a curtain's, no lights). */
+    QList<quint32> layerVPotLights(quint32 universe, int strip, QString *why = nullptr) const;
     /** "P 42%", "R 100%", "Go Star": the strip's lower line for its part. */
     QString vpotPartText(quint32 universe, int strip) const;
     /** The strip's lower line shows its V-Pot's part now. */
@@ -693,6 +710,9 @@ private:
     QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
     QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
     QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
+    QHash<quint32, int> m_cueVPots;        ///< at the cue's layers: what each layer's V-Pot turns (VPots)
+    QHash<quint64, int> m_cueVPart;        ///< (universe, layer) -> its V-Pot's part (an index in layerVPotParts())
+    QHash<quint64, qint64> m_cueVPotShownAt; ///< (universe, layer): its V-Pot last turned or pushed
     /** The Effect level's jog (pressEffectKey()): the Show Tree's undo depth
      *  before its first swap, the choice it started on and is on now, and
      *  the stamp of its swap step (anything else done since: not undone). */

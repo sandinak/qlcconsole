@@ -11285,19 +11285,259 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     settle();
     QVERIFY(!bce->hasPending());
 
-    // ▲ out to the cue's layers; AUX there goes into the open layer, on colour.
+    /* ▲ out to the cue's layers; AUX there stays there (owner 12-24): the
+       V-Pots turn each layer's colour (layersVPotTurnsTheWholeLayer). */
     QVERIFY(xtKey(xt, 96));
     settle();
     QCOMPARE(bt->level(u), Lv::Cue);
     QVERIFY(xtKey(xt, kAux));
     settle();
-    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->level(u), Lv::Cue);
     QCOMPARE(bt->vpotFamily(u), VP::Colour);
-    // ▲ and in again with ▼: position, as always.
-    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(xt.lamp(128 + kAux), 1);
+    // ▼ in: the lights' V-Pots on position, as always.
     QVERIFY(xtKey(xt, 97));
     settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
     QCOMPARE(bt->vpotFamily(u), VP::Position);
+}
+
+/* The owner, 12-24 (yes to: before a layer is opened, in Show Tree and
+   Build, a strip's V-Pot acts on that strip's whole layer as it does on
+   one light inside it: pan, push for tilt; colour after AUX; zoom, focus
+   and gobo after BUSES). A turn moves every light of the layer by the same
+   amount, so they keep their differences; the other layers stay as they
+   are. A hazard's layer is never turned. Pending as a ride is: green,
+   ENTER keeps it. Old code: the V-Pots were the Encoder bank's, on the
+   open layer only, and AUX went into the open layer. */
+void SurfaceSim_Test::layersVPotTurnsTheWholeLayer()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using Lv = BoardTransport::Level;
+    using VP = BoardTransport::VPots;
+    using S = BoardTransport::StripState;
+
+    // Two spots (pan, tilt, dimmer, red, green, blue, zoom) in their own group, a layer of cue 1.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Layer Spot"));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("7ch"));
+    const QList<QLCChannel::Preset> presets = {
+        QLCChannel::PositionPan, QLCChannel::PositionTilt, QLCChannel::IntensityDimmer, QLCChannel::IntensityRed,
+        QLCChannel::IntensityGreen, QLCChannel::IntensityBlue, QLCChannel::BeamZoomSmallBig };
+    QLCFixtureHead head;
+    for (int k = 0; k < presets.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setPreset(presets.at(k));
+        ch->setName(QStringLiteral("Ch %1").arg(k + 1));
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    ph.setLensDegreesMin(10);
+    ph.setLensDegreesMax(40);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    FixtureGroup *movers = new FixtureGroup(m_doc);
+    movers->setName(QStringLiteral("Movers"));
+    m_doc->addFixtureGroup(movers);
+    QList<Fixture *> spots;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *spot = new Fixture(m_doc);
+        spot->setName(QStringLiteral("Spot %1").arg(i + 1));
+        spot->setFixtureDefinition(def, mode);
+        spot->setUniverse(0);
+        spot->setAddress(20 + 8 * quint32(i));
+        m_doc->addFixture(spot);
+        movers->assignFixture(spot->id());
+        spots << spot;
+    }
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    quint32 fullId = ShowTree::invalidId();
+    for (const QLCPalette *p : m_doc->palettes())
+        if (p->name() == QStringLiteral("Full"))
+            fullId = p->id();
+    QVERIFY(fullId != ShowTree::invalidId());
+    ShowTree::Target t;
+    t.groups << movers->id();
+    const quint32 moversLayer = st->addLayer(c1, t);
+    QVERIFY(moversLayer != ShowTree::invalidId());
+    st->setLayerLook(c1, moversLayer, st->lookForPalette(fullId));
+
+    auto pending = [bce](const Fixture *f, int ch) {
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        const QPair<int, int> k(int(f->universe()), int(f->address()) + ch);
+        return w.contains(k) ? int(w.value(k)) : -1;
+    };
+    auto turn = [&xt](int strip, int n) {
+        for (int i = 0; i < n; ++i)
+            if (!xt.cc(1, 16 + strip, 1))
+                return false;
+        return true;
+    };
+    auto push = [&xt](int strip) { return xtKey(xt, 32 + strip); };
+    const int kAux = 66, kBuses = 67;
+
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    int ms = -1;
+    for (int i = 0; i < 8; ++i)
+        if (bt->stripLayer(u, i) == moversLayer)
+            ms = i;
+    QVERIFY2(ms >= 0, "the Movers layer has no strip");
+    QCOMPARE(open, ShowTree::invalidId());          // nothing opened
+    QCOMPARE(bt->vpotFamily(u), VP::Position);
+    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Pan));
+    const QByteArray before1 = st->cueLevels(c1).value(spots.at(0)->id());
+    const QByteArray before2 = st->cueLevels(c1).value(spots.at(1)->id());
+
+    // Its V-Pot: both spots' pan, by the same amount; the board stays at the cue's layers.
+    QVERIFY(turn(ms, 5));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    const int p1 = pending(spots.at(0), 0), p2 = pending(spots.at(1), 0);
+    QVERIFY2(p1 > ((before1).size() > 0 ? int(uchar(before1.at(0))) : 0), qPrintable(QStringLiteral("%1 from %2").arg(p1).arg(((before1).size() > 0 ? int(uchar(before1.at(0))) : 0))));
+    QCOMPARE(p2 - ((before2).size() > 0 ? int(uchar(before2.at(0))) : 0), p1 - ((before1).size() > 0 ? int(uchar(before1.at(0))) : 0));
+    QVERIFY(pending(spots.at(0), 1) <= 0);          // tilt left where it was (0)
+    QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("P ")),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // Not stored: green, as a ridden fader's; the Dim's layer is its own.
+    QCOMPARE(bt->stripState(u, ms), S::Changed);
+    QCOMPARE(xtStripColours(m_stub).value(ms), 2);
+    QCOMPARE(bt->stripState(u, ms == 0 ? 1 : 0), S::Own);
+    // Its push: tilt, both spots.
+    QVERIFY(push(ms));
+    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Tilt));
+    QVERIFY(turn(ms, 3));
+    settle();
+    QVERIFY(pending(spots.at(0), 1) > 0);
+    QCOMPARE(pending(spots.at(1), 1), pending(spots.at(0), 1));
+
+    // AUX: each layer's colour, red first, both spots the same; still at the cue's layers.
+    QVERIFY(xtKey(xt, kAux));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QCOMPARE(bt->vpotFamily(u), VP::Colour);
+    QCOMPARE(xt.lamp(128 + kAux), 1);
+    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Red));
+    QVERIFY2(xtStripLine(m_stub, 1).value(ms).startsWith(QStringLiteral("R ")),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    const int red = before1.size() > 3 ? int(uchar(before1.at(3))) : 0;
+    QVERIFY(turn(ms, 2));
+    settle();
+    int v1 = -1, v2 = -1;
+    QVERIFY(bce->session()->pendingColourPart(spots.at(0)->id(), 0, v1));
+    QVERIFY(bce->session()->pendingColourPart(spots.at(1)->id(), 0, v2));
+    QCOMPARE(v1, qMin(255, red + 10));
+    QCOMPARE(v2, v1);
+    QVERIFY2(xtStripLine(m_stub, 1).value(ms) == QStringLiteral("R %1%").arg(qRound(v1 * 100.0 / 255.0)),
+             qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+
+    // BUSES: the beam, zoom; both spots' zoom narrower.
+    QVERIFY(xtKey(xt, kBuses));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Beam);
+    QCOMPARE(xt.lamp(128 + kBuses), 1);
+    QCOMPARE(bt->vpotPart(u, ms), int(BoardCueEdit::Zoom));
+    QVERIFY(xt.cc(1, 16 + ms, 65));
+    settle();
+    float d1 = 0.0f, d2 = 0.0f;
+    QVERIFY(bce->session()->pendingZoom(spots.at(0)->id(), d1));
+    QVERIFY(bce->session()->pendingZoom(spots.at(1)->id(), d2));
+    QVERIFY2(d1 < 40.0f, qPrintable(QString::number(d1)));
+    QCOMPARE(d2, d1);
+    // BUSES again: position.
+    QVERIFY(xtKey(xt, kBuses));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Position);
+
+    // ENTER keeps it all in cue 1; nothing was opened.
+    QVERIFY(bce->hasPending());
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bce->hasPending());
+    QCOMPARE(open, ShowTree::invalidId());
+    const QByteArray after1 = st->cueLevels(c1).value(spots.at(0)->id());
+    QCOMPARE(((after1).size() > 0 ? int(uchar(after1.at(0))) : 0), p1);
+
+    // Two reds in the layer (Spot 2's its own, stored): a click moves each by the same 5.
+    {
+        bce->setOpenLayer(c1, t);
+        QList<int> six;
+        for (int i = 0; i < 6; ++i)
+            six << qMax(0, bt->lightColourValueOf(u, spots.at(1)->id(), i, c1));
+        QVERIFY(bce->setColourPart(spots.at(1)->id(), 0, 200, six));
+        QString no;
+        QVERIFY2(bce->record(&no), qPrintable(no));
+        bce->clearOpenLayer();
+        settle();
+    }
+    const int r1 = bt->lightColourValueOf(u, spots.at(0)->id(), 0, c1);
+    const int r2 = bt->lightColourValueOf(u, spots.at(1)->id(), 0, c1);
+    QCOMPARE(r2, 200);
+    QVERIFY(r1 != r2);
+    QVERIFY(xtKey(xt, kAux));
+    settle();
+    QCOMPARE(bt->vpotFamily(u), VP::Colour);
+    QVERIFY(turn(ms, 1));
+    settle();
+    QVERIFY(bce->session()->pendingColourPart(spots.at(0)->id(), 0, v1));
+    QVERIFY(bce->session()->pendingColourPart(spots.at(1)->id(), 0, v2));
+    QCOMPARE(v1, r1 + 5);
+    QCOMPARE(v2, r2 + 5);
+    QVERIFY(xtKey(xt, kXtCancel));
+    settle();
+    QVERIFY(!bce->hasPending());
+    QVERIFY(xtKey(xt, kAux));       // back on position
+    settle();
+
+    // A hazard's layer: its V-Pot turns nothing, and says why.
+    for (Fixture *f : spots)
+        f->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    for (int i = 0; i < 8; ++i)
+        if (bt->stripLayer(u, i) == moversLayer)
+            ms = i;
+    QCOMPARE(bt->stripState(u, ms), S::Hazard);
+    QSignalSpy said(bt, &BoardTransport::said);
+    QVERIFY(turn(ms, 2));
+    settle();
+    QVERIFY(!bce->hasPending());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hazard")), qPrintable(lastSaid(said)));
 }
 
 /* Spare-keys plan step 4 (owner OK 12-18): OUTPUTS puts the open layer's

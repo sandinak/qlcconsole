@@ -630,6 +630,9 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
         const StripState state = stripState(universe, i, &from);
         if (layer == kNone && stripHit(universe, i) != kNone)
             *levels << hitMarker(universe, i);
+        // Its V-Pot's part and value while that is what it turns (boardtransportvpots.cpp).
+        else if (state != StripState::Nothing && state != StripState::Hazard && vpotPartShown(universe, i))
+            *levels << vpotPartText(universe, i);
         else
             *levels << (state == StripState::Nothing  ? nothingText(universe, i)
                         : state == StripState::Hazard ? hazardText(universe, i)
@@ -829,7 +832,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     if (is("attrEffect"))
         return level(universe) == Level::Effect ? L::Engaged : L::Live;
     if (is("attrColour") || is("attrBeam"))
-        return level(universe) == Level::Layer && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
+        return (level(universe) == Level::Layer || level(universe) == Level::Cue)
+                       && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
                    ? L::Engaged : L::Live;
     if (level(universe) != Level::Cue && !s.rec.contains(channel))
         return fixtureKeyLamp(universe, l, channel);
