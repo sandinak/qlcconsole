@@ -17,6 +17,8 @@
   limitations under the License.
 */
 
+#include <atomic>
+#include <memory>
 #include <QDockWidget>
 #include "../common/fixtureeditor.h"
 #include "../common/leaveoperate.h"
@@ -140,6 +142,7 @@
 #include "lineplanview.h"
 #include "timecodesource.h"
 #include "showcontrol.h"
+#include "chaser.h"
 #include "universeusagewidget.h"
 #include "righeads.h"
 #include "monitorfixtureitem.h"
@@ -1814,10 +1817,29 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
     // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    // Told by the list and by the frames sent, not by looking: a starved
+    // machine's screen can stand still for all of the 2 s.
+    const Chaser *list = CueRunner::runTabChaser(doc);
+    const Fixture *wash = nullptr;
+    for (const Fixture *fx : doc->fixtures())
+        if (fx->name() == QLatin1String("SR Truss Wash 1"))
+            wash = fx;
+    QVERIFY(list != nullptr && wash != nullptr);
+    QList<int> steps;
+    const auto peak = std::make_shared<std::atomic<int>>(0);
+    QObject watch;
+    connect(list, &Chaser::currentStepChanged, &watch, [&steps](int step) { steps << step; });
+    const QList<Universe *> us = doc->inputOutputMap()->claimUniverses();
+    connect(us.at(int(wash->universe())), &Universe::universeWritten, &watch,
+            [peak, at = int(wash->address())](quint32, const QByteArray &frame) {
+                if (at < frame.size() && uchar(frame.at(at)) > peak->load())
+                    peak->store(uchar(frame.at(at)));
+            }, Qt::DirectConnection);
+    doc->inputOutputMap()->releaseUniverses(false);
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(steps.contains(3), kRigWait);
     qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(peak->load() > 200, kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
