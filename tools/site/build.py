@@ -117,6 +117,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-toc li{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.7em .9em;margin:0}
 .qc-pagetoc{border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:.5em 1em;margin:1em 0 2em}
 .qc-pagetoc ul{columns:2;margin:.3em 0 .8em}
+@media(max-width:600px){.qc-pagetoc ul{columns:1}}
 .qc-toc a{font-weight:600}
 .qc-toc span{display:block;font-size:.9em;opacity:.8;margin-top:.25em}
 .qc-lead{font-size:1.15em;opacity:.9}
@@ -1299,6 +1300,52 @@ def _feature_links(html):
 for _p in pages + posts:
     if _p["slug"] != "features":
         _p["content"] = _feature_links(_p["content"])
+
+# Every page but the front page opens with the front page's dark band: the
+# trail to it, its title and its opening line (owner's OK on the mock-up,
+# 2026-12-24). The page templates (load.py) leave the theme's title out, so
+# the band is the title. The reading area below stays light.
+_by_key = {p.get("key", p["slug"]): p for p in pages}
+def _url(p):
+    return (_url(_by_key[p["parent"]]) if p.get("parent") else "/") + p["slug"] + "/"
+_LEDE = re.compile(r'(?:<div class="qc-pagetoc">.*?</div>\s*)?(<p(?: class="qc-lead")?>((?:(?!</p>).)*)</p>)', re.S)
+def _band(p, trail, take_lede=True):
+    c = p["content"]
+    head, _, rest = c.partition("<!-- wp:html -->\n")
+    if not _:
+        return
+    styles = re.match(r'(\s*(?:<style>.*?</style>|<script>.*?</script>)\s*)*', rest, re.S).end()
+    lede = ""
+    m = _LEDE.match(rest, styles) if take_lede else None
+    if m and not re.search(r"<(img|video|a class=\"qc-btn)", m.group(2)) and len(re.sub("<[^>]+>", "", m.group(2))) < 420:
+        lede = f'<p class="lede">{m.group(2)}</p>'
+        rest = rest[:m.start(1)] + rest[m.end(1):]
+    crumbs = ' <span aria-hidden="true">›</span> '.join(trail)
+    band = ('<header class="qband"><div class="qband-in">'
+            + (f'<nav class="crumbs" aria-label="Breadcrumb">{crumbs}</nav>' if trail else "")
+            + f'<h1>{htmlmod.escape(p["title"], quote=False)}</h1>{lede}</div></header>\n')
+    p["content"] = head + "<!-- wp:html -->\n" + rest[:styles] + band + rest[styles:]
+for _p in pages:
+    key = _p.get("key", _p["slug"])
+    if key in ("home", "news"):
+        continue
+    if key.startswith("guide/"):
+        # The guide's own trail (Guide › its section) moves up into the band.
+        m = re.search(r'<p class="qc-crumbs">(.*?)</p>', _p["content"])
+        if m:
+            _p["content"] = _p["content"].replace(m.group(0), "", 1)
+        _band(_p, m.group(1).split(" › ") if m else ['<a href="/guide/">Guide</a>'], take_lede=False)
+        continue
+    trail, q = [], _p
+    while q.get("parent"):
+        q = _by_key[q["parent"]]
+        trail.insert(0, f'<a href="{_url(q)}">{htmlmod.escape(q["title"], quote=False)}</a>')
+    _band(_p, trail, take_lede=key != "guide")
+_MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December"]
+for _p in posts:
+    _y, _m, _dd = (int(x) for x in _p["date_gmt"][:10].split("-"))
+    _band(_p, ['<a href="/about/news/">News</a>', f"{_dd} {_MONTHS[_m - 1]} {_y}"])
 
 # A page kept off the menus must still be found from another page: stop on
 # one that nothing links to (the menus don't count, nor does the page itself).

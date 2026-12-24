@@ -154,6 +154,29 @@ HEADER = ("""<style>
  .qh .qh-fly>ul{flex-basis:100%;margin:0 0 4px 12px;padding:0 0 0 6px;border-left:1px solid #33373e}
  .qh .dl{margin:8px 0 0;text-align:center}
 }
+.qband{background:#16181c;color:#f1efe9;position:relative;max-width:none!important;margin:0 calc(50% - 50vw) clamp(28px,4vw,44px)!important;border-top:1px solid #2a2d33;font-family:inherit}
+.qband::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#ff9f2e 0,#ff9f2e 120px,transparent 120px)}
+.qband-in{max-width:var(--wp--style--global--content-size,760px);margin:0 auto;padding:clamp(28px,4vw,48px) max(var(--wp--style--root--padding-left,16px),16px) clamp(30px,4vw,52px)}
+.qband .crumbs{font-size:14px;line-height:1.5;color:#b4b7bd;margin:0 0 12px;font-weight:600;letter-spacing:.02em}
+.qband .crumbs a{color:#b4b7bd;text-decoration:none}
+.qband .crumbs a:hover{color:#f1efe9;text-decoration:underline}
+.qband .crumbs span{color:#ff9f2e;margin:0 .35em}
+.qband h1{color:#f1efe9;font-size:clamp(30px,4.4vw,50px);line-height:1.08;font-weight:800;letter-spacing:-.01em;margin:0}
+.qband .lede{font-size:clamp(17px,1.5vw,20px);line-height:1.55;color:#b4b7bd;margin:.7em 0 0;max-width:38em}
+.qband .lede a{color:#ffb257}
+.qband .lede b,.qband .lede strong{color:#f1efe9}
+.qband a:focus-visible{outline:3px solid #ff9f2e;outline-offset:2px;border-radius:4px}
+body:not(.home) .wp-block-post-content>h2,body:not(.home) .qc-guide h2{position:relative;padding-left:16px}
+body:not(.home) .wp-block-post-content>h2::before,body:not(.home) .qc-guide h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:4px;border-radius:2px;background:#ff9f2e}
+body:not(.home) .wp-block-post-content th{background:#f4f4f2}
+/* in the News list each post keeps the theme's linked title; its band is just its opening line */
+.wp-block-query .qband{background:none;color:inherit;margin:0 auto 1em!important;max-width:var(--wp--style--global--content-size,760px)!important;border:0}
+.wp-block-query .qband::after,.wp-block-query .qband h1,.wp-block-query .qband .crumbs{display:none}
+.wp-block-query .qband-in{padding:0;max-width:none}
+.wp-block-query .qband .lede{color:#4f545c;margin:0}
+.wp-block-query .qband .lede a{color:inherit}
+.wp-block-query .qband .lede b,.wp-block-query .qband .lede strong{color:inherit}
+@media print{.qh,.qf{display:none!important}.qband{background:#fff!important;border:0;margin:0 0 16px!important}.qband *{color:#000!important}.qband::after{display:none}.wp-block-post-content>h2::before,.qc-guide h2::before{background:#000!important}}
 </style>
 <header class="qh" id="qh"><div class="in">
 <a class="brand" href="/"><img src="{{LOGO}}" alt="" width="36" height="36">qlcconsole</a>
@@ -438,14 +461,29 @@ try:
     # "Blog"; ours says News.
     home_tpl = (
         '<!-- wp:template-part {"slug":"header"} /-->\n'
-        '<!-- wp:group {"tagName":"main","style":{"spacing":{"margin":{"top":"var:preset|spacing|60"}}},"layout":{"type":"constrained"}} -->\n'
-        '<main class="wp-block-group" style="margin-top:var(--wp--preset--spacing--60)">'
-        '<!-- wp:heading {"level":1} -->\n<h1 class="wp-block-heading">News</h1>\n<!-- /wp:heading -->\n'
-        '<!-- wp:paragraph -->\n<p>One short post for each release: what changed, and whether to update.</p>\n<!-- /wp:paragraph -->\n'
+        '<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->\n'
+        '<main class="wp-block-group">'
+        '<!-- wp:html -->\n<header class="qband"><div class="qband-in"><nav class="crumbs" aria-label="Breadcrumb">'
+        '<a href="/about/">About</a></nav><h1>News</h1>'
+        '<p class="lede">One short post for each release: what changed, and whether to update.</p></div></header>\n<!-- /wp:html -->\n'
         '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->'
         '</main>\n<!-- /wp:group -->\n'
         '<!-- wp:template-part {"slug":"footer"} /-->')
     print("news template", put_template("wp_template", "home", "Blog Home", home_tpl))
+
+    # --- pages and posts: no theme title, since each opens with our dark
+    # band holding it (build.py); the reading area below stays the theme's.
+    plain = ('<!-- wp:template-part {"slug":"header"} /-->\n'
+             '<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->\n'
+             '<main class="wp-block-group">'
+             '<!-- wp:group {"align":"full","style":{"spacing":{"padding":{"bottom":"var:preset|spacing|60"}}},"layout":{"type":"constrained"}} -->\n'
+             '<div class="wp-block-group alignfull" style="padding-bottom:var(--wp--preset--spacing--60)">'
+             '<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->%s</div>\n<!-- /wp:group -->'
+             '</main>\n<!-- /wp:group -->\n'
+             '<!-- wp:template-part {"slug":"footer"} /-->')
+    print("page template", put_template("wp_template", "page", "Pages", plain % ""))
+    print("post template", put_template("wp_template", "single", "Single Posts",
+                                        plain % '<!-- wp:pattern {"slug":"twentytwentyfive/post-navigation"} /-->'))
 
     # --- the front page: full-width bands (home.html), no page title.
     front_tpl = ('<!-- wp:template-part {"slug":"header"} /-->\n'
