@@ -85,8 +85,8 @@ void WindowSpace_Test::aWaitingDialogNeverCoversTheOneItOpened()
         QSKIP("needs macOS's window server (QLC_TEST_REAL_SCREEN=1 QT_QPA_PLATFORM=cocoa)");
     WindowSpace::install();
 
-    // What macOS does with two windows that aren't tied: the last raised wins.
-    QWidget a, b;
+    // What macOS does with two dialogs that aren't tied: the last raised wins.
+    QDialog a, b;
     a.resize(300, 200);
     b.resize(300, 200);
     a.show();

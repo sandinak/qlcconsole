@@ -60,7 +60,10 @@ bool WindowSpace::isAbove(QWidget *w, QWidget *other)
     NSWindow *under = nativeWindow(other);
     if (win == nil || under == nil)
         return false;
-    const NSUInteger a = [NSApp.orderedWindows indexOfObject:win];      // front first
-    const NSUInteger b = [NSApp.orderedWindows indexOfObject:under];
+    // Front first. Not NSApp.orderedWindows: it leaves out panels, which is
+    // what Qt makes of a dialog.
+    NSArray<NSNumber *> *order = [NSWindow windowNumbersWithOptions:0];
+    const NSUInteger a = [order indexOfObject:@(win.windowNumber)];
+    const NSUInteger b = [order indexOfObject:@(under.windowNumber)];
     return a != NSNotFound && b != NSNotFound && a < b;
 }
