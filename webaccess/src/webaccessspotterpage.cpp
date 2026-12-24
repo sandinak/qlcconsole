@@ -32,7 +32,7 @@ static const char kPage[] = R"HTML(<!doctype html>
 <meta name="theme-color" content="#101214">
 <title>qlcconsole Spotter</title>
 <style>
-:root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--arm:#ffd600;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b}
+:root{--bg:#101214;--card:#1b1f23;--fg:#eceff1;--dim:#8d99a3;--arm:#ffd600;--warn:#e0a21b;--stop:#c0392b;--line:#2b3238;--cut:#607d8b;--go2:#38c161}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* The page is exactly the screen left between the browser's bars (--h, kept by
@@ -50,7 +50,7 @@ header{display:flex;align-items:center;gap:10px;padding:12px 0 6px}
 #pick p{margin:4px 0;color:var(--dim)}
 #names{display:flex;flex-direction:column;gap:12px}
 #pick button{font:inherit;font-size:22px;font-weight:700;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:64px;width:100%}
-header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink,.firing{flex:none}
+header,#call,#acts,#unlockslot,#hint,#stale,#nolink,.firing{flex:none}
 #pick{overflow-y:auto}
 #main{display:none;flex:1;min-height:0;flex-direction:column}
 #call{border-radius:16px;padding:14px 16px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line)}
@@ -64,6 +64,7 @@ header,#call,#acts,#hold,#unlockslot,#hint,#stale,#nolink,.firing{flex:none}
 #call.SAFE{border-color:#6fd08a}#call.SAFE b{color:#6fd08a}
 #call.DRY{border:2px dashed var(--go2)}#call.DRY b{color:var(--go2)}
 .firing{display:none;border-radius:12px;padding:10px 14px;margin:0 0 8px;font-weight:700}
+@media(max-height:600px){.firing{font-size:15px;line-height:1.2;padding:5px 10px;margin:0 0 5px}}
 #real.show{display:block;background:#c62828;color:#fff}#dry.show{display:block;border:2px dashed var(--go2);color:var(--go2)}
 #call.REFUSED{background:#3d1212;border-color:var(--stop)}#call.REFUSED b{color:#ff8a80}
 #call.CUT{border-color:#90a4ae}#call.CUT b{color:#eceff1}
@@ -79,7 +80,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #arm.on{background:var(--arm);border-color:var(--arm);color:#101214}
 #kill{border-color:var(--stop)!important;color:#ff8a80!important}
 #acts button:disabled{opacity:.4}
-#hold{margin-top:auto;margin-bottom:14px;height:calc(var(--h,100vh)*.32);min-height:76px;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
+#hold{flex:0 1 auto;margin-top:auto;margin-bottom:14px;height:calc(var(--h,100vh)*.32);min-height:76px;width:100%;border-radius:24px;border:4px solid #b0bec5;background:#2a333b;color:#fff;font:inherit;font-size:40px;font-weight:800;letter-spacing:.06em;touch-action:none}
 #hold.standby{border-color:var(--warn);color:var(--warn)}
 #hold.ready{border-color:var(--arm)}
 #hold.down{background:var(--arm);border-color:var(--arm);color:#101214}
@@ -135,7 +136,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1,since=0,pinRetry=null;
+var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1,since=0,pinRetry=null,wasReal='';
 /* No word from the console for this long (its beats are answered): no link. */
 var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
@@ -209,6 +210,8 @@ function draw(){
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c==='GO'||c==='ON'?'ACTIVE':c==='HOLD'?'PRESS HOLD':c;$('say').textContent=st.say||'';
  /* Dry or Live: steady, for as long as it is so. */
+ if(st.real&&st.real!==wasReal&&navigator.vibrate)navigator.vibrate([200,100,200]);
+ wasReal=st.real||'';
  ['real','dry'].forEach(function(i){var t=st[i]||'';$(i).textContent=t;$(i).className=t?'firing show':'firing'});
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state==='ON'||z.state==='GO'?'ACTIVE':z.state||'idle'));li.appendChild(el('span','n',z.name));

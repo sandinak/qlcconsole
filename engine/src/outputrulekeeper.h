@@ -520,6 +520,10 @@ public:
     void clearFiringNow(quint32 fixtureId);
     /** Whether hazard @p fixtureId was switched for the moment */
     bool firingChangedNow(quint32 fixtureId) const;
+    /** Whether hazard @p fixtureId went from dry to Live in this mode, back
+     *  to what it starts as or not: an arm made for the dry run still
+     *  counts, so whoever made it has to be told. Any thread. */
+    bool madeLiveNow(quint32 fixtureId) const;
     /** What a dry hazard would send now -- cleared, and its cue up -- while
      *  the real one stays at off. Empty when it would send nothing, or is
      *  not dry. Any thread. */
@@ -1616,6 +1620,8 @@ private:
     QHash<quint32, StartsAs> m_startsAs;
     /** Switched for the moment (m_hazardMutex) */
     QHash<quint32, Firing> m_firingNow;
+    /** Those switched from dry to Live since the mode began */
+    QSet<quint32> m_madeLive;
     /** What every dry hazard would send, as last said (main thread) */
     QHash<quint32, QByteArray> m_dryOut;
     Firing defaultStartsAsLocked(quint32 fixtureId, ShowMode mode) const;

@@ -166,6 +166,9 @@ private slots:
     void thePinIsAskedOncePerSession();
     /** QLC+RUN|at|<stamp>|go: played when fresh, never when it is old. */
     void aLateGoFromThePageIsNotPlayed();
+    /** Two lasers, two phones, the whole list by GO: armed once, on from
+     *  the setup cue through the next ones; armed late; one phone gone. */
+    void twoPhonesClearTwoLasersThroughTheShow();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
