@@ -1,0 +1,323 @@
+diff --git a/ui/test/CMakeLists.txt b/ui/test/CMakeLists.txt
+index b7bf0b64..71473dfe 100644
+--- a/ui/test/CMakeLists.txt
++++ b/ui/test/CMakeLists.txt
+@@ -14,6 +14,7 @@ add_subdirectory(clinodisplay)
+ add_subdirectory(addfixture)
+ add_subdirectory(appviews)
+ add_subdirectory(benchwalk)
++add_subdirectory(modifierwalk)
+ add_subdirectory(levels)
+ add_subdirectory(stockroundtrip)
+ add_subdirectory(monkey)
+diff --git a/ui/test/modifierwalk/CMakeLists.txt b/ui/test/modifierwalk/CMakeLists.txt
+new file mode 100644
+index 00000000..193bdfe2
+--- /dev/null
++++ b/ui/test/modifierwalk/CMakeLists.txt
+@@ -0,0 +1,26 @@
++include(../../src/include_ui.cmake)
++
++set(module_name "modifierwalk_test")
++
++add_executable(${module_name} WIN32 MACOSX_BUNDLE
++    ${module_name}.cpp ${module_name}.h
++)
++
++target_include_directories(${module_name} PRIVATE
++    ../../../engine/src
++    ../../../plugins/interfaces
++    ../../src
++    ../../src/monitor
++)
++
++include_ui_header(${module_name})
++
++target_link_libraries(${module_name} PRIVATE
++    Qt6::Core
++    Qt6::Gui
++    Qt6::Qml
++    Qt6::Test
++    Qt6::Widgets
++    qlcplusengine
++    qlcplusui
++)
+diff --git a/ui/test/modifierwalk/modifierwalk_test.cpp b/ui/test/modifierwalk/modifierwalk_test.cpp
+new file mode 100644
+index 00000000..0358cb4d
+--- /dev/null
++++ b/ui/test/modifierwalk/modifierwalk_test.cpp
+@@ -0,0 +1,197 @@
++/*
++  Q Light Controller Plus - Test Unit
++  modifierwalk_test.cpp
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#include <QRegularExpression>
++#include <QTemporaryDir>
++#include <QApplication>
++#include <QFileInfo>
++#include <QtTest>
++#include <QFile>
++#include <QDir>
++#include <memory>
++
++#include "../../../engine/test/common/stdprelude.h"
++#define private public
++#include "app.h"
++#undef private
++#include "channelmodifier.h"
++#include "fixture.h"
++#include "doc.h"
++#include "qlcconfig.h"
++#include "qlcmodifierscache.h"
++#include "showembedding.h"
++
++#include "modifierwalk_test.h"
++
++namespace
++{
++    const QString kName = QStringLiteral("LED-No Strobe");
++
++    QByteArray limiter()
++    {
++        return QByteArrayLiteral("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE ChannelModifier>\n"
++                                 "<ChannelModifier xmlns=\"http://www.qlcplus.org/ChannelModifier\">\n"
++                                 " <Name>LED-No Strobe</Name>\n"
++                                 " <Handler Original=\"0\" Modified=\"0\"/>\n"
++                                 " <Handler Original=\"255\" Modified=\"134\"/>\n</ChannelModifier>\n");
++    }
++
++    QByteArray read(const QString &path)
++    {
++        QFile f(path);
++        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
++    }
++
++    bool write(const QString &path, const QByteArray &bytes)
++    {
++        QDir().mkpath(QFileInfo(path).absolutePath());
++        QFile f(path);
++        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
++    }
++
++    /* QLC+'s own folder for modifiers, under the test's HOME. */
++    QString legacyModifiers(const QString &home)
++    {
++#if defined(WIN32) || defined(Q_OS_WIN)
++        return home + QStringLiteral("/QLC+/ModifiersTemplates");
++#elif defined(__APPLE__) || defined(Q_OS_MAC)
++        return home + QStringLiteral("/Library/Application Support/QLC+/ModifiersTemplates");
++#else
++        return home + QStringLiteral("/.qlcplus/modifierstemplates");
++#endif
++    }
++
++    /* As a show saved before shows carried modifiers: the names only. */
++    QByteArray namesOnly(const QByteArray &show)
++    {
++        static const QRegularExpression carried(
++            QStringLiteral("<ChannelModifier Name=.*?\\]\\]></ChannelModifier>"),
++            QRegularExpression::DotMatchesEverythingOption);
++        return QString::fromUtf8(show).remove(carried).toUtf8();
++    }
++}
++
++void ModifierWalk_Test::initTestCase()
++{
++    /* A home of its own, set up as QLC+ left it. Here, not in main():
++       common/testsettings.cpp gives every test program a new HOME when the
++       application object is made. */
++    QVERIFY(m_home.isValid());
++    qputenv("HOME", m_home.path().toLocal8Bit());
++    qputenv("USERPROFILE", m_home.path().toLocal8Bit());
++    const QString legacy = legacyModifiers(m_home.path());
++    QVERIFY(QDir().mkpath(legacy));
++    const QString given = qEnvironmentVariable("QLC_WALK_MODIFIERS");
++    if (given.isEmpty())
++        QVERIFY(write(legacy + "/LED-No Strobe.qxmt", limiter()));
++    else
++        for (const QFileInfo &fi : QDir(given).entryInfoList({ "*.qxmt" }, QDir::Files))
++            QVERIFY(QFile::copy(fi.canonicalFilePath(), legacy + "/" + fi.fileName()));
++
++    m_app = new App();
++    m_app->init();
++}
++
++void ModifierWalk_Test::cleanupTestCase()
++{
++    delete m_app;
++    m_app = nullptr;
++}
++
++void ModifierWalk_Test::aLinkedModifierGoesIntoTheShow()
++{
++    Doc *doc = m_app->doc();
++    QTemporaryDir dir;
++    const QString older = dir.filePath("older.qlcc");
++    const QString saved = dir.filePath("saved.qlcc");
++
++    // At start the App linked QLC+'s files into its own folder (Windows: copied).
++    const QDir user = QLCModifiersCache::userTemplateDirectory();
++    const QFileInfoList files = user.entryInfoList();
++    QVERIFY2(!files.isEmpty(), qPrintable("no modifiers in " + user.absolutePath()));
++#if !defined(WIN32) && !defined(Q_OS_WIN)
++    for (const QFileInfo &fi : files)
++        QVERIFY2(fi.isSymLink(), qPrintable(fi.filePath()));
++#endif
++
++    const QString given = qEnvironmentVariable("QLC_WALK_SHOW");
++    if (given.isEmpty())
++    {
++        ChannelModifier *mod = doc->modifiersCache()->modifier(kName);
++        QVERIFY(mod != nullptr);
++        QCOMPARE(mod->type(), ChannelModifier::UserTemplate);
++        Fixture *fx = new Fixture(doc);
++        fx->setName("LM70 #1");
++        fx->setChannels(3);
++        fx->setChannelModifier(2, mod);
++        QVERIFY(doc->addFixture(fx));
++        QCOMPARE(m_app->saveXML(older), QFile::NoError);
++        QVERIFY(write(older, namesOnly(read(older))));
++        m_app->clearDocument();
++    }
++    else
++        QVERIFY(write(older, namesOnly(read(given))));
++    QVERIFY(!read(older).contains("<ChannelModifier Name="));
++
++    QCOMPARE(m_app->loadXML(older), QFile::NoError);
++
++    // What the lights use, and whether this computer has it.
++    QMap<QString, ChannelModifier *> used;
++    for (Fixture *fx : doc->fixtures())
++    {
++        QVERIFY2(fx->missingModifierChannels().isEmpty(),
++                 qPrintable(fx->name() + ": its modifier has no file on this computer"));
++        const QMap<quint32, ChannelModifier *> mods = fx->channelModifiers();
++        for (ChannelModifier *mod : mods)
++            if (mod->type() == ChannelModifier::UserTemplate)
++                used.insert(mod->name(), mod);
++    }
++    QVERIFY2(!used.isEmpty(), "no light in the show uses a modifier of the user's own");
++
++    QCOMPARE(m_app->saveXML(saved), QFile::NoError);
++    const QByteArray bytes = read(saved);
++    for (const QString &name : used.keys())
++        QVERIFY2(bytes.contains("<ChannelModifier Name=\"" + name.toHtmlEscaped().toUtf8() + "\""),
++                 qPrintable(name + " is not in the saved show"));
++
++    // Another computer, with none of the files: the show's copy is the same curve.
++    Doc other(nullptr);
++    QVERIFY(other.showEmbedding()->readWorkspace(saved));
++    other.showEmbedding()->apply(dir.path());
++    for (auto it = used.constBegin(); it != used.constEnd(); ++it)
++    {
++        ChannelModifier *carried = other.modifiersCache()->modifier(it.key());
++        QVERIFY2(carried != nullptr && !carried->isMissing(), qPrintable(it.key()));
++        QVERIFY(carried->sameCurve(*it.value()));
++        qInfo().noquote() << "carried in the show:" << it.key() << "- full sends"
++                          << int(carried->getValue(255));
++    }
++}
++
++int main(int argc, char **argv)
++{
++    QTemporaryDir plugins;                      // none: no real outputs or boards
++    qputenv("QLC_IOPLUGIN_DIR", plugins.path().toLocal8Bit());
++
++    QApplication app(argc, argv);
++    app.setAttribute(Qt::AA_Use96Dpi, true);
++    QCoreApplication::setOrganizationName(QStringLiteral("qlcconsole-test"));
++    ModifierWalk_Test test;
++    return QTest::qExec(&test, argc, argv);
++}
+diff --git a/ui/test/modifierwalk/modifierwalk_test.h b/ui/test/modifierwalk/modifierwalk_test.h
+new file mode 100644
+index 00000000..45abdb68
+--- /dev/null
++++ b/ui/test/modifierwalk/modifierwalk_test.h
+@@ -0,0 +1,54 @@
++/*
++  Q Light Controller Plus - Test Unit
++  modifierwalk_test.h
++
++  Copyright (C) Branson Matheson
++
++  Licensed under the Apache License, Version 2.0 (the "License");
++  you may not use this file except in compliance with the License.
++  You may obtain a copy of the License at
++
++      http://www.apache.org/licenses/LICENSE-2.0.txt
++
++  Unless required by applicable law or agreed to in writing, software
++  distributed under the License is distributed on an "AS IS" BASIS,
++  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++  See the License for the specific language governing permissions and
++  limitations under the License.
++*/
++
++#ifndef MODIFIERWALK_TEST_H
++#define MODIFIERWALK_TEST_H
++
++#include <QTemporaryDir>
++#include <QObject>
++
++class App;
++
++/* The whole App on a computer set up like one that ran QLC+: the user's
++   channel modifiers in QLC+'s folder, linked into qlcconsole's at start.
++   An older show that only names one is opened and saved: the saved show must
++   carry it.
++
++   With QLC_WALK_MODIFIERS=<folder of .qxmt files> and QLC_WALK_SHOW=<show>
++   the same walk runs on copies of real files (every test program gets a HOME
++   of its own, common/testsettings.cpp, so files in the caller's HOME are
++   never seen). */
++class ModifierWalk_Test final : public QObject
++{
++    Q_OBJECT
++
++private slots:
++    void initTestCase();
++    void cleanupTestCase();
++
++    /** Open the show, save it: every modifier of the user's that a light
++     *  uses is in the saved file, whole, and works from that file alone. */
++    void aLinkedModifierGoesIntoTheShow();
++
++private:
++    QTemporaryDir m_home;
++    App *m_app = nullptr;
++};
++
++#endif
+diff --git a/ui/test/modifierwalk/test.sh b/ui/test/modifierwalk/test.sh
+new file mode 100755
+index 00000000..fbe2481a
+--- /dev/null
++++ b/ui/test/modifierwalk/test.sh
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# Never on the real screen; QLC_TEST_REAL_SCREEN=1 to watch (platforms/linux/check-test-guard.sh).
++[ "${QLC_TEST_REAL_SCREEN:-}" = 1 ] || export QT_QPA_PLATFORM=offscreen
++export LD_LIBRARY_PATH=../../src:../../../engine/src
++export DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src
++if [ -x ./modifierwalk_test.app/Contents/MacOS/modifierwalk_test ]; then
++    exec ./modifierwalk_test.app/Contents/MacOS/modifierwalk_test
++else
++    exec ./modifierwalk_test
++fi
