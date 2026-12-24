@@ -3684,7 +3684,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     replay->setContext(Qt::WidgetWithChildrenShortcut);
     connect(replay, &QShortcut::activated, this, &ShowTreeView::pageReplayClicked);
     // A board's: the same as the button.
-    connect(m_st, &ShowTreeController::replayAsked, this, &ShowTreeView::pageReplayClicked);
+    connect(m_st, &ShowTreeController::replayAsked, this, &ShowTreeView::boardReplay);
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     undo->setContext(Qt::WidgetWithChildrenShortcut);
     connect(undo, &QShortcut::activated, this, &ShowTreeView::slotUndo);

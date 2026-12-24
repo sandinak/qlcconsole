@@ -190,6 +190,9 @@ ControlMap::ControlMap(Doc *doc)
     {
         connect(m_doc->showTree(), &ShowTreeController::changed, this,
                 &ControlMap::slotLampsMayHaveChanged);
+        // The Update Cue key is Replay alone: lit while a cue is picked.
+        connect(m_doc->showTree(), &ShowTreeController::editedCueChanged, this,
+                &ControlMap::slotLampsMayHaveChanged);
         // A trigger's place deleted: widened, as a scoped hit is.
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &ControlMap::slotTreeChanged);
     }

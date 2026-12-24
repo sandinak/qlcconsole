@@ -239,6 +239,19 @@ bool ShowTreeController::askReplay(QString *why)
     return true;
 }
 
+bool ShowTreeController::canReplay() const
+{
+    if (m_doc->isLocked() || cue(m_editedCue) == nullptr)
+        return false;
+    // As replay() asks it: something comes in, or something goes.
+    const QList<quint32> now = cueFunctions(m_editedCue);
+    const QList<quint32> before = cueFunctions(cueBefore(m_editedCue));
+    for (quint32 fid : now)
+        if (!before.contains(fid))
+            return true;
+    return now.count() != before.count();
+}
+
 void ShowTreeController::replayWant(PreviewState state, QList<quint32> *want)
 {
     if (m_replayStage == ReplayStage::None)

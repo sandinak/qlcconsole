@@ -1252,6 +1252,15 @@ void ShowTreeWorkbench_Test::replayIsOnThePagesTheMenusAndTheWorkbench()
     QVERIFY(st->askReplay());
     QVERIFY(st->isReplaying());
     QCOMPARE(over(), c2All);
+    // The key is lit for the cue last picked, so it plays that one with a
+    // list selected too.
+    QVERIFY(view.selectNode(st->listOfCue(s.c2)->id));
+    QCOMPARE(view.currentCueId(), ShowTree::invalidId());
+    QVERIFY(st->canReplay());
+    QVERIFY(st->askReplay());
+    QVERIFY(st->isReplaying());
+    QCOMPARE(view.currentCueId(), s.c2);
+    QCOMPARE(over(), c2All);
 
     /* 5. A new fade typed on the page replays the cue by itself, once;
        turned off in the arrow on Replay, it does not. */

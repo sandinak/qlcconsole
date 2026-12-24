@@ -2168,6 +2168,9 @@ public:
      *  the cue in edit, by the Show Tree's own button when it is there
      *  (replayAsked()). False, with @a why, in Operate or with no cue. */
     bool askReplay(QString *why = nullptr);
+    /** The key's light: a press would replay something now -- in Design, a
+     *  cue (or hit) in edit that changes something. */
+    bool canReplay() const;
     /** Refire by itself (Design; on unless turned off, this computer's
      *  setting): once a change stops for kAutoReplayMs, an effect that ends
      *  (Once, N times) plays again from its start over the look that is up,

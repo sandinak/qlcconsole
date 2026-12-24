@@ -973,7 +973,8 @@ FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
 mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
 its map. In Design the **Update Cue** key pressed **alone** is
 [Replay](show-tree.md): the cue you are editing plays again from the end of
-the cue before (the X-Touch's **REPLACE**). The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
+the cue before (the X-Touch's **REPLACE**), and the key is lit while there is
+one to replay. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
 
 ### Riding a layer

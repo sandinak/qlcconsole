@@ -1485,6 +1485,9 @@ private:
     /** The page's Replay: the whole cue, on a layer's page too (his pick,
      *  2026-12-23: "replay should [be] cue level"). */
     void pageReplayClicked();
+    /** A board's Replay key: the button, on the cue last picked when a song
+     *  or a list is selected now (the key is lit for it). */
+    void boardReplay();
     /** Replay the cue selected, or only its layer @a layerId; docked, in
      *  the Workbench. */
     void replayPicked(bool layerOnly);

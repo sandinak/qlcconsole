@@ -630,6 +630,13 @@ void ShowTreeView::pageReplayClicked()
     replayPicked(false);
 }
 
+void ShowTreeView::boardReplay()
+{
+    if (currentCueId() == invalidId() && !selectNode(m_st->editedCue()))
+        return;
+    replayPicked(false);
+}
+
 void ShowTreeView::replayPicked(bool layerOnly)
 {
     const quint32 cueId = currentCueId();

@@ -1073,6 +1073,11 @@ ControlMap::Lamp ControlMap::subGoLamp() const
 
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
 {
+    // Update Cue's key alone is Replay (pressJob()): lit while there is a cue
+    // to replay. With Shift down it is Update's again, below.
+    if (b.target.type == UpdateCueTarget && !isKey(b) && shiftChannelOf(b.universe) != b.channel
+        && !isShiftHeld(b.universe))
+        return m_doc->showTree() != nullptr && m_doc->showTree()->canReplay() ? LampStandby : LampOff;
     // A job that takes Shift on a board with none never fires: dark.
     if (isGuardedJob(b.target.type) && !isKey(b)
         && (shiftChannelOf(b.universe) == kNone || shiftChannelOf(b.universe) == b.channel))
