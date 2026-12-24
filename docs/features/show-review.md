@@ -271,9 +271,17 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   computer, and a hazard held from a spotter's phone while the show has
   no PIN.
 - **FIX-23** Hazards and switches (a note per fixture): every hazard
-  with its kind and every switch, guessed or set by hand. Accept each once
-  checked; one whose behaviour changes (a rename can change a guess) is
-  listed again.
+  with its kind and every switch, and where that comes from: its
+  definition, set by hand, an older show's hazard type, or a guess. Accept
+  each once checked; one whose behaviour changes (a rename can change a
+  guess) is listed again. A guess is best settled in the definition: the
+  Fixture Editor's **Hazard** tab.
+- **FIX-29** Hazard types from an older show (a warning per type): the show
+  still has a row from the old **Hazard types** list. It works as it did.
+  **Fix** puts what it says (kind, Burst limit, laser safety officer,
+  clearance, notes) on its fixtures, here and at every venue, and takes the
+  row away; nothing gets less protected
+  ([What a hazard's fixture carries](fixture-manager.md#what-a-hazards-fixture-carries)).
 - **FIX-24** An effect on a hazard (a note per cue): an EFX, an RGB
   matrix, an effect look or a chase inside the cue reaches a hazard. A
   hazard takes only its cue's own level, so the effect never drives it:

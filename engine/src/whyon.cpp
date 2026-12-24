@@ -205,11 +205,18 @@ bool findPlace(const ShowTreeController *st, quint32 fid, const QString &key, bo
         out->preview = true;
         return true;
     }
+    // The cue a previewed hit is shown over.
+    if (previewFirst && placeIn(st, st->previewUnderCue(), fid, key, out))
+    {
+        out->preview = true;
+        return true;
+    }
     for (const ShowTree::Production &p : st->productions())
         for (const ShowTree::CueList &l : p.lists)
             if (placeIn(st, st->runningCue(l.id), fid, key, out))
                 return true;
-    if (!previewFirst && placeIn(st, st->previewedCue(), fid, key, out))
+    if (!previewFirst && (placeIn(st, st->previewedCue(), fid, key, out)
+                          || placeIn(st, st->previewUnderCue(), fid, key, out)))
     {
         out->preview = true;
         return true;
