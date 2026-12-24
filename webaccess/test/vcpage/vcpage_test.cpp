@@ -196,6 +196,37 @@ void VCPage_Test::thePageHasEveryControl()
     QCOMPARE(html.count("<div"), html.count("</div>"));
 }
 
+void VCPage_Test::aCueListShowsItsTimes()
+{
+    Chaser *list = new Chaser(m_doc);
+    list->setFadeInMode(Chaser::PerStep);
+    list->setFadeOutMode(Chaser::PerStep);
+    list->setDurationMode(Chaser::PerStep);
+    list->addStep(ChaserStep(addScene(m_doc, "Warm")->id(), 1500, Function::infiniteSpeed(), 2500));
+    ChaserStep waits(addScene(m_doc, "Waits")->id(), 0, 0, 0);
+    waits.duration = Function::infiniteSpeed();
+    waits.note = "Wait for <Ann>";
+    list->addStep(waits);
+    ChaserStep timed(addScene(m_doc, "Timed")->id(), 1000, 0, 3000);
+    timed.duration = 7000;
+    timed.fadeOut = Function::infiniteSpeed();
+    list->addStep(timed);
+    m_doc->addFunction(list);
+    VCCueList *cues = add<VCCueList>(m_vc, m_doc, 17, "List");
+    cues->setChaser(list->id());
+
+    const QString html = m_web->getVCHTML();
+    auto row = [&html](int step) {
+        const int at = html.indexOf(QString("<tr id=\"17_%1\"").arg(step));
+        return at < 0 ? QString() : html.mid(at, html.indexOf("</tr>", at) - at);
+    };
+    QVERIFY(row(0).contains("Warm") && row(0).contains(Function::speedToString(1500)));
+    QVERIFY(row(1).contains("<td>&#8734;</td>"));       // it waits for a GO
+    QVERIFY(row(1).contains("Wait for &lt;Ann&gt;"));
+    QVERIFY(row(2).contains(Function::speedToString(7000)));
+    QCOMPARE(row(2).count("&#8734;"), 1);               // the fade out alone
+}
+
 void VCPage_Test::aReloadedPageHearsEachChangeOnce()
 {
     VCFrame *frame = add<VCFrame>(m_vc, m_doc, 10, "Frame");

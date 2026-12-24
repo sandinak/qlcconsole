@@ -2092,7 +2092,7 @@ QString WebAccess::getCueListHTML(VCCueList *cue)
                     break;
                     case Chaser::PerStep:
                     {
-                        if (step->fadeOut == Function::infiniteSpeed())
+                        if (step->duration == Function::infiniteSpeed())
                             str += "<td>&#8734;</td>";
                         else
                             str += "<td>" + Function::speedToString(step->duration) + "</td>";
