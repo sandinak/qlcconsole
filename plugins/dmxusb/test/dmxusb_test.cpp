@@ -516,4 +516,35 @@ void DMXUSB_Test::closingAnUnopenedInputKeepsAProsOutput()
     QVERIFY2(waitFor([&]() { return lastSent(iface->writes(), 5, char(6), Laser) == 77; }),
              "the output stopped when an input that was never open was closed");
 }
+
+/* Enttec's API: 7E <label> <len LSB> <len MSB> <start code> <data> E7.
+   Label 6 is port 1, 0xA9 port 2; on a DMXKing 0x64 and 0x65. A short
+   universe is padded: every fixture past it goes to 0, not to noise. */
+void DMXUSB_Test::eachProPortSendsItsOwnMessage()
+{
+    for (bool king : { false, true })
+    {
+        FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+        EnttecDMXUSBPro widget(iface, 0, 0);
+        if (king)
+            widget.setDMXKingMode();
+        widget.setPortsMapping(QList<int>() << (DMXUSBWidget::DMX | DMXUSBWidget::Output)
+                                            << (DMXUSBWidget::DMX | DMXUSBWidget::Output));
+        QVERIFY(widget.open(0, false));
+        QVERIFY(widget.open(1, false));
+        QVERIFY(waitFor([&]() { return widget.isOpen() && widget.openPortsCount() == 2; }));
+        const QByteArray one("\x01\x7e\xe7", 3);
+        const QByteArray two(512, char(0x55));
+        widget.writeUniverse(0, 0, one, true);
+        widget.writeUniverse(1, 1, two, true);
+
+        const QByteArray head = QByteArray::fromHex("010200");      // 513 bytes, start code 0
+        const QByteArray end(1, char(0xE7));
+        const QByteArray want1 = QByteArray(1, char(0x7E)).append(char(king ? 0x64 : 0x06))
+                                 + head + one + QByteArray(509, char(0)) + end;
+        const QByteArray want2 = QByteArray(1, char(0x7E)).append(char(king ? 0x65 : 0xA9)) + head + two + end;
+        QVERIFY2(waitFor([&]() { return iface->writes().contains(want1); }), king ? "DMXKing port 1" : "Pro port 1");
+        QVERIFY2(waitFor([&]() { return iface->writes().contains(want2); }), king ? "DMXKing port 2" : "Pro port 2");
+    }
+}
 QTEST_GUILESS_MAIN(DMXUSB_Test)

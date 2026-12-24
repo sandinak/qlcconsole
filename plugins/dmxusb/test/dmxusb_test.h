@@ -52,6 +52,9 @@ private slots:
     void aProReopenedAtOnceSends();
     /** Closing a line that was never open leaves the open one sending. */
     void closingAnUnopenedInputKeepsAProsOutput();
+
+    /** What the wire carries: message header, port, data, end byte. */
+    void eachProPortSendsItsOwnMessage();
 };
 
 #endif
