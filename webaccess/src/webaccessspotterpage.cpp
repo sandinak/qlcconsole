@@ -116,7 +116,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
+var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1,wasReal='';
 /* No word from the console for this long (its beats are answered): no link. */
 var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
@@ -187,6 +187,8 @@ function draw(){
   label();return}
  var c=st.call||'';$('call').className=c;$('word').textContent=c===''?'NO CALL':c;$('say').textContent=st.say||'';
  /* Dry or Live: steady, for as long as it is so. */
+ if(st.real&&st.real!==wasReal&&navigator.vibrate)navigator.vibrate([200,100,200]);
+ wasReal=st.real||'';
  ['real','dry'].forEach(function(i){var t=st[i]||'';$(i).textContent=t;$(i).className=t?'firing show':'firing'});
  var l=$('hz');clear(l);
  (st.hazards||[]).forEach(function(z){var li=el('li');li.appendChild(el('span','s',z.state||'idle'));li.appendChild(el('span','n',z.name));

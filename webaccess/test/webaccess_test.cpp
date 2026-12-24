@@ -4750,6 +4750,36 @@ void WebAccess_Test::thePhoneSaysDryAndLive()
     m_doc->setMode(Doc::Operate);
     QCOMPARE(said("mode"), QStringLiteral("LIVE"));
     QVERIFY(said("dry").isEmpty() && said("real").isEmpty());
+
+    /* Armed for a dry run, then made real at the desk: the arm stays, so its
+       phone is told at once, unasked, with no GO and no touch. */
+    m_doc->setRehearsalMode(true);
+    quint32 hazer = Fixture::invalidId();
+    for (const Fixture *f : m_doc->fixtures())
+        if (f->name() == QLatin1String("Hazer"))
+            hazer = f->id();
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
+    QVERIFY(k->setSpotterArmed(sl, true));
+    QCoreApplication::processEvents();
+    QString pushed;
+    connect(sp, &WebAccessSpotter::stateChanged, this,
+            [&](const void *client, const QByteArray &json) {
+                if (client == page)
+                    pushed = QJsonDocument::fromJson(json).object().value(QLatin1String("real")).toString();
+            });
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
+    QCoreApplication::processEvents();
+    QVERIFY(k->armedFor(hazer));
+    QCOMPARE(pushed, QStringLiteral("FIRES FOR REAL: Hazer"));
+    // The same in the show; and a new mode starts over.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(said("real").isEmpty());
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Dry));
+    QCOMPARE(said("dry"), QStringLiteral("DRY RUN: Hazer. Nothing comes out."));
+    QVERIFY(k->setFiringNow(hazer, OutputRuleKeeper::Firing::Live));
+    QCoreApplication::processEvents();
+    QCOMPARE(pushed, QStringLiteral("FIRES FOR REAL: Hazer"));
+    disconnect(sp, &WebAccessSpotter::stateChanged, this, nullptr);
     sp->removeClient(page);
     m_doc->setMode(Doc::Design);
 }

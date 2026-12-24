@@ -468,9 +468,9 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     settle(50);
     QVERIFY(!button->isEnabled());                                 // Design: every one is dry
     QMenu *menu = button->menu();
-    auto pick = [&]() {
+    auto pick = [&](quint32 id = Fixture::invalidId()) {
         emit menu->aboutToShow();
-        QAction *a = menu->findChild<QAction *>(QStringLiteral("firing%1").arg(jet));
+        QAction *a = menu->findChild<QAction *>(QStringLiteral("firing%1").arg(id == Fixture::invalidId() ? jet : id));
         const QString text = a != nullptr ? a->text() : QString();
         if (a != nullptr)
             a->trigger();
@@ -478,12 +478,14 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
         return text;
     };
     int asked = 0;
+    QString question;
     auto answer = [&](const QString &with) {
-        QTimer::singleShot(0, m_app, [&asked, with]() {
+        QTimer::singleShot(0, m_app, [&asked, &question, with]() {
             QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
             if (box == nullptr)
                 return;
             ++asked;
+            question = box->informativeText();
             for (QAbstractButton *b : box->buttons())
                 if (QString(b->text()).remove(QLatin1Char('&')) == with)
                     return b->click();
@@ -530,12 +532,33 @@ void HazardArmingShow_Test::theRunTabSwitchesDryAndLive()
     QCOMPARE(asked, 2);
     QVERIFY(k->hazardDryNow(jet) && alert->isHidden());
 
+    // A Running one already armed, by whom: said before it is made real.
+    quint32 running = Fixture::invalidId();
+    for (quint32 id : k->hazards())
+        if (!k->isBurstHazard(id) && !k->spottersOf(id).isEmpty())
+            running = id;
+    QVERIFY(running != Fixture::invalidId());
+    const quint32 sp1 = k->addSpotter(QStringLiteral("Spotter 1"));
+    const quint32 sp2 = k->addSpotter(QStringLiteral("Spotter 2"));
+    QVERIFY(k->setSpottersOf(running, { sp1, sp2 }));
+    QVERIFY(k->setFiringNow(running, OutputRuleKeeper::Firing::Dry));
+    QVERIFY(k->setSpotterArmed(sp1, true));
+    answer(QStringLiteral("Cancel"));
+    pick(running);
+    QVERIFY2(question.startsWith(QStringLiteral("Now: Spotter 1 armed, waiting for Spotter 2.")), qPrintable(question));
+    QVERIFY(k->setSpotterArmed(sp2, true));
+    answer(QStringLiteral("Cancel"));
+    pick(running);
+    QVERIFY2(question.startsWith(QStringLiteral("Already armed by Spotter 1 and Spotter 2")), qPrintable(question));
+    QCOMPARE(asked, 4);
+    QVERIFY(k->hazardDryNow(running));
+
     // In the show it starts Live, and dry is what is said.
     doc->setMode(Doc::Operate);
     settle(50);
     QVERIFY(!k->hazardDryNow(jet) && alert->isHidden());
     pick();
-    QCOMPARE(asked, 2);
+    QCOMPARE(asked, 4);
     QVERIFY(k->hazardDryNow(jet) && !alert->isHidden());
     QVERIFY2(alert->text().startsWith(QStringLiteral("DRY RUN: ")), qPrintable(alert->text()));
     QCOMPARE(chip->property("hazardFiring").toString(), QStringLiteral("dry"));

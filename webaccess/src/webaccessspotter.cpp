@@ -755,7 +755,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
         const bool dry = m_doc->mode() != Doc::Design && k->hazardDryNow(hz);
         if (dry)
             dryNames << hzName;
-        else if (k->firingAlert(hz) == OutputRuleKeeper::FiringAlert::FiresForReal)
+        // One made real under their arm is said here whatever it starts as.
+        else if (k->firingAlert(hz) == OutputRuleKeeper::FiringAlert::FiresForReal || k->madeLiveNow(hz))
             realNames << hzName;
         const QJsonArray cues = cuesOf(hz);
         hazards.append(QJsonObject{ { QStringLiteral("id"), double(hz) }, { QStringLiteral("name"), hzName },

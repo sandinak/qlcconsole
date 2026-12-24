@@ -1548,6 +1548,10 @@ the next cue that sets it, on a new press. What it starts as comes back
 whenever the mode changes. On the Simple Desk a hazard on a dry run stays
 locked.
 
+Spotters who armed for the dry run stay armed. The question names them, so you
+can tell them first, and their phones say **FIRES FOR REAL** as soon as you
+switch (and buzz, on phones that let a web page do that).
+
 Two alerts stay up as long as they are true, on the Run tab, in the footer and
 (for their own hazards) on the spotters' phones: **FIRES FOR REAL: CO2 jet**,
 solid red, when a hazard that would start dry is Live in Rehearsal, and **DRY

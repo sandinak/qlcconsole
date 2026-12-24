@@ -1481,9 +1481,16 @@ void CueRunner::switchFiring(quint32 fixtureId, bool live)
     {
         QMessageBox box(QMessageBox::Warning, tr("Fire for Real"),
                         tr("Let %1 fire for real?").arg(fx->name()), QMessageBox::Cancel, this);
-        box.setInformativeText(tr("From the next cue that sets it, it goes off for real once every spotter on its list "
-                                  "has cleared it. The cue that is up now doesn't fire it. It goes back to how it "
-                                  "starts when the mode changes."));
+        QString text = tr("From the next cue that sets it, it goes off for real once every spotter on its list "
+                          "has cleared it. The cue that is up now doesn't fire it. It goes back to how it "
+                          "starts when the mode changes.");
+        // An arm made for the dry run still counts: say whose, before it is real.
+        if (k->armedFor(fixtureId) && !k->isBurstHazard(fixtureId))
+            text.prepend(tr("Already armed by %1: tell them first. The next cue that sets it fires it.")
+                             .arg(k->spotterNames(k->spottersOf(fixtureId))) + QStringLiteral("\n\n"));
+        else if (const QString arming = k->armingText(fixtureId); !arming.isEmpty())
+            text.prepend(tr("Now: %1.").arg(arming) + QStringLiteral("\n\n"));
+        box.setInformativeText(text);
         QPushButton *yes = box.addButton(tr("Fire for Real"), QMessageBox::AcceptRole);
         box.setDefaultButton(QMessageBox::Cancel);
         const QPointer<CueRunner> self(this);
