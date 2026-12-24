@@ -1,0 +1,63 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3668f2860..3e669d34c 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
+ ## [Unreleased]
+ 
+ ### Changed
++- **Blind turns a hazard off on an inverted channel too** (safety): the frame Blind keeps on the rig had a raw 0 put on it, which a channel modifier that turns the channel upside down makes full on. It now goes out as the modifier has it.
+ - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+ - **Patch / Re-address says why Apply is off:** a conflict names the fixture
+   (or the venue, or the end of the universe) that is in the way, and **Use
+diff --git a/engine/src/universe.cpp b/engine/src/universe.cpp
+index 4ba74cb00..092713b5d 100644
+--- a/engine/src/universe.cpp
++++ b/engine/src/universe.cpp
+@@ -1064,9 +1064,13 @@ void Universe::cutChannels(const QList<int> &channels)
+             return;
+         for (int c : channels)
+         {
+-            if (c < 0 || c >= m_blindFrozen.size() || m_blindFrozen.at(c) == 0)
++            if (c < 0 || c >= m_blindFrozen.size())
+                 continue;
+-            m_blindFrozen[c] = char(0);
++            // Through its modifier: on an inverted channel a raw 0 is full on.
++            const char off = char(applyModifiers(c, 0));
++            if (m_blindFrozen.at(c) == off)
++                continue;
++            m_blindFrozen[c] = off;
+             changed = true;
+         }
+     }
+diff --git a/engine/test/hazardarming/hazardarming_test.cpp b/engine/test/hazardarming/hazardarming_test.cpp
+index a817c80ef..843331891 100644
+--- a/engine/test/hazardarming/hazardarming_test.cpp
++++ b/engine/test/hazardarming/hazardarming_test.cpp
+@@ -33,6 +33,7 @@
+ #include "mastertimer.h"
+ #include "universe.h"
+ #include "outputrulekeeper.h"
++#include "channelmodifier.h"
+ #include "chaser.h"
+ #undef protected
+ #undef private
+@@ -704,6 +705,18 @@ void HazardArming_Test::blindNeverFreezesAHazardOn()
+     iom->setOutputInhibited(false);
+     tick(3);
+     QCOMPARE(at("Hazer"), 255);             // still armed, still its cue's
++    // Upside down on the wire: its off is 255 out, a raw 0 would be full on.
++    ChannelModifier inverted;
++    inverted.setModifierMap({ qMakePair(uchar(0), uchar(255)), qMakePair(uchar(255), uchar(0)) });
++    u->setChannelModifier(ushort(hazer), &inverted);
++    tick(1);
++    QCOMPARE(at("Hazer"), 0);
++    iom->setOutputInhibited(true);
++    QCOMPARE(int(uchar(u->heldBaseFrame().at(hazer))), 255);
++    iom->setOutputInhibited(false);
++    u->setChannelModifier(ushort(hazer), nullptr);
++    tick(3);
++    QCOMPARE(at("Hazer"), 255);
+     iom->setOutputInhibited(true);
+     k->killHazards();
+     iom->setOutputInhibited(false);
