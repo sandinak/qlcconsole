@@ -210,7 +210,6 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
-- **0.7: a Blackout key tap heard late is still a tap** (12-24): a guarded Blackout key's hold ends only after any let-go the board already sent is delivered, so a slow frame or a busy app can't turn a tap into a blackout. `SurfaceMap_Test::aBlackoutTapHeardLateIsStillATap`.
 - **A Runs Once hit plays at every press** (his DROP, 2026-12-23: "the button is red in run .. and blinking on xtouch but doesn't run after the first run"): in Design it stayed on after its run, so a Start only key did nothing from the second press on. It now lets go by itself when its run is over, in Design as in Operate, whatever fired it, and hands the lights straight back to the cue, with no moment of the hit's own colour at full. A key on a look that isn't a hit plays its run again too. `HitRuns_Test`.
 - **An Override hit's effect shows:** a red Breathe with Override ticked was solid red, since the hit's own colour covered its effect. `HitRuns_Test`.
 - **⌘Z takes back a group change.** Putting a light in a fixture group or a
