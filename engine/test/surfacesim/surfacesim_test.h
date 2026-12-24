@@ -283,6 +283,7 @@ private slots:
     void aReleasedLayerIsLitAndRidesInItsCue();
     void aCuesHitsAreYellowStripsAfterItsLayers();
     void aHazardLayerIsRedAndSafeInDesign();
+    void aCuesTargetMovesAreStripsAfterItsHits();
     void onlyAColourBoardIsSentStripColours();
     /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
      *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶

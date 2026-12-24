@@ -65,6 +65,7 @@ QString BoardTransport::stripStateName(StripState s)
         case StripState::Muted: return QStringLiteral("Muted");
         case StripState::Hit: return QStringLiteral("Hit");
         case StripState::Hazard: return QStringLiteral("Hazard");
+        case StripState::Move: return QStringLiteral("Move");
         case StripState::Spare: break;
     }
     return QStringLiteral("Spare");
@@ -107,7 +108,7 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
            its level is set and not stored; red while MUTE holds it. */
         const quint32 hit = stripHit(universe, strip);
         if (hit == kNone)
-            return StripState::Spare;
+            return stripMove(universe, strip) != kNone ? moveState(universe, strip, fromCue) : StripState::Spare;
         ShowTreeController *st = m_doc->showTree();
         if (st != nullptr && st->isPreviewHitMuted(hit))
             return StripState::Muted;
@@ -193,6 +194,7 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Muted: return tr("MUTE");
         case StripState::Hit: return value;
         case StripState::Hazard: return tr("SAFE");
+        case StripState::Move: break;
         case StripState::Free: break;
         case StripState::Nothing: return tr("NoDim");
         case StripState::Tracked:
@@ -246,6 +248,7 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Muted: c = 1; break;       // red: its group dark
         case StripState::Hit: c = 3; break;         // yellow: a hit of the cue (Show Tree)
         case StripState::Hazard: c = 1; break;      // red: a hazard's layer (SAFE / ACTIVE below)
+        case StripState::Move: c = 6; break;        // cyan: a target the cue moves (Show Tree)
         case StripState::Spare: c = 0; break;       // off
     }
     /* The selected strip is marked on its lower line (">"), not here: the

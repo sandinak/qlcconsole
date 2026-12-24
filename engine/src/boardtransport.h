@@ -172,6 +172,9 @@ public:
     /** The cue's hit on strip @p strip (Show Tree mode, the cue's level,
      *  after its layers; invalid: none). */
     quint32 stripHit(quint32 universe, int strip) const;
+    /** Show Tree mode, the cue's level: the target strip @p strip moves, after
+     *  the cue's hits (none: kNone). */
+    quint32 stripMove(quint32 universe, int strip) const;
     /** A hit's level as its fader shows it: set and not stored yet, else
      *  the highest of its lights' (hazards left out); -1: none to set. */
     int hitLevel(quint32 hitId) const;
@@ -435,7 +438,8 @@ public:
         Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
         Muted,      ///< Cues: its group muted (MUTE): red, "MUTE"
         Hit,        ///< Show Tree: a hit of the cue, after its layers: yellow, "H1 Stab" over "80%"
-        Hazard      ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+        Hazard,     ///< a layer with a hazard (fog, haze, a laser, flame...): red, "SAFE" / "ACTIVE"
+        Move        ///< Show Tree: a target the cue moves, after its hits: cyan, its name over where it goes
     };
     /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
      *  value comes from. */
@@ -538,6 +542,14 @@ private:
     bool enterHit(quint32 universe, const SurfaceLayout &l, quint32 hitId);
     bool leaveHit(quint32 universe, const SurfaceLayout &l);
     void followHitSolo();
+    /** A cue's target moves on its strips, after its hits (boardtransportmoves.cpp). */
+    QList<quint32> editMoves() const;
+    QString moveName(quint32 targetId) const;
+    StripState moveState(quint32 universe, int strip, quint32 *fromCue) const;
+    QString moveMarker(quint32 universe, int strip) const;
+    /** @p key: 0 SEL, 1 MUTE, 2 SOLO, 3 REC. */
+    void pressMoveStrip(quint32 universe, const SurfaceLayout &l, int strip, int key);
+    SurfaceLamps::State moveKeyLamp(quint32 universe, int strip, int key) const;
     void endHitSolo();
     /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
     QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
