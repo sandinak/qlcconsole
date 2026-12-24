@@ -2659,6 +2659,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         inner->stayOnCue = true;
         QFormLayout *f = new QFormLayout(inner);
         m_cueForm = f;
+        /* The Mac keeps a form's fields at the size they ask for, and gives a
+           wrapped line's row the height it needs at the full width: the owner's Hit
+           4's When and Sub GO lost their top and bottom (2026-12-23). */
+        f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         cueScroll->setWidget(inner);
         f->addRow(makePageRig(inner, QStringLiteral("stCue")));
         m_cueNumber = new QLineEdit(inner);
@@ -2680,6 +2684,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             s->setDecimals(2);
             s->setRange(0, 3600);
             s->setSuffix(ShowTreeView::tr(" s"));
+            s->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);   // as wide as a time, not the page
             return s;
         };
         m_cueFadeIn = seconds();
@@ -2788,7 +2793,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             // Only as tall as its line and ticks: the form's spare height
             // must not push the line down from its label (UX-34).
             v->setAlignment(Qt::AlignTop);
-            m_cueSubGoRow->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+            m_cueSubGoRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             m_cueSubGo = new QLabel(m_cueSubGoRow);
             m_cueSubGo->setObjectName("stCueSubGo");
             m_cueSubGo->setWordWrap(true);
@@ -3142,6 +3147,16 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             if (!m_inspectorUpdating && m_pageCue != invalidId())
                 m_st->setCuesFadeShape({ m_pageCue }, m_cueCurve->currentData().toInt());
         });
+        // A hit's Hold shows here. A cue's is carried by m_cueHold (kept for
+        // the commit and revert paths, never shown): the Edit tab's "Next cue" row below is
+        // how a person sets it -- GO, or Auto-follow after N s (workflow
+        // evaluation F9: the Hold box's "∞ - waits for GO" and "0" were read
+        // as nothing).
+        f->addRow(tr("Hold"), m_cueHold);
+        f->setRowVisible(m_cueHold, false);
+        m_cueHold->setToolTip(tr("The least time the hit stays up once it is in, however short the press. "
+                                 "A key held longer keeps it up until you let go. Then it fades out by itself. "
+                                 "Hazards and machinery stop when you let go."));
         // 0.4: an override hit wins over the show, intensity too.
         m_hitOverride = new QCheckBox(tr("Override: wins over everything the show plays"), inner);
         m_hitOverride->setObjectName("stHitOverride");
@@ -3153,13 +3168,6 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 return;
             m_st->setHitsOverride({ m_pageCue }, on);
         });
-        // The hold itself is carried by m_cueHold (kept for the commit and
-        // revert paths, never shown): the Edit tab's "Next cue" row below is
-        // how a person sets it -- GO, or Auto-follow after N s (workflow
-        // evaluation F9: the Hold box's "∞ - waits for GO" and "0" were read
-        // as nothing).
-        f->addRow(tr("Hold"), m_cueHold);
-        f->setRowVisible(m_cueHold, false);
         {
             m_cueFollowRow = new QWidget(inner);
             m_cueFollowRow->setObjectName("stCueFollowRow");
@@ -3263,6 +3271,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueLooks->setObjectName("stCueLooks");
         {
             QWidget *row = new QWidget(inner);
+            row->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
             QHBoxLayout *h = new QHBoxLayout(row);
             h->setContentsMargins(0, 0, 0, 0);
             h->addWidget(m_cueLooks, 1);
@@ -3329,7 +3338,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueTracked->setTextFormat(Qt::RichText);
         m_cueTracked->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // wraps; never widens the page
         m_cueTracked->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        new WrapFitter(m_cueTracked);
+        for (QLabel *wrapped : { m_cueTracked, m_lookFiredBy, m_hitWhen, m_cueSubGo, m_cueReuse, m_cueLooks })
+        {
+            new WrapFitter(wrapped);
+            QSizePolicy wide = wrapped->sizePolicy();
+            if (wrapped != m_cueTracked)
+                wide.setHorizontalPolicy(QSizePolicy::Expanding);
+            wrapped->setSizePolicy(wide);
+        }
         f->addRow(tr("Tracked in"), m_cueTracked);
         m_cueNext = new QLabel(inner);
         m_cueNext->setWordWrap(true);
@@ -3679,6 +3695,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     }
 
     // Keys: undo/redo and delete, for this view only.
+    QShortcut *replay = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_R), this);
+    replay->setObjectName(QStringLiteral("stReplayKey"));
+    replay->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(replay, &QShortcut::activated, this, &ShowTreeView::pageReplayClicked);
+    // A board's: the same as the button.
+    connect(m_st, &ShowTreeController::replayAsked, this, &ShowTreeView::boardReplay);
     QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
     undo->setContext(Qt::WidgetWithChildrenShortcut);
     connect(undo, &QShortcut::activated, this, &ShowTreeView::slotUndo);
@@ -5739,6 +5761,16 @@ QString ShowTreeView::previewText() const
     const quint32 cueId = m_st->previewedCue();
     const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
     QString cue = list == nullptr ? QString() : m_st->cueLabel(*list, list->indexOf(cueId));
+    // A hit is shown over the cue that is up under it.
+    const quint32 underId = m_st->previewUnderCue();
+    const CueList *ul = m_st->listOfCue(underId);
+    const QString underCue = ul == nullptr ? QString() : m_st->cueLabel(*ul, ul->indexOf(underId));
+    // Picked, it is not on until it is fired.
+    if (m_st->isPreviewOnStage() && m_st->previewsUnfiredHit() && !m_st->firedHits().contains(cueId))
+        return underCue.isEmpty() ? tr("▶ On the rig: nothing. %1 is not fired: fire it, or Solo to see it").arg(cue)
+                                  : tr("▶ On the rig: %1. %2 is not fired: fire it, or Solo to see it").arg(underCue, cue);
+    if (ul != nullptr)
+        cue = tr("%1 over %2").arg(cue, underCue);
     // A skipped cue plays when picked, as a jump to it does (GO passes over it).
     if (m_st->isCueSkipped(cueId))
         cue = tr("%1 (skipped: GO passes over it; played as picked)").arg(cue);
@@ -5923,6 +5955,22 @@ static bool mayConvert(const CueList *list)
     return false;
 }
 
+uint ShowTreeView::holdOnPage(const Cue &c) const
+{
+    const uint ms = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
+    // A hit made with no Hold keeps "none" as it is written: no change to undo.
+    return ms == 0 && m_st->isLook(c.id) && ShowTreeController::hitHoldMs(c) == 0 ? c.hold : ms;
+}
+
+void ShowTreeView::showHoldOnPage(const Cue &c)
+{
+    // A hit's Hold is a time, 0 or more; a cue's may wait for GO.
+    const bool hit = m_st->isLook(c.id);
+    m_cueHold->setMinimum(hit ? 0 : -1);
+    m_cueHold->setSpecialValueText(hit ? QString() : tr("∞ — waits for GO"));
+    m_cueHold->setValue(hit ? ShowTreeController::hitHoldMs(c) / 1000.0 : int(c.hold) < 0 ? -1 : c.hold / 1000.0);
+}
+
 void ShowTreeView::syncCueFollow()
 {
     if (m_cueFollowMode == nullptr)
@@ -5962,7 +6010,7 @@ bool ShowTreeView::commitPendingCueEdits()
         Cue cue = *c;
         cue.fadeIn = uint(qRound(m_cueFadeIn->value() * 1000));
         cue.fadeOut = uint(qRound(m_cueFadeOut->value() * 1000));
-        cue.hold = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
+        cue.hold = holdOnPage(*c);
         if (cue.fadeIn != c->fadeIn || cue.fadeOut != c->fadeOut || cue.hold != c->hold)
             applied = m_st->setCue(cue);
     }
@@ -5988,7 +6036,7 @@ void ShowTreeView::revertCueTimes()
     m_inspectorUpdating = true;
     m_cueFadeIn->setValue(c->fadeIn / 1000.0);
     m_cueFadeOut->setValue(c->fadeOut / 1000.0);
-    m_cueHold->setValue(int(c->hold) < 0 ? -1 : c->hold / 1000.0);
+    showHoldOnPage(*c);
     syncCueFollow();
     if (m_cueWait != nullptr)
         m_cueWait->setValue(c->wait / 1000.0);
@@ -6264,9 +6312,10 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         setCueRow(m_cueFadeIn, true);
         setCueRow(m_cueFadeOut, true);
         setCueRow(m_cueCurve, true);
+        setCueRow(m_cueHold, list.looks);
         m_cueFadeIn->setToolTip(list.looks ? tr("How long the hit takes to come up when a button fires it.")
                                            : QString());
-        m_cueFadeOut->setToolTip(list.looks ? tr("How long the hit takes to go when the button lets it go.")
+        m_cueFadeOut->setToolTip(list.looks ? tr("How long the hit takes to go, once its Hold is over and the button is up.")
                                             : QString());
         for (QWidget *w : { static_cast<QWidget *>(m_cueNumber), static_cast<QWidget *>(m_cueMode),
                             static_cast<QWidget *>(m_cueBase), m_cueIncludes->parentWidget(),
@@ -6436,7 +6485,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     m_cueFadeIn->setValue(cue.fadeIn / 1000.0);
     m_cueFadeOut->setValue(cue.fadeOut / 1000.0);
     m_cueCurve->setCurrentIndex(qMax(0, m_cueCurve->findData(cue.fadeShape)));
-    m_cueHold->setValue(int(cue.hold) < 0 ? -1 : cue.hold / 1000.0);
+    showHoldOnPage(cue);
     syncCueFollow();
     {
         QSignalBlocker block(m_cueBase);
@@ -6722,7 +6771,7 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueFollowRow, m_cueThenRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueHold, m_cueFollowRow, m_cueThenRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
@@ -6814,7 +6863,7 @@ void ShowTreeView::applyStudentCuePage()
             // Name, then the lights, then the timing, then the fold (the
             // curve first in it, next to the fades it shapes).
             const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
-                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel,
+                                          m_cueFadeOut, m_cueHold, m_cueFollowRow, m_cueMore, m_cueMoreLevel,
                                           m_cueCurve, m_cueThenRow };
             for (QWidget *w : up)
                 order.removeAll(w);
@@ -9140,7 +9189,7 @@ void ShowTreeView::slotCueEdited()
     cue.mode = CueMode(m_cueMode->currentData().toInt());
     cue.fadeIn = uint(qRound(m_cueFadeIn->value() * 1000));
     cue.fadeOut = uint(qRound(m_cueFadeOut->value() * 1000));
-    cue.hold = m_cueHold->value() < 0 ? Function::infiniteSpeed() : uint(qRound(m_cueHold->value() * 1000));
+    cue.hold = holdOnPage(*c);
     if (cue.number == c->number && cue.name == c->name && cue.note == c->note && cue.mode == c->mode
         && cue.fadeIn == c->fadeIn && cue.fadeOut == c->fadeOut && cue.hold == c->hold)
         return;
@@ -12171,9 +12220,19 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
     }
 
     /* ---- 2. What a layer does ---- */
-    // "Why is this on?" about the layer's first light.
+    {
+        const quint32 ownId = own != nullptr ? layerId : invalidId();
+        const Target carried = own != nullptr ? Target() : t;
+        QAction *again = menu.add(ContextMenu::Kind, tr("Replay This Layer"), [this, cueId, ownId, carried]() {
+            replayNode(cueId, ownId, carried);
+        }, QStringLiteral("stReplay"));
+        again->setEnabled(design);
+        again->setToolTip(replayTip(design, true));
+    }
+    // "Why is this on?" about the layer's first light: in Layer Tools where
+    // there is one (UX-80, the menu stays short).
     const QList<quint32> lit = t.isEmpty() || t.isOpaque() ? QList<quint32>() : m_st->targetFixtures(t);
-    if (!lit.isEmpty())
+    if (!lit.isEmpty() && own == nullptr)
     {
         const quint32 first = lit.first();
         menu.add(ContextMenu::Kind, WhyOnPanel::actionText(), [this, first]() {
@@ -12192,6 +12251,13 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
         /* How the layer is built (split, children, parts, detach) is one
            Layer Tools submenu: the menu stays short (UX-80). */
         QMenu *structure = menu.addMenu(ContextMenu::Kind, tr("Layer Tools"), QStringLiteral("stStructure"));
+        if (!lit.isEmpty())
+        {
+            const quint32 first = lit.first();
+            structure->addAction(WhyOnPanel::actionText(), this, [this, first]() {
+                WhyOnPanel::showFor(m_doc, first, 0xFFFFFFFF, this, QCursor::pos());
+            })->setObjectName(QStringLiteral("stWhyOn"));
+        }
         /* Focus this cue (docs/design/FOCUS_REFINE_DESIGN.md): this cue's own
            values from the stage, on the controller, starting on this layer. */
         QAction *refine = structure->addAction(tr("Focus This Cue…"), this, [this, cueId, layerId]() {
@@ -12530,6 +12596,16 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
 
         menu.add(ContextMenu::Open, tr("Open in Workbench"), [this]() { openSelectionInWorkbench(); },
                  QStringLiteral("stOpenWorkbenchMenu"));
+        // The one right-clicked, however many are selected.
+        if (cues.count() == 1)
+        {
+            const bool design = !m_doc->isLocked();
+            QAction *again = menu.add(ContextMenu::Kind, tr("Replay"), [this, cueId]() { replayNode(cueId); },
+                                      QStringLiteral("stReplay"));
+            again->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
+            again->setEnabled(design);
+            again->setToolTip(replayTip(design, false));
+        }
         if (list != nullptr && !list->isSubCues())
             learn(list->looks ? ControlMap::hit(cueId) : ControlMap::cue(cueId),
                   list->looks ? m_doc->controlMap()->placeOfHit(cueId) : ControlMap::inCue(cueId));

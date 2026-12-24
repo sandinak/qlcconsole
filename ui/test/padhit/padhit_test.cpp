@@ -200,6 +200,10 @@ void PadHit_Test::makeShow()
         const quint32 id = st->addHit(ShowTree::HitScope::Cue, cue, QString::fromUtf8(name));
         QVERIFY(id != ShowTree::invalidId());
         QVERIFY(st->setLayerLook(id, st->addLayer(id, h, QString::fromUtf8(name)), st->lookForPalette(full->id())));
+        // A long Hold: these stay on until a pull lets them go.
+        ShowTree::Cue held = *st->cue(id);
+        held.hold = 60000;
+        QVERIFY(st->setCue(held));
     };
     addHit(m_cues.at(0), "Staff Slam");
     addHit(m_cues.at(0), "Thunder");
@@ -512,6 +516,60 @@ void PadHit_Test::aHitPlayingWhenAGoComesCompletes()
     // drives only the first dimmer, so the hit's channel is the dark.
     hitFn->stop(FunctionParent::master());
     QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+}
+
+void PadHit_Test::aHitStaysUpWhileRtIsHeld()
+{
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    PadRun *run = doc->programmer()->padRun();
+    doc->masterTimer()->stopAllFunctions();
+    settle(100);
+    // Ballad's one hit, with no Hold of its own.
+    const quint32 breathe = st->hitsAt(ShowTree::HitScope::Cue, m_cues.at(1)).value(0, ShowTree::invalidId());
+    QVERIFY(st->cue(breathe) != nullptr);
+    const ShowTree::Cue was = *st->cue(breathe);
+    ShowTree::Cue none = was;
+    none.hold = 0;
+    QVERIFY(st->setCue(none));
+    doc->setMode(Doc::Operate);
+    settle(50);
+    run->setEnabled(true);
+    if (!run->isArmed())
+        chord(true);
+    QVERIFY(run->isArmed());
+    Undo undo;
+    undo.f = [&]() {
+        doc->masterTimer()->stopAllFunctions();
+        st->setCue(was);
+        doc->setMode(Doc::Design);
+        run->setEnabled(false, false);
+        settle(50);
+    };
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(0), 3000);
+    go();
+    QTRY_VERIFY_WITH_TIMEOUT(st->runningCue(m_list) == m_cues.at(1), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
+    settle(50);
+    Function *f = doc->function(st->lookFunction(breathe));
+    QVERIFY(f != nullptr);
+
+    // Pulled and kept: up well past its own time, off once let go.
+    value(kRT, 255);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
+    settle(900);
+    QVERIFY(f->isRunning());
+    QCOMPARE(level(1), 255);
+    value(kRT, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 0, 2000);
+
+    // A tap: up, then off by itself.
+    tap(kRT);
+    QTRY_COMPARE_WITH_TIMEOUT(level(1), 255, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!f->isRunning(), 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(run->armedHitText(), hit("H1 Breathe"), 2000);
 }
 
 void PadHit_Test::aOneShotHitEndsOnItsOwnTimeNotAtTheGo()

@@ -490,6 +490,42 @@ void Universe::setFunctionsHeld(const QSet<quint32> &functionIDs)
     m_heldFunctions = functionIDs;
 }
 
+/* The faders the effects write through (EffectScriptRunner names them). */
+static bool isEffectFader(const GenericFader &fader)
+{
+    return fader.name() == QLatin1String("EffectScript");
+}
+
+bool Universe::isEffectOn(quint32 fixtureID, quint32 channel)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+        if (!fader.isNull() && isEffectFader(*fader) && fader->targetOf(fixtureID, channel) >= 0)
+            return true;
+    return false;
+}
+
+bool Universe::isLitBy(quint32 fixtureID, const QList<quint32> &channels, const QSet<quint32> &but)
+{
+    QMutexLocker fadersLocker(&m_fadersMutex);
+    for (const QSharedPointer<GenericFader> &fader : std::as_const(m_faders))
+    {
+        if (fader.isNull() || fader->deleteRequested() || !fader->isEnabled())
+            continue;
+        const quint32 of = fader->parentFunctionID();
+        if (of != Function::invalidId() && (but.contains(of) || m_heldFunctions.contains(of)))
+            continue;
+        for (quint32 ch : channels)
+        {
+            const int to = fader->targetOf(fixtureID, ch);
+            // No function of its own: the effects' (EffectScriptRunner), a desk's, a slider's.
+            if (to > 0 || (to == 0 && isEffectFader(*fader)))
+                return true;
+        }
+    }
+    return false;
+}
+
 static qint64 sendClockNs()
 {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(

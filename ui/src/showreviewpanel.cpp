@@ -1029,9 +1029,6 @@ bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVar
         ShowLevel::instance()->offer(levelKey);
         return true;
     }
-    // FIX-23's Confirm mark: as a place, the fixture.
-    if (jump == QLatin1String("hazardtype"))
-        jump = QStringLiteral("fixtures");
     if (jump.startsWith(QStringLiteral("status:")))
     {
         // The footer's own fix for it (Patch…, Re-patch…, Open Connections).
@@ -1366,39 +1363,34 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
     return r;
 }
 
-/* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
-   type gets its row in the show, made from what its units are now; undone,
-   that row alone is taken back (nothing pinned), unless it was edited since. */
-OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
+/* FIX-29: an old show's hazard type row moved onto its fixtures. Undone,
+   the row is back beside them; what they were given they keep (only ever
+   tighter). */
+OneFix movedType(Doc *doc, const ReviewFinding &f)
 {
     OneFix r;
     OutputRuleKeeper *k = doc->outputRuleKeeper();
-    const Fixture *fx = f.jumpData.size() == 1 ? doc->fixture(f.jumpData.first().toUInt()) : nullptr;
-    const QString key = OutputRuleKeeper::typeKeyOf(fx);
-    if (k == nullptr || key.isEmpty())
+    const QString key = f.jumpData.isEmpty() ? QString() : f.jumpData.first().toString();
+    if (k == nullptr)
         return r;
-    if (done->contains(key) || k->hazardTypeOf(fx))
-        return r;           // another unit of the type confirmed it already
-    QString said;
-    if (!k->confirmHazardType(fx, &said))
-    {
-        r.said = said;
+    OutputRuleKeeper::HazardType row;
+    for (const OutputRuleKeeper::HazardType &t : k->hazardTypes())
+        if (t.key() == key)
+            row = t;
+    if (!k->moveTypeToFixtures(key, &r.said))
         return r;
-    }
-    done->insert(key);
     r.ok = true;
-    r.said = said;
+    r.said = ShowReviewPanel::tr("%1's hazard type is now on its fixtures. Every hazard was disarmed.")
+                 .arg(OutputRuleKeeper::typeName(row));
     QPointer<Doc> d(doc);
-    /* Only this row, only as Confirm made it (refused and said when edited
-       since), and at most once: the panel's undo and the Monitor's stack
-       share this one step. */
-    const quint64 rowGen = k->hazardTypeRowGeneration(key);
-    auto spent = std::make_shared<bool>(false);
-    r.undo = [d, key, rowGen, spent]() {
-        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr)
+    auto spent = std::make_shared<bool>(false);     // the panel's undo and the Monitor's share this step
+    r.undo = [d, row, spent]() {
+        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr || d->mode() == Doc::Operate)
             return;
         *spent = true;
-        d->outputRuleKeeper()->undoConfirmedType(key, rowGen);
+        QList<OutputRuleKeeper::HazardType> rows = d->outputRuleKeeper()->hazardTypes();
+        rows << row;
+        d->outputRuleKeeper()->setHazardTypes(rows, d->outputRuleKeeper()->hazardTypesGeneration());
     };
     return r;
 }
@@ -1413,16 +1405,6 @@ bool ShowReviewPanel::undoLast()
     m_undoLast = nullptr;
     undo();
     recheck();
-    // A Confirm undo refused (its row edited since, the show in Operate): said here.
-    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
-    {
-        const QString refused = m_doc->outputRuleKeeper()->takeUndoRefusal();
-        if (!refused.isEmpty())
-        {
-            m_said = refused;
-            m_summary->setText(refused);
-        }
-    }
     return true;
 }
 
@@ -1441,7 +1423,7 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     }
     const bool patches = std::any_of(findings.constBegin(), findings.constEnd(), [](const ReviewFinding &f) {
         return f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02")
-               || f.check == QLatin1String("FIX-23");
+               || f.check == QLatin1String("FIX-29");
     });
     if (patches && !ShowSettingsDialog::confirmPatchUnlock(m_doc, this, tr("Fix the patch")))
         return 0;
@@ -1449,14 +1431,13 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     QList<std::function<void()>> undos;
     int fixed = 0;
     QSet<quint32> movedIds;
-    QSet<QString> confirmedTypes;
     for (const ReviewFinding &f : findings)
     {
         OneFix r;
         if (f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02"))
             r = movedToFree(m_doc, f, &movedIds);
-        else if (f.check == QLatin1String("FIX-23"))
-            r = confirmedType(m_doc, f, &confirmedTypes);
+        else if (f.check == QLatin1String("FIX-29"))
+            r = movedType(m_doc, f);
         if (!r.said.isEmpty())
             said << r.said;
         if (!r.ok)
