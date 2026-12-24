@@ -107,16 +107,16 @@ would save:
    cd build/ui/test/courseshow
    COURSE_RIG=/tmp/classroom-rig.qxw QT_QPA_PLATFORM=offscreen \
        DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-       ./courseshow_test.app/Contents/MacOS/courseshow_test buildTheShows
+       ./courseshow_test buildTheShows
    COURSE_BUILD=1 QT_QPA_PLATFORM=offscreen \
        DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-       ./courseshow_test.app/Contents/MacOS/courseshow_test buildLessonShows
+       ./courseshow_test buildLessonShows
    COURSE_BUILD=1 COURSE_LESSON=2.1 QT_QPA_PLATFORM=offscreen \
        DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-       ./courseshow_test.app/Contents/MacOS/courseshow_test buildLevelTwoShows
+       ./courseshow_test buildLevelTwoShows
    COURSE_BUILD=1 COURSE_LESSON=3.5 QT_QPA_PLATFORM=offscreen \
        DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-       ./courseshow_test.app/Contents/MacOS/courseshow_test buildLevelThreeShows
+       ./courseshow_test buildLevelThreeShows
    ```
 
 3. **Take the pictures** (every lesson's, into `docs/course/images/lesson-L-N/`),
@@ -127,7 +127,7 @@ would save:
    ```sh
    COURSE_SHOTS=$PWD/../../../../docs/course/images \
        QT_QPA_PLATFORM=offscreen DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src \
-       ./courseshow_test.app/Contents/MacOS/courseshow_test lessonPictures
+       ./courseshow_test lessonPictures
    python3 tools/png-colour-chunks.py docs/course/images   # from the repo root
    ```
 
