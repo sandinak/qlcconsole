@@ -39,7 +39,7 @@ Let go of, the unit stays off until a GO after that fires it.
 | Its X, or Off | Off at once |
 | Hazard hold let go, disarmed, a phone gone quiet | Off at once |
 | Hazard kill, STOP ALL, the lockout | Off at once |
-| Operate, Design, a Rehearse run, Blind | Off at once |
+| Operate, Design, a Rehearse run, Blind, Blackout | Off at once, and none is raised in Blackout or Blind |
 | Parked, patched elsewhere, its kind changed | Off at once |
 | The Burst limit runs out | Off; the time is per press, so pumping the fader doesn't stretch it |
 | The app or the computer stops | Not covered: the unit's own key or stop button |
