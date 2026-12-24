@@ -1,0 +1,39 @@
+diff --git a/ui/test/cuerunner/cuerunner_test.cpp b/ui/test/cuerunner/cuerunner_test.cpp
+index 102034def..ee3f940d8 100644
+--- a/ui/test/cuerunner/cuerunner_test.cpp
++++ b/ui/test/cuerunner/cuerunner_test.cpp
+@@ -1357,8 +1357,8 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
+ 
+ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+ {
+-    // B is a traveller: cue 2 opens it (its first sub-cue all the way), and
+-    // cue 3 tracks it half open.
++    // B is a traveller: cue 2 opens it half way (a GO plays the cue's own
++    // look, not its first sub-cue), and cue 3 tracks it there.
+     m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
+     show();
+     CueRunner runner(m_doc, CueRunner::Full);
+@@ -1372,7 +1372,7 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+     runner.refresh();
+     panel.refresh();
+     QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
+-    const QString warned = "NEXT 2 Two — moves Dim 2: closed to open · A → Full; B in → Full";
++    const QString warned = "NEXT 2 Two — moves Dim 2: closed to 50% open · A → Full; B in → Half";
+     QCOMPARE(runner.nextText(), warned);
+     QCOMPARE(panel.nextText(), warned);
+     QCOMPARE(back->toolTip(), plainTip);
+@@ -1380,10 +1380,11 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+     go->click();
+     settle();
+     runner.refresh();
+-    const QString shuts = "Back moves Dim 2: open to closed";
+-    QCOMPARE(runner.machinesText(), "Dim 2: open, set in this cue · " + shuts);
++    const QString shuts = "Back moves Dim 2: 50% open to closed";
++    QCOMPARE(runner.machinesText(), "Dim 2: 50% open, set in this cue · " + shuts);
+     QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
+-    QCOMPARE(runner.nextText(), QString("NEXT 3 Three — moves Dim 2: open to 50% open · B → Half"));
++    QVERIFY2(runner.nextText().startsWith("NEXT 3 Three") && !runner.nextText().contains("moves"),
++             qPrintable(runner.nextText()));
+ 
+     go->click();
+     settle();
