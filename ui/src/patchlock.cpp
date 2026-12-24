@@ -146,6 +146,9 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     m_text = new QLabel(m_bar);
     m_text->setObjectName(QStringLiteral("patchLockText"));
     m_text->setForegroundRole(QPalette::WindowText);
+    // Its own, not the bar's: under the app's style sheet a label doesn't
+    // inherit one, and the text was the theme's black on the bar's brown.
+    m_text->setPalette(pal);
     lay->addWidget(m_text, 1);
     m_design = new QPushButton(tr("Design"), m_bar);
     m_design->setObjectName(QStringLiteral("patchLockDesign"));
@@ -186,6 +189,7 @@ PatchLock::PatchLock(QWidget *page, Doc *doc)
     if (doc != nullptr)
     {
         connect(doc, &Doc::modeChanged, this, [this]() { refresh(); });
+        connect(doc, &Doc::rehearsalModeChanged, this, [this]() { refresh(); });
         connect(doc->operateSettings(), &ShowOperate::settingsChanged, this, [this]() {
             const bool was = m_locked;
             refresh();
@@ -231,9 +235,15 @@ QString PatchLock::showSentence()
     return tr("This show's connections and fixtures are locked. Unlock to change them");
 }
 
-QString PatchLock::sentence()
+QString PatchLock::sentence(bool rehearsal)
 {
-    return tr("Operate: the patch is locked. Design to change it");
+    return rehearsal ? tr("Rehearsal: the patch is locked. Design to change it")
+                     : tr("Operate: the patch is locked. Design to change it");
+}
+
+QString PatchLock::reason() const
+{
+    return m_operate ? sentence(m_rehearsal) : showSentence();
 }
 
 QIcon PatchLock::lockedIcon(const QIcon &icon)
@@ -267,14 +277,17 @@ bool PatchLock::isLocked() const
 void PatchLock::refresh()
 {
     const bool operate = m_doc != nullptr && m_doc->mode() == Doc::Operate;
+    const bool rehearsal = m_doc != nullptr && m_doc->isRehearsalMode();
     const bool locked = isPatchLocked(m_doc);
     /* Off, or from Operate's lock to the show's: what the lock that held had
        greyed comes back first (m_operate still says which: they keep
-       different things). */
-    if (m_locked && (!locked || operate != m_operate))
+       different things). Rehearsal to Operate or back: the tooltips are
+       said again in its name. */
+    if (m_locked && (!locked || operate != m_operate || rehearsal != m_rehearsal))
         applyTo(false);
     m_locked = locked;
     m_operate = operate;
+    m_rehearsal = rehearsal;
     m_text->setText(QString::fromUtf8("\xF0\x9F\x94\x92 ") + reason());
     m_design->setVisible(operate);
     m_unlock->setVisible(!operate);

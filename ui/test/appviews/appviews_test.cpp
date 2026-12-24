@@ -4204,6 +4204,18 @@ static QStringList barTexts(App *app)
     return out;
 }
 
+void AppViews_Test::aNarrowWindowKeepsTheTabsNames()
+{
+    // The short names a narrow window uses: the Timeline stays the Timeline.
+    m_app->setWorkspaceView(App::ConsoleView);
+    QCOMPARE(m_app->tabShortLabel("Shows"), QString("Timeline"));
+    QCOMPARE(m_app->tabShortLabel("Lighting Studio"), QString("Studio"));
+    // Classic keeps QLC+'s word.
+    m_app->setWorkspaceView(App::ClassicView);
+    QCOMPARE(m_app->tabShortLabel("Shows"), QString("Shows"));
+    m_app->setWorkspaceView(App::ConsoleView);
+}
+
 void AppViews_Test::theTabBarDefaultsPerView()
 {
     m_app->clearDocument();
@@ -8648,7 +8660,7 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
     // Nothing running, nothing built.
     QVERIFY(!chip->isHidden());
     QVERIFY(m_app->m_stage == App::Stage::NoList);
-    QVERIFY(chip->text() == QStringLiteral("Stage: no cue list"));
+    QCOMPARE(chip->text(), QStringLiteral("Stage: nothing on"));
     shots("nolist");
 
     // The Workbench / Show Tree preview is what is on: the Build look.
@@ -8658,6 +8670,10 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
     QVERIFY(chip->toolTip().startsWith(QStringLiteral("Stage: 1 Verse (Show Tree)")) || chip->text().endsWith(")"));
     QVERIFY(chip->toolTip().contains("selected in the Show Tree"));
     shots("buildlook");
+    // Renamed there: the chip follows (it kept the name the cue had).
+    QVERIFY(st->renameNode(c1, "Opener"));
+    QVERIFY2(chip->text().startsWith(QStringLiteral("Stage: 1 Opener")), qPrintable(chip->text()));
+    QVERIFY(st->renameNode(c1, "Verse"));
     // The Show Tree page, toolbar and all, with that cue selected (the visual check).
     if (!shotDir.isEmpty())
     {
@@ -8669,6 +8685,20 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
     }
     st->stopPreview();
     QVERIFY(m_app->m_stage == App::Stage::NoList);
+
+    // Rehearsal previews a cue as Design does, so the chip says so there too
+    // (it said nothing played, with the cue lighting the rig).
+    doc->setRehearsalMode(true);
+    st->pickCue(c1);
+    QVERIFY(st->previewState() == ShowTreeController::PreviewState::Playing);
+    QVERIFY(m_app->m_stage == App::Stage::BuildLook);
+    QVERIFY2(chip->text().startsWith(QStringLiteral("Stage: 1 Verse")), qPrintable(chip->text()));
+    // Operate doesn't: the list has the stage there.
+    doc->setRehearsalMode(false);
+    QTRY_VERIFY2(m_app->m_stage == App::Stage::NoList, qPrintable(chip->text()));
+    st->stopPreview();
+    doc->setMode(Doc::Design);
+    m_app->statusBar()->clearMessage();     // Rehearsal's own line: room for the chips again
 
     // A cue list starts for real: LIVE, with the list and the cue.
     m_app->m_cueGoAction->trigger();
@@ -8767,7 +8797,7 @@ void AppViews_Test::theFooterSaysWhatLightsTheStage()
     QTRY_VERIFY_WITH_TIMEOUT(!list->isRunning(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(m_app->m_stage == App::Stage::NoList, 5000);
     m_app->setBlindView(true);
-    QVERIFY(chip->text() == QString::fromUtf8("BLIND \xc2\xb7 stage: no cue list"));
+    QCOMPARE(chip->text(), QString::fromUtf8("BLIND \xc2\xb7 stage: nothing on"));
     m_app->setBlindView(false);
     doc->setMode(Doc::Design);
 

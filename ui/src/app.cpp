@@ -2195,7 +2195,7 @@ void App::initDoc()
                 {
                     QMessageBox::information(parent, tr("No definition to edit"),
                         tr("A generic fixture has no definition file. Change it to "
-                           "its real model in the Fixture Manager to give it one."));
+                           "its real model on the Fixtures tab to give it one."));
                     continue;
                 }
                 watchDefinition(file);
@@ -4721,7 +4721,7 @@ bool App::handleFileError(QFile::FileError error, const QString &fileName)
         break;
         default:
         case QFile::UnspecifiedError:
-            msg = tr("An unspecified error has occurred. Nice.");
+            msg = tr("Something went wrong with the file");
         break;
     }
 
@@ -6271,9 +6271,11 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         ? tr("\nRunning: %1.").arg(running.join(QStringLiteral(", "))) : QString();
 
     const bool design = m_doc != NULL && m_doc->mode() == Doc::Design;
+    // Rehearsal previews what is in edit as Design does.
+    const bool editable = m_doc != NULL && !m_doc->isLocked();
     // The Show Tree's on-rig cue: the same state its toolbar line used to say.
     std::optional<QString> onRigCue;
-    if (design && tree != nullptr
+    if (editable && tree != nullptr
         && (tree->previewState() == ShowTreeController::PreviewState::Playing
             || tree->previewState() == ShowTreeController::PreviewState::Dark))
         if (const ShowTree::CueList *pl = tree->listOfCue(tree->previewedCue()))
@@ -6281,7 +6283,7 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool teachHold = m_doc != NULL && m_doc->teachingSettings() != nullptr
                            && m_doc->teachingSettings()->holdsOutput();
-    const bool buildLook = design && m_doc != NULL
+    const bool buildLook = editable
         && ((tree != nullptr && (tree->previewState() == ShowTreeController::PreviewState::Playing
                                  || tree->previewState() == ShowTreeController::PreviewState::Dark))
             || m_doc->hasProgrammerValues());
@@ -6302,7 +6304,7 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
     else if (m_blindView)
     {
         stage = Stage::BlindView;
-        text = blindCue.isEmpty() ? tr("BLIND \u00b7 stage: no cue list")
+        text = blindCue.isEmpty() ? tr("BLIND \u00b7 stage: nothing on")
                                   : tr("BLIND \u00b7 stage holds %1").arg(blindCue);
         QString editing;
         {
@@ -6322,9 +6324,9 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
         tip = tr("Blind: the rig is muted, so nothing you do reaches the lights; the screens show "
                  "the edit. Turn Blind off to take it live. Click for the Run tab.");
     }
-    else if (design && tree != nullptr && onRigCue.has_value())
+    else if (tree != nullptr && onRigCue.has_value())
     {
-        // Design: the cue picked in the Show Tree is on the rig, over any
+        // Design or Rehearsal: the cue picked in the Show Tree is on the rig, over any
         // list running for real, which goes on underneath (the old toolbar's
         // "On the rig" line, now here and nowhere else).
         stage = Stage::BuildLook;
@@ -6371,7 +6373,7 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
     else
     {
         stage = Stage::NoList;
-        text = tr("Stage: no cue list");
+        text = tr("Stage: nothing on");
         tip = tr("No cue list is running and nothing is being built: the stage is not lit by "
                  "the show. Click for the Show Tree.");
     }
@@ -9999,7 +10001,7 @@ QString App::tabShortLabel(const QString &label) const
     if (label == tr("Virtual Console")) return tr("Console");
     if (label == tr("Simple Desk"))     return tr("Desk");
     if (label == tr("Show Tree"))       return tr("Tree");
-    return label;
+    return tabDisplayLabel(label);      // Timeline, not the Shows it is underneath
 }
 
 void App::changeEvent(QEvent *event)
@@ -12105,6 +12107,8 @@ void App::initStatusBar()
         connect(st, &ShowTreeController::previewChanged, this, &App::updateStageIndicator);
         connect(st, &ShowTreeController::editedCueChanged, this, &App::updateStageIndicator);
         connect(st, &ShowTreeController::currentProductionChanged, this, &App::updateStageIndicator);
+        // A cue or hit renamed while it lights the stage: its new name.
+        connect(st, &ShowTreeController::changed, this, &App::updateStageIndicator);
     }
     updateStageIndicator();
 

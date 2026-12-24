@@ -164,6 +164,7 @@ private slots:
      *  Show Tree (or saved by qlcconsole) in qlcconsole; a new show in
      *  qlcconsole. */
     void aShowWithoutAViewOpensInItsDefault();
+    void aNarrowWindowKeepsTheTabsNames();
     void theTabBarDefaultsPerView();
     void aCustomTabSetRoundTripsThroughTheShow();
     void runAndConnectionsCantBeUnchecked();   // and every other box works from a click

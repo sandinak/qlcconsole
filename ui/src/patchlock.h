@@ -63,12 +63,12 @@ public:
     /** @p doc's patch is locked now, by Operate or by the show. */
     static bool isPatchLocked(const Doc *doc);
 
-    /** "Operate: the patch is locked. Design to change it" */
-    static QString sentence();
+    /** "Operate: the patch is locked. Design to change it", or Rehearsal's */
+    static QString sentence(bool rehearsal = false);
     /** "This show's connections and fixtures are locked. Unlock to change them" */
     static QString showSentence();
     /** The one of the two that holds now. */
-    QString reason() const { return m_operate ? sentence() : showSentence(); }
+    QString reason() const;
     static QIcon lockedIcon(const QIcon &icon);
 
     bool isLocked() const;
@@ -116,6 +116,7 @@ private:
     QLabel *m_text;
     bool m_locked;
     bool m_operate;         //!< locked by Operate (else by the show)
+    bool m_rehearsal = false; //!< ...and it is Rehearsal
     bool m_applying;        //!< our own greying, not the page's
 };
 

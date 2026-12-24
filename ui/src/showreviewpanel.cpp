@@ -1434,8 +1434,10 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
        Design button (the PIN, if the show has one), never done from here. */
     if (m_doc->mode() == Doc::Operate)
     {
-        m_said = tr("The show is in Operate and its patch is locked: press Design (the PIN, if the "
-                    "show has one), then Fix.");
+        m_said = m_doc->isRehearsalMode()
+            ? tr("The show is in Rehearsal and its patch is locked: press Design, then Fix.")
+            : tr("The show is in Operate and its patch is locked: press Design (the PIN, if the "
+                 "show has one), then Fix.");
         m_summary->setText(m_said);
         return 0;
     }

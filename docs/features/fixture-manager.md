@@ -109,9 +109,9 @@ any of its targets are unpatched.
   only as far as needed.
   **Esc** lets go of the selection. The keys are the same in every list
   ([Edit keys](shortcuts.md#edit-keys-the-same-in-every-list)).
-- **Operate locks the patch.** In Operate the Fixtures and Connections tabs
-  wear a lock, show a bar ("Operate: the patch is locked. Design to change
-  it") with a **Design** button (it asks for the show's PIN when one is
+- **Operate locks the patch**, and so does Rehearsal. There the Fixtures and
+  Connections tabs wear a lock, show a bar ("Operate: the patch is locked.
+  Design to change it", or "Rehearsal: …") with a **Design** button (it asks for the show's PIN when one is
   set), and every editing control is greyed with that sentence as its
   tooltip. Reading still works: search, the tree, Locate.
 - **Lock** (0.7) keeps a finished patch from being changed by mistake, in
@@ -288,6 +288,11 @@ share). A show with no scheme gets just the label. A name somebody gave is
 never changed.
 
 ### Network fixtures: one IP each
+
+**Add Fixture's search** finds a model by any words of its maker and its
+name, in any order (*mega american*), shows the matches open and says how
+many there are. **Return** picks the first one, a second **Return** adds it.
+A model you had picked is only added while the search still lists it.
 
 **Add Fixture finds room.** If the fixtures you are adding outgrow the gap
 the address is in (a higher **Amount**, a bigger mode, a wider **Gap**), the

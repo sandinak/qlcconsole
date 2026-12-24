@@ -2490,9 +2490,11 @@ doing it:
 - **BLIND · stage holds 1.2 Verse** (white on the blue footer): Blind view.
   What you edit shows on the screens and does not reach the lights; the
   stage keeps the cue. **BLIND · rig muted** is Design's Blind.
+- **Stage: 1.2 Verse (Show Tree)**: the cue you picked in the Show Tree is
+  what is on, in Design and in Rehearsal.
 - **Stage: Build look**: the Workbench preview or the programmer is what is
   on, over any list that runs underneath.
-- **Stage: no cue list**: nothing runs, nothing is being built.
+- **Stage: nothing on**: nothing runs, nothing is being built.
 - **BLACKOUT · stage dark** (red) and **HELD · no output** (amber, Teaching
   holding real output): nothing reaches the lights whatever plays.
 
