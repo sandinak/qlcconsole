@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include <QLabel>
 #include <QHBoxLayout>
 #include <QGraphicsOpacityEffect>
 #include <QMouseEvent>
@@ -26,6 +27,7 @@
 
 #include "fixtureconsole.h"
 #include "consolechannel.h"
+#include "statecolours.h"
 #include "fixture.h"
 #include "apputil.h"
 #include "doc.h"
@@ -380,6 +382,68 @@ void FixtureConsole::setChannelStylesheet(quint32 ch, QString ss)
     ConsoleChannel* cc = channel(ch);
     if (cc != NULL)
         cc->setChannelStyleSheet(ss);
+}
+
+void FixtureConsole::setChannelsLocked(const QString &reason, ConsoleChannel::HazardMark mark,
+                                       ConsoleChannel::LockKind kind)
+{
+    for (ConsoleChannel *cc : std::as_const(m_channels))
+    {
+        cc->setLocked(reason, mark, kind);
+        connect(cc, &ConsoleChannel::offRequest, this, &FixtureConsole::offRequest, Qt::UniqueConnection);
+    }
+    m_hazardMark = reason.isEmpty() ? ConsoleChannel::NoHazard : mark;
+    m_lockKind = kind;
+    if (m_hazardMark != ConsoleChannel::NoHazard && m_hazardNote == nullptr)
+    {
+        m_hazardNote = new QLabel(this);
+        m_hazardNote->setObjectName(QStringLiteral("hazardNote"));
+        m_hazardNote->setAlignment(Qt::AlignCenter);
+        connect(StateColours::instance(), &StateColours::changed, this, &FixtureConsole::placeHazardNote);
+    }
+    if (m_hazardNote == nullptr)
+        return;
+    m_hazardNote->setVisible(m_hazardMark != ConsoleChannel::NoHazard);
+    m_hazardNote->setToolTip(reason);
+    placeHazardNote();
+}
+
+void FixtureConsole::placeHazardNote()
+{
+    if (m_hazardNote == nullptr || m_hazardMark == ConsoleChannel::NoHazard)
+        return;
+    const bool look = m_lockKind == ConsoleChannel::LookOnly;
+    const bool hand = m_lockKind == ConsoleChannel::ByHand;
+    QString more;
+    switch (m_hazardMark)
+    {
+    case ConsoleChannel::HazardSafe: more = tr("SAFE: hazard, locked here"); break;
+    case ConsoleChannel::HazardLockedOut: more = tr("LOCKED OUT: nothing fires it"); break;
+    case ConsoleChannel::HazardKeptOff: more = tr("KEPT OFF here until you let go"); break;
+    case ConsoleChannel::HazardArmed: more = hand ? tr("ARMED: these sliders work") : tr("ARMED: its cue can fire it"); break;
+    case ConsoleChannel::HazardHoldDown: more = hand ? tr("HOLD DOWN: these sliders work") : tr("HOLD DOWN: its cue can fire it"); break;
+    case ConsoleChannel::HazardOut: more = look ? tr("ACTIVE now") : tr("ACTIVE: Off stops it"); break;
+    case ConsoleChannel::NoHazard: break;
+    }
+    m_hazardNote->setStyleSheet(QStringLiteral("QLabel { %1 border-radius: 3px; padding: 0px 5px; }")
+                                    .arg(StateColours::chipStyle(ConsoleChannel::hazardRole(m_hazardMark))));
+    const int x = fontMetrics().horizontalAdvance(title()) + 22;
+    // The word alone always fits: the fixture is made that wide.
+    m_hazardNote->setText(ConsoleChannel::hazardWord(m_hazardMark));
+    const int least = x + m_hazardNote->sizeHint().width() + 2;
+    if (minimumWidth() < least)
+        setMinimumWidth(least);
+    m_hazardNote->setText(more);
+    if (x + m_hazardNote->sizeHint().width() + 2 > width())
+        m_hazardNote->setText(ConsoleChannel::hazardWord(m_hazardMark));
+    m_hazardNote->setGeometry(x, 0, m_hazardNote->sizeHint().width(), fontMetrics().height() + 1);
+    m_hazardNote->raise();
+}
+
+void FixtureConsole::resizeEvent(QResizeEvent *ev)
+{
+    QGroupBox::resizeEvent(ev);
+    placeHazardNote();
 }
 
 void FixtureConsole::resetChannelsStylesheet()
