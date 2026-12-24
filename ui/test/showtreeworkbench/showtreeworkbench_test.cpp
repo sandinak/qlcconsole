@@ -53,6 +53,7 @@
 #include "programmingoutline.h"
 #include "showtreeview.h"
 #include "treecuestack.h"
+#include "onview.h"
 #include "workbench.h"
 #include "workbenchstack.h"
 #include "lookeditor.h"
@@ -1896,6 +1897,129 @@ void ShowTreeWorkbench_Test::theEditIsAllThatShowsOverARunningList()
     QCOMPARE(settle(m_doc, 3).mid(0, 4), QList<int>({ 255, 255, 128, 128 }));
     QCOMPARE(rig(), QList<int>({ 255, 255, 128, 128 }));
     chaser->stop(FunctionParent::master());
+}
+
+/* The owner, 2026-12-23: a cue picked in the Show Tree was on view while the
+   footer named the list's first cue. The camera tag names what the rig
+   pictures show, in every way there is to put something there. */
+void ShowTreeWorkbench_Test::theCameraTagSaysWhatIsOnView()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    auto tag = [this]() { return OnView::now(m_doc).text(); };
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+    QVERIFY(chaser != nullptr);
+    sc->setMainCueList(chaser->id());
+    const QString one = st->cueLabel(*st->cueList(s.list), 0);
+    const QString two = st->cueLabel(*st->cueList(s.list), 1);
+    QVERIFY(one.contains("One") && two.contains("Two"));
+
+    // Nothing picked, nothing running.
+    QCOMPARE(tag(), QString("Nothing playing"));
+    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
+
+    // A cue picked: it, and the footer's Next (One) is not it.
+    st->pickCue(s.c2);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
+    QVERIFY2(OnView::whyNextIsNot(m_doc).contains(two), qPrintable(OnView::whyNextIsNot(m_doc)));
+    // A hit fired over it is on the picture too.
+    const quint32 fired = st->addHit(HitScope::Cue, s.c2, "Bump");
+    const quint32 bumped = st->addLayer(fired, st->cue(s.c2)->layers.first().target);
+    QVERIFY(st->setLayerLook(fired, bumped, st->lookForPalette(s.full)));
+    Function *bump = m_doc->function(st->cue(fired)->collection);
+    QVERIFY(bump != nullptr);
+    bump->start(m_doc->masterTimer(), FunctionParent::master());
+    settle(m_doc, 2);
+    QVERIFY2(tag().startsWith("PREVIEW \u00b7 " + two + " + ") && tag().contains("Bump"), qPrintable(tag()));
+    bump->stop(FunctionParent::master());
+    settle(m_doc, 3);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
+    // The very cue GO plays next: nothing to doubt.
+    st->pickCue(s.c1);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + one);
+    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
+
+    // One layer alone, and the cue without one.
+    st->setPreviewSolo(s.c1, s.towersLayer1);
+    QCOMPARE(tag(), "PREVIEW \u00b7 Solo: Towers in " + one);
+    st->setPreviewSolo(invalidId(), invalidId());
+    st->setPreviewMute(s.c1, s.ustsLayer1, true);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + one + " without USTs");
+    st->clearPreviewMutes();
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + one);
+
+    // Blind in Design: the picture shows it, the lights don't.
+    m_doc->inputOutputMap()->setOutputInhibited(true);
+    QCOMPARE(tag(), "BLIND \u00b7 " + one);
+    m_doc->inputOutputMap()->setOutputInhibited(false);
+
+    // GO takes the stage; a pick takes the picture back, over the run.
+    sc->go(chaser, 0);
+    settle(m_doc, 4);
+    QTRY_COMPARE(tag(), "LIVE \u00b7 " + one);
+    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
+    st->pickCue(s.c2);
+    settle(m_doc, 2);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
+    QVERIFY(chaser->isRunning());
+    st->stopPreview();
+    settle(m_doc, 2);
+    QCOMPARE(tag(), "LIVE \u00b7 " + one);
+
+    // A button's scene beside it is on the picture too.
+    Scene *extra = new Scene(m_doc);
+    extra->setName("Work lights");
+    extra->setValue(m_fixtures[4], 0, 200);
+    m_doc->addFunction(extra);
+    extra->start(m_doc->masterTimer(), FunctionParent::master());
+    settle(m_doc, 2);
+    QCOMPARE(tag(), "LIVE \u00b7 " + one + " + Work lights");
+    extra->stop(FunctionParent::master());
+    chaser->stop(FunctionParent::master());
+    settle(m_doc, 3);
+    QCOMPARE(tag(), QString("Nothing playing"));
+
+    // A hit picked: by its own number and name, over the cue it hangs from.
+    const quint32 hit = st->addHit(HitScope::Cue, s.c2, "Stab");
+    QVERIFY(hit != invalidId());
+    st->pickCue(hit);
+    QCOMPARE(tag(), "PREVIEW \u00b7 " + st->hitCode(hit) + " Stab over " + two);
+    st->stopPreview();
+    settle(m_doc, 2);
+
+    // The Workbench's own Solo: that layer, though no cue previews.
+    {
+        ShowTreeView view(nullptr, m_doc);
+        view.resize(1400, 800);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+        view.dockedWorkbench()->m_soloBtn->click();
+        QVERIFY(view.dockedWorkbench()->isSolo());
+        settle(m_doc, 4);
+        QCOMPARE(tag(), QString("PREVIEW \u00b7 Solo: Towers"));
+        view.dockedWorkbench()->m_soloBtn->click();
+        settle(m_doc, 4);
+        QCOMPARE(tag(), "PREVIEW \u00b7 " + two);
+    }
+
+    // Operate: the stage, whatever is selected; Blind there is the cue in
+    // edit. The footer's Next is never in doubt.
+    m_doc->setMode(Doc::Operate);
+    st->previewCue(s.c2);
+    settle(m_doc, 2);
+    QCOMPARE(tag(), QString("LIVE \u00b7 nothing playing"));
+    sc->go(chaser, 0);
+    settle(m_doc, 4);
+    QTRY_COMPARE(tag(), "LIVE \u00b7 " + one);
+    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
+    OnView::setBlindView(true);
+    QCOMPARE(tag(), "BLIND \u00b7 " + two);
+    QVERIFY(OnView::whyNextIsNot(m_doc).isEmpty());
+    OnView::setBlindView(false);
+    chaser->stop(FunctionParent::master());
+    m_doc->setMode(Doc::Design);
 }
 
 void ShowTreeWorkbench_Test::theWorkbenchRecordsAsACue()

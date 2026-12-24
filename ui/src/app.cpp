@@ -27,6 +27,7 @@
 #include <QTranslator>
 #include <QContextMenuEvent>
 #include "operatelock.h"
+#include "onview.h"
 #include <QMenu>
 #include <QActionGroup>
 #include <QActionEvent>
@@ -6250,6 +6251,7 @@ void App::blindMotionTick()
 
 void App::updateBlindLook()
 {
+    OnView::setBlindView(m_blindView);
     // The rig views' targets: the cue in edit while the Blind view is on.
     if (Monitor *mon = Monitor::instance())
     {
@@ -6414,6 +6416,14 @@ QString App::stageIndicatorText(Stage *stageOut, QString *tipOut) const
                  : tr(" The cue list %1 keeps running underneath and comes back when you "
                       "select nothing.").arg(running.join(QStringLiteral(", "))))
               + tr(" Click to jump to the cue in the Show Tree.");
+    }
+    else if (design && tree != nullptr && tree->soloPlaying())
+    {
+        // The Workbench's Solo: a running list is held off the stage under it.
+        stage = Stage::BuildLook;
+        text = tr("Stage: %1").arg(OnView::now(m_doc).what);
+        tip = tr("Solo: only the layer selected in the Workbench is what the lights show now. "
+                 "Click for the Show Tree.") + runningTip;
     }
     else if (buildLook)
     {
@@ -13096,7 +13106,18 @@ void App::slotUpdateStandby()
     if (m_statusStandby->text() != shown)
         m_statusStandby->setText(shown);
     const QString base = m_statusStandby->property("baseTip").toString();
-    const QString tip = shown == text ? base : text + QStringLiteral("\n\n") + base;
+    QString tip = shown == text ? base : text + QStringLiteral("\n\n") + base;
+    /* Design, and the rig pictures show another cue (the one selected in
+       the Show Tree): grey, and why (the owner's ask, 2026-12-23). Never in Operate.
+       A mid grey, which FooterChips brings to 4.5:1 on the footer it is on:
+       the Muted role is too near the plain words on a dark theme. */
+    const QString other = OnView::whyNextIsNot(m_doc);
+    if (!other.isEmpty())
+        tip = other + QStringLiteral("\n\n") + tip;
+    FooterChips::setStyle(m_statusStandby, other.isEmpty()
+        ? QString::fromLatin1(kPlainButtonSheet)
+        : QStringLiteral("QToolButton { color: %1; padding: 0 4px; border: none; }")
+              .arg(QColor(Qt::darkGray).name()));
     if (m_statusStandby->toolTip() != tip)
         m_statusStandby->setToolTip(tip);
     m_statusStandby->show();

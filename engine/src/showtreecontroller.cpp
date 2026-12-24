@@ -8894,12 +8894,13 @@ QStringList ShowTreeController::listsRunning() const
     return names;
 }
 
-void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId)
+void ShowTreeController::setSoloPlaying(bool on, quint32 function, quint32 cueId, const QString &name)
 {
     if (!on)
         function = invalidId();
     if (!on)
         cueId = invalidId();
+    m_soloName = on ? name : QString();
     if (on == m_soloPlaying && function == m_soloFunction && cueId == m_soloPlayingCue)
         return;
     m_soloPlaying = on;

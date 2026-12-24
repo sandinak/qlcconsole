@@ -5653,13 +5653,6 @@ void ShowManager::setRigShown(bool shown)
             if (Monitor *mon = Monitor::instance())
                 mon->showStageOverview();
         });
-        // The chip says the timeline's show while it plays.
-        m_rigPane->setLiveSource([this](bool *playing) -> QString {
-            if (m_show == NULL || !m_show->isRunning())
-                return QString();
-            *playing = true;
-            return tr("LIVE · Timeline: %1").arg(m_show->name());
-        });
     }
     if (m_rigShown != shown && !shown && m_rigPane != nullptr && m_rigPane->isVisible()
         && m_viewerDock->isVisible())

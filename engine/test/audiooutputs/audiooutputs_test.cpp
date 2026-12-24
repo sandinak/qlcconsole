@@ -29,6 +29,7 @@ namespace
 {
 std::atomic<int> s_alive{0};        // outputs made and not deleted
 std::atomic<int> s_made{0};
+std::atomic<int> s_ended{0};        // plays the song said ended
 
 /** Silence, as long as it is told. */
 class SilentDecoder final : public AudioDecoder
@@ -82,6 +83,7 @@ void AudioOutputs_Test::init()
     m_doc = new Doc(this);
     s_alive = 0;
     s_made = 0;
+    s_ended = 0;
     Audio::setRendererFactory([](Audio *) -> AudioRenderer * { return new CountedOutput; });
     m_doc->masterTimer()->start();
 }
@@ -113,6 +115,10 @@ void AudioOutputs_Test::eachPlaysOutputIsDeleted()
     song->setFadeOutSpeed(fadeOut);
     QVERIFY(m_doc->addFunction(song));
 
+    // The plays that ended, told by the song: isRunning() is still false for
+    // a moment after its output is made, and a start in there is ignored.
+    connect(song, qOverload<quint32>(&Function::stopped), song, []() { ++s_ended; }, Qt::DirectConnection);
+
     const int plays = 5;
     for (int i = 0; i < plays; ++i)
     {
@@ -121,7 +127,8 @@ void AudioOutputs_Test::eachPlaysOutputIsDeleted()
         QTRY_COMPARE_WITH_TIMEOUT(s_made.load(), i + 1, 5000);
         if (bytes > 1000000)
             song->stop(FunctionParent::master());
-        QTRY_VERIFY_WITH_TIMEOUT(!song->isRunning(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(s_ended.load(), i + 1, 5000);
+        QVERIFY(!song->isRunning());
         // One may still be fading; the ones before it are gone.
         QTRY_VERIFY_WITH_TIMEOUT(s_alive.load() <= 1, 2000);
     }
