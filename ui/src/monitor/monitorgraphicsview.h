@@ -397,6 +397,9 @@ public:
      *  two that did not know about the toggle put hidden fixtures straight back
      *  on the next refresh. */
     bool fixtureItemShouldBeVisible(quint32 fid) const;
+    /** Whether hazard @p fid's ring and tag are drawn though its item is
+     *  not (behind a structure's count, or fixtures not shown) */
+    bool hazardMarkedWhileHidden(quint32 fid) const;
 
     /** Hide a structure's own fixtures when they bury it, and say how many.
      *

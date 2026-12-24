@@ -219,7 +219,10 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         if (wasStopped)
             emit emergencyStopEnded();
     });
+    m_design.store(doc->mode() == Doc::Design, std::memory_order_release);
     connect(doc, &Doc::modeChanged, this, [this](Doc::Mode mode) {
+        // Before anything else: from here on no step of a run fires a hazard in Design.
+        m_design.store(mode == Doc::Design, std::memory_order_release);
         /* Show only, Operate starting: a new session -- what was started
            or set in Design is not the show until a GO in Operate -- with
            every running function's gate worked out now, and only then the
@@ -232,16 +235,21 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
             if (Chaser *c = qobject_cast<Chaser *>(f))
                 c->clearRunStamp();
         /* Either way, nothing a run let fire stays out (an edit never fires
-           a hazard; Operate's show starts from its own GO). The spotter's
-           arming stays theirs. */
+           a hazard; Operate's show starts from its own GO). Into Operate
+           the arming goes too (disarmForShow()). */
         revokeHazards();
         if (!m_hazardsSkipped.isEmpty())
         {
             m_hazardsSkipped.clear();
             m_hazardSkippedBurst.clear();
             emitMachineryChanged();
-            emitHazardsChanged();
         }
+        // SAFE in Design: the footer's chip and the Run tab's rows say so.
+        emitHazardsChanged();
+        // Design calls no spotter; Operate calls the next cue's.
+        scheduleHazardCall();
+        scheduleHazardPicture();
+        disarmForShow();
         pushShowOnlyLive();
         if (mode == Doc::Operate && m_seenOperate == false)
         {
@@ -316,6 +324,11 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
        these, on the main thread, before anything can open them again. */
     connect(this, &OutputRuleKeeper::hazardsChanged, this, &OutputRuleKeeper::checkHands);
     connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) { updateHandOpen(); });
+    connect(doc, &Doc::rehearsalModeChanged, this, [this](bool) {
+        scheduleHazardPicture();
+        // Rehearsal to Operate is no modeChanged(): the same mode, locked.
+        disarmForShow();
+    });
     connect(doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateHandOpen(); });
     m_handOpen.store(doc->isRehearsalMode());
     /* Blind keeps the last frame on the rig, where no Kill, let-go hold or
@@ -352,7 +365,13 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         connect(sc, &ShowControl::commandHandled, this, [this](const QString &, bool) { scheduleHazardCall(); },
                 Qt::QueuedConnection);
     if (ShowTreeController *st = doc->showTree())
+    {
         connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardCall(); });
+        connect(st, &ShowTreeController::changed, this, [this]() { scheduleHazardPicture(); });
+        connect(st, &ShowTreeController::previewChanged, this, [this]() { scheduleHazardPicture(); });
+    }
+    connect(doc, &Doc::functionChanged, this, [this](quint32) { scheduleHazardPicture(); });
+    connect(doc->masterTimer(), &MasterTimer::functionListChanged, this, [this]() { scheduleHazardPicture(); });
     // This show's own (its InputOutputMap's): another Doc has its own.
     m_fast = doc->inputOutputMap()->hazardFastPath();
     m_fast->attach(&m_holds[0].held, &m_hazardArmed, &m_hazardStep, &m_holds[0].letGoGen, &m_killGen, &m_killsAsked,
@@ -2266,6 +2285,12 @@ bool OutputRuleKeeper::isParkedHazard(quint32 fixtureId) const
     return m_hazards.value(fixtureId).parked;
 }
 
+bool OutputRuleKeeper::hasNoSpotter(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_hazardMutex);
+    return holdsOf(fixtureId) == (1u << kNeverHold);
+}
+
 QByteArray OutputRuleKeeper::hazardOutput(quint32 fixtureId) const
 {
     QMutexLocker locker(&m_hazardMutex);
@@ -2300,6 +2325,121 @@ QList<quint32> OutputRuleKeeper::hazardsLive() const
         if (hazardLive(id))
             out << id;
     return out;
+}
+
+OutputRuleKeeper::HazardPicture OutputRuleKeeper::hazardPicture(quint32 fixtureId, QByteArray *levels) const
+{
+    const auto it = m_picture.constFind(fixtureId);
+    if (it == m_picture.constEnd())
+        return PictureOutput;
+    const bool design = m_doc->mode() == Doc::Design;
+    /* Rehearsal: out for real is drawn as that, and one its spotter cut
+       did fire. */
+    if (!design && (!m_doc->isRehearsalMode() || hazardLive(fixtureId) || hazardCutBySpotter(fixtureId)))
+        return PictureOutput;
+    if (levels != nullptr)
+        *levels = it.value();
+    return design ? PicturePreview : PictureSkipped;
+}
+
+QByteArray OutputRuleKeeper::drawnValues(Fixture *fx) const
+{
+    if (fx == nullptr)
+        return QByteArray();
+    QByteArray levels;
+    if (!m_picture.isEmpty() && hazardPicture(fx->id(), &levels) == PicturePreview
+        && levels.size() == int(fx->channels()))
+        return levels;
+    return fx->channelValues();
+}
+
+void OutputRuleKeeper::disarmForShow()
+{
+    if (m_doc->mode() != Doc::Operate || m_doc->isRehearsalMode())
+        return;
+    /* What was armed in Design or Rehearsal was for that: the show starts
+       with nothing out and every spotter arming again. */
+    disarmHazards(tr("going into Operate"));
+    scheduleHazardCall();
+}
+
+void OutputRuleKeeper::scheduleHazardPicture()
+{
+    if (m_picturePending.exchange(true, std::memory_order_acq_rel))
+        return;
+    QMetaObject::invokeMethod(this, [this]() { updateHazardPicture(); }, Qt::QueuedConnection);
+}
+
+void OutputRuleKeeper::updateHazardPicture()
+{
+    m_picturePending.store(false, std::memory_order_release);
+    if (m_shutDown)
+        return;
+    QHash<quint32, QByteArray> now;
+    QHash<quint32, Hazard> hazards;
+    ShowTreeController *st = m_doc->showTree();
+    const bool design = m_doc->mode() == Doc::Design;
+    if (!m_clearing && st != nullptr && (design || m_doc->isRehearsalMode()))
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        hazards = m_hazards;
+    }
+    if (!hazards.isEmpty())
+    {
+        const QList<quint32> ids = hazards.keys();
+        const QSet<quint32> wanted(ids.constBegin(), ids.constEnd());
+        QHash<quint32, QByteArray> levels;
+        const ShowTreeController::PreviewState ps = st->previewState();
+        if (design && st->previewedCue() != ShowTree::invalidId()
+            && (ps == ShowTreeController::PreviewState::Playing || ps == ShowTreeController::PreviewState::Dark))
+            levels = st->cueLevels(st->previewedCue(), wanted);
+        else
+        {
+            // What a run plays: each list's current step, as a run fires it.
+            bool runs = false;
+            for (const ShowTree::Production &p : st->productions())
+                for (const ShowTree::CueList &l : p.lists)
+                {
+                    const Chaser *c = l.looks ? nullptr : qobject_cast<const Chaser *>(m_doc->function(l.chaser));
+                    if (c == nullptr || !c->isRunning() || c->startedOnlyByPreview() || c->currentStepIndex() < 0)
+                        continue;
+                    runs = true;
+                    const quint32 cue = cueOfStep(c->id(), c->currentStepIndex());
+                    if (cue == ShowTree::invalidId())
+                        continue;
+                    const QHash<quint32, QByteArray> own = st->cueLevels(cue, wanted);
+                    for (auto it = own.constBegin(); it != own.constEnd(); ++it)
+                    {
+                        QByteArray &b = levels[it.key()];
+                        if (b.size() != it.value().size())
+                            b = QByteArray(it.value().size(), 0);
+                        for (int i = 0; i < b.size(); ++i)
+                            b[i] = char(qMax(uchar(b.at(i)), uchar(it.value().at(i))));
+                    }
+                }
+            // Design, no cue: a look playing (one open in Build).
+            if (design && !runs)
+            {
+                QList<quint32> scenes;
+                for (const Function *f : m_doc->functions())
+                    if (f != nullptr && f->type() == Function::SceneType && f->isRunning())
+                        scenes << f->id();
+                levels = st->sceneLevels(scenes, wanted);
+            }
+        }
+        for (auto it = levels.constBegin(); it != levels.constEnd(); ++it)
+        {
+            const Hazard h = hazards.value(it.key());
+            if (h.parked || it.value() == h.off
+                || std::all_of(it.value().cbegin(), it.value().cend(), [](char c) { return c == 0; }))
+                continue;
+            now.insert(it.key(), it.value());
+        }
+    }
+    if (now == m_picture)
+        return;
+    m_picture = now;
+    emit hazardPictureChanged();
 }
 
 void OutputRuleKeeper::logHazardOutputs(const QString &why)
@@ -5051,8 +5191,8 @@ void OutputRuleKeeper::updateHazardCall()
                 next.insert(id, cue);
         }
     };
-    // Rehearse, or locked out: no call (a standing one is withdrawn below).
-    if (nothingFires())
+    // Design, Rehearse, or locked out: no call (a standing one is withdrawn below).
+    if (noRunFires())
         anyBurst = false;
     if (anyBurst && st != nullptr && sc != nullptr)
         for (const ShowTree::Production &p : st->productions())
@@ -5374,7 +5514,7 @@ QStringList OutputRuleKeeper::hazardChipVariants() const
     add(full);
     // Without what the last cue skipped.
     QString state = full.section(QStringLiteral(" · "), 0, 0);
-    if (hazardHeld() && anyHazardArmed() && hazardsLive().isEmpty() && !killPending() && !hazardsLockedOut())
+    if (hazardHeld() && !m_design.load(std::memory_order_acquire) && anyHazardArmed() && hazardsLive().isEmpty() && !killPending() && !hazardsLockedOut())
         state = tr("Hazards: %1").arg(tr("ARMED · HOLD DOWN"));
     QString noSkips = full;
     const QString skips = QStringLiteral(" · ") + hazardSkippedText();
@@ -5719,10 +5859,15 @@ void OutputRuleKeeper::shutdownHazards()
 
 void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
 {
-    // Rehearse, or locked out: nothing is reached or granted.
-    if (nothingFires())
-        return;
     const quint32 chaserId = chaser->id();
+    {
+        QMutexLocker locker(&m_hazardMutex);
+        if (!m_hazardOrder.isEmpty() && m_runLists.contains(chaserId))
+            scheduleHazardPicture();
+    }
+    // Design, Rehearse, or locked out: nothing is reached or granted.
+    if (noRunFires())
+        return;
     Reach r;
     r.step = step;
     /* The let-go count first, then the Hold (safety re-review S-a): a
@@ -6273,6 +6418,10 @@ QString OutputRuleKeeper::hazardChipText(bool compact) const
         state = tr("KILL PENDING");
     if (hazardsLockedOut())
         return tr("Hazards: %1").arg(tr("LOCKED OUT"));
+    // Design: nothing fires, whatever is armed or held for the run to come.
+    if (m_design.load(std::memory_order_acquire) && !killPending() && hazardsLive().isEmpty())
+        return tr("Hazards: %1").arg(hazardState() == HazardsDisarmed ? tr("SAFE (Design)")
+                                                                      : tr("SAFE (Design) · %1").arg(state));
     const QString call = hazardCallText(compact);
     QStringList parts;
     /* SAFE only while nothing is armed, held or called: with one of two

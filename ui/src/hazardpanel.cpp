@@ -457,6 +457,8 @@ StateRows::Row HazardPanel::hazardRow(const OutputRuleKeeper *k, quint32 id) con
     }
     else if (k->hazardsLockedOut())
         look = HazardViz::LookLockedOut;
+    else if (m_doc->mode() == Doc::Design)
+        detail = tr("Nothing fires in Design");     // whatever is armed or held
     else if (!burst)
     {
         const QString waits = k->armingText(id);

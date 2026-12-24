@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
+#include <QSettings>
 #include <QScrollBar>
 #include <QPushButton>
 #include <QLineEdit>
@@ -119,6 +120,12 @@ namespace
 {
 enum { RoleStep = Qt::UserRole, RoleSub = Qt::UserRole + 1, RoleCue = Qt::UserRole + 2,
        RoleColour = Qt::UserRole + 3, RoleSection = Qt::UserRole + 4, RoleSectionKey = Qt::UserRole + 5 };
+/* The stage picture on Run above Student level: a window this big, and
+   whether it is on (this computer's). */
+#define SETTINGS_RUN_STAGE "cuerunner/stagepicture"
+static const int kStageWidth = 1600;
+static const int kStageHeight = 850;
+
 enum { ColState = 0, ColCue, ColName, ColTiming, ColNote, ColCalls };
 
 QString seconds(uint ms)
@@ -257,6 +264,9 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
     m_timer->setInterval(100);
     connect(m_timer, &QTimer::timeout, this, &CueRunner::refresh);
     ShowTreeController *st = m_doc->showTree();
+    connect(st, &ShowTreeController::changed, this, [this]() { m_cueHazards.clear(); });
+    connect(m_doc, &Doc::functionChanged, this, [this]() { m_cueHazards.clear(); });
+    connect(m_doc, &Doc::fixtureChanged, this, [this]() { m_cueHazards.clear(); });
     connect(st, &ShowTreeController::changed, this, [this]() {
         m_treeDirty = true;
         fillFollowBox();     // a production or list added, renamed or removed
@@ -1082,10 +1092,11 @@ void CueRunner::makeTree()
     m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });
     /* Crew calls (docs/design/CREW_CALLS.md): who is called in each cue,
        and on the NEXT cue whether each stood by. Only with crew stations. */
-    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ = standing by (the "
+    m_tree->headerItem()->setToolTip(ColCalls, tr("What this cue asks of people: H and the spotters its hazards need, then the "
+                                                  "crew calls. On the NEXT cue: ✓ = standing by (the "
                                                   "station acknowledged on its phone), no ack, or no phone. "
                                                   "A missing ack never holds GO."));
-    m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
+    m_tree->setColumnHidden(ColCalls, !callsShown());
     // Its whole words, however narrow the window: the name column gives way (UX-36).
     m_tree->header()->setStretchLastSection(false);     // the Name column takes the room, not Calls
     m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
@@ -1508,6 +1519,20 @@ void CueRunner::buildFullLayout()
         refresh();
     });
     head->addWidget(m_editLiveBtn);
+    // The stage picture, on a window with room for one (syncStagePane()).
+    m_stageBtn = new QToolButton(this);
+    m_stageBtn->setObjectName(QStringLiteral("crStagePicture"));
+    m_stageBtn->setText(tr("Stage Picture"));
+    m_stageBtn->setToolTip(tr("Show the live stage beside the cue list. Turn it off if this computer runs hot or slow: "
+                              "nothing about the show changes."));
+    m_stageBtn->setCheckable(true);
+    m_stageBtn->setFocusPolicy(Qt::NoFocus);
+    m_stageBtn->hide();
+    connect(m_stageBtn, &QToolButton::clicked, this, [this](bool on) {
+        QSettings().setValue(QStringLiteral(SETTINGS_RUN_STAGE), on);
+        syncStagePane();
+    });
+    head->addWidget(m_stageBtn);
     /* Standard and up (it edits the show live): greyed at Student, saying
        the level on its face, as the footer's chip. Not bound to ShowLevel's
        greying, which disables the button so a click never lands (the
@@ -2569,6 +2594,7 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
             m_padFrame->raise();
     }
     layoutPanel();
+    syncStagePane();
     fitSide();
     fitHitStrip();
     if (m_blind != nullptr && !m_blind->isHidden())
@@ -2664,6 +2690,7 @@ void CueRunner::setRunnerSize(Size size)
     m_spaceGo = nullptr;
     m_midRow = nullptr;
     m_stagePane = nullptr;
+    m_stageBtn = nullptr;
     m_loadCue = nullptr;
     m_loadBtn = nullptr;
     m_phoneGoBtn = nullptr;
@@ -3592,28 +3619,93 @@ static QString cueText(Doc *doc, Chaser *ch, quint32 listId, int step, int sub)
     return f == nullptr ? ch->stepCue(step) : QStringLiteral("%1 %2").arg(ch->stepCue(step), f->name());
 }
 
-QString CueRunner::callsText(quint32 cueId, bool isNext) const
+bool CueRunner::callsShown() const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    return (m_doc->crewCalls() != nullptr && !m_doc->crewCalls()->isEmpty())
+           || (k != nullptr && !k->hazards().isEmpty());
+}
+
+/* Which hazards a cue sets above off, kept until the show changes: the
+   states are asked for several times a second, the levels are not cheap. */
+QList<quint32> CueRunner::hazardsInCue(quint32 cueId) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const QList<quint32> hazards = k != nullptr ? k->hazards() : QList<quint32>();
+    if (hazards != m_cueHazardsOf)
+    {
+        m_cueHazards.clear();
+        m_cueHazardsOf = hazards;
+    }
+    if (hazards.isEmpty() || cueId == invalidId())
+        return QList<quint32>();
+    const auto known = m_cueHazards.constFind(cueId);
+    if (known != m_cueHazards.constEnd())
+        return known.value();
+    const QHash<quint32, QByteArray> levels =
+        m_doc->showTree()->cueLevels(cueId, QSet<quint32>(hazards.cbegin(), hazards.cend()));
+    QList<quint32> out;
+    for (quint32 id : hazards)
+    {
+        const QByteArray v = levels.value(id);
+        if (std::any_of(v.cbegin(), v.cend(), [](char c) { return c != 0; }))
+            out << id;
+    }
+    m_cueHazards.insert(cueId, out);
+    return out;
+}
+
+QString CueRunner::callsText(quint32 cueId, bool isNext, QString *tip) const
 {
     const CrewCalls *crew = m_doc->crewCalls();
     const ShowTree::Cue *cue = m_doc->showTree()->cue(cueId);
-    if (crew == nullptr || cue == nullptr)
+    if (cue == nullptr)
         return QString();
-    QStringList parts;
-    for (const ShowTree::CrewCall &c : cue->calls)
+    QStringList parts, tips;
+    // The hazards first, as the Show Tree badges them: H and who must hold.
+    const QList<quint32> hazards = hazardsInCue(cueId);
+    if (!hazards.isEmpty())
     {
-        const QString name = crew->stationName(c.station);
-        if (name.isEmpty())
-            continue;       // a station removed since: shown nowhere
-        if (crew->acknowledged(c.station, cueId))
-            parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
-        else if (isNext && !crew->hasPhone(c.station))
-            parts << tr("%1 — no phone").arg(name);
-        else if (isNext)
-            parts << tr("%1 — no ack").arg(name);
-        else
-            parts << name;
+        const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        QStringList who;
+        for (quint32 id : hazards)
+        {
+            const QList<quint32> list = k->spottersOf(id);
+            const Fixture *fx = m_doc->fixture(id);
+            const QString name = fx != nullptr ? fx->name() : QString();
+            if (list.isEmpty())
+            {
+                if (!who.contains(tr("no spotter")))
+                    who.prepend(tr("no spotter"));
+                tips << tr("%1: nobody is on its spotter list, so it never fires").arg(name);
+                continue;
+            }
+            for (quint32 s : list)
+                if (!who.contains(k->spotterNames({ s })))
+                    who << k->spotterNames({ s });
+            tips << tr("%1: needs %2").arg(name, k->spotterNames(list));
+        }
+        parts << tr("H %1").arg(who.join(QStringLiteral(" + ")));
     }
-    return parts.join(QStringLiteral(", "));
+    if (crew != nullptr)
+        for (const ShowTree::CrewCall &c : cue->calls)
+        {
+            const QString name = crew->stationName(c.station);
+            if (name.isEmpty())
+                continue;       // a station removed since: shown nowhere
+            if (crew->acknowledged(c.station, cueId))
+                parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
+            else if (isNext && !crew->hasPhone(c.station))
+                parts << tr("%1 — no phone").arg(name);
+            else if (isNext)
+                parts << tr("%1 — no ack").arg(name);
+            else
+                parts << name;
+        }
+    const QString text = parts.join(QStringLiteral(", "));
+    if (tip != nullptr)
+        *tip = (QStringList { text } + tips).join(QLatin1Char('\n'));
+    return text;
 }
 
 void CueRunner::updateStates()
@@ -3738,7 +3830,7 @@ void CueRunner::updateStates()
         const QColor background = m_tree->palette().color(QPalette::Base);
         const QColor alternate = m_tree->palette().color(QPalette::AlternateBase);
         QTreeWidgetItem *active = nullptr;
-        const bool callsHidden = m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty();
+        const bool callsHidden = !callsShown();
         if (m_tree->isColumnHidden(ColCalls) != callsHidden)
             m_tree->setColumnHidden(ColCalls, callsHidden);
         for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
@@ -3799,12 +3891,14 @@ void CueRunner::updateStates()
             if (!callsHidden)
             {
                 const quint32 rowCue = sub < 0 ? st->cueOfStep(lid, step, -1) : invalidId();
-                const QString calls = callsText(rowCue, sub < 0 && step == standby);
+                QString callsTip;
+                const QString calls = callsText(rowCue, sub < 0 && step == standby, &callsTip);
                 if (item->text(ColCalls) != calls)
                 {
                     item->setText(ColCalls, calls);
-                    item->setToolTip(ColCalls, calls);
                 }
+                if (item->toolTip(ColCalls) != callsTip)
+                    item->setToolTip(ColCalls, callsTip);
                 if (item->foreground(ColCalls) != (done ? grey : normal))
                     item->setForeground(ColCalls, done ? grey : normal);
             }
@@ -4839,7 +4933,18 @@ void CueRunner::syncStagePane()
 {
     if (m_size != Full || m_midRow == nullptr)
         return;
-    const bool want = StagePane::wantedAtThisLevel();
+    /* Student: always, as the way to see what a click did. Above it, on a
+       window with room to spare (the owner, 2026-12-23), with a button to
+       put it away: it draws the live rig, which costs the show computer. */
+    const bool student = StagePane::wantedAtThisLevel();
+    const bool room = width() >= kStageWidth && height() >= kStageHeight;
+    const bool on = QSettings().value(QStringLiteral(SETTINGS_RUN_STAGE), true).toBool();
+    if (m_stageBtn != nullptr)
+    {
+        m_stageBtn->setVisible(!student && room);
+        m_stageBtn->setChecked(on);
+    }
+    const bool want = student || (room && on);
     if (want && m_stagePane == nullptr)
     {
         m_stagePane = new StagePane(m_doc, this);

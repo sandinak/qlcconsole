@@ -43,6 +43,7 @@
 #include "fixturerest.h"
 #include "deskrecord.h"
 #include "outputrulekeeper.h"
+#include "hazardpanel.h"
 #include "showwebaccess.h"
 #include "showoperate.h"
 #include "crewcalls.h"
@@ -462,7 +463,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     QVERIFY(run != nullptr);
     m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(run));
     QLabel *call = run->findChild<QLabel *>(QStringLiteral("crHazardCall"));
-    QLabel *rows = run->findChild<QLabel *>(QStringLiteral("crHazards"));
+    StateRows *rows = run->findChild<StateRows *>(QStringLiteral("crHazards"));
     QLabel *chip = m_app->findChild<QLabel *>(QStringLiteral("footerHazard"));
     QVERIFY(call != nullptr && rows != nullptr && chip != nullptr);
     doc->setMode(Doc::Operate);
@@ -526,7 +527,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     go();
     QTRY_COMPARE_WITH_TIMEOUT(call->text(), standby, 2000);
     QVERIFY(call->isVisible());
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · STANDBY")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · STANDBY")), qPrintable(rows->text()));
     /* The footer in a few words; the full call is its tooltip. At a desktop
        width: at 1280 px next's footer (tips, Ready light) leaves the chip
        its short form on Linux's wider font (train/next-n, 2026-12-20). */
@@ -542,19 +543,19 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     k->setHazardHold(true);
     settle(50);
     QCOMPARE(call->text(), QStringLiteral("CO2 jet spotter READY — fires with the GO"));
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · READY")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · READY")), qPrintable(rows->text()));
     stateShown(QStringLiteral("READY"));
     shots(QStringLiteral("hazard-call-ready"));
     go();                                   // the CO2 hit, held
     QTRY_VERIFY_WITH_TIMEOUT(k->hazardLive(jet), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · ACTIVE")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · ACTIVE")), qPrintable(rows->text()));
     // Its call is over. What the cue after it still waits for is all that's said.
     QVERIFY2(!call->text().contains(QStringLiteral("CO2 jet")), qPrintable(call->text()));
     // Let go mid-cue: cut for the rest of it.
     k->setHazardHold(false);
     settle(50);
     QVERIFY(!k->hazardLive(jet));
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · CUT by its spotter")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · CUT · By its spotter")), qPrintable(rows->text()));
     QVERIFY2(chip->text().contains(QStringLiteral("CO2 jet CUT")), qPrintable(chip->text()));
     QVERIFY2(chip->toolTip().contains(QStringLiteral("CO2 jet cut by its spotter — stays off until the next standby call")),
              qPrintable(chip->toolTip()));
@@ -571,7 +572,7 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     go();                                   // the preset again
     QTRY_VERIFY_WITH_TIMEOUT(call->text().contains(QStringLiteral("Hazard hold was down before the call — let go "
                                                                   "and press again")), 2000);
-    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · Burst · REFUSED")), qPrintable(rows->text()));
+    QVERIFY2(rows->text().contains(QStringLiteral("CO2 jet · REFUSED")), qPrintable(rows->text()));
     stateShown(QStringLiteral("REFUSED"));
     shots(QStringLiteral("hazard-call-refused"));
     k->setHazardHold(false);
@@ -591,16 +592,16 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     const quint32 two = k->addSpotter(QStringLiteral("Spotter 2"));
     QVERIFY(k->setSpottersOf(hazer, { one, two }));
     doc->setMode(Doc::Operate);
-    QLabel *spotters = m_app->findChild<QLabel *>(QStringLiteral("crSpotters"));
+    StateRows *spotters = m_app->findChild<StateRows *>(QStringLiteral("crSpotters"));
     QVERIFY(spotters != nullptr);
     k->setSpotterPhones({ one, two });
     settle(50);
     QVERIFY(spotters->isVisible());
-    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter&nbsp;1")) && spotters->text().contains(QStringLiteral("Spotter&nbsp;2"))
+    QVERIFY2(spotters->text().contains(QStringLiteral("Spotter 1")) && spotters->text().contains(QStringLiteral("Spotter 2"))
                  && !spotters->text().contains(QStringLiteral("DROPPED")), qPrintable(spotters->text()));
     QVERIFY(k->setSpotterArmed(one, true));
     settle(50);
-    QVERIFY2(rows->text().contains(QStringLiteral("Running · needs Spotter 1 and Spotter 2 · Spotter 1 armed, waiting for Spotter 2")),
+    QVERIFY2(rows->text().contains(QStringLiteral("WAITING · Spotter 1 armed, waiting for Spotter 2")),
              qPrintable(rows->text()));
     // A phone that was here and is gone: said, not just absent.
     k->setSpotterPhones({ one });
@@ -609,33 +610,33 @@ void HazardArmingShow_Test::theRunTabShowsTheStandbyCall()
     shots(QStringLiteral("run-spotter-dropped"));
     QVERIFY(k->setSpotterArmed(one, false));
 
-    /* The other remotes' row: nothing with none; a crew station, the Run
-       page and the focus remote as they come and go. */
-    QWidget *box = m_app->findChild<QWidget *>(QStringLiteral("crRemoteBox"));
-    QLabel *remotes = m_app->findChild<QLabel *>(QStringLiteral("crRemotes"));
-    QVERIFY(box != nullptr && remotes != nullptr);
-    QVERIFY2(!box->isVisible(), qPrintable(remotes->text()));
-    auto says = [remotes](const char *text) { return remotes->text().contains(QLatin1String(text)); };
+    /* The crew's stations a row each, every other remote on one line, as
+       they come and go. */
+    StateRows *crew = m_app->findChild<StateRows *>(QStringLiteral("crCrew"));
+    StateRows *remotes = m_app->findChild<StateRows *>(QStringLiteral("crRemotes"));
+    QVERIFY(crew != nullptr && remotes != nullptr);
+    QVERIFY2(!crew->isVisible() && !remotes->isVisible(), qPrintable(crew->text() + remotes->text()));
     const quint32 fly = doc->crewCalls()->addStation(QStringLiteral("Fly rail"));
-    QVERIFY(box->isVisible());
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>NOT&nbsp;HERE"), qPrintable(remotes->text()));
+    QVERIFY(crew->isVisible());
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · NOT HERE"));
     doc->crewCalls()->setPhones({ fly });
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · HERE"));
     doc->webAccess()->setRunClients(2);
     doc->webAccess()->setFocusClients(1);
-    QVERIFY2(says("Run&nbsp;page&nbsp;<b>2&nbsp;HERE") && says("Focus&nbsp;remote&nbsp;<b>HERE"), qPrintable(remotes->text()));
+    QCOMPARE(remotes->text(), QStringLiteral("Remotes · 2 HERE"));
+    QVERIFY2(remotes->rows().first().tip.contains(QStringLiteral("Run page ×2")), qPrintable(remotes->rows().first().tip));
     doc->crewCalls()->setPhones({});
-    QVERIFY2(says("Fly&nbsp;rail&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    QCOMPARE(crew->text(), QStringLiteral("Fly rail · DROPPED"));
     shots(QStringLiteral("run-remotes"));
     // The last Run page gone: said while a phone may GO, else it just leaves.
     doc->webAccess()->setFocusClients(0);
     doc->webAccess()->setRunClients(0);
-    QVERIFY2(!says("Focus") && !says("Run&nbsp;page"), qPrintable(remotes->text()));
+    QVERIFY2(!remotes->isVisible(), qPrintable(remotes->text()));
     doc->operateSettings()->setRemoteGo(true);
-    QVERIFY2(says("Run&nbsp;page&nbsp;<b>DROPPED"), qPrintable(remotes->text()));
+    QCOMPARE(remotes->text(), QStringLiteral("Run page · DROPPED"));
     doc->operateSettings()->setRemoteGo(false);
     QVERIFY(doc->crewCalls()->removeStation(fly));
-    QVERIFY(!box->isVisible());
+    QVERIFY(!crew->isVisible());
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(100);

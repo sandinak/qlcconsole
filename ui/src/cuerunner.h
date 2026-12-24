@@ -150,7 +150,12 @@ public:
     /** The Calls column's words for cue @p cueId (docs/design/CREW_CALLS.md):
      *  its stations; on the NEXT cue (@p isNext) each with "✓" (standing by),
      *  "no ack" or "no phone" */
-    QString callsText(quint32 cueId, bool isNext) const;
+    QString callsText(quint32 cueId, bool isNext, QString *tip = nullptr) const;
+    /** The Calls column: with a crew station, or a hazard to call */
+    bool callsShown() const;
+    QList<quint32> hazardsInCue(quint32 cueId) const;
+    mutable QHash<quint32, QList<quint32>> m_cueHazards;    //!< by cue, for m_cueHazardsOf
+    mutable QList<quint32> m_cueHazardsOf;
     /** The colour a line's text is drawn in now ("now", "next", "subnext",
      *  "upcoming0".. ): the cue's text colour made readable, else the
      *  theme's. For the tests. */
@@ -656,6 +661,7 @@ private:
     void syncStagePane();
     class QHBoxLayout *m_midRow = nullptr;
     class StagePane *m_stagePane = nullptr;
+    QToolButton *m_stageBtn = nullptr;  //!< on or off, above Student level
     QFrame *m_recoverBar = nullptr;
     QLabel *m_recoverText = nullptr;
     QPushButton *m_recoverAct = nullptr;

@@ -14052,6 +14052,8 @@ void App::updateHazardFooter()
         badge = HazardViz::LookLockedOut;
     else if (!k->hazardsLive().isEmpty())
         badge = HazardViz::LookActive;
+    else if (m_doc->mode() == Doc::Design)
+        badge = HazardViz::LookSafe;    // whatever is armed or held
     else if (look == OutputRuleKeeper::LookStandby)
         badge = HazardViz::LookStandby;
     else if (look == OutputRuleKeeper::LookReady)
@@ -14067,7 +14069,7 @@ void App::updateHazardFooter()
     else if (!k->hazardsSkipped().isEmpty())
         badge = HazardViz::LookSkipped;
     // One of two armed: not safe, not armed; the text says whom it waits for.
-    const StateColours::Role quiet = k->hazardsArmed() ? StateColours::Warn : StateColours::Safe;
+    const StateColours::Role quiet = k->hazardsArmed() && m_doc->mode() != Doc::Design ? StateColours::Warn : StateColours::Safe;
     FooterChips::setStyle(m_statusHazardLabel, badge == HazardViz::LookSafe
         ? QStringLiteral("QLabel { %1 }").arg(StateColours::textStyle(quiet, true))
         : QStringLiteral("QLabel { %1 }").arg(HazardViz::lookStyle(badge)));
@@ -14080,6 +14082,9 @@ void App::updateHazardFooter()
     if (k->hazardsLockedOut())
         tip << tr("Locked out: no cue, phone, board or slider fires a hazard until Hazard Lockout is turned off "
                   "on the Run tab.") << QString();
+    if (m_doc->mode() == Doc::Design)
+        tip << tr("Design: no cue fires a hazard for real, armed or not. The plot and the Rig Overview show what "
+                  "the cue sets, marked SAFE.") << QString();
     tip << tr("The show's hazards fire only as the spotter lets them: a Burst (flame, CO2, confetti) "
               "while their Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard "
               "arm has armed it, until their Hazard kill. A cue reached otherwise skips it.")

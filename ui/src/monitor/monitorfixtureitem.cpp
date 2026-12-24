@@ -1036,7 +1036,9 @@ void MonitorFixtureItem::slotUpdateValues()
     if (fxi == NULL)
         return;
 
-    QByteArray fxValues = fxi->channelValues();
+    // What goes out; in Design a hazard as its cue sets it (tagged SAFE).
+    QByteArray fxValues = m_doc->outputRuleKeeper() != nullptr ? m_doc->outputRuleKeeper()->drawnValues(fxi)
+                                                               : fxi->channelValues();
     /* Q350: held where it is while a cue is picked in Design -- drawn
        where that cue puts it (where it is, if the cue never sends it). */
     if (m_editHeld && m_doc->outputRuleKeeper() != nullptr)
