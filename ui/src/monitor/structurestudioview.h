@@ -1722,14 +1722,10 @@ private:
     bool     m_timerTick = false;    ///< liveTick() is running from the live timer
     bool     m_qualityFrame = false; ///< one full-quality frame after a light run
     bool     m_valueFrame = false;   ///< the next frame is value-driven (frame budget)
-    bool     m_degraded = false;     ///< this frame is drawn without supersampling
-    /** The next frame is for the pointer alone (the crosshair moved): it keeps
-     *  the quality the last frame had, so hovering over a running show does
-     *  not flip the rig between light and full frames -- seen as the whole
-     *  picture shifting a hair back and forth under the mouse. */
-    bool     m_hoverFrame = false;
+    bool     m_degraded = false;     ///< in a light run: frames are drawn without supersampling
     bool     m_hoverTickPending = false;  ///< Operate: a pointer frame waiting its turn
     QElapsedTimer m_lastFrameAt;     ///< when the last frame started
+    QElapsedTimer m_lastValueAt;     ///< when the last value-driven frame started
     class QTimer *m_degradeSettle = nullptr;  ///< the full-quality frame after values stop
     static qint64 processCpuNs();
     /** Every view there is, for anyLiveOnScreen() (UI thread) */

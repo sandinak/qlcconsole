@@ -40,6 +40,7 @@
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
 #include "monitor.h"
+#include "lanternpixels.h"
 #undef protected
 #undef private
 
@@ -302,7 +303,7 @@ void RenderPerf_Test::aRunningShowStaysWithinItsShare()
 #endif
 
     // A value-driven frame close on the last is drawn light, then a full one settles.
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     v.m_valueFrame = true;
     v.repaint();
     QVERIFY(v.m_degraded);
@@ -751,7 +752,7 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     };
 
     // The show is running: a value frame, drawn light.
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     v.m_valueFrame = true;
     const QImage light = v.grab().toImage();
     QVERIFY(v.m_degraded);
@@ -762,7 +763,7 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     for (int i = 0; i <= 8; ++i)
     {
         const QPoint at = (i < 8) ? QPoint(120 + i * 70, 400 - i * 30) : last;
-        v.m_lastFrameAt.start();            // frames keep coming, as in a running show
+        v.m_lastValueAt.start();            // frames keep coming, as in a running show
         hover(at);
         QCOMPARE(v.m_cursorPx, QPointF(at));
         if (i < 8)
@@ -801,14 +802,14 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
 
     // The values stop: the settle frame is still full quality, pointer or not.
     v.m_qualityFrame = true;
-    v.m_lastFrameAt.start();
+    v.m_lastValueAt.start();
     hover(QPoint(300, 300));
     v.repaint();
     QVERIFY(!v.m_degraded);
     // ...and hovering a still show draws full quality, as before.
     for (int i = 0; i < 3; ++i)
     {
-        v.m_lastFrameAt.start();
+        v.m_lastValueAt.start();
         hover(QPoint(200 + i * 40, 260));
         v.repaint();
         QVERIFY(!v.m_degraded);
@@ -820,6 +821,72 @@ void RenderPerf_Test::hoveringARunningShowKeepsTheRigStill()
     v.repaint();
     QVERIFY(!v.m_hasCursor);
     cameraHeld(QStringLiteral("leave"));
+    v.setLiveValues(false);
+}
+
+/* "Created a zip effect and the rig view is shimmying side to side", with the
+   flame front and the lanterns running: the lanterns' own effect asked for
+   full frames between the values' light ones, so the picture went back and
+   forth between two renderings of the same rig. A running show is one light
+   run now, whoever asks for a frame; one full frame ends it. */
+void RenderPerf_Test::anEffectBesideTheValuesKeepsTheRigStill()
+{
+    const bool moveSpeedWas = StructureStudioView::s_moveSpeed;
+    StructureStudioView::setMoveSpeed(false);
+    auto restore = qScopeGuard([moveSpeedWas]() { StructureStudioView::setMoveSpeed(moveSpeedWas); });
+
+    StructureStudioView v(m_doc, StructureStudioView::StageKind, 0);
+    v.resize(800, 520);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.m_supersample = 2;
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setLiveValues(true);
+    v.m_liveTimer->stop();                  // frames by hand below
+    QTRY_VERIFY_WITH_TIMEOUT(!v.m_settlePending, 5000);
+    changeValues(900);
+    v.repaint();
+    const QImage full = v.grab().toImage();
+    QVERIFY(!v.m_degraded);
+
+    // A value that changes now and then: full, no light run.
+    v.m_valueFrame = true;
+    v.repaint();
+    QVERIFY(!v.m_degraded);
+
+    // The show runs: light from the second value frame on.
+    v.m_valueFrame = true;
+    const QImage light = v.grab().toImage();
+    QVERIFY(v.m_degraded);
+    QVERIFY(light != full);                 // what going back and forth would show
+
+    // A lantern's effect, an edit, the camera tag, among the values' frames.
+    for (int i = 0; i < 6; ++i)
+    {
+        if (i % 3 == 0)
+            emit v.m_lanternPixels->changed();
+        else if (i % 3 == 1)
+            v.m_liveDirty = true;
+        const QImage between = v.grab().toImage();
+        QVERIFY2(v.m_degraded, qPrintable(QString("frame %1 went back to full").arg(i)));
+        QVERIFY2(between == light, qPrintable(QString("frame %1: the rig moved").arg(i)));
+        v.m_valueFrame = true;
+        QVERIFY2(v.grab().toImage() == light, qPrintable(QString("value frame %1: the rig moved").arg(i)));
+    }
+
+    // A zip's dark gap: longer than "fast", still the same run.
+    QTest::qWait(600);
+    v.repaint();
+    QVERIFY(v.m_degraded);
+    v.m_valueFrame = true;
+    v.repaint();
+    QVERIFY(v.m_degraded);
+
+    // It stops: the lantern's frames don't hold the full one back.
+    QTRY_VERIFY_WITH_TIMEOUT((emit v.m_lanternPixels->changed(), v.m_qualityFrame), 5000);
+    QVERIFY(v.grab().toImage() == full);
+    QVERIFY(!v.m_degraded);
     v.setLiveValues(false);
 }
 

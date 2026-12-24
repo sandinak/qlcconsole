@@ -513,6 +513,7 @@ void StructureStudioView::setLiveValues(bool on)
     if (m_liveValues == on)
         return;
     m_liveValues = on;
+    m_degraded = false;         // on or off, it starts at full quality
 
     /* Repaint on a TIMER rather than on Fixture::valuesChanged(). This view
        paints the whole rig in one go, so a per-signal repaint would redraw
@@ -11491,6 +11492,15 @@ bool StructureStudioView::liveTick()
     return true;
 }
 
+namespace
+{
+/** Value frames closer together than this are a running show, ms. */
+constexpr int kValuesFastMs = 400;
+/** How long the values are still before the rig is drawn at full quality
+ *  again, ms: longer than an effect's dark gap. */
+constexpr int kLightHoldMs = 1500;
+}
+
 void StructureStudioView::paintEvent(QPaintEvent *)
 {
     ++m_paintCount;
@@ -11499,35 +11509,44 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     m_nameLabels.clear();
     m_nameTaken.clear();
     m_nameCandidates.clear();
-    /* The frame budget. While values change fast (a value-driven frame close
-       on the last one) the rig is drawn without supersampling -- a third of
-       the work -- and one full-quality frame follows when they stop. Still
-       values, edits and the settle frame draw at full quality as before. */
-    /* A frame for the crosshair alone keeps the quality of the one before:
-       hovering over a running show used to interleave full frames (the
-       pointer's) with light ones (the values'), and the two rasterise every
-       edge a little differently, so the rig shimmered back and forth under
-       the mouse. It does not hold the settle frame back either. */
-    const bool hoverOnly = m_hoverFrame && !m_valueFrame && !m_qualityFrame
-                           && !m_liveDirty && !m_settleFrame;
-    m_hoverFrame = false;
-    const bool fast = (m_valueFrame || (hoverOnly && m_degraded))
-                      && m_supersample > 1 && m_lastFrameAt.isValid()
-                      && m_lastFrameAt.elapsed() < 400;
+    /* The frame budget. While values change fast (one value-driven frame
+       close on another) the rig is drawn without supersampling -- a third of
+       the work -- and one full-quality frame follows once they have stopped.
+       Still values, edits and the settle frame draw at full quality.
+
+       The two qualities rasterise every edge a little differently, so
+       changing between them reads as the whole rig shifting. So the change
+       is made once each way, never back and forth:
+       - whatever else asks for a frame during a light run -- the crosshair,
+         a lantern running its own effect (LanternPixels), the camera tag, an
+         edit -- is drawn light too, and does not hold the full frame back;
+       - a value that changes now and then does not start a light run;
+       - an effect's dark gaps (a zip, a chase on the beat) do not end one:
+         kLightHoldMs is longer than they are. */
+    const bool valueFrame = m_valueFrame;
+    const bool closeOnLast = m_lastValueAt.isValid() && m_lastValueAt.elapsed() < kValuesFastMs;
+    const bool fast = m_supersample > 1 && !m_qualityFrame
+                      && (m_degraded || (valueFrame && closeOnLast));
     m_valueFrame = false;
     m_degraded = fast;
     m_qualityFrame = false;
-    if (fast && !hoverOnly)
+    m_lastFrameAt.start();
+    if (valueFrame)
+        m_lastValueAt.start();
+    if (fast && valueFrame)
     {
         if (m_degradeSettle == nullptr)
         {
             m_degradeSettle = new QTimer(this);
             m_degradeSettle->setSingleShot(true);
-            connect(m_degradeSettle, &QTimer::timeout, this, [this]() { m_qualityFrame = true; });
+            connect(m_degradeSettle, &QTimer::timeout, this, [this]() {
+                m_qualityFrame = true;
+                if (!m_liveValues)
+                    update();           // no live tick to ask for it
+            });
         }
-        m_degradeSettle->start(350);     // restarts while values keep moving
+        m_degradeSettle->start(kLightHoldMs);     // restarts while values keep moving
     }
-    m_lastFrameAt.start();
     const qint64 cpuFrom = processCpuNs();
     m_liveDirty = false;                 // this frame shows the rig as it is now
     m_followersMoving = false;           // stepping sets it again for a head still travelling
@@ -12128,7 +12147,6 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
     }
     if (e->buttons() == Qt::NoButton)
     {
-        m_hoverFrame = true;   // only the pointer moved: see paintEvent()
         /* In Operate the pointer gets no more frames than the show does
            (operateFrameRate()): a mouse resting on a moving rig asked for
            one per move, sixty a second. */
@@ -12140,7 +12158,6 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
                 m_hoverTickPending = true;
                 QTimer::singleShot(int(gap - m_lastFrameAt.elapsed()), this, [this]() {
                     m_hoverTickPending = false;
-                    m_hoverFrame = true;
                     update();
                 });
             }
@@ -12154,7 +12171,6 @@ void StructureStudioView::leaveEvent(QEvent *)
 {
     m_hasCursor = false;
     m_hoverKnob = false;
-    m_hoverFrame = true;   // the crosshair goes: nothing else changes
     update();
 }
 
