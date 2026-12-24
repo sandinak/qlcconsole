@@ -1,0 +1,152 @@
+From d80bd05e093f49798cee94f6c0d8ea0ce3e2d55d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:14:44 +0000
+Subject: [PATCH] =?UTF-8?q?=E2=87=A7=E2=8C=98,=20opens=20Show=20Settings,?=
+ =?UTF-8?q?=20beside=20=E2=8C=98,=20for=20the=20app's=20Settings?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+His ask 2026-12-24: "cmd shift , should be show settings". File ▸ Show
+Settings… holds the key app-wide; greyed in Operate, as the item is.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ANs4i1C9DWp3FrMXcbnPAh
+---
+ CHANGELOG.md                       |  1 +
+ docs/dev/TEST_MAP.md               |  1 +
+ docs/features/shortcuts.md         |  1 +
+ ui/src/app.cpp                     |  3 ++
+ ui/test/appviews/appviews_test.cpp | 53 ++++++++++++++++++++++++++++++
+ ui/test/appviews/appviews_test.h   |  1 +
+ 6 files changed, 60 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8f444dd0c..31b97a6b9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -143,6 +143,7 @@ from being used again.
+ - **Tests: the 12-20 X-Touch bench steps are walked press by press on a simulated board** (ui/test/xbwalk, macOS): a screenshot and the board's state after every press, and the places the app and the steps differ listed.
+ 
+ ### Changed
++- **0.7: ⇧⌘, opens Show Settings** (his ask 2026-12-24: "cmd shift , should be show settings"): the show's own settings (Ctrl+Shift+, on Windows and Linux) on every tab in Design, beside ⌘, for the app's. `AppViews_Test::shiftCmdCommaOpensShowSettings`.
+ - **0.7: ⌘N adds what the tab is for, and ⇧⌘N is New show** (his ask 2026-12-23: "new cue in show tree, new fixture in fixtures, new universe in connections, new track in timeline ... shift cmd n was new file"): **⌘N** (Ctrl+N on Windows and Linux) makes a cue in the Show Tree wherever the focus is, a fixture in Fixtures, a universe anywhere in Connections, a track on the Timeline, a target position in the Lighting Studio, a button on the Virtual Console, and a scene in Build and Functions; **Edit** names it first. Run and Simple Desk have nothing to add and say so. **⇧⌘N** is File ▸ New on every tab, and it asks before it closes a show, a saved one too. What moved: ⌘N was New show and ⇧⌘N was New here; in the Show Tree a layer is **+ Layer** (or Return in the Library), in Fixtures a group is **New Group…**, and the Virtual Console's animation widget is ⇧⌘E. ⌘N while a cue's name is open keeps the name and makes the next cue. `AppViews_Test::cmdNMakesTheTabsOwnThing`, `::newShowAlwaysAsksFirst`.
+ - **Dev: a release build on a locked Mac says to unlock the screen** (ender, 2026-12-23): while the screen is locked notarytool can't read its keychain profile and reports it missing, so make dmg / make release said to store it again; both now check the lock first and say "Unlock the Mac's screen first".
+ - **Show Tree picks and undo are faster on a long show** (overnight perf checks, CoupDeGras-0.2, 2026-12-18): a pick worked out every look of every earlier cue to hold the stage machinery, and did it twice (the pick, then its preview); it now works out only the machinery's own scenes, once. The cue page, Show Review and the hazard pages ask about the hazards the same way. An undo, redo or any edit rebuilt the tree resolving the whole list again for each cue row's tooltip, opened every row one at a time, and the cue page checked for focus calls by resolving every list of the show: each list is now resolved once per rebuild and page, only rows to be open are opened, and the focus check stops at the first aimed light. On a made-up 200-cue show an undo went from 2.2 s to about 0.15 s. The tree is now patched rather than cleared and filled again: rows that stay keep their place, open state and selection, and only rows on screen that changed are drawn again. `TrackBack_Test::aFewFixturesLevelsAreTheirsInTheWholeCue`, `ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce`, `::aRebuildResolvesEachListOnce`, `ShowTreeView_Test::anEditPatchesTheRowsItChanged`, `FocusCalls_Test::callsComeFromTheShowsTargets`, `::withNothingToBuildFromItSaysWhy`.
+diff --git a/docs/dev/TEST_MAP.md b/docs/dev/TEST_MAP.md
+index f5450a471..f9187059b 100644
+--- a/docs/dev/TEST_MAP.md
++++ b/docs/dev/TEST_MAP.md
+@@ -3198,6 +3198,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
+ | M2687 | Fixtures tab: Group ▸ makes a new group | First item in the right-click Group ▸ for one fixture, several, or several groups, in a show with no groups too; picking it makes the group; one group alone still gets Add to Group. The toolbar list has it first | **FixtureManager_Test::theGroupSubmenuMakesANewGroup**, **::theGroupMenuKeepsOneActionPerGroup** (ui/test/fixturemanager) | none | covered | med | |
+ | Mnew | Plot Layers' order draws the plot | Top of the list on top (z and what a click picks): layers by drag and arrows, rows in a group in a locked layer, one undo each; by kind until ordered; a light under a deck only where it is covered; Front and Side as before; an older show looks the same until ordered, and its layers keep their order; saved; things added later; a drop between rows never mounts | **PlotOrder_Test** (ui/test/plotorder, new) | none | covered | med | The drag is driven from the drop on (rememberDropLine(), itemsDropped()), not by a mouse. |
+ | Mnew | Plot Layers: the line is between the rows | Real mouse drags (`QLC_TEST_REAL_SCREEN=1`; the same drag events offscreen) above, below and on rows, beside a closed and an open fixture group, in a plain, framed and fountain group on a locked layer; only a drop on the group's row adds to it; what was open or closed stays so | `ui/test/plotorder` `mouseDragsInAGroup` |
++| Mnew | ⇧⌘, is Show Settings | ⇧⌘, on the Show Tree, Fixtures, Timeline and Virtual Console opens Show Settings, never the app's Settings; nothing else holds the key; in Operate it opens nothing | **AppViews_Test::shiftCmdCommaOpensShowSettings** (ui/test/appviews) | the macOS menu bar's own key handling (a real Mac) | covered | low | |
+ | Mnew | ⌘N is the tab's own New, ⇧⌘N is New show | ⌘N on each tab: Show Tree a cue (from the tree, the Library and a field), Fixtures Add Fixture…, Connections a universe, Timeline a track, Functions a scene, Virtual Console a button, Lighting Studio a target position; Run and Simple Desk say there is nothing; no other action or shortcut holds either key; never a new show. ⇧⌘N asks before closing a show, a saved one too, and Return / Esc keep it | **AppViews_Test::cmdNMakesTheTabsOwnThing**, **::newShowAlwaysAsksFirst** (ui/test/appviews); FixtureManager_Test::newHereIsAddFixture; ShowTreeView_Test::newHereMakesTheNextThing | the macOS menu bar's own key handling (a real Mac) | covered | high | |
+ | M2690 | Plot Layers: closed rows stay closed | Layers, folders, fixture groups, Fixture Groups and Not on the plot closed; then a pick on the plot, a layer's padlock on and off, a refused drop and Select All Like This: none opens, and the outermost closed row is marked as holding the selection; Show in Plot Layers opens only the way to its row | **Monitor_Test::closedRowsInLayersStayClosed** (new), ::plotSelectionOpensOnlyItsBranchesInLayers (ui/test/monitor) | none | covered | medium | — |
+ | M2691 | Plot Layers: a row in a fountain's group picks only itself | A click, the keyboard and Ctrl-click on lights' rows in a fountain's group select just those lights on the plot, also after the plot's selection changes again; a wall picked on the plot still takes the whole fountain | **Monitor_Test::aRowInAnAssemblyPicksOnlyItself** (new, ui/test/monitor) | none | covered | medium | — |
+diff --git a/docs/features/shortcuts.md b/docs/features/shortcuts.md
+index f15508d39..042e67529 100644
+--- a/docs/features/shortcuts.md
++++ b/docs/features/shortcuts.md
+@@ -12,6 +12,7 @@ On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is
+ | ⌘O / ⌘S | Open / Save workspace |
+ | ⇧⌘S | Save As (Ctrl+Shift+S on Windows and Linux too) |
+ | ⌘, | **Settings…** (autosave, appearance, …): in the qlcconsole menu on a Mac, File elsewhere |
++| ⇧⌘, | **Show Settings…** (File ▸ Show Settings…): what is saved with this show, such as opening in Operate, the PIN, Teaching, Hazards and Crew. Design only, like the menu item |
+ | ⌘F12 | Switch between **Design** and **Operate** |
+ | **Esc** | **Back out** of an editor to what was showing before: a palette opened from a list, a group's layout, the effect bench, a ▣ layer, the Workbench docked in the Show Tree, the Show Tree's Look Editor. What you changed stays changed. In a rename or another inline edit, Esc cancels just that edit; in a dialog it closes the dialog. Plain Esc stops nothing |
+ | ⌘⇧Esc on a Mac; **Ctrl+Shift+Backspace** on Windows and Linux | **Stop ALL Functions**: ALL OFF, as the desk's stop and the pad's (its arrow: fade 1/5/10/30 s and stop). Never greyed. Not Ctrl+Shift+Esc on Windows: that opens the Task Manager |
+diff --git a/ui/src/app.cpp b/ui/src/app.cpp
+index 81c26d1c7..c7fc7ca70 100644
+--- a/ui/src/app.cpp
++++ b/ui/src/app.cpp
+@@ -4032,6 +4032,9 @@ void App::initMenuBar()
+         // leave it, Teaching, the spotters and the crew stations.
+         m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
+         m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
++        // The show's settings beside the app's: ⌘, and ⇧⌘, on every tab.
++        m_fileShowSettingsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma));
++        m_fileShowSettingsAction->setShortcutContext(Qt::ApplicationShortcut);
+         m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
+                                                 "and a PIN that going back to Design asks for"));
+         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
+diff --git a/ui/test/appviews/appviews_test.cpp b/ui/test/appviews/appviews_test.cpp
+index c4bfb4216..8a1eeeea5 100644
+--- a/ui/test/appviews/appviews_test.cpp
++++ b/ui/test/appviews/appviews_test.cpp
+@@ -8674,6 +8674,59 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
+     QCOMPARE(videoSpy.count(), 0);
+ }
+ 
++/* ⇧⌘, is Show Settings on every tab, beside ⌘, for the app's Settings (his
++   words, 2026-12-24: "cmd shift , should be show settings"). */
++void AppViews_Test::shiftCmdCommaOpensShowSettings()
++{
++    m_app->clearDocument();
++    m_app->doc()->setMode(Doc::Design);
++    auto restore = qScopeGuard([this]() {
++        m_app->doc()->setMode(Doc::Design);
++        m_app->clearDocument();
++    });
++    QAction *show = m_app->findChild<QAction *>(QStringLiteral("fileShowSettings"));
++    QAction *app = m_app->findChild<QAction *>(QStringLiteral("appSettings"));
++    QVERIFY(show && app);
++    const QKeySequence key(Qt::CTRL | Qt::SHIFT | Qt::Key_Comma);
++    QCOMPARE(show->shortcut(), key);
++    QCOMPARE(show->shortcutContext(), Qt::ApplicationShortcut);
++    QCOMPARE(app->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Comma));
++    // Nothing else holds it, at any context (two on one key fire neither).
++    for (QAction *a : m_app->findChildren<QAction *>())
++        if (a != show)
++            QVERIFY2(!a->shortcuts().contains(key), qPrintable(a->text()));
++    for (QShortcut *sc : m_app->findChildren<QShortcut *>())
++        QVERIFY2(sc->key() != key, qPrintable(sc->objectName()));
++
++    QSignalSpy appOpened(app, &QAction::triggered);
++    int opened = 0;
++    int n = 0;
++    for (const QString &tab : { QStringLiteral("Show Tree"), QStringLiteral("Fixtures"), QStringLiteral("Shows"),
++                                QStringLiteral("Virtual Console") })
++    {
++        QVERIFY2(showFront(m_app, tab) != nullptr, qPrintable(tab));
++        m_app->activateWindow();        // the last dialog took the activation with it
++        QVERIFY(QTest::qWaitForWindowActive(m_app));
++        QTimer::singleShot(0, m_app, [&opened]() {
++            ShowSettingsDialog *dlg = qobject_cast<ShowSettingsDialog *>(QApplication::activeModalWidget());
++            QVERIFY(dlg != nullptr);
++            ++opened;
++            dlg->reject();
++        });
++        QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
++        QCOMPARE(opened, ++n);
++    }
++    QCOMPARE(appOpened.count(), 0);
++
++    // Greyed in Operate, as the menu item is: the key opens nothing.
++    m_app->slotModeOperate();
++    QCOMPARE(m_app->doc()->mode(), Doc::Operate);
++    QSignalSpy showOpened(show, &QAction::triggered);
++    QTest::keyClick(m_app, Qt::Key_Comma, Qt::ControlModifier | Qt::ShiftModifier);
++    QCOMPARE(showOpened.count(), 0);
++    m_app->slotModeDesign();
++}
++
+ /* ⌘N is each tab's own New (his words, 2026-12-23: "new cue in show tree,
+    new fixture in fixtures, new universe in connections, new track in
+    timeline ... shift cmd n was new file"), wherever in the tab the focus is.
+diff --git a/ui/test/appviews/appviews_test.h b/ui/test/appviews/appviews_test.h
+index 1bc58cac5..3fd42b87c 100644
+--- a/ui/test/appviews/appviews_test.h
++++ b/ui/test/appviews/appviews_test.h
+@@ -377,6 +377,7 @@ private slots:
+     /** Cmd/Ctrl+N on every tab makes that tab's own thing (cue, fixture,
+      *  universe, track, scene, button, target position), wherever the focus
+      *  is; Run and Simple Desk say there is nothing; never a new show. */
++    void shiftCmdCommaOpensShowSettings();
+     void cmdNMakesTheTabsOwnThing();
+     /** Shift+Cmd/Ctrl+N is File ▸ New on every tab, and asks before it
+      *  closes a show, a saved one too. */
+-- 
+2.43.0
+
