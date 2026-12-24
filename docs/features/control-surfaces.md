@@ -4160,7 +4160,8 @@ Unplug the board first if it is plugged in.
     first is heard.
 12. **The lights.** First with nothing learned on **Go**: *Expect:* with a
     cue list in the show, **Go** is **lit** and **Back** dim; after a GO,
-    both lit; on the last cue Go goes dim; Stop the list and Back goes dim.
+    both lit; on the last cue Go goes dim
+    (pressed, it keeps the cue up); Stop the list and Back goes dim.
     The blinking mode button is **Looks**; press **Groups** and Groups
     blinks, Looks lit again. Then with **Go** learned on the main cue list (step 7) and the
     stop learned (step 8): *Expect:* Go **lit** while a GO would play a

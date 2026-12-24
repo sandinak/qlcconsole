@@ -361,7 +361,7 @@ bool ShowControl::run(const Request &request, Route route)
     /* The double-GO guard (the rules are at run() in the header): before
        anything else, so a held command reaches no handler, no preview hold
        and no runner. */
-    if (holdIfGuarded(request, route))
+    if (holdIfGuarded(request, route) || holdAtLastCue(request, route))
         return false;
 
     /* The one way in (docs/design/RUN_COMMANDS.md). The handler is the UI's
@@ -416,6 +416,27 @@ bool ShowControl::holdIfGuarded(const Request &request, Route route)
     emit commandHandled(held, false);
     emit commandFrom(m_source, m_sourceUniverse, held, false);
     emit commandHeld(held, heldList, route);
+    return true;
+}
+
+bool ShowControl::holdAtLastCue(const Request &request, Route route)
+{
+    if (request.command != Go || !request.cue.isEmpty() || m_doc == nullptr)
+        return false;
+    const Chaser *chaser = request.chaser != UINT_MAX ? qobject_cast<const Chaser *>(m_doc->function(request.chaser))
+                                                      : cueList(request.list);
+    // A cue to go to: a next one, a loaded one, or round again (Loop, a link).
+    if (chaser == nullptr || !chaser->isRunning() || standbyStep(chaser) >= 0)
+        return false;
+    const QString held = tr("GO held: this is the last cue");
+    {
+        QMutexLocker lock(&m_guardMutex);
+        m_heldText = held;
+        m_heldAt = guardNow();
+    }
+    emit commandHandled(held, false);
+    emit commandFrom(m_source, m_sourceUniverse, held, false);
+    emit commandHeld(held, chaser->id(), route);
     return true;
 }
 
