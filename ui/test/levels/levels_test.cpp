@@ -568,13 +568,15 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        Surfaces... is one item more, an exception decided Q420 (a Logic-style
        home for boards; Desk Set-Up was never in File). Student 76 since
        2026-12-18: View > Tips is one item more, the owner's pick (both View >
-       Tips and Settings > General > Tips, docs/design/TIPS.md). */
-    const int kBefore = 99;
+       Tips and Settings > General > Tips, docs/design/TIPS.md). 105 and 82 since 2026-12-24: six more stages in
+       File > New from Template, the owner's ask ("we need more templates to
+       open"); one closed submenu, as before. */
+    const int kBefore = 105;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 76, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 82, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));
