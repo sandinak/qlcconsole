@@ -7130,7 +7130,7 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     settle();
     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
     QVERIFY(!fired.isEmpty());
-    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit H1 Vocal"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
     QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
     m_doc->masterTimer()->timerTick();

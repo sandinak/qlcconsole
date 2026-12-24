@@ -173,6 +173,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::RecordCueTarget: return QObject::tr("Record");
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
         case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
+        case ControlMap::FireHitTarget: return QObject::tr("Hit");
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -2689,6 +2690,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
         add(QStringLiteral("back"), tr("Back"), isRole(DeskRecord::Back));
         add(QStringLiteral("stop"), tr("STOP (all off)"), isRole(DeskRecord::Stop));
         add(QStringLiteral("subgo"), tr("Sub GO"), isJob(ControlMap::SubGoTarget, 0));
+        // The cue in edit's hits, in turn from H1 (Operate: the armed ones).
+        add(QStringLiteral("firehit"), tr("Fire Hit"), isJob(ControlMap::FireHitTarget, 0));
         add(QStringLiteral("song-next"), tr("Next Song"), isJob(ControlMap::NextSongTarget, 0));
         add(QStringLiteral("song-prev"), tr("Previous Song"), isJob(ControlMap::PreviousSongTarget, 0));
         // Jump to cue N: GO that cue of the Run tab's list (a cue trigger).
@@ -3020,6 +3023,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
     const quint32 n = colon < 0 ? 0 : key.mid(colon + 1).toUInt(&okN);
     static const QHash<QString, ControlMap::TargetType> kJobs = {
         { QStringLiteral("subgo"), ControlMap::SubGoTarget },
+        { QStringLiteral("firehit"), ControlMap::FireHitTarget },
         { QStringLiteral("song-next"), ControlMap::NextSongTarget },
         { QStringLiteral("song-prev"), ControlMap::PreviousSongTarget },
         { QStringLiteral("cue"), ControlMap::CueTarget },

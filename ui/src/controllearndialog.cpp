@@ -37,6 +37,7 @@
 #include "showfeatures.h"
 #include "controlcollisionbox.h"
 #include "controllearndialog.h"
+#include "boardtransport.h"
 #include "padrun.h"
 #include "inputoutputmap.h"
 #include "keytriggers.h"
@@ -438,9 +439,25 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     // A hit may hold RT and a board control at once (Q440): "mine" is the one on this control's kind.
     const ControlMap::Binding *mine = cm->bindingIn(m_target, u == ControlMap::PadUniverse);
     const bool isMine = mine != nullptr && mine->universe == u && mine->channel == c;
-    QString who = others.isEmpty() && isMine ? tr("This one, now") : ControlOwners::ownersText(others);
-    if (isMine && !others.isEmpty())
-        who = tr("This one, and %1").arg(who);
+    /* The control chosen here says so at once, by the trigger's own name (an
+       owner pressed DROP, read "Free" and took it that nothing had happened):
+       it is not kept until OK. A control that is refused keeps its owner's. */
+    const bool chosen = hasControl() && u == m_universe && c == m_channel && !m_collision->isRefusing();
+    const QString name = cm->targetName(m_target);
+    QString me;
+    if (chosen && !isMine)
+        me = tr("%1 (not saved until you press %2)").arg(name, okWords());
+    else if (isMine)
+        me = tr("%1 (this one)").arg(name);
+    QString who = me.isEmpty()       ? ControlOwners::ownersText(others)
+                  : others.isEmpty() ? me
+                                     : tr("%1, and %2").arg(me, ControlOwners::ownersText(others));
+    // The board's own in another mode (SAVE, UNDO, CANCEL, ENTER): said, so "Free" is not a surprise later.
+    const BoardTransport *bt = u == ControlMap::KeyboardUniverse || u == ControlMap::PadUniverse ? nullptr
+                                                                                                 : cm->transport();
+    const QString elsewhere = bt == nullptr ? QString() : bt->otherModesText(u, c);
+    if (!elsewhere.isEmpty())
+        who = tr("%1 · %2").arg(who, elsewhere);
     bool fixed = false;
     for (const ControlOwners::Owner &o : others)
         fixed |= !o.movable;
@@ -957,10 +974,28 @@ void ControlLearnDialog::slotMoveHere()
     accept();
 }
 
+QString ControlLearnDialog::okWords() const
+{
+    if (!hasControl())
+        return tr("Assign");
+    // The control without its universe, which its row says.
+    const QString full = m_doc->controlMap()->controlName(m_universe, m_channel);
+    const int dot = int(full.indexOf(QStringLiteral(" · ")));
+    const QString name = dot < 0 ? full : full.mid(dot + 3);
+    if (name.size() > 24)
+        return tr("Assign");
+    return m_universe == ControlMap::KeyboardUniverse ? tr("Assign Key %1").arg(name) : tr("Assign %1").arg(name);
+}
+
 void ControlLearnDialog::updateText()
 {
     ControlMap *cm = m_doc->controlMap();
     m_ok->setEnabled(hasControl() && !m_collision->isRefusing() && partnerRefusal().isEmpty());
+    // What it does, by the control's name: "Assign Drop".
+    m_ok->setText(okWords().replace(QLatin1Char('&'), QStringLiteral("&&")));
+    if (hasControl())
+        if (QTreeWidgetItem *row = rowOf(m_universe, m_channel))
+            updateRow(row);
     /* The pad's RT (Q439): a pull acts as RT always does -- it starts the
        hit, the next lets it go -- so there is no mode to choose. */
     const bool pad = m_universe == ControlMap::PadUniverse;

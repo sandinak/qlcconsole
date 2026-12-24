@@ -315,6 +315,10 @@ public:
      *  Cues is a show job, said by the map as any other). @p brief: the
      *  few letters a key on the drawing has room for ("Mute 1", "Play"). */
     QString jobWords(quint32 universe, quint32 channel, Mode in, bool brief = false) const;
+    /** "Save in its Show Tree and Build modes": what @p channel does in the
+     *  board's modes it is not in now, where a trigger on it would not
+     *  fire; empty when it is no mode's key, or this object's now. */
+    QString otherModesText(quint32 universe, quint32 channel) const;
     /** Whether @p channel of @p universe is this object's now: ControlMap
      *  and DeskRecord neither fire nor light it. */
     bool owns(quint32 universe, quint32 channel) const;

@@ -380,7 +380,7 @@ void CueRunner_Test::theRunTabShowsHitsThatOverride()
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[1]);
     QVERIFY(hits->isVisibleTo(&runner));
-    QCOMPARE(hits->text(), QString("HIT 1: Strobe \u21b3 overrides Blackout"));
+    QCOMPARE(hits->text(), QString("HIT 1: H1 Strobe \u21b3 overrides Blackout"));
     runner.go();
     settle();
     QCoreApplication::processEvents();
@@ -440,12 +440,12 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
     settle();
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[2]);
-    QCOMPARE(hitNames(runner), QStringList({ "Strobe", "Red", "Wash", "House Full" }));
+    QCOMPARE(hitNames(runner), QStringList({ "H1 Strobe", "Red", "Wash", "House Full" }));
     runner.stop();
     settle();
     QCoreApplication::processEvents();
     // Nothing running: no list's, no cue's.
-    QVERIFY(!hitNames(runner).contains("Strobe"));
+    QVERIFY(!hitNames(runner).contains("H1 Strobe"));
     QCOMPARE(hitNames(runner).last(), QString("House Full"));
 }
 
@@ -476,7 +476,7 @@ void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
     settle();
     QCoreApplication::processEvents();
     QCOMPARE(st->runningCue(ids[0]), ids[2]);
-    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
+    QVERIFY(hitNames(runner).contains("H1 Strobe"));     // its proxy was made
     QCOMPARE(marked, 0);
     QVERIFY(!m_doc->isModified());
     runner.stop();
@@ -723,7 +723,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
     runner.go();
     settle();
     QCoreApplication::processEvents();
-    QToolButton *b = theHitButton(runner, "Cue Stab");
+    QToolButton *b = theHitButton(runner, "H1 Cue Stab");
     QVERIFY(b != nullptr);
     const Function *f = m_doc->function(st->lookFunction(onCue));
     QTest::mouseClick(b, Qt::LeftButton);
@@ -735,7 +735,7 @@ void CueRunner_Test::anOnHitLetsGoWhenItsPlaceEndsOrItIsDeleted()
     QCoreApplication::processEvents();
     settle(60);
     QVERIFY2(!f->isRunning(), "an on hit must let go when its place ends");
-    QVERIFY(theHitButton(runner, "Cue Stab") == nullptr);
+    QVERIFY(theHitButton(runner, "H1 Cue Stab") == nullptr);
     // A hit deleted while on: it is let go, and nothing is left running.
     QTest::mouseClick(theHitButton(runner, "Wash"), Qt::LeftButton);
     settle();

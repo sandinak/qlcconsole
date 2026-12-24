@@ -2208,7 +2208,8 @@ QString PadRun::hitText() const
         return QString();
     const ShowTreeController *st = m_doc->showTree();
     const ShowTree::Cue *c = st->cue(hit);
-    QString name = c != nullptr ? c->name : QString();
+    // A cue's hit with its number: "Hit ▸ H1 Ahhh".
+    QString name = c == nullptr ? QString() : st->hitNumber(hit).isEmpty() ? c->name : st->hitName(hit);
     if (name.isEmpty())
         if (const Function *f = m_doc->function(st->lookFunction(hit)))
             name = f->name();
