@@ -697,6 +697,16 @@ public:
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
     /** Select a layer carried into cue @a cueId, by its target signature. */
     bool selectTracked(quint32 cueId, const QString &signature);
+    /** Replay in a right-click menu: cue (or hit) @a cueId, or its layer on
+     *  @a target (empty: the whole cue; @a layerId: its own layer), is
+     *  selected and played again from the end of the cue before. */
+    void replayNode(quint32 cueId, quint32 layerId = 0xFFFFFFFF,
+                    const ShowTree::Target &target = ShowTree::Target());
+    /** Replay's words, the same on every button and menu item. */
+    static QString replayTip(bool design, bool layer);
+    /** The arrow on a Replay button: whether a change replays by itself
+     *  (ShowTreeController::setAutoReplay()). */
+    static void addReplayMenu(QToolButton *button, Doc *doc);
     /** A board's ◀ / ▶ / SEL (BoardTransport::EditHandler::openLayer): layer
      *  @a layerId of cue @a cueId opened in the Workbench -- the cue's own,
      *  or one carried in, found by its target (bench walk XB14, 12-20: ▶
@@ -1541,6 +1551,15 @@ private:
     QString contextInfoText() const;
     int contextEditingRole() const;
     void pagePlayClicked();
+    /** The page's Replay: the whole cue, on a layer's page too (his pick,
+     *  2026-12-23: "replay should [be] cue level"). */
+    void pageReplayClicked();
+    /** A board's Replay key: the button, on the cue last picked when a song
+     *  or a list is selected now (the key is lit for it). */
+    void boardReplay();
+    /** Replay the cue selected, or only its layer @a layerId; docked, in
+     *  the Workbench. */
+    void replayPicked(bool layerOnly);
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
      *  alone (ShowTreeController::setPreviewSolo); left with the cue. */
@@ -1574,6 +1593,7 @@ private:
     QToolButton *m_previewPlay = nullptr;   //!< RC8: Play over a running show
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
+    QList<QToolButton *> m_pageReplay;      //!< ...and their Replay
     bool m_previewStopped = false;          //!< Stop pressed: held until Play or another cue
     /** C: one bar per page (cue, layer): what is in edit, the preview's
      *  place, Play / Solo, and the STAGE line under it. */
@@ -1729,6 +1749,9 @@ private:
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();
+    /** The Hold box as a cue keeps it, and a cue's (or hit's) in the box. */
+    uint holdOnPage(const ShowTree::Cue &c) const;
+    void showHoldOnPage(const ShowTree::Cue &c);
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;

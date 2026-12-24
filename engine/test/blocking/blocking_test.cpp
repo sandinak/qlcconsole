@@ -1191,6 +1191,30 @@ void Blocking_Test::aMoveIsTriedPartWayInThePreviewOnly()
     QVERIFY(st->cueTargetMoves(m.c[1]).isEmpty());
 }
 
+/* A hit picked in Design plays over its cue: the targets stand where that
+   cue recorded them, not where a move was being tried, and a hit has no move
+   of its own to try. */
+void Blocking_Test::aHitOverACueKeepsItsRecordedMoves()
+{
+    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+    Moves m(m_doc);
+    ShowTree::Target spots;
+    spots.groups << rig.group->id();
+    QVERIFY(m.st->setLayerLook(m.c[1], m.st->addLayer(m.c[1], spots), m.st->lookForPalette(rig.aim->id())));
+    const quint32 ann = m.ann->id();
+    QVERIFY(m.st->recordTargetMoves(m.c[1], { { ann, Moves::by(4, 0) } }));
+    const quint32 hit = m.st->addHit(ShowTree::HitScope::Cue, m.c[1], "Stab");
+    m.st->pickCue(m.c[1]);
+    QVERIFY(m.st->setPreviewTargetMove(m.c[1], ann, 0.5));
+    QCOMPARE(m.ann->positionIn(m.mp->liveBlocking()).x(), 4.0f);
+    m.st->pickCue(hit);
+    QCOMPARE(m.st->previewUnderCue(), m.c[1]);
+    QCOMPARE(m.mp->liveBlocking(), m.st->cueBlocking(m.c[1]));
+    QCOMPARE(m.ann->positionIn(m.mp->liveBlocking()).x(), 6.0f);
+    QVERIFY(!m.st->setPreviewTargetMove(hit, ann, 0.5));
+    QVERIFY(!m.st->setPreviewTargetMove(m.c[1], ann, 0.5));
+}
+
 void Blocking_Test::theLayersAimedAtATarget()
 {
     Rig rig = makeRig(m_doc, StageTarget::Kind::Person);

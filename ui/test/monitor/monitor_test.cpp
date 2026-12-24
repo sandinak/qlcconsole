@@ -26489,10 +26489,13 @@ void Monitor_Test::panningKeepsTheWashOnTheCyc()
     frame();
     QCOMPARE(view.washesWorkedOut(), moved);
 
-    // Dark: nothing is kept for bars that are not lit.
+    /* Dark, then lit again, as a hit fired twice: kept, so the second one
+       isn't held up by the drawing ("hit is still late", dink 2026-12-24). */
     view.setActiveScene(Function::invalidId());
     frame();
-    QVERIFY(view.m_washes.isEmpty());
+    view.setActiveScene(scene->id());
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
 }
 
 /* "the source appears centred on the matrix, not using the individual LEDs":
