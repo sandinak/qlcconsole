@@ -45,6 +45,9 @@ private slots:
     void aProOnDmxOnlyFirmwareSaysRdmCannotWork();
     void aProOnDmxRdmFirmwareHasNothingAgainstRdm();
     void otherProStyleWidgetsAreNotJudgedByEnttecsNumbers();
+
+    /** An unplugged Open DMX refuses the break before the data. */
+    void anUnpluggedOpenDmxIsAProblem();
     /** The driver may take a while to open the device, in the thread. */
     void openDmxClosedWhileItOpensStops();
     void everyWidgetClosedRightAfterOpeningStops();

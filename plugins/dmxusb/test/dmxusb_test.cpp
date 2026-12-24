@@ -405,6 +405,22 @@ void DMXUSB_Test::otherProStyleWidgetsAreNotJudgedByEnttecsNumbers()
 }
 
 
+void DMXUSB_Test::anUnpluggedOpenDmxIsAProblem()
+{
+    FakeUnrulyInterface *iface = new FakeUnrulyInterface();
+    EnttecDMXUSBOpen widget(iface, 0);
+    std::atomic<int> told { 0 };
+    widget.setProblemNotifier([&told]() { told++; });
+    QVERIFY(widget.open(0, false));
+    QVERIFY(waitFor([&]() { return !iface->writes().isEmpty(); }));
+    QVERIFY(widget.writeProblem().isEmpty());
+
+    iface->m_pulled = true;
+    QVERIFY2(waitFor([&]() { return told.load() > 0; }, 4 * WriteHealth::FailAfterMs),
+             "an unplugged Open DMX never said it stopped sending");
+    QVERIFY(!widget.writeProblem().isEmpty());
+}
+
 /* Closes line 0 of @p widget from a thread of its own: a close() that never
    returns fails the test instead of hanging it. Then @p widget is leaked:
    deleting it would hang as well. */

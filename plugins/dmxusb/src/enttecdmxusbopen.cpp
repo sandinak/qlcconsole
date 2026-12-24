@@ -173,12 +173,19 @@ void EnttecDMXUSBOpen::stop()
 
 void EnttecDMXUSBOpen::sendFrame()
 {
+    // No break, no frame: an unplugged device refuses the break first.
     if (iface()->setBreak(true) == false)
+    {
+        recordWrite(false);
         return;
+    }
     if (m_granularity == Good)
         usleep(DMX_BREAK);
     if (iface()->setBreak(false) == false)
+    {
+        recordWrite(false);
         return;
+    }
     if (m_granularity == Good)
         usleep(DMX_MAB);
     recordWrite(iface()->write(m_portsInfo[0].m_universeData));
