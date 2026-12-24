@@ -1258,11 +1258,16 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             conn->webSocketWrite(QStringLiteral("CREW|alive"));
         return;
     }
-    if (what == QLatin1String("ack"))
+    if (what == QLatin1String("ack") || what == QLatin1String("done"))
     {
-        bool ok = false;
-        const quint32 cue = cmdList.value(2).toUInt(&ok);
-        const WebAccessCrew::Result r = ok ? m_crew->acknowledge(conn, cue) : WebAccessCrew::NoCall;
+        // QLC+CREW|ack|<cue id>; QLC+CREW|done|<fixture>|<call>: a move by hand is made
+        bool ok = false, callOk = true;
+        const quint32 id = cmdList.value(2).toUInt(&ok);
+        const bool done = what == QLatin1String("done");
+        const quint32 call = done ? cmdList.value(3).toUInt(&callOk) : 0;
+        const WebAccessCrew::Result r = !ok || !callOk ? WebAccessCrew::NoCall
+                                        : done ? m_crew->moveDone(conn, id, call)
+                                               : m_crew->acknowledge(conn, id);
         QString answer;
         switch (r)
         {
@@ -1272,7 +1277,7 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             case WebAccessCrew::BadPair:
             case WebAccessCrew::NoCall:    answer = QStringLiteral("nocall"); break;
         }
-        conn->webSocketWrite(QStringLiteral("CREW|ackack|") + answer);
+        conn->webSocketWrite((done ? QStringLiteral("CREW|doneack|") : QStringLiteral("CREW|ackack|")) + answer);
     }
 }
 

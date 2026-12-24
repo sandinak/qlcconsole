@@ -73,6 +73,7 @@ const QHash<QString, Row> &rows()
     { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you."), kSafety } },
     { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
     { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you."), kSafety } },
+    { "FIX-31", { F::GoThere, tr("Choose the crew station that moves %f: Fixture Properties, Moved by. Stations are named in Show Settings ▸ Crew.") } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
     { "FX-03", { F::GoThere, tr("Open the effect and give it something to move: more than one step, a size above 0, a speed above 0.") } },
     { "FX-07", { F::GoThere, tr("Choose a script for the effect look in its scene, or install the script it names on this computer.") } },

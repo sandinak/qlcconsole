@@ -25,6 +25,8 @@
 #include <QSet>
 
 #include "qlcengine_export.h"
+#include "stagemachines.h"
+#include "showtreemodel.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -144,6 +146,11 @@ public:
     QList<Upcoming> upcoming(quint32 id, int max) const;
     /** The call of station @p id on the cue on now, if it has one */
     bool onNow(quint32 id, Upcoming *call) const;
+    /** Cue @p cueId's calls: the ones typed on it, and those its machinery
+     *  moved by a person makes (StageMachines::handMoves(), joined to a
+     *  typed one of the same station that doesn't name the machine). For
+     *  the cue GO plays next, from where everything is now. */
+    QList<ShowTree::CrewCall> callsOf(quint32 cueId) const;
     /** The cue GO plays next in that list (invalid: none) */
     quint32 nextCue() const;
 
@@ -172,6 +179,10 @@ signals:
     void liveChanged();
 
 private:
+    /** @p typed with what @p moves ask for */
+    static QList<ShowTree::CrewCall> withMoves(QList<ShowTree::CrewCall> typed,
+                                               const StageMachines::HandMoves &moves);
+
     Doc *m_doc;
     Plan m_plan;
     QSet<quint32> m_phones;

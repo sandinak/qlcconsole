@@ -1954,6 +1954,18 @@ void CueRunner::buildFullLayout()
         };
         m_machines = line(m_onStage, onStageLay, "crMachines");
         m_moves = line(m_standbyPane, standbyLay, "crMoves");
+        // The moves a person was asked for: Done, once each is made.
+        m_handDone = new QWidget(m_onStage);
+        m_handDone->setObjectName(QStringLiteral("crHandDone"));
+        QHBoxLayout *done = new QHBoxLayout(m_handDone);
+        done->setContentsMargins(0, 0, 0, 0);
+        done->addStretch(1);
+        m_handDone->setMinimumHeight(QToolButton().sizeHint().height());
+        m_handDone->hide();
+        onStageLay->addWidget(m_handDone);
+        // Queued: the button pressed is deleted as its row is redrawn.
+        connect(m_doc->stageMachines(), &StageMachines::handCallsChanged, m_handDone,
+                [this]() { refresh(); }, Qt::QueuedConnection);
         QFont bold = m_moves->font();
         bold.setBold(true);
         m_moves->setFont(bold);
@@ -2787,6 +2799,9 @@ void CueRunner::setRunnerSize(Size size)
     m_now = nullptr;
     m_machines = nullptr;
     m_moves = nullptr;
+    m_handDone = nullptr;
+    m_handCalls.clear();
+    m_handWords.clear();
     m_next = nullptr;
     m_subNext = nullptr;
     m_tcNext = nullptr;
@@ -3760,7 +3775,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext) const
     if (crew == nullptr || cue == nullptr)
         return QString();
     QStringList parts;
-    for (const ShowTree::CrewCall &c : cue->calls)
+    for (const ShowTree::CrewCall &c : crew->callsOf(cueId))
     {
         const QString name = crew->stationName(c.station);
         if (name.isEmpty())
@@ -4015,12 +4030,15 @@ void CueRunner::updateStates()
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
         // A curtain on the move first: it is what must not be cut short.
         const QString moves = m_doc->stageMachines()->goMoves(ch);
+        const QString handCalls = m_doc->stageMachines()->goCalls(ch);
         if (!moves.isEmpty())
             t += tr(" — moves %1").arg(moves);
+        if (!handCalls.isEmpty())
+            t += tr(" — calls %1").arg(handCalls);
         if (toCue != invalidId())
         {
             const QString what = st->changeLine(nowCue, toCue);
-            if (moves.isEmpty())
+            if (moves.isEmpty() && handCalls.isEmpty())
                 t += QStringLiteral(": ") + (what.isEmpty() ? tr("no change") : what);
             else if (!what.isEmpty())
                 t += QStringLiteral(" · ") + what;
@@ -4160,18 +4178,29 @@ QString CueRunner::backTip()
 
 void CueRunner::refreshMachines(const Chaser *ch)
 {
-    const QString back = m_doc->stageMachines()->backMoves(ch);
-    const QString tip = back.isEmpty() ? QString() : tr("Back moves %1").arg(back);
+    // What a motor does and what a person is asked to do, said apart.
+    auto press = [](const QString &moves, const QString &calls, const QString &what, const QString &asks) {
+        QStringList said;
+        if (!moves.isEmpty())
+            said << what.arg(moves);
+        if (!calls.isEmpty())
+            said << asks.arg(calls);
+        return said.join(QStringLiteral(" · "));
+    };
+    const StageMachines *machines = m_doc->stageMachines();
+    const QString tip = press(machines->backMoves(ch), machines->backCalls(ch),
+                              tr("Back moves %1"), tr("Back calls %1"));
     const QString full = tip.isEmpty() ? backTip() : backTip() + QLatin1Char('\n') + tip;
     if (m_back->toolTip() != full)
         m_back->setToolTip(full);
     if (m_machines == nullptr || m_moves == nullptr)
         return;
-    const QString held = m_doc->stageMachines()->held().join(QStringLiteral(" · "));
-    const QString go = m_doc->stageMachines()->goMoves(ch);
+    refreshHandDone();
+    const QString held = machines->held().join(QStringLiteral(" · "));
+    const QString go = press(machines->goMoves(ch), machines->goCalls(ch), tr("GO moves %1"), tr("GO calls %1"));
     QStringList presses;
     if (!go.isEmpty())
-        presses << tr("GO moves %1").arg(go);
+        presses << go;
     if (!tip.isEmpty())
         presses << tip;
     const QString moves = presses.join(QStringLiteral(" · "));
@@ -4183,6 +4212,43 @@ void CueRunner::refreshMachines(const Chaser *ch)
             line.first->setToolTip(line.second);
         }
         line.first->setVisible(!held.isEmpty() || !moves.isEmpty());
+    }
+}
+
+void CueRunner::refreshHandDone()
+{
+    if (m_handDone == nullptr)
+        return;
+    // The row keeps its height while the show has any: the list must not jump.
+    m_handDone->setVisible(m_doc->stageMachines()->hasHandMoved());
+    QList<QPair<quint32, quint32> > calls;      // fixture, serial
+    QStringList words;
+    for (const StageMachines::HandCall &c : m_doc->stageMachines()->handCalls())
+        if (!c.done)
+        {
+            calls << qMakePair(c.move.fixture, c.serial);
+            words << tr("Done: %1 %2").arg(c.move.name, c.move.to);
+        }
+    // Only a changed row is rebuilt: a button under the finger stays.
+    if (calls == m_handCalls && words == m_handWords)
+        return;
+    m_handCalls = calls;
+    m_handWords = words;
+    qDeleteAll(m_handDone->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly));
+    QHBoxLayout *row = static_cast<QHBoxLayout *>(m_handDone->layout());
+    for (int i = 0; i < calls.count(); ++i)
+    {
+        QToolButton *b = new QToolButton(m_handDone);
+        b->setObjectName(QStringLiteral("crHandDone%1").arg(calls.at(i).first));
+        b->setText(words.at(i));
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setToolTip(tr("Press when you see it there, or when the crew says so. Until then it is only "
+                         "\"called\". GO never waits for it. The crew station's phone has the same button."));
+        const QPair<quint32, quint32> call = calls.at(i);
+        connect(b, &QToolButton::clicked, this, [this, call]() {
+            m_doc->stageMachines()->confirmHandMove(call.first, call.second);
+        });
+        row->insertWidget(i, b);
     }
 }
 

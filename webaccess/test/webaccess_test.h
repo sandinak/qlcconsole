@@ -310,6 +310,9 @@ private slots:
     /** Another show's card (its show id) or a token not the station's
      *  pairs nothing */
     void aCrewCardOfAnotherShowPairsNothing();
+    /** A curtain pulled by hand: its cue calls the station by itself, and
+     *  only that station's Done says the move is made */
+    void aCrewPhoneSaysTheCurtainIsDone();
     /** A station's page without the show's PIN hears {locked:true} and
      *  nothing else (no station, mode, cue or call words); a wrong PIN
      *  changes nothing; a show with no PIN locks every page */

@@ -787,6 +787,16 @@ QByteArray WebAccessRun::stateJson() const
             o[QStringLiteral("goMoves")] = tr("GO moves %1").arg(go);
         if (!back.isEmpty())
             o[QStringLiteral("backMoves")] = tr("Back moves %1").arg(back);
+        // And what a person is asked to move by hand.
+        auto add = [&o](const QString &key, const QString &words) {
+            const QString had = o.value(key).toString();
+            o[key] = had.isEmpty() ? words : had + QStringLiteral(" · ") + words;
+        };
+        const QString goAsks = machines->goCalls(ch), backAsks = machines->backCalls(ch);
+        if (!goAsks.isEmpty())
+            add(QStringLiteral("goMoves"), tr("GO calls %1").arg(goAsks));
+        if (!backAsks.isEmpty())
+            add(QStringLiteral("backMoves"), tr("Back calls %1").arg(backAsks));
     }
     if (subNext >= 0)
         o[QStringLiteral("subNext")] = cueObject(m_doc, ch, lid, cur, subNext);

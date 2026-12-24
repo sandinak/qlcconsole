@@ -296,6 +296,31 @@ void PageScript_Test::theCrewPageStandsByForItsCue()
     QVERIFY(!enabled(QStringLiteral("ack")));
 }
 
+void PageScript_Test::theCrewPageSaysAMoveIsDone()
+{
+    loadPage(WebAccessCrew::html(), 1);
+    js(QStringLiteral("__open()"));
+    QJsonObject state{ { "known", true }, { "beat", 250 }, { "mode", "LIVE" }, { "station", "Fly rail" },
+                       { "call", "" }, { "upcoming", QJsonArray() },
+                       { "moves", QJsonArray{ QJsonObject{ { "fixture", 182 }, { "serial", 3 }, { "cue", "1.0.1" },
+                                                           { "text", "Main drape: pull open" } } } } };
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("Main drape: pull open")));
+    QVERIFY(text(QStringLiteral("moves")).contains(QStringLiteral("called in cue 1.0.1")));
+    sent();
+    const QString button = QStringLiteral("document.getElementById('moves').querySelectorAll('button')");
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
+    js(button + QStringLiteral("[0].onclick()"));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+CREW|done|182|3") });
+    // It stays until the console says it is done.
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 1);
+    js(QStringLiteral("__advance(2000)"));
+    QVERIFY(js(button + QStringLiteral("[0].disabled")).toBool());
+    state.remove("moves");
+    hear(QStringLiteral("CREW|state|") + jsonText(state));
+    QCOMPARE(js(button + QStringLiteral(".length")).toInt(), 0);
+}
+
 void PageScript_Test::theyReconnectAndGiveThePinAgain()
 {
     loadPage(WebAccessRun::html());

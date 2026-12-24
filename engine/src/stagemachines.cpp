@@ -33,6 +33,7 @@
 #include "fixture.h"
 #include "chaser.h"
 #include "scene.h"
+#include "crewcalls.h"
 #include "doc.h"
 
 StageMachines::StageMachines(Doc *doc)
@@ -40,13 +41,24 @@ StageMachines::StageMachines(Doc *doc)
     , m_doc(doc)
 {
     // Any edit of the show: a scene, a look, a group, the patch.
-    auto forget = [this]() { m_setBy.clear(); };
+    auto forget = [this]() {
+        m_setBy.clear();
+        m_handMoves.clear();
+    };
     connect(doc, &Doc::modified, this, forget);
     connect(doc, &Doc::functionChanged, this, forget);
     connect(doc, &Doc::functionRemoved, this, forget);
     connect(doc, &Doc::fixtureChanged, this, forget);
     connect(doc, &Doc::cleared, this, forget);
     connect(doc, &Doc::loaded, this, forget);
+    // Another show: nobody was told anything.
+    connect(doc, &Doc::cleared, this, [this]() {
+        m_handPoses.clear();
+        m_handCalls.clear();
+        m_seenList = 0xFFFFFFFF;
+        m_seenStep = m_seenSub = -1;
+        emit handCallsChanged();
+    });
 }
 
 QList<Fixture *> StageMachines::machines() const
@@ -163,7 +175,7 @@ const StageMachines::Levels &StageMachines::setBy(quint32 functionId) const
     return m_setBy.insert(functionId, levels).value();
 }
 
-StageMachines::Levels StageMachines::setByStep(const Chaser *list, int step, int subCue) const
+StageMachines::Levels StageMachines::setByStep(const Chaser *list, int step, int subCue, bool ownLook) const
 {
     const QList<ChaserStep> steps = list->steps();
     if (step < 0 || step >= steps.count())
@@ -172,6 +184,9 @@ StageMachines::Levels StageMachines::setByStep(const Chaser *list, int step, int
                           : qobject_cast<const Chaser *>(m_doc->function(steps.at(step).fid));
     if (inner == nullptr)
         return setBy(steps.at(step).fid);
+    if (subCue < 0 && ownLook && inner->subCueHead() && inner->stepsCount() > 0)
+        return setBy(inner->steps().first().fid);
+    subCue = inner->subCueStepIndex(subCue);
     Levels levels;
     const QList<ChaserStep> subs = inner->steps();
     for (int i = 0; i < subs.count() && (subCue < 0 || i <= subCue); ++i)
@@ -214,6 +229,16 @@ const Chaser *StageMachines::playing() const
 
 QString StageMachines::heldText(Fixture *fixture, const Chaser *list) const
 {
+    // Its channels say where the cue wants it, not where it is.
+    if (isHandMoved(fixture))
+    {
+        followHandMoves();
+        const auto call = m_handCalls.constFind(fixture->id());
+        if (call == m_handCalls.constEnd())
+            return tr("%1: moved by hand, not called yet").arg(fixture->name());
+        return (call->done ? tr("%1: %2, held since %3") : tr("%1: called %2 in %3"))
+            .arg(fixture->name(), call->move.to, call->cue);
+    }
     const QByteArray now = levelsNow(fixture);
     const QString where = tr("%1: %2").arg(fixture->name(), poseText(fixture, now));
     // The desk is over a Park.
@@ -274,7 +299,7 @@ QStringList StageMachines::held() const
                     used.insert(id);
         }
     for (Fixture *fx : all)
-        if (used.contains(fx->id()) || levelsNow(fx).count(char(0)) != int(fx->channels()))
+        if (used.contains(fx->id()) || m_handCalls.contains(fx->id()) || levelsNow(fx).count(char(0)) != int(fx->channels()))
             lines << heldText(fx, list);
     return lines;
 }
@@ -326,6 +351,8 @@ QString StageMachines::moves(const Chaser *list, int step, int subCue, bool jump
     {
         if (back && FixtureRest::behaviour(fx) == Fixture::OneShotBehaviour)
             continue;
+        if (isHandMoved(fx))
+            continue;               // no GO moves it: goCalls()
         if (m_doc->programmer()->isFixtureParked(fx->id()))
             continue;               // no GO moves it
         QList<quint32> htp;
@@ -381,10 +408,8 @@ QString StageMachines::goMoves(const Chaser *list) const
     return moves(list, step, sc->standbySubCue(list), jump, false);
 }
 
-QString StageMachines::backMoves(const Chaser *list) const
+int StageMachines::backStep(const Chaser *list)
 {
-    if (list == nullptr || !list->isRunning() || machines().isEmpty())
-        return QString();
     // The step ShowControl's Back goes to.
     const int count = list->stepsCount();
     const int dir = list->direction() == Function::Backward ? 1 : -1;
@@ -398,5 +423,250 @@ QString StageMachines::backMoves(const Chaser *list) const
            : list->cameFrom() >= 0 ? list->cameFrom() : playable(from + dir);
     if (to < 0 && list->runOrder() == Function::Loop)
         to = playable(dir < 0 ? count - 1 : 0);
+    return to;
+}
+
+QString StageMachines::backMoves(const Chaser *list) const
+{
+    if (list == nullptr || !list->isRunning() || machines().isEmpty())
+        return QString();
+    const int to = backStep(list);
     return to < 0 ? QString() : moves(list, to, -1, !isNextStep(list, to, false), true);
+}
+
+/*****************************************************************************
+ * Moved by a person
+ *****************************************************************************/
+
+QString StageMachines::HandMove::standbyText() const
+{
+    // tr() of its own: a struct in a QObject has none.
+    const QString what = to == StageMachines::tr("open")     ? StageMachines::tr("pull open")
+                         : to == StageMachines::tr("closed") ? StageMachines::tr("pull closed")
+                                                             : StageMachines::tr("move to: %1").arg(to);
+    const QString line = StageMachines::tr("%1: %2").arg(name, what);
+    return at.isEmpty() ? line : StageMachines::tr("%1 at %2").arg(line, at);
+}
+
+QString StageMachines::HandMove::goText() const
+{
+    return at.isEmpty() ? standbyText() : StageMachines::tr("WAIT for %1: %2").arg(at, HandMove{
+                              fixture, station, name, to, QString() }.standbyText());
+}
+
+bool StageMachines::isHandMoved(const Fixture *fixture)
+{
+    return fixture != nullptr && fixture->isMovedByPerson()
+           && FixtureRest::behaviour(fixture) == Fixture::MachineryBehaviour;
+}
+
+bool StageMachines::hasHandMoved() const
+{
+    for (const Fixture *fx : m_doc->fixtures())
+        if (isHandMoved(fx))
+            return true;
+    return false;
+}
+
+void StageMachines::take(const Levels &set, const QString &at, Levels *poses, HandMoves *moves) const
+{
+    auto text = [](const Fixture *fx, const QMap<quint32, uchar> &levels) {
+        QByteArray values(int(fx->channels()), char(0));
+        for (auto c = levels.constBegin(); c != levels.constEnd(); ++c)
+            if (int(c.key()) < values.size())
+                values[int(c.key())] = char(c.value());
+        return poseText(fx, values);
+    };
+    for (const Fixture *fx : m_doc->fixtures())
+    {
+        const auto its = set.constFind(fx->id());
+        if (its == set.constEnd() || its->isEmpty() || !isHandMoved(fx))
+            continue;
+        const bool known = poses->contains(fx->id());
+        QMap<quint32, uchar> &pose = (*poses)[fx->id()];
+        const QString from = text(fx, pose);
+        for (auto c = its->constBegin(); c != its->constEnd(); ++c)
+            pose.insert(c.key(), c.value());
+        const QString to = text(fx, pose);
+        // Nobody knows where it is before its first cue: that one always calls.
+        if (moves != nullptr && (!known || from != to))
+            moves->append({ fx->id(), fx->movedByStation(), fx->name(), to, at });
+    }
+}
+
+void StageMachines::takeStep(const Chaser *list, int step, Levels *poses, HandMoves *moves) const
+{
+    take(setByStep(list, step, -1, true), QString(), poses, moves);
+    // The sub-cues after it, each with its number.
+    if (list->isSubGoStep(step))
+        for (int sub = list->goPlaysFirstSubCue(step) ? 1 : 0; sub < list->subCueCount(step); ++sub)
+            take(setByStep(list, step, sub), list->subCue(step, sub), poses, moves);
+}
+
+StageMachines::HandMoves StageMachines::handMoves(const Chaser *list, int step) const
+{
+    if (list == nullptr || !hasHandMoved())
+        return HandMoves();
+    auto known = m_handMoves.constFind(list->id());
+    if (known == m_handMoves.constEnd())
+    {
+        QHash<int, HandMoves> all;
+        Levels poses;
+        for (int k = 0; k < list->stepsCount(); ++k)
+        {
+            if (list->isStepSkipped(k))
+                continue;
+            HandMoves asks;
+            takeStep(list, k, &poses, &asks);
+            if (!asks.isEmpty())
+                all.insert(k, asks);
+        }
+        known = m_handMoves.insert(list->id(), all);
+    }
+    return known->value(step);
+}
+
+void StageMachines::takeFromNow(const Chaser *list, int step, int subCue, Levels *poses, HandMoves *moves) const
+{
+    /* On to a later cue: what each on the way sets. Back, or into a list
+       that wasn't playing: as if it had run from the top (the runner's
+       restack()). One move at most is asked for: from here to there. */
+    Levels there = *poses;
+    const bool on = list->id() == m_seenList && m_seenStep >= 0 && list->isRunning() && step >= m_seenStep;
+    if (!on)
+        there.clear();
+    for (int k = on ? m_seenStep + 1 : 0; k < step; ++k)
+        if (!list->isStepSkipped(k))
+            take(setByStep(list, k), QString(), &there, nullptr);
+    take(setByStep(list, step, subCue, true), QString(), &there, nullptr);
+    take(there, QString(), poses, moves);
+}
+
+QHash<int, StageMachines::HandMoves> StageMachines::handMovesAhead(const Chaser *list, const QList<int> &steps) const
+{
+    QHash<int, HandMoves> all;
+    if (list == nullptr || steps.isEmpty() || !hasHandMoved())
+        return all;
+    followHandMoves();
+    Levels poses = m_handPoses;
+    bool first = true;
+    for (int step : steps)
+    {
+        if (list->isStepSkipped(step))
+            continue;
+        HandMoves asks;
+        if (first)
+            takeFromNow(list, step, -1, &poses, &asks);
+        first = false;
+        // Its own look again asks for nothing; its sub-cues may.
+        takeStep(list, step, &poses, &asks);
+        if (!asks.isEmpty() && !all.contains(step))     // a loop comes round again
+            all.insert(step, asks);
+    }
+    return all;
+}
+
+StageMachines::HandMoves StageMachines::handMovesLeft(const Chaser *list) const
+{
+    HandMoves asks;
+    if (list == nullptr || !list->isRunning() || list->holdsRemovedStep() || !hasHandMoved())
+        return asks;
+    followHandMoves();
+    const int step = list->currentStepIndex();
+    Levels poses = m_handPoses;
+    if (list->isSubGoStep(step))
+        for (int sub = list->currentSubCueIndex() + 1; sub < list->subCueCount(step); ++sub)
+            take(setByStep(list, step, sub), list->subCue(step, sub), &poses, &asks);
+    return asks;
+}
+
+void StageMachines::followHandMoves() const
+{
+    const Chaser *list = playing();
+    if (list == nullptr || list->holdsRemovedStep())
+        return;
+    const int step = list->currentStepIndex(), sub = list->currentSubCueIndex();
+    if (step < 0 || (list->id() == m_seenList && step == m_seenStep && sub == m_seenSub))
+        return;
+    HandMoves asks;
+    if (hasHandMoved())
+        takeFromNow(list, step, sub, &m_handPoses, &asks);
+    m_seenList = list->id();
+    m_seenStep = step;
+    m_seenSub = sub;
+    if (asks.isEmpty())
+        return;
+    const QString subCue = sub >= 0 ? list->subCue(step, sub) : QString();
+    QString cue = subCue.isEmpty() ? list->stepCue(step) : subCue;
+    if (cue.isEmpty())
+        cue = QString::number(step + 1);
+    for (const HandMove &move : std::as_const(asks))
+        m_handCalls.insert(move.fixture, { move, ++m_lastSerial, list->id(), step, cue, false });
+    emit const_cast<StageMachines *>(this)->handCallsChanged();
+}
+
+QList<StageMachines::HandCall> StageMachines::handCalls() const
+{
+    followHandMoves();
+    QList<HandCall> calls;
+    for (const Fixture *fx : m_doc->fixtures())
+        if (isHandMoved(fx) && m_handCalls.contains(fx->id()))
+        {
+            HandCall call = m_handCalls.value(fx->id());
+            // As it is now: renamed, or given to somebody else since.
+            call.move.name = fx->name();
+            call.move.station = fx->movedByStation();
+            calls << call;
+        }
+    return calls;
+}
+
+bool StageMachines::confirmHandMove(quint32 fixture, quint32 serial)
+{
+    followHandMoves();
+    const auto call = m_handCalls.find(fixture);
+    if (call == m_handCalls.end() || call->serial != serial || call->done)
+        return false;
+    call->done = true;
+    emit handCallsChanged();
+    return true;
+}
+
+QString StageMachines::callsText(const HandMoves &moves) const
+{
+    QStringList said;
+    for (const HandMove &move : moves)
+    {
+        const QString who = m_doc->crewCalls()->stationName(move.station);
+        said << tr("%1 (%2)").arg(move.standbyText(), who.isEmpty() ? tr("no crew station") : who);
+    }
+    return said.join(QStringLiteral("; "));
+}
+
+QString StageMachines::goCalls(const Chaser *list) const
+{
+    if (list == nullptr || !hasHandMoved())
+        return QString();
+    const int step = m_doc->showControl()->standbyStep(list);
+    if (step < 0)
+        return QString();
+    followHandMoves();
+    Levels poses = m_handPoses;
+    HandMoves asks;
+    takeFromNow(list, step, m_doc->showControl()->standbySubCue(list), &poses, &asks);
+    return callsText(asks);
+}
+
+QString StageMachines::backCalls(const Chaser *list) const
+{
+    if (list == nullptr || !list->isRunning() || !hasHandMoved())
+        return QString();
+    const int step = backStep(list);
+    if (step < 0)
+        return QString();
+    followHandMoves();
+    Levels poses = m_handPoses;
+    HandMoves asks;
+    takeFromNow(list, step, -1, &poses, &asks);
+    return callsText(asks);
 }

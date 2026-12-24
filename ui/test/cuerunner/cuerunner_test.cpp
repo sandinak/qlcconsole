@@ -1393,6 +1393,62 @@ void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
     QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open, held since 2"), qPrintable(runner.machinesText()));
 }
 
+void CueRunner_Test::aCurtainPulledByHandHasADoneButton()
+{
+    Fixture *drape = m_doc->fixture(m_fixtures[1]);
+    drape->setStageLook(Fixture::CurtainLook);
+    show();
+    const quint32 rail = m_doc->crewCalls()->addStation("Fly rail");
+    drape->setMovedByPerson(true, rail);
+    CueRunner runner(m_doc, CueRunner::Full);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    QWidget *row = runner.findChild<QWidget *>("crHandDone");
+    QVERIFY(row != nullptr);
+    auto done = [&]() { return row->findChildren<QToolButton *>(); };
+
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY(done().isEmpty());
+    const QString ask = "Dim 2: move to: 50% open (Fly rail)";
+    QVERIFY2(runner.nextText().startsWith("NEXT 2 Two — calls " + ask), qPrintable(runner.nextText()));
+    QCOMPARE(runner.movesText(), "GO calls " + ask);
+    QTreeWidget *tree = runner.cueTree();
+    QCOMPARE(tree->topLevelItem(1)->text(tree->columnCount() - 1), QString("Fly rail — no phone"));
+
+    go->click();
+    settle();
+    runner.refresh();
+    QCOMPARE(runner.machinesText(), QString("Dim 2: called 50% open in 2"));
+    QCOMPARE(done().count(), 1);
+    QToolButton *button = done().first();
+    QCOMPARE(button->text(), QString("Done: Dim 2 50% open"));
+    // The same button through a refresh: it is under the finger.
+    runner.refresh();
+    QCOMPARE(done().value(0), button);
+    // Nobody presses it, and GO goes on.
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY(runner.nowText().contains("Three"));
+    QCOMPARE(runner.machinesText(), QString("Dim 2: called 50% open in 2"));
+    // It called nobody: cue 2's sub-cues weren't played.
+    QCOMPARE(tree->topLevelItem(2)->text(tree->columnCount() - 1), QString());
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        runner.resize(1280, 760);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        QVERIFY(runner.grab().save(QDir(dir).filePath("runtab-hand-curtain.png")));
+    }
+    done().first()->click();
+    QCoreApplication::processEvents();
+    QVERIFY(done().isEmpty());
+    QCOMPARE(runner.machinesText(), QString("Dim 2: 50% open, held since 2"));
+    runner.stop();
+}
+
 void CueRunner_Test::goSubGoBackAndWhatChanges()
 {
     show();
