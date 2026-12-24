@@ -415,6 +415,10 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         pr.face = o.value(QStringLiteral("face")).toString();
         pr.rect = rectOf(o);
         pr.colour = QColor(o.value(QStringLiteral("colour")).toString());
+        pr.round = o.value(QStringLiteral("shape")).toString() == QLatin1String("round");
+        const QJsonArray band = o.value(QStringLiteral("band")).toArray();
+        if (band.size() == 4)
+            pr.band = QRectF(band.at(0).toDouble(), band.at(1).toDouble(), band.at(2).toDouble(), band.at(3).toDouble());
         pr.local = o.value(QStringLiteral("local")).toBool();
         l.m_printed << pr;
     }

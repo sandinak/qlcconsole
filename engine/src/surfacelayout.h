@@ -139,6 +139,10 @@ public:
         QString face;
         QRectF rect;
         QColor colour;
+        /** "shape": "round": a round key. */
+        bool round = false;
+        /** "band": where its name is written, as a control's; none: on it. */
+        QRectF band;
         bool local = false;
     };
 

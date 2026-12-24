@@ -511,6 +511,13 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
             panels += panelChannels.contains(int(c.channel));
         }
         QCOMPARE(panels + seen.value("panel"), 16);
+        // The strip keys are 10 mm: their names are under them, whole.
+        for (quint32 ch = 128; ch < 160; ++ch)
+        {
+            const QString where = QStringLiteral("%1 at %2 px").arg(ch).arg(width);
+            QVERIFY2(!lay.controls().at(lay.indexOf(ch)).band.isNull(), qPrintable(where));
+            QVERIFY2(!mv->paintedLabel(ch).isEmpty() && !mv->elidedLabels().contains(ch), qPrintable(where));
+        }
         // The strip keys: REC above SOLO above MUTE above SEL, right of their fader.
         for (int i = 0; i < 8; ++i)
         {

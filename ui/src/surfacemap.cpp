@@ -209,6 +209,24 @@ QFont fitted(QFont f, const QString &text, double width)
     return f;
 }
 
+/** True if @p words can be read whole on a key at 8 px or more: a role's words
+ *  (bold, two lines at a "+") in @p inner, another job's on one line in @p key. */
+bool fitsOnKey(QFont f, const QString &words, const QRectF &inner, const QRectF &key, bool role)
+{
+    f.setPixelSize(8);
+    f.setBold(role);
+    const QFontMetricsF fm(f);
+    if (!role)
+        return fm.horizontalAdvance(words) <= key.width() - 2;
+    if (fm.horizontalAdvance(words) <= inner.width())
+        return true;
+    const QStringList lines = QString(words).replace(QLatin1Char('+'), QStringLiteral("+ ")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &l : lines)
+        if (fm.horizontalAdvance(l) > inner.width())
+            return false;
+    return lines.size() * fm.height() <= inner.height() + 0.5;
+}
+
 /** A key with one side cut round (the X-Touch's bank and arrow keys): @p side
  *  "left", "right", "up" or "down"; the other corners as any key's. */
 QPainterPath capPath(const QRectF &r, const QString &side, double rad)
@@ -1073,34 +1091,36 @@ void SurfaceMapView::paintPrinted(QPainter &p)
         if (pr.local)
             pen.setStyle(Qt::DashLine);
         p.setPen(pen);
-        p.drawRoundedRect(r, 4, 4);
+        if (pr.round)
+            p.drawEllipse(r);
+        else
+            p.drawRoundedRect(r, 4, 4);
         p.setPen(text);
-        if (!m_stripBoard)
+        /* One line, as large as the key's size gives, down to 8 px; then the short word;
+           never wrapped through a word or cut with a stop. A key with a name band has it there. */
+        const QRectF at = pr.band.isNull() ? r : toWidget(pr.band);
+        if (!pr.band.isNull())
+            p.setPen(QColor(0xb8, 0xbc, 0xc2));
+        const double w = at.width() - (!pr.band.isNull() ? 0 : m_stripBoard ? 2 : 6);
+        bool done = false;
+        for (const QString &cand : { pr.face, shortFace(pr.face), dropNumber(shortFace(pr.face)) })
         {
-            /* One line, as large as the key's size gives, down to 8 px; then the short word;
-               never wrapped through a word or cut with a stop. */
-            const double w = r.width() - 6;
-            bool done = false;
-            for (const QString &cand : { pr.face, shortFace(pr.face), dropNumber(shortFace(pr.face)) })
+            QFont pf = f;
+            for (int size = f.pixelSize(); size >= 8 && !done && !cand.isEmpty(); --size)
             {
-                QFont pf = f;
-                for (int size = f.pixelSize(); size >= 8 && !done && !cand.isEmpty(); --size)
-                {
-                    pf.setPixelSize(size);
-                    if (QFontMetricsF(pf).horizontalAdvance(cand) <= w)
-                    {
-                        p.setFont(pf);
-                        p.drawText(r, Qt::AlignCenter, cand);
-                        p.setFont(f);
-                        done = true;
-                    }
-                }
-                if (done)
-                    break;
+                pf.setPixelSize(size);
+                const QFontMetricsF fm(pf);
+                if (fm.horizontalAdvance(cand) > w || (!pr.band.isNull() && size > 8 && fm.ascent() > at.height()))
+                    continue;
+                p.setFont(pf);
+                p.drawText(pr.band.isNull() ? r : at.adjusted(-2, -1, 2, 4),
+                           pr.band.isNull() ? int(Qt::AlignCenter) : int(Qt::AlignHCenter | Qt::AlignTop), cand);
+                p.setFont(f);
+                done = true;
             }
-            continue;
+            if (done)
+                break;
         }
-        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, pr.face);
     }
 }
 
@@ -1392,7 +1412,9 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         else
             led = cell.lamp > 0 ? QColor::fromHsv(45, 200, qBound(90, 90 + cell.lamp * 165 / 255, 255))
                                 : QColor(0x20, 0x20, 0x20);
-        if (m_stripBoard && (stripKey || c.shape == SurfaceLayout::Panel || (!c.band.isNull() && !c.isFader())))
+        // Drawn to scale, a key under 20 mm wide is as small (the P1-M's transport row).
+        const bool small = m_layout.unitMm() > 0 && !c.isFader() && c.rect.width() * m_layout.unitMm() < 20;
+        if (m_stripBoard && (stripKey || small || c.shape == SurfaceLayout::Panel || (!c.band.isNull() && !c.isFader())))
         {
             /* A strip key is too small for a dot beside its word: it is lit as a ring round the key
                (nothing when dark), so the word has the whole key. */
@@ -1400,7 +1422,10 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
             {
                 p.setPen(QPen(led, 2));
                 p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
+                if (c.shape == SurfaceLayout::Round)
+                    p.drawEllipse(r.adjusted(1, 1, -1, -1));
+                else
+                    p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 3, 3);
             }
         }
         else
@@ -1412,6 +1437,8 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         }
     }
 
+    // A name band over the key is spare room: used only when the words don't fit on the key.
+    const bool bandAbove = !c.band.isNull() && c.band.bottom() <= c.rect.top() + 1e-6;
     // The words: the role's in the role's look; else the job, the face small.
     p.setPen(text);
     QFont f = font();
@@ -1437,7 +1464,7 @@ void SurfaceMapView::paintCell(QPainter &p, int i)
         p.drawText(at, Qt::AlignCenter, valueWords);
         p.setPen(text);
     }
-    if (!c.band.isNull() && !c.isFader())
+    if (!c.band.isNull() && !c.isFader() && !(bandAbove && fitsOnKey(font(), words.isEmpty() ? c.face : words, textRect, r, roleLook)))
     {
         paintKeyName(p, c, words, roleLook || !words.isEmpty());
         return;

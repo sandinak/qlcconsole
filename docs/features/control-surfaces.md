@@ -1425,6 +1425,10 @@ Control surfaces** as part of it, never as boards of their own.
 
 ![The iCON P1-M as the app draws it: eight motor faders named for their groups, the touchscreen keys and the transport](../images/board-icon-p1-m.png)
 
+The drawing is to scale: each key, knob and fader is where it is on the board.
+The job of a strip's **REC**, **S**, **M** and **Sel** is written under the key;
+click the key or its name to give it a job.
+
 **Put it in a DAW layer first.** The P1-M picks its DAW with the **DAW
 select** keys **1** to **3** on its top panel; iCON's **iMap** app says which
 DAW each key is. iMap has no preset called *Mackie Control*: in iMap, give
