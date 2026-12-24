@@ -7191,13 +7191,93 @@ void ShowTreeView_Test::makeVcPageUpdatesItsFrame()
     QCOMPARE(framesCalled("Hits — Hits").first()->findChildren<VCButton *>().count(), 2);
 }
 
+/* The owner, 2026-12-23: "it's reporting 4 hits here? there's only one on
+   this cue". A Hits row's page, its count and Make VC Page are the hits that
+   live there; a page made before keeps the button of a cue's hit. */
+void ShowTreeView_Test::aHitsRowIsItsOwnHitsOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("P");
+    const quint32 list = st->addCueList(prod, "Main");
+    const quint32 cue = st->addCueNumbered(list, "1.1.2", "Drop");
+    const quint32 ofProd = st->addHit(HitScope::Production, prod, "Testing");
+    const quint32 ofCue = st->addHit(HitScope::Cue, cue);
+    const quint32 ofCue2 = st->addHit(HitScope::Cue, cue, "Slam");
+    const quint32 ofList = st->addHit(HitScope::List, list, "Under");
+    const quint32 global = st->addHit(HitScope::Global, prod, "Anywhere");
+    const quint32 section = st->looksSection(prod);
+    ScopedVc vc(m_doc);
+    auto captions = [](const QString &frame) {
+        QStringList out;
+        for (VCFrame *f : VirtualConsole::instance()->contents()->findChildren<VCFrame *>())
+            if (f->caption() == frame)
+                for (VCButton *b : f->findChildren<VCButton *>())
+                    if (!b->property("stGoing").toBool())
+                        out << b->caption();
+        out.sort();
+        return out;
+    };
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QLabel *info = view.findChild<QLabel *>("stListInfo");
+    QPushButton *page = view.findChild<QPushButton *>("stMakeVcPage");
+    QVERIFY(info != nullptr && page != nullptr);
+    auto pickHits = [&view](HitScope scope) {
+        view.tree()->setCurrentItem(nullptr);
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::HitsNode
+                && (*it)->data(0, ShowTreeView::ScopeRole).toInt() == int(scope))
+            {
+                view.tree()->setCurrentItem(*it);
+                return true;
+            }
+        return false;
+    };
+
+    // Everywhere's row: its one.
+    QVERIFY(pickHits(HitScope::Global));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Anywhere"), qPrintable(info->text()));
+    QVERIFY(!info->text().contains("Testing"));
+    page->click();
+    QCOMPARE(captions("Hits — everywhere"), QStringList({ "Anywhere" }));
+
+    // The production's: its one, not the cue's, the list's or everywhere's.
+    QVERIFY(view.selectNode(section));
+    QVERIFY2(info->text().startsWith("1 hit") && info->text().contains("Testing"), qPrintable(info->text()));
+    for (const char *other : { "Slam", "H1", "Under", "Anywhere" })
+        QVERIFY2(!info->text().contains(other), qPrintable(info->text()));
+    page->click();
+    QCOMPARE(captions("Hits — P"), QStringList({ "Testing" }));
+
+    // A cue's hit: that cue's two.
+    QString msg;
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue)));
+    QCOMPARE(captions("Hits — 1.1.2 Drop"), QStringList({ "1.1.2.H1", "1.1.2.H2 Slam" }));
+    // Again: up to date, in the same frame.
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofCue2)));
+    QVERIFY2(msg.contains("up to date"), qPrintable(msg));
+    QVERIFY(view.makeVcPage(section, QString(), &msg, view.hitPlaceFor(ofList)));
+    QCOMPARE(captions("Hits — Main"), QStringList({ "Under" }));
+
+    // A hit on the production's page moved under the cue: its button stays there.
+    QVERIFY(st->setHitScope({ ofProd }, HitScope::Cue, cue));
+    const quint32 more = st->addHit(HitScope::Production, prod, "More");
+    QVERIFY(more != invalidId());
+    QVERIFY(view.makeVcPage(section, QString(), &msg));
+    QCOMPARE(captions("Hits — P"), QStringList({ "More", "Testing" }));
+    Q_UNUSED(global)
+}
+
 /****************************************************************************
  * R3: the Looks section (docs/design/PROGRAMMING_ROLE_DESIGN.md §4.1, P-D5..P-D7)
  ****************************************************************************/
 
 /* Scoped hits (Q154): + Hit makes a hit where it is to fire -- for the
    selected cue, list or production, or (on empty space) for everywhere;
-   each place lists its hits under a "Hits" row; a hit dragged to another
+   a cue's and a list's hits are rows straight under it; a hit dragged to another
    place lives there (⌥ copies); its page says when it fires. */
 static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id)
 {
@@ -7223,7 +7303,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
 
-    // + Hit for this cue: under the cue, in a Hits row.
+    // + Hit for this cue: straight under the cue, by its number.
     QVERIFY(view.selectNode(one));
     const quint32 strobe = view.newHit();
     QVERIFY(strobe != invalidId());
@@ -7232,9 +7312,8 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QCOMPARE(at, one);
     QTreeWidgetItem *row = rowOf(view.tree(), strobe);
     QVERIFY(row != nullptr);
-    QCOMPARE(row->parent()->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::HitsNode));
-    QCOMPARE(row->parent()->text(0), QString("Hits"));
-    QCOMPARE(row->parent()->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->parent(), rowOf(view.tree(), one));
+    QCOMPARE(row->text(0), st->cueNumber(*st->cueList(list), 0) + ".H1");
     // Its page says when.
     QVERIFY(view.selectNode(strobe));
     QLabel *when = view.findChild<QLabel *>("stHitWhen");
@@ -7242,19 +7321,32 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(when->isVisibleTo(&view));
     QVERIFY2(when->text().startsWith("While it is live"), qPrintable(when->text()));
     QVERIFY(when->text().contains("not armed now"));
-    // + Hit on the Hits row: another for the same cue.
-    view.tree()->setCurrentItem(rowOf(view.tree(), strobe)->parent());
-    QCOMPARE(view.currentKind(), ShowTreeView::HitsNode);
-    QCOMPARE(view.findChild<QToolButton *>("stNewCue")->text(), QString("+ Hit"));
-    const quint32 second = view.newHit();
+    // + Hit on the bar, with that hit selected: another for the same cue, the next number.
+    QVERIFY(view.selectNode(strobe));
+    QToolButton *plus = view.findChild<QToolButton *>("stNewCue");
+    QCOMPARE(plus->text(), QString("+ Hit"));
+    plus->click();
+    const quint32 second = view.currentCueId();
+    QVERIFY(second != strobe);
     QCOMPARE(st->hitScope(second, &at), HitScope::Cue);
     QCOMPARE(at, one);
+    QCOMPARE(rowOf(view.tree(), second)->text(0), st->cueNumber(*st->cueList(list), 0) + ".H2");
+    // After the cue's sub-cues, never among them.
+    const quint32 sub = st->addSubCue(one, "Sub");
+    QVERIFY(sub != invalidId());
+    {
+        QTreeWidgetItem *cueRow = rowOf(view.tree(), one);
+        QVERIFY(cueRow->indexOfChild(rowOf(view.tree(), sub)) < cueRow->indexOfChild(rowOf(view.tree(), strobe)));
+        for (int i = 0; i < cueRow->childCount(); ++i)
+            QVERIFY(cueRow->child(i)->data(0, ShowTreeView::KindRole).toInt() != ShowTreeView::HitsNode);
+    }
+    QVERIFY(st->undo());
 
     // For the list, for the production, for everywhere.
     QVERIFY(view.selectNode(list));
     const quint32 red = view.newHit();
     QCOMPARE(st->hitScope(red, &at), HitScope::List);
-    QCOMPARE(rowOf(view.tree(), red)->parent()->parent(), rowOf(view.tree(), list));
+    QCOMPARE(rowOf(view.tree(), red)->parent(), rowOf(view.tree(), list));
     QVERIFY(view.selectNode(prod));
     const quint32 wash = view.newHit();
     QCOMPARE(st->hitScope(wash), HitScope::Production);
@@ -7273,7 +7365,7 @@ void ShowTreeView_Test::hitsLiveUnderTheirPlace()
     QVERIFY(view.dropHitsAt({ wash }, rowOf(view.tree(), two), false, true, &hint));
     QCOMPARE(st->hitScope(wash, &at), HitScope::Cue);
     QCOMPARE(at, two);
-    QCOMPARE(rowOf(view.tree(), wash)->parent()->parent(), rowOf(view.tree(), two));
+    QCOMPARE(rowOf(view.tree(), wash)->parent(), rowOf(view.tree(), two));
     QVERIFY(st->undo());
     QCOMPARE(st->hitScope(wash), HitScope::Production);
     // ⌥: a copy for the list; the hit stays.
@@ -12994,6 +13086,54 @@ void ShowTreeView_Test::lookChipsFoldFromTheRight()
     QCOMPARE(kinds, QStringList({ "colour", "colour" }));
 }
 
+void ShowTreeView_Test::theCuesHitsAreButtonsHeldToPlay()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(100, "Low"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(50, "Lower"))));
+    const quint32 h1 = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    const quint32 h2 = st->addHit(ShowTree::HitScope::Cue, c1, QString());
+    st->setLayerLook(h1, st->addLayer(h1, tgt), st->lookForPalette(dimmer(255, "Full")));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto button = [&view](quint32 hit) -> QToolButton * {
+        for (QToolButton *b : view.findChildren<QToolButton *>(QStringLiteral("stHit%1").arg(hit)))
+            if (b->isVisible())
+                return b;
+        return nullptr;
+    };
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c1));
+    QTRY_VERIFY(button(h1) != nullptr);
+    QVERIFY(button(h2) != nullptr);
+    QVERIFY2(button(h1)->text().endsWith("H1 Ahhh"), qPrintable(button(h1)->text()));
+    QVERIFY2(button(h2)->text().endsWith("H2"), qPrintable(button(h2)->text()));
+    settleDmx(m_doc);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    const Function *f = m_doc->function(st->lookFunction(h1));
+    QVERIFY(f != nullptr);
+    QTest::mousePress(button(h1), Qt::LeftButton);
+    settleDmx(m_doc);
+    QVERIFY(f->isRunning());
+    QVERIFY(f->startedOnlyByPreview());
+    QVERIFY(!button(h1)->styleSheet().isEmpty());       // it says it is on
+    if (!shots.isEmpty())
+        view.grab().save(shots + QStringLiteral("/hit-buttons.png"));
+    QTest::mouseRelease(button(h1), Qt::LeftButton);
+    QTRY_VERIFY((settleDmx(m_doc), !f->isRunning()));
+    QTRY_VERIFY(button(h1)->styleSheet().isEmpty());
+    // A cue with none shows no row.
+    view.tree()->setCurrentItem(rowOf(view.tree(), ShowTreeView::CueNode, c2));
+    QTRY_VERIFY(button(h1) == nullptr);
+    QVERIFY(button(h2) == nullptr);
+}
+
 void ShowTreeView_Test::theLiveCueHasABar()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -13038,6 +13178,20 @@ void ShowTreeView_Test::theLiveCueHasABar()
     ch->stop(FunctionParent::master());
     settleDmx(m_doc);
     QTRY_VERIFY_WITH_TIMEOUT(view.liveCues().isEmpty(), 2000);
+    // A hit fired over the cue in edit (dink, 2026-12-23: "I see no indication it did"): its row too, at once.
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, "Ahhh");
+    QVERIFY(st->setTargetLook(hit, tgt, st->lookForPalette(dimmer(200, "Hit"))));
+    st->pickCue(c1);
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(!view.isLiveCue(hit));
+    QVERIFY(st->fireHitOverPreview(hit));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(view.isLiveCue(hit));
+    m_doc->function(st->lookFunction(hit))->stop(FunctionParent::controlMap());
+    settleDmx(m_doc);
+    QTRY_VERIFY_WITH_TIMEOUT(!view.isLiveCue(hit), 2000);
 }
 
 /* B: a click on a Looks chip opens a value popover with what a designer
@@ -15001,6 +15155,105 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QVERIFY(st->undoShared());
     QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.0);
     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
+}
+
+/* Spare-keys plan step 4: the X-Touch's jog on the Effect level swaps the
+   layer's effect for another of its kind (a pan / tilt effect: the pan /
+   tilt effects and their presets), as a copy for this cue that keeps what
+   the look keeps time with; one step, undone whole. */
+void ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind()
+{
+    EffectScriptCache *scache = m_doc->effectScriptRunner()->cache();
+    scache->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    fx->setEffectParamValue("__ownRate", 2.0);
+    const quint32 fxId = fx->id();
+    const QString phaserPath = fx->scriptPath();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, -1, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QCOMPARE(key, effectKey("Position"));
+
+    // Its kind's effects, by name; the Phaser the one it plays.
+    int current = -1;
+    const QStringList names = EffectRowsBoard::choices(m_doc, c1, l1, &current);
+    QVERIFY2(names.size() > 2, qPrintable(names.join(", ")));
+    QVERIFY(current >= 0);
+    QCOMPARE(scache->scriptPath(names.at(current)), phaserPath);
+    for (const QString &n : names)
+    {
+        const QString path = scache->scriptPath(n);
+        if (path.isEmpty())
+            continue;   // a preset: its script is listed above it
+        QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(n).fixtureTypes), QString("Position"));
+        // Never a test pattern (bench walk 12-22: the jog kept Grid Probe in a cue).
+        QVERIFY2(EffectScriptCache::browserTab(scache->scriptMeta(n)) != QString("Tests"), qPrintable(n));
+    }
+    QVERIFY(EffectRowsBoard::choices(m_doc, c1, invalidId()).isEmpty());
+    /* A dimmer effect's list never has the test patterns, though they are
+       dimmer effects too (bench walk 12-22: the jog kept Grid Probe in a cue). */
+    {
+        QLCPalette *chase = scriptEffect(m_doc, "Dimmer Phaser", "dimmer-phaser.js");
+        const quint32 l2 = st->addLayer(c2, t);
+        QVERIFY(view.dropPalettes(c2, l2, { chase->id() }));
+        QString probe;
+        for (const QString &n : scache->scriptNames())
+            if (scache->scriptPath(n).endsWith("grid-probe.js"))
+                probe = n;
+        QVERIFY(!probe.isEmpty());
+        QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(probe).fixtureTypes),
+                 st->effectKind(chase));
+        const QStringList dimmers = EffectRowsBoard::choices(m_doc, c2, l2);
+        QVERIFY(dimmers.size() > 1);
+        QVERIFY2(!dimmers.contains(probe), qPrintable(dimmers.join(", ")));
+        QVERIFY(st->undo());
+        QVERIFY(st->undo());
+    }
+    QVERIFY(!EffectRowsBoard::choose(m_doc, c1, l1, current));     // the one it plays: nothing to do
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), QString("Phaser"));
+
+    // The next: a copy for cue 1 runs it, the shared Phaser untouched; one step.
+    int next = (current + 1) % int(names.size());
+    while (scache->scriptPath(names.at(next)).isEmpty())
+        next = (next + 1) % int(names.size());
+    const int depth = st->undoDepth();
+    QVERIFY(EffectRowsBoard::choose(m_doc, c1, l1, next));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    const quint32 copy1 = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    QVERIFY(copy1 != fxId);
+    QCOMPARE(m_doc->palette(copy1)->scriptPath(), scache->scriptPath(names.at(next)));
+    QCOMPARE(m_doc->palette(copy1)->effectParamValues().value("__ownRate"), 2.0);
+    QCOMPARE(m_doc->palette(fxId)->scriptPath(), phaserPath);
+    QVERIFY(m_doc->palette(copy1)->name().startsWith(names.at(next)));
+    int now = -1;
+    EffectRowsBoard::choices(m_doc, c1, l1, &now);
+    QCOMPARE(now, next);
+    // Named as the show names it: the effect, not the copy's place.
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), names.at(next));
+    // Cue 2 carries the swap (tracked), its own nothing.
+    QVERIFY(st->cue(c2)->layers.isEmpty());
+
+    // Again to another: copy 1 is left unused; undo brings it back whole.
+    int other = (next + 1) % int(names.size());
+    while (scache->scriptPath(names.at(other)).isEmpty() || other == current)
+        other = (other + 1) % int(names.size());
+    QVERIFY(EffectRowsBoard::choose(m_doc, c1, l1, other));
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != copy1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), copy1);
+    QVERIFY(m_doc->palette(copy1) != nullptr);
+    QCOMPARE(m_doc->palette(copy1)->scriptPath(), scache->scriptPath(names.at(next)));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
 }
 
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go

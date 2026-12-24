@@ -47,6 +47,7 @@ private slots:
     void theHitStripShowsTheArmedHitsNarrowestFirst();
     void aHitArmedByAGoLeavesTheShowUnmodified();
     void theHitStripFiresInOperateOnly();
+    void aRunsOnceHitPlaysAgainFromItsButton();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
     void aFlashHitHeldLetsGoWhenTheStripRebuildsOrDesignComes();

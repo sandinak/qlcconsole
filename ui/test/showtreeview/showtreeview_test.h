@@ -188,6 +188,7 @@ private slots:
     void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
+    void aHitsRowIsItsOwnHitsOnly();
     void looksAreOneUndoStepAndTyped();
 
     // P5: multiple productions
@@ -270,6 +271,8 @@ private slots:
     void theLooksColumnShowsEachLayersLooks();
     void lookChipsFoldFromTheRight();
     void theLiveCueHasABar();
+    /** The cue in edit's hits are buttons on its page: held, one plays. */
+    void theCuesHitsAreButtonsHeldToPlay();
     void theValuePopoverNudgesThisCueOnly();
     void theValuePopoverChangesASharedPaletteEverywhere();
     // C: one context bar.
@@ -347,6 +350,7 @@ private slots:
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();
+    void theBoardsJogSwapsALayersEffectForAnotherOfItsKind();
     /** F8: This cue / Everywhere on the layer page, live sliders, a fork
      *  folded back, reused effects named by effect + group, Fire Spread's
      *  Front / Behind and Starts from. */
