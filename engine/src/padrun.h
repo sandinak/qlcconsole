@@ -790,6 +790,9 @@ private:
     /** One of the four (LB, RB, LT, RT) read into m_held: the bumpers, the
      *  triggers' hysteresis, the spent chord. True on RT's press. */
     bool noteHeld(quint32 universe, GamepadRole::Role role, uchar value);
+    /** RT is up on every line: the hit it held ends in its own time. */
+    void letHeldHit();
+    bool rtDown() const;
     /** The pad on @p universe: its identity (ControllerJobs) when that
      *  tells one pad from another, else the universe itself. It does not
      *  change when the pad's other line comes or goes, so a pad listed

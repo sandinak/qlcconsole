@@ -36,7 +36,7 @@ void SpotterStatus_Test::everyStateHasAWordAColourAndABlink()
 {
     // The phone page's and the Run tab's words (Q414 A).
     const QStringList words = { QStringLiteral("NO PHONE"), QStringLiteral("SAFE"), QStringLiteral("STANDBY"),
-                                QStringLiteral("READY"), QStringLiteral("REFUSED"), QStringLiteral("FIRING"),
+                                QStringLiteral("READY"), QStringLiteral("REFUSED"), QStringLiteral("ACTIVE"),
                                 QStringLiteral("CUT"), QStringLiteral("ARMED") };
     const QList<S::State> all = S::allStates();
     QCOMPARE(all.size(), int(S::StateCount));
@@ -92,7 +92,7 @@ void SpotterStatus_Test::aPlainLampSharesFewLooksAndSaysWhich()
 {
     /* A lamp with only a level: its dim level may show as on (a Mackie LED
        lights fully at any velocity) or as off (a velocity-coloured pad shows
-       nothing at a low one). Either way FIRING must be the one steady light,
+       nothing at a low one). Either way ACTIVE must be the one steady light,
        and no other state may look like it (safety review B2). */
     for (const bool dimIsOn : { true, false })
     {
@@ -200,8 +200,9 @@ void SpotterStatus_Test::theP1mPanelLightIsOffFlashOrOn()
 void SpotterStatus_Test::theColoursAreTheBoardsPalette()
 {
     // The velocity is the palette entry; the MIDI plugin halves what it is sent.
-    QCOMPARE(S::padLamp(S::look(S::Safe), S::ApcRgb).value, uchar(45 * 2));         // blue
-    QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).value, uchar(21 * 2));        // green
+    QCOMPARE(S::padLamp(S::look(S::Safe), S::ApcRgb).value, uchar(21 * 2));         // green: only ever SAFE
+    QCOMPARE(S::padLamp(S::look(S::Ready), S::ApcRgb).value, uchar(13 * 2));        // yellow
+    QCOMPARE(S::padLamp(S::look(S::Armed), S::ApcRgb).value, uchar(13 * 2));        // yellow
     QCOMPARE(S::padLamp(S::look(S::Firing), S::ApcRgb).value, uchar(5 * 2));        // red
     QCOMPARE(S::padLamp(S::look(S::Standby), S::ApcRgb).value, uchar(9 * 2));       // amber
     QCOMPARE(S::padLamp(S::look(S::Cut), S::ApcRgb).value, uchar(2 * 2));           // dim white

@@ -7723,10 +7723,14 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit H1 Vocal"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
     QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
-    m_doc->masterTimer()->timerTick();
-    m_doc->masterTimer()->timerTick();
-    settle();
-    QTRY_VERIFY(!f->isRunning());
+    // Off at the release, or at the end of its own time: in real time, on the timer.
+    for (int i = 0; i < 250 && f->isRunning(); ++i)
+    {
+        m_doc->masterTimer()->timerTick();
+        settle();
+        QTest::qSleep(MasterTimer::tick());
+    }
+    QVERIFY(!f->isRunning());
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: let go"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // ready to fire it again
     // In Design a hit never fires: dark, though the cue is live.
