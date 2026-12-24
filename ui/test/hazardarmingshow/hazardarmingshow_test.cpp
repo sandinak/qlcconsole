@@ -876,6 +876,43 @@ void HazardArmingShow_Test::everyHazardAndSpotterIsInView()
                 m_app->setTheme(App::ThemeDefault);
             }
     }
+    /* A desktop whose buttons are wider (macOS's are): the column takes the
+       room its content needs, and no row is cut off at the right. */
+    m_app->resize(1024, 640);
+    settle(150);
+    {
+        QWidget *lock = run->findChild<QWidget *>(QStringLiteral("crHazardLockout"));
+        QVERIFY(lock != nullptr);
+        // Locked, it says more: STOP ALL over the column doesn't move for it.
+        const QRect stopAll(safety->mapToGlobal(QPoint(0, 0)), safety->size());
+        k->setHazardLockout(true);
+        settle(100);
+        QCOMPARE(QRect(safety->mapToGlobal(QPoint(0, 0)), safety->size()), stopAll);
+        k->setHazardLockout(false);
+        k->setSpotterPhones({ one, two });
+        settle(100);
+
+        QWidget *setUp = run->findChild<QWidget *>(QStringLiteral("crHazardSetUp"));
+        QVERIFY(setUp != nullptr);
+        const int before = setUp->minimumWidth();
+        setUp->setMinimumWidth(setUp->width() + 60);
+        settle(100);
+        QVERIFY(QMetaObject::invokeMethod(run->findChild<QWidget *>(QStringLiteral("crHazardBox")), "refresh"));
+        settle(100);
+        for (const StateRows *rows : { hazards, spotters })
+        {
+            const QRect at(rows->mapTo(side->viewport(), QPoint(0, 0)), rows->size());
+            QVERIFY2(rows->isVisible() && side->viewport()->rect().contains(at),
+                     qPrintable(QStringLiteral("%1, wide buttons: %2 px in %3").arg(rows->objectName())
+                                    .arg(at.width()).arg(side->viewport()->width())));
+        }
+        QCOMPARE(side->width(), safety->width());
+        setUp->setMinimumWidth(before);
+        QVERIFY(QMetaObject::invokeMethod(run->findChild<QWidget *>(QStringLiteral("crHazardBox")), "refresh"));
+        settle(100);
+        k->setSpotterPhones({ one, two });
+        k->setSpotterArmed(one, true);
+    }
     /* A cue's name is what the list is for: whole beside the Calls column,
        on the smallest window too. */
     m_app->resize(1024, 640);

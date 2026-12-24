@@ -1398,7 +1398,10 @@ void CueRunner::fitSide()
 {
     if (m_side == nullptr || m_safety == nullptr)
         return;
-    const int strip = qMax(m_safety->minimumSizeHint().width(), qMin(420, width() * 22 / 100));
+    /* As wide as what is in it needs, or the rows' badges are cut off at the
+       right (macOS's buttons are wider than STOP ALL and Blackout there). */
+    const int strip = qMax(qMax(m_safety->minimumSizeHint().width(), m_side->widget()->minimumSizeHint().width()),
+                           qMin(420, width() * 22 / 100));
     if (m_safety->width() != strip || m_safety->minimumWidth() != strip)
         m_safety->setFixedWidth(strip);
     m_side->setFixedWidth(strip);
@@ -2721,12 +2724,13 @@ void CueRunner::setRunnerSize(Size size)
         return;
     m_size = size;
     releaseGuests();
-    qDeleteAll(findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly));
+    /* Every widget member lives under these children: each is let go of
+       before the first is deleted. A child on its way out still sends events
+       to eventFilter() (its own children go, a scroll area hides) and
+       signals to the refresh slots, which read these members. */
+    const QList<QWidget *> old = findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
     for (QShortcut *s : findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly))
         delete s;
-    delete layout();
-    // Every widget member lives under the children deleted above: none may
-    // outlive them (the refresh slots read these on the next state change).
     m_header = nullptr;
     // The side column is in the full layout only: its parts went with it.
     m_side = nullptr;
@@ -2808,7 +2812,14 @@ void CueRunner::setRunnerSize(Size size)
     m_loadBtn = nullptr;
     m_phoneGoBtn = nullptr;
     m_resumeDismiss = nullptr;
+    m_rehearseBtn = nullptr;
+    m_keepTimingBtn = nullptr;
+    m_editLiveBtn = nullptr;
+    m_parked = nullptr;
+    m_unpark = nullptr;
     m_upcoming.clear();
+    qDeleteAll(old);
+    delete layout();
     setMinimumSize(0, 0);
     buildLayout();
     m_treeDirty = true;

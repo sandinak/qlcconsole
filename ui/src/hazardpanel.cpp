@@ -375,6 +375,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     m_alert->setWordWrap(true);
     m_alert->setToolTip(tr("FIRES FOR REAL: in this rehearsal its cue sets it off once its spotters clear it. "
                            "DRY RUN: in the show its cue plays and nothing comes out."));
+    m_alert->setMinimumWidth(1);
     m_alert->hide();
     v->addWidget(m_alert);
 
@@ -383,6 +384,7 @@ HazardPanel::HazardPanel(Doc *doc, Place place, QWidget *parent)
     m_dead = new QLabel(this);
     m_dead->setObjectName(QStringLiteral("crHazardDead"));
     m_dead->setWordWrap(true);
+    m_dead->setMinimumWidth(1);
     m_dead->hide();
     v->addWidget(m_dead);
 
@@ -782,6 +784,16 @@ void HazardPanel::refresh()
     m_lockout->setChecked(locked);
     m_lockout->setText(!locked ? tr("Lock Out Hazards")
                        : m_place == OnRun ? tr("LOCKED OUT: Unlock") : tr("LOCKED OUT: unlock on Run"));
+    /* As wide locked as not: the Run tab's column, and STOP ALL over it,
+       are as wide as this row needs (CueRunner::fitSide()). */
+    if (m_place == OnRun && !locked)
+    {
+        QFont bold = m_lockout->font();
+        bold.setBold(true);
+        const int own = m_lockout->fontMetrics().horizontalAdvance(m_lockout->text());
+        const int other = QFontMetrics(bold).horizontalAdvance(tr("LOCKED OUT: Unlock"));
+        m_lockout->setMinimumWidth(m_lockout->sizeHint().width() + qMax(0, other - own));
+    }
     m_lockout->setStyleSheet(locked ? QStringLiteral("QPushButton { %1 }").arg(StateColours::chipStyle(StateColours::Safe))
                                     : QString());
     m_lockout->setToolTip(!locked
