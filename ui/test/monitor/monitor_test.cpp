@@ -32851,23 +32851,29 @@ void Monitor_Test::aSlippedClickMovesNothing()
 
 /* In each view: a slip moves nothing, and one Undo takes back a real drag,
    the light's height and its mount with it. Front and Side recorded no undo
-   at all, and a hung light's place on its truss was not put back in Top. */
+   at all, and a light's mount was not put back in any. A light on a truss is
+   held by it (it moves in the truss's editor): a drag leaves it alone. */
 void Monitor_Test::undoPutsADraggedLightBackInEveryView_data()
 {
     QTest::addColumn<int>("pov");
-    QTest::addColumn<bool>("hung");
-    QTest::newRow("top, free") << int(MonitorGraphicsView::PovTop) << false;
-    QTest::newRow("front, free") << int(MonitorGraphicsView::PovFront) << false;
-    QTest::newRow("side, free") << int(MonitorGraphicsView::PovSide) << false;
-    QTest::newRow("top, on a truss") << int(MonitorGraphicsView::PovTop) << true;
-    QTest::newRow("front, on a truss") << int(MonitorGraphicsView::PovFront) << true;
-    QTest::newRow("side, on a truss") << int(MonitorGraphicsView::PovSide) << true;
+    QTest::addColumn<bool>("hung");       // on the truss already
+    QTest::addColumn<bool>("onto");       // free, and dropped onto it
+    QTest::newRow("top, free") << int(MonitorGraphicsView::PovTop) << false << false;
+    QTest::newRow("front, free") << int(MonitorGraphicsView::PovFront) << false << false;
+    QTest::newRow("side, free") << int(MonitorGraphicsView::PovSide) << false << false;
+    QTest::newRow("top, on a truss") << int(MonitorGraphicsView::PovTop) << true << false;
+    QTest::newRow("top, onto a truss") << int(MonitorGraphicsView::PovTop) << false << true;
+    QTest::newRow("front, on a truss") << int(MonitorGraphicsView::PovFront) << true << false;
+    QTest::newRow("front, onto a truss") << int(MonitorGraphicsView::PovFront) << false << true;
+    QTest::newRow("side, on a truss") << int(MonitorGraphicsView::PovSide) << true << false;
+    QTest::newRow("side, onto a truss") << int(MonitorGraphicsView::PovSide) << false << true;
 }
 
 void Monitor_Test::undoPutsADraggedLightBackInEveryView()
 {
     QFETCH(int, pov);
     QFETCH(bool, hung);
+    QFETCH(bool, onto);
     Doc *doc = new Doc(this);
     MonitorProperties *props = doc->monitorProperties();
     Fixture *f = new Fixture(doc);
@@ -32876,7 +32882,8 @@ void Monitor_Test::undoPutsADraggedLightBackInEveryView()
     QVERIFY(doc->addFixture(f));
     const quint32 fid = f->id();
     props->setFixturePosition(fid, 0, 0, QVector3D(10300.0f, 6200.0f, 3.3f));
-    if (hung)
+    quint32 barId = Truss::invalidId();
+    if (hung || onto)
     {
         // Runs across the view it is dragged in: up-downstage for Side.
         Truss *bar = props->addTruss();
@@ -32884,8 +32891,12 @@ void Monitor_Test::undoPutsADraggedLightBackInEveryView()
         bar->setLength(6.0f);
         if (pov == int(MonitorGraphicsView::PovSide))
             bar->setDirection(QPointF(0.0, 1.0));
+        barId = bar->id();
+    }
+    if (hung)
+    {
         FixtureRigProps rp;
-        rp.trussId = bar->id();
+        rp.trussId = barId;
         rp.trussOffset = 2.3f;
         props->setFixtureRigProps(fid, rp);
     }
@@ -32908,7 +32919,8 @@ void Monitor_Test::undoPutsADraggedLightBackInEveryView()
         parent.show();
         QVERIFY(QTest::qWaitForWindowExposed(&parent));
         MonitorFixtureItem *fi = gv->fixtureItemForId(fid);
-        QVERIFY(fi != nullptr && (fi->flags() & QGraphicsItem::ItemIsMovable));
+        QVERIFY(fi != nullptr);
+        QCOMPARE(bool(fi->flags() & QGraphicsItem::ItemIsMovable), !hung);
         QObject::disconnect(gv, &MonitorGraphicsView::fixtureDoubleClicked, mon, nullptr);
         QSignalSpy opened(gv, &MonitorGraphicsView::fixtureDoubleClicked);
 
@@ -32922,16 +32934,30 @@ void Monitor_Test::undoPutsADraggedLightBackInEveryView()
         QCOMPARE(props->fixtureRigPosition(fid), rigAt);
         QVERIFY(!gv->canUndo());
 
-        // Along the truss when it is on one (and a little down: its hang).
-        const QList<QPoint> drags = hung ? QList<QPoint>{ QPoint(60, 6), QPoint(60, 300) }
-                                         : QList<QPoint>{ QPoint(70, 45) };
-        foreach (const QPoint &by, drags)
+        gv->scene()->clearSelection();
+        if (hung)
         {
-            gv->scene()->clearSelection();
+            dragOnPlot(gv, fi, QPoint(60, 45));
+            QCOMPARE(fi->pos(), itemAt);
+            QCOMPARE(props->fixtureRigPosition(fid), rigAt);
+            QCOMPARE(props->fixtureRigProps(fid).trussId, trussAt);
+            QVERIFY(!gv->canUndo());
+        }
+        else
+        {
+            QPoint by(70, 45);
+            if (onto)
+            {
+                TrussItem *ti = gv->m_trussItems.value(barId);
+                QVERIFY(ti != nullptr);
+                by = gv->mapFromScene(ti->sceneBoundingRect().center())
+                     - gv->mapFromScene(fi->iconCentreScene());
+                QVERIFY(by.manhattanLength() >= QApplication::startDragDistance());
+                gv->m_attachOnDrop = true;      // as with Shift held
+            }
             dragOnPlot(gv, fi, by);
             QVERIFY2((props->fixtureRigPosition(fid) - rigAt).length() > 0.1f, "the drag moved nothing");
-            if (by.y() == 300)
-                QCOMPARE(props->fixtureRigProps(fid).trussId, Truss::invalidId());   // pulled off
+            QCOMPARE(props->fixtureRigProps(fid).trussId, barId);
             QVERIFY(gv->canUndo());
             gv->undoLastMove();
             const QVector3D back = props->fixtureRigPosition(fid);
@@ -32940,8 +32966,7 @@ void Monitor_Test::undoPutsADraggedLightBackInEveryView()
                                 .arg(back.x()).arg(back.y()).arg(back.z())
                                 .arg(rigAt.x()).arg(rigAt.y()).arg(rigAt.z())));
             QCOMPARE(props->fixtureRigProps(fid).trussId, trussAt);
-            if (!hung)
-                QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
+            QCOMPARE(props->fixturePosition(fid, 0, 0), storedAt);
             QVERIFY2((fi->pos() - itemAt).manhattanLength() < 0.5, "drawn somewhere else");
             QVERIFY(!gv->canUndo());        // one step, not two
         }
