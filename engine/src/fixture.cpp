@@ -722,6 +722,26 @@ ChannelModifier *Fixture::channelModifier(quint32 idx)
     return m_channelModifiers.value(idx, NULL);
 }
 
+uchar Fixture::levelCeiling(quint32 idx) const
+{
+    const QLCChannel *ch = channel(idx);
+    if (ch == NULL || ch->group() != QLCChannel::Intensity)
+        return UCHAR_MAX;
+    const uchar ceiling = ch->dimmerCeiling();
+    const ChannelModifier *mod = ceiling < UCHAR_MAX ? m_channelModifiers.value(idx, NULL) : NULL;
+    if (mod == NULL)
+        return ceiling;
+    int top = -1;
+    while (top < UCHAR_MAX && mod->getValue(uchar(top + 1)) <= ceiling)
+        top++;
+    return top > 0 ? uchar(top) : ceiling;
+}
+
+uchar Fixture::levelToValue(quint32 idx, uchar level) const
+{
+    return uchar(int(level) * int(levelCeiling(idx)) / UCHAR_MAX);
+}
+
 /*********************************************************************
  * Channel info
  *********************************************************************/

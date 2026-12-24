@@ -12,6 +12,7 @@
 
 class Doc;
 class MarkEffect;
+class Fixture;
 class MarkPlanner;
 
 class MarkPlanner_Test : public QObject
@@ -127,6 +128,31 @@ private slots:
      *  pre-set, and a mark on it dangles. */
     void aCueThatClosesTheShutterDoesNotLightIt();
 
+    /* A dimmer inside the head (2026-12-23) */
+    /** Definitions that put the Dimmer in the head (no master dimmer), as
+     *  the show's LED Movinghead+Circle spots and 36LED Moving Heads: dark,
+     *  the pan is sent ahead, the level is not, and the GO finds it there. */
+    void aDimmerInsideTheHeadIsMovedInBlack_data();
+    void aDimmerInsideTheHeadIsMovedInBlack();
+    /** The same heads lit: never moved. */
+    void aLitHeadWithItsDimmerInsideIsNotMoved_data();
+    void aLitHeadWithItsDimmerInsideIsNotMoved();
+    /** A colour ring no dimmer dims: on, the head is not dark; off, it is
+     *  moved with the next cue's ring colour left for the GO. */
+    void aColourRingIsLight_data();
+    void aColourRingIsLight();
+    /** Marked by hand with its ring on: the mark holds the ring, so it is
+     *  not taken for a cue lighting the head; the dimmer still is. */
+    void aMarkByHandKeepsItsRing();
+    /** Several heads: dark only when every one is, one that mixes its light
+     *  from colours with no dimmer included; any of them lights it. */
+    void severalHeadsAreDarkOnlyTogether();
+    /** Colours alone, no dimmer anywhere: not moved, as before. */
+    void aFixtureThatOnlyMixesColoursIsNotMoved();
+    /** An effect dips the level to nothing for a moment: the head stays
+     *  where its cue has it (a mark is under every cue). */
+    void aDipToDarkLeavesTheHeadWhereItsCueHasIt();
+
 private:
     Doc *m_doc = nullptr;
     MarkEffect *m_mark = nullptr;
@@ -137,6 +163,9 @@ private:
      *  (closed 0-7, open 8-255) when @p shutter, else a strobe-only
      *  Shutter channel. Returns its id; its channel numbers in order. */
     quint32 addShutterFixture(quint32 address, bool dimmer, bool shutter);
+    /** Adds a fixture of @p mode of the definition file @p file; null when
+     *  it does not load. */
+    Fixture *addFromFile(const QString &file, const QString &mode, quint32 address);
 };
 
 #endif // MARKPLANNER_TEST_H

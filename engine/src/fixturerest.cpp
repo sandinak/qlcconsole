@@ -10,12 +10,14 @@
 */
 
 #include <QList>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include "inputoutputmap.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "fixturerest.h"
 #include "effectinstance.h"
 #include "outputrulekeeper.h"
@@ -62,6 +64,32 @@ bool FixtureRest::hasLaserPatterns(const Fixture *fx)
         return false;
     quint32 channel = QLCChannel::invalid();
     return !EffectInstance::patternSlots(fx->fixtureMode(), channel).isEmpty();
+}
+
+bool FixtureRest::laserDarkAtZero(const Fixture *fx)
+{
+    if (fx == nullptr || fx->fixtureMode() == nullptr)
+        return false;
+    static const QRegularExpression dark(
+        QStringLiteral("\\b(black ?out|closed|no beam|no light|(laser|beam|light|output) (shut )?off|shut off)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression led(QStringLiteral("\\bled"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression source(QStringLiteral("laser|colou?r|mode"), QRegularExpression::CaseInsensitiveOption);
+    for (const QLCChannel *ch : fx->fixtureMode()->channels())
+    {
+        // Another lamp in the same housing says nothing of the laser.
+        if (ch == nullptr || ch->name().contains(led) || ch->controlByte() != QLCChannel::MSB)
+            continue;
+        const QLCCapability *zero = ch->searchCapability(uchar(0));
+        const QString says = zero != nullptr ? zero->name().trimmed() : QString();
+        if (says.contains(dark) && !says.contains(led))
+            return true;
+        if (says.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0 && ch->name().contains(source))
+            return true;
+        if (ch->group() == QLCChannel::Intensity)
+            return true;
+    }
+    return false;
 }
 
 bool FixtureRest::isAtmosphereChannel(const QLCChannel *ch)

@@ -687,6 +687,35 @@ public:
     void setBlindHoldsExempt(bool hold);
     bool blindHoldsExempt() const { return m_blindHoldsExempt.load(std::memory_order_relaxed); }
 
+    /** What Blackout does to a channel whose fixture is not a light */
+    enum BlackoutRule
+    {
+        BlackoutAsLight = 0,    //!< as every channel: a dimmer to 0, the rest live
+        BlackoutToSafe,         //!< a laser, a hazard: off, on any kind of channel
+        BlackoutLeaves          //!< a curtain, a drop, a relay: it stays put
+    };
+    /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
+     *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
+     *  @p units names the fixture each belongs to: one is cut, and comes
+     *  back, whole. Set by OutputRuleKeeper. Safe from any thread. */
+    void setBlackoutRules(const QByteArray &rules, const QByteArray &safe, const QVector<quint32> &units);
+
+    /** Blackout is about to be let go: every laser and hazard something
+     *  still asks for stays at its safe value, in every frame, so letting
+     *  Blackout go never fires one. Each comes back with the next GO
+     *  (noteGoAfterBlackout()) or once nothing asks for it any more, ready
+     *  for a fresh start. */
+    void cutAfterBlackout();
+    /** A GO: what is still cut comes back as soon as its new cue brings it
+     *  up, or has held it steady for kCutSteadyFrames. One the cue is
+     *  fading out never shows again. */
+    void noteGoAfterBlackout();
+    /** Whether channel @p address is held off by cutAfterBlackout() */
+    bool cutByBlackout(int address);
+    /** What Blackout does to channel @p address */
+    BlackoutRule blackoutRule(int address);
+    static constexpr int kCutSteadyFrames = 25;
+
     /** Show only (Fixture::ShowOnly): @p safe holds each ShowOnlyOutput
      *  channel's safe value (UNIVERSE_SIZE bytes; off, closed -- what
      *  OutputRuleKeeper::safeValue() says). Set with the rule bits. */
@@ -718,6 +747,16 @@ public:
      *  fine: FixtureRest::holdsPosition()), one byte per channel, non-zero
      *  where it is -- set by OutputRuleKeeper with the safe values */
     void setShowOnlyPositions(const QByteArray &mask);
+    /** The channels of the stage machinery patched here (curtains, drops,
+     *  relays: FixtureRest::freezesOnStop()), in order. A fader that is not
+     *  a deliberate command (GenericFader::notACommand(): a preview, an
+     *  editor) writes nothing there, so each keeps what it had. Set by
+     *  OutputRuleKeeper. */
+    void setMachineChannels(const QVector<int> &channels);
+    /** Where a preview or an editor playing now would have machine channel
+     *  @a address, had it been a command (writeFader() drops it there): what
+     *  the plot draws while the machine keeps its place. False: none does. */
+    bool previewedValue(int address, uchar *value) const;
     /** setShowOnlyPositions() for one channel (a fixture marked mid-show) */
     void setShowOnlyHoldsPosition(int channel, bool holds);
     /** Q326, the emergency stop: each Show-only pan and tilt channel rests
@@ -755,7 +794,7 @@ public:
     QByteArray heldBaseFrame() const;
     /** Blackout on @p frame for a held send: in Blind, intensity (HTP) at
      *  0 on the frozen values, never m_blackoutValues (the preview) */
-    QByteArray heldBlackoutFrame(const QByteArray &frame) const;
+    QByteArray heldBlackoutFrame(const QByteArray &frame);
     /** Where a fade starting on @p address starts from: for a Show-only
      *  channel, what the last S0 frame built there (never a value stored
      *  mid-frame) */
@@ -815,7 +854,7 @@ private:
     bool hasBlackoutExempt(int count) const;
     /** What Blackout sends: m_blackoutValues (intensity zero, the rest
      *  kept) with the Blackout-exempt channels' live values from @p live */
-    QByteArray blackoutFrame(const QByteArray &live) const;
+    QByteArray blackoutFrame(const QByteArray &live);
     /** After the faders: the OnAtOpen channels nothing sets go to full;
      *  the ones that no longer should, back to what is stored. */
     void applyOnAtOpen();
@@ -833,6 +872,29 @@ private:
      *  rules change, never per frame */
     QVector<int> m_showOnlyChannels;
     QByteArray m_showOnlySafe;
+    /** setBlackoutRules(), under m_outputRulesMutex: the channels with a
+     *  rule, in order, so a rig with none pays nothing a frame */
+    struct BlackoutChannel
+    {
+        int channel;
+        BlackoutRule rule;
+        uchar safe;
+        quint32 unit;
+        uchar last = 0;         //!< what was asked for in the frame before
+    };
+    /** cutAfterBlackout(): the fixtures still cut -> frames held steady
+     *  since a GO, or -1 before one. Under m_outputRulesMutex; the flag is
+     *  read first, so nothing cut costs one load a frame. */
+    QHash<quint32, int> m_blackoutCut;
+    std::atomic<bool> m_anyBlackoutCut { false };
+    /** The frame's end: let go of what may come back, hold the rest */
+    void holdBlackoutCut();
+    /** What is cut at its safe value again (under m_outputRulesMutex) */
+    void coverBlackoutCut();
+    QVector<BlackoutChannel> m_blackoutChannels;
+    /** Put them on @p out, a Blackout frame. A machine keeps what @p live
+     *  sends; in Blind that is the preview, so it keeps the frozen frame's. */
+    void applyBlackoutRules(QByteArray &out, const QByteArray &live);
     /** What the last frame sent had on them (under m_outputRulesMutex) */
     QVector<uchar> m_showOnlyLastSent;
     bool m_showOnlySentDirty = true;
@@ -1471,6 +1533,14 @@ private:
      *  and whether any (the universe thread, in the frame) */
     QByteArray m_showOnlyBlocked = QByteArray(UNIVERSE_SIZE, char(0));
     bool m_writeGuard = false;
+    /** setMachineChannels(), under m_outputRulesMutex; the count is read
+     *  first, so a rig with none pays one load a fader */
+    QVector<int> m_machineChannels;
+    std::atomic<int> m_machineCount { 0 };
+    /** previewedValue(): the value, and one past the frame it was dropped in */
+    void notePreviewed(int address, uchar value);
+    std::array<std::atomic<uchar>, UNIVERSE_SIZE> m_previewed {};
+    std::array<std::atomic<quint32>, UNIVERSE_SIZE> m_previewedFrame {};
     /** Blind: the frame from before it, what the rig keeps (Show-only
      *  channels at safe when sent: sendHeld()) */
     QByteArray m_blindFrozen;

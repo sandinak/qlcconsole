@@ -236,6 +236,13 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   laser of class 3R, 3B, 4 or Unknown set to behave as a **Light**, so
   previews, edits and Locate can fire it. Accept it with the note naming
   who approved it.
+- **FIX-26** A laser that may not be held off (a warning), for either
+  reason: it has no **Laser class** in Fixture Properties, so it counts as a
+  plain light and any cue, slider or preview can fire it; or its definition
+  names no off value at 0, which is what the app holds an unarmed laser at.
+  Set the class from its label (3a or IIIa is 3R). For the second, look at the
+  real unit with every channel at 0, on its key switch until you have, then
+  accept it. A class 1 or 2 laser isn't listed.
 - **FIX-22** Hazard cues nobody can let fire. Each hazard fires only
   while every spotter on its list holds (arms) it
   ([Spotters](fixture-manager.md#spotters)). Errors: a hazard with **no

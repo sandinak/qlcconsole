@@ -3798,6 +3798,13 @@ the fixture definition calls closed (a Shutter channel's close setting),
 never a guess, so a strobe channel that has no closed setting doesn't
 count. A light with neither a dimmer nor such a shutter isn't moved.
 
+The dimmer counts wherever the fixture definition has it: one for the
+whole light, or inside its head, as many moving heads have it. A light
+with several heads is dark only when **all** of them are. A **colour
+ring** round a mover's lens has no dimmer, so while it is on the light is
+not dark and isn't moved: set the ring to off in the dark cue. The next
+cue's ring colour comes on with the GO, not before.
+
 - **Dark by its dimmer:** everything else is sent ahead, the next cue's
   shutter included; the GO brings the level up.
 - **Dark only by its shutter** (the dimmer is up, or there is none): its

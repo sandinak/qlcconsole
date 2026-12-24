@@ -195,6 +195,29 @@ a depth line before it is built.
    (the leftovers in "OLA nodes" under 0.7 below).
 7. **Sharing fixtures with the Open Fixture Library** (web fixture library
    phase 2), if it misses 0.7.
+8. **Strobe ranges handled by the app, the rest of it** (owner, 2026-12-23:
+   "if a range is documented as part of strobe it should be treated that
+   way"). Built for 0.6.x (PR #119): where a fixture's definition says a
+   range strobes, an intensity level never lands in it, a "No strobe" range
+   is never drawn as a strobe, and a channel modifier that already does the
+   limiting is not limited a second time. The Strobe effect that uses each
+   light's own strobe is 0.7's. Left:
+   - **An out-of-date definition in the show.** A show keeps its own copy of
+     each definition, so a fix in the library never reaches it: his LM70s
+     are a plain 0-255 dimmer in the show, while Betopper's manual has them
+     strobing from 135. Notice when the library's definition says something
+     different about a channel in use, show what differs and what it would
+     change on stage, and offer it. Never change the show without a yes.
+   - **The two parts shown apart.** Wherever a level is set (faders, the
+     channel console, the Look Editor, Test), a channel with both reads as
+     Intensity 0-100% plus Strobe, off unless asked for, so nobody has to
+     know about a modifier such as "LED-No Strobe" to dim a light.
+   - **The light's own strobe when it shares the dimmer's channel.** The 0.7
+     Strobe effect (PR #125) uses a light's own strobe only on a Shutter
+     channel; one like the LM70 is flashed by level. Use its strobe range.
+   - **Nine stock definitions too unclear to fix from the file alone**, listed
+     in `QLCChannel_Test::noStockLevelLandsInAStrobe`: each needs its
+     maker's manual.
 
 ### Later (after 0.8, not scheduled)
 
@@ -1279,9 +1302,9 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
-Open: build it in
-CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Internal since 2026-12-23 (owner): `make pi` builds and checks it with each
+release; it is not published. Open: build it in
+CI (an arm64 runner), so nobody has to start it; a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)

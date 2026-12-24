@@ -48,6 +48,11 @@ namespace FixtureRest
      *  change nothing on it and is not offered. */
     QLC_ENGINE_EXPORT bool hasLaserPatterns(const Fixture *fx);
 
+    /** Whether laser @p fx's definition says 0 on every channel is dark: a
+     *  dimmer, or a range at 0 named as off ("Laser off", "Blackout"). An
+     *  unarmed laser is held at 0, so one that doesn't may still fire. */
+    QLC_ENGINE_EXPORT bool laserDarkAtZero(const Fixture *fx);
+
     /** A channel that runs a fog or haze output on any fixture (a moving
      *  head or an effect light with a fog channel): named so. */
     QLC_ENGINE_EXPORT bool isAtmosphereChannel(const QLCChannel *ch);
