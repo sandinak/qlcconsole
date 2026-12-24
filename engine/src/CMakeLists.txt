@@ -77,6 +77,7 @@ add_library(${module_name} SHARED
     inputslots.cpp
     patchundo.cpp patchundo.h
     hazardfastpath.h
+    hazardinputtap.cpp hazardinputtap.h
     inputpatch.cpp inputpatch.h
     iodeferral.cpp iodeferral.h
     ioplugincache.cpp ioplugincache.h
