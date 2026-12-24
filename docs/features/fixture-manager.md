@@ -1526,7 +1526,7 @@ time, in the hazard log: the footer chip's tooltip shows the last ones,
 a Teaching show's GO log has every one, and with `qlcconsole --log -d 1`
 each is a `hazard:` line in `~/qlcconsole.log`.
 
-**The lockout.** **Lock Out Hazards** in the Run tab's Hazards box is the
+**The lockout.** **Lock Out Hazards** at the top of the Run tab's right-hand column is the
 master switch at the board. Every hazard goes off at once, and nothing arms,
 holds or fires one, from a cue, a phone, a board or the Simple Desk, until
 somebody presses **LOCKED OUT: Unlock** here. After a Hazard kill anyone can
@@ -1538,8 +1538,8 @@ the gas valve or the power switch when somebody works on the unit.
 
 **The controls** are four of this computer's desk roles — **Hazard
 hold**, **Hazard arm**, **Hazard kill** and **Hazard lockout** — on the **Hazards** tab of
-**Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
-Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
+**Control ▸ Control Surfaces…** (**Set Up ▸ Set Up Hazard Buttons…** in the
+Run tab's hazards column opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
 it about a second and letting go**; the others with a press. Limits:
 

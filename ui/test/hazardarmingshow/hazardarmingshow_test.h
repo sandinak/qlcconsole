@@ -50,6 +50,8 @@ private slots:
      *  REFUSED for a Hold down before the call, CUT after a let-go mid-cue
      *  (shots at three sizes where the pool gives QLC_SHOT_DIR). */
     void theRunTabShowsTheStandbyCall();
+    void everyHazardAndSpotterIsInView();
+    void theConsoleWidget();
 
 private:
     bool open(const QString &path);

@@ -3562,8 +3562,14 @@ shows the stage beside the list, and the Show Tree under the cue page: the
 Rig Overview's own picture, live, with **View** (45°, Top, Front), **Fit**
 and **Rig Overview ⇱** for the full window. A chip says what is live; an
 amber strip says when something keeps the lights off the picture
-(*Not showing the lights: Blackout is on.* with **Turn Off**). It is not
-there, and costs nothing, at Standard and Advanced.
+(*Not showing the lights: Blackout is on.* with **Turn Off**).
+
+**The stage picture on a big screen (Standard and Advanced).** On a window
+at least 1600 wide and 850 tall the Run tab shows the same picture beside
+the list. **Stage Picture** in the header puts it away and brings it back,
+and this computer remembers. Drawing the rig live is work for the computer,
+so turn it off if the show computer runs hot or slow; nothing else changes.
+On a smaller window, and on the Show Tree, it is not there.
 
 In more detail:
 
@@ -3594,11 +3600,39 @@ In more detail:
   covers GO, the other transport buttons or the group masters, and GO
   still works while it is open; nothing on the Run tab moves. Close it
   with its **×**, Esc, **+N More** again, or by using one of its buttons. With nothing to say the row reads
-  *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
+  *No messages*, dimly. A hazard's standby call keeps its room in the hazards column, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /
   DESIGN** stay put.
+- **The column at the right,** under **STOP ALL** and **Blackout**, is what
+  you watch, not what you press to run a cue. From the top:
+  - **Lock Out Hazards**, and **Set Up** beside it (**Spotters…** and
+    **Hazard Buttons…**).
+  - **Hazards:** a row for each, its state on a badge: **SAFE**,
+    **WAITING** (one spotter of two has armed), **ARMED**, **STANDBY**,
+    **READY**, **ACTIVE**, **CUT**, **REFUSED**, **LOCKED OUT**, or **NO
+    SPOTTER** when it can never fire.
+  - **Spotters:** a row for each and the hazards they watch. **NO PHONE**
+    is one who hasn't joined; **DROPPED**, in red, one whose phone was here
+    and has gone.
+  - **Crew:** a row for each crew station, with **Ready Check** under them.
+    While a check is on, each crew and spotter row has a box that ticks
+    itself as they answer; click it to tick somebody on a radio by hand.
+  - **Remotes** on one line (*3 HERE, 1 NOT*; hover it for the names). One
+    that drops gets a red row of its own.
+  - **Parked** fixtures, with **Unpark**.
+
+  Every hazard and every spotter is always in view. On a short window the
+  second lines go first, then the rows stand two across. The column is
+  hidden in a show with nothing to put in it.
+- **What the next cue does with the hazards** is a line of its own under
+  **NEXT**: *Fires SL-LASER, SR-LASER*, or which stays off and whom it
+  waits for, so you know before you press GO.
+- **The Calls column** says what a cue asks of people: an **H**
+  with the spotters its hazards need (*H SL-SP1 + SL-SP2*, or *H no
+  spotter*), then the crew it calls. On the next cue, ✓ is a station
+  standing by.
 - **The list:** every cue, its sub-cues under it, each with its state —
   **▶** running (with its fade's progress), **▷ STANDBY** (loaded), **NEXT**,
   **SUB NEXT** — its timing (fade; *Sub GO* or *auto 0.5s*; an older show's
@@ -3725,6 +3759,15 @@ those two.
   GO while there is a cue to GO to, Sub GO while a sub-cue waits, Back and
   Stop while the list runs, Load next / previous while there is a cue to
   load, and Pause while paused.
+
+### The Hazards VC widget
+
+Virtual Console → Add → **New Hazards**. The show's hazards and their
+spotters, in the same rows as on the Run tab, and **Lock Out Hazards**. It
+can lock every hazard out; it never arms, fires or unlocks one (unlock on
+the Run tab), so it is safe on a page someone else runs. There is nothing to
+set: it always shows every hazard and every spotter, with less detail as it
+gets smaller, and it won't go smaller than that.
 
 ## Group masters
 

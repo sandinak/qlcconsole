@@ -45,6 +45,7 @@
 #include "vccuelist.h"
 #include "vcshowcontrol.h"
 #include "vccuerunner.h"
+#include "vchazards.h"
 #include "vcbutton.h"
 #include "vcslider.h"
 #include "vcmatrix.h"
@@ -1264,6 +1265,18 @@ bool VCFrame::loadXML(QXmlStreamReader &root)
             {
                 addWidgetToPageMap(cr);
                 cr->show();
+            }
+        }
+        else if (root.name() == KXMLQLCVCHazards)
+        {
+            /* The hazards and their spotters (0.7) */
+            VCHazards *hz = new VCHazards(this, m_doc);
+            if (hz->loadXML(root) == false)
+                delete hz;
+            else
+            {
+                addWidgetToPageMap(hz);
+                hz->show();
             }
         }
         else if (root.name() == KXMLQLCVCShowControl)

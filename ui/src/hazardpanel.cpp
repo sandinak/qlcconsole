@@ -15,8 +15,6 @@
   limitations under the License.
 */
 
-#include <QDialogButtonBox>
-
 #include <QMouseEvent>
 #include <QHelpEvent>
 #include <QHBoxLayout>

@@ -15,8 +15,6 @@
   limitations under the License.
 */
 
-#include <QDialogButtonBox>
-
 #ifndef HAZARDPANEL_H
 #define HAZARDPANEL_H
 
