@@ -75,6 +75,7 @@ private slots:
     void theControlModeSurvivesASave();
     /** The order of the steps, both ways; a single shot ends by itself */
     void pingPongTurnsAtBothEnds();
+    void pingPongOnOneStepStaysLit();
     void aSingleShotStopsAfterItsLastStep_data();
     void aSingleShotStopsAfterItsLastStep();
     void aPersistentMatrixPicksUpWhereItStopped();

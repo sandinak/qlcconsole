@@ -862,6 +862,26 @@ void RGBMatrix_Test::pingPongTurnsAtBothEnds()
     QCOMPARE(steps, (QList<int> { 1, 2, 3, 2, 1, 0, 1, 2, 3 }));
 }
 
+/* An effect one step long (Stripes across a group one light wide) went to
+   steps -1 and 1 in Ping Pong, which it hasn't got: dark after the first. */
+void RGBMatrix_Test::pingPongOnOneStepStaysLit()
+{
+    for (Function::Direction way : { Function::Forward, Function::Backward })
+    {
+        SmallRig rig(kRgb);
+        rig.script("Stripes");
+        rig.mtx->setRunOrder(Function::PingPong);
+        rig.mtx->setDirection(way);
+        rig.mtx->setColor(0, QColor(255, 0, 0));
+        rig.mtx->setDuration(MasterTimer::tick() * 2);
+        QCOMPARE(rig.mtx->stepsCount(), 1);
+        rig.start();
+        tick(&rig.doc, 1);
+        for (int i = 0; i < 8; i++)
+            QCOMPARE(rig.after(1, 3), (QList<int> { 255, 0, 0 }));
+    }
+}
+
 void RGBMatrix_Test::aSingleShotStopsAfterItsLastStep_data()
 {
     QTest::addColumn<bool>("backward");

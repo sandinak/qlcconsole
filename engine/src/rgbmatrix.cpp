@@ -1539,7 +1539,14 @@ void RGBMatrixStep::initializeDirection(Function::Direction direction, QColor st
 bool RGBMatrixStep::checkNextStep(Function::RunOrder order,
                                   QColor startColor, QColor endColor, int stepsNumber)
 {
-    if (order == Function::PingPong)
+    if (order == Function::PingPong && stepsNumber <= 1)
+    {
+        // Nowhere to turn round to: turning went to steps -1 and 1, which
+        // an effect one step long hasn't got, and it went dark
+        m_currentStepIndex = 0;
+        updateStepColor(m_currentStepIndex, startColor, stepsNumber);
+    }
+    else if (order == Function::PingPong)
     {
         if (m_direction == Function::Forward && (m_currentStepIndex + 1) == stepsNumber)
         {
