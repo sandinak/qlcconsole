@@ -1638,10 +1638,9 @@ void EffectDesigner::updateHeader()
     QString what = tr("New effect");
     if (o != nullptr)
         what = m_doc->showTree()->isInlinePalette(o->id()) ? tr("This layer's effect") : o->name();
-    m_title->setText(tr("<b>Effect designer</b> &nbsp;%1 <span style=\"color:gray\">on %2</span>")
-                     .replace(QLatin1String("color:gray"), QStringLiteral("color:%1")
-                              .arg(AppUtil::quietTextColor(QApplication::palette()).name()))
-                     .arg(what.toHtmlEscaped(), on.toHtmlEscaped()));
+    m_title->setText(tr("<b>Effect designer</b> &nbsp;%1 <span style=\"color:%3\">on %2</span>")
+                     .arg(what.toHtmlEscaped(), on.toHtmlEscaped(),
+                          AppUtil::quietTextColor(QApplication::palette()).name()));
     m_onRig->setText(previewText());
 }
 
