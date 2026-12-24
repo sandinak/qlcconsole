@@ -198,6 +198,17 @@ a depth line before it is built.
 
 ### Later (after 0.8, not scheduled)
 
+- **Handouts for the house crew, with a power report** (owner,
+  2026-12-23): paper made from the show for the people at the house boards.
+  Lighting gets the songs, their sections and each one's base colors, to
+  enhance; sound gets the songs and solos; the house stage manager gets the
+  riser layout and the outlets each rack and tower needs. Then a power
+  report: the load per rack and tower, starting from the wattage in the
+  fixture definitions, naming every fixture that has none instead of
+  guessing it. Start from the Cue Sheet and the power distribution; the
+  show has nowhere to say who sings a solo or how many outlets a rack
+  needs. For the February show these are made outside the app. Wants an
+  ROI line first.
 - **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
   looked at after this year's comp season). Worn UWB tags with fixed
   anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
