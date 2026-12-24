@@ -1317,7 +1317,7 @@ void XBWalk_Test::xb25F1IsMomentary()
         for (int i = 0; i < hits->count(); ++i)
         {
             QListWidgetItem *it = hits->item(i);
-            const Qt::CheckState want = it->text() == QLatin1String("Ahhh") ? Qt::Checked : Qt::Unchecked;
+            const Qt::CheckState want = it->data(Qt::UserRole).toUInt() == m_hitAhhh ? Qt::Checked : Qt::Unchecked;
             if (it->checkState() != want)
             {
                 it->setCheckState(want);
