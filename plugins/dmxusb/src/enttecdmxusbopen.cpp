@@ -91,6 +91,9 @@ bool EnttecDMXUSBOpen::open(quint32 line, bool input)
         if (iface()->clearRts() == false)
             return close(line);
     }
+    // Set here, not by the thread: a stop() before the thread got to its loop
+    // (it opens the serial device first) would be overruled, and wait for good.
+    m_running = true;
     start(QThread::TimeCriticalPriority);
     return true;
 }
@@ -208,7 +211,6 @@ void EnttecDMXUSBOpen::run()
         }
     }
 
-    m_running = true;
     while (m_running == true)
     {
         // Measure how much time passes during these calls

@@ -45,6 +45,13 @@ private slots:
     void aProOnDmxOnlyFirmwareSaysRdmCannotWork();
     void aProOnDmxRdmFirmwareHasNothingAgainstRdm();
     void otherProStyleWidgetsAreNotJudgedByEnttecsNumbers();
+    /** The driver may take a while to open the device, in the thread. */
+    void openDmxClosedWhileItOpensStops();
+    void everyWidgetClosedRightAfterOpeningStops();
+    void aProClosedWhileItOpensStops();
+    void aProReopenedAtOnceSends();
+    /** Closing a line that was never open leaves the open one sending. */
+    void closingAnUnopenedInputKeepsAProsOutput();
 };
 
 #endif

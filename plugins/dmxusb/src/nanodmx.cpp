@@ -194,6 +194,9 @@ bool NanoDMX::open(quint32 line, bool input)
     }
 
     // start the output thread
+    // Not set by the thread as it starts: a stop() in between would be
+    // overruled, and wait for good.
+    m_running = true;
     start();
 
     return true;
@@ -357,7 +360,6 @@ void NanoDMX::run()
 
     QElapsedTimer timer;
 
-    m_running = true;
 
     if (m_portsInfo[0].m_compareData.size() == 0)
         m_portsInfo[0].m_compareData.fill(0, 512);

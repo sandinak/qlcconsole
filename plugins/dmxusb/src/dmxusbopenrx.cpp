@@ -98,6 +98,9 @@ bool DMXUSBOpenRx::open(quint32 line, bool input)
             return close(line);
     }
     qDebug() << "Starting Open RX";
+    // Not set by the thread as it starts: a stop() in between would be
+    // overruled, and wait for good.
+    m_running = true;
     start(QThread::TimeCriticalPriority);
     qDebug() << "Open RX started";
     return true;
@@ -250,7 +253,6 @@ void DMXUSBOpenRx::run()
         }
     }
 
-    m_running = true;
 
     QByteArray payload;
     QByteArray& last_payload = m_portsInfo[0].m_compareData;

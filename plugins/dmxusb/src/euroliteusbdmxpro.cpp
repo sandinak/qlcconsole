@@ -129,6 +129,9 @@ bool EuroliteUSBDMXPro::open(quint32 line, bool input)
 #endif
 
     // start the output thread
+    // Not set by the thread as it starts: a stop() in between would be
+    // overruled, and wait for good.
+    m_running = true;
     start();
 
     return true;
@@ -270,7 +273,6 @@ void EuroliteUSBDMXPro::run()
     qDebug() << "OUTPUT thread started";
     QElapsedTimer timer;
 
-    m_running = true;
     while (m_running == true)
     {
         timer.restart();
