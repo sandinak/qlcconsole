@@ -19,6 +19,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
   Next Free** moves what is in conflict to the next free address.
 
 ### Fixed
+- **A hit no longer waits for the Rig Overview** ("definitely seeing a delay on
+  the hit", 2026-12-24): each time bars facing scenery came on, the app stopped
+  for about a second to work out where their light falls on it, and the next key
+  press waited. It takes a small part of that now, and is kept while they are
+  dark, so firing the same hit again works out nothing.
 - **A hit ends by itself, and is not on until you fire it** (his Hit 4, 2026-12-23: "when I fire it should go full and then fade out right? Its stuck full"; "a hit should have a lifetime"): a hit with no Runs Once effect stayed on until something stopped it, and selecting it in Design played it. Now it fades in, stays for its **Hold** (new on the hit's page: the least time it is up; a key held longer keeps it up until the release) and fades out, from a key, the HITS buttons, Replay, Sub GO and Flash buttons, in Design and Operate. A hit you latched on with a Toggle ends too: make it a sub-cue to keep it on. Hazards and machinery are as before. Selected, a hit shows its cue; **Solo** shows the hit. `HitRuns_Test`.
 - **A very quick tap on a hit always plays it** (a gate run, 2026-12-24): pressed and let go while the show's clock was late by more than a fifth of a second, the hit was let go of before it had begun. `SurfaceMap_Test`.
 - **A hit with a color and no intensity leaves a dark light dark** (his 1.1.2.H1, 2026-12-24: "should be no intensity or color at all"): on lights with no dimmer of their own (the RGBW bars on the steps) a color alone came out at full, in a cue that had them out. A light the cue has up still takes the color. `HitRuns_Test`.

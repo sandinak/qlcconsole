@@ -628,7 +628,7 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
     cue = *st->cue(m_cue);
     cue.fadeIn = cue.fadeOut = 3000;
     st->setCue(cue);
-    const quint32 hitId = addHit("Red only", m_red->id());
+    const quint32 hitId = addHit("Red only", m_red->id(), Function::invalidId());
     if (wins)
         st->setHitsOverride({ hitId }, true);
     m_doc->controlMap()->setBinding({ 0, kKey, ControlMap::hit(hitId), ControlMap::StartOnly });
@@ -689,9 +689,10 @@ void HitRuns_Test::aHitWithNoIntensityLeavesADarkLightDark()
     }
     QTest::qWait(150);          // well inside the cue's 3 s
     frames();
+    QSignalSpy played(hit, &Function::running);     // over in a tick or two
     press();
     letGo();
-    QTRY_VERIFY(hit->isRunning());
+    QTRY_COMPARE(played.count(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), 2000);
     QTest::qWait(150);
     const QList<Level> f = frames();
@@ -712,13 +713,18 @@ void HitRuns_Test::aCueShownFromAnywhereArmsItsHits()
 {
     ShowTreeController *st = m_doc->showTree();
     ControlMap *cm = m_doc->controlMap();
-    const quint32 other = st->addCue(m_list, -1, "Other");
+    // Not in the list Run plays: that one's keys are live whatever is shown.
+    const quint32 list = st->addCueList(st->addProduction("Next"), "Side");
+    const quint32 shown = st->addCue(list, -1, "Shown");
+    const quint32 other = st->addCue(list, -1, "Other");
     ShowTree::Target t;
     t.groups << m_group;
     const quint32 otherHit = st->addHit(ShowTree::HitScope::Cue, other, "Its own");
     st->setLayerLook(otherHit, st->addLayer(otherHit, t), st->lookForPalette(m_blue->id()));
-    cm->setBinding({ 0, kKey, ControlMap::hit(m_hit), ControlMap::StartOnly });
-    const Function *hit = m_doc->function(st->lookFunction(m_hit));
+    const quint32 shownHit = st->addHit(ShowTree::HitScope::Cue, shown, "Drop");
+    st->setLayerLook(shownHit, st->addLayer(shownHit, t), st->lookForPalette(m_red->id()));
+    cm->setBinding({ 0, kKey, ControlMap::hit(shownHit), ControlMap::StartOnly });
+    const Function *hit = m_doc->function(st->lookFunction(shownHit));
 
     // Nothing selected in the tree, then still the other cue.
     for (bool selected : { false, true })
@@ -726,20 +732,21 @@ void HitRuns_Test::aCueShownFromAnywhereArmsItsHits()
         st->stopPreview();
         cm->setSelectedTargets(selected ? QList<ControlMap::Target>{ ControlMap::cue(other) }
                                         : QList<ControlMap::Target>());
-        QCOMPARE(cm->isArmed(ControlMap::hit(m_hit)), false);
+        QCOMPARE(cm->isArmed(ControlMap::hit(shownHit)), false);
         QSignalSpy arming(cm, &ControlMap::armingChanged);
-        st->pickCue(m_cue);
+        st->pickCue(shown);
         QVERIFY(!arming.isEmpty());         // the key's light follows
-        QVERIFY(cm->isArmed(ControlMap::hit(m_hit)));
+        QVERIFY(cm->isArmed(ControlMap::hit(shownHit)));
         QVERIFY(!cm->isArmed(ControlMap::hit(otherHit)));
+        QSignalSpy played(hit, &Function::running);
         press();
         letGo();
-        QTRY_VERIFY(hit->isRunning());
+        QTRY_COMPARE(played.count(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(!hit->isRunning(), kRunMs * 5);
     }
     // Back on the other one: dead again.
     st->pickCue(other);
-    QVERIFY(!cm->isArmed(ControlMap::hit(m_hit)));
+    QVERIFY(!cm->isArmed(ControlMap::hit(shownHit)));
     press();
     letGo();
     QTest::qWait(100);

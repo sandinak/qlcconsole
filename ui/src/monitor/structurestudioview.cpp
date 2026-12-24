@@ -8458,10 +8458,14 @@ QVector<QVector<QVector3D> > StructureStudioView::washOnScenery(const QVector3D 
 {
     QVector<QVector<QVector3D> > out;
     MonitorProperties *props = m_doc->monitorProperties();
-    QList<Scenery *> sceneries;
+    // Laid out once for all the rays.
+    QList<Scenery::RayTarget> sceneries;
     foreach (Scenery *sc, props->sceneries())
         if (sc != nullptr && layerShown(sc->layerId()))
-            sceneries << sc;
+        {
+            const Scenery::Pose pose = drapePose(sc);
+            sceneries << Scenery::RayTarget(*sc, 16, &pose);
+        }
     if (sceneries.isEmpty())
         return out;
 
@@ -8478,9 +8482,7 @@ QVector<QVector<QVector3D> > StructureStudioView::washOnScenery(const QVector3D 
         for (int i = 0; i < sceneries.size(); ++i)
         {
             double t = 0.0;
-            const Scenery::Pose pose = (sceneries.at(i) != nullptr) ? drapePose(sceneries.at(i)) : Scenery::Pose();
-            if (sceneries.at(i) != nullptr && sceneries.at(i)->rayHit(from, d, t, best, 16, nullptr, &pose)
-                && t > 0.05)
+            if (sceneries.at(i).hit(from, d, t, best) && t > 0.05)
             {
                 best = t;
                 which = i;
@@ -11586,8 +11588,10 @@ void StructureStudioView::paintEvent(QPaintEvent *)
                     it = (it->frame == view->m_throwFrame) ? std::next(it)
                                                            : view->m_throws.erase(it);
             }
-            // Washes not asked for this frame (a bar dimmed, moved or gone).
-            for (auto it = view->m_washes.begin(); it != view->m_washes.end(); )
+            /* Washes not asked for this frame (a bar dark, moved or gone):
+               kept until there are many, so a bar that comes on again (a hit
+               fired twice) doesn't work its wash out again. */
+            for (auto it = view->m_washes.begin(); view->m_washes.size() > 4096 && it != view->m_washes.end(); )
                 it = (it->frame == view->m_throwFrame) ? std::next(it)
                                                        : view->m_washes.erase(it);
             // Meshes of beams not drawn this frame (moved, or gone).
