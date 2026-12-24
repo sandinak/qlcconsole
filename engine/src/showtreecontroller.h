@@ -24,6 +24,7 @@
 #include <vector>
 #include <QStringList>
 #include <QObject>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMap>
 #include <QSet>
@@ -1419,9 +1420,31 @@ public:
      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
      *  sub-cues, which Sub GO steps instead). */
     QString hitSubGoText(quint32 hitId) const;
-    /** Hit @a hitId as the tree names it: its name, or "Hit 4" when it has
-     *  none (never an empty string in a sentence or on a button). */
+    /** Hit @a hitId on a button or in a sentence where its cue is plain: a
+     *  cue's hit "H1 Ahhh" ("H1" with no name), any other its name, or
+     *  "Hit 4" when it has none (never an empty string). */
     QString hitName(quint32 hitId) const;
+
+    /* A cue's hits are numbered (ShowTree::Cue::hitNo): "1.1.2.H1" is hit 1
+       of cue 1.1.2, "H1" the same said where the cue is known. The H keeps
+       it apart from sub-cue 1.1.2.1. A number stays its hit's; a hit moved
+       to another cue takes the next one there. */
+
+    /** "H1"; empty for a hit that is not a cue's (it goes by its name). */
+    QString hitNumber(quint32 hitId) const;
+    /** "1.1.2.H1"; empty as hitNumber(). */
+    QString hitCode(quint32 hitId) const;
+    /** Whether @a text is written as a hit's number: "1.1.2.H1", "h1". */
+    static bool isHitCode(const QString &text);
+    /** The hit @a code names: "1.1.2.H1" in cue list @a listId (or one of its
+     *  sub-cues), "H1" at cue @a cueId. Invalid: there is none. */
+    quint32 hitOfCode(const QString &code, quint32 listId, quint32 cueId) const;
+    /** Give a cue's hit another number there (1 or more). False (@a why) when
+     *  it is no cue's hit or another hit of the cue has it. One undo step. */
+    bool setHitNumber(quint32 hitId, int number, QString *why = nullptr);
+    /** Number cue @a cueId's hits 1, 2, 3 in tree order. One undo step;
+     *  false when they read so already. */
+    bool renumberHits(quint32 cueId);
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;
@@ -2126,8 +2149,16 @@ public:
     /** The Workbench's own Solo (TreeCueStack) plays @a function alone --
      *  invalid: nothing yet -- or stopped (@a on false). While it plays,
      *  a list running for real is kept off stage as for the preview
-     *  (runHeldOffStage()). */
-    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF);
+     *  (runHeldOffStage()), and the machinery held as cue @a cueId has it
+     *  (Solo isolates lights, it never moves a curtain). */
+    void setSoloPlaying(bool on, quint32 function = 0xFFFFFFFF, quint32 cueId = 0xFFFFFFFF);
+    /** Where cue @a cueId leaves each patched machine (curtains, drops,
+     *  relays): what it sets, else the last cue before it to. One that no
+     *  cue has set by then is left out. */
+    QHash<quint32, QByteArray> machineryLevels(quint32 cueId) const;
+    /** The show is what is on stage, not an edit: Operate, or a list running
+     *  that took the stage back from the preview (a GO). */
+    bool runHasStage() const;
     /** Design, while the preview or a Solo has the stage over a cue list
      *  running for real: what is in edit is ALL that shows. The run keeps
      *  going, unseen (its faders write nothing, its effects draw nothing),
@@ -2174,6 +2205,23 @@ public:
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** While one lives (on the thread that made it), resolvedCue(),
+     *  cueLevels(cueId) and cueVirtualDimmers() each work a cue out once and
+     *  answer again from that: for a reader that asks the same many times
+     *  over and changes nothing in between (a board's refresh: on a show
+     *  the February one's size every strip's lamp and line resolved the
+     *  whole list again, 760 ms a turn, show copy walk 12-23). Nests. */
+    class QLC_ENGINE_EXPORT ReadCache
+    {
+    public:
+        explicit ReadCache(const ShowTreeController *st);
+        ~ReadCache();
+        ReadCache(const ReadCache &) = delete;
+        ReadCache &operator=(const ReadCache &) = delete;
+    private:
+        const ShowTreeController *m_st;
+    };
+
     /** cueLevels() of @a fixtures only: the same bytes for each of them,
      *  none for any other. A scene of the cue that sets none of them is
      *  never worked out, so asking about a few (the curtains, the hazards)
@@ -2201,6 +2249,65 @@ public:
      *  tests) */
     int listsResolved() const { return m_listsResolved; }
 
+    /** A key or a board fires hit @a hitId in Design while the preview has
+     *  the stage: the hit plays over the cue in edit, as a preview too --
+     *  the machinery stays where it is, hazards stay off. (Started for real
+     *  it would run underneath, where the edit hides it.) The hit in preview
+     *  itself plays again from its start. False: no preview is on stage, so
+     *  the caller fires it for real. Let go of by stopping its function
+     *  (lookFunction()), or by the preview moving to another cue. */
+    bool fireHitOverPreview(quint32 hitId);
+    /** The key that fired @a hitId is let go of (its caller stops the hit's
+     *  function): a hit still waiting to play again doesn't stay on. */
+    void releaseFiredHit(quint32 hitId);
+    /** The hits fired over the preview now, the newest last.
+     *  previewChanged() when one starts or ends. */
+    QList<quint32> firedHits() const { return m_firedHits; }
+    /** The board's MUTE on a hit's strip (Design, as a layer's Mute: the
+     *  preview's, nothing stored): hit @a hitId cut at once when it plays,
+     *  and while muted a press fires nothing. Unmuted (@a on false): it
+     *  fires again. previewChanged(). */
+    void setPreviewHitMuted(quint32 hitId, bool on);
+    bool isPreviewHitMuted(quint32 hitId) const { return m_mutedHits.contains(hitId); }
+    /** The hit plays now (fired over the preview, or for real). */
+    bool isHitRunning(quint32 hitId) const;
+    /** Hit @a hitId stopped now in Design, whoever fired it (the board's
+     *  MUTE, SOLO again). */
+    void cutHit(quint32 hitId);
+
+    /** The preview has the stage (Design, not Screens only, no GO took it). */
+    bool isPreviewOnStage() const;
+    /** What Fire Hit takes in turn. In Design, over the cue in preview: its
+     *  hits (a sub-cue's: its cue's), else its song's, its list's, the
+     *  production's, the Hits Everywhere; a hit in preview: that one. In
+     *  Operate and after a GO: the armed hits (armedTier()). */
+    QList<quint32> hitsToFire() const;
+    /** The one a press fires now, and taken: the next press has the one
+     *  after it. Another cue in edit, or a Replay, starts at H1 again. */
+    quint32 nextHitToFire() const;
+    void hitTurnTaken();
+    void restartHitTurn();
+    /** Why there is none, in words. */
+    QString noHitText() const;
+    /** Hit @a hitId played while something is held (Fire Hit's key, the
+     *  hit's button on the cue page): over the cue in preview, else for
+     *  real. The release lets go -- a Runs Once effect plays to its end
+     *  first, and a tap stays long enough to be seen (kHitTapMs). */
+    bool pressHit(quint32 hitId);
+    void releaseHit(quint32 hitId);
+    /** Hit @a hitId, on already, was let go of: it plays to its end. */
+    void playOutHit(quint32 hitId);
+    bool isHitPlayingOut(quint32 hitId) const { return m_releasedHits.contains(hitId); }
+    bool isHitOn(quint32 hitId) const;
+    /** A tap of a Momentary key plays @a hitId to its end: it has an effect
+     *  that runs once (or N times) and stops nothing dangerous late
+     *  (owner 2026-12-23; hitStopsAtRelease()). */
+    bool hitPlaysToEnd(quint32 hitId) const;
+    /** @a hitId reaches a hazard, a laser, fog, machinery or a switch:
+     *  letting go of its key always stops it at once. */
+    bool hitStopsAtRelease(quint32 hitId) const;
+    static constexpr int kHitTapMs = 200;
+
 signals:
     /** The preview started, stopped or moved to another cue. */
     void previewChanged();
@@ -2221,6 +2328,43 @@ private:
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
+
+    /** fireHitOverPreview(): its own parent, so letting go of the hit never
+     *  stops what the preview plays. */
+    static FunctionParent firedHitParent();
+    /** Start @a hitId over the preview (its functions are not running). */
+    void startFiredHit(quint32 hitId);
+    /** Bring the fired hits in line with the preview: over another cue, or
+     *  over none, they are let go of. */
+    void syncFiredHits();
+    /** Function @a fid stopped: a fired hit's, or one of its looks. */
+    void firedHitStopped(quint32 fid);
+    /** Let go of the edit's hold on the fired looks nothing in edit plays
+     *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
+    void releaseFiredLooks(quint32 stopped);
+    QList<quint32> m_firedHits;
+    QSet<quint32> m_mutedHits;          //!< setPreviewHitMuted(): Design only, never saved
+    /** The scenes the fired hits put above the show (setEditOverride). */
+    QSet<quint32> m_firedLooks;
+    /** The cue the hits were fired over. */
+    quint32 m_firedOver = 0xFFFFFFFF;
+    /** The hit in preview, stopping to play again; and what waits for it. */
+    quint32 m_refireHit = 0xFFFFFFFF;
+    bool m_refireHeld = false;
+    void refireStep();
+    QTimer *m_refireTimer = nullptr;
+    /** hitsToFire() as the turn counts in it, over which cue, and where it is. */
+    QList<quint32> m_turnHits;
+    quint32 m_turnCue = 0xFFFFFFFF;
+    int m_turn = 0;
+    int hitTurnIn(const QList<quint32> &hits) const;
+    /** When each pressed hit was pressed (ms on m_pressClock), until it is let go of. */
+    QHash<quint32, qint64> m_pressedHits;
+    QSet<quint32> m_releasedHits;       ///< released, on until its effect or kHitTapMs is over
+    QElapsedTimer m_pressClock;
+    QTimer *m_releaseTimer = nullptr;
+    void releaseStep();
+    void letGoOfHit(quint32 hitId);
 
     quint32 m_previewCue = 0xFFFFFFFF;
     /** setPreviewSolo(): the cue and its layer soloed. */
@@ -2265,10 +2409,18 @@ private:
     mutable int m_cueLevelsWorkedOut = 0;
     mutable int m_sceneLevelsWorkedOut = 0;
     mutable int m_listsResolved = 0;
+    /** ReadCache: how deep, on which thread, and what it has worked out */
+    mutable int m_readCacheDepth = 0;
+    mutable const void *m_readCacheThread = nullptr;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_readResolved;
+    mutable QHash<quint32, QHash<quint32, QByteArray>> m_readLevels;
+    mutable QHash<quint32, QHash<quint32, VirtualDimmer>> m_readDimmers;
+    bool readCached() const;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;
     quint32 m_soloFunction = 0xFFFFFFFF;
+    quint32 m_soloPlayingCue = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
     /** Brings every picked Stage Group up to the plot; true if one differs. */
@@ -2677,6 +2829,11 @@ private:
      *  Manual head) takes its hits up to the list -- the list gone, to the
      *  production. Same undo step. */
     static void followSongHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
+    /** Every cue's hit has a number of its own there (ShowTree::Cue::hitNo):
+     *  those of @a old keep theirs, a new one that has none, or another's,
+     *  takes the next. The hits that are not a cue's are numbered the same
+     *  way per Hits section, for the "Hit 4" one without a name goes by. */
+    static void numberHits(const QList<ShowTree::Production> &old, QList<ShowTree::Production> &work);
     void remapLegacySectionNotes();
     /** Clashing keys of edits not yet announced (a batch tells at its end). */
     QStringList m_clashKeys;

@@ -21,6 +21,7 @@
 #ifndef SIMPLEDESKENGINE_H
 #define SIMPLEDESKENGINE_H
 
+#include <atomic>
 #include <QObject>
 #include "qlcui_export.h"
 #include <QMutex>
@@ -58,7 +59,8 @@ public:
     virtual ~SimpleDeskEngine();
 
     /** The emergency stop that started session @p session: let go of every
-     *  channel it holds (Show only or not) that was not moved since */
+     *  channel it holds (Show only or not) that was not moved since, and
+     *  its playbacks stopped. Pan, tilt and machinery stay where they are. */
     void releaseForStop(quint32 session);
 
     /** Start from scratch; clear everything */
@@ -74,11 +76,36 @@ public:
     enum SimpleDeskCommand
     {
         ResetChannel,
-        ResetUniverse
+        ResetUniverse,
+        /** Let go of a curtain's channel (any machinery): it stays where it
+         *  is unless something plays it -- never sent to 0 or its default,
+         *  which would run the motor */
+        ReleaseChannel,
+        /** Another show: the desk's fader on this universe goes, and with
+         *  it what it held for the show before */
+        DropFader
     };
 
-    /** Set the value of a single channel */
-    void setValue(uint channel, uchar value);
+    /** Operate (not Rehearsal): the desk shows what goes out and changes
+     *  nothing (owner, 2026-12-23). Going there lets go of all it holds
+     *  (letGoForOperate()). */
+    bool lookOnly() const;
+
+    /** A channel moved by hand on the desk's own fader: as setValue(), and
+     *  an armed hazard's too, in Rehearsal (OutputRuleKeeper::
+     *  setHandLevel()). False, and @p why, when it may not be. */
+    bool setByHand(uint channel, uchar value, QString *why = nullptr);
+    /** Whether the desk keeps hazard @p fixtureId off (its Off button) */
+    bool keepsOff(quint32 fixtureId) const;
+
+    /** Set the value of a single channel: over everything that plays, until
+     *  let go of (Universe::Desk). False, and nothing set, for a value above
+     *  0 on a hazard's channel, armed or not: see refusedHazard(). */
+    bool setValue(uint channel, uchar value);
+
+    /** The hazard a value above 0 on @p channel is refused for, else
+     *  Fixture::invalidId() */
+    quint32 refusedHazard(uint channel) const;
 
     /** Get the value of a single channel */
     uchar value(uint channel) const;
@@ -100,7 +127,30 @@ public:
     /** Reset the value of the specified channel */
     void resetChannel(uint channel);
 
+    /** Let go of every channel the desk holds */
+    void releaseAll();
+
 private:
+    /** Tell the output rules what the desk holds now (OutputRuleKeeper::
+     *  setDeskLevels()); m_mutex not held */
+    void publishLevels(bool repatched = false);
+    /** Forget every value above 0 held on a hazard: a held light set to
+     *  Behave as a hazard, one patched under a held channel */
+    void dropHazardLevels();
+    /** Whether @p channel moves a curtain or other machinery */
+    bool movesMachinery(uint channel) const;
+    /** Let go of @p channel; @p stays: left at the desk's value until
+     *  something else drives it, else back to its default */
+    void letGo(uint channel, bool stays);
+    /** The mode changed: into Operate, everything held is let go of */
+    void checkMode();
+    /** lookOnly(), for the output's thread */
+    std::atomic<bool> m_shut{false};
+    /** m_hand read again from the output rules */
+    void readHand();
+    /** What the hand has up on armed hazards (OutputRuleKeeper::
+     *  handLevels()): held here, never one of m_values (m_mutex) */
+    QMap <uint,uchar> m_hand;
     /** A map of channel absolute addresses and their values.
       * Note that only channels overridden by Simple Desk are here */
     QMap <uint,uchar> m_values;
@@ -113,6 +163,9 @@ private:
     /** A list of commands to be executed on writeDMX.
      *  This is used to sync reset requests with mastertimer ticks */
     QList< QPair<int,quint32> > m_commandQueue;
+    /** The machinery's channels (absolute) a queued ResetUniverse leaves
+     *  as they are (m_mutex) */
+    QSet<quint32> m_resetKeeps;
 
     /************************************************************************
      * Cue Stacks
@@ -122,6 +175,9 @@ public:
     CueStack* cueStack(uint stack);
 
 signals:
+    /** Operate began: it let go of @p channels channels */
+    void letGoForOperate(int channels);
+
     /** Which channels the desk holds has changed: one taken, released, or
      *  a universe's or a cue's worth at once. */
     void heldChannelsChanged();

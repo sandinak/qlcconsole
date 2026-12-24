@@ -10,6 +10,8 @@
 #include "effectscriptrunner.h"
 #include "showtreecontroller.h"
 #include "effectinstance.h"
+#include "effectruns.h"
+#include "effectscript.h"
 
 #include "doc.h"
 #include "scene.h"
@@ -271,6 +273,41 @@ int EffectScriptRunner::oneShotState(quint32 fid) const
     return state;
 }
 
+bool EffectScriptRunner::hasOneShot(quint32 fid) const
+{
+    QList<quint32> scenes;
+    sceneIdsOf(m_doc, fid, &scenes);
+    for (quint32 s : std::as_const(scenes))
+    {
+        const Scene *scene = qobject_cast<const Scene *>(m_doc->function(s));
+        if (scene == nullptr)
+            continue;
+        const QList<quint32> palettes = scene->palettes();
+        for (quint32 pid : palettes)
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || p->type() != QLCPalette::Effect)
+                continue;
+            const QMap<QString, double> values = p->effectParamValues();
+            bool oneShot = false;       // the script's own say, when the look has none
+            if (!values.contains(EffectRuns::runsKey()))
+            {
+                const QString path = p->scriptPath();
+                auto known = m_oneShotScripts.constFind(path);
+                if (known == m_oneShotScripts.constEnd())
+                {
+                    EffectScript script;
+                    known = m_oneShotScripts.insert(path, script.load(path) && script.isOneShot());
+                }
+                oneShot = known.value();
+            }
+            if (!EffectRuns::resolve(values, oneShot, false).loops())
+                return true;
+        }
+    }
+    return false;
+}
+
 bool EffectScriptRunner::restartOneShots(quint32 fid)
 {
     QList<quint32> scenes;
@@ -331,6 +368,15 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId)
     Scene *scene = qobject_cast<Scene*>(m_doc->function(sceneId));
     if (!scene)
         return;
+
+    // The show's hits: a run that ends in one ends the hit (playsForHitsOnly()).
+    m_hitFunctions.clear();
+    if (const ShowTreeController *st = m_doc->showTree())
+    {
+        const QList<quint32> hits = st->allHits();
+        for (quint32 h : hits)
+            m_hitFunctions.insert(st->lookFunction(h));
+    }
 
     QList<EffectInstance *> fresh;   // to draw at once, below
     for (quint32 pid : scene->palettes())
@@ -613,7 +659,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
         for (auto it2 = m_faders.begin(); it2 != m_faders.end(); ++it2)
         {
-            int idx = it2.key() & ~kHeldFader;
+            int idx = it2.key() & kUniverseMask;
             if (!it2.value().isNull() && idx >= 0 && idx < ua.size())
                 ua.at(idx)->dismissFader(it2.value());
         }
@@ -747,6 +793,7 @@ void EffectScriptRunner::updateTickRate()
 void EffectScriptRunner::slotTick()
 {
     updateTickRate();     // 5 Hz with nobody to see it (idleNow())
+    bool ended = false;   // a run that ends (Once, N times) ended this tick
     // Effect scripts run in BOTH modes: live in Operate, and on the previewed
     // scene in Edit so the operator can fly the beam (joystick) while building.
     // The previewed scene is started via Function::start() in Design too, so it
@@ -781,7 +828,11 @@ void EffectScriptRunner::slotTick()
         anyTicked = true;
         inst->setLastSpotPositions(m_lastSpotDeg);
         inst->setDataChannels(m_dataChannels);
+        const bool ending = !inst->runDone() && !inst->isFadingOut() && inst->endsByRuns();
+        if (ending)
+            inst->setEndsItsHit(playsForHitsOnly(inst));
         inst->runTick();
+        ended = ended || (ending && inst->runDone());
 
         // Capture the pan/tilt the script just produced so a later scene (whose
         // followspot uses followMode = "lastPosition") can resume from where the
@@ -846,13 +897,78 @@ void EffectScriptRunner::slotTick()
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
         for (auto it2 = m_faders.begin(); it2 != m_faders.end(); ++it2)
         {
-            int idx = it2.key() & ~kHeldFader;
+            int idx = it2.key() & kUniverseMask;
             if (!it2.value().isNull() && idx >= 0 && idx < ua.size())
                 ua.at(idx)->dismissFader(it2.value());
         }
         m_doc->inputOutputMap()->releaseUniverses(false);
         m_faders.clear();
     }
+
+    // Last: a hit may let go on it.
+    if (ended)
+        emit runsEnded();
+}
+
+bool EffectScriptRunner::playsForHitsOnly(const EffectInstance *inst) const
+{
+    if (m_hitFunctions.isEmpty())
+        return false;
+    bool any = false;
+    const QList<quint32> scenes = inst->sceneIds();
+    for (quint32 sid : scenes)
+    {
+        const Function *f = m_doc->function(sid);
+        if (f == nullptr)
+            continue;
+        const QList<FunctionParent> sources = f->sources();
+        for (const FunctionParent &p : sources)
+        {
+            if (p.type() != FunctionParent::Function || !m_hitFunctions.contains(p.id()))
+                return false;
+            any = true;
+        }
+    }
+    return any;
+}
+
+void EffectScriptRunner::placeOverHits()
+{
+    QSet<quint32> on;
+    for (EffectInstance *inst : std::as_const(m_instances))
+    {
+        bool running = false;
+        int place = 0;
+        const QList<quint32> scenes = inst->sceneIds();
+        for (quint32 sid : scenes)
+        {
+            const Function *f = m_doc->function(sid);
+            if (f == nullptr || !f->isRunning())
+                continue;
+            running = true;
+            if (f->fadePriority() != int(Universe::HitOverride))
+                continue;
+            // The hit that plays it: all of a hit's effects share a place.
+            quint32 hit = sid;
+            const QList<FunctionParent> sources = f->sources();
+            for (const FunctionParent &p : sources)
+                if (p.type() == FunctionParent::Function)
+                    hit = p.id();
+            if (!m_overPlaces.contains(hit))
+            {
+                m_overPlace = m_overPlace % kOverPlaces + 1;
+                m_overPlaces.insert(hit, m_overPlace);
+            }
+            on.insert(hit);
+            place = qMax(place, m_overPlaces.value(hit));
+        }
+        // All its scenes stopped, or it is fading out: it goes from where it is.
+        if (running && !inst->isFadingOut())
+            inst->setOverHit(place);
+    }
+    // Let go of: fired again, it goes on top, as its values do.
+    for (auto it = m_overPlaces.begin(); it != m_overPlaces.end();)
+        it = on.contains(it.key()) ? std::next(it) : m_overPlaces.erase(it);
 }
 
 EffectInstance *EffectScriptRunner::instanceForPalette(quint32 paletteId) const
@@ -1014,6 +1130,7 @@ void EffectScriptRunner::publishWrites()
             }
     {
         QMutexLocker locker(&m_instanceMutex);
+        placeOverHits();
         for (const EffectInstance *inst : m_instances)
         {
             if (!m_offStage.isEmpty())
@@ -1027,6 +1144,9 @@ void EffectScriptRunner::publishWrites()
             }
             const int from = int(combined.size());
             combined += inst->dmxWrites();
+            if (inst->overHit() > 0)
+                for (int i = from; i < int(combined.size()); ++i)
+                    combined[i].over = inst->overHit();
             if (anyShowOnly)
             {
                 int set = -1;
@@ -1322,19 +1442,65 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
         }
     }
 
+    /* An override hit's effects play over that hit's own values, on faders
+       of their own at its priority: on the effects' usual ones the hit's
+       static colour covered its own Breathe. Composed apart, a hit at a
+       time; one fired later goes above, as its values do. */
+    QMap<int, QList<EffectInstance::DmxWrite> > apart;      // key bits -> writes
+    const auto takeOver = [&apart](QList<EffectInstance::DmxWrite> &from, int bits) {
+        const auto isOver = [](const EffectInstance::DmxWrite &w) { return w.over > 0; };
+        if (std::none_of(from.cbegin(), from.cend(), isOver))
+            return;
+        for (const EffectInstance::DmxWrite &w : std::as_const(from))
+            if (w.over > 0)
+                apart[(w.over << kOverShift) | bits].append(w);
+        from.removeIf(isOver);
+    };
+    takeOver(writes, 0);
+    takeOver(held, kHeldFader);
+
     writes = composeWrites(writes);
-    const int heldFrom = int(writes.size());
+    QList<QPair<int, int> > parts;                          // up to here -> key bits
+    parts << qMakePair(int(writes.size()), 0);
     if (held.isEmpty() == false)
+    {
         writes += composeWrites(held);
+        parts << qMakePair(int(writes.size()), kHeldFader);
+    }
+    for (auto it = apart.constBegin(); it != apart.constEnd(); ++it)
+    {
+        writes += composeWrites(it.value());
+        parts << qMakePair(int(writes.size()), it.key());
+    }
+
+    // An override hit let go of: its effects' faders go with it.
+    for (auto it = m_faders.begin(); it != m_faders.end();)
+    {
+        const int bits = it.key() & ~kUniverseMask;
+        if ((bits >> kOverShift) == 0 || apart.contains(bits))
+        {
+            ++it;
+            continue;
+        }
+        const int u = it.key() & kUniverseMask;
+        if (!it.value().isNull() && u < universes.size() && universes.at(u) != nullptr)
+            universes.at(u)->dismissFader(it.value());
+        next.remove(it.key());
+        it = m_faders.erase(it);
+    }
+
+    int part = 0;
     for (int i = 0; i < int(writes.size()); ++i)
     {
+        while (i >= parts.at(part).first)
+            ++part;
         const EffectInstance::DmxWrite &w = writes.at(i);
         if (w.universeId < 0 || w.universeId >= universes.size())
             continue;
         Universe *uni = universes.at(w.universeId);
         if (!uni)
             continue;
-        const int key = w.universeId | (i >= heldFrom ? kHeldFader : 0);
+        const int key = w.universeId | parts.at(part).second;
 
         // Get or create a GenericFader for this universe. Using a fader
         // instead of uni->write() ensures that processFaders() writes our
@@ -1356,7 +1522,9 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
             // On top of the Override faders too: a Show Tree preview's
             // scenes are Override, and one started after this fader was
             // made used to cover its effects (Universe::requestTopFader()).
-            fader = uni->requestTopFader(Universe::Override);
+            // An override hit's: over that hit, under one fired later.
+            fader = (key >> kOverShift) > 0 ? uni->requestFader(Universe::HitOverride)
+                                            : uni->requestTopFader(Universe::Override);
             fader->setName(QStringLiteral("EffectScript"));
             fader->setDoc(m_doc);        // unpatched fixtures: shown, not sent
             // Show only: the writes are sorted by their scenes' gates above
