@@ -469,6 +469,9 @@ private:
      *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
      *  names any (true), else "Workspace" */
     bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** The root's other attributes: the window and view it is shown in, its
+     *  tabs, the features turned off, its level */
+    void writeShowAttributes(class QXmlStreamWriter &doc) const;
     /** Why a show is on the newer root, in a few words */
     QString newRootReason() const;
     /** A show for a newer release (QLCFile::showLoadRefusal()): said and

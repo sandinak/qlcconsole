@@ -46,6 +46,11 @@
 #include "qlcconfig.h"
 #include "fixturegroup.h"
 #include "fixture.h"
+#include "showlevel.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturemode.h"
+#include "qlcchannel.h"
 #include "doc.h"
 #include "startupwindow.h"
 #include "showtreecontroller.h"
@@ -897,6 +902,70 @@ void Autosave_Test::startUpWithAFolderSaysSoAndOpensNothing()
                  QString::fromUtf8("“Gone.qlcc” is not there any more: it was moved, renamed or deleted."));
     QVERIFY(!QFile::exists(gone));
     verifyNothingTouched(m_app, c);
+}
+
+/* The copy written half a minute after an edit went through the show's own
+   save, which knows a .qlcc by its name -- and "Show.qlcc.autosave" is not
+   one: the definitions and scripts the show carries were left out, and a
+   recovered show saved again had lost them. Neither copy had the level, the
+   features or the tabs. */
+void Autosave_Test::aRecoveryCopyCarriesWhatTheShowDoes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString show = dir.filePath("Carries.qlcc");
+    Doc *doc = m_app->doc();
+    doc->clearContents();
+    auto tidy = qScopeGuard([this, doc]() {
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
+        doc->clearContents();
+        doc->resetModified();
+        m_app->setFileName(QString());
+    });
+
+    // A light whose definition is only on this computer.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Autosave"));
+    def->setModel(QStringLiteral("Home Made"));
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Dimmer"));
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    const QString qxf = dir.filePath("home-made.qxf");
+    QCOMPARE(def->saveXML(qxf), QFile::NoError);
+    def->setDefinitionSourceFile(qxf);
+    def->setSource(QLCFixtureDef::Local);
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    Fixture *f = new Fixture(doc);
+    f->setName(QStringLiteral("Mine"));
+    f->setFixtureDefinition(def, mode);
+    f->setAddress(0);
+    QVERIFY(doc->addFixture(f));
+    ShowLevel::instance()->setLevel(ShowLevel::Student);
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    QVERIFY(contents(show).contains("<Embedded>"));
+    QVERIFY(contents(show).contains("Level=\"student\""));
+
+    const QString copy = m_app->autosaveFilePath();
+    // The copy after an edit, then the interval's: each the whole show.
+    for (int which = 0; which < 2; ++which)
+    {
+        QFile::remove(copy);
+        doc->setModified();
+        if (which == 0)
+            emit doc->needAutosave();
+        else
+            m_app->slotAutosave();
+        const QByteArray got = contents(copy);
+        QVERIFY(!got.isEmpty());
+        QVERIFY2(got.contains("<Embedded>") && got.contains("Home Made"),
+                 which == 0 ? "after an edit" : "on the interval");
+        QVERIFY2(got.contains("Level=\"student\""), which == 0 ? "after an edit" : "on the interval");
+    }
 }
 
 void Autosave_Test::aSavedShowsNewerAutosaveIsOfferedAndRecovered()

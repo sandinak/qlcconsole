@@ -56,6 +56,8 @@ private slots:
     /** A modified show's recovery copy is written beside it and loads back
      *  with the change; an unmodified one writes nothing */
     void aModifiedShowWritesARecoveryCopyThatLoadsBack();
+    /** Both recovery copies carry the show's definitions, scripts and level */
+    void aRecoveryCopyCarriesWhatTheShowDoes();
     void aSaveThatCannotWriteKeepsTheShowAndSaysSo();
     /** An untitled show's recovery copy goes to the user folder, where the
      *  next start looks for it */

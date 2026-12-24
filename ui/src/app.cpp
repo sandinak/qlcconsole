@@ -2894,10 +2894,12 @@ void App::slotTabChanged(int index)
 
 void App::slotDocAutosave()
 {
-    /* Never over an autosave not yet offered (askAboutAutosave()) */
-    if (autosaveHeld(autoSaveFileName()))
-        return;
-    saveXML(autoSaveFileName(), true);
+    /* The one autosave, as the interval's. This one used saveXML(), which
+       tells a .qlcc by its name: "Show.qlcc.autosave" is not one, so the
+       copy went without the definitions and scripts the show carries (the
+       next Save after a recovery dropped them for good), and a copy that
+       could not be written was not said. */
+    slotAutosave();
 }
 
 void App::slotUniverseWritten(quint32 idx, const QByteArray &ua)
@@ -9271,6 +9273,12 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             /* The venue it was last focused for, from the file beside it:
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
+            const QString venuesWhy = m_doc->programmer()->venueCorrections()->unreadableWhy();
+            if (!venuesWhy.isEmpty())
+            {
+                m_doc->appendToErrorLog(venuesWhy.toHtmlEscaped());
+                AppUtil::updateLoadProblems(m_doc->errorLog());
+            }
             updateVenueFooter();
             if (damaged && m_noGui == false)
             {
@@ -9620,6 +9628,41 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     return newRoot;
 }
 
+void App::writeShowAttributes(QXmlStreamWriter &doc) const
+{
+    /* Currently active window */
+    QWidget* widget = m_tab->currentWidget();
+    if (widget != NULL)
+        doc.writeAttribute(KXMLQLCWorkspaceWindow, QString(widget->metaObject()->className()));
+    /* The view it is shown in (View ▸ Workspace). An attribute, which QLC+
+       and older qlcconsole builds read past. */
+    doc.writeAttribute(KXMLQLCWorkspaceView, workspaceViewKey(m_workspaceView));
+    if (!m_customTabs.isEmpty())
+    {
+        // View ▸ Tabs…: English keys in Everything's order's names.
+        const QStringList all = workspaceViewTabs(EverythingView), keys = tabKeys();
+        QStringList out;
+        foreach (const QString &t, m_customTabs)
+            out << keys.value(all.indexOf(t));
+        doc.writeAttribute(QStringLiteral("Tabs"), out.join(QLatin1Char('|')));
+    }
+    /* Tabs & Features…: the features turned off, by key; an older reader
+       (and this one, for a feature it doesn't know) skips it. */
+    if (!ShowFeatures::instance()->offAttribute().isEmpty())
+        doc.writeAttribute(QStringLiteral("FeaturesOff"), ShowFeatures::instance()->offAttribute());
+    /* The level saved in the show (never a Teaching session's raise);
+       nothing at Standard, so an untouched show's file does not change.
+       QLC+ 4 reads past it. A handout writes its own (Make Student Handout). */
+    {
+        const QString level = m_levelSaveOverride >= 0
+            ? (m_levelSaveOverride == ShowLevel::Standard ? QString()
+                                                          : ShowLevel::key(ShowLevel::Level(m_levelSaveOverride)))
+            : ShowLevel::instance()->attribute();
+        if (!level.isEmpty())
+            doc.writeAttribute(QStringLiteral("Level"), level);
+    }
+}
+
 QFile::FileError App::saveXML(const QString& fileName, bool autosave)
 {
     /* A save (not an autosave or a copy) makes this file the show, so its
@@ -9654,37 +9697,7 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
        hazard armed from a phone) gets a root they refuse, and the release
        it needs; every other show the root it always had. */
     const bool newRoot = writeShowRoot(doc);
-    /* Currently active window */
-    QWidget* widget = m_tab->currentWidget();
-    if (widget != NULL)
-        doc.writeAttribute(KXMLQLCWorkspaceWindow, QString(widget->metaObject()->className()));
-    /* The view it is shown in (View ▸ Workspace). An attribute, which QLC+
-       and older qlcconsole builds read past. */
-    doc.writeAttribute(KXMLQLCWorkspaceView, workspaceViewKey(m_workspaceView));
-    if (!m_customTabs.isEmpty())
-    {
-        // View ▸ Tabs…: English keys in Everything's order's names.
-        const QStringList all = workspaceViewTabs(EverythingView), keys = tabKeys();
-        QStringList out;
-        foreach (const QString &t, m_customTabs)
-            out << keys.value(all.indexOf(t));
-        doc.writeAttribute(QStringLiteral("Tabs"), out.join(QLatin1Char('|')));
-    }
-    /* Tabs & Features…: the features turned off, by key; an older reader
-       (and this one, for a feature it doesn't know) skips it. */
-    if (!ShowFeatures::instance()->offAttribute().isEmpty())
-        doc.writeAttribute(QStringLiteral("FeaturesOff"), ShowFeatures::instance()->offAttribute());
-    /* The level saved in the show (never a Teaching session's raise);
-       nothing at Standard, so an untouched show's file does not change.
-       QLC+ 4 reads past it. A handout writes its own (Make Student Handout). */
-    {
-        const QString level = m_levelSaveOverride >= 0
-            ? (m_levelSaveOverride == ShowLevel::Standard ? QString()
-                                                          : ShowLevel::key(ShowLevel::Level(m_levelSaveOverride)))
-            : ShowLevel::instance()->attribute();
-        if (!level.isEmpty())
-            doc.writeAttribute(QStringLiteral("Level"), level);
-    }
+    writeShowAttributes(doc);
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
@@ -11002,6 +11015,9 @@ void App::slotAutosave()
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
     writeShowRoot(doc);         // as the show itself would be (Q419 C)
+    // Its level, features and tabs too: recovered without them, a Student
+    // show opened at Standard with every feature back on.
+    writeShowAttributes(doc);
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
