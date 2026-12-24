@@ -181,6 +181,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         };
         connect(st, &ShowTreeController::editedCueChanged, this, follow);
         connect(st, &ShowTreeController::previewChanged, this, follow);
+        // A hit SOLO fired: the cue's layers back when it ends.
+        connect(st, &ShowTreeController::previewChanged, this, &BoardTransport::followHitSolo);
         connect(st, &ShowTreeController::changed, this, follow);
         // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
         connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
@@ -229,6 +231,7 @@ void BoardTransport::reset()
     m_speedWasFollowing.clear();
     m_flashing.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -251,6 +254,7 @@ void BoardTransport::resend(quint32 universe)
             m_sent.remove(k);
     m_names.remove(universe);
     m_lamps.forget(universe);       // a board that came back: every lamp again
+    m_lampsSwept.remove(universe);  // and every idle one dark
     refresh(universe);
 }
 
@@ -259,6 +263,7 @@ void BoardTransport::resendAll()
     m_sent.clear();
     m_names.clear();
     m_lamps.clear();
+    m_lampsSwept.clear();
     refreshAll();
 }
 
@@ -740,6 +745,17 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
 {
     if (universe == ControlMap::KeyboardUniverse || !isBoard(universe))
         return false;
+    /* A hazard's key on this computer (Hazard hold, arm, kill) is never the
+       board's, in any mode: a board default added later (a layout's new
+       key) must not quietly take the deadman from under it. The map and the
+       printed strips then say the hazard, as the press does. */
+    if (const DeskRecord *desk = m_doc->deskRecord())
+    {
+        DeskRecord::Role r;
+        if (desk->isDeskControl(universe, channel, &r)
+            && (r == DeskRecord::HazardHold || r == DeskRecord::HazardArm || r == DeskRecord::HazardKill))
+            return false;
+    }
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     for (const char *k : { "mode", "bankLeft", "bankRight", "channelLeft", "channelRight" })
@@ -827,6 +843,7 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
         if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
             rides->drop(tr("board mode"));
     m_mode.insert(universe, to);
+    m_lampsSwept.remove(universe);     // a new mode: the keys it doesn't use dark
     m_layerOffset.remove(universe);
     m_open.remove(universe);
     if (to == Timeline)
@@ -1015,9 +1032,22 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             moveLayerFader(universe, l, f, value);
             return;
         }
+        // Inside a layer: each light's V-Pot, and the colour / beam keys (boardtransportvpots.cpp).
+        if (vpotInput(universe, l, channel, value))
+            return;
         // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
         if (value > 0 && pressNavKey(universe, l, channel))
             return;
+        if (channel == l.transportKey(QStringLiteral("scrub")))
+        {
+            if (value > 0)
+                emit said(jogActs(universe)
+                              ? (level(universe) == Level::Effect
+                                     ? tr("%1: SCRUB lit: the jog swaps the effect for another of its kind.").arg(l.shortName())
+                                     : tr("%1: SCRUB lit: the jog steps cue to cue (%2: song to song).").arg(l.shortName(), shiftFace(l)))
+                              : tr("%1: SCRUB dark: the jog has nothing to do here.").arg(l.shortName()));
+            return;
+        }
         if (mode(universe) == ShowTree && channel == l.transportKey(QStringLiteral("jog")))
         {
             const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
@@ -1534,10 +1564,19 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         m_timeline.jumpMarker(1);
     else if (is("scrub"))
     {
+        // Dark while the jog can't move the playhead: the press says why, nothing toggles (lit = a press acts).
+        if (!jogActs(universe))
+        {
+            const bool follows = m_timeline.followsTimecode && m_timeline.followsTimecode();
+            emit said(follows ? tr("%1: SCRUB dark: the Timeline follows timecode, the jog does not move it.").arg(l.shortName())
+                              : tr("%1: SCRUB dark: the Timeline is running: pause it (%2 + PLAY) to use the jog.")
+                                    .arg(l.shortName(), shiftFace(l)));
+            return true;
+        }
         if (!m_fineJog.remove(universe))
             m_fineJog.insert(universe);
-        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB lit: the jog moves a frame a click.").arg(l.shortName())
-                                               : tr("%1: SCRUB dark: the jog moves faster the faster it turns.").arg(l.shortName()));
+        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB blinks: the jog moves a frame a click.").arg(l.shortName())
+                                               : tr("%1: SCRUB steady: the jog moves faster the faster it turns.").arg(l.shortName()));
     }
     else if (is("nudge"))
     {
@@ -1627,6 +1666,11 @@ void BoardTransport::refresh(quint32 universe)
 {
     if (!isBoard(universe))
         return;
+    /* Everything below reads the cue (its layers, each light's level),
+       strip by strip and lamp by lamp: worked out once for all of them
+       (show copy walk 12-23: 760 ms a refresh on the February show).
+       Nothing here changes the tree (checkOpenLevel() keeps a jog's swap). */
+    const ShowTreeController::ReadCache once(m_doc->showTree());
     checkOpenLevel(universe);
     stripLights(universe);
     stripNames(universe);
@@ -2169,7 +2213,12 @@ void BoardTransport::stripNames(quint32 universe)
         {
             const StripState state = stripState(universe, i);
             const bool selected = stripSelected(universe, i);
-            codes << xtouchColour(state, selected);
+            /* In the colour (CO) a part's strip is lit in its own colour (red,
+               green, blue...): the owner's ask at bench XB19, 12-21; a change
+               not stored is the lower line's star. */
+            const int part = level(universe) == Level::Colour && state != StripState::Spare
+                                 ? colourParts(universe).value(i, -1) : -1;
+            codes << (part >= 0 ? xtouchPartColour(part) : xtouchColour(state, selected));
             states << stripStateName(state) + (selected ? QStringLiteral(" (SEL)") : QString());
         }
         colours = xtouchStripColours(codes);

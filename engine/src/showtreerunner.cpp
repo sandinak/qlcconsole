@@ -23,6 +23,7 @@
    "Towers → Red, spread +5; BackStage in → Green, Intensity 45%". */
 
 #include "showtreecontroller.h"
+#include <QThread>
 #include <QLocale>
 #include <QHash>
 #include <QSet>
@@ -81,12 +82,42 @@ QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const
     return out;
 }
 
+ShowTreeController::ReadCache::ReadCache(const ShowTreeController *st)
+    : m_st(st)
+{
+    if (m_st == nullptr)
+        return;
+    if (m_st->m_readCacheDepth++ == 0)
+        m_st->m_readCacheThread = QThread::currentThread();
+}
+
+ShowTreeController::ReadCache::~ReadCache()
+{
+    if (m_st == nullptr)
+        return;
+    if (--m_st->m_readCacheDepth == 0)
+    {
+        m_st->m_readCacheThread = nullptr;
+        m_st->m_readResolved.clear();
+        m_st->m_readLevels.clear();
+        m_st->m_readDimmers.clear();
+    }
+}
+
+bool ShowTreeController::readCached() const
+{
+    return m_readCacheDepth > 0 && m_readCacheThread == QThread::currentThread();
+}
+
 bool ShowTreeController::resolvedCue(quint32 cueId, ResolvedCue *out) const
 {
     const CueList *list = listOfCue(cueId);
     if (list == nullptr)
         return false;
-    const QList<ResolvedCue> rs = resolved(*list);
+    const bool cached = readCached();
+    if (cached && !m_readResolved.contains(list->id))
+        m_readResolved.insert(list->id, resolved(*list));
+    const QList<ResolvedCue> rs = cached ? m_readResolved.value(list->id) : resolved(*list);
     const int at = list->indexOf(cueId);
     if (at < 0 || at >= rs.count())
         return false;

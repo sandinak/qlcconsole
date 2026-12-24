@@ -256,6 +256,7 @@ private slots:
      *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
      *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
     void theXTouchOffersItsLabelStripsOnce();
+    void theXTouchOffersNewStripsWhenAKeysJobChanges();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces

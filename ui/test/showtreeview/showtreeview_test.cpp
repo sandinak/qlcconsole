@@ -15075,6 +15075,105 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
 }
 
+/* Spare-keys plan step 4: the X-Touch's jog on the Effect level swaps the
+   layer's effect for another of its kind (a pan / tilt effect: the pan /
+   tilt effects and their presets), as a copy for this cue that keeps what
+   the look keeps time with; one step, undone whole. */
+void ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind()
+{
+    EffectScriptCache *scache = m_doc->effectScriptRunner()->cache();
+    scache->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    fx->setEffectParamValue("__ownRate", 2.0);
+    const quint32 fxId = fx->id();
+    const QString phaserPath = fx->scriptPath();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, -1, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QCOMPARE(key, effectKey("Position"));
+
+    // Its kind's effects, by name; the Phaser the one it plays.
+    int current = -1;
+    const QStringList names = EffectRowsBoard::choices(m_doc, c1, l1, &current);
+    QVERIFY2(names.size() > 2, qPrintable(names.join(", ")));
+    QVERIFY(current >= 0);
+    QCOMPARE(scache->scriptPath(names.at(current)), phaserPath);
+    for (const QString &n : names)
+    {
+        const QString path = scache->scriptPath(n);
+        if (path.isEmpty())
+            continue;   // a preset: its script is listed above it
+        QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(n).fixtureTypes), QString("Position"));
+        // Never a test pattern (bench walk 12-22: the jog kept Grid Probe in a cue).
+        QVERIFY2(EffectScriptCache::browserTab(scache->scriptMeta(n)) != QString("Tests"), qPrintable(n));
+    }
+    QVERIFY(EffectRowsBoard::choices(m_doc, c1, invalidId()).isEmpty());
+    /* A dimmer effect's list never has the test patterns, though they are
+       dimmer effects too (bench walk 12-22: the jog kept Grid Probe in a cue). */
+    {
+        QLCPalette *chase = scriptEffect(m_doc, "Dimmer Phaser", "dimmer-phaser.js");
+        const quint32 l2 = st->addLayer(c2, t);
+        QVERIFY(view.dropPalettes(c2, l2, { chase->id() }));
+        QString probe;
+        for (const QString &n : scache->scriptNames())
+            if (scache->scriptPath(n).endsWith("grid-probe.js"))
+                probe = n;
+        QVERIFY(!probe.isEmpty());
+        QCOMPARE(EffectScriptCache::categoryForTypes(scache->scriptMeta(probe).fixtureTypes),
+                 st->effectKind(chase));
+        const QStringList dimmers = EffectRowsBoard::choices(m_doc, c2, l2);
+        QVERIFY(dimmers.size() > 1);
+        QVERIFY2(!dimmers.contains(probe), qPrintable(dimmers.join(", ")));
+        QVERIFY(st->undo());
+        QVERIFY(st->undo());
+    }
+    QVERIFY(!EffectRowsBoard::choose(m_doc, c1, l1, current));     // the one it plays: nothing to do
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), QString("Phaser"));
+
+    // The next: a copy for cue 1 runs it, the shared Phaser untouched; one step.
+    int next = (current + 1) % int(names.size());
+    while (scache->scriptPath(names.at(next)).isEmpty())
+        next = (next + 1) % int(names.size());
+    const int depth = st->undoDepth();
+    QVERIFY(EffectRowsBoard::choose(m_doc, c1, l1, next));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    const quint32 copy1 = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    QVERIFY(copy1 != fxId);
+    QCOMPARE(m_doc->palette(copy1)->scriptPath(), scache->scriptPath(names.at(next)));
+    QCOMPARE(m_doc->palette(copy1)->effectParamValues().value("__ownRate"), 2.0);
+    QCOMPARE(m_doc->palette(fxId)->scriptPath(), phaserPath);
+    QVERIFY(m_doc->palette(copy1)->name().startsWith(names.at(next)));
+    int now = -1;
+    EffectRowsBoard::choices(m_doc, c1, l1, &now);
+    QCOMPARE(now, next);
+    // Named as the show names it: the effect, not the copy's place.
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), names.at(next));
+    // Cue 2 carries the swap (tracked), its own nothing.
+    QVERIFY(st->cue(c2)->layers.isEmpty());
+
+    // Again to another: copy 1 is left unused; undo brings it back whole.
+    int other = (next + 1) % int(names.size());
+    while (scache->scriptPath(names.at(other)).isEmpty() || other == current)
+        other = (other + 1) % int(names.size());
+    QVERIFY(EffectRowsBoard::choose(m_doc, c1, l1, other));
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != copy1);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), copy1);
+    QVERIFY(m_doc->palette(copy1) != nullptr);
+    QCOMPARE(m_doc->palette(copy1)->scriptPath(), scache->scriptPath(names.at(next)));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+}
+
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go
    to this cue only (forked, as before) or Everywhere -- the palette itself,
    every cue playing it -- chosen on the layer page, one undo step. */

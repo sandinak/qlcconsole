@@ -994,6 +994,9 @@ FunctionParent ShowTreeController::firedHitParent()
 
 bool ShowTreeController::fireHitOverPreview(quint32 hitId)
 {
+    // Muted on the board: the press is taken, nothing plays.
+    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
+        return true;
     if (m_doc->isLocked() || m_previewHeld
         || (m_previewState != PreviewState::Playing && m_previewState != PreviewState::Dark))
         return false;
@@ -1257,6 +1260,8 @@ bool ShowTreeController::pressHit(quint32 hitId)
     Function *f = m_doc->function(lookFunction(hitId));
     if (f == nullptr || m_doc->masterTimer() == nullptr)
         return false;
+    if (m_mutedHits.contains(hitId) && m_doc->mode() == Doc::Design)
+        return true;        // muted on the board: nothing fires
     m_releasedHits.remove(hitId);
     if (!m_pressClock.isValid())
         m_pressClock.start();
@@ -1329,4 +1334,41 @@ void ShowTreeController::letGoOfHit(quint32 hitId)
     if (Function *f = m_doc->function(lookFunction(hitId)))
         f->stop(FunctionParent::controlMap());
     emit previewChanged();
+}
+
+bool ShowTreeController::isHitRunning(quint32 hitId) const
+{
+    const Function *f = m_doc->function(lookFunction(hitId));
+    return f != nullptr && f->isRunning();
+}
+
+void ShowTreeController::setPreviewHitMuted(quint32 hitId, bool on)
+{
+    if (on == m_mutedHits.contains(hitId))
+        return;
+    if (!on)
+    {
+        m_mutedHits.remove(hitId);
+        emit previewChanged();
+        return;
+    }
+    m_mutedHits.insert(hitId);
+    /* Cut now, whoever fired it in Design (a key, the board, the cue page):
+       MUTE is the preview's, so a hit running for real in Operate is never
+       reached here (the board refuses MUTE there). */
+    cutHit(hitId);
+    emit previewChanged();
+}
+
+void ShowTreeController::cutHit(quint32 hitId)
+{
+    if (m_doc->mode() != Doc::Design)
+        return;
+    Function *f = m_doc->function(lookFunction(hitId));
+    if (f == nullptr || !f->isRunning())
+        return;
+    m_pressedHits.remove(hitId);
+    m_releasedHits.remove(hitId);
+    f->stop(firedHitParent());
+    f->stop(FunctionParent::controlMap());
 }

@@ -385,6 +385,11 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
                 st.channels << quint32(c.toInt());
             st.pitchMm = o.value(QStringLiteral("pitchMm")).toDouble();
             st.bandMm = o.value(QStringLiteral("bandMm")).toDouble();
+            st.tapeMm = o.value(QStringLiteral("tapeMm")).toInt();
+            for (const QJsonValue &c : o.value(QStringLiteral("upper")).toArray())
+                st.upper << quint32(c.toInt());
+            if (!st.upper.isEmpty() && st.upper.size() != st.channels.size())
+                st.upper.clear();       // key over key, or not at all
             if (st.channels.size() >= 2)
                 l.m_labelStrips << st;
         }

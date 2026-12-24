@@ -2205,6 +2205,23 @@ public:
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** While one lives (on the thread that made it), resolvedCue(),
+     *  cueLevels(cueId) and cueVirtualDimmers() each work a cue out once and
+     *  answer again from that: for a reader that asks the same many times
+     *  over and changes nothing in between (a board's refresh: on a show
+     *  the February one's size every strip's lamp and line resolved the
+     *  whole list again, 760 ms a turn, show copy walk 12-23). Nests. */
+    class QLC_ENGINE_EXPORT ReadCache
+    {
+    public:
+        explicit ReadCache(const ShowTreeController *st);
+        ~ReadCache();
+        ReadCache(const ReadCache &) = delete;
+        ReadCache &operator=(const ReadCache &) = delete;
+    private:
+        const ShowTreeController *m_st;
+    };
+
     /** cueLevels() of @a fixtures only: the same bytes for each of them,
      *  none for any other. A scene of the cue that sets none of them is
      *  never worked out, so asking about a few (the curtains, the hazards)
@@ -2246,6 +2263,17 @@ public:
     /** The hits fired over the preview now, the newest last.
      *  previewChanged() when one starts or ends. */
     QList<quint32> firedHits() const { return m_firedHits; }
+    /** The board's MUTE on a hit's strip (Design, as a layer's Mute: the
+     *  preview's, nothing stored): hit @a hitId cut at once when it plays,
+     *  and while muted a press fires nothing. Unmuted (@a on false): it
+     *  fires again. previewChanged(). */
+    void setPreviewHitMuted(quint32 hitId, bool on);
+    bool isPreviewHitMuted(quint32 hitId) const { return m_mutedHits.contains(hitId); }
+    /** The hit plays now (fired over the preview, or for real). */
+    bool isHitRunning(quint32 hitId) const;
+    /** Hit @a hitId stopped now in Design, whoever fired it (the board's
+     *  MUTE, SOLO again). */
+    void cutHit(quint32 hitId);
 
     /** The preview has the stage (Design, not Screens only, no GO took it). */
     bool isPreviewOnStage() const;
@@ -2315,6 +2343,7 @@ private:
      *  any more; @a stopped: one that has just ended (0xFFFFFFFF: none). */
     void releaseFiredLooks(quint32 stopped);
     QList<quint32> m_firedHits;
+    QSet<quint32> m_mutedHits;          //!< setPreviewHitMuted(): Design only, never saved
     /** The scenes the fired hits put above the show (setEditOverride). */
     QSet<quint32> m_firedLooks;
     /** The cue the hits were fired over. */
@@ -2380,6 +2409,13 @@ private:
     mutable int m_cueLevelsWorkedOut = 0;
     mutable int m_sceneLevelsWorkedOut = 0;
     mutable int m_listsResolved = 0;
+    /** ReadCache: how deep, on which thread, and what it has worked out */
+    mutable int m_readCacheDepth = 0;
+    mutable const void *m_readCacheThread = nullptr;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_readResolved;
+    mutable QHash<quint32, QHash<quint32, QByteArray>> m_readLevels;
+    mutable QHash<quint32, QHash<quint32, VirtualDimmer>> m_readDimmers;
+    bool readCached() const;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

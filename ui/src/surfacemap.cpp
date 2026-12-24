@@ -581,8 +581,8 @@ void SurfaceMapView::refresh()
         uchar sent = 0;
         if (iom != nullptr && iom->lastFeedback(m_universe, c.channel, &sent))
             cell.lamp = sent;
-        if (cell.lamp >= 0 && c.lamp != SurfaceLayout::NoLamp)
-            lines << tr("Light: last sent %1").arg(cell.lamp);
+        if (c.lamp != SurfaceLayout::NoLamp)
+            lines << lampWords(c.channel, boardOwns, deskOwner != nullptr || !show.isEmpty()).toHtmlEscaped();
         cell.tip = lines.join(QStringLiteral("<br>"));
     }
     update();
@@ -625,6 +625,33 @@ PageSet SurfaceMapView::pageSet() const
 {
     SurfacePages *pages = m_doc->controlMap() != nullptr ? m_doc->controlMap()->surfacePages() : nullptr;
     return pages != nullptr ? pages->pageSet(m_universe) : PageSet();
+}
+
+QString SurfaceMapView::lampWords(quint32 channel, bool boardOwns, bool hasJob) const
+{
+    /* Why its light is on or off now, from what the app sends it (owner
+       12-23: MARKER, NUDGE, CYCLE lit outside Timeline, the map silent). A
+       light the app keeps off but the board shows lit is another program's. */
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    BoardTransport *bt = cm != nullptr ? cm->transport() : nullptr;
+    if (boardOwns && bt != nullptr)
+    {
+        switch (bt->keyLamp(m_universe, channel))
+        {
+            case SurfaceLamps::Dark:
+                return tr("Its light: off, a press does nothing now.");
+            case SurfaceLamps::Live:
+                return tr("Its light: on, a press does that now.");
+            default:
+                return tr("Its light: bright or blinking, what it does is on.");
+        }
+    }
+    if (cm != nullptr && cm->controlLamp(m_universe, channel) != ControlMap::LampOff)
+        return tr("Its light: on, its job's (the show's or this computer's).");
+    if (hasJob)
+        return tr("Its light: its job's.");
+    return tr("Its light: kept off here. Lit on the board? Another program lit it (a DAW such as Logic): "
+              "switch the board off and on, or press a mode key.");
 }
 
 QString SurfaceMapView::jobTextNoPage(quint32 channel) const
