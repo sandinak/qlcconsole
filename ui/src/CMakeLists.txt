@@ -39,6 +39,7 @@ add_library(${module_name}
     groupedits.cpp groupedits.h
     editkeys.cpp editkeys.h
     itemicons.cpp itemicons.h
+    sortmemory.cpp sortmemory.h
     layoutdiagnostics.cpp layoutdiagnostics.h
     blockingwindowbanner.cpp blockingwindowbanner.h
     windowplacement.cpp windowplacement.h
@@ -253,6 +254,7 @@ add_library(${module_name}
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
     newboarddialog.cpp newboarddialog.h
+    remotestatus.cpp remotestatus.h
     surfacechips.cpp surfacechips.h
     footericons.cpp footericons.h
     footerbar.cpp footerbar.h

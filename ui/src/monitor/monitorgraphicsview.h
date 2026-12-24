@@ -41,6 +41,7 @@
 #include "function.h"
 #include "structureduplicate.h"
 #include "stagetarget.h"
+#include "truss.h"
 #include "shapehandles.h"
 
 class ContextMenu;
@@ -406,7 +407,9 @@ public:
      *  STRUCTURE, per VIEW, and all-or-nothing: measure what fraction of the
      *  structure its own fixtures cover on screen, and above the threshold
      *  replace them with a count. All-or-nothing matters -- deciding fixture by
-     *  fixture would make them blink in and out as things move.
+     *  fixture would make them blink in and out as things move. Zoomed in is the
+     *  exception (fixturesPickableAtZoom()): each light with a spot of its own to
+     *  click is drawn, and the count is of the ones still hidden.
      *
      *  With "Fixtures on the rig" unchecked the badge always appears on any
      *  structure carrying fixtures, so the rig never silently loses them. */
@@ -416,7 +419,8 @@ public:
      *  Unioned, so overlapping fixtures are not counted twice. */
     double structureCoverageByItsFixtures(const QString &kind, quint32 id,
                                           QList<quint32> *fixturesOut = nullptr,
-                                          double *stackFactorOut = nullptr) const;
+                                          double *stackFactorOut = nullptr,
+                                          QRegion *clickableOut = nullptr) const;
 
     /** Fixtures whose stored position lies outside the stage grid.
      *
@@ -1384,6 +1388,9 @@ private:
     /** The assembly a double-click went into: a click on its parts picks
      *  one part until Escape or a click outside it. 0: none. */
     quint32 m_enteredAssembly = 0;
+    /** The rows picked are taken as they are: no assembly added around them. */
+    bool m_exactPick = false;
+    void enterPickedAssembly();
     void leaveAssembly();
 
     /** What Select All Similar matches for (@p kind, @p id); empty: nothing. */
@@ -1410,6 +1417,10 @@ private:
 signals:
     /** A layer was shown, hidden or locked: what the plot shows changed. */
     void layerStateChanged();
+
+    /** Fixtures were put on the plot or taken off it, whoever did it: a drop,
+     *  a paste, a show opening, undo. Once per fixture, so coalesce. */
+    void plottedFixturesChanged();
 
     /** Something was pushed onto, or undone from, the undo stack. */
     void undoChanged();
@@ -1747,6 +1758,9 @@ private:
      *  sweep — otherwise every plain click would re-persist (and dirty) the
      *  current selection's positions for no reason. */
     QPoint m_pressViewPos;
+    /** The press has gone the drag distance with an item under it: only then
+     *  does anything move (see mouseMoveEvent()). */
+    bool m_dragBegun = false;
     quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone (or house area) being dragged
     bool m_zoneDragHouse = false;       //!< m_zoneDragId is a house area
     QList<class ZoneItem*> m_houseItems;
@@ -1768,6 +1782,18 @@ private:
     /** Whether a drag on @p item may move it: its own movable rule. */
     static bool itemDraggable(const QGraphicsItem *item);
 
+    /** Where a fixture is, whatever holds it: its position in the top view, the
+     *  one stored (height too), its mount and its Layers group. */
+    struct FixturePlace {
+        QPointF real;
+        QVector3D stored;
+        FixtureRigProps mount;
+        quint32 group = 0;
+    };
+    /** Where @p fid is now. */
+    FixturePlace fixturePlace(quint32 fid, const MonitorFixtureItem *item) const;
+    /** Put it back there. */
+    void restoreFixturePlace(quint32 fid, const FixturePlace &was);
     /** Tagged undo entry — covers fixture moves, truss moves and stage-feature
      *  pastes so that Ctrl+Z replays operations in the order they were
      *  performed. */
@@ -1795,7 +1821,7 @@ private:
         int batch = 0;
         QList<QPair<QString, quint32> > itemKeys;     ///< type == ItemMove
         QList<QPointF>                  itemOrigins;  ///< type == ItemMove, parallel
-        QHash<quint32, QPointF>   fixturePositions; ///< type == FixtureMove
+        QHash<quint32, FixturePlace> fixturePlaces; ///< type == FixtureMove
         QHash<quint32, QVector3D> trussOrigins;     ///< type == TrussMove
         QHash<quint32, QPointF>   platformOrigins;  ///< type == PlatformMove (metres)
         QHash<quint32, QPointF>   targetPositions;  ///< type == TargetMove (metres)
@@ -1846,7 +1872,7 @@ private:
 
     /** Positions snapshot taken at move-start, committed to m_moveUndo on
      *  drop if anything actually moved. */
-    QHash<quint32, QPointF> m_pendingMoveUndo;
+    QHash<quint32, FixturePlace> m_pendingMoveUndo;
 
     /** Guards extendSelectionToGroups() against the re-entrant selectionChanged
      *  it triggers while adding group-mates to the selection. */
@@ -2040,6 +2066,21 @@ private:
 
     /** Above this fraction, a structure's fixtures are replaced by a count. */
     static constexpr double kBuryThreshold = 0.40;
+
+    /** Zoomed in at least this far (1 = the whole stage), those with room to
+     *  be clicked are drawn after all. */
+    static constexpr double kShowLightsZoom = 1.5;
+    /** Which of @p fids, on a structure that takes clicks over @p structure
+     *  (screen pixels), can each be clicked at this zoom. */
+    QSet<quint32> fixturesPickableAtZoom(const QList<quint32> &fids,
+                                         const QRegion &structure) const;
+    /** The zoom changed: recount soon, if it could matter. */
+    void scheduleCountsForZoom();
+    QSet<quint32> m_shownByZoom;        ///< crowded, but drawn at this zoom
+    bool m_anyCrowded = false;          ///< a structure is over kBuryThreshold
+    bool m_keptWhileSelected = false;   ///< one is drawn only as it is selected
+    bool m_zoomCountsPending = false;
+    double m_countsZoom = 1.0;          ///< the zoom the counts were made at
 
     /** ...or this many fixtures deep on the same footprint. Eight strips up a
      *  step's face land on ONE spot from above: their union is a single strip,
