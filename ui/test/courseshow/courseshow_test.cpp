@@ -64,6 +64,7 @@
 #include <QFile>
 #include <QDir>
 #include <QtTest>
+#include <atomic>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -110,6 +111,7 @@
 #include "refinepanel.h"
 #include "refinesession.h"
 #include "eosimportwizard.h"
+#include "chaser.h"
 #include "eosimporter.h"
 #include "qxwimporter.h"
 #include "virtualconsole.h"
@@ -1811,11 +1813,42 @@ void CourseShow_Test::lessonFourPlaysTheFades()
     press(run, "crGo");
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
-    // GO: the Scream snaps in, holds 2 s, then the Solo comes by itself.
+    /* GO: the Scream snaps in, holds 2 s, then the Solo comes by itself. The
+       hold passes whether or not this thread gets a turn in it (CI's
+       coverage run didn't, 2026-12-24), so the Scream's step and its light
+       are noted as they happen, on the thread that plays them. */
+    Chaser *list = doc->showControl()->cueList(QString());
+    QVERIFY(list != nullptr);
+    const Fixture *wash = nullptr;
+    foreach (const Fixture *f, doc->fixtures())
+        if (f->name() == QLatin1String("SR Truss Wash 1"))
+            wash = f;
+    QVERIFY(wash != nullptr);
+    const int screamStep = 3, washAt = int(wash->address());
+    std::atomic<bool> screamed(false), solo(false);
+    std::atomic<int> washPeak(0);
+    const QList<QMetaObject::Connection> noting = {
+        connect(list, &Chaser::currentStepChanged, list, [&](int step) {
+            if (step == screamStep)
+                screamed = true;
+            else if (screamed && step == screamStep + 1)
+                solo = true;
+        }, Qt::DirectConnection),
+        connect(doc->inputOutputMap()->universe(wash->universe()), &Universe::universeWritten, list,
+                [&](quint32, const QByteArray &data) {
+            if (washAt < data.size() && uchar(data.at(washAt)) > washPeak)
+                washPeak = uchar(data.at(washAt));
+        }, Qt::DirectConnection)
+    };
+    const auto stopNoting = qScopeGuard([&noting]() {
+        for (const QMetaObject::Connection &c : noting)
+            disconnect(c);
+    });
     press(run, "crGo");
-    QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.3"), kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(screamed, kRigWait);
     qInfo().noquote() << "[L4] scream now:" << run->nowText() << "| next:" << run->nextText();
-    QTRY_VERIFY_WITH_TIMEOUT(uchar(sends(doc, "SR Truss Wash 1").at(0)) > 200, kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(washPeak > 200, kRigWait);
+    QTRY_VERIFY_WITH_TIMEOUT(solo, kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
     qInfo().noquote() << "[L4] after the hold:" << run->nowText() << "| wash" << sends(doc, "SR Truss Wash 1").toHex(' ')
                       << "| spot dimmer" << channelValue(doc, "SR AT Spot", "Master Dimmer");
