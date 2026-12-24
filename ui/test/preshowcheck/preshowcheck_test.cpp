@@ -24,6 +24,8 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QDir>
+#include <QGuiApplication>
+#include <QScreen>
 
 #include "preshowcheck_test.h"
 #include "../common/shotdark.h"
@@ -48,6 +50,7 @@
 #include "qlcchannel.h"
 #include "scenery.h"
 #include "qlcfile.h"
+#include "video.h"
 #include "fixture.h"
 #include "doc.h"
 
@@ -517,6 +520,28 @@ void PreshowCheck_Test::thisComputer()
     s_calls.probe.dmxAddresses = QStringList() << "192.168.1.20";
     page.refresh();
     QCOMPARE(page.line("wifi").state, PreshowCheck::Check);
+}
+
+void PreshowCheck_Test::videoScreens()
+{
+    // No clip with a screen of its own: no line about it.
+    Video *video = new Video(m_doc);
+    video->setName("Backdrop");
+    QVERIFY(m_doc->addFunction(video));
+    PreshowCheck page(m_doc);
+    const auto shown = [&page]() {
+        for (const PreshowCheck::Line &l : page.lines())
+            if (l.key == QLatin1String("videoscreens"))
+                return true;
+        return false;
+    };
+    QVERIFY(!shown());
+    video->setScreen(QGuiApplication::screens().count());
+    page.refresh();
+    QVERIFY(shown());
+    QCOMPARE(page.line("videoscreens").state, PreshowCheck::NotReady);
+    QVERIFY(page.line("videoscreens").items.join(" ").contains("Backdrop: Screen"));
+    m_doc->deleteFunction(video->id());
 }
 
 void PreshowCheck_Test::readinessFooter()

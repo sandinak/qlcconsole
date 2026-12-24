@@ -96,6 +96,10 @@ private slots:
     /** Gap 5: starting a controller tool never throws away another's (or
      *  its own) unsaved work: refused, saying what to do first. */
     void unsavedWorkIsNeverDiscarded();
+    /** A venue file that cannot be read is said, and never written over */
+    void anUnreadableVenueFileIsSaidAndKept();
+    /** The other computer's venues are never written over (a synced folder) */
+    void venuesChangedElsewhereAreKept();
     /** Q133: a correction remembers the fixture type and mode; a swapped
      *  fixture's is skipped and it needs focus; a deleted one's is kept as
      *  orphaned; an old file still applies, with one note. */

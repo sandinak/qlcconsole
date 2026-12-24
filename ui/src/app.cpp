@@ -298,9 +298,12 @@ typedef BOOL (WINAPI *SetProcessInformationType)(
 #define SETTINGS_SHOW_FOOTER_SPEED QStringLiteral("workspace/showFooterSpeedMasters")
 #define KXMLQLCWorkspaceWindow QStringLiteral("CurrentWindow")
 #define KXMLQLCWorkspaceView QStringLiteral("View")
+// An autosave's root only: the fingerprint of the show file it was made from
+#define KXMLAutosaveOf QStringLiteral("AutosaveOf")
 
 #define MAX_RECENT_FILES    10
 #define DEFAULT_AUTOSAVE_INTERVAL 5  // 5 minutes
+#define DISK_LOOK_MS 30000          // how often the open show's date on disk is looked at
 
 #define KModeTextOperate QObject::tr("Operate")
 #define KModeTextDesign QObject::tr("Design")
@@ -1918,6 +1921,15 @@ void App::initDoc()
     connect(m_doc->showEmbedding(), &ShowEmbedding::changed, this,
             [this]() { AppUtil::updateShowEmbeddingStatus(m_doc); });
     connect(m_doc, SIGNAL(needAutosave()), this, SLOT(slotDocAutosave()));
+    // Another computer changed the venues beside the show: said once the save's own notices are.
+    connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::otherVersionKept, this,
+            [this](const QString &file) {
+                QTimer::singleShot(0, this, [this, file]() {
+                    showViewNotice(tr("Another computer changed this show's venues while it was open here. Its "
+                                      "version is kept beside the show as %1.").arg(QFileInfo(file).fileName()),
+                                   QString(), nullptr);
+                });
+            });
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged(Doc::Mode)));
     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::updateLiveEditActions);
     connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &App::applyTabLabelMode);
@@ -2934,10 +2946,12 @@ void App::slotTabChanged(int index)
 
 void App::slotDocAutosave()
 {
-    /* Never over an autosave not yet offered (askAboutAutosave()) */
-    if (autosaveHeld(autoSaveFileName()))
-        return;
-    saveXML(autoSaveFileName(), true);
+    /* The one autosave, as the interval's. This one used saveXML(), which
+       tells a .qlcc by its name: "Show.qlcc.autosave" is not one, so the
+       copy went without the definitions and scripts the show carries (the
+       next Save after a recovery dropped them for good), and a copy that
+       could not be written was not said. */
+    slotAutosave();
 }
 
 void App::slotUniverseWritten(quint32 idx, const QByteArray &ua)
@@ -3259,12 +3273,15 @@ void App::resetToHandout()
 
     const QString file = fileName();
     const QString workspace = m_doc->workspacePath();
+    const QString diskShow = m_diskShow;
+    const QByteArray diskFingerprint = m_diskFingerprint;
     clearDocument();
     const QFile::FileError error = loadXML(tmp);
     QFile::remove(tmp);
     if (workspace.isEmpty() == false)
         m_doc->setWorkspacePath(workspace);
     setFileName(file);
+    noteShowOnDisk(diskShow, diskFingerprint);
     if (m_doc->programmer() != nullptr && m_doc->programmer()->venueCorrections() != nullptr && !file.isEmpty())
         m_doc->programmer()->venueCorrections()->setShowFile(file, true);
     /* The state is kept inside the show, so it can be reset again */
@@ -5623,12 +5640,102 @@ QFile::FileError App::slotFileSave()
     else if (!confirmSaveWithoutDefinitions())
         return QFile::NoError;
     else
-        error = saveXML(fileName());
+    {
+        ChangedChoice choice = ReplaceKeepingOther;
+        do
+        {
+            // Again when it came in while the file was being written.
+            const bool changed = showChangedOnDisk();
+            if (changed)
+                choice = askAboutChangedShow();
+            if (choice == DontSave)
+                return QFile::NoError;
+            if (choice == SaveUnderNewName)
+                return slotFileSaveAs();
+            m_replaceChanged = changed;
+            error = saveXML(fileName());
+            m_replaceChanged = false;
+            if (changed)
+                break;
+        } while (error == QFile::WriteError && showChangedOnDisk());
+    }
 
     // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin).
     if (handleFileError(error, fileName()) && !m_doc->isModified())
         removeAutosaveFile();
     return error;
+}
+
+bool App::showChangedOnDisk() const
+{
+    if (m_fileName.isEmpty() || m_fileName != m_diskShow || !QFile::exists(m_fileName))
+        return false;
+    return QLCFile::fingerprint(m_fileName) != m_diskFingerprint;
+}
+
+void App::noteShowOnDisk(const QString &path, const QByteArray &fingerprint)
+{
+    m_diskShow = path;
+    m_diskFingerprint = fingerprint;
+    m_diskSaid.clear();
+    m_diskSeenSize = -1;
+}
+
+QByteArray App::autosaveBase(const QString &autosave)
+{
+    QFile file(autosave);
+    if (!file.open(QIODevice::ReadOnly))
+        return QByteArray();
+    QXmlStreamReader xml(&file);
+    if (!xml.readNextStartElement())
+        return QByteArray();
+    return xml.attributes().value(KXMLAutosaveOf).toLatin1();
+}
+
+App::ChangedChoice App::askAboutChangedShow()
+{
+    const QFileInfo show(m_fileName);
+    QMessageBox box(this);
+    box.setObjectName(QStringLiteral("ShowChangedOnDisk"));
+    box.setWindowTitle(tr("Save"));
+    box.setIcon(QMessageBox::Warning);
+    box.setText(tr("%1 was changed by another computer or app since you opened it.").arg(show.fileName()));
+    box.setInformativeText(tr("The version on disk is from %1. Save As keeps both, yours under a new name. "
+                              "Replace saves yours as %2 and keeps the other version beside it.")
+                               .arg(QLocale().toString(show.lastModified(), QLocale::ShortFormat), show.fileName()));
+    QPushButton *saveAs = box.addButton(tr("Save As…"), QMessageBox::AcceptRole);
+    QPushButton *replace = box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
+    QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    saveAs->setObjectName(QStringLiteral("SaveAs"));
+    replace->setObjectName(QStringLiteral("Replace"));
+    box.setDefaultButton(saveAs);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() == saveAs)
+        return SaveUnderNewName;
+    return box.clickedButton() == replace ? ReplaceKeepingOther : DontSave;
+}
+
+void App::slotLookForOtherChanges()
+{
+    if (m_doc == nullptr || m_doc->mode() == Doc::Operate || m_fileName.isEmpty() || m_fileName != m_diskShow)
+        return;
+    // Read only when its date or size moved.
+    const QFileInfo show(m_fileName);
+    if (!show.exists() || (show.lastModified() == m_diskSeenWhen && show.size() == m_diskSeenSize))
+        return;
+    m_diskSeenWhen = show.lastModified();
+    m_diskSeenSize = show.size();
+    const QByteArray there = QLCFile::fingerprint(m_fileName);
+    if (there == m_diskFingerprint || there == m_diskSaid)
+        return;
+    m_diskSaid = there;
+    showViewNotice(m_doc->isModified()
+                       ? tr("Another computer changed %1 while it is open here. Save will ask before replacing it.")
+                             .arg(show.fileName())
+                       : tr("Another computer changed %1 while it is open here. Open it again to see the changes.")
+                             .arg(show.fileName()),
+                   QString(), nullptr);
 }
 
 bool App::sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
@@ -5690,6 +5797,15 @@ QFile::FileError App::slotFileSaveAs()
         const QFileInfo fi(fileName());
         dialog.selectFile(fi.dir().filePath(tr("%1 (recovered)").arg(fi.completeBaseName())
                                             + QStringLiteral(".") + fi.suffix()));
+    }
+    else if (showChangedOnDisk())
+    {
+        // Another computer's version has this name: a free one beside it.
+        const QFileInfo fi(fileName());
+        QString name;
+        for (int n = 2; name.isEmpty() || QFile::exists(name); ++n)
+            name = fi.dir().filePath(QStringLiteral("%1 (%2).%3").arg(fi.completeBaseName()).arg(n).arg(fi.suffix()));
+        dialog.selectFile(name);
     }
     else
     {
@@ -5763,7 +5879,10 @@ QFile::FileError App::slotFileSaveAs()
     if (renewKeeper != nullptr)
         renewKeeper->beginCopySave();
     const QString savedFrom = fileName();
+    // The same name picked again was asked about by the dialog; another computer's version is still kept.
+    m_replaceChanged = true;
     QFile::FileError error = saveXML(fn);
+    m_replaceChanged = false;
     if (renewKeeper != nullptr)
     {
         /* Written: this window is the copy now, with the copy's id and
@@ -9306,6 +9425,12 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     /* Read from fileName; the show it is (a recovered autosave is read from
        Show.qlcc.autosave and is Show.qlcc). */
     const QString show = asShow.isEmpty() ? fileName : asShow;
+    /* Before it is read: a version that comes in meanwhile counts as changed.
+       A recovered autosave goes by the show it was made from, so one another
+       computer saved since is not taken for the base of this work. */
+    QByteArray onDisk = asShow.isEmpty() ? QByteArray() : autosaveBase(fileName);
+    if (onDisk.isEmpty())
+        onDisk = QLCFile::fingerprint(show);
 
     m_damagedFile.clear();
     /* A show opened from a file is the operator's, whatever came in over
@@ -9362,11 +9487,18 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             const bool damaged = doc->hasError();
             const qint64 damagedLine = doc->lineNumber();
             setFileName(show);
+            noteShowOnDisk(show, onDisk);
             if (damaged)
                 m_damagedFile = show;
             /* The venue it was last focused for, from the file beside it:
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
+            const QString venuesWhy = m_doc->programmer()->venueCorrections()->unreadableWhy();
+            if (!venuesWhy.isEmpty())
+            {
+                m_doc->appendToErrorLog(venuesWhy.toHtmlEscaped());
+                AppUtil::updateLoadProblems(m_doc->errorLog());
+            }
             updateVenueFooter();
             if (damaged && m_noGui == false)
             {
@@ -9716,40 +9848,8 @@ bool App::writeShowRoot(QXmlStreamWriter &doc) const
     return newRoot;
 }
 
-QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+void App::writeShowAttributes(QXmlStreamWriter &doc) const
 {
-    /* A save (not an autosave or a copy) makes this file the show, so its
-       folder is the show's folder already while it is written: what the
-       show keeps beside it (truss and tower pictures, images/) goes there,
-       and its paths are relative to there -- not to the folder of the file
-       it was opened from (Save As to another folder, C3). Put back if the
-       save fails. */
-    const QString previousWorkspacePath = m_doc->workspacePath();
-    bool saved = false;
-    const auto restorePath = qScopeGuard([&]() {
-        if (!autosave && !saved)
-            m_doc->setWorkspacePath(previousWorkspacePath);
-    });
-    if (!autosave)
-        m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
-
-    QString tempFileName(fileName);
-    tempFileName += ".temp";
-    QFile file(tempFileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-        return file.error();
-
-    QXmlStreamWriter doc(&file);
-    doc.setAutoFormatting(true);
-    doc.setAutoFormattingIndent(1);
-
-    doc.writeStartDocument();
-    doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
-
-    /* Board Q419 C: a show older qlcconsole builds cannot honour (a Running
-       hazard armed from a phone) gets a root they refuse, and the release
-       it needs; every other show the root it always had. */
-    const bool newRoot = writeShowRoot(doc);
     /* Currently active window */
     QWidget* widget = m_tab->currentWidget();
     if (widget != NULL)
@@ -9781,6 +9881,44 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         if (!level.isEmpty())
             doc.writeAttribute(QStringLiteral("Level"), level);
     }
+}
+
+QFile::FileError App::saveXML(const QString& fileName, bool autosave)
+{
+    /* A save (not an autosave or a copy) makes this file the show, so its
+       folder is the show's folder already while it is written: what the
+       show keeps beside it (truss and tower pictures, images/) goes there,
+       and its paths are relative to there -- not to the folder of the file
+       it was opened from (Save As to another folder, C3). Put back if the
+       save fails. */
+    const QString previousWorkspacePath = m_doc->workspacePath();
+    bool saved = false;
+    const auto restorePath = qScopeGuard([&]() {
+        if (!autosave && !saved)
+            m_doc->setWorkspacePath(previousWorkspacePath);
+    });
+    if (!autosave)
+        m_doc->setWorkspacePath(QFileInfo(fileName).absolutePath());
+
+    QString keptOther;      // the other computer's version, kept under this name
+    QString tempFileName(fileName);
+    tempFileName += ".temp";
+    QFile file(tempFileName);
+    if (file.open(QIODevice::WriteOnly) == false)
+        return file.error();
+
+    QXmlStreamWriter doc(&file);
+    doc.setAutoFormatting(true);
+    doc.setAutoFormattingIndent(1);
+
+    doc.writeStartDocument();
+    doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
+
+    /* Board Q419 C: a show older qlcconsole builds cannot honour (a Running
+       hazard armed from a phone) gets a root they refuse, and the release
+       it needs; every other show the root it always had. */
+    const bool newRoot = writeShowRoot(doc);
+    writeShowAttributes(doc);
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);
@@ -9855,6 +9993,23 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         return QFile::WriteError;
     }
 
+    /* Another computer's version of the show came in since it was opened
+       here (a synced folder keeps no old ones): never written over. Looked
+       at now, not before the long write. Replace keeps it beside the show. */
+    if (!autosave && fileName == m_fileName && showChangedOnDisk())
+    {
+        const QString aside = QLCFile::otherCopyName(fileName);
+        if (!m_replaceChanged || !QFile::copy(fileName, aside))
+        {
+            qWarning() << "Not saved:" << fileName << "was changed elsewhere since it was opened";
+            QFile::remove(tempFileName);
+            return QFile::WriteError;
+        }
+        qDebug() << "Changed elsewhere; that version kept as" << aside;
+        keptOther = QFileInfo(aside).fileName();
+    }
+    const QByteArray writtenFingerprint = autosave ? QByteArray() : QLCFile::fingerprint(tempFileName);
+
     // Save to actual requested file name
     QFile currFile(fileName);
     if (currFile.exists() && !currFile.remove())
@@ -9873,6 +10028,7 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         /* Set the file name for the current Doc instance and
            set it also in an unmodified state. */
         setFileName(fileName);
+        noteShowOnDisk(fileName, writtenFingerprint);
         // Saved whole, wherever the user chose: no longer the damaged file.
         m_damagedFile.clear();
         // Saved under a new name: its venues go with it.
@@ -9895,6 +10051,9 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
             showViewNotice(tr("Older qlcconsole versions can't open this show: %1.").arg(newRootReason()),
                            QString(), nullptr);
         m_showRootNew = newRoot;
+        if (!keptOther.isEmpty())
+            showViewNotice(tr("Saved. The other computer's version is kept beside the show as %1.").arg(keptOther),
+                           QString(), nullptr);
     }
 
     saved = true;
@@ -10006,6 +10165,11 @@ void App::initAutosave()
     // Create autosave timer
     m_autosaveTimer = new QTimer(this);
     connect(m_autosaveTimer, SIGNAL(timeout()), this, SLOT(slotAutosave()));
+
+    // The show changed by another computer while it is open: said early, not only at Save.
+    m_diskTimer = new QTimer(this);
+    connect(m_diskTimer, &QTimer::timeout, this, &App::slotLookForOtherChanges);
+    m_diskTimer->start(DISK_LOOK_MS);
 
     // Start timer if enabled
     if (m_autosaveEnabled && m_autosaveInterval > 0)
@@ -11107,6 +11271,12 @@ bool App::writeAutosave(const QString &autosavePath)
     doc.writeDTD(QString("<!DOCTYPE %1>").arg(KXMLQLCWorkspace));
 
     writeShowRoot(doc);         // as the show itself would be (Q419 C)
+    // Its level, features and tabs too: recovered without them, a Student
+    // show opened at Standard with every feature back on.
+    writeShowAttributes(doc);
+    // What it was made from: recovered, Save asks if the show changed since.
+    if (m_fileName == m_diskShow && !m_diskFingerprint.isEmpty())
+        doc.writeAttribute(KXMLAutosaveOf, QString::fromLatin1(m_diskFingerprint));
 
     doc.writeStartElement(KXMLQLCCreator);
     doc.writeTextElement(KXMLQLCCreatorName, APPNAME);

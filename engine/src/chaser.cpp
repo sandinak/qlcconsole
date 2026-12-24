@@ -60,11 +60,25 @@ Chaser::Chaser(Doc *doc)
     connect(doc, SIGNAL(functionRemoved(quint32)),
             this, SLOT(slotFunctionRemoved(quint32)));
 
+    connect(this, SIGNAL(changed(quint32)), this, SLOT(slotRunnerChanged()));
+
     m_startupAction.m_action = ChaserNoAction;
     m_startupAction.m_masterIntensity = 1.0;
     m_startupAction.m_stepIntensity = 1.0;
     m_startupAction.m_fadeMode = FromFunction;
     m_startupAction.m_stepIndex = -1;
+}
+
+void Chaser::slotRunnerChanged()
+{
+    /* An edit of a running list, on the main thread. The runner's steps are
+       the MasterTimer's: it walks, adds and deletes them in write(), and
+       deletes the runner itself in postRun(), both under this lock. Told
+       without it, an edit that landed in a tick read or deleted a step (or
+       the runner) in use. */
+    QMutexLocker runnerLocker(&m_runnerMutex);
+    if (m_runner != NULL)
+        m_runner->slotChaserChanged();
 }
 
 Chaser::~Chaser()
@@ -1312,6 +1326,8 @@ void Chaser::createRunner(quint32 startTime)
         QMutexLocker stepListLocker(&m_stepListMutex);
         m_runner = new ChaserRunner(doc(), this, startTime);
     }
+    // slotRunnerChanged() tells it, under m_runnerMutex.
+    disconnect(this, SIGNAL(changed(quint32)), m_runner, SLOT(slotChaserChanged()));
     m_runner->moveToThread(QCoreApplication::instance()->thread());
     /* No QObject parent: this runs on the MasterTimer thread, and parenting
        it to the GUI-thread Chaser (and unparenting it in postRun's delete)

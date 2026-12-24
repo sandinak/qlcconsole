@@ -131,6 +131,17 @@ tablet and setting up users.
   written beside the old one first; if it can't be written whole, the old
   one stays as it was and the error names the file. Make room or Save As
   somewhere else.
+- **Two computers, one synced folder.** If another computer saved the show
+  while it was open here, **Save** asks instead of writing over it.
+  **Save As…** keeps both: yours goes under a new name (*Show* (2).qlcc is
+  offered). **Replace** gives yours the show's name and keeps the other
+  version beside it as *Show* (other copy *date-time*).qlcc. **Cancel**
+  saves nothing. In Design a line above the tabs says so within half a
+  minute of the other version arriving, before you have done an hour's
+  work on the old one. The same goes for the venues file: the other
+  computer's version is kept as *Show* (other copy *date-time*).venues.xml.
+  Editing on one computer at a time is still the simplest way: the app
+  doesn't merge two versions of a show.
 - **What changed since the save?** Click **● Unsaved changes** in the
   footer (hover says how many). A list opens, newest first: the time, what
   sort of thing (cue, layer, look, target, fixture, settings) and what was

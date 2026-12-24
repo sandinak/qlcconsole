@@ -28,6 +28,7 @@
 #include <QString>
 #include <QList>
 #include <QFile>
+#include <QDateTime>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QIcon>
@@ -46,7 +47,6 @@
 
 class QProgressDialog;
 class SignalWatcher;
-class QDateTime;
 class QSettings;
 class QXmlStreamWriter;
 class VideoProvider;
@@ -470,6 +470,9 @@ private:
      *  MinVersion when OutputRuleKeeper::hazardsOlderBuildsCannotHonour()
      *  names any (true), else "Workspace" */
     bool writeShowRoot(class QXmlStreamWriter &doc) const;
+    /** The root's other attributes: the window and view it is shown in, its
+     *  tabs, the features turned off, its level */
+    void writeShowAttributes(class QXmlStreamWriter &doc) const;
     /** Why a show is on the newer root, in a few words */
     QString newRootReason() const;
     /** A show for a newer release (QLCFile::showLoadRefusal()): said and
@@ -1369,6 +1372,42 @@ public slots:
 private:
     QString m_fileName;
     QString m_damagedFile;
+
+    /*********************************************************************
+     * The show changed on disk by another computer
+     *********************************************************************/
+public:
+    /** The open show's file holds something else than this window read from
+     *  it or saved to it (another computer, through a synced folder). Save
+     *  asks then; saveXML() writes nothing and fails. A file that is gone is
+     *  not changed: a save puts it back. */
+    bool showChangedOnDisk() const;
+
+private slots:
+    /** Say once, in Design, that the show changed on disk while it is open */
+    void slotLookForOtherChanges();
+
+private:
+    enum ChangedChoice { SaveUnderNewName, ReplaceKeepingOther, DontSave };
+    ChangedChoice askAboutChangedShow();
+    /** What @a path held when last read or written here */
+    void noteShowOnDisk(const QString &path, const QByteArray &fingerprint);
+    /** The show an autosave was made from, as it was then: empty in one
+     *  from an older build (writeShowAttributes() doesn't write it) */
+    static QByteArray autosaveBase(const QString &autosave);
+
+    QString m_diskShow;
+    QByteArray m_diskFingerprint;
+    /** The other computer's version already said (slotLookForOtherChanges()) */
+    QByteArray m_diskSaid;
+    /** Its date and size when last looked at, so it is read only when they change */
+    QDateTime m_diskSeenWhen;
+    qint64 m_diskSeenSize = -1;
+    /** The person said Replace: saveXML() keeps the other version aside */
+    bool m_replaceChanged = false;
+    QTimer *m_diskTimer = nullptr;
+
+private:
 
     /*********************************************************************
      * Autosave

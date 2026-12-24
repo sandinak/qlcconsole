@@ -45,6 +45,7 @@
 #include "doc.h"
 #include "qlcclipboard.h"
 #include "outputrulekeeper.h"
+#include "showcontrol.h"
 #include "mastertimer.h"
 #include "fixture.h"
 #include "audio.h"
@@ -938,7 +939,10 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     const int restarts = starts.load() - 1;
     QVERIFY2(restarts >= 1 && restarts <= 6,
              qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
-    QVERIFY(m_show->isRunning());
+    /* Still playing. A seek stops the show and queues it again, so it reads
+       stopped until the timer's next tick: on a busy host the last seek can
+       have only just gone (CI, 2026-12-24). */
+    QTRY_VERIFY(m_show->isRunning());
     // Five seconds on from where it was, plus what it played meanwhile.
     auto landed = [&]() {
         const qint64 to = m_manager->m_showview->getTimeFromCursor();
@@ -2674,6 +2678,37 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     m_manager->slotUndo();
     QVERIFY(!m_show->markerStopHere(1000));
     m_manager->hide();
+}
+
+void ShowManager_Test::allOffEndsACountIn()
+{
+    m_show->setTimeDivision(Show::BPM_4_4, 240);        // one bar: a second
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    MasterTimer *timer = m_doc->masterTimer();
+    timer->start();
+    std::atomic<int> starts(0);
+    const QMetaObject::Connection counting =
+        connect(m_show, &Function::running, this, [&starts](quint32) { ++starts; }, Qt::DirectConnection);
+    const auto done = qScopeGuard([&]() {
+        disconnect(counting);
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        timer->stop();
+    });
+
+    // Left alone it rolls.
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    QTRY_VERIFY_WITH_TIMEOUT(starts.load() == 1, 5000);
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QTRY_VERIFY_WITH_TIMEOUT(!m_show->isRunning(), 5000);
+
+    m_manager->slotPlayStop();
+    QVERIFY(m_manager->countingIn());
+    m_doc->showControl()->allOff(ShowControl::RouteKey);
+    QVERIFY2(!m_manager->countingIn(), "ALL OFF left the count-in counting");
+    QTest::qWait(1500);
+    QCOMPARE(starts.load(), 1);
 }
 
 void ShowManager_Test::shootsTheMenusAndMarkersForReview()

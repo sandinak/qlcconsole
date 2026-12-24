@@ -448,6 +448,12 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     connect(tc, SIGNAL(runningChanged(bool)), this, SLOT(slotTimecodeRunningChanged(bool)));
 
     connect(m_doc, SIGNAL(clearing()), this, SLOT(slotDocClearing()));
+    /* ALL OFF during a count-in: the timeline is not running yet, so nothing
+       else stops it -- and it rolled onto the stage just stopped. */
+    connect(m_doc->outputRuleKeeper(), &OutputRuleKeeper::emergencyStopStruck, this, [this](quint32) {
+        if (countingIn())
+            cancelCountIn();
+    });
     // Operate is the show for real: a change of mode ends a rehearsal.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) {
         if (m_rehearsal.isNull())
