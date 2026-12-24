@@ -293,6 +293,25 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         h.armGate.killsAsked = &m_killsAsked;
         h.armGate.killsDone = &m_killsDone;
     }
+    /* Blind keeps the last frame on the rig, where no Kill, let-go hold or
+       limit reaches it: a hazard its cue has on goes to safe in that frame as
+       Blind begins. Blind over, it comes back only if it is still armed (or
+       held) then. */
+    connect(doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged, this, [this](bool blind) {
+        if (!blind)
+            return;
+        QMap<int, QList<int> > cut;
+        {
+            QMutexLocker locker(&m_hazardMutex);
+            for (const Hazard &h : std::as_const(m_hazards))
+                for (quint32 c = 0; c < h.channels; ++c)
+                    cut[int((h.base + c) >> 9)] << int((h.base + c) & 0x1ff);
+        }
+        const QList<Universe *> ua = m_doc->inputOutputMap()->universesSnapshot();
+        for (auto it = cut.constBegin(); it != cut.constEnd(); ++it)
+            if (it.key() < ua.size() && ua.at(it.key()) != nullptr)
+                ua.at(it.key())->cutChannels(it.value());
+    });
     /* No time limit on the Hold (board Q402 A, replacing N3's 15 s): it
        counts only when pressed after its standby call (updateHazardCall()),
        and fires for as long as the cue that fires the hazard is live. */
@@ -4278,7 +4297,11 @@ void OutputRuleKeeper::applyHazardHold(int hold, bool down)
             return;
         if (fresh)
             holdPressed(hold);
-        if (hl.held.exchange(true, std::memory_order_acq_rel) && hl.shown)
+        const bool was = hl.held.exchange(true, std::memory_order_seq_cst);
+        // Let go at the device while this press was being taken: that stands.
+        if (hold == 0 && m_fast != nullptr && m_fast->letGoAtDevice())
+            hl.held.store(false, std::memory_order_seq_cst);
+        if (was && hl.shown)
             return;
         hl.shown = true;
     }
@@ -5163,8 +5186,10 @@ void OutputRuleKeeper::revokeHazards()
 void OutputRuleKeeper::setHazardControls(quint32 holdUniverse, quint32 holdChannel,
                                          quint32 killUniverse, quint32 killChannel)
 {
-    m_fast->holdKey.store(holdUniverse == UINT_MAX ? HazardFastPath::kNone
-                                                   : HazardFastPath::key(holdUniverse, holdChannel));
+    const quint64 hold = holdUniverse == UINT_MAX ? HazardFastPath::kNone
+                                                  : HazardFastPath::key(holdUniverse, holdChannel);
+    if (m_fast->holdKey.exchange(hold) != hold)
+        m_fast->forgetDevice();
     m_fast->killKey.store(killUniverse == UINT_MAX ? HazardFastPath::kNone
                                                    : HazardFastPath::key(killUniverse, killChannel));
 }

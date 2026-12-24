@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QMap>
 #include <QMutex>
+#include <QPointer>
 
 #include "qlcinputprofile.h"
 #include "qlcengine_export.h"
@@ -176,6 +177,12 @@ signals:
     void pluginNameChanged();
     void profileNameChanged();
 
+public:
+    /** A value as its device read it, on the device's own thread, ahead of
+     *  the plugin's valueChanged() for it (HazardInputTap): only the
+     *  spotter's Hold and Kill are looked at. */
+    void hazardReadAtOnce(quint32 input, quint32 channel, uchar value);
+
 private slots:
     /** Every value, on the plugin's own thread (a direct connection):
      *  the spotter's Hold let go and Kill to HazardFastPath. */
@@ -208,6 +215,14 @@ private:
     QVector<quint32> m_channelMap;
     /** The plugin's values to HazardFastPath, on its own thread */
     QMetaObject::Connection m_hazardConnection;
+    /** The device's, on the device's thread; the plugin's
+     *  child, for the next patch once this one has gone */
+    QPointer<class HazardInputTap> m_hazardTap;
+    /** Hold and Kill values given to HazardFastPath at once, whose copy by
+     *  valueChanged() is still to come: not a second press. By channel and
+     *  up/down; guarded by m_inputBufferMutex */
+    QHash<quint64, int> m_hazardAtOnce;
+    static quint64 atOnceKey(quint32 channel, uchar value) { return (quint64(channel) << 1) | (value > 0 ? 1 : 0); }
 
     /************************************************************************
      * Pages

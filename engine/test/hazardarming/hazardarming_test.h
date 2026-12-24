@@ -21,6 +21,7 @@
 #define HAZARDARMING_TEST_H
 
 #include <QObject>
+#include <functional>
 #include <QTemporaryDir>
 
 class Doc;
@@ -448,6 +449,7 @@ private slots:
      *  tap and a press never let go are refused. */
     void theHoldIsLearnedFromAPressHeld();
     /** 10: a GO in Blind grants nothing. */
+    void blindNeverFreezesAHazardOn();
     void aGoInBlindGrantsNothing();
     /** 12: the Hold is refused on Kill's control; hazard cues with no Kill
      *  are flagged in Show Review. */
@@ -510,7 +512,33 @@ private slots:
      *  it unstamped: nothing fires. */
     void aStartDuringFadeAndStopNeverFires();
 
+    /* A board or a game controller read on a thread of its own, the main
+       thread busy: QLCIOPlugin::inputReadAtOnce(). */
+    /** Kill pressed 100 ms into a 2 s stall: off at the output within
+     *  300 ms, not when the stall ends; its copy, heard after, is no
+     *  second Kill, and a fresh Arm then counts. */
+    void aKillNeverWaitsForABusyMainThread();
+    /** The Hold let go mid-stall: the same; the press it was read with, heard
+     *  after the stall, holds nothing; a fresh press does. */
+    void aLetGoNeverWaitsForABusyMainThread();
+    /** At once only ever makes safe: a press of Hold or Arm holds and arms
+     *  nothing, another line's or control's Kill is not ours. */
+    void atOnceOnlyEverMakesSafe();
+    /** The board unplugged with the Hold down, back on another line: off,
+     *  its old line heard no more, its Kill at once again. */
+    void aReplugKeepsTheKillAtOnce();
+    /** Patches unpatched and patched again while a device thread sends
+     *  values without a pause: none lands on a patch that has gone. */
+    void aPatchGoesWhileItsDeviceSends();
+
 private:
+    /** @p control read by its device's thread at @p value (0..127), as the
+     *  MIDI plugin says it: at once, then its copy queued to the main thread. */
+    void readByDevice(const QString &control, uchar value);
+    /** Runs @p onDevice on a device's thread @p at ms into a main thread
+     *  stalled for @p stall ms, the output running on its own thread; how
+     *  long until @p fixture was at 0 on it (-1: not while stalled). */
+    qint64 darkDuringStall(const char *fixture, int at, int stall, const std::function<void()> &onDevice);
     static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();
