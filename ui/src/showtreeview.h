@@ -183,16 +183,20 @@ public:
 
     /** The tree's columns (Q104): the name; what a list, a production or a
      *  carried layer says (InfoCol); then a column each for what a cue sets,
-     *  tracks and releases (a count on a cue, a dot on a layer) and its mode,
-     *  and the occasional flags as words. */
+     *  tracks and releases (a count on a cue, a dot on a layer), its mode and
+     *  its times, and the occasional flags as words. */
     enum TreeColumn
     {
         NameCol = 0, InfoCol, SetsCol, TracksCol, ReleasesCol, ModeCol,
         FlagsCol,
         /** What the cue looks like (A, docs/design/CUE_AT_A_GLANCE.md):
          *  swatches, a level chip and a position chip, shown after InfoCol.
-         *  Last in the model, so the flag columns keep their numbers. */
+         *  After the flags in the model, so they keep their numbers. */
         LooksCol,
+        /** A cue's fade in, a hit's hold and the fade out, in seconds, shown
+         *  between ModeCol and FlagsCol. Last in the model: the hidden
+         *  columns are remembered by number. */
+        FadeInCol, HoldCol, FadeOutCol,
         TreeColumnCount
     };
 
@@ -1628,6 +1632,8 @@ private:
     QString m_hazardKey;                //!< hazardKey() at the last build
     int m_infoNeeds = 0;                //!< the info column's widest text (measureInfoColumn())
     int m_flagsNeeds = 0;               //!< ...and the F column's
+    /** Likewise for each times column (FadeInCol, HoldCol, FadeOutCol). */
+    QHash<int, int> m_timesNeed;
     bool m_fittingColumns = false;
 
     // Inspector
