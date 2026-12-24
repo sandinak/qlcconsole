@@ -284,7 +284,10 @@ function connect(){
     if(p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}paint()}
     else if(p[1]==='pin'){
       if(p[2]==='ok'){unlocked=true;$('lock').className='';$('pin').value='';store('pin',pendingPin||load('pin'));paint()}
-      else{unlocked=false;store('pin',null);askPin(p[2]==='locked'?'Too many tries. Wait a little.':'Wrong PIN.')}}
+      else if(p[2]==='locked'){unlocked=false;askPin('Too many tries. Trying yours again in half a minute.');
+        /* The PIN kept here may well be right: kept, and tried again. */
+        setTimeout(function(){var p=pendingPin||load('pin');if(p&&!unlocked)send('QLC+RUN|pin|'+p)},30000)}
+      else{unlocked=false;pendingPin='';store('pin',null);askPin('Wrong PIN.')}}
     else if(p[1]==='ack'){
       if(p[2]==='alloff'){stopAck(p[3]);return}
       if(p[2]==='note'&&window.QWalk){QWalk.ack(p[3]);if(p[3]!=='needpin')return}

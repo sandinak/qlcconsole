@@ -118,6 +118,8 @@ private slots:
      *  NO LINK, letting go; the idle button is outlined on STANDBY;
      *  another phone's hold reads HELD ELSEWHERE; Change is refused while
      *  holding or firing. */
+    void aDeadLinkIsTriedAgainAndARightPinIsKept_data();
+    void aDeadLinkIsTriedAgainAndARightPinIsKept();
     void theSpotterPageSaysNoLinkInWords();
 
 private:

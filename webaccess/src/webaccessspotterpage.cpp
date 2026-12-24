@@ -131,7 +131,7 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
-var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1;
+var badPair=false,ws=null,st={},retry=500,down=false,beatTimer=null,wake=null,heard=-1,since=0,pinRetry=null;
 /* No word from the console for this long (its beats are answered): no link. */
 var QUIET=1500;
 function load(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
@@ -228,11 +228,29 @@ $('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.arm
 $('kill').onclick=function(){if(this.disabled)return;send('QLC+SPOT|kill');if(navigator.vibrate)navigator.vibrate(60);
  $('hint').textContent='KILL sent: every hazard off and disarmed.'};
 $('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+SPOT|pin|'+p)}};
+/* Too many tries, by anyone: the PIN kept here may well be right, so it is
+   kept and tried again; only a wrong one is forgotten. */
+function pinSaid(w){$('pinerr').textContent=w==='ok'?'':w==='locked'?'Too many tries: trying yours again in half a minute.':'Wrong PIN.';
+ clearTimeout(pinRetry);
+ if(w==='locked')pinRetry=setTimeout(function(){var p=load('pin');if(p)send('QLC+SPOT|pin|'+p)},30000);
+ else if(w!=='ok')save('pin',null)}
+/* The Wi-Fi went without closing the socket: the browser may keep it for
+   minutes, saying nothing. After three quiet seconds it is given up and a
+   new one tried, with the page's own card and PIN. */
+var GONE=3000;
+function dropDead(){if(!ws)return;var t=performance.now()-Math.max(heard,since);
+ if(ws.readyState===1?t<GONE:t<2*GONE)return;
+ var w=ws,gone=w.onclose;w.onopen=w.onclose=w.onerror=w.onmessage=null;try{w.close()}catch(e){}
+ if(gone)gone()}
+setInterval(dropDead,500);
 function connect(){
+ since=performance.now();
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+SPOT|pin|'+p);
+ ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');
+  /* Who this is first, then its PIN: a phone the console knows is not one more stranger guessing. */
   var pr=load('pair');if(pr)send('QLC+SPOT|pair|'+pr);
-  else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}};
+  else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}
+  var p=load('pin');if(p)send('QLC+SPOT|pin|'+p)};
  ws.onclose=function(){$('dot').className='';ws=null;heard=-1;
   /* No socket: the console lets go when the beats stop; the page says so. */
   lift();label();
@@ -241,7 +259,7 @@ function connect(){
  ws.onmessage=function(e){var p=String(e.data).split('|');heard=performance.now();
   if(p[0]==='SPOT'&&p[1]==='state'){try{st=JSON.parse(p.slice(2).join('|'))}catch(x){return}
    if(st.beat&&!beatTimer)beatTimer=setInterval(beat,st.beat);draw()}
-  else if(p[0]==='RUN'&&p[1]==='pin'){$('pinerr').textContent=p[2]==='ok'?'':p[2]==='locked'?'Too many tries: wait, then try again.':'Wrong PIN.';if(p[2]!=='ok')save('pin',null)}
+  else if(p[0]==='RUN'&&p[1]==='pin')pinSaid(p[2]);
   else if(p[0]==='SPOT'&&p[1]==='ack'&&p[2]!=='ok'){
    if(p[2]==='elsewhere')$('hint').textContent='Held on another phone.';
    else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';

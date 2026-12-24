@@ -1483,6 +1483,64 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QVERIFY(!click(QStringLiteral("kill")));
 }
 
+/* Mid-show (the failure review, 2026-12-23): Wi-Fi gone without closing the
+   socket left the page on NO LINK until somebody reloaded it, and a right PIN
+   was forgotten when the console was locked by somebody else's tries. */
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept_data()
+{
+    QTest::addColumn<int>("which");
+    QTest::newRow("spotter") << 0;
+    QTest::newRow("crew") << 1;
+}
+
+void PageScript_Test::aDeadLinkIsTriedAgainAndARightPinIsKept()
+{
+    QFETCH(int, which);
+    struct Page { QString html, hello, who, pin, pinKey, alive, locked, bad; };
+    const Page pages[] = {
+        { WebAccessSpotter::html(), "QLC+SPOT|hello", "QLC+SPOT|pair|show|1|tok", "QLC+SPOT|pin|4321", "pin",
+          "SPOT|alive", "RUN|pin|locked", "RUN|pin|bad" },
+        { WebAccessCrew::html(), "QLC+CREW|hello", "QLC+CREW|pair|show|1|tok", "QLC+CREW|pin|4321", "crewpin",
+          "CREW|alive", "CREW|pin|locked", "CREW|pin|bad" },
+    };
+    const Page &p = pages[which];
+    js(QStringLiteral("sessionStorage.setItem('pair','show|1|tok');sessionStorage.setItem('crewpair','show|1|tok');"
+                      "sessionStorage.setItem('%1','4321')").arg(p.pinKey));
+    loadPage(p.html, 1);
+    js(QStringLiteral("__open()"));
+    auto greeting = [&]() {
+        QStringList said = sent();
+        said.removeAll(QStringLiteral("QLC+CREW|beat"));
+        return said;
+    };
+    // Who it is before its PIN.
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    hear(p.alive);
+    // Two and a half quiet seconds: the same link still. Three and more: a new one, by itself.
+    js(QStringLiteral("window.__first=__ws();__advance(2400)"));
+    QVERIFY(js(QStringLiteral("window.__first===__ws()")).toBool());
+    js(QStringLiteral("__advance(1000)"));
+    js(QStringLiteral("__advance(1000)"));
+    QVERIFY2(!js(QStringLiteral("window.__first===__ws()")).toBool(), qPrintable(p.hello));
+    sent();
+    js(QStringLiteral("__open()"));
+    QCOMPARE(greeting(), QStringList({ p.hello, p.who, p.pin }));
+    // Locked by too many tries: the PIN is kept, and sent again half a minute later.
+    hear(p.locked);
+    const QString kept = QStringLiteral("sessionStorage.getItem('%1')").arg(p.pinKey);
+    QCOMPARE(js(kept).toString(), QStringLiteral("4321"));
+    for (int i = 0; i < 31; ++i)
+    {
+        hear(p.alive);
+        js(QStringLiteral("__advance(1000)"));
+    }
+    QVERIFY(sent().contains(p.pin));
+    // A wrong one is forgotten.
+    hear(p.bad);
+    QVERIFY(js(QStringLiteral("!%1").arg(kept)).toBool());
+    js(QStringLiteral("sessionStorage.removeItem('pair');sessionStorage.removeItem('crewpair')"));
+}
+
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()
 {
     js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));
